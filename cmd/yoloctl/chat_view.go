@@ -601,7 +601,7 @@ func (s *chatSession) refreshCatalogRead(read func(context.Context) (chatstream.
 	failed := func(prefix string, err error) tea.Msg {
 		return chatui.RefreshResultMsg{Read: uiCatalogRead(origin), Err: fmt.Errorf("%s: %w", prefix, err)}
 	}
-	wait, stop := context.WithTimeout(l.ctx, chatViewRequestTimeout)
+	wait, stop := context.WithTimeout(l.ctx, chatCatalogReadWait)
 	defer stop()
 	c, err := read(wait)
 	if err == nil {
@@ -609,6 +609,15 @@ func (s *chatSession) refreshCatalogRead(read func(context.Context) (chatstream.
 	}
 	if l.ctx.Err() != nil || s.current() != l {
 		return nil
+	}
+	if err != nil && errors.Is(wait.Err(), context.DeadlineExceeded) {
+		// The read's own wait ran out on a live link. Its error need not
+		// wrap the deadline (a killed bridge child reports its exit), so the
+		// wait decides; the cause goes to the host log, the view warns.
+		logChatExpiry(s.target.Space, "chat catalog refresh", chatCatalogReadWait, err)
+		msg := failed("channel and identity refresh failed", err).(chatui.RefreshResultMsg)
+		msg.Expired = true
+		return msg
 	}
 	if err != nil {
 		return failed("channel and identity refresh failed", err)
@@ -734,6 +743,10 @@ func (s *chatSession) control(a chatui.Action, readCatalog func(context.Context)
 }
 
 const chatViewRequestTimeout = 2 * time.Minute
+
+// chatCatalogReadWait is a background catalog refresh's single wait; tests
+// shorten it.
+var chatCatalogReadWait = chatViewRequestTimeout
 
 // attachLookupTimeout bounds one participant lookup end to end, so a click
 // never waits silently on a busy or unreachable controller.

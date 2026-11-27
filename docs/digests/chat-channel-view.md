@@ -1,6 +1,6 @@
 # Native chat channels and live identities
 
-Verification: `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes. Catalog read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes. Catalog read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Expired refresh reads re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes.
 
 [FACT] The chat view keeps one view per channel, embedded as the visible one:
 draft/reply, messages/caches, reading position, selection,
@@ -83,7 +83,11 @@ for the captured link. The controller still applies its observation budgets.
 stderr tail, sanitize failure reasons and log diagnostics privately on success
 and failure; finite CLI stderr stays unchanged. See
 [host diagnostics](host-diagnostics.md) for the log path and Lima capture. [11](#source-11) [12](#source-12)
-Read failures and driver refusals each appear once per failure run. Only driver acceptance,
+Read failures and driver refusals each appear once per failure run. A background
+read whose own wait runs out while its link is live shows the warning
+“Channel and identity details may be out of date. Will retry.” and records
+its cause in the private host log on each expiry; a later real failure in the
+run replaces the warning, which never replaces an error or refusal. Only driver acceptance,
 after the view's generation check, recovers that refresh's notice; enqueueing
 alone does not. Local read/link identities order equal-generation outcomes and
 survive coalescing without entering serialized data. Recovery preserves drafts,
@@ -121,7 +125,7 @@ view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
 3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L394-L1376) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L63) — `channelRail`.
 5. <a id="source-5"></a> [Channel picker](../../internal/chatui/overlay.go#L723) — `channelPickerRows`.
-6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L211-L718) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
+6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L211-L727) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L133-L196) — catalog identities/members and channel events.
 8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
 9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L24) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.

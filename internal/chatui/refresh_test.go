@@ -129,3 +129,70 @@ func TestRefreshDriverRefusalHasOwnFailureRun(t *testing.T) {
 		t.Fatal("accepted recovery did not reset refusal run")
 	}
 }
+
+// #8: an expired read warns that the details may be out of date, once per
+// run; a real failure after it replaces the warning, never the reverse.
+func TestRefreshExpiredReadWarns(t *testing.T) {
+	expired := func(m *Model, sequence uint64) {
+		m.Update(RefreshResultMsg{Read: CatalogRead{1, sequence}, Expired: true, Err: errors.New("context deadline exceeded")})
+	}
+	shows := func(m *Model, level noticeLevel, text string) bool {
+		return m.notice == text && m.noticeLevel == level && m.noticeOwner == noticeRefresh
+	}
+	m, _ := readyModel()
+	expired(m, 1)
+	if !shows(m, levelWarn, refreshExpiredText) {
+		t.Fatalf("expired read: %v %q", m.noticeLevel, m.notice)
+	}
+	m.say(levelInfo, "unrelated")
+	expired(m, 2)
+	if m.notice != "unrelated" {
+		t.Fatal("a repeated expiry overwrote another notice")
+	}
+	refreshSuccess(m, 1, 3)
+	if m.notice != "unrelated" {
+		t.Fatal("recovery erased an unrelated notice")
+	}
+
+	m, _ = readyModel()
+	expired(m, 1)
+	refreshSuccess(m, 1, 2)
+	if m.notice != "" {
+		t.Fatal("an accepted catalog kept the warning", m.notice)
+	}
+	refreshFailure(m, 1, 3, "channel and identity refresh failed: EOF")
+	if !shows(m, levelError, "channel and identity refresh failed: EOF") {
+		t.Fatalf("a plain failure: %v %q", m.noticeLevel, m.notice)
+	}
+
+	m, _ = readyModel()
+	expired(m, 1)
+	refreshFailure(m, 1, 2, "channel and identity refresh failed: refused")
+	if !shows(m, levelError, "channel and identity refresh failed: refused") {
+		t.Fatalf("a real failure after the warning stayed hidden: %v %q", m.noticeLevel, m.notice)
+	}
+	expired(m, 3)
+	refreshFailure(m, 1, 4, "channel and identity refresh failed: again")
+	if !shows(m, levelError, "channel and identity refresh failed: refused") {
+		t.Fatalf("the error was replaced in its run: %v %q", m.noticeLevel, m.notice)
+	}
+
+	m, _ = readyModel()
+	refreshFailure(m, 1, 1, "channel and identity refresh failed: EOF")
+	expired(m, 2)
+	if !shows(m, levelError, "channel and identity refresh failed: EOF") {
+		t.Fatalf("an expiry downgraded the error: %v %q", m.noticeLevel, m.notice)
+	}
+
+	m, _ = readyModel()
+	m.Update(RefreshResultMsg{Read: CatalogRead{1, 1}, Refused: true, Err: errors.New("catalog authority refused")})
+	expired(m, 2)
+	if !shows(m, levelError, "catalog authority refused") {
+		t.Fatalf("an expiry downgraded the refusal: %v %q", m.noticeLevel, m.notice)
+	}
+	refreshSuccess(m, 1, 3)
+	expired(m, 4)
+	if !shows(m, levelWarn, refreshExpiredText) {
+		t.Fatalf("acceptance did not end the refusal run: %v %q", m.noticeLevel, m.notice)
+	}
+}

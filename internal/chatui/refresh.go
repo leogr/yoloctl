@@ -9,7 +9,14 @@ type RefreshResultMsg struct {
 	Read    CatalogRead
 	Err     error
 	Refused bool // driver validation has a separate once-per-run diagnostic
+	// Expired: the read's own wait ran out on a live link. The view warns
+	// that its details may be stale; the periodic read retries.
+	Expired bool
 }
+
+// refreshExpiredText is the notice for an expired read; its cause goes to
+// the host log, not the footer.
+const refreshExpiredText = "Channel and identity details may be out of date. Will retry."
 
 type noticeOwner uint8
 
@@ -22,6 +29,9 @@ const (
 type refreshState struct {
 	link, outcome, accepted uint64
 	failing, refused        bool
+	// warned: the failure run has shown only the expiry warning, which a
+	// real failure still replaces.
+	warned bool
 }
 
 func (m *Model) clearNotice() {
@@ -45,15 +55,24 @@ func (m *Model) refreshResult(msg RefreshResultMsg) {
 		return
 	}
 	m.refresh.outcome = r.Sequence
-	reported := &m.refresh.failing
+	level, text := levelError, msg.Err.Error()
 	if msg.Refused {
-		reported = &m.refresh.refused
+		if m.refresh.refused {
+			return
+		}
+		m.refresh.refused = true
+	} else {
+		// One notice per failure run; a real failure after the warning
+		// replaces it, the warning never replaces an error or a refusal.
+		if m.refresh.failing && (msg.Expired || !m.refresh.warned) || msg.Expired && m.refresh.refused {
+			return
+		}
+		m.refresh.failing, m.refresh.warned = true, msg.Expired
+		if msg.Expired {
+			level, text = levelWarn, refreshExpiredText
+		}
 	}
-	if *reported {
-		return
-	}
-	*reported = true
-	m.say(levelError, msg.Err.Error())
+	m.say(level, text)
 	m.noticeOwner, m.noticeRead = noticeRefresh, r
 }
 
@@ -64,7 +83,7 @@ func (m *Model) refreshAccepted(r CatalogRead) {
 		return
 	}
 	m.refresh.outcome, m.refresh.accepted = r.Sequence, r.Sequence
-	m.refresh.failing, m.refresh.refused = false, false
+	m.refresh.failing, m.refresh.refused, m.refresh.warned = false, false, false
 	if m.noticeOwner == noticeRefresh && (m.noticeRead.Link < r.Link || m.noticeRead.Link == r.Link && m.noticeRead.Sequence <= r.Sequence) {
 		m.clearNotice()
 	}
