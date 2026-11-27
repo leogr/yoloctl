@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/leogr/yoloctl/internal/hostintegration"
 )
 
 // callbackChecker is the VM-side ownership check (ownerReader on Linux);
@@ -270,8 +272,11 @@ func (h *holder) callbackForward(op bridgeOp) {
 				f.ContentType = op.ContentType
 			}
 		case "outward":
-			if op.Status < 300 || op.Status > 399 || !printableASCII(op.Location, 8192) {
-				f = callbackFrame{Op: "done", Kind: "error", Reason: "the box's answer was malformed"}
+			// The browser follows this like any page the box asks to open,
+			// so it passes the same rule: an absolute web address without
+			// credentials.
+			if op.Status < 300 || op.Status > 399 || !printableASCII(op.Location, 8192) || hostintegration.ValidateURL(op.Location) != nil {
+				f = callbackFrame{Op: "done", Kind: "error", Reason: "the program redirected to an address the browser may not open"}
 			} else {
 				f.Location = op.Location
 			}

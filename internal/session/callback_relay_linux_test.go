@@ -78,7 +78,9 @@ func (f *fakeBridge) count(match func(map[string]any) bool) int {
 	return n
 }
 
-func isOp(op string) func(map[string]any) bool { return func(m map[string]any) bool { return m["op"] == op } }
+func isOp(op string) func(map[string]any) bool {
+	return func(m map[string]any) bool { return m["op"] == op }
+}
 
 type relayTest struct {
 	h       *holder
@@ -278,4 +280,31 @@ func TestCallbackRelayRefusedHopAndConcurrentPrompt(t *testing.T) {
 		_, hasOp := m["op"]
 		return !hasOp && m["callback"] == nil && m["error"] == nil
 	})
+}
+
+// An outward redirect reaches the browser only if it is a web address the
+// box could ask to open anyway.
+func TestCallbackRelayOutwardRedirectRule(t *testing.T) {
+	for _, tc := range []struct {
+		location string
+		kind     string
+	}{
+		{"https://example.com/done", "outward"},
+		{"vscode://extension/callback", "error"},
+		{"file:///etc/passwd", "error"},
+		{"https://user:secret@example.com/done", "error"},
+		{"//example.com/done", "error"},
+	} {
+		t.Run(tc.location, func(t *testing.T) {
+			r := newRelayTest(t)
+			id := r.approve(t, r.view)
+			ch, _ := r.view.host.SubmitCallback(id, "/cb?code=c", "localhost:1455")
+			r.bridge.wait(t, "deliver", isOp("deliver"))
+			r.line(t, map[string]any{"op": "done", "id": id, "kind": "outward", "status": 302, "location": tc.location})
+			_, done := collect(t, ch)
+			if done.Kind != tc.kind || (tc.kind == "outward" && done.Location != tc.location) || (tc.kind == "error" && done.Location != "") {
+				t.Fatalf("%+v", done)
+			}
+		})
+	}
 }
