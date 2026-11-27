@@ -1,0 +1,236 @@
+package session
+
+import (
+	"bufio"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// deliverFixture plays the sign-in program: it serves argv[2]'s routes
+// (path → [status, Location or body]), logs every connection it accepts
+// (request line, Host, bytes received) and then asks for the sign-in page
+// through the real helper, so the bridge sees an approvable request.
+const deliverFixture = `import json, socket, subprocess, sys, threading
+helper, routes = sys.argv[1], json.loads(sys.argv[2])
+server = socket.socket()
+server.bind(("127.0.0.1", 0))
+server.listen(16)
+port = server.getsockname()[1]
+print(json.dumps({"port": port}), flush=True)
+def serve():
+    while True:
+        conn, _ = server.accept()
+        data = b""
+        conn.settimeout(10)
+        try:
+            while b"\r\n\r\n" not in data:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        except OSError:
+            pass
+        head = data.split(b"\r\n")
+        line = head[0].decode(errors="replace") if data else ""
+        host = next((h[6:].decode() for h in head if h.lower().startswith(b"host: ")), "")
+        print(json.dumps({"request": line, "host": host, "bytes": len(data)}), flush=True)
+        if not data:
+            conn.close()
+            continue
+        path = line.split(" ")[1].split("?")[0]
+        status, value = routes.get(path, [404, "missing"])
+        if status in (301, 302, 303, 307, 308):
+            reply = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value)
+            conn.sendall(reply.encode())
+        else:
+            body = (value * 2097152 if value == "B" else value).encode()
+            conn.sendall(b"HTTP/1.1 %d OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n" % (status, len(body)) + body)
+        conn.close()
+threading.Thread(target=serve, daemon=True).start()
+subprocess.run([helper, "--callback-port", str(port), "http://127.0.0.1:9/authorize?state=s"], capture_output=True)
+sys.stdin.readline()
+`
+
+type deliverOutcome struct {
+	connects int
+	done     map[string]any
+	body     []byte
+	lines    []string // every bridge→holder line of the exchange
+}
+
+// deliver runs one approved reply through the real bridge; verdict decides
+// each connection like the holder would.
+func deliver(t *testing.T, b *browserBridgeTest, directory string, routes map[string][2]any, target string, approve bool, verdict func(n int) bool) (deliverOutcome, []map[string]any) {
+	t.Helper()
+	raw, _ := json.Marshal(routes)
+	cmd := exec.CommandContext(t.Context(), "python3", "-c", deliverFixture, filepath.Join(directory, "open-url"), string(raw))
+	stdin, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	fixture := bufio.NewReader(out)
+	var started struct{ Port int }
+	if l, err := fixture.ReadBytes('\n'); err != nil || json.Unmarshal(l, &started) != nil {
+		t.Fatalf("fixture start %q %v", l, err)
+	}
+	if line, err := b.reader.ReadBytes('\n'); err != nil || !strings.Contains(string(line), `"callback_port"`) {
+		t.Fatalf("request %q %v", line, err)
+	}
+	answer := `{}`
+	if approve {
+		answer = `{"callback":"approved"}`
+	}
+	_, _ = io.WriteString(b.in, answer+"\n")
+	req, _ := json.Marshal(map[string]any{"op": "deliver", "id": "T1", "port": started.Port, "target": target,
+		"authority": "localhost:" + itoa(started.Port)})
+	_, _ = b.in.Write(append(req, '\n'))
+	var o deliverOutcome
+	for o.done == nil {
+		line, err := b.reader.ReadBytes('\n')
+		if err != nil {
+			t.Fatalf("bridge: %v; %s", err, b.err.String())
+		}
+		o.lines = append(o.lines, string(line))
+		var msg map[string]any
+		if err := json.Unmarshal(line, &msg); err != nil {
+			t.Fatal(err)
+		}
+		switch msg["op"] {
+		case "connect":
+			o.connects++
+			v, _ := json.Marshal(map[string]any{"op": "verdict", "id": "T1", "conn": msg["conn"], "ok": verdict(o.connects)})
+			_, _ = b.in.Write(append(v, '\n'))
+		case "body":
+			chunk, _ := base64.StdEncoding.DecodeString(msg["data"].(string))
+			o.body = append(o.body, chunk...)
+		case "done":
+			o.done = msg
+		}
+	}
+	_, _ = io.WriteString(stdin, "end\n")
+	_ = stdin.Close()
+	var seen []map[string]any
+	for {
+		l, err := fixture.ReadBytes('\n')
+		if err != nil {
+			break
+		}
+		var v map[string]any
+		if json.Unmarshal(l, &v) == nil {
+			seen = append(seen, v)
+		}
+	}
+	_ = cmd.Wait()
+	return o, seen
+}
+
+func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+func requests(seen []map[string]any) []string {
+	var out []string
+	for _, v := range seen {
+		if r, _ := v["request"].(string); r != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
+	directory := browserTestDirectory(t)
+	b := startTestBrowserBridge(t, directory)
+	always := func(int) bool { return true }
+
+	t.Run("codex success redirect stays in the box", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/success?id_token=SECRET"}, "/success": {200, "signed in"}},
+			"/cb?code=c&state=s", true, always)
+		r := requests(seen)
+		if o.connects != 2 || o.done["kind"] != "page" || string(o.body) != "signed in" || len(r) != 2 ||
+			r[0] != "GET /cb?code=c&state=s HTTP/1.1" || r[1] != "GET /success?id_token=SECRET HTTP/1.1" {
+			t.Fatalf("outcome %+v requests %q", o, r)
+		}
+		for _, v := range seen {
+			if h, _ := v["host"].(string); h != "" && !strings.HasPrefix(h, "localhost:") {
+				t.Fatalf("Host %q", h)
+			}
+		}
+		for _, line := range o.lines {
+			if strings.Contains(line, "SECRET") || strings.Contains(line, "/success") {
+				t.Fatalf("local redirect left the box: %s", line)
+			}
+		}
+	})
+
+	t.Run("outward redirect goes back unchanged", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "https://idp.example/done?x=1"}}, "/cb?code=c", true, always)
+		if o.connects != 1 || o.done["kind"] != "outward" || o.done["location"] != "https://idp.example/done?x=1" || len(requests(seen)) != 1 {
+			t.Fatalf("%+v %q", o.done, requests(seen))
+		}
+	})
+
+	t.Run("nested relative redirect", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/x/y/cb": {302, "../success"}, "/x/success": {200, "ok"}}, "/x/y/cb?code=c", true, always)
+		if r := requests(seen); o.done["kind"] != "page" || len(r) != 2 || r[1] != "GET /x/success HTTP/1.1" {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("loop stops before the repeated GET", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/b"}, "/b": {302, "/cb?code=c"}}, "/cb?code=c", true, always)
+		if o.done["kind"] != "error" || !strings.Contains(o.done["reason"].(string), "loop") || len(requests(seen)) != 2 || o.connects != 2 {
+			t.Fatalf("%+v %q", o.done, requests(seen))
+		}
+	})
+
+	t.Run("ten local hops at most", func(t *testing.T) {
+		routes := map[string][2]any{}
+		for i := 0; i < 12; i++ {
+			routes["/h"+itoa(i)] = [2]any{302, "/h" + itoa(i+1)}
+		}
+		o, seen := deliver(t, b, directory, routes, "/h0", true, always)
+		if o.done["kind"] != "error" || !strings.Contains(o.done["reason"].(string), "ten") || len(requests(seen)) != 11 {
+			t.Fatalf("%+v %d", o.done, len(requests(seen)))
+		}
+	})
+
+	t.Run("too large page is reported, not relayed", func(t *testing.T) {
+		o, _ := deliver(t, b, directory, map[string][2]any{"/cb": {200, "B"}}, "/cb?code=c", true, always)
+		if o.done["kind"] != "page" || o.done["too_large"] != true || len(o.body) != 0 {
+			t.Fatalf("%+v body %d", o.done, len(o.body))
+		}
+	})
+
+	t.Run("refused verdict sends nothing", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {200, "never"}}, "/cb?code=c", true, func(int) bool { return false })
+		if o.done["kind"] != "error" || o.done["reason"] != "not verified" || len(requests(seen)) != 0 {
+			t.Fatalf("%+v %v", o.done, seen)
+		}
+		for _, v := range seen {
+			if v["bytes"].(float64) != 0 {
+				t.Fatalf("bytes reached the program: %v", v)
+			}
+		}
+	})
+
+	t.Run("refused second hop sends nothing on it", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/next"}, "/next": {200, "never"}}, "/cb?code=c", true,
+			func(n int) bool { return n == 1 })
+		if r := requests(seen); o.done["kind"] != "error" || len(r) != 1 || o.connects != 2 {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("no approval, no delivery", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {200, "never"}}, "/cb?code=c", false, always)
+		if o.done["kind"] != "error" || o.done["reason"] != "not approved" || o.connects != 0 || len(requests(seen)) != 0 {
+			t.Fatalf("%+v %v", o.done, seen)
+		}
+	})
+	b.stop(t, false)
+}

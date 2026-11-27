@@ -3,17 +3,22 @@
 Only bounded URL requests and their results cross this pipe. No host paths,
 clipboard reads, shell commands, or administrative services are exposed.
 """
+import base64
 import fcntl
+import http.client
 import json
 import os
+import queue
 import select
 import socket
+import ssl
 import stat
 import struct
 import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 
 MAX_LINE = 2 * 8192 + 1024
 
@@ -90,6 +95,141 @@ def helper_identity(conn):
         return None
 
 
+# The program's answer is buffered in the bridge, the holder and the view:
+# one page of at most 1 MiB; a larger one is reported, not relayed.
+ANSWER_LIMIT = 1 << 20
+CHUNK = 8192
+# One single wait (a verdict, the program's answer) ends after two minutes
+# when nothing else ends it.
+WAIT = 120
+REDIRECTS = (301, 302, 303, 307, 308)
+MAX_LOCAL_HOPS = 10
+
+
+class Refused(Exception):
+    """The holder did not verify this connection; nothing was sent on it."""
+
+
+class Delivery(threading.Thread):
+    """One approved sign-in reply, delivered to the program in the box.
+
+    Every connection is opened without sending a byte and reported to the
+    holder, which checks from the VM that the original program holds its
+    accepted side; only on a verified connection is the GET written.
+    Redirects to the same literal 127.0.0.1:port are followed here, so a
+    local redirect URL never leaves the box; anything else goes back to the
+    browser unchanged.
+    """
+
+    def __init__(self, request):
+        super().__init__(daemon=True)
+        self.id, self.port = request["id"], request["port"]
+        self.target, self.authority = request["target"], request["authority"]
+        self.verdicts = queue.Queue()
+        self.cancelled = threading.Event()
+        self.sock = None
+        self.conn = 0
+
+    def cancel(self):
+        self.cancelled.set()
+        sock = self.sock
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def local(self, url):
+        parts = urllib.parse.urlsplit(url)
+        try:
+            port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+        except ValueError:
+            return False
+        return parts.scheme in ("http", "https") and parts.hostname == "127.0.0.1" and port == self.port
+
+    @staticmethod
+    def key(url):
+        parts = urllib.parse.urlsplit(url)
+        return (parts.scheme, parts.netloc, parts.path, parts.query)
+
+    def connect(self, scheme):
+        if self.cancelled.is_set():
+            raise Refused()
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=WAIT)
+        self.sock = sock
+        self.conn += 1
+        emit({"op": "connect", "id": self.id, "conn": self.conn, "port": self.port,
+              "local": sock.getsockname()[1]})
+        deadline = time.monotonic() + WAIT
+        while True:
+            if self.cancelled.is_set() or time.monotonic() >= deadline:
+                sock.close()
+                raise Refused()
+            try:
+                conn, ok = self.verdicts.get(timeout=1)
+            except queue.Empty:
+                continue
+            if conn == self.conn:
+                break
+        if not ok:
+            sock.close()
+            raise Refused()
+        if scheme == "https":
+            sock = ssl.create_default_context().wrap_socket(sock, server_hostname="127.0.0.1")
+            self.sock = sock
+        return sock
+
+    def get(self, url, authority):
+        parts = urllib.parse.urlsplit(url)
+        target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+        sock = self.connect(parts.scheme)
+        try:
+            sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (target, authority)).encode())
+            answer = http.client.HTTPResponse(sock, method="GET")
+            answer.begin()
+            location = answer.getheader("Location")
+            body = b"" if answer.status in REDIRECTS and location else answer.read(ANSWER_LIMIT + 1)
+            return answer.status, location, answer.getheader("Content-Type") or "", body
+        finally:
+            sock.close()
+            self.sock = None
+
+    def exchange(self):
+        current = "http://127.0.0.1:%d%s" % (self.port, self.target)
+        authority, visited, hops = self.authority, {self.key(current)}, 0
+        while True:
+            status, location, content_type, body = self.get(current, authority)
+            if status in REDIRECTS and location:
+                following = urllib.parse.urljoin(current, location)
+                if not self.local(following):
+                    return {"kind": "outward", "status": status, "location": location}
+                if self.key(following) in visited:
+                    return {"kind": "error", "reason": "the program redirected in a loop"}
+                if hops == MAX_LOCAL_HOPS:
+                    return {"kind": "error", "reason": "the program redirected more than ten times"}
+                hops += 1
+                visited.add(self.key(following))
+                if urllib.parse.urlsplit(location).netloc:
+                    authority = urllib.parse.urlsplit(following).netloc
+                current = following
+                continue
+            if len(body) > ANSWER_LIMIT:
+                # The sign-in reached the program; only its page is withheld.
+                return {"kind": "page", "status": status, "content_type": "", "too_large": True}
+            for i in range(0, len(body), CHUNK):
+                emit({"op": "body", "id": self.id, "data": base64.b64encode(body[i:i + CHUNK]).decode()})
+            return {"kind": "page", "status": status, "content_type": content_type[:256]}
+
+    def run(self):
+        try:
+            result = self.exchange()
+        except Refused:
+            result = {"kind": "error", "reason": "cancelled" if self.cancelled.is_set() else "not verified"}
+        except (OSError, http.client.HTTPException, ValueError):
+            result = {"kind": "error", "reason": "the program's answer could not be read"}
+        emit(dict(op="done", id=self.id, **result))
+
+
 def publish_helper(name):
     fd, temporary = tempfile.mkstemp(prefix=".helper-", dir=".")
     try:
@@ -151,6 +291,7 @@ def serve(directory):
     pending = None  # (port, request) awaiting the person's choice
     approved = None  # port approved for one reply check
     probe = None  # the zero-byte connection kept open through the verdict
+    delivery = None  # the one approved reply being delivered
     bound = False
     try:
         publish_helper("open-url")
@@ -171,24 +312,41 @@ def serve(directory):
                 incoming.extend(chunk)
                 if len(incoming) > MAX_LINE:
                     return
-                if b"\n" in incoming:
+                # Handle every complete line: a deliver and its first verdict
+                # may arrive in one read.
+                while b"\n" in incoming:
                     line, _, incoming = incoming.partition(b"\n")
                     result = json.loads(line)
-                    if probe is not None:
-                        # The holder's verdict on the very connection: close
-                        # it without writing a byte.
-                        probe.close()
-                        probe = None
-                    elif pending is not None:
-                        approved = pending if result.pop("callback", None) == "approved" else None
-                        pending = None
-                    if active is not None:
-                        try:
-                            active.sendall(json.dumps(result).encode() + b"\n")
-                        except OSError:
-                            pass
-                        active.close()
-                        active = None
+                    op = result.get("op")
+                    if op == "deliver":
+                        if approved != result.get("port") or (delivery is not None and delivery.is_alive()):
+                            emit({"op": "done", "id": result.get("id"), "kind": "error", "reason": "not approved"})
+                        else:
+                            approved = None  # one approval, one delivery
+                            delivery = Delivery(result)
+                            delivery.start()
+                    elif op in ("verdict", "cancel"):
+                        if delivery is not None and delivery.id == result.get("id"):
+                            if op == "verdict":
+                                delivery.verdicts.put((result.get("conn"), result.get("ok") is True))
+                            else:
+                                delivery.cancel()
+                    else:
+                        if probe is not None:
+                            # The holder's verdict on the very connection:
+                            # close it without writing a byte.
+                            probe.close()
+                            probe = None
+                        elif pending is not None:
+                            approved = pending if result.pop("callback", None) == "approved" else None
+                            pending = None
+                        if active is not None:
+                            try:
+                                active.sendall(json.dumps(result).encode() + b"\n")
+                            except OSError:
+                                pass
+                            active.close()
+                            active = None
             if server in ready:
                 conn, _ = server.accept()
                 if active is not None:
@@ -238,6 +396,8 @@ def serve(directory):
             active.close()
         if probe is not None:
             probe.close()
+        if delivery is not None:
+            delivery.cancel()
         server.close()
         if bound:
             remove_socket()
