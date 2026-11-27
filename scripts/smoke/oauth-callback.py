@@ -23,7 +23,8 @@ spec.loader.exec_module(mixed)
 
 PROMPT = b"Sign in and receive one reply?"
 RECEIVE, OPEN_ONLY, CANCEL = b"\x0f", b"\x0e", b"\x1b[27u"
-LABELS = ["main", "sibling", "launcher", "replaced", "exited", "all-address", "open-only", "cancel", "no-view", "off"]
+LABELS = ["main", "sibling", "launcher", "replaced", "exited", "all-address", "dual-stack", "open-only", "cancel",
+          "no-view", "off"]
 
 
 def events(path):
@@ -78,7 +79,7 @@ def run(driver, workdir):
             raise mixed.Failure(f"{label}: a prompt appeared without a browser-capable view")
 
     tui = attach_tui("tui")
-    for key, label in zip(b"123456", LABELS[:6]):
+    for key, label in zip(b"1234560", LABELS[:7]):
         case(tui, bytes([key]), RECEIVE, label)
     case(tui, b"7", OPEN_ONLY, "open-only")
     case(tui, b"8", CANCEL, "cancel")

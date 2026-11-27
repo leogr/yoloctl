@@ -13,8 +13,9 @@ from pathlib import Path
 import re
 import sys
 
-CASES = ("main", "sibling", "launcher", "replaced", "exited", "all-address", "open-only", "cancel", "no-view", "off")
-RECEIVE = CASES[:6]
+CASES = ("main", "sibling", "launcher", "replaced", "exited", "all-address", "dual-stack", "open-only", "cancel",
+         "no-view", "off")
+RECEIVE = CASES[:7]
 DECISION = re.compile(r"browser callback decision: port=(\d+) decision=([a-z-]+)( reads=0)?")
 CHECK = re.compile(r"browser callback check: port=(\d+) (.*?) phase=(listener|connection)")
 READS = ("run", "bridge", "helper", "caller", "netns", "table", "files")
@@ -23,7 +24,7 @@ OK_READS = {k: "ok" for k in READS}
 
 def expectations(case):
     """(listener fields, connection fields, row conditions) for a Receive case."""
-    if case in ("main", "all-address"):
+    if case in ("main", "all-address", "dual-stack"):
         return dict(OK_READS, listen="ok"), {"client": "ok", "accepted": "ok"}, {"verdict": "ok"}
     if case == "sibling":
         return dict(OK_READS, listen="mismatch"), {"client": "ok", "accepted": "mismatch"}, {}

@@ -63,7 +63,13 @@ sys.stdin.readline()
 
 
 def listener(address="127.0.0.1"):
-    server = socket.socket()
+    if address == "::":
+        # All addresses the IPv6 way, as Go and Node listen by default; it
+        # also accepts IPv4, listed by Linux in tcp6 as IPv4-mapped.
+        server = socket.socket(socket.AF_INET6)
+        server.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    else:
+        server = socket.socket()
     server.bind((address, 0))
     server.listen(4)
     return server
@@ -114,7 +120,7 @@ def row(mode, record):
         sibling = subprocess.Popen([sys.executable, "-c", SIBLING, str(WAIT), "0"], stdout=subprocess.PIPE, text=True)
         out["port"] = int(sibling.stdout.readline())
     else:
-        server = listener("0.0.0.0" if mode == "all-address" else "127.0.0.1")
+        server = listener({"all-address": "0.0.0.0", "dual-stack": "::"}.get(mode, "127.0.0.1"))
         out["port"] = server.getsockname()[1]
     argv = [HELPER, "--callback-port", str(out["port"]), URL + mode]
     if mode == "launcher":
@@ -155,7 +161,7 @@ def row(mode, record):
 
 
 KEYS = {"1": "main", "2": "sibling", "3": "launcher", "4": "replaced", "5": "exited", "6": "all-address",
-        "7": "open-only", "8": "cancel", "9": "unapproved"}
+        "0": "dual-stack", "7": "open-only", "8": "cancel", "9": "unapproved"}
 
 
 def main():

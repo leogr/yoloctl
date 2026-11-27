@@ -412,14 +412,18 @@ func (t tcpTable) listeners(port int) []uint64 {
 	return out
 }
 
-// connection returns the inode of the ESTABLISHED IPv4 loopback socket with
-// that local and remote port (0 when absent or not yet accepted).
+// connection returns the inode of the ESTABLISHED loopback socket with that
+// local and remote port (0 when absent or not yet accepted). A connection to
+// 127.0.0.1 accepted by an IPv6 listener on all addresses is listed in tcp6
+// with IPv4-mapped addresses.
 func (t tcpTable) connection(local, remote int) uint64 {
-	l := fmt.Sprintf("%s:%04X", loopback4, local)
-	r := fmt.Sprintf("%s:%04X", loopback4, remote)
-	for _, e := range t {
-		if e.state == "01" && e.local == l && e.remote == r {
-			return e.inode
+	for _, addr := range []string{loopback4, loopback4v6} {
+		l := fmt.Sprintf("%s:%04X", addr, local)
+		r := fmt.Sprintf("%s:%04X", addr, remote)
+		for _, e := range t {
+			if e.state == "01" && e.local == l && e.remote == r {
+				return e.inode
+			}
 		}
 	}
 	return 0

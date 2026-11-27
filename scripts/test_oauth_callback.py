@@ -17,7 +17,8 @@ def good():
                "launcher": ("listen=mismatch", "client=ok accepted=gone", {}),
                "replaced": ("listen=ok", "client=ok accepted=mismatch", {"replacement_ready": True}),
                "exited": ("listen=ok", "client=absent accepted=gone", {"caller_exited": True}),
-               "all-address": ("listen=ok", "client=ok accepted=ok", {"verdict": "ok"})}
+               "all-address": ("listen=ok", "client=ok accepted=ok", {"verdict": "ok"}),
+               "dual-stack": ("listen=ok", "client=ok accepted=ok", {"verdict": "ok"})}
     port = 5000
     for case, (listen, connection, extra) in receive.items():
         port += 1
@@ -33,7 +34,7 @@ def good():
     return rows, log
 
 
-def verdict(rows, log, opened=7):
+def verdict(rows, log, opened=8):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "result.json").write_text(json.dumps({"rows": rows}))
@@ -62,13 +63,14 @@ class OptionCProofVerdict(unittest.TestCase):
             "main missing": mutate(lambda r, l: r.pop(0)),
             "main refused": mutate(lambda r, l: l.__setitem__(1, l[1].replace("table=ok", "table=refused"))),
             "read after open only": mutate(lambda r, l: l.append(
-                "browser callback check: port=5007 %s listen=ok client=- accepted=- start=match nspid_levels=2 phase=listener" % OK)),
+                "browser callback check: port=5008 %s listen=ok client=- accepted=- start=match nspid_levels=2 phase=listener" % OK)),
             "decision repeated": mutate(lambda r, l: l.append(l[0])),
             "foreign port": mutate(lambda r, l: l.append("browser callback decision: port=6000 decision=receive")),
             "exit not confirmed": mutate(lambda r, l: r[4].__setitem__("caller_exited", False)),
             "generic error on exit": mutate(lambda r, l: l.__setitem__(14, l[14].replace("accepted=gone", "accepted=error"))),
             "bytes received": mutate(lambda r, l: r[0].__setitem__("bytes", 5)),
-            "cancel opened the page": mutate(lambda r, l: r[7].__setitem__("helper_exit", 0)),
+            "cancel opened the page": mutate(lambda r, l: r[8].__setitem__("helper_exit", 0)),
+            "dual-stack never accepted": mutate(lambda r, l: l.__setitem__(20, l[20].replace("accepted=ok", "accepted=timeout"))),
         }
         for name, (rows, log) in cases.items():
             with self.subTest(name):
@@ -76,7 +78,7 @@ class OptionCProofVerdict(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn("result: FAIL", out)
         rows, log = good()
-        code, out = verdict(rows, log, opened=8)
+        code, out = verdict(rows, log, opened=9)
         self.assertEqual(code, 1, out)
 
 

@@ -509,9 +509,9 @@ The phases are:
 - `smoke-oauth-callback`: option C proof for the sign-in reply. A stand-in for a
   sign-in program runs in a shell box's session and calls the real
   `open-url --callback-port`; the real TUI, driven in a PTY, answers each
-  prompt. After Ctrl+O the holder checks from the VM, for six cases (own
+  prompt. After Ctrl+O the holder checks from the VM, for seven cases (own
   listener, sibling listener, `sh` launcher, listener replaced, caller exited,
-  all-address listener), that the caller holds the listener and the very
+  all-address listener, IPv6 all-address listener), that the caller holds the listener and the very
   zero-byte connection; Ctrl+N, Esc, no browser-capable view and `seams.browser:
   off` must log `reads=0`. `results.md` lists each read's outcome per case and
   which reads root in the VM was allowed to make. Linux only for now: the

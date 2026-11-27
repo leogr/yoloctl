@@ -173,7 +173,9 @@ func TestOwnerReaderChecksTheVeryConnection(t *testing.T) {
 		wantClient string
 		wantAccept string
 	}{
-		"accepted by the caller":    {listen + client + server(960), []uint64{950}, []uint64{900, 960}, "ok", "ok"},
+		"accepted by the caller": {listen + client + server(960), []uint64{950}, []uint64{900, 960}, "ok", "ok"},
+		"accepted by an IPv6 any listener": {listen + client +
+			tcpRow("0000000000000000FFFF00000100007F:2F40", "0000000000000000FFFF00000100007F:C350", "01", 960), []uint64{950}, []uint64{900, 960}, "ok", "ok"},
 		"accepted by someone else":  {listen + client + server(960), []uint64{950}, []uint64{900}, "ok", "mismatch"},
 		"not the bridge's socket":   {listen + client + server(960), nil, []uint64{900, 960}, "mismatch", "error"},
 		"no such connection":        {listen, []uint64{950}, []uint64{900}, "absent", "error"},
