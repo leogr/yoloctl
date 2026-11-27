@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == "controller-internal" && os.Args[2] == "verify-exitearly" {
 		os.Exit(95) // fails by itself before reading its input or taking the lock
 	}
-	if (len(os.Args) == 3 || len(os.Args) == 4) && os.Args[1] == "controller-internal" && os.Args[2] == "verify" {
+	if len(os.Args) >= 3 && len(os.Args) <= 5 && os.Args[1] == "controller-internal" && os.Args[2] == "verify" {
 		var in VerifierInput
 		if err := json.NewDecoder(os.NewFile(3, "verifier-request")).Decode(&in); err != nil {
 			os.Exit(91)
@@ -48,18 +48,18 @@ func TestMain(m *testing.M) {
 		// The stand-in "acquires the space lock" here, as the real verifier
 		// does before its marker; the lock* cases model the wait and its end.
 		switch testVerifierCase(in) {
-		case "lockwait":
-			time.Sleep(400 * time.Millisecond)
-		case "lockhang":
-			time.Sleep(time.Minute)
+		case "lockwait", "observehang":
+			// Hold the marker so the parent can observe both sides of it.
+			waitForTestVerifierGate()
+			if testVerifierCase(in) == "observehang" {
+				f := holdTestVerifierLock(os.Args[4:])
+				defer func() { _ = f.Close() }()
+			}
 		case "lockfail":
 			os.Exit(93)
 		case "oversize":
-			// Holds a real lock (standing in for the space lock) from now on.
-			f, err := openTestVerifierLock(os.Args)
-			if err != nil || syscall.Flock(int(f.Fd()), syscall.LOCK_EX) != nil {
-				os.Exit(96)
-			}
+			f := holdTestVerifierLock(os.Args[3:])
+			defer func() { _ = f.Close() }()
 		}
 		if err := MarkVerifierObservation(out); err != nil {
 			os.Exit(94)
@@ -554,9 +554,13 @@ func testVerifierCase(in VerifierInput) string {
 }
 
 // The stand-in verifier receives the parent fixture's absolute lock path.
-func openTestVerifierLock(args []string) (*os.File, error) {
-	if len(args) != 4 || !filepath.IsAbs(args[3]) {
-		return nil, errors.New("test verifier requires an absolute lock path")
+func holdTestVerifierLock(args []string) *os.File {
+	if len(args) != 1 || !filepath.IsAbs(args[0]) {
+		os.Exit(96)
 	}
-	return os.OpenFile(args[3], os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(args[0], os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil || syscall.Flock(int(f.Fd()), syscall.LOCK_EX) != nil {
+		os.Exit(96)
+	}
+	return f
 }

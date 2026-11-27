@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,39 +26,125 @@ func documentReceipt(name string) Receipt {
 		Proofs: []Proof{{Kind: DocumentAccount, Name: name, Present: true}}}
 }
 
-// A lock held longer than the fail-safe by another operation says nothing
-// about the interrupted one: the fail-safe starts once the verifier holds it.
+// The successful re-exec has no short deadline. The child may take a second
+// just to exit under the race detector.
 func TestVerifierFailSafeStartsAfterTheSpaceLock(t *testing.T) {
-	withObservationFailSafe(t, 150*time.Millisecond)
-	got, err := RunVerifier(t.Context(), "work", documentReceipt("lockwait"))
-	if err != nil || len(got) != 1 || got[0].Name != "lockwait" || string(got[0].Data) != "observed" {
-		t.Fatal("a check behind a long lock wait was not observed", got, err)
+	withObservationFailSafe(t, time.Minute)
+	gate := startVerifierAtMarker(t, "lockwait")
+	if err := gate.conn.Close(); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestVerifierFailSafeEndsAnObservationThatHangs(t *testing.T) {
-	withObservationFailSafe(t, 150*time.Millisecond)
-	start := time.Now()
-	_, err := RunVerifier(t.Context(), "work", documentReceipt("observehang"))
-	if err == nil || !strings.Contains(err.Error(), "fail-safe") || errors.Is(err, errObservationNotStarted) {
-		t.Fatal("a hung observation did not end at its fail-safe", err)
-	}
-	if time.Since(start) > 10*time.Second {
-		t.Fatal("the fail-safe did not bound the observation", time.Since(start))
+	<-gate.done
+	got := gate.observed
+	if gate.err != nil || len(got) != 1 || got[0].Name != "lockwait" || string(got[0].Data) != "observed" {
+		t.Fatal("a check behind the lock wait was not observed", got, gate.err)
 	}
 }
 
 func TestVerifierCancelledDuringTheLockWaitObservedNothing(t *testing.T) {
-	withObservationFailSafe(t, time.Hour)
-	ctx, cancel := context.WithCancel(t.Context())
-	time.AfterFunc(200*time.Millisecond, cancel)
-	start := time.Now()
-	_, err := RunVerifier(ctx, "work", documentReceipt("lockhang"))
-	if !errors.Is(err, errObservationNotStarted) {
-		t.Fatal("a cancelled lock wait was reported as an observation", err)
+	const budget = 150 * time.Millisecond
+	withObservationFailSafe(t, budget)
+	gate := startVerifierAtMarker(t, "lockwait")
+	gate.waitBeyondBudget(t, budget)
+	gate.cancel()
+	<-gate.done
+	if !errors.Is(gate.err, errObservationNotStarted) || !errors.Is(gate.err, context.Canceled) {
+		t.Fatal("a cancelled lock wait was reported as an observation", gate.err)
 	}
-	if time.Since(start) > 10*time.Second {
-		t.Fatal("cancellation did not end the lock wait", time.Since(start))
+}
+
+func TestVerifierFailSafeEndsAnObservationThatHangs(t *testing.T) {
+	const budget = 150 * time.Millisecond
+	withObservationFailSafe(t, budget)
+	path := filepath.Join(t.TempDir(), "verifier.lock")
+	gate := startVerifierAtMarker(t, "observehang", path)
+	gate.waitBeyondBudget(t, budget)
+	released := time.Now()
+	if err := gate.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-gate.done
+	if gate.err == nil || !strings.Contains(gate.err.Error(), "fail-safe") || errors.Is(gate.err, errObservationNotStarted) {
+		t.Fatal("a hung observation did not end at its fail-safe", gate.err)
+	}
+	// A timeout computed at launch and enforced only after the marker
+	// would already be spent. Scheduling can only increase this interval.
+	if elapsed := time.Since(released); elapsed < budget {
+		t.Fatalf("marked observation got %s, want at least %s", elapsed, budget)
+	}
+	assertVerifierLockReleased(t, path)
+}
+
+type verifierMarkerGate struct {
+	conn     net.Conn
+	cancel   context.CancelFunc
+	done     chan struct{}
+	observed []DocumentIntent
+	err      error
+}
+
+func startVerifierAtMarker(t *testing.T, name string, args ...string) *verifierMarkerGate {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	deadline, _ := ctx.Deadline()
+	if err := listener.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	withVerifierCommand(t, append([]string{"controller-internal", "verify", listener.Addr().String()}, args...)...)
+	gate := &verifierMarkerGate{cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(gate.done)
+		gate.observed, gate.err = RunVerifier(ctx, "work", documentReceipt(name))
+		_ = listener.Close()
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-gate.done
+		if gate.conn != nil {
+			_ = gate.conn.Close()
+		}
+	})
+	gate.conn, err = listener.Accept()
+	if err != nil {
+		cancel()
+		<-gate.done
+		t.Fatalf("verifier never reached the lock wait: %v (verifier: %v)", err, gate.err)
+	}
+	return gate
+}
+
+func (g *verifierMarkerGate) waitBeyondBudget(t *testing.T, budget time.Duration) {
+	t.Helper()
+	// The child cannot publish its marker while the gate is held. An
+	// observation timer armed before the marker would kill it here.
+	select {
+	case <-g.done:
+		t.Fatalf("lock wait ended on the observation budget: %v", g.err)
+	case <-time.After(2 * budget):
+	}
+}
+
+// The fixture gets a private loopback gate as its first optional argument.
+// EOF releases it to acquire its lock and publish the real marker.
+func waitForTestVerifierGate() {
+	if len(os.Args) < 4 {
+		os.Exit(98)
+	}
+	gate, err := net.Dial("tcp4", os.Args[3])
+	if err != nil {
+		os.Exit(98)
+	}
+	var wait [1]byte
+	_, err = gate.Read(wait[:])
+	_ = gate.Close()
+	if err != io.EOF {
+		os.Exit(98)
 	}
 }
 
@@ -221,6 +309,11 @@ func TestVerifierOversizedResultEndsTheWriterAndReleasesItsLock(t *testing.T) {
 	if time.Since(start) > 20*time.Second {
 		t.Fatal("the writing verifier was not ended before reaping", time.Since(start))
 	}
+	assertVerifierLockReleased(t, path)
+}
+
+func assertVerifierLockReleased(t *testing.T, path string) {
+	t.Helper()
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
