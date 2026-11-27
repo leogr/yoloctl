@@ -100,6 +100,7 @@ func TestHostIntegrationChild(t *testing.T) {
 		defer close(metadataDone)
 		var id string
 		var image bytes.Buffer
+		var replySequence uint64
 		for {
 			kind, p, err := recv()
 			if err != nil {
@@ -130,7 +131,15 @@ func TestHostIntegrationChild(t *testing.T) {
 				p, _ := json.Marshal(map[string]string{"id": id, "path": testImagePath})
 				send('P', p)
 			case 'U':
-				_ = os.WriteFile(path+".reply", p, 0o600)
+				if err := os.WriteFile(path+".reply", p, 0o600); err != nil {
+					os.Exit(77)
+				}
+				if mode == "browser-loop" {
+					// Wake the viewer after the private reply has been captured.
+					// A numbered data frame with no bytes leaves the screen alone.
+					replySequence++
+					send('d', binary.BigEndian.AppendUint64(nil, replySequence))
+				}
 			}
 		}
 	}()
@@ -166,38 +175,32 @@ func TestHostIntegrationChild(t *testing.T) {
 	os.Exit(0)
 }
 
-func hostIntegrationView(t *testing.T, mode string) (*model, *term.Session, string, <-chan browserRequestMsg) {
+type browserTestOutput struct {
+	observedOutput
+	frames chan struct{}
+	offset int
+}
+
+func (w *browserTestOutput) Write(p []byte) (int, error) {
+	n, err := w.observedOutput.Write(p)
+	notifyHostView(w.frames)
+	return n, err
+}
+
+func (w *browserTestOutput) contains(t *testing.T, vt *terminal.Terminal, text string) bool {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "input")
-	m := &model{cfg: &config.TUI{}, width: 80, height: 8}
-	m.console = term.NewConsole(6, 80, 0, nil)
-	t.Cleanup(func() { _ = m.console.Close() })
-	requests := make(chan browserRequestMsg, 2)
-	handler := func(s *term.Session, r session.BrowserRequest, done <-chan struct{}) {
-		requests <- browserRequestMsg{s, r, done}
+	w.mu.Lock()
+	data := bytes.Clone(w.buf.Bytes()[w.offset:])
+	w.offset = w.buf.Len()
+	w.mu.Unlock()
+	if _, err := vt.Write(data); err != nil {
+		t.Fatal(err)
 	}
-	if mode == "browser-loop" {
-		// No request is emitted until 'b', after the test starts the program.
-		handler = m.receiveBrowserRequest
-	}
-	s, err := term.Start(term.Options{TrustedView: true, Rows: 6, Cols: 80,
-		Argv:      []string{os.Args[0], "-test.run=^TestHostIntegrationChild$"},
-		Env:       append(os.Environ(), "YOLOCTL_TEST_HOST_MODE="+mode, "YOLOCTL_TEST_HOST_CAPTURE="+path),
-		OnBrowser: handler,
-	})
+	lines, err := vt.Lines(false, true, 0, 14)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(s.Close)
-	m.tabs.Add(testTab(s, "attach fixture", false))
-	deadline := time.Now().Add(3 * time.Second)
-	for !s.Host().CanPasteImage() || !s.BracketedPaste() || (mode != "legacy" && s.KeyboardFlags() != 31) {
-		if time.Now().After(deadline) {
-			t.Fatal("private view not ready")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	return m, s, path, requests
+	return strings.Contains(strings.Join(lines, "\n"), text)
 }
 
 // Use the real private-channel callback, event loop, host key reader and
@@ -214,7 +217,7 @@ func TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect(t *testing.T) {
 	}
 	for _, standalone := range []bool{false, true} {
 		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
-			m, s, path, _ := hostIntegrationView(t, "browser-loop")
+			m, s, path, _, events := hostIntegrationViewWithEvents(t, "browser-loop")
 			m.standalone, m.focusPalette = standalone, false
 			m.pending = &atomic.Bool{}
 			m.cfg.Seams.Browser = "ask"
@@ -226,10 +229,11 @@ func TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect(t *testing.T) {
 			}
 			pr, pw := slave, master
 			defer func() { _ = pr.Close(); _ = pw.Close() }()
-			out := &observedOutput{ready: make(chan struct{})}
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
-			p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(pr), tea.WithOutput(out),
+			out := &browserTestOutput{
+				observedOutput: observedOutput{ready: make(chan struct{})},
+				frames:         make(chan struct{}, 1),
+			}
+			p := tea.NewProgram(m, tea.WithContext(events.ctx), tea.WithInput(pr), tea.WithOutput(out),
 				tea.WithWindowSize(90, 14), tea.WithEnvironment([]string{"TERM=xterm-256color"}), tea.WithoutSignals())
 			m.program = p
 			done := make(chan error, 1)
@@ -245,33 +249,10 @@ func TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = vt.Close() }()
-			offset := 0
-			wait := func(description string, ready func() bool) {
-				t.Helper()
-				deadline := time.Now().Add(5 * time.Second)
-				for time.Now().Before(deadline) {
-					if ready() {
-						return
-					}
-					time.Sleep(time.Millisecond)
-				}
-				t.Fatalf("timeout waiting for %s", description)
-			}
 			visible := func(text string, present bool) {
 				t.Helper()
-				wait(fmt.Sprintf("visible %q = %t", text, present), func() bool {
-					out.mu.Lock()
-					data := bytes.Clone(out.buf.Bytes()[offset:])
-					offset = out.buf.Len()
-					out.mu.Unlock()
-					if _, err := vt.Write(data); err != nil {
-						t.Fatal(err)
-					}
-					lines, err := vt.Lines(false, true, 0, 14)
-					if err != nil {
-						t.Fatal(err)
-					}
-					return strings.Contains(strings.Join(lines, "\n"), text) == present
+				events.wait(t, out.frames, fmt.Sprintf("visible %q = %t", text, present), func() bool {
+					return out.contains(t, vt, text) == present
 				})
 			}
 			visible("READY", true)
@@ -285,7 +266,7 @@ func TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect(t *testing.T) {
 				if _, err := io.WriteString(pw, key); err != nil {
 					t.Fatal(err)
 				}
-				wait("private browser reply", func() bool {
+				events.wait(t, events.frames, "private browser reply", func() bool {
 					var reply struct{ ID, Error string }
 					data, _ := os.ReadFile(path + ".reply")
 					return json.Unmarshal(data, &reply) == nil && reply.ID == fmt.Sprintf("%016d", index+1) &&
@@ -294,12 +275,14 @@ func TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect(t *testing.T) {
 				visible("Open link in your browser?", false)
 			}
 			for _, disconnect := range []bool{false, true} {
-				_ = s.SendInput([]byte("b"))
+				if err := s.SendInput([]byte("b")); err != nil {
+					t.Fatal(err)
+				}
 				visible("Open link in your browser?", true)
 				if disconnect {
 					s.Close()
-				} else {
-					_ = s.SendInput([]byte("c"))
+				} else if err := s.SendInput([]byte("c")); err != nil {
+					t.Fatal(err)
 				}
 				visible("Open link in your browser?", false)
 			}
@@ -308,6 +291,94 @@ func TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect(t *testing.T) {
 			}
 		})
 	}
+}
+
+type hostViewEvents struct {
+	ctx    context.Context
+	frames chan struct{}
+}
+
+func notifyHostView(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+func (v *hostViewEvents) wait(t *testing.T, events <-chan struct{}, description string, ready func() bool) {
+	t.Helper()
+	for !ready() {
+		select {
+		case <-events:
+		case <-v.ctx.Done():
+			t.Fatalf("waiting for %s: %v", description, v.ctx.Err())
+		}
+	}
+}
+
+func (v *hostViewEvents) waitForExit(t *testing.T, s *term.Session) {
+	t.Helper()
+	select {
+	case <-s.Done():
+		if err := s.Wait(time.Second); err != nil {
+			t.Fatal(err)
+		}
+	case <-v.ctx.Done():
+		t.Fatalf("waiting for private view exit: %v", v.ctx.Err())
+	}
+}
+
+func hostIntegrationView(t *testing.T, mode string) (*model, *term.Session, string, <-chan browserRequestMsg) {
+	t.Helper()
+	m, s, path, requests, _ := hostIntegrationViewWithEvents(t, mode)
+	return m, s, path, requests
+}
+
+func hostIntegrationViewWithEvents(t *testing.T, mode string) (*model, *term.Session, string, <-chan browserRequestMsg, *hostViewEvents) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "input")
+	m := &model{cfg: &config.TUI{}, width: 80, height: 8}
+	m.console = term.NewConsole(6, 80, 0, nil)
+	t.Cleanup(func() { _ = m.console.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	events := &hostViewEvents{ctx: ctx, frames: make(chan struct{}, 1)}
+	requests := make(chan browserRequestMsg, 2)
+	handler := func(s *term.Session, r session.BrowserRequest, done <-chan struct{}) {
+		requests <- browserRequestMsg{s, r, done}
+	}
+	if mode == "browser-loop" {
+		// No request is emitted until 'b', after the test starts the program.
+		handler = m.receiveBrowserRequest
+	}
+	s, err := term.Start(term.Options{TrustedView: true, Rows: 6, Cols: 80,
+		Argv:      []string{os.Args[0], "-test.run=^TestHostIntegrationChild$"},
+		Env:       append(os.Environ(), "YOLOCTL_TEST_HOST_MODE="+mode, "YOLOCTL_TEST_HOST_CAPTURE="+path),
+		OnBrowser: handler,
+		OnData:    func() { notifyHostView(events.frames) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	m.tabs.Add(testTab(s, "attach fixture", false))
+	wantFlags := 31
+	if mode == "legacy" {
+		wantFlags = 0
+	}
+	// The private view calls OnData after applying the snapshot. Other
+	// frame notifications can arrive too, so check all published state.
+	for !s.HolderView() || !s.Host().CanPasteImage() || !s.BracketedPaste() || s.KeyboardFlags() != wantFlags {
+		select {
+		case <-events.frames:
+		case <-s.Done():
+			t.Fatalf("private view exited before readiness: %v", s.Wait(time.Second))
+		case <-ctx.Done():
+			t.Fatalf("private view readiness (view=%t image=%t paste=%t keyboard=%d): %v",
+				s.HolderView(), s.Host().CanPasteImage(), s.BracketedPaste(), s.KeyboardFlags(), ctx.Err())
+		}
+	}
+	return m, s, path, requests, events
 }
 
 func TestImagePasteKeepsOrderedKeysAndConsumesOnlyImageGesture(t *testing.T) {
@@ -331,7 +402,7 @@ func TestImagePasteKeepsOrderedKeysAndConsumesOnlyImageGesture(t *testing.T) {
 			if tc.legacy {
 				mode = "legacy"
 			}
-			m, s, path, _ := hostIntegrationView(t, mode)
+			m, s, path, _, events := hostIntegrationViewWithEvents(t, mode)
 			reading, release := make(chan struct{}), make(chan struct{})
 			readHostImage = func(ctx context.Context) (hostintegration.ClipboardImage, error) {
 				close(reading)
@@ -347,7 +418,11 @@ func TestImagePasteKeepsOrderedKeysAndConsumesOnlyImageGesture(t *testing.T) {
 			}
 			key := tea.Key{Code: 'v', Mod: tea.ModCtrl}
 			m.sendKey(s, key, false)
-			<-reading
+			select {
+			case <-reading:
+			case <-events.ctx.Done():
+				t.Fatalf("waiting for image read: %v", events.ctx.Err())
+			}
 			repeated := key
 			repeated.IsRepeat = true
 			m.sendKey(s, repeated, false)
@@ -356,9 +431,7 @@ func TestImagePasteKeepsOrderedKeysAndConsumesOnlyImageGesture(t *testing.T) {
 				t.Fatal(err)
 			}
 			close(release)
-			if err := s.Wait(4 * time.Second); err != nil {
-				t.Fatal(err)
-			}
+			events.waitForExit(t, s)
 			got, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)
@@ -651,14 +724,12 @@ func TestHostPasteRemainsLiteralWithImageIntegration(t *testing.T) {
 	} {
 		for _, fragmented := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/fragmented=%t", tc.name, fragmented), func(t *testing.T) {
-				m, s, capture, _ := hostIntegrationView(t, "image")
+				m, s, capture, _, events := hostIntegrationViewWithEvents(t, "image")
 				runCompatibilityInput(t, m, "\x1b[?31u"+tc.input, fragmented)
 				if err := s.SendInput([]byte("END")); err != nil {
 					t.Fatal(err)
 				}
-				if err := s.Wait(4 * time.Second); err != nil {
-					t.Fatal(err)
-				}
+				events.waitForExit(t, s)
 				got, err := os.ReadFile(capture)
 				if err != nil || string(got) != tc.input+"END" {
 					t.Fatalf("literal input = %q (%v), want %q", got, err, tc.input+"END")
