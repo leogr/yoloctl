@@ -93,9 +93,9 @@ func deliverWith(t *testing.T, b *browserBridgeTest, directory string, routes ma
 	if line, err := b.reader.ReadBytes('\n'); err != nil || !strings.Contains(string(line), `"callback_port"`) {
 		t.Fatalf("request %q %v", line, err)
 	}
-	answer := `{}`
+	answer := `{"callback":"declined"}`
 	if approve {
-		answer = `{"callback":"approved"}`
+		answer = `{"callback":"approved","port":` + itoa(started.Port) + `}`
 	}
 	_, _ = io.WriteString(b.in, answer+"\n")
 	fields := map[string]any{"op": "deliver", "id": "T1", "port": started.Port, "target": target,

@@ -40,6 +40,9 @@ type bridgeOp struct {
 // CallbackReply is one piece of the box's answer for the owning view: body
 // chunks, then exactly one Done.
 type CallbackReply struct {
+	// Verified is set on the holder's verdict for ReplyBrowserVerify: "ok"
+	// or "refused" (with Reason); the channel stays open after it.
+	Verified    string
 	Body        []byte
 	Done        bool
 	Kind        string // page, outward or error
@@ -120,18 +123,22 @@ func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error
 		go func() {
 			_ = send(bridgeResult{Verdict: h.callbackConnection(p, request.Connect.Port, request.Connect.Local)})
 		}()
-	case request.CallbackPort != 0:
-		// A new request replaces any earlier approval: one Receive allows
-		// one reply for its own request only.
+	case callbackPort(request.URL, request.CallbackPort) != 0:
+		// A sign-in page: the explicit port, or the page's own loopback
+		// redirect_uri. A new one replaces any earlier approval.
+		port := callbackPort(request.URL, request.CallbackPort)
 		h.dropCallback("replaced by a newer request")
 		go func() {
-			out, err := h.openBrowserRequest(request.URL, request.CallbackPort)
-			var result bridgeResult
+			verify := func(owner *holderClient, id string) (bool, string) {
+				return h.callbackVerify(owner, id, bridge, request.Helper, port)
+			}
+			out, err := h.openBrowserRequest(request.URL, port, verify)
+			result := bridgeResult{Callback: "declined"}
 			if err != nil {
 				result.Error = err.Error()
 			}
-			if h.callbackDecision(out, bridge, request.Helper, request.CallbackPort, err) {
-				result.Callback = "approved"
+			if h.callbackDecision(out, bridge, request.Helper, port, err) {
+				result.Callback, result.Port = "approved", port
 			}
 			_ = send(result)
 		}()
@@ -145,6 +152,19 @@ func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error
 		}()
 	}
 	return nil
+}
+
+// callbackPort is the port a request offers a sign-in reply on: the
+// explicit --callback-port, else the authorization URL's own loopback
+// redirect_uri when it can be received; 0 for an ordinary page.
+func callbackPort(url string, flag int) int {
+	if flag != 0 {
+		return flag
+	}
+	if intent, err := hostintegration.ParseCallbackIntent(url, 0); err == nil {
+		return intent.Port
+	}
+	return 0
 }
 
 // takeCallback removes the pending approval for the proof's connection.
@@ -304,18 +324,37 @@ func (p *callbackProof) reply(f callbackFrame) bool {
 	return p.owner.enqueueFrame(frameCallbackReply, payload)
 }
 
-// SubmitCallback hands the view's claimed browser request for id to the
-// holder; the box's answer arrives on the returned channel (body chunks,
-// then one Done). It is the view's only way to reach the program.
-func (c *HostClient) SubmitCallback(id, target, authority string) (<-chan CallbackReply, error) {
+// ExpectCallback registers the channel for request id before the view asks
+// to verify it: the verdict, then (after SubmitCallback) the box's answer,
+// and any end of the reply (cancel, detach, a replaced approval) arrive on it.
+func (c *HostClient) ExpectCallback(id string) (<-chan CallbackReply, error) {
 	c.mu.Lock()
-	if !c.ready || c.callbacks[id] != nil {
-		c.mu.Unlock()
-		return nil, errors.New("sign-in reply unavailable or already submitted")
+	defer c.mu.Unlock()
+	if !c.ready || !validHostID(id) || c.callbacks[id] != nil {
+		return nil, errors.New("sign-in reply unavailable or already expected")
 	}
-	// Chunks are at most 8 KiB of an answer of at most 1 MiB, plus Done.
+	// Chunks are at most 8 KiB of an answer of at most 1 MiB, plus the
+	// verdict and Done.
 	ch := make(chan CallbackReply, 160)
 	c.callbacks[id] = ch
+	return ch, nil
+}
+
+// SubmitCallback hands the view's claimed browser request for id to the
+// holder; the box's answer arrives on the channel (ExpectCallback's, or a
+// new one): body chunks, then one Done. It is the view's only way to reach
+// the program.
+func (c *HostClient) SubmitCallback(id, target, authority string) (<-chan CallbackReply, error) {
+	c.mu.Lock()
+	if !c.ready {
+		c.mu.Unlock()
+		return nil, errors.New("sign-in reply unavailable")
+	}
+	ch := c.callbacks[id]
+	if ch == nil {
+		ch = make(chan CallbackReply, 160)
+		c.callbacks[id] = ch
+	}
 	send := c.send
 	c.mu.Unlock()
 	payload, _ := json.Marshal(callbackSubmit{ID: id, Target: target, Authority: authority})
@@ -350,6 +389,11 @@ func (c *HostClient) receiveCallback(p []byte) error {
 	}
 	r := CallbackReply{}
 	switch f.Op {
+	case "verified":
+		if f.Kind != "ok" && f.Kind != "refused" {
+			return errors.New("invalid sign-in verdict")
+		}
+		r.Verified, r.Reason = f.Kind, f.Reason
 	case "body":
 		raw, err := base64.StdEncoding.DecodeString(f.Data)
 		if err != nil {

@@ -34,6 +34,9 @@ type hostResult struct {
 	Path  string `json:"path,omitempty"`
 	// Receive is the person's choice to receive one sign-in reply.
 	Receive bool `json:"receive,omitempty"`
+	// Stage "verify" asks the holder to check the program before the view
+	// binds the port and opens the page; the final answer follows.
+	Stage string `json:"stage,omitempty"`
 }
 
 type imageStart struct {
@@ -66,6 +69,7 @@ type browserPending struct {
 type browserAnswer struct {
 	err     error
 	receive bool
+	verify  bool // a request to verify the program first, not the final answer
 }
 
 func validHostID(id string) bool {
@@ -81,7 +85,7 @@ func validHostID(id string) bool {
 }
 
 func (h *holder) openBrowser(value string) error {
-	_, err := h.openBrowserRequest(value, 0)
+	_, err := h.openBrowserRequest(value, 0, nil)
 	return err
 }
 
@@ -97,7 +101,11 @@ type browserOutcome struct {
 // openBrowserRequest routes one request to its owning view. With a callback
 // port the view may answer receive; nothing is read for the callback here.
 // The owning view is returned so a Receive approval lapses with it.
-func (h *holder) openBrowserRequest(value string, callbackPort int) (browserOutcome, error) {
+// With a callback port, the view's Receive first asks for verification:
+// verify runs once (the only reads of the box run) and its verdict goes to
+// the view, which binds the port and opens the page only after an ok; the
+// final answer counts as receive only after that ok.
+func (h *holder) openBrowserRequest(value string, callbackPort int, verify func(*holderClient, string) (bool, string)) (browserOutcome, error) {
 	if err := hostintegration.ValidateURL(value); err != nil {
 		return browserOutcome{}, err
 	}
@@ -134,15 +142,31 @@ func (h *holder) openBrowserRequest(value string, callbackPort int) (browserOutc
 	}
 	timer := time.NewTimer(holderWaitFailSafe)
 	defer timer.Stop()
-	select {
-	case answer := <-pending.result:
-		return browserOutcome{id: id, receive: answer.receive && answer.err == nil && callbackPort != 0, owner: owner}, answer.err
-	case <-owner.ctx.Done():
-		return browserOutcome{id: id, owner: owner}, errors.New("browser window disconnected; request was not retried")
-	case <-h.hostCtx.Done():
-		return browserOutcome{id: id, owner: owner}, errors.New("session ended before the browser request completed")
-	case <-timer.C:
-		return browserOutcome{id: id, owner: owner}, errors.New("browser request expired; retry explicitly")
+	verified := false
+	for {
+		select {
+		case answer := <-pending.result:
+			if answer.verify {
+				if callbackPort != 0 && verify != nil && !verified {
+					ok, reason := verify(owner, id)
+					verified = ok
+					kind := "refused"
+					if ok {
+						kind = "ok"
+					}
+					payload, _ := json.Marshal(callbackFrame{ID: id, Op: "verified", Kind: kind, Reason: reason})
+					owner.enqueueFrame(frameCallbackReply, payload)
+				}
+				continue
+			}
+			return browserOutcome{id: id, receive: answer.receive && answer.err == nil && verified, owner: owner}, answer.err
+		case <-owner.ctx.Done():
+			return browserOutcome{id: id, owner: owner}, errors.New("browser window disconnected; request was not retried")
+		case <-h.hostCtx.Done():
+			return browserOutcome{id: id, owner: owner}, errors.New("session ended before the browser request completed")
+		case <-timer.C:
+			return browserOutcome{id: id, owner: owner}, errors.New("browser request expired; retry explicitly")
+		}
 	}
 }
 
@@ -150,7 +174,8 @@ var errNoBrowserView = errors.New("no managed host window is accepting browser r
 
 func (h *holder) browserResult(c *holderClient, payload []byte) error {
 	var r hostResult
-	if decodeJSON(payload, &r) != nil || !validHostID(r.ID) || len(r.Error) > 1024 || r.Path != "" {
+	if decodeJSON(payload, &r) != nil || !validHostID(r.ID) || len(r.Error) > 1024 || r.Path != "" ||
+		(r.Stage != "" && (r.Stage != "verify" || !r.Receive || r.Error != "")) {
 		return errors.New("invalid browser response")
 	}
 	h.mu.Lock()
@@ -164,7 +189,7 @@ func (h *holder) browserResult(c *holderClient, payload []byte) error {
 		err = safeHostError(errors.New(r.Error))
 	}
 	select {
-	case p.result <- browserAnswer{err: err, receive: r.Receive}:
+	case p.result <- browserAnswer{err: err, receive: r.Receive, verify: r.Stage == "verify"}:
 	default:
 	}
 	return nil
@@ -226,6 +251,22 @@ func (c *HostClient) CanPasteImage() bool {
 
 func (c *HostClient) ReplyBrowser(id string, err error) error {
 	return c.ReplyBrowserCallback(id, err, false)
+}
+
+// ReplyBrowserVerify asks the holder to verify the program behind a
+// request that offers a sign-in reply, before the view binds or opens
+// anything. The verdict arrives on ExpectCallback's channel; the request
+// stays pending for its final ReplyBrowserCallback.
+func (c *HostClient) ReplyBrowserVerify(id string) error {
+	c.mu.Lock()
+	_, ok := c.browser[id]
+	ready, send := c.ready, c.send
+	c.mu.Unlock()
+	if !ready || !ok {
+		return errors.New("browser request is no longer pending")
+	}
+	p, _ := json.Marshal(hostResult{ID: id, Receive: true, Stage: "verify"})
+	return send(frameBrowserResult, p)
 }
 
 // ReplyBrowserCallback answers a request; receive reports the person's choice

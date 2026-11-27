@@ -347,8 +347,16 @@ def serve(directory):
                             # close it without writing a byte.
                             probe.close()
                             probe = None
-                        elif pending is not None:
-                            approved = pending if result.pop("callback", None) == "approved" else None
+                        else:
+                            # The holder decides what is a sign-in page and
+                            # which port it approved; plain pages leave the
+                            # current approval alone.
+                            decided = result.pop("callback", None)
+                            port = result.pop("port", None)
+                            if decided == "approved":
+                                approved = port
+                            elif decided is not None:
+                                approved = None
                             pending = None
                         if active is not None:
                             try:
@@ -391,12 +399,12 @@ def serve(directory):
                         continue
                     if set(request) not in ({"url"}, {"url", "callback_port"}) or not isinstance(request["url"], str):
                         raise ValueError("invalid request")
-                    if port is not None:
-                        approved = None  # a new request needs its own approval
-                        helper = helper_identity(conn)
-                        if helper is not None:
-                            request["helper"] = helper
-                        pending = port
+                    # Any page may be a sign-in page with its own loopback
+                    # redirect: the holder needs the helper behind every one.
+                    helper = helper_identity(conn)
+                    if helper is not None:
+                        request["helper"] = helper
+                    pending = port
                     emit(request)
                     active = conn
                 except (OSError, ValueError, TypeError):

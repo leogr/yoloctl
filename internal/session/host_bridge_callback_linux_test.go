@@ -73,9 +73,9 @@ func TestBrowserBridgeCallbackProofLines(t *testing.T) {
 			request.Helper.PID <= 1 || request.Helper.Start == 0 {
 			t.Fatalf("request=%q %v; %s", line, err, b.err.String())
 		}
-		answer := `{}`
+		answer := `{"callback":"declined"}`
 		if approve {
-			answer = `{"callback":"approved"}`
+			answer = `{"callback":"approved","port":` + strconv.Itoa(request.CallbackPort) + `}`
 		}
 		if _, err := io.WriteString(b.in, answer+"\n"); err != nil {
 			t.Fatal(err)

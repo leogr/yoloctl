@@ -10,19 +10,26 @@ import (
 	"time"
 )
 
-// The person's choice travels from the owning view to the holder; only a
-// request that offered a callback port can come back as receive.
+// The person's choice travels from the owning view to the holder. Receive
+// first asks for verification; only a verified Receive comes back as
+// receive, and only for a request that offered a callback port.
 func TestCallbackChoiceReachesTheHolder(t *testing.T) {
 	h, ln := fanoutHolder(t)
 	view := attachHostTestView(t, ln, true)
 	for _, tc := range []struct {
-		port    int
-		receive bool
-		want    bool
-	}{{1455, true, true}, {1455, false, false}, {0, true, false}} {
+		port     int
+		verify   bool
+		verified bool
+		receive  bool
+		want     bool
+	}{{1455, true, true, true, true}, {1455, true, false, true, false}, {1455, false, false, true, false}, {1455, true, true, false, false}, {0, true, true, true, false}} {
 		result := make(chan bool, 1)
+		checks := 0
 		go func() {
-			out, err := h.openBrowserRequest("https://example.org/authorize", tc.port)
+			out, err := h.openBrowserRequest("https://example.org/authorize", tc.port, func(*holderClient, string) (bool, string) {
+				checks++
+				return tc.verified, "not checked"
+			})
 			if err != nil {
 				t.Error(err)
 			}
@@ -37,11 +44,30 @@ func TestCallbackChoiceReachesTheHolder(t *testing.T) {
 		if request.CallbackPort != tc.port {
 			t.Fatalf("port %d, want %d", request.CallbackPort, tc.port)
 		}
+		if tc.verify {
+			ch, err := view.host.ExpectCallback(request.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := view.host.ReplyBrowserVerify(request.ID); err != nil {
+				t.Fatal(err)
+			}
+			if tc.port != 0 {
+				select {
+				case v := <-ch:
+					if want := map[bool]string{true: "ok", false: "refused"}[tc.verified]; v.Verified != want {
+						t.Fatalf("verdict %+v", v)
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("no verdict")
+				}
+			}
+		}
 		if err := view.host.ReplyBrowserCallback(request.ID, nil, tc.receive); err != nil {
 			t.Fatal(err)
 		}
 		if got := <-result; got != tc.want {
-			t.Fatalf("port %d receive %v: got %v", tc.port, tc.receive, got)
+			t.Fatalf("%+v: got %v", tc, got)
 		}
 	}
 }
@@ -87,27 +113,38 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 	// Receive from a view that is already gone reads nothing either.
 	goneCtx, goneView := context.WithCancel(context.Background())
 	goneView()
-	if h.callbackDecision(out(true, &holderClient{ctx: goneCtx}), bridge, helper, 1455, nil) ||
+	if ok, _ := h.callbackVerify(&holderClient{ctx: goneCtx}, "0123456789abcdefg", bridge, helper, 1455); ok ||
 		last() != "browser callback decision: port=1455 decision=receive approval=lapsed reads=0" {
 		t.Fatalf("gone view approved: %q", last())
 	}
 	if created != 0 {
 		t.Fatalf("%d readers before an accepted Receive", created)
 	}
-	if !h.callbackDecision(out(true, owner), bridge, helper, 1455, nil) || created != 1 || h.callback == nil ||
-		h.callback.report.Run != "unavailable" || !strings.Contains(last(), "phase=listener") {
-		t.Fatalf("receive: created=%d %q", created, last())
+	// Receive without a verify approves nothing and reads nothing.
+	if h.callbackDecision(out(true, owner), bridge, helper, 1455, nil) || created != 0 {
+		t.Fatalf("unverified receive approved: created=%d", created)
 	}
-	p := h.takeCallback()
+	// Verify is the read; Open only after it keeps nothing.
+	if ok, _ := h.callbackVerify(owner, "0123456789abcdefg", bridge, helper, 1455); ok || created != 1 || h.callback == nil ||
+		h.callback.report.Run != "unavailable" || !strings.Contains(last(), "phase=listener") {
+		t.Fatalf("verify: created=%d %q", created, last())
+	}
+	if h.callbackDecision(out(false, owner), bridge, helper, 1455, nil) || h.callback != nil {
+		t.Fatal("open only kept the approval")
+	}
+	// A verified Receive is approved, and lapses with its view.
+	h.callbackVerify(owner, "0123456789abcdefg", bridge, helper, 1455)
+	if !h.callbackDecision(out(true, owner), bridge, helper, 1455, nil) || h.callback == nil {
+		t.Fatal("verified receive not approved")
+	}
+	p := h.callback
 	if verdict := h.callbackConnection(p, 1456, 50000); verdict != "unexpected" {
 		t.Fatalf("other port: %s", verdict)
 	}
 	if verdict := h.callbackConnection(nil, 1455, 50000); verdict != "unexpected" {
 		t.Fatalf("no approval: %s", verdict)
 	}
-
-	// The approval lapses with the view that gave it: no read after it
-	// closed, and the pending approval is dropped.
+	h.callbackVerify(owner, "0123456789abcdefg", bridge, helper, 1455)
 	h.callbackDecision(out(true, owner), bridge, helper, 1455, nil)
 	p = h.callback
 	closeView()

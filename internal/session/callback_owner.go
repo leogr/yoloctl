@@ -48,7 +48,8 @@ func (r ownerReport) line(port int) string {
 // check, or the verdict on the bridge's zero-byte connection.
 type bridgeResult struct {
 	Error    string `json:"error,omitempty"`
-	Callback string `json:"callback,omitempty"`
+	Callback string `json:"callback,omitempty"` // approved or declined, for a sign-in page
+	Port     int    `json:"port,omitempty"`     // the approved port
 	Verdict  string `json:"verdict,omitempty"`
 }
 
@@ -90,31 +91,16 @@ func (p *callbackProof) close() {
 	}()
 }
 
-// callbackDecision logs the person's choice and keeps the approval. Only
-// Receive makes the holder read the run's processes: no view, a failed open,
-// Open only and Cancel make zero reads.
-func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper *boxProcess, port int, err error) bool {
-	decision := "receive"
-	switch {
-	case errors.Is(err, errNoBrowserView):
-		decision = "no-view"
-	case err != nil:
-		decision = "not-opened"
-	case !out.receive:
-		decision = "open-only"
-	}
-	if decision != "receive" {
-		h.logf("browser callback decision: port=%d decision=%s reads=0", port, decision)
-		return false
-	}
-	// The approval lives with the view that gave it: a view that is already
-	// gone approves no read.
-	owner := out.owner
+// callbackVerify runs when the person chose Receive, before the view binds
+// the port or opens the page: the only reads of the box run for this
+// request. It keeps a tentative approval and reports whether the program
+// that opened the page holds the listener.
+func (h *holder) callbackVerify(owner *holderClient, id string, bridge boxProcess, helper *boxProcess, port int) (bool, string) {
 	if owner == nil || owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
 		h.logf("browser callback decision: port=%d decision=receive approval=lapsed reads=0", port)
-		return false
+		return false, "the window closed"
 	}
-	p := &callbackProof{id: out.id, port: port, reader: newCallbackReader(h.run), owner: owner}
+	p := &callbackProof{id: id, port: port, reader: newCallbackReader(h.run), owner: owner}
 	p.ctx, p.cancel = context.WithCancel(owner.ctx)
 	if helper == nil {
 		p.report = ownerReport{Run: "unavailable", Helper: "unavailable"}
@@ -128,6 +114,44 @@ func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper 
 	h.callback = p
 	h.mu.Unlock()
 	previous.close()
+	r := p.report
+	if r.Run == "ok" && r.Bridge == "ok" && r.Helper == "ok" && r.Caller == "ok" && r.NetNS == "ok" && r.Table == "ok" && r.Files == "ok" && r.Listen == "ok" {
+		return true, ""
+	}
+	return false, fmt.Sprintf("yoloctl could not check that the program on port %d opened this page", port)
+}
+
+// callbackDecision logs the person's final choice. Only a Receive that was
+// verified keeps the approval; no view, a failed open, Open only and Cancel
+// make no further reads (and none at all without a verify).
+func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper *boxProcess, port int, err error) bool {
+	h.mu.Lock()
+	p := h.callback
+	tentative := p != nil && p.id == out.id && out.id != ""
+	h.mu.Unlock()
+	decision := "receive"
+	switch {
+	case errors.Is(err, errNoBrowserView):
+		decision = "no-view"
+	case err != nil:
+		decision = "not-opened"
+	case !out.receive:
+		decision = "open-only"
+	}
+	if decision != "receive" || !tentative {
+		if tentative {
+			h.dropCallback("not received: " + decision)
+			h.logf("browser callback decision: port=%d decision=%s after verify", port, decision)
+		} else {
+			h.logf("browser callback decision: port=%d decision=%s reads=0", port, decision)
+		}
+		return false
+	}
+	owner := out.owner
+	if owner == nil || owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
+		h.dropCallback("the window closed")
+		return false
+	}
 	stopView := context.AfterFunc(owner.ctx, func() {
 		h.mu.Lock()
 		mine := h.callback == p
@@ -138,6 +162,7 @@ func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper 
 	})
 	stopHost := context.AfterFunc(h.hostCtx, p.cancel)
 	p.stop = func() bool { return stopView() && stopHost() }
+	h.logf("browser callback decision: port=%d decision=receive approved", port)
 	return true
 }
 

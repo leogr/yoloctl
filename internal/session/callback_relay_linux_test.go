@@ -19,7 +19,7 @@ type scriptedChecker struct {
 }
 
 func (s *scriptedChecker) checkListener(bridge, helper boxProcess, port int) ownerReport {
-	return ownerReport{Run: "ok", Bridge: "ok", Helper: "ok", Caller: "ok", Listen: "ok",
+	return ownerReport{Run: "ok", Bridge: "ok", Helper: "ok", Caller: "ok", NetNS: "ok", Table: "ok", Files: "ok", Listen: "ok",
 		pins: pinnedProcesses{caller: &procHandle{dir: -1}, run: &procHandle{dir: -1}, bridge: &procHandle{dir: -1}}}
 }
 
@@ -121,10 +121,20 @@ func (r *relayTest) approve(t *testing.T, view *hostTestView) string {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no browser request")
 	}
+	ch, err := view.host.ExpectCallback(request.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := view.host.ReplyBrowserVerify(request.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := <-ch; v.Verified != "ok" {
+		t.Fatalf("verdict %+v", v)
+	}
 	if err := view.host.ReplyBrowserCallback(request.ID, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	r.bridge.wait(t, "the approval", func(m map[string]any) bool { return m["callback"] == "approved" })
+	r.bridge.wait(t, "the approval", func(m map[string]any) bool { return m["callback"] == "approved" && m["port"].(float64) == 1455 })
 	return request.ID
 }
 
@@ -307,4 +317,22 @@ func TestCallbackRelayOutwardRedirectRule(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An authorization page with a loopback redirect_uri and no --callback-port
+// (the shape AWS and Codex open) is a sign-in page too.
+func TestCallbackRelayRecognizesRedirectURI(t *testing.T) {
+	r := newRelayTest(t)
+	r.line(t, map[string]any{"url": "https://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=s",
+		"helper": map[string]any{"pid": 9, "start": 71}})
+	select {
+	case request := <-r.view.requests:
+		if request.CallbackPort != 1455 {
+			t.Fatalf("request %+v", request)
+		}
+		_ = r.view.host.ReplyBrowser(request.ID, nil)
+	case <-time.After(3 * time.Second):
+		t.Fatal("no browser request")
+	}
+	r.bridge.wait(t, "a declined sign-in result", func(m map[string]any) bool { return m["callback"] == "declined" })
 }
