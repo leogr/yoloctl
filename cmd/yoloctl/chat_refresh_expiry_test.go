@@ -39,6 +39,32 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 		l := &chatLink{id: 3, ctx: t.Context(), catalogs: make(chan chatstream.Catalog, 1)}
 		return &chatSession{ctx: t.Context(), link: l, target: controllerTarget{Space: "work", Call: call}}
 	}
+	// expiries returns the host log's expiry records, one per line.
+	expiries := func() []string {
+		var out []string
+		for _, line := range strings.Split(hostLog(), "\n") {
+			if strings.Contains(line, `"chat catalog refresh"`) {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+	// newExpiry requires exactly one expiry record since seen, naming the
+	// space and every part of its cause on that line.
+	newExpiry := func(seen int, parts ...string) int {
+		t.Helper()
+		records := expiries()
+		if len(records) != seen+1 {
+			t.Fatalf("expected one new expiry record, got %d: %q", len(records)-seen, records)
+		}
+		line := records[seen]
+		for _, part := range append(parts, `space="work"`) {
+			if !strings.Contains(line, part) {
+				t.Fatalf("expiry record lacks %q: %q", part, line)
+			}
+		}
+		return len(records)
+	}
 	result := func(msg any) chatui.RefreshResultMsg {
 		t.Helper()
 		r, ok := msg.(chatui.RefreshResultMsg)
@@ -59,10 +85,7 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 	if r := result(msg); !r.Expired || !strings.Contains(r.Err.Error(), "distinctive-cause-7f3") {
 		t.Fatalf("expired read: expired %v, err %v", r.Expired, r.Err)
 	}
-	log := hostLog()
-	if !strings.Contains(log, `"chat catalog refresh" "read expired after 50ms: `) || !strings.Contains(log, "distinctive-cause-7f3") || !strings.Contains(log, `space="work"`) {
-		t.Fatalf("host log lacks the expiry and its cause: %q", log)
-	}
+	seen := newExpiry(0, `"chat catalog refresh" "read expired after 50ms: `, "distinctive-cause-7f3")
 
 	// An error that does not wrap the deadline still counts: the wait decides.
 	s = session(nil)
@@ -73,11 +96,11 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 	if r := result(msg); !r.Expired {
 		t.Fatalf("a killed bridge was not an expiry: %v", r.Err)
 	}
+	seen = newExpiry(seen, "read expired after 50ms: ", "signal: killed")
 
 	// A prompt failure is not an expiry and adds no expiry record. It gets
 	// the real wait: a slow host must not turn it into an expiry.
 	chatCatalogReadWait = old
-	records := strings.Count(hostLog(), `"chat catalog refresh"`)
 	s = session(func(_ context.Context, _ controller.Request, streams controller.ClientIO) error {
 		_, _ = io.WriteString(streams.Err, "other-cause-9c1\n")
 		return &controller.ExitError{Status: 23}
@@ -86,7 +109,7 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 	if r := result(msg); r.Expired || !strings.Contains(r.Err.Error(), "channel and identity refresh failed") || !strings.Contains(r.Err.Error(), "other-cause-9c1") {
 		t.Fatalf("plain failure: expired %v, err %v", r.Expired, r.Err)
 	}
-	if got := strings.Count(hostLog(), `"chat catalog refresh"`); got != records {
-		t.Fatalf("a plain failure wrote an expiry record: %d -> %d", records, got)
+	if got := len(expiries()); got != seen {
+		t.Fatalf("a plain failure wrote an expiry record: %d -> %d", seen, got)
 	}
 }
