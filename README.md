@@ -339,7 +339,8 @@ track `@latest` and live in the managed `/opt/yoloctl/npm` prefix, read-only
 to ordinary box users. With the `npm` feature, `npm install -g` uses
 `/home/sandbox/.npm-global`. Project installs use `node_modules`. Antigravity
 uses its latest verified native release. Lifecycle operations can refresh the
-CLI, or you can use `agent update AGENT` explicitly.
+CLI, or you can use `agent update AGENT` explicitly. Bulk updates report and
+skip boxes confirmed stopped. Use `--agentbox BOX` to select one box.
 `--no-autoupdate` skips a lifecycle refresh and keeps the installed version;
 it does not pin a new image build. These downloads run through the
 VM/container maintenance path, outside the agent process's sandbox egress

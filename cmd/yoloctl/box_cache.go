@@ -94,7 +94,7 @@ func clearStoppedBoxCache(ctx context.Context, space, name string, observe func(
 	case boxstate.RuntimeRunning:
 		return 0, fmt.Errorf("box %s is running; stop it first (yoloctl box stop %s) or clear from inside: yoloctl box exec %s -- go clean -cache -modcache", name, name, name)
 	case boxstate.RuntimeStopped:
-		if box.Container == nil || !cacheInventoryStopped(box.Container.Status) {
+		if box.Container == nil || !inventoryConfirmsStopped(box.Container.Status) {
 			return 0, errors.New("container status does not affirm that it is stopped; cache retained")
 		}
 	case boxstate.RuntimeMissing:
@@ -126,9 +126,10 @@ func recreateCacheContextFrom(ctx context.Context, cmd *cobra.Command, name stri
 	})
 }
 
-// This is a destructive-observation check, not the display resolver's
-// non-running fallback. Accept only affirmative terminal/never-started forms.
-func cacheInventoryStopped(status string) bool {
+// inventoryConfirmsStopped recognizes the inventory's affirmative terminal
+// or never-started statuses. Other statuses leave the box eligible for an
+// explicit update attempt and withhold cache clear.
+func inventoryConfirmsStopped(status string) bool {
 	value := strings.ToLower(strings.TrimSpace(status))
 	switch value {
 	case "created", "stopped", "exited":

@@ -28,6 +28,9 @@ p=pathlib.Path(os.environ['YOLOCTL_TEST_MAINTENANCE_DIR'])
 args=sys.argv[1:]
 args=args[args.index('--')+1:]
 with (p/'calls').open('a') as f: f.write(json.dumps(args)+'\n')
+if args[2]=='ps':
+ print(os.environ['YOLOCTL_TEST_MAINTENANCE_LIST'])
+ sys.exit(int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_LIST_EXIT','0')))
 if args[2]=='inspect':
  print((p/'inspect.json').read_text())
  sys.exit(int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_INSPECT_EXIT','0')))

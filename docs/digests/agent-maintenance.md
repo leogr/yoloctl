@@ -1,6 +1,6 @@
 # Agent maintenance and the managed npm prefix
 
-Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes.
 
 [FACT] npm is split by role. The package a box's agent profile names
 (`npm_package`, built-in or custom) is installed in `/opt/yoloctl/npm`, owned by
@@ -45,6 +45,17 @@ the error instead says so and names `yoloctl box recreate NAME --space SPACE`
 with the box name the caller passes; a probe that fails keeps the npm error. [8](#source-8) [9](#source-9) [10](#source-10)
 [11](#source-11) [12](#source-12)
 
+[FACT] Bulk `agent update AGENT` selects the exact agent label from one
+container inventory. It reports matching boxes confirmed stopped by the
+inventory and skips their update. The accepted statuses are `Created`,
+`Stopped` and `Exited`, including the engine's formatted exit status.
+Unknown, empty and transitional statuses keep the existing update attempt.
+Targets run in name order and the first update error ends the command.
+An all-stopped match succeeds with a notice. An empty match keeps the
+existing error. Explicit `--agentbox` selection checks the label and
+attempts the named box. [12](#source-12) [25](#source-25) [26](#source-26)
+[27](#source-27)
+
 [FACT] An agent profile with an npm package adds `fs.agent-npm.read`
 (read-only `/opt/yoloctl/npm`) with origin `agent`, the one capability not
 reached through features; `box inspect` prints that origin. `network.anthropic`,
@@ -81,8 +92,8 @@ governs registry dial, TLS and response reads. [21](#source-21)
 8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L100-L177) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
 9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L137-L154) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L11-L64) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
-11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L65-L203) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
-12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L144-L166) — selected ID, probe and same-version install.
+11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L68-L206) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
+12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.
 13. <a id="source-13"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L98-L102) — `AgentNpmReadCapability`;
     [`OriginAgent`](../../internal/capabilities/capabilities.go#L470) in the `Origin` constants.
 14. <a id="source-14"></a> [Origin regression](../../internal/agentbox/compose_capabilities_test.go#L200-L227) — `TestEffectiveCapabilitiesAgentNpmRead`.
@@ -96,3 +107,6 @@ governs registry dial, TLS and response reads. [21](#source-21)
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
 23. <a id="source-23"></a> [Registry transport](../../cmd/yoloctl/agent_distribution.go#L21-L55) — request ownership and cancellation.
 24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L43) — soft lookup errors and earlier caller cancellation.
+25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L242).
+26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
+27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L132-L150).

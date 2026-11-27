@@ -38,9 +38,8 @@ func newAgentCmd() *cobra.Command {
 }
 
 // newAgentUpdateCmd is `yoloctl agent update AGENT` — runs
-// the configured distribution installer inside every running box whose
-// `yoloctl.agent` label equals AGENT, refreshing the installed
-// agent CLI to its latest published version.
+// the configured distribution installer in a box with the matching
+// `yoloctl.agent` label. Bulk updates skip boxes confirmed stopped.
 //
 // PROFILE is ALWAYS an agent profile name (claude, codex, ...), never
 // an agentbox name. To restrict the update to a single agentbox, pass
@@ -76,9 +75,10 @@ func newAgentUpdateCmd() *cobra.Command {
 box. An npm agent is installed in /opt/yoloctl/npm as the yoloctl-maint user,
 which only yoloctl uses; the box user can run it but not change it. Your own
 npm packages stay in /home/sandbox/.npm-global. A native release is installed
-as the sandbox user. Use a running box for an in-place update. When some
-matching boxes are stopped, target a running one with --agentbox BOX. A bulk
-update selects all matching containers and the first install error ends it.
+as the sandbox user. Use a running box for an in-place update. A bulk update
+reports and skips boxes confirmed stopped. It still tries matching boxes with
+an unknown status. The first update error ends the run. Use --agentbox BOX
+to select one box explicitly.
 Maintenance uses a fixed system PATH. For npm packages, install npm and Node.js
 in system directories in custom base images.
 
@@ -136,9 +136,17 @@ openshell-sandbox policy.`,
 			}
 
 			c := container.New(spaceName)
-			targets, err := selectAgentUpdateTargets(cmd.Context(), c, profileName, agentboxName, spaceName)
+			targets, skipped, err := selectAgentUpdateTargets(cmd.Context(), c, profileName, agentboxName, spaceName)
 			if err != nil {
 				return err
+			}
+
+			for _, ctr := range skipped {
+				cliInfo(logging.Box, "skipping %s (not running, %s)", ctr.Name, ctr.Status)
+			}
+			if len(targets) == 0 {
+				cliInfo(logging.Box, "no running boxes with yoloctl.agent=%s in space %s", profileName, spaceName)
+				return cmd.Context().Err()
 			}
 
 			cliInfo(logging.Box, "updating %s in %d box(es) (latest release)", pkg, len(targets))
@@ -174,15 +182,15 @@ openshell-sandbox policy.`,
 
 // selectAgentUpdateTargets resolves the list of agentbox names the
 // update will iterate over. Bulk mode (agentboxName == "") returns
-// every container in the space whose yoloctl.agent label matches
-// profileName, sorted by name. Single mode (agentboxName != "")
+// targets and confirmed stopped boxes with the matching agent label,
+// each sorted by name. Single mode (agentboxName != "")
 // returns just that one, but only after verifying the agentbox exists
 // AND has the matching agent label — otherwise the user gets a clear
 // error explaining the mismatch rather than a silent no-op.
-func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileName, agentboxName, spaceName string) ([]string, error) {
+func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileName, agentboxName, spaceName string) ([]string, []container.Container, error) {
 	containers, err := c.List(ctx, agentbox.LabelAgentbox)
 	if err != nil {
-		return nil, fmt.Errorf("list boxes: %w", err)
+		return nil, nil, fmt.Errorf("list boxes: %w", err)
 	}
 	if agentboxName != "" {
 		var found *container.Container
@@ -193,37 +201,44 @@ func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileN
 			}
 		}
 		if found == nil {
-			return nil, asUserError(fmt.Errorf(
+			return nil, nil, asUserError(fmt.Errorf(
 				"box %q not found in space %s", agentboxName, spaceName))
 		}
 		actualAgent := parseLabels(found.Labels)[agentbox.LabelAgent]
 		if actualAgent != profileName {
 			if actualAgent == "" {
-				return nil, asUserError(fmt.Errorf(
+				return nil, nil, asUserError(fmt.Errorf(
 					"box %q has no yoloctl.agent label (created without --agent or by an older build); "+
 						"recreate it with `box create %s --agent %s` to participate in `agent update`",
 					agentboxName, agentboxName, profileName))
 			}
-			return nil, asUserError(fmt.Errorf(
+			return nil, nil, asUserError(fmt.Errorf(
 				"box %q has yoloctl.agent=%s, not %s — refusing to update with the %s package",
 				agentboxName, actualAgent, profileName, profileName))
 		}
-		return []string{agentboxName}, nil
+		return []string{agentboxName}, nil, nil
 	}
 	var targets []string
+	var skipped []container.Container
 	for _, ctr := range containers {
-		if parseLabels(ctr.Labels)[agentbox.LabelAgent] == profileName {
-			targets = append(targets, ctr.Name)
+		if parseLabels(ctr.Labels)[agentbox.LabelAgent] != profileName {
+			continue
 		}
+		if inventoryConfirmsStopped(ctr.Status) {
+			skipped = append(skipped, ctr)
+			continue
+		}
+		targets = append(targets, ctr.Name)
 	}
-	if len(targets) == 0 {
-		return nil, asUserError(fmt.Errorf(
+	if len(targets) == 0 && len(skipped) == 0 {
+		return nil, nil, asUserError(fmt.Errorf(
 			"no boxes with yoloctl.agent=%s in space %s "+
 				"(create one with `yoloctl box create <name> --agent %s`)",
 			profileName, spaceName, profileName))
 	}
 	sort.Strings(targets)
-	return targets, nil
+	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Name < skipped[j].Name })
+	return targets, skipped, nil
 }
 
 // preflightAgentRunning is the defensive check that verifies the

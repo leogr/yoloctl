@@ -66,7 +66,9 @@ searches while running an install script during an update is agent-writable.
 Every other npm install keeps the sandbox-owned prefix. A custom base image needs
 npm and Node.js on the system PATH for npm maintenance and root to create the
 maintenance user. Use `--no-autoupdate` to skip lifecycle updates when the image
-lacks system npm. [18](#source-18) [19](#source-19)
+lacks system npm. Bulk `agent update` reports and skips boxes confirmed
+stopped. A matching box with an unknown status still gets an update attempt.
+[18](#source-18) [19](#source-19)
 
 [FACT] The optional `npm` development feature uses the base's Node.js/npm/npx,
 sets user-writable global installs and a separate development cache, and grants
