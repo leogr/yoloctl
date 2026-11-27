@@ -207,3 +207,54 @@ func TestReferenceHoverNamesTheAuthor(t *testing.T) {
 		t.Fatal("an unloaded target named an author")
 	}
 }
+
+// archyAstra's fixtures. Two previews of one emoji message in one row: each
+// field quotes its reference (the second edit's offsets are moved from the
+// original line, not from the first's result).
+func TestTablePreviewTwoReferencesQuoteEachField(t *testing.T) {
+	m, _, _ := filterModel(t)
+	m.widthMethod = ansi.GraphemeWidth
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 60})
+	arrive(m, refTarget, "mq", "qa", strings.Repeat("👩‍💻", 8))
+	arrive(m, "tb", "mo", "opus", "| First | Second | Stage |\n|---|---|---|\n| "+sharedTarget+" | "+sharedTarget+" | Done |")
+	m.View()
+	line := lineOf(m, "tb", 2)
+	if len(line.Subs) != 2 {
+		t.Fatalf("fixture: %d previews\n%s", len(line.Subs), view(m))
+	}
+	for i := range 2 {
+		if c := line.Cells[i]; line.CopyText(c[0], c[1]) != sharedTarget {
+			t.Fatalf("cell %d copies %q", i, line.CopyText(c[0], c[1]))
+		}
+	}
+	highlight(m, "tb", 2, 0, 2, len(line.Text))
+	if got := quoted(m); got != "> "+sharedTarget+"\t"+sharedTarget+"\tDone\n\n" {
+		t.Fatalf("row quote %q (%q)", got, m.notice)
+	}
+}
+
+// A table that fits at its natural width keeps its references when its
+// previews would take more than its existing byte allowance (twice its
+// source plus TableSlack); a small one shows them.
+func TestTablePreviewKeepsTheByteBudget(t *testing.T) {
+	for _, tc := range []struct {
+		rows     int
+		previews bool
+	}{{200, false}, {10, true}} {
+		m, _, _ := filterModel(t)
+		m.widthMethod = ansi.GraphemeWidth
+		m.Update(tea.WindowSizeMsg{Width: 140, Height: 60})
+		arrive(m, refTarget, "mq", "qa", strings.Repeat("👩‍💻", 8))
+		arrive(m, "tb", "mo", "opus", "| Ref |\n|---|\n"+strings.Repeat("| "+sharedTarget+" |\n", tc.rows))
+		m.View()
+		b := m.body(&m.messages[m.indexOf("server:tb")], m.lastTextWidth)
+		total, subs := 0, 0
+		for _, l := range b.lines {
+			total += len(l.Text)
+			subs += len(l.Subs)
+		}
+		if budget := 2*b.base[0].Table.Source + markdownview.TableSlack; total > budget || tc.previews != (subs == tc.rows) || !tc.previews && subs != 0 {
+			t.Fatalf("%d rows: %d bytes of %d allowed, %d previews", tc.rows, total, budget, subs)
+		}
+	}
+}

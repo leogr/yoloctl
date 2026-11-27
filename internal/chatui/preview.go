@@ -283,15 +283,27 @@ func openRows(open map[markdownview.TableRowID]bool) string {
 }
 
 // keepTableShapes drops the cell previews of any table whose rows with
-// them would differ from its rows with the references: a longer preview
-// that would exceed the table's output budget, or anything else. A table
-// keeps its shape whatever loads.
+// them would differ from its rows with the references (a layout over its
+// output budget, or anything else), or whose lines with them exceed the
+// table's existing byte allowance, which a table that fits at its natural
+// width is not measured against again. A table keeps its shape and budget
+// whatever loads.
 func (m *Model) keepTableShapes(key string, body *cachedBody, keys []string, lines []displayLine, width int) ([]string, []displayLine) {
 	before := tableShapes(m.widthMethod, body.base, m.baseRows(key, body, width))
 	after := tableShapes(m.widthMethod, lines, markdownview.Layout(markdownview.Document{Lines: lines}, width, m.layoutOptions(key)).Rows)
+	bytes := map[int]int{}
+	for n, dl := range lines {
+		if t := tableStart(lines, n); t >= 0 {
+			bytes[t] += len(dl.Text)
+		}
+	}
 	dropped := false
 	for k, n := range refLines(body.base) {
-		if t := tableStart(body.base, n); t >= 0 && before[t] != after[t] && keys[k] != "" {
+		t := tableStart(body.base, n)
+		if t < 0 || keys[k] == "" {
+			continue
+		}
+		if before[t] != after[t] || bytes[t] > 2*body.base[t].Table.Source+markdownview.TableSlack {
 			keys[k], dropped = "", true
 		}
 	}

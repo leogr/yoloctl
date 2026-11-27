@@ -58,9 +58,11 @@ for a cross-channel target) gets the rest and is cut in the middle, keeping
 start and end, only when it would not fit. It shows only where the token is
 drawn whole on one physical row of the table's layout with tokens: not split
 over rows, not clipped by a closed row. It is an atomic replacement: the table
-is measured and wrapped as if the token were there. A table whose rows with
-previews would still differ from its rows with tokens, for example over its
-output-byte budget, keeps its tokens. So a target that loads or leaves changes
+is measured and wrapped as if the token were there; padding at a short
+preview's end offers no line break either. A table whose rows with previews
+would still differ from its rows with tokens, or whose lines with previews
+exceed its byte allowance (twice its source plus `TableSlack`, also when it
+fits at its natural width), keeps its tokens. So a target that loads or leaves changes
 only cell text, never the table's layout, widths, rows or row controls. Table
 Quote yields the token. [9](#source-9) [13](#source-13)
 
