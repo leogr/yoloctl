@@ -14,6 +14,8 @@ import (
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
+
+	"github.com/leogr/yoloctl/internal/mermaid/admit"
 )
 
 type workerLimits struct {
@@ -175,7 +177,7 @@ func render(ctx context.Context, runtime wazero.Runtime, compiled wazero.Compile
 	defer cancel()
 	out := boundedBuffer{limit: limits.stdout}
 	diagnostic := boundedBuffer{limit: 4096}
-	source, standIns := withStandIns(req.Source, method)
+	source, standIns := withStandIns(admit.RendererSource(req.Source), method)
 	// No preopens, environment, filesystem, sockets or inherited host handles.
 	module, err := runtime.InstantiateModule(ctx, compiled, wazero.NewModuleConfig().
 		WithName("").WithArgs("mermaid", strconv.Itoa(req.Width)).

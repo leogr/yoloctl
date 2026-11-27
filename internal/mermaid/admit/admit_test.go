@@ -136,19 +136,35 @@ func TestAcceptAndRejectTable(t *testing.T) {
 		{"sequenceDiagram\nA->>B: say #34;hi#34;", "line 2: entity code #34; is not supported in a sequence diagram"},
 		{"sequenceDiagram\nparticipant A as x #9829;", "line 2: entity code #9829; is not supported in a sequence diagram"},
 		{"sequenceDiagram\nA->>B: ticket 2", ""},
-		{"sequenceDiagram\nA->>B: x;B->>A: y", "line 2: a \";\" inside a line starts a new statement in Mermaid; put each statement on its own line"},                   // two messages drawn as one
-		{"sequenceDiagram\nA->>B: m\nNote over A: a;B->>A: yes", "line 3: a \";\" inside a line starts a new statement in Mermaid; put each statement on its own line"}, // the reply drawn inside the note
-		{"sequenceDiagram\nalt x;y\nA->>B: m\nend", "line 2: a \";\" inside a line starts a new statement in Mermaid; put each statement on its own line"},
-		{"sequenceDiagram\nalt x\nA->>B: m\nelse y;z\nA->>B: n\nend", "line 4: a \";\" inside a line starts a new statement in Mermaid; put each statement on its own line"},
-		{"sequenceDiagram\nparticipant A as Al;ice", "line 2: a \";\" inside a line starts a new statement in Mermaid; put each statement on its own line"},
-		{"sequenceDiagram\nA->>B: x;B->>A: y # c", "line 2: a \";\" inside a line starts a new statement in Mermaid; put each statement on its own line"}, // the first ; comes before the #
-		{"sequenceDiagram\nA->>B: hi;", "line 2: remove the trailing \";\""},                                                                              // drawn "hi;"
-		{"sequenceDiagram\nA->>B: hi; # c", "line 2: remove the trailing \";\""},
-		{"sequenceDiagram\nparticipant A;", "line 2: remove the trailing \";\""}, // a participant named "A;"
-		{"sequenceDiagram\nA->>B: hi\nactivate A;", "line 3: remove the trailing \";\""},
-		{"sequenceDiagram\nalt x\nA->>B: hi\nend;", "line 4: remove the trailing \";\""}, // the renderer fails
-		{"sequenceDiagram;\nA->>B: hi", "line 1: remove the trailing \";\""},             // the renderer fails
-		{"sequenceDiagram\n;\nA->>B: hi", "line 2: remove the trailing \";\""},
+		// Mermaid ends a sequence statement at each ";" (before any "#"); the
+		// renderer gets one statement per line, each checked at its own line.
+		{"sequenceDiagram\nA->>B: x;B->>A: y", ""},
+		{"sequenceDiagram\nA->>B: m\nNote over A: a;B->>A: yes", ""}, // a note, then a message
+		{"sequenceDiagram;A->>B: hi", ""},                            // on the header line
+		{"sequenceDiagram ; A->>B: x ; B->>A: y ;", ""},
+		{"sequenceDiagram;\nA->>B: hi", ""},
+		{"sequenceDiagram\n;\nA->>B: hi", ""},
+		{"sequenceDiagram\nA->>B: hi;", ""}, // at a line's end
+		{"sequenceDiagram\nA->>B: hi;;", ""},
+		{"sequenceDiagram\nparticipant A;", ""},
+		{"sequenceDiagram\nA->>B: hi\nactivate A;", ""},
+		{"sequenceDiagram\nalt x\nA->>B: hi\nend;", ""},
+		{"sequenceDiagram\nalt x;A->>B: m;else y;A->>B: n;end", ""},
+		{"sequenceDiagram\nA->>B: hi; # c", "line 2: unsupported statement"}, // as a line that starts with "#": the renderer fails on it
+		{"sequenceDiagram\nA->>B: x;B->>A: y # c", ""},                       // the first ; comes before the #
+		{"sequenceDiagram\nA->>B: hi; %% c; B->>A: in the comment", ""},
+		{"sequenceDiagram\nA->>B: hi;%%{init}%%", ""},
+		{"sequenceDiagram\nA->>B: x;b", "line 2: unsupported statement"},
+		{"sequenceDiagram\nalt x;y\nA->>B: m\nend", "line 2: unsupported statement"},
+		{"sequenceDiagram\nalt x\nA->>B: m\nelse y;z\nA->>B: n\nend", "line 4: unsupported statement"},
+		{"sequenceDiagram\nparticipant A as Al;ice", "line 2: unsupported statement"},
+		{"sequenceDiagram\nA->>B: hi;A-xB: no", "line 2: unsupported arrow"},
+		{"sequenceDiagram;sequenceDiagram", "line 1: unsupported statement"},
+		{"sequenceDiagram\nA->>B: m\nalt x;Note over A,B: n;A->>B: o;end", "line 3: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
+		{"sequenceDiagram\nalt x;A->>B: m", "block without end"},
+		{"sequenceDiagram\nA->>B: a#59;b", "line 2: entity code #59; is not supported in a sequence diagram"},
+		{"sequenceDiagram;A->>B: #quot;", "line 1: entity code #quot; is not supported in a sequence diagram"},
+		{"sequenceDiagram\nA->>B: file #2, C#; B->>A: still text", ""},                // after the first "#", a ";" stays text
 		{"sequenceDiagram\nA->>B: file #2, C#\nA->>B: hi # c;B->>A: next\n%% c;", ""}, // "#" drawn as text: a known difference
 		{"flowchart LR\nsubgraph \"Two\"\nB\nend", "line 2: quoted subgraph titles are not supported"},
 		{"flowchart LR\nsubgraph t[\"Three\"]\nB\nend", "line 2: quoted subgraph titles are not supported"},
@@ -249,6 +265,7 @@ func FuzzAdmission(f *testing.F) {
 		"sequenceDiagram\n actor A as U\n A->>+B: hi\n alt x\n Note over A,B: n\n else y\n end\n",
 		";", "%%\n", "flowchart LR\n A[\"a\"] -.->|l| B & C ==> D\n", "sequenceDiagram\n A-xB: no\n", "\xff",
 		"flowchart LR\n A -->|\"a | b\"| B -- \"c d\" --> C\n",
+		"sequenceDiagram;A->>B: x;Note over A: a;B->>A: y # c;d\n alt x;A->>B: m;end;\n",
 	} {
 		f.Add(seed)
 	}
@@ -268,7 +285,48 @@ func FuzzAdmission(f *testing.F) {
 				t.Fatalf("admitted a control character in %q", source)
 			}
 		}
+		// What the renderer gets is admitted the same way, has no statement
+		// separator left, and is rewritten only once.
+		drawn := RendererSource(source)
+		if again := Check(drawn); again != d {
+			t.Fatalf("renderer source %q: %+v, source %q: %+v", drawn, again, source, d)
+		}
+		if d.Kind == Sequence {
+			for _, line := range strings.Split(drawn, "\n") {
+				if raw := strings.TrimSpace(line); !strings.HasPrefix(raw, "%%") && splitsStatements(raw) {
+					t.Fatalf("renderer source %q keeps a separator in %q", drawn, line)
+				}
+			}
+		}
+		if again := RendererSource(drawn); again != drawn {
+			t.Fatalf("rewritten twice: %q then %q", drawn, again)
+		}
 	})
+}
+
+// The renderer gets one sequence statement per line, as Mermaid reads the
+// ";" (PLAN #13 item 3). Other lines and other diagrams stay byte for byte.
+func TestRendererSourceSplitsSequenceStatements(t *testing.T) {
+	for _, tc := range []struct{ source, want string }{
+		{"sequenceDiagram\nA->>B: x;B->>A: y", "sequenceDiagram\nA->>B: x\nB->>A: y"},
+		{"sequenceDiagram\nA->>B: m\nNote over A: a;B->>A: yes", "sequenceDiagram\nA->>B: m\nNote over A: a\nB->>A: yes"},
+		{"sequenceDiagram;A->>B: hi", "sequenceDiagram\nA->>B: hi"},
+		{"%% top;\n\nsequenceDiagram ; A->>B: hi ;", "%% top;\n\nsequenceDiagram\nA->>B: hi"},
+		{"sequenceDiagram\n  Note over A: a;B->>A: yes\n  end;", "sequenceDiagram\n  Note over A: a\n  B->>A: yes\n  end"},
+		{"sequenceDiagram\n;\nA->>B: hi;;", "sequenceDiagram\n\nA->>B: hi"},
+		{"sequenceDiagram\nA->>B: hi; %% c; B->>A: in the comment", "sequenceDiagram\nA->>B: hi"},
+		{"sequenceDiagram\nA->>B: x;B->>A: y # c;z", "sequenceDiagram\nA->>B: x\nB->>A: y # c;z"},
+		// No separator: the same string.
+		{"sequenceDiagram\nA->>B: hi # c;B->>A: next\n%% c;\n", "sequenceDiagram\nA->>B: hi # c;B->>A: next\n%% c;\n"},
+		{"sequenceDiagram\n    A->>B: hi  \n", "sequenceDiagram\n    A->>B: hi  \n"},
+		{"flowchart LR\nA-->B;\nB-->C; C-->D", "flowchart LR\nA-->B;\nB-->C; C-->D"},
+		{"graph TD;A-->B", "graph TD;A-->B"},
+		{"", ""},
+	} {
+		if got := RendererSource(tc.source); got != tc.want {
+			t.Errorf("RendererSource(%q) = %q, want %q", tc.source, got, tc.want)
+		}
+	}
 }
 
 // Admission is one pass over the statements, also for deep nesting: a

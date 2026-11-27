@@ -6,7 +6,8 @@ Width reporting verified on `b44aebcad9b93b2efaee1db48e34cb2f5982d4df`
 and accompanying changes.
 
 Cluster stand-ins verified on `eace98ecbb1991693f7b8629d8bc6d95452b3cad`
-and accompanying changes.
+and accompanying changes. Sequence statements verified on
+`e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
 
 Render deadline and exchange fail-safe verified on `910bb54b2de768615ffda1dff1d11a236b77a04a`
 and accompanying changes. Request cancellation verified on
@@ -50,6 +51,11 @@ unchanged. The clusters replace their stand-ins before the drawing checks; a
 run the renderer split or cut is a renderer failure, so the source shows.
 [2](#source-2) [7](#source-7)
 
+[FACT] Before the stand-ins, the worker passes the source through
+`admit.RendererSource`, which puts each `;`-separated sequence statement on its
+own line as admission checked it. The client's cache key and the views' source
+and copy keep the original fence bytes. [2](#source-2) [4](#source-4)
+
 [FACT] The client lazily starts one host worker with a minimal environment,
 its own process group and discarded stderr. The single slot waits under the
 caller's context. Once acquired, the original two-minute exchange guard covers
@@ -77,7 +83,7 @@ Under `-race` the tests that assert the real render deadline are skipped.
 ## Sources
 
 1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L54) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
-2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L36) — `runWorker`, `serveWorker`, `render`.
+2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render` (`admit.RendererSource`, then `withStandIns`).
 3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L189) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
 4. <a id="source-4"></a> [Client and cache](../../internal/mermaid/client.go#L157) — `Render`, `exchange`, `startLocked` (L89), `onHost`; cache.go `resultCache` (L36).
 5. <a id="source-5"></a> [Regressions](../../internal/mermaid/client_test.go#L1) — client cache/timeout/busy/hung-worker/protocol/host/too-tall/LRU and cooperative cancellation and a blocked frame write; worker_test.go controlled trap, real-limit timeout, deadline and output bounds.

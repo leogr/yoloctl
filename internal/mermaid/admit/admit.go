@@ -1,5 +1,7 @@
-// Package admit decides whether a Mermaid fence may be drawn. It validates
-// only: the worker gets the original source and alone adds width stand-ins.
+// Package admit decides whether a Mermaid fence may be drawn. Check validates
+// only. The worker gets the original source and alone rewrites it for the
+// renderer: RendererSource puts each sequence statement on its own line, and
+// the worker adds width stand-ins.
 // Every line must be recognized; anything else rejects the whole fence with a
 // short reason that the view shows next to the source.
 //
@@ -50,24 +52,14 @@ func Check(source string) Decision {
 		}
 	}
 	lines := strings.Split(source, "\n")
-	first := -1
-	var header []string
-	for i, line := range lines {
-		t := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
-		if t != "" && !strings.HasPrefix(t, "%%") {
-			first, header = i, strings.Fields(t)
-			break
-		}
-	}
-	if first < 0 || len(header) == 0 {
+	first := firstLine(lines)
+	if first < 0 {
 		return reject(Unknown, "empty diagram")
 	}
+	header := strings.Fields(strings.TrimSuffix(strings.TrimSpace(lines[first]), ";"))
 	switch {
-	case header[0] == "sequenceDiagram" && len(header) == 1:
-		if reason := sequenceSemicolon(lines[first]); reason != "" {
-			return reject(Sequence, "line %d: %s", first+1, reason)
-		}
-		return checkSequence(lines, first+1)
+	case isSequenceHeader(lines[first]):
+		return checkSequence(lines, first)
 	case header[0] == "graph" || header[0] == "flowchart":
 		if len(header) != 2 {
 			return reject(Flowchart, "flowchart needs one direction (TD, TB or LR)")
@@ -81,6 +73,18 @@ func Check(source string) Decision {
 	default:
 		return reject(Unknown, "only flowchart and sequence diagrams are drawn")
 	}
+}
+
+// firstLine is the index of the diagram's header line: the first one that is
+// not blank, a lone ";" or a "%%" comment. It is -1 when there is none.
+func firstLine(lines []string) int {
+	for i, line := range lines {
+		t := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		if t != "" && !strings.HasPrefix(t, "%%") {
+			return i
+		}
+	}
+	return -1
 }
 
 func isIDRune(r rune) bool {
@@ -447,11 +451,12 @@ var innerWords = map[string]bool{"else": true, "and": true}
 // arrows, longest first.
 var arrows = []string{"-->>", "->>", "-->", "->"}
 
-func checkSequence(lines []string, from int) Decision {
+// checkSequence checks every statement from the header line on (its first
+// statement is the header), each reported at its physical line.
+func checkSequence(lines []string, header int) Decision {
 	q := &sequence{}
-	for n := from; n < len(lines); n++ {
+	for n := header; n < len(lines); n++ {
 		raw := strings.TrimSpace(lines[n])
-		line := strings.TrimSuffix(raw, ";")
 		if strings.HasPrefix(raw, "%%") {
 			continue
 		}
@@ -460,15 +465,15 @@ func checkSequence(lines []string, from int) Decision {
 		if code := anyEntityCode(raw); code != "" {
 			return reject(Sequence, "line %d: entity code %s is not supported in a sequence diagram", n+1, code)
 		}
-		if reason := sequenceSemicolon(raw); reason != "" {
-			return reject(Sequence, "line %d: %s", n+1, reason)
-		}
-		if line == "" {
-			continue
+		statements := sequenceStatements(raw)
+		if n == header {
+			statements = statements[1:]
 		}
 		q.line0 = n + 1
-		if reason := q.line(line); reason != "" {
-			return reject(Sequence, "line %d: %s", n+1, reason)
+		for _, statement := range statements {
+			if reason := q.line(statement); reason != "" {
+				return reject(Sequence, "line %d: %s", n+1, reason)
+			}
 		}
 	}
 	if q.depth != 0 {
@@ -480,22 +485,74 @@ func checkSequence(lines []string, from int) Decision {
 	return Decision{Kind: Sequence}
 }
 
-// sequenceSemicolon refuses a ";" in a sequence line, final or not: Mermaid
-// ends a statement there, the renderer never does (it draws "hi;", makes
-// "participant A;" a participant named "A;", or fails on "end;"). A ";" after
-// a "#" is inside Mermaid's comment; the "#" itself is drawn as text, a known
-// difference kept so that a "#" can be shown at all.
-func sequenceSemicolon(raw string) string {
-	text, _, _ := strings.Cut(raw, "#")
-	i := strings.IndexByte(text, ';')
-	switch {
-	case i < 0:
-		return ""
-	case strings.TrimSpace(text[i+1:]) == "":
-		return `remove the trailing ";"`
-	default:
-		return `a ";" inside a line starts a new statement in Mermaid; put each statement on its own line`
+// sequenceStatements splits one trimmed sequence line into its statements,
+// trimmed and without empty ones. Mermaid ends a statement at each ";", the
+// renderer never does (it draws "hi;", makes "participant A;" a participant
+// named "A;", or fails on "end;"), so RendererSource gives it one statement
+// per line. A statement that starts with "%%" is a comment to the end of the
+// line. A ";" after the first "#" stays text: there Mermaid's comment starts,
+// but the "#" and what follows are drawn as text, a known difference kept so
+// that a "#" can be shown at all.
+func sequenceStatements(raw string) []string {
+	text, comment, hash := strings.Cut(raw, "#")
+	parts := strings.Split(text, ";")
+	if hash {
+		parts[len(parts)-1] += "#" + comment
 	}
+	var statements []string
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if strings.HasPrefix(part, "%%") {
+			break
+		}
+		if part != "" {
+			statements = append(statements, part)
+		}
+	}
+	return statements
+}
+
+// splitsStatements reports whether a trimmed sequence line holds a ";" that
+// ends a statement, before any "#".
+func splitsStatements(raw string) bool {
+	text, _, _ := strings.Cut(raw, "#")
+	return strings.Contains(text, ";")
+}
+
+// isSequenceHeader reports whether a diagram's first line starts a sequence
+// diagram: its first statement is the header alone.
+func isSequenceHeader(line string) bool {
+	statements := sequenceStatements(strings.TrimSpace(line))
+	return len(statements) > 0 && statements[0] == "sequenceDiagram"
+}
+
+// RendererSource is the text the renderer draws for a fence: a sequence
+// diagram with each statement on its own line, as Mermaid reads it. A line
+// without a ";" that ends a statement is kept byte for byte, and any other
+// diagram is returned unchanged. Source view and copy keep the original.
+func RendererSource(source string) string {
+	lines := strings.Split(source, "\n")
+	first := firstLine(lines)
+	if first < 0 || !isSequenceHeader(lines[first]) {
+		return source
+	}
+	changed := false
+	for n := first; n < len(lines); n++ {
+		raw := strings.TrimSpace(lines[n])
+		if strings.HasPrefix(raw, "%%") || !splitsStatements(raw) {
+			continue
+		}
+		indent := lines[n][:len(lines[n])-len(strings.TrimLeft(lines[n], " "))]
+		statements := sequenceStatements(raw)
+		for i := range statements {
+			statements[i] = indent + statements[i]
+		}
+		lines[n], changed = strings.Join(statements, "\n"), true
+	}
+	if !changed {
+		return source
+	}
+	return strings.Join(lines, "\n")
 }
 
 // notePlacement refuses the notes the renderer draws in the wrong place

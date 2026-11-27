@@ -1,9 +1,10 @@
 # Mermaid admission and fidelity corpus
 
-Verification: `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba` and accompanying changes; render deadline on `910bb54b2de768615ffda1dff1d11a236b77a04a`.
+Verification: `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba` and accompanying changes; render deadline on `910bb54b2de768615ffda1dff1d11a236b77a04a`; sequence statements on `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
 
 [FACT] `admit.Check` decides whether a fence may be drawn and never rewrites it:
-the worker gets the original source. It accepts `graph|flowchart` with TD,
+the worker gets the original source and alone rewrites it (`RendererSource`,
+below). It accepts `graph|flowchart` with TD,
 TB or LR (RL/BT refused) and `sequenceDiagram`; every non-blank, non-`%%` line
 must be recognized, otherwise the fence is refused with `line N: reason`. A
 header-less fence (only `;`, blanks or comments) is an empty diagram. Besides
@@ -42,12 +43,17 @@ draws); `-.` or `.-` in an unquoted `-- … -->` label (the edge turns dotted);
 entity codes other than `#34;` in node text, and every entity code in a
 subgraph title or a sequence diagram, where the renderer draws even `#34;` as
 typed (checked before a line's final `;` is dropped); and Markdown node text
-(`` ["`…`"] ``). In a sequence diagram every `;` before a `#` is refused, a
-trailing one too ("remove the trailing `;`"): Mermaid ends a statement there,
-the renderer never does (it draws `hi;` and a participant `A;`, and fails on
-`end;`). A `#` starts a comment in Mermaid sequence text but is drawn as text:
-a known difference, kept so a `#` can be shown. A `;` ending a plain subgraph
-title is drawn as in Mermaid and stays admitted. [1](#source-1) [2](#source-2)
+(`` ["`…`"] ``). A `;` ending a plain subgraph title is drawn as in Mermaid and
+stays admitted. [1](#source-1) [2](#source-2)
+
+[FACT] In a sequence diagram each `;` before the first `#` ends a statement, as
+in Mermaid, also on the header line and at a line's end; each is checked at its
+physical line. The renderer never splits (it draws `hi;`, a participant `A;`,
+fails on `end;`), so `RendererSource` gives it one statement per line and keeps
+other lines and diagrams byte for byte. A `%%` statement comments out the rest
+of its line; one starting with `#` is refused. A `#` in sequence text, and a
+`;` after it, is drawn as text where Mermaid starts a comment: a known
+difference, kept so a `#` can be shown. [1](#source-1) [2](#source-2) [5](#source-5)
 
 [FACT] Notes the pinned renderer draws in the wrong place are refused
 (`notePlacement`): it draws a note beside the message before it, and a block's
@@ -79,7 +85,8 @@ that every admitted combination draws correctly. [3](#source-3)
 
 ## Sources
 
-1. <a id="source-1"></a> [Validator](../../internal/mermaid/admit/admit.go#L1) — `Check`, `checkFlowchart`, `statement`, `node`, `edge`, `quotedReason`, `entityCode`, `anyEntityCode`, `dashQuotedLabel`, `pipeLabel`, `plainLabelReason`, `subgraphTitle`, `checkSequence`, `message`, `note`.
-2. <a id="source-2"></a> [Admission tests](../../internal/mermaid/admit/admit_test.go#L1) — accept/reject table (note placement, quoted edge labels and misdrawn shapes included), empty headers, no size limits, unchanged source, corpus split, `FuzzAdmission`.
+1. <a id="source-1"></a> [Validator](../../internal/mermaid/admit/admit.go#L1) — `Check`, `checkFlowchart`, `statement`, `node`, `edge`, `quotedReason`, `entityCode`, `anyEntityCode`, `dashQuotedLabel`, `pipeLabel`, `plainLabelReason`, `subgraphTitle`, `checkSequence`, `sequenceStatements`, `RendererSource`, `message`, `note`.
+2. <a id="source-2"></a> [Admission tests](../../internal/mermaid/admit/admit_test.go#L1) — accept/reject table (note placement, quoted edge labels and misdrawn shapes included), empty headers, no size limits, unchanged source, corpus split, `TestRendererSourceSplitsSequenceStatements`, `FuzzAdmission`.
 3. <a id="source-3"></a> [Fidelity corpus](../../internal/mermaid/fidelity_test.go#L1) — `TestFidelityCorpusMatchesReviewedGoldens` over testdata/fixtures and testdata/golden.
 4. <a id="source-4"></a> [Quoted label drawings](../../internal/mermaid/quoted_labels_test.go#L1) — `TestQuotedEdgeLabelsDrawAsUnquoted`, `TestQuotedEdgeLabelSpecialCharactersDrawVerbatim` with the embedded artifact at 40, 60 and 80 columns.
+5. <a id="source-5"></a> [Sequence statements drawn](../../internal/mermaid/sequence_statements_test.go#L1) — `TestSequenceStatementsDrawAsSeparateLines`: drawn as the same statements on separate lines.
