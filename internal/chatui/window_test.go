@@ -1039,3 +1039,51 @@ func TestOwnTableRowStaysOpenAcrossCopies(t *testing.T) {
 		t.Fatal("the opened row folded on the live copy of the same message")
 	}
 }
+
+// Review r5 (archyAstra): the reverse direction. A row the reader opened on
+// the live copy of their own table stays open when a window's AFTER page
+// first brings the history copy of that message into the window.
+func TestOwnTableRowOpenOnLiveStaysOpenInAfterPage(t *testing.T) {
+	r := newJumpRig(t, "#space")
+	m := r.m
+	table := "|Name|Detail|\n|---|---|\n|alpha|" + strings.Repeat("first detail ", 25) + strings.Repeat("x", 200) + "|\n|beta|" + strings.Repeat("second detail ", 25) + strings.Repeat("x", 200) + "|"
+	for _, msg := range msgs("#space", 70, 325) {
+		msg.Replay = true
+		if msg.ID == mid(70) {
+			msg.ClientID, msg.Nick, msg.Account, msg.Text = "send-70", "human", "", table
+		}
+		m.Update(IncomingMsg{Message: msg})
+	}
+	open := func(key string) bool {
+		t.Helper()
+		m.View()
+		i := m.indexOf(key)
+		if i < 0 {
+			t.Fatalf("%s is not shown", key)
+		}
+		body := m.body(&m.messages[i], m.lastTextWidth)
+		return len(body.closed) == 1
+	}
+	m.toggleTableRow(action{Kind: markdownview.IntentToggleTableRow, Value: "0:0", Extra: "client:send-70"})
+	if !open("client:send-70") {
+		t.Fatal("fixture: the toggle did not open the live copy's row")
+	}
+	r.jump(mid(25), "#space", msgs("#space", 1, 50))
+	if m.win == nil {
+		t.Fatal("fixture: the page should be a window")
+	}
+	m.scrollDown(100000)
+	q := r.last()
+	if q.After != mid(50) {
+		t.Fatalf("fixture: expected the page after the window: %+v", q)
+	}
+	page := msgs("#space", 51, 100)
+	page[19].Nick, page[19].Account, page[19].Text = "human", "", table // 70, from history: no client ID
+	m.Update(WindowPageMsg{ID: q.ID, Channel: "#space", Messages: page})
+	if m.win == nil || m.indexOf("server:"+mid(70)) < 0 {
+		t.Fatalf("fixture: the window should hold 70 without merging: window %v", m.win != nil)
+	}
+	if !open("server:" + mid(70)) {
+		t.Fatal("the AFTER page showed the reader's opened row folded")
+	}
+}

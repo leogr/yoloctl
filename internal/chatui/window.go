@@ -446,6 +446,9 @@ func (m *Model) edgePage(msg WindowPageMsg) {
 	} else {
 		m.messages = append(rows, m.messages...)
 	}
+	// The page can bring in the history copy of a message the live list
+	// holds with another key: the reader's own, with rows opened there.
+	m.carryRows(w.live.messages, rows)
 	m.touch()
 	m.boundWindow()
 	m.placeAt(at)
