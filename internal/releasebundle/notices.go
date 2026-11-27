@@ -2,21 +2,28 @@ package releasebundle
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
 // BuildNotices assembles one offline notice document for all four platforms.
 // Both architectures' Linux companions ship with every platform archive.
 func BuildNotices(project fs.FS) ([]byte, error) {
-	toolchain, err := goToolchainFS()
+	root, err := goToolchainRoot()
 	if err != nil {
 		return nil, err
 	}
+	return buildNotices(project, root)
+}
+
+func buildNotices(project fs.FS, toolchainRoot string) ([]byte, error) {
+	toolchain := os.DirFS(toolchainRoot)
 	var text bytes.Buffer
 	text.WriteString(`yoloctl third-party licences and notices
 
@@ -83,10 +90,13 @@ recipe are separate release materials.
 
 	for _, name := range []string{"LICENSE", "PATENTS"} {
 		if err := writeSection(toolchain, name, "Go toolchain/"+name); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("required Go toolchain notice %q is missing. Use the official Go distribution matching the release build: %w", filepath.Join(toolchainRoot, name), err)
+			}
 			return nil, err
 		}
 	}
-	err = fs.WalkDir(toolchain, "src/vendor", func(name string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(toolchain, "src/vendor", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -102,10 +112,10 @@ recipe are separate release materials.
 	return text.Bytes(), nil
 }
 
-func goToolchainFS() (fs.FS, error) {
+func goToolchainRoot() (string, error) {
 	root, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {
-		return nil, fmt.Errorf("locate Go toolchain for %s: %w", NoticesFile, err)
+		return "", fmt.Errorf("locate Go toolchain for %s: %w", NoticesFile, err)
 	}
-	return os.DirFS(strings.TrimSpace(string(root))), nil
+	return strings.TrimSpace(string(root)), nil
 }

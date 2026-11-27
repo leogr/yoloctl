@@ -1,6 +1,6 @@
 # Installation, releases and host homes
 
-Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `ea8d20939eca67c2533296507723e9be84efa5cf` with accompanying changes.
+Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
@@ -41,6 +41,11 @@ requires `NOTICES` for new archives and install sources. The archive check
 matches its bytes against the assembled source texts on every platform.
 Verification of an existing schema 1 installation keeps its historical file
 set. [5](#source-5) [6](#source-6) [8](#source-8)
+
+[FACT] Archive assembly and offline verification read toolchain notices from
+`go env GOROOT`. If `LICENSE` or `PATENTS` is missing, the error names the
+path and directs the release operator to the official Go distribution matching
+the build. [5](#source-5)
 
 [FACT] Manual release runs are read-only QA. Strict tags gate the same commit
 and host installer tests. Only publication has write/OIDC and Actions-read
@@ -130,7 +135,7 @@ ends the remaining advice walk. [9](#source-9)
    [gate regressions](../../scripts/test_lima_stack.py#L1).
 5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
-   [notice assembler](../../internal/releasebundle/notices.go#L13-L111), `BuildNotices`;
+   [notice assembler](../../internal/releasebundle/notices.go#L15-L121), `BuildNotices`, `goToolchainRoot`;
    [native preparation](../../Makefile#L48-L112), `native-embed`;
    [helper inputs](../../helperinputs.go#L27-L33), production closure.
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);

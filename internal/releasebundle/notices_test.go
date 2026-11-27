@@ -5,14 +5,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 	project := os.DirFS("../..")
-	toolchain, err := goToolchainFS()
+	root, err := goToolchainRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +47,7 @@ func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 	} {
 		checkSection(project, name, name)
 	}
-	checkSection(toolchain, "LICENSE", "Go toolchain/LICENSE")
+	checkSection(os.DirFS(root), "LICENSE", "Go toolchain/LICENSE")
 
 	const indexName = "LICENSES/INVENTORY.json"
 	const bundleName = "LICENSES/THIRD_PARTY_LICENSES.txt"
@@ -80,5 +83,24 @@ func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBuildNoticesReportsMissingGoToolchainNotice(t *testing.T) {
+	for _, missing := range []string{"LICENSE", "PATENTS"} {
+		t.Run(missing, func(t *testing.T) {
+			root := t.TempDir()
+			if missing == "PATENTS" {
+				if err := os.WriteFile(filepath.Join(root, "LICENSE"), []byte("test license\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := buildNotices(os.DirFS("../.."), root)
+			if !errors.Is(err, fs.ErrNotExist) ||
+				!strings.Contains(err.Error(), filepath.Join(root, missing)) ||
+				!strings.Contains(err.Error(), "official Go distribution matching the release build") {
+				t.Fatalf("expected missing notice path and toolchain guidance, got %v", err)
+			}
+		})
 	}
 }
