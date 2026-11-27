@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -147,89 +148,104 @@ func TestWorkerCheckpointHeldPastKillEndsAtFailSafe(t *testing.T) {
 	}
 }
 
+func serveTestPipe(t *testing.T, s *Server) (*Wire, <-chan struct{}) {
+	t.Helper()
+	client, server := net.Pipe()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.ServeConn(t.Context(), server, Principal{})
+	}()
+	t.Cleanup(func() {
+		_ = client.Close()
+		<-done
+	})
+	return NewWire(client, client), done
+}
+
 // Row 82: each wait of the opening exchange has its own fail-safe, so a slow
 // client whose waits add up past one fail-safe still gets its reply.
 func TestServerOpeningExchangeBoundsEachWait(t *testing.T) {
-	withFailSafe(t, 400*time.Millisecond)
-	s := &Server{Hello: hello(), Receipts: Receipts{t.TempDir()}}
-	client, server := net.Pipe()
-	defer func() { _ = client.Close() }()
-	done := make(chan struct{})
-	go func() { defer close(done); s.ServeConn(t.Context(), server, Principal{}) }()
-	wire := NewWire(client, client)
-	h := hello()
-	time.Sleep(250 * time.Millisecond)
-	if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
-		t.Fatal(err)
-	}
-	if f, err := wire.Read(); err != nil || f.Type != "hello" {
-		t.Fatal(f, err)
-	}
-	time.Sleep(250 * time.Millisecond)
-	req := request("control.ping")
-	if err := wire.Write(Frame{Type: "request", Request: &req}); err != nil {
-		t.Fatal(err)
-	}
-	for {
-		f, err := wire.Read()
-		if err != nil {
-			t.Fatal("slow client lost its reply:", err)
+	synctest.Test(t, func(t *testing.T) {
+		withFailSafe(t, 400*time.Millisecond)
+		s := &Server{Hello: hello(), Receipts: Receipts{t.TempDir()}}
+		wire, done := serveTestPipe(t, s)
+		synctest.Sleep(250 * time.Millisecond)
+		h := hello()
+		if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
+			t.Fatal(err)
 		}
-		if f.Type == "exit" {
-			if f.Status != 0 {
-				t.Fatal(f)
+		if f, err := wire.Read(); err != nil || f.Type != "hello" {
+			t.Fatal(f, err)
+		}
+		synctest.Sleep(250 * time.Millisecond)
+		req := request("control.ping")
+		if err := wire.Write(Frame{Type: "request", Request: &req}); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			f, err := wire.Read()
+			if err != nil {
+				t.Fatal("slow client lost its reply:", err)
 			}
-			break
+			if f.Type == "exit" {
+				if f.Status != 0 {
+					t.Fatal(f)
+				}
+				break
+			}
 		}
-	}
-	<-done
+		<-done
+	})
 }
 
 // A client silent on its hello, or after it, is dropped at the fail-safe.
 func TestServerOpeningExchangeDropsASilentClient(t *testing.T) {
-	withFailSafe(t, 300*time.Millisecond)
-	s := &Server{Hello: hello(), Receipts: Receipts{t.TempDir()}}
-	for _, afterHello := range []bool{false, true} {
-		client, server := net.Pipe()
-		done := make(chan struct{})
-		go func() { defer close(done); s.ServeConn(t.Context(), server, Principal{}) }()
-		if afterHello {
-			wire := NewWire(client, client)
-			h := hello()
-			if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
-				t.Fatal(err)
+	synctest.Test(t, func(t *testing.T) {
+		const failSafe = 300 * time.Millisecond
+		withFailSafe(t, failSafe)
+		s := &Server{Hello: hello(), Receipts: Receipts{t.TempDir()}}
+		for _, afterHello := range []bool{false, true} {
+			wire, done := serveTestPipe(t, s)
+			if afterHello {
+				h := hello()
+				if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
+					t.Fatal(err)
+				}
+				if f, err := wire.Read(); err != nil || f.Type != "hello" {
+					t.Fatal(f, err)
+				}
 			}
-			if f, err := wire.Read(); err != nil || f.Type != "hello" {
-				t.Fatal(f, err)
+			synctest.Sleep(failSafe - time.Nanosecond)
+			select {
+			case <-done:
+				t.Fatalf("afterHello=%v: client dropped before the fail-safe", afterHello)
+			default:
+			}
+			synctest.Sleep(time.Nanosecond)
+			select {
+			case <-done:
+			default:
+				t.Fatalf("afterHello=%v: silent client kept its connection", afterHello)
 			}
 		}
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("afterHello=%v: silent client kept its connection", afterHello)
-		}
-		_ = client.Close()
-	}
+	})
 }
 
-// A hello that arrives after today's 10-second connection deadline is served.
+// A hello that arrives after the former 10-second connection deadline is served.
 func TestServerOpeningExchangeServesALateHello(t *testing.T) {
-	if testing.Short() {
-		t.Skip("waits past the former 10-second limit")
-	}
-	s := &Server{Hello: hello(), Receipts: Receipts{t.TempDir()}}
-	client, server := net.Pipe()
-	defer func() { _ = client.Close() }()
-	go s.ServeConn(t.Context(), server, Principal{})
-	wire := NewWire(client, client)
-	h := hello()
-	time.Sleep(10500 * time.Millisecond)
-	if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
-		t.Fatal("late hello refused:", err)
-	}
-	if f, err := wire.Read(); err != nil || f.Type != "hello" {
-		t.Fatal(f, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		s := &Server{Hello: hello(), Receipts: Receipts{t.TempDir()}}
+		wire, _ := serveTestPipe(t, s)
+		synctest.Sleep(10500 * time.Millisecond)
+		h := hello()
+		if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
+			t.Fatal("late hello refused:", err)
+		}
+		if f, err := wire.Read(); err != nil || f.Type != "hello" {
+			t.Fatal(f, err)
+		}
+	})
 }
 
 // Case 2 of the G3 source review: a client that stops reading while a finished
@@ -244,10 +260,7 @@ func TestNonreadingClientAfterExitKeepsTheRecordedResult(t *testing.T) {
 		}
 		req := request("test.bulk-exit")
 		req.Args = []string{strconv.Itoa(code)}
-		client, server := net.Pipe()
-		done := make(chan struct{})
-		go func() { defer close(done); s.ServeConn(t.Context(), server, Principal{}) }()
-		wire := NewWire(client, client)
+		wire, done := serveTestPipe(t, s)
 		h := hello()
 		if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
 			t.Fatal(err)
@@ -275,7 +288,6 @@ func TestNonreadingClientAfterExitKeepsTheRecordedResult(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Fatalf("exit %d: a nonreading client held the finished command", code)
 		}
-		_ = client.Close()
 		r, err := s.Receipts.Read(req.ID)
 		if err != nil || r.State != "complete" || r.Status != code {
 			t.Fatalf("exit %d: receipt %+v, %v", code, r, err)
