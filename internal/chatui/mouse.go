@@ -44,6 +44,17 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			}
 			return nil
 		}
+		if m.onYou != nil {
+			switch mo.Button {
+			case tea.MouseWheelUp:
+				m.onYou.scroll = max(m.onYou.scroll-1, 0)
+				m.onYou.pinned = true
+			case tea.MouseWheelDown:
+				m.onYou.scroll++
+				m.onYou.pinned = true
+			}
+			return nil
+		}
 		var cmd tea.Cmd
 		switch mo.Button {
 		case tea.MouseWheelUp:
@@ -55,10 +66,22 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.hover = m.hoverAt(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
+		if m.onYou != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inTranscript(mo.X, mo.Y) {
+			m.drag = dragState{}
+			m.onYouPress(mo.X, mo.Y)
+			return nil
+		}
 		return m.mouseDown(mo)
 	case tea.MouseMotionMsg:
+		if m.onYou != nil && m.inTranscript(mo.X, mo.Y) {
+			m.hover = hoverKey{}
+			return nil
+		}
 		return m.mouseMove(mo)
 	case tea.MouseReleaseMsg:
+		if m.onYou != nil && m.overlay == nil && m.onYou.press.Kind != actNone {
+			return m.onYouRelease(mo.X, mo.Y)
+		}
 		return m.mouseUp(mo)
 	}
 	return nil

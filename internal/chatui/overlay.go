@@ -150,6 +150,7 @@ var helpSections = []struct {
 		{"/participants  /source  /quit", "Toggle the panel · toggle source view · leave"},
 		{"/filter [me | all | NAME …]", "Choose whose messages and mentions to show, or show only yours, everyone's, or those of the participants named"},
 		{"/thread", "Show only the thread of the selected message, or of the latest shown one"},
+		{onYouCommand, "Open " + onYouTitle + ": questions addressed to you across joined channels; also in Ctrl+G"},
 		{"", "Only these exact commands are intercepted; other text starting with / is sent as typed."},
 	}},
 	{"Leaving", [][2]string{
@@ -245,7 +246,7 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 		case overlaySettings:
 			o.index = min(o.index+1, len(m.settingRows())-1)
 		case overlayChannels:
-			o.index = min(o.index+1, len(m.order)-1)
+			o.index = min(o.index+1, len(m.order)) // the last row opens On you
 		case overlayFilter:
 			o.index = min(o.index+1, len(o.choices)-1)
 		default:
@@ -275,7 +276,12 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 		return m.activateSetting(m.settingRows()[o.index].id)
 	case overlayChannels:
 		m.overlay = nil
+		if o.index == len(m.order) {
+			m.openOnYou()
+			return nil
+		}
 		if o.index < len(m.order) {
+			m.onYou = nil
 			return m.chooseChannel(m.order[o.index])
 		}
 	case overlayFilter:
@@ -514,7 +520,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		rows = m.channelPickerRows(inner)
 		for i := range rows {
 			item := -1
-			if i < len(m.order) {
+			if i <= len(m.order) {
 				item = i
 			}
 			rowItems = append(rowItems, item)
@@ -754,6 +760,15 @@ func (m *Model) channelPickerRows(inner int) []string {
 		}
 		rows = append(rows, row+spaceview.StyleText(strings.Join(notes, " · "), spaceview.Style{FG: t.Dim}))
 	}
+	marker := "  "
+	if m.overlay.index == len(m.order) {
+		marker = spaceview.StyleText("› ", spaceview.Style{FG: t.Brand, Bold: true})
+	}
+	note := "questions addressed to you · " + onYouCommand
+	if m.onYou != nil {
+		note += " · shown"
+	}
+	rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, m.onYouHeading(), 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText(note, spaceview.Style{FG: t.Dim}))
 	rows = append(rows, "", spaceview.StyleText("/join NAME follows another channel; /part leaves one, keeping its draft.", spaceview.Style{FG: t.Dim}))
 	if m.catalogUnobserved {
 		rows = append(rows, spaceview.StyleText("Server application not checked; use chat status.", spaceview.Style{FG: t.Dim}))

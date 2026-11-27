@@ -405,6 +405,11 @@ type Model struct {
 	// last reconciled with (see reconcile).
 	self  string
 	bound nameBindings
+	// onYou is the open On you view (onyou.go), nil while a channel shows.
+	// Its answered and dismissed questions outlive it until chat closes.
+	onYou          *onYouState
+	onYouAnswered  map[questionKey]bool
+	onYouDismissed map[questionKey]bool
 }
 
 // wireLineBytes approximates the text one IRC line carries after the relay
@@ -534,6 +539,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case tea.PasteStartMsg:
+		if m.onYou != nil && m.onYou.prepared != nil {
+			m.editPreparedFromOnYou("") // the paste edits the prepared reply
+		}
 		m.pasting = true
 		m.suggest = nil
 	case tea.PasteEndMsg:
@@ -541,6 +549,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshSuggest()
 	case tea.PasteMsg:
 		if m.linkPrompt != nil || m.overlay != nil {
+			break
+		}
+		if m.onYou != nil {
+			m.onYouPaste(msg.Content)
 			break
 		}
 		m.quitArmed = false
@@ -706,7 +718,7 @@ func (m *Model) historyPage(msg HistoryPageMsg) {
 	m.touch()
 	switch {
 	case msg.Count == 0:
-		m.historyEnd = true
+		m.historyEnd, m.evictedOldest = true, false
 		m.say(levelInfo, "Beginning of retained history")
 	case msg.Count < 0:
 		m.say(levelWarn, "Older history is unavailable")
@@ -886,6 +898,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.noticeLevel <= levelOK {
 		m.clearNotice()
 	}
+	if m.pasting && m.onYou != nil {
+		return nil // no editor takes a paste while the view covers it
+	}
 	if m.pasting {
 		m.quitArmed = false
 		m.focus = focusComposer
@@ -904,6 +919,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	// extended committed text above/below always goes to the composer.
 	if cmd, handled := m.reopenKey(k); handled {
 		return cmd
+	}
+	if m.onYou != nil {
+		if cmd, handled := m.onYouKey(k, strings.ToLower(k.Keystroke())); handled {
+			return cmd
+		}
 	}
 	// Text-only/extended events are committed data, including payloads that
 	// spell a command name. Printable text with Shift is data too.
@@ -1499,6 +1519,9 @@ func (m *Model) slashCommand(text string) (tea.Cmd, bool) {
 	case len(fields) == 1 && fields[0] == "/settings":
 		clear()
 		m.openSettings()
+	case len(fields) == 1 && fields[0] == onYouCommand:
+		clear()
+		m.openOnYou()
 	case len(fields) == 1 && fields[0] == "/participants":
 		clear()
 		m.toggleParticipants()
@@ -1566,6 +1589,13 @@ func (m *Model) delivery(d DeliveryMsg) {
 		if d.State == Confirmed {
 			msg.ID = d.MessageID
 			msg.Error = ""
+			if msg.ReplyTo != "" && d.MessageID != "" {
+				// The receipt alone closes the question it answers.
+				if m.onYouAnswered == nil {
+					m.onYouAnswered = map[questionKey]bool{}
+				}
+				m.onYouAnswered[questionKey{m.name, msg.ReplyTo}] = true
+			}
 			if m.inflight == d.ID && m.editor.revision == m.sentRevision && m.replyRevision == m.sentReplyRevision && m.editor.text == m.sentDraft {
 				mixed := m.editor.remainder
 				if m.sentEnd < len(m.editor.text) {
@@ -1645,6 +1675,7 @@ func (m *Model) incoming(msg Message) {
 			return
 		}
 		at := min(m.olderAt, len(m.messages))
+		m.observeAnswer(msg)
 		m.messages = slices.Insert(m.messages, at, msg)
 		m.olderAt = at + 1
 		if m.selected >= at {
@@ -1656,7 +1687,7 @@ func (m *Model) incoming(msg Message) {
 	if m.filter != nil && !msg.Replay && !m.arrivalShown(msg) {
 		m.filter.hiddenNew++
 	}
-	if (!m.follow || !m.isCurrent()) && !msg.Replay {
+	if (!m.follow || !m.isCurrent() || m.onYou != nil) && !msg.Replay {
 		m.unread++
 		if msg.Account != m.opts.Account && mentions(msg.Text, m.selfNames()) {
 			m.unreadMentions++
@@ -1742,6 +1773,7 @@ func (m *Model) complete() bool {
 func (m *Model) append(msg Message) {
 	m.captureAnchor()
 	m.touch()
+	m.observeAnswer(msg)
 	m.messages = append(m.messages, msg)
 	bytes := 0
 	lines := 0
@@ -1776,6 +1808,9 @@ func (m *Model) append(msg Message) {
 func (m *Model) evict(i int) {
 	evicted := messageKey(m.messages[i])
 	m.touch()
+	if i == 0 {
+		m.evictedOldest = true // the start of retained history is gone
+	}
 	m.messages = slices.Delete(m.messages, i, i+1)
 	if !m.heldBeside(evicted) {
 		// A copy in the other list (window or live) still shows it.

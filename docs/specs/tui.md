@@ -193,6 +193,8 @@ is shown, outside the participant overlay) [17](#source-17),
 quick-reply questions (a final `choices` fence shown as chips that prepare an
 editable, literal reply to that message, inert to Enter until edited)
 [62](#source-62),
+an On you view (`/waiting` or Ctrl+G) of questions addressed to the local
+account across joined channels' loaded history [63](#source-63),
 explicit human channel selection that requests JOIN when needed (with drafts
 kept and fresh catalog/server ACL admission), while background updates and
 explicit part never automatically rejoin [18](#source-18),
@@ -534,3 +536,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 60. <a id="source-60"></a> [Terminal core compile cache](../digests/terminal-core-cache.md).
 61. <a id="source-61"></a> [Chat jumps to messages](../digests/chat-jumps.md).
 62. <a id="source-62"></a> [Chat quick replies](../digests/chat-quick-replies.md).
+63. <a id="source-63"></a> [Chat On you view](../digests/chat-on-you.md).

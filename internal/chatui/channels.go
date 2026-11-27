@@ -82,6 +82,9 @@ type channelView struct {
 	// held: a choice was refused because this draft exists; Enter does
 	// nothing until the person returns to the draft deliberately.
 	held bool
+	// evictedOldest: the oldest retained message was evicted since history
+	// last reached its start, so earlier messages are no longer loaded.
+	evictedOldest bool
 	// choices caches quick-reply recognitions by message (choices.go).
 	choices map[string]choiceResult
 	// generation counts changes to transcript rows (see touch); scrolling

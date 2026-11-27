@@ -77,11 +77,15 @@ func (m *Model) bindings() nameBindings {
 		for _, mem := range v.members {
 			bindName(b.observed, mem.Nick, mem.Account)
 		}
-		for _, msg := range v.messages {
-			if msg.Account == "" && msg.ClientID != "" {
-				continue // my send, not echoed yet: shown under my live nick
+		// Both loaded lists: switching history windows never changes whom
+		// an observed nickname names.
+		for _, list := range v.lists() {
+			for _, msg := range list {
+				if msg.Account == "" && msg.ClientID != "" {
+					continue // my send, not echoed yet: shown under my live nick
+				}
+				bindName(b.observed, msg.Nick, msg.Account)
 			}
-			bindName(b.observed, msg.Nick, msg.Account)
 		}
 	}
 	return b

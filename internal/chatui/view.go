@@ -150,6 +150,10 @@ func (m *Model) View() tea.View {
 	}
 	top := len(lines)
 	draft, cursorRow, cursorCol := m.layoutDraft()
+	if m.onYou != nil {
+		// The view takes every key: no draft is shown or edited under it.
+		draft, cursorRow, cursorCol = nil, 0, 0
+	}
 	tw := m.transcriptWidth()
 	m.lastTextWidth = m.textWidth()
 	transcript := m.buildTranscript(tw)
@@ -169,7 +173,7 @@ func (m *Model) View() tea.View {
 		blankRows = 0
 	}
 	boxRows := padRows + blankRows
-	if m.replyTo != "" {
+	if m.replyTo != "" && m.onYou == nil {
 		boxRows++
 	}
 	dividerRows := 1
@@ -191,9 +195,17 @@ func (m *Model) View() tea.View {
 	m.place(transcript, bodyHeight)
 	m.lastTranscript = transcript
 	m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptWidth: tw}
+	// On you draws over the channel's body; the channel keeps its layout,
+	// reading position and selection for when the view closes.
+	scroll := m.scroll
+	if m.onYou != nil {
+		transcript = m.onYouTranscript(tw)
+		scroll = m.onYou.place(transcript, bodyHeight)
+		m.onYou.rows, m.onYou.top = transcript, top
+	}
 
 	var hl func(row transcriptRow) func(run) (int, int)
-	if m.sel != nil {
+	if m.sel != nil && m.onYou == nil {
 		if ia, la, oa, ib, lb, ob, ok := m.ordered(*m.sel); ok {
 			hl = func(row transcriptRow) func(run) (int, int) {
 				lo, hi, ok := m.rowRange(row, ia, la, oa, ib, lb, ob)
@@ -215,7 +227,7 @@ func (m *Model) View() tea.View {
 	selStyle := m.selectionStyle()
 	for i := range bodyHeight {
 		line := strings.Repeat(" ", tw)
-		if j := m.scroll + i; j < len(transcript) {
+		if j := scroll + i; j < len(transcript) {
 			row := transcript[j]
 			var f func(run) (int, int)
 			if hl != nil {
@@ -254,21 +266,27 @@ func (m *Model) View() tea.View {
 	}
 	if padRows > 0 {
 		// Visual padding only: it is not a line of the draft.
-		m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
+		if m.onYou == nil {
+			m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
+		}
 		lines = append(lines, m.inputRow(nil, 0, false, w, len(lines)))
 	}
-	if m.replyTo != "" {
+	if m.replyTo != "" && m.onYou == nil {
 		lines = append(lines, m.replyRow(w, len(lines)))
 	}
 	first := max(cursorRow-inputRows+1, 0)
 	m.layout.inputTop, m.layout.inputRows, m.layout.firstDraftRow, m.layout.draftRows = len(lines), inputRows, first, draft
-	m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), y1: len(lines) + inputRows, area: hitComposer})
+	if m.onYou == nil {
+		m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), y1: len(lines) + inputRows, area: hitComposer})
+	}
 	for i := range inputRows {
 		lines = append(lines, m.inputRow(draft, first+i, i == 0 && first == 0, w, len(lines)))
 	}
 	if blankRows > 0 {
 		// Visual padding below the last visible line, like the row above.
-		m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
+		if m.onYou == nil {
+			m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
+		}
 		lines = append(lines, m.inputRow(nil, 0, false, w, len(lines)))
 	}
 	if stopped {
@@ -293,7 +311,7 @@ func (m *Model) View() tea.View {
 	// All motion, so a buttonless pointer can highlight click targets.
 	v.MouseMode = tea.MouseModeAllMotion
 	v.WindowTitle = windowtitle.Format(m.opts.Space, "chat")
-	if m.focus == focusComposer && m.overlay == nil && !m.prepared && !m.held {
+	if m.focus == focusComposer && m.overlay == nil && !m.prepared && !m.held && m.onYou == nil {
 		v.Cursor = tea.NewCursor(composerIndent+cursorCol, m.layout.inputTop+cursorRow-first)
 	}
 	// Request repeat metadata where supported so holding Ctrl+O cannot
@@ -424,6 +442,9 @@ func (m *Model) topBar(w int) string {
 	}
 	base := []run{deco(" "+spaceview.ChatIcon+" ", st(t.Room, true)), deco(oneLine(m.opts.Space), st(t.Bright, true)), deco(" ", st(0, false))}
 	channel := part{[]run{deco(m.name, st(t.Room, true))}, "channels"}
+	if m.onYou != nil {
+		channel.runs = []run{deco(m.onYouHeading(), st(t.Brand, true))}
+	}
 	if len(m.order) > 1 {
 		channel.runs = append(channel.runs, deco(" ▾", st(t.Dim, false)))
 	}
@@ -699,6 +720,9 @@ func (m *Model) inputRow(draft []draftRow, n int, first bool, w, y int) string {
 	}
 	runs := []run{deco("▌ ", accent), deco(prompt, spaceview.Style{FG: accent.FG, BG: bg, Bold: true})}
 	switch {
+	case m.onYou != nil && first:
+		placeholder, _ := m.onYouHints()
+		runs = append(runs, deco(truncate(m.widthMethod, placeholder, max(w-composerIndent-1, 0), "…"), spaceview.Style{FG: t.Dim, BG: bg}))
 	case m.editor.text == "" && first:
 		status := m.composerStatus()
 		hint := status.placeholder
@@ -798,7 +822,7 @@ func (m *Model) footer(w, y int) string {
 	if m.reopenOffered() {
 		return m.reopenFooter(w, y)
 	}
-	if m.actionsShown() {
+	if m.actionsShown() && m.onYou == nil {
 		msg := m.selectedMessage()
 		who := m.author(msg)
 		runs := []run{deco(" ", dim), deco(iconSlot(m.widthMethod, who.glyph), spaceview.Style{FG: who.color}), deco(who.name, spaceview.Style{FG: who.color, Bold: true}), deco(" "+msg.Time.Local().Format("15:04")+"  ", dim)}
@@ -835,6 +859,16 @@ func (m *Model) footer(w, y int) string {
 	var hints []hint
 	defaultHints := false
 	switch {
+	case m.onYou != nil:
+		_, keys := m.onYouHints()
+		for _, k := range keys {
+			hints = append(hints, hint{k[0], k[1]})
+		}
+	case m.prepared:
+		// Enter is held: say what works instead of "Enter send".
+		hints = []hint{{"Tab or type", "to edit, then Enter"}, {"Esc", "discards"}}
+	case m.held:
+		hints = []hint{{"Tab or type", "to edit, then Enter"}, {"Esc", "keeps it"}}
 	case m.suggest != nil:
 		hints = []hint{{"↑↓", "choose"}, {"Tab/Enter", "insert"}, {"Esc", "close"}}
 	case m.sel != nil && chip != nil:

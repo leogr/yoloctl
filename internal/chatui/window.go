@@ -248,6 +248,7 @@ func mergeable(page, live []Message) ([]Message, bool) {
 func (m *Model) prependLive(rows []Message) {
 	for i := range rows {
 		rows[i].Delivery = Confirmed
+		m.observeAnswer(rows[i])
 	}
 	m.messages = append(slices.Clone(rows), m.messages...)
 	if m.selected >= 0 {
@@ -442,6 +443,9 @@ func (m *Model) edgePage(msg WindowPageMsg) {
 		return
 	}
 	at := m.here()
+	for _, row := range rows {
+		m.observeAnswer(row)
+	}
 	if after {
 		m.messages = append(m.messages, rows...)
 	} else {

@@ -163,6 +163,6 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L350) — `switchSpace` changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L47) — `TestSpaceSwitchConfirmationAndWarnings`.
 35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L1992-L2000) — `View` uses the selected or attached space and current tab title.
-36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L295) — `View` formats its title using `opts.Space`.
+36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L313) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L685) — `View` formats its title using `opts.Space`.
 38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L371-L389) — `callControllerTerminal` passes `req.Space` to `RunAttached`.

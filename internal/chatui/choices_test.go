@@ -453,3 +453,22 @@ func TestChoicesAtNarrowWidthWrapAndStillWork(t *testing.T) {
 		t.Fatalf("narrow: %+v", *sends)
 	}
 }
+
+// While Enter is held, the footer says what works instead of "Enter send".
+func TestHeldEnterFooterSaysWhatWorks(t *testing.T) {
+	m, _ := questionModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
+	clickChip(t, m, "Nightly")
+	press(m, tea.KeyEnter, 0) // clears the notice; Enter does nothing
+	if out := view(m); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab or type to edit, then Enter · Esc discards") {
+		t.Fatalf("prepared footer:\n%s", out)
+	}
+	m2, _ := questionModel(t)
+	m2.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
+	paste(m2, "draft")
+	clickChip(t, m2, "Nightly")
+	press(m2, tea.KeyEnter, 0)
+	if out := view(m2); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab or type to edit, then Enter · Esc keeps it") {
+		t.Fatalf("held footer:\n%s", out)
+	}
+}

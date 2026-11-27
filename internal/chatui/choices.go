@@ -175,7 +175,8 @@ func (m *Model) prepareReply(msg *Message, text string) bool {
 	if e.text != "" || len(e.folds) > 0 || m.replyTo != "" && m.replyTo != msg.ID {
 		// Enter waits until the person returns to that draft deliberately.
 		m.held = true
-		m.say(levelWarn, m.name+" already has a draft or reply; it was kept. Tab or type to return to it; send or clear it, then choose again")
+		// Info, so the next key leaves the footer saying what works.
+		m.say(levelInfo, m.name+" already has a draft or reply; it was kept")
 		return false
 	}
 	if text != "" {

@@ -25,7 +25,8 @@ reply to that exact message in its channel's composer and sends nothing. The
 composer must be empty, without images and without another reply target;
 otherwise the draft, its target and focus are kept with a notice, and Enter
 does nothing until Tab, typing, a paste or a click returns to that draft; Esc
-then first releases the hold, keeping a prepared reply prepared. A label over the draft limit reports the limit and
+then first releases the hold, keeping a prepared reply prepared. While Enter is held the footer says
+"Tab or type to edit, then Enter" and what Esc does, never "Enter send". A label over the draft limit reports the limit and
 changes nothing. The prepared draft hides
 the cursor and its reply strip says how to edit. Enter, repeated Enter and
 other keys do nothing; Tab, a click in the editor, typed text, any paste,
@@ -50,7 +51,7 @@ existing box gets it with its next image, after `box recreate`. [7](#source-7)
 1. <a id="source-1"></a> [Recognition](../../internal/markdownview/choices.go#L26) — `ParseChoices`, `Choices`.
 2. <a id="source-2"></a> [Chat choices](../../internal/chatui/choices.go#L1) — `messageChoices` (cached), `literalDraft`, `choiceRows`, `choiceActions`, `prepareReply`, `discardPrepared`, `preparedKey`.
 3. <a id="source-3"></a> [Rendering](../../internal/chatui/transcript.go#L133) — `body` (context only), `transcript` (choice rows); `replyRow` and the cursor in view.go.
-4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L877) — `key`, `escape`, `slashCommand`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
+4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L889) — `key`, `escape`, `slashCommand`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
 5. <a id="source-5"></a> [Recognition regressions](../../internal/markdownview/choices_test.go#L9) — `TestParseChoicesRecognizesOnlyTheFinalTopLevelBlock`.
 6. <a id="source-6"></a> [Chat regressions](../../internal/chatui/choices_test.go#L1) — rendering and copy, inert Enter, typed text and paste, keyboard choices, literal `/part` through switches, a cancelled reply, conflicting and oversized choices, Quote in the context, the cache, pending then confirmed questions, narrow views.
 7. <a id="source-7"></a> [Skill packaging](../../internal/features/airc.go#L19) — `chatChoicesSkill`, `chatChoicesInstall`; chat-choices-skill/SKILL.md; `TestChatChoicesSkillShipsOutsideTheAIRCGuard`.
