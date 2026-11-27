@@ -514,7 +514,10 @@ The phases are:
   its parent as caller, and the caller holding the LISTEN socket and the
   accepted connection, plus the bytes the stand-in received (always zero). A
   plain attach takes no browser requests, so no host browser opens and every
-  URL is synthetic. Runs on Firecracker and on Lima; set `OAUTH_CALLBACK_OUT`
+  URL is synthetic. The verdict needs exactly those three rows with one holder
+  report each (read with `space logs --unit`, so it works on Firecracker and
+  Lima); a missing, repeated or extra row or report fails. Standalone runs pick
+  the backend with `SMOKE_BACKEND` (Lima unless set); set `OAUTH_CALLBACK_OUT`
   to keep the results after cleanup;
 - `smoke-controller-operator`: native declaration storage, the shared in-box CLI,
   nested exec bytes, concurrent host/helper writers, forbidden scopes and private

@@ -158,6 +158,7 @@ host-renderer-check:
 
 test-scripts:
 	python3 -B -m unittest discover -s scripts -p test_mermaid_build.py
+	python3 -B -m unittest discover -s scripts -p test_oauth_callback.py
 	python3 -B -m unittest discover -s scripts -p test_vendor_openshell.py
 	python3 -B -m unittest discover -s scripts -p test_openshell_build.py
 	python3 -B -m unittest discover -s scripts -p test_helper_release.py

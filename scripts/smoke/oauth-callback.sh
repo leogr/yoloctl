@@ -44,9 +44,10 @@ smoke_info "agentless box whose session command is the sign-in program stand-in"
 [[ -f "$RESULT" ]] || smoke_fail "fixture wrote no result; see ${OUT}/attach.err"
 cp "$RESULT" "${OUT}/fixture-result.json"
 
-"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- sh -c \
-	"grep -hF 'browser caller check' /var/log/yoloctl-units/yoloctl-session-${BOX}.service* || true" \
-	>"${OUT}/holder-caller.log"
+# The holder's unit log: a file in a Firecracker guest, the journal in Lima.
+"$YOLOCTL" space logs "$SMOKE_SPACE" --unit "yoloctl-session-${BOX}.service" >"${OUT}/holder.log" 2>"${OUT}/holder.err" ||
+	smoke_fail "could not read the holder log; see ${OUT}/holder.err"
+grep -F 'browser caller check' "${OUT}/holder.log" >"${OUT}/holder-caller.log" || true
 KERNEL="$("$YOLOCTL" space ssh "$SMOKE_SPACE" -- uname -r 2>/dev/null || echo unknown)"
 CANDIDATE="$("$YOLOCTL" version 2>/dev/null | tr '\n' ' ' || echo unknown)"
 if command -v sha256sum >/dev/null 2>&1; then SUM=(sha256sum); else SUM=(shasum -a 256); fi

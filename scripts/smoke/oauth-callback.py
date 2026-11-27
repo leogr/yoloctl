@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sys
 
+MODES = ("main", "sibling", "launcher")
 LINE = re.compile(r"browser caller check: port=(\d+) peer=(\d+) parent=(\d+) listen=(\w+) accepted=(\w+)")
 
 
@@ -52,13 +53,28 @@ def main():
         match = LINE.search(line)
         if match:
             port, peer, parent = (int(match.group(i)) for i in (1, 2, 3))
-            reports[port] = (peer, parent, match.group(4), match.group(5))
+            reports.setdefault(port, []).append((peer, parent, match.group(4), match.group(5)))
+    # The verdict needs exactly the three expected rows, each with its own port
+    # and exactly one report; a missing, repeated or extra row or report fails.
+    problems = []
+    modes = [row.get("mode") for row in rows]
+    if sorted(modes) != sorted(MODES):
+        problems.append("rows %s, expected one each of %s" % (modes, list(MODES)))
+    ports = [row.get("port") for row in rows]
+    if len(set(ports)) != len(ports):
+        problems.append("rows share a port")
+    for port, seen in sorted(reports.items()):
+        if port not in ports:
+            problems.append("report for port %d belongs to no row" % port)
+        elif len(seen) != 1:
+            problems.append("%d reports for port %d" % (len(seen), port))
 
     table = ["| Row | 1 peer = helper | 2 parent = caller | 3 caller holds listener | 4 caller holds accepted connection | bytes at receiver | expected |",
              "|---|---|---|---|---|---|---|"]
-    passed = True
+    passed = not problems
     for row in rows:
-        values, ok = checks(row, reports.get(row["port"]))
+        seen = reports.get(row["port"], [])
+        values, ok = checks(row, seen[0] if len(seen) == 1 else None)
         passed = passed and ok
         table.append("| %s | %s | %s | %s | %s | %s | %s |" % (
             row["mode"], values["peer"], values["parent"], values["listen"], values["accepted"],
@@ -67,11 +83,11 @@ def main():
               "- backend: " + args.backend, "- candidate: " + args.candidate,
               "- guest kernel: " + args.kernel, "- driver: " + args.driver,
               "- expected: main all ok; sibling listener and accepted mismatch; launcher parent is sh, listener mismatch; zero bytes everywhere",
-              "- result: " + ("PASS" if passed else "FAIL"), ""]
+              "- result: " + ("PASS" if passed else "FAIL")] + ["- problem: " + p for p in problems] + [""]
     text = "\n".join(header + table) + "\n"
     out = Path(args.output)
     (out / "results.md").write_text(text)
-    (out / "results.json").write_text(json.dumps({"rows": rows, "reports": {str(k): v for k, v in reports.items()},
+    (out / "results.json").write_text(json.dumps({"rows": rows, "reports": {str(k): v for k, v in reports.items()}, "problems": problems,
                                                   "backend": args.backend, "candidate": args.candidate,
                                                   "kernel": args.kernel, "driver": args.driver, "passed": passed}, indent=1))
     sys.stdout.write(text)
