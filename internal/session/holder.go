@@ -55,6 +55,9 @@ type HolderOptions struct {
 	HostIntegration bool
 	// Canonical host workdir for optional image reuse; empty for ephemeral boxes.
 	HostWorkdir string
+	// Run is the box container run whose processes the sign-in callback
+	// check may read; zero leaves that check unavailable.
+	Run RunIdentity
 	// StartMain starts the session as the box's main process (stop-box
 	// route M-b, section 3): attach to openshell-main with every key
 	// forwarded, then hand the launch to the box's launcher. Otherwise the
@@ -140,6 +143,7 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 
 	h := &holder{
 		hostCtx:       ctx,
+		run:           opts.Run,
 		ring:          NewRing(opts.RingBytes),
 		terminalInput: &terminalInputState{},
 		logf:          logf,
@@ -468,6 +472,7 @@ type holder struct {
 	input          chan []byte
 	admissions     sync.WaitGroup
 	hostCtx        context.Context
+	run            RunIdentity // the box run the callback check may read
 	browserPending map[string]browserPending
 	activity       uint64
 	lastInput      InputActivity

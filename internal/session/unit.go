@@ -34,6 +34,8 @@ type UnitSpec struct {
 	TitleStrip      string
 	HostIntegration bool
 	HostWorkdir     string // canonical host path; empty for ephemeral boxes
+	// Run is the box container run the holder serves; zero when unknown.
+	Run RunIdentity
 	// LaunchToken, when set, is written into the holder's marker and
 	// tombstone so the controller can tell which launch they belong to.
 	LaunchToken string
@@ -117,6 +119,12 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 		args = append(args, "--host-integration")
 		if spec.HostWorkdir != "" {
 			args = append(args, "--host-workdir", spec.HostWorkdir)
+		}
+		if spec.Run != (RunIdentity{}) {
+			if !spec.Run.Valid() {
+				return nil, fmt.Errorf("session: holder unit for %s has an invalid container run", spec.Agentbox)
+			}
+			args = append(args, "--run-container", spec.Run.ContainerID, "--run-pid", fmt.Sprint(spec.Run.PID), "--run-started", spec.Run.StartedAt)
 		}
 	}
 	args = append(args, "--")

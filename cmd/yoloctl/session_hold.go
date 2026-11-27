@@ -33,6 +33,9 @@ func newSessionHoldCmd() *cobra.Command {
 		titleStrip      string
 		hostIntegration bool
 		hostWorkdir     string
+		runContainer    string
+		runPID          int
+		runStarted      string
 		launchToken     string
 		startMain       bool
 		markMain        bool
@@ -53,6 +56,10 @@ func newSessionHoldCmd() *cobra.Command {
 			}
 			if launchToken != "" && !session.ValidLaunchToken(launchToken) {
 				return fmt.Errorf("invalid --launch-token")
+			}
+			run := session.RunIdentity{ContainerID: runContainer, PID: runPID, StartedAt: runStarted}
+			if run != (session.RunIdentity{}) && !run.Valid() {
+				return fmt.Errorf("invalid --run-container, --run-pid or --run-started")
 			}
 			// Path flags exist for tests; production runs derive
 			// everything from the agentbox name.
@@ -96,6 +103,7 @@ func newSessionHoldCmd() *cobra.Command {
 				TitleStrip:        titleStrip,
 				HostIntegration:   hostIntegration,
 				HostWorkdir:       hostWorkdir,
+				Run:               run,
 				StartMain:         startMain,
 				RefusalPath:       session.RefusalPath(agentbox),
 				MarkMain:          markMain,
@@ -134,6 +142,9 @@ func newSessionHoldCmd() *cobra.Command {
 	cmd.Flags().StringVar(&launchToken, "launch-token", "", "Launch correlation token written into the marker and tombstone (32 lowercase hex characters)")
 	cmd.Flags().BoolVar(&hostIntegration, "host-integration", false, "Enable session-scoped browser requests and sandbox image transfer")
 	cmd.Flags().StringVar(&hostWorkdir, "host-workdir", "", "Canonical host workdir for verified image reuse (empty for ephemeral boxes)")
+	cmd.Flags().StringVar(&runContainer, "run-container", "", "Box container ID of the run this holder serves")
+	cmd.Flags().IntVar(&runPID, "run-pid", 0, "VM PID of that run's task")
+	cmd.Flags().StringVar(&runStarted, "run-started", "", "Start time of that run's task, as inspect reported it")
 	cmd.Flags().BoolVar(&startMain, "start-main", false, "Start the session as the box's main process: attach to it and hand it the launch (managed launches into a box created with the launcher)")
 	cmd.Flags().StringVar(&mainRecord, "main-record", "", "A main start's selected generation record (record.json), for reading PID 1's exit code when the connection ends without a status")
 	cmd.Flags().StringVar(&mainRecordSHA, "main-record-sha256", "", "SHA-256 of the selected generation record verified by the caller")

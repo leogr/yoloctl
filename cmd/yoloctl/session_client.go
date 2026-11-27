@@ -652,6 +652,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			TitleStrip:       titleStrip,
 			HostIntegration:  true,
 			HostWorkdir:      sessionHostWorkdir(cfg.Workdir),
+			Run:              runIdentityFn(ctx, c, name),
 			LaunchToken:      token,
 			StartMain:        mode == startMain,
 			MarkMain:         mode == startMarked,
@@ -895,6 +896,21 @@ const (
 
 // mainRecordFn names a main start's selected generation (record.json and the
 // verified record's hash) for the box's current container; tests replace it.
+// runIdentityFn names the box run a new holder serves, for the sign-in
+// callback check. An unreadable or stopped container leaves it empty: the
+// session still starts and the check reports the run as unavailable.
+var runIdentityFn = func(ctx context.Context, c *container.Client, name string) session.RunIdentity {
+	d, err := c.Inspect(ctx, name)
+	if err != nil || !d.Running {
+		return session.RunIdentity{}
+	}
+	run := session.RunIdentity{ContainerID: d.ID, PID: d.PID, StartedAt: d.StartedAt}
+	if !run.Valid() {
+		return session.RunIdentity{}
+	}
+	return run
+}
+
 var mainRecordFn = func(ctx context.Context, c *container.Client, name string) (string, string, error) {
 	d, err := c.Inspect(ctx, name)
 	if err != nil {
