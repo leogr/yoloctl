@@ -6,6 +6,7 @@ import (
 	"hash/maphash"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/colorprofile"
@@ -109,6 +110,11 @@ func (v tFlag) Contains(c tFlag) bool {
 	return v&c == c
 }
 
+type widthMarkEntry struct {
+	scalar    rune
+	sensitive bool
+}
+
 // TerminalRenderer is a terminal screen render and lazy writer that buffers
 // the output until it is flushed. It handles rendering a screen from a
 // [Buffer] to the terminal with the minimal necessary escape sequences to
@@ -146,11 +152,12 @@ type TerminalRenderer struct {
 	caps             capabilities // terminal control sequence capabilities
 	atPhantom        bool         // whether the cursor is out of bounds and at a phantom cell
 	noWrapLine       bool         // whether autowrap is off for the line currently being repainted
-	driftRows        []bool       // rows holding a cell the terminal may measure differently
-	termW, termH     int          // the size [TerminalRenderer.Resize] was last told
-	termResized      bool         // whether the terminal changed size since the last render
-	damaged          []bool       // rows this render disturbed itself, see [TerminalRenderer.damage]
-	logger           Logger       // The logger used for debugging.
+	widthMarks       [128]widthMarkEntry
+	driftRows        []bool // rows holding a cell the terminal may measure differently
+	termW, termH     int    // the size [TerminalRenderer.Resize] was last told
+	termResized      bool   // whether the terminal changed size since the last render
+	damaged          []bool // rows this render disturbed itself, see [TerminalRenderer.damage]
+	logger           Logger // The logger used for debugging.
 
 	// profile is the color profile to use when downsampling colors. This is
 	// used to determine the appropriate color the terminal can display.
@@ -832,52 +839,101 @@ func (s *TerminalRenderer) el0Cost() int {
 	return len(ansi.EraseLineRight)
 }
 
-// lineHasDrift reports whether the line contains a cell that a cell-level
-// diff cannot safely reposition across: a wide cell (width > 1), or a cell
-// whose width the terminal may measure differently than the model. Wide cells
-// occupy several columns, so a diff that lands on a continuation column splits
-// the character; and a width disagreement means the model cannot know which
-// column each glyph landed on.
-func lineHasDrift(m ansi.Method, line Line) bool {
-	for i := 0; i < len(line); i++ {
-		c := line.At(i)
-		if c == nil || c.Width == 0 || len(c.Content) == 0 {
+// lineWidthRisk keeps the existing width mismatch test separate from cells
+// whose contents need a full repaint even in a matched width mode.
+func (s *TerminalRenderer) lineWidthRisk(line Line) (drift, uncertain bool) {
+	for i := range line {
+		c := &line[i]
+		text := c.Content
+		if c.Width == 0 || text == "" || c.Width == 1 && printableASCIICell(text) {
 			continue
 		}
-		if c.Width > 1 {
-			return true
+		if !drift {
+			drift = c.Width > 1 || s.method != ansi.GraphemeWidth && s.method.StringWidth(text) != ansi.StringWidth(text)
 		}
-		// One printable ASCII byte is one column under every width model, so
-		// it can never be a cell the models disagree about. Worth saying out
-		// loud because working the width out means segmenting the content,
-		// and this runs for every cell of every line the renderer diffs.
-		if len(c.Content) == 1 && c.Content[0] >= 0x20 && c.Content[0] < 0x7f {
-			continue
+		if !uncertain {
+			r, size := utf8.DecodeRuneInString(text)
+			uncertain = size < len(text) || s.widthSensitiveMark(r)
 		}
-		if m.StringWidth(c.Content) != ansi.StringWidth(c.Content) {
-			return true
+		if drift && uncertain {
+			break
 		}
 	}
-	return false
+	return
 }
 
-// paintLine brings row y of the screen in line with newbuf. A drift-prone row,
-// or any row when force is set, is repainted; every other row is diffed.
+func printableASCIICell(text string) bool {
+	return len(text) == 1 && text[0] >= 0x20 && text[0] < 0x7f
+}
+
+func (s *TerminalRenderer) widthSensitiveMark(r rune) bool {
+	// The pinned segmenter's answer depends only on the rune. Keep a
+	// bounded memo across frames because terminal output can stream
+	// an arbitrary number of distinct characters over time.
+	entry := &s.widthMarks[r%rune(len(s.widthMarks))]
+	if entry.scalar == r {
+		return entry.sensitive
+	}
+	sensitive := unicode.In(r, unicode.M, unicode.Cf)
+	if !sensitive {
+		// A Prepend scalar forms a single cluster with a following ordinary
+		// base, even when its Unicode category is a letter.
+		withBase := string(r) + "a"
+		cluster, _ := ansi.FirstGraphemeCluster(withBase, ansi.GraphemeWidth)
+		sensitive = cluster == withBase
+	}
+	*entry = widthMarkEntry{scalar: r, sensitive: sensitive}
+	return sensitive
+}
+
+// extraCellAdvance estimates the positive difference from the model for
+// the supported width profiles. A terminal can count the visible scalars
+// individually, including one column for a mark otherwise measured as zero.
+// Embedded control sequences leave the advance unknown.
+func (s *TerminalRenderer) extraCellAdvance(c *Cell) (int, bool) {
+	if c == nil || c.Width == 0 || c.Content == "" || printableASCIICell(c.Content) {
+		return 0, true
+	}
+	var columns int
+	for _, r := range c.Content {
+		switch {
+		case r < 0x20 || r >= 0x7f && r < 0xa0 || r == utf8.RuneError:
+			return 0, false
+		case r < 0x7f:
+			columns++
+		default:
+			text := string(r)
+			width := max(ansi.WcWidth.StringWidth(text), ansi.StringWidth(text))
+			if width == 0 && s.widthSensitiveMark(r) {
+				width = 1
+			}
+			columns += width
+		}
+	}
+	return max(0, columns-c.Width), true
+}
+
+// paintLine brings row y of the screen in line with newbuf. A risky row is
+// repainted without diffing its cells. Only the existing mismatch path
+// suppresses wrap.
 func (s *TerminalRenderer) paintLine(newbuf *RenderBuffer, y int, force bool) {
-	drift := lineHasDrift(s.method, s.curbuf.Line(y)) || lineHasDrift(s.method, newbuf.Line(y))
-	s.markDrift(y, newbuf.Height(), drift)
+	oldDrift, oldUncertain := s.lineWidthRisk(s.curbuf.Line(y))
+	newDrift, newUncertain := s.lineWidthRisk(newbuf.Line(y))
+	drift := oldDrift || newDrift
+	repaint := drift || oldUncertain || newUncertain
+	s.markDrift(y, newbuf.Height(), repaint)
 	switch {
 	case drift && !s.flags.Contains(tGraphemeWidth):
-		// Clip a cluster the terminal measures wider than the model instead of
-		// letting it spill onto the next row, then put the cursor back.
 		s.noWrapLine = true
 		_, _ = s.buf.WriteString(ansi.ResetModeAutoWrap)
-		s.repaintLine(newbuf, y)
-		s.noWrapLine = false
-		_, _ = s.buf.WriteString(ansi.SetModeAutoWrap)
+		s.repaintLine(newbuf, y, newUncertain)
+		if s.noWrapLine {
+			s.noWrapLine = false
+			_, _ = s.buf.WriteString(ansi.SetModeAutoWrap)
+		}
 		s.reanchorWideLine(newbuf)
-	case drift || force:
-		s.repaintLine(newbuf, y)
+	case repaint || force:
+		s.repaintLine(newbuf, y, newUncertain)
 	default:
 		s.transformLine(newbuf, y)
 	}
@@ -885,13 +941,13 @@ func (s *TerminalRenderer) paintLine(newbuf *RenderBuffer, y int, force bool) {
 
 // repaintLine erases row y from column 0 and writes newbuf's cells, so the
 // result does not depend on what the model believes is on screen.
-func (s *TerminalRenderer) repaintLine(newbuf *RenderBuffer, y int) {
+func (s *TerminalRenderer) repaintLine(newbuf *RenderBuffer, y int, uncertain bool) {
 	oldLine := s.curbuf.Line(y)
 	newLine := newbuf.Line(y)
 
 	s.move(newbuf, 0, y)
-	blank := s.clearBlank()
-	s.updatePen(blank)
+	blank := *s.clearBlank()
+	s.updatePen(&blank)
 	_, _ = s.buf.WriteString(ansi.EraseLineRight)
 	s.cur.X = 0
 
@@ -913,12 +969,16 @@ func (s *TerminalRenderer) repaintLine(newbuf *RenderBuffer, y int) {
 	// measured.
 	last := -1
 	for x := 0; x < clipped; x++ {
-		if c := newLine.At(x); c != nil && !c.isWidePlaceholder() && !cellEqual(c, blank) {
+		if c := newLine.At(x); c != nil && !c.isWidePlaceholder() && !cellEqual(c, &blank) {
 			last = x
 		}
 	}
-	for x := 0; x <= last; x++ {
-		s.putCell(newbuf, newLine.At(x))
+	if uncertain {
+		s.repaintUncertainCells(newbuf, newLine, last, &blank)
+	} else {
+		for x := 0; x <= last; x++ {
+			s.putCell(newbuf, newLine.At(x))
+		}
 	}
 
 	// Adopt the new line as the model of what is on screen. The clipped tail
@@ -930,6 +990,59 @@ func (s *TerminalRenderer) repaintLine(newbuf *RenderBuffer, y int) {
 		for x := clipped; x < width && x < len(oldLine); x++ {
 			oldLine[x] = Cell{}
 		}
+	}
+}
+
+// clearedSpace matches a disposable blank left by the row erase. Pen color
+// is immaterial on a space without decoration, but the background must match.
+func clearedSpace(cell, blank *Cell) bool {
+	return cell != nil && canClearWith(cell) && canClearWith(blank) &&
+		colorEqual(cell.Style.Bg, blank.Style.Bg)
+}
+
+// repaintUncertainCells carries the possible excess advance to the next
+// cleared blank run. Use the entire run before deciding whether repositioning
+// can overwrite ink. Short gaps are scanned and printed once.
+func (s *TerminalRenderer) repaintUncertainCells(newbuf *RenderBuffer, line Line, last int, blank *Cell) {
+	excess, known := 0, true
+	for x := 0; x <= last; {
+		cell := line.At(x)
+		if known && excess > 0 && clearedSpace(cell, blank) {
+			end := x + 1
+			for end <= last && clearedSpace(line.At(end), blank) {
+				end++
+			}
+			if end <= last && end-x >= excess {
+				s.cur.X = end
+				s.reanchorWideLine(newbuf)
+				excess = 0
+			} else {
+				for i := x; i < end; i++ {
+					s.putCell(newbuf, line.At(i))
+				}
+			}
+			x = end
+			continue
+		}
+		// A guarded prefix can yield to the existing corner path once
+		// repositioning there cannot cover already written ink.
+		if known && excess == 0 && s.noWrapLine && s.flags.Contains(tFullscreen) &&
+			s.cur.Y == newbuf.Height()-1 && x == newbuf.Width()-1 &&
+			cell != nil && utf8.RuneCountInString(cell.Content) > 1 {
+			s.reanchorWideLine(newbuf)
+			s.noWrapLine = false
+			_, _ = s.buf.WriteString(ansi.SetModeAutoWrap)
+		}
+		s.putCell(newbuf, cell)
+		if known {
+			extra, safe := s.extraCellAdvance(cell)
+			excess += extra
+			known = safe
+		}
+		x++
+	}
+	if !s.noWrapLine && (excess > 0 || !known) && s.cur.X != 0 {
+		s.reanchorWideLine(newbuf)
 	}
 }
 

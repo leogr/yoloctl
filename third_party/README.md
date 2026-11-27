@@ -44,6 +44,12 @@ their outcomes. [stray_backslash_test.go](../internal/tui/stray_backslash_test.g
 splits OSC, DCS and APC replies at every byte through the real reader; PM and
 SOS share the same guard.
 
+The writer repaints dirty rows with width-sensitive graphemes. It can
+restore columns at the end of cleared padding that can absorb the possible
+extra advance. The existing lower-right grapheme write remains available.
+[styled_grapheme_test.go](../internal/chatui/styled_grapheme_test.go) checks the
+output in the pinned Ghostty grid in both negotiated width modes.
+
 Reproduce with `python3 scripts/vendor-ultraviolet.py --check`; omit `--check`
 to regenerate. Maintenance regeneration requires Go and `patch`, and may fetch
 the checksum-verified upstream module. Upstream tests are not vendored; yoloctl's

@@ -1,6 +1,6 @@
 # VT rendering and PTY child lifecycle
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; keep-history reset on `003c44131ad5ea54194391b96821ddf3cbfd0aba` and accompanying changes; split-terminator fix `a062b10` and accompanying changes; slave retention on `0d2ab61` and accompanying changes; core memory allocator on `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes; re-read cited sources when changing behavior. Sources 6 and 28 verified on `ea2f6d0b`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; keep-history reset on `003c44131ad5ea54194391b96821ddf3cbfd0aba` and accompanying changes; split-terminator fix `a062b10` and accompanying changes; slave retention on `0d2ab61` and accompanying changes; core memory allocator on `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes; re-read cited sources when changing behavior. Sources 6 and 28 verified on `ea2f6d0b`. Width-drift handling on `7b73c96` and accompanying changes.
 
 [FACT] Each terminal owns an isolated libghostty-vt WebAssembly instance under
 wazero; its compiled core may come from an on-disk cache ([terminal core compile cache](terminal-core-cache.md)). The embedded artifact pins
@@ -48,11 +48,21 @@ complete host-terminal fidelity. [1](#source-1) [2](#source-2)
 [4](#source-4) [5](#source-5) [14](#source-14)
 
 [FACT] Bubble Tea uses the pinned local Ultraviolet copy with color, mouse,
-text-input and split-terminator fixes; a nonexpired read of 7-bit input
+text-input, split-terminator and width-drift fixes; a nonexpired read of 7-bit input
 ending at an ST's ESC waits instead of turning the next `\` into a key. The
 maintenance checker reproduces the patched sources. Measured geometry and
 pixel routing have separate bounded contracts. [14](#source-14) [17](#source-17) [18](#source-18) [21](#source-21)
 [22](#source-22)
+
+[FACT] The host writer repaints dirty rows that contain width-sensitive cells,
+including multi-scalar graphemes, combining and format marks, and Prepend
+characters. A fixed-size per-renderer cache reuses rune classifications.
+For the tested width modes, an absolute cursor position can
+recover the intended columns once the row presents enough cleared blanks
+to absorb the possible extra advance. The corner write retains the accent
+of a lower-right grapheme. A tight gap can leave a suffix displaced, and
+unknown cursor motion prevents a mid-row correction. [29](#source-29)
+[30](#source-30)
 
 [FACT] Typed input and replies share an asynchronous PTY queue, bounded to
 4 MiB and 4096 packets including in-flight input. A rejected packet is never
@@ -122,3 +132,5 @@ or native application parity. [12](#source-12)
 26. <a id="source-26"></a> [native.patch](../../internal/terminal/wasm/native.patch#L388-L420) — the embedded Unicode width table uses uucode’s width flag for appended skin-tone modifiers.
 27. <a id="source-27"></a> [core_memory_unix.go](../../internal/terminal/core_memory_unix.go#L1) — wazero experimental allocator, reservation, commit, heap fallback; maintenance in third_party/README.md.
 28. <a id="source-28"></a> [Frame cursors](../../internal/tui/tui.go#L2134-L2182) — `hostCursor` uses the focused tab frame and `runningCursor` uses the console frame.
+29. <a id="source-29"></a> [terminal_renderer.go](../../third_party/ultraviolet/terminal_renderer.go#L842-L1047) — row classification, guarded repaint, safe gap and corner handling.
+30. <a id="source-30"></a> [styled_grapheme_test.go](../../internal/chatui/styled_grapheme_test.go#L92) — short and sufficient padding, corner writes and captured chat rows in the pinned Ghostty grid.

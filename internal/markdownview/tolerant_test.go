@@ -819,10 +819,11 @@ func FuzzTolerantMarkdown(f *testing.F) {
 	} {
 		f.Add(seed)
 	}
+	for _, seed := range styledWidthCases {
+		f.Add(seed)
+	}
 	f.Fuzz(func(t *testing.T, text string) {
-		// Prepend characters and spacing marks hit the documented
-		// grapheme-width limit (TestGraphemeWidthLimits).
-		if len(text) > 4096 || knownWidthLimit(text) {
+		if len(text) > 4096 {
 			return
 		}
 		for _, wm := range []ansi.Method{ansi.WcWidth, ansi.GraphemeWidth} {
@@ -833,7 +834,10 @@ func FuzzTolerantMarkdown(f *testing.F) {
 				t.Fatalf("%d lines, %d sources", len(doc.Lines), len(doc.Sources))
 			}
 			for _, width := range []int{20, 80} {
-				rows, _ := painted(t, doc, options, width)
+				rows := Layout(doc, width, LayoutOptions{Method: wm, Theme: options.Theme}).Rows
+				for _, row := range rows {
+					assertStyledWidth(t, options, row, width)
+				}
 				checkCoverage(t, doc, rows)
 			}
 			source := Parse(text, ParseOptions{Method: wm, Theme: options.Theme, Source: true})

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -16,52 +17,37 @@ func isPrepend(r rune) bool {
 	return cluster == joined
 }
 
-// joinsPrevious reports whether r extends the character before it into one
-// grapheme yet measures at least one cell alone, as a spacing mark such as
-// U+0DDA does.
-func joinsPrevious(r rune) bool {
-	joined := "a" + string(r)
-	cluster, _ := ansi.FirstGraphemeCluster(joined, ansi.GraphemeWidth)
-	return cluster == joined && ansi.GraphemeWidth.StringWidth(string(r)) > 0
-}
+var styledWidthCases = []string{"\u0601", "x \u06DD", "\u0D4E", "```\n\u0DDA\n```", "> \u0DDA", "a **\u0DDA**"}
 
-// knownWidthLimit reports whether text holds a character of the documented
-// grapheme-width limit, which FuzzTolerantMarkdown skips.
-func knownWidthLimit(text string) bool {
-	return strings.ContainsFunc(text, func(r rune) bool { return isPrepend(r) || joinsPrevious(r) })
-}
-
-// The documented grapheme-width limit: Layout measures each styled run
-// alone, but a Prepend character ending a run (here before the row's padding)
-// or a spacing mark beginning one joins the neighbouring character into one
-// grapheme when the row is painted. Each case paints a row one cell short;
-// when a fix lands, this test fails and the limit leaves the KB.
-func TestGraphemeWidthLimits(t *testing.T) {
-	options := documentOptions()
-	for _, text := range []string{"\u0601", "x \u06DD", "\u0D4E", "```\n\u0DDA\n```", "> \u0DDA", "a **\u0DDA**"} {
-		if !knownWidthLimit(text) {
-			t.Fatalf("%q is not a known limit", text)
-		}
-		short := false
-		for _, row := range Layout(Parse(text, options), 20, LayoutOptions{Method: options.Method, Theme: options.Theme}).Rows {
-			line := ansi.Strip(Paint(options.Method, row.Runs, 20, options.Theme.Surface, nil, spaceview.Style{}))
-			short = short || options.Method.StringWidth(line) == 19
-		}
-		if !short {
-			t.Fatalf("%q no longer paints a row one cell short: update the KB limit", text)
-		}
+// Put the sentinel after the actual painted styling. Measuring stripped
+// text can join clusters across style boundaries that the grid keeps apart.
+func assertStyledWidth(t *testing.T, options ParseOptions, row BodyRow, width int) {
+	t.Helper()
+	const sentinel = "§"
+	line := Paint(options.Method, row.Runs, width, options.Theme.Surface, nil, spaceview.Style{})
+	screen := uv.NewWindow(width+2, 1, options.Method)
+	uv.NewStyledString(line+ansi.ResetStyle+sentinel).Draw(screen, screen.Bounds())
+	if c := screen.CellAt(width, 0); c == nil || c.Content != sentinel {
+		t.Fatalf("row has no sentinel at column %d: %q", width, line)
 	}
-	for _, r := range []rune{'a', ' ', 0x0301, 0x200D, 0x00AD} {
-		if isPrepend(r) || joinsPrevious(r) {
-			t.Fatalf("U+%04X matched a limit", r)
+}
+
+func TestStyledGraphemeRenderWidth(t *testing.T) {
+	for _, method := range []ansi.Method{ansi.WcWidth, ansi.GraphemeWidth} {
+		options := documentOptions()
+		options.Method = method
+		for _, text := range styledWidthCases {
+			rows := Layout(Parse(text, options), 20, LayoutOptions{Method: method, Theme: options.Theme}).Rows
+			for _, row := range rows {
+				assertStyledWidth(t, options, row, 20)
+			}
 		}
 	}
 }
 
 // Prepended concatenation marks such as the Arabic year sign (U+0601), the
 // end of ayah (U+06DD) and the Syriac abbreviation mark (U+070F) are visible
-// text: Parse and copy keep them. Their width with the next character is a
-// documented limit of the pinned x/ansi, not changed here.
+// text kept by Parse and copy.
 func TestPrependMarksArePreserved(t *testing.T) {
 	for _, r := range []rune{0x0601, 0x06DD, 0x070F} {
 		if !isPrepend(r) {

@@ -69,9 +69,8 @@ changes. [2](#source-2) [4](#source-4)
 [FACT] Tests: `tolerant_test.go` covers each rule, the corpus cases in
 `testdata/tolerant` (reviewed after-text), Copy and Quote mapping and
 `FuzzTolerantMarkdown`, whose seeds run in every test run (no panic, one source
-per line, rows within width, source mode one line per source line; texts with a
-Prepend character or a spacing mark skipped for the renderer's documented
-grapheme-width limit). [6](#source-6)
+per line, styled rows within width in both modes and source mode one line per
+source line, including Prepend and spacing-mark cases). [6](#source-6)
 
 ## Sources
 
