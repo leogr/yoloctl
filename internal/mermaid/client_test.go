@@ -3,9 +3,11 @@ package mermaid
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -151,60 +153,119 @@ func TestClientRendersOnceAndCachesDeterministicOutcomes(t *testing.T) {
 	}
 }
 
-// At the real limits a compute-bound diagram draws until the 20 s render
-// deadline, then times out; the timeout is kept for the session (no-retry
-// policy), and the worker keeps serving.
+// A Timeout is kept for the session without another exchange, and the same
+// worker still serves a different key. worker_test.go exercises the real
+// WASM deadline independently.
 func TestClientTimeoutIsNotRetried(t *testing.T) {
-	skipUnderRace(t)
-	t.Parallel()
-	c, _, _ := testClient(t, selfWorker)
-	ctx := context.Background()
-	warm(t, c, 80) // measure the render deadline, not the worker's start
-	start := time.Now()
-	if got := c.Render(ctx, denseGraph(), 80, ansi.GraphemeWidth); got.Status != Timeout {
-		t.Fatalf("%+v", got)
-	}
-	if took := time.Since(start); took < renderDeadline-time.Second || took > renderDeadline+30*time.Second {
-		t.Fatalf("took %s, want the %s render deadline", took, renderDeadline)
-	}
-	start = time.Now()
-	if got := c.Render(ctx, denseGraph(), 80, ansi.GraphemeWidth); got.Status != Timeout || time.Since(start) > 100*time.Millisecond {
-		t.Fatalf("not cached: %+v", got)
-	}
-	if got := c.Render(ctx, simple, 80, ansi.GraphemeWidth); got.Status != OK {
-		t.Fatalf("%+v", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var requests atomic.Int32
+		c := pipeClient(t, func(_ context.Context, req request) Result {
+			requests.Add(1)
+			if req.Width == 80 {
+				return Result{Status: Timeout}
+			}
+			return Result{Status: OK, Lines: []string{"drawn"}}
+		})
+		ctx := t.Context()
+		if got := c.Render(ctx, simple, 80, ansi.GraphemeWidth); got.Status != Timeout {
+			t.Fatalf("first render = %+v", got)
+		}
+		if got, ok := c.Lookup(simple, 80, ansi.GraphemeWidth); !ok || got.Status != Timeout {
+			t.Fatalf("cached result = %+v, found %v", got, ok)
+		}
+		if got := c.Render(ctx, simple, 80, ansi.GraphemeWidth); got.Status != Timeout || requests.Load() != 1 || c.requestID.Load() != 1 {
+			t.Fatalf("repeat = %+v, worker requests = %d, request ID = %d", got, requests.Load(), c.requestID.Load())
+		}
+		if got := c.Render(ctx, simple, 81, ansi.GraphemeWidth); got.Status != OK || requests.Load() != 2 {
+			t.Fatalf("another key = %+v, worker requests = %d", got, requests.Load())
+		}
+	})
 }
 
 // A request queued behind a long render waits as long as its caller does: one
 // whose caller gives up is busy and not cached; one whose caller waits draws
 // once the worker is free.
 func TestClientQueuedRequestFollowsItsCaller(t *testing.T) {
-	skipUnderRace(t)
-	t.Parallel()
-	c, _, _ := testClient(t, selfWorker)
-	ctx := context.Background()
-	warm(t, c, 80)
-	slow := make(chan Result, 1)
-	go func() { slow <- c.Render(ctx, denseGraph(), 80, ansi.GraphemeWidth) }()
-	for len(c.slot) == 0 {
-		time.Sleep(time.Millisecond)
-	}
-	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-	defer cancel()
-	if got := c.Render(short, simple, 80, ansi.GraphemeWidth); got.Status != Busy {
-		t.Fatalf("%+v", got)
-	}
-	start := time.Now()
-	if got := c.Render(ctx, simple, 80, ansi.GraphemeWidth); got.Status != OK {
-		t.Fatalf("queued request: %+v (busy was cached?)", got)
-	}
-	if took := time.Since(start); took < renderDeadline/2 {
-		t.Fatalf("queued request drew after %s, before the long render ended", took)
-	}
-	if got := <-slow; got.Status != Timeout {
-		t.Fatalf("%+v", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		entered, release := make(chan struct{}), make(chan struct{})
+		var requests atomic.Int32
+		c := pipeClient(t, func(ctx context.Context, req request) Result {
+			requests.Add(1)
+			if req.Width == 80 {
+				close(entered)
+				select {
+				case <-release:
+					return Result{Status: Timeout}
+				case <-ctx.Done():
+					return Result{Status: canceled}
+				}
+			}
+			return Result{Status: OK, Lines: []string{"drawn"}}
+		})
+		ctx := t.Context()
+		slow := renderInBackground(c, ctx, 80)
+		<-entered
+		shortCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		short := renderInBackground(c, shortCtx, 81)
+		long := renderInBackground(c, ctx, 81)
+		synctest.Wait()
+		for name, result := range map[string]<-chan Result{"short": short, "long": long} {
+			select {
+			case got := <-result:
+				t.Fatalf("%s caller returned while the worker slot was held: %+v", name, got)
+			default:
+			}
+		}
+		if c.requestID.Load() != 1 || requests.Load() != 1 {
+			t.Fatal("a queued request entered the worker exchange early")
+		}
+		cancel()
+		if got := <-short; got.Status != Busy {
+			t.Fatalf("cancelled queued request = %+v", got)
+		}
+		if got, ok := c.Lookup(simple, 81, ansi.GraphemeWidth); ok {
+			t.Fatalf("busy result was cached: %+v", got)
+		}
+		close(release)
+		if got := <-slow; got.Status != Timeout {
+			t.Fatalf("held request = %+v", got)
+		}
+		if got := <-long; got.Status != OK || requests.Load() != 2 {
+			t.Fatalf("waiting request = %+v, worker requests = %d", got, requests.Load())
+		}
+	})
+}
+
+func renderInBackground(c *Client, ctx context.Context, width int) <-chan Result {
+	result := make(chan Result, 1)
+	go func() { result <- c.Render(ctx, simple, width, ansi.GraphemeWidth) }()
+	return result
+}
+
+// pipeClient puts the real framed worker loop behind Go pipes so ordering and
+// request counts can be tested without external process or WASM timing.
+func pipeClient(t *testing.T, draw func(context.Context, request) Result) *Client {
+	t.Helper()
+	c := NewClient()
+	requests, input := io.Pipe()
+	output, replies := io.Pipe()
+	c.proc = &workerProcess{cmd: &exec.Cmd{}, stdin: input, stdout: bufio.NewReader(output)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		defer func() { _ = replies.Close() }()
+		done <- serveWorker(ctx, requests, replies, draw)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		c.Close()
+		_ = output.Close()
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("pipe worker: %v", err)
+		}
+	})
+	return c
 }
 
 // A closed view starts no worker: a request whose caller has already ended
@@ -372,42 +433,65 @@ func TestClientReportsATooTallDrawing(t *testing.T) {
 // (reused next, ended by Close), never an orphan. Cancellation during the
 // start is prompt too.
 func TestClientGuardCoversWorkerStartup(t *testing.T) {
-	c, starts, _ := testClient(t, func() *exec.Cmd {
-		time.Sleep(250 * time.Millisecond)
-		return selfWorker()
-	})
-	c.guard.Store(int64(50 * time.Millisecond))
-	start := time.Now()
-	if got := c.Render(context.Background(), simple, 80, ansi.GraphemeWidth); got.Status != Unavailable {
-		t.Fatalf("%+v", got)
+	const guard = 50 * time.Millisecond
+	for _, tc := range []struct {
+		name string
+		want Status
+		at   time.Duration
+	}{
+		{name: "guard", want: Unavailable, at: guard},
+		{name: "cancel", want: Busy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var c *Client
+			var worker *workerProcess
+			synctest.Test(t, func(t *testing.T) {
+				held, entered, release := holdWorkerStart(silentWorker)
+				defer release()
+				client, starts, _ := testClient(t, held)
+				c = client
+				c.now = time.Now
+				c.guard.Store(int64(guard))
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				start := time.Now()
+				result := renderInBackground(c, ctx, 80)
+				<-entered
+				if tc.want == Busy {
+					cancel()
+				}
+				if got := <-result; got.Status != tc.want || time.Since(start) != tc.at {
+					t.Fatalf("held start: %+v after %v, want %v at %v", got, time.Since(start), tc.want, tc.at)
+				}
+				release()
+				c.mu.Lock() // the delayed start releases the lock after adoption
+				worker = c.proc
+				c.mu.Unlock()
+				if worker == nil {
+					t.Fatal("late worker was not adopted")
+				}
+				c.guard.Store(int64(testGuard))
+				if got := c.Render(t.Context(), simple, 80, ansi.GraphemeWidth); got.Status != OK || len(got.Lines) != 1 || got.Lines[0] != "ready" || starts.Load() != 1 {
+					t.Fatalf("late worker not reused: %+v starts=%d", got, starts.Load())
+				}
+				c.Close()
+			}) // join the worker's process and output goroutines
+			requireWorkerKilled(t, c, worker)
+		})
 	}
-	if took := time.Since(start); took > 200*time.Millisecond {
-		t.Fatalf("startup outlasted the guard: %s", took)
+}
+
+func holdWorkerStart(build func() *exec.Cmd) (func() *exec.Cmd, <-chan struct{}, func()) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var first, released sync.Once
+	held := func() *exec.Cmd {
+		first.Do(func() {
+			close(entered)
+			<-release
+		})
+		return build()
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c.mu.Lock()
-		adopted := c.proc != nil
-		c.mu.Unlock()
-		if adopted {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("late worker not adopted")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	c.guard.Store(int64(testGuard))
-	if got := c.Render(context.Background(), simple, 80, ansi.GraphemeWidth); got.Status != OK || starts.Load() != 1 {
-		t.Fatalf("late worker not reused: %+v starts=%d", got, starts.Load())
-	}
-	c.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(30 * time.Millisecond); cancel() }()
-	start = time.Now()
-	if got := c.Render(ctx, simple, 81, ansi.GraphemeWidth); got.Status != Busy || time.Since(start) > 200*time.Millisecond {
-		t.Fatalf("cancel during start: %+v after %s", got, time.Since(start))
-	}
+	return held, entered, func() { released.Do(func() { close(release) }) }
 }
 
 // A reply that is not a valid frame or JSON is a protocol violation
@@ -457,61 +541,93 @@ func TestWorkerEntryRefusesNonHostContexts(t *testing.T) {
 // Close wins over starts still waiting to run: requests that timed out while
 // a slow start held the client leave no worker behind a Close.
 func TestClientCloseLeavesNoWorkerFromPendingStarts(t *testing.T) {
-	for range 5 {
-		c, starts, _ := testClient(t, func() *exec.Cmd {
-			time.Sleep(250 * time.Millisecond)
-			return selfWorker()
-		})
-		c.guard.Store(int64(50 * time.Millisecond))
-		for i := range 2 {
-			if got := c.Render(context.Background(), simple, 80+i, ansi.GraphemeWidth); got.Status != Unavailable {
-				t.Fatalf("%+v", got)
+	worker := silentWorker()
+	var c *Client
+	var starts *atomic.Int32
+	synctest.Test(t, func(t *testing.T) {
+		held, entered, release := holdWorkerStart(func() *exec.Cmd { return worker })
+		defer release()
+		c, starts, _ = testClient(t, held)
+		secondExchange := make(chan struct{})
+		var observed sync.Once
+		c.now = func() time.Time {
+			if c.requestID.Load() == 2 {
+				observed.Do(func() { close(secondExchange) })
 			}
+			return time.Now()
 		}
-		c.Close()
-		time.Sleep(700 * time.Millisecond) // past every pending start
-		c.mu.Lock()
-		alive := c.proc != nil
-		c.mu.Unlock()
-		if alive || starts.Load() > 1 {
-			t.Fatalf("worker after Close: alive=%v starts=%d", alive, starts.Load())
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		first := renderInBackground(c, ctx, 80)
+		<-entered
+		cancel()
+		if got := <-first; got.Status != Busy {
+			t.Fatalf("first caller = %+v", got)
 		}
+		second := renderInBackground(c, t.Context(), 81)
+		<-secondExchange // the second request has captured the old generation
+		closed := startClientClose(c)
+		release()
+		if got := <-second; got.Status != Unavailable {
+			t.Fatalf("pending request after Close = %+v", got)
+		}
+		<-closed
+	})
+	requireWorkerKilled(t, c, &workerProcess{cmd: worker})
+	if n := starts.Load(); n != 1 {
+		t.Fatalf("%d worker starts, want one", n)
 	}
 }
 
-// A request that gave up while another start held the client never starts a
+// Close publishes its generation before waiting for the start lock. Observe
+// that transition while the fixture still holds the lock.
+func startClientClose(c *Client) <-chan struct{} {
+	generation := c.generation.Load()
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		c.Close()
+	}()
+	for c.generation.Load() == generation {
+		runtime.Gosched()
+	}
+	return closed
+}
+
+// A request that gives up while another start held the client never starts a
 // worker later, even when it began after a Close that is still waiting.
 func TestClientAbandonedStartNeverBegins(t *testing.T) {
-	entered, release := make(chan struct{}), make(chan struct{})
-	var first atomic.Bool
-	first.Store(true)
-	c, starts, _ := testClient(t, func() *exec.Cmd {
-		if first.CompareAndSwap(true, false) {
-			close(entered)
-			<-release
+	synctest.Test(t, func(t *testing.T) {
+		// The held start fails, so a second attempt cannot be mistaken for
+		// reusing its worker if it wins the lock before Close does.
+		held, entered, release := holdWorkerStart(func() *exec.Cmd { return nil })
+		defer release()
+		c, starts, _ := testClient(t, held)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		first := renderInBackground(c, ctx, 80)
+		<-entered
+		cancel()
+		if got := <-first; got.Status != Busy {
+			t.Fatalf("first caller = %+v", got)
 		}
-		return exec.Command("sleep", "5")
+		closed := startClientClose(c)
+		// The caller stays live. Its guard ends while the first start still
+		// holds the lock, so the second attempt must be marked abandoned.
+		c.guard.Store(0)
+		if got := c.Render(t.Context(), simple, 81, ansi.GraphemeWidth); got.Status != Unavailable {
+			t.Fatalf("guarded pending request = %+v", got)
+		}
+		release()
+		<-closed
+		synctest.Wait() // all starts have settled before counting them
+		c.mu.Lock()
+		alive := c.proc != nil
+		c.mu.Unlock()
+		if alive || starts.Load() != 1 {
+			t.Fatalf("worker after Close: alive=%v starts=%d", alive, starts.Load())
+		}
 	})
-	c.guard.Store(int64(30 * time.Millisecond))
-	done := make(chan struct{})
-	go func() { c.Render(context.Background(), simple, 80, ansi.GraphemeWidth); close(done) }()
-	<-entered
-	<-done
-	closed := make(chan struct{})
-	go func() { c.Close(); close(closed) }()
-	time.Sleep(20 * time.Millisecond)
-	if got := c.Render(context.Background(), simple, 81, ansi.GraphemeWidth); got.Status != Unavailable {
-		t.Fatalf("%+v", got)
-	}
-	close(release)
-	<-closed
-	time.Sleep(100 * time.Millisecond)
-	c.mu.Lock()
-	live := c.proc != nil
-	c.mu.Unlock()
-	if live || starts.Load() != 1 {
-		t.Fatalf("worker after Close: live=%v starts=%d", live, starts.Load())
-	}
 }
 
 // warm starts the worker (startup counts against the guard) so a test of the
