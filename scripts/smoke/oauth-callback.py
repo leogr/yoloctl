@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Option C proof driver: the holder checks a callback port's owner from the VM.
+
+Real host frontends, controller, holder, bridge and OpenShell transport; the
+host view is the real TUI in a PTY, which answers the sign-in prompt with
+Ctrl+O (receive), Ctrl+N (open only) or Esc. Only the final desktop opener is
+a stand-in (Linux PATH `xdg-open` that records the call), so no browser opens
+and every URL is synthetic. The in-box stand-in is oauth-callback-fixture.py.
+"""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("attach_mixed", Path(__file__).with_name("attach-mixed.py"))
+mixed = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mixed)
+
+PROMPT = b"Sign in and receive one reply?"
+RECEIVE, OPEN_ONLY, CANCEL = b"\x0f", b"\x0e", b"\x1b[27u"
+LABELS = ["main", "sibling", "launcher", "replaced", "exited", "all-address", "open-only", "cancel", "no-view", "off"]
+
+
+def events(path):
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_bytes().split(b"\n")[:-1]]
+
+
+def run(driver, workdir):
+    root = driver.output
+    if sys.platform != "linux":
+        raise mixed.Failure("this proof needs the Linux opener stand-in; macOS needs the smoke opener build first")
+    opened = root / "opened.jsonl"
+    desktop = root / "desktop"
+    desktop.mkdir()
+    opener = desktop / "xdg-open"
+    opener.write_text(f"#!{sys.executable}\nimport os,sys,json\n"
+                      "with open(os.environ['YOLOCTL_SMOKE_OPENED'],'a') as f: f.write(json.dumps(sys.argv[1:])+'\\n')\n")
+    opener.chmod(0o700)
+    os.environ.update(PATH=str(desktop) + os.pathsep + os.environ["PATH"], YOLOCTL_SMOKE_OPENED=str(opened))
+    os.environ["YOLOCTL_HOME"] = str(Path(os.environ["SMOKE_ROOT"]) / "home")
+    config = Path(json.loads(subprocess.check_output([driver.yoloctl, "version", "--json"]))["config_root"]) / "tui.yaml"
+    config.write_text("seams:\n  browser: on\n")
+    audit = workdir / "oauth-callback-audit.jsonl"
+    source = Path(__file__).with_name("oauth-callback-fixture.py").read_bytes()
+    command = driver.prepare_probe(source, "oauth-callback-audit.jsonl", driver.token)
+    managed = driver.start("managed", driver.attach)
+    driver.wait("shell", lambda: b"sandbox@" in managed.tail, timeout=60)
+    driver.send(managed, command)
+    driver.wait("stand-in ready", lambda: any(e["event"] == "ready" for e in events(audit)))
+
+    def rows():
+        return [e for e in events(audit) if e["event"] == "row"]
+
+    def attach_tui(name):
+        tui = driver.start(name, [driver.yoloctl])
+        driver.wait("palette", lambda: b"yoloctl" in tui.tail)
+        driver.send(tui, f"box attach {driver.box} --space {driver.space} --no-autoupdate\r".encode())
+        driver.wait("TUI managed snapshot", lambda: b"PROOF_READY_" + driver.token.encode() in tui.tail)
+        return tui
+
+    def case(view, key, answer, label):
+        count = len(rows())
+        view.tail = b""
+        print(f">>> option C proof: {label}", flush=True)
+        driver.send(view, key)
+        if answer is not None:
+            driver.wait(f"{label} prompt", lambda: PROMPT in view.tail)
+            driver.send(view, answer)
+        driver.wait(f"{label} row", lambda: len(rows()) > count, timeout=200)
+        if answer is None and PROMPT in view.tail:
+            raise mixed.Failure(f"{label}: a prompt appeared without a browser-capable view")
+
+    tui = attach_tui("tui")
+    for key, label in zip(b"123456", LABELS[:6]):
+        case(tui, bytes([key]), RECEIVE, label)
+    case(tui, b"7", OPEN_ONLY, "open-only")
+    case(tui, b"8", CANCEL, "cancel")
+    tui.terminate()
+    driver.wait("TUI detached", lambda: tui.status is not None)
+    case(managed, b"9", None, "no-view")
+    config.write_text("seams:\n  browser: off\n")
+    off = attach_tui("tui-off")
+    case(off, b"9", None, "off")
+    driver.send(managed, b"q")
+    off.terminate()
+    out = [dict(r, case=label) for r, label in zip(rows(), LABELS)]
+    (root / "fixture-result.json").write_text(json.dumps({"rows": out}))
+    calls = opened.read_text().splitlines() if opened.exists() else []
+    (root / "opened-count.txt").write_text(f"{len(calls)}\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("yoloctl", "space", "box", "output", "workdir"):
+        parser.add_argument("--" + name, required=True)
+    args = parser.parse_args()
+    driver = mixed.Driver(str(Path(args.yoloctl).resolve()), args.space, args.box, args.output)
+
+    def stop(signum, _frame):
+        raise mixed.Failure(f"interrupted by signal {signum}")
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, stop)
+    try:
+        run(driver, Path(args.workdir))
+        return 0
+    except (mixed.Failure, OSError, ValueError) as error:
+        # Synthetic data only; the tails hold no real authorization URL.
+        print(f"FAIL: {error}; captures: {driver.output}", file=sys.stderr)
+        for view in driver.views:
+            print(f"{Path(view.capture.name).name}: {view.status}, tail={view.tail[-500:]!r}", file=sys.stderr)
+        return 1
+    finally:
+        driver.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

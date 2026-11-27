@@ -1,24 +1,34 @@
 #!/usr/bin/env python3
-"""In-box sign-in program stand-in for scripts/smoke/oauth-callback.sh.
+"""In-box sign-in program stand-in for the option C proof (synthetic data).
 
-Runs as an agentless box's session command, so it starts the way an agent
-session starts. Each row runs the real session helper with a synthetic URL.
-Like a real CLI it accepts connections only after open-url has returned and
-counts the bytes it receives, which must stay zero. Writes one JSON result.
+Runs in the box's shell session, typed through the attached view, so it
+starts the way an agent's tools start. Each key runs one row: it runs the
+real session helper with `--callback-port`, waits for the person's choice in
+the host view, then (when approved) finishes its setup, records it, and asks
+the bridge to proceed. Every listener counts received bytes, which must stay
+zero. Events go to a JSONL audit in the shared workdir.
 """
 import json
 import os
+from pathlib import Path
+import select
 import socket
 import subprocess
 import sys
+import termios
+import threading
+import tty
 
-HELPER = "/tmp/yoloctl-browser/open-url"
-# Longer than the bridge's own two-minute wait for one accepted connection.
+HELPER = os.environ.get("BROWSER") or "/tmp/yoloctl-browser/open-url"
+URL = "http://127.0.0.1:9/authorize?state=proof-"
 WAIT = 150
 
+# Holds a listener on 127.0.0.1 (port argv[2], or a new one) and reports the
+# bytes of the one connection it accepts.
 SIBLING = r'''import socket, sys
 server = socket.socket()
-server.bind(("127.0.0.1", 0))
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.bind(("127.0.0.1", int(sys.argv[2])))
 server.listen(4)
 server.settimeout(int(sys.argv[1]))
 print(server.getsockname()[1], flush=True)
@@ -37,9 +47,29 @@ while True:
 print(received, flush=True)
 '''
 
+# A caller in its own process: listens, runs the helper, reports, then exits
+# when told to.
+CHILD = r'''import json, socket, subprocess, sys
+helper, url = sys.argv[1], sys.argv[2]
+server = socket.socket()
+server.bind(("127.0.0.1", 0))
+server.listen(4)
+port = server.getsockname()[1]
+print(port, flush=True)
+done = subprocess.run([helper, "--callback-port", str(port), url + "exited"], stderr=subprocess.DEVNULL)
+print(json.dumps({"pid": __import__("os").getpid(), "helper_exit": done.returncode}), flush=True)
+sys.stdin.readline()
+'''
+
+
+def listener(address="127.0.0.1"):
+    server = socket.socket()
+    server.bind((address, 0))
+    server.listen(4)
+    return server
+
 
 def drain(server):
-    """Accept one connection and count its bytes; None if none arrives."""
     server.settimeout(WAIT)
     try:
         conn, _ = server.accept()
@@ -55,41 +85,104 @@ def drain(server):
             received += len(data)
 
 
-def row(mode):
+def helper(argv):
+    run = subprocess.run(argv, capture_output=True, text=True)
+    return run.returncode, run.stdout.strip(), run.stderr.strip()[-200:]
+
+
+def proceed(port):
+    return helper([HELPER, "--callback-port", str(port), "--proceed"])
+
+
+def row(mode, record):
+    out = {"mode": mode}
+    if mode == "exited":
+        child = subprocess.Popen([sys.executable, "-c", CHILD, HELPER, URL], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, text=True)
+        out["port"] = int(child.stdout.readline())
+        first = json.loads(child.stdout.readline())
+        out["caller"], out["helper_exit"] = first["pid"], first["helper_exit"]
+        child.stdin.write("exit\n")
+        child.stdin.flush()
+        child.wait()
+        out["caller_exited"] = True  # confirmed: waited for it
+        out["proceed_exit"], out["verdict"], out["proceed_error"] = proceed(out["port"])
+        out["bytes"] = 0
+        return out
     server = sibling = None
     if mode == "sibling":
-        # Another process of the same session holds the listener.
-        sibling = subprocess.Popen([sys.executable, "-c", SIBLING, str(WAIT)], stdout=subprocess.PIPE, text=True)
-        port = int(sibling.stdout.readline())
+        sibling = subprocess.Popen([sys.executable, "-c", SIBLING, str(WAIT), "0"], stdout=subprocess.PIPE, text=True)
+        out["port"] = int(sibling.stdout.readline())
     else:
-        server = socket.socket()
-        server.bind(("127.0.0.1", 0))
-        server.listen(4)
-        port = server.getsockname()[1]
-    argv = [HELPER, "--callback-port", str(port), "http://127.0.0.1:9/authorize?state=step0-" + mode]
+        server = listener("0.0.0.0" if mode == "all-address" else "127.0.0.1")
+        out["port"] = server.getsockname()[1]
+    argv = [HELPER, "--callback-port", str(out["port"]), URL + mode]
     if mode == "launcher":
-        # sh stays between this program and the helper.
         argv = ["sh", "-c", '"$@"; status=$?; exit $status', "sh"] + argv
-    child = subprocess.Popen(argv, stderr=subprocess.PIPE)
-    _, err = child.communicate()
-    result = {"mode": mode, "fixture": os.getpid(), "child": child.pid, "port": port,
-              "helper_exit": child.returncode, "helper_stderr": err.decode(errors="replace")[-300:]}
-    if sibling is not None:
-        line = sibling.stdout.readline().strip()
-        result["bytes"] = int(line) if line.isdigit() else None
-        sibling.wait()
-    else:
-        result["bytes"] = drain(server)
+    out["caller"] = os.getpid()
+    out["helper_exit"], _, out["helper_error"] = helper(argv)
+    if mode == "replaced":
+        # The original listener was checked at Receive; another process now
+        # takes the port before the connection.
         server.close()
-    return result
+        server = None
+        sibling = subprocess.Popen([sys.executable, "-c", SIBLING, str(WAIT), str(out["port"])],
+                                   stdout=subprocess.PIPE, text=True)
+        out["replacement_ready"] = int(sibling.stdout.readline()) == out["port"]
+    # Like a real CLI, accept while waiting: the holder's verdict needs the
+    # accepted side of the bridge's connection.
+    counted = []
+    accepting = None
+    if server is not None:
+        server.settimeout(WAIT)
+        accepting = threading.Thread(target=lambda: counted.append(drain(server)), daemon=True)
+        accepting.start()
+    out["proceed_exit"], out["verdict"], out["proceed_error"] = proceed(out["port"])
+    if sibling is not None:
+        if out["proceed_exit"] != 0:
+            sibling.kill()
+        line = sibling.stdout.readline().strip()
+        out["bytes"] = int(line) if line.isdigit() else None
+        sibling.wait()
+    elif out["proceed_exit"] == 0:
+        accepting.join(WAIT)
+        out["bytes"] = counted[0] if counted else None
+    else:
+        out["bytes"] = 0  # no connection was made
+    if server is not None:
+        server.close()
+    return out
+
+
+KEYS = {"1": "main", "2": "sibling", "3": "launcher", "4": "replaced", "5": "exited", "6": "all-address",
+        "7": "open-only", "8": "cancel", "9": "unapproved"}
 
 
 def main():
-    rows = [row(mode) for mode in ("main", "sibling", "launcher")]
-    with open(sys.argv[1] + ".tmp", "w", encoding="utf-8") as out:
-        json.dump({"rows": rows}, out)
-    os.replace(sys.argv[1] + ".tmp", sys.argv[1])
-    print("oauth-callback fixture done", flush=True)
+    audit, token = Path(sys.argv[1]), sys.argv[2]
+
+    def record(event, **values):
+        with audit.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(dict(event=event, **values)) + "\n")
+
+    state = termios.tcgetattr(0)
+    tty.setraw(0)
+    try:
+        os.write(1, ("PROOF_READY_" + token + "\r\n").encode())
+        record("ready", helper=HELPER)
+        while True:
+            ready, _, _ = select.select([0], [], [], 0.05)
+            if not ready:
+                continue
+            data = os.read(0, 64)
+            if not data or b"q" in data:
+                return
+            for key in data.decode(errors="replace"):
+                if key in KEYS:
+                    record("row", **row(KEYS[key], record))
+                    os.write(1, ("ROW_DONE_" + KEYS[key] + "\r\n").encode())
+    finally:
+        termios.tcsetattr(0, termios.TCSADRAIN, state)
 
 
 main()

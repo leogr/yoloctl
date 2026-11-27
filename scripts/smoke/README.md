@@ -506,19 +506,18 @@ The phases are:
   uses real frontends/controller/holder/OpenShell transport, but is not native
   desktop or provider image/auth acceptance. Non-Linux hosts explicitly skip
   this phase; native macOS clipboard/opener validation is separate;
-- `smoke-oauth-callback`: an agentless box whose session command stands in for
-  a sign-in program runs the real `open-url --callback-port` helper three times
-  through the holder's bridge: as its direct child with its own listener, with
-  the listener in a sibling process, and with `sh` in between. The table in
-  `results.md` records separately whether the bridge saw the helper as peer,
-  its parent as caller, and the caller holding the LISTEN socket and the
-  accepted connection, plus the bytes the stand-in received (always zero). A
-  plain attach takes no browser requests, so no host browser opens and every
-  URL is synthetic. The verdict needs exactly those three rows with one holder
-  report each (read with `space logs --unit`, so it works on Firecracker and
-  Lima); a missing, repeated or extra row or report fails. Standalone runs pick
-  the backend with `SMOKE_BACKEND` (Lima unless set); set `OAUTH_CALLBACK_OUT`
-  to keep the results after cleanup;
+- `smoke-oauth-callback`: option C proof for the sign-in reply. A stand-in for a
+  sign-in program runs in a shell box's session and calls the real
+  `open-url --callback-port`; the real TUI, driven in a PTY, answers each
+  prompt. After Ctrl+O the holder checks from the VM, for six cases (own
+  listener, sibling listener, `sh` launcher, listener replaced, caller exited,
+  all-address listener), that the caller holds the listener and the very
+  zero-byte connection; Ctrl+N, Esc, no browser-capable view and `seams.browser:
+  off` must log `reads=0`. `results.md` lists each read's outcome per case and
+  which reads root in the VM was allowed to make. Linux only for now: the
+  desktop opener is a PATH stand-in, so no browser opens and every URL is
+  synthetic (macOS needs a smoke opener build first). Set `SMOKE_BACKEND` and
+  `OAUTH_CALLBACK_OUT` to keep the results after cleanup;
 - `smoke-controller-operator`: native declaration storage, the shared in-box CLI,
   nested exec bytes, concurrent host/helper writers, forbidden scopes and private
   paths, copied-helper denial, caller-local secret input, controller restart,

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Evaluate the sign-in callback ownership check (design step 0).
+"""Evaluate the option C proof: holder reads from the VM, only after Receive.
 
-Joins the in-box fixture's own identities with the holder's caller-check log
-lines and records the four observations separately per row. Synthetic data
-only: no real authorization URL is involved or captured.
+Joins the in-box stand-in's rows with the holder's decision and check lines.
+The verdict needs every case exactly once, exactly one decision line per
+port, one listener and one connection line for each Receive case, none for
+the others, and the specific expected result in each row; anything missing,
+repeated, foreign or merely an error fails and is listed. Synthetic data.
 """
 import argparse
 import json
@@ -11,85 +13,100 @@ from pathlib import Path
 import re
 import sys
 
-MODES = ("main", "sibling", "launcher")
-LINE = re.compile(r"browser caller check: port=(\d+) peer=(\d+) parent=(\d+) listen=(\w+) accepted=(\w+)")
+CASES = ("main", "sibling", "launcher", "replaced", "exited", "all-address", "open-only", "cancel", "no-view", "off")
+RECEIVE = CASES[:6]
+DECISION = re.compile(r"browser callback decision: port=(\d+) decision=([a-z-]+)( reads=0)?")
+CHECK = re.compile(r"browser callback check: port=(\d+) (.*?) phase=(listener|connection)")
+READS = ("run", "bridge", "helper", "caller", "netns", "table", "files")
+OK_READS = {k: "ok" for k in READS}
 
 
-def checks(row, seen):
-    """Observation values for one row and whether they match its expectation."""
-    if seen is None:
-        return {"peer": "no report", "parent": "no report", "listen": "no report", "accepted": "no report"}, False
-    peer, parent, listen, accepted = seen
-    values = {
-        "peer": "n/a (helper under sh)" if row["mode"] == "launcher" else "ok" if peer == row["child"] else "mismatch (%d)" % peer,
-        "parent": ("ok" if parent == row["fixture"] else "mismatch (%d)" % parent) if row["mode"] != "launcher"
-        else ("launcher" if parent == row["child"] else "other (%d)" % parent),
-        "listen": listen,
-        "accepted": accepted,
-    }
-    if row["mode"] == "main":
-        expected = values["peer"] == values["parent"] == listen == accepted == "ok"
-    elif row["mode"] == "sibling":
-        expected = values["peer"] == values["parent"] == "ok" and listen == accepted == "mismatch"
-    else:
-        expected = values["parent"] == "launcher" and listen == "mismatch" and accepted != "ok"
-    return values, expected and row["bytes"] == 0
+def expectations(case):
+    """(listener fields, connection fields, row conditions) for a Receive case."""
+    if case in ("main", "all-address"):
+        return dict(OK_READS, listen="ok"), {"client": "ok", "accepted": "ok"}, {"verdict": "ok"}
+    if case == "sibling":
+        return dict(OK_READS, listen="mismatch"), {"client": "ok", "accepted": "mismatch"}, {}
+    if case == "launcher":
+        return {"caller": "ok", "listen": "mismatch"}, {}, {}
+    if case == "replaced":
+        return dict(OK_READS, listen="ok"), {"client": "ok", "accepted": "mismatch"}, {"replacement_ready": True}
+    return dict(OK_READS, listen="ok"), {"accepted": "gone"}, {"caller_exited": True}
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--result", required=True)
-    parser.add_argument("--holder-log", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--backend", required=True)
-    parser.add_argument("--candidate", required=True)
+    for name in ("result", "holder-log", "output", "backend", "candidate", "driver"):
+        parser.add_argument("--" + name, required=True)
     parser.add_argument("--kernel", default="unknown")
-    parser.add_argument("--driver", required=True)
+    parser.add_argument("--opened", type=int, required=True)
     args = parser.parse_args()
 
     rows = json.loads(Path(args.result).read_text())["rows"]
-    reports = {}
+    decisions, checks = {}, {}
     for line in Path(args.holder_log).read_text(errors="replace").splitlines():
-        match = LINE.search(line)
-        if match:
-            port, peer, parent = (int(match.group(i)) for i in (1, 2, 3))
-            reports.setdefault(port, []).append((peer, parent, match.group(4), match.group(5)))
-    # The verdict needs exactly the three expected rows, each with its own port
-    # and exactly one report; a missing, repeated or extra row or report fails.
-    problems = []
-    modes = [row.get("mode") for row in rows]
-    if sorted(modes) != sorted(MODES):
-        problems.append("rows %s, expected one each of %s" % (modes, list(MODES)))
-    ports = [row.get("port") for row in rows]
-    if len(set(ports)) != len(ports):
-        problems.append("rows share a port")
-    for port, seen in sorted(reports.items()):
-        if port not in ports:
-            problems.append("report for port %d belongs to no row" % port)
-        elif len(seen) != 1:
-            problems.append("%d reports for port %d" % (len(seen), port))
+        if m := DECISION.search(line):
+            decisions.setdefault(int(m.group(1)), []).append((m.group(2), bool(m.group(3))))
+        elif m := CHECK.search(line):
+            fields = dict(kv.split("=", 1) for kv in m.group(2).split() if "=" in kv)
+            checks.setdefault((int(m.group(1)), m.group(3)), []).append(fields)
 
-    table = ["| Row | 1 peer = helper | 2 parent = caller | 3 caller holds listener | 4 caller holds accepted connection | bytes at receiver | expected |",
-             "|---|---|---|---|---|---|---|"]
-    passed = not problems
+    problems = []
+    cases = [r.get("case") for r in rows]
+    if sorted(cases) != sorted(CASES):
+        problems.append("cases %s, expected one each of %s" % (cases, list(CASES)))
+    ports = [r.get("port") for r in rows]
+    if len(set(ports)) != len(ports):
+        problems.append("cases share a port")
+    for port in set(decisions) | {p for p, _ in checks}:
+        if port not in ports:
+            problems.append("holder lines for port %d belong to no case" % port)
+    expected_opened = len(RECEIVE) + 1  # Receive cases and Open only
+    if args.opened != expected_opened:
+        problems.append("the stand-in opener ran %d times, expected %d" % (args.opened, expected_opened))
+
+    table = ["| Case | decision | run bridge helper caller netns table files | listen | client | accepted | start | NSpid levels | bytes | expected |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    vm_reads = {}
     for row in rows:
-        seen = reports.get(row["port"], [])
-        values, ok = checks(row, seen[0] if len(seen) == 1 else None)
-        passed = passed and ok
-        table.append("| %s | %s | %s | %s | %s | %s | %s |" % (
-            row["mode"], values["peer"], values["parent"], values["listen"], values["accepted"],
-            row["bytes"], "yes" if ok else "NO"))
-    header = ["Sign-in callback ownership check (step 0)", "",
+        case, port = row.get("case"), row.get("port")
+        decided = decisions.get(port, [])
+        listener = checks.get((port, "listener"), [])
+        connection = checks.get((port, "connection"), [])
+        ok = len(decided) == 1 and row.get("bytes") == 0
+        if case in RECEIVE:
+            want_l, want_c, want_row = expectations(case)
+            ok = ok and decided[0][0] == "receive" and len(listener) == 1 and len(connection) == 1
+            if ok:
+                ok = all(listener[0].get(k) == v for k, v in want_l.items()) and \
+                     all(connection[0].get(k) == v for k, v in want_c.items()) and \
+                     all(row.get(k) == v for k, v in want_row.items()) and row.get("proceed_exit") == 0
+        else:
+            want = "open-only" if case == "open-only" else "not-opened" if case == "cancel" else "no-view"
+            ok = ok and decided[0] == (want, True) and not listener and not connection and row.get("proceed_exit") != 0
+            ok = ok and (row.get("helper_exit") == 0) == (case == "open-only")
+        l = listener[0] if len(listener) == 1 else {}
+        c = connection[0] if len(connection) == 1 else {}
+        if case == "main" and l:
+            vm_reads = {"port table": l.get("table"), "open-file names": l.get("files")}
+        table.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            case, ",".join(d for d, _ in decided) or "none", " ".join(l.get(k, "-") for k in READS) if l else "-",
+            l.get("listen", "-"), c.get("client", "-"), c.get("accepted", "-"), l.get("start", "-"),
+            l.get("nspid_levels", "-"), row.get("bytes"), "yes" if ok else "NO"))
+        if not ok:
+            problems.append("case %s did not show its expected result" % case)
+    passed = not problems
+    reads = ", ".join("%s: %s" % (k, "allowed" if v == "ok" else v or "not reached") for k, v in vm_reads.items()) or "not reached"
+    header = ["Option C proof: the holder checks a callback port's owner from the VM", "",
               "- backend: " + args.backend, "- candidate: " + args.candidate,
               "- guest kernel: " + args.kernel, "- driver: " + args.driver,
-              "- expected: main all ok; sibling listener and accepted mismatch; launcher parent is sh, listener mismatch; zero bytes everywhere",
+              "- root in the VM read the caller's " + reads,
               "- result: " + ("PASS" if passed else "FAIL")] + ["- problem: " + p for p in problems] + [""]
     text = "\n".join(header + table) + "\n"
     out = Path(args.output)
     (out / "results.md").write_text(text)
-    (out / "results.json").write_text(json.dumps({"rows": rows, "reports": {str(k): v for k, v in reports.items()}, "problems": problems,
-                                                  "backend": args.backend, "candidate": args.candidate,
-                                                  "kernel": args.kernel, "driver": args.driver, "passed": passed}, indent=1))
+    (out / "results.json").write_text(json.dumps({"rows": rows, "problems": problems, "passed": passed,
+                                                  "backend": args.backend, "candidate": args.candidate}, indent=1))
     sys.stdout.write(text)
     return 0 if passed else 1
 

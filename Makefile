@@ -333,9 +333,10 @@ smoke-attach-interrupt: build
 smoke-host-integration: build
 	@scripts/smoke/host-integration.sh
 
-# smoke-oauth-callback checks, through the real holder bridge in an isolated
-# confined box, whether the bridge sees which program holds a sign-in callback
-# port (Firecracker on Linux, Lima on macOS). Synthetic data; no browser opens.
+# smoke-oauth-callback runs the option C proof: after Receive in the real TUI,
+# the session holder checks from the VM that the program that opened a sign-in
+# page holds its callback port and the very connection; other choices make no
+# reads. Linux stand-in opener, synthetic data; no browser opens.
 .PHONY: smoke-oauth-callback
 smoke-oauth-callback: build
 	@scripts/smoke/oauth-callback.sh

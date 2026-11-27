@@ -1,4 +1,4 @@
-"""Verdicts of scripts/smoke/oauth-callback.py on synthetic inputs."""
+"""Verdicts of scripts/smoke/oauth-callback-eval.py on synthetic inputs."""
 import json
 from pathlib import Path
 import subprocess
@@ -6,54 +6,78 @@ import sys
 import tempfile
 import unittest
 
-EVALUATOR = Path(__file__).with_name("smoke") / "oauth-callback.py"
-
-ROWS = [
-    {"mode": "main", "fixture": 40, "child": 41, "port": 5001, "bytes": 0},
-    {"mode": "sibling", "fixture": 40, "child": 43, "port": 5002, "bytes": 0},
-    {"mode": "launcher", "fixture": 40, "child": 44, "port": 5003, "bytes": 0},
-]
-REPORTS = [
-    "browser caller check: port=5001 peer=41 parent=40 listen=ok accepted=ok",
-    "browser caller check: port=5002 peer=43 parent=40 listen=mismatch accepted=mismatch",
-    "browser caller check: port=5003 peer=45 parent=44 listen=mismatch accepted=gone",
-]
+EVALUATOR = Path(__file__).with_name("smoke") / "oauth-callback-eval.py"
+OK = "run=ok bridge=ok helper=ok caller=ok netns=ok table=ok files=ok"
 
 
-def verdict(rows, reports):
+def good():
+    rows, log = [], []
+    receive = {"main": ("listen=ok", "client=ok accepted=ok", {"verdict": "ok"}),
+               "sibling": ("listen=mismatch", "client=ok accepted=mismatch", {}),
+               "launcher": ("listen=mismatch", "client=ok accepted=gone", {}),
+               "replaced": ("listen=ok", "client=ok accepted=mismatch", {"replacement_ready": True}),
+               "exited": ("listen=ok", "client=absent accepted=gone", {"caller_exited": True}),
+               "all-address": ("listen=ok", "client=ok accepted=ok", {"verdict": "ok"})}
+    port = 5000
+    for case, (listen, connection, extra) in receive.items():
+        port += 1
+        rows.append(dict(case=case, port=port, bytes=0, helper_exit=0, proceed_exit=0, **extra))
+        log.append("browser callback decision: port=%d decision=receive" % port)
+        log.append("browser callback check: port=%d %s %s client=- accepted=- start=match nspid_levels=2 phase=listener" % (port, OK, listen))
+        log.append("browser callback check: port=%d %s %s %s start=match nspid_levels=2 phase=connection" % (port, OK, listen, connection))
+    for case, decision, helper in (("open-only", "open-only", 0), ("cancel", "not-opened", 1),
+                                   ("no-view", "no-view", 1), ("off", "no-view", 1)):
+        port += 1
+        rows.append(dict(case=case, port=port, bytes=0, helper_exit=helper, proceed_exit=1))
+        log.append("browser callback decision: port=%d decision=%s reads=0" % (port, decision))
+    return rows, log
+
+
+def verdict(rows, log, opened=7):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "result.json").write_text(json.dumps({"rows": rows}))
-        (root / "holder.log").write_text("".join('msg="%s"\n' % line for line in reports))
+        (root / "holder.log").write_text("".join('msg="%s" box=b\n' % line for line in log))
         run = subprocess.run([sys.executable, "-I", str(EVALUATOR), "--result", str(root / "result.json"),
-                              "--holder-log", str(root / "holder.log"), "--output", directory,
+                              "--holder-log", str(root / "holder.log"), "--output", directory, "--opened", str(opened),
                               "--backend", "test", "--candidate", "test", "--driver", "test"],
                              capture_output=True, text=True, check=False)
         return run.returncode, run.stdout
 
 
-class OAuthCallbackVerdict(unittest.TestCase):
-    def test_expected_rows_pass(self):
-        code, out = verdict(ROWS, REPORTS)
+class OptionCProofVerdict(unittest.TestCase):
+    def test_expected_run_passes(self):
+        rows, log = good()
+        code, out = verdict(rows, log)
         self.assertEqual(code, 0, out)
-        self.assertIn("result: PASS", out)
+        self.assertIn("port table: allowed, open-file names: allowed", out)
 
-    def test_incomplete_or_ambiguous_evidence_fails(self):
+    def test_incomplete_or_wrong_evidence_fails(self):
+        def mutate(fn):
+            rows, log = good()
+            fn(rows, log)
+            return rows, log
         cases = {
             "no rows": ([], []),
-            "main missing": (ROWS[1:], REPORTS[1:]),
-            "main report missing": (ROWS, REPORTS[1:]),
-            "refusal then a later positive": (ROWS, [REPORTS[0].replace("listen=ok accepted=ok", "listen=refused accepted=refused")] + REPORTS),
-            "report for no row": (ROWS, REPORTS + ["browser caller check: port=5009 peer=1 parent=1 listen=ok accepted=ok"]),
-            "row repeated": (ROWS + [ROWS[0]], REPORTS),
-            "bytes received": ([dict(ROWS[0], bytes=3)] + ROWS[1:], REPORTS),
-            "main refused": (ROWS, [REPORTS[0].replace("listen=ok accepted=ok", "listen=refused accepted=refused")] + REPORTS[1:]),
+            "main missing": mutate(lambda r, l: r.pop(0)),
+            "main refused": mutate(lambda r, l: l.__setitem__(1, l[1].replace("table=ok", "table=refused"))),
+            "read after open only": mutate(lambda r, l: l.append(
+                "browser callback check: port=5007 %s listen=ok client=- accepted=- start=match nspid_levels=2 phase=listener" % OK)),
+            "decision repeated": mutate(lambda r, l: l.append(l[0])),
+            "foreign port": mutate(lambda r, l: l.append("browser callback decision: port=6000 decision=receive")),
+            "exit not confirmed": mutate(lambda r, l: r[4].__setitem__("caller_exited", False)),
+            "generic error on exit": mutate(lambda r, l: l.__setitem__(14, l[14].replace("accepted=gone", "accepted=error"))),
+            "bytes received": mutate(lambda r, l: r[0].__setitem__("bytes", 5)),
+            "cancel opened the page": mutate(lambda r, l: r[7].__setitem__("helper_exit", 0)),
         }
-        for name, (rows, reports) in cases.items():
+        for name, (rows, log) in cases.items():
             with self.subTest(name):
-                code, out = verdict(rows, reports)
+                code, out = verdict(rows, log)
                 self.assertEqual(code, 1, out)
                 self.assertIn("result: FAIL", out)
+        rows, log = good()
+        code, out = verdict(rows, log, opened=8)
+        self.assertEqual(code, 1, out)
 
 
 if __name__ == "__main__":
