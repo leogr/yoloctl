@@ -74,7 +74,9 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 		t.Fatalf("a killed bridge was not an expiry: %v", r.Err)
 	}
 
-	// A prompt failure is not an expiry and adds no expiry record.
+	// A prompt failure is not an expiry and adds no expiry record. It gets
+	// the real wait: a slow host must not turn it into an expiry.
+	chatCatalogReadWait = old
 	records := strings.Count(hostLog(), `"chat catalog refresh"`)
 	s = session(func(_ context.Context, _ controller.Request, streams controller.ClientIO) error {
 		_, _ = io.WriteString(streams.Err, "other-cause-9c1\n")
