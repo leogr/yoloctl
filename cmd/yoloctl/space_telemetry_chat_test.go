@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -247,44 +250,41 @@ func TestChatPresenceRejectsStaleOrMismatchedSnapshots(t *testing.T) {
 // soon as the first snapshot exists as its only room, and releases the
 // lease when the reader leaves.
 func TestStreamTelemetryCarriesManagedPresence(t *testing.T) {
-	w := newPresenceWorld(t)
-	src := fakeTelemetrySource(t)
-	member := managedchat.Member{ID: managedchat.NewID(), Name: "api"}
-	w.r.Server = managedchat.Box{Name: "worker"}
-	w.r.Members = []managedchat.Member{member}
-	w.applied = managedchat.Applied{Accounts: map[string]managedchat.Connections{accountOf(t, member.ID): {Connections: 1}}}
-	w.verified = func(string) string { return "bbbb" } // the fake source's worker container
-	src.presence = w.worker()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	rec := &frameRecorder{limit: 400, cancel: cancel}
-	if err := streamTelemetry(ctx, rec, src, time.Millisecond); err != nil {
-		t.Fatalf("stream ended with %v", err)
-	}
-	dec := spacetelemetry.NewDecoder(&rec.buf)
-	var rooms [][]spacetelemetry.Room
-	for {
-		f, err := dec.Decode()
-		if err != nil {
-			break
+	synctest.Test(t, func(t *testing.T) {
+		w := newPresenceWorld(t)
+		src := fakeTelemetrySource(t)
+		member := managedchat.Member{ID: managedchat.NewID(), Name: "api"}
+		w.r.Server = managedchat.Box{Name: "worker"}
+		w.r.Members = []managedchat.Member{member}
+		w.applied = managedchat.Applied{Accounts: map[string]managedchat.Connections{accountOf(t, member.ID): {Connections: 1}}}
+		w.verified = func(string) string { return "bbbb" } // the fake source's worker container
+		src.presence = w.worker()
+
+		// Let the first inventory reach the recorder before returning status.
+		firstInventory := make(chan struct{})
+		status := src.presence.status
+		src.presence.status = func(ctx context.Context, room *managedchat.Room, cfg *agentbox.Config) (managedchat.Applied, string, error) {
+			select {
+			case <-firstInventory:
+				return status(ctx, room, cfg)
+			case <-ctx.Done():
+				return managedchat.Applied{}, "", ctx.Err()
+			}
 		}
-		if f.Kind == spacetelemetry.KindInventory {
-			rooms = append(rooms, f.Inventory.Rooms)
+
+		ctx, cancel := context.WithTimeout(t.Context(), telemetryInventoryEvery-time.Second)
+		defer cancel()
+		rec := &presenceStreamRecorder{firstInventory: firstInventory, cancel: cancel}
+		if err := streamTelemetry(ctx, rec, src, time.Second); err != nil || !rec.sawReplacement {
+			t.Fatalf("stream ended before the verified replacement inventory: %v", err)
 		}
-	}
-	if len(rooms) < 2 || len(rooms[0]) != 1 || rooms[0][0].Error != "waiting for managed server status" {
-		t.Fatalf("inventories = %+v", rooms)
-	}
-	last := rooms[len(rooms)-1]
-	if len(last) != 1 || !last[0].Managed || last[0].Error != "" || !reflect.DeepEqual(last[0].Members, []string{"api"}) {
-		t.Fatalf("managed room after the first snapshot = %+v", last)
-	}
-	other := w.worker()
-	defer other.release()
-	rel, err := presenceRel(w.r.ID)
-	if err != nil || !other.acquire(rel) {
-		t.Fatalf("the ended stream kept its lease: %v", err)
-	}
+		other := w.worker()
+		defer other.release()
+		rel, err := presenceRel(w.r.ID)
+		if err != nil || !other.acquire(rel) {
+			t.Fatalf("the ended stream kept its lease: %v", err)
+		}
+	})
 }
 
 // The cache and lease belong to the controller's identity. A snapshot or
@@ -359,4 +359,41 @@ func TestChatPresenceStalledHolderReleasesTheLease(t *testing.T) {
 	if w.statuses.Load() != statuses+1 {
 		t.Fatal("no takeover from a stalled holder")
 	}
+}
+
+type presenceStreamRecorder struct {
+	firstInventory           chan struct{}
+	cancel                   context.CancelFunc
+	sawFirst, sawReplacement bool
+}
+
+func (r *presenceStreamRecorder) Write(p []byte) (int, error) {
+	f, err := spacetelemetry.NewDecoder(bytes.NewReader(p)).Decode()
+	if err != nil {
+		return 0, err
+	}
+	if f.Kind != spacetelemetry.KindInventory {
+		return len(p), nil
+	}
+	rooms := f.Inventory.Rooms
+	if len(rooms) != 1 || !rooms[0].Managed || rooms[0].Server != "worker" {
+		return 0, fmt.Errorf("expected just the managed room, got %+v", rooms)
+	}
+	room := rooms[0]
+	const waiting = "waiting for managed server status"
+	isWaiting := room.Error == waiting && len(room.Members) == 0
+	if !r.sawFirst {
+		if !isWaiting {
+			return 0, fmt.Errorf("expected waiting in the first inventory, got %+v", room)
+		}
+		r.sawFirst = true
+		close(r.firstInventory)
+	} else if !isWaiting {
+		if room.Error != "" || !reflect.DeepEqual(room.Members, []string{"api"}) {
+			return 0, fmt.Errorf("expected verified managed presence, got %+v", room)
+		}
+		r.sawReplacement = true
+		r.cancel()
+	}
+	return len(p), nil
 }
