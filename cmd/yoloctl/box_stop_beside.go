@@ -26,27 +26,31 @@ var stopBoxBesideFn = stopBoxBeside
 // operation, injectable for tests. read selects the box's container by exact
 // name and ownership labels; an absent container is "" without an error.
 type besideSteps struct {
-	read func(context.Context) (id string, running bool, err error)
-	stop func(context.Context, string) error
+	space      string
+	leafAbsent func() bool
+	read       func(context.Context) (boxTarget, error)
+	stop       func(context.Context, string) error
 }
 
 func liveBesideSteps(c *container.Client, space, name string) besideSteps {
 	return besideSteps{
-		read: func(ctx context.Context) (string, bool, error) {
+		space:      space,
+		leafAbsent: func() bool { return boxLeafAbsent(space, name) },
+		read: func(ctx context.Context) (boxTarget, error) {
 			d, err := c.Inspect(ctx, name)
 			if err != nil {
 				if isContainerGone(err) {
-					return "", false, nil
+					return boxTarget{Absent: containerAbsenceProven(ctx, name, err)}, nil
 				}
-				return "", false, err
+				return boxTarget{}, err
 			}
 			if err := container.ValidateContainerID(d.ID); err != nil {
-				return "", false, err
+				return boxTarget{}, err
 			}
 			if d.Name != name || d.Labels[agentbox.LabelAgentbox] != name || d.Labels[agentbox.LabelSpace] != space {
-				return "", false, fmt.Errorf("container %s named %s is not box %s's container in space %s", shortID(d.ID), name, name, space)
+				return boxTarget{}, fmt.Errorf("container %s named %s is not box %s's container in space %s", shortID(d.ID), name, name, space)
 			}
-			return d.ID, d.Running, nil
+			return boxTarget{ID: d.ID, Running: d.Running}, nil
 		},
 		stop: func(ctx context.Context, id string) error { return c.StopContainerID(ctx, id, false) },
 	}
@@ -88,23 +92,25 @@ func stopBoxBeside(cmd *cobra.Command, name string, steps besideSteps) (gated bo
 // stopTargetBeside is the busy path's effect and its result: one target, at
 // most one engine stop of it, and a separate final observation.
 func stopTargetBeside(ctx context.Context, name string, steps besideSteps) error {
-	target, running, err := steps.read(ctx)
+	first, err := steps.read(ctx)
 	if err != nil {
 		return err
 	}
 	var engineErr error
 	stopped := false
-	if target != "" && running {
+	target := first.ID
+	if target != "" && first.Running {
 		stopped = true
 		engineErr = steps.stop(ctx, target)
 	}
-	current, currentRunning, err := steps.read(ctx)
+	final, err := steps.read(ctx)
 	if err != nil {
 		if engineErr != nil {
 			return errors.Join(fmt.Errorf("container stop of %s: %w", shortID(target), engineErr), fmt.Errorf("read the box after the stop: %w", err))
 		}
 		return fmt.Errorf("read the box after the stop: %w", err)
 	}
+	current, currentRunning := final.ID, final.Running
 	diagnostic := ""
 	if engineErr != nil {
 		diagnostic = fmt.Sprintf("\n  container stop of %s: %v", shortID(target), engineErr)
@@ -114,6 +120,8 @@ func stopTargetBeside(ctx context.Context, name string, steps besideSteps) error
 		targeted = "this stop targeted container " + shortID(target)
 	}
 	switch {
+	case first.Absent && final.Absent && steps.leafAbsent != nil && steps.leafAbsent():
+		cliNotice(logging.Box, "%v", &missingBoxError{space: steps.space, name: name})
 	case current == "" && target == "":
 		cliNotice(logging.Box, "box %s stopped: it has no container", name)
 	case current == "":

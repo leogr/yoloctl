@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -553,11 +554,12 @@ func runControllerWorker(ctx context.Context) error {
 	defer func() { _ = early.Close() }() // optional errors cannot rewrite ordinary result
 	work := early.work
 	workerProcess = true
+	var workerLog *prettylog.Logger
 	if logFile := early.Log(); logFile != nil {
 		// Shared command code logs through the process Logger; in a worker it
 		// writes framed records that the controller relays to the host.
 		verbosity, _ := controller.LogVerbosity(work.Request.Log)
-		workerLog := logging.InitWorker(logFile, verbosity)
+		workerLog = logging.InitWorker(logFile, verbosity)
 		defer func() { _ = workerLog.Close() }()
 	}
 	if err := controller.VerifyStoreDirectories(spaceenv.Current().DiskMount); err != nil {
@@ -644,7 +646,31 @@ func runControllerWorker(ctx context.Context) error {
 	if finishErr := finish(); finishErr != nil && err == nil {
 		return finishErr
 	}
+	return finishMissingBoxWorker(workerLog, err)
+}
+
+// Direct worker returns bypass the ordinary Cobra outcome renderer. Publish
+// this typed refusal while the worker's structured log pipe is still open.
+func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
+	var missing *missingBoxError
+	if log == nil || !errors.As(err, &missing) {
+		return err
+	}
+	log.Outcome(prettylog.OutcomeFailed, missing.Error(), prettylog.Actor(logging.Box),
+		slog.String(prettylog.KeyRemedy, controller.MissingBoxRemedy))
+	if log.Err() == nil {
+		return &cliRenderedError{err}
+	}
 	return err
+}
+
+func controllerInternalStatus(stderr io.Writer, err error) int {
+	var missing *missingBoxError
+	var rendered *cliRenderedError
+	if err != nil && (!errors.As(err, &missing) || !errors.As(err, &rendered)) {
+		_, _ = fmt.Fprintln(stderr, "Error:", err)
+	}
+	return classifyError(err)
 }
 
 // The component bridge is installed only in this admitted effect-gated worker.

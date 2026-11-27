@@ -154,7 +154,7 @@ this test seam does not change server authorization. [19](#source-19)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L30) — newClientRootCmd.
-2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L41) — controllerOperations, runControllerWorker, controllerCommandArgs.
+2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L42) — controllerOperations, runControllerWorker, controllerCommandArgs.
 3. <a id="source-3"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L18) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`, `PrivateDir`.
 4. <a id="source-4"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L24) — Bootstrap, Settings.
 5. <a id="source-5"></a> [internal/manifestio/io.go](../../internal/manifestio/io.go#L26) — Read, Write, Remove.
@@ -204,7 +204,7 @@ this test seam does not change server authorization. [19](#source-19)
 40. <a id="source-40"></a> [Feature install planning](../../internal/features/features.go#L463-L493) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 41. <a id="source-41"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L352) — `callControllerTerminal`.
+42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L356) — `callControllerTerminal`.
 43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L88) — `checkControllerSpace`.
 44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L340-L417) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L176), `drainSource` (L449), `pollableDup` (L515).
 45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L278-L306) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L882–L883), the cancellation before exit in finalization (L927–L932), the exit frame write (L974).

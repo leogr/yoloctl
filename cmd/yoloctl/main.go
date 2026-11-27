@@ -79,10 +79,7 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "controller-internal" {
 		err := runControllerInternal(ctx, os.Args[2:])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Error:", err)
-		}
-		os.Exit(classifyError(err))
+		os.Exit(controllerInternalStatus(os.Stderr, err))
 	}
 	if os.Getenv(spaceenv.ContextEnv) != "" {
 		// Only infrastructure children inherit this variable. Loading it still

@@ -109,4 +109,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
 24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L43) — soft lookup errors and earlier caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L242).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
-27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L132-L150).
+27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L135-L153).

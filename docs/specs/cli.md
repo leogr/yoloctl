@@ -17,6 +17,12 @@ can still inspect a retained legacy Lima VM. Retained Firecracker metadata
 without a bootstrap requires recovery. `space logs --host NAME` can still
 read historical records for that name. [1](#source-1)
 
+[FACT] A missing named box reports `box "NAME" does not exist in space
+"SPACE"`. Commands that require the box exit 1. An idempotent `box stop`
+prints the message as a notice and exits 0 after applying its existing cleanup
+rules. Retained containers keep their existing recovery and log paths.
+[41](#source-41)
+
 [FACT] Host-only `box cp BOX:PATH DEST|-` recovers retained container files
 from running or stopped boxes through a running matching controller, without
 starting the box. `box copy` still copies settings only. Filesystem destinations
@@ -387,3 +393,4 @@ the writable layer require their tool's cache command or explicit recreation
 38. <a id="source-38"></a> [Managed chat membership application](../digests/chat-application.md).
 39. <a id="source-39"></a> [Stored log views](../digests/log-views.md).
 40. <a id="source-40"></a> [Box secret declaration and delivery](../digests/auth.md).
+41. <a id="source-41"></a> [Missing box diagnostics](../digests/missing-box.md).

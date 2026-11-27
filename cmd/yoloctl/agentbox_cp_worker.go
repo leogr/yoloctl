@@ -26,6 +26,9 @@ func runControllerBoxFiles(ctx context.Context, req controller.Request, out, err
 	}
 	// Declaration reads are strict and unavailable/missing is not an empty box.
 	if _, err := agentbox.Load(req.Space, r.Box); err != nil {
+		if missingBoxAfterLookup(ctx, req.Space, r.Box, err) {
+			return missingBox(req.Space, r.Box)
+		}
 		return fmt.Errorf("read export box declaration: %w", err)
 	}
 	client := container.NewWithOutput(req.Space, io.Discard, errw)

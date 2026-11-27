@@ -117,6 +117,9 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		}
 		cfg, err := agentbox.Load(req.Space, req.Args[0])
 		if err != nil {
+			if missingBoxAfterLookup(ctx, req.Space, req.Args[0], err) {
+				return true, missingBox(req.Space, req.Args[0])
+			}
 			return true, err
 		}
 		raw, err := strictyaml.Marshal(cfg)
@@ -172,6 +175,9 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	}
 	doc, err := controllerDocumentFn(kind, name, catalogDigest)
 	if err != nil {
+		if kind == "box" && missingBoxAfterLookup(ctx, req.Space, name, err) {
+			return true, missingBox(req.Space, name)
+		}
 		return true, err
 	}
 	if phase == "get" {

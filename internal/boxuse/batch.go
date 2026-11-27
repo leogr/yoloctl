@@ -113,6 +113,10 @@ func (b Batch) Run(ctx context.Context, output io.Writer, attach func(context.Co
 	return errors.Join(err, attachErr)
 }
 
+// ErrReadyEOF is a closed attachment before the batch received any ready
+// response. A caller with a separate worker result can surface that result.
+var ErrReadyEOF = fmt.Errorf("box-use ready: %w", io.ErrUnexpectedEOF)
+
 func (b Batch) exchange(ctx context.Context, receive io.Reader, send *io.PipeWriter, output io.Writer) error {
 	scanner := bufio.NewScanner(receive)
 	scanner.Buffer(make([]byte, 4096), 512<<10)
@@ -152,6 +156,9 @@ func (b Batch) exchange(ctx context.Context, receive io.Reader, send *io.PipeWri
 		return r, nil
 	}
 	hello, err := next()
+	if err == io.ErrUnexpectedEOF {
+		return ErrReadyEOF
+	}
 	if err != nil {
 		return fmt.Errorf("box-use ready: %w", err)
 	}

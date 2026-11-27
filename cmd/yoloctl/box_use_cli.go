@@ -109,7 +109,7 @@ func runAgentboxUse(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return asUserError(err)
 	}
-	return batch.Run(ctx, cmd.OutOrStdout(), func(ctx context.Context, input io.Reader, output io.Writer) error {
+	return runBoxUseBatch(ctx, cmd.OutOrStdout(), batch, func(ctx context.Context, input io.Reader, output io.Writer) error {
 		root, argv := boxUseAttachCommand(cmd)
 		root.SetArgs(append(argv, "--", args[0]))
 		root.SetIn(input)
@@ -118,6 +118,14 @@ func runAgentboxUse(cmd *cobra.Command, args []string) error {
 		root.SilenceErrors = true
 		return root.ExecuteContext(ctx)
 	})
+}
+
+func runBoxUseBatch(ctx context.Context, out io.Writer, batch boxuse.Batch, attach func(context.Context, io.Reader, io.Writer) error) error {
+	err := batch.Run(ctx, out, attach)
+	if exit := knownMissingBoxExit(err); exit != nil {
+		return settleMissingBoxStream(err, exit, boxuse.ErrReadyEOF)
+	}
+	return err
 }
 
 // Borrow the public attach command rather than manufacturing a second RPC or

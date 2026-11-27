@@ -104,7 +104,7 @@ and OCSF lines at their own time and severity; any other output stays text.
 			if err := validateAgentboxName(args[0]); err != nil {
 				return err
 			}
-			return container.New(spaceName).Logs(cmd.Context(), args[0], follow)
+			return runBoxLogs(cmd.Context(), spaceName, args[0], follow, container.New(spaceName))
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")
@@ -327,8 +327,8 @@ declared box.
 			if err != nil {
 				return err
 			}
-			if resolved.Declaration == boxstate.DeclarationMissing && resolved.Runtime == boxstate.RuntimeMissing {
-				return asUserError(fmt.Errorf("box %q not found in space %q", args[0], spaceName))
+			if resolvedBoxMissing(resolved) {
+				return missingBox(spaceName, args[0])
 			}
 			if resolved.Container == nil {
 				if asJSON {
@@ -789,7 +789,7 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	// Load the declared YAML first; the reconcile below re-applies
 	// its port forwards. A missing declaration is a hard error —
 	// yoloctl no longer reverse-engineers one from container state.
-	cfg, err := loadManagedAgentbox(spaceName, name)
+	cfg, err := loadBoxCommandManifest(cmd.Context(), spaceName, name)
 	if err != nil {
 		return err
 	}
@@ -1446,6 +1446,10 @@ func parseLabels(s string) map[string]string {
 // rather than inventing a declaration from container state.
 func loadManagedAgentbox(space, name string) (*agentbox.Config, error) {
 	cfg, err := agentbox.Load(space, name)
+	return managedBoxLoadResult(space, name, cfg, err)
+}
+
+func managedBoxLoadResult(space, name string, cfg *agentbox.Config, err error) (*agentbox.Config, error) {
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, asUserError(fmt.Errorf(
@@ -2430,7 +2434,7 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 		return fmt.Errorf("acquire reconcile lock: %w", err)
 	}
 	defer release()
-	cfg, err := loadManagedAgentbox(space, name)
+	cfg, err := loadBoxCommandManifest(ctx, space, name)
 	if err != nil {
 		return err
 	}
@@ -2704,6 +2708,9 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 
 	cfg, err := agentbox.Load(spaceName, name)
 	if err != nil {
+		if missingBoxAfterLookup(cmd.Context(), spaceName, name, err) {
+			return missingBox(spaceName, name)
+		}
 		return fmt.Errorf("load box manifest: %w", err)
 	}
 

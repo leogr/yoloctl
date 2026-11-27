@@ -113,12 +113,12 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
 11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L150) — private nick/role metadata and `VerifyPublished`.
 12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L152) — `Reidentify`.
-13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L147) — deferred synchronization.
+13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L150) — deferred synchronization.
 14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L40) — `runControllerChatRuntime`.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L25).
 17. <a id="source-17"></a> [Server preparation](../../internal/agentbox/chat.go#L62) — shared `VerifyChatServerPublication` invariant.
-18. <a id="source-18"></a> [Fresh holder launch](../../cmd/yoloctl/session_client.go#L416) — publication verification even when the container is running.
+18. <a id="source-18"></a> [Fresh holder launch](../../cmd/yoloctl/session_client.go#L424) — publication verification even when the container is running.
 19. <a id="source-19"></a> [Holder revival regression](../../cmd/yoloctl/chat_session_publication_test.go#L27) — actual session path with isolated native files and inert service-command spies.
 20. <a id="source-20"></a> [Locked transport selection](../../cmd/yoloctl/session_client.go#L76) — `selectSessionTransport`.
 21. <a id="source-21"></a> [Release failure regressions](../../cmd/yoloctl/chat_operator_server_test.go#L332) — selection/attachment/exec close connected transports before streaming on release errors.

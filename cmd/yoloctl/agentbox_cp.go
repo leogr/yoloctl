@@ -138,7 +138,12 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 		if err != nil {
 			return err
 		}
-		return boxexport.Copy(cmd.Context(), destination, boxexport.Options{Overwrite: overwrite, Contents: path.Base(r.Source) == "."}, produce)
+		options := boxexport.Options{Overwrite: overwrite, Contents: path.Base(r.Source) == "."}
+		err = boxexport.Copy(cmd.Context(), destination, options, produce)
+		if exit := knownMissingBoxExit(err); exit != nil {
+			return settleMissingBoxStream(err, exit, nil)
+		}
+		return err
 	}}
 	cmd.Flags().String("space", "", "Space name")
 	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Atomically replace regular files; never follow destination links")

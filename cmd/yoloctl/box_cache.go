@@ -84,6 +84,9 @@ func clearStoppedBoxCache(ctx context.Context, space, name string, observe func(
 	if err != nil {
 		return 0, fmt.Errorf("cannot establish that box %s is stopped; cache retained: %w", name, err)
 	}
+	if resolvedBoxMissing(box) {
+		return 0, missingBox(space, name)
+	}
 	if box.Declaration == boxstate.DeclarationMissing {
 		return 0, fmt.Errorf("box %s has no declaration; cache retained", name)
 	}

@@ -123,7 +123,7 @@ func runReconcile(ctx context.Context, out, errw io.Writer, spaceName, name stri
 	defer lock.Release()
 
 	client := container.New(spaceName)
-	cfg, err := loadManagedAgentbox(spaceName, name)
+	cfg, err := loadBoxCommandManifest(ctx, spaceName, name)
 	if err != nil {
 		return err
 	}
@@ -321,7 +321,7 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	}()
 
 	client := container.New(spaceName)
-	cfg, err := loadManagedAgentbox(spaceName, name)
+	cfg, err := loadBoxCommandManifest(ctx, spaceName, name)
 	if err != nil {
 		return err
 	}
@@ -383,8 +383,16 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 		removeTemp = false
 		return fmt.Errorf("reacquire edit lock (edits kept at %s): %w", tmpPath, err)
 	}
-	if !spaceSnapshot.unchanged() || !manifestSnapshot.unchanged() {
+	spaceUnchanged := spaceSnapshot.unchanged()
+	if !spaceUnchanged || !manifestSnapshot.unchanged() {
 		removeTemp = false
+		if spaceUnchanged {
+			_, loadErr := agentbox.Load(spaceName, name)
+			if missingBoxAfterLookup(ctx, spaceName, name, loadErr) {
+				cliNotice(logging.Host, "edits kept at %s", tmpPath)
+				return missingBox(spaceName, name)
+			}
+		}
 		return asUserError(fmt.Errorf("box or space changed while editing; retry against current state (edits kept at %s)", tmpPath))
 	}
 	// Open sets edited.path to the temp file; we want Save to land
@@ -622,7 +630,7 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 	defer lock.Release()
 
 	client := container.New(spaceName)
-	cfg, err := loadManagedAgentbox(spaceName, name)
+	cfg, err := loadBoxCommandManifest(ctx, spaceName, name)
 	if err != nil {
 		return err
 	}

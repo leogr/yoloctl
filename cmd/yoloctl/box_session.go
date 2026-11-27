@@ -111,6 +111,9 @@ func readBoxSession(ctx context.Context, c *container.Client, space, name string
 	}
 	switch resolved.Declaration {
 	case boxstate.DeclarationMissing:
+		if resolvedBoxMissing(resolved) {
+			return nil, missingBox(space, name)
+		}
 		return nil, asUserError(fmt.Errorf("no box %q in space %q", name, space))
 	case boxstate.DeclarationInvalid:
 		return nil, asUserError(fmt.Errorf("box %q declaration is invalid: %s", name, resolved.ConfigError))

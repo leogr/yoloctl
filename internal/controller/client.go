@@ -47,6 +47,9 @@ type ExitError struct {
 	Remedy string
 }
 
+// MissingBoxRemedy identifies the worker’s scoped missing-box diagnostic.
+const MissingBoxRemedy = "missing-box"
+
 // clientLogStreams picks where relayed records go when the caller chose no
 // sink: the same place the command's stderr frames go. Process stderr gets
 // the process Logger (and, with an interactive steps block, a stderr that
@@ -191,7 +194,7 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 			}
 		}()
 	}
-	remedy := "" // typed remedy of the last explicit outcome record
+	var remedy, missingBoxMessage string // from the last explicit outcome
 	credits := make(chan struct{}, 8)
 	for range cap(credits) {
 		credits <- struct{}{}
@@ -330,9 +333,12 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 			if structure := prettylog.StructureOf(record); structure.Outcome != "" {
 				outcome := structure.Outcome
 				rendered = handleErr == nil && (outcome == string(prettylog.OutcomeFailed) || outcome == string(prettylog.OutcomeUnknown))
-				remedy = ""
+				remedy, missingBoxMessage = "", ""
 				if outcome == string(prettylog.OutcomeFailed) {
 					remedy = structure.Remedy
+					if remedy == MissingBoxRemedy {
+						missingBoxMessage = record.Message
+					}
 				}
 			}
 		case "exit":
@@ -348,6 +354,9 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 			exit := &ExitError{Status: f.Status, Message: f.Error, Rendered: rendered, State: f.State}
 			if f.State == "" && f.Status != 0 {
 				exit.Remedy = remedy // a known failure only, never an unknown result
+				if f.Status == 1 && exit.Message == "" {
+					exit.Message = missingBoxMessage
+				}
 			}
 			return exit
 		case "detached":

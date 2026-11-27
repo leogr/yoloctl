@@ -49,7 +49,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | What does a privileged box (`privileged: true`) grant, how is its endpoint launched/verified, when does a marked main session stop it, and who may start or use it? | [Confinement](specs/confinement.md), [controller](specs/controller.md) | [Privileged development boxes](digests/privileged-boxes.md) |
 | What does `box show` report about Landlock, and what does that prove? | [Confinement](specs/confinement.md) | [Landlock status](digests/landlock-status.md) |
 | How do OCI Features, options, pinned artifacts and autocomplete work? | [Confinement](specs/confinement.md) | [OCI Features](digests/oci-features.md) |
-| Which box names and space/state/output contracts are accepted? | [CLI](specs/cli.md) | [CLI and resolver](digests/cli-state.md) |
+| Which box names and space/state/output contracts are accepted? | [CLI](specs/cli.md) | [CLI and resolver](digests/cli-state.md), [missing box diagnostics](digests/missing-box.md) |
 | What does `space view` show, where do its live numbers and chat links come from, and what does a click do? | [CLI](specs/cli.md), [TUI](specs/tui.md) | [Live space view](digests/space-view.md), [observed box activity](digests/box-activity.md) |
 | What fills the VM's system disk, when does space view warn about either disk, and how does `space storage` report partial measurements? | [TUI](specs/tui.md), [Lifecycle](specs/lifecycle.md) | [VM disks](digests/space-view-disks.md), [storage cleanup](digests/storage-gc.md) |
 | How do I reclaim a box's tool caches without discarding its other files? | [Lifecycle](specs/lifecycle.md) | [Cache remedies](digests/box-cache-remedy.md) |

@@ -21,7 +21,7 @@ func preflightBoxExec(ctx context.Context, space, name string) error {
 		if box.Runtime == boxstate.RuntimeOrphaned {
 			return asUserError(fmt.Errorf("box %q has no declaration in space %q; refusing exec into an unmanaged container", name, space))
 		}
-		return asUserError(fmt.Errorf("box %q does not exist in space %q", name, space))
+		return missingBox(space, name)
 	case boxstate.DeclarationInvalid:
 		return asUserError(fmt.Errorf("box %q declaration is invalid in space %q: %s", name, space, box.ConfigError))
 	case boxstate.DeclarationDeclared:

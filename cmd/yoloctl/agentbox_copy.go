@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -416,9 +417,12 @@ func stripManagedStateMounts(src *agentbox.Config) []agentbox.Mount {
 // is atomic tmp+rename, so a plain read never sees a partial manifest, and
 // taking the source lock here would only add a lock-file side effect for a
 // typo'd --from-space.
-func loadCopySource(space, name string) (*agentbox.Config, error) {
+func loadCopySource(ctx context.Context, space, name string) (*agentbox.Config, error) {
 	cfg, err := agentbox.Load(space, name)
 	if err != nil {
+		if missingBoxAfterLookup(ctx, space, name, err) {
+			return nil, missingBox(space, name)
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, asUserError(fmt.Errorf(
 				"source box %q not found in space %q — list boxes with: yoloctl box list --space %s (pick the source space with --from-space)",
@@ -436,7 +440,7 @@ func loadCopySourceForOperation(cmd *cobra.Command, space, name string) (*agentb
 		}
 		return source, nil
 	}
-	return loadCopySource(space, name)
+	return loadCopySource(cmd.Context(), space, name)
 }
 
 // copiedPortsNotice warns that inherited port forwards publish the source's

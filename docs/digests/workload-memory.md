@@ -83,5 +83,5 @@ unit tests alone do not validate either backend's kernel enforcement.
 13. <a id="source-13"></a> [vmguest/buildkit_linux_test.go](../../internal/vmguest/buildkit_linux_test.go#L14) — process recovery and bounded readiness.
 14. <a id="source-14"></a> [smoke/memory.sh](../../scripts/smoke/memory.sh#L1) — isolated runtime gate.
 15. <a id="source-15"></a> [Linux cgroup v2 memory interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) — throttle versus hard limit, checked against Linux 7.2.11 documentation/source; hierarchical `memory.events`, read at docs.kernel.org 7.3.0 on 2026-10-26.
-16. <a id="source-16"></a> [agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L323) — copy keeps the source CPU value without an override.
+16. <a id="source-16"></a> [agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L324) — copy keeps the source CPU value without an override.
 17. <a id="source-17"></a> [Space view memory readings](space-view-memory.md) — where pool and box counters are shown.

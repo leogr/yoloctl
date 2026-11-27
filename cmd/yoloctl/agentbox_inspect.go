@@ -76,8 +76,8 @@ generated policy or diagnose why a box is drifted.
 			if err != nil {
 				return err
 			}
-			if resolved.Declaration == boxstate.DeclarationMissing && resolved.Runtime == boxstate.RuntimeMissing {
-				return asUserError(fmt.Errorf("box %q not found in space %q", name, spaceName))
+			if resolvedBoxMissing(resolved) {
+				return missingBox(spaceName, name)
 			}
 			report := buildInspectReport(cmd.Context(), spaceName, name, resolved)
 			if asJSON {

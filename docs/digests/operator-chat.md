@@ -79,7 +79,7 @@ confinement or AIRC connection proof.
 
 ## Sources
 
-1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L41) — `controllerOperations`, `runControllerWorker`.
+1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L42) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
 3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L39) — `runControllerChatRuntime`, enrollment/apply/recreate.
 4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L84) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
@@ -93,7 +93,7 @@ confinement or AIRC connection proof.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L95) — `execInAgentboxInteractive`.
 13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L247) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L53) — `ValidateChatServer`.
-15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L195) — `copyOptionsFromSource`.
+15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay.
 17. <a id="source-17"></a> [Server guard tests](../../cmd/yoloctl/chat_operator_server_test.go#L18) — protected targets, attachment intent and selection ordering.
 18. <a id="source-18"></a> [Combined identity and target selection](../../cmd/yoloctl/chat_attach_test.go#L87) — `TestChatAttachGuardedSelectionPinsValidatedIdentity`.

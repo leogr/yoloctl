@@ -350,6 +350,14 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		return "", err
 	}
 	if resolved.Declaration == boxstate.DeclarationMissing {
+		if resolvedBoxMissing(resolved) {
+			// Summary can synthesize an empty row after a failed inventory.
+			// Require a missing leaf and a strict read before changing the message.
+			_, loadErr := agentbox.Load(space, name)
+			if missingBoxAfterLookup(ctx, space, name, loadErr) {
+				return "", missingBox(space, name)
+			}
+		}
 		return "", asUserError(fmt.Errorf(
 			"no box %q in space %q — create one with `yoloctl box create %s --agent AGENT`",
 			name, space, name))

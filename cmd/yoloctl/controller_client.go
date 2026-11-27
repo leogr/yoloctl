@@ -305,6 +305,10 @@ func editThroughController(cmd *cobra.Command, target controllerTarget, method s
 	req.ID, req.Method, req.Payload = rand.Text(), method+".apply", payload
 	if err := target.Call(cmd.Context(), req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()}); err != nil {
 		retain = true
+		if exit := knownMissingBoxExit(err); exit != nil && otherBoxStreamErrors(err, exit, nil) == nil {
+			cliNotice(logging.Host, "edits kept at %s", path)
+			return exit
+		}
 		return fmt.Errorf("edits kept at %s: %w", path, err)
 	}
 	return nil

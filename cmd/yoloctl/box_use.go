@@ -167,6 +167,9 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	if frontErr != nil {
 		var remote *controller.ExitError
 		if errors.As(remoteErr, &remote) && remote.Message != "" {
+			if knownMissingBoxExit(remoteErr) != nil && !errors.Is(frontErr, io.EOF) {
+				return settleMissingBoxStream(errors.Join(remoteErr, frontErr), remote, nil)
+			}
 			return remoteErr
 		}
 		return frontErr

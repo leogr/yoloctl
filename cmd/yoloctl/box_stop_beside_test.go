@@ -37,18 +37,18 @@ type boxRead struct {
 
 func (f *fakeBox) steps() besideSteps {
 	return besideSteps{
-		read: func(context.Context) (string, bool, error) {
+		read: func(context.Context) (boxTarget, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			i := f.read
 			f.read++
 			if err := f.readErr[i]; err != nil {
-				return "", false, err
+				return boxTarget{}, err
 			}
 			if i >= len(f.reads) {
 				i = len(f.reads) - 1
 			}
-			return f.reads[i].id, f.reads[i].running, nil
+			return boxTarget{ID: f.reads[i].id, Running: f.reads[i].running}, nil
 		},
 		stop: func(_ context.Context, id string) error {
 			f.mu.Lock()
@@ -115,10 +115,10 @@ func TestTwoBusyStopsOfOneBox(t *testing.T) {
 	var mu sync.Mutex
 	running := true
 	shared := besideSteps{
-		read: func(context.Context) (string, bool, error) {
+		read: func(context.Context) (boxTarget, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			return besideT, running, nil
+			return boxTarget{ID: besideT, Running: running}, nil
 		},
 	}
 	stops := 0

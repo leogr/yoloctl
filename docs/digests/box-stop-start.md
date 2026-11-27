@@ -8,9 +8,12 @@ withdraw the session holder; withdraw the box's forwards; one engine stop when t
 read saw it running (on `unconfined_network` the namespace retirement performs it);
 on the native route remove the endpoint socket; clean the session state; on the
 generic route reap orphan network namespaces; read again. A failing step is
-recorded and the next one runs. The result comes from the last read only: not
-running or absent is `box NAME stopped` (exit 0) plus one warning per leftover;
-running is `stop failed: box NAME is still running` with the step notes. A failed
+recorded and the next one runs. The last read determines success: a stopped or
+absent container exits 0 and prints one warning per leftover. When both
+reads affirm container absence and the declaration leaf is absent, the notice
+is `box "NAME" does not exist in space "SPACE"`. Otherwise a successful
+ordinary stop says `box NAME stopped`. A running container fails with
+`stop failed: box NAME is still running` and the step notes. A failed
 first read changes nothing; a failed last read fails the command. No step's error, including a typed uncertainty marker, leaves it.
 [1](#source-1) [2](#source-2) [6](#source-6)
 
@@ -92,8 +95,8 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 
 ## Sources
 
-1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L40-L237) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
-2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2319) — `box stop` RunE calls `runBoxStop`.
+1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L42-L248) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
+2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2323) — `box stop` RunE calls `runBoxStop`.
 3. <a id="source-3"></a> [internal/agentbox/openshell_stop_linux.go](../../internal/agentbox/openshell_stop_linux.go#L24-L312) — `stopNativeRuntimeForResult`, `stopForResultWithStorageFallback`, `stopExactContainerWithoutStorage`, `stopNativeRuntimeMode`, `readNativeStopOwnership`. Endpoint removal is at L381–L455.
 4. <a id="source-4"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L773-L948) — `startAgentboxCore` `resultPolicy`; `startExistingAgentboxContainerPrepared`; the recreate's `legacyRemedyFlag` branch (legacy_runtime.go L132).
 5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L70) — `Stop` (today's mode), `StopRuntimeForResult` and `ResultLeftover`.

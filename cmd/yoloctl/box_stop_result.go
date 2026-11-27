@@ -19,7 +19,8 @@ import (
 // boxStopResult is what `box stop` and the rollback of `box start` end with:
 // the container state read after one attempt, and what the attempt left.
 type boxStopResult struct {
-	Running bool
+	Running         bool
+	ContainerAbsent bool // both reads proved absence
 	// Leftovers are things still there, with why; they never change the
 	// result. Notes explain a stop that did not take (shown only then).
 	Leftovers, Notes []string
@@ -29,6 +30,7 @@ type boxStopResult struct {
 // first read, never a later read of the name.
 type boxTarget struct {
 	ID                       string
+	Absent                   bool
 	Present, Running, Native bool
 	// Run is the read run's identity (ID, start time, PID) when the read
 	// knows it; used only to bind a cleanup to an exact run.
@@ -38,6 +40,8 @@ type boxTarget struct {
 // boxStopSteps are the operations of the result-mode stop, injectable for
 // tests. read reports a missing container as absent, never as an error.
 type boxStopSteps struct {
+	space          string
+	leafAbsent     func() bool
 	read           func(context.Context) (boxTarget, error)
 	holder         func(context.Context, bool) error
 	listedHolder   func(context.Context) error // start: only a unit the holder inventory lists
@@ -51,11 +55,13 @@ type boxStopSteps struct {
 func liveBoxStopSteps(c *container.Client, spaceName, name string, errw io.Writer) boxStopSteps {
 	applier := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
 	return boxStopSteps{
+		space:      spaceName,
+		leafAbsent: func() bool { return boxLeafAbsent(spaceName, name) },
 		read: func(ctx context.Context) (boxTarget, error) {
 			details, err := c.Inspect(ctx, name)
 			if err != nil {
 				if isContainerGone(err) {
-					return boxTarget{}, nil
+					return boxTarget{Absent: containerAbsenceProven(ctx, name, err)}, nil
 				}
 				return boxTarget{}, err
 			}
@@ -140,6 +146,7 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 		return result, fmt.Errorf("read the container of the box after the stop: %v", err)
 	}
 	result.Running = final.Present && final.Running
+	result.ContainerAbsent = target.Absent && final.Absent
 	return result, nil
 }
 
@@ -153,7 +160,11 @@ func runBoxStop(ctx context.Context, name string, steps boxStopSteps) error {
 	if result.Running {
 		return fmt.Errorf("stop failed: box %s is still running%s", name, joinStopLines(result.Notes, result.Leftovers))
 	}
-	cliNotice(logging.Box, "box %s stopped", name)
+	if result.ContainerAbsent && steps.leafAbsent != nil && steps.leafAbsent() {
+		cliNotice(logging.Box, "%v", &missingBoxError{space: steps.space, name: name})
+	} else {
+		cliNotice(logging.Box, "box %s stopped", name)
+	}
 	for _, line := range result.Leftovers {
 		cliWarn(logging.Box, "box %s: still there: %s", name, line)
 	}

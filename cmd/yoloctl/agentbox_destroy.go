@@ -50,8 +50,8 @@ are preserved.`,
 			if err != nil {
 				return fmt.Errorf("inspect box %q before destroy: %w", name, err)
 			}
-			if resolved.Declaration == boxstate.DeclarationMissing && resolved.Runtime == boxstate.RuntimeMissing {
-				return asUserError(fmt.Errorf("box %q not found in space %q", name, spaceName))
+			if resolvedBoxMissing(resolved) {
+				return missingBox(spaceName, name)
 			}
 			// Determine the workdir mode from the declared config so we
 			// know whether destroy wipes real data. Host workdirs are
