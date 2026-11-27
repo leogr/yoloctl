@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/imagejob"
@@ -91,42 +92,109 @@ func take[T any](t *testing.T, ch <-chan T) T {
 }
 
 func TestImageJobsCapAndRetainUntilConsumerReleases(t *testing.T) {
-	m, b := newJobs(t, 3)
-	a := acquire(m, t.Context(), recipe("a"))
-	first := take(t, b.started)
-	c := acquire(m, t.Context(), recipe("c"))
-	take(t, b.started)
-	d := acquire(m, t.Context(), recipe("d"))
-	b.release <- struct{}{}
-	b.release <- struct{}{}
-	one := take(t, a)
-	if one.err != nil {
-		t.Fatal(one.err)
-	}
-	take(t, b.started)
-	b.release <- struct{}{}
-	two, three := take(t, c), take(t, d)
-	if two.err != nil || three.err != nil {
-		t.Fatal(two.err, three.err)
-	}
-	b.mu.Lock()
-	peak, released := b.peak, b.released
-	b.mu.Unlock()
-	if peak != 2 || released != 0 {
-		t.Fatalf("peak=%d released=%d", peak, released)
-	}
-	if r, err := m.server.Receipts.Read(first.JobID); err != nil || r.Completion == nil || r.Image.Output == "" {
-		t.Fatal(r, err)
-	}
-	one.image.Release()
-	one.image.Release()
-	two.image.Release()
-	three.image.Release()
-	b.mu.Lock()
-	released = b.released
-	b.mu.Unlock()
-	if released != 3 {
-		t.Fatal(released)
+	synctest.Test(t, func(t *testing.T) {
+		m, b := newJobs(t, 3)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		var pending []<-chan acquireResult
+		var retained []*RetainedImage
+		defer func() {
+			cancel()
+			close(b.release)
+			for _, image := range retained {
+				image.Release()
+			}
+			for _, results := range pending {
+				for result := range results {
+					if result.image != nil {
+						result.image.Release()
+					}
+				}
+			}
+		}()
+
+		start := func(name string, progress func(ImageWait)) <-chan acquireResult {
+			result := make(chan acquireResult, 1)
+			pending = append(pending, result)
+			go func() {
+				defer close(result)
+				image, err := m.AcquireWithStatus(ctx, recipe(name), BlockerSummary{}, progress)
+				result <- acquireResult{image, err}
+			}()
+			return result
+		}
+		a := start("a", nil)
+		first := awaitImageJobStage(t, ctx, b.started, "first build to enter")
+		c := start("c", nil)
+		second := awaitImageJobStage(t, ctx, b.started, "second build to enter")
+		queued := make(chan ImageWait, 1)
+		d := start("d", func(wait ImageWait) { queued <- wait })
+
+		// Both fake builds are still held on release. Let the third job
+		// reach a wait before testing whether it crossed the cap.
+		synctest.Wait()
+		select {
+		case early := <-b.started:
+			t.Fatalf("third build %s entered without a free slot", early.JobID)
+		default:
+		}
+		wait := awaitImageJobStage(t, ctx, queued, "third build to queue at capacity")
+		if wait.Kind != "build capacity" || len(wait.Blockers) != 2 {
+			t.Fatalf("third build did not wait behind both active builds: %+v", wait)
+		}
+
+		b.release <- struct{}{}
+		third := awaitImageJobStage(t, ctx, b.started, "third build to enter the released slot")
+		b.release <- struct{}{}
+		b.release <- struct{}{}
+		for _, job := range []struct {
+			phase  ImagePhase
+			result <-chan acquireResult
+		}{{first, a}, {second, c}, {third, d}} {
+			got := awaitImageJobStage(t, ctx, job.result, "consumer to receive "+job.phase.JobID)
+			if got.err != nil || got.image == nil {
+				t.Fatalf("job %s did not return a retained output: %v", job.phase.JobID, got.err)
+			}
+			retained = append(retained, got.image)
+			if got.image.JobID != job.phase.JobID || got.image.Reference != job.phase.PreparedRef {
+				t.Fatalf("wrong output for %s: %+v", job.phase.JobID, got.image)
+			}
+			r, err := m.server.Receipts.Read(job.phase.JobID)
+			if err != nil || r.Completion == nil || r.Completion.Status != 0 || r.Image == nil || r.Image.Output != got.image.Digest {
+				t.Fatalf("wrong completion receipt for %s: %+v, %v", job.phase.JobID, r, err)
+			}
+		}
+
+		b.mu.Lock()
+		peak, released := b.peak, b.released
+		b.mu.Unlock()
+		if refs := m.RetainedReferences(); peak != 2 || released != 0 || len(refs) != 3 {
+			t.Fatalf("peak=%d released=%d retained=%v", peak, released, refs)
+		}
+		retained[0].Release()
+		for _, image := range retained {
+			image.Release()
+		}
+		b.mu.Lock()
+		released = b.released
+		b.mu.Unlock()
+		if released != 3 {
+			t.Fatalf("released %d outputs, want 3", released)
+		}
+	})
+}
+
+func awaitImageJobStage[T any](t *testing.T, ctx context.Context, ch <-chan T, stage string) T {
+	t.Helper()
+	select {
+	case value, ok := <-ch:
+		if !ok {
+			t.Fatalf("job channel closed while waiting for %s", stage)
+		}
+		return value
+	case <-ctx.Done():
+		t.Fatalf("waiting for %s: %v", stage, ctx.Err())
+		var zero T
+		return zero
 	}
 }
 
