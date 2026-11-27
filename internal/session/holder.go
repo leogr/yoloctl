@@ -149,6 +149,13 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 		logf:          logf,
 		input:         make(chan []byte, 128),
 	}
+	if opts.HostIntegration && h.run.Valid() {
+		// One read of the container task's own stat, so a later check can
+		// compare the exact run without a clock; no box process is read.
+		if h.run.Tick = observeRunTick(h.run); h.run.Tick == 0 {
+			logf("browser callback check: box run unavailable for the sign-in reply check")
+		}
+	}
 	defer func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()

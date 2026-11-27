@@ -72,7 +72,11 @@ def run(driver, workdir):
         print(f">>> option C proof: {label}", flush=True)
         driver.send(view, key)
         if answer is not None:
-            driver.wait(f"{label} prompt", lambda: PROMPT in view.tail)
+            # The stand-in may record a row without asking (dual-stack in a
+            # box without IPv6, or a setup error); the evaluator judges it.
+            driver.wait(f"{label} prompt", lambda: PROMPT in view.tail or len(rows()) > count)
+            if len(rows()) > count:
+                return
             driver.send(view, answer)
         driver.wait(f"{label} row", lambda: len(rows()) > count, timeout=200)
         if answer is None and PROMPT in view.tail:

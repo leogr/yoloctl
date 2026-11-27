@@ -79,6 +79,10 @@ class OptionCProofVerdict(unittest.TestCase):
             "off without its exit status": mutate(lambda r, l: r[10].pop("proceed_exit")),
             "extra row": mutate(lambda r, l: r.append(dict(r[0], case="unexpected-11"))),
             "wrong mode": mutate(lambda r, l: r[0].__setitem__("mode", "sibling")),
+            "launcher results missing": mutate(lambda r, l: (l.__setitem__(8, l[8].replace(" accepted=gone", "")),
+                                                             r[2].pop("verdict"))),
+            "setup error": mutate(lambda r, l: r.__setitem__(6, {"case": "dual-stack", "mode": "dual-stack",
+                                                                  "error": "OSError(24, 'Too many open files')"})),
             "dual-stack never accepted": mutate(lambda r, l: l.__setitem__(20, l[20].replace("accepted=ok", "accepted=timeout"))),
         }
         for name, (rows, log) in cases.items():

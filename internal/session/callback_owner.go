@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 )
 
 // boxProcess is a process as the bridge sees it inside the box.
@@ -53,14 +52,13 @@ type bridgeResult struct {
 }
 
 // callbackProof is one approved reply check, owned by the bridge reader. It
-// belongs to the view that chose Receive and lapses with it, at its
-// deadline, or on use.
+// belongs to the view that chose Receive and lapses with that view, with the
+// session, when a newer request replaces it, or on use; no clock ends it.
 type callbackProof struct {
-	port     int
-	reader   *ownerReader
-	report   ownerReport
-	owner    *holderClient
-	deadline time.Time
+	port   int
+	reader *ownerReader
+	report ownerReport
+	owner  *holderClient
 }
 
 func (p *callbackProof) close() {
@@ -86,7 +84,13 @@ func (h *holder) callbackDecision(owner *holderClient, bridge boxProcess, helper
 		h.logf("browser callback decision: port=%d decision=%s reads=0", port, decision)
 		return nil
 	}
-	p := &callbackProof{port: port, reader: newCallbackReader(h.run), owner: owner, deadline: time.Now().Add(holderWaitFailSafe)}
+	// The approval lives with the view that gave it: a view that is already
+	// gone approves no read.
+	if owner == nil || owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
+		h.logf("browser callback decision: port=%d decision=receive approval=lapsed reads=0", port)
+		return nil
+	}
+	p := &callbackProof{port: port, reader: newCallbackReader(h.run), owner: owner}
 	if helper == nil {
 		p.report = ownerReport{Run: "unavailable", Helper: "unavailable"}
 	} else {
@@ -107,16 +111,22 @@ func (h *holder) callbackConnection(p *callbackProof, port, local int) string {
 		h.logf("browser callback check: port=%d phase=connection approval=none reads=0", port)
 		return "unexpected"
 	}
-	if p.owner == nil || p.owner.ctx.Err() != nil || h.hostCtx.Err() != nil || time.Now().After(p.deadline) {
+	if p.owner == nil || p.owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
 		h.logf("browser callback check: port=%d phase=connection approval=lapsed reads=0", port)
 		return "lapsed"
 	}
 	if p.report.pins.caller != nil {
-		ctx, cancel := context.WithDeadline(p.owner.ctx, p.deadline)
+		// The one wait for the program to accept keeps the single-wait
+		// fail-safe; the view or the session ending cancels it sooner.
+		ctx, cancel := context.WithTimeout(p.owner.ctx, holderWaitFailSafe)
 		stop := context.AfterFunc(h.hostCtx, cancel)
 		p.reader.checkConnection(ctx, &p.report, port, local)
 		stop()
 		cancel()
+	}
+	// No success is reported for a view that went away during the check.
+	if p.report.Accepted == "ok" && (p.owner.ctx.Err() != nil || h.hostCtx.Err() != nil) {
+		p.report.Accepted = "lapsed"
 	}
 	h.logf("%s phase=connection", p.report.line(port))
 	if p.report.Accepted == "" {

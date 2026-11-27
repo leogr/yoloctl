@@ -11,9 +11,12 @@ type RunIdentity struct {
 	ContainerID string
 	PID         int
 	StartedAt   string
+	// Tick is the task's start number in the VM's /proc, read once by the
+	// holder when it starts; the check compares it exactly, never a clock.
+	Tick uint64
 }
 
-// Valid reports whether every field is present and well formed.
+// Valid reports whether the starter's fields are present and well formed.
 func (r RunIdentity) Valid() bool {
 	if len(r.ContainerID) != 64 || strings.Trim(r.ContainerID, "0123456789abcdef") != "" || r.PID < 2 ||
 		len(r.StartedAt) == 0 || len(r.StartedAt) > 64 {

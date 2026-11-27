@@ -100,6 +100,9 @@ func boxTree(t *testing.T, callerFDs []uint64, extra ...fakeProc) (*ownerReader,
 	}
 	started := time.Unix(1700000000, 500_000_000).UTC().Format(time.RFC3339Nano)
 	r := &ownerReader{proc: p.root, run: RunIdentity{ContainerID: boxID, PID: 100, StartedAt: started}}
+	if r.run.Tick = r.runTick(); r.run.Tick != 50 {
+		t.Fatalf("run tick %d", r.run.Tick)
+	}
 	return r, p
 }
 
@@ -138,10 +141,20 @@ func TestOwnerReaderChecksOnlyItsOwnBox(t *testing.T) {
 	if rep := r.checkListener(bridge, helper, port); rep.Run != "mismatch" || rep.Helper != "" {
 		t.Fatalf("wrong container: %+v", rep)
 	}
+	// A task other than the one the holder saw at start (restart, recreate)
+	// is never the run, whatever the clock says.
 	r, _ = boxTree(t, []uint64{900})
-	r.run.StartedAt = time.Unix(1700000100, 0).UTC().Format(time.RFC3339Nano)
-	if rep := r.checkListener(bridge, helper, port); rep.Run != "mismatch" {
-		t.Fatalf("task started at another time: %+v", rep)
+	r.run.Tick = 49
+	if rep := r.checkListener(bridge, helper, port); rep.Run != "replaced" {
+		t.Fatalf("another task: %+v", rep)
+	}
+	r.run.Tick = 0
+	if rep := r.checkListener(bridge, helper, port); rep.Run != "unavailable" {
+		t.Fatalf("no observed tick: %+v", rep)
+	}
+	r.run.ContainerID = otherID
+	if r.runTick() != 0 {
+		t.Fatal("a task outside the container gave a run tick")
 	}
 
 	// A sole PID match with another start time is not the named process.

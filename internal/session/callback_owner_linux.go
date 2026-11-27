@@ -205,14 +205,31 @@ func (p *pinnedProcesses) close() {
 	*p = pinnedProcesses{}
 }
 
-// clockTicks is USER_HZ, the unit of a /proc stat start time.
-const clockTicks = 100
+// observeRunTick reads the run task's start tick when the holder starts, if
+// the task is in the box container's cgroup; 0 leaves the check unavailable.
+func observeRunTick(run RunIdentity) uint64 { return newOwnerReader(run).runTick() }
 
-// pinRun pins the run's task and checks that it is this container's task
-// started when the starter's inspect said: its cgroup names the container
-// ID, and its start (boot time + tick) is within two seconds of StartedAt.
+func (r *ownerReader) runTick() uint64 {
+	run := r.run
+	raw, err := os.ReadFile(r.path(strconv.Itoa(run.PID), "stat"))
+	if err != nil {
+		return 0
+	}
+	e, err := parseStat(run.PID, raw)
+	if err != nil {
+		return 0
+	}
+	cgroup, err := os.ReadFile(r.path(strconv.Itoa(run.PID), "cgroup"))
+	if err != nil || !bytes.Contains(cgroup, []byte(run.ContainerID)) {
+		return 0
+	}
+	return e.tick
+}
+
+// pinRun pins the run's task and checks that it is still the task the holder
+// saw when it started: the same start tick, in the container's cgroup.
 func (r *ownerReader) pinRun() (*procHandle, string) {
-	if !r.run.Valid() {
+	if !r.run.Valid() || r.run.Tick == 0 {
 		return nil, "unavailable"
 	}
 	if r.procFS {
@@ -221,15 +238,7 @@ func (r *ownerReader) pinRun() (*procHandle, string) {
 			return nil, "error"
 		}
 	}
-	raw, err := os.ReadFile(r.path(strconv.Itoa(r.run.PID), "stat"))
-	if err != nil {
-		return nil, outcomeOf(err)
-	}
-	e, err := parseStat(r.run.PID, raw)
-	if err != nil {
-		return nil, "error"
-	}
-	h, err := r.pin(r.run.PID, e.tick)
+	h, err := r.pin(r.run.PID, r.run.Tick)
 	if err != nil {
 		return nil, outcomeOf(err)
 	}
@@ -241,35 +250,7 @@ func (r *ownerReader) pinRun() (*procHandle, string) {
 		}
 		return nil, "mismatch"
 	}
-	started, err := time.Parse(time.RFC3339Nano, r.run.StartedAt)
-	boot, berr := r.bootTime()
-	if err != nil || berr != nil {
-		h.close()
-		return nil, "inconclusive"
-	}
-	task := boot.Add(time.Duration(e.tick) * time.Second / clockTicks)
-	if d := task.Sub(started); d > 2*time.Second || d < -2*time.Second {
-		h.close()
-		return nil, "mismatch"
-	}
 	return h, "ok"
-}
-
-func (r *ownerReader) bootTime() (time.Time, error) {
-	raw, err := os.ReadFile(r.path("stat"))
-	if err != nil {
-		return time.Time{}, err
-	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(line, "btime "); ok {
-			secs, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-			if err != nil {
-				return time.Time{}, err
-			}
-			return time.Unix(secs, 0), nil
-		}
-	}
-	return time.Time{}, errors.New("no btime")
 }
 
 // descendants lists the run task and every process below it. Only these are

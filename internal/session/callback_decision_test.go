@@ -79,8 +79,15 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 			t.Fatalf("log %q", last)
 		}
 	}
+	// Receive from a view that is already gone reads nothing either.
+	goneCtx, goneView := context.WithCancel(context.Background())
+	goneView()
+	if p := h.callbackDecision(&holderClient{ctx: goneCtx}, boxProcess{PID: 7, Start: 60}, helper, 1455, true, nil); p != nil ||
+		logs[len(logs)-1] != "browser callback decision: port=1455 decision=receive approval=lapsed reads=0" {
+		t.Fatalf("gone view approved: %+v %q", p, logs[len(logs)-1])
+	}
 	if created != 0 {
-		t.Fatalf("%d readers before Receive", created)
+		t.Fatalf("%d readers before an accepted Receive", created)
 	}
 	p := h.callbackDecision(owner, boxProcess{PID: 7, Start: 60}, helper, 1455, true, nil)
 	if p == nil || created != 1 || p.report.Run != "unavailable" {
@@ -106,14 +113,6 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 	if verdict := h.callbackConnection(p, 1455, 50000); verdict != "lapsed" ||
 		!strings.Contains(logs[before], "approval=lapsed reads=0") {
 		t.Fatalf("closed view: %s %q", verdict, logs[before:])
-	}
-	// ... and at its deadline.
-	viewCtx2, closeView2 := context.WithCancel(context.Background())
-	defer closeView2()
-	p = h.callbackDecision(&holderClient{ctx: viewCtx2}, boxProcess{PID: 7, Start: 60}, helper, 1455, true, nil)
-	p.deadline = time.Now().Add(-time.Second)
-	if verdict := h.callbackConnection(p, 1455, 50000); verdict != "lapsed" {
-		t.Fatalf("expired approval: %s", verdict)
 	}
 	for _, line := range logs {
 		if strings.Contains(line, "https://") {

@@ -97,9 +97,12 @@ def main():
                      all(c.get(k) == v for k, v in want_c.items()) and \
                      all(row.get(k) == v for k, v in want_row.items()) and row.get("proceed_exit") == 0 and \
                      row.get("helper_exit") == 0 and l.get("start") == "match" and \
-                     row.get("verdict") == c.get("accepted")  # both ends agree
+                     row.get("verdict") is not None and row.get("verdict") == c.get("accepted")  # both ends agree
                 if case == "launcher":
-                    ok = ok and c.get("accepted") != "ok"
+                    # An explicit negative result on both ends, never a
+                    # missing one.
+                    ok = ok and c.get("accepted") not in (None, "", "-", "ok") and \
+                        row.get("verdict") not in (None, "", "ok")
         else:
             want = "open-only" if case == "open-only" else "not-opened" if case == "cancel" else "no-view"
             ok = ok and decided[0] == (want, True) and not listener and not connection and row.get("proceed_exit") != 0

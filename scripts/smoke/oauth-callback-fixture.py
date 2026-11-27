@@ -8,6 +8,7 @@ the host view, then (when approved) finishes its setup, records it, and asks
 the bridge to proceed. Every listener counts received bytes, which must stay
 zero. Events go to a JSONL audit in the shared workdir.
 """
+import errno
 import json
 import os
 from pathlib import Path
@@ -119,8 +120,11 @@ def row(mode, record):
     if mode == "dual-stack":
         try:
             server = listener("::")
-        except OSError:
-            # Not applicable rather than failed: the box has no IPv6.
+        except OSError as error:
+            # Not applicable rather than failed only when the box has no
+            # IPv6; any other setup error (out of descriptors…) fails.
+            if error.errno not in (errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL, errno.EPROTONOSUPPORT):
+                raise
             return dict(out, not_applicable="no IPv6 in this box")
         out["port"] = server.getsockname()[1]
     elif mode == "sibling":
@@ -192,7 +196,11 @@ def main():
                 return
             for key in data.decode(errors="replace"):
                 if key in KEYS:
-                    record("row", **row(KEYS[key], record))
+                    try:
+                        result = row(KEYS[key], record)
+                    except Exception as error:  # recorded; the evaluator fails it
+                        result = {"mode": KEYS[key], "error": repr(error)[:200]}
+                    record("row", **result)
                     os.write(1, ("ROW_DONE_" + KEYS[key] + "\r\n").encode())
     finally:
         termios.tcsetattr(0, termios.TCSADRAIN, state)
