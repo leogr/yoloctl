@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -35,19 +36,38 @@ func TestStreamEndsSayWhy(t *testing.T) {
 		}, "frame over"},
 		{"not UTF-8", func(w *io.PipeWriter, _ context.CancelFunc) { _, _ = w.Write([]byte("\xff\n")) }, "not UTF-8"},
 		{"deadline", func(*io.PipeWriter, context.CancelFunc) {}, "sent no room header and client handshake within 50ms"},
-		{"cancelled", func(_ *io.PipeWriter, cancel context.CancelFunc) { cancel() }, "was closed by this view"},
+		{"cancelled", func(_ *io.PipeWriter, cancel context.CancelFunc) {
+			synctest.Wait() // the driver is waiting for the first frame
+			cancel()
+		}, "was closed by this view"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, w := io.Pipe()
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			go tc.feed(w, cancel)
-			driver := newChannelDriver(r, nopWriteCloser{io.Discard}, func(Event) {})
-			driver.wire.replyTimeout = 50 * time.Millisecond
-			err := driver.run(ctx, nil, nil, nil, nil)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("got %v, want %q", err, tc.want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				r, w := io.Pipe()
+				defer func() { _ = w.Close() }()
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				fed := make(chan struct{})
+				go func() {
+					defer close(fed)
+					tc.feed(w, cancel)
+				}()
+
+				driver := newChannelDriver(r, nopWriteCloser{io.Discard}, func(Event) {})
+				if tc.name == "deadline" {
+					driver.wire.replyTimeout = 50 * time.Millisecond
+				}
+				err := driver.run(ctx, nil, nil, nil, nil)
+				<-fed
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("got %v, want %q", err, tc.want)
+				}
+				if tc.name == "deadline" || tc.name == "cancelled" {
+					if _, err := w.Write([]byte("late")); !errors.Is(err, io.ErrClosedPipe) {
+						t.Fatalf("stream did not close its input: %v", err)
+					}
+				}
+			})
 		})
 	}
 }
