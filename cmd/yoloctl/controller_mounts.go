@@ -112,7 +112,7 @@ func controllerMountChange(action string) func(*cobra.Command, []string) error {
 				return fmt.Errorf("create mount directory; run space start %s to reopen unchanged controller: %w", space, err)
 			}
 		}
-		if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
+		if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), false); err != nil {
 			return err
 		}
 		next.Generation = rand.Text()

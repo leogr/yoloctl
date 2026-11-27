@@ -189,7 +189,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				}
 				return err
 			case "stop":
-				if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
+				if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), true); err != nil {
 					return err
 				}
 				// A stopped VM is when a finished data disk grow is recorded.
@@ -384,7 +384,7 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	}
 	noStart, _ := cmd.Flags().GetBool("no-start")
 	if noStart {
-		return stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr())
+		return stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), false)
 	}
 	return nil
 }

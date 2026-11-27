@@ -73,7 +73,7 @@ func TestNativeCallerMissingInventoryRowStillCleans(t *testing.T) {
 		t.Error("known missing inventory row performed a new Inspect route")
 		return false, errors.New("no such container")
 	}
-	if err := stopSpaceBoxes(t.Context(), "fixture", []boxstate.Box{{Name: "missing"}}, io.Discard); err != nil {
+	if err := stopSpaceBoxes(t.Context(), "fixture", []boxstate.Box{{Name: "missing"}}, io.Discard, nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"holder", "ports", "session", "netns"}; !slices.Equal(*calls, want) {

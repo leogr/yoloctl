@@ -117,7 +117,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 		if wasRunning {
 			recovery = controllerControl(ctx, boot, "control.resume", cmd.ErrOrStderr())
 		} else {
-			recovery = stopControllerSpace(ctx, boot, cmd.ErrOrStderr())
+			recovery = stopControllerSpace(ctx, boot, cmd.ErrOrStderr(), false)
 		}
 		if recovery != nil {
 			result = errors.Join(result, fmt.Errorf("restore VM state after export: %w", recovery))
@@ -128,7 +128,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	}
 	stopBoxes, _ := cmd.Flags().GetBool("stop")
 	if stopBoxes {
-		if err := nativeInfrastructure(cmd.Context(), name, "stop-workloads", nil, io.Discard, cmd.ErrOrStderr()); err != nil {
+		if err := runStopWorkloads(cmd.Context(), name, cmd.ErrOrStderr(), true); err != nil {
 			return err
 		}
 	}
@@ -277,7 +277,7 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if noStart, _ := cmd.Flags().GetBool("no-start"); noStart {
-		if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
+		if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), false); err != nil {
 			return err
 		}
 	}

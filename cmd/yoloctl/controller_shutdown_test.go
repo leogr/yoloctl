@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 func TestSpaceShutdownOverlapsContainerGraceAndReapsOnce(t *testing.T) {
@@ -80,9 +81,38 @@ func TestSpaceShutdownOverlapsContainerGraceAndReapsOnce(t *testing.T) {
 	}
 	boxes = append(boxes, boxstate.Box{Name: "missing"}, boxstate.Box{Name: "stopped", Container: &container.Container{Status: "Exited (0)"}})
 	var notices bytes.Buffer // exercises synchronized concurrent diagnostics
-	err := stopSpaceBoxes(ctx, "work", boxes, &notices)
+	var wire bytes.Buffer    // eight parallel stops share one record writer
+	steps := prettylog.New(&wire, prettylog.Options{Format: prettylog.FormatWire, Verbosity: prettylog.Normal})
+	err := stopSpaceBoxes(ctx, "work", boxes, &notices, steps)
 	if ctx.Err() != nil || !errors.Is(err, stopErr) || !strings.Contains(err.Error(), "live-0") {
 		t.Fatalf("sequential or lost stop result: %v (context: %v)", err, ctx.Err())
+	}
+	// One step per running box, each ended once with its own outcome; the
+	// missing and stopped boxes get none.
+	ends := map[string][]string{}
+	reader := prettylog.NewWireReader(&wire)
+	for {
+		r, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("record stream: %v", err)
+		}
+		st := prettylog.StructureOf(r)
+		ends[r.Message] = append(ends[r.Message], st.State)
+	}
+	if len(ends) != 8 {
+		t.Fatalf("steps = %v", ends)
+	}
+	for i := range 8 {
+		want := []string{"running", "ok"}
+		if i == 0 {
+			want = []string{"running", "failed"}
+		}
+		if got := ends[fmt.Sprintf("Stopping box live-%d", i)]; !slices.Equal(got, want) {
+			t.Errorf("live-%d: %v, want %v", i, got, want)
+		}
 	}
 	if reapCount != 1 {
 		t.Fatalf("reaps = %d", reapCount)

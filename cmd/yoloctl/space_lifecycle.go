@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 // New grants exclude every Lima root a space may use, including the one new
@@ -118,7 +119,12 @@ func resolveTeardownBoxes(ctx context.Context, space string) ([]boxstate.Box, er
 // boxes. Serial 30-second container grace periods can exhaust the entire space
 // shutdown budget. Keep per-box ordering and run the space-wide reaper only
 // after all stops finish. A failed box must not prevent the others stopping.
-func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, notice io.Writer) error {
+// stopSpaceBoxes stops every box, up to eight at a time. With steps, each box
+// that was running gets one step ("Stopping box NAME") ended with that box's
+// own outcome, and a box that was not running gets none; without steps each
+// running box gets the "stopping box" notice, as before. The returned error is
+// the result either way: steps are presentation only.
+func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, notice io.Writer, steps *prettylog.Logger) error {
 	w := &lifecycleWriter{Writer: notice}
 	errs := make([]error, len(boxes))
 	jobs := make(chan int)
@@ -129,12 +135,18 @@ func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, not
 			for i := range jobs {
 				box := boxes[i]
 				running := box.Container != nil && boxstate.ContainerRunning(box.Container.Status)
-				if running {
+				var step *prettylog.Step
+				switch {
+				case !running:
+				case steps != nil:
+					step = steps.StartStep("Stopping box "+box.Name, prettylog.Actor(logging.Host))
+				default:
 					cliNotice(logging.Host, "stopping box %s", box.Name)
 				}
 				if err := stopAgentboxRuntimePartsObserved(ctx, c, space, box.Name, w, running, false, box.Container == nil); err != nil && !isContainerGone(err) {
 					errs[i] = fmt.Errorf("stop box %s: %w", box.Name, err)
 				}
+				endStopStep(step, errs[i])
 			}
 		})
 	}
@@ -206,7 +218,7 @@ func stopAccountUsers(ctx context.Context, space, acct string, force bool, notic
 func stopSpaceRuntime(ctx context.Context, space string, notice io.Writer) error {
 	if !spaceenv.Native() {
 		if boot, err := spaceconfig.LoadBootstrap(space); err == nil {
-			return stopControllerSpace(ctx, boot, notice)
+			return stopControllerSpace(ctx, boot, notice, false)
 		} else if !errors.Is(err, spaceconfig.ErrLegacySchema) && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

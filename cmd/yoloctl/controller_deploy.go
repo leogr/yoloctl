@@ -374,7 +374,10 @@ func waitControllerReady(ctx context.Context, ping func(context.Context) error) 
 	}
 }
 
-func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer) error {
+// stopControllerSpace stops the space's boxes and VM. progress shows each box
+// stop as a step inside the caller's step (space stop); destroy, recreate and
+// export's restore of a stopped VM keep their output as it was.
+func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer, progress bool) error {
 	inst, found, err := findSpaceInstance(ctx, boot.Name)
 	if err != nil || !found || inst.Status == "Stopped" {
 		return err
@@ -392,7 +395,7 @@ func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw 
 		cliWarn(logging.Host, "controller drain unavailable: %v", err)
 	} else {
 		// Root-only cleanup is callable after admission closes.
-		if err := nativeInfrastructure(cleanup, boot.Name, "stop-workloads", nil, io.Discard, errw); err != nil {
+		if err := runStopWorkloads(cleanup, boot.Name, errw, progress); err != nil {
 			cliWarn(logging.Host, "workload cleanup failed: %v", err)
 		}
 	}

@@ -52,7 +52,7 @@ and 10.8 ms and 2.0 MiB from a warm cache. [10](#source-10)
 4. <a id="source-4"></a> [Host cache folder](../../cmd/yoloctl/terminal_cache.go#L31-L46) — `hostTerminalCacheDir`, selected at CLI start (main.go `UseCompilationCache`).
 5. <a id="source-5"></a> [Holder cache folder](../../cmd/yoloctl/session_hold.go#L74) — `session-hold`.
 6. <a id="source-6"></a> [Cache paths](../../cmd/yoloctl/terminal_cache.go#L11-L25) — `vmTerminalCacheDir`, `terminalCacheDir` (config root from `layout.ConfigRoot`).
-7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L34-L90) — `rejectManagedHostPathWith` (config root), `rejectSpaceHostPathWith` (`/var/lib/yoloctl`).
+7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L35-L91) — `rejectManagedHostPathWith` (config root), `rejectSpaceHostPathWith` (`/var/lib/yoloctl`).
 8. <a id="source-8"></a> [Grant and host-only tests](../../cmd/yoloctl/vm_defaults_test.go#L58) — `TestHostGrantsCannotExposeTerminalCoreCache`, `TestHostTerminalCacheOnlyOnTheHost`.
 9. <a id="source-9"></a> [Cache tests](../../internal/terminal/cache_test.go#L39-L144) — cold/warm/in-memory parity, corrupt entry, unwritable entry folder, uncreatable folder, build key.
 10. <a id="source-10"></a> [Benchmark](../../internal/terminal/cache_test.go#L173) — `BenchmarkCoreStart` (`-benchtime=10x -count=10 -cpu=1`, GOMAXPROCS=2).

@@ -228,12 +228,28 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		catalogsnapshot.Use(catalogs)
 		return validateControllerGrants(mounts)
 	case "stop-workloads":
+		req, err := readStopWorkloadsRequest(os.Stdin)
+		if err != nil {
+			return err
+		}
+		var steps *prettylog.Logger
+		if req.Progress {
+			// Standard output then carries only the stop steps; whatever else
+			// writes there (the container engine, for one) goes nowhere, as
+			// before.
+			records, err := stopWorkloadRecords()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = records.Close() }()
+			steps = prettylog.New(records, prettylog.Options{Format: prettylog.FormatWire, Verbosity: prettylog.Normal})
+		}
 		space := spaceenv.Current().Space
 		boxes, err := resolveTeardownBoxes(ctx, space)
 		if err != nil {
 			return err
 		}
-		return stopSpaceBoxes(ctx, space, boxes, os.Stderr)
+		return stopSpaceBoxes(ctx, space, boxes, os.Stderr, steps)
 	case "initialize":
 		var bundle controller.StoreBundle
 		if err := decodeBoundedJSON(os.Stdin, &bundle, 64<<20); err != nil {
