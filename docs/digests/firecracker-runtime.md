@@ -1,6 +1,6 @@
 # Firecracker host runtime
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; preparation progress at `c2dc67262d5a68d91511d74d7ec3262de1c1caab` and accompanying changes; process exit proof re-read at `de465818f2d5bbc4d7d36cb5a68f1aa1fe82b2ec` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; preparation progress at `c2dc67262d5a68d91511d74d7ec3262de1c1caab` and accompanying changes; process exit proof re-read at `de46581849db2f5e942556db3bbcc0de7771b898` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] Firecracker runs as the invoking user with KVM access. One private helper
 per VM supplies userspace networking, fixed-grant SFTP and loopback port
@@ -55,8 +55,8 @@ requires host filesystem hole-punch support. [13](#source-13) [14](#source-14)
 
 [FACT] Helper/VMM records include PID and process start time; signals use pidfds.
 A process counts as exited when its `/proc` stat entry is missing, shows a
-zombie, or its read fails with “no such process” (it exited while being read);
-any other unreadable or malformed entry proves nothing.
+zombie, or its read fails with “no such process” (it exited while being read).
+Other read errors and errors returned by the stat parser still propagate.
 An unproven interrupted launch prevents safe-stop proof. Formatting requires all-zero allocated extents. Lifecycle checks UUID, ownership,
 mounts, controller bundle and generation. [8](#source-8) [15](#source-15) [16](#source-16)
 
