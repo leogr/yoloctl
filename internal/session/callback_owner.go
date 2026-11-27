@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 )
 
 // boxProcess is a process as the bridge sees it inside the box.
@@ -51,46 +52,70 @@ type bridgeResult struct {
 	Verdict  string `json:"verdict,omitempty"`
 }
 
-// callbackProof is one approved reply check, owned by the bridge reader. It
-// belongs to the view that chose Receive and lapses with that view, with the
-// session, when a newer request replaces it, or on use; no clock ends it.
+// callbackProof is the one approved sign-in reply of a holder (h.callback,
+// under h.mu). It belongs to the view that chose Receive and lapses with that
+// view, with the session, when a newer request replaces it, or on use; no
+// clock ends it. Its pinned processes stay open across redirect hops.
 type callbackProof struct {
-	port   int
-	reader *ownerReader
+	id       string
+	port     int
+	reader   callbackChecker
+	owner    *holderClient
+	consumed bool // the view's request was dispatched (one time only)
+
+	ctx    context.Context // ends every check of this reply
+	cancel context.CancelFunc
+	stop   func() bool // releases the view watch
+
+	mu     sync.Mutex // one check at a time; guards report
 	report ownerReport
-	owner  *holderClient
 }
 
 func (p *callbackProof) close() {
-	if p != nil {
-		p.report.pins.close()
+	if p == nil {
+		return
 	}
+	if p.cancel != nil {
+		p.cancel()
+	}
+	if p.stop != nil {
+		p.stop()
+	}
+	// A running check ends with the cancelled context; close the pins
+	// after it, without making the caller wait.
+	go func() {
+		p.mu.Lock()
+		p.report.pins.close()
+		p.mu.Unlock()
+	}()
 }
 
-// callbackDecision logs the person's choice. Only Receive makes the holder
-// read the run's processes: no view, a failed open, Open only and Cancel
-// make zero reads.
-func (h *holder) callbackDecision(owner *holderClient, bridge boxProcess, helper *boxProcess, port int, receive bool, err error) *callbackProof {
+// callbackDecision logs the person's choice and keeps the approval. Only
+// Receive makes the holder read the run's processes: no view, a failed open,
+// Open only and Cancel make zero reads.
+func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper *boxProcess, port int, err error) bool {
 	decision := "receive"
 	switch {
 	case errors.Is(err, errNoBrowserView):
 		decision = "no-view"
 	case err != nil:
 		decision = "not-opened"
-	case !receive:
+	case !out.receive:
 		decision = "open-only"
 	}
 	if decision != "receive" {
 		h.logf("browser callback decision: port=%d decision=%s reads=0", port, decision)
-		return nil
+		return false
 	}
 	// The approval lives with the view that gave it: a view that is already
 	// gone approves no read.
+	owner := out.owner
 	if owner == nil || owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
 		h.logf("browser callback decision: port=%d decision=receive approval=lapsed reads=0", port)
-		return nil
+		return false
 	}
-	p := &callbackProof{port: port, reader: newCallbackReader(h.run), owner: owner}
+	p := &callbackProof{id: out.id, port: port, reader: newCallbackReader(h.run), owner: owner}
+	p.ctx, p.cancel = context.WithCancel(owner.ctx)
 	if helper == nil {
 		p.report = ownerReport{Run: "unavailable", Helper: "unavailable"}
 	} else {
@@ -98,7 +123,22 @@ func (h *holder) callbackDecision(owner *holderClient, bridge boxProcess, helper
 	}
 	h.logf("browser callback decision: port=%d decision=receive", port)
 	h.logf("%s phase=listener", p.report.line(port))
-	return p
+	h.mu.Lock()
+	previous := h.callback
+	h.callback = p
+	h.mu.Unlock()
+	previous.close()
+	stopView := context.AfterFunc(owner.ctx, func() {
+		h.mu.Lock()
+		mine := h.callback == p
+		h.mu.Unlock()
+		if mine {
+			h.dropCallback("the window closed")
+		}
+	})
+	stopHost := context.AfterFunc(h.hostCtx, p.cancel)
+	p.stop = func() bool { return stopView() && stopHost() }
+	return true
 }
 
 // callbackConnection checks the bridge's zero-byte connection from local to
@@ -118,7 +158,7 @@ func (h *holder) callbackConnection(p *callbackProof, port, local int) string {
 	if p.report.pins.caller != nil {
 		// The one wait for the program to accept keeps the single-wait
 		// fail-safe; the view or the session ending cancels it sooner.
-		ctx, cancel := context.WithTimeout(p.owner.ctx, holderWaitFailSafe)
+		ctx, cancel := context.WithTimeout(p.ctx, holderWaitFailSafe)
 		stop := context.AfterFunc(h.hostCtx, cancel)
 		p.reader.checkConnection(ctx, &p.report, port, local)
 		stop()
@@ -135,5 +175,5 @@ func (h *holder) callbackConnection(p *callbackProof, port, local int) string {
 	return p.report.Accepted
 }
 
-// newCallbackReader is replaced by tests that count reads.
-var newCallbackReader = newOwnerReader
+// newCallbackReader is replaced by tests that count or script reads.
+var newCallbackReader = func(run RunIdentity) callbackChecker { return newOwnerReader(run) }

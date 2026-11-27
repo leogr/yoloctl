@@ -62,6 +62,11 @@ const (
 	frameImageResult   = byte('P')
 	frameImageProbe    = byte('j')
 	frameImageProbed   = byte('J')
+	// Sign-in reply relay: the owning view submits its claimed request,
+	// the holder streams back the box's answer, either side may cancel.
+	frameCallbackSubmit = byte('k')
+	frameCallbackReply  = byte('K')
+	frameCallbackCancel = byte('y')
 	// frameStats replaces SUBSCRIBE for a read-only activity sample: the
 	// holder answers with one Stats frame and closes, admitting no viewer.
 	frameStats = byte('g')

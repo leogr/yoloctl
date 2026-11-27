@@ -400,7 +400,7 @@ func attachView(ctx context.Context, transport io.ReadWriteCloser, aio AttachIO)
 			}
 			continue
 		}
-		if f.Type == frameBrowser || f.Type == frameBrowserCancel || f.Type == frameImageResult || f.Type == frameImageProbed {
+		if f.Type == frameBrowser || f.Type == frameBrowserCancel || f.Type == frameImageResult || f.Type == frameImageProbed || f.Type == frameCallbackReply {
 			if aio.Host == nil {
 				return errors.New("unexpected host integration message")
 			}

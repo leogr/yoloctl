@@ -1,0 +1,371 @@
+package session
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// callbackChecker is the VM-side ownership check (ownerReader on Linux);
+// tests substitute a scripted one.
+type callbackChecker interface {
+	checkListener(bridge, helper boxProcess, port int) ownerReport
+	checkConnection(ctx context.Context, rep *ownerReport, port, local int)
+}
+
+// bridgeOp is one tagged line from the in-box bridge during a delivery.
+type bridgeOp struct {
+	Op          string `json:"op"`
+	ID          string `json:"id"`
+	Conn        int    `json:"conn"`
+	Port        int    `json:"port"`
+	Local       int    `json:"local"`
+	Data        string `json:"data"`
+	Kind        string `json:"kind"`
+	Status      int    `json:"status"`
+	ContentType string `json:"content_type"`
+	Location    string `json:"location"`
+	TooLarge    bool   `json:"too_large"`
+	Reason      string `json:"reason"`
+}
+
+// CallbackReply is one piece of the box's answer for the owning view: body
+// chunks, then exactly one Done.
+type CallbackReply struct {
+	Body        []byte
+	Done        bool
+	Kind        string // page, outward or error
+	Status      int
+	ContentType string
+	Location    string // outward redirects only, unchanged
+	TooLarge    bool   // delivered; the program's page was too large to show
+	Reason      string
+}
+
+type callbackFrame struct {
+	ID          string `json:"id"`
+	Op          string `json:"op"`
+	Data        string `json:"data,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	Status      int    `json:"status,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Location    string `json:"location,omitempty"`
+	TooLarge    bool   `json:"too_large,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+}
+
+type callbackSubmit struct {
+	ID        string `json:"id"`
+	Target    string `json:"target"`
+	Authority string `json:"authority"`
+}
+
+func printableASCII(s string, limit int) bool {
+	if len(s) == 0 || len(s) > limit {
+		return false
+	}
+	for _, r := range s {
+		if r <= ' ' || r > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// bridgeLine handles one line from the in-box bridge. It never waits: an
+// open request (which waits for a person) and every ownership check run in
+// their own goroutine, so a delivery and another prompt proceed together.
+func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error) error {
+	if bytes.Contains(line, []byte(`"op"`)) {
+		var op bridgeOp
+		if decodeJSON(line, &op) != nil || !validHostID(op.ID) {
+			return errors.New("invalid bridge delivery line")
+		}
+		switch op.Op {
+		case "connect":
+			go h.callbackVerdict(op, send)
+		case "body", "done":
+			h.callbackForward(op)
+		default:
+			return errors.New("unknown bridge delivery line")
+		}
+		return nil
+	}
+	var request struct {
+		URL string `json:"url"`
+		// CallbackPort is the explicit `open-url --callback-port`.
+		CallbackPort int         `json:"callback_port"`
+		Helper       *boxProcess `json:"helper"`
+		Connect      *struct {
+			Port  int `json:"port"`
+			Local int `json:"local"`
+		} `json:"connect"`
+	}
+	if decodeJSON(line, &request) != nil || request.CallbackPort < 0 || request.CallbackPort > 65535 {
+		return errors.New("invalid bridge request")
+	}
+	switch {
+	case request.Connect != nil:
+		// Proof stage: the bridge holds a zero-byte connection and waits
+		// for this verdict before closing it.
+		p := h.takeCallback()
+		go func() {
+			_ = send(bridgeResult{Verdict: h.callbackConnection(p, request.Connect.Port, request.Connect.Local)})
+		}()
+	case request.CallbackPort != 0:
+		// A new request replaces any earlier approval: one Receive allows
+		// one reply for its own request only.
+		h.dropCallback("replaced by a newer request")
+		go func() {
+			out, err := h.openBrowserRequest(request.URL, request.CallbackPort)
+			var result bridgeResult
+			if err != nil {
+				result.Error = err.Error()
+			}
+			if h.callbackDecision(out, bridge, request.Helper, request.CallbackPort, err) {
+				result.Callback = "approved"
+			}
+			_ = send(result)
+		}()
+	default:
+		go func() {
+			var result bridgeResult
+			if err := h.openBrowser(request.URL); err != nil {
+				result.Error = err.Error()
+			}
+			_ = send(result)
+		}()
+	}
+	return nil
+}
+
+// takeCallback removes the pending approval for the proof's connection.
+func (h *holder) takeCallback() *callbackProof {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p := h.callback
+	h.callback = nil
+	return p
+}
+
+// dropCallback ends the pending reply: before delivery nothing was sent; a
+// delivery in progress is cancelled in the bridge. Its view hears why.
+func (h *holder) dropCallback(reason string) {
+	h.mu.Lock()
+	p := h.callback
+	h.callback = nil
+	send := h.bridgeSend
+	h.mu.Unlock()
+	if p == nil {
+		return
+	}
+	if p.consumed && send != nil {
+		_ = send(map[string]any{"op": "cancel", "id": p.id})
+	}
+	h.logf("browser callback relay: port=%d outcome=cancelled (%s)", p.port, reason)
+	p.reply(callbackFrame{Op: "done", Kind: "error", Reason: reason})
+	p.close()
+}
+
+// callbackSubmit takes the owning view's claimed browser request. The
+// one-time ID is consumed under the holder lock before anything is written
+// to the box; a duplicate, another view, a lapsed or replaced approval
+// dispatches nothing.
+func (h *holder) callbackSubmit(c *holderClient, payload []byte) error {
+	var s callbackSubmit
+	if decodeJSON(payload, &s) != nil || !validHostID(s.ID) || !strings.HasPrefix(s.Target, "/") || !printableASCII(s.Target, 8192) {
+		return errors.New("invalid sign-in reply submission")
+	}
+	h.mu.Lock()
+	p, send := h.callback, h.bridgeSend
+	ok := p != nil && p.id == s.ID && p.owner == c && !p.consumed && c.ctx.Err() == nil && send != nil &&
+		(s.Authority == "127.0.0.1:"+strconv.Itoa(p.port) || s.Authority == "localhost:"+strconv.Itoa(p.port))
+	if ok {
+		p.consumed = true
+	}
+	h.mu.Unlock()
+	if !ok {
+		h.logf("browser callback relay: submission refused, nothing sent")
+		reply, _ := json.Marshal(callbackFrame{ID: s.ID, Op: "done", Kind: "error", Reason: "no pending sign-in reply for this window"})
+		c.enqueueFrame(frameCallbackReply, reply)
+		return nil
+	}
+	if err := send(map[string]any{"op": "deliver", "id": p.id, "port": p.port, "target": s.Target, "authority": s.Authority}); err != nil {
+		h.dropCallback("the box's browser bridge is gone")
+	}
+	return nil
+}
+
+// callbackCancel ends the view's own pending reply.
+func (h *holder) callbackCancel(c *holderClient, id string) {
+	h.mu.Lock()
+	mine := h.callback != nil && h.callback.owner == c && h.callback.id == id
+	h.mu.Unlock()
+	if mine {
+		h.dropCallback("cancelled in the window")
+	}
+}
+
+// callbackVerdict checks one bridge connection of the delivery and answers
+// ok only when the original caller holds its accepted side.
+func (h *holder) callbackVerdict(op bridgeOp, send func(any) error) {
+	h.mu.Lock()
+	p := h.callback
+	ok := p != nil && p.id == op.ID && p.consumed && op.Port == p.port && op.Local > 0 && op.Local <= 65535
+	h.mu.Unlock()
+	verdict := false
+	if ok {
+		p.mu.Lock()
+		if p.report.pins.caller != nil && p.ctx.Err() == nil {
+			p.report.Client, p.report.Accepted = "", ""
+			// The one wait for the program to accept keeps the single-wait
+			// fail-safe; the view, the session or a cancel ends it sooner.
+			ctx, cancel := context.WithTimeout(p.ctx, holderWaitFailSafe)
+			p.reader.checkConnection(ctx, &p.report, p.port, op.Local)
+			cancel()
+			verdict = p.report.Accepted == "ok" && p.ctx.Err() == nil
+		}
+		h.logf("%s phase=connection conn=%d", p.report.line(p.port), op.Conn)
+		p.mu.Unlock()
+	} else {
+		h.logf("browser callback check: phase=connection approval=none reads=0")
+	}
+	_ = send(map[string]any{"op": "verdict", "id": op.ID, "conn": op.Conn, "ok": verdict})
+}
+
+// callbackForward passes the box's answer to the owning view. A view that
+// cannot take it ends the delivery.
+func (h *holder) callbackForward(op bridgeOp) {
+	h.mu.Lock()
+	p := h.callback
+	ok := p != nil && p.id == op.ID && p.consumed
+	if ok && op.Op == "done" {
+		h.callback = nil
+	}
+	h.mu.Unlock()
+	if !ok {
+		return
+	}
+	f := callbackFrame{Op: op.Op}
+	switch op.Op {
+	case "body":
+		if raw, err := base64.StdEncoding.DecodeString(op.Data); err != nil || len(raw) == 0 || len(raw) > 8192 {
+			h.dropCallback("the box's answer was malformed")
+			return
+		}
+		f.Data = op.Data
+	case "done":
+		f.Kind, f.Status, f.TooLarge = op.Kind, op.Status, op.TooLarge
+		switch op.Kind {
+		case "page":
+			if op.Status < 100 || op.Status > 599 || len(op.ContentType) > 256 || strings.IndexFunc(op.ContentType, unicode.IsControl) >= 0 {
+				f = callbackFrame{Op: "done", Kind: "error", Reason: "the box's answer was malformed"}
+			} else {
+				f.ContentType = op.ContentType
+			}
+		case "outward":
+			if op.Status < 300 || op.Status > 399 || !printableASCII(op.Location, 8192) {
+				f = callbackFrame{Op: "done", Kind: "error", Reason: "the box's answer was malformed"}
+			} else {
+				f.Location = op.Location
+			}
+		default:
+			f = callbackFrame{Op: "done", Kind: "error", Reason: safeHostError(errors.New(op.Reason)).Error()}
+			if len(f.Reason) > 256 {
+				f.Reason = "the reply could not be delivered"
+			}
+		}
+		h.logf("browser callback relay: port=%d outcome=%s", p.port, f.Kind)
+		defer p.close()
+	}
+	if !p.reply(f) && op.Op == "body" {
+		h.dropCallback("the window could not take the answer")
+	}
+}
+
+// reply sends one frame to the owning view.
+func (p *callbackProof) reply(f callbackFrame) bool {
+	if p.owner == nil {
+		return false
+	}
+	f.ID = p.id
+	payload, _ := json.Marshal(f)
+	return p.owner.enqueueFrame(frameCallbackReply, payload)
+}
+
+// SubmitCallback hands the view's claimed browser request for id to the
+// holder; the box's answer arrives on the returned channel (body chunks,
+// then one Done). It is the view's only way to reach the program.
+func (c *HostClient) SubmitCallback(id, target, authority string) (<-chan CallbackReply, error) {
+	c.mu.Lock()
+	if !c.ready || c.callbacks[id] != nil {
+		c.mu.Unlock()
+		return nil, errors.New("sign-in reply unavailable or already submitted")
+	}
+	// Chunks are at most 8 KiB of an answer of at most 1 MiB, plus Done.
+	ch := make(chan CallbackReply, 160)
+	c.callbacks[id] = ch
+	send := c.send
+	c.mu.Unlock()
+	payload, _ := json.Marshal(callbackSubmit{ID: id, Target: target, Authority: authority})
+	if err := send(frameCallbackSubmit, payload); err != nil {
+		c.mu.Lock()
+		delete(c.callbacks, id)
+		c.mu.Unlock()
+		return nil, err
+	}
+	return ch, nil
+}
+
+// CancelCallback ends the view's pending or running sign-in reply.
+func (c *HostClient) CancelCallback(id string) error {
+	c.mu.Lock()
+	ready, send := c.ready, c.send
+	c.mu.Unlock()
+	if !ready || !validHostID(id) {
+		return errors.New("no sign-in reply to cancel")
+	}
+	return send(frameCallbackCancel, []byte(id))
+}
+
+func (c *HostClient) receiveCallback(p []byte) error {
+	var f callbackFrame
+	if decodeJSON(p, &f) != nil || !validHostID(f.ID) {
+		return errors.New("invalid sign-in reply frame")
+	}
+	ch := c.callbacks[f.ID]
+	if ch == nil {
+		return nil // nothing submitted, or already finished
+	}
+	r := CallbackReply{}
+	switch f.Op {
+	case "body":
+		raw, err := base64.StdEncoding.DecodeString(f.Data)
+		if err != nil {
+			return fmt.Errorf("invalid sign-in reply chunk: %w", err)
+		}
+		r.Body = raw
+	case "done":
+		r = CallbackReply{Done: true, Kind: f.Kind, Status: f.Status, ContentType: f.ContentType, Location: f.Location,
+			TooLarge: f.TooLarge, Reason: f.Reason}
+	default:
+		return errors.New("unknown sign-in reply frame")
+	}
+	select {
+	case ch <- r:
+	default:
+		r = CallbackReply{Done: true, Kind: "error", Reason: "the window could not take the answer"}
+		f.Op = "done"
+	}
+	if f.Op == "done" {
+		delete(c.callbacks, f.ID)
+		close(ch)
+	}
+	return nil
+}

@@ -28,6 +28,10 @@ type ownerReader struct {
 	run    RunIdentity
 }
 
+// procReadLimit bounds one /proc file; a larger one (a TCP table with more
+// sockets than any box needs) is an explicit error, never a silent cut.
+const procReadLimit = 8 << 20
+
 // errReplaced reports a pinned process whose start tick changed.
 var errReplaced = errors.New("process replaced")
 
@@ -134,7 +138,11 @@ func (h *procHandle) read(name string) ([]byte, error) {
 	}
 	f := os.NewFile(uintptr(fd), name)
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, 8<<20))
+	raw, err := io.ReadAll(io.LimitReader(f, procReadLimit+1))
+	if err == nil && len(raw) > procReadLimit {
+		return nil, fmt.Errorf("%s exceeds %d bytes", name, procReadLimit)
+	}
+	return raw, err
 }
 
 func (h *procHandle) readlink(name string) (string, error) {

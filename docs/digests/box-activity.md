@@ -84,7 +84,7 @@ No live VM calibration is recorded here.
 1. <a id="source-1"></a> [holder.go](../../internal/session/holder.go#L313-L320) — PTY read count and input count at L626-L632.
 2. <a id="source-2"></a> [stats.go](../../internal/session/stats.go#L17-L112) — `Stats`, `serveStats`, `sessionDigest`, `ReadStats`, `readStats`.
 3. <a id="source-3"></a> [holder_view.go](../../internal/session/holder_view.go#L243-L246) — stats admission branch.
-4. <a id="source-4"></a> [protocol.go](../../internal/session/protocol.go#L65-L67) — `frameStats`.
+4. <a id="source-4"></a> [protocol.go](../../internal/session/protocol.go#L70-L72) — `frameStats`.
 5. <a id="source-5"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L126-L145) — `telemetryPTYStats`, `liveBox.session`/`sessionUnknown`; unknown-session regression in space_telemetry_test.go `TestTelemetryUnknownSessionIsUnreadOutput`.
 6. <a id="source-6"></a> [collect.go](../../internal/spacetelemetry/collect.go#L19-L25) — shared deadline and reader bound; `Target` at L30-L39, container ID at L105, unread counters at L212-L245, `ptys` at L248-L294.
 7. <a id="source-7"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L194-L235) — `Container`, `Unavailable`, `PTY`, `PTYCounters`.

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/hostintegration"
@@ -87,52 +88,29 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 	}
 	readyBridge = true
 	bridge := boxProcess{PID: ready.PID, Start: ready.Start}
+	// One writer serializes every line to the bridge: request results,
+	// deliveries, verdicts and cancels come from different goroutines.
+	var writeMu sync.Mutex
+	send := func(v any) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		return json.NewEncoder(in).Encode(v)
+	}
+	h.mu.Lock()
+	h.bridgeSend = send
+	h.mu.Unlock()
 	go func() {
-		defer func() { _ = in.Close(); _ = s.Close() }()
-		var proof *callbackProof
-		defer func() { proof.close() }()
+		defer func() {
+			h.mu.Lock()
+			h.bridgeSend = nil
+			h.mu.Unlock()
+			h.dropCallback("the box's browser bridge ended")
+			_ = in.Close()
+			_ = s.Close()
+		}()
 		for {
 			line, err := r.ReadSlice('\n')
-			if err != nil {
-				return
-			}
-			var request struct {
-				URL string `json:"url"`
-				// CallbackPort is the explicit `open-url --callback-port`.
-				CallbackPort int         `json:"callback_port"`
-				Helper       *boxProcess `json:"helper"`
-				Connect      *struct {
-					Port  int `json:"port"`
-					Local int `json:"local"`
-				} `json:"connect"`
-			}
-			if decodeJSON(line, &request) != nil || request.CallbackPort < 0 || request.CallbackPort > 65535 {
-				return
-			}
-			var result bridgeResult
-			switch {
-			case request.Connect != nil:
-				// Proof stage: the bridge holds a zero-byte connection and
-				// waits for this verdict before closing it.
-				result.Verdict = h.callbackConnection(proof, request.Connect.Port, request.Connect.Local)
-				proof = nil // used once, its pins closed
-			case request.CallbackPort != 0:
-				// A new request replaces any earlier approval: one Receive
-				// allows one check of its own request only.
-				proof.close()
-				receive, owner, err := h.openBrowserRequest(request.URL, request.CallbackPort)
-				if err != nil {
-					result.Error = err.Error()
-				}
-				if proof = h.callbackDecision(owner, bridge, request.Helper, request.CallbackPort, receive, err); proof != nil {
-					result.Callback = "approved"
-				}
-			default:
-				if err := h.openBrowser(request.URL); err != nil {
-					result.Error = err.Error()
-				}
-			}
-			if err := json.NewEncoder(in).Encode(result); err != nil {
+			if err != nil || h.bridgeLine(line, bridge, send) != nil {
 				return
 			}
 		}

@@ -22,11 +22,11 @@ func TestCallbackChoiceReachesTheHolder(t *testing.T) {
 	}{{1455, true, true}, {1455, false, false}, {0, true, false}} {
 		result := make(chan bool, 1)
 		go func() {
-			receive, _, err := h.openBrowserRequest("https://example.org/authorize", tc.port)
+			out, err := h.openBrowserRequest("https://example.org/authorize", tc.port)
 			if err != nil {
 				t.Error(err)
 			}
-			result <- receive
+			result <- out.receive
 		}()
 		var request BrowserRequest
 		select {
@@ -54,15 +54,20 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 	created := 0
 	old := newCallbackReader
 	t.Cleanup(func() { newCallbackReader = old })
-	newCallbackReader = func(run RunIdentity) *ownerReader {
+	newCallbackReader = func(run RunIdentity) callbackChecker {
 		created++
 		return old(run)
 	}
 	h := &holder{hostCtx: context.Background(), logf: func(f string, a ...any) { mu.Lock(); logs = append(logs, fmt.Sprintf(f, a...)); mu.Unlock() }}
+	last := func() string { mu.Lock(); defer mu.Unlock(); return logs[len(logs)-1] }
 	viewCtx, closeView := context.WithCancel(context.Background())
 	defer closeView()
 	owner := &holderClient{ctx: viewCtx}
 	helper := &boxProcess{PID: 9, Start: 71}
+	bridge := boxProcess{PID: 7, Start: 60}
+	out := func(receive bool, owner *holderClient) browserOutcome {
+		return browserOutcome{id: "0123456789abcdefg", receive: receive, owner: owner}
+	}
 	for _, tc := range []struct {
 		err      error
 		receive  bool
@@ -72,48 +77,58 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 		{errors.New("browser request declined on host"), false, "not-opened"},
 		{nil, false, "open-only"},
 	} {
-		if p := h.callbackDecision(owner, boxProcess{PID: 7, Start: 60}, helper, 1455, tc.receive, tc.err); p != nil {
+		if h.callbackDecision(out(tc.receive, owner), bridge, helper, 1455, tc.err) || h.callback != nil {
 			t.Fatalf("%s approved", tc.decision)
 		}
-		if last := logs[len(logs)-1]; last != "browser callback decision: port=1455 decision="+tc.decision+" reads=0" {
-			t.Fatalf("log %q", last)
+		if got := last(); got != "browser callback decision: port=1455 decision="+tc.decision+" reads=0" {
+			t.Fatalf("log %q", got)
 		}
 	}
 	// Receive from a view that is already gone reads nothing either.
 	goneCtx, goneView := context.WithCancel(context.Background())
 	goneView()
-	if p := h.callbackDecision(&holderClient{ctx: goneCtx}, boxProcess{PID: 7, Start: 60}, helper, 1455, true, nil); p != nil ||
-		logs[len(logs)-1] != "browser callback decision: port=1455 decision=receive approval=lapsed reads=0" {
-		t.Fatalf("gone view approved: %+v %q", p, logs[len(logs)-1])
+	if h.callbackDecision(out(true, &holderClient{ctx: goneCtx}), bridge, helper, 1455, nil) ||
+		last() != "browser callback decision: port=1455 decision=receive approval=lapsed reads=0" {
+		t.Fatalf("gone view approved: %q", last())
 	}
 	if created != 0 {
 		t.Fatalf("%d readers before an accepted Receive", created)
 	}
-	p := h.callbackDecision(owner, boxProcess{PID: 7, Start: 60}, helper, 1455, true, nil)
-	if p == nil || created != 1 || p.report.Run != "unavailable" {
-		t.Fatalf("receive: %+v created=%d", p, created)
+	if !h.callbackDecision(out(true, owner), bridge, helper, 1455, nil) || created != 1 || h.callback == nil ||
+		h.callback.report.Run != "unavailable" || !strings.Contains(last(), "phase=listener") {
+		t.Fatalf("receive: created=%d %q", created, last())
 	}
-	if !strings.Contains(strings.Join(logs, "\n"), "decision=receive") || !strings.Contains(logs[len(logs)-1], "phase=listener") {
-		t.Fatalf("logs %q", logs)
-	}
+	p := h.takeCallback()
 	if verdict := h.callbackConnection(p, 1456, 50000); verdict != "unexpected" {
 		t.Fatalf("other port: %s", verdict)
 	}
 	if verdict := h.callbackConnection(nil, 1455, 50000); verdict != "unexpected" {
 		t.Fatalf("no approval: %s", verdict)
 	}
-	if verdict := h.callbackConnection(p, 1455, 50000); verdict != "unverified" {
-		t.Fatalf("unavailable run: %s", verdict)
-	}
 
-	// The approval lapses with the view that gave it: no read after it closed.
-	p = h.callbackDecision(owner, boxProcess{PID: 7, Start: 60}, helper, 1455, true, nil)
+	// The approval lapses with the view that gave it: no read after it
+	// closed, and the pending approval is dropped.
+	h.callbackDecision(out(true, owner), bridge, helper, 1455, nil)
+	p = h.callback
 	closeView()
-	before := len(logs)
-	if verdict := h.callbackConnection(p, 1455, 50000); verdict != "lapsed" ||
-		!strings.Contains(logs[before], "approval=lapsed reads=0") {
-		t.Fatalf("closed view: %s %q", verdict, logs[before:])
+	if verdict := h.callbackConnection(p, 1455, 50000); verdict != "lapsed" {
+		t.Fatalf("closed view: %s", verdict)
 	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		h.mu.Lock()
+		dropped := h.callback == nil
+		h.mu.Unlock()
+		if dropped {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("approval kept after its view closed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
 	for _, line := range logs {
 		if strings.Contains(line, "https://") {
 			t.Fatalf("URL logged: %q", line)

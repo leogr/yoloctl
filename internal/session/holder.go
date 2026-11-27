@@ -479,7 +479,9 @@ type holder struct {
 	input          chan []byte
 	admissions     sync.WaitGroup
 	hostCtx        context.Context
-	run            RunIdentity // the box run the callback check may read
+	run            RunIdentity     // the box run the callback check may read
+	callback       *callbackProof  // the one approved sign-in reply, under mu
+	bridgeSend     func(any) error // writes one line to the in-box bridge; nil without it
 	browserPending map[string]browserPending
 	activity       uint64
 	lastInput      InputActivity
@@ -674,6 +676,15 @@ func (h *holder) clientReadLoop(c *holderClient) {
 			if !c.managed || h.browserResult(c, f.Payload) != nil {
 				return
 			}
+		case frameCallbackSubmit:
+			if !c.managed || h.callbackSubmit(c, f.Payload) != nil {
+				return
+			}
+		case frameCallbackCancel:
+			if !c.managed || !validHostID(string(f.Payload)) {
+				return
+			}
+			h.callbackCancel(c, string(f.Payload))
 		case frameImageStart, frameImageChunk, frameImageEnd, frameImageProbe:
 			if images.receive(h, c, f) != nil {
 				return

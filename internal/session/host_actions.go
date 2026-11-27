@@ -81,16 +81,25 @@ func validHostID(id string) bool {
 }
 
 func (h *holder) openBrowser(value string) error {
-	_, _, err := h.openBrowserRequest(value, 0)
+	_, err := h.openBrowserRequest(value, 0)
 	return err
+}
+
+// browserOutcome is the owning view's answer to one request: its holder ID,
+// the person's choice to receive a sign-in reply, and the view itself, with
+// which that approval lapses.
+type browserOutcome struct {
+	id      string
+	receive bool
+	owner   *holderClient
 }
 
 // openBrowserRequest routes one request to its owning view. With a callback
 // port the view may answer receive; nothing is read for the callback here.
 // The owning view is returned so a Receive approval lapses with it.
-func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, *holderClient, error) {
+func (h *holder) openBrowserRequest(value string, callbackPort int) (browserOutcome, error) {
 	if err := hostintegration.ValidateURL(value); err != nil {
-		return false, nil, err
+		return browserOutcome{}, err
 	}
 	h.mu.Lock()
 	var owner *holderClient
@@ -101,11 +110,11 @@ func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, *hold
 	}
 	if owner == nil || h.closed {
 		h.mu.Unlock()
-		return false, nil, errNoBrowserView
+		return browserOutcome{}, errNoBrowserView
 	}
 	if len(h.browserPending) != 0 {
 		h.mu.Unlock()
-		return false, nil, errors.New("another browser request is pending")
+		return browserOutcome{}, errors.New("another browser request is pending")
 	}
 	id := rand.Text()
 	pending := browserPending{owner: owner, result: make(chan browserAnswer, 1)}
@@ -121,19 +130,19 @@ func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, *hold
 		owner.enqueueFrame(frameBrowserCancel, []byte(id))
 	}()
 	if !queued {
-		return false, owner, errors.New("browser request could not reach its host window")
+		return browserOutcome{id: id, owner: owner}, errors.New("browser request could not reach its host window")
 	}
 	timer := time.NewTimer(holderWaitFailSafe)
 	defer timer.Stop()
 	select {
 	case answer := <-pending.result:
-		return answer.receive && answer.err == nil && callbackPort != 0, owner, answer.err
+		return browserOutcome{id: id, receive: answer.receive && answer.err == nil && callbackPort != 0, owner: owner}, answer.err
 	case <-owner.ctx.Done():
-		return false, owner, errors.New("browser window disconnected; request was not retried")
+		return browserOutcome{id: id, owner: owner}, errors.New("browser window disconnected; request was not retried")
 	case <-h.hostCtx.Done():
-		return false, owner, errors.New("session ended before the browser request completed")
+		return browserOutcome{id: id, owner: owner}, errors.New("session ended before the browser request completed")
 	case <-timer.C:
-		return false, owner, errors.New("browser request expired; retry explicitly")
+		return browserOutcome{id: id, owner: owner}, errors.New("browser request expired; retry explicitly")
 	}
 }
 
@@ -174,6 +183,7 @@ type HostClient struct {
 	image     bool
 	waiters   map[string]imageWaiter
 	browser   map[string]chan struct{}
+	callbacks map[string]chan CallbackReply
 	OnBrowser func(BrowserRequest, <-chan struct{})
 }
 
@@ -185,6 +195,7 @@ func (c *HostClient) begin(ctx context.Context, send func(byte, []byte) error, a
 	c.done = make(chan struct{})
 	c.waiters = make(map[string]imageWaiter)
 	c.browser = make(map[string]chan struct{})
+	c.callbacks = make(map[string]chan CallbackReply)
 }
 
 func (c *HostClient) end() {
@@ -196,6 +207,10 @@ func (c *HostClient) end() {
 			close(done)
 		}
 		c.browser = nil
+		for _, ch := range c.callbacks {
+			close(ch) // detached: the reply's outcome is unknown to this view
+		}
+		c.callbacks = nil
 		c.ready = false
 	}
 }
@@ -267,6 +282,8 @@ func (c *HostClient) receiveLocked(kind byte, p []byte) (func(), error) {
 		// Queue the model message outside the client lock. Even a callback
 		// that declines immediately must not deadlock ReplyBrowser or detach.
 		return func() { c.OnBrowser(request, done) }, nil
+	case frameCallbackReply:
+		return nil, c.receiveCallback(p)
 	case frameBrowserCancel:
 		if !validHostID(string(p)) {
 			return nil, errors.New("invalid browser cancellation")
