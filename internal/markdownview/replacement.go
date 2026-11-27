@@ -32,14 +32,16 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 		var pieces []Piece
 		var subs []TextSub
 		// moved maps an offset of the original line to the new one: a
-		// replacement moves what follows it, not what it starts at.
+		// replacement moves what follows it, not what it starts at. Every
+		// replacement is compared with the original offset.
 		moved := func(o int) int {
+			shift := 0
 			for _, r := range replacements[n] {
 				if r.End <= o && r.End > r.Start || r.End == r.Start && r.End < o {
-					o += len(r.Text) - (r.End - r.Start)
+					shift += len(r.Text) - (r.End - r.Start)
 				}
 			}
-			return o
+			return o + shift
 		}
 		at := 0
 		for _, replacement := range replacements[n] {
