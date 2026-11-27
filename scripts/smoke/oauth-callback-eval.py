@@ -22,6 +22,11 @@ READS = ("run", "bridge", "helper", "caller", "netns", "table", "files")
 OK_READS = {k: "ok" for k in READS}
 
 
+# The stand-in's own mode for each case: no-view and off both run the same
+# unapproved request, in different host states.
+MODES = {"no-view": "unapproved", "off": "unapproved"}
+
+
 def expectations(case):
     """(listener fields, connection fields, row conditions) for a Receive case."""
     if case in ("main", "all-address", "dual-stack"):
@@ -29,7 +34,7 @@ def expectations(case):
     if case == "sibling":
         return dict(OK_READS, listen="mismatch"), {"client": "ok", "accepted": "mismatch"}, {}
     if case == "launcher":
-        return {"caller": "ok", "listen": "mismatch"}, {}, {}
+        return {"caller": "ok", "listen": "mismatch"}, {}, {}  # and accepted not ok
     if case == "replaced":
         return dict(OK_READS, listen="ok"), {"client": "ok", "accepted": "mismatch"}, {"replacement_ready": True}
     return dict(OK_READS, listen="ok"), {"accepted": "gone"}, {"caller_exited": True}
@@ -54,15 +59,19 @@ def main():
 
     problems = []
     cases = [r.get("case") for r in rows]
-    if sorted(cases) != sorted(CASES):
-        problems.append("cases %s, expected one each of %s" % (cases, list(CASES)))
-    ports = [r.get("port") for r in rows]
+    if len(rows) != len(CASES) or sorted(cases) != sorted(CASES):
+        problems.append("%d rows %s, expected one each of %s" % (len(rows), cases, list(CASES)))
+    for r in rows:
+        if r.get("mode") != MODES.get(r.get("case"), r.get("case")):
+            problems.append("case %s ran mode %s" % (r.get("case"), r.get("mode")))
+    skipped = {r.get("case") for r in rows if r.get("not_applicable")} & {"dual-stack"}
+    ports = [r.get("port") for r in rows if r.get("case") not in skipped]
     if len(set(ports)) != len(ports):
         problems.append("cases share a port")
     for port in set(decisions) | {p for p, _ in checks}:
         if port not in ports:
             problems.append("holder lines for port %d belong to no case" % port)
-    expected_opened = len(RECEIVE) + 1  # Receive cases and Open only
+    expected_opened = len(RECEIVE) - len(skipped) + 1  # Receive cases run and Open only
     if args.opened != expected_opened:
         problems.append("the stand-in opener ran %d times, expected %d" % (args.opened, expected_opened))
 
@@ -71,17 +80,26 @@ def main():
     vm_reads = {}
     for row in rows:
         case, port = row.get("case"), row.get("port")
+        if case in skipped:
+            table.append("| %s | n/a: %s | - | - | - | - | - | - | - | n/a |" % (case, row["not_applicable"]))
+            continue
         decided = decisions.get(port, [])
         listener = checks.get((port, "listener"), [])
         connection = checks.get((port, "connection"), [])
-        ok = len(decided) == 1 and row.get("bytes") == 0
+        exits = isinstance(row.get("helper_exit"), int) and isinstance(row.get("proceed_exit"), int)
+        ok = exits and len(decided) == 1 and row.get("bytes") == 0
         if case in RECEIVE:
             want_l, want_c, want_row = expectations(case)
             ok = ok and decided[0][0] == "receive" and len(listener) == 1 and len(connection) == 1
             if ok:
-                ok = all(listener[0].get(k) == v for k, v in want_l.items()) and \
-                     all(connection[0].get(k) == v for k, v in want_c.items()) and \
-                     all(row.get(k) == v for k, v in want_row.items()) and row.get("proceed_exit") == 0
+                l, c = listener[0], connection[0]
+                ok = all(l.get(k) == v for k, v in want_l.items()) and \
+                     all(c.get(k) == v for k, v in want_c.items()) and \
+                     all(row.get(k) == v for k, v in want_row.items()) and row.get("proceed_exit") == 0 and \
+                     row.get("helper_exit") == 0 and l.get("start") == "match" and \
+                     row.get("verdict") == c.get("accepted")  # both ends agree
+                if case == "launcher":
+                    ok = ok and c.get("accepted") != "ok"
         else:
             want = "open-only" if case == "open-only" else "not-opened" if case == "cancel" else "no-view"
             ok = ok and decided[0] == (want, True) and not listener and not connection and row.get("proceed_exit") != 0

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // boxProcess is a process as the bridge sees it inside the box.
@@ -13,14 +14,14 @@ type boxProcess struct {
 }
 
 // ownerReport records each read separately. Values: ok, mismatch, refused
-// (permission denied), absent, ambiguous, gone, timeout, error, unavailable.
+// (permission denied), absent, ambiguous, inconclusive, gone (the caller
+// exited or was replaced), replaced, timeout, error, unavailable.
 type ownerReport struct {
 	Run, Bridge, Helper, Caller, NetNS, Table, Files, Listen string
 	Client, Accepted                                         string
-	Start                                                    string // box and VM start times: match or differ
+	Start                                                    string // the box's and the VM's start times: match, or not compared
 	Levels                                                   int    // NSpid levels of the helper
-	caller                                                   procEntry
-	bridge                                                   procEntry
+	pins                                                     pinnedProcesses
 }
 
 type procEntry struct {
@@ -51,17 +52,27 @@ type bridgeResult struct {
 	Verdict  string `json:"verdict,omitempty"`
 }
 
-// callbackProof is one approved reply check, owned by the bridge reader.
+// callbackProof is one approved reply check, owned by the bridge reader. It
+// belongs to the view that chose Receive and lapses with it, at its
+// deadline, or on use.
 type callbackProof struct {
-	port   int
-	reader *ownerReader
-	report ownerReport
+	port     int
+	reader   *ownerReader
+	report   ownerReport
+	owner    *holderClient
+	deadline time.Time
+}
+
+func (p *callbackProof) close() {
+	if p != nil {
+		p.report.pins.close()
+	}
 }
 
 // callbackDecision logs the person's choice. Only Receive makes the holder
 // read the run's processes: no view, a failed open, Open only and Cancel
 // make zero reads.
-func (h *holder) callbackDecision(bridge boxProcess, helper *boxProcess, port int, receive bool, err error) *callbackProof {
+func (h *holder) callbackDecision(owner *holderClient, bridge boxProcess, helper *boxProcess, port int, receive bool, err error) *callbackProof {
 	decision := "receive"
 	switch {
 	case errors.Is(err, errNoBrowserView):
@@ -75,7 +86,7 @@ func (h *holder) callbackDecision(bridge boxProcess, helper *boxProcess, port in
 		h.logf("browser callback decision: port=%d decision=%s reads=0", port, decision)
 		return nil
 	}
-	p := &callbackProof{port: port, reader: newCallbackReader(h.run)}
+	p := &callbackProof{port: port, reader: newCallbackReader(h.run), owner: owner, deadline: time.Now().Add(holderWaitFailSafe)}
 	if helper == nil {
 		p.report = ownerReport{Run: "unavailable", Helper: "unavailable"}
 	} else {
@@ -88,14 +99,23 @@ func (h *holder) callbackDecision(bridge boxProcess, helper *boxProcess, port in
 
 // callbackConnection checks the bridge's zero-byte connection from local to
 // port for the approved request, and returns the accepted-socket verdict.
+// Without the approving view, after its deadline or for another port it reads
+// nothing.
 func (h *holder) callbackConnection(p *callbackProof, port, local int) string {
+	defer p.close()
 	if p == nil || p.port != port || local < 0 || local > 65535 {
-		h.logf("browser callback check: port=%d phase=connection unexpected", port)
+		h.logf("browser callback check: port=%d phase=connection approval=none reads=0", port)
 		return "unexpected"
 	}
-	if p.report.caller.pid != 0 {
-		ctx, cancel := context.WithTimeout(h.hostCtx, holderWaitFailSafe)
+	if p.owner == nil || p.owner.ctx.Err() != nil || h.hostCtx.Err() != nil || time.Now().After(p.deadline) {
+		h.logf("browser callback check: port=%d phase=connection approval=lapsed reads=0", port)
+		return "lapsed"
+	}
+	if p.report.pins.caller != nil {
+		ctx, cancel := context.WithDeadline(p.owner.ctx, p.deadline)
+		stop := context.AfterFunc(h.hostCtx, cancel)
 		p.reader.checkConnection(ctx, &p.report, port, local)
+		stop()
 		cancel()
 	}
 	h.logf("%s phase=connection", p.report.line(port))

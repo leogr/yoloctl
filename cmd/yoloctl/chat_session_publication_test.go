@@ -159,7 +159,7 @@ exit 93`,
 	c := container.NewWithOutput(cfg.Space, io.Discard, io.Discard)
 	previousMode := sessionStartModeFn
 	t.Cleanup(func() { sessionStartModeFn = previousMode })
-	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionStartMode, error) { return startMain, nil }
+	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionStartMode, session.RunIdentity, error) { return startMain, session.RunIdentity{}, nil }
 	previousRecord := mainRecordFn
 	t.Cleanup(func() { mainRecordFn = previousRecord })
 	mainRecordFn = func(context.Context, *container.Client, string) (string, string, error) {

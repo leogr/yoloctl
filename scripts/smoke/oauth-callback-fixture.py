@@ -116,11 +116,18 @@ def row(mode, record):
         out["bytes"] = 0
         return out
     server = sibling = None
-    if mode == "sibling":
+    if mode == "dual-stack":
+        try:
+            server = listener("::")
+        except OSError:
+            # Not applicable rather than failed: the box has no IPv6.
+            return dict(out, not_applicable="no IPv6 in this box")
+        out["port"] = server.getsockname()[1]
+    elif mode == "sibling":
         sibling = subprocess.Popen([sys.executable, "-c", SIBLING, str(WAIT), "0"], stdout=subprocess.PIPE, text=True)
         out["port"] = int(sibling.stdout.readline())
     else:
-        server = listener({"all-address": "0.0.0.0", "dual-stack": "::"}.get(mode, "127.0.0.1"))
+        server = listener("0.0.0.0" if mode == "all-address" else "127.0.0.1")
         out["port"] = server.getsockname()[1]
     argv = [HELPER, "--callback-port", str(out["port"]), URL + mode]
     if mode == "launcher":

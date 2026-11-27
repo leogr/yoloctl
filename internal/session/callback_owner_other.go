@@ -7,6 +7,12 @@ import "context"
 // The holder runs in a Linux VM; elsewhere the callback check is unavailable.
 type ownerReader struct{ run RunIdentity }
 
+type procHandle struct{}
+
+type pinnedProcesses struct{ run, bridge, caller *procHandle }
+
+func (p *pinnedProcesses) close() {}
+
 func newOwnerReader(run RunIdentity) *ownerReader { return &ownerReader{run: run} }
 
 func (r *ownerReader) checkListener(bridge, helper boxProcess, port int) ownerReport {

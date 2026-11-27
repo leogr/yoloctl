@@ -224,6 +224,7 @@ def serve(directory):
                     if set(request) not in ({"url"}, {"url", "callback_port"}) or not isinstance(request["url"], str):
                         raise ValueError("invalid request")
                     if port is not None:
+                        approved = None  # a new request needs its own approval
                         helper = helper_identity(conn)
                         if helper is not None:
                             request["helper"] = helper

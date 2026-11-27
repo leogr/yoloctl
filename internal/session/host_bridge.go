@@ -90,6 +90,7 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 	go func() {
 		defer func() { _ = in.Close(); _ = s.Close() }()
 		var proof *callbackProof
+		defer func() { proof.close() }()
 		for {
 			line, err := r.ReadSlice('\n')
 			if err != nil {
@@ -114,13 +115,16 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 				// Proof stage: the bridge holds a zero-byte connection and
 				// waits for this verdict before closing it.
 				result.Verdict = h.callbackConnection(proof, request.Connect.Port, request.Connect.Local)
-				proof = nil
+				proof = nil // used once, its pins closed
 			case request.CallbackPort != 0:
-				receive, err := h.openBrowserRequest(request.URL, request.CallbackPort)
+				// A new request replaces any earlier approval: one Receive
+				// allows one check of its own request only.
+				proof.close()
+				receive, owner, err := h.openBrowserRequest(request.URL, request.CallbackPort)
 				if err != nil {
 					result.Error = err.Error()
 				}
-				if proof = h.callbackDecision(bridge, request.Helper, request.CallbackPort, receive, err); proof != nil {
+				if proof = h.callbackDecision(owner, bridge, request.Helper, request.CallbackPort, receive, err); proof != nil {
 					result.Callback = "approved"
 				}
 			default:

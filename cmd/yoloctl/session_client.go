@@ -627,11 +627,14 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
 		}
 		mode := startExec
+		var run session.RunIdentity
 		if managed {
 			var err error
-			if mode, err = sessionStartModeFn(ctx, c, name); err != nil {
+			if mode, run, err = sessionStartModeFn(ctx, c, name); err != nil {
 				return err
 			}
+		} else {
+			run = runIdentityFn(ctx, c, name)
 		}
 		var mainRecord, mainRecordSHA string
 		if mode == startMain {
@@ -652,7 +655,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			TitleStrip:       titleStrip,
 			HostIntegration:  true,
 			HostWorkdir:      sessionHostWorkdir(cfg.Workdir),
-			Run:              runIdentityFn(ctx, c, name),
+			Run:              run,
 			LaunchToken:      token,
 			StartMain:        mode == startMain,
 			MarkMain:         mode == startMarked,
@@ -896,19 +899,34 @@ const (
 
 // mainRecordFn names a main start's selected generation (record.json and the
 // verified record's hash) for the box's current container; tests replace it.
-// runIdentityFn names the box run a new holder serves, for the sign-in
-// callback check. An unreadable or stopped container leaves it empty: the
-// session still starts and the check reports the run as unavailable.
-var runIdentityFn = func(ctx context.Context, c *container.Client, name string) session.RunIdentity {
-	d, err := c.Inspect(ctx, name)
-	if err != nil || !d.Running {
+// runIdentityOf names the box run a new holder serves, for the sign-in
+// callback check; a stopped or unnamed container leaves it empty.
+func runIdentityOf(d *container.Details) session.RunIdentity {
+	if d == nil {
 		return session.RunIdentity{}
 	}
 	run := session.RunIdentity{ContainerID: d.ID, PID: d.PID, StartedAt: d.StartedAt}
-	if !run.Valid() {
+	if !d.Running || !run.Valid() {
 		return session.RunIdentity{}
 	}
 	return run
+}
+
+// runIdentityFailSafe ends the one optional inspect a plain shell's start
+// makes for the callback check, where an attach can outlive its viewer;
+// earlier cancellation still applies and expiry leaves the identity empty.
+const runIdentityFailSafe = 2 * time.Minute
+
+// runIdentityFn reads the run identity for a start that made no inspect of
+// its own (a plain shell); the session starts either way.
+var runIdentityFn = func(ctx context.Context, c *container.Client, name string) session.RunIdentity {
+	ctx, cancel := context.WithTimeout(ctx, runIdentityFailSafe)
+	defer cancel()
+	d, err := c.Inspect(ctx, name)
+	if err != nil {
+		return session.RunIdentity{}
+	}
+	return runIdentityOf(d)
 }
 
 var mainRecordFn = func(ctx context.Context, c *container.Client, name string) (string, string, error) {
@@ -929,28 +947,29 @@ var sessionStartModeFn = sessionStartModeOf
 // current run: the main process when it offers one; exec, with the
 // directive-56 warning, for a box that needs recreate or a privileged box
 // that needs restart. An unreadable record is an error, never "old".
-func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (sessionStartMode, error) {
+func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (sessionStartMode, session.RunIdentity, error) {
 	d, err := c.Inspect(ctx, name)
 	if err != nil {
-		return 0, fmt.Errorf("read box %s before its session: %w", name, err)
+		return 0, session.RunIdentity{}, fmt.Errorf("read box %s before its session: %w", name, err)
 	}
+	run := runIdentityOf(d)
 	support, err := boxLauncherFn(ctx, c, name, d)
 	if err != nil {
-		return 0, fmt.Errorf("read how box %s starts a session: %w", name, err)
+		return 0, run, fmt.Errorf("read how box %s starts a session: %w", name, err)
 	}
 	switch {
 	case support.NeedsRecreate:
 		warnStartModeOnce(ctx, agentbox.RecreateWarning(name))
-		return startExec, nil
+		return startExec, run, nil
 	case support.NeedsRestart:
 		warnStartModeOnce(ctx, agentbox.RestartWarning(name))
-		return startExec, nil
+		return startExec, run, nil
 	case support.Exec:
-		return startExec, nil
+		return startExec, run, nil
 	case support.Privileged:
-		return startMarked, nil
+		return startMarked, run, nil
 	}
-	return startMain, nil
+	return startMain, run, nil
 }
 
 // restartPrivilegedForMainSessionFn is the directive-56 automatic restart;

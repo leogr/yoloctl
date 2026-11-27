@@ -22,14 +22,16 @@ def good():
     port = 5000
     for case, (listen, connection, extra) in receive.items():
         port += 1
-        rows.append(dict(case=case, port=port, bytes=0, helper_exit=0, proceed_exit=0, **extra))
+        verdict = connection.split("accepted=")[1]
+        rows.append(dict(dict(case=case, mode=case, port=port, bytes=0, helper_exit=0, proceed_exit=0, verdict=verdict), **extra))
         log.append("browser callback decision: port=%d decision=receive" % port)
         log.append("browser callback check: port=%d %s %s client=- accepted=- start=match nspid_levels=2 phase=listener" % (port, OK, listen))
         log.append("browser callback check: port=%d %s %s %s start=match nspid_levels=2 phase=connection" % (port, OK, listen, connection))
     for case, decision, helper in (("open-only", "open-only", 0), ("cancel", "not-opened", 1),
                                    ("no-view", "no-view", 1), ("off", "no-view", 1)):
         port += 1
-        rows.append(dict(case=case, port=port, bytes=0, helper_exit=helper, proceed_exit=1))
+        rows.append(dict(case=case, mode="unapproved" if case in ("no-view", "off") else case, port=port, bytes=0,
+                         helper_exit=helper, proceed_exit=1))
         log.append("browser callback decision: port=%d decision=%s reads=0" % (port, decision))
     return rows, log
 
@@ -70,6 +72,13 @@ class OptionCProofVerdict(unittest.TestCase):
             "generic error on exit": mutate(lambda r, l: l.__setitem__(14, l[14].replace("accepted=gone", "accepted=error"))),
             "bytes received": mutate(lambda r, l: r[0].__setitem__("bytes", 5)),
             "cancel opened the page": mutate(lambda r, l: r[8].__setitem__("helper_exit", 0)),
+            "start times differ": mutate(lambda r, l: l.__setitem__(1, l[1].replace("start=match", "start=differ"))),
+            "launcher accepted": mutate(lambda r, l: (l.__setitem__(8, l[8].replace("accepted=gone", "accepted=ok")),
+                                                      r[2].__setitem__("verdict", "ok"))),
+            "replaced: ends disagree": mutate(lambda r, l: r[3].__setitem__("verdict", "ok")),
+            "off without its exit status": mutate(lambda r, l: r[10].pop("proceed_exit")),
+            "extra row": mutate(lambda r, l: r.append(dict(r[0], case="unexpected-11"))),
+            "wrong mode": mutate(lambda r, l: r[0].__setitem__("mode", "sibling")),
             "dual-stack never accepted": mutate(lambda r, l: l.__setitem__(20, l[20].replace("accepted=ok", "accepted=timeout"))),
         }
         for name, (rows, log) in cases.items():
@@ -79,6 +88,19 @@ class OptionCProofVerdict(unittest.TestCase):
                 self.assertIn("result: FAIL", out)
         rows, log = good()
         code, out = verdict(rows, log, opened=9)
+        self.assertEqual(code, 1, out)
+
+    def test_box_without_ipv6_skips_only_the_dual_stack_case(self):
+        rows, log = good()
+        rows[6] = {"case": "dual-stack", "mode": "dual-stack", "not_applicable": "no IPv6 in this box"}
+        del log[18:21]
+        code, out = verdict(rows, log, opened=7)
+        self.assertEqual(code, 0, out)
+        self.assertIn("n/a: no IPv6 in this box", out)
+        # Only that case may be skipped.
+        rows[0] = {"case": "main", "mode": "main", "not_applicable": "no IPv6 in this box"}
+        del log[0:3]
+        code, out = verdict(rows, log, opened=6)
         self.assertEqual(code, 1, out)
 
 

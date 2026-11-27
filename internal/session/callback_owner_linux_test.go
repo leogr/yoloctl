@@ -94,7 +94,12 @@ func boxTree(t *testing.T, callerFDs []uint64, extra ...fakeProc) (*ownerReader,
 	}, extra...) {
 		p.add(f)
 	}
-	r := &ownerReader{proc: p.root, run: RunIdentity{ContainerID: boxID, PID: 100, StartedAt: "t"}}
+	// Boot at 1700000000; the run task's tick 50 is half a second later.
+	if err := os.WriteFile(filepath.Join(p.root, "stat"), []byte("cpu  0 0 0 0\nbtime 1700000000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Unix(1700000000, 500_000_000).UTC().Format(time.RFC3339Nano)
+	r := &ownerReader{proc: p.root, run: RunIdentity{ContainerID: boxID, PID: 100, StartedAt: started}}
 	return r, p
 }
 
@@ -103,8 +108,9 @@ func TestOwnerReaderChecksOnlyItsOwnBox(t *testing.T) {
 
 	r, _ := boxTree(t, []uint64{900})
 	rep := r.checkListener(bridge, helper, port)
+	defer rep.pins.close()
 	if rep.Run != "ok" || rep.Bridge != "ok" || rep.Helper != "ok" || rep.Caller != "ok" || rep.NetNS != "ok" ||
-		rep.Table != "ok" || rep.Files != "ok" || rep.Listen != "ok" || rep.Start != "match" || rep.Levels != 2 || rep.caller.pid != 120 {
+		rep.Table != "ok" || rep.Files != "ok" || rep.Listen != "ok" || rep.Start != "match" || rep.Levels != 2 || rep.pins.caller.pid != 120 {
 		t.Fatalf("own caller: %+v", rep)
 	}
 
@@ -112,7 +118,7 @@ func TestOwnerReaderChecksOnlyItsOwnBox(t *testing.T) {
 	// PIDs and ticks; it is never chosen, so our caller's missing fd is a
 	// mismatch, not a match borrowed from another box.
 	r, _ = boxTree(t, nil)
-	if rep := r.checkListener(bridge, helper, port); rep.Caller != "ok" || rep.caller.pid != 120 || rep.Listen != "mismatch" {
+	if rep := r.checkListener(bridge, helper, port); rep.Caller != "ok" || rep.pins.caller.pid != 120 || rep.Listen != "mismatch" {
 		t.Fatalf("other box borrowed: %+v", rep)
 	}
 
@@ -125,11 +131,26 @@ func TestOwnerReaderChecksOnlyItsOwnBox(t *testing.T) {
 		t.Fatalf("absent helper: %+v", rep)
 	}
 
-	// A run identity that names another container is never trusted.
+	// A run identity that names another container, or a task started at
+	// another time, is never trusted.
 	r, _ = boxTree(t, []uint64{900})
 	r.run.ContainerID = otherID
-	if rep := r.checkListener(bridge, helper, port); rep.Run != "error" || rep.Helper != "" {
+	if rep := r.checkListener(bridge, helper, port); rep.Run != "mismatch" || rep.Helper != "" {
 		t.Fatalf("wrong container: %+v", rep)
+	}
+	r, _ = boxTree(t, []uint64{900})
+	r.run.StartedAt = time.Unix(1700000100, 0).UTC().Format(time.RFC3339Nano)
+	if rep := r.checkListener(bridge, helper, port); rep.Run != "mismatch" {
+		t.Fatalf("task started at another time: %+v", rep)
+	}
+
+	// A sole PID match with another start time is not the named process.
+	r, _ = boxTree(t, []uint64{900})
+	if rep := r.checkListener(bridge, boxProcess{PID: 9, Start: 72}, port); rep.Helper != "inconclusive" || rep.Caller != "" {
+		t.Fatalf("helper with another start: %+v", rep)
+	}
+	if rep := r.checkListener(boxProcess{PID: 7, Start: 61}, helper, port); rep.Bridge != "inconclusive" || rep.Helper != "" {
+		t.Fatalf("bridge with another start: %+v", rep)
 	}
 	r.run = RunIdentity{}
 	if rep := r.checkListener(bridge, helper, port); rep.Run != "unavailable" {
@@ -177,13 +198,14 @@ func TestOwnerReaderChecksTheVeryConnection(t *testing.T) {
 		"accepted by an IPv6 any listener": {listen + client +
 			tcpRow("0000000000000000FFFF00000100007F:2F40", "0000000000000000FFFF00000100007F:C350", "01", 960), []uint64{950}, []uint64{900, 960}, "ok", "ok"},
 		"accepted by someone else":  {listen + client + server(960), []uint64{950}, []uint64{900}, "ok", "mismatch"},
-		"not the bridge's socket":   {listen + client + server(960), nil, []uint64{900, 960}, "mismatch", "error"},
-		"no such connection":        {listen, []uint64{950}, []uint64{900}, "absent", "error"},
+		"not the bridge's socket":   {listen + client + server(960), nil, []uint64{900, 960}, "mismatch", "inconclusive"},
+		"no such connection":        {listen, []uint64{950}, []uint64{900}, "absent", "inconclusive"},
 		"never accepted (deadline)": {listen + client + server(0), []uint64{950}, []uint64{900}, "ok", "timeout"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, p := boxTree(t, []uint64{900})
 			rep := r.checkListener(bridge, helper, port)
+			defer rep.pins.close()
 			if rep.Listen != "ok" {
 				t.Fatalf("setup %+v", rep)
 			}
@@ -215,14 +237,39 @@ func TestOwnerReaderChecksTheVeryConnection(t *testing.T) {
 		})
 	}
 
-	// A caller that exits before accepting is gone.
-	r, p := boxTree(t, []uint64{900})
-	rep := r.checkListener(bridge, helper, port)
-	if err := os.WriteFile(filepath.Join(p.root, "120", "stat"), []byte("120 (x) S 101"+strings.Repeat(" 0", 17)+" 99 0 0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r.checkConnection(t.Context(), &rep, port, local)
-	if rep.Accepted != "gone" {
-		t.Fatalf("exited caller: %+v", rep)
+	// A caller that exits or is replaced before accepting is gone; a run or
+	// bridge that can no longer be read is inconclusive, never "gone".
+	for name, tc := range map[string]struct {
+		change string
+		want   string
+		field  func(ownerReport) string
+	}{
+		"caller replaced": {"120", "gone", func(r ownerReport) string { return r.Caller }},
+		"caller exited":   {"-120", "gone", func(r ownerReport) string { return r.Caller }},
+		"bridge gone":     {"-110", "inconclusive", func(r ownerReport) string { return r.Bridge }},
+		"run gone":        {"-100", "inconclusive", func(r ownerReport) string { return r.Run }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, p := boxTree(t, []uint64{900})
+			rep := r.checkListener(bridge, helper, port)
+			defer rep.pins.close()
+			if rep.Listen != "ok" {
+				t.Fatalf("setup %+v", rep)
+			}
+			if pid, removed := strings.CutPrefix(tc.change, "-"); removed {
+				if err := os.RemoveAll(filepath.Join(p.root, pid)); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(filepath.Join(p.root, tc.change, "stat"), []byte(tc.change+" (x) S 101"+strings.Repeat(" 0", 17)+" 99 0 0\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			r.checkConnection(t.Context(), &rep, port, local)
+			if rep.Accepted != tc.want {
+				t.Fatalf("%+v", rep)
+			}
+			if tc.want == "inconclusive" && tc.field(rep) != "gone" {
+				t.Fatalf("the unreadable process is not named: %+v", rep)
+			}
+		})
 	}
 }

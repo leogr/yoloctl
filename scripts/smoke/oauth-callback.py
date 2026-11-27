@@ -91,7 +91,10 @@ def run(driver, workdir):
     case(off, b"9", None, "off")
     driver.send(managed, b"q")
     off.terminate()
-    out = [dict(r, case=label) for r, label in zip(rows(), LABELS)]
+    # Keep every row the stand-in wrote, in order: an extra or missing one is
+    # the evaluator's to report, never dropped here.
+    found = rows()
+    out = [dict(r, case=LABELS[i] if i < len(LABELS) else "unexpected-%d" % i) for i, r in enumerate(found)]
     (root / "fixture-result.json").write_text(json.dumps({"rows": out}))
     calls = opened.read_text().splitlines() if opened.exists() else []
     (root / "opened-count.txt").write_text(f"{len(calls)}\n")

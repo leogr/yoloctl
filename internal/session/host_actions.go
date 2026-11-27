@@ -81,15 +81,16 @@ func validHostID(id string) bool {
 }
 
 func (h *holder) openBrowser(value string) error {
-	_, err := h.openBrowserRequest(value, 0)
+	_, _, err := h.openBrowserRequest(value, 0)
 	return err
 }
 
 // openBrowserRequest routes one request to its owning view. With a callback
 // port the view may answer receive; nothing is read for the callback here.
-func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, error) {
+// The owning view is returned so a Receive approval lapses with it.
+func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, *holderClient, error) {
 	if err := hostintegration.ValidateURL(value); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	h.mu.Lock()
 	var owner *holderClient
@@ -100,11 +101,11 @@ func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, error
 	}
 	if owner == nil || h.closed {
 		h.mu.Unlock()
-		return false, errNoBrowserView
+		return false, nil, errNoBrowserView
 	}
 	if len(h.browserPending) != 0 {
 		h.mu.Unlock()
-		return false, errors.New("another browser request is pending")
+		return false, nil, errors.New("another browser request is pending")
 	}
 	id := rand.Text()
 	pending := browserPending{owner: owner, result: make(chan browserAnswer, 1)}
@@ -120,19 +121,19 @@ func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, error
 		owner.enqueueFrame(frameBrowserCancel, []byte(id))
 	}()
 	if !queued {
-		return false, errors.New("browser request could not reach its host window")
+		return false, owner, errors.New("browser request could not reach its host window")
 	}
 	timer := time.NewTimer(holderWaitFailSafe)
 	defer timer.Stop()
 	select {
 	case answer := <-pending.result:
-		return answer.receive && answer.err == nil && callbackPort != 0, answer.err
+		return answer.receive && answer.err == nil && callbackPort != 0, owner, answer.err
 	case <-owner.ctx.Done():
-		return false, errors.New("browser window disconnected; request was not retried")
+		return false, owner, errors.New("browser window disconnected; request was not retried")
 	case <-h.hostCtx.Done():
-		return false, errors.New("session ended before the browser request completed")
+		return false, owner, errors.New("session ended before the browser request completed")
 	case <-timer.C:
-		return false, errors.New("browser request expired; retry explicitly")
+		return false, owner, errors.New("browser request expired; retry explicitly")
 	}
 }
 
