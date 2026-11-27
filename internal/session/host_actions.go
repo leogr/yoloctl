@@ -23,12 +23,17 @@ import (
 type BrowserRequest struct {
 	ID  string `json:"id"`
 	URL string `json:"url"`
+	// CallbackPort is the box's explicit `open-url --callback-port`: the
+	// view may then offer to receive one sign-in reply.
+	CallbackPort int `json:"callback_port,omitempty"`
 }
 
 type hostResult struct {
 	ID    string `json:"id,omitempty"`
 	Error string `json:"error,omitempty"`
 	Path  string `json:"path,omitempty"`
+	// Receive is the person's choice to receive one sign-in reply.
+	Receive bool `json:"receive,omitempty"`
 }
 
 type imageStart struct {
@@ -53,7 +58,14 @@ func imageGuestPath(hostPath string) string { return sandbox.WorkdirDir + hostPa
 
 type browserPending struct {
 	owner  *holderClient
-	result chan error
+	result chan browserAnswer
+}
+
+// browserAnswer is the owning view's reply: an error, or the page opened;
+// receive only when the person chose to receive the sign-in reply.
+type browserAnswer struct {
+	err     error
+	receive bool
 }
 
 func validHostID(id string) bool {
@@ -69,8 +81,15 @@ func validHostID(id string) bool {
 }
 
 func (h *holder) openBrowser(value string) error {
+	_, err := h.openBrowserRequest(value, 0)
+	return err
+}
+
+// openBrowserRequest routes one request to its owning view. With a callback
+// port the view may answer receive; nothing is read for the callback here.
+func (h *holder) openBrowserRequest(value string, callbackPort int) (bool, error) {
 	if err := hostintegration.ValidateURL(value); err != nil {
-		return err
+		return false, err
 	}
 	h.mu.Lock()
 	var owner *holderClient
@@ -81,16 +100,16 @@ func (h *holder) openBrowser(value string) error {
 	}
 	if owner == nil || h.closed {
 		h.mu.Unlock()
-		return errors.New("no managed host window is accepting browser requests; attach and retry")
+		return false, errNoBrowserView
 	}
 	if len(h.browserPending) != 0 {
 		h.mu.Unlock()
-		return errors.New("another browser request is pending")
+		return false, errors.New("another browser request is pending")
 	}
 	id := rand.Text()
-	pending := browserPending{owner: owner, result: make(chan error, 1)}
+	pending := browserPending{owner: owner, result: make(chan browserAnswer, 1)}
 	h.browserPending = map[string]browserPending{id: pending}
-	p, _ := json.Marshal(BrowserRequest{ID: id, URL: value})
+	p, _ := json.Marshal(BrowserRequest{ID: id, URL: value, CallbackPort: callbackPort})
 	queued := owner.enqueueFrame(frameBrowser, p)
 	h.mu.Unlock()
 	defer func() {
@@ -101,21 +120,23 @@ func (h *holder) openBrowser(value string) error {
 		owner.enqueueFrame(frameBrowserCancel, []byte(id))
 	}()
 	if !queued {
-		return errors.New("browser request could not reach its host window")
+		return false, errors.New("browser request could not reach its host window")
 	}
 	timer := time.NewTimer(holderWaitFailSafe)
 	defer timer.Stop()
 	select {
-	case err := <-pending.result:
-		return err
+	case answer := <-pending.result:
+		return answer.receive && answer.err == nil && callbackPort != 0, answer.err
 	case <-owner.ctx.Done():
-		return errors.New("browser window disconnected; request was not retried")
+		return false, errors.New("browser window disconnected; request was not retried")
 	case <-h.hostCtx.Done():
-		return errors.New("session ended before the browser request completed")
+		return false, errors.New("session ended before the browser request completed")
 	case <-timer.C:
-		return errors.New("browser request expired; retry explicitly")
+		return false, errors.New("browser request expired; retry explicitly")
 	}
 }
+
+var errNoBrowserView = errors.New("no managed host window is accepting browser requests; attach and retry")
 
 func (h *holder) browserResult(c *holderClient, payload []byte) error {
 	var r hostResult
@@ -133,7 +154,7 @@ func (h *holder) browserResult(c *holderClient, payload []byte) error {
 		err = safeHostError(errors.New(r.Error))
 	}
 	select {
-	case p.result <- err:
+	case p.result <- browserAnswer{err: err, receive: r.Receive}:
 	default:
 	}
 	return nil
@@ -188,6 +209,12 @@ func (c *HostClient) CanPasteImage() bool {
 }
 
 func (c *HostClient) ReplyBrowser(id string, err error) error {
+	return c.ReplyBrowserCallback(id, err, false)
+}
+
+// ReplyBrowserCallback answers a request; receive reports the person's choice
+// to receive one sign-in reply for a request that offered it.
+func (c *HostClient) ReplyBrowserCallback(id string, err error, receive bool) error {
 	c.mu.Lock()
 	done, ok := c.browser[id]
 	if !c.ready || !ok {
@@ -202,7 +229,7 @@ func (c *HostClient) ReplyBrowser(id string, err error) error {
 	defer cancel()
 	stop := context.AfterFunc(ctx, abort)
 	defer stop()
-	r := hostResult{ID: id}
+	r := hostResult{ID: id, Receive: receive && err == nil}
 	if err != nil {
 		r.Error = err.Error()
 		if len(r.Error) > 1024 {
@@ -230,7 +257,8 @@ func (c *HostClient) receiveLocked(kind byte, p []byte) (func(), error) {
 	switch kind {
 	case frameBrowser:
 		var request BrowserRequest
-		if decodeJSON(p, &request) != nil || !validHostID(request.ID) || hostintegration.ValidateURL(request.URL) != nil || c.OnBrowser == nil || len(c.browser) > 0 {
+		if decodeJSON(p, &request) != nil || !validHostID(request.ID) || hostintegration.ValidateURL(request.URL) != nil || c.OnBrowser == nil || len(c.browser) > 0 ||
+			request.CallbackPort < 0 || request.CallbackPort > 65535 {
 			return nil, errors.New("invalid or unexpected browser request")
 		}
 		done := make(chan struct{})

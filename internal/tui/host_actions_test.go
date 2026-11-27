@@ -89,10 +89,14 @@ func TestHostIntegrationChild(t *testing.T) {
 	}
 	send('S', nil)
 	path := os.Getenv("YOLOCTL_TEST_HOST_CAPTURE")
-	if mode == "browser" {
+	if mode == "browser" || mode == "browser-callback" {
 		// Plausible action text on stdout cannot become a host request.
 		_, _ = os.Stdout.WriteString("{\"id\":\"forged\",\"url\":\"https://forged.invalid/\"}")
-		request, _ := json.Marshal(session.BrowserRequest{ID: "0123456789ABCDEFG", URL: "https://example.org/approve-me"})
+		r := session.BrowserRequest{ID: "0123456789ABCDEFG", URL: "https://example.org/approve-me"}
+		if mode == "browser-callback" {
+			r.CallbackPort = 1455
+		}
+		request, _ := json.Marshal(r)
 		send('u', request)
 	}
 	metadataDone := make(chan struct{})
@@ -757,5 +761,80 @@ func TestClipboardSwitchDisablesHostImageReads(t *testing.T) {
 	}
 	if target := m.imageKey(surface, tea.Key{Code: 'v', Mod: tea.ModCtrl}, false); target != surface {
 		t.Fatal("disabled clipboard started an image paste")
+	}
+}
+
+// A request that offers a sign-in reply always asks, also with the default
+// "on" policy; only Ctrl+O receives, Ctrl+N opens only, Esc and Enter do not
+// receive.
+func TestBrowserCallbackDialogChoices(t *testing.T) {
+	ctrl := func(r rune) tea.Key { return tea.Key{Code: r, Mod: tea.ModCtrl} }
+	for _, tc := range []struct {
+		name    string
+		key     tea.Key
+		opened  int
+		receive bool
+		decline bool
+	}{
+		{"receive", ctrl('o'), 1, true, false},
+		{"open only", ctrl('n'), 1, false, false},
+		{"cancel", tea.Key{Code: tea.KeyEscape}, 0, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, s, path, requests := hostIntegrationView(t, "browser-callback")
+			old := openHostURL
+			t.Cleanup(func() { openHostURL = old })
+			opened := 0
+			openHostURL = func(context.Context, string) error { opened++; return nil }
+			var request browserRequestMsg
+			select {
+			case request = <-requests:
+			case <-time.After(3 * time.Second):
+				t.Fatal("no browser request")
+			}
+			m.browserRequest(request)
+			prompt := m.currentBrowserPrompt()
+			if prompt == nil || prompt.request.CallbackPort != 1455 {
+				t.Fatal("callback request opened without asking")
+			}
+			popup := strings.Join(m.browserPopup(8), "\n")
+			if !strings.Contains(popup, "Sign in and receive one reply?") || !strings.Contains(popup, "Ctrl+N Open only") {
+				t.Fatalf("popup %q", popup)
+			}
+			if cmd, handled := m.browserKey(tea.Key{Code: tea.KeyEnter}); cmd != nil || !handled {
+				t.Fatal("Enter acted on the callback prompt")
+			}
+			cmd, handled := m.browserKey(tc.key)
+			if cmd == nil || !handled {
+				t.Fatal("key ignored")
+			}
+			_ = cmd()
+			if opened != tc.opened {
+				t.Fatalf("opened %d", opened)
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			var reply []byte
+			for {
+				if b, err := os.ReadFile(path + ".reply"); err == nil && len(b) > 0 {
+					reply = b
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("no reply reached the holder side")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			var r struct {
+				Error   string `json:"error"`
+				Receive bool   `json:"receive"`
+			}
+			if err := json.Unmarshal(reply, &r); err != nil || r.Receive != tc.receive || (r.Error != "") != tc.decline {
+				t.Fatalf("reply %s", reply)
+			}
+			if err := s.SendInput([]byte("END")); err != nil {
+				t.Fatal(err)
+			}
+			_ = s.Wait(3 * time.Second)
+		})
 	}
 }

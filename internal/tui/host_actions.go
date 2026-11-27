@@ -79,7 +79,8 @@ func (m *model) browserRequest(msg browserRequestMsg) tea.Cmd {
 	}
 	prompt := browserPrompt(msg)
 	m.browserPrompts[msg.surface] = prompt
-	if m.cfg.BrowserPolicy() == "on" {
+	// A request that offers a sign-in reply always asks, even with "on".
+	if m.cfg.BrowserPolicy() == "on" && msg.request.CallbackPort == 0 {
 		return m.answerBrowser(prompt, true)
 	}
 	m.showBrowserDialog()
@@ -147,6 +148,12 @@ func (m *model) finishBrowserPrompt(surface *term.Session, id string) {
 }
 
 func (m *model) answerBrowser(prompt browserPrompt, accept bool) tea.Cmd {
+	return m.answerBrowserChoice(prompt, accept, false)
+}
+
+// answerBrowserChoice opens the page when accepted; receive is the person's
+// choice to receive one sign-in reply for a request that offers it.
+func (m *model) answerBrowserChoice(prompt browserPrompt, accept, receive bool) tea.Cmd {
 	m.finishBrowserPrompt(prompt.surface, prompt.request.ID)
 	return func() tea.Msg {
 		var err error
@@ -171,7 +178,7 @@ func (m *model) answerBrowser(prompt browserPrompt, accept bool) tea.Cmd {
 			}()
 			err = openHostURL(ctx, prompt.request.URL)
 		}
-		replyErr := prompt.surface.Host().ReplyBrowser(prompt.request.ID, err)
+		replyErr := prompt.surface.Host().ReplyBrowserCallback(prompt.request.ID, err, receive)
 		if err == nil {
 			err = replyErr
 		}
@@ -187,8 +194,12 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 	if prompt == nil || k.IsRepeat {
 		return nil, true
 	}
+	callback := prompt.request.CallbackPort != 0
 	if k.Code == 'o' && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == tea.ModCtrl {
-		return m.answerBrowser(*prompt, true), true
+		return m.answerBrowserChoice(*prompt, true, callback), true
+	}
+	if callback && k.Code == 'n' && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == tea.ModCtrl {
+		return m.answerBrowserChoice(*prompt, true, false), true
 	}
 	if k.Code == tea.KeyEscape && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == 0 {
 		return m.answerBrowser(*prompt, false), true
@@ -209,6 +220,13 @@ func (m *model) browserPopup(rows int) []string {
 		lines = append(lines, ansi.Truncate("From: "+label, max(m.width-4, 1), "…"))
 	}
 	lines = append(lines, chatimage.NeutralizeText(prompt.request.URL))
+	if port := prompt.request.CallbackPort; port != 0 {
+		lines = append(lines, fmt.Sprintf("Sign-in reply to port %d in this box", port))
+		return (popup{
+			Title: "Sign in and receive one reply?", Lines: lines,
+			Footer: "Ctrl+O Open and receive one reply   Ctrl+N Open only   Esc Cancel",
+		}).render(m.width, rows, m.surfaceBg())
+	}
 	return (popup{
 		Title: "Open link in your browser?", Lines: lines,
 		Footer: "Ctrl+O Open     Esc Cancel",
