@@ -112,6 +112,9 @@ func TestChatRoleLifecycleHolderReadiness(t *testing.T) {
 			})
 			var mu sync.Mutex
 			ops := []string{}
+			reloadDeadline := make(chan struct{})
+			expireReload := sync.OnceFunc(func() { close(reloadDeadline) })
+			reloadPeerEnd := make(chan error, 1)
 			path := filepath.Join(shortSocketDir(t), "control.sock")
 			if tc.failure == "refused" {
 				stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
@@ -154,8 +157,22 @@ func TestChatRoleLifecycleHolderReadiness(t *testing.T) {
 							ops = append(ops, request.Op)
 							count := len(ops)
 							mu.Unlock()
-							if (tc.failure == "first-status" && count == 1) ||
-								(tc.failure == "silent-reload" && request.Op == "reload") {
+							if tc.failure == "silent-reload" && request.Op == "reload" {
+								// The client has sent its mutation. Withhold the reply
+								// and expire the caller only at this boundary.
+								expireReload()
+								err := conn.SetReadDeadline(time.Now().Add(time.Minute))
+								if err == nil {
+									_, err = io.Copy(io.Discard, conn)
+								}
+								_ = conn.Close()
+								select {
+								case reloadPeerEnd <- err:
+								default: // the request log detects retries
+								}
+								continue
+							}
+							if tc.failure == "first-status" && count == 1 {
 								_, _ = io.Copy(io.Discard, conn) // the waiting caller must close it
 								_ = conn.Close()
 								continue
@@ -259,8 +276,12 @@ func TestChatRoleLifecycleHolderReadiness(t *testing.T) {
 			switch tc.failure {
 			case "first-status":
 				timeout = 3 * time.Second
-			case "caller-deadline", "silent-reload":
+			case "caller-deadline":
 				timeout = 500 * time.Millisecond
+			case "silent-reload":
+				ctx = chatRoleFixtureDeadline{Context: ctx, done: reloadDeadline}
+				watchdog := time.AfterFunc(time.Minute, expireReload)
+				defer watchdog.Stop()
 			}
 			if timeout > 0 {
 				var cancel context.CancelFunc
@@ -342,6 +363,28 @@ func TestChatRoleLifecycleHolderReadiness(t *testing.T) {
 			if tc.reloads != 0 && tc.failure != "first-status" && (len(got) < 2 || got[0] != "status" || got[1] != "reload") {
 				t.Fatalf("reload preceded readiness: %v", got)
 			}
+			if tc.failure == "silent-reload" {
+				if err := <-reloadPeerEnd; err != nil {
+					t.Fatal("the caller left the expired reload connection open", err)
+				}
+			}
 		})
+	}
+}
+
+// chatRoleFixtureDeadline models a caller deadline fired by the fixture.
+type chatRoleFixtureDeadline struct {
+	context.Context
+	done <-chan struct{}
+}
+
+func (c chatRoleFixtureDeadline) Done() <-chan struct{} { return c.done }
+
+func (c chatRoleFixtureDeadline) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
 	}
 }

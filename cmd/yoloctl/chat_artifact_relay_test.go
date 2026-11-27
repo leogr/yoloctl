@@ -156,9 +156,23 @@ func TestRelayDeadlineStopsAStuckChildEvenIfItIgnoresTerm(t *testing.T) {
 func TestRelayReplyHasOwnWaitAndStillHonorsCancel(t *testing.T) {
 	data := make([]byte, 1<<20) // larger than the unread pipe can hold
 	sum := sha256.Sum256(data)
-	download := fmt.Sprintf(`umask 077; sleep 0.6; head -c %d /dev/zero > "$6"
+	download := fmt.Sprintf(`umask 077; head -c %d /dev/zero > "$6"
 printf '{"bytes":%d,"sha256":"%x"}\n'
 `, len(data), len(data), sum)
+	// Advance only the relay's test clock after the real download and
+	// verification. A reply that reuses the download deadline has already
+	// expired. A fresh reply can proceed without a real-time sleep.
+	const mainGuard = `if __name__ == "__main__":`
+	const advanceAfterVerify = `
+fixture_verify = verify
+fixture_monotonic = time.monotonic
+
+def verify(*args):
+    data = fixture_verify(*args)
+    time.monotonic = lambda: fixture_monotonic() + 2 * WAIT_LIMIT
+    return data
+
+`
 
 	for _, cancelReply := range []bool{false, true} {
 		name := "downloads and replies within separate waits"
@@ -166,8 +180,12 @@ printf '{"bytes":%d,"sha256":"%x"}\n'
 			name = "cancel blocked reply"
 		}
 		t.Run(name, func(t *testing.T) {
-			script := relayUnderTest(t, download, "1.5")
-			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			script := relayUnderTest(t, download, "120.0")
+			if strings.Count(script, mainGuard) != 1 {
+				t.Fatal("cannot install the relay test clock")
+			}
+			script = strings.Replace(script, mainGuard, advanceAfterVerify+mainGuard, 1)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "python3", append([]string{"-c", script}, relayArgs(data)...)...)
 			in, err := cmd.StdinPipe()
@@ -183,10 +201,17 @@ printf '{"bytes":%d,"sha256":"%x"}\n'
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = cmd.Wait() })
+			defer func() {
+				cancel()
+				if cmd.ProcessState == nil {
+					_ = cmd.Wait()
+				}
+			}()
 			var header [4]byte
 			if _, err := io.ReadFull(out, header[:]); err != nil || binary.BigEndian.Uint32(header[:]) != uint32(len(data)) {
-				t.Fatalf("no verified reply header: %x %v", header, err)
+				cancel()
+				waitErr := cmd.Wait()
+				t.Fatalf("no verified reply header: %x %v (relay: %v %s)", header, err, waitErr, stderr.String())
 			}
 			if cancelReply {
 				if err := in.Close(); err != nil {
@@ -197,9 +222,6 @@ printf '{"bytes":%d,"sha256":"%x"}\n'
 				}
 				return
 			}
-			// The download used at least 0.6 s and the reader now waits 1 s.
-			// Sharing a 1.5 s deadline across both stages would cut the frame.
-			time.Sleep(time.Second)
 			got, err := io.ReadAll(out)
 			if err != nil {
 				t.Fatal(err)

@@ -42,7 +42,7 @@ func nativeMountCommandFixture(t *testing.T, config map[string]any) (*Client, st
 	t.Setenv("YOLOCTL_TEST_MOUNT_LOG", log)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const script = `#!/usr/bin/env python3
-import json,os,sys,time
+import json,os,sys
 from pathlib import Path
 case=json.loads(Path(os.environ['YOLOCTL_TEST_MOUNT_CASE']).read_text())
 log=Path(os.environ['YOLOCTL_TEST_MOUNT_LOG'])
@@ -61,7 +61,6 @@ if args==['ps','-a','-q','--no-trunc']:
  if case.get('fail_list_at')==n+1:sys.exit(23)
 elif args[:3]==['inspect','--mode','native']:
  n=sum(1 for row in old if row[5:6]==['inspect'])
- time.sleep(case.get('inspect_delay',0))
  if case.get('overflow_inspect'):print(json.dumps([{'ID':args[3],'Spec':{'ociVersion':'1.3.0','root':{'path':'rootfs'}},'ignored_padding':'x'*(8*1024*1024)}]))
  else:
   values=case.get('inspects',[])

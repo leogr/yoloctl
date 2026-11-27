@@ -108,12 +108,14 @@ func TestHolderInventoryCaptureCannotBypassWriteWithIOCopy(t *testing.T) {
 func TestHolderInventoryActualCaptureBoundsBothCommandBuilders(t *testing.T) {
 	// The real Lima and native-RPC command builders share this capture. A local
 	// limactl fixture supplies their bytes; no VM or init daemon is contacted.
-	previous := InventoryFailSafe
-	InventoryFailSafe = 500 * time.Millisecond
-	t.Cleanup(func() { InventoryFailSafe = previous })
 	for _, native := range []bool{false, true} {
 		for _, mode := range []string{"valid", "overflow", "unfinished", "held-pipe"} {
 			t.Run(map[bool]string{false: "Lima", true: "init RPC"}[native]+"/"+mode, func(t *testing.T) {
+				if mode == "unfinished" {
+					previous := InventoryFailSafe
+					InventoryFailSafe = 500 * time.Millisecond
+					t.Cleanup(func() { InventoryFailSafe = previous })
+				}
 				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 				dir := t.TempDir()
 				t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -130,39 +132,68 @@ case "$YOLOCTL_TEST_HOLDER_MODE" in
  valid) printf '%s\n' yoloctl-session-coder.service;;
  overflow) exec python3 -c 'import sys; sys.stdout.write("x" * 1048577)' ;;
  unfinished) printf '%s\n' 'yoloctl-session-coder.service loaded inactive dead'; exec sleep 30;;
- held-pipe) (exec 2>/dev/null; sleep 30) & echo $! > "$YOLOCTL_TEST_HOLDER_INPUT.holder"; printf '%s\n' yoloctl-session-coder.service; echo $$ > "$YOLOCTL_TEST_HOLDER_INPUT.leader";;
+ held-pipe)
+  (exec 2>/dev/null; exec sleep 120) &
+  printf '%s\n' "$!" > "$YOLOCTL_TEST_HOLDER_INPUT.holder.tmp"
+  mv "$YOLOCTL_TEST_HOLDER_INPUT.holder.tmp" "$YOLOCTL_TEST_HOLDER_INPUT.holder"
+  printf '%s\n' yoloctl-session-coder.service
+  printf '%s\n' "$$" > "$YOLOCTL_TEST_HOLDER_INPUT.leader"
+  ;;
  *) exit 98;;
 esac
 `
 				if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() {
-					if raw, err := os.ReadFile(input + ".holder"); err == nil {
-						if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
+				pidFrom := func(path string) int {
+					raw, _ := os.ReadFile(path)
+					pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+					return pid
+				}
+				watchdog, stop := context.WithTimeout(t.Context(), time.Minute)
+				defer stop()
+				ctx, cancel := context.WithCancel(watchdog)
+				defer cancel()
+				var pipeHeld chan bool
+				if mode == "held-pipe" {
+					killHolder := func() {
+						if pid := pidFrom(input + ".holder"); pid > 1 {
 							_ = syscall.Kill(pid, syscall.SIGKILL)
 						}
 					}
-				})
-				ctx, cancel := context.WithCancel(t.Context())
-				defer cancel()
-				if mode == "held-pipe" {
+					t.Cleanup(killHolder)
+					// Also close the pipe if broken cancellation would keep
+					// the read stuck. The assertion distinguishes this rescue.
+					stopRescue := context.AfterFunc(watchdog, killHolder)
+					defer stopRescue()
 					// The caller cancels after the command is observed to have
 					// exited while a descendant still holds stdout.
+					pipeHeld = make(chan bool, 1)
 					go func() {
+						defer close(pipeHeld)
+						ticker := time.NewTicker(5 * time.Millisecond)
+						defer ticker.Stop()
 						for ctx.Err() == nil {
-							raw, err := os.ReadFile(input + ".leader")
-							if pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && convErr == nil && pid > 0 && syscall.Kill(pid, 0) == syscall.ESRCH {
+							leader := pidFrom(input + ".leader")
+							if leader > 1 && syscall.Kill(leader, 0) == syscall.ESRCH {
+								holder := pidFrom(input + ".holder")
+								pipeHeld <- holder > 1 && syscall.Kill(holder, 0) == nil
 								cancel()
 								return
 							}
-							time.Sleep(5 * time.Millisecond)
+							select {
+							case <-ctx.Done():
+								return
+							case <-ticker.C:
+							}
 						}
 					}()
+					defer func() { cancel(); <-pipeHeld }()
 				}
-				started := time.Now()
 				raw, err := readHolderInventory(ctx, container.New("fixture"), native)
-				if native {
+				// Unfinished tests the fail-safe even if the command has
+				// not started yet. The other cases verify the actual RPC.
+				if native && mode != "unfinished" {
 					request, readErr := os.ReadFile(input)
 					if readErr != nil || !strings.Contains(string(request), `"action":"inventory"`) || !strings.Contains(string(request), `"name":"yoloctl-session-"`) {
 						t.Fatalf("native-RPC builder not exercised: %s %v", request, readErr)
@@ -178,12 +209,13 @@ esac
 						t.Fatalf("overflow became partial/absence proof: %d bytes %v", len(raw), err)
 					}
 				case "unfinished":
-					if !errors.Is(err, context.DeadlineExceeded) || raw != "" || time.Since(started) > InventoryFailSafe+2*time.Second {
-						t.Fatalf("unfinished response not bounded/refused: %q %v after %v", raw, err, time.Since(started))
+					if !errors.Is(err, context.DeadlineExceeded) || raw != "" || ctx.Err() != nil {
+						t.Fatalf("unfinished response did not end at its own fail-safe: %q %v (caller: %v)", raw, err, ctx.Err())
 					}
 				case "held-pipe":
-					if !errors.Is(err, context.Canceled) || raw != "" || time.Since(started) > 2*time.Second {
-						t.Fatalf("held pipe outlived the caller or returned a partial inventory: %q %v after %v", raw, err, time.Since(started))
+					cancel()
+					if !<-pipeHeld || !errors.Is(err, context.Canceled) || raw != "" || watchdog.Err() != nil {
+						t.Fatalf("held pipe outlived the caller or returned a partial inventory: %q %v (watchdog: %v)", raw, err, watchdog.Err())
 					}
 				}
 			})

@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/operator"
@@ -18,18 +19,33 @@ import (
 const operatorProjectionCID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func TestNativeOperatorProjectionRenewsAllowanceForSecondRead(t *testing.T) {
-	shortVMReadFailSafe(t, 2*time.Second)
-	client, log := nativeMountCommandFixture(t, map[string]any{
-		"inspects":      []string{operatorProjectionJSON(t, operatorProjectionFixture())},
-		"inspect_delay": 1.2,
+	synctest.Test(t, func(t *testing.T) {
+		client, log := nativeMountCommandFixture(t, map[string]any{
+			"inspects": []string{operatorProjectionJSON(t, operatorProjectionFixture())},
+		})
+		ctx := &projectionDeadlineReads{Context: t.Context()}
+		if _, err := client.NativeOperatorProjection(ctx, operatorProjectionCID, "selected"); err != nil {
+			t.Fatal("successive inspect replies failed", err)
+		}
+		if calls := operatorProjectionCalls(t, log); len(calls) != 2 || ctx.reads != 2 {
+			t.Fatalf("want two native inspections and two caller deadline reads, got %v and %d", calls, ctx.reads)
+		}
 	})
-	start := time.Now()
-	if _, err := client.NativeOperatorProjection(t.Context(), operatorProjectionCID, "selected"); err != nil {
-		t.Fatal("successive inspect replies shared one allowance", err)
-	}
-	if len(operatorProjectionCalls(t, log)) != 2 || time.Since(start) <= vmReadFailSafe {
-		t.Fatal("fixture did not complete both independent waits", time.Since(start))
-	}
+}
+
+// Each fresh WithTimeout on the caller consults its Deadline. Further
+// derivations from that attempt consult the attempt's own deadline. Give
+// each inspection 75 virtual seconds before starting its real command.
+// Each fits its own 120-second allowance, but the combined time does not.
+type projectionDeadlineReads struct {
+	context.Context
+	reads int
+}
+
+func (c *projectionDeadlineReads) Deadline() (time.Time, bool) {
+	c.reads++
+	time.Sleep(75 * time.Second) // virtual time inside the synctest bubble
+	return c.Context.Deadline()
 }
 
 func operatorProjectionFixture() map[string]any {
