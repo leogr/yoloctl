@@ -8,12 +8,15 @@ import (
 
 // Replacement is an ordered, nonoverlapping display range supplied by the
 // caller, with endpoints aligned to piece boundaries. Its original bytes
-// remain the whole-region copy/source value.
+// remain the whole-region copy/source value. An Atomic replacement in a
+// table cell takes exactly its original's display width, and the table is
+// measured on the original: its layout does not depend on the replacement.
 type Replacement struct {
 	Start, End int
 	Text       string
 	Style      spaceview.Style
 	Act        Action
+	Atomic     bool
 }
 
 // ApplyReplacements owns only byte/geometry updates. Choosing a preview,
@@ -28,6 +31,16 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 		var text strings.Builder
 		var pieces []Piece
 		var subs []TextSub
+		// moved maps an offset of the original line to the new one: a
+		// replacement moves what follows it, not what it starts at.
+		moved := func(o int) int {
+			for _, r := range replacements[n] {
+				if r.End <= o && r.End > r.Start || r.End == r.Start && r.End < o {
+					o += len(r.Text) - (r.End - r.Start)
+				}
+			}
+			return o
+		}
 		at := 0
 		for _, replacement := range replacements[n] {
 			from, to := replacement.Start, replacement.End
@@ -42,7 +55,7 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 			start := text.Len()
 			text.WriteString(replacement.Text)
 			pieces = append(pieces, Piece{Start: start, End: text.Len(), Style: replacement.Style, Act: replacement.Act})
-			subs = append(subs, TextSub{Start: start, End: text.Len(), Base: from, Copy: dl.Text[from:to]})
+			subs = append(subs, TextSub{Start: start, End: text.Len(), Base: from, Copy: dl.Text[from:to], Atomic: replacement.Atomic})
 			at = to
 		}
 		shift := text.Len() - at
@@ -54,6 +67,20 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 		}
 		text.WriteString(dl.Text[at:])
 		out[n].Text, out[n].Pieces, out[n].Subs = text.String(), pieces, subs
+		// A table row's cell ranges and forced breaks follow the text. The
+		// parsed row is cached, so these are new slices.
+		if dl.Cells != nil {
+			out[n].Cells = make([][2]int, len(dl.Cells))
+			for c, cr := range dl.Cells {
+				out[n].Cells[c] = [2]int{moved(cr[0]), moved(cr[1])}
+			}
+		}
+		if dl.Breaks != nil {
+			out[n].Breaks = make([]int, len(dl.Breaks))
+			for k, b := range dl.Breaks {
+				out[n].Breaks[k] = moved(b)
+			}
+		}
 	}
 	return out
 }

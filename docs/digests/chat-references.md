@@ -2,6 +2,7 @@
 
 Verification: `88971b185d6b7e9a7e33c16325d90c48c477f33c` for the reference codec.
 Unloaded lookup verified at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes.
+Table-cell previews and the author hover verified at `7902b51f738497843021b1df3223424229044350` and accompanying changes.
 
 [FACT] In prose, a shared reference is `m:` plus exactly 22 base64url
 characters whose decoding is a server ID's 16 bytes in display order and
@@ -43,15 +44,32 @@ discards its intent. The click preserves highlighted text.
 in its place as one dimmed span, `↗ author: snippet…` (name cut to 16 cells,
 the target's text to 24 runes with whitespace collapsed); one loaded only in
 another open channel shows as `↗ #channel · author: snippet…`. The span is the
-reference's own click target. Every such reference is previewed. The visible
+reference's own click target. Every such reference in prose is previewed. The visible
 transcript also rebuilds when another channel's loaded set changes in count or
 at its first/last ID (a cheap fingerprint, not a content hash). An unloaded, evicted
-or unknown target, a reference to the message itself,
-a table cell (aligned before any preview) and source view keep the token.
+or unknown target, a reference to the message itself and source view keep the
+token. Hovering a reference whose target is loaded names its author (and the
+other channel): "Reference to NAME · click to show it". [9](#source-9) [13](#source-13)
+
+[FACT] In a table cell a preview takes exactly the token's display width (24
+cells for `m:`, 42 for `msgid:`), padded with spaces: `↗ name: message`. The
+message keeps the cells it needs, up to 10. The name (another channel's name
+for a cross-channel target) gets the rest and is cut in the middle, keeping
+start and end, only when it would not fit. It shows only where the token is
+drawn whole on one physical row of the table's layout with tokens: not split
+over rows, not clipped by a closed row. It is an atomic replacement: the table
+is measured and wrapped as if the token were there. A table whose rows with
+previews would still differ from its rows with tokens, for example over its
+output-byte budget, keeps its tokens. So a target that loads or leaves changes
+only cell text, never the table's layout, widths, rows or row controls. Table
+Quote yields the token. [9](#source-9) [13](#source-13)
+
+[FACT] Previews in prose and cells share the cache rules that follow.
 The target-independent lines stay cached; a substitution step records each
 span's token, and the substituted lines are keyed on the previews they show,
 so a target that loads, leaves or is renamed rebuilds that message on the
-next frame, clearing a highlight with an end in it. A pointer inside a span,
+next frame, clearing a highlight with an end in it. Cell previews are also
+rechecked when the width or the opened table rows change. A pointer inside a span,
 also wrapped over rows, covers it whole; drag copy and Quote yield the token,
 Alt+Y the original text. [9](#source-9) [10](#source-10)
 
@@ -85,7 +103,8 @@ navigation.
 6. <a id="source-6"></a> [Nickname grammar](../../internal/managedchat/settings.go#L8-L20) — `ValidateNickname`; mirrored by `validNick` in chatui/overlay.go.
 7. <a id="source-7"></a> [Packaged AIRC references](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/skills/airc/SKILL.md#L188-L196) — shared references, refused `@N`, full msgids; codec and saved-record presentation in `src/agent_session/reference.rs` and `state.rs` L319–593.
 8. <a id="source-8"></a> [Shared vectors](../../internal/chatui/testdata/message-references.json#L1-L53) — byte-identical copy of AIRC `tests/data/message-references.json` (SHA-256 `ee5a9cc849c6c3b1a603fdc6aa390500b987876da734f9e79876969e0f47a0ed`); this component checks the canonical entries, AIRC also the opaque ones.
-9. <a id="source-9"></a> [Previews](../../internal/chatui/preview.go#L19) — `previewLabel`, `previewLabelIn`, `loadedElsewhere`, `otherLoaded` (rebuild key in view.go), `previewKeys`, `substitute`, `refreshPreviews`; pure `ApplyReplacements`, `ReplacementBounds`, `ReplacementSourceMap` and `DisplayLine.CopyText` live in markdownview; transcript and selection remain chat-owned.
-10. <a id="source-10"></a> [Preview regressions](../../internal/chatui/preview_test.go#L1-L159) — span, copy, click, Quote, loaded-only, table cell, source view, budget, later targets, rename, wrapped atomic span and hover; spans in `quoteFixtures`.
+9. <a id="source-9"></a> [Previews](../../internal/chatui/preview.go#L21) — `previewLabel`, `previewLabelIn`, `loadedElsewhere`, `otherLoaded` (rebuild key in view.go), `previewKeys`, `substitute`, `refreshPreviews`; pure `ApplyReplacements`, `ReplacementBounds`, `ReplacementSourceMap` and `DisplayLine.CopyText` live in markdownview; transcript and selection remain chat-owned.
+10. <a id="source-10"></a> [Preview regressions](../../internal/chatui/preview_test.go#L1-L160) — span, copy, click, Quote, loaded-only, table cell, source view, budget, later targets, rename, wrapped atomic span and hover; spans in `quoteFixtures`.
 11. <a id="source-11"></a> [Unloaded reference search](../../internal/chatui/reference_lookup.go#L46-L109) — `lookupReference`, `nextReference`, `referenceResult`; cross-channel and invalidation tests in reference_lookup_test.go.
 12. <a id="source-12"></a> [History lookup transport](../../internal/chatstream/channel_history.go#L65) — `wireRequest`, `finishHistory`, `historyRecord`; bounded batch controls in channel_lookup_test.go; chat_view.go maps the separate result.
+13. <a id="source-13"></a> [Table-cell preview regressions](../../internal/chatui/preview_table_test.go#L1) — widths 30–140 open and closed with identical frames and preview only where the token is whole, the name rule, table Quote, cell ranges across load/evict/reload, the dropping guard, author hover; `previewCell`, `middleCut`, `keepTableShapes`, `baseRows`, `refAuthor` in preview.go.

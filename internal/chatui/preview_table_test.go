@@ -1,0 +1,191 @@
+package chatui
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/markdownview"
+)
+
+// The preview of the loaded target refTarget (by qa) in a 24-cell m: cell.
+const tableLabel = "↗ qa: plan ready: tests…"
+
+// tableRoom is a view width cells wide holding the target refTarget and a
+// message tb whose text is table with ref in place of %s.
+func tableRoom(t *testing.T, width int, table, ref string, open map[markdownview.TableRowID]bool) *Model {
+	t.Helper()
+	m, _, _ := filterModel(t)
+	m.Update(tea.WindowSizeMsg{Width: width, Height: 60})
+	arrive(m, refTarget, "mq", "qa", "plan ready: tests pass and the smoke is green")
+	arrive(m, "tb", "mo", "opus", fmt.Sprintf(table, ref))
+	if open != nil {
+		m.tableRows = map[string]map[markdownview.TableRowID]bool{"server:tb": open}
+	}
+	m.View()
+	return m
+}
+
+// tableMarks is where a frame draws table frames and row controls, line by line.
+func tableMarks(frame string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(frame, "\n") {
+		col := 0
+		for _, r := range line {
+			if strings.ContainsRune("│┼▸▾", r) {
+				fmt.Fprintf(&b, "%c%d ", r, col)
+			}
+			col += ansi.StringWidth(string(r))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// #22: at every width from 30 to 140 cells, closed or open, a table whose
+// reference is loaded draws its frames, controls and lines exactly where the
+// same table with an unloaded reference does. It shows the cell preview
+// only where the unloaded reference is drawn whole on one line.
+func TestTablePreviewKeepsTableShapeAtEveryWidth(t *testing.T) {
+	tables := []string{
+		"| Item | Evidence | Stage |\n|---|---|---|\n| #1 | %s | Review |\n| #2 | short | Plan |",
+		// archyAstra: text before the reference can split it over two lines.
+		"| n | note | state |\n|---|---|---|\n| 1 | see %s next | Done |",
+		"| task | ref | state |\n|---|---|---|\n| one task | %s | Done |",
+	}
+	opens := []map[markdownview.TableRowID]bool{nil, {{Table: 0, Row: 0}: true}}
+	seen := map[bool]bool{}
+	for ti, table := range tables {
+		for _, open := range opens {
+			for width := 30; width <= 140; width++ {
+				a := view(tableRoom(t, width, table, sharedTarget, open))
+				b := view(tableRoom(t, width, table, sharedMissing, open))
+				if tableMarks(a) != tableMarks(b) {
+					t.Fatalf("table %d open %v width %d: the loaded reference moved the table\nloaded:\n%s\nunloaded:\n%s", ti, open != nil, width, a, b)
+				}
+				whole := strings.Contains(b, sharedMissing)
+				seen[whole] = true
+				if whole != strings.Contains(a, tableLabel) || !whole && strings.Contains(a, "↗ qa") {
+					t.Fatalf("table %d open %v width %d: preview %v, reference whole %v\nloaded:\n%s\nunloaded:\n%s", ti, open != nil, width, strings.Contains(a, tableLabel), whole, a, b)
+				}
+			}
+		}
+	}
+	if !seen[true] || !seen[false] {
+		t.Fatalf("fixture: widths must include whole and split references: %v", seen)
+	}
+}
+
+// The name keeps all it can: the message keeps at most what it needs, up to
+// ten cells; only a name that really overflows is cut in the middle,
+// between whole characters, and the label is exactly the reference's width.
+func TestPreviewCellNameRule(t *testing.T) {
+	long := "SOURCE ACCEPT. It is the accepted plan and nothing more"
+	for _, wm := range []ansi.Method{ansi.WcWidth, ansi.GraphemeWidth} {
+		m, _ := readyModel()
+		m.widthMethod = wm
+		for _, tc := range []struct {
+			name, text string
+			w          int
+			want       string
+		}{
+			{"archyAstra2", long, 24, "↗ arch…stra2: SOURCE AC…"},
+			{"archyAstra2", "ok", 24, "↗ archyAstra2: ok"},
+			{"archyAstra", "source ACCEPT for both on 226988f6", 24, "↗ archyAstra: source AC…"},
+			{"yolo-cla", "OAuth #2 update: option C", 24, "↗ yolo-cla: OAuth #2 up…"},
+			{"a-very-long-agent-name", "hello there", 42, "↗ a-very-long-agent-name: hello there"},
+			{"a-very-long-agent-name", long, 42, "↗ a-very-long-agent-name: SOURCE ACCEPT. …"},
+			{"a-very-long-agent-name-for-a-box", "hello there", 42, "↗ a-very-long-a…name-for-a-box: hello the…"},
+			{"#ux", "CHANGES REQUESTED on plan", 24, "↗ #ux: CHANGES REQUESTE…"},
+			// Two-cell characters: the name cut takes 9 of its 10 cells.
+			{"名前名前名前名前", long, 24, "↗ 名前…名前: SOURCE ACC…"},
+		} {
+			got := m.previewCell(tc.name, tc.text, tc.w)
+			if strings.TrimRight(got, " ") != tc.want || wm.StringWidth(got) != tc.w {
+				t.Fatalf("%v %q %q: %q (%d cells), want %q in %d", wm, tc.name, tc.text, got, wm.StringWidth(got), tc.want, tc.w)
+			}
+		}
+	}
+}
+
+// Quote of a table drag that starts inside a preview yields the reference,
+// a TAB and the next field, with no padding or separators.
+func TestTablePreviewQuotesItsReference(t *testing.T) {
+	m := tableRoom(t, 140, "| Item | Evidence | Stage |\n|---|---|---|\n| #1 | %s | Review |", sharedTarget, nil)
+	if dl := lineOf(m, "tb", 2); !strings.Contains(dl.Text, tableLabel) {
+		t.Fatalf("fixture: %q", dl.Text)
+	}
+	highlightSpan(t, m, "tb", 2, "plan", 2, "Revi")
+	if got := quoted(m); got != "> "+sharedTarget+"\tRevi\n\n" {
+		t.Fatalf("quote %q (%q)", got, m.notice)
+	}
+}
+
+// Load, evict and reload a target whose multibyte preview stands before a
+// second cell holding a forced break: the row's cell ranges and break follow
+// the text each time, and copy keeps the reference.
+func TestTablePreviewCellRangesFollowLoadAndEviction(t *testing.T) {
+	m := tableRoom(t, 140, "| ref | note |\n|---|---|\n| %s | a<br>b |", sharedTarget, nil)
+	check := func(stage string, previewed bool) {
+		t.Helper()
+		m.View()
+		dl := lineOf(m, "tb", 2)
+		if previewed != strings.Contains(dl.Text, tableLabel) || previewed == strings.Contains(dl.Text, sharedTarget) {
+			t.Fatalf("%s: line %q", stage, dl.Text)
+		}
+		if got := dl.Text[dl.Cells[1][0]:dl.Cells[1][1]]; got != "a b" {
+			t.Fatalf("%s: second cell %q in %q (cells %v)", stage, got, dl.Text, dl.Cells)
+		}
+		if len(dl.Breaks) != 1 || dl.Text[dl.Breaks[0]] != ' ' || dl.Breaks[0] <= dl.Cells[1][0] {
+			t.Fatalf("%s: break %v in %q", stage, dl.Breaks, dl.Text)
+		}
+		if got := dl.CopyText(dl.Cells[0][0], dl.Cells[0][1]); strings.TrimRight(got, " ") != sharedTarget {
+			t.Fatalf("%s: copy %q", stage, got)
+		}
+	}
+	check("loaded", true)
+	m.evict(m.indexOf("server:" + refTarget))
+	check("evicted", false)
+	arrive(m, refTarget, "mq", "qa", "plan ready: tests pass and the smoke is green")
+	check("reloaded", true)
+}
+
+// The last guard: a table whose rows with previews would differ from its
+// rows with references (here a preview of the wrong width, standing in for
+// one that exceeds the table's output budget) keeps its references.
+func TestTablePreviewThatMovesItsTableIsDropped(t *testing.T) {
+	m := tableRoom(t, 140, "| Item | Evidence | Stage |\n|---|---|---|\n| #1 | %s | Review |", sharedTarget, nil)
+	i := m.indexOf("server:tb")
+	body := m.body(&m.messages[i], m.lastTextWidth)
+	keys := []string{"↗ qa: far too long for the reference's own cells"}
+	got, lines := m.keepTableShapes("server:tb", &body, keys, substitute(body.base, keys, m.theme), m.lastTextWidth)
+	if got[0] != "" || lines[2].Text != body.base[2].Text {
+		t.Fatalf("a preview that moves its table stayed: %q %q", got, lines[2].Text)
+	}
+	keys = []string{tableLabel}
+	if got, _ := m.keepTableShapes("server:tb", &body, keys, substitute(body.base, keys, m.theme), m.lastTextWidth); got[0] != tableLabel {
+		t.Fatalf("a fitting preview was dropped: %q", got)
+	}
+}
+
+// Hover names a loaded target's author, and the channel when it is loaded
+// only in another open channel; an unloaded one names no one.
+func TestReferenceHoverNamesTheAuthor(t *testing.T) {
+	r := newJumpRig(t, "#space", "#ux")
+	m := r.m
+	r.history("#space", 1, 3)
+	m.switchTo("#ux")
+	r.history("#ux", 10, 12)
+	m.switchTo("#space")
+	if a, ch, ok := m.refAuthor(mid(2)); !ok || a != "peer" || ch != "" {
+		t.Fatalf("here: %q %q %v", a, ch, ok)
+	}
+	if a, ch, ok := m.refAuthor(mid(11)); !ok || a != "peer" || ch != "#ux" {
+		t.Fatalf("elsewhere: %q %q %v", a, ch, ok)
+	}
+	if _, _, ok := m.refAuthor(mid(99)); ok {
+		t.Fatal("an unloaded target named an author")
+	}
+}

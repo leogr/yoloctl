@@ -187,13 +187,13 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 				}
 			}
 		}
-		lines, keys := base, body.keys
-		if len(keys) > 0 && len(keys) == len(m.previewKeys(-1, base, nil)) {
+		lines, keys, proposed := base, body.keys, body.proposed
+		if len(keys) > 0 && len(keys) == len(m.previewKeys(-1, base, nil, nil)) {
 			lines = substitute(base, keys, m.theme) // the same previews, restyled
 		} else {
-			keys = nil
+			keys, proposed = nil, nil
 		}
-		next.base, next.keys, next.lines = base, keys, lines
+		next.base, next.keys, next.lines, next.proposed = base, keys, lines, proposed
 		if ok && m.anchor != nil && m.anchor.key == key && body.fenceAt != nil && next.fenceAt != nil {
 			m.anchor.line, m.anchor.offset = carryLine(body, next, m.anchor.line, m.anchor.offset)
 		}
@@ -215,7 +215,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	}
 	if body.width != width {
 		body.width = width
-		layout := markdownview.Layout(markdownview.Document{Lines: body.lines}, width, markdownview.LayoutOptions{Method: m.widthMethod, Theme: m.theme, CompactTables: true, OpenTableRows: m.tableRows[key]})
+		layout := markdownview.Layout(markdownview.Document{Lines: body.lines}, width, m.layoutOptions(key))
 		body.rows = layout.Rows
 		if len(layout.RefusedTableRows) > 0 {
 			m.say(levelWarn, "Table row exceeds display limits; kept closed")

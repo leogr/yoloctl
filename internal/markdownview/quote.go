@@ -171,7 +171,12 @@ func TableText(lines []DisplayLine, from, to, lo, hi int) []QuoteLine {
 		fields := make([]string, 0, last-first+1)
 		for _, cr := range dl.Cells[first : last+1] {
 			s, e := max(cr[0], a), min(cr[1], b)
-			fields = append(fields, dl.Text[s:max(s, e)])
+			if s < e {
+				// A preview in the field quotes whole, as its original.
+				s, e = ReplacementBounds(dl, s, e)
+				s, e = max(s, cr[0]), min(e, cr[1])
+			}
+			fields = append(fields, dl.CopyText(s, max(s, e)))
 		}
 		out = append(out, QuoteLine{Text: strings.Join(fields, "\t"), Table: true})
 	}

@@ -56,8 +56,8 @@ func TestReferencePreviewReplacesTheToken(t *testing.T) {
 	}
 }
 
-// Unloaded, unknown and self references, code, link targets, table cells
-// and source view keep the token.
+// Unloaded, unknown and self references, code, link targets and source view
+// keep the token; a table cell previews in place (#22).
 func TestReferencePreviewOnlyForLoadedTargets(t *testing.T) {
 	self, _ := compactRef("0f8fad5b-d9cb-469f-a165-70867728950e")
 	m := previewRoom(t, "x")
@@ -67,8 +67,9 @@ func TestReferencePreviewOnlyForLoadedTargets(t *testing.T) {
 	if dl := lineOf(m, "0f8fad5b-d9cb-469f-a165-70867728950e", 0); dl.Subs != nil || !strings.Contains(dl.Text, self) || !strings.Contains(dl.Text, sharedMissing) {
 		t.Fatalf("tokens stay: %q", dl.Text)
 	}
-	if dl := lineOf(m, "tb", 2); dl.Subs != nil || !strings.Contains(dl.Text, sharedTarget) {
-		t.Fatalf("a table cell keeps its token: %q", dl.Text)
+	// #22: a table cell shows a cell preview in the token's own width.
+	if dl := lineOf(m, "tb", 2); len(dl.Subs) != 1 || !dl.Subs[0].Atomic || strings.Contains(dl.Text, sharedTarget) || !strings.Contains(dl.Text, "↗ qa: plan ready: tests…") {
+		t.Fatalf("a table cell previews in place: %q", dl.Text)
 	}
 	other := previewRoom(t, "see "+sharedTarget)
 	other.source = true

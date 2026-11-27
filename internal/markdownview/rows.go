@@ -93,23 +93,33 @@ func RunsWidth(wm ansi.Method, runs []Run) int {
 // breaks after spaces; a space at the edge hangs, staying in its row's bytes
 // without being drawn. Code and words wider than a row break per grapheme.
 func WrapRanges(wm ansi.Method, text string, width int, words bool) [][2]int {
-	return wrapRanges(wm, text, width, words, false)
+	return wrapRanges(wm, text, width, words, false, nil)
 }
 
-func tableWrapRanges(wm ansi.Method, text string, width int) [][2]int {
-	return wrapRanges(wm, text, width, true, true)
+// tableWrapRanges wraps a cell's text; keep are byte ranges of text that
+// offer no break inside (atomic replacements), wrapping like their originals.
+func tableWrapRanges(wm ansi.Method, text string, width int, keep [][2]int) [][2]int {
+	return wrapRanges(wm, text, width, true, true, keep)
 }
 
-func wrapRanges(wm ansi.Method, text string, width int, words, table bool) [][2]int {
+func wrapRanges(wm ansi.Method, text string, width int, words, table bool, keep [][2]int) [][2]int {
 	width = max(width, 1)
+	inside := func(o int) bool {
+		for _, k := range keep {
+			if k[0] < o && o < k[1] {
+				return true
+			}
+		}
+		return false
+	}
 	var rows [][2]int
 	start, col, brk := 0, 0, -1
 	previousWide := false
 	for o := 0; o < len(text); {
 		g, w := ansi.FirstGraphemeCluster(text[o:], wm)
 		next := o + len(g)
-		space := g == " "
-		if table && previousWide && w == 2 {
+		space := g == " " && !inside(next)
+		if table && previousWide && w == 2 && !inside(o) {
 			brk = o
 		}
 		previousWide = w == 2
@@ -129,7 +139,7 @@ func wrapRanges(wm ansi.Method, text string, width int, words, table bool) [][2]
 			brk = -1
 		}
 		col += w
-		if space || table && (g == "-" || g == "/" || g == "_") {
+		if (space || table && (g == "-" || g == "/" || g == "_")) && !inside(next) {
 			brk = next
 		}
 		o = next

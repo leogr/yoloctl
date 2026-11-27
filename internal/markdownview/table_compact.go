@@ -153,7 +153,7 @@ func compactRecord(wm ansi.Method, dl DisplayLine, line int, alloc []int, theme 
 		hasClip = hasClip || cut
 		end := len(text)
 		if cut {
-			first := WrapRanges(wm, line, alloc[c], true)[0]
+			first := wrapRanges(wm, line, alloc[c], true, false, atomicIn(dl, cr[0], cr[0]+len(line)))[0]
 			end = DrawnEnd(wm, line, first, alloc[c])
 			end = len(Truncate(wm, line[:end], max(alloc[c]-1, 0), ""))
 		}

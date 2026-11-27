@@ -1474,7 +1474,8 @@ func fitTableColumns(wm ansi.Method, lines []DisplayLine, first, width, rowsLeft
 				} else {
 					// Forced breaks first, then each segment wraps as before.
 					for _, seg := range segments(text, cellBreaks(dl.Breaks, cr)) {
-						for _, r := range tableWrapRanges(wm, text[seg[0]:seg[1]], alloc[c]) {
+						keep := atomicIn(dl, cr[0]+seg[0], cr[0]+seg[1])
+						for _, r := range tableWrapRanges(wm, text[seg[0]:seg[1]], alloc[c], keep) {
 							rs = append(rs, [2]int{r[0] + seg[0], r[1] + seg[0]})
 						}
 					}

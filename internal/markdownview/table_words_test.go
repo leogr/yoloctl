@@ -17,7 +17,7 @@ func TestTableBreaksStayOutOfProse(t *testing.T) {
 			{"abc-def", 5, "abc-", 4}, {"abc/def", 5, "abc/", 4}, {"abc_def", 5, "abc_", 4},
 			{"中文描述", 6, "中文描", 2}, {"one two", 4, "one ", 3}, {"éclair words", 6, "éclair ", 6},
 		} {
-			rs := tableWrapRanges(wm, tc.text, tc.width)
+			rs := tableWrapRanges(wm, tc.text, tc.width, nil)
 			if got := tc.text[rs[0][0]:rs[0][1]]; got != tc.first {
 				t.Fatalf("%q: first %q", tc.text, got)
 			}

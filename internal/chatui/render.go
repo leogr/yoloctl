@@ -89,12 +89,21 @@ type cachedBody struct {
 	source   bool
 	// base is the lines before reference previews; keys are the previews
 	// lines shows (see previewKeys).
-	base   []displayLine
-	keys   []string
-	lines  []displayLine
-	width  int
-	rows   []bodyRow
-	closed map[int]bool
+	base  []displayLine
+	keys  []string
+	lines []displayLine
+	// proposed are the previews previewKeys chose; keys differ only where
+	// a table's previews were dropped to keep its shape (keepTableShapes).
+	proposed   []string
+	proposedAt string // the width and opened rows they were checked at
+	// baseRows are the rows of base at baseWidth with the opened table
+	// rows baseOpen: where a cell preview may show.
+	baseRows  []bodyRow
+	baseWidth int
+	baseOpen  string
+	width     int
+	rows      []bodyRow
+	closed    map[int]bool
 	// Closed mermaid fences, by occurrence (mermaid.go): source, outcome
 	// shown, class when built, and whether an eligible drawing was missing;
 	// fenceAt maps display lines to occurrences; drawWidth is the body width

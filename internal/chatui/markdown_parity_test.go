@@ -71,7 +71,7 @@ func markdownParityValue(v reflect.Value) any {
 			if name == "WordFloor" || name == "CompactFloor" {
 				continue
 			} // Derived allocation caches, not observable state.
-			if (name == "Unpadded" || name == "TableLimit" || name == "Tail" || name == "Closed" || mermaidFields[name]) && v.Field(i).IsZero() {
+			if (name == "Unpadded" || name == "TableLimit" || name == "Tail" || name == "Closed" || name == "Atomic" || mermaidFields[name]) && v.Field(i).IsZero() {
 				continue
 			}
 			out[strings.ToLower(v.Type().Field(i).Name)] = markdownParityValue(v.Field(i))
@@ -129,7 +129,8 @@ func markdownParityBytes(t *testing.T) []byte {
 					var srcs []lineSrc
 					lines := displayLinesMap(method.wm, in.text, source, theme, "me", &srcs, nil)
 					if in.name == "preview" && !source {
-						lines = substitute(lines, []string{"↗ author: a loaded message"}, theme)
+						// One key per reference; the table cell's stays the token.
+						lines = substitute(lines, []string{"↗ author: a loaded message", ""}, theme)
 					}
 					for _, width := range []int{20, 80, 120} {
 						rows := bodyRows(method.wm, lines, width, theme)

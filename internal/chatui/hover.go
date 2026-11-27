@@ -230,6 +230,13 @@ func (m *Model) hoverHint() []run {
 			name, what = "Reply", "click to show the original message"
 		case actRef:
 			name, what = "Reference", "click to show it or look it up in joined channels"
+			if author, channel, ok := m.refAuthor(h.act.Value); ok {
+				// A loaded target is previewed: name who wrote it in full.
+				name, what = "Reference to "+author, "click to show it"
+				if channel != "" {
+					name += " in " + channel
+				}
+			}
 		case actFilter:
 			name, what = "All messages", "click to show every message again"
 		case actCopyCode:

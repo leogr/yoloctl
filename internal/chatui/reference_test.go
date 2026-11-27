@@ -217,8 +217,8 @@ func TestMessageReferencesNavigateToLoadedMessages(t *testing.T) {
 		t.Fatalf("all references, the first wrapped over two rows, expected: %v", refs)
 	}
 	m.Update(tea.MouseMotionMsg{X: refs[0][0], Y: refs[0][1]})
-	if out := view(m); !strings.Contains(out, "Reference  click to show it") {
-		t.Fatalf("hovering a reference lacks its hint:\n%s", out)
+	if out := view(m); !strings.Contains(out, "Reference to opus  click to show it") {
+		t.Fatalf("hovering a loaded reference lacks its hint, naming its author:\n%s", out)
 	}
 	// A number such as @289 offers nothing: no hint, no action, no notice.
 	number := [2]int{-1, -1}

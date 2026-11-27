@@ -1,6 +1,6 @@
 # Shared Markdown renderer
 
-Verification: `cd7ed7ef2b2c16e0e362e0f9073b8f82fccd89c8` and accompanying changes. Styled width tests on `7b73c96` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes.
+Verification: `cd7ed7ef2b2c16e0e362e0f9073b8f82fccd89c8` and accompanying changes. Styled width tests on `7b73c96` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Replacements in table cells re-read at `7902b51f738497843021b1df3223424229044350` and accompanying changes.
 
 [FACT] `internal/markdownview` owns the existing Markdown subset's pure parser,
 lexer, logical lines, layout, source maps and copy/hit geometry. `Parse` takes
@@ -100,7 +100,7 @@ admissible path; code/escaped text stays excluded. The parser does no readabilit
 and payload strings are opaque caller data. With no decorator, mentions and
 message references remain ordinary text. Chat supplies its existing token
 recognition/style ordering through a decorator and thin adapters. Identity
-resolution, loaded-preview lookup, table-preview exclusion, cache invalidation,
+resolution, loaded-preview lookup, table-preview eligibility, cache invalidation,
 message selection, Quote/reply/undo and host effects stay in chat.
 [1](#source-1) [8](#source-8) [9](#source-9)
 
@@ -109,6 +109,11 @@ ordered, nonoverlapping replacements whose endpoints align to piece boundaries.
 Chat chooses those ranges and labels. `ReplacementBounds` widens hits to whole
 replacements; `ReplacementSourceMap` composes with explicit source maps, so
 whole previews copy/quote their original token and partial ones stay inexact.
+A table row's cell ranges and forced breaks move with the text. An `Atomic`
+replacement stands for its original in a table: the layout measures it as the
+original and table wrapping offers no break inside it. `DrawnWhole` reports
+whether a layout draws a byte range in one piece on one row. Table Quote builds
+each field with the replacement-aware copy.
 [10](#source-10) [11](#source-11)
 
 [FACT] Frozen chat fixtures, updated only by intended rendering changes, cover 192 combinations of eight content domains,
@@ -130,8 +135,8 @@ component parity, not native terminal, live-room or future file-view behavior.
 7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L7) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.
 9. <a id="source-9"></a> [Chat Quote effects](../../internal/chatui/quote.go#L25) — eligibility, source assembly, `quoteSpans`, `quoteSelection`, `insertQuote`; body.go keeps token identity recognition and preview.go keeps preview lookup/cache decisions.
-10. <a id="source-10"></a> [Generic replacements](../../internal/markdownview/replacement.go#L9) — `Replacement`, `ApplyReplacements`.
-11. <a id="source-11"></a> [Replacement geometry](../../internal/markdownview/preview.go#L5) — `TextSub`, `ReplacementBounds`, `ReplacementSourceMap`.
+10. <a id="source-10"></a> [Generic replacements](../../internal/markdownview/replacement.go#L9) — `Replacement`, `ApplyReplacements`; atomic measuring in table_words.go `measuredText`, unbroken wrapping in rows.go `wrapRanges`, quote.go `TableText`.
+11. <a id="source-11"></a> [Replacement geometry](../../internal/markdownview/preview.go#L5) — `TextSub`, `ReplacementBounds`, `ReplacementSourceMap`, `DrawnWhole`, `atomicIn`.
 12. <a id="source-12"></a> [Frozen chat parity](../../internal/chatui/markdown_parity_test.go#L1) — `TestMarkdownFrozenParity`, testdata/markdown-parity.json; no regeneration path.
 13. <a id="source-13"></a> [Plain-consumer regressions](../../internal/markdownview/document_test.go#L15) — generic render/layout, explicit maps, replacement copy/refusal and limit metadata; highlight_test.go retains the lexer corpus.
 14. <a id="source-14"></a> [Subset additions](../../internal/markdownview/improvements_test.go#L64-L320) — list alignment, wrapping, coverage, rules, autolinks, headings and separators against a naive reference. See body.go `parseLines` (L156), `HeadingColor`, `listRanges` (L1132) and `tableSeparators` (L1685), plus inline.go `autolinkEnd`, `listItem` and `alignOrdered`.
