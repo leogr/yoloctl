@@ -11,15 +11,24 @@ import (
 )
 
 // The preview of the loaded target refTarget (by qa) in a 24-cell m: cell.
-const tableLabel = "↗ qa: plan ready: tests…"
+const (
+	tableTarget = "plan ready: tests pass and the smoke is green"
+	tableLabel  = "↗ qa: plan ready: tests…"
+)
 
-// tableRoom is a view width cells wide holding the target refTarget and a
-// message tb whose text is table with ref in place of %s.
+// tableRoom is a view width cells wide holding the target refTarget, whose
+// text is tableTarget, and a message tb whose text is table with ref in
+// place of %s.
 func tableRoom(t *testing.T, width int, table, ref string, open map[markdownview.TableRowID]bool) *Model {
+	t.Helper()
+	return tableRoomFor(t, width, tableTarget, table, ref, open)
+}
+
+func tableRoomFor(t *testing.T, width int, target, table, ref string, open map[markdownview.TableRowID]bool) *Model {
 	t.Helper()
 	m, _, _ := filterModel(t)
 	m.Update(tea.WindowSizeMsg{Width: width, Height: 60})
-	arrive(m, refTarget, "mq", "qa", "plan ready: tests pass and the smoke is green")
+	arrive(m, refTarget, "mq", "qa", target)
 	arrive(m, "tb", "mo", "opus", fmt.Sprintf(table, ref))
 	if open != nil {
 		m.tableRows = map[string]map[markdownview.TableRowID]bool{"server:tb": open}
@@ -44,7 +53,8 @@ func tableMarks(frame string) string {
 	return b.String()
 }
 
-// #22: at every width from 30 to 140 cells, closed or open, a table whose
+// #22: at every width from 30 to 140 cells, closed or open, for a long and a
+// short target message, a table whose
 // reference is loaded draws its frames, controls and lines exactly where the
 // same table with an unloaded reference does. It shows the cell preview
 // only where the unloaded reference is drawn whole on one line.
@@ -54,21 +64,29 @@ func TestTablePreviewKeepsTableShapeAtEveryWidth(t *testing.T) {
 		// archyAstra: text before the reference can split it over two lines.
 		"| n | note | state |\n|---|---|---|\n| 1 | see %s next | Done |",
 		"| task | ref | state |\n|---|---|---|\n| one task | %s | Done |",
+		// archyFable: text right after the reference.
+		"| n | note | state |\n|---|---|---|\n| 1 | %s next to it | Done |",
+		"| n | note | state |\n|---|---|---|\n| 1 | %s, then more | Done |",
 	}
+	// archyFable: a short target leaves the preview padded; the padding
+	// must not offer a line end the reference does not have.
+	targets := []struct{ text, label string }{{tableTarget, tableLabel}, {"ok", "↗ qa: ok"}}
 	opens := []map[markdownview.TableRowID]bool{nil, {{Table: 0, Row: 0}: true}}
 	seen := map[bool]bool{}
-	for ti, table := range tables {
-		for _, open := range opens {
-			for width := 30; width <= 140; width++ {
-				a := view(tableRoom(t, width, table, sharedTarget, open))
-				b := view(tableRoom(t, width, table, sharedMissing, open))
-				if tableMarks(a) != tableMarks(b) {
-					t.Fatalf("table %d open %v width %d: the loaded reference moved the table\nloaded:\n%s\nunloaded:\n%s", ti, open != nil, width, a, b)
-				}
-				whole := strings.Contains(b, sharedMissing)
-				seen[whole] = true
-				if whole != strings.Contains(a, tableLabel) || !whole && strings.Contains(a, "↗ qa") {
-					t.Fatalf("table %d open %v width %d: preview %v, reference whole %v\nloaded:\n%s\nunloaded:\n%s", ti, open != nil, width, strings.Contains(a, tableLabel), whole, a, b)
+	for _, target := range targets {
+		for ti, table := range tables {
+			for _, open := range opens {
+				for width := 30; width <= 140; width++ {
+					a := view(tableRoomFor(t, width, target.text, table, sharedTarget, open))
+					b := view(tableRoomFor(t, width, target.text, table, sharedMissing, open))
+					if tableMarks(a) != tableMarks(b) {
+						t.Fatalf("target %q table %d open %v width %d: the loaded reference moved the table\nloaded:\n%s\nunloaded:\n%s", target.text, ti, open != nil, width, a, b)
+					}
+					whole := strings.Contains(b, sharedMissing)
+					seen[whole] = true
+					if whole != strings.Contains(a, target.label) || !whole && strings.Contains(a, "↗ qa") {
+						t.Fatalf("target %q table %d open %v width %d: preview %v, reference whole %v\nloaded:\n%s\nunloaded:\n%s", target.text, ti, open != nil, width, strings.Contains(a, target.label), whole, a, b)
+					}
 				}
 			}
 		}
@@ -148,7 +166,7 @@ func TestTablePreviewCellRangesFollowLoadAndEviction(t *testing.T) {
 	check("loaded", true)
 	m.evict(m.indexOf("server:" + refTarget))
 	check("evicted", false)
-	arrive(m, refTarget, "mq", "qa", "plan ready: tests pass and the smoke is green")
+	arrive(m, refTarget, "mq", "qa", tableTarget)
 	check("reloaded", true)
 }
 

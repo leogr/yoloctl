@@ -112,13 +112,23 @@ func wrapRanges(wm ansi.Method, text string, width int, words, table bool, keep 
 		}
 		return false
 	}
+	// A character of a kept range offers no line end of its own, its
+	// trailing padding included: the range wraps like its original.
+	within := func(o int) bool {
+		for _, k := range keep {
+			if k[0] <= o && o < k[1] {
+				return true
+			}
+		}
+		return false
+	}
 	var rows [][2]int
 	start, col, brk := 0, 0, -1
 	previousWide := false
 	for o := 0; o < len(text); {
 		g, w := ansi.FirstGraphemeCluster(text[o:], wm)
 		next := o + len(g)
-		space := g == " " && !inside(next)
+		space := g == " " && !within(o)
 		if table && previousWide && w == 2 && !inside(o) {
 			brk = o
 		}
@@ -139,7 +149,7 @@ func wrapRanges(wm ansi.Method, text string, width int, words, table bool, keep 
 			brk = -1
 		}
 		col += w
-		if (space || table && (g == "-" || g == "/" || g == "_")) && !inside(next) {
+		if (space || table && (g == "-" || g == "/" || g == "_")) && !within(o) {
 			brk = next
 		}
 		o = next
