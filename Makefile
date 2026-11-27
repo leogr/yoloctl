@@ -341,6 +341,15 @@ smoke-host-integration: build
 smoke-oauth-callback: build
 	@scripts/smoke/oauth-callback.sh
 
+# smoke-oauth-callback-mac is the same proof on a Mac (Lima) in one command. It
+# builds a separate smoke-only binary in bin/smoke-opener whose host opener
+# never runs /usr/bin/open (internal/tui/opener_smoke.go); bin/yoloctl and
+# release builds are untouched and never carry that tag.
+.PHONY: smoke-oauth-callback-mac
+smoke-oauth-callback-mac:
+	$(MAKE) build BIN_DIR=bin/smoke-opener GOFLAGS=-tags=smokeopener
+	@SMOKE_BACKEND=lima YOLOCTL="$(CURDIR)/bin/smoke-opener/yoloctl" scripts/smoke/oauth-callback.sh
+
 # smoke-account-auth runs scripts/smoke/account-auth-injection.sh against a real
 # Lima VM: space create -> account create -> auth import NAME claude (extract
 # ~/.claude.json primaryApiKey) -> box create, asserting the agent receives

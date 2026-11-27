@@ -22,6 +22,7 @@ mixed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mixed)
 
 PROMPT = b"Sign in and receive one reply?"
+SYNTHETIC = "http://127.0.0.1:9/authorize?state=proof-"  # the stand-in's URLs
 RECEIVE, OPEN_ONLY, CANCEL = b"\x0f", b"\x0e", b"\x1b[27u"
 LABELS = ["main", "sibling", "launcher", "replaced", "exited", "all-address", "dual-stack", "open-only", "cancel",
           "no-view", "off"]
@@ -35,16 +36,25 @@ def events(path):
 
 def run(driver, workdir):
     root = driver.output
-    if sys.platform != "linux":
-        raise mixed.Failure("this proof needs the Linux opener stand-in; macOS needs the smoke opener build first")
     opened = root / "opened.jsonl"
-    desktop = root / "desktop"
-    desktop.mkdir()
-    opener = desktop / "xdg-open"
-    opener.write_text(f"#!{sys.executable}\nimport os,sys,json\n"
-                      "with open(os.environ['YOLOCTL_SMOKE_OPENED'],'a') as f: f.write(json.dumps(sys.argv[1:])+'\\n')\n")
-    opener.chmod(0o700)
-    os.environ.update(PATH=str(desktop) + os.pathsep + os.environ["PATH"], YOLOCTL_SMOKE_OPENED=str(opened))
+    os.environ.update(YOLOCTL_SMOKE_OPENED=str(opened), YOLOCTL_SMOKE_EXPECTED_URL_PREFIX=SYNTHETIC)
+    if sys.platform == "linux":
+        # The desktop opener is found on PATH: a stand-in records the call.
+        desktop = root / "desktop"
+        desktop.mkdir()
+        opener = desktop / "xdg-open"
+        opener.write_text(f"#!{sys.executable}\nimport os,sys,json\n"
+                          "with open(os.environ['YOLOCTL_SMOKE_OPENED'],'a') as f: f.write(json.dumps(sys.argv[1:])+'\\n')\n")
+        opener.chmod(0o700)
+        os.environ["PATH"] = str(desktop) + os.pathsep + os.environ["PATH"]
+    elif sys.platform == "darwin":
+        # macOS opens /usr/bin/open directly; only the smoke-only build,
+        # whose opener never runs a desktop program, may be used here.
+        info = subprocess.run(["go", "version", "-m", driver.yoloctl], capture_output=True, text=True).stdout
+        if "-tags=smokeopener" not in info:
+            raise mixed.Failure("macOS needs the smoke-only opener build: make smoke-oauth-callback-mac")
+    else:
+        raise mixed.Failure("unsupported host for this proof")
     os.environ["YOLOCTL_HOME"] = str(Path(os.environ["SMOKE_ROOT"]) / "home")
     config = Path(json.loads(subprocess.check_output([driver.yoloctl, "version", "--json"]))["config_root"]) / "tui.yaml"
     config.write_text("seams:\n  browser: on\n")
@@ -104,7 +114,9 @@ def run(driver, workdir):
     found = rows()
     out = [dict(r, case=LABELS[i] if i < len(LABELS) else "unexpected-%d" % i) for i, r in enumerate(found)]
     (root / "fixture-result.json").write_text(json.dumps({"rows": out}))
-    calls = opened.read_text().splitlines() if opened.exists() else []
+    calls = [json.loads(line) for line in opened.read_text().splitlines()] if opened.exists() else []
+    if any(isinstance(c, dict) and c.get("match") is not True for c in calls):
+        raise mixed.Failure("the host opener saw a URL other than the stand-in's")
     (root / "opened-count.txt").write_text(f"{len(calls)}\n")
 
 

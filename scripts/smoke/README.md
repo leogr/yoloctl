@@ -514,10 +514,14 @@ The phases are:
   all-address listener, IPv6 all-address listener), that the caller holds the listener and the very
   zero-byte connection; Ctrl+N, Esc, no browser-capable view and `seams.browser:
   off` must log `reads=0`. `results.md` lists each read's outcome per case and
-  which reads root in the VM was allowed to make. Linux only for now: the
-  desktop opener is a PATH stand-in, so no browser opens and every URL is
-  synthetic (macOS needs a smoke opener build first). Set `SMOKE_BACKEND` and
-  `OAUTH_CALLBACK_OUT` to keep the results after cleanup;
+  which reads root in the VM was allowed to make. On Linux the desktop opener
+  is a PATH stand-in. On a Mac run `make smoke-oauth-callback-mac`: it builds a
+  separate smoke-only binary in `bin/smoke-opener` (tag `smokeopener`) whose
+  host opener never runs `/usr/bin/open` and records only whether the URL was
+  the stand-in's, then runs the proof on Lima; the driver refuses any other
+  binary on macOS, and normal and release builds never carry that tag. No
+  browser opens and every URL is synthetic. Set `OAUTH_CALLBACK_OUT` to keep
+  the results after cleanup;
 - `smoke-controller-operator`: native declaration storage, the shared in-box CLI,
   nested exec bytes, concurrent host/helper writers, forbidden scopes and private
   paths, copied-helper denial, caller-local secret input, controller restart,
