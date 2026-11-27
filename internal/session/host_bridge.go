@@ -91,8 +91,23 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 			}
 			var request struct {
 				URL string `json:"url"`
+				// CallbackPort is the explicit `open-url --callback-port`.
+				CallbackPort int          `json:"callback_port"`
+				Caller       *callerCheck `json:"caller"`
 			}
 			if decodeJSON(line, &request) != nil {
+				return
+			}
+			if request.Caller != nil {
+				// A report after the acknowledgment; it expects no reply.
+				if request.URL != "" || request.CallbackPort != 0 || !request.Caller.valid() {
+					return
+				}
+				h.logf("browser caller check: port=%d peer=%d parent=%d listen=%s accepted=%s",
+					request.Caller.Port, request.Caller.Peer, request.Caller.Parent, request.Caller.Listen, request.Caller.Accepted)
+				continue
+			}
+			if request.CallbackPort < 0 || request.CallbackPort > 65535 {
 				return
 			}
 			err = h.openBrowser(request.URL)
@@ -106,6 +121,29 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 		}
 	}()
 	return &browserBridgeSession{session: s, dir: ready.Directory}, nil
+}
+
+// callerCheck is the bridge's observation of the program that ran
+// `open-url --callback-port P`: kernel peer PID (the helper), the helper's
+// parent, and whether that parent holds the LISTEN socket of exactly
+// 127.0.0.1:P and the server side of a connection that received no bytes.
+type callerCheck struct {
+	Port     int    `json:"port"`
+	Peer     int    `json:"peer"`
+	Parent   int    `json:"parent"`
+	Listen   string `json:"listen"`
+	Accepted string `json:"accepted"`
+}
+
+func (c *callerCheck) valid() bool {
+	result := func(s string) bool {
+		switch s {
+		case "ok", "mismatch", "refused", "gone", "timeout", "error":
+			return true
+		}
+		return false
+	}
+	return c.Port >= 1 && c.Port <= 65535 && c.Peer >= 0 && c.Parent >= 0 && result(c.Listen) && result(c.Accepted)
 }
 
 // Session.Close sends an SSH close request; it does not guarantee that a

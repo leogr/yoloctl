@@ -506,6 +506,16 @@ The phases are:
   uses real frontends/controller/holder/OpenShell transport, but is not native
   desktop or provider image/auth acceptance. Non-Linux hosts explicitly skip
   this phase; native macOS clipboard/opener validation is separate;
+- `smoke-oauth-callback`: an agentless box whose session command stands in for
+  a sign-in program runs the real `open-url --callback-port` helper three times
+  through the holder's bridge: as its direct child with its own listener, with
+  the listener in a sibling process, and with `sh` in between. The table in
+  `results.md` records separately whether the bridge saw the helper as peer,
+  its parent as caller, and the caller holding the LISTEN socket and the
+  accepted connection, plus the bytes the stand-in received (always zero). A
+  plain attach takes no browser requests, so no host browser opens and every
+  URL is synthetic. Runs on Firecracker and on Lima; set `OAUTH_CALLBACK_OUT`
+  to keep the results after cleanup;
 - `smoke-controller-operator`: native declaration storage, the shared in-box CLI,
   nested exec bytes, concurrent host/helper writers, forbidden scopes and private
   paths, copied-helper denial, caller-local secret input, controller restart,
@@ -649,6 +659,7 @@ changing its bundle identity:
 ```sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/box-attach.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/host-integration.sh
+YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/oauth-callback.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/npm.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/go-modules.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/pip.sh

@@ -332,6 +332,13 @@ smoke-attach-interrupt: build
 smoke-host-integration: build
 	@scripts/smoke/host-integration.sh
 
+# smoke-oauth-callback checks, through the real holder bridge in an isolated
+# confined box, whether the bridge sees which program holds a sign-in callback
+# port (Firecracker on Linux, Lima on macOS). Synthetic data; no browser opens.
+.PHONY: smoke-oauth-callback
+smoke-oauth-callback: build
+	@scripts/smoke/oauth-callback.sh
+
 # smoke-account-auth runs scripts/smoke/account-auth-injection.sh against a real
 # Lima VM: space create -> account create -> auth import NAME claude (extract
 # ~/.claude.json primaryApiKey) -> box create, asserting the agent receives

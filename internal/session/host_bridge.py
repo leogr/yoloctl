@@ -9,8 +9,10 @@ import os
 import select
 import socket
 import stat
+import struct
 import sys
 import tempfile
+import threading
 import time
 
 MAX_LINE = 2 * 8192 + 1024
@@ -18,12 +20,21 @@ MAX_LINE = 2 * 8192 + 1024
 HELPER = r'''#!/usr/bin/env python3
 import json, os, socket, sys
 try:
-    if len(sys.argv) != 2 or len(sys.argv[1].encode()) > 8192:
+    args = sys.argv[1:]
+    request = {}
+    # A listening sign-in program may name its callback port explicitly.
+    if len(args) == 3 and args[0] == "--callback-port":
+        if not args[1].isdigit() or not 1 <= int(args[1]) <= 65535:
+            raise ValueError("--callback-port needs a port from 1 to 65535")
+        request["callback_port"] = int(args[1])
+        args = args[2:]
+    if len(args) != 1 or len(args[0].encode()) > 8192:
         raise ValueError("expected one HTTP(S) URL")
+    request["url"] = args[0]
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(120)
     sock.connect(os.path.join(os.path.dirname(os.path.realpath(__file__)), "browser.sock"))
-    sock.sendall(json.dumps({"url": sys.argv[1]}, ensure_ascii=False).encode() + b"\n")
+    sock.sendall(json.dumps(request, ensure_ascii=False).encode() + b"\n")
     with sock.makefile("rb") as stream:
         line = stream.readline(2048)
     if not line:
@@ -40,9 +51,159 @@ except Exception as e:
 '''
 
 
+EMIT_LOCK = threading.Lock()
+# One caller check waits at most this long for the sign-in program to accept.
+CALLER_WAIT = 120
+
+
 def emit(value):
-    sys.stdout.write(json.dumps(value, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    with EMIT_LOCK:
+        sys.stdout.write(json.dumps(value, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+
+def read_stat(dir_fd):
+    """Return (ppid, start time) from an open /proc/<pid> directory."""
+    fd = os.open("stat", os.O_RDONLY, dir_fd=dir_fd)
+    try:
+        data = os.read(fd, 4096).decode()
+    finally:
+        os.close(fd)
+    fields = data[data.rindex(")") + 2:].split()
+    return int(fields[1]), int(fields[19])
+
+
+def socket_inodes(port, remote_port=None):
+    """Inodes of IPv4 sockets on exactly 127.0.0.1:port in this network namespace.
+
+    Without remote_port: LISTEN sockets. With it: the ESTABLISHED server side of
+    the connection from 127.0.0.1:remote_port.
+    """
+    local = "0100007F:%04X" % port
+    inodes = []
+    with open("/proc/self/net/tcp", encoding="ascii") as table:
+        next(table)
+        for line in table:
+            fields = line.split()
+            if fields[1] != local:
+                continue
+            if remote_port is None and fields[3] == "0A":
+                inodes.append(int(fields[9]))
+            elif remote_port is not None and fields[3] == "01" and fields[2] == "0100007F:%04X" % remote_port:
+                inodes.append(int(fields[9]))
+    return inodes
+
+
+def caller_holds(caller_fd, inodes):
+    """'ok' when one inode is a descriptor of the pinned caller, else 'mismatch'.
+
+    PermissionError ('refused') propagates: the confinement hides the caller's
+    descriptors from this bridge.
+    """
+    wanted = {"socket:[%d]" % inode for inode in inodes if inode}
+    fd_dir = os.open("fd", os.O_RDONLY | os.O_DIRECTORY, dir_fd=caller_fd)
+    try:
+        for name in os.listdir(fd_dir):
+            try:
+                if os.readlink(name, dir_fd=fd_dir) in wanted:
+                    return "ok"
+            except FileNotFoundError:
+                continue
+    finally:
+        os.close(fd_dir)
+    return "mismatch"
+
+
+def outcome(check):
+    try:
+        return check()
+    except PermissionError:
+        return "refused"
+    except (OSError, ValueError, IndexError):
+        return "error"
+
+
+class Caller:
+    """The program that launched open-url, pinned while the helper is alive.
+
+    Kernel peer credentials name the helper. Its live parent is the candidate
+    sign-in program; an open /proc directory plus its start time keeps that
+    identity across the request even if the PID is reused.
+    """
+
+    def __init__(self, conn, port):
+        self.port, self.fd = port, None
+        self.peer = self.parent = 0
+        self.listen = self.accepted = "error"
+        try:
+            creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            self.peer = struct.unpack("3i", creds)[0]
+            peer_fd = os.open("/proc/%d" % self.peer, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                ppid, peer_start = read_stat(peer_fd)
+                self.fd = os.open("/proc/%d" % ppid, os.O_RDONLY | os.O_DIRECTORY)
+                self.start = read_stat(self.fd)[1]
+                # The helper is still waiting on this socket: an unchanged
+                # parent proves the pinned directory is that same process.
+                if read_stat(peer_fd) != (ppid, peer_start):
+                    raise ValueError("browser helper changed while pinning its caller")
+                self.parent = ppid
+            finally:
+                os.close(peer_fd)
+        except (OSError, ValueError, IndexError):
+            self.close()
+            return
+        self.listen = outcome(lambda: caller_holds(self.fd, socket_inodes(port)))
+
+    def alive(self):
+        try:
+            return read_stat(self.fd)[1] == self.start
+        except (OSError, ValueError, IndexError):
+            return False
+
+    def check_accepted(self):
+        """Connect without sending bytes; the caller must own the accepted socket.
+
+        The program may accept only after open-url returns, so this runs after
+        the helper's acknowledgment and keeps rechecking until it accepts,
+        exits, or the single-wait fail-safe ends.
+        """
+        if self.fd is None:
+            return
+        deadline = time.monotonic() + CALLER_WAIT
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=CALLER_WAIT)
+        try:
+            remote = sock.getsockname()[1]
+            while True:
+                inodes = [i for i in socket_inodes(self.port, remote) if i]
+                if inodes:
+                    self.accepted = caller_holds(self.fd, inodes)
+                    return
+                if not self.alive():
+                    self.accepted = "gone"
+                    return
+                if time.monotonic() >= deadline:
+                    self.accepted = "timeout"
+                    return
+                time.sleep(0.05)
+        finally:
+            sock.close()
+
+    def report(self):
+        try:
+            self.check_accepted()
+        except PermissionError:
+            self.accepted = "refused"
+        except (OSError, ValueError, IndexError):
+            self.accepted = "error"
+        emit({"caller": {"port": self.port, "peer": self.peer, "parent": self.parent,
+                         "listen": self.listen, "accepted": self.accepted}})
+        self.close()
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
 
 
 def publish_helper(name):
@@ -103,6 +264,7 @@ def serve(directory):
             time.sleep(0.02)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     active = None
+    caller = None
     bound = False
     try:
         publish_helper("open-url")
@@ -133,6 +295,11 @@ def serve(directory):
                             pass
                         active.close()
                         active = None
+                        if caller is not None:
+                            # Only after the acknowledgment: the program may
+                            # accept connections once open-url has returned.
+                            threading.Thread(target=caller.report, daemon=True).start()
+                            caller = None
             if server in ready:
                 conn, _ = server.accept()
                 if active is not None:
@@ -146,15 +313,25 @@ def serve(directory):
                     if len(line) > MAX_LINE or not line.endswith(b"\n"):
                         raise ValueError("invalid request size")
                     request = json.loads(line)
-                    if set(request) != {"url"} or not isinstance(request["url"], str):
+                    port = request.get("callback_port")
+                    if (set(request) not in ({"url"}, {"url", "callback_port"}) or not isinstance(request["url"], str) or
+                            ("callback_port" in request and (type(port) is not int or not 1 <= port <= 65535))):
                         raise ValueError("invalid request")
+                    if port is not None:
+                        # Pin the caller while its helper still waits here.
+                        caller = Caller(conn, port)
                     emit(request)
                     active = conn
                 except (OSError, ValueError, TypeError):
+                    if caller is not None:
+                        caller.close()
+                        caller = None
                     conn.close()
     finally:
         if active is not None:
             active.close()
+        if caller is not None:
+            caller.close()
         server.close()
         if bound:
             remove_socket()
