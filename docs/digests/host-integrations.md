@@ -102,7 +102,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L217) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L60) — Transform reserves ordered input.
 9. <a id="source-9"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L1) — protocol/cancellation tests.
-10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L206) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
+10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L209) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
 11. <a id="source-11"></a> [host-integration.py](../../scripts/smoke/host-integration.py#L1) — isolated transport driver.
 12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L39) — version and action frames.
 13. <a id="source-13"></a> [host_bridge.py](../../internal/session/host_bridge.py#L71) — serve and helper lifecycle.
