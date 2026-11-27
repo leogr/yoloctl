@@ -51,7 +51,11 @@ def run(driver, workdir):
     audit = workdir / "oauth-callback-audit.jsonl"
     source = Path(__file__).with_name("oauth-callback-fixture.py").read_bytes()
     command = driver.prepare_probe(source, "oauth-callback-audit.jsonl", driver.token)
-    managed = driver.start("managed", driver.attach)
+    # Type into the stand-in through a passthrough attachment: it handles no
+    # browser requests, so the TUI is the only view that can answer, and the
+    # no-view case really has none once the TUI is gone. (A standalone managed
+    # attachment answers browser requests like a TUI tab.)
+    managed = driver.start("passthrough", driver.attach + ["--passthrough"])
     driver.wait("shell", lambda: b"sandbox@" in managed.tail, timeout=60)
     driver.send(managed, command)
     driver.wait("stand-in ready", lambda: any(e["event"] == "ready" for e in events(audit)))
