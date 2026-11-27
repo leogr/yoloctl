@@ -11,7 +11,6 @@ import os
 import queue
 import select
 import socket
-import ssl
 import stat
 import struct
 import sys
@@ -106,6 +105,11 @@ REDIRECTS = (301, 302, 303, 307, 308)
 MAX_LOCAL_HOPS = 10
 
 
+def request_token(value):
+    """Printable ASCII without spaces: safe in an HTTP request line."""
+    return isinstance(value, str) and 0 < len(value) <= 8192 and all("!" <= c <= "~" for c in value)
+
+
 class Refused(Exception):
     """The holder did not verify this connection; nothing was sent on it."""
 
@@ -140,19 +144,22 @@ class Delivery(threading.Thread):
                 pass
 
     def local(self, url):
+        """Only plain HTTP on exactly 127.0.0.1:port is the same program: no
+        program in a box holds a certificate that verifies for 127.0.0.1, so
+        an https target goes back to the browser unchanged."""
         parts = urllib.parse.urlsplit(url)
         try:
-            port = parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+            port = parts.port or 80
         except ValueError:
             return False
-        return parts.scheme in ("http", "https") and parts.hostname == "127.0.0.1" and port == self.port
+        return parts.scheme == "http" and parts.hostname == "127.0.0.1" and port == self.port
 
     @staticmethod
     def key(url):
         parts = urllib.parse.urlsplit(url)
         return (parts.scheme, parts.netloc, parts.path, parts.query)
 
-    def connect(self, scheme):
+    def connect(self):
         if self.cancelled.is_set():
             raise Refused()
         sock = socket.create_connection(("127.0.0.1", self.port), timeout=WAIT)
@@ -174,15 +181,16 @@ class Delivery(threading.Thread):
         if not ok:
             sock.close()
             raise Refused()
-        if scheme == "https":
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname="127.0.0.1")
-            self.sock = sock
         return sock
 
     def get(self, url, authority):
         parts = urllib.parse.urlsplit(url)
         target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
-        sock = self.connect(parts.scheme)
+        # The request line is built from these: no space or control
+        # character may split or extend it.
+        if not request_token(target) or not target.startswith("/") or not request_token(authority):
+            raise ValueError("unsafe request target or Host")
+        sock = self.connect()
         try:
             sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (target, authority)).encode())
             answer = http.client.HTTPResponse(sock, method="GET")
@@ -195,6 +203,8 @@ class Delivery(threading.Thread):
             self.sock = None
 
     def exchange(self):
+        if not request_token(self.target) or not self.target.startswith("/") or not request_token(self.authority):
+            raise ValueError("unsafe request target or Host")
         current = "http://127.0.0.1:%d%s" % (self.port, self.target)
         authority, visited, hops = self.authority, {self.key(current)}, 0
         while True:

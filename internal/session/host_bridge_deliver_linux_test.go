@@ -45,7 +45,7 @@ def serve():
         path = line.split(" ")[1].split("?")[0]
         status, value = routes.get(path, [404, "missing"])
         if status in (301, 302, 303, 307, 308):
-            reply = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value)
+            reply = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value.replace("PORT", str(port)))
             conn.sendall(reply.encode())
         else:
             body = (value * 2097152 if value == "B" else value).encode()
@@ -67,6 +67,17 @@ type deliverOutcome struct {
 // each connection like the holder would.
 func deliver(t *testing.T, b *browserBridgeTest, directory string, routes map[string][2]any, target string, approve bool, verdict func(n int) bool) (deliverOutcome, []map[string]any) {
 	t.Helper()
+	return deliverWith(t, b, directory, routes, target, approve, verdict, nil)
+}
+
+// deliverRaw sends a deliver line with overridden target or authority.
+func deliverRaw(t *testing.T, b *browserBridgeTest, directory string, overrides map[string]string) (deliverOutcome, []map[string]any) {
+	t.Helper()
+	return deliverWith(t, b, directory, map[string][2]any{"/cb": {200, "never"}}, "/cb", true, func(int) bool { return true }, overrides)
+}
+
+func deliverWith(t *testing.T, b *browserBridgeTest, directory string, routes map[string][2]any, target string, approve bool, verdict func(n int) bool, overrides map[string]string) (deliverOutcome, []map[string]any) {
+	t.Helper()
 	raw, _ := json.Marshal(routes)
 	cmd := exec.CommandContext(t.Context(), "python3", "-c", deliverFixture, filepath.Join(directory, "open-url"), string(raw))
 	stdin, _ := cmd.StdinPipe()
@@ -87,8 +98,12 @@ func deliver(t *testing.T, b *browserBridgeTest, directory string, routes map[st
 		answer = `{"callback":"approved"}`
 	}
 	_, _ = io.WriteString(b.in, answer+"\n")
-	req, _ := json.Marshal(map[string]any{"op": "deliver", "id": "T1", "port": started.Port, "target": target,
-		"authority": "localhost:" + itoa(started.Port)})
+	fields := map[string]any{"op": "deliver", "id": "T1", "port": started.Port, "target": target,
+		"authority": "localhost:" + itoa(started.Port)}
+	for k, v := range overrides {
+		fields[k] = v
+	}
+	req, _ := json.Marshal(fields)
 	_, _ = b.in.Write(append(req, '\n'))
 	var o deliverOutcome
 	for o.done == nil {
@@ -223,6 +238,22 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 			func(n int) bool { return n == 1 })
 		if r := requests(seen); o.done["kind"] != "error" || len(r) != 1 || o.connects != 2 {
 			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("https redirect goes back to the browser", func(t *testing.T) {
+		o, _ := deliver(t, b, directory, map[string][2]any{"/cb": {302, "https://127.0.0.1:PORT/secure"}}, "/cb?code=c", true, always)
+		if o.done["kind"] != "outward" || o.connects != 1 {
+			t.Fatalf("%+v", o.done)
+		}
+	})
+
+	t.Run("a line feed in the target or Host sends nothing", func(t *testing.T) {
+		for _, bad := range []map[string]string{{"target": "/cb\r\nX-Injected: 1"}, {"authority": "localhost:1\r\nX: y"}, {"target": "cb"}} {
+			o, seen := deliverRaw(t, b, directory, bad)
+			if o.done["kind"] != "error" || o.connects != 0 || len(requests(seen)) != 0 {
+				t.Fatalf("%v: %+v %v", bad, o.done, seen)
+			}
 		}
 	})
 
