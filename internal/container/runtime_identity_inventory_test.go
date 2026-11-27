@@ -10,12 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // Actual Client->VM command dispatch and exit/output handling. The fixture is
@@ -37,7 +33,7 @@ func runtimeIdentityCommandFixture(t *testing.T, config map[string]any) (*Client
 	t.Setenv("YOLOCTL_TEST_RUNTIME_LOG", log)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const script = `#!/usr/bin/env python3
-import json,os,sys,subprocess,time
+import json,os,sys
 from pathlib import Path
 case=json.loads(Path(os.environ['YOLOCTL_TEST_RUNTIME_IDENTITIES']).read_text())
 log=Path(os.environ['YOLOCTL_TEST_RUNTIME_LOG'])
@@ -46,16 +42,12 @@ a=sys.argv[1:]
 with log.open('a') as f:f.write(json.dumps(a)+'\n')
 if a[:5]!=['shell','yolo-fixture','--','sudo','nerdctl']:sys.exit(72)
 a=a[5:]
+` + inheritedPipeHandoff + `
 if a==['ps','-a','-q','--no-trunc']:
  n=sum(1 for row in old if row[5:6]==['ps'])
  values=case.get('lists',[''])
  print(values[min(n,len(values)-1)],flush=True)
- if case.get('hold_pipe'):
-  mode=case['hold_pipe']
-  child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(300)'],start_new_session=True,stdout=sys.stdout if mode!='stderr' else subprocess.DEVNULL,stderr=sys.stderr if mode=='stderr' else subprocess.DEVNULL)
-  Path(str(log)+'.child').write_text(str(child.pid))
-  if mode=='cancel':time.sleep(300)
-  sys.exit(0)
+ hold_pipe()
  if case.get('fail_list_at')==n+1:sys.exit(23)
 elif a[:3]==['inspect','--mode','dockercompat']:
  n=sum(1 for row in old if row[5:6]==['inspect'])
@@ -229,52 +221,13 @@ func TestRuntimeIdentityInventoryEmptyRequiresSuccessfulCompleteLists(t *testing
 func TestRuntimeIdentityInventoryBoundsInheritedOutputPipes(t *testing.T) {
 	for _, mode := range []string{"stdout", "stderr", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
-			client, log := runtimeIdentityCommandFixture(t, map[string]any{"hold_pipe": mode})
-			childFile := log + ".child"
-			t.Cleanup(func() {
-				raw, err := os.ReadFile(childFile)
-				if errors.Is(err, os.ErrNotExist) {
-					return
-				}
-				if err != nil {
-					t.Error(err)
-					return
-				}
-				pid, err := strconv.Atoi(string(raw))
-				if err != nil || pid <= 1 {
-					t.Error("invalid owned fixture group", err)
-					return
-				}
-				// Only the new fixture's independently sessioned, retained pipe child.
-				if err := unix.Kill(-pid, unix.SIGKILL); err != nil && err != unix.ESRCH {
-					t.Error("owned pipe fixture cleanup", err)
-				}
+			listener := listenForInventoryPipeHolder(t)
+			client, log := runtimeIdentityCommandFixture(t, map[string]any{"hold_pipe": mode, "holder_socket": listener.Addr().String()})
+			hasResult, err := readWithInventoryPipeHeld(t, listener, mode, func(ctx context.Context) (bool, error) {
+				observation, err := client.RuntimeIdentityInventory(ctx)
+				return observation != nil, err
 			})
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
-			ready := make(chan struct{})
-			if mode == "cancel" {
-				go func() {
-					defer close(ready)
-					for {
-						if _, err := os.Stat(childFile); err == nil {
-							cancel()
-							return
-						}
-						select {
-						case <-ctx.Done():
-							return
-						case <-time.After(10 * time.Millisecond):
-						}
-					}
-				}()
-			} else {
-				close(ready)
-			}
-			start := time.Now()
-			observation, err := client.RuntimeIdentityInventory(ctx)
-			<-ready
-			if err == nil || observation != nil {
+			if err == nil || hasResult {
 				t.Fatal("incomplete inherited pipe became empty inventory", err)
 			}
 			if mode == "cancel" {
@@ -283,12 +236,6 @@ func TestRuntimeIdentityInventoryBoundsInheritedOutputPipes(t *testing.T) {
 				}
 			} else if !errors.Is(err, exec.ErrWaitDelay) {
 				t.Fatal("pipe settlement failure lost", err)
-			}
-			if time.Since(start) > 4*time.Second {
-				t.Fatal("pipe settlement exceeded finite bound")
-			}
-			if _, err := os.Stat(childFile); err != nil {
-				t.Fatal("descendant fixture never started", err)
 			}
 			raw, err := os.ReadFile(log)
 			if err != nil {

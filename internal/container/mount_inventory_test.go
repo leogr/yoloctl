@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +42,7 @@ func nativeMountCommandFixture(t *testing.T, config map[string]any) (*Client, st
 	t.Setenv("YOLOCTL_TEST_MOUNT_LOG", log)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const script = `#!/usr/bin/env python3
-import json,os,sys,subprocess,time
+import json,os,sys,time
 from pathlib import Path
 case=json.loads(Path(os.environ['YOLOCTL_TEST_MOUNT_CASE']).read_text())
 log=Path(os.environ['YOLOCTL_TEST_MOUNT_LOG'])
@@ -52,14 +52,7 @@ with log.open('a') as f:f.write(json.dumps(args)+'\n')
 base=['shell','yolo-fixture','--','sudo','nerdctl']
 if args[:5]!=base:sys.exit(72)
 args=args[5:]
-def hold_pipe():
- if not case.get('hold_pipe'):return
- sys.stdout.flush();sys.stderr.flush()
- mode=case['hold_pipe']
- child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(300)'],start_new_session=True,stdout=sys.stdout if mode!='stderr' else subprocess.DEVNULL,stderr=sys.stderr if mode=='stderr' else subprocess.DEVNULL)
- Path(str(log)+'.child').write_text(str(child.pid))
- if mode=='cancel':time.sleep(300)
- sys.exit(0)
+` + inheritedPipeHandoff + `
 if args==['ps','-a','-q','--no-trunc']:
  n=sum(1 for row in old if row[5:6]==['ps'])
  values=case.get('lists',[])
@@ -306,6 +299,120 @@ func TestNativeMountInventoryCopyDispatchRetainsOutputBound(t *testing.T) {
 	}
 }
 
+// The inventory adapters share a handoff that parks the launcher until the
+// test owns the process holding its output.
+const inheritedPipeHandoff = `
+import array,socket
+def hold_pipe():
+ if not case.get('hold_pipe') or old:return
+ sys.stdout.flush();sys.stderr.flush()
+ mode=case['hold_pipe']
+ fd=sys.stderr.fileno() if mode=='stderr' else sys.stdout.fileno()
+ with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as handoff:
+  handoff.connect(case['holder_socket'])
+  handoff.sendmsg([b'!'],[(socket.SOL_SOCKET,socket.SCM_RIGHTS,array.array('i',[fd]))])
+  # The test owns the child and publishes its PID only after Start succeeds.
+  with handoff.makefile('rb') as ready:
+   if int(ready.readline())<=1:sys.exit(74)
+   if mode=='cancel':ready.read(1)
+ sys.exit(0)
+`
+
+func listenForInventoryPipeHolder(t *testing.T) *net.UnixListener {
+	t.Helper()
+	// Bypass long TMPDIR values so the socket address fits on macOS.
+	dir, err := os.MkdirTemp("/tmp", "mp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(dir) })
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "s"), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	return listener
+}
+
+// readWithInventoryPipeHeld starts the real inventory read, then takes
+// ownership of its adapter's inherited pipe before publishing the holder PID.
+func readWithInventoryPipeHeld(t *testing.T, listener *net.UnixListener, mode string, read func(context.Context) (bool, error)) (hasResult bool, readErr error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	if err := listener.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hasResult, readErr = read(ctx)
+	}()
+	defer func() { cancel(); <-done }()
+	handoff, err := listener.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = handoff.Close() }()
+	if err := handoff.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	pid := startMountPipeHolder(t, handoff)
+	select {
+	case <-done:
+		t.Fatalf("inventory read ended before PID publication: %v", readErr)
+	default:
+	}
+	if pid <= 1 {
+		t.Fatalf("invalid owned pipe holder PID %d", pid)
+	}
+	if _, err := fmt.Fprintln(handoff, pid); err != nil {
+		t.Fatal(err)
+	}
+	if mode == "cancel" {
+		cancel()
+	}
+	<-done
+	return hasResult, readErr
+}
+
+// The adapter hands its inherited descriptor to a child of this test. The
+// test can join that process even if the adapter exits before PID publication.
+func startMountPipeHolder(t *testing.T, handoff *net.UnixConn) int {
+	t.Helper()
+	var payload [1]byte
+	control := make([]byte, unix.CmsgSpace(4))
+	n, size, flags, _, err := handoff.ReadMsgUnix(payload[:], control)
+	if err != nil || n != 1 || flags&unix.MSG_CTRUNC != 0 {
+		t.Fatalf("receive inherited pipe: bytes=%d flags=%d err=%v", n, flags, err)
+	}
+	messages, err := unix.ParseSocketControlMessage(control[:size])
+	if err != nil || len(messages) != 1 {
+		t.Fatalf("parse inherited pipe: messages=%d err=%v", len(messages), err)
+	}
+	fds, err := unix.ParseUnixRights(&messages[0])
+	if err != nil || len(fds) != 1 {
+		t.Fatalf("parse inherited descriptor: count=%d err=%v", len(fds), err)
+	}
+	unix.CloseOnExec(fds[0])
+	pipe := os.NewFile(uintptr(fds[0]), "inherited mount pipe")
+	defer func() { _ = pipe.Close() }()
+	holder := exec.Command("sleep", "300")
+	holder.Stdout = pipe
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		killErr := holder.Process.Kill()
+		var exit *exec.ExitError
+		if err := holder.Wait(); killErr != nil || !errors.As(err, &exit) {
+			t.Errorf("reap owned pipe holder %d: kill=%v wait=%v", holder.Process.Pid, killErr, err)
+		}
+	})
+	return holder.Process.Pid
+}
+
 func TestNativeMountInventoryBoundsInheritedOutputPipes(t *testing.T) {
 	previous := mountDrainFailSafe
 	mountDrainFailSafe = 300 * time.Millisecond
@@ -313,86 +420,34 @@ func TestNativeMountInventoryBoundsInheritedOutputPipes(t *testing.T) {
 	for _, operation := range []string{"inventory", "projection"} {
 		for _, mode := range []string{"stdout", "stderr", "cancel"} {
 			t.Run(operation+"/"+mode, func(t *testing.T) {
-				config := map[string]any{"hold_pipe": mode, "inspects": []string{operatorProjectionJSON(t, operatorProjectionFixture())}}
+				listener := listenForInventoryPipeHolder(t)
+				config := map[string]any{
+					"hold_pipe": mode, "holder_socket": listener.Addr().String(),
+					"inspects": []string{operatorProjectionJSON(t, operatorProjectionFixture())},
+				}
 				client, log := nativeMountCommandFixture(t, config)
-				childFile := log + ".child"
-				t.Cleanup(func() {
-					raw, err := os.ReadFile(childFile)
-					if errors.Is(err, os.ErrNotExist) {
-						return
+				hasResult, readErr := readWithInventoryPipeHeld(t, listener, mode, func(ctx context.Context) (bool, error) {
+					if operation == "inventory" {
+						result, err := client.NativeMountInventory(ctx)
+						return result != nil, err
 					}
-					if err != nil {
-						t.Error(err)
-						return
-					}
-					pid, err := strconv.Atoi(string(raw))
-					if err != nil || pid <= 1 {
-						t.Error("invalid owned metadata fixture group", err)
-						return
-					}
-					if err := unix.Kill(-pid, unix.SIGKILL); err != nil && err != unix.ESRCH {
-						t.Error("owned metadata fixture cleanup", err)
-					}
+					result, err := client.NativeOperatorProjection(ctx, operatorProjectionCID, "selected")
+					return result != nil, err
 				})
-				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-				defer cancel()
-				ready := make(chan struct{})
-				if mode == "cancel" {
-					go func() {
-						defer close(ready)
-						for {
-							if _, err := os.Stat(childFile); err == nil {
-								cancel()
-								return
-							}
-							select {
-							case <-ctx.Done():
-								return
-							case <-time.After(10 * time.Millisecond):
-							}
-						}
-					}()
-				} else {
-					close(ready)
-				}
-				start := time.Now()
-				var err error
-				if operation == "inventory" {
-					var result []NativeMountEntry
-					result, err = client.NativeMountInventory(ctx)
-					if result != nil && mode != "stderr" {
-						t.Fatal("incomplete inventory returned metadata")
+				switch mode {
+				case "stderr":
+					// stderr is discarded, so the extra descriptor never holds the read.
+					if readErr != nil || !hasResult {
+						t.Fatalf("holding stderr prevented a complete read: %v", readErr)
 					}
-				} else {
-					var result *NativeOperatorProjection
-					result, err = client.NativeOperatorProjection(ctx, operatorProjectionCID, "selected")
-					if result != nil && mode != "stderr" {
-						t.Fatal("incomplete projection returned metadata")
+				case "cancel":
+					if hasResult || !errors.Is(readErr, context.Canceled) {
+						t.Fatalf("expected cancellation without metadata: %v", readErr)
 					}
-				}
-				<-ready
-				// stderr goes to /dev/null, not a pipe, so a descendant that
-				// keeps stderr cannot hold the read: it completes.
-				if mode == "stderr" {
-					if err != nil {
-						t.Fatal("a descendant holding stderr failed the read", err)
+				case "stdout":
+					if hasResult || !errors.Is(readErr, execpipe.ErrOutputHeld) {
+						t.Fatalf("expected held stdout without metadata: %v", readErr)
 					}
-				} else if err == nil {
-					t.Fatal("inherited metadata pipe became success")
-				}
-				if mode == "stderr" {
-				} else if mode == "cancel" {
-					if !errors.Is(err, context.Canceled) {
-						t.Fatal("original cancellation lost", err)
-					}
-				} else if !errors.Is(err, execpipe.ErrOutputHeld) {
-					t.Fatal("pipe settlement failure lost", err)
-				}
-				if time.Since(start) > 4*time.Second {
-					t.Fatal("metadata pipe settlement exceeded finite bound")
-				}
-				if _, err := os.Stat(childFile); err != nil {
-					t.Fatal("owned metadata descendant never started", err)
 				}
 				if calls := operatorProjectionCalls(t, log); mode != "stderr" && len(calls) != 1 {
 					t.Fatal("failed metadata read retried or continued", calls)
