@@ -213,6 +213,9 @@ func (m *Model) hoverHint() []run {
 		}
 	case hitReplyCancel:
 		name, what = "✕", "click to cancel the reply"
+		if m.prepared {
+			what = "click to discard the prepared reply"
+		}
 	case hitFold:
 		name, what = "[Pasted #"+h.id+"]", "click or Alt+P to expand · Backspace removes it"
 		if h.item < len(m.editor.folds) && strings.HasPrefix(h.id, imageHitID) {
@@ -239,6 +242,11 @@ func (m *Model) hoverHint() []run {
 			}
 		case actFilter:
 			name, what = "All messages", "click to show every message again"
+		case actChoice:
+			name, what = h.act.Value, "click to prepare this reply; edit it, then Enter sends"
+			if h.act.Value == "" {
+				name, what = writeReplyLabel, "click to start a reply to this question"
+			}
 		case actCopyCode:
 			name, what = "Copy code", "click to copy this code block"
 			if m.opts.Copy == nil || m.opts.Clipboard == "off" {

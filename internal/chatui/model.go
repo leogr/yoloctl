@@ -545,6 +545,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.quitArmed = false
 		m.focus = focusComposer
+		m.enterEditing() // a paste is a deliberate edit
 		start := m.editor.cursor
 		if err := m.editor.insert(msg.Content); err != nil {
 			m.edit(err)
@@ -888,6 +889,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.pasting {
 		m.quitArmed = false
 		m.focus = focusComposer
+		m.enterEditing()
 		switch k.Code {
 		case tea.KeyEnter:
 			m.edit(e.insert("\n"))
@@ -908,6 +910,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if k.Text != "" && (k.Code == 0 || k.Code == tea.KeyExtended || k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModMeta|tea.ModHyper) == 0) {
 		m.quitArmed = false
 		m.focus = focusComposer
+		m.enterEditing()
 		m.edit(e.insert(k.Text))
 		m.refreshSuggest()
 		return nil
@@ -1008,6 +1011,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		m.focus = focusComposer
 	}
+	if (m.prepared || m.held) && m.preparedKey(key) {
+		return nil
+	}
 	if m.suggest != nil {
 		if m.suggestKey(key) {
 			return nil
@@ -1094,6 +1100,9 @@ func (m *Model) escape() tea.Cmd {
 		return cmd
 	case m.behindLatest():
 		m.jumpToLatest()
+	case m.prepared:
+		m.discardPrepared()
+		return nil
 	case m.replyTo != "":
 		m.replyRevision++
 		m.replyTo = ""
@@ -1193,6 +1202,7 @@ func (m *Model) messageActions() []messageAction {
 	if i, _, why := m.quoteTarget(); why == "" && &m.messages[i] == msg {
 		out = append(out, messageAction{"quote", quoteLabel, "Alt+Q"})
 	}
+	out = append(out, m.choiceActions(msg)...)
 	if msg.ID != "" {
 		out = append(out, messageAction{"reply", "↩ Reply", "Ctrl+R"})
 	}
@@ -1250,6 +1260,10 @@ func (m *Model) runAction(id string) tea.Cmd {
 		return nil
 	}
 	target := m.messageName(msg)
+	if strings.HasPrefix(id, "choice:") {
+		m.runChoice(msg, id)
+		return nil
+	}
 	switch id {
 	case "image":
 		return m.stepPreview(msg)
@@ -1257,6 +1271,9 @@ func (m *Model) runAction(id string) tea.Cmd {
 		if msg.ID == "" {
 			m.say(levelWarn, "Not confirmed yet; you can reply once the room echoes it")
 			return nil
+		}
+		if m.replyTo != msg.ID {
+			m.literalFor = "" // replying to the same question keeps it literal
 		}
 		m.replyTo = msg.ID
 		m.replyRevision++
@@ -1471,7 +1488,7 @@ func (m *Model) slashCommand(text string) (tea.Cmd, bool) {
 	// A collapsed paste is content the user did not see typed out: a draft
 	// holding one is always a message, never a command.
 	// So is what remains of a draft whose other parts were sent or dropped.
-	if strings.Contains(strings.TrimSpace(text), "\n") || len(fields) == 0 || len(m.editor.folds) > 0 || m.editor.remainder {
+	if strings.Contains(strings.TrimSpace(text), "\n") || len(fields) == 0 || len(m.editor.folds) > 0 || m.editor.remainder || m.literalDraft() {
 		return nil, false
 	}
 	clear := func() { m.edit(m.editor.replace(0, len(m.editor.text), "")) }
@@ -1557,13 +1574,14 @@ func (m *Model) delivery(d DeliveryMsg) {
 					m.resume = m.name // the rest of the unchanged draft follows
 				} else {
 					m.edit(m.editor.replace(0, len(m.editor.text), ""))
+					m.prepared = false
 				}
 				if mixed || m.editor.remainder {
 					// A part of a draft with images was published: no undo
 					// brings it back to be sent again.
 					m.editor.commit()
 				}
-				m.replyTo = ""
+				m.replyTo, m.literalFor = "", ""
 				m.suggest = nil
 			}
 			if m.inflight == d.ID {
@@ -1763,6 +1781,7 @@ func (m *Model) evict(i int) {
 		// A copy in the other list (window or live) still shows it.
 		delete(m.bodyCache, evicted)
 		delete(m.tableRows, evicted)
+		delete(m.choices, evicted)
 	}
 	if i < m.olderAt {
 		m.olderAt--

@@ -60,7 +60,12 @@ func (m *Model) quoteSource(i int) ([]quoteLine, bool, string) {
 	}
 	var srcs []lineSrc
 	body := m.body(msg, max(m.lastTextWidth, 1))
-	displayLinesMap(m.widthMethod, msg.Text, m.source, m.theme, m.self, &srcs, diagramLookup(body), m.linkPolicy(messageKey(*msg), msg.Text))
+	// A question's body is its context alone: map the same text it shows.
+	text := msg.Text
+	if c, ok := m.messageChoices(msg); ok && !m.source {
+		text = c.Context
+	}
+	displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, &srcs, diagramLookup(body), m.linkPolicy(messageKey(*msg), msg.Text))
 	lines := body.lines // with previews and drawings
 	if len(lines) != len(srcs) {
 		return nil, false, quoteCut
@@ -71,7 +76,7 @@ func (m *Model) quoteSource(i int) ([]quoteLine, bool, string) {
 			srcs[n].Src = subMap(lines[n]).Then(srcs[n].Src)
 		}
 	}
-	q := quoteSpans{lines: lines, srcs: srcs, text: plain(msg.Text), m: m, body: body}
+	q := quoteSpans{lines: lines, srcs: srcs, text: plain(text), m: m, body: body}
 	ia, la, oa, ib, lb, ob, _ := m.ordered(*m.sel)
 	if ia != i {
 		la, oa = 0, 0
@@ -256,6 +261,7 @@ func (m *Model) insertQuote(i int, lines []quoteLine, table bool) string {
 	}
 	m.sel = nil
 	m.focus = focusComposer
+	m.enterEditing() // the quote is an edit of the draft
 	if table {
 		m.say(levelOK, "Quoted selected table text of "+target+note)
 		return ""

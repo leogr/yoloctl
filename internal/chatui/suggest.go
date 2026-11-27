@@ -134,7 +134,7 @@ func (m *Model) refreshSuggest() {
 				items = append(items, suggestion{insert: name + " ", label: name, detail: detail})
 			}
 		}
-	case start == 0 && strings.HasPrefix(word, "/") && !strings.HasPrefix(word, "//"):
+	case start == 0 && strings.HasPrefix(word, "/") && !strings.HasPrefix(word, "//") && !m.literalDraft():
 		for i := range commands {
 			c := &commands[i]
 			if strings.HasPrefix(c.name, typed) {
@@ -225,7 +225,7 @@ func (m *Model) acceptSuggestion(i int, run bool) {
 	m.suggest = nil
 	// Run only when the command is the whole draft; anything else typed
 	// around it stays text for the user to finish.
-	if run && item.command != nil && item.command.args == "" && strings.TrimSpace(e.text) == item.command.name {
+	if run && item.command != nil && !m.literalDraft() && item.command.args == "" && strings.TrimSpace(e.text) == item.command.name {
 		m.pendingRun = true
 	}
 	m.refreshSuggest()

@@ -72,7 +72,7 @@ a current slow one begins can still wait for it. [4](#source-4) [9](#source-9)
 ## Sources
 
 1. <a id="source-1"></a> [Parse options](../../internal/markdownview/document.go#L33) — `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`, `IsMermaid`.
-2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L55) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
+2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L57) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
 3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L188) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
 4. <a id="source-4"></a> [Follow drawing](../../internal/followview/mermaid.go#L21) — `drawBudget`, eligibility, attempt lifetimes, fallback timer and queue.
 5. <a id="source-5"></a> [Hook regressions](../../internal/markdownview/diagram_test.go#L1) — drawing rows and width, fallback note, lookup scope, whole/partial Quote; `FuzzDiagramSourceMap`.

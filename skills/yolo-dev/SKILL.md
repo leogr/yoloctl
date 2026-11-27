@@ -109,6 +109,11 @@ Answer the user directly when the user addresses you by name. Mention the user
 directly on your own only in an emergency or a particular situation that
 calls for it.
 
+When a question for a human has a short list of possible answers, end the
+message with one `choices` block (see the installed `yolo-chat-choices`
+skill): the first line is the question, each `- ` line one answer. yoloctl
+chat turns the answers into buttons that prepare an editable reply to it.
+
 Put every command you ask the human to run in chat in a fenced Markdown
 code block, including one-line commands. When the user must run several host
 steps, such as a host test before a push, deliver one complete script that

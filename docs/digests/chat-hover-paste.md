@@ -60,9 +60,9 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L13-L228) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `hoverRow`, `hoverHint`.
+1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L13-L231) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `hoverRow`, `hoverHint`.
 2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L10-L140) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
-3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L120-L877) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
+3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L120-L881) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
 4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L404-L537) — `overlayLines`, `settingsView`.
 5. <a id="source-5"></a> [Folds in the editor](../../internal/chatui/editor.go#L23-L452) — `fold`, `stops`, `widen`, `shifted`, `replace`, `lineStart`, `word`, `wordStart`, `kill`, `restore`, `expandFold`, `foldPaste`.
 6. <a id="source-6"></a> [Composer layout](../../internal/chatui/render.go#L17) — `draftRow`, `stopAt`, `chipLabel`, `fitLabel`, `draftLayout`.

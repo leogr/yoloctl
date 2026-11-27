@@ -164,6 +164,7 @@ func (m *Model) release(gone []Message) {
 		if key := messageKey(msg); !held[key] {
 			delete(m.bodyCache, key)
 			delete(m.tableRows, key)
+			delete(m.choices, key)
 		}
 	}
 }

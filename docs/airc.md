@@ -257,6 +257,25 @@ and grants for those paths. The skill is installed at:
 - `/etc/claude-code/.claude/skills/airc` for Claude;
 - `/home/sandbox/.agents/skills/airc` for shared discovery.
 
+The feature also installs yoloctl's `yolo-chat-choices` skill beside it, at
+`/usr/local/share/yoloctl/skills/yolo-chat-choices` with the same three links.
+To ask a person a question with quick replies, end a message to them with one
+`choices` block:
+
+````markdown
+@mira The arm64 nightly failed twice. Both logs are in the release thread.
+```choices
+Which build should I test?
+- Signed build
+- Nightly
+```
+````
+
+Start with the one recipient's `@name`; the block's first line is the question
+and each `- ` line one literal answer. Nothing may follow the block. yoloctl
+chat shows the answers as buttons that prepare an editable threaded reply;
+other viewers show readable text. See [quick replies](digests/chat-quick-replies.md).
+
 The canonical skill is `/usr/local/share/airc/skill/SKILL.md`; clients with other
 discovery conventions can load it explicitly. Start a named connection once,
 then use ordinary shell-tool calls:

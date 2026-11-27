@@ -293,7 +293,7 @@ func (m *Model) View() tea.View {
 	// All motion, so a buttonless pointer can highlight click targets.
 	v.MouseMode = tea.MouseModeAllMotion
 	v.WindowTitle = windowtitle.Format(m.opts.Space, "chat")
-	if m.focus == focusComposer && m.overlay == nil {
+	if m.focus == focusComposer && m.overlay == nil && !m.prepared && !m.held {
 		v.Cursor = tea.NewCursor(composerIndent+cursorCol, m.layout.inputTop+cursorRow-first)
 	}
 	// Request repeat metadata where supported so holding Ctrl+O cannot
@@ -608,6 +608,10 @@ func (m *Model) replyRow(w, y int) string {
 		deco("▌", spaceview.Style{FG: t.Label, BG: t.Raised}),
 		deco(" ↳ Replying to ", spaceview.Style{FG: t.Label, BG: t.Raised, Bold: true}),
 		deco(truncate(m.widthMethod, label, max(w-24, 1), "…"), spaceview.Style{FG: t.Dim, BG: t.Raised}),
+	}
+	if m.prepared {
+		// Prepared from a choice: Enter waits for a deliberate edit.
+		runs = append(runs, deco(truncate(m.widthMethod, " · prepared: Tab or type to edit, then Enter", max(w-runsWidth(m.widthMethod, runs)-5, 0), "…"), spaceview.Style{FG: t.Label, BG: t.Raised}))
 	}
 	pad := w - runsWidth(m.widthMethod, runs) - m.widthMethod.StringWidth(cancel) - 1
 	runs = append(runs, deco(strings.Repeat(" ", max(pad, 0)), bg))

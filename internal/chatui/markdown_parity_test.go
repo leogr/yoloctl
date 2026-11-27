@@ -71,7 +71,7 @@ func markdownParityValue(v reflect.Value) any {
 			if name == "WordFloor" || name == "CompactFloor" {
 				continue
 			} // Derived allocation caches, not observable state.
-			if (name == "Unpadded" || name == "TableLimit" || name == "Tail" || name == "Closed" || name == "Atomic" || mermaidFields[name]) && v.Field(i).IsZero() {
+			if (name == "Unpadded" || name == "TableLimit" || name == "Tail" || name == "Closed" || name == "Atomic" || name == "Nested" || mermaidFields[name]) && v.Field(i).IsZero() {
 				continue
 			}
 			out[strings.ToLower(v.Type().Field(i).Name)] = markdownParityValue(v.Field(i))

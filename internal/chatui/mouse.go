@@ -294,10 +294,15 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 		}
 		return m.runAction(h.id)
 	case hitReplyCancel:
+		if m.prepared {
+			m.discardPrepared()
+			break
+		}
 		m.replyRevision++
 		m.replyTo = ""
 	case hitComposer:
 		m.focus = focusComposer
+		m.enterEditing()
 		m.placeCursor(mo.X, mo.Y)
 		m.refreshSuggest()
 	case hitFold:
@@ -360,6 +365,8 @@ func (m *Model) activate(act action) tea.Cmd {
 		m.setFilter("", "")
 	case actCopyCode:
 		return m.copyCode(act.Value)
+	case actChoice:
+		m.activateChoice(act)
 	}
 	return nil
 }

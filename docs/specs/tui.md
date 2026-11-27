@@ -190,6 +190,9 @@ explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 replay; see [chat presence](../digests/chat-presence.md)),
 channel navigation retained at narrow widths (a one-row strip when no side panel
 is shown, outside the participant overlay) [17](#source-17),
+quick-reply questions (a final `choices` fence shown as chips that prepare an
+editable, literal reply to that message, inert to Enter until edited)
+[62](#source-62),
 explicit human channel selection that requests JOIN when needed (with drafts
 kept and fresh catalog/server ACL admission), while background updates and
 explicit part never automatically rejoin [18](#source-18),
@@ -530,3 +533,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 59. <a id="source-59"></a> [Native chat message display](../digests/chat-display.md).
 60. <a id="source-60"></a> [Terminal core compile cache](../digests/terminal-core-cache.md).
 61. <a id="source-61"></a> [Chat jumps to messages](../digests/chat-jumps.md).
+62. <a id="source-62"></a> [Chat quick replies](../digests/chat-quick-replies.md).

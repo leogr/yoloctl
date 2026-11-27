@@ -139,6 +139,11 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	text, tokens, chips := msg.Text, []rune(nil), []string(nil)
 	if !m.source {
 		text, tokens, chips = chipText(msg)
+		// A quick-reply question shows its context here and its prompt and
+		// choices as rows after it (choiceRows); copies keep the Markdown.
+		if c, ok := m.messageChoices(msg); ok && len(tokens) == 0 {
+			text = c.Context
+		}
 	}
 	// Literal image placeholder characters in message text are display only
 	// spaces: only this pane's own preview rows draw image cells. Copy,
@@ -350,6 +355,9 @@ func (m *Model) transcript(width int) []transcriptRow {
 		}
 		if !previewed {
 			rows = append(rows, m.previewRows(msg, key, len(body.lines), indent)...)
+		}
+		if c, ok := m.messageChoices(msg); ok && !m.source {
+			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
 		}
 		if msg.Error != "" {
 			rows = append(rows, transcriptRow{key: key, line: len(body.lines) + lineError, kind: rowDecor,

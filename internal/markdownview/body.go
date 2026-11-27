@@ -32,6 +32,8 @@ type DisplayLine struct {
 	Decor      bool // a fence frame or table rule: shown, never copied
 	Code       bool // fenced code: hard-wrapped inside its block's card
 	Fence      FenceFrame
+	// Nested is set on a fence opener inside a list item.
+	Nested bool
 	// block is a fence opener's code, its source lines as its copy button
 	// copies them ("" for an empty block, which shows no button).
 	Block string
@@ -337,6 +339,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 				if fence == "" {
 					fence, fences = marker, fences+1
 					dl.Text, dl.Fence = strings.TrimSpace(strings.TrimPrefix(trim, marker)), FenceOpen
+					dl.Nested = lists.active()
 					opener = len(out)
 					block.Reset()
 					lang, hl = syntaxFor(dl.Text), hlState{}
