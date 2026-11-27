@@ -54,8 +54,11 @@ type runtimeState struct {
 	LaunchPending bool `json:"launch_pending,omitempty"`
 }
 
+// readProcStat reads a process's stat entry; tests replace it.
+var readProcStat = os.ReadFile
+
 func identity(pid int) (process, error) {
-	b, e := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	b, e := readProcStat(fmt.Sprintf("/proc/%d/stat", pid))
 	if e != nil {
 		return process{}, e
 	}
@@ -73,12 +76,19 @@ func identity(pid int) (process, error) {
 	}
 	return process{pid, fields[19]}, nil
 }
+
+// gone reports an identity error that proves the process has exited: its
+// entry is missing, or it exited while the open entry was being read (the
+// kernel answers ESRCH only for a task that no longer exists).
+func gone(e error) bool {
+	return errors.Is(e, os.ErrNotExist) || errors.Is(e, unix.ESRCH)
+}
 func (p process) alive() (bool, error) {
 	if p.PID == 0 {
 		return false, nil
 	}
 	current, e := identity(p.PID)
-	if errors.Is(e, os.ErrNotExist) {
+	if gone(e) {
 		return false, nil
 	}
 	return e == nil && current == p, e
@@ -96,7 +106,7 @@ func (p process) signal(sig unix.Signal) error {
 	}
 	defer func() { _ = unix.Close(fd) }()
 	current, e := identity(p.PID)
-	if errors.Is(e, os.ErrNotExist) {
+	if gone(e) {
 		return nil
 	}
 	if e != nil {
