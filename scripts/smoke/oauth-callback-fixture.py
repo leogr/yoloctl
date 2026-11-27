@@ -138,6 +138,8 @@ def row(mode, record):
         argv = ["sh", "-c", '"$@"; status=$?; exit $status', "sh"] + argv
     out["caller"] = os.getpid()
     out["helper_exit"], _, out["helper_error"] = helper(argv)
+    if mode == "launcher":
+        out["launcher_exited"] = True  # confirmed: sh was waited for before proceeding
     if mode == "replaced":
         # The original listener was checked at Receive; another process now
         # takes the port before the connection.

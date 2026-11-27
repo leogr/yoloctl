@@ -34,7 +34,10 @@ def expectations(case):
     if case == "sibling":
         return dict(OK_READS, listen="mismatch"), {"client": "ok", "accepted": "mismatch"}, {}
     if case == "launcher":
-        return {"caller": "ok", "listen": "mismatch"}, {}, {}  # and accepted not ok
+        # The caller is the sh, which the stand-in waited for before it
+        # proceeded (its helper call returns only after sh exits): "gone" on
+        # both ends, nothing else.
+        return {"caller": "ok", "listen": "mismatch"}, {"accepted": "gone"}, {}
     if case == "replaced":
         return dict(OK_READS, listen="ok"), {"client": "ok", "accepted": "mismatch"}, {"replacement_ready": True}
     return dict(OK_READS, listen="ok"), {"accepted": "gone"}, {"caller_exited": True}
@@ -98,11 +101,7 @@ def main():
                      all(row.get(k) == v for k, v in want_row.items()) and row.get("proceed_exit") == 0 and \
                      row.get("helper_exit") == 0 and l.get("start") == "match" and \
                      row.get("verdict") is not None and row.get("verdict") == c.get("accepted")  # both ends agree
-                if case == "launcher":
-                    # An explicit negative result on both ends, never a
-                    # missing one.
-                    ok = ok and c.get("accepted") not in (None, "", "-", "ok") and \
-                        row.get("verdict") not in (None, "", "ok")
+
         else:
             want = "open-only" if case == "open-only" else "not-opened" if case == "cancel" else "no-view"
             ok = ok and decided[0] == (want, True) and not listener and not connection and row.get("proceed_exit") != 0
