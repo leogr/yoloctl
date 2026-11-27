@@ -44,8 +44,9 @@ smoke_info "agentless box whose session command is the sign-in program stand-in"
 [[ -f "$RESULT" ]] || smoke_fail "fixture wrote no result; see ${OUT}/attach.err"
 cp "$RESULT" "${OUT}/fixture-result.json"
 
-# The holder's unit log: a file in a Firecracker guest, the journal in Lima.
-"$YOLOCTL" space logs "$SMOKE_SPACE" --unit "yoloctl-session-${BOX}.service" >"${OUT}/holder.log" 2>"${OUT}/holder.err" ||
+# The holder's whole unit log (it rotates at 1 MiB): a file in a Firecracker
+# guest, the journal in Lima. The default would print only the last 100 lines.
+"$YOLOCTL" space logs "$SMOKE_SPACE" --unit "yoloctl-session-${BOX}.service" -n 100000 >"${OUT}/holder.log" 2>"${OUT}/holder.err" ||
 	smoke_fail "could not read the holder log; see ${OUT}/holder.err"
 grep -F 'browser caller check' "${OUT}/holder.log" >"${OUT}/holder-caller.log" || true
 KERNEL="$("$YOLOCTL" space ssh "$SMOKE_SPACE" -- uname -r 2>/dev/null || echo unknown)"
