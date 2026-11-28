@@ -42,10 +42,13 @@ type bridgeOp struct {
 type CallbackReply struct {
 	// Verified is set on the holder's verdict for ReplyBrowserVerify: "ok"
 	// or "refused" (with Reason); the channel stays open after it.
-	Verified    string
-	Body        []byte
-	Done        bool
-	Kind        string // page, outward or error
+	Verified string
+	Body     []byte
+	Done     bool
+	// Kind is page or outward (delivered), unshown (delivered, its page not
+	// shown), unknown (the request may have reached the program) or error
+	// (nothing was written to the program).
+	Kind        string
 	Status      int
 	ContentType string
 	Location    string // outward redirects only, unchanged
@@ -126,10 +129,15 @@ func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error
 			if err != nil {
 				result.Error = err.Error()
 			}
-			if h.callbackDecision(out, bridge, request.Helper, port, err) {
+			approved := h.callbackDecision(out, bridge, request.Helper, port, err)
+			if approved {
 				result.Callback, result.Port = "approved", port
 			}
 			_ = send(result)
+			if approved {
+				// Only now may a delivery follow, behind the approval line.
+				h.callbackApproved(out.id)
+			}
 		}()
 	default:
 		go func() {
@@ -157,21 +165,36 @@ func callbackPort(url string, flag int) int {
 }
 
 // dropCallback ends the pending reply: before delivery nothing was sent; a
-// delivery in progress is cancelled in the bridge. Its view hears why.
-func (h *holder) dropCallback(reason string) {
+// delivery in progress is cancelled in the bridge. Its view hears why: not
+// delivered while nothing can have been written, outcome unknown after.
+func (h *holder) dropCallback(reason string) { h.endCallbackOf(nil, "", reason) }
+
+// endCallbackOf ends expect (nil: whichever is current) in one step under
+// h.mu, so ending an old approval can never end its replacement; kind ""
+// decides from where the delivery stands. Notices go out after the lock.
+func (h *holder) endCallbackOf(expect *callbackProof, kind, reason string) {
 	h.mu.Lock()
 	p := h.callback
-	h.callback = nil
-	send := h.bridgeSend
-	h.mu.Unlock()
-	if p == nil {
+	if p == nil || (expect != nil && p != expect) {
+		h.mu.Unlock()
 		return
+	}
+	h.callback = nil
+	p.pending = nil
+	send := h.bridgeSend
+	written := p.consumed && p.written
+	h.mu.Unlock()
+	if kind == "" {
+		kind = "error"
+		if written {
+			kind = "unknown"
+		}
 	}
 	if p.consumed && send != nil {
 		_ = send(map[string]any{"op": "cancel", "id": p.id})
 	}
 	h.logf("browser callback relay: port=%d outcome=cancelled (%s)", p.port, reason)
-	p.reply(callbackFrame{Op: "done", Kind: "error", Reason: reason})
+	p.reply(callbackFrame{Op: "done", Kind: kind, Reason: reason})
 	p.close()
 }
 
@@ -188,8 +211,14 @@ func (h *holder) callbackSubmit(c *holderClient, payload []byte) error {
 	p, send := h.callback, h.bridgeSend
 	ok := p != nil && p.id == s.ID && p.owner == c && !p.consumed && c.ctx.Err() == nil && send != nil &&
 		(s.Authority == "127.0.0.1:"+strconv.Itoa(p.port) || s.Authority == "localhost:"+strconv.Itoa(p.port))
+	now := ok && p.approved
 	if ok {
 		p.consumed = true
+		if !now {
+			// The view may submit before the bridge has the approval line:
+			// it goes right after it (callbackApproved), never before.
+			p.pending = &s
+		}
 	}
 	h.mu.Unlock()
 	if !ok {
@@ -198,19 +227,45 @@ func (h *holder) callbackSubmit(c *holderClient, payload []byte) error {
 		c.enqueueFrame(frameCallbackReply, reply)
 		return nil
 	}
-	if err := send(map[string]any{"op": "deliver", "id": p.id, "port": p.port, "target": s.Target, "authority": s.Authority}); err != nil {
-		h.dropCallback("the box's browser bridge is gone")
+	if now {
+		h.callbackDeliver(p, send, s)
 	}
 	return nil
+}
+
+// callbackApproved runs once the bridge was sent this approval: from now on
+// a submission goes straight to it, and one that waited goes now.
+func (h *holder) callbackApproved(id string) {
+	h.mu.Lock()
+	p, send := h.callback, h.bridgeSend
+	var pending *callbackSubmit
+	if p != nil && p.id == id {
+		p.approved = true
+		pending, p.pending = p.pending, nil
+	}
+	h.mu.Unlock()
+	if pending != nil && send != nil {
+		h.callbackDeliver(p, send, *pending)
+	}
+}
+
+func (h *holder) callbackDeliver(p *callbackProof, send func(any) error, s callbackSubmit) {
+	if err := send(map[string]any{"op": "deliver", "id": p.id, "port": p.port, "target": s.Target, "authority": s.Authority}); err != nil {
+		h.endCallbackOf(p, "", "the box's browser bridge is gone")
+	}
 }
 
 // callbackCancel ends the view's own pending reply.
 func (h *holder) callbackCancel(c *holderClient, id string) {
 	h.mu.Lock()
-	mine := h.callback != nil && h.callback.owner == c && h.callback.id == id
+	p := h.callback
+	if p == nil || p.owner != c || p.id != id {
+		p = nil
+	}
 	h.mu.Unlock()
-	if mine {
-		h.dropCallback("cancelled in the window")
+	if p != nil {
+		// Ends p only: if a newer request replaced it meanwhile, that one stays.
+		h.endCallbackOf(p, "", "cancelled in the window")
 	}
 }
 
@@ -233,6 +288,16 @@ func (h *holder) callbackVerdict(op bridgeOp, send func(any) error) {
 			cancel()
 			verdict = p.report.Accepted == "ok" && p.ctx.Err() == nil
 		}
+		if verdict {
+			// Under h.mu with endCallback: either this approval is still
+			// current and is marked written before the bridge may write, or
+			// it ended first and the bridge writes nothing.
+			h.mu.Lock()
+			if verdict = h.callback == p; verdict {
+				p.written = true
+			}
+			h.mu.Unlock()
+		}
 		h.logf("%s phase=connection conn=%d", p.report.line(p.port), op.Conn)
 		p.mu.Unlock()
 	} else {
@@ -247,6 +312,7 @@ func (h *holder) callbackForward(op bridgeOp) {
 	h.mu.Lock()
 	p := h.callback
 	ok := p != nil && p.id == op.ID && p.consumed
+	written := ok && p.written
 	if ok && op.Op == "done" {
 		h.callback = nil
 	}
@@ -258,7 +324,8 @@ func (h *holder) callbackForward(op bridgeOp) {
 	switch op.Op {
 	case "body":
 		if raw, err := base64.StdEncoding.DecodeString(op.Data); err != nil || len(raw) == 0 || len(raw) > 8192 {
-			h.dropCallback("the box's answer was malformed")
+			// A page is only sent after the program answered.
+			h.endCallbackOf(p, "unshown", "the box's answer was malformed")
 			return
 		}
 		f.Data = op.Data
@@ -267,7 +334,7 @@ func (h *holder) callbackForward(op bridgeOp) {
 		switch op.Kind {
 		case "page":
 			if op.Status < 100 || op.Status > 599 || len(op.ContentType) > 256 || strings.IndexFunc(op.ContentType, unicode.IsControl) >= 0 {
-				f = callbackFrame{Op: "done", Kind: "error", Reason: "the box's answer was malformed"}
+				f = callbackFrame{Op: "done", Kind: "unshown", Reason: "the box's answer was malformed"}
 			} else {
 				f.ContentType = op.ContentType
 			}
@@ -276,12 +343,22 @@ func (h *holder) callbackForward(op bridgeOp) {
 			// so it passes the same rule: an absolute web address without
 			// credentials.
 			if op.Status < 300 || op.Status > 399 || !printableASCII(op.Location, 8192) || hostintegration.ValidateURL(op.Location) != nil {
-				f = callbackFrame{Op: "done", Kind: "error", Reason: "the program redirected to an address the browser may not open"}
+				f = callbackFrame{Op: "done", Kind: "unshown", Reason: "the program redirected to an address the browser may not open"}
 			} else {
 				f.Location = op.Location
 			}
 		default:
-			f = callbackFrame{Op: "done", Kind: "error", Reason: safeHostError(errors.New(op.Reason)).Error()}
+			// The bridge says how far it got: error (nothing written),
+			// unknown (written, no answer) or unshown (answered). Anything
+			// else after a verified connection cannot be called undelivered.
+			kind := op.Kind
+			if kind != "error" && kind != "unknown" && kind != "unshown" {
+				kind = "error"
+				if written {
+					kind = "unknown"
+				}
+			}
+			f = callbackFrame{Op: "done", Kind: kind, Reason: safeHostError(errors.New(op.Reason)).Error()}
 			if len(f.Reason) > 256 {
 				f.Reason = "the reply could not be delivered"
 			}
@@ -290,7 +367,7 @@ func (h *holder) callbackForward(op bridgeOp) {
 		defer p.close()
 	}
 	if !p.reply(f) && op.Op == "body" {
-		h.dropCallback("the window could not take the answer")
+		h.endCallbackOf(p, "", "the window could not take the answer")
 	}
 }
 

@@ -300,10 +300,12 @@ func TestCallbackRelayOutwardRedirectRule(t *testing.T) {
 		kind     string
 	}{
 		{"https://example.com/done", "outward"},
-		{"vscode://extension/callback", "error"},
-		{"file:///etc/passwd", "error"},
-		{"https://user:secret@example.com/done", "error"},
-		{"//example.com/done", "error"},
+		// The program answered, so a refused Location is delivered with
+		// its page not shown.
+		{"vscode://extension/callback", "unshown"},
+		{"file:///etc/passwd", "unshown"},
+		{"https://user:secret@example.com/done", "unshown"},
+		{"//example.com/done", "unshown"},
 	} {
 		t.Run(tc.location, func(t *testing.T) {
 			r := newRelayTest(t)
@@ -312,7 +314,7 @@ func TestCallbackRelayOutwardRedirectRule(t *testing.T) {
 			r.bridge.wait(t, "deliver", isOp("deliver"))
 			r.line(t, map[string]any{"op": "done", "id": id, "kind": "outward", "status": 302, "location": tc.location})
 			_, done := collect(t, ch)
-			if done.Kind != tc.kind || (tc.kind == "outward" && done.Location != tc.location) || (tc.kind == "error" && done.Location != "") {
+			if done.Kind != tc.kind || (tc.kind == "outward" && done.Location != tc.location) || (tc.kind != "outward" && done.Location != "") {
 				t.Fatalf("%+v", done)
 			}
 		})
@@ -335,4 +337,150 @@ func TestCallbackRelayRecognizesRedirectURI(t *testing.T) {
 		t.Fatal("no browser request")
 	}
 	r.bridge.wait(t, "a declined browser-reply result", func(m map[string]any) bool { return m["callback"] == "declined" })
+}
+
+// An end after a verified connection may follow a written request: the view
+// hears "unknown", never "not delivered"; before one, nothing was written.
+func TestCallbackRelayEndAfterAWriteIsUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		verified bool
+		end      func(r *relayTest, id string)
+		want     string
+	}{
+		{"cancel before any verified connection", false, func(r *relayTest, id string) { _ = r.view.host.CancelCallback(id) }, "error"},
+		{"cancel after a verified connection", true, func(r *relayTest, id string) { _ = r.view.host.CancelCallback(id) }, "unknown"},
+		{"bridge reports an unknown end", true, func(r *relayTest, id string) {
+			r.line(t, map[string]any{"op": "done", "id": id, "kind": "unknown", "reason": "the program's answer could not be read"})
+		}, "unknown"},
+		{"bridge reports an unexpected kind after a write", true, func(r *relayTest, id string) {
+			r.line(t, map[string]any{"op": "done", "id": id, "kind": "strange", "reason": "x"})
+		}, "unknown"},
+		{"bridge reports a refusal before any write", false, func(r *relayTest, id string) {
+			r.line(t, map[string]any{"op": "done", "id": id, "kind": "error", "reason": "not verified"})
+		}, "error"},
+		{"a malformed page after the program answered", true, func(r *relayTest, id string) {
+			r.line(t, map[string]any{"op": "body", "id": id, "data": "!!"})
+		}, "unshown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRelayTest(t)
+			id := r.approve(t, r.view)
+			ch, _ := r.view.host.SubmitCallback(id, "/cb?code=c", "127.0.0.1:1455")
+			r.bridge.wait(t, "deliver", isOp("deliver"))
+			if tc.verified {
+				r.line(t, map[string]any{"op": "connect", "id": id, "conn": 1, "port": 1455, "local": 50000})
+				if v := r.bridge.wait(t, "verdict", isOp("verdict")); v["ok"] != true {
+					t.Fatalf("verdict %v", v)
+				}
+			}
+			tc.end(r, id)
+			if _, done := collect(t, ch); done.Kind != tc.want {
+				t.Fatalf("view heard %+v, want %s", done, tc.want)
+			}
+			if n := r.bridge.count(isOp("deliver")); n != 1 {
+				t.Fatalf("%d deliveries, want exactly one (never replayed)", n)
+			}
+		})
+	}
+}
+
+// The view submits a browser reply that was waiting at launch right after
+// its Receive, without waiting for the bridge: the approval line still
+// reaches the bridge first, and the one request is delivered once (based on
+// archyAstra's ordering fixture).
+func TestCallbackRelayFastReplyKeepsApprovalFirst(t *testing.T) {
+	r := newRelayTest(t)
+	approvalReady, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	defer once.Do(func() { close(release) })
+	send := func(v any) error {
+		if result, ok := v.(bridgeResult); ok && result.Callback == "approved" {
+			close(approvalReady)
+			<-release // the approval line is slow to be written
+		}
+		return r.bridge.send(v)
+	}
+	r.h.mu.Lock()
+	r.h.bridgeSend = send
+	r.h.mu.Unlock()
+	if err := r.h.bridgeLine([]byte(`{"url":"https://example.test/start","callback_port":1455,"helper":{"pid":9,"start":71}}`), boxProcess{PID: 7, Start: 60}, send); err != nil {
+		t.Fatal(err)
+	}
+	req := <-r.view.requests
+	ch, err := r.view.host.ExpectCallback(req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.view.host.ReplyBrowserVerify(req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := <-ch; v.Verified != "ok" {
+		t.Fatalf("%+v", v)
+	}
+	if err := r.view.host.ReplyBrowserCallback(req.ID, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-approvalReady:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no approval")
+	}
+	if _, err := r.view.host.SubmitCallback(req.ID, "/done?code=c", "localhost:1455"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond) // room for a delivery to overtake, if it could
+	if n := r.bridge.count(isOp("deliver")); n != 0 {
+		t.Fatalf("delivery before the approval line (%d)", n)
+	}
+	once.Do(func() { close(release) })
+	r.bridge.wait(t, "delivery", isOp("deliver"))
+	r.bridge.mu.Lock()
+	first := r.bridge.sent[0]
+	r.bridge.mu.Unlock()
+	if first["callback"] != "approved" {
+		t.Fatalf("first bridge message %v", first)
+	}
+	r.line(t, map[string]any{"op": "connect", "id": req.ID, "conn": 1, "port": 1455, "local": 50000})
+	r.bridge.wait(t, "verdict", isOp("verdict"))
+	r.line(t, map[string]any{"op": "done", "id": req.ID, "kind": "page", "status": 200, "content_type": "text/html"})
+	if _, done := collect(t, ch); done.Kind != "page" || r.bridge.count(isOp("deliver")) != 1 {
+		t.Fatalf("done %+v, %d deliveries", done, r.bridge.count(isOp("deliver")))
+	}
+}
+
+// Ending an old approval (its view's cancel or detach) never ends the one
+// that replaced it; the replacement still delivers.
+func TestCallbackRelayEndingAnOldApprovalKeepsItsReplacement(t *testing.T) {
+	r := newRelayTest(t)
+	first := r.approve(t, r.view)
+	r.h.mu.Lock()
+	a := r.h.callback
+	r.h.mu.Unlock()
+	second := r.approve(t, r.view) // a newer request replaces the first
+	r.h.mu.Lock()
+	b := r.h.callback
+	r.h.mu.Unlock()
+	if a == nil || b == nil || a == b || b.id != second {
+		t.Fatalf("approvals %p %p", a, b)
+	}
+	r.h.endCallbackOf(a, "", "the window closed") // the old view's late cleanup
+	if err := r.view.host.CancelCallback(first); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	r.h.mu.Lock()
+	current := r.h.callback
+	r.h.mu.Unlock()
+	if current != b {
+		t.Fatal("the replacement was ended by the old approval's cleanup")
+	}
+	ch, _ := r.view.host.SubmitCallback(second, "/cb?code=c", "127.0.0.1:1455")
+	r.bridge.wait(t, "deliver", func(m map[string]any) bool { return m["op"] == "deliver" && m["id"] == second })
+	r.line(t, map[string]any{"op": "connect", "id": second, "conn": 1, "port": 1455, "local": 50000})
+	r.bridge.wait(t, "verdict", isOp("verdict"))
+	r.line(t, map[string]any{"op": "done", "id": second, "kind": "page", "status": 200, "content_type": "text/html"})
+	if _, done := collect(t, ch); done.Kind != "page" {
+		t.Fatalf("%+v", done)
+	}
 }

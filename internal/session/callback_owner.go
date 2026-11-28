@@ -62,6 +62,13 @@ type callbackProof struct {
 	reader   callbackChecker
 	owner    *holderClient
 	consumed bool // the view's request was dispatched (one time only)
+	// written: a connection was verified, so the bridge may have written
+	// the request (under h.mu); an end after it cannot say "not delivered".
+	written bool
+	// approved: the bridge has its approval line (under h.mu). A submission
+	// that comes sooner waits in pending and goes right after that line.
+	approved bool
+	pending  *callbackSubmit
 
 	ctx    context.Context // ends every check of this reply
 	cancel context.CancelFunc
@@ -139,7 +146,7 @@ func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper 
 	}
 	if decision != "receive" || !tentative {
 		if tentative {
-			h.dropCallback("not received: " + decision)
+			h.endCallbackOf(p, "", "not received: "+decision)
 			h.logf("browser callback decision: port=%d decision=%s after verify", port, decision)
 		} else {
 			h.logf("browser callback decision: port=%d decision=%s reads=0", port, decision)
@@ -148,17 +155,11 @@ func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper 
 	}
 	owner := out.owner
 	if owner == nil || owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
-		h.dropCallback("the window closed")
+		h.endCallbackOf(p, "", "the window closed")
 		return false
 	}
-	stopView := context.AfterFunc(owner.ctx, func() {
-		h.mu.Lock()
-		mine := h.callback == p
-		h.mu.Unlock()
-		if mine {
-			h.dropCallback("the window closed")
-		}
-	})
+	// Ends this approval only: a newer one is left alone.
+	stopView := context.AfterFunc(owner.ctx, func() { h.endCallbackOf(p, "", "the window closed") })
 	stopHost := context.AfterFunc(h.hostCtx, p.cancel)
 	p.stop = func() bool { return stopView() && stopHost() }
 	h.logf("browser callback decision: port=%d decision=receive approved", port)

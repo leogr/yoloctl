@@ -124,6 +124,11 @@ class Delivery(threading.Thread):
         self.cancelled = threading.Event()
         self.sock = None
         self.conn = 0
+        # Where the delivery stands, for an honest end: nothing written yet
+        # (not delivered), the request written but no answer (outcome
+        # unknown), or the program answered (delivered).
+        self.sent = False
+        self.answered = False
 
     def cancel(self):
         self.cancelled.set()
@@ -183,9 +188,11 @@ class Delivery(threading.Thread):
             raise ValueError("unsafe request target or Host")
         sock = self.connect()
         try:
+            self.sent = True
             sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (target, authority)).encode())
             answer = http.client.HTTPResponse(sock, method="GET")
             answer.begin()
+            self.answered = True
             location = answer.getheader("Location")
             body = b"" if answer.status in REDIRECTS and location else answer.read(ANSWER_LIMIT + 1)
             return answer.status, location, answer.getheader("Content-Type") or "", body
@@ -205,9 +212,9 @@ class Delivery(threading.Thread):
                 if not self.local(following):
                     return {"kind": "outward", "status": status, "location": location}
                 if self.key(following) in visited:
-                    return {"kind": "error", "reason": "the program redirected in a loop"}
+                    return {"kind": "unshown", "reason": "the program redirected in a loop"}
                 if hops == MAX_LOCAL_HOPS:
-                    return {"kind": "error", "reason": "the program redirected more than ten times"}
+                    return {"kind": "unshown", "reason": "the program redirected more than ten times"}
                 hops += 1
                 visited.add(self.key(following))
                 if urllib.parse.urlsplit(location).netloc:
@@ -222,12 +229,19 @@ class Delivery(threading.Thread):
             return {"kind": "page", "status": status, "content_type": content_type[:256]}
 
     def run(self):
+        # Never retried: a request once written is never written again.
         try:
             result = self.exchange()
         except Refused:
-            result = {"kind": "error", "reason": "cancelled" if self.cancelled.is_set() else "not verified"}
+            reason = "cancelled" if self.cancelled.is_set() else "not verified"
+            result = {"kind": "unshown" if self.answered else "error", "reason": reason}
         except (OSError, http.client.HTTPException, ValueError):
-            result = {"kind": "error", "reason": "the program's answer could not be read"}
+            if self.answered:
+                result = {"kind": "unshown", "reason": "the program's next page could not be read"}
+            elif self.sent:
+                result = {"kind": "unknown", "reason": "the program's answer could not be read"}
+            else:
+                result = {"kind": "error", "reason": "the request could not be sent to the program"}
         emit(dict(op="done", id=self.id, **result))
 
 

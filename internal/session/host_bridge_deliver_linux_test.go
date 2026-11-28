@@ -13,7 +13,8 @@ import (
 
 // deliverFixture plays the program that opened the page: it serves argv[2]'s routes
 // (path → [status, Location or body]), logs every connection it accepts
-// (request line, Host, bytes received) and then asks the browser for a page
+// (request line, Host, bytes received; status 0 closes without answering) and
+// then asks the browser for a page
 // through the real helper, so the bridge sees an approvable request.
 const deliverFixture = `import json, socket, subprocess, sys, threading
 helper, routes = sys.argv[1], json.loads(sys.argv[2])
@@ -44,6 +45,9 @@ def serve():
             continue
         path = line.split(" ")[1].split("?")[0]
         status, value = routes.get(path, [404, "missing"])
+        if status == 0:
+            conn.close()
+            continue
         if status in (301, 302, 303, 307, 308):
             reply = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value.replace("PORT", str(port)))
             conn.sendall(reply.encode())
@@ -198,7 +202,7 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 
 	t.Run("loop stops before the repeated GET", func(t *testing.T) {
 		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/b"}, "/b": {302, "/cb?code=c"}}, "/cb?code=c", true, always)
-		if o.done["kind"] != "error" || !strings.Contains(o.done["reason"].(string), "loop") || len(requests(seen)) != 2 || o.connects != 2 {
+		if o.done["kind"] != "unshown" || !strings.Contains(o.done["reason"].(string), "loop") || len(requests(seen)) != 2 || o.connects != 2 {
 			t.Fatalf("%+v %q", o.done, requests(seen))
 		}
 	})
@@ -209,7 +213,7 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 			routes["/h"+itoa(i)] = [2]any{302, "/h" + itoa(i+1)}
 		}
 		o, seen := deliver(t, b, directory, routes, "/h0", true, always)
-		if o.done["kind"] != "error" || !strings.Contains(o.done["reason"].(string), "ten") || len(requests(seen)) != 11 {
+		if o.done["kind"] != "unshown" || !strings.Contains(o.done["reason"].(string), "ten") || len(requests(seen)) != 11 {
 			t.Fatalf("%+v %d", o.done, len(requests(seen)))
 		}
 	})
@@ -236,7 +240,22 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 	t.Run("refused second hop sends nothing on it", func(t *testing.T) {
 		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/next"}, "/next": {200, "never"}}, "/cb?code=c", true,
 			func(n int) bool { return n == 1 })
-		if r := requests(seen); o.done["kind"] != "error" || len(r) != 1 || o.connects != 2 {
+		// The first hop reached the program: delivered, its page not shown.
+		if r := requests(seen); o.done["kind"] != "unshown" || len(r) != 1 || o.connects != 2 {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("a program that closes before answering: outcome unknown, sent once", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {0, ""}}, "/cb?code=c", true, always)
+		if r := requests(seen); o.done["kind"] != "unknown" || len(r) != 1 || o.connects != 1 {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("a later page that closes: delivered, its page not shown", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/next"}, "/next": {0, ""}}, "/cb?code=c", true, always)
+		if r := requests(seen); o.done["kind"] != "unshown" || len(r) != 2 || o.connects != 2 {
 			t.Fatalf("%+v %q", o.done, r)
 		}
 	})
