@@ -190,6 +190,12 @@ func (s *callbackServer) cancel() {
 	s.stop(callbackOutcome{kind: "cancelled"})
 }
 
+// unshownPage is the browser's page when the program has the reply but its
+// page cannot be shown.
+func (s *callbackServer) unshownPage(w http.ResponseWriter) {
+	s.page(w, http.StatusOK, fmt.Sprintf("The reply reached box %s; the program's page could not be shown. You can close this tab.", s.box))
+}
+
 // unknownPage is the browser's page when the program may have received the
 // reply but its answer never came back.
 func (s *callbackServer) unknownPage(w http.ResponseWriter) {
@@ -273,9 +279,10 @@ func (s *callbackServer) respond(w http.ResponseWriter, reply session.CallbackRe
 		s.page(w, http.StatusOK, "Delivered; the program's page was too large to show. You can close this tab.")
 		s.complete(callbackOutcome{kind: "too-large"})
 	case reply.Kind == "page" && reply.Status < 200:
-		// An informational status would leave the browser waiting.
-		s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
-		s.complete(callbackOutcome{kind: "refused", reason: "the program answered with an unusable status"})
+		// The program answered, so it has the reply; an informational
+		// status is never passed on (it would leave the browser waiting).
+		s.unshownPage(w)
+		s.complete(callbackOutcome{kind: "unshown", reason: "the program answered with an unusable status"})
 	case reply.Kind == "page":
 		writeAnswer(w, reply.Status, hostintegration.CallbackResponseHeader(reply.Status, http.Header{"Content-Type": {reply.ContentType}}), body)
 		s.complete(callbackOutcome{kind: "delivered"})
@@ -283,7 +290,7 @@ func (s *callbackServer) respond(w http.ResponseWriter, reply session.CallbackRe
 		writeAnswer(w, reply.Status, hostintegration.CallbackResponseHeader(reply.Status, http.Header{"Location": {reply.Location}}), nil)
 		s.complete(callbackOutcome{kind: "delivered"})
 	case reply.Kind == "unshown":
-		s.page(w, http.StatusOK, fmt.Sprintf("The reply reached box %s; the program's page could not be shown. You can close this tab.", s.box))
+		s.unshownPage(w)
 		s.complete(callbackOutcome{kind: "unshown", reason: reply.Reason})
 	case reply.Kind == "unknown":
 		s.unknownPage(w)

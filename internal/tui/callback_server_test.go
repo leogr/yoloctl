@@ -197,16 +197,18 @@ func TestCallbackServerOutcomes(t *testing.T) {
 			t.Fatalf("%+v %d", o, host.cancelled)
 		}
 	})
-	t.Run("informational status is not delivered", func(t *testing.T) {
+	t.Run("informational status: delivered, its page not shown", func(t *testing.T) {
 		s, host, base := startTestCallback(t, true)
 		done := make(chan int, 1)
 		go func() { resp, _ := get(t, base+"/oauth/callback?code=c&state=s"); done <- resp.StatusCode }()
 		waitSubmit(t, host, 1)
 		host.replies <- session.CallbackReply{Done: true, Kind: "page", Status: 101}
-		if code := <-done; code != 502 {
+		// The program answered: delivered, its page not shown, and 101 is
+		// never passed to the browser.
+		if code := <-done; code != 200 {
 			t.Fatalf("status %d", code)
 		}
-		if o := <-s.done; o.kind != "refused" {
+		if o := <-s.done; o.kind != "unshown" {
 			t.Fatalf("%+v", o)
 		}
 	})

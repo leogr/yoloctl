@@ -126,6 +126,15 @@ func (m *model) closeToast() {
 	m.noticeVisible, m.noticeFocused = false, false
 	m.noticeSelected = 0
 	m.stopNoticeTimer()
+	// A waiting browser reply keeps its Cancel on screen until it ends:
+	// expiry, Esc and another notice's close return to it. A standalone
+	// attachment has no other way back to it.
+	for i := range m.notices {
+		if m.waitingReply(&m.notices[i]) {
+			m.noticeIndex, m.noticeVisible = i, true
+			return
+		}
+	}
 }
 func (m *model) ownPopupPress(button tea.MouseButton) {
 	if m.mouseOwners == nil {

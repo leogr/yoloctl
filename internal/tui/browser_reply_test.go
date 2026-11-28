@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -107,5 +110,78 @@ func TestBrowserReplyOutcomeNotices(t *testing.T) {
 		if got := m.notices[len(m.notices)-1].text; got != tc.want {
 			t.Fatalf("%s: %q, want %q", tc.outcome.kind, got, tc.want)
 		}
+	}
+}
+
+// A standalone attachment has no notice history: the waiting reply's Cancel
+// stays on screen through expiry, Esc and another notice, and a click on it
+// frees the port with the attachment still open (archyAstra's control).
+func TestStandaloneWaitingReplyKeepsCancelOnScreen(t *testing.T) {
+	old := clock
+	now := time.Unix(1000, 0)
+	clock = func() time.Time { return now }
+	t.Cleanup(func() { clock = old })
+	for _, width := range []int{20, 120} {
+		m := newTestModel(t, width, 30)
+		m.standalone = true
+		s, host, _ := startTestCallback(t, true)
+		m.replyWaiting(replyWaitingMsg{id: s.id, server: s, box: "gh"})
+		hasCancel := func(when string) toastButton {
+			t.Helper()
+			if !m.noticeVisible || !m.waitingReply(m.currentToast()) {
+				t.Fatalf("width %d, %s: the waiting notice is not on screen", width, when)
+			}
+			for _, b := range m.toastLayout().buttons {
+				if b.action == "cancel-reply" {
+					return b
+				}
+			}
+			t.Fatalf("width %d, %s: no Cancel on screen", width, when)
+			return toastButton{}
+		}
+		hasCancel("at first")
+		now = now.Add(noticeAutoTime)
+		m.Update(noticeExpireMsg(m.noticeEpoch))
+		hasCancel("after expiry")
+		m.noticeFocused = true
+		m.Update(key(tea.KeyEscape, 0, ""))
+		m.Update(tea.KeyReleaseMsg{Code: tea.KeyEscape})
+		hasCancel("after Esc")
+		m.postNotice(prettylog.KindNotice, "another")
+		now = now.Add(noticeAutoTime)
+		m.Update(noticeExpireMsg(m.noticeEpoch))
+		b := hasCancel("after another notice expired")
+		m.Update(click(b.x, b.y))
+		m.Update(releaseAt(b.x, b.y))
+		var o callbackOutcome
+		select {
+		case o = <-s.done:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("width %d: the click on Cancel did nothing", width)
+		}
+		if o.kind != "cancelled" || host.cancelled != 1 || !m.standalone {
+			t.Fatalf("width %d: %+v cancelled=%d", width, o, host.cancelled)
+		}
+		m.replyEnded(replyEndedMsg{id: s.id, box: "gh", outcome: o})
+		for _, n := range m.notices {
+			if n.reply == s.id {
+				t.Fatalf("width %d: the waiting notice stayed after the end", width)
+			}
+		}
+	}
+}
+
+// A program that answers 101 has the reply: the browser gets the "reached
+// box" page, never 101, and the notice says delivered (archyAstra's control).
+func TestInformationalAnswerIsDeliveredWithoutAPage(t *testing.T) {
+	s, _, _ := startTestCallback(t, true)
+	w := httptest.NewRecorder()
+	s.respond(w, session.CallbackReply{Done: true, Kind: "page", Status: 101}, nil)
+	outcome := <-s.done
+	m := newTestModel(t, 120, 30)
+	m.replyEnded(replyEndedMsg{id: s.id, box: "gh", outcome: outcome})
+	notice := m.notices[len(m.notices)-1].text
+	if outcome.kind != "unshown" || w.Code != 200 || !strings.Contains(w.Body.String(), "The reply reached box gh") || !strings.HasPrefix(notice, "Browser reply delivered to box gh") {
+		t.Fatalf("browser %d %q, notice %q", w.Code, w.Body.String(), notice)
 	}
 }
