@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
+	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -14,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/recipe"
@@ -388,9 +393,41 @@ func completeRecipeRun(cmd *cobra.Command, args []string, toComplete string) ([]
 	case 0:
 		return completeRunnableRecipes(cmd, args, toComplete)
 	case 1:
-		return completeAgentboxes(cmd, args, toComplete)
+		return completeRecipeBox(cmd, toComplete)
 	}
 	return nil, cobra.ShellCompDirectiveNoFileComp
+}
+
+// completeRecipeBox completes recipe run's BOX from the selected space's
+// controller, as box exec's own BOX completes (recipe names stay local): a
+// recipe runs only against a running box, and native declarations live with
+// the controller. Outside the controller client it uses the local list.
+func completeRecipeBox(cmd *cobra.Command, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	if cmd.Root().Annotations["controller-client"] != "true" {
+		return completeAgentboxes(cmd, nil, prefix)
+	}
+	none := cobra.ShellCompDirectiveNoFileComp
+	ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
+	defer cancel()
+	target, err := selectCompletionTarget(ctx, cmd)
+	if err != nil {
+		return nil, none
+	}
+	data, err := json.Marshal(completionRequest{Command: "box exec", Prefix: prefix})
+	if err != nil {
+		return nil, none
+	}
+	req := controller.Request{ID: rand.Text(), Method: "control.complete", Space: target.Space, Dash: -1, Payload: data, Flags: map[string][]string{}}
+	req.Cwd, _ = os.Getwd()
+	raw := boundedBuffer{Limit: controller.MaxDocument}
+	if err := target.Call(ctx, req, controller.ClientIO{Out: &raw, Err: io.Discard}); err != nil {
+		return nil, none
+	}
+	var result completionResult
+	if err := decodeBoundedJSON(&raw.Buffer, &result, controller.MaxDocument); err != nil {
+		return nil, none
+	}
+	return result.Values, result.Directive
 }
 
 func completeCustomRecipes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {

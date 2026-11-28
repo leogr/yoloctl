@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -198,5 +199,46 @@ func TestRecipeRunInputs(t *testing.T) {
 	// The real root silences usage; this bare subcommand tree prints it after.
 	if jerr := json.NewDecoder(strings.NewReader(out)).Decode(&res); jerr != nil || res.Outcome != "unsupported" || err == nil {
 		t.Errorf("prompt on an agentless box: %v %v\n%s", err, jerr, out)
+	}
+}
+
+// recipe run's BOX completes from the selected space's controller (as box
+// exec does), the recipe name locally; with --file the box comes first.
+func TestRecipeRunCompletesBoxesFromTheController(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	previous := selectCompletionTarget
+	t.Cleanup(func() { selectCompletionTarget = previous })
+	stubOperatorClient(t, nil)
+	calls := 0
+	selectCompletionTarget = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		return controllerTarget{Space: "work", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+			calls++
+			var q completionRequest
+			if req.Method != "control.complete" || json.Unmarshal(req.Payload, &q) != nil || q.Command != "box exec" {
+				t.Fatalf("completion request %+v %s", req, req.Payload)
+			}
+			return json.NewEncoder(streams.Out).Encode(completionResult{Values: []string{"native-box"}, Directive: cobra.ShellCompDirectiveNoFileComp})
+		}}, nil
+	}
+	for _, args := range [][]string{{"recipe", "run", "quota", ""}, {"recipe", "run", "--file", "local.yaml", ""}} {
+		root := newClientRootCmd()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(io.Discard)
+		root.SetArgs(append([]string{"__complete"}, args...))
+		if err := root.ExecuteContext(t.Context()); err != nil || !strings.Contains(out.String(), "native-box") {
+			t.Errorf("%v: %q %v", args, out.String(), err)
+		}
+	}
+	if calls != 2 {
+		t.Errorf("%d controller requests, want 2", calls)
+	}
+	root := newClientRootCmd()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"__complete", "recipe", "run", ""})
+	if err := root.ExecuteContext(t.Context()); err != nil || !strings.Contains(out.String(), "quota") || calls != 2 {
+		t.Errorf("recipe names: %q %v (calls %d)", out.String(), err, calls)
 	}
 }

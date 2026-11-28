@@ -68,5 +68,5 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L34) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17) — `visibleReceipt`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L40) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
-8. <a id="source-8"></a> [CLI tests](../../cmd/yoloctl/recipe_run_test.go#L104) — `TestRecipeRunExecProof` and the runtime, timeout and input cases.
+8. <a id="source-8"></a> [CLI tests](../../cmd/yoloctl/recipe_run_test.go#L105) — `TestRecipeRunExecProof` and the runtime, timeout and input cases.
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L179) — `ExecExitStatusKey`, `recordExecExit`.
