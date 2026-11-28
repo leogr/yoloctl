@@ -151,6 +151,7 @@ func registerCompletions(root *cobra.Command) {
 		// recipe catalog: show/check = any recipe or screen set; edit/destroy = custom only.
 		{[]string{"recipe", "show"}, firstArgOnly(completeRecipes)},
 		{[]string{"recipe", "check"}, firstArgOnly(completeRunnableRecipes)},
+		{[]string{"recipe", "run"}, completeRecipeRun},
 		{[]string{"recipe", "copy"}, copyArgs(completeRecipes)},
 		{[]string{"recipe", "edit"}, firstArgOnly(completeCustomRecipes)},
 		{[]string{"recipe", "destroy"}, firstArgOnly(completeCustomRecipes)},
@@ -374,6 +375,22 @@ func completeRunnableRecipes(c *cobra.Command, args []string, prefix string) ([]
 		}
 	}
 	return out, dir
+}
+
+// completeRecipeRun completes `recipe run [NAME] BOX`: a recipe then a box,
+// or only the box when --file names the recipe.
+func completeRecipeRun(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	pos := len(args)
+	if f := cmd.Flag("file"); f != nil && f.Changed {
+		pos++
+	}
+	switch pos {
+	case 0:
+		return completeRunnableRecipes(cmd, args, toComplete)
+	case 1:
+		return completeAgentboxes(cmd, args, toComplete)
+	}
+	return nil, cobra.ShellCompDirectiveNoFileComp
 }
 
 func completeCustomRecipes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
