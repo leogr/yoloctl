@@ -103,6 +103,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | Where are host diagnostics logged, and how do `space logs --host` and SPACE filtering display them? | [TUI](specs/tui.md), [CLI](specs/cli.md) | [Host and Lima diagnostics](digests/host-diagnostics.md) |
 | Why do input, display, titles, selection preferences, paste, console history or clipboard behave this way? | [TUI](specs/tui.md) | [Compatibility evidence](digests/terminal-compatibility.md), [input](digests/tui-input.md), [mouse](digests/terminal-mouse.md), [geometry and pixels](digests/terminal-geometry.md), [selection](digests/terminal-selection.md), [core and PTY](digests/terminal-rendering.md), [core compile cache](digests/terminal-core-cache.md), [display](digests/terminal-display.md), [colors and bells](digests/terminal-colors-bells.md), [titles](digests/sessions.md), [clipboard](digests/clipboard.md) |
 | How do explicit image paste and guest browser requests reach the host? | [TUI](specs/tui.md) | [Host integrations](digests/host-integrations.md), [clipboard boundary](digests/clipboard.md) |
+| How does a sign-in page's reply on a loopback port reach only the program in the box that opened it? | [TUI](specs/tui.md) | [Browser reply relay](digests/browser-reply.md) |
 
 ## Evidence conventions
 

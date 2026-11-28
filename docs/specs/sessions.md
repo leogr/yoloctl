@@ -120,6 +120,10 @@ so ending the operation leaves the terminal connected. The session socket
 stays outside the workload. Host approval/clipboard reads stay in the managed frontend, outside
 VT replay and snapshots. Passthrough remains terminal-only. [7](#source-7)
 
+[FACT] It also carries one approved browser reply: the view's submission,
+the box's answer in bounded chunks and a cancel. The approval belongs to
+the view that chose Receive and ends with it. [26](#source-26)
+
 [FACT] Runtime stop/recreate must clean holder and session artifacts consistently.
 A TUI tab owns a local CLI subprocess; closing an attach tab detaches, while
 an arbitrary exec/editor tab does not inherit a persistent-agent guarantee.
