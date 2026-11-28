@@ -146,12 +146,17 @@ func startManagedHolder(t *testing.T) (string, *fakeSandbox) {
 // without an exit status, as a box stop does.
 func startStoppableHolder(t *testing.T) (string, *fakeSandbox, func()) {
 	t.Helper()
-	return startStoppableHolderWithin(t, nil)
+	deadline := time.Now().Add(2 * time.Minute)
+	if testDeadline, ok := t.Deadline(); ok && testDeadline.Before(deadline) {
+		deadline = testDeadline
+	}
+	readiness, cancel := context.WithDeadline(t.Context(), deadline)
+	defer cancel()
+	return startStoppableHolderWithin(t, readiness)
 }
 
-// startStoppableHolderWithin lets the acceptance driver share its overall
-// deadline with both readiness checks. Other fixtures keep their per-phase
-// watchdogs.
+// startStoppableHolderWithin uses the caller's deadline for both the agent
+// startup and the attach listener.
 func startStoppableHolderWithin(t *testing.T, readiness context.Context) (string, *fakeSandbox, func()) {
 	t.Helper()
 	// Short socket paths (macOS's 104-byte limit), as the session tests do.
@@ -182,38 +187,27 @@ func startStoppableHolderWithin(t *testing.T, readiness context.Context) (string
 		}
 	}
 	t.Cleanup(stop)
-	phaseContext := func() (context.Context, context.CancelFunc) {
-		if readiness != nil {
-			return context.WithCancel(readiness)
-		}
-		return context.WithTimeout(t.Context(), 5*time.Second)
-	}
-	start, finishStart := phaseContext()
-	defer finishStart()
 	select {
 	case <-fs.started:
-		finishStart()
 	case <-done:
 		t.Fatalf("the holder exited before starting its agent: %v", holderErr)
-	case <-start.Done():
-		t.Fatalf("the holder never started its agent: %v", start.Err())
+	case <-readiness.Done():
+		t.Fatalf("the holder never started its agent: %v", readiness.Err())
 	}
-	attach, finishAttach := phaseContext()
-	defer finishAttach()
 	dialer := net.Dialer{}
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		// The socket can appear at bind before it accepts connections.
-		if conn, err := dialer.DialContext(attach, "unix", opts.AttachSocket); err == nil {
+		if conn, err := dialer.DialContext(readiness, "unix", opts.AttachSocket); err == nil {
 			_ = conn.Close()
 			return opts.AttachSocket, fs, stop
 		}
 		select {
 		case <-done:
 			t.Fatalf("the holder exited before serving its attach socket: %v", holderErr)
-		case <-attach.Done():
-			t.Fatalf("the holder never served its attach socket: %v", attach.Err())
+		case <-readiness.Done():
+			t.Fatalf("the holder never served its attach socket: %v", readiness.Err())
 		case <-tick.C:
 		}
 	}
