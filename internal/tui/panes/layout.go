@@ -44,7 +44,11 @@ type Pane struct {
 	Command string        // the verbatim palette line, for title fallback
 	// Args is a private copy of the argv the pane was started with (without
 	// the binary). Command is display text only; actions read Args.
-	Args   []string
+	Args []string
+	// Opened is the argv the pane was started with, kept when a follow
+	// replaces Args with its resolved form; the palette matches a typed line
+	// against either. It is never saved or compared outside that lookup.
+	Opened []string
 	Exited bool // subprocess ended; the pane stays until closed
 	// Mark is attention (bell, exit, request) while the pane was not the
 	// focused pane of the current tab; focusing it clears the mark.

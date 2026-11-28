@@ -1,0 +1,304 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/tabs"
+)
+
+// reuseModel is a TUI on space dev whose new views run `true` (never the
+// test binary): a view it opens is a new tab.
+func reuseModel(t *testing.T) *model {
+	t.Helper()
+	old := executable
+	t.Cleanup(func() { executable = old })
+	executable = func() (string, error) { return truePath(t), nil }
+	m := newTestModel(t, 100, 26)
+	m.ctxSpace = "dev"
+	return m
+}
+
+// openPane adds a running pane in a new tab as startPane leaves it: argv
+// pinned, opened argv the same (registered, when given, replaces Args).
+func openPane(t *testing.T, m *model, typed []string, registered ...string) (*tabs.Tab, *panes.Pane) {
+	t.Helper()
+	pinned := m.pinLaunchArgs(typed)
+	p := &panes.Pane{Session: paneSession(t, 24, 100, "sleep", "30"), Args: pinned, Opened: slices.Clone(pinned), Command: "yoloctl " + strings.Join(pinned, " ")}
+	if registered != nil {
+		p.Args = registered
+	}
+	tab := tabs.New(p)
+	m.tabs.Add(tab)
+	m.layoutTab(tab)
+	return tab, p
+}
+
+// typed dispatches a palette line from the first tab.
+func typed(m *model, line string) {
+	m.tabs.Select(0)
+	m.focusPalette = true
+	m.headerStatus = ""
+	_ = m.dispatch(strings.Fields(line))
+}
+
+const reuseHint = " · ^Q c opens it again in a new tab"
+
+func TestPaletteBringsAnOpenAttachForward(t *testing.T) {
+	for _, line := range []string{"box attach coder", "attach coder", "box attach coder --space dev", "box attach --space=dev coder"} {
+		m := reuseModel(t)
+		openPane(t, m, []string{"space", "view"}) // tab 1
+		tab, p := openPane(t, m, []string{"box", "attach", "coder"})
+		typed(m, line)
+		if len(m.tabs.Tabs) != 2 || m.tabs.Current() != tab || tab.Focused() != p || m.focusPalette {
+			t.Fatalf("%q: tabs %d active %d palette %v", line, len(m.tabs.Tabs), m.tabs.Active, m.focusPalette)
+		}
+		if want := "already open" + reuseHint; m.headerStatus != want {
+			t.Fatalf("%q: notice %q, want %q", line, m.headerStatus, want)
+		}
+	}
+}
+
+func TestPaletteOpensAnotherViewAnew(t *testing.T) {
+	for _, c := range []struct {
+		name, line string
+		exited     bool
+	}{
+		{"another space", "box attach coder --space lab", false},
+		{"another flag", "box attach coder --passthrough", false},
+		{"an ended view", "box attach coder", true},
+		{"a shell (Q1)", "box exec coder -- bash", false},
+	} {
+		m := reuseModel(t)
+		openPane(t, m, []string{"space", "view"})
+		open := []string{"box", "attach", "coder"}
+		if strings.HasPrefix(c.line, "box exec") {
+			open = strings.Fields(c.line)
+		}
+		_, p := openPane(t, m, open)
+		p.Exited = c.exited
+		typed(m, c.line)
+		if len(m.tabs.Tabs) != 3 {
+			t.Fatalf("%s: %d tabs, want a new one (notice %q)", c.name, len(m.tabs.Tabs), m.headerStatus)
+		}
+	}
+}
+
+// Q1 (b): every live command is reused, a shell too.
+func TestPaletteReusesEveryLiveCommandWhenAsked(t *testing.T) {
+	reuseEveryLiveCommand = true
+	t.Cleanup(func() { reuseEveryLiveCommand = false })
+	m := reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	tab, _ := openPane(t, m, []string{"box", "exec", "coder", "--", "bash"})
+	typed(m, "box exec coder -- bash")
+	if len(m.tabs.Tabs) != 2 || m.tabs.Current() != tab {
+		t.Fatalf("tabs %d active %d", len(m.tabs.Tabs), m.tabs.Active)
+	}
+}
+
+func TestPaletteReusesChatSpaceViewAndAFollowedLog(t *testing.T) {
+	for _, line := range []string{"chat", "space view", "box logs coder -f", "box logs coder -f --log-level debug",
+		"space logs dev --unit yoloctl-session-coder.service -f", "space logs --host -f", "space logs dev -f"} {
+		m := reuseModel(t)
+		openPane(t, m, []string{"box", "attach", "other"})
+		tab, _ := openPane(t, m, strings.Fields(line))
+		typed(m, line)
+		if len(m.tabs.Tabs) != 2 || m.tabs.Current() != tab {
+			t.Fatalf("%q: tabs %d active %d", line, len(m.tabs.Tabs), m.tabs.Active)
+		}
+	}
+}
+
+// Q2: an empty pane in the current tab takes the command; with the other
+// answer the open view comes forward and the empty pane stays.
+func TestPaletteEmptyPaneFirst(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		emptyPaneFirst = first
+		m := reuseModel(t)
+		home, _ := openPane(t, m, []string{"space", "view"})
+		tab, _ := openPane(t, m, []string{"box", "attach", "coder"})
+		if err := home.Layout.Split(false, &panes.Pane{}); err != nil {
+			t.Fatal(err)
+		}
+		m.layoutTab(home)
+		e := home.Layout.Empty()
+		typed(m, "box attach coder")
+		if first && (home.Layout.Empty() != nil || m.tabs.Current() != home || len(m.tabs.Tabs) != 2) {
+			t.Fatalf("Q2 (a): the empty pane takes it: empty %v active %d", home.Layout.Empty(), m.tabs.Active)
+		}
+		if !first && (home.Layout.Empty() != e || m.tabs.Current() != tab) {
+			t.Fatalf("Q2 (b): reuse first: empty %v active %d", home.Layout.Empty(), m.tabs.Active)
+		}
+	}
+	emptyPaneFirst = true
+}
+
+// The focused copy wins over another, and a match behind a zoomed sibling
+// is shown: the zoom ends.
+func TestPaletteFocusedCopyAndZoom(t *testing.T) {
+	m := reuseModel(t)
+	tab, left := openPane(t, m, []string{"box", "attach", "coder"})
+	pinned := m.pinLaunchArgs([]string{"box", "attach", "coder"})
+	p := &panes.Pane{Session: paneSession(t, 24, 100, "sleep", "30"), Args: pinned, Opened: slices.Clone(pinned)}
+	tab.Layout.Resize(200, 40)
+	if err := tab.Layout.Split(false, p); err != nil { // two copies side by side
+		t.Fatal(err)
+	}
+	tab.Layout.SetFocus(p)
+	m.focusPalette = true
+	_ = m.dispatch([]string{"box", "attach", "coder"})
+	if tab.Focused() != p || m.headerStatus != "" { // already in front: no message
+		t.Fatalf("the focused copy: left %v, %q", tab.Focused() == left, m.headerStatus)
+	}
+
+	m = reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	tab, p = openPane(t, m, []string{"box", "attach", "coder"})
+	sibling := &panes.Pane{Session: paneSession(t, 24, 100, "sleep", "30"), Args: []string{"space", "ls"}}
+	tab.Layout.Resize(200, 40)
+	if err := tab.Layout.Split(false, sibling); err != nil {
+		t.Fatal(err)
+	}
+	tab.Layout.SetFocus(sibling)
+	tab.Layout.ToggleZoom()
+	typed(m, "box attach coder")
+	if tab.Layout.Zoomed() != nil || tab.Focused() != p || m.tabs.Current() != tab || m.focusPalette || m.headerStatus != "already open"+reuseHint {
+		t.Fatalf("zoom %v focus %v active %d", tab.Layout.Zoomed(), tab.Focused() == p, m.tabs.Active)
+	}
+}
+
+func TestPaletteCommandsAndPrefixCNeverLook(t *testing.T) {
+	m := reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	openPane(t, m, []string{"box", "attach", "coder"})
+	m.tabs.Select(0)
+	m.newTab = &newTabIntent{}
+	_ = m.dispatch([]string{"box", "attach", "coder"})
+	if len(m.tabs.Tabs) != 3 {
+		t.Fatalf("prefix c opens a second copy: %d tabs", len(m.tabs.Tabs))
+	}
+	executable = func() (string, error) { return "/bin/echo", nil }
+	typed(m, "box list")
+	waitFor(t, func() bool { return !m.console.Busy() })
+	if m.tabs.Active != 0 || m.headerStatus != "" {
+		t.Fatalf("a palette command looked: active %d %q", m.tabs.Active, m.headerStatus)
+	}
+}
+
+// followArgs is a follow pane's argv after it registered its resolved file.
+func followArgs(root, path string) []string {
+	return []string{"follow", "--navigation-root", root, "--space", "dev", "--", path}
+}
+
+// Q4 (b): a relative follow line matched by what a registered pane was
+// opened with comes forward without reading the space's folder; the notice
+// names the file it brought forward. The same line before the pane
+// registered names the line.
+func TestPaletteFollowNamesTheFileBroughtForward(t *testing.T) {
+	m := reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	tab, _ := openPane(t, m, []string{"follow", "docs/x.md"}, followArgs("/old", "/old/docs/x.md")...)
+	typed(m, "follow docs/x.md")
+	if m.tabs.Current() != tab || len(m.tabs.Tabs) != 2 || m.headerStatus != "follow /old/docs/x.md was already open"+reuseHint {
+		t.Fatalf("active %d tabs %d %q", m.tabs.Active, len(m.tabs.Tabs), m.headerStatus)
+	}
+	m = reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	tab, _ = openPane(t, m, []string{"follow", "docs/x.md"}) // not registered yet
+	typed(m, "follow docs/x.md")
+	if m.tabs.Current() != tab || m.headerStatus != "already open"+reuseHint {
+		t.Fatalf("active %d %q", m.tabs.Active, m.headerStatus)
+	}
+}
+
+// The status takes the header's key hint until it fades (leogr's A), at
+// 120 and 80 columns; an older status's expiry leaves a newer one.
+func TestPaletteReuseStatusInTheHeaderFades(t *testing.T) {
+	for _, width := range []int{120, 80} {
+		m := reuseModel(t)
+		_, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		openPane(t, m, []string{"space", "view"})
+		openPane(t, m, []string{"box", "attach", "coder"})
+		m.tabs.Select(0)
+		m.focusPalette = true
+		first := m.dispatch([]string{"box", "attach", "coder"})
+		if first == nil {
+			t.Fatal("no fade scheduled")
+		}
+		header := ansi.Strip(m.inputLine())
+		if !strings.Contains(header, "already open · ^Q c opens it again in a new tab") || strings.Contains(header, "^Y palette") {
+			t.Fatalf("%d columns: header %q", width, header)
+		}
+		older := headerStatusExpireMsg(m.headerStatusEpoch)
+		m.tabs.Select(0)
+		_ = m.dispatch([]string{"box", "attach", "coder"}) // a newer status
+		_, _ = m.Update(older)
+		if m.headerStatus == "" {
+			t.Fatal("an older expiry cleared a newer status")
+		}
+		_, _ = m.Update(headerStatusExpireMsg(m.headerStatusEpoch))
+		if header := ansi.Strip(m.inputLine()); m.headerStatus != "" || !strings.Contains(header, "^Y palette") {
+			t.Fatalf("%d columns: after the fade %q", width, header)
+		}
+	}
+}
+
+// A pane's opened argv stays out of the saved layout and its change check:
+// both are the same with or without it (archyFable, build plan point 2).
+func TestOpenedArgvIsNeverSaved(t *testing.T) {
+	m := reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	_, p := openPane(t, m, []string{"follow", "docs/x.md"}, followArgs("/project", "/project/docs/x.md")...)
+	saved, state := layoutFingerprint(m.snapshotLayout("dev", "disk")), m.layoutSignature()
+	p.Opened = []string{"follow", "--space", "dev", "elsewhere.md"}
+	if layoutFingerprint(m.snapshotLayout("dev", "disk")) != saved || m.layoutSignature() != state {
+		t.Fatal("the opened argv changed the saved layout or its change check")
+	}
+	if saved == "" || !strings.Contains(saved, "/project/docs/x.md") {
+		t.Fatalf("setup: the layout saves the registered argv: %q", saved)
+	}
+}
+
+// A followed log is reused only for the identical command: a bare --host
+// (every space) is not the same view as --host with a space name, nor are
+// other units or levels (archyAstra r1 1).
+func TestPaletteFollowedLogsStayDistinct(t *testing.T) {
+	for _, c := range []struct{ open, typed string }{
+		{"space logs --host -f", "space logs --host dev -f"},
+		{"space logs dev --unit a.service -f", "space logs dev --unit b.service -f"},
+		{"box logs coder -f --log-level debug", "box logs coder -f"},
+	} {
+		m := reuseModel(t)
+		openPane(t, m, []string{"space", "view"})
+		openPane(t, m, strings.Fields(c.open))
+		typed(m, c.typed)
+		if len(m.tabs.Tabs) != 3 {
+			t.Fatalf("%q with %q open: %d tabs, want a new one", c.typed, c.open, len(m.tabs.Tabs))
+		}
+	}
+}
+
+// The next submission clears a reuse's status: prefix c and the same line
+// open a new tab with no "already open" left in the header (archyAstra r1 2).
+func TestPaletteNextLineClearsTheReuseStatus(t *testing.T) {
+	m := reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	openPane(t, m, []string{"follow", "docs/x.md"}, followArgs("/old", "/old/docs/x.md")...)
+	typed(m, "follow docs/x.md")
+	if m.headerStatus == "" {
+		t.Fatal("setup: no status")
+	}
+	m.tabs.Select(0)
+	m.focusPalette = true
+	m.newTab = &newTabIntent{}
+	_ = m.dispatch([]string{"follow", "docs/x.md"})
+	if len(m.tabs.Tabs) != 3 || m.headerStatus != "" || strings.Contains(ansi.Strip(m.inputLine()), "already open") {
+		t.Fatalf("tabs %d status %q", len(m.tabs.Tabs), m.headerStatus)
+	}
+}

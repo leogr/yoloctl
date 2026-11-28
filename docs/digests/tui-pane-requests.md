@@ -35,7 +35,8 @@ pane moves between splits and tabs, and when an ended view reopens in its
 place, so a second copy of the same box keeps its own instance. Every view
 opens through one path, `openView`: into an empty pane, in place of an
 ended view (the reopen), or in a new tab. The palette's new copy, tab
-requests, file requests and Reopen use it.
+requests, file requests and Reopen use it; a typed live command first
+looks for its open view ([palette reuse](tui-palette-reuse.md)).
 [13](#source-13)
 
 [FACT] Browser and image-paste requests are matched against every pane of

@@ -46,7 +46,9 @@ Dragging over the tip selects text and copies it subject to the host clipboard s
 as a tab does, with a 20×5 minimum and no fixed count. The focused pane of the
 current tab is the single source of keys, title, cursor and focus reports;
 other panes show no cursor. An undivided tab renders exactly as before.
-[32](#source-32) An attach request reuses an identical pane, else fills its
+[32](#source-32) A typed live command that shows the same thing each time
+brings its open view forward, after the current tab's empty pane; prefix `c`
+opens a second copy. [68](#source-68) An attach request reuses an identical pane, else fills its
 tab's empty pane, else opens a new tab. One session in
 two panes shares one size: the latest resize wins and the other pane shows a
 short or clipped frame until it resizes. Unfocused panes with a bell, exit or
@@ -501,7 +503,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2649-L2713) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2667-L2731) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -558,3 +560,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 65. <a id="source-65"></a> [TUI layout restore](../digests/tui-layout-restore.md).
 66. <a id="source-66"></a> [Command cards](../digests/tui-command-chips.md).
 67. <a id="source-67"></a> [Account plan comparison](../digests/space-account-plans.md).
+68. <a id="source-68"></a> [TUI palette reuse](../digests/tui-palette-reuse.md).

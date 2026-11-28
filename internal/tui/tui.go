@@ -33,7 +33,6 @@ import (
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/logging/logtheme"
 	"github.com/leogr/yoloctl/internal/session"
-	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/palette"
@@ -169,10 +168,14 @@ type model struct {
 	resizeTab      *tabs.Tab
 	resizeUntil    time.Time
 	newTab         *newTabIntent
-	picker         *tabPicker
-	notice         *noticePopup
-	acting         *prefixState
-	noticeSeq      int
+	// headerStatus replaces the header's key hint until it fades
+	// (reuseStatus); the epoch drops an older status's expiry.
+	headerStatus      string
+	headerStatusEpoch uint64
+	picker            *tabPicker
+	notice            *noticePopup
+	acting            *prefixState
+	noticeSeq         int
 
 	mouseOwners          map[tea.MouseButton]mouseOwner
 	hostMouseShift       hostMouseShift
@@ -793,6 +796,7 @@ func hasFromEnv(args []string) bool {
 // command starts (nil otherwise), so the "running" label animates.
 func (m *model) dispatch(args []string) tea.Cmd {
 	m.sugg = nil
+	m.headerStatus = "" // a reuse's status is about the previous line only
 	if n := m.newTab; n != nil {
 		// Prefix c: a live command opens a new tab, bypassing an empty pane;
 		// the draft set aside comes back either way.
@@ -804,13 +808,13 @@ func (m *model) dispatch(args []string) tea.Cmd {
 		}
 	}
 	if opensLiveSurface(args) {
-		// A new copy: the current tab's empty pane takes a live command; else
-		// a new tab.
-		if t := m.tabs.Current(); t != nil && t.Layout.Empty() != nil {
-			m.openView(args, t, t.Layout.Empty())
-		} else {
-			m.openView(args, nil, nil)
+		cur := m.tabs.Current()
+		if !emptyPaneFirst || cur == nil || cur.Layout.Empty() == nil {
+			if took, cmd := m.reuseTyped(args); took {
+				return cmd
+			}
 		}
+		m.openLive(args)
 		return nil
 	}
 	self, err := executable()
@@ -830,6 +834,16 @@ func (m *model) dispatch(args []string) tea.Cmd {
 	}
 	m.scrollToLive()
 	return m.startSpinner()
+}
+
+// openLive opens a live command as a new copy: the current tab's empty pane
+// takes it; else a new tab.
+func (m *model) openLive(args []string) {
+	if t := m.tabs.Current(); t != nil && t.Layout.Empty() != nil {
+		m.openView(args, t, t.Layout.Empty())
+		return
+	}
+	m.openView(args, nil, nil)
 }
 
 // promptLine echoes the public command without the host working directory.
@@ -877,9 +891,7 @@ func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
 		m.startNotice(fmt.Errorf("cannot locate yoloctl binary: %w", err))
 		return nil
 	}
-	if !m.standalone {
-		args = pinReopenArgs(args, func() (string, error) { return m.reopenSpace(spaceenv.Current()) })
-	}
+	args = m.pinLaunchArgs(args)
 	// A pane's requests name it, so an empty pane of its tab can take them;
 	// one arriving before Start returns names no pane.
 	var self atomic.Pointer[term.Session]
@@ -919,7 +931,7 @@ func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
 	}
 	self.Store(s)
 	m.lastPaneID++
-	return &panes.Pane{ID: m.lastPaneID, Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args)}
+	return &panes.Pane{ID: m.lastPaneID, Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args), Opened: slices.Clone(args)}
 }
 
 // watchPaneExit reports a pane's subprocess exit to the event loop.
@@ -1018,6 +1030,9 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		m.reportInputErrors()
 		return m, nil
 
+	case headerStatusExpireMsg:
+		m.headerStatusExpired(msg)
+		return m, nil
 	case noticeExpireMsg:
 		if uint64(msg) == m.noticeEpoch && !m.noticeFocused && !m.noticeUntil.IsZero() && !clock().Before(m.noticeUntil) {
 			m.closeToast()
@@ -2386,6 +2401,9 @@ func (m *model) inputLine() string {
 		if m.scrollOff > 0 {
 			legend = fmt.Sprintf("scroll -%d · %s", m.scrollOff, legend)
 		}
+	}
+	if m.headerStatus != "" {
+		legend, legendStyle = m.headerStatus, cOrange
 	}
 	if windowed {
 		// A long, windowed line keeps only the always-shown chip on the

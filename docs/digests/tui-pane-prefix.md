@@ -50,7 +50,8 @@ window and takes its route; nothing is replayed. [4](#source-4)
 [FACT] `c` stashes the draft and opens an empty line showing the dim
 placeholder `new tab: type a command · Esc cancels` inside the input (then a
 dim `new tab · Esc cancels` legend once typing); a busy console refuses it. A live command opens a
-new tab and leaves an empty pane as it is; an ordinary one runs in the overlay.
+new tab and leaves an empty pane as it is, never looking for an open view
+([palette reuse](tui-palette-reuse.md)); an ordinary one runs in the overlay.
 The draft returns after the submission and on Esc. A tab switch or the prefix
 also ends it: an empty line takes the draft back, typed text keeps it in
 history.
@@ -77,7 +78,7 @@ narrow sizes, the idle legend and standalone. PTY tests skip without `fs.pty.all
 2. <a id="source-2"></a> [Chords](../../internal/tui/keys.go#L56-L170) — `chord`, `parseChord`, `matches`, `controlByte`, `resolvePanePrefix`; `Run` reports the notice.
 3. <a id="source-3"></a> [Prefix](../../internal/tui/pane_prefix.go#L1-L369) — `prefixLayer`, `armPrefix`, `disarmPrefix`, `checkPrefix`, `prefixedKey`, `forwardPrefix`, `takeConsumedRelease`, `resizeBorder`, `startNewTab`, `cancelNewTab`, `endNewTab`; `dispatch` and `inputLine` in tui.go.
 4. <a id="source-4"></a> [Key table](../../internal/tui/pane_prefix.go#L371) — `paneBinding`, `paneKeys`, `splitAct`; disarm calls in `Update` and `handleMouse`.
-5. <a id="source-5"></a> [Layout](../../internal/tui/panes/layout.go#L587-L667) — `FocusNext`, `SwapFocused`, `ResizeFocused`; `fits` at L912.
+5. <a id="source-5"></a> [Layout](../../internal/tui/panes/layout.go#L591-L671) — `FocusNext`, `SwapFocused`, `ResizeFocused`; `fits` at L916.
 6. <a id="source-6"></a> [Prefix tests](../../internal/tui/pane_prefix_test.go#L1-L971) — `TestConsumedKeysStayConsumedThroughRepeatAndRelease`, `TestResizeRepeatWindow`, `TestOverlaysFollowTheRenderedLayout`, `TestPaneKeyTableIsTheMapping` and others.
 7. <a id="source-7"></a> [Tab picker](../../internal/tui/tab_picker.go#L1-L273) — `tabPicker`, `checkPicker`, `pickerOverlay`, `pickerLayout`, `pickerKey`, `pickerClick`.
 8. <a id="source-8"></a> [Layout and input tests](../../internal/tui/panes/layout_test.go#L129-L176) — `TestKeyboardResizeKeepsNestedMinimum`, `TestFocusNextAndSwap`; `TestPrefixPaneKeys` in pane_input_test.go.
