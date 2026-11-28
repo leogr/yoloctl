@@ -58,8 +58,9 @@ children and a bell. It feeds the bytes a host terminal sends:
 - SGR cell and pixel mouse reports;
 - the answers to the cell-size and pixel-mode queries.
 
-It checks 56 steps, the close popup, prefix keys, picker, key sheet, empty pane, moves and dock drags included, and writes each composed screen
-as plain text and ANSI.
+The driver records 57 captures as plain text and ANSI. They cover the close
+popup, prefix keys, tab picker, empty pane, moves, dock drags and the pane menu
+staying open on `?`.
 Browser and image requests and real host rendering are not covered.
 [11](#source-11)
 
@@ -73,8 +74,8 @@ Browser and image requests and real host rendering are not covered.
 6. <a id="source-6"></a> [D1 test](../../internal/tui/pane_session_test.go#L17-L82) — `TestOneSessionInTwoPanesLatestResizeWins`; `TestPanePTYsHaveTheirPaneSize` follows.
 7. <a id="source-7"></a> [Request tests](../../internal/tui/pane_input_test.go#L316) — `TestEmptyPaneTransitions`.
 8. <a id="source-8"></a> [Mark tests](../../internal/tui/pane_input_test.go#L429) — `TestBellAndExitMarkAnUnfocusedPane`; composer `TestComposeAttentionMark`.
-9. <a id="source-9"></a> [Holder fixture](../../internal/tui/holder_fixture_test.go#L1-L217) — fake sandbox, `startManagedHolder`, `TestManagedRelayChild`, `managedView`.
+9. <a id="source-9"></a> [Holder fixture](../../internal/tui/holder_fixture_test.go#L1-L268) — fake sandbox, `startManagedHolder`, `TestManagedRelayChild`, `managedView`.
 10. <a id="source-10"></a> [Pixel conversion](../../internal/tui/mouse.go#L131-L169) — `deliverMouse`; `TestPixelChildInAnUnfocusedPaneGetsTheCellCentre` in pane_input_test.go.
-11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L493) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.
+11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L581) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.
 
 12. <a id="source-12"></a> [Notice ownership](../../internal/tui/notices.go#L26) — `postTabNotice`, `postSurfaceNotice`; tabs.go `Select`; tui.go `tabStripLabels`.
