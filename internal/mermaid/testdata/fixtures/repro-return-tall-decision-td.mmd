@@ -1,0 +1,4 @@
+flowchart TD
+    A[Plan] --> B[Build] --> C{"Review<br/>twice"} --> D[Merge] --> E[Ship]
+    C -->|retry| A
+    E -->|fix| C

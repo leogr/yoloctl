@@ -44,8 +44,8 @@ The manifest binds these inputs to the embedded bytes. [1](#source-1)
   line or touch, or be nearer, a line of a return into another node (then it
   sits next to its own line, nearest its tip), nor end against another
   return's separate line into its node when there is room. A departure from
-  a rounded or decision node beside a corner or another return's tip, or
-  without a cell, makes the render `LayoutNotDrawn`;
+  a rounded or decision node beside a corner, next to another return's tip
+  beside one, or without a cell makes the render `LayoutNotDrawn`;
 - sequence notes and blocks drawn in statement order (parser order numbers
   on notes, openers, branches and ends), frames widened to their notes and
   inner note-widened frames, and columns shifted right when a left note or

@@ -73,7 +73,7 @@ rounded or decision node has no cell of its own the golden is
 bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
 (leogr's approved limits). [1](#source-1) [2](#source-2)
 
-[FACT] The fidelity corpus holds 44 admitted fixtures (the earlier experiment's
+[FACT] The fidelity corpus holds 46 admitted fixtures (the earlier experiment's
 samples, back-edge repros, the runtime edge-routing flowchart, narrow and rich
 sequences, one construct fixture per type, CJK and combining labels, note placements) and 10
 refused ones. A test draws each admitted fixture at 40, 60 and 80

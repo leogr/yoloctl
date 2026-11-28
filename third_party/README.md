@@ -221,8 +221,8 @@ The patches, in order:
   tips at rounded and decision nodes too, TD/BT returns spread over a side's
   rows, other lines keep off a return's start, same-node merges keep their
   ends, and return labels stay beside their own line. Where a return leaving
-  a rounded or decision node has no such cell (beside a corner or another
-  return's tip), the worker exits 6 and the view shows the source.
+  a rounded or decision node has no such cell (beside a corner, or next to
+  another return's tip beside one), the worker exits 6 and the view shows the source.
 
 Drop each when upstream covers it, keeping its fixtures and goldens. Detailed artifact boundaries and source links:
 [Mermaid artifact](../docs/digests/mermaid-renderer.md).
