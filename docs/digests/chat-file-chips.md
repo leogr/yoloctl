@@ -31,9 +31,11 @@ frame by walking the GIF's blocks, decoding none. A file that is none of
 them answers "not a PNG, JPEG or GIF image". [4](#source-4)
 
 [FACT] The pane captions a GIF `GIF · first frame` when it is animated and
-the text width holds that, otherwise `GIF`. A GIF name asks for one row
-fewer, in the request and the fit check, so chip, picture and caption fit
-together. After a `not_png` refusal the view marks that file (artifact ID
+the text width holds that, otherwise `GIF`. A GIF leaves one row of pane
+space for that caption (the host's image cap bounds the picture alone), so
+chip, picture and caption fit together. Before the host decodes it only the
+name hints at a GIF; once the ready reply names the format, the fit check
+refits a wrong guess once (a GIF named `.png`, a PNG named `.gif`). After a `not_png` refusal the view marks that file (artifact ID
 and digest): its chip says `not an image`, has no Show, and neither it nor
 Actions asks again; other failures stay retryable. [5](#source-5)
 
@@ -47,9 +49,9 @@ the pane relay [6](#source-6).
 
 ## Sources
 
-1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L35) — `chipKind`, `chipParts`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L470) — the chip's pieces and copy label; transcript.go body cache key.
-3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L14) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
+1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L28) — `chipKind`, `chipParts`.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L494) — the chip's pieces and copy label; transcript.go body cache key.
+3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L15) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
 4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L61) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `Animated`, `validFormat`; `gifFrames`, `gifBackground`; formats_test.go.
-5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L397) — the caption row; `previewRowsFor`, `notImage`; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L411) — the caption row; `imageRows`, `previewSpace`, `notImage`; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
 6. <a id="source-6"></a> [image_broker_gif_test.go](../../internal/tui/image_broker_gif_test.go#L35) — the TUI host's ready frame; `TestStandaloneReadyNamesAGIFsFormat` and `TestChatPreviewBridge` in cmd/yoloctl for the standalone chat and the pane relay.

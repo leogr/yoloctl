@@ -109,7 +109,22 @@ func (m *Model) previewWidth() int {
 // the whole image, at most the host's tallest preview. A draft's extra lines
 // or a notice do not shrink it, so typing never asks for the image again.
 func (m *Model) previewHeight() int {
-	return max(min(m.steadyBodyHeight()-1, m.previewCap.MaxRows), 1)
+	return max(min(m.previewSpace(), m.previewCap.MaxRows), 1)
+}
+
+// previewSpace is the pane rows under the chip line a preview and its
+// caption may take, before the host's own image cap.
+func (m *Model) previewSpace() int { return max(m.steadyBodyHeight()-1, 1) }
+
+// imageRows is the rows an image may take: a GIF leaves one row of pane
+// space for its caption, so chip, picture and caption fit; the host's image
+// cap bounds the picture alone.
+func (m *Model) imageRows(gif bool) int {
+	space := m.previewSpace()
+	if gif && space > 1 {
+		space--
+	}
+	return max(min(space, m.previewCap.MaxRows), 1)
 }
 
 // fits reports whether shown preview p, placed on p.cols×p.rows cells for
@@ -165,15 +180,8 @@ func notImageKey(a ArtifactRef) string { return a.ID + "/" + a.SHA256 }
 
 func (m *Model) isNotImage(a ArtifactRef) bool { return m.notImage[notImageKey(a)] }
 
-// previewRowsFor is the rows a preview of a may take: a GIF name leaves one
-// for its "GIF · first frame" caption, so chip, picture and caption fit.
-func (m *Model) previewRowsFor(a ArtifactRef) int {
-	rows := m.previewHeight()
-	if chipKind(a) == fileAnimation && rows > 1 {
-		rows--
-	}
-	return rows
-}
+// isGIF says whether shown preview p is a GIF: the host's decoded format.
+func (p *imagePreview) isGIF() bool { return p.format == chatimage.FormatGIF }
 
 // imageActionLabel names what the footer action does for msg.
 func (m *Model) imageActionLabel(msg *Message) string {
@@ -215,15 +223,18 @@ func (m *Model) showPreview(msg *Message, k int) tea.Cmd {
 		return nil
 	}
 	release := m.releasePreview()
-	return tea.Batch(release, m.requestPreview(msg, k))
+	// Before the host decodes it, the name is the only hint of a GIF; a
+	// wrong guess is refitted when the ready reply names the format.
+	return tea.Batch(release, m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation))
 }
 
-// requestPreview asks the host for chip k of msg at the current width.
-func (m *Model) requestPreview(msg *Message, k int) tea.Cmd {
+// requestPreview asks the host for chip k of msg at the current width, with
+// a caption row left when gif.
+func (m *Model) requestPreview(msg *Message, k int, gif bool) tea.Cmd {
 	art := previewArtifacts(msg)[k]
 	m.previewSeq++
 	m.preview = &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
-		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.previewRowsFor(art)}
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRows(gif)}
 	m.touch()
 	return m.opts.PreviewImage(PreviewRequest{
 		Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
@@ -244,11 +255,11 @@ func (m *Model) resizePreview() tea.Cmd {
 	if i < 0 || !m.canPreview(&m.messages[i]) || p.chip >= len(previewArtifacts(&m.messages[i])) {
 		return nil
 	}
-	if p.fits(m.previewWidth(), m.previewRowsFor(previewArtifacts(&m.messages[i])[p.chip])) {
+	if p.fits(m.previewWidth(), m.imageRows(p.isGIF())) {
 		return nil
 	}
 	release := m.releasePreview()
-	return tea.Batch(release, m.requestPreview(&m.messages[i], p.chip))
+	return tea.Batch(release, m.requestPreview(&m.messages[i], p.chip, p.isGIF()))
 }
 
 // releasePreview collapses the pane's preview and tells the host to free a
@@ -311,6 +322,9 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		p.token, p.id, p.cols, p.rows, p.format, p.animated = msg.Token, msg.ID, msg.Cols, msg.Rows, msg.Format, msg.Animated
 		m.touch()
+		// The name guessed the format: Update's resizePreview refits once
+		// if the decoded one leaves a different number of rows (a GIF under
+		// another name, or a PNG named .gif).
 		return nil, true
 	case PreviewErrorMsg:
 		if p := m.preview; p != nil && p.request == msg.Request && p.token == "" {
@@ -411,11 +425,10 @@ func (m *Model) previewRows(msg *Message, key string, line int, indent []run) []
 		rows = append(rows, transcriptRow{key: key, line: line + linePreview + r, kind: rowDecor,
 			runs: append(slicesCloneRuns(indent), run{Text: cells.String(), Style: style, Act: chipAction(msg.ID, p.chip)})})
 	}
-	if p.format == chatimage.FormatGIF && p.rows < m.previewHeight() {
-		// A GIF is captioned under the picture: a GIF name leaves it a row
-		// (previewRowsFor), so chip, picture and caption fit; a GIF under
-		// another name is captioned when it fits. An animated one shows its
-		// first frame and says so, unless the pane is too narrow for that.
+	if p.isGIF() && p.rows < m.previewSpace() {
+		// A GIF is captioned under the picture in the pane row its request
+		// left (imageRows). An animated one shows its first frame and says
+		// so, unless the pane is too narrow for that.
 		caption := "GIF"
 		if p.animated && ansi.StringWidth(gifCaption) <= m.textWidth() {
 			caption = gifCaption

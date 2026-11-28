@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -239,33 +240,53 @@ func TestRefusedFileOffersNoPreviewAgain(t *testing.T) {
 	}
 }
 
-// A GIF name leaves a row for its caption, so in a short pane the chip, the
-// picture and "GIF · first frame" fit together; a PNG takes every row
-// (archyAstra, slice 2 review 2).
+// The caption row follows the decoded format, not the name: a GIF named
+// .dat or .png is refitted to leave its caption a row, a PNG named .gif gets
+// every row back, and the caption counts against pane space, apart from the
+// host's image cap (archyAstra, slice 2 reviews 2 and r2).
 func TestGIFLeavesARowForItsCaption(t *testing.T) {
-	for _, c := range []struct{ name, format string }{{"tall.gif", "gif"}, {"tall.png", "png"}} {
+	for _, c := range []struct {
+		name, format string
+		height       int // window rows
+		maxRows      int // the host's image cap
+	}{
+		{"tall.gif", "gif", 12, 30},
+		{"tall.dat", "gif", 12, 30},
+		{"tall.png", "gif", 12, 30},
+		{"still.gif", "png", 12, 30},
+		{"tall.png", "png", 12, 30},
+		{"tall.dat", "gif", 30, 3},
+		{"tall.gif", "gif", 30, 3},
+	} {
 		m, h := previewModel(t)
-		m.Update(tea.WindowSizeMsg{Width: 100, Height: 12})
-		m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 30})
+		m.Update(tea.WindowSizeMsg{Width: 100, Height: c.height})
+		m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: c.maxRows})
 		const id = "afec4b77-cfbd-4b90-aec6-538014c4108d"
 		m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here", c.name)})
 		runCmd(m.activate(chipAction(id, 0)))
-		r := h.requests[len(h.requests)-1]
-		want := m.previewHeight()
+		// The host fills every row it is given, as for a tall picture, and
+		// answers each request (a refit asks again).
+		answered := 0
+		for answered < len(h.requests) && answered < 4 {
+			r := h.requests[len(h.requests)-1]
+			answered = len(h.requests)
+			_, cmd := m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: fmt.Sprintf("t%d", answered), ID: uint32(answered),
+				Cols: 2, Rows: r.Rows, Format: c.format, Animated: c.format == "gif"})
+			runCmd(cmd)
+		}
+		want := min(m.previewSpace(), c.maxRows)
 		if c.format == "gif" {
-			want--
+			want = min(m.previewSpace()-1, c.maxRows)
 		}
-		if r.Rows != want {
-			t.Fatalf("%s: requested %d rows, want %d (pane allows %d)", c.name, r.Rows, want, m.previewHeight())
+		if m.preview == nil || m.preview.rows != want {
+			t.Fatalf("%s (%s) %d rows, cap %d: picture %v rows, want %d", c.name, c.format, c.height, c.maxRows, m.preview, want)
 		}
-		// The host fills the rows it was given.
-		m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: r.Rows, Format: c.format, Animated: c.format == "gif"})
 		view := m.View().Content
 		if !strings.Contains(view, c.name) {
-			t.Errorf("%s: chip pushed off screen:\n%s", c.name, view)
+			t.Errorf("%s (%s): chip pushed off screen:\n%s", c.name, c.format, view)
 		}
 		if got := strings.Contains(view, "GIF · first frame"); got != (c.format == "gif") {
-			t.Errorf("%s: caption shown %v:\n%s", c.name, got, view)
+			t.Errorf("%s (%s) %d rows, cap %d: caption shown %v:\n%s", c.name, c.format, c.height, c.maxRows, got, view)
 		}
 	}
 }
