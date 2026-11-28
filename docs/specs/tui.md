@@ -304,7 +304,9 @@ a privileged box without the operator grant uses its own config root.
 image reads. Host-terminal copy/paste remains independent; native clipboard
 reads inside a box are unsupported. [3](#source-3) [13](#source-13)
 `seams.images` (default on, read at TUI start) independently allows chat image
-previews; off gives chat panes no image channel. [47](#source-47)
+previews; off gives chat panes no image channel. `seams.image_previews`
+(default 1) is how many a chat shows at once; below 1 is refused and points to
+`seams.images: false`. [47](#source-47)
 
 [FACT] OSC 52 writes are validated at the outer host boundary; OSC 52 reads
 are denied and writes excluded from replay. Managed views separately handle
@@ -372,7 +374,7 @@ input, and only when the pane's program owns no mouse mode or alternate
 screen. Nothing is saved. [54](#source-54)
 
 [FACT] Image placeholder cells (Kitty U+10EEEE) reach the display only inside
-the one chat preview registered for that pane's session; any other placeholder
+the chat previews registered for that pane's session; any other placeholder
 in any pane or the palette console is shown as a space. A native chat pane's
 explicit copy turns preview cells into their attachment chip. On a host
 terminal that passes the image probe, each image of a chat message offers a

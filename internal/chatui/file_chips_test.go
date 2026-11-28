@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,12 +96,7 @@ func TestActionPreviewStaysUnderItsChip(t *testing.T) {
 	r := h.requests[len(h.requests)-1]
 	m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: 1})
 	rows := shownRows(m, "server:"+id)
-	at := -1
-	for i, row := range rows {
-		if row == "image" {
-			at = i
-		}
-	}
+	at := slices.Index(rows, "image")
 	if at < 1 || !strings.Contains(rows[at-1], "picture.dat") || !strings.Contains(strings.Join(rows[at:], " "), "the next paragraph") {
 		t.Fatalf("rows %q", rows)
 	}
@@ -234,9 +230,9 @@ func TestRefusedFileOffersNoPreviewAgain(t *testing.T) {
 	other := attachmentMessage("aeec4b77-cfbd-4b90-aec6-538014c4108d", "and [Image #1] too", "kitten.png")
 	other.Attachments[0].SHA256 = strings.Repeat("b", 64)
 	m.Update(IncomingMsg{Message: other})
-	runCmd(m.stepPreview(&m.messages[len(m.messages)-1]))
-	if len(h.requests) != before+1 {
-		t.Fatalf("another file was not requested: %d requests", len(h.requests))
+	// It is the newest image in view, so it is shown by itself.
+	if len(h.requests) != before+1 || !h.requests[before].Auto || h.requests[before].Artifact.SHA256 != other.Attachments[0].SHA256 {
+		t.Fatalf("another file was not requested: %+v", h.requests[before:])
 	}
 }
 
@@ -274,12 +270,11 @@ func TestGIFLeavesARowForItsCaption(t *testing.T) {
 				Cols: 2, Rows: r.Rows, Format: c.format, Animated: c.format == "gif"})
 			runCmd(cmd)
 		}
-		want := min(m.previewSpace(), c.maxRows)
-		if c.format == "gif" {
-			want = min(m.previewSpace()-1, c.maxRows)
-		}
-		if m.preview == nil || m.preview.rows != want {
-			t.Fatalf("%s (%s) %d rows, cap %d: picture %v rows, want %d", c.name, c.format, c.height, c.maxRows, m.preview, want)
+		// The caption is in the frame's bottom border: a GIF has every row
+		// a PNG has (archyFable's point 5 replaces slice 2's row fewer).
+		want := m.imageRowsFor(&m.messages[len(m.messages)-1], 0)
+		if m.onlyPreview() == nil || m.onlyPreview().rows != want {
+			t.Fatalf("%s (%s) %d rows, cap %d: picture %v rows, want %d", c.name, c.format, c.height, c.maxRows, m.onlyPreview(), want)
 		}
 		view := m.View().Content
 		if !strings.Contains(view, c.name) {

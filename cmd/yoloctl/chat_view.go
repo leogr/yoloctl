@@ -85,11 +85,18 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	// the emulated terminal of its tab. On its own, chat owns the host
 	// terminal and is its own image host.
 	var standalone *standaloneImages
+	limit, limitErr := prefs.ImagePreviews()
 	if ownsTerminalImages(previews, os.Getenv("YOLOCTL_TUI"), prefs.ImagesEnabled()) {
 		standalone = newStandaloneImages(ctx, target.Space, readChatArtifactForPreview)
+		standalone.limit = max(limit, 1)
 		standalone.configure(s, &opts)
 	} else {
 		previews.configure(s, &opts)
+	}
+	opts.PreviewLimit = limit
+	if limitErr != nil {
+		// Refused, not guessed: no previews, and the chat says why once.
+		opts.PreviewImage, opts.PreviewsRefused = nil, limitErr.Error()
 	}
 	opts.LoadOlder, opts.LookupReference, opts.LoadWindow = s.loadHistory, s.loadHistory, s.loadHistory
 	opts.Send = s.send

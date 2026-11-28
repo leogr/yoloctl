@@ -16,8 +16,8 @@ without enlarging it: the text width and the transcript's steady height (a
 one-line draft, no reply or notice, from the pane's size, so a resize asks at
 once) less the chip row, each at most 256. [1](#source-1) [2](#source-2)
 
-[FACT] A pane has at most one preview: showing another first releases the
-current one. On a ready reply for its own request and generation the pane
+[FACT] A pane keeps up to `seams.image_previews` previews (default 1);
+showing one more first releases the oldest. On a ready reply for its own request and generation the pane
 draws the preview right under the displayed row holding its chip (the chip's
 last row when it wraps; after the text when no line holds the chip's button) as
 decor rows of placeholder cells (U+10EEEE with row and column marks) in the
@@ -58,7 +58,8 @@ without a channel it shows chips and never probes its tab's emulated terminal.
 At start it sends the same version, non-storing graphics and CSI 16t queries
 (again on focus) and advertises the outcome as generation 1. It answers
 requests like the TUI broker: stale, unsupported, a cache hit, busy while its
-single read/decode job runs, then `not_png`, `too_large` or `failed`.
+single read/decode job runs for another file, then `not_png`, `too_large` or
+`failed`; it keeps up to `seams.image_previews` shown too.
 The job uses the view context with a two-minute fail-safe. It
 reads through the same host controller reader for the view's space, prepares
 for the requested area, deletes its previous image, transmits and replies ready only
@@ -69,7 +70,7 @@ cells display. [4](#source-4)
 
 ## Sources
 
-1. <a id="source-1"></a> [preview_image.go](../../internal/chatui/preview_image.go#L1) — `PreviewCapabilityMsg`, `PreviewReadyMsg`, `PreviewErrorMsg`, `previewArtifacts`, `chipAction`, `previewWidth`, `previewSpace`, `imageRows`, `fits`, `canPreview`, `nextPreview`, `imageActionLabel`, `stepPreview`, `togglePreview`, `requestPreview`, `resizePreview`, `releasePreview`, `previewUpdate`, `previewChip`, `previewRow`, `previewRows`, `chipText`, `placeChips`, `literalChipLines`, `swapText`; the `trueColor` field, message action, `actPreview`, the body cache key, preview placement in `transcript`, `pointAt` in selection.go, `transcriptWidth`/`textWidth`/`steadyBodyHeight` in view.go, `isPreviewRow`, hover.go, model.go, mouse.go.
+1. <a id="source-1"></a> [preview_image.go](../../internal/chatui/preview_image.go#L1) — `PreviewCapabilityMsg`, `PreviewReadyMsg`, `PreviewErrorMsg`, `previewArtifacts`, `chipAction`, `previewWidth`, `previewSpace`, `imageRowsFor`, `fits`, `canPreview`, `nextPreview`, `imageActionLabel`, `stepPreview`, `togglePreview`, `requestPreview`, `resizePreview`, `releasePreview`, `previewUpdate`, `previewChip`, `previewRow`, `previewRows`, `chipText`, `placeChips`, `literalChipLines`, `swapText`; the `trueColor` field, message action, `actPreview`, the body cache key, preview placement in `transcript`, `pointAt` in selection.go, `transcriptWidth`/`textWidth`/`steadyBodyHeight` in view.go, `isPreviewRow`, hover.go, model.go, mouse.go.
 2. <a id="source-2"></a> [chat_image_preview.go](../../cmd/yoloctl/chat_image_preview.go#L1) — `claimChatPreviews`, `configure`, `relay`; chat_view.go wiring; chat_image_preview_test.go.
 3. <a id="source-3"></a> [preview_image_test.go](../../internal/chatui/preview_image_test.go#L1) — action gating, request fields, area following, no hover underline, placeholder rows and colour, hide, errors, stray ready, capability change, reduced colour profile, lost connection or membership, chip click toggle and its absence where no preview applies, an own echoed message's chip clicked through SGR input in a running program, per-chip previews under their chip rows (wrapped paragraphs and wrapped chips), footer stepping, width following, generated chip only (not a typed look-alike), literal file names, copy and wrapping, label placeholder filter, literal inert table chips (plain, code, emphasis; column alignment), literal placeholders.
 4. <a id="source-4"></a> [chat_image_standalone.go](../../cmd/yoloctl/chat_image_standalone.go#L1) — `ownsTerminalImages`, `standaloneImages` (`start`, `update`, `checkProbe`, `advertise`, `acceptCellSize`, `answer`, `finish`, `show`, `release`, `filter`, `close`), `standaloneChat`; chat_view.go wiring; chat_image_standalone_test.go.

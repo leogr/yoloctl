@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/layout"
@@ -326,5 +327,34 @@ func TestTerminalPeekMode(t *testing.T) {
 	}
 	if (*TUI)(nil).TerminalPeekMode() != "live" {
 		t.Error("nil config is live")
+	}
+}
+
+// seams.image_previews defaults to 1, takes any count from 1, and refuses
+// 0 or less, pointing to seams.images: false.
+func TestImagePreviewsSeam(t *testing.T) {
+	for _, c := range []struct {
+		yaml string
+		want int
+		err  bool
+	}{
+		{"", 1, false},
+		{"seams:\n  image_previews: 1\n", 1, false},
+		{"seams:\n  image_previews: 3\n", 3, false},
+		{"seams:\n  image_previews: 40\n", 40, false},
+		{"seams:\n  image_previews: 0\n", 0, true},
+		{"seams:\n  image_previews: -2\n", 0, true},
+	} {
+		var cfg TUI
+		if err := yaml.Unmarshal([]byte(c.yaml), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		n, err := cfg.ImagePreviews()
+		if n != c.want || (err != nil) != c.err || err != nil && !strings.Contains(err.Error(), "seams.images: false") {
+			t.Errorf("%q: %d %v", c.yaml, n, err)
+		}
+	}
+	if n, err := (*TUI)(nil).ImagePreviews(); n != 1 || err != nil {
+		t.Errorf("nil config: %d %v", n, err)
 	}
 }

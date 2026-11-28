@@ -144,6 +144,9 @@ type TUISeams struct {
 	// Images controls chat image previews, defaulting on, independently of
 	// the clipboard policy.
 	Images *bool `yaml:"images,omitempty"`
+	// ImagePreviews is how many image previews a chat pane shows at once,
+	// default 1; showing one more closes the oldest.
+	ImagePreviews *int `yaml:"image_previews,omitempty"`
 	// Legacy opt-outs remain deny-only to avoid silently enabling clipboard
 	// access when loading an existing file. New configs use only clipboard.
 	OSC52Clipboard *bool `yaml:"osc52_clipboard,omitempty"`
@@ -309,6 +312,23 @@ func (t *TUI) LayoutRestoreMode() string {
 	return LayoutAutosaveClosed
 }
 
+// ErrImagePreviews refuses a seams.image_previews below 1: previews are
+// turned off in one way only, seams.images: false.
+var ErrImagePreviews = errors.New("seams.image_previews must be at least 1; to turn image previews off, set seams.images: false")
+
+// ImagePreviews is how many previews a chat pane shows at once (default 1).
+// A value below 1 is refused with ErrImagePreviews: callers then show no
+// previews and say why, as if images were off.
+func (t *TUI) ImagePreviews() (int, error) {
+	if t == nil || t.Seams.ImagePreviews == nil {
+		return 1, nil
+	}
+	if n := *t.Seams.ImagePreviews; n >= 1 {
+		return n, nil
+	}
+	return 0, ErrImagePreviews
+}
+
 func (t *TUI) BrowserPolicy() string {
 	if t == nil || t.Seams.Browser == "" {
 		return "on"
@@ -408,6 +428,9 @@ seams:
   # downloads an image or sends graphics to your terminal; chats keep their
   # file chips. Applies when the TUI starts.
   images: true
+  # How many image previews a chat shows at once (at least 1); showing one
+  # more closes the oldest. To turn previews off use images: false.
+  image_previews: 1
 
 markdown:
   # Draw admitted mermaid fences (flowcharts, sequence diagrams) as text

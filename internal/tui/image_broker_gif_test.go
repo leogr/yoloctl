@@ -39,7 +39,7 @@ func TestBrokerReadyNamesAGIFsFormat(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		rawOutput(m.syncImages(), m)
-		if _, ok := m.imageRegistry.Active(s); ok {
+		if _, ok := activeOne(m.imageRegistry, s); ok {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -47,7 +47,7 @@ func TestBrokerReadyNamesAGIFsFormat(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	p, _ := m.imageRegistry.Active(s)
+	p, _ := activeOne(m.imageRegistry, s)
 	if p.Cols != 4 || p.Rows != 1 {
 		t.Fatalf("placement %+v: not the logical screen", p)
 	}

@@ -36,6 +36,9 @@ func previewModel(t *testing.T) (*Model, *previewHost) {
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.Update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
 	m.selected = len(m.messages) - 1
+	// Its own cat.png is not shown by itself: the tests here drive clicks
+	// and actions (the automatic preview has its own tests).
+	noAutoPreviews(m)
 	return m, h
 }
 
@@ -100,19 +103,19 @@ func TestPreviewErrorsStaleRepliesAndNewCapability(t *testing.T) {
 	// A failed read stays retryable (a refusal does not: see
 	// TestRefusedFileOffersNoPreviewAgain).
 	m.Update(PreviewErrorMsg{Request: h.requests[0].Request, Code: "failed"})
-	if m.preview != nil || !strings.Contains(m.notice, "unavailable") {
+	if m.onlyPreview() != nil || !strings.Contains(m.notice, "unavailable") {
 		t.Fatalf("error kept the preview: notice %q", m.notice)
 	}
 	// A reply for another request is freed at once and changes nothing.
 	m.Update(PreviewReadyMsg{Request: 99, Generation: 1, Token: "stray", ID: 5, Cols: 1, Rows: 1})
-	if len(h.released) != 1 || h.released[0] != "stray" || m.preview != nil {
+	if len(h.released) != 1 || h.released[0] != "stray" || m.onlyPreview() != nil {
 		t.Fatalf("stray ready: released %v", h.released)
 	}
 	// A shown preview collapses when the host's capability changes.
 	m.runAction("image")
 	m.Update(PreviewReadyMsg{Request: h.requests[1].Request, Generation: 1, Token: "tok2", ID: 7, Cols: 1, Rows: 1})
 	m.Update(PreviewCapabilityMsg{Supported: false, Generation: 2})
-	if m.preview != nil || h.released[len(h.released)-1] != "tok2" {
+	if m.onlyPreview() != nil || h.released[len(h.released)-1] != "tok2" {
 		t.Fatalf("capability change kept the preview: released %v", h.released)
 	}
 }
@@ -214,7 +217,7 @@ func chipActionsAt(m *Model, width int) map[string]string {
 		}
 		for _, r := range row.runs {
 			if r.Act.Kind == actPreview {
-				out[r.Act.Value] += r.Text
+				out[r.Act.Value] += nbsp.Replace(r.Text)
 			}
 		}
 	}
@@ -288,9 +291,10 @@ func TestChipShowsItsFileNameLiterally(t *testing.T) {
 	if got := lines[0].CopyText(0, len(lines[0].Text)); got != "see "+label+" here" {
 		t.Fatalf("copy %q", got)
 	}
-	// Wrapped over several rows, every piece of the chip is the button.
-	if got := chipActionsAt(m, 16)[id]; strings.ReplaceAll(got, " ", "") != strings.ReplaceAll(chipButtons(name), " ", "") {
-		t.Fatalf("wrapped chip actions %q", got)
+	// At 16 columns the chip does not break: its name is shortened on one
+	// row, and the name and Show are still its buttons.
+	if got := chipActionsAt(m, 16)[id]; !strings.Contains(got, "…") || !strings.HasSuffix(got, "Show ") {
+		t.Fatalf("narrow chip actions %q", got)
 	}
 	// Source view shows the original text, with no chip.
 	m.source = true
@@ -384,6 +388,7 @@ func TestOwnImageChipClicksThroughTerminalInput(t *testing.T) {
 	m.View() // the chip is drawn before the echo: no server ID, no button yet
 	echo := own
 	echo.ID, echo.Account = "99eb4b77-cfbd-4b90-aec6-538014c4108d", "mhuman"
+	noAutoPreviews(m, &echo) // this test is about the click alone
 	m.Update(IncomingMsg{Message: echo})
 	x, y := labelCell(t, m, "client:c1", "paste-1.png")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -429,7 +434,7 @@ func shownRows(m *Model, key string) []string {
 		}
 		var text strings.Builder
 		for _, r := range row.runs {
-			text.WriteString(r.Text)
+			text.WriteString(nbsp.Replace(r.Text))
 		}
 		out = append(out, strings.TrimSpace(text.String()))
 	}
@@ -448,7 +453,7 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 	for _, row := range m.transcript(100) {
 		for _, r := range row.runs {
 			if row.key == key && r.Act.Kind == actPreview {
-				buttons[r.Act.Extra] += r.Text
+				buttons[r.Act.Extra] += nbsp.Replace(r.Text)
 			}
 		}
 	}
@@ -456,11 +461,13 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 		t.Fatalf("chip buttons %q", buttons)
 	}
 	runCmd(m.activate(chipAction(twoImagesID, 1)))
-	if len(h.requests) != 1 || h.requests[0].Artifact.Name != "two.png" || h.requests[0].Cols != m.textWidth() {
+	if len(h.requests) != 1 || h.requests[0].Artifact.Name != "two.png" || h.requests[0].Cols != m.textWidth()-frameCols {
 		t.Fatalf("requests %+v (text width %d)", h.requests, m.textWidth())
 	}
 	m.Update(PreviewReadyMsg{Request: h.requests[0].Request, Generation: 1, Token: "t2", ID: 7, Cols: 3, Rows: 2})
-	want := []string{"first" + chipShown("one.png", "2048 B"), "between them", "second" + chipShown("two.png", "4096 B"), "image", "image", "last line"}
+	// The shown chip has a line of its own; the frame is a border row,
+	// the picture's rows and a border row.
+	want := []string{"first" + chipShown("one.png", "2048 B"), "between them", "second", chipFramed("two.png", "4096 B"), "image", "image", "image", "image", "last line"}
 	if got := shownRows(m, key); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
@@ -470,7 +477,7 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 		t.Fatalf("released %v requests %+v", h.released, h.requests)
 	}
 	m.Update(PreviewReadyMsg{Request: h.requests[1].Request, Generation: 1, Token: "t1", ID: 8, Cols: 3, Rows: 1})
-	want = []string{"first" + chipShown("one.png", "2048 B"), "image", "between them", "second" + chipShown("two.png", "4096 B"), "last line"}
+	want = []string{"first", chipFramed("one.png", "2048 B"), "image", "image", "image", "between them", "second" + chipShown("two.png", "4096 B"), "last line"}
 	if got := shownRows(m, key); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
@@ -479,18 +486,19 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 	for i, row := range m.lastTranscript {
 		if row.key == key && row.line >= linePreview && row.line < lineSpacer {
 			p, ok := m.pointAt(bodyIndent+1, i-m.scroll+m.layout.bodyTop)
+			// The shown chip has a row of its own on its line, which it ends.
 			if lines := m.body(&m.messages[m.indexOf(key)], m.lastTextWidth).lines; !ok || p.line != 0 || p.lo != len(lines[0].Text) {
 				t.Fatalf("point on the image %+v", p)
 			}
 			checked++
 		}
 	}
-	if checked != 1 {
+	if checked != 1+frameRows { // the picture's one row and the two borders
 		t.Fatalf("%d image rows checked", checked)
 	}
 	runCmd(m.activate(chipAction(twoImagesID, 0)))
-	if len(h.released) != 2 || h.released[1] != "t1" || m.preview != nil {
-		t.Fatalf("second click: released %v preview %+v", h.released, m.preview)
+	if len(h.released) != 2 || h.released[1] != "t1" || m.onlyPreview() != nil {
+		t.Fatalf("second click: released %v preview %+v", h.released, m.onlyPreview())
 	}
 }
 
@@ -520,7 +528,7 @@ func TestShowImageStepsThroughSeveralImages(t *testing.T) {
 		}
 	}
 	if len(h.requests) != 2 || h.requests[0].Artifact.Name != "one.png" || h.requests[1].Artifact.Name != "two.png" ||
-		strings.Join(h.released, ",") != "t0,t1" || m.preview != nil || label() != "Show image 1 of 2" {
+		strings.Join(h.released, ",") != "t0,t1" || m.onlyPreview() != nil || label() != "Show image 1 of 2" {
 		t.Fatalf("requests %+v released %v", h.requests, h.released)
 	}
 	// Once no other image can be shown, the action hides the shown one.
@@ -542,14 +550,14 @@ func TestPreviewFollowsTheTextWidth(t *testing.T) {
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 256, MaxRows: 256})
 	m.View()
 	m.runAction("image")
-	if h.requests[0].Cols != m.textWidth() || h.requests[0].Rows != m.steadyBodyHeight()-1 {
+	if h.requests[0].Cols != m.textWidth()-frameCols || h.requests[0].Rows != m.steadyBodyHeight()-1-frameRows {
 		t.Fatalf("asked for %d×%d cells, text width %d, steady height %d", h.requests[0].Cols, h.requests[0].Rows, m.textWidth(), m.steadyBodyHeight())
 	}
 	// Filling the width: the width bound it.
 	w := h.requests[0].Cols
 	m.Update(PreviewReadyMsg{Request: h.requests[0].Request, Generation: 1, Token: "wide", ID: 3, Cols: w, Rows: 4})
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 30})
-	if len(h.requests) != 2 || h.requests[1].Cols != m.textWidth() || strings.Join(h.released, ",") != "wide" {
+	if len(h.requests) != 2 || h.requests[1].Cols != m.textWidth()-frameCols || strings.Join(h.released, ",") != "wide" {
 		t.Fatalf("after a resize: requests %+v released %v", h.requests, h.released)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
@@ -557,7 +565,7 @@ func TestPreviewFollowsTheTextWidth(t *testing.T) {
 		t.Fatal("a pending request was repeated")
 	}
 	m.Update(PreviewReadyMsg{Request: h.requests[1].Request, Generation: 1, Token: "mid", ID: 4, Cols: h.requests[1].Cols, Rows: 3})
-	if len(h.requests) != 3 || h.requests[2].Cols != m.textWidth() || strings.Join(h.released, ",") != "wide,mid" {
+	if len(h.requests) != 3 || h.requests[2].Cols != m.textWidth()-frameCols || strings.Join(h.released, ",") != "wide,mid" {
 		t.Fatalf("answer at an old width: requests %+v released %v", h.requests, h.released)
 	}
 	// The host's widest preview bounds the request.
@@ -584,14 +592,15 @@ func TestPreviewOfASmallImageIsNotAskedAgain(t *testing.T) {
 		t.Fatalf("a small image was asked again: requests %+v released %v", h.requests, h.released)
 	}
 	// Narrower than the image: it is asked again at the new width.
-	m.Update(tea.WindowSizeMsg{Width: bodyIndent + 1 + 6, Height: 20})
+	m.Update(tea.WindowSizeMsg{Width: bodyIndent + 1 + 6 + frameCols, Height: 20})
 	m.View()
 	if len(h.requests) != 2 || h.requests[1].Cols != 6 || strings.Join(h.released, ",") != "small" {
 		t.Fatalf("too narrow: requests %+v released %v", h.requests, h.released)
 	}
 }
 
-// A tall image fills the transcript's steady height less the chip row. A
+// A tall image fills the transcript's steady height less the chip row and
+// the frame's two borders. A
 // taller or shorter pane asks again on the resize itself, before any other
 // event or render; a multi-line draft or a notice, which do not change that
 // height, never do.
@@ -601,7 +610,7 @@ func TestPreviewFollowsTheTranscriptHeight(t *testing.T) {
 	m.View()
 	m.runAction("image")
 	rows := h.requests[0].Rows
-	if rows < 1 || rows != m.lastBodyHeight-1 {
+	if rows < 1 || rows != m.lastBodyHeight-1-frameRows {
 		t.Fatalf("asked for %d rows; body %d", rows, m.lastBodyHeight)
 	}
 	// Taller than wide: the height bound it.
@@ -663,21 +672,24 @@ func TestPreviewFollowsItsChipsRowInAWrappedParagraph(t *testing.T) {
 	for _, width := range []int{24, 50, 70} {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 80})
 		for k, chip := range []string{"2048 B", "4096 B"} {
-			m.preview = nil
+			m.previews = nil
 			runCmd(m.activate(chipAction(twoImagesID, k)))
 			r := h.requests[len(h.requests)-1]
 			m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: fmt.Sprintf("t%d%d", width, k), ID: 7, Cols: 2, Rows: 1})
 			rows := shownRows(m, key)
 			at := slices.Index(rows, "image")
-			// The image follows the row ending the chip (its Show button).
-			tail := strings.Join(rows[max(0, at-3):max(at, 0)], " ")
-			if at < 1 || !strings.Contains(tail, chip) || !strings.Contains(rows[at-1], "Show") || at == len(rows)-1 {
+			// The image follows its chip, which has a line of its own.
+			if at < 1 || !strings.Contains(rows[at-1], chip) || strings.Contains(rows[at-1], "Show") || at == len(rows)-1 {
 				t.Fatalf("width %d, %s: rows %q", width, chip, rows)
 			}
 			// A press on it snaps to the end of the chip's row.
+			chipRow := -1
 			for i, row := range m.lastTranscript {
 				if row.key == key && row.line >= linePreview && row.line < lineSpacer {
-					above := m.lastTranscript[i-1]
+					if chipRow < 0 {
+						chipRow = i - 1 // the frame follows its chip's row
+					}
+					above := m.lastTranscript[chipRow]
 					if p, ok := m.pointAt(bodyIndent+1, i-m.scroll+m.layout.bodyTop); !ok || p.line != above.line || p.lo != above.end {
 						t.Fatalf("width %d, %s: point %+v, chip row ends at %d", width, chip, p, above.end)
 					}
@@ -701,7 +713,7 @@ func TestHoveringAPreviewDoesNotUnderlineIt(t *testing.T) {
 	found := false
 	for _, c := range targetCells(m, actPreview, previewMsgID) {
 		if row := m.lastTranscript[c[1]-m.layout.bodyTop+m.scroll]; isPreviewRow(row) {
-			if !found {
+			if !found && rowHasPlaceholder(row) { // not the ✕ in the top border
 				image, found = c, true
 			}
 		} else {
@@ -741,8 +753,8 @@ func TestHoveringAPreviewDoesNotUnderlineIt(t *testing.T) {
 		t.Fatalf("hovering the chip: %d image runs underlined, %d chip runs", rows, chips)
 	}
 	clickCell(m, image)
-	if m.preview != nil || strings.Join(h.released, ",") != "tok" {
-		t.Fatalf("a click on the image did not hide it: %+v released %v", m.preview, h.released)
+	if m.onlyPreview() != nil || strings.Join(h.released, ",") != "tok" {
+		t.Fatalf("a click on the image did not hide it: %+v released %v", m.onlyPreview(), h.released)
 	}
 }
 
@@ -751,3 +763,36 @@ func chipButtons(name string) string { return " " + name + "  Show " }
 
 // chipShown is an image chip's row text after the word before it.
 func chipShown(name, size string) string { return "  ▣  " + name + "  " + size + " · PNG   Show" }
+
+// chipFramed is a chip whose image is shown: on its own line, no button.
+func chipFramed(name, size string) string { return "▣  " + name + "  " + size + " · PNG" }
+
+// onlyPreview is the pane's one preview at the default limit, or nil.
+func (m *Model) onlyPreview() *imagePreview {
+	if len(m.previews) == 0 {
+		return nil
+	}
+	return m.previews[len(m.previews)-1]
+}
+
+func rowHasPlaceholder(row transcriptRow) bool {
+	for _, r := range row.runs {
+		if strings.ContainsRune(r.Text, kitty.Placeholder) {
+			return true
+		}
+	}
+	return false
+}
+
+// noAutoPreviews marks every file now in the transcript as already asked
+// for, so a test about clicks sees no automatic request.
+func noAutoPreviews(m *Model, also ...*Message) {
+	for i := range m.messages {
+		also = append(also, &m.messages[i])
+	}
+	for _, msg := range also {
+		for _, a := range previewArtifacts(msg) {
+			m.markAutoTried(notImageKey(a))
+		}
+	}
+}

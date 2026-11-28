@@ -33,8 +33,12 @@ uploads, joins or retries. [2](#source-2)
 [FACT] In the TUI, a preview request from a chat pane (which also carries its
 chip text, one printable line of at most 512 bytes, and the area it may
 fill, 1–256 cells wide and 1–256 rows tall) starts the single fetch
-job of the whole TUI when previews are supported; a second request meanwhile
-gets `busy`. The job has a two-minute fail-safe and ends when its pane closes.
+job of the whole TUI when previews are supported. Meanwhile the same file at
+the same size joins that read (its own placement), a person's request (also
+one the cache answers) ends an automatic one (answered `busy`), and anything
+else gets `busy`; an automatic request from a pane not shown (another tab, or
+under a zoomed sibling) gets `hidden`, with no read, and that pane is sent
+`shown` once it is visible. The job has a two-minute fail-safe and ends when its pane closes.
 The reader that `cmd/yoloctl` installs resolves the pane's space like the CLI (its `--space`, else the TUI's pinned
 space, else the default) and runs `chat.artifact.read` with the job context
 and output bounded to the requested size, accepting only those exact bytes. `chatimage.Prepare`
@@ -49,8 +53,8 @@ size, with fewer pixels until the PNG is at most 2 MiB.
 [FACT] Back on the event loop a result is dropped if its pane is gone, and
 answered `stale` if the generation, support or cell size changed; decode
 failures answer `not_png` or `too_large`, others `failed`. Otherwise the host
-allocates an ID, registers the placement and chip for that pane (deleting a
-replaced one), writes one Kitty sequence through Bubble Tea's raw output
+allocates an ID, registers the placement and chip for that pane (deleting
+the oldest past `seams.image_previews`), writes one Kitty sequence through Bubble Tea's raw output
 (direct PNG, `a=T`, virtual placement `U=1`, quiet, 4 KiB base64 chunks) and
 answers `ready` with a fresh token, the ID, the cell size and the decoded format, only after the
 transmit has been written (the two are sequenced). A release with that token or

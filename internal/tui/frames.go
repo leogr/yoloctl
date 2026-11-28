@@ -106,10 +106,10 @@ func (m *model) filterImages(owner *term.Session, f terminal.Frame) terminal.Fra
 	if owner != nil {
 		key = owner
 	}
-	p, ok := m.imageRegistry.Active(key)
+	ps := m.imageRegistry.Active(key)
 	var lines []string
 	for i, line := range f.Lines {
-		if filtered := chatimage.FilterLine(line, p, ok); filtered != line {
+		if filtered := chatimage.FilterLine(line, ps); filtered != line {
 			if lines == nil {
 				lines = slices.Clone(f.Lines)
 			}

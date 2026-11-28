@@ -4,6 +4,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -43,7 +45,7 @@ func chipMark(k fileKind) string {
 	case fileImage:
 		return "▣"
 	case fileAnimation:
-		return "▶"
+		return "▣" // as an image: a GIF shows still (no Play)
 	}
 	return "≡"
 }
@@ -57,24 +59,51 @@ func fileTypeLabel(name string) string {
 	return strings.ToUpper(ext)
 }
 
+// chipState is what a chip shows besides its file: refused by the host,
+// shown in a frame below, or why the chat's own preview of it failed.
+type chipState struct {
+	refused bool
+	shown   bool
+	failed  string
+}
+
+// mark is chipState in the body cache key.
+func (c chipState) mark() string {
+	switch {
+	case c.refused:
+		return "r"
+	case c.shown:
+		return "s"
+	case c.failed != "":
+		return "f" + c.failed
+	}
+	return "-"
+}
+
 // chipParts are a chip's styled pieces after its token: the mark, the name,
-// the size and kind, and its buttons. show offers the preview button.
+// the size and kind, and its button. show offers the preview button; a
+// shown chip has none (its ✕ is in the frame) and its name takes the
+// frame's colour. The pieces are joined by non-breaking spaces, so a chip
+// never breaks across lines; one wider than maxW shows a shortened name.
 type chipPart struct {
 	text  string
 	style spaceview.Style
 	act   action
 }
 
-func chipParts(t spaceview.Theme, a ArtifactRef, previewID string, k int, show, notImage bool) []chipPart {
+func chipParts(t spaceview.Theme, wm ansi.Method, a ArtifactRef, previewID string, k int, show bool, st chipState, maxW int) []chipPart {
 	kind := chipKind(a)
 	meta := sizeLabel(int(a.Bytes))
 	if label := fileTypeLabel(a.Name); label != "" {
 		meta += " · " + label
 	}
-	if notImage {
+	switch {
+	case st.refused:
 		// The host refused its bytes: a plain file chip, no preview.
 		kind, show = fileOther, false
 		meta += " · not an image"
+	case st.failed != "" && !st.shown:
+		meta += " · " + st.failed
 	}
 	// Every chip's name toggles its own preview while one can be shown, as
 	// the chip did before: it is also where a preview opened from the
@@ -83,16 +112,44 @@ func chipParts(t spaceview.Theme, a ArtifactRef, previewID string, k int, show, 
 	if previewID != "" && show {
 		nameAct = chipAction(previewID, k)
 	}
+	nameStyle := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: true}
+	if st.shown {
+		nameStyle.FG = t.Frame // reads as one with the frame below
+	}
+	name := oneLine(a.Name)
 	parts := []chipPart{
 		{text: " " + chipMark(kind) + " ", style: spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true}},
-		{text: " " + oneLine(a.Name) + " ", style: spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: true}, act: nameAct},
+		{text: " " + name + " ", style: nameStyle, act: nameAct},
 		{text: " " + meta + " ", style: spaceview.Style{FG: t.Dim, BG: t.Raised}},
 	}
-	button := func(label string, act action) chipPart {
-		return chipPart{text: " " + label + " ", style: spaceview.Style{FG: t.Label, BG: t.Surface, Bold: true}, act: act}
+	if previewID != "" && kind != fileOther && show && !st.shown {
+		parts = append(parts, chipPart{text: " "},
+			chipPart{text: " Show ", style: spaceview.Style{FG: t.Label, BG: t.Surface, Bold: true}, act: chipAction(previewID, k)})
 	}
-	if previewID != "" && kind != fileOther && show {
-		parts = append(parts, chipPart{text: " "}, button("Show", chipAction(previewID, k)))
+	// Too wide for the line: the name gives way first (to one letter and
+	// …), then the kind, then the size; the mark and the button stay. Only
+	// a pane narrower than that still breaks the chip.
+	if over := chipWidth(wm, parts) - maxW; maxW > 0 && over > 0 {
+		keep := max(wm.StringWidth(name)-over-1, 1)
+		parts[1].text = " " + ansi.Truncate(name, keep, "") + "… "
+	}
+	if maxW > 0 && chipWidth(wm, parts) > maxW {
+		parts[2].text = " " + sizeLabel(int(a.Bytes)) + " "
+	}
+	if maxW > 0 && chipWidth(wm, parts) > maxW {
+		parts = append(parts[:2:2], parts[3:]...)
+	}
+	for i := range parts {
+		parts[i].text = strings.ReplaceAll(parts[i].text, " ", "\u00a0")
 	}
 	return parts
+}
+
+// chipWidth is the cells a chip's pieces take.
+func chipWidth(wm ansi.Method, parts []chipPart) int {
+	n := 0
+	for _, p := range parts {
+		n += wm.StringWidth(p.text)
+	}
+	return n
 }

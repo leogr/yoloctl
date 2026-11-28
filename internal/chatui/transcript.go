@@ -159,16 +159,23 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	// A chip's Show button exists only while a preview can be shown.
 	show := m.canPreview(msg) || m.previewShown(msg)
 	refs := chipRefs(msg)
-	refused := make([]bool, len(refs))
-	marks := make([]byte, len(refs))
+	states := make([]chipState, len(refs))
+	var marks strings.Builder
+	key0 := messageKey(*msg)
 	for k, a := range refs {
-		refused[k] = m.isNotImage(a)
-		marks[k] = '0'
-		if refused[k] {
-			marks[k] = '1'
+		states[k] = chipState{refused: m.isNotImage(a), shown: m.previewOf(key0, k) != nil && m.previewOf(key0, k).token != "",
+			failed: m.autoFailed[notImageKey(a)]}
+		marks.WriteString(states[k].mark() + "\x01")
+	}
+	// A chip wider than the line is shortened for it: the width then
+	// belongs to the key.
+	chipW := ""
+	for k, a := range refs {
+		if chipWidth(m.widthMethod, chipParts(m.theme, m.widthMethod, a, previewID, k, show, states[k], 0)) > width {
+			chipW = strconv.Itoa(width)
 		}
 	}
-	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + string(marks)
+	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + marks.String() + "\x00" + chipW
 	body, ok := m.bodyCache[key]
 	if !ok || body.stale || body.text != cacheText || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
 		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: cacheText, source: m.source, me: m.self, width: -1}
@@ -182,7 +189,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 		}
 		base := parse(text)
 		if len(tokens) > 0 {
-			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, refused, m.theme)
+			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, states, m.theme, m.widthMethod, width)
 			switch {
 			case placedOK && len(placed) == len(base):
 				base = placed
@@ -233,7 +240,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	}
 	if body.width != width {
 		body.width = width
-		layout := markdownview.Layout(markdownview.Document{Lines: body.lines}, width, m.layoutOptions(key))
+		layout := m.chipLayout(msg, body.lines, width, key, states)
 		body.rows = layout.Rows
 		if len(layout.RefusedTableRows) > 0 {
 			m.say(levelWarn, "Table row exceeds display limits; kept closed")
@@ -330,9 +337,12 @@ func (m *Model) transcript(width int) []transcriptRow {
 				run{Text: truncate(m.widthMethod, label, textWidth, "…"), Style: spaceview.Style{FG: t.Dim}, Act: action{Kind: actReply, Value: msg.ReplyTo}})})
 		}
 		body := m.body(msg, textWidth)
-		// A shown image follows the displayed row holding its chip.
-		previewAt := m.previewRow(msg, body.lines, body.rows)
-		previewed := false
+		// Each shown image follows the displayed row holding its chip.
+		previewsAt := map[int][]*imagePreview{}
+		for _, p := range m.shownPreviews(key) {
+			n := m.previewRow(msg, body.lines, body.rows, p.chip)
+			previewsAt[n] = append(previewsAt[n], p)
+		}
 		for n, br := range body.rows {
 			row := transcriptRow{key: key, line: br.Line, offset: br.Start, end: br.End, kind: rowBody, frags: br.Frags}
 			if br.Decor {
@@ -361,13 +371,12 @@ func (m *Model) transcript(width int) []transcriptRow {
 				}
 			}
 			rows = append(rows, row)
-			if !previewed && n == previewAt {
-				rows = append(rows, m.previewRows(msg, key, len(body.lines), indent)...)
-				previewed = true
+			for _, p := range previewsAt[n] {
+				rows = append(rows, m.previewRows(msg, key, len(body.lines), indent, p)...)
 			}
 		}
-		if !previewed {
-			rows = append(rows, m.previewRows(msg, key, len(body.lines), indent)...)
+		for _, p := range previewsAt[-1] { // no displayed row: after the text
+			rows = append(rows, m.previewRows(msg, key, len(body.lines), indent, p)...)
 		}
 		if c, ok := m.messageChoices(msg); ok && !m.source {
 			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
@@ -501,4 +510,130 @@ func (m *Model) indexOf(key string) int {
 		}
 	}
 	return -1
+}
+
+// chipLayout lays out a message's display lines, giving each shown chip a
+// row of its own (at its frame's left edge): the chip's line is laid out in
+// slices, before the chip, the chip and after it, and their rows map back to
+// the same line. The display lines are unchanged, so copy, Quote and tables
+// see the message as it is; a chip in a table keeps its cell.
+func (m *Model) chipLayout(msg *Message, lines []displayLine, width int, key string, states []chipState) markdownview.LayoutResult {
+	cuts := map[int][]int{} // line -> chip start and end offsets
+	for k, st := range states {
+		if !st.shown {
+			continue
+		}
+		if n, lo, hi, ok := chipSpan(msg, lines, k); ok && lines[n].Table == nil {
+			cuts[n] = append(cuts[n], lo, hi)
+		}
+	}
+	for n := range cuts {
+		c := cuts[n]
+		pairs := make([][2]int, 0, len(c)/2)
+		for i := 0; i+1 < len(c); i += 2 {
+			pairs = append(pairs, [2]int{c[i], c[i+1]})
+		}
+		slices.SortFunc(pairs, func(a, b [2]int) int { return a[0] - b[0] })
+		cuts[n] = cuts[n][:0]
+		for _, pr := range pairs {
+			cuts[n] = append(cuts[n], pr[0], pr[1])
+		}
+	}
+	opts := m.layoutOptions(key)
+	if len(cuts) == 0 {
+		return markdownview.Layout(markdownview.Document{Lines: lines}, width, opts)
+	}
+	type origin struct{ line, offset int }
+	var sliced []displayLine
+	var from []origin
+	for n, dl := range lines {
+		c, ok := cuts[n]
+		if !ok {
+			sliced, from = append(sliced, dl), append(from, origin{n, 0})
+			continue
+		}
+		// Segments: text, chip, text, ...; the spaces beside a chip belong to
+		// no row (copy keeps them: it reads the line).
+		var segs [][2]int
+		at := 0
+		for i := 0; i+1 < len(c); i += 2 {
+			cs, ce := c[i], c[i+1]
+			end := cs
+			for end > at && dl.Text[end-1] == ' ' {
+				end--
+			}
+			segs = append(segs, [2]int{at, end}, [2]int{cs, ce})
+			at = ce
+			for at < len(dl.Text) && dl.Text[at] == ' ' {
+				at++
+			}
+		}
+		segs = append(segs, [2]int{at, len(dl.Text)})
+		for _, seg := range segs {
+			lo, hi := seg[0], seg[1]
+			if lo >= hi {
+				continue
+			}
+			part := sliceLine(dl, lo, hi)
+			if lo > 0 {
+				part.List = markdownview.ListItem{} // its marker is in the first slice
+			}
+			sliced, from = append(sliced, part), append(from, origin{n, lo})
+		}
+	}
+	result := markdownview.Layout(markdownview.Document{Lines: sliced}, width, opts)
+	for i := range result.Rows {
+		r := &result.Rows[i]
+		if r.Line < 0 || r.Line >= len(from) {
+			continue
+		}
+		o := from[r.Line]
+		r.Line, r.Start, r.End = o.line, r.Start+o.offset, r.End+o.offset
+		for j := range r.Runs {
+			if r.Runs[j].Copy {
+				r.Runs[j].Start += o.offset // copyable runs point into the line
+			}
+		}
+	}
+	return result
+}
+
+// chipSpan is where chip k of msg is in its display line: the line and the
+// byte range of its whole chip (its one copy range).
+func chipSpan(msg *Message, lines []displayLine, k int) (n, lo, hi int, ok bool) {
+	want := chipAction(msg.ID, k)
+	for n, dl := range lines {
+		for _, piece := range dl.Pieces {
+			if piece.Act != want {
+				continue
+			}
+			for _, sub := range dl.Subs {
+				if sub.Start <= piece.Start && piece.End <= sub.End {
+					return n, sub.Start, sub.End, true
+				}
+			}
+		}
+	}
+	return 0, 0, 0, false
+}
+
+// sliceLine is dl's text [lo, hi) with its pieces and copy ranges moved to it.
+func sliceLine(dl displayLine, lo, hi int) displayLine {
+	out := dl
+	out.Text = dl.Text[lo:hi]
+	out.Pieces, out.Subs = nil, nil
+	for _, p := range dl.Pieces {
+		if p.End <= lo || p.Start >= hi {
+			continue
+		}
+		p.Start, p.End = max(p.Start, lo)-lo, min(p.End, hi)-lo
+		out.Pieces = append(out.Pieces, p)
+	}
+	for _, sub := range dl.Subs {
+		if sub.Start >= lo && sub.End <= hi {
+			sub.Start, sub.End = sub.Start-lo, sub.End-lo
+			out.Subs = append(out.Subs, sub)
+		}
+	}
+	return out
 }

@@ -11,7 +11,10 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-func view(m *Model) string { return ansi.Strip(m.View().Content) }
+// view is the pane's text; a chip's non-breaking spaces read as spaces.
+func view(m *Model) string { return nbsp.Replace(ansi.Strip(m.View().Content)) }
+
+var nbsp = strings.NewReplacer("\u00a0", " ")
 
 func TestCtrlCRequiresConfirmationAndKeepsTheDraft(t *testing.T) {
 	m, _ := readyModel()

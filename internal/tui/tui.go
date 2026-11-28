@@ -1155,7 +1155,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		p.Exited = true
 		m.endImagePane(msg.session)
-		if p, ok := m.imageRegistry.Release(msg.session); ok { // an ended session shows no preview
+		for _, p := range m.imageRegistry.Release(msg.session) { // an ended session shows no preview
 			m.images.deletes = append(m.images.deletes, p.ID)
 		}
 		m.reportInputErrors()

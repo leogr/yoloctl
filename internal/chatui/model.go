@@ -209,7 +209,12 @@ type Options struct {
 	// previews. ReleasePreview frees a shown image by its host token.
 	PreviewImage   func(PreviewRequest) tea.Cmd
 	ReleasePreview func(token string) tea.Cmd
-	Copy, OpenLink func(string) tea.Cmd
+	// PreviewLimit is how many previews show at once (seams.image_previews),
+	// 1 when unset; showing one more releases the oldest. PreviewsRefused,
+	// when set, is why previews are off (an invalid limit), said once.
+	PreviewLimit    int
+	PreviewsRefused string
+	Copy, OpenLink  func(string) tea.Cmd
 	// ConfirmLinks requires a second explicit Ctrl+O for the fixed URL shown
 	// in a local prompt. The caller still owns URL validation and opening.
 	ConfirmLinks bool
@@ -328,10 +333,22 @@ type Model struct {
 	backSeq     uint64
 	lastRefresh time.Time
 	opts        Options
-	// previewCap is the host's image capability; preview is the pane's one
-	// requested or shown image; previewSeq numbers requests.
+	// previewCap is the host's image capability; previews are the pane's
+	// requested or shown images, oldest first, at most opts.PreviewLimit;
+	// previewSeq numbers requests.
 	previewCap PreviewCapabilityMsg
-	preview    *imagePreview
+	previews   []*imagePreview
+	// autoTried holds files (artifact ID and digest) the chat already asked
+	// for by itself, or the person hid: they are never shown automatically
+	// again in this view. autoFailed is why such a request failed, shown on
+	// the chip.
+	autoTried   map[string]bool
+	autoFailed  map[string]string
+	autoLooked  [3]uint64 // what auto-show last looked at (autoLook)
+	refusalSaid bool      // opts.PreviewsRefused was said
+	// autoWaitShown holds automatic previews after the host answered
+	// hidden, until it says the pane is shown.
+	autoWaitShown bool
 	// notImage holds files (artifact ID and digest) the host refused as no
 	// image it decodes: they offer no preview again in this view.
 	notImage   map[string]bool
@@ -523,7 +540,14 @@ func (m *Model) touch() { m.generation++ }
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	previewCmd, handled := m.previewUpdate(msg)
 	if handled {
-		return m, tea.Batch(previewCmd, m.resizePreview())
+		cmd := tea.Batch(previewCmd, m.resizePreview())
+		switch msg.(type) {
+		case PreviewCapabilityMsg, PreviewShownMsg:
+			// Support arrived, or the pane is shown again: the newest image
+			// in view may show now.
+			cmd = tea.Batch(cmd, m.autoPreview())
+		}
+		return m, cmd
 	}
 	_, cmd := m.update(msg)
 	m.syncPeek()
@@ -542,6 +566,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.settleImages()
 	if next := m.resizePreview(); next != nil {
+		cmd = tea.Batch(cmd, next)
+	}
+	// Previews belong to the channel on screen: another channel's are
+	// released, so a switch leaves no image registered.
+	if next := m.releaseWhere(func(p *imagePreview) bool {
+		return m.cur == nil || !strings.EqualFold(p.channel, m.cur.name)
+	}); next != nil {
+		cmd = tea.Batch(cmd, next)
+	}
+	if next := m.autoPreview(); next != nil {
 		cmd = tea.Batch(cmd, next)
 	}
 	if next := m.settleFileLinks(); next != nil {

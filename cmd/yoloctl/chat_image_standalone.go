@@ -42,10 +42,12 @@ type standaloneImages struct {
 	ids          *chatimage.IDs
 	cellW, cellH int // CSI 16t; zero while unmeasured
 
-	job    *standaloneJob
-	cache  chatimage.Cache
-	active chatimage.Placement
-	shown  bool
+	job   *standaloneJob
+	cache chatimage.Cache
+	// active are the shown previews, oldest first, at most limit
+	// (seams.image_previews).
+	active []chatimage.Placement
+	limit  int
 }
 
 type standaloneJob struct {
@@ -56,6 +58,8 @@ type standaloneJob struct {
 	cancel       context.CancelFunc
 	prepared     chatimage.Prepared
 	err          error
+	// followers asked for the same file at the same size during the read.
+	followers []standalonePreviewMsg
 }
 
 type (
@@ -79,7 +83,7 @@ func ownsTerminalImages(previews *chatPreviews, yoloctlTUI string, enabled bool)
 func newStandaloneImages(ctx context.Context, space string, read func(context.Context, string, chatimage.Frame) ([]byte, error)) *standaloneImages {
 	var seed [4]byte
 	_, _ = rand.Read(seed[:])
-	return &standaloneImages{ctx: ctx, space: space, read: read, ids: chatimage.NewIDs(binary.BigEndian.Uint32(seed[:]))}
+	return &standaloneImages{ctx: ctx, space: space, read: read, ids: chatimage.NewIDs(binary.BigEndian.Uint32(seed[:])), limit: 1}
 }
 
 // configure installs the preview callbacks. Identities are captured when the
@@ -247,14 +251,36 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 	case !img.supported():
 		return previewError(req, "unsupported")
 	}
+	// Before the cache: a person's request, even one the cache answers,
+	// ends an automatic read, so its late result never replaces theirs.
+	var superseded []tea.Cmd
+	if j := img.job; j != nil {
+		switch {
+		case chatimage.CacheKey(j.frame, j.cellW, j.cellH) == chatimage.CacheKey(msg.frame, img.cellW, img.cellH):
+			// The same file at the same size: its own placement from that read.
+			j.followers = append(j.followers, msg)
+			if !msg.frame.Auto {
+				j.frame.Auto = false // a person's now: no longer ended by another
+			}
+			return nil
+		case j.frame.Auto && !msg.frame.Auto:
+			// A person's request never waits for an automatic one.
+			j.cancel()
+			img.job = nil
+			superseded = append(superseded, previewError(j.req, "busy"))
+			for _, f := range j.followers {
+				superseded = append(superseded, previewError(f.req, "busy"))
+			}
+		}
+	}
 	if p, ok := img.cache.Get(chatimage.CacheKey(msg.frame, img.cellW, img.cellH)); ok {
-		return img.show(req, p)
+		return tea.Batch(append(superseded, img.show(req, p))...)
 	}
 	if img.read == nil {
 		return previewError(req, "unavailable")
 	}
 	if img.job != nil {
-		return previewError(req, "busy")
+		return previewError(req, "busy") // another file is being read
 	}
 	ctx, cancel := context.WithTimeout(img.ctx, chatViewRequestTimeout)
 	job := &standaloneJob{req: req, frame: msg.frame, generation: img.generation, cellW: img.cellW, cellH: img.cellH, cancel: cancel}
@@ -274,7 +300,7 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 			send(standaloneJobDone{job: job})
 		}
 	}()
-	return nil
+	return tea.Batch(superseded...)
 }
 
 // finish consumes the finished job: a result for an older generation, a
@@ -285,18 +311,33 @@ func (img *standaloneImages) finish(job *standaloneJob) tea.Cmd {
 		return nil // cancelled
 	}
 	img.job = nil
+	reqs := []chatui.PreviewRequest{job.req}
+	for _, f := range job.followers {
+		reqs = append(reqs, f.req)
+	}
+	each := func(code string) tea.Cmd {
+		var cmds []tea.Cmd
+		for _, r := range reqs {
+			cmds = append(cmds, previewError(r, code))
+		}
+		return tea.Batch(cmds...)
+	}
 	switch {
 	case job.generation != img.generation || !img.supported() || job.cellW != img.cellW || job.cellH != img.cellH:
-		return previewError(job.req, "stale")
+		return each("stale")
 	case errors.Is(job.err, chatimage.ErrNotPNG):
-		return previewError(job.req, "not_png")
+		return each("not_png")
 	case errors.Is(job.err, chatimage.ErrTooLarge):
-		return previewError(job.req, "too_large")
+		return each("too_large")
 	case job.err != nil:
-		return previewError(job.req, "failed")
+		return each("failed")
 	}
 	img.cache.Put(chatimage.CacheKey(job.frame, job.cellW, job.cellH), job.prepared)
-	return img.show(job.req, job.prepared)
+	cmds := make([]tea.Cmd, 0, len(reqs))
+	for _, r := range reqs {
+		cmds = append(cmds, img.show(r, job.prepared))
+	}
+	return tea.Sequence(cmds...)
 }
 
 // show deletes the previous image, transmits p under a new ID and answers
@@ -307,24 +348,28 @@ func (img *standaloneImages) show(req chatui.PreviewRequest, p chatimage.Prepare
 		return previewError(req, "failed")
 	}
 	var seq strings.Builder
-	if img.shown {
-		seq.WriteString(chatimage.DeleteSequence(img.active.ID))
+	// At the limit the oldest shown preview goes first.
+	for len(img.active) >= max(img.limit, 1) {
+		seq.WriteString(chatimage.DeleteSequence(img.active[0].ID))
+		img.active = img.active[1:]
 	}
 	seq.WriteString(chatimage.TransmitSequence(id, p))
-	img.active = chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text()}
-	img.shown = true
-	ready := chatui.PreviewReadyMsg{Request: req.Request, Generation: img.generation, Token: img.active.Token,
+	shown := chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text()}
+	img.active = append(img.active, shown)
+	ready := chatui.PreviewReadyMsg{Request: req.Request, Generation: img.generation, Token: shown.Token,
 		ID: id, Cols: p.Cols, Rows: p.Rows, Format: p.Format, Animated: p.Animated}
 	return tea.Sequence(tea.Raw(seq.String()), func() tea.Msg { return ready })
 }
 
-// release deletes the shown image if token names it.
+// release deletes the shown image token names, and only it.
 func (img *standaloneImages) release(token string) tea.Cmd {
-	if !img.shown || token == "" || img.active.Token != token {
-		return nil
+	for i, p := range img.active {
+		if token != "" && p.Token == token {
+			img.active = append(append([]chatimage.Placement(nil), img.active[:i]...), img.active[i+1:]...)
+			return tea.Raw(chatimage.DeleteSequence(p.ID))
+		}
 	}
-	img.shown = false
-	return tea.Raw(chatimage.DeleteSequence(img.active.ID))
+	return nil
 }
 
 // filter neutralizes every placeholder cell that is not one of the shown
@@ -335,7 +380,7 @@ func (img *standaloneImages) filter(content string) string {
 	}
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
-		lines[i] = chatimage.FilterLine(line, img.active, img.shown)
+		lines[i] = chatimage.FilterLine(line, img.active)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -347,8 +392,8 @@ func (img *standaloneImages) close(w io.Writer) {
 		img.job.cancel()
 		img.job = nil
 	}
-	if img.shown {
-		img.shown = false
-		_, _ = io.WriteString(w, chatimage.DeleteSequence(img.active.ID))
+	for _, p := range img.active {
+		_, _ = io.WriteString(w, chatimage.DeleteSequence(p.ID))
 	}
+	img.active = nil
 }

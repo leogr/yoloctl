@@ -6,7 +6,7 @@ Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying change
 as a chip in its message: a type mark, the name in bold, its size and kind
 (the name's extension, `2048 B · PDF`) on a raised background, then its
 buttons. The kind comes from the name and size only: a `.png`, `.jpg` or
-`.jpeg` name is an image (▣), `.gif` an animation (▶), each up to the host's
+`.jpeg` name is an image (▣), `.gif` an animation (▣ too: it shows still), each up to the host's
 fetch bound (`chatimage.MaxArtifactBytes`, 4 MiB); anything else, or larger,
 is a document (≡). Whether a file is an image is still decided by the host's
 decode. [1](#source-1)
@@ -30,14 +30,36 @@ transparent colour. The ready reply names the decoded format (`png`, `jpeg`,
 frame by walking the GIF's blocks, decoding none. A file that is none of
 them answers "not a PNG, JPEG or GIF image". [4](#source-4)
 
-[FACT] The pane captions a GIF `GIF · first frame` when it is animated and
-the text width holds that, otherwise `GIF`. A GIF leaves one row of pane
-space for that caption (the host's image cap bounds the picture alone), so
-chip, picture and caption fit together. Before the host decodes it only the
-name hints at a GIF; once the ready reply names the format, the fit check
-refits a wrong guess once (a GIF named `.png`, a PNG named `.gif`). After a `not_png` refusal the view marks that file (artifact ID
-and digest): its chip says `not an image`, has no Show, and neither it nor
-Actions asks again; other failures stay retryable. [5](#source-5)
+[FACT] A shown image is drawn in a rounded frame in the frame colour
+(leogr's layout P2, round 4): ✕ in the top border hides it, as a click on
+the picture does; an animated GIF's `GIF · first frame` (else `GIF`) is in the
+bottom border, widening the frame where the text column allows. While shown,
+its chip has a row of its own at the frame's left edge, with its name in the
+frame colour and no button: the layout lays its line out in slices (before,
+chip, after) and maps their rows back, so the text, copy and tables
+are unchanged (a chip in a table keeps its cell). The request leaves 4 columns
+and 2 rows for the frame, and the message's rows after the chip counted in
+that same layout, shown or not, so chip, frame and that text stay on screen
+together and a shown image is never asked for again by itself. GIFs use ▣ as images do. A chip never breaks across
+lines (non-breaking spaces); wider than the line, its name is shortened, then
+its kind and size drop, while copy keeps the whole label (Quote of a
+message with file chips stays refused outside source view, Alt+Y, as before). After a
+`not_png` refusal the view marks that file (artifact ID and digest): its chip
+says `not an image`, has no Show, and nothing asks again; other failures stay
+retryable by a click. [5](#source-5)
+
+[FACT] The newest image chip in view shows by itself, once per file in the
+view (any request counts), and only the newest: once it is shown or asked
+for, no older one is. In view means on the frame about to be drawn while the
+person follows the latest messages, with no window, prompt or On you view
+over them. Never a ≡ chip, a refused file or one the person hid; one
+automatic request at a time; at the limit only an automatic preview gives
+way, never the person's. `hidden` and `busy` answers do not count as asked:
+after `hidden` the chat waits for the host's `shown`, after `busy` for its
+next change. Other failures are quiet: the chip says why (`no preview`, `too
+large to preview`), nothing in the status line, no retry until a click.
+Previews of another channel are released, so a switch leaves none. A refused
+`seams.image_previews` turns previews off and says so once. [5](#source-5) [7](#source-7)
 
 [FACT] Tests cover the kinds by name and size, a document chip without Show,
 the label beside a message reference, a preview from the actions under its
@@ -49,9 +71,10 @@ the pane relay [6](#source-6).
 
 ## Sources
 
-1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L28) — `chipKind`, `chipParts`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L489) — the chip's pieces and copy label; transcript.go body cache key.
-3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L15) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
+1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L30) — `chipKind`, `chipParts`.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L691) — the chip's pieces and copy label; transcript.go body cache key.
+3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L16) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
 4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L61) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `Animated`, `validFormat`; `gifFrames`, `gifBackground`; formats_test.go.
-5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L406) — the caption row; `imageRows`, `previewSpace`, `notImage`; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L588) — `drawFramedPreview`, `imageRowsFor`, `autoPreview`, `autoChip`, `chipFailure`, `notImage`; `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
 6. <a id="source-6"></a> [image_broker_gif_test.go](../../internal/tui/image_broker_gif_test.go#L35) — the TUI host's ready frame; `TestStandaloneReadyNamesAGIFsFormat` and `TestChatPreviewBridge` in cmd/yoloctl for the standalone chat and the pane relay.
+7. <a id="source-7"></a> [preview_auto_test.go](../../internal/chatui/preview_auto_test.go#L1) — auto-show, limits, the frame at 20–100 columns; image_broker_n_test.go and chat_image_standalone_n_test.go for the hosts.

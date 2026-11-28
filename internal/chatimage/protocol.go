@@ -36,19 +36,22 @@ const (
 	maxTokenBytes    = 64
 )
 
-// Operations. Host → child: capability, ready, error. Child → host: preview,
-// release.
+// Operations. Host → child: capability, ready, error, shown. Child → host:
+// preview, release.
 const (
 	OpCapability = "capability"
 	OpReady      = "ready"
 	OpError      = "error"
 	OpPreview    = "preview"
 	OpRelease    = "release"
+	// OpShown tells a pane the host answered hidden that it is now visible
+	// (its tab is current, no sibling is zoomed over it).
+	OpShown = "shown"
 )
 
 // Error codes a host may report for a preview request.
 var errorCodes = map[string]bool{
-	"unsupported": true, "busy": true, "not_png": true, "too_large": true,
+	"unsupported": true, "busy": true, "not_png": true, "too_large": true, "hidden": true,
 	"unavailable": true, "denied": true, "failed": true, "stale": true,
 }
 
@@ -89,13 +92,18 @@ type Frame struct {
 	// preview shows its first frame; Animated says the GIF has more.
 	Format   string `json:"format,omitempty"`
 	Animated bool   `json:"animated,omitempty"`
+	// Auto marks a preview the chat asked for by itself (the newest image in
+	// view): a person's request ends an automatic read in flight.
+	Auto bool `json:"auto,omitempty"`
 
 	// error
 	Code string `json:"code,omitempty"`
 }
 
 // FromHost reports whether op is sent by the host.
-func FromHost(op string) bool { return op == OpCapability || op == OpReady || op == OpError }
+func FromHost(op string) bool {
+	return op == OpCapability || op == OpReady || op == OpError || op == OpShown
+}
 
 // Validate checks the frame's version, operation and fields. Fields that do
 // not belong to the operation must be empty.
@@ -111,7 +119,7 @@ func (f Frame) Validate() error {
 			return errors.New("invalid image capability")
 		}
 	case OpPreview:
-		allowed = set("Generation", "Request", "RoomID", "DiskID", "HumanID", "ChannelID", "Channel", "MessageID", "Artifact", "Bytes", "SHA256", "Chip", "MaxCols", "MaxRows")
+		allowed = set("Generation", "Request", "RoomID", "DiskID", "HumanID", "ChannelID", "Channel", "MessageID", "Artifact", "Bytes", "SHA256", "Chip", "MaxCols", "MaxRows", "Auto")
 		if f.Generation == 0 || f.Request == 0 {
 			return errors.New("image preview needs a generation and a request")
 		}
@@ -149,6 +157,8 @@ func (f Frame) Validate() error {
 		if !validToken(f.Token) {
 			return errors.New("invalid image release")
 		}
+	case OpShown:
+		allowed = set()
 	default:
 		return fmt.Errorf("unknown image control operation %q", f.Op)
 	}
@@ -176,7 +186,7 @@ func (f Frame) present() map[string]bool {
 		"Channel": f.Channel != "", "MessageID": f.MessageID != "", "Artifact": f.Artifact != "",
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",
 		"Token": f.Token != "", "ID": f.ID != 0, "Cols": f.Cols != 0, "Rows": f.Rows != 0,
-		"Code": f.Code != "", "Format": f.Format != "", "Animated": f.Animated,
+		"Code": f.Code != "", "Format": f.Format != "", "Animated": f.Animated, "Auto": f.Auto,
 	}
 }
 

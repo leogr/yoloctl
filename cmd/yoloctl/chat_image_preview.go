@@ -81,6 +81,8 @@ func (c *chatPreviews) relay(send func(tea.Msg)) {
 				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated})
 			case chatimage.OpError:
 				send(chatui.PreviewErrorMsg{Request: f.Request, Code: f.Code})
+			case chatimage.OpShown:
+				send(chatui.PreviewShownMsg{})
 			}
 		}
 	}()
@@ -96,5 +98,5 @@ func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chat
 	return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request,
 		RoomID: id.RoomID, DiskID: id.DiskID, HumanID: id.HumanID, ChannelID: id.ChannelID, Channel: req.Channel,
 		MessageID: req.MessageID, Artifact: req.Artifact.ID, Bytes: req.Artifact.Bytes, SHA256: req.Artifact.SHA256,
-		Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows}, nil
+		Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Auto: req.Auto}, nil
 }

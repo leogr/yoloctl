@@ -96,12 +96,12 @@ func TestBrokerProbesOnFirstChatPaneAndAnswersHeldRequests(t *testing.T) {
 
 func TestBrokerReleasesOnExitAndBoundsItsInbox(t *testing.T) {
 	m, s := brokerModel(t)
-	m.imageRegistry.Activate(s, chatimage.Placement{ID: 5, Rows: 1, Cols: 1, Token: "t1"}, "chip")
+	m.imageRegistry.Activate(s, chatimage.Placement{ID: 5, Rows: 1, Cols: 1, Token: "t1"}, "chip", 1)
 	if _, ok := m.imageRegistry.ReleaseToken(s, "t2"); ok {
 		t.Fatal("a stale token released the preview")
 	}
 	_, _ = m.Update(tabExitMsg{session: s})
-	if _, ok := m.imageRegistry.Active(s); ok {
+	if _, ok := activeOne(m.imageRegistry, s); ok {
 		t.Fatal("ended session kept its preview")
 	}
 	handle := m.imageHandler()
@@ -242,7 +242,7 @@ func TestBrokerFetchesPreparesTransmitsAndRegisters(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		raw.WriteString(rawOutput(m.syncImages(), m)) // only here: no other path consumes the job
-		if _, ok := m.imageRegistry.Active(s); ok {
+		if _, ok := activeOne(m.imageRegistry, s); ok {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -250,7 +250,7 @@ func TestBrokerFetchesPreparesTransmitsAndRegisters(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	p, _ := m.imageRegistry.Active(s)
+	p, _ := activeOne(m.imageRegistry, s)
 	// A 40×20 picture keeps its own size: 4×1 cells, not the 60-cell width.
 	if p.Cols != 4 || p.Rows != 1 || p.Token == "" || space != "" {
 		t.Fatalf("placement %+v space %q", p, space)
@@ -285,7 +285,9 @@ func TestBrokerAnswersBusyStaleAndFailures(t *testing.T) {
 	})
 	m.imageHandler()(s, previewFrame(1))
 	_ = m.syncImages()
-	m.imageHandler()(s, previewFrame(2)) // the slot is taken
+	other := previewFrame(2) // another file: the slot is taken
+	other.Artifact = "11111111-89ab-cdef-0123-456789abcdef"
+	m.imageHandler()(s, other)
 	_ = m.syncImages()
 	pump(t, m, s, func() bool { return strings.Contains(s.GridText(), `"request":2,"code":"busy"`) })
 	m.hostGeometry.width = 12 // the measurement changed while reading
@@ -302,7 +304,7 @@ func TestBrokerAnswersBusyStaleAndFailures(t *testing.T) {
 			return strings.Contains(s.GridText(), `"request":`+strconv.Itoa(int(c.request))+`,"code":"`+c.code+`"`)
 		})
 	}
-	if _, ok := m.imageRegistry.Active(s); ok {
+	if _, ok := activeOne(m.imageRegistry, s); ok {
 		t.Fatal("a failed preview was registered")
 	}
 }
@@ -328,7 +330,7 @@ func TestBrokerReadyFollowsTransmitAndCleansUp(t *testing.T) {
 	}
 	_ = rawOutput(cmd, m) // the transmit, then the ready message
 	pump(t, m, s, func() bool { return strings.Contains(s.GridText(), `"op":"ready"`) })
-	p, _ := m.imageRegistry.Active(s)
+	p, _ := activeOne(m.imageRegistry, s)
 	var out strings.Builder
 	m.deleteOwnedImages(&out)
 	if out.String() != chatimage.DeleteSequence(p.ID) {
@@ -390,7 +392,7 @@ func TestBrokerReshowsACachedPreviewWithoutAnotherRead(t *testing.T) {
 		deadline := time.Now().Add(10 * time.Second)
 		for {
 			raw.WriteString(rawOutput(m.syncImages(), m))
-			if p, ok := m.imageRegistry.Active(s); ok {
+			if p, ok := activeOne(m.imageRegistry, s); ok {
 				return p, raw.String()
 			}
 			if time.Now().After(deadline) {
@@ -421,4 +423,13 @@ func TestBrokerReshowsACachedPreviewWithoutAnotherRead(t *testing.T) {
 	if reads.Load() != 2 {
 		t.Fatalf("%d reads after a pane ended, want 2", reads.Load())
 	}
+}
+
+// activeOne is a pane's newest preview at the default limit.
+func activeOne(r *chatimage.Registry, owner any) (chatimage.Placement, bool) {
+	ps := r.Active(owner)
+	if len(ps) == 0 {
+		return chatimage.Placement{}, false
+	}
+	return ps[len(ps)-1], true
 }

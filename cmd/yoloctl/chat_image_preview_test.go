@@ -54,10 +54,12 @@ func TestChatPreviewBridge(t *testing.T) {
 	_ = host.Send(chatimage.Frame{Op: chatimage.OpCapability, Generation: 3, Supported: true, MaxCols: 60, MaxRows: 12})
 	// The ready frame's format reaches the pane (archyFable, #9e slice 2).
 	_ = host.Send(chatimage.Frame{Op: chatimage.OpReady, Generation: 3, Request: 4, Token: "tok", ID: 9, Cols: 2, Rows: 1, Format: chatimage.FormatGIF, Animated: true})
+	_ = host.Send(chatimage.Frame{Op: chatimage.OpShown}) // the pane is visible again
 	_ = host.Close()
 	want := []tea.Msg{
 		chatui.PreviewCapabilityMsg{Supported: true, Generation: 3, MaxCols: 60, MaxRows: 12},
 		chatui.PreviewReadyMsg{Request: 4, Generation: 3, Token: "tok", ID: 9, Cols: 2, Rows: 1, Format: chatimage.FormatGIF, Animated: true},
+		chatui.PreviewShownMsg{},
 		chatui.PreviewCapabilityMsg{},
 	}
 	for i, w := range want {

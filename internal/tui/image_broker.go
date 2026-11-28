@@ -43,6 +43,9 @@ type imageJob struct {
 	cellW      int
 	cellH      int
 	cancel     context.CancelFunc
+	// followers asked for the same file at the same size while it was read:
+	// each gets its own placement (or the same error) from this one read.
+	followers []imageMsg
 	// set by the worker when done
 	prepared chatimage.Prepared
 	err      error
@@ -63,6 +66,8 @@ type imageBroker struct {
 		generation       uint64
 	}
 	told map[*term.Session]uint64
+	// hidden are panes answered hidden: told once they are shown.
+	hidden map[*term.Session]bool
 	// job is the single fetch/decode slot; deletes are image IDs to free.
 	job     *imageJob
 	deletes []uint32
@@ -152,6 +157,18 @@ func (m *model) syncImages() tea.Cmd {
 			delete(b.told, s)
 		}
 	}
+	for s := range b.hidden {
+		switch {
+		case !live[s]:
+			delete(b.hidden, s)
+		case m.paneShown(s):
+			// Only a queued frame counts: a refused one is sent again on a
+			// later update, as for the capability.
+			if m.sendImage(s, chatimage.Frame{Op: chatimage.OpShown}) {
+				delete(b.hidden, s)
+			}
+		}
+	}
 	for _, msg := range inbox {
 		switch msg.frame.Op {
 		case chatimage.OpRelease:
@@ -207,6 +224,39 @@ func (m *model) answerPreview(msg imageMsg) tea.Cmd {
 		code = "stale"
 	case !a.supported || !m.imagesSupported():
 		code = "unsupported"
+	case msg.frame.Auto && !m.paneShown(msg.session):
+		// A chat in a background tab costs nothing by itself: no read. It
+		// is told when it is shown (syncImages), to ask again then.
+		code = "hidden"
+		if b.hidden == nil {
+			b.hidden = map[*term.Session]bool{}
+		}
+		b.hidden[msg.session] = true
+	}
+	// Before the cache: a person's request, even one the cache answers,
+	// ends an automatic read, so its late result never replaces theirs.
+	if j := b.job; code == "" && j != nil && ReadChatArtifact != nil {
+		switch {
+		case chatimage.CacheKey(j.msg.frame, j.cellW, j.cellH) == key && j.cellW == m.hostGeometry.width && j.cellH == m.hostGeometry.height:
+			// The same file at the same size is being read: this request
+			// gets its own placement from that one read, which a person's
+			// request makes theirs (no longer ended by another).
+			j.followers = append(j.followers, msg)
+			if !msg.frame.Auto {
+				j.msg.frame.Auto = false
+			}
+			return nil
+		case j.msg.frame.Auto && !msg.frame.Auto:
+			// A person's request never waits for an automatic one: that
+			// read ends, its request is answered busy (quietly, by the
+			// chat), and this one starts at once.
+			j.cancel()
+			b.job = nil
+			m.sendImage(j.msg.session, chatimage.Frame{Op: chatimage.OpError, Generation: a.generation, Request: j.msg.frame.Request, Code: "busy"})
+			for _, f := range j.followers {
+				m.sendImage(f.session, chatimage.Frame{Op: chatimage.OpError, Generation: a.generation, Request: f.frame.Request, Code: "busy"})
+			}
+		}
 	}
 	if code == "" {
 		// A preview shown before, at this cell size and under the same
@@ -260,10 +310,14 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 	b.job = nil
 	s, f := job.msg.session, job.msg.frame
 	reply := func(code string) {
-		m.sendImage(s, chatimage.Frame{Op: chatimage.OpError, Generation: b.advertised.generation, Request: f.Request, Code: code})
+		for _, w := range append([]imageMsg{job.msg}, job.followers...) {
+			if live[w.session] {
+				m.sendImage(w.session, chatimage.Frame{Op: chatimage.OpError, Generation: b.advertised.generation, Request: w.frame.Request, Code: code})
+			}
+		}
 	}
 	switch {
-	case !live[s]:
+	case !live[s] && len(job.followers) == 0:
 		return nil
 	case job.generation != b.advertised.generation || !m.imagesSupported() ||
 		job.cellW != m.hostGeometry.width || job.cellH != m.hostGeometry.height:
@@ -280,7 +334,16 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 		return nil
 	}
 	b.cache.Put(chatimage.CacheKey(f, job.cellW, job.cellH), job.prepared)
-	return m.showPrepared(s, f, job.generation, job.prepared)
+	var cmds []tea.Cmd
+	if live[s] {
+		cmds = append(cmds, m.showPrepared(s, f, job.generation, job.prepared))
+	}
+	for _, w := range job.followers {
+		if live[w.session] {
+			cmds = append(cmds, m.showPrepared(w.session, w.frame, job.generation, job.prepared))
+		}
+	}
+	return tea.Sequence(cmds...)
 }
 
 // showPrepared transmits a prepared preview under a new ID, registers it for
@@ -294,7 +357,8 @@ func (m *model) showPrepared(s *term.Session, f chatimage.Frame, generation uint
 	}
 	token := rand.Text()[:20]
 	placement := chatimage.Placement{ID: id, Rows: prepared.Rows, Cols: prepared.Cols, Token: token}
-	if old, replaced := m.imageRegistry.Activate(s, placement, f.Chip); replaced {
+	evicted, _ := m.imageRegistry.Activate(s, placement, f.Chip, m.previewLimit())
+	for _, old := range evicted {
 		b.deletes = append(b.deletes, old.ID)
 	}
 	ready := imageReadyMsg{session: s, frame: chatimage.Frame{Op: chatimage.OpReady, Generation: generation, Request: f.Request,
@@ -312,9 +376,39 @@ type imageReadyMsg struct {
 }
 
 func (m *model) imageReady(msg imageReadyMsg) {
-	if p, ok := m.imageRegistry.Active(msg.session); ok && p.Token == msg.frame.Token {
-		m.sendImage(msg.session, msg.frame)
+	for _, p := range m.imageRegistry.Active(msg.session) {
+		if p.Token == msg.frame.Token {
+			m.sendImage(msg.session, msg.frame)
+			return
+		}
 	}
+}
+
+// paneShown reports whether s is a pane of the current tab.
+func (m *model) paneShown(s *term.Session) bool {
+	cur := m.tabs.Current()
+	if cur == nil {
+		return false
+	}
+	if z := cur.Layout.Zoomed(); z != nil {
+		return z.Session == s // a zoomed pane hides its siblings
+	}
+	for _, p := range cur.Layout.Panes() {
+		if p.Session == s {
+			return true
+		}
+	}
+	return false
+}
+
+// previewLimit is how many previews one chat pane may show at once: the
+// chat asks for no more (seams.image_previews), and this host keeps no more.
+func (m *model) previewLimit() int {
+	n, err := m.cfg.ImagePreviews()
+	if err != nil {
+		return 1 // the chat shows none and says why
+	}
+	return n
 }
 
 // endImagePane handles a pane that ended: its in-flight read stops promptly
@@ -322,7 +416,13 @@ func (m *model) imageReady(msg imageReadyMsg) {
 // connection clears the preview cache.
 func (m *model) endImagePane(s *term.Session) {
 	if job := m.images.job; job != nil && job.msg.session == s {
-		job.cancel()
+		kept := false
+		for _, w := range job.followers {
+			kept = kept || w.session != s
+		}
+		if !kept { // another pane waiting on this read keeps it going
+			job.cancel()
+		}
 	}
 	delete(m.pastes, s)
 	if s.HasImageChannel() {

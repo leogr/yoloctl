@@ -13,7 +13,7 @@ func TestFilterLineAdmitsOnlyTheSessionsPlacement(t *testing.T) {
 	p := Placement{ID: 0x010203, Rows: 2, Cols: 3}
 	link := "\x1b]8;;https://example.org\x1b\\"
 	good := "x " + rgb(p.ID) + tile(0, 0) + tile(0, 2) + "\x1b[0m " + link + "y\x1b]8;;\x1b\\"
-	if got := FilterLine(good, p, true); got != good {
+	if got := FilterLine(good, []Placement{p}); got != good {
 		t.Fatalf("valid cells changed:\n%q\n%q", got, good)
 	}
 	for name, bad := range map[string]string{
@@ -29,17 +29,17 @@ func TestFilterLineAdmitsOnlyTheSessionsPlacement(t *testing.T) {
 		"reset colour":     rgb(p.ID) + "\x1b[0m" + tile(0, 0),
 		"default fg after": rgb(p.ID) + "\x1b[39m" + tile(0, 0),
 	} {
-		got := FilterLine("a"+bad+"b", p, true)
+		got := FilterLine("a"+bad+"b", []Placement{p})
 		if strings.ContainsRune(got, Placeholder) || !strings.HasPrefix(got, "a") || !strings.HasSuffix(got, " b") {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
 	// A session without a registered preview shows no placeholder at all.
-	if got := FilterLine(good, p, false); strings.ContainsRune(got, Placeholder) {
+	if got := FilterLine(good, nil); strings.ContainsRune(got, Placeholder) {
 		t.Fatalf("unregistered session kept a placeholder: %q", got)
 	}
 	// Width is kept: one inert cell per placeholder cell.
-	if got := FilterLine("|"+tile(0, 0)+tile(0, 1)+"|", p, false); got != "|  |" {
+	if got := FilterLine("|"+tile(0, 0)+tile(0, 1)+"|", nil); got != "|  |" {
 		t.Fatalf("width changed: %q", got)
 	}
 }
@@ -48,31 +48,85 @@ func TestRegistryIsPerOwnerAndRecordsChips(t *testing.T) {
 	l := NewLedger()
 	r := NewRegistry(l)
 	a, b := new(int), new(int)
-	r.Activate(a, Placement{ID: 7, Rows: 1, Cols: 1}, "[file a.png · 1 KiB]")
-	if _, ok := r.Active(b); ok {
+	r.Activate(a, Placement{ID: 7, Rows: 1, Cols: 1, Token: "t7"}, "[file a.png · 1 KiB]", 1)
+	if len(r.Active(b)) != 0 {
 		t.Fatal("another owner inherited the preview")
 	}
-	if p, ok := r.Active(a); !ok || p.ID != 7 {
-		t.Fatalf("active %v %v", p, ok)
+	if ps := r.Active(a); len(ps) != 1 || ps[0].ID != 7 {
+		t.Fatalf("active %v", ps)
 	}
 	if l.Chip(7) != "[file a.png · 1 KiB]" {
 		t.Fatal("chip not recorded")
 	}
-	r.Activate(a, Placement{ID: 8, Rows: 1, Cols: 1}, "[file b.png · 1 KiB]")
-	if p, _ := r.Active(a); p.ID != 8 {
-		t.Fatal("one preview per owner")
+	// At the limit the oldest goes first.
+	if ev, _ := r.Activate(a, Placement{ID: 8, Rows: 1, Cols: 1, Token: "t8"}, "[file b.png · 1 KiB]", 1); len(ev) != 1 || ev[0].ID != 7 {
+		t.Fatalf("evicted %v", ev)
+	}
+	if ps := r.Active(a); len(ps) != 1 || ps[0].ID != 8 {
+		t.Fatal("one preview per owner at limit 1")
 	}
 	r.Release(a)
-	if _, ok := r.Active(a); ok {
+	if len(r.Active(a)) != 0 {
 		t.Fatal("released preview still active")
 	}
 	if l.Chip(8) != "[file b.png · 1 KiB]" {
 		t.Fatal("copy provenance lost on release")
 	}
 	for _, bad := range []Placement{{ID: 0, Rows: 1, Cols: 1}, {ID: 1 << 24, Rows: 1, Cols: 1}, {ID: 9}} {
-		r.Activate(b, bad, "x")
-		if _, ok := r.Active(b); ok {
+		r.Activate(b, bad, "x", 3)
+		if len(r.Active(b)) != 0 {
 			t.Fatalf("invalid placement %+v accepted", bad)
+		}
+	}
+}
+
+// With a limit of 3 an owner keeps three previews, oldest first; a token
+// releases only its own, and a fourth evicts the oldest.
+func TestRegistryKeepsUpToTheLimit(t *testing.T) {
+	r := NewRegistry(NewLedger())
+	a := new(int)
+	for id := uint32(1); id <= 3; id++ {
+		if ev, _ := r.Activate(a, Placement{ID: id, Rows: 1, Cols: 1, Token: string(rune('a' + id))}, "c", 3); len(ev) != 0 {
+			t.Fatalf("evicted %v below the limit", ev)
+		}
+	}
+	if _, ok := r.ReleaseToken(a, "stale"); ok {
+		t.Fatal("an unknown token released something")
+	}
+	if p, ok := r.ReleaseToken(a, "c"); !ok || p.ID != 2 {
+		t.Fatalf("release by token %v %v", p, ok)
+	}
+	r.Activate(a, Placement{ID: 4, Rows: 1, Cols: 1, Token: "e"}, "c", 3)
+	ev, _ := r.Activate(a, Placement{ID: 5, Rows: 1, Cols: 1, Token: "f"}, "c", 3)
+	if len(ev) != 1 || ev[0].ID != 1 {
+		t.Fatalf("evicted %v, want the oldest", ev)
+	}
+	var ids []uint32
+	for _, p := range r.Active(a) {
+		ids = append(ids, p.ID)
+	}
+	if len(ids) != 3 || ids[0] != 3 || ids[1] != 4 || ids[2] != 5 {
+		t.Fatalf("active %v", ids)
+	}
+}
+
+// With several placements live, each admits only its own cells; a forged
+// ID, a cell outside its own size, or a released placement shows nothing.
+func TestFilterLineWithSeveralPlacements(t *testing.T) {
+	p, q := Placement{ID: 0x010203, Rows: 2, Cols: 2}, Placement{ID: 0x0a0b0c, Rows: 1, Cols: 4}
+	ps := []Placement{p, q}
+	good := rgb(p.ID) + tile(1, 1) + rgb(q.ID) + tile(0, 3)
+	if got := FilterLine(good, ps); got != good {
+		t.Fatalf("valid cells changed: %q", got)
+	}
+	for name, bad := range map[string]string{
+		"forged id":          rgb(0x111111) + tile(0, 0),
+		"p's cell outside":   rgb(p.ID) + tile(0, 3),
+		"q's row outside":    rgb(q.ID) + tile(1, 0),
+		"released placement": rgb(0x0d0e0f) + tile(0, 0),
+	} {
+		if got := FilterLine(bad, ps); strings.ContainsRune(got, Placeholder) {
+			t.Errorf("%s kept a placeholder: %q", name, got)
 		}
 	}
 }
@@ -90,13 +144,13 @@ func TestFilterLineScansEscapesStrictly(t *testing.T) {
 		"OSC ESC not ST":    "a\x1b]8;;x\x1b" + tile(0, 0) + "Z",
 		"ESC then non-text": "a\x1b\x01" + tile(0, 0) + "Z",
 	} {
-		if got := FilterLine(row, p, false); strings.ContainsRune(got, Placeholder) {
+		if got := FilterLine(row, nil); strings.ContainsRune(got, Placeholder) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
 	// Well-formed sequences still pass through and still set the colour.
 	ok := "\x1b]8;;https://example.org\x1b\\" + cell + "\x1b]8;;\x07"
-	if got := FilterLine(ok, p, true); got != ok {
+	if got := FilterLine(ok, []Placement{p}); got != ok {
 		t.Fatalf("well-formed row changed: %q", got)
 	}
 }

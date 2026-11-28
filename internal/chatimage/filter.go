@@ -17,61 +17,73 @@ type Placement struct {
 	Token      string // host-issued; the child releases by it
 }
 
-// Registry records, per owning session, the one preview it may display. The
-// owner is the host's session value (compared by identity), so a replaced or
-// reopened session never inherits an earlier registration. IDs route cells to
-// images; they are not secrets.
+// Registry records, per owning session, the previews it may display, oldest
+// first. The owner is the host's session value (compared by identity), so a
+// replaced or reopened session never inherits an earlier registration. IDs
+// route cells to images; they are not secrets.
 type Registry struct {
 	mu     sync.Mutex
-	active map[any]Placement
+	active map[any][]Placement
 	ledger *Ledger
 }
 
 // NewRegistry returns an empty registry that records chips in ledger.
 func NewRegistry(ledger *Ledger) *Registry {
-	return &Registry{active: map[any]Placement{}, ledger: ledger}
+	return &Registry{active: map[any][]Placement{}, ledger: ledger}
 }
 
-// Activate makes p the owner's one displayed preview, replacing any earlier
-// one, and records its chip for copy.
-// It returns the replaced preview, whose image the caller deletes.
-func (r *Registry) Activate(owner any, p Placement, chip string) (replaced Placement, ok bool) {
+// Activate adds p to the owner's displayed previews and records its chip for
+// copy. With limit already displayed, the oldest go first: it returns them,
+// and the caller deletes their images.
+func (r *Registry) Activate(owner any, p Placement, chip string, limit int) (evicted []Placement, ok bool) {
 	if r == nil || owner == nil || p.ID == 0 || p.ID > 0xffffff || p.Rows < 1 || p.Cols < 1 {
-		return Placement{}, false
+		return nil, false
 	}
+	limit = max(limit, 1)
 	r.mu.Lock()
-	replaced, ok = r.active[owner]
-	r.active[owner] = p
+	list := r.active[owner]
+	if n := len(list) - (limit - 1); n > 0 {
+		evicted = append(evicted, list[:n]...)
+		list = list[n:]
+	}
+	r.active[owner] = append(append([]Placement(nil), list...), p)
 	r.mu.Unlock()
 	r.ledger.Remember(p.ID, chip)
-	return replaced, ok
+	return evicted, true
 }
 
-// ReleaseToken forgets the owner's preview only if token names it, so a
-// stale release cannot remove a newer preview.
+// ReleaseToken forgets the owner's preview that token names, so a stale
+// release cannot remove another or a newer preview.
 func (r *Registry) ReleaseToken(owner any, token string) (Placement, bool) {
-	if r == nil {
+	if r == nil || token == "" {
 		return Placement{}, false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if p, ok := r.active[owner]; ok && token != "" && p.Token == token {
-		delete(r.active, owner)
-		return p, true
+	list := r.active[owner]
+	for i, p := range list {
+		if p.Token == token {
+			r.active[owner] = append(append([]Placement(nil), list[:i]...), list[i+1:]...)
+			if len(r.active[owner]) == 0 {
+				delete(r.active, owner)
+			}
+			return p, true
+		}
 	}
 	return Placement{}, false
 }
 
-// Release forgets the owner's preview (close, access loss) and returns it.
-func (r *Registry) Release(owner any) (Placement, bool) {
+// Release forgets every preview of the owner (close, access loss) and
+// returns them.
+func (r *Registry) Release(owner any) []Placement {
 	if r == nil {
-		return Placement{}, false
+		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	p, ok := r.active[owner]
+	list := r.active[owner]
 	delete(r.active, owner)
-	return p, ok
+	return list
 }
 
 // All returns every registered preview, for freeing them when the host exits.
@@ -81,22 +93,21 @@ func (r *Registry) All() []Placement {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]Placement, 0, len(r.active))
-	for _, p := range r.active {
-		out = append(out, p)
+	var out []Placement
+	for _, list := range r.active {
+		out = append(out, list...)
 	}
 	return out
 }
 
-// Active returns the owner's displayed preview, if any.
-func (r *Registry) Active(owner any) (Placement, bool) {
+// Active returns the owner's displayed previews, oldest first.
+func (r *Registry) Active(owner any) []Placement {
 	if r == nil || owner == nil {
-		return Placement{}, false
+		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	p, ok := r.active[owner]
-	return p, ok
+	return append([]Placement(nil), r.active[owner]...)
 }
 
 // inert replaces a placeholder cell that may not be shown: same width, no
@@ -120,11 +131,11 @@ var diacriticIndex = func() map[rune]int {
 }()
 
 // FilterLine neutralizes every Kitty placeholder cell in one rendered row that
-// is not a complete cell of p: exactly a row and a column mark inside p's
-// size, drawn in p's 24-bit ID colour. With ok false (the session displays no
-// preview) every placeholder cell is neutralized. Escape sequences and other
-// text are kept byte for byte.
-func FilterLine(line string, p Placement, ok bool) string {
+// is not a complete cell of one of ps: exactly a row and a column mark inside
+// that placement's size, drawn in its 24-bit ID colour. With no placements
+// (the session displays no preview) every placeholder cell is neutralized.
+// Escape sequences and other text are kept byte for byte.
+func FilterLine(line string, ps []Placement) string {
 	if !strings.ContainsRune(line, Placeholder) {
 		return line
 	}
@@ -160,7 +171,7 @@ func FilterLine(line string, p Placement, ok bool) string {
 			marks = append(marks, idx)
 			j += msize
 		}
-		if ok && valid && fg == p.ID && len(marks) == 2 && marks[0] < p.Rows && marks[1] < p.Cols {
+		if valid && len(marks) == 2 && inside(ps, fg, marks[0], marks[1]) {
 			out.WriteString(line[i:j])
 		} else {
 			out.WriteString(inert)
@@ -168,6 +179,16 @@ func FilterLine(line string, p Placement, ok bool) string {
 		i = j
 	}
 	return out.String()
+}
+
+// inside reports a cell (row, col) of the placement whose ID is fg.
+func inside(ps []Placement, fg uint32, row, col int) bool {
+	for _, p := range ps {
+		if fg == p.ID {
+			return row < p.Rows && col < p.Cols
+		}
+	}
+	return false
 }
 
 // escapeLen is the length of a well-formed escape sequence at the start of s

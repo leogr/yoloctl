@@ -202,7 +202,11 @@ func TestStandaloneAnswersBusyStaleAndFailures(t *testing.T) {
 		}
 		return msgs[0].(chatui.PreviewErrorMsg).Code
 	}
-	cmd, _ := img.update(standaloneRequest(2))
+	// Another file while one is read is busy (the same file would share
+	// that read: TestStandaloneSameFileSharesOneRead).
+	other := standaloneRequest(2)
+	other.frame.Artifact = "11111111-89ab-cdef-0123-456789abcdef"
+	cmd, _ := img.update(other)
 	if c := code(cmd); c != "busy" {
 		t.Fatalf("second request: %s", c)
 	}

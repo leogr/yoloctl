@@ -221,7 +221,7 @@ func (m *Model) pointAt(x, y int) (selPoint, bool) {
 	case isPreviewRow(row):
 		// An image snaps to the end of the displayed row it follows.
 		body := m.body(&m.messages[msg], max(m.lastTextWidth, 1))
-		if n := m.previewRow(&m.messages[msg], lines, body.rows); n >= 0 {
+		if n := m.previewRow(&m.messages[msg], lines, body.rows, previewOfRow(row, len(lines))); n >= 0 {
 			br := body.rows[n]
 			return selPoint{key: row.key, line: br.Line, lo: br.End, hi: br.End}, true
 		}

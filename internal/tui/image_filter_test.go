@@ -30,7 +30,7 @@ func TestFramesAdmitPlaceholdersOnlyForTheirSession(t *testing.T) {
 		return s
 	}
 	owner, forger := start(), start()
-	m.imageRegistry.Activate(owner, chatimage.Placement{ID: id, Rows: 1, Cols: 2}, "[file a.png · 1 KiB]")
+	m.imageRegistry.Activate(owner, chatimage.Placement{ID: id, Rows: 1, Cols: 2}, "[file a.png · 1 KiB]", 1)
 	count := func(lines []string) int { return strings.Count(strings.Join(lines, "\n"), "\U0010EEEE") }
 	if got := count(m.sessionFrame(owner).Lines); got != 2 {
 		t.Fatalf("owner shows %d placeholder cells, want 2", got)
@@ -74,7 +74,7 @@ func TestTitlePlaceholdersNeverReachTheView(t *testing.T) {
 	}
 	t.Cleanup(s.Close)
 	_, _ = s.Write([]byte("\x1b]2;T" + tile + tile + "Z\x07"))
-	m.imageRegistry.Activate(s, chatimage.Placement{ID: 0x010203, Rows: 1, Cols: 2}, "chip")
+	m.imageRegistry.Activate(s, chatimage.Placement{ID: 0x010203, Rows: 1, Cols: 2}, "chip", 1)
 	m.tabs.Add(testTab(s, "chat", false))
 	m.tabs.Add(testTab(s, "chat", false)) // two tabs: the strip shows titles
 	m.focusPalette = false
