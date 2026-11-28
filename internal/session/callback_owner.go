@@ -50,7 +50,6 @@ type bridgeResult struct {
 	Error    string `json:"error,omitempty"`
 	Callback string `json:"callback,omitempty"` // approved or declined, for a page that asks for a browser reply
 	Port     int    `json:"port,omitempty"`     // the approved port
-	Verdict  string `json:"verdict,omitempty"`
 }
 
 // callbackProof is the one approved browser reply of a holder (h.callback,
@@ -164,40 +163,6 @@ func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper 
 	p.stop = func() bool { return stopView() && stopHost() }
 	h.logf("browser callback decision: port=%d decision=receive approved", port)
 	return true
-}
-
-// callbackConnection checks the bridge's zero-byte connection from local to
-// port for the approved request, and returns the accepted-socket verdict.
-// Without the approving view, after its deadline or for another port it reads
-// nothing.
-func (h *holder) callbackConnection(p *callbackProof, port, local int) string {
-	defer p.close()
-	if p == nil || p.port != port || local < 0 || local > 65535 {
-		h.logf("browser callback check: port=%d phase=connection approval=none reads=0", port)
-		return "unexpected"
-	}
-	if p.owner == nil || p.owner.ctx.Err() != nil || h.hostCtx.Err() != nil {
-		h.logf("browser callback check: port=%d phase=connection approval=lapsed reads=0", port)
-		return "lapsed"
-	}
-	if p.report.pins.caller != nil {
-		// The one wait for the program to accept keeps the single-wait
-		// fail-safe; the view or the session ending cancels it sooner.
-		ctx, cancel := context.WithTimeout(p.ctx, holderWaitFailSafe)
-		stop := context.AfterFunc(h.hostCtx, cancel)
-		p.reader.checkConnection(ctx, &p.report, port, local)
-		stop()
-		cancel()
-	}
-	// No success is reported for a view that went away during the check.
-	if p.report.Accepted == "ok" && (p.owner.ctx.Err() != nil || h.hostCtx.Err() != nil) {
-		p.report.Accepted = "lapsed"
-	}
-	h.logf("%s phase=connection", p.report.line(port))
-	if p.report.Accepted == "" {
-		return "unverified"
-	}
-	return p.report.Accepted
 }
 
 // newCallbackReader is replaced by tests that count or script reads.

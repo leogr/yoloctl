@@ -107,22 +107,11 @@ func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error
 		// CallbackPort is the explicit `open-url --callback-port`.
 		CallbackPort int         `json:"callback_port"`
 		Helper       *boxProcess `json:"helper"`
-		Connect      *struct {
-			Port  int `json:"port"`
-			Local int `json:"local"`
-		} `json:"connect"`
 	}
 	if decodeJSON(line, &request) != nil || request.CallbackPort < 0 || request.CallbackPort > 65535 {
 		return errors.New("invalid bridge request")
 	}
 	switch {
-	case request.Connect != nil:
-		// Proof stage: the bridge holds a zero-byte connection and waits
-		// for this verdict before closing it.
-		p := h.takeCallback()
-		go func() {
-			_ = send(bridgeResult{Verdict: h.callbackConnection(p, request.Connect.Port, request.Connect.Local)})
-		}()
 	case callbackPort(request.URL, request.CallbackPort) != 0:
 		// A page that asks for a browser reply: the explicit port, or the page's own loopback
 		// redirect_uri. A new one replaces any earlier approval.
@@ -165,15 +154,6 @@ func callbackPort(url string, flag int) int {
 		return intent.Port
 	}
 	return 0
-}
-
-// takeCallback removes the pending approval for the proof's connection.
-func (h *holder) takeCallback() *callbackProof {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	p := h.callback
-	h.callback = nil
-	return p
 }
 
 // dropCallback ends the pending reply: before delivery nothing was sent; a

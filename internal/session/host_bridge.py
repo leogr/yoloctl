@@ -32,16 +32,9 @@ try:
             raise ValueError("--callback-port needs a port from 1 to 65535")
         request["callback_port"] = int(args[1])
         args = args[2:]
-        if args == ["--proceed"]:
-            # Proof stage: the program is ready for the approved reply check.
-            request["proceed"] = True
-            args = []
-    if not request.get("proceed"):
-        if len(args) != 1 or len(args[0].encode()) > 8192:
-            raise ValueError("expected one HTTP(S) URL")
-        request["url"] = args[0]
-    elif args:
-        raise ValueError("--proceed takes no URL")
+    if len(args) != 1 or len(args[0].encode()) > 8192:
+        raise ValueError("expected one HTTP(S) URL")
+    request["url"] = args[0]
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(180)
     sock.connect(os.path.join(os.path.dirname(os.path.realpath(__file__)), "browser.sock"))
@@ -53,8 +46,6 @@ try:
     result = json.loads(line)
     if result.get("error"):
         raise ValueError(result["error"])
-    if result.get("verdict"):
-        print(result["verdict"])
 except (FileNotFoundError, ConnectionRefusedError):
     print("yoloctl browser: no active managed session for this box", file=sys.stderr)
     sys.exit(1)
@@ -300,7 +291,6 @@ def serve(directory):
     active = None
     pending = None  # (port, request) awaiting the person's choice
     approved = None  # port approved for one reply check
-    probe = None  # the zero-byte connection kept open through the verdict
     delivery = None  # the one approved reply being delivered
     bound = False
     try:
@@ -342,22 +332,16 @@ def serve(directory):
                             else:
                                 delivery.cancel()
                     else:
-                        if probe is not None:
-                            # The holder's verdict on the very connection:
-                            # close it without writing a byte.
-                            probe.close()
-                            probe = None
-                        else:
-                            # The holder decides what is a page that asks for a browser reply and
-                            # which port it approved; plain pages leave the
-                            # current approval alone.
-                            decided = result.pop("callback", None)
-                            port = result.pop("port", None)
-                            if decided == "approved":
-                                approved = port
-                            elif decided is not None:
-                                approved = None
-                            pending = None
+                        # The holder decides what is a page that asks for a browser reply and
+                        # which port it approved; plain pages leave the
+                        # current approval alone.
+                        decided = result.pop("callback", None)
+                        port = result.pop("port", None)
+                        if decided == "approved":
+                            approved = port
+                        elif decided is not None:
+                            approved = None
+                        pending = None
                         if active is not None:
                             try:
                                 active.sendall(json.dumps(result).encode() + b"\n")
@@ -381,22 +365,6 @@ def serve(directory):
                     port = request.get("callback_port")
                     if ("callback_port" in request and (type(port) is not int or not 1 <= port <= 65535)):
                         raise ValueError("invalid request")
-                    if set(request) == {"callback_port", "proceed"} and request["proceed"] is True:
-                        if approved != port:
-                            conn.sendall(b'{"error":"no approved browser reply for this port"}\n')
-                            conn.close()
-                            continue
-                        approved = None
-                        # Zero bytes are sent; the holder checks this very
-                        # connection from the VM before anything could be.
-                        try:
-                            probe = socket.create_connection(("127.0.0.1", port), timeout=120)
-                            local = probe.getsockname()[1]
-                        except OSError:
-                            probe, local = None, 0  # nothing listens; the holder says why
-                        emit({"connect": {"port": port, "local": local}})
-                        active = conn
-                        continue
                     if set(request) not in ({"url"}, {"url", "callback_port"}) or not isinstance(request["url"], str):
                         raise ValueError("invalid request")
                     # Any page may be a page that asks for a browser reply with its own loopback
@@ -412,8 +380,6 @@ def serve(directory):
     finally:
         if active is not None:
             active.close()
-        if probe is not None:
-            probe.close()
         if delivery is not None:
             delivery.cancel()
         server.close()

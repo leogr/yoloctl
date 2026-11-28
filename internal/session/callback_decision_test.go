@@ -137,20 +137,9 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 	if !h.callbackDecision(out(true, owner), bridge, helper, 1455, nil) || h.callback == nil {
 		t.Fatal("verified receive not approved")
 	}
-	p := h.callback
-	if verdict := h.callbackConnection(p, 1456, 50000); verdict != "unexpected" {
-		t.Fatalf("other port: %s", verdict)
-	}
-	if verdict := h.callbackConnection(nil, 1455, 50000); verdict != "unexpected" {
-		t.Fatalf("no approval: %s", verdict)
-	}
 	h.callbackVerify(owner, "0123456789abcdefg", bridge, helper, 1455)
 	h.callbackDecision(out(true, owner), bridge, helper, 1455, nil)
-	p = h.callback
 	closeView()
-	if verdict := h.callbackConnection(p, 1455, 50000); verdict != "lapsed" {
-		t.Fatalf("closed view: %s", verdict)
-	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		h.mu.Lock()
