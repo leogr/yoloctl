@@ -91,13 +91,31 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 				}
 			}
 			if !covered {
-				w := sub.End - sub.Start
-				sub.Start = moved(sub.Start)
-				sub.End = sub.Start + w
+				// Text inserted at the range's own start goes before it, so
+				// the range moves past that insertion too.
+				shift := 0
+				for _, r := range replacements[n] {
+					if r.End > r.Start && r.End <= sub.Start || r.End == r.Start && r.Start <= sub.Start {
+						shift += len(r.Text) - (r.End - r.Start)
+					}
+				}
+				sub.Start += shift
+				sub.End += shift
 				subs = append(subs, sub)
 			}
 		}
-		slices.SortFunc(subs, func(a, b TextSub) int { return a.Start - b.Start })
+		// A defined order: by start, a range that ends first (an empty one)
+		// first, and ranges at the same place by where their copy goes, so
+		// the source map and copy walk them in order.
+		slices.SortStableFunc(subs, func(a, b TextSub) int {
+			if a.Start != b.Start {
+				return a.Start - b.Start
+			}
+			if a.End != b.End {
+				return a.End - b.End
+			}
+			return a.Base - b.Base
+		})
 		out[n].Text, out[n].Pieces, out[n].Subs = text.String(), pieces, subs
 		// A table row's cell ranges and forced breaks follow the text. The
 		// parsed row is cached, so these are new slices.

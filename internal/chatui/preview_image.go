@@ -412,10 +412,11 @@ func chipRefs(msg *Message) []ArtifactRef {
 
 // placeChips replaces each token with its styled chip (chipParts): the
 // token's own place holds the type mark and the other pieces follow it. Each
-// image chip toggles its own preview of the message with server ID
-// previewID, when set and show; other chips copy a download command. Copy
-// yields the label. A token in a table, or one not seen exactly once,
-// reports false: the caller then shows the chips as plain text.
+// chip's name toggles its own preview of the message with server ID
+// previewID, when set and show, and image chips add a Show button. Each chip
+// is one copy range that yields its label. A token in a table, or one not
+// seen exactly once, reports false: the caller then shows the chips as plain
+// text.
 func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels []string, previewID string, show bool, t spaceview.Theme) ([]displayLine, bool) {
 	index := map[rune]int{}
 	for k, r := range tokens {
@@ -464,10 +465,21 @@ func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels [
 		}
 	}
 	out := markdownview.ApplyReplacements(lines, replacements)
+	// One chip is one copy range: its pieces keep their own click targets,
+	// but a selection anywhere on it copies the plain label once.
 	for n := range out {
-		for j := range out[n].Subs {
-			out[n].Subs[j].Copy = copies[n][j]
+		var merged []markdownview.TextSub
+		for j := 0; j < len(out[n].Subs); {
+			sub := out[n].Subs[j]
+			sub.Copy = copies[n][j]
+			k := j + 1
+			for ; k < len(out[n].Subs) && copies[n][k] == "" && out[n].Subs[k].Start == sub.End; k++ {
+				sub.End = out[n].Subs[k].End
+			}
+			merged = append(merged, sub)
+			j = k
 		}
+		out[n].Subs = merged
 	}
 	return out, true
 }

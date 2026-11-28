@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/leogr/yoloctl/internal/markdownview"
 )
 
 // The chip's kind comes from the name and the host's fetch bound; only
@@ -120,5 +122,36 @@ func TestShowButtonFollowsPreviewSupport(t *testing.T) {
 	m.Update(PreviewCapabilityMsg{Supported: false, Generation: 2})
 	if line := chipLine(m, "shot.png"); strings.Contains(line, "Show") {
 		t.Fatalf("Show left after support went: %q", line)
+	}
+}
+
+// A drag over any part of a chip copies its plain label once, also when it
+// starts on the name and continues past the chip (archyAstra, slice 1 r2).
+func TestDragOverAChipCopiesItsLabel(t *testing.T) {
+	m, _ := previewModel(t)
+	const id = "abeb4b77-cfbd-4b90-aec6-538014c4108d"
+	m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] tail", "notes.pdf")})
+	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+	dl := m.body(&m.messages[len(m.messages)-1], 100).lines[0]
+	name := strings.Index(dl.Text, "notes.pdf")
+	tail := strings.Index(dl.Text, "tail")
+	if name < 0 || tail < 0 {
+		t.Fatalf("line %q", dl.Text)
+	}
+	for _, c := range []struct {
+		lo, hi int
+		want   string
+	}{
+		{name, name + len("notes.pdf"), "[file notes.pdf · 2048 B]"},
+		{name + 2, tail + len("tail"), "[file notes.pdf · 2048 B] tail"},
+		{0, len(dl.Text), "see [file notes.pdf · 2048 B] tail"},
+	} {
+		lo, hi := markdownview.ReplacementBounds(dl, c.lo, c.hi)
+		if got := dl.CopyText(lo, hi); got != c.want {
+			t.Errorf("drag %d..%d: copy %q, want %q", c.lo, c.hi, got, c.want)
+		}
+	}
+	if subs := len(dl.Subs); subs != 1 {
+		t.Errorf("the chip is %d copy ranges, want 1", subs)
 	}
 }

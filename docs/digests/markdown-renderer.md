@@ -111,7 +111,9 @@ replacements; `ReplacementSourceMap` composes with explicit source maps, so
 whole previews copy/quote their original token and partial ones stay inexact.
 A table row's cell ranges and forced breaks move with the text, and so do an
 earlier pass's copy ranges that no new replacement covers (a file chip's
-label beside an expanded message reference keeps both). An `Atomic`
+label beside an expanded message reference keeps both); text inserted at such
+a range's start moves it, and ranges are kept by start, end, then copy
+offset, so copying a line gives back its original text. An `Atomic`
 replacement stands for its original in a table: the layout measures it as the
 original and table wrapping offers no break inside it. `DrawnWhole` reports
 whether a layout draws a byte range in one piece on one row. Table Quote builds

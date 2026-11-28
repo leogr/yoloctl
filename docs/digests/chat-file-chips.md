@@ -16,8 +16,9 @@ decode. [1](#source-1)
 once); it is also where a preview opened from the message's actions is
 placed, under its chip. Image chips add a Show button; document chips have
 none yet (Save comes later). The message's actions keep Show image for any
-file and Copy file id. Copying a message keeps each chip's plain `[file NAME ·
-SIZE]` label, also beside an expanded message reference.
+file and Copy file id. Each chip is one copy range: a selection anywhere on it copies
+its plain `[file NAME · SIZE]` label once, also beside an expanded message
+reference.
 [1](#source-1) [2](#source-2)
 
 [FACT] Tests cover the kinds by name and size, a document chip without Show,
@@ -28,5 +29,5 @@ new chip. [3](#source-3)
 ## Sources
 
 1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L35) — `chipKind`, `chipParts`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L419) — the chip's pieces and copy label; transcript.go body cache key.
-3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L12) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L420) — the chip's pieces and copy label; transcript.go body cache key.
+3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L14) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
