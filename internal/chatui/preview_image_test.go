@@ -97,8 +97,10 @@ func TestPreviewErrorsStaleRepliesAndNewCapability(t *testing.T) {
 	m, h := previewModel(t)
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
 	m.runAction("image")
-	m.Update(PreviewErrorMsg{Request: h.requests[0].Request, Code: "not_png"})
-	if m.preview != nil || !strings.Contains(m.notice, "not a PNG") {
+	// A failed read stays retryable (a refusal does not: see
+	// TestRefusedFileOffersNoPreviewAgain).
+	m.Update(PreviewErrorMsg{Request: h.requests[0].Request, Code: "failed"})
+	if m.preview != nil || !strings.Contains(m.notice, "unavailable") {
 		t.Fatalf("error kept the preview: notice %q", m.notice)
 	}
 	// A reply for another request is freed at once and changes nothing.

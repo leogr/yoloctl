@@ -58,6 +58,9 @@ func TestPrepareDecodesPNGJPEGAndAGIFsFirstFrame(t *testing.T) {
 		if err != nil || img.Bounds().Dx() != 40 {
 			t.Fatalf("%s: re-encoded %v %v", c.name, img.Bounds(), err)
 		}
+		if p.Animated != (c.name == "gif") {
+			t.Fatalf("%s: animated %v", c.name, p.Animated)
+		}
 		if c.name == "gif" {
 			// The first frame (black), never the second (red).
 			if r, _, _, _ := img.At(5, 5).RGBA(); r != 0 {
@@ -102,5 +105,89 @@ func TestReadyFrameFormat(t *testing.T) {
 	f := Frame{V: ProtocolVersion, Op: OpRelease, Token: "t1", Format: FormatGIF}
 	if f.Validate() == nil {
 		t.Error("a release carried a format")
+	}
+	// Only a GIF can be animated.
+	for format, ok := range map[string]bool{FormatGIF: true, FormatPNG: false, "": false} {
+		f := base
+		f.Format, f.Animated = format, true
+		if err := f.Validate(); (err == nil) != ok {
+			t.Errorf("animated %q: %v", format, err)
+		}
+	}
+}
+
+// A GIF's first frame smaller than its screen is drawn at its place: an
+// opaque GIF shows its declared background around it, one with a
+// transparent colour stays transparent there (archyAstra, slice 2 review 3).
+func TestGIFFirstFrameKeepsItsBackground(t *testing.T) {
+	blue, red := color.RGBA{B: 255, A: 255}, color.RGBA{R: 255, A: 255}
+	for _, c := range []struct {
+		name    string
+		pal     color.Palette
+		corner  color.RGBA
+		frameAt color.RGBA
+	}{
+		{"opaque", color.Palette{red, blue}, blue, red},
+		{"transparent", color.Palette{red, blue, color.RGBA{}}, color.RGBA{}, red},
+	} {
+		frame := image.NewPaletted(image.Rect(2, 1, 4, 3), c.pal) // red: index 0
+		var b bytes.Buffer
+		g := &gif.GIF{Image: []*image.Paletted{frame}, Delay: []int{0}, BackgroundIndex: 1,
+			Config: image.Config{Width: 5, Height: 3, ColorModel: c.pal}}
+		if c.name == "transparent" {
+			g.BackgroundIndex = 2
+		}
+		if err := gif.EncodeAll(&b, g); err != nil {
+			t.Fatal(err)
+		}
+		// One pixel per cell keeps the picture at its own 5×3 size.
+		p, err := Prepare(b.Bytes(), 1, 1, 60, 30)
+		if err != nil || p.Animated {
+			t.Fatalf("%s: one frame: animated %v, %v", c.name, p.Animated, err)
+		}
+		img, err := png.Decode(bytes.NewReader(p.PNG))
+		if err != nil || img.Bounds().Dx() != 5 || img.Bounds().Dy() != 3 {
+			t.Fatalf("%s: %v %v", c.name, img.Bounds(), err)
+		}
+		if got := color.RGBAModel.Convert(img.At(0, 0)).(color.RGBA); got != c.corner {
+			t.Errorf("%s: corner %v, want %v", c.name, got, c.corner)
+		}
+		if got := color.RGBAModel.Convert(img.At(3, 2)).(color.RGBA); got != c.frameAt {
+			t.Errorf("%s: frame pixel %v, want %v", c.name, got, c.frameAt)
+		}
+	}
+}
+
+// gifFrames counts a GIF's frames without decoding them, also with local
+// colour tables and extensions between frames, and stops at a cut file.
+func TestGIFFramesCountsWithoutDecoding(t *testing.T) {
+	two := gifOf(t, 4, 4)
+	local := image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.RGBA{A: 255}, color.RGBA{R: 255, A: 255}})
+	var withLocal bytes.Buffer
+	// Frames with a palette other than the global one carry local tables.
+	g := &gif.GIF{Image: []*image.Paletted{image.NewPaletted(image.Rect(0, 0, 2, 2), palette.Plan9), local},
+		Delay: []int{5, 5}, LoopCount: 0}
+	if err := gif.EncodeAll(&withLocal, g); err != nil {
+		t.Fatal(err)
+	}
+	var one bytes.Buffer
+	if err := gif.Encode(&one, image.NewPaletted(image.Rect(0, 0, 3, 3), palette.Plan9), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		data []byte
+		want int
+	}{
+		{"two frames", two, 2},
+		{"local tables and a loop extension", withLocal.Bytes(), 2},
+		{"one frame", one.Bytes(), 1},
+		{"cut after the first frame's descriptor", two[:len(two)/2], 1},
+		{"header only", two[:13], 0},
+		{"nothing", nil, 0},
+	} {
+		if got := gifFrames(c.data); got != c.want {
+			t.Errorf("%s: %d frames, want %d", c.name, got, c.want)
+		}
 	}
 }

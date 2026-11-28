@@ -156,27 +156,116 @@ func TestDragOverAChipCopiesItsLabel(t *testing.T) {
 	}
 }
 
-// A GIF preview is its first frame, and says so under the picture; other
-// formats show no such line.
-func TestGIFPreviewSaysFirstFrame(t *testing.T) {
-	for _, format := range []string{"gif", "png", ""} {
+// A GIF preview is captioned under the picture: an animated one "GIF · first
+// frame", a one-frame one or one in a narrow pane "GIF"; other formats have no
+// caption (archyFable, slice 2 review).
+func TestGIFPreviewCaption(t *testing.T) {
+	for _, c := range []struct {
+		format   string
+		animated bool
+		width    int
+		want     string
+	}{
+		{"gif", true, 100, "GIF · first frame"},
+		{"gif", false, 100, "GIF"},
+		{"gif", true, 20, "GIF"},
+		{"png", false, 100, ""},
+		{"", false, 100, ""},
+	} {
 		m, h := previewModel(t)
+		m.Update(tea.WindowSizeMsg{Width: c.width, Height: 30})
 		m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
 		const id = "acec4b77-cfbd-4b90-aec6-538014c4108d"
 		m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here", "loop.gif")})
 		runCmd(m.activate(chipAction(id, 0)))
 		r := h.requests[len(h.requests)-1]
-		m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: 1, Format: format})
-		labelled := false
-		for _, row := range m.transcript(100) {
+		m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: 1, Format: c.format, Animated: c.animated})
+		got := ""
+		for _, row := range m.transcript(c.width) {
+			if row.key != "server:"+id || row.line <= linePreview || row.line >= lineSpacer {
+				continue
+			}
 			for _, r := range row.runs {
-				if row.key == "server:"+id && strings.Contains(r.Text, "GIF · first frame") && row.line > linePreview && row.line < lineSpacer {
-					labelled = true // under the one preview row
+				if t := strings.TrimSpace(r.Text); strings.HasPrefix(t, "GIF") {
+					got = t
 				}
 			}
 		}
-		if labelled != (format == "gif") {
-			t.Errorf("format %q: labelled %v", format, labelled)
+		if got != c.want {
+			t.Errorf("%s animated=%v width %d: caption %q, want %q", c.format, c.animated, c.width, got, c.want)
+		}
+		if c.want != "" && !strings.Contains(view(m), c.want) {
+			t.Errorf("%s width %d: caption cut on screen:\n%s", c.format, c.width, view(m))
+		}
+	}
+}
+
+// After the host refuses a file's bytes as no image, its chip drops Show,
+// says "not an image", and neither the chip nor Actions requests it again;
+// the same name under another file (another ID or digest) is still offered
+// (archyAstra, slice 2 review 1).
+func TestRefusedFileOffersNoPreviewAgain(t *testing.T) {
+	m, h := previewModel(t)
+	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+	const id = "adec4b77-cfbd-4b90-aec6-538014c4108d"
+	msg := attachmentMessage(id, "see [Image #1] here", "kitten.png")
+	msg.Attachments[0].SHA256 = strings.Repeat("a", 64)
+	m.Update(IncomingMsg{Message: msg})
+	runCmd(m.activate(chipAction(id, 0)))
+	before := len(h.requests)
+	m.Update(PreviewErrorMsg{Request: h.requests[len(h.requests)-1].Request, Code: "not_png"})
+	line := chipLine(m, "kitten.png")
+	if strings.Contains(line, "Show") || !strings.Contains(line, "not an image") {
+		t.Fatalf("refused chip: %q", line)
+	}
+	runCmd(m.activate(chipAction(id, 0)))
+	shown := &m.messages[len(m.messages)-1]
+	runCmd(m.stepPreview(shown))
+	for _, a := range m.messageActions() {
+		if a.id == "image" {
+			t.Errorf("Actions still offer %q", a.label)
+		}
+	}
+	if len(h.requests) != before {
+		t.Fatalf("a refused file was requested again: %d requests", len(h.requests))
+	}
+	// Another file with the same name is not refused.
+	other := attachmentMessage("aeec4b77-cfbd-4b90-aec6-538014c4108d", "and [Image #1] too", "kitten.png")
+	other.Attachments[0].SHA256 = strings.Repeat("b", 64)
+	m.Update(IncomingMsg{Message: other})
+	runCmd(m.stepPreview(&m.messages[len(m.messages)-1]))
+	if len(h.requests) != before+1 {
+		t.Fatalf("another file was not requested: %d requests", len(h.requests))
+	}
+}
+
+// A GIF name leaves a row for its caption, so in a short pane the chip, the
+// picture and "GIF · first frame" fit together; a PNG takes every row
+// (archyAstra, slice 2 review 2).
+func TestGIFLeavesARowForItsCaption(t *testing.T) {
+	for _, c := range []struct{ name, format string }{{"tall.gif", "gif"}, {"tall.png", "png"}} {
+		m, h := previewModel(t)
+		m.Update(tea.WindowSizeMsg{Width: 100, Height: 12})
+		m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 30})
+		const id = "afec4b77-cfbd-4b90-aec6-538014c4108d"
+		m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here", c.name)})
+		runCmd(m.activate(chipAction(id, 0)))
+		r := h.requests[len(h.requests)-1]
+		want := m.previewHeight()
+		if c.format == "gif" {
+			want--
+		}
+		if r.Rows != want {
+			t.Fatalf("%s: requested %d rows, want %d (pane allows %d)", c.name, r.Rows, want, m.previewHeight())
+		}
+		// The host fills the rows it was given.
+		m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: r.Rows, Format: c.format, Animated: c.format == "gif"})
+		view := m.View().Content
+		if !strings.Contains(view, c.name) {
+			t.Errorf("%s: chip pushed off screen:\n%s", c.name, view)
+		}
+		if got := strings.Contains(view, "GIF · first frame"); got != (c.format == "gif") {
+			t.Errorf("%s: caption shown %v:\n%s", c.name, got, view)
 		}
 	}
 }

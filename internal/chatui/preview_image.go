@@ -35,8 +35,10 @@ type PreviewReadyMsg struct {
 	Token               string
 	ID                  uint32
 	Cols, Rows          int
-	// Format is what the host decoded: "gif" shows its first frame, labelled.
-	Format string
+	// Format is what the host decoded: "gif" shows its first frame, labelled;
+	// Animated says the GIF has more frames.
+	Format   string
+	Animated bool
 }
 
 // PreviewErrorMsg says the host could not show the requested image.
@@ -71,6 +73,7 @@ type imagePreview struct {
 	id         uint32
 	cols, rows int
 	format     string // what the host decoded; "gif" is its first frame
+	animated   bool   // a GIF with more frames than the one shown
 }
 
 // previewArtifacts are the files a message may preview, in chip order: a
@@ -141,13 +144,35 @@ func (m *Model) previewShown(msg *Message) bool {
 // when none is shown, then each following one; -1 hides the last, or the
 // shown one once no other can be shown.
 func (m *Model) nextPreview(msg *Message) int {
-	if !m.previewShown(msg) {
-		return 0
+	arts := previewArtifacts(msg)
+	from := 0
+	if m.previewShown(msg) {
+		from = m.preview.chip + 1
 	}
-	if k := m.preview.chip + 1; k < len(previewArtifacts(msg)) && m.canPreview(msg) {
-		return k
+	for k := from; k < len(arts) && m.canPreview(msg); k++ {
+		if !m.isNotImage(arts[k]) {
+			return k
+		}
 	}
 	return -1
+}
+
+// gifCaption is an animated GIF's caption.
+const gifCaption = "GIF · first frame"
+
+// notImageKey names a file by its artifact ID and digest.
+func notImageKey(a ArtifactRef) string { return a.ID + "/" + a.SHA256 }
+
+func (m *Model) isNotImage(a ArtifactRef) bool { return m.notImage[notImageKey(a)] }
+
+// previewRowsFor is the rows a preview of a may take: a GIF name leaves one
+// for its "GIF · first frame" caption, so chip, picture and caption fit.
+func (m *Model) previewRowsFor(a ArtifactRef) int {
+	rows := m.previewHeight()
+	if chipKind(a) == fileAnimation && rows > 1 {
+		rows--
+	}
+	return rows
 }
 
 // imageActionLabel names what the footer action does for msg.
@@ -185,6 +210,10 @@ func (m *Model) showPreview(msg *Message, k int) tea.Cmd {
 		m.say(levelInfo, "Image previews are not available in this terminal")
 		return nil
 	}
+	if m.isNotImage(arts[k]) {
+		m.say(levelInfo, oneLine(arts[k].Name)+" is not a PNG, JPEG or GIF image")
+		return nil
+	}
 	release := m.releasePreview()
 	return tea.Batch(release, m.requestPreview(msg, k))
 }
@@ -194,7 +223,7 @@ func (m *Model) requestPreview(msg *Message, k int) tea.Cmd {
 	art := previewArtifacts(msg)[k]
 	m.previewSeq++
 	m.preview = &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
-		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.previewHeight()}
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.previewRowsFor(art)}
 	m.touch()
 	return m.opts.PreviewImage(PreviewRequest{
 		Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
@@ -208,11 +237,14 @@ func (m *Model) requestPreview(msg *Message, k int) tea.Cmd {
 // checked here in turn.
 func (m *Model) resizePreview() tea.Cmd {
 	p := m.preview
-	if p == nil || p.token == "" || p.fits(m.previewWidth(), m.previewHeight()) || m.opts.PreviewImage == nil {
+	if p == nil || p.token == "" || m.opts.PreviewImage == nil {
 		return nil
 	}
 	i := m.indexOf(p.key)
 	if i < 0 || !m.canPreview(&m.messages[i]) || p.chip >= len(previewArtifacts(&m.messages[i])) {
+		return nil
+	}
+	if p.fits(m.previewWidth(), m.previewRowsFor(previewArtifacts(&m.messages[i])[p.chip])) {
 		return nil
 	}
 	release := m.releasePreview()
@@ -277,11 +309,24 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			}
 			return nil, true
 		}
-		p.token, p.id, p.cols, p.rows, p.format = msg.Token, msg.ID, msg.Cols, msg.Rows, msg.Format
+		p.token, p.id, p.cols, p.rows, p.format, p.animated = msg.Token, msg.ID, msg.Cols, msg.Rows, msg.Format, msg.Animated
 		m.touch()
 		return nil, true
 	case PreviewErrorMsg:
 		if p := m.preview; p != nil && p.request == msg.Request && p.token == "" {
+			if msg.Code == "not_png" {
+				// The host decoded the verified bytes and refused them: this
+				// file is no image, so it offers no preview again here.
+				// Other failures (a read, a busy host) stay retryable.
+				if i := m.indexOf(p.key); i >= 0 {
+					if arts := previewArtifacts(&m.messages[i]); p.chip < len(arts) {
+						if m.notImage == nil {
+							m.notImage = map[string]bool{}
+						}
+						m.notImage[notImageKey(arts[p.chip])] = true
+					}
+				}
+			}
 			m.preview = nil
 			m.touch()
 			m.say(levelWarn, "Image preview unavailable: "+previewReason(msg.Code))
@@ -366,10 +411,17 @@ func (m *Model) previewRows(msg *Message, key string, line int, indent []run) []
 		rows = append(rows, transcriptRow{key: key, line: line + linePreview + r, kind: rowDecor,
 			runs: append(slicesCloneRuns(indent), run{Text: cells.String(), Style: style, Act: chipAction(msg.ID, p.chip)})})
 	}
-	if p.format == chatimage.FormatGIF {
-		// A GIF shows its first frame, and says so under the picture.
+	if p.format == chatimage.FormatGIF && p.rows < m.previewHeight() {
+		// A GIF is captioned under the picture: a GIF name leaves it a row
+		// (previewRowsFor), so chip, picture and caption fit; a GIF under
+		// another name is captioned when it fits. An animated one shows its
+		// first frame and says so, unless the pane is too narrow for that.
+		caption := "GIF"
+		if p.animated && ansi.StringWidth(gifCaption) <= m.textWidth() {
+			caption = gifCaption
+		}
 		rows = append(rows, transcriptRow{key: key, line: line + linePreview + p.rows, kind: rowDecor,
-			runs: append(slicesCloneRuns(indent), deco("GIF · first frame", spaceview.Style{FG: m.theme.Dim}))})
+			runs: append(slicesCloneRuns(indent), deco(caption, spaceview.Style{FG: m.theme.Dim}))})
 	}
 	return rows
 }
@@ -422,10 +474,11 @@ func chipRefs(msg *Message) []ArtifactRef {
 // token's own place holds the type mark and the other pieces follow it. Each
 // chip's name toggles its own preview of the message with server ID
 // previewID, when set and show, and image chips add a Show button. Each chip
-// is one copy range that yields its label. A token in a table, or one not
+// is one copy range that yields its label. A refused chip (the host found
+// no image in its bytes) is a plain file chip. A token in a table, or one not
 // seen exactly once, reports false: the caller then shows the chips as plain
 // text.
-func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels []string, previewID string, show bool, t spaceview.Theme) ([]displayLine, bool) {
+func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels []string, previewID string, show bool, refused []bool, t spaceview.Theme) ([]displayLine, bool) {
 	index := map[rune]int{}
 	for k, r := range tokens {
 		index[r] = k
@@ -445,7 +498,7 @@ func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels [
 			seen[k]++
 			end := at + utf8.RuneLen(r)
 			// Every piece passes the same placeholder filter as message text.
-			for j, part := range chipParts(t, refs[k], previewID, k, show) {
+			for j, part := range chipParts(t, refs[k], previewID, k, show, k < len(refused) && refused[k]) {
 				replacement := markdownview.Replacement{Start: at, End: at, Text: chatimage.NeutralizeText(part.text), Style: part.style, Act: part.act}
 				copied := ""
 				if j == 0 { // the token's own place: copy keeps the plain label

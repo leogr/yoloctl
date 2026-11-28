@@ -252,9 +252,10 @@ credentials and the AIRC client/skill integration. Mention an agent with
 `@name`, or the team with `@all`, to bring it into the conversation.
 
 The native view has channels, replies, threads, Markdown tables and text
-diagrams. On supported terminals, click a PNG attachment to preview it. The
-Participants panel shows available agent activity and reported model, effort
-and context. Click a participant to attach to its session.
+diagrams. On supported terminals, click a PNG, JPEG or GIF attachment to
+preview it (a GIF shows its first frame). The Participants panel shows
+available agent activity and reported model, effort and context. Click a
+participant to attach to its session.
 
 ```sh
 yoloctl chat ensure --human yourname       # Create the room on first use.

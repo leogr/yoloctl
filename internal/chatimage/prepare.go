@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/gif"
 	"image/jpeg"
@@ -45,6 +46,7 @@ type Prepared struct {
 	PNG        []byte
 	Cols, Rows int
 	Format     string // what was decoded: FormatPNG, FormatJPEG or FormatGIF
+	Animated   bool   // a GIF with more than one frame; its first is shown
 }
 
 // Prepare checks the dimensions before a single full decode and fits the
@@ -78,8 +80,13 @@ func Prepare(data []byte, cellW, cellH, cols, rows int) (Prepared, error) {
 	}
 	if format == FormatGIF {
 		// gif.Decode returns the first frame only, placed within the
-		// image's logical screen: draw it on a canvas of that size.
+		// image's logical screen: draw it on a canvas of that size. An
+		// opaque frame shows the declared background around it; a frame
+		// with a transparent colour stays transparent there.
 		canvas := image.NewRGBA(image.Rect(0, 0, cfg.Width, cfg.Height))
+		if bg, ok := gifBackground(data); ok && !hasTransparency(src) {
+			draw.Draw(canvas, canvas.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
+		}
 		draw.Draw(canvas, src.Bounds().Intersect(canvas.Bounds()), src, src.Bounds().Min, draw.Src)
 		src = canvas
 	}
@@ -94,7 +101,7 @@ func Prepare(data []byte, cellW, cellH, cols, rows int) (Prepared, error) {
 			return Prepared{}, err
 		}
 		if buf.Len() <= MaxPreviewBytes {
-			return Prepared{PNG: buf.Bytes(), Cols: cols, Rows: rows, Format: format}, nil
+			return Prepared{PNG: buf.Bytes(), Cols: cols, Rows: rows, Format: format, Animated: format == FormatGIF && gifFrames(data) > 1}, nil
 		}
 		if tw == 1 && th == 1 {
 			return Prepared{}, ErrTooLarge
@@ -195,4 +202,78 @@ func TransmitSequence(id uint32, p Prepared) string {
 // names only that ID, never all images.
 func DeleteSequence(id uint32) string {
 	return "\x1b_Ga=d,d=I,q=2,i=" + strconv.FormatUint(uint64(id), 10) + "\x1b\\"
+}
+
+// gifBackground is the colour a GIF's logical screen descriptor declares as
+// its background: the global colour table's entry at the background index.
+// A GIF without a global table, or whose index is outside it, has none.
+func gifBackground(data []byte) (color.RGBA, bool) {
+	const screen = 6 + 7 // signature, then width, height, flags, index, aspect
+	if len(data) < screen || data[10]&0x80 == 0 {
+		return color.RGBA{}, false
+	}
+	entries := 2 << (data[10] & 7)
+	at := screen + 3*int(data[11])
+	if int(data[11]) >= entries || len(data) < at+3 {
+		return color.RGBA{}, false
+	}
+	return color.RGBA{R: data[at], G: data[at+1], B: data[at+2], A: 255}, true
+}
+
+// hasTransparency reports whether a decoded GIF frame's palette has a
+// transparent colour.
+func hasTransparency(img image.Image) bool {
+	p, ok := img.(*image.Paletted)
+	if !ok {
+		return true
+	}
+	for _, c := range p.Palette {
+		if _, _, _, a := c.RGBA(); a != 0xffff {
+			return true
+		}
+	}
+	return false
+}
+
+// gifFrames counts a GIF's frames, up to two, by walking its blocks without
+// decoding any: an image descriptor (0x2C) skips its local colour table and
+// its data sub-blocks, an extension (0x21) its sub-blocks. A file cut short
+// counts what it holds.
+func gifFrames(data []byte) int {
+	const screen = 6 + 7
+	if len(data) < screen {
+		return 0
+	}
+	at := screen
+	if data[10]&0x80 != 0 {
+		at += 3 * (2 << (data[10] & 7))
+	}
+	// subBlocks skips data sub-blocks from i to past their terminator.
+	subBlocks := func(i int) int {
+		for i < len(data) && data[i] != 0 {
+			i += 1 + int(data[i])
+		}
+		return i + 1
+	}
+	frames := 0
+	for at < len(data) && frames < 2 {
+		switch data[at] {
+		case 0x2C:
+			frames++
+			if at+10 > len(data) {
+				return frames
+			}
+			flags := data[at+9]
+			at += 10
+			if flags&0x80 != 0 {
+				at += 3 * (2 << (flags & 7))
+			}
+			at = subBlocks(at + 1) // the LZW code size, then the data
+		case 0x21:
+			at = subBlocks(at + 2)
+		default: // the trailer, or anything else: no more frames
+			return frames
+		}
+	}
+	return frames
 }

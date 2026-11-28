@@ -298,7 +298,7 @@ func (m *model) showPrepared(s *term.Session, f chatimage.Frame, generation uint
 		b.deletes = append(b.deletes, old.ID)
 	}
 	ready := imageReadyMsg{session: s, frame: chatimage.Frame{Op: chatimage.OpReady, Generation: generation, Request: f.Request,
-		Token: token, ID: id, Cols: placement.Cols, Rows: placement.Rows, Format: prepared.Format}}
+		Token: token, ID: id, Cols: placement.Cols, Rows: placement.Rows, Format: prepared.Format, Animated: prepared.Animated}}
 	// The pane learns "ready" only after the transmit is written, so it
 	// never draws placeholder cells for an image the terminal lacks.
 	return tea.Sequence(tea.Raw(chatimage.TransmitSequence(id, prepared)), func() tea.Msg { return ready })

@@ -158,7 +158,17 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	}
 	// A chip's Show button exists only while a preview can be shown.
 	show := m.canPreview(msg) || m.previewShown(msg)
-	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show)
+	refs := chipRefs(msg)
+	refused := make([]bool, len(refs))
+	marks := make([]byte, len(refs))
+	for k, a := range refs {
+		refused[k] = m.isNotImage(a)
+		marks[k] = '0'
+		if refused[k] {
+			marks[k] = '1'
+		}
+	}
+	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + string(marks)
 	body, ok := m.bodyCache[key]
 	if !ok || body.stale || body.text != cacheText || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
 		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: cacheText, source: m.source, me: m.self, width: -1}
@@ -172,7 +182,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 		}
 		base := parse(text)
 		if len(tokens) > 0 {
-			placed, placedOK := placeChips(base, tokens, chipRefs(msg), chips, previewID, show, m.theme)
+			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, refused, m.theme)
 			switch {
 			case placedOK && len(placed) == len(base):
 				base = placed

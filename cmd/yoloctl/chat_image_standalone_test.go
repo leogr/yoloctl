@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"image/color/palette"
+	"image/gif"
 	"image/png"
 	"reflect"
 	"regexp"
@@ -326,5 +329,29 @@ func TestOnlyAStandaloneViewOwnsTerminalImages(t *testing.T) {
 		if got := ownsTerminalImages(c.previews, c.tui, c.enabled); got != c.want {
 			t.Errorf("ownsTerminalImages(channel=%v, YOLOCTL_TUI=%q, enabled=%v) = %v", c.previews.conn != nil, c.tui, c.enabled, got)
 		}
+	}
+}
+
+// The standalone chat's ready reply names a GIF's format, from a read and
+// again from the cache; the GIF is placed by its logical screen (40×20
+// pixels: 4×1 cells), not its smaller first frame (archyFable, #9e slice 2).
+func TestStandaloneReadyNamesAGIFsFormat(t *testing.T) {
+	first := image.NewPaletted(image.Rect(5, 5, 15, 15), palette.Plan9)
+	second := image.NewPaletted(image.Rect(0, 0, 40, 20), palette.Plan9)
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{5, 5},
+		Config: image.Config{Width: 40, Height: 20, ColorModel: color.Palette(palette.Plan9)}}); err != nil {
+		t.Fatal(err)
+	}
+	data := b.Bytes()
+	img, sent := probedImages(t, func(context.Context, string, chatimage.Frame) ([]byte, error) { return data, nil })
+	_, ready := showStandalone(t, img, sent, 7)
+	if ready.Cols != 4 || ready.Rows != 1 || ready.Format != chatimage.FormatGIF || !ready.Animated {
+		t.Fatalf("ready %+v", ready)
+	}
+	cmd, _ := img.update(standaloneReleaseMsg(ready.Token))
+	_, _ = runStandalone(cmd)
+	if _, again := showStandalone(t, img, sent, 8); again.Format != chatimage.FormatGIF || !again.Animated {
+		t.Fatalf("cached ready %+v", again)
 	}
 }

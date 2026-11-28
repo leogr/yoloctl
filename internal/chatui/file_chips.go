@@ -65,11 +65,16 @@ type chipPart struct {
 	act   action
 }
 
-func chipParts(t spaceview.Theme, a ArtifactRef, previewID string, k int, show bool) []chipPart {
+func chipParts(t spaceview.Theme, a ArtifactRef, previewID string, k int, show, notImage bool) []chipPart {
 	kind := chipKind(a)
 	meta := sizeLabel(int(a.Bytes))
 	if label := fileTypeLabel(a.Name); label != "" {
 		meta += " · " + label
+	}
+	if notImage {
+		// The host refused its bytes: a plain file chip, no preview.
+		kind, show = fileOther, false
+		meta += " · not an image"
 	}
 	// Every chip's name toggles its own preview while one can be shown, as
 	// the chip did before: it is also where a preview opened from the

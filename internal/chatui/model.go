@@ -323,6 +323,9 @@ type Model struct {
 	// requested or shown image; previewSeq numbers requests.
 	previewCap PreviewCapabilityMsg
 	preview    *imagePreview
+	// notImage holds files (artifact ID and digest) the host refused as no
+	// image it decodes: they offer no preview again in this view.
+	notImage   map[string]bool
 	previewSeq uint64
 	// trueColor says the pane's colour profile keeps 24-bit colours, which a
 	// placeholder's image ID needs.
@@ -1304,7 +1307,8 @@ func (m *Model) messageActions() []messageAction {
 	if _, ok := firstCode(msg.Text); ok {
 		out = append(out, messageAction{"code", "Copy code", "Alt+C"})
 	}
-	if m.previewShown(msg) || m.canPreview(msg) {
+	// Refused files (no image in their bytes) offer no Show image.
+	if m.previewShown(msg) || m.canPreview(msg) && m.nextPreview(msg) >= 0 {
 		out = append(out, messageAction{"image", m.imageActionLabel(msg), ""})
 	}
 	switch {

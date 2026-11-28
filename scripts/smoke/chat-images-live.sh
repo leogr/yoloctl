@@ -119,12 +119,13 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-# Fixture PNGs, written without third-party modules: an alpha gradient, a wide
-# image, a non-PNG with a .png name, and a valid PNG over the decode bound.
+# Fixtures, written without third-party modules: an alpha gradient, a wide
+# image, a non-PNG with a .png name, a valid PNG over the decode bound, and a
+# JPEG and an animated GIF made once with Go's own encoders (embedded below).
 FIXTURES="$SMOKE_ROOT/fixtures"
 mkdir -p "$FIXTURES"
 python3 -I - "$FIXTURES" <<'PY'
-import struct, sys, zlib
+import base64, struct, sys, zlib
 out = sys.argv[1]
 def png(path, w, h, pixel):
     rows = b"".join(b"\0" + b"".join(pixel(x, y) for x in range(w)) for y in range(h))
@@ -145,6 +146,13 @@ with open(f"{out}/too-many-pixels.png", "wb") as f:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(row * h, 9)) + chunk(b"IEND", b""))
+# photo.jpg: 96x48, left half orange, right half teal.
+with open(f"{out}/photo.jpg", "wb") as f:
+    f.write(base64.b64decode("/9j/2wCEAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSgBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIADAAYAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AOoooor8ZP08KKKKACiiigDySiiiv38/mcKKKKACiiigD1uiiivwA/pgKKKKACiiigDySiiiv38/mcKKKKACiiigD1uiiivwA/pgKKKKACiiigDySiiiv38/mcKKKKACiiigD//Z"))
+# loop.gif: 96x48 on a blue background; its first frame is a red 32x16 block in
+# the middle, its second all green.
+with open(f"{out}/loop.gif", "wb") as f:
+    f.write(base64.b64decode("R0lGODlhYAAwAIEBAP8AAAAA/wDIAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwgABAAIAAQAAACFISPqcvtD6OctNqLs968+w+G4kgVACH5BAAyAAAALAAAAABgADAAAAJJlI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1is1qt9yu9wsOi8e0AgA7"))
 PY
 
 smoke_info "creating isolated space $SMOKE_SPACE in $SMOKE_ROOT"
@@ -155,7 +163,7 @@ smoke_create_space "$SMOKE_SPACE" --workdir "$SMOKE_WORKDIR" --account default
     --workdir-mode ephemeral --features yolo.chat.skill --no-attach --no-autoupdate
 "$YOLOCTL" chat enroll "$POSTER" --space "$SMOKE_SPACE" --connect --client space --recreate
 in_poster() { "$YOLOCTL" box exec "$POSTER" --space "$SMOKE_SPACE" -- "$@"; }
-for name in gradient.png wide.png not-an-image.png too-many-pixels.png; do
+for name in gradient.png wide.png not-an-image.png too-many-pixels.png photo.jpg loop.gif; do
     in_poster sh -c 'airc artifact upload --config "$YOLOCTL_CHAT_CONFIG" --channel "#space" --name "$1" --stdin' \
         upload "$name" <"$FIXTURES/$name"
     smoke_info "published $name"
@@ -204,20 +212,26 @@ Then, in this order:
      text is the chip, e.g. [file wide.png · …], never placeholder glyphs.
   d) Hide image, then Show image again: it reappears at once (visual check
      only; the download count is not measured).
-  e) not-an-image.png → Show image: notice 'the file is not a PNG image'.
+  e) not-an-image.png → Show image: notice 'the file is not a PNG, JPEG or GIF
+     image'; its chip then says 'not an image' and offers no Show.
   f) too-many-pixels.png → Show image: notice 'the image is too large'.
   g) Resize the window, then switch to another tab and back: the image is
      redrawn at the new width or collapsed to its chip; no image is left behind.
-  h) Quit the TUI: no image remains on the terminal."
+  h) photo.jpg → Show image: left half orange, right half teal, 2:1.
+  i) loop.gif → Show image: a red block in the middle of a blue picture (its
+     first frame; it does not move), and 'GIF · first frame' under it.
+  j) Quit the TUI: no image remains on the terminal."
 run_ui ui-1 "the TUI" "$YOLOCTL"
 ask 1a "gradient.png draws under its message with alpha"
 ask 1b "showing wide.png collapses gradient.png; aspect and stripes correct"
 ask 1c "copy over preview rows pastes the chip text"
 ask 1d "hide then show re-displays at once"
-ask 1e "non-PNG reports 'not a PNG' and keeps the chip"
+ask 1e "non-image reports 'not a PNG, JPEG or GIF image'; its chip then offers no Show"
 ask 1f "over-bound PNG reports 'too large' and keeps the chip"
 ask 1g "resize and tab switch leave no stray image"
-ask 1h "quitting the TUI leaves no image on the terminal"
+ask 1h "photo.jpg draws orange and teal halves at 2:1"
+ask 1i "loop.gif draws its first frame on blue, captioned 'GIF · first frame'"
+ask 1j "quitting the TUI leaves no image on the terminal"
 
 step "2. Child colour profile without COLORTERM" "Same steps with COLORTERM removed from the environment.
 $OPEN_CHAT
