@@ -1,5 +1,5 @@
 {
-  "artifact_sha256": "5f57f51cd4b833f12f98074712f58d154a51c4aeb4055b469217052b6f36d801",
+  "artifact_sha256": "4d61cf6012316618dfe5113363fb5cbd98ff0562cb8515b5130bb369eaa42626",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
     "licenses/ascii-dag-0.9.1/LICENSE-APACHE": "8761391f3a3280ef14c9ab74aa87063496a525c36f80f16ef653eeb2d6e8da0b",
@@ -70,9 +70,13 @@
     {
       "file": "patches/13-notes-in-statement-order.patch",
       "sha256": "f6c5bb05588d38a91f733227f9605c9a07c36f9b33b2595cb8136c2ffcfac049"
+    },
+    {
+      "file": "patches/14-spread-return-exits-along-their-side.patch",
+      "sha256": "ecf78711193fea8f63c4f6f3e146c5737906f7226fd4c742c49d0094df0c5211"
     }
   ],
-  "recipe_sha256": "c5ed18edb074051ccbadc402b014f31c12eb191afa68f32877e6a66f109b8b1c",
+  "recipe_sha256": "08f95b9ca565b75040ef2f50280a947cc5982ea1b13c969f1c26e8af722bc742",
   "rust": "1.95.0",
   "schema": 1,
   "source_sha256": "90fa78f1bb32963ed114d9c318d880901ee4fa7103e133c3c3e530ebe5a09090",

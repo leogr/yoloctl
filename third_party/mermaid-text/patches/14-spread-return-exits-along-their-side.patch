@@ -1,0 +1,168 @@
+From: Leonardo Grasso <me@leonardograsso.com>
+Subject: [PATCH] fix(mermaid-text): spread return exits along the side they leave
+
+In LR/RL a back edge leaves below its box, but several exits from one box
+were spread over its rows, as for the right side: an exit landed inside
+the box or on the tip of a return entering it. Next to that reserved tip
+the router found no way out and fell back to a straight line along the
+boxes' bottom edge. Spread such exits across the box's columns instead.
+Include the drawing update for the state circuit breaker, whose two
+returns now leave their box separately, and a regression.
+
+diff --git a/crates/mermaid-text/src/render/unicode.rs b/crates/mermaid-text/src/render/unicode.rs
+index 4171323..64a6826 100644
+--- a/crates/mermaid-text/src/render/unicode.rs
++++ b/crates/mermaid-text/src/render/unicode.rs
+@@ -2032,6 +2032,22 @@ fn spread_sources(
+     let n = ordered_indices.len();
+     let (from_col, from_row) = from_pos;
+ 
++    // In LR/RL a back edge leaves below or above the box: spread those exits
++    // across its columns. Spreading them over its rows, as for the right
++    // side, put an exit inside the box or on an incoming tip on its border.
++    let first = ordered_indices
++        .first()
++        .and_then(|&idx| pairs[idx].as_ref().map(|(src, _)| *src));
++    let below_or_above = first.is_some_and(|src| {
++        src.row == from_row + from_geom.height || src.row + 1 == from_row
++    });
++    let dir = match dir {
++        Direction::LeftToRight | Direction::RightToLeft if below_or_above => {
++            Direction::TopToBottom
++        }
++        other => other,
++    };
++
+     match dir {
+         Direction::LeftToRight | Direction::RightToLeft => {
+             // Exit cells are one column past the right border. Spread rows
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap
+index 4ad8e2b..3138ac4 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap
+@@ -2,11 +2,11 @@
+ source: crates/mermaid-text/tests/regression_corpus.rs
+ expression: natural
+ ---
+-                                               ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+-                                               │                                                                                             ╭────────────────────────────────╮
+-╭─────╮       ╭───────────────────────────────╮│      ╭─────────────────────────────────────────────╮                                       ▸│ One probe call allowed through │
+-(  ●  )──────┐│   All DB calls pass through   ││      │ DB calls skipped (sleep for probe interval) │                                       │╰────────────────────────────────╯
+-╰─────╯      ▸│ Counting consecutive failures │├─────▸│             No writes attempted             │───────────────────────────────────────┘                 ┘
+-              ╰───────────────▴───────────────╯│      ╰──────────────────────▴──────────────────────╯                   probe interval elapsed                │
+-                              └────────────────┘ 5 consecutive failures      └────────────────────────────────────────────────────────────────────────────────┘
+-                              probe succeeds                                 probe fails (increased backoff)
++                                                                                                                                             ╭────────────────────────────────╮
++╭─────╮       ╭───────────────────────────────╮       ╭─────────────────────────────────────────────╮                                       ▸│ One probe call allowed through │
++(  ●  )──────┐│   All DB calls pass through   │       │ DB calls skipped (sleep for probe interval) │                                       │╰────────────────────────────────╯
++╰─────╯      ▸│ Counting consecutive failures │──────▸│             No writes attempted             │───────────────────────────────────────┘                │ │
++              ╰───────────────▴───────────────╯       ╰──────────────────────▴──────────────────────╯                   probe interval elapsed               │ │
++                              │                  5 consecutive failures      └───────────────────────────────────────────────────────────────────────────────┼─┘
++                              └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ probe fails (increased backoff)
++                              probe succeeds
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap
+index 37a9b43..15892b9 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap
+@@ -2,12 +2,13 @@
+ source: tests/regression_corpus.rs
+ expression: constrained
+ ---
+-                                    5 consecutive failures
+-           ╭──────────────────────╮    ╭─────────────────────╮                                     ╭─────────────────╮
+-╭─────╮    │  All DB calls pass   │────│  DB calls skipped   │─────────────────────────────────────│ One probe call  │
+-(  ●  )───┐│       through        │    │  (sleep for probe   │                                    ▸│ allowed through │
+-╰─────╯   ▸│ Counting consecutive │───▸│      interval)      │────────────────────────────────────┘╰─────────────────╯
+-           │       failures       │    │ No writes attempted │                  probe interval elapsed      ┘
+-           ╰───────────▴──────────╯    ╰──────────▴──────────╯                                              │
+-                       probe succeeds             └─────────────────────────────────────────────────────────┘
+-                                                  probe fails (increased backoff)
++           ╭───────────────────╮ 5 consecutive failures                                         ╭─────────────────╮
++           │ All DB calls pass │    ╭─────────────────────╮                                     │ One probe call  │
++╭─────╮    │      through      │    │  DB calls skipped   │                                    ▸│ allowed through │
++(  ●  )───▸│     Counting      │───┐│  (sleep for probe   │                                    │╰─────────────────╯
++╰─────╯    │    consecutive    │   ▸│      interval)      │────────────────────────────────────┘        │ │
++           │     failures      │    │ No writes attempted │                  probe interval elapsed     │ │
++           ╰─────────▴─────────╯    ╰──────────▴──────────╯probe fails (increased backoff)              │ │
++                     │                         └────────────────────────────────────────────────────────┼─┘
++                     └──────────────────────────────────────────────────────────────────────────────────┘
++                     probe succeeds
+diff --git a/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap b/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap
+index 640a27d..21bc0f4 100644
+--- a/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap
++++ b/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap
+@@ -2,11 +2,11 @@
+ source: crates/mermaid-text/tests/snapshots.rs
+ expression: out
+ ---
+-                                               ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+-                                               │                                                                                             ╭────────────────────────────────╮
+-╭─────╮       ╭───────────────────────────────╮│      ╭─────────────────────────────────────────────╮                                       ▸│ One probe call allowed through │
+-(  ●  )──────┐│   All DB calls pass through   ││      │ DB calls skipped (sleep for probe interval) │                                       │╰────────────────────────────────╯
+-╰─────╯      ▸│ Counting consecutive failures │├─────▸│             No writes attempted             │───────────────────────────────────────┘                 ┘
+-              ╰───────────────▴───────────────╯│      ╰──────────────────────▴──────────────────────╯                   probe interval elapsed                │
+-                              └────────────────┘ 5 consecutive failures      └────────────────────────────────────────────────────────────────────────────────┘
+-                              probe succeeds                                 probe fails (increased backoff)
++                                                                                                                                             ╭────────────────────────────────╮
++╭─────╮       ╭───────────────────────────────╮       ╭─────────────────────────────────────────────╮                                       ▸│ One probe call allowed through │
++(  ●  )──────┐│   All DB calls pass through   │       │ DB calls skipped (sleep for probe interval) │                                       │╰────────────────────────────────╯
++╰─────╯      ▸│ Counting consecutive failures │──────▸│             No writes attempted             │───────────────────────────────────────┘                │ │
++              ╰───────────────▴───────────────╯       ╰──────────────────────▴──────────────────────╯                   probe interval elapsed               │ │
++                              │                  5 consecutive failures      └───────────────────────────────────────────────────────────────────────────────┼─┘
++                              └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘ probe fails (increased backoff)
++                              probe succeeds
+diff --git a/crates/mermaid-text/tests/yolo_return_corridors.rs b/crates/mermaid-text/tests/yolo_return_corridors.rs
+index f4f6ef3..191a331 100644
+--- a/crates/mermaid-text/tests/yolo_return_corridors.rs
++++ b/crates/mermaid-text/tests/yolo_return_corridors.rs
+@@ -173,3 +173,50 @@ fn lr_return_leaving_a_node_another_return_enters_has_its_own_port() {
+         );
+     }
+ }
++
++/// LR: two returns leaving a node that a third return enters each get their
++/// own cell below its border. Spread over the box's rows, one exit landed
++/// on the incoming tip, the router found no way out and drew a straight
++/// line along the boxes' bottom edge.
++#[test]
++fn lr_two_returns_leave_a_node_a_third_enters_below_its_border() {
++    for source in [
++        "flowchart LR\n A[Plan] --> B[Build] --> C[Review] --> D[Merge]\n C -->|retry| A\n C -->|redo| B\n D -->|fix| C\n",
++        "flowchart LR\n A[Plan] --> B[Build] --> C[Review] --> D[Merge] --> E[Ship]\n C -->|retry| A\n C -->|redo| B\n D -->|fix| C\n",
++    ] {
++        for width in WIDTHS {
++            let Ok(drawing) = render_with_options(
++                source,
++                &RenderOptions {
++                    max_width: width,
++                    max_width_strict: true,
++                    ..Default::default()
++                },
++            ) else {
++                continue; // too wide: shown as source
++            };
++            let g = grid(&drawing);
++            // Build's, Review's and Merge's bottom borders share one row.
++            let border = g
++                .iter()
++                .position(|l| l.iter().collect::<String>().contains("└───↑───┘"))
++                .expect("Build's bottom border");
++            let line: String = g[border].iter().collect();
++            // Outside the boxes on that row no line runs along it.
++            let mut inside = false;
++            for c in line.chars() {
++                match c {
++                    '└' => inside = true,
++                    '┘' => inside = false,
++                    '─' | '┼' if !inside => {
++                        panic!("{width:?}: a line runs along the boxes' bottom edge:\n{drawing}")
++                    }
++                    _ => {}
++                }
++            }
++            // Review's two exits and Merge's exit.
++            let ports = line.matches('┬').count();
++            assert!(ports >= 3, "{width:?}: each return needs its own exit:\n{drawing}");
++        }
++    }
++}

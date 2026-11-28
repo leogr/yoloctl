@@ -40,12 +40,13 @@ The manifest binds these inputs to the embedded bytes. [1](#source-1)
   another node; beside one it sits next to its own line, nearest its tip;
 - a departure from a rectangle never starting just outside the tip of an
   arrow into it, so an LR return leaving a node another return enters takes
-  its own bottom-border cell;
+  its own bottom-border cell, and several LR/RL returns leaving one box are
+  spread across its bottom border, not over its rows;
 - sequence notes and blocks drawn in statement order (parser order numbers
   on notes, openers, branches and ends), each frame widened to the notes and
   note-widened frames inside it, and all columns shifted right when a note
   left of a participant, or the frames around a note, would pass the left
-  edge. [2](#source-2) [9](#source-9) [10](#source-10) [11](#source-11) [12](#source-12)
+  edge. [2](#source-2) [9](#source-9) [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13)
 
 [FACT] The diamond outline uses one-eighth horizontal lines and verticals
 (`▁ 🭻…🭶 ▔ ▕ ▏`); the sloped ones are in the Unicode "Symbols for Legacy
@@ -102,3 +103,4 @@ terminal/font; that remains a visual check. [5](#source-5) [8](#source-8)
 10. <a id="source-10"></a> [Return corridors](../../third_party/mermaid-text/patches/11-separate-return-corridors.patch#L1) — `Grid::reserve`, `reserved_for_other`, `blocks_route`, `route_all`, `plan_parallel_merges`, `misreads_as_other_line`; tests/yolo_return_corridors.rs and `back_edges_into_different_nodes_keep_their_own_corridors`.
 11. <a id="source-11"></a> [Return ports](../../third_party/mermaid-text/patches/12-separate-return-ports.patch#L1) — `compute_spread_attaches` (`inward`, `taken_by_incoming`); `lr_return_leaving_a_node_another_return_enters_has_its_own_port`.
 12. <a id="source-12"></a> [Note order](../../third_party/mermaid-text/patches/13-notes-in-statement-order.patch#L1) — `NoteEvent::seq`, `Block::open_seq`/`close_seq`, `BlockBranch::seq`, `steps_at`, `note_overhang`, `frame_ranges`; tests/yolo_note_placement.rs.
+13. <a id="source-13"></a> [Return exits](../../third_party/mermaid-text/patches/14-spread-return-exits-along-their-side.patch#L1) — `spread_sources` (`below_or_above`); `lr_two_returns_leave_a_node_a_third_enters_below_its_border`.

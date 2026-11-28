@@ -214,7 +214,9 @@ The patches, in order:
 - 12: a return leaving a rectangle that another return enters starts on its
   own border cell, never just outside the incoming tip;
 - 13: sequence notes and blocks drawn in statement order, frames widened to
-  their notes, and left notes never cut at the left edge.
+  their notes, and left notes never cut at the left edge;
+- 14: in LR/RL, several returns leaving one box spread across its bottom
+  border, never into the box or onto a tip entering it.
 
 Drop each when upstream covers it, keeping its fixtures and goldens. Detailed artifact boundaries and source links:
 [Mermaid artifact](../docs/digests/mermaid-renderer.md).
