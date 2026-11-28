@@ -72,21 +72,49 @@ type callbackProof struct {
 
 	ctx    context.Context // ends every check of this reply
 	cancel context.CancelFunc
-	stop   func() bool // releases the view watch
+
+	// The view and holder watches, released together at close; one that
+	// is added after close is released at once (watchMu, never held long).
+	watchMu sync.Mutex
+	watches []func() bool
+	closed  bool
 
 	mu     sync.Mutex // one check at a time; guards report
 	report ownerReport
+}
+
+// watch keeps stop to release at close; after close it releases it now.
+func (p *callbackProof) watch(stop func() bool) {
+	p.watchMu.Lock()
+	if p.closed {
+		p.watchMu.Unlock()
+		stop()
+		return
+	}
+	p.watches = append(p.watches, stop)
+	p.watchMu.Unlock()
 }
 
 func (p *callbackProof) close() {
 	if p == nil {
 		return
 	}
+	p.watchMu.Lock()
+	if p.closed {
+		p.watchMu.Unlock()
+		return
+	}
+	p.closed = true
+	watches := p.watches
+	p.watches = nil
+	p.watchMu.Unlock()
 	if p.cancel != nil {
 		p.cancel()
 	}
-	if p.stop != nil {
-		p.stop()
+	// Each one on its own: a watch whose callback already runs does not
+	// keep the others registered.
+	for _, stop := range watches {
+		stop()
 	}
 	// A running check ends with the cancelled context; close the pins
 	// after it, without making the caller wait.
@@ -159,9 +187,16 @@ func (h *holder) callbackDecision(out browserOutcome, bridge boxProcess, helper 
 		return false
 	}
 	// Ends this approval only: a newer one is left alone.
-	stopView := context.AfterFunc(owner.ctx, func() { h.endCallbackOf(p, "", "the window closed") })
-	stopHost := context.AfterFunc(h.hostCtx, p.cancel)
-	p.stop = func() bool { return stopView() && stopHost() }
+	p.watch(context.AfterFunc(owner.ctx, func() { h.endCallbackOf(p, "", "the window closed") }))
+	p.watch(context.AfterFunc(h.hostCtx, p.cancel))
+	h.mu.Lock()
+	still := h.callback == p
+	h.mu.Unlock()
+	if !still {
+		// Its view went (or a newer request came) while the watches were set.
+		h.logf("browser callback decision: port=%d decision=receive approval=lapsed", port)
+		return false
+	}
 	h.logf("browser callback decision: port=%d decision=receive approved", port)
 	return true
 }

@@ -246,6 +246,13 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 		}
 	})
 
+	t.Run("an informational answer: delivered, its page not shown", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {101, "x"}}, "/cb?code=c", true, always)
+		if r := requests(seen); o.done["kind"] != "unshown" || !strings.Contains(o.done["reason"].(string), "unusable") || len(r) != 1 || len(o.body) != 0 {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
 	t.Run("a program that closes before answering: outcome unknown, sent once", func(t *testing.T) {
 		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {0, ""}}, "/cb?code=c", true, always)
 		if r := requests(seen); o.done["kind"] != "unknown" || len(r) != 1 || o.connects != 1 {

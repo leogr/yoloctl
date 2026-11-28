@@ -484,3 +484,66 @@ func TestCallbackRelayEndingAnOldApprovalKeepsItsReplacement(t *testing.T) {
 		t.Fatalf("%+v", done)
 	}
 }
+
+// Close releases every watch on its own, even one whose callback already
+// runs, and a watch added after close is released at once.
+func TestCallbackProofReleasesEveryWatch(t *testing.T) {
+	p := &callbackProof{}
+	var released []string
+	p.watch(func() bool { released = append(released, "view"); return false }) // its callback already ran
+	p.watch(func() bool { released = append(released, "holder"); return true })
+	p.close()
+	p.close() // a second close releases nothing again
+	p.watch(func() bool { released = append(released, "late"); return true })
+	if fmt.Sprint(released) != "[view holder late]" || p.watches != nil {
+		t.Fatalf("released %v, kept %d", released, len(p.watches))
+	}
+}
+
+// The view detaches while its final Receive installs the approval's
+// watches: under the race detector nothing races, and the approval ends
+// with every watch released.
+func TestCallbackDecisionRacesItsViewDetaching(t *testing.T) {
+	r := newRelayTest(t)
+	for i := 0; i < 20; i++ {
+		view := attachHostTestView(t, r.ln, true)
+		r.line(t, map[string]any{"url": "https://idp.test/authorize?state=s", "callback_port": 1455, "helper": map[string]any{"pid": 9, "start": 71}})
+		var request BrowserRequest
+		select {
+		case request = <-view.requests:
+		case <-time.After(3 * time.Second):
+			t.Fatal("no browser request")
+		}
+		ch, err := view.host.ExpectCallback(request.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := view.host.ReplyBrowserVerify(request.ID); err != nil {
+			t.Fatal(err)
+		}
+		if v := <-ch; v.Verified != "ok" {
+			t.Fatalf("verdict %+v", v)
+		}
+		r.h.mu.Lock()
+		p := r.h.callback
+		r.h.mu.Unlock()
+		go func() { _ = view.host.ReplyBrowserCallback(request.ID, nil, true) }()
+		view.detach()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			p.watchMu.Lock()
+			done := p.closed && p.watches == nil
+			p.watchMu.Unlock()
+			r.h.mu.Lock()
+			gone := r.h.callback != p
+			r.h.mu.Unlock()
+			if done && gone {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: approval kept (closed=%v, current=%v)", i, done, !gone)
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}
+}

@@ -193,6 +193,10 @@ class Delivery(threading.Thread):
             answer = http.client.HTTPResponse(sock, method="GET")
             answer.begin()
             self.answered = True
+            if answer.status < 200:
+                # An informational answer (101 and the like) has no page for
+                # the browser; the program has the reply. Read no further.
+                return answer.status, None, "", b""
             location = answer.getheader("Location")
             body = b"" if answer.status in REDIRECTS and location else answer.read(ANSWER_LIMIT + 1)
             return answer.status, location, answer.getheader("Content-Type") or "", body
@@ -207,6 +211,8 @@ class Delivery(threading.Thread):
         authority, visited, hops = self.authority, {self.key(current)}, 0
         while True:
             status, location, content_type, body = self.get(current, authority)
+            if status < 200:
+                return {"kind": "unshown", "reason": "the program answered with an unusable status"}
             if status in REDIRECTS and location:
                 following = urllib.parse.urljoin(current, location)
                 if not self.local(following):
