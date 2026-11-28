@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +50,11 @@ func stalledPeer(t *testing.T, sock string) (net.Conn, *bufio.Reader) {
 // A peer that never completes its SSH handshake keeps its connection until
 // the fail-safe, then loses it.
 func TestStalledHandshakeEndsAtFailSafe(t *testing.T) {
+	const shortHandshake = "--boxendpoint-short-handshake"
+	if os.Args[len(os.Args)-1] == shortHandshake {
+		testShortHandshakeFailSafe(t)
+		return
+	}
 	if handshakeFailSafe != 2*time.Minute {
 		t.Fatal("handshake fail-safe changed", handshakeFailSafe)
 	}
@@ -61,10 +68,20 @@ func TestStalledHandshakeEndsAtFailSafe(t *testing.T) {
 	_ = conn.Close()
 	waitNoConns(t, srv)
 
-	old := handshakeFailSafe
+	cmd := exec.CommandContext(t.Context(), os.Args[0],
+		"-test.run=^TestStalledHandshakeEndsAtFailSafe$", "-test.timeout=1m", "--", shortHandshake)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("short handshake fixture: %v\n%s", err, out)
+	}
+}
+
+func testShortHandshakeFailSafe(t *testing.T) {
+	t.Helper()
+	// The child runs only this test. Set the shorter duration before starting
+	// any server goroutine and let process exit discard it.
 	handshakeFailSafe = 300 * time.Millisecond
-	defer func() { handshakeFailSafe = old }()
-	conn, reader = stalledPeer(t, sock)
+	sock, srv := startEndpoint(t, nil)
+	conn, reader := stalledPeer(t, sock)
 	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
 	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
 		t.Fatal("stalled handshake outlived the fail-safe", err)
