@@ -158,7 +158,7 @@ host-renderer-check:
 
 test-scripts:
 	python3 -B -m unittest discover -s scripts -p test_mermaid_build.py
-	python3 -B -m unittest discover -s scripts -p test_oauth_callback.py
+	python3 -B -m unittest discover -s scripts -p test_browser_reply.py
 	python3 -B -m unittest discover -s scripts -p test_vendor_openshell.py
 	python3 -B -m unittest discover -s scripts -p test_openshell_build.py
 	python3 -B -m unittest discover -s scripts -p test_helper_release.py
@@ -333,22 +333,23 @@ smoke-attach-interrupt: build
 smoke-host-integration: build
 	@scripts/smoke/host-integration.sh
 
-# smoke-oauth-callback runs the option C proof: after Receive in the real TUI,
-# the session holder checks from the VM that the program that opened a sign-in
-# page holds its callback port and the very connection; other choices make no
-# reads. Linux stand-in opener, synthetic data; no browser opens.
-.PHONY: smoke-oauth-callback
-smoke-oauth-callback: build
-	@scripts/smoke/oauth-callback.sh
+# smoke-browser-reply runs the browser reply relay: after Receive in the real
+# TUI, the browser's reply reaches only the program in the box that opened the
+# page, checked from the VM on every connection; real Codex and AWS sign-in
+# shapes are among the cases, and other choices make no reads. Linux stand-in
+# opener, synthetic data; no browser opens.
+.PHONY: smoke-browser-reply
+smoke-browser-reply: build
+	@scripts/smoke/browser-reply.sh
 
-# smoke-oauth-callback-mac is the same proof on a Mac (Lima) in one command. It
+# smoke-browser-reply-mac is the same run on a Mac (Lima) in one command. It
 # builds a separate smoke-only binary in bin/smoke-opener whose host opener
 # never runs /usr/bin/open (internal/tui/opener_smoke.go); bin/yoloctl and
 # release builds are untouched and never carry that tag.
-.PHONY: smoke-oauth-callback-mac
-smoke-oauth-callback-mac:
+.PHONY: smoke-browser-reply-mac
+smoke-browser-reply-mac:
 	$(MAKE) build BIN_DIR=bin/smoke-opener GOFLAGS=-tags=smokeopener
-	@SMOKE_BACKEND=lima YOLOCTL="$(CURDIR)/bin/smoke-opener/yoloctl" scripts/smoke/oauth-callback.sh
+	@SMOKE_BACKEND=lima YOLOCTL="$(CURDIR)/bin/smoke-opener/yoloctl" scripts/smoke/browser-reply.sh
 
 # smoke-account-auth runs scripts/smoke/account-auth-injection.sh against a real
 # Lima VM: space create -> account create -> auth import NAME claude (extract

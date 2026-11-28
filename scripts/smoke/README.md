@@ -506,21 +506,28 @@ The phases are:
   uses real frontends/controller/holder/OpenShell transport, but is not native
   desktop or provider image/auth acceptance. Non-Linux hosts explicitly skip
   this phase; native macOS clipboard/opener validation is separate;
-- `smoke-oauth-callback`: option C proof for the sign-in reply. A stand-in for a
-  sign-in program runs in a shell box's session and calls the real
-  `open-url --callback-port`; the real TUI, driven in a PTY, answers each
-  prompt. After Ctrl+O the holder checks from the VM, for seven cases (own
-  listener, sibling listener, `sh` launcher, listener replaced, caller exited,
-  all-address listener, IPv6 all-address listener), that the caller holds the listener and the very
-  zero-byte connection; Ctrl+N, Esc, no browser-capable view and `seams.browser:
-  off` must log `reads=0`. `results.md` lists each read's outcome per case and
-  which reads root in the VM was allowed to make. On Linux the desktop opener
-  is a PATH stand-in. On a Mac run `make smoke-oauth-callback-mac`: it builds a
+- `smoke-browser-reply`: the browser reply relay. A stand-in runs in a shell
+  box's session, the way an agent's tools start, and calls the real `open-url`
+  with real sign-in shapes: Codex (`127.0.0.1`, `/auth/callback`, then its
+  absolute redirect to its own `/success` page carrying an ID token), AWS SSO
+  (`127.0.0.1`, `/oauth/callback`), a `localhost` reply address and a short link
+  with `--callback-port`. The real TUI, driven in a PTY, answers each prompt;
+  the driver then plays the browser against the host's loopback port. Cases
+  delivered whole: those four, an all-address and an IPv6 all-address listener,
+  and an outward redirect returned to the browser; the Codex success redirect
+  is followed in the box and its token must appear in no host capture or log.
+  Refused at Receive, nothing opened: a sibling's listener and an `sh`
+  launcher. Refused per connection with zero bytes written: a listener
+  replaced after Receive; a caller that exited gets no delivery. Ctrl+N, Esc,
+  no browser-capable view and `seams.browser: off` must log `reads=0`.
+  `results.md` lists each case's decision, checks, relay outcome, browser
+  answer and the requests the program got. On Linux the desktop opener is a
+  PATH stand-in. On a Mac run `make smoke-browser-reply-mac`: it builds a
   separate smoke-only binary in `bin/smoke-opener` (tag `smokeopener`) whose
   host opener never runs `/usr/bin/open` and records only whether the URL was
-  the stand-in's, then runs the proof on Lima; the driver refuses any other
-  binary on macOS, and normal and release builds never carry that tag. No
-  browser opens and every URL is synthetic. Set `OAUTH_CALLBACK_OUT` to keep
+  the stand-in's, then runs the same cases on Lima; the driver refuses any
+  other binary on macOS, and normal and release builds never carry that tag.
+  No browser opens and every URL is synthetic. Set `BROWSER_REPLY_OUT` to keep
   the results after cleanup;
 - `smoke-controller-operator`: native declaration storage, the shared in-box CLI,
   nested exec bytes, concurrent host/helper writers, forbidden scopes and private
@@ -665,7 +672,7 @@ changing its bundle identity:
 ```sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/box-attach.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/host-integration.sh
-YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/oauth-callback.sh
+YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/browser-reply.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/npm.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/go-modules.sh
 YOLOCTL="$PWD/bin/yoloctl" scripts/smoke/pip.sh
