@@ -864,11 +864,12 @@ func (m *Model) footer(w, y int) string {
 		for _, k := range keys {
 			hints = append(hints, hint{k[0], k[1]})
 		}
-	case m.prepared:
-		// Enter is held: say what works instead of "Enter send".
-		hints = []hint{{"Tab or type", "to edit, then Enter"}, {"Esc", "discards"}}
 	case m.held:
-		hints = []hint{{"Tab or type", "to edit, then Enter"}, {"Esc", "keeps it"}}
+		// Enter is held: say what works instead of "Enter send". A refused
+		// choice is checked first, as the keys are: its Esc keeps the draft.
+		hints = []hint{{"Tab", "edits, then Enter"}, {"Esc", "keeps it"}}
+	case m.prepared:
+		hints = []hint{{"Tab", "edits, then Enter"}, {"Esc", "discards"}}
 	case m.suggest != nil:
 		hints = []hint{{"↑↓", "choose"}, {"Tab/Enter", "insert"}, {"Esc", "close"}}
 	case m.sel != nil && chip != nil:

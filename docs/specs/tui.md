@@ -194,7 +194,8 @@ quick-reply questions (a final `choices` fence shown as chips that prepare an
 editable, literal reply to that message, inert to Enter until edited)
 [62](#source-62),
 an On you view (`/waiting` or Ctrl+G) of questions addressed to the local
-account across joined channels' loaded history [63](#source-63),
+account across joined channels' loaded history [63](#source-63), and terminal
+waits whose Attach joins only the observed running session [64](#source-64),
 explicit human channel selection that requests JOIN when needed (with drafts
 kept and fresh catalog/server ACL admission), while background updates and
 explicit part never automatically rejoin [18](#source-18),
@@ -537,3 +538,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 61. <a id="source-61"></a> [Chat jumps to messages](../digests/chat-jumps.md).
 62. <a id="source-62"></a> [Chat quick replies](../digests/chat-quick-replies.md).
 63. <a id="source-63"></a> [Chat On you view](../digests/chat-on-you.md).
+64. <a id="source-64"></a> [Exact-session chat attachment](../digests/exact-session-attach.md).

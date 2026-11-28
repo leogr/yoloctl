@@ -820,7 +820,8 @@ func attachTargetView(account string, t managedchat.AttachTarget) chatui.AttachT
 // otherwise by handing this terminal over until the session detaches.
 func chatAttacher(space string, requests *os.File) func(chatui.AttachTarget) tea.Cmd {
 	return func(t chatui.AttachTarget) tea.Cmd {
-		req := termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatRoomID: t.RoomID, ChatMemberID: t.MemberID, ChatBoxID: t.BoxID, ChatAllowStart: t.State == "stopped"}
+		req := termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatRoomID: t.RoomID, ChatMemberID: t.MemberID, ChatBoxID: t.BoxID, ChatAllowStart: t.State == "stopped" && t.Holder == "",
+			ChatGeneration: t.Generation, ChatHolder: t.Holder}
 		if err := req.ValidateChat(); err != nil {
 			return func() tea.Msg { return chatui.ActionResultMsg{Err: err} }
 		}

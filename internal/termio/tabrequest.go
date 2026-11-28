@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -43,6 +44,11 @@ type TabRequest struct {
 	ChatMemberID   string `json:"chat_member_id,omitempty"`
 	ChatBoxID      string `json:"chat_box_id,omitempty"`
 	ChatAllowStart bool   `json:"chat_allow_start,omitempty"`
+	// ChatGeneration and ChatHolder name the exact running launch a terminal
+	// wait was observed on: the attach joins only that holder and never
+	// starts a session. Both or neither.
+	ChatGeneration uint64 `json:"chat_generation,omitempty"`
+	ChatHolder     string `json:"chat_holder,omitempty"`
 	NoAutoupdate   bool   `json:"no_autoupdate,omitempty"`
 	Passthrough    bool   `json:"passthrough,omitempty"`
 }
@@ -76,7 +82,7 @@ func (r TabRequest) ValidateResumeTarget(kind ResumeTargetKind) error {
 
 // Chat reports whether the request carries any chat attachment field.
 func (r TabRequest) Chat() bool {
-	return r.ChatRoomID != "" || r.ChatMemberID != "" || r.ChatBoxID != "" || r.ChatAllowStart
+	return r.ChatRoomID != "" || r.ChatMemberID != "" || r.ChatBoxID != "" || r.ChatAllowStart || r.ChatGeneration != 0 || r.ChatHolder != ""
 }
 
 // ValidateChat accepts only a complete guarded chat attach: valid names and
@@ -90,7 +96,24 @@ func (r TabRequest) ValidateChat() error {
 			return errors.New("chat attach requires valid room, member and box identities")
 		}
 	}
+	if (r.ChatGeneration == 0) != (r.ChatHolder == "") || r.ChatHolder != "" && (r.ChatAllowStart || !validHolder(r.ChatHolder)) {
+		return errors.New("chat attach to an exact session requires its launch and holder, and never starts one")
+	}
 	return nil
+}
+
+// validHolder accepts a marker identity, PID@RFC3339 time: printable, no
+// space, bounded.
+func validHolder(s string) bool {
+	if len(s) > 64 || !strings.Contains(s, "@") {
+		return false
+	}
+	for _, c := range s {
+		if c <= ' ' || c > '~' {
+			return false
+		}
+	}
+	return true
 }
 
 // ChatAttachArgs is the guarded `box attach` argv for a validated request.
@@ -98,6 +121,9 @@ func (r TabRequest) ChatAttachArgs() []string {
 	args := []string{"box", "attach", r.Box, "--space", r.Space, "--chat-room-id", r.ChatRoomID, "--chat-member-id", r.ChatMemberID, "--chat-box-id", r.ChatBoxID}
 	if r.ChatAllowStart {
 		args = append(args, "--chat-allow-start")
+	}
+	if r.ChatHolder != "" {
+		args = append(args, "--chat-generation", strconv.FormatUint(r.ChatGeneration, 10), "--chat-holder", r.ChatHolder)
 	}
 	return args
 }

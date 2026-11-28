@@ -1,0 +1,158 @@
+package chatui
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+var launchA = LaunchIdentity{BoxID: "box-sol5", Generation: 3, Holder: "41@2026-11-28T10:00:00Z"}
+var launchB = LaunchIdentity{BoxID: "box-sol5", Generation: 4, Holder: "77@2026-11-28T11:00:00Z"}
+
+func terminalModel(t *testing.T) (*Model, *[]AttachTarget, *[]string) {
+	t.Helper()
+	m, _ := onYouModel(t)
+	m.opts.Identities = map[string]Identity{"msol5": {Name: "sol5", Nick: "sol5", Box: true, Agent: "codex"}}
+	var attached []AttachTarget
+	var resolved []string
+	m.opts.Attach = func(t AttachTarget) tea.Cmd { attached = append(attached, t); return nil }
+	m.opts.ResolveAttach = func(account string) tea.Cmd {
+		resolved = append(resolved, account)
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Account: account, Box: "sol5", BoxID: "box-sol5", State: "running", RoomID: "r", MemberID: "mm"}}
+		}
+	}
+	return m, &attached, &resolved
+}
+
+func waiting(l LaunchIdentity, kind string, at time.Time) AgentRuntime {
+	return AgentRuntime{Launch: l, State: RuntimeState{Kind: kind, Source: "hook", At: at}}
+}
+
+func TestTerminalWaitIsListedForItsProvenLaunch(t *testing.T) {
+	m, _, _ := terminalModel(t)
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
+	rows, _ := m.onYouRows()
+	if len(rows) != 1 || rows[0].wait == nil || rows[0].wait.launch != launchA {
+		t.Fatalf("one wait for launch A: %+v", rows)
+	}
+	m.openOnYou()
+	if out := view(m); !strings.Contains(out, "terminal") || !strings.Contains(out, "Permission") || !strings.Contains(out, "Attach to this session") {
+		t.Fatalf("terminal row:\n%s", out)
+	}
+	// Unproven launch, activity or a non-wait state list nothing.
+	for _, rt := range []AgentRuntime{waiting(LaunchIdentity{}, StateWaitingPermission, now), waiting(launchA, StateWorking, now),
+		{Launch: launchA, State: RuntimeState{Kind: StateWaitingInput, Source: SourceActivity, At: now}}} {
+		m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": rt}, At: now})
+		if rows, _ := m.onYouRows(); len(rows) != 0 {
+			t.Fatalf("%+v listed", rt)
+		}
+	}
+}
+
+// A missed read keeps the same launch's values with their age; a missed
+// read on a replacement drops them at once.
+func TestMissedReadKeepsOnlyTheSameLaunch(t *testing.T) {
+	m, _, _ := terminalModel(t)
+	first := time.Now().Add(-time.Minute)
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, first)}, At: first})
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchA, Unread: true}}, At: time.Now()})
+	if rt := m.runtime["msol5"]; rt.State.Kind != StateWaitingPermission || !rt.at.Equal(first) {
+		t.Fatalf("same launch kept with its age: %+v", rt)
+	}
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, Unread: true}}, At: time.Now()})
+	if rt := m.runtime["msol5"]; rt.State.Kind != "" {
+		t.Fatalf("replacement launch drops A's wait: %+v", rt)
+	}
+	if rows, _ := m.onYouRows(); len(rows) != 0 {
+		t.Fatal("no row for an unreported replacement")
+	}
+}
+
+func TestTerminalAttachCarriesTheObservedSession(t *testing.T) {
+	m, attached, resolved := terminalModel(t)
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingInput, now)}, At: now})
+	m.openOnYou()
+	view(m)
+	cmd := m.runOnYouSelected()
+	for cmd != nil {
+		msg := cmd()
+		_, cmd = m.Update(msg)
+	}
+	if len(*resolved) != 1 || len(*attached) != 1 {
+		t.Fatalf("one lookup, one attach: %v %v", *resolved, *attached)
+	}
+	if a := (*attached)[0]; a.Generation != launchA.Generation || a.Holder != launchA.Holder || a.BoxID != launchA.BoxID {
+		t.Fatalf("attach carries launch A: %+v", a)
+	}
+	// The host now resolves another box, or a stopped one: refused.
+	for _, target := range []AttachTarget{{Account: "msol5", Box: "sol5", BoxID: "box-other", State: "running"}, {Account: "msol5", Box: "sol5", BoxID: "box-sol5", State: "stopped"}} {
+		*attached = nil
+		m.opts.ResolveAttach = func(string) tea.Cmd { return func() tea.Msg { return AttachTargetMsg{Target: target} } }
+		cmd := m.runOnYouSelected()
+		for cmd != nil {
+			_, cmd = m.Update(cmd())
+		}
+		if len(*attached) != 0 || !strings.Contains(m.notice, sessionChangedText) {
+			t.Fatalf("%+v: attached %v notice %q", target, *attached, m.notice)
+		}
+	}
+}
+
+// The empty view never offers to discard: Esc closes it.
+func TestEmptyViewHintSaysClose(t *testing.T) {
+	m, _ := onYouModel(t)
+	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
+	m.openOnYou()
+	view(m)
+	press(m, tea.KeyEnter, 0)
+	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
+	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "Enter runs the focused action") {
+		t.Fatalf("empty view hint:\n%s", out)
+	}
+}
+
+// A failed read or a stale report keeps the wait visible, with no action.
+func TestUnprovenWaitShowsStatusUnavailable(t *testing.T) {
+	m, attached, _ := terminalModel(t)
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
+	m.Update(AgentsMsg{Err: errors.New("inventory unavailable")})
+	m.openOnYou()
+	out := view(m)
+	if !strings.Contains(out, "status unavailable") || strings.Contains(out, "Attach to this session") {
+		t.Fatalf("failed read:\n%s", out)
+	}
+	if cmd := m.runOnYouSelected(); cmd != nil || len(*attached) != 0 {
+		t.Fatal("no action while the launch is unproven")
+	}
+	m2, _, _ := terminalModel(t)
+	old := time.Now().Add(-10 * time.Minute)
+	m2.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, old)}, At: old})
+	m2.openOnYou()
+	if out := view(m2); !strings.Contains(out, "status unavailable") || strings.Contains(out, "Attach to this session") {
+		t.Fatalf("stale report:\n%s", out)
+	}
+}
+
+// A lookup for launch A that answers after B replaced it opens nothing.
+func TestLateLookupForAReplacedLaunchOpensNothing(t *testing.T) {
+	m, attached, _ := terminalModel(t)
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingInput, now)}, At: now})
+	m.openOnYou()
+	view(m)
+	lookup := m.runOnYouSelected() // the lookup for A, held
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, Unread: true}}, At: time.Now()})
+	for cmd := lookup; cmd != nil; {
+		_, cmd = m.Update(cmd())
+	}
+	if len(*attached) != 0 || !strings.Contains(m.notice, sessionChangedText) {
+		t.Fatalf("late answer: attached %v notice %q", *attached, m.notice)
+	}
+}

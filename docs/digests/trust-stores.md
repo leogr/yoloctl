@@ -94,7 +94,7 @@ boxes change only through an explicit rebuild/recreate.
 22. <a id="source-22"></a> [Composed identity](../../internal/agentboximage/composed.go#L69) — hash inputs; an existing tag is reused at L109.
 23. <a id="source-23"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L163) — `runRebuild`.
 24. <a id="source-24"></a> [Refresh notice](../../cmd/yoloctl/image.go#L124).
-25. <a id="source-25"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L2564).
+25. <a id="source-25"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L2573).
 26. <a id="source-26"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
 27. <a id="source-27"></a> [Pinned AIRC verifier](https://github.com/leogr/airc/blob/b76ba355863cc3eb51900a313d7647d9190eedfa/Cargo.lock#L1403-L1412) — rustls-webpki version/checksum.
 28. <a id="source-28"></a> [Pinned AIRC roots](https://github.com/leogr/airc/blob/b76ba355863cc3eb51900a313d7647d9190eedfa/Cargo.lock#L2073-L2080) — webpki-roots version/checksum.

@@ -38,7 +38,8 @@ ownership. [1](#source-1) [4](#source-4) [5](#source-5)
 identity and embedded core SHA, followed by state metadata, bounded snapshot
 chunks and sequenced live events. Clipboard effects have separate bounded
 chunk/end framing and never interrupt unfinished VT controls. Older holders or
-mismatched builds fail explicitly; updating the controller alone does not
+mismatched builds fail explicitly; a subscription naming another expected
+holder is refused (see [exact-session attachment](exact-session-attach.md)); updating the controller alone does not
 replace an existing holder. End its agent session and start a fresh one.
 [5](#source-5) [6](#source-6) [7](#source-7)
 

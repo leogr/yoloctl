@@ -227,6 +227,15 @@ session or space operation by request ID and never replay input.
 				return err
 			}
 			ctx := cmd.Context()
+			if _, holder := chatAttachExpected(cmd); holder != "" {
+				// An exact chat attachment joins the running holder it names
+				// (validated under the lock) and nothing else: no ensure,
+				// start, restart or recreate on any branch.
+				if err := gateWithoutImageBuild(ctx); err != nil {
+					return err
+				}
+				return finishAttach(attachToSession(withExpectedHolder(ctx, holder), spaceName, name), spaceName, name)
+			}
 			if err := ensureSpaceRunning(ctx, spaceName); err != nil {
 				return fmt.Errorf("ensure space %s: %w", spaceName, err)
 			}

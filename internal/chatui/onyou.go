@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -26,8 +28,25 @@ type questionKey struct{ channel, id string }
 // onYouRow is one request in the view.
 type onYouRow struct {
 	key     questionKey
-	msg     Message
+	msg     Message // a terminal wait's row has only Time, its report's time
 	choices markdownview.Choices
+	wait    *terminalWait // set for an agent's terminal wait
+}
+
+// terminalWait is a box whose current agent session reports a wait, bound
+// to the exact launch the report belongs to. An unavailable one (its report
+// is stale, or the latest read failed) is still shown, with no action.
+type terminalWait struct {
+	account, name string
+	state         RuntimeState
+	launch        LaunchIdentity
+	unavailable   bool
+}
+
+// terminalKey names a wait by account and exact launch: a replacement
+// launch is another row, so no action meant for one reaches the other.
+func terminalKey(account string, l LaunchIdentity) questionKey {
+	return questionKey{"", "term:" + account + "\x00" + strconv.FormatUint(l.Generation, 10) + "\x00" + l.Holder}
 }
 
 // onYouState is the open view. It owns no channel state: opening and
@@ -112,8 +131,10 @@ func (m *Model) observeAnswer(msg Message) {
 // account's confirmed reply to it is witnessed, on a local Dismiss, or with
 // the channel.
 func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
+	rows = m.terminalRows(time.Now())
 	if m.opts.Account == "" {
-		return nil, nil
+		sortOnYou(rows, nil)
+		return rows, nil
 	}
 	if m.onYouAnswered == nil {
 		m.onYouAnswered = map[questionKey]bool{}
@@ -181,13 +202,55 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 			}
 		}
 	}
+	sortOnYou(rows, order)
+	return rows, gaps
+}
+
+func sortOnYou(rows []onYouRow, order map[string]int) {
 	slices.SortStableFunc(rows, func(a, b onYouRow) int {
 		if c := a.msg.Time.Compare(b.msg.Time); c != 0 {
 			return c
 		}
 		return cmp.Compare(order[a.key.channel], order[b.key.channel])
 	})
-	return rows, gaps
+}
+
+// terminalRows are the enrolled boxes whose current agent session reports
+// a wait for a launch the host proved: a stale or missing report, a state
+// taken from activity, or an unproven launch lists nothing.
+func (m *Model) terminalRows(now time.Time) []onYouRow {
+	var rows []onYouRow
+	for account, rt := range m.runtime {
+		id := m.opts.Identities[account]
+		if !id.Box || id.Human || rt.Launch.BoxID == "" || rt.Launch.Holder == "" {
+			continue
+		}
+		w := m.identify(id.Nick, account)
+		if !w.trusted || !w.box || w.human || !agentBox(w.agent) {
+			continue
+		}
+		st := rt.State
+		if st.Source == SourceActivity || st.Kind != StateWaitingPermission && st.Kind != StateWaitingInput && st.Kind != StateWaitingDialog {
+			continue
+		}
+		// A stale report, or a failed latest read, no longer proves the
+		// launch: the wait stays visible without an action.
+		unavailable := runtimeStale(rt, now) || m.runtimeErr != ""
+		rows = append(rows, onYouRow{key: terminalKey(account, rt.Launch), msg: Message{Time: st.At},
+			wait: &terminalWait{account: account, name: w.name, state: st, launch: rt.Launch, unavailable: unavailable}})
+	}
+	return rows
+}
+
+// waitLabel is a terminal wait's short reason.
+func waitLabel(kind string) string {
+	switch kind {
+	case StateWaitingPermission:
+		return "Permission"
+	case StateWaitingInput:
+		return "Input"
+	}
+	return "Dialog"
 }
 
 func confirmedMessage(msg Message) bool {
@@ -276,6 +339,12 @@ type onYouAction struct{ id, label string }
 // onYouActions are a selected row's actions: its choices, Write a reply,
 // Open message and Dismiss.
 func (o *onYouState) actions(r onYouRow) []onYouAction {
+	if r.wait != nil {
+		if r.wait.unavailable {
+			return nil
+		}
+		return []onYouAction{{"attach", "Attach to this session"}}
+	}
 	if o.conflict != nil && *o.conflict == r.key {
 		return []onYouAction{{"open-draft", "Open existing draft"}, {"back", "Back"}}
 	}
@@ -302,19 +371,31 @@ func (m *Model) onYouTranscript(width int) []transcriptRow {
 		out = append(out, plain("No requests in loaded chat or current agent reports.", spaceview.Style{FG: t.Dim}))
 	}
 	for i, r := range rows {
-		w := m.author(&r.msg)
 		mark := deco("  ", spaceview.Style{})
 		if i == selected {
 			mark = deco("▌ ", spaceview.Style{FG: t.Brand})
 		}
+		var w who
+		where, what := r.key.channel, r.choices.Prompt
+		if r.wait != nil {
+			w = m.identify(m.opts.Identities[r.wait.account].Nick, r.wait.account)
+			where, what = "terminal", waitLabel(r.wait.state.Kind)
+		} else {
+			w = m.author(&r.msg)
+		}
 		head := []run{mark,
 			deco(fitPlain(m.widthMethod, w.name, 12), spaceview.Style{FG: w.color, Bold: true}), deco(" ", spaceview.Style{}),
-			deco(fitPlain(m.widthMethod, r.key.channel, 12), spaceview.Style{FG: t.Room}), deco(" ", spaceview.Style{}),
+			deco(fitPlain(m.widthMethod, where, 12), spaceview.Style{FG: t.Room}), deco(" ", spaceview.Style{}),
 		}
-		head = append(head, deco(truncate(m.widthMethod, r.choices.Prompt, max(width-runsWidth(m.widthMethod, head)-1, 1), "…"), spaceview.Style{FG: t.Text}))
+		head = append(head, deco(truncate(m.widthMethod, what, max(width-runsWidth(m.widthMethod, head)-1, 1), "…"), spaceview.Style{FG: t.Text}))
 		out = append(out, transcriptRow{key: r.key.extra(), kind: rowDecor, runs: head})
 		if i != selected {
 			continue
+		}
+		if r.wait != nil && r.wait.unavailable {
+			out = append(out, plain("    "+w.name+" · status unavailable", spaceview.Style{FG: t.Dim}))
+		} else if r.wait != nil {
+			out = append(out, plain("    "+w.name+" is "+stateText(r.wait.state), spaceview.Style{FG: t.Text, Bold: true}))
 		}
 		if context := r.choices.Context; context != "" {
 			for n, line := range strings.Split(context, "\n") {
@@ -325,7 +406,9 @@ func (m *Model) onYouTranscript(width int) []transcriptRow {
 				out = append(out, plain("    "+line, spaceview.Style{FG: t.Dim}))
 			}
 		}
-		out = append(out, plain("    "+r.choices.Prompt, spaceview.Style{FG: t.Text, Bold: true}))
+		if r.wait == nil {
+			out = append(out, plain("    "+r.choices.Prompt, spaceview.Style{FG: t.Text, Bold: true}))
+		}
 		var cur []run
 		used := 4
 		flush := func() {
@@ -357,6 +440,9 @@ func (m *Model) onYouTranscript(width int) []transcriptRow {
 			out = append(out, plain("Tab edits, then Enter · Esc discards", spaceview.Style{FG: t.Label}))
 		}
 		out = append(out, transcriptRow{kind: rowSpacer})
+	}
+	if m.runtimeErr != "" {
+		out = append(out, plain("Agent reports unavailable: "+m.runtimeErr, spaceview.Style{FG: t.Faint}))
 	}
 	if len(gaps) > 0 {
 		out = append(out, transcriptRow{kind: rowSpacer}, plain("Loaded history only: older messages in "+strings.Join(gaps, ", ")+" are not loaded", spaceview.Style{FG: t.Faint}))
@@ -395,27 +481,25 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 			m.withdrawElsewhere()
 		}
 	case "left", "shift+tab":
-		if ok {
-			n := len(o.actions(rows[i]))
+		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
 			o.action = (o.action + n - 1) % n
 		}
 	case "right":
-		if ok {
-			o.action = (o.action + 1) % len(o.actions(rows[i]))
+		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
+			o.action = (o.action + 1) % n
 		}
 	case "tab":
 		if o.prepared != nil {
 			return m.editPreparedFromOnYou(""), true
 		}
-		if ok {
-			o.action = (o.action + 1) % len(o.actions(rows[i]))
+		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
+			o.action = (o.action + 1) % n
 		}
 	case "enter", "space":
 		if o.prepared != nil || !ok || k.IsRepeat {
 			return nil, true // a prepared reply waits for a deliberate edit
 		}
-		actions := o.actions(rows[i])
-		return m.runOnYou(rows[i], actions[min(o.action, len(actions)-1)].id), true
+		return m.runOnYouSelected(), true
 	case "esc":
 		// Only a reply prepared for the row shown now is discarded; with
 		// that row gone (answered elsewhere) Esc closes and keeps it.
@@ -440,6 +524,8 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 	case id == "open":
 		m.closeOnYou()
 		return m.showMessage(r.key.id)
+	case id == "attach" && r.wait != nil:
+		return m.requestExactAttach(r.wait.account, r.wait.launch)
 	case id == "open-draft":
 		m.openExistingDraft(r.key)
 	case id == "back":
@@ -672,4 +758,37 @@ func (m *Model) showFromOnYou(channel string) {
 	}
 	m.closeOnYou()
 	m.switchTo(channel)
+}
+
+// runOnYouSelected runs the selected row's focused action, as Enter does.
+func (m *Model) runOnYouSelected() tea.Cmd {
+	rows, _ := m.onYouRows()
+	i, ok := m.onYouSelected(rows)
+	if !ok {
+		return nil
+	}
+	actions := m.onYou.actions(rows[i])
+	if len(actions) == 0 {
+		return nil
+	}
+	return m.runOnYou(rows[i], actions[min(m.onYou.action, len(actions)-1)].id)
+}
+
+// rowAt is rows[i], or a zero row when i is out of range.
+func rowAt(rows []onYouRow, i int) onYouRow {
+	if i < 0 || i >= len(rows) {
+		return onYouRow{}
+	}
+	return rows[i]
+}
+
+// waitOffered reports whether the view still offers Attach for account's
+// wait on exactly launch.
+func (m *Model) waitOffered(account string, launch LaunchIdentity) bool {
+	for _, r := range m.terminalRows(time.Now()) {
+		if r.wait.account == account && r.wait.launch == launch && !r.wait.unavailable {
+			return true
+		}
+	}
+	return false
 }

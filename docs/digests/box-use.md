@@ -104,12 +104,12 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L66) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
 3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L18) — request/response types, `parseRequest`, `Run` input acceptance, history.
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.
-5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L38) — `InputActivity` framing and decoder.
+5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L52) — `InputActivity` framing and decoder.
 6. <a id="source-6"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L109) — peer activity and per-source bytes.
 7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.
 9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L362-L367) — frontend routing.
-10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L607) — `clientReadLoop` admission, per-attachment bytes and activity.
+10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L613) — `clientReadLoop` admission, per-attachment bytes and activity.
 11. <a id="source-11"></a> [protocol.go](../../internal/session/protocol.go#L40) — protocol version 6.
 12. <a id="source-12"></a> [state_test.go](../../internal/boxuse/state_test.go#L49) — observations, redraws, holds, waits, acceptance, input and bounds.
 13. <a id="source-13"></a> [test_box_use.py](../../scripts/test_box_use.py#L18) — local driver framing and failure checks.

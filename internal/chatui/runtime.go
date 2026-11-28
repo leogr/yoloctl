@@ -33,10 +33,23 @@ type AgentRuntime struct {
 	// State is the agent's reported state; an empty Kind is unknown.
 	State RuntimeState
 	// Unread marks a read that could not read this box's current reports
-	// (a transient miss): the view keeps the values it already had.
+	// (a transient miss): the view keeps the values it already had, only for
+	// the same Launch.
 	Unread bool
+	// Launch is the exact running launch these values belong to, proven by
+	// the host from the box inventory alone; zero when not proven.
+	Launch LaunchIdentity
 	// at is when the read that produced these values happened.
 	at time.Time
+}
+
+// LaunchIdentity names one running launch of a box: its immutable box ID,
+// the launch generation and the holder incarnation (marker identity). An
+// action on a terminal wait is bound to it and refused for any other run.
+type LaunchIdentity struct {
+	BoxID      string
+	Generation uint64
+	Holder     string
 }
 
 // RuntimeState is the agent's reported state (StateWorking … StateFailed),
@@ -144,7 +157,9 @@ func (m *Model) agents(msg AgentsMsg) {
 	// except that a box whose reports this read missed keeps its last ones.
 	next := maps.Clone(msg.Runtime)
 	for account, rt := range next {
-		if prev, ok := m.runtime[account]; ok && rt.Unread && !prev.Unread {
+		// Only the same launch keeps its earlier values (and their age); a
+		// replacement drops them at once, even before it reports.
+		if prev, ok := m.runtime[account]; ok && rt.Unread && !prev.Unread && rt.Launch == prev.Launch {
 			next[account] = prev
 			continue
 		}

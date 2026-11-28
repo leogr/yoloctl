@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -56,10 +58,34 @@ func addChatAttachFlags(cmd *cobra.Command) {
 	}
 	cmd.Flags().Bool("chat-allow-start", false, "The human confirmed starting a stopped matching participant")
 	_ = cmd.Flags().MarkHidden("chat-allow-start")
+	cmd.Flags().Uint64("chat-generation", 0, "Expected launch generation of an exact running participant session")
+	cmd.Flags().String("chat-holder", "", "Expected holder identity of an exact running participant session")
+	_ = cmd.Flags().MarkHidden("chat-generation")
+	_ = cmd.Flags().MarkHidden("chat-holder")
+}
+
+// errChatSessionChanged refuses an exact attachment whose session is no
+// longer the one the person saw.
+var errChatSessionChanged error = sessionChangedError{}
+
+// sessionChangedError is shown to the person as the sentence it is.
+type sessionChangedError struct{}
+
+func (sessionChangedError) Error() string { return "This session changed. Select its current wait." }
+
+// chatAttachExpected is the exact running session a chat attachment names,
+// or "" for an ordinary participant attachment.
+func chatAttachExpected(cmd *cobra.Command) (uint64, string) {
+	if cmd.Flags().Lookup("chat-holder") == nil {
+		return 0, ""
+	}
+	generation, _ := cmd.Flags().GetUint64("chat-generation")
+	holder, _ := cmd.Flags().GetString("chat-holder")
+	return generation, holder
 }
 
 func chatAttachGuardPresent(cmd *cobra.Command) bool {
-	for _, name := range append([]string{"chat-allow-start"}, chatAttachIdentityFlags...) {
+	for _, name := range append([]string{"chat-allow-start", "chat-generation", "chat-holder"}, chatAttachIdentityFlags...) {
 		if cmd.Flags().Changed(name) {
 			return true
 		}
@@ -94,8 +120,23 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 		return err
 	}
 	allowStart, _ := cmd.Flags().GetBool("chat-allow-start")
+	generation, holder := chatAttachExpected(cmd)
+	if (generation == 0) != (holder == "") || holder != "" && allowStart {
+		return errors.New("an exact chat attachment needs its launch and holder and never starts a session")
+	}
 	if err := validateChatAttachIdentity(r, boxes, managedchat.AttachTarget{RoomID: ids[0], MemberID: ids[1], BoxID: ids[2], Box: args[0]}, allowStart); err != nil {
 		return err
+	}
+	if holder != "" {
+		// The lifecycle inventory has no session marker or launch: read the
+		// selected box's own, under this lock.
+		b, err := resolveChatSessionBox(cmd.Context(), space, args[0])
+		if err != nil {
+			return err
+		}
+		if err := validateChatAttachSession([]boxstate.Box{b}, args[0], generation, holder); err != nil {
+			return err
+		}
 	}
 	for _, box := range boxes {
 		if box.Name == args[0] && box.Container != nil {
@@ -127,4 +168,29 @@ func validateChatAttachIdentity(r *managedchat.Room, boxes []boxstate.Box, expec
 		return errors.New("participant box is no longer running; confirm starting it before attaching")
 	}
 	return nil
+}
+
+// validateChatAttachSession requires the box's running session to be the
+// exact launch and holder the person saw: the recorded launch is that
+// generation, bound to that holder, and the running holder's marker is it.
+func validateChatAttachSession(boxes []boxstate.Box, name string, generation uint64, holder string) error {
+	for _, b := range boxes {
+		if b.Name != name {
+			continue
+		}
+		st := b.Conversation
+		if b.Runtime != boxstate.RuntimeRunning || b.Session.State != boxstate.SessionRunning || b.Session.Holder != holder ||
+			st == nil || st.Note != "" || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
+			st.Launch.Generation != generation || st.Launch.Holder != holder {
+			return errChatSessionChanged
+		}
+		return nil
+	}
+	return errChatSessionChanged
+}
+
+// resolveChatSessionBox reads one box with its session marker and launch
+// (the lifecycle inventory has neither).
+var resolveChatSessionBox = func(ctx context.Context, space, name string) (boxstate.Box, error) {
+	return newBoxStateResolver().ResolveOne(ctx, space, name, boxstate.RuntimeSummary)
 }

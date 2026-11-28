@@ -80,6 +80,8 @@ using the command's context before session setup is authorized. `--chat-allow-st
 consent; without it, a target that stopped after lookup is refused. These fields
 constrain an already-authorized attachment and grant no new authority. UI tab
 reuse must also perform fresh validation instead of dropping these guards.
+An attachment to an exact running session adds its launch and holder and
+never starts one; see [exact-session attachment](exact-session-attach.md).
 Native socket selection remains under the identity guard's lock, has a bounded
 setup context, and completes before release. A release error closes the selected
 transport before streaming. [3](#source-3) [7](#source-7) [20](#source-20)
@@ -107,7 +109,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L15) — `observeManagedChat`.
 5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L18) — `newChatCmd`.
 6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L33) — `RoomHeader`.
-7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L15) — lookup, complete guard validation and action-time checks.
+7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L17) — lookup, complete guard validation and action-time checks.
 8. <a id="source-8"></a> [Settings regressions](../../internal/managedchat/settings_test.go#L17).
 9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
@@ -118,7 +120,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L25).
 17. <a id="source-17"></a> [Server preparation](../../internal/agentbox/chat.go#L62) — shared `VerifyChatServerPublication` invariant.
-18. <a id="source-18"></a> [Fresh holder launch](../../cmd/yoloctl/session_client.go#L424) — publication verification even when the container is running.
+18. <a id="source-18"></a> [Fresh holder launch](../../cmd/yoloctl/session_client.go#L431) — publication verification even when the container is running.
 19. <a id="source-19"></a> [Holder revival regression](../../cmd/yoloctl/chat_session_publication_test.go#L27) — actual session path with isolated native files and inert service-command spies.
 20. <a id="source-20"></a> [Locked transport selection](../../cmd/yoloctl/session_client.go#L76) — `selectSessionTransport`.
 21. <a id="source-21"></a> [Release failure regressions](../../cmd/yoloctl/chat_operator_server_test.go#L332) — selection/attachment/exec close connected transports before streaming on release errors.

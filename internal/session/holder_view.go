@@ -252,6 +252,12 @@ func (h *holder) admitView(ctx context.Context, conn net.Conn) {
 		_ = writeFrame(conn, frameError, []byte(holderMismatchReason+"; quit the old agent session and attach again with the selected build, or explicitly restart its box"))
 		return
 	}
+	if sub.Expect != "" {
+		if id := h.identity.Load(); id == nil || *id != sub.Expect {
+			_ = writeFrame(conn, frameError, []byte(SessionChangedReason))
+			return
+		}
+	}
 	// A validated subscriber belongs to the final writer inventory. An
 	// incomplete admission cannot delay existing viewers when the holder ends.
 	if !stopAdmission() {

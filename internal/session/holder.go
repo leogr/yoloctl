@@ -262,9 +262,12 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 	// is a false "possible orphan" hint (cleared by recreate). The other
 	// order risks an agent running with no marker — an undetected orphan
 	// that a later run/attach could double-spawn against (spike F2).
-	if err := WriteMarker(opts.MarkerPath, Marker{StartedAt: time.Now(), HolderPID: os.Getpid(), LaunchToken: opts.LaunchToken}); err != nil {
+	marker := Marker{StartedAt: time.Now(), HolderPID: os.Getpid(), LaunchToken: opts.LaunchToken}
+	if err := WriteMarker(opts.MarkerPath, marker); err != nil {
 		return -1, fmt.Errorf("session: write marker: %w", err)
 	}
+	identity := marker.Identity()
+	h.identity.Store(&identity)
 	if opts.StartMain {
 		if err := handOver(client, opts, []byte(mainCommand)); err != nil {
 			if !errors.Is(err, ErrHolderConnLost) {
@@ -458,16 +461,19 @@ type holder struct {
 	rawRingFilter       termio.OSC52Scanner
 	sequence            uint64
 	bundle, incarnation string
-	viewErr             error
-	input               chan []byte
-	admissions          sync.WaitGroup
-	hostCtx             context.Context
-	browserPending      map[string]browserPending
-	activity            uint64
-	lastInput           InputActivity
-	imageBytes          int
-	upload              func(context.Context, []byte) (string, error)
-	reuse               func(context.Context, imageProbe) (string, error)
+	// identity is this holder's marker identity once its marker is written
+	// (Marker.Identity); a view expecting another holder is refused.
+	identity       atomic.Pointer[string]
+	viewErr        error
+	input          chan []byte
+	admissions     sync.WaitGroup
+	hostCtx        context.Context
+	browserPending map[string]browserPending
+	activity       uint64
+	lastInput      InputActivity
+	imageBytes     int
+	upload         func(context.Context, []byte) (string, error)
+	reuse          func(context.Context, imageProbe) (string, error)
 	// Workload counters for read-only stats: bytes read from the agent's PTY
 	// and accepted participant input bytes (activity counts the packets).
 	// Synthetic titles, replay, snapshots, fan-out and query replies are not

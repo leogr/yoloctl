@@ -91,7 +91,7 @@ func selectSessionTransport(ctx context.Context, space, name string) (io.ReadWri
 	transport, err := dialSessionVMFn(dialCtx, space, name)
 	cancel()
 	if err != nil {
-		return nil, err
+		return nil, sessionDialError{err}
 	}
 	// The native target socket is now selected. Releasing before DialVM could
 	// let a delayed attachment follow a name replaced by the managed server.
@@ -111,8 +111,15 @@ func selectSessionTransport(ctx context.Context, space, name string) (io.ReadWri
 func attachToSession(ctx context.Context, space, name string) error {
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
+	expect := expectedHolder(ctx)
 	transport, err := selectSessionTransport(ctx, space, name)
 	if err != nil {
+		// Only a holder that is gone is a changed session; a guard refusal,
+		// a checkpoint error or the person's cancellation stay what they are.
+		var dial sessionDialError
+		if expect != "" && ctx.Err() == nil && errors.As(err, &dial) {
+			return errChatSessionChanged
+		}
 		return err
 	}
 	if view, ok := ctx.Value(controllerViewKey{}).(*os.File); ok {
@@ -124,9 +131,9 @@ func attachToSession(ctx context.Context, space, name string) error {
 			}
 			defer func() { _ = term.Restore(int(os.Stdin.Fd()), state) }()
 		}
-		return staleSessionGuidance(ctx, space, name, session.Relay(ctx, transport, view, os.Stdin))
+		return staleSessionGuidance(ctx, space, name, session.RelayExpect(ctx, transport, view, os.Stdin, expect))
 	}
-	aio := session.AttachIO{Stdin: os.Stdin, Stdout: os.Stdout}
+	aio := session.AttachIO{Stdin: os.Stdin, Stdout: os.Stdout, Expect: expect}
 	// A direct attach owns the real host terminal, so it is the OSC 52
 	// enforcement point. A child launched inside the embedded TUI has only a
 	// nested PTY (YOLOCTL_TUI=1): leave OSC 52 intact there so the outer TUI
@@ -989,3 +996,22 @@ func restartForMainSession(ctx context.Context, c *container.Client, space, name
 	cmd.SetContext(restartCtx)
 	return startAgentboxCore(cmd, space, name, true, true, false, nil, false)
 }
+
+type expectedHolderKey struct{}
+
+// withExpectedHolder binds an attachment to the holder incarnation a chat
+// action observed: the holder admits the view only if it is that one.
+func withExpectedHolder(ctx context.Context, holder string) context.Context {
+	return context.WithValue(ctx, expectedHolderKey{}, holder)
+}
+
+func expectedHolder(ctx context.Context) string {
+	holder, _ := ctx.Value(expectedHolderKey{}).(string)
+	return holder
+}
+
+// sessionDialError is a failure to reach the holder's socket.
+type sessionDialError struct{ err error }
+
+func (e sessionDialError) Error() string { return e.err.Error() }
+func (e sessionDialError) Unwrap() error { return e.err }

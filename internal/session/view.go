@@ -23,7 +23,21 @@ type subscription struct {
 	Bundle      string `json:"bundle"`
 	Core        string `json:"core"`
 	Browser     bool   `json:"browser,omitempty"`
+	// Expect, when set, admits the view only into the holder incarnation
+	// that marker identity names (Marker.Identity), so an action bound to
+	// the session a person saw never reaches its replacement.
+	Expect string `json:"expect,omitempty"`
 }
+
+// SessionChangedReason refuses a view whose expected holder is not this one.
+const SessionChangedReason = "This session changed. Select its current wait."
+
+// errSessionChanged is that refusal as an error, shown as the sentence it is.
+var errSessionChanged error = sessionChangedError{}
+
+type sessionChangedError struct{}
+
+func (sessionChangedError) Error() string { return SessionChangedReason }
 
 type viewState struct {
 	Bundle, Core, Session string
@@ -85,6 +99,14 @@ func sequenced(seq uint64, p []byte) []byte {
 // buffered during setup. The caller owns cancellation of a blocking stdin read.
 // Closing the local endpoint detaches without touching the agent.
 func Relay(ctx context.Context, remote, local io.ReadWriteCloser, stdin io.Reader) error {
+	return RelayExpect(ctx, remote, local, stdin, "")
+}
+
+// RelayExpect is Relay that admits the frontend's view only into the holder
+// incarnation expect names: it adds expect to the first subscription the
+// frontend sends and forwards every other frame byte for byte. A frontend
+// that already expects another holder is refused. An empty expect is Relay.
+func RelayExpect(ctx context.Context, remote, local io.ReadWriteCloser, stdin io.Reader, expect string) error {
 	defer func() { _ = remote.Close() }()
 	defer func() { _ = local.Close() }()
 	ctx, cancel := context.WithCancel(ctx)
@@ -94,9 +116,19 @@ func Relay(ctx context.Context, remote, local io.ReadWriteCloser, stdin io.Reade
 	send := func(kind byte, p []byte) error { mu.Lock(); defer mu.Unlock(); return writeFrame(remote, kind, p) }
 	go func() {
 		defer func() { _ = remote.Close() }()
+		subscribed := false
 		for {
 			f, err := readFrame(local)
-			if err != nil || send(f.Type, f.Payload) != nil {
+			if err != nil {
+				return
+			}
+			if expect != "" && !subscribed && f.Type == frameSubscribe {
+				subscribed = true
+				if f.Payload, err = expectSubscription(f.Payload, expect); err != nil {
+					return
+				}
+			}
+			if send(f.Type, f.Payload) != nil {
 				return
 			}
 		}
@@ -205,7 +237,7 @@ func attachView(ctx context.Context, transport io.ReadWriteCloser, aio AttachIO)
 		return err
 	}
 	sub, _ := json.Marshal(subscription{Passthrough: aio.OnEvent == nil, Bundle: bundle, Core: terminal.CoreIdentity(),
-		Browser: aio.OnEvent != nil && aio.Host != nil && aio.Host.OnBrowser != nil})
+		Browser: aio.OnEvent != nil && aio.Host != nil && aio.Host.OnBrowser != nil, Expect: aio.Expect})
 	if aio.Host != nil {
 		defer aio.Host.end()
 	}
@@ -421,4 +453,28 @@ func attachView(ctx context.Context, transport io.ReadWriteCloser, aio AttachIO)
 			return err
 		}
 	}
+}
+
+// expectSubscription adds expect to a frontend's subscription payload,
+// keeping every field it sent.
+func expectSubscription(payload []byte, expect string) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return nil, errors.New("subscription is not an object")
+	}
+	if raw, ok := fields["expect"]; ok {
+		var have string
+		if json.Unmarshal(raw, &have) != nil || have != "" && have != expect {
+			return nil, errSessionChanged
+		}
+	}
+	value, err := json.Marshal(expect)
+	if err != nil {
+		return nil, err
+	}
+	fields["expect"] = value
+	return json.Marshal(fields)
 }

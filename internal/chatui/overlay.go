@@ -869,6 +869,9 @@ type attachLookup struct {
 	nick    string
 	id      Identity
 	seq     uint64
+	// expect is the exact session an On you terminal row observed; nil for
+	// an ordinary participant attachment.
+	expect *LaunchIdentity
 }
 
 // attachDoneMsg carries a lookup's answer with the request it answers.
@@ -915,6 +918,7 @@ func (m *Model) attachDone(done attachDoneMsg) tea.Cmd {
 	if m.attaching == nil || done.seq != m.attaching.seq {
 		return nil
 	}
+	expect := m.attaching.expect
 	m.attaching = nil
 	switch msg := done.msg.(type) {
 	case nil:
@@ -922,6 +926,9 @@ func (m *Model) attachDone(done attachDoneMsg) tea.Cmd {
 	case AttachTargetMsg:
 		if msg.Err == nil && msg.Target.Account != done.account {
 			msg = AttachTargetMsg{Err: errors.New("the host answered for another participant")}
+		}
+		if expect != nil {
+			return m.exactAttachResolved(msg, *expect)
 		}
 		return m.attachResolved(msg)
 	default:
@@ -980,3 +987,35 @@ func (m *Model) attachResolved(msg AttachTargetMsg) tea.Cmd {
 	m.say(levelWarn, "Nothing to attach: "+reason)
 	return nil
 }
+
+// requestExactAttach opens the exact running session an On you terminal row
+// observed: the host resolves the member again, and the attach carries the
+// launch and holder to final admission. It never starts a session.
+func (m *Model) requestExactAttach(account string, launch LaunchIdentity) tea.Cmd {
+	id := m.opts.Identities[account]
+	cmd := m.requestAttach(id.Nick, account)
+	if m.attaching != nil && m.attaching.account == account {
+		l := launch
+		m.attaching.expect = &l
+	}
+	return cmd
+}
+
+// exactAttachResolved opens the session only if the host still resolves
+// the same running box; anything else is a changed session.
+func (m *Model) exactAttachResolved(msg AttachTargetMsg, launch LaunchIdentity) tea.Cmd {
+	t := msg.Target
+	// The answer may come after the wait was replaced or its proof lost:
+	// open only a wait the view still offers for that same launch.
+	if msg.Err != nil || t.State != "running" || t.BoxID != launch.BoxID || m.opts.Attach == nil || !m.waitOffered(t.Account, launch) {
+		m.say(levelWarn, sessionChangedText)
+		return nil
+	}
+	t.Generation, t.Holder = launch.Generation, launch.Holder
+	m.say(levelInfo, "Opening "+t.Box+"…")
+	return m.opts.Attach(t)
+}
+
+// sessionChangedText refuses an action on a session that is not the one
+// the person saw.
+const sessionChangedText = "This session changed. Select its current wait."

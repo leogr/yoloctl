@@ -42,8 +42,8 @@ func chatParticipantRuntime(header chatstream.Header, view []controllerBoxView) 
 func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	o, note := observedRuntime(b)
 	// A live read that missed the current launch's reports is transient:
-	// the view keeps the values it already had for this box.
-	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote}
+	// the view keeps the values it already had for this box's same launch.
+	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b)}
 	if o == nil {
 		rt.Hint = reporterHint(b, note)
 		return rt
@@ -162,4 +162,18 @@ func reporterHint(b controllerBoxView, note string) string {
 	return fmt.Sprintf("no usable report has been observed for this launch; the %s status line reporter may be off for account %s. "+
 		"To turn it on: stop every box that uses account %s, run yoloctl account observe %s %s --enable --space %s, then start the boxes again.",
 		agent, account, account, account, agent, space)
+}
+
+// verifiedLaunch is the running launch the inventory proves, independently
+// of whether its reports could be read: runtime and session running, the
+// recorded launch launched and bound to the holder whose marker the running
+// session carries. Anything less is the zero identity.
+func verifiedLaunch(b controllerBoxView) chatui.LaunchIdentity {
+	st := b.State.Conversation
+	if b.Config == nil || b.Config.ID == "" || b.State.Runtime != boxstate.RuntimeRunning || b.State.Session.State != boxstate.SessionRunning ||
+		st == nil || st.Note != "" || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
+		st.Launch.Holder == "" || st.Launch.Holder != b.State.Session.Holder {
+		return chatui.LaunchIdentity{}
+	}
+	return chatui.LaunchIdentity{BoxID: b.Config.ID, Generation: st.Launch.Generation, Holder: st.Launch.Holder}
 }

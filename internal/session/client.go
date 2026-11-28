@@ -46,6 +46,9 @@ type AttachIO struct {
 	// Host enables live, explicit desktop requests and user-initiated uploads.
 	// Nil preserves the ordinary terminal-only behavior.
 	Host *HostClient
+	// Expect, when set, attaches only to the holder incarnation that marker
+	// identity names (see subscription.Expect).
+	Expect string
 }
 
 // Attach speaks the attach protocol over transport until the agent

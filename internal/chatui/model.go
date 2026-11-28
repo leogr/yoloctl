@@ -136,6 +136,10 @@ type ActionResultMsg struct {
 type AttachTarget struct {
 	Account, Box, BoxID, State, Reason string
 	RoomID, MemberID                   string
+	// Generation and Holder, when set, name the exact running session a
+	// terminal wait was observed on: the attach joins only it.
+	Generation uint64
+	Holder     string
 }
 
 // AttachTargetMsg answers Options.ResolveAttach.

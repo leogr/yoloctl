@@ -460,7 +460,7 @@ func TestHeldEnterFooterSaysWhatWorks(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
 	clickChip(t, m, "Nightly")
 	press(m, tea.KeyEnter, 0) // clears the notice; Enter does nothing
-	if out := view(m); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab or type to edit, then Enter · Esc discards") {
+	if out := view(m); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab edits, then Enter · Esc discards") {
 		t.Fatalf("prepared footer:\n%s", out)
 	}
 	m2, _ := questionModel(t)
@@ -468,7 +468,30 @@ func TestHeldEnterFooterSaysWhatWorks(t *testing.T) {
 	paste(m2, "draft")
 	clickChip(t, m2, "Nightly")
 	press(m2, tea.KeyEnter, 0)
-	if out := view(m2); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab or type to edit, then Enter · Esc keeps it") {
+	if out := view(m2); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab edits, then Enter · Esc keeps it") {
 		t.Fatalf("held footer:\n%s", out)
+	}
+}
+
+// A refused second choice over a prepared reply: Esc keeps it, and the
+// footer says so.
+func TestRefusedSecondChoiceFooterSaysEscKeeps(t *testing.T) {
+	m, _ := questionModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
+	clickChip(t, m, "Nightly")
+	clickChip(t, m, "Signed build")
+	press(m, tea.KeyEnter, 0)
+	if out := view(m); !strings.Contains(out, "Esc keeps it") || strings.Contains(out, "Esc discards") {
+		t.Fatalf("footer:\n%s", out)
+	}
+}
+
+func TestHeldFooterFitsNarrowPanes(t *testing.T) {
+	m, _ := questionModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
+	clickChip(t, m, "Nightly")
+	press(m, tea.KeyEnter, 0)
+	if !strings.Contains(view(m), "Tab edits, then Enter · Esc discards") {
+		t.Fatalf("40 columns:\n%s", view(m))
 	}
 }
