@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 var exportNow = time.Date(2026, 11, 13, 14, 2, 7, 0, time.UTC)
@@ -29,7 +30,11 @@ func exportPlan(t *testing.T, flags map[string]string, channels ...string) (chat
 			t.Fatal(err)
 		}
 	}
-	return planChatExport(cmd, "dev", []string{"#space", "#ux"}, exportNow)
+	room := &managedchat.Room{
+		Schema:   2,
+		Channels: []managedchat.Channel{{Name: "#space"}, {Name: "#ux"}},
+	}
+	return planChatExport(cmd, "dev", room, exportNow)
 }
 
 func TestChatExportTargets(t *testing.T) {
@@ -73,6 +78,42 @@ func TestChatExportTargets(t *testing.T) {
 		if _, err := exportPlan(t, c.flags, c.channels...); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("flags %v channels %v: %v, want %q", c.flags, c.channels, err, c.want)
 		}
+	}
+}
+
+func TestChatExportPlansLegacyRoom(t *testing.T) {
+	t.Chdir(t.TempDir())
+	room := &managedchat.Room{
+		Schema: 1, ID: managedchat.NewID(), Channel: "#space",
+		Human: managedchat.Member{ID: managedchat.NewID(), Name: "human"},
+	}
+	for _, tc := range []struct {
+		name    string
+		channel string
+		output  string
+		want    string
+	}{
+		{"default channel and filename", "", "", "chat-dev-space-20261113T140207Z.txt"},
+		{"named channel to a file", "space", "saved.txt", "saved.txt"},
+		{"default channel to a file", "", "saved.txt", "saved.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := newChatExportCmd()
+			if tc.channel != "" {
+				if err := cmd.Flags().Set("channel", tc.channel); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.output != "" {
+				if err := cmd.Flags().Set("output", tc.output); err != nil {
+					t.Fatal(err)
+				}
+			}
+			plan, err := planChatExport(cmd, "dev", room, exportNow)
+			if err != nil || len(plan.channels) != 1 || plan.channels[0] != "#space" || plan.targets["#space"] != tc.want {
+				t.Fatalf("plan %+v, error %v, want #space in %q", plan, err, tc.want)
+			}
+		})
 	}
 }
 

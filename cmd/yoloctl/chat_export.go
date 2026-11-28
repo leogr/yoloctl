@@ -65,7 +65,7 @@ func parseExportTime(flag, value string) (time.Time, error) {
 // planChatExport validates the flags against the room's channels and
 // decides every target before anything is read: an existing file is refused
 // unless --force.
-func planChatExport(cmd *cobra.Command, space string, catalog []string, now time.Time) (chatExportPlan, error) {
+func planChatExport(cmd *cobra.Command, space string, room *managedchat.Room, now time.Time) (chatExportPlan, error) {
 	p := chatExportPlan{space: space, targets: map[string]string{}, exported: now.UTC()}
 	p.format, _ = cmd.Flags().GetString("format")
 	if p.format != chatexport.FormatText && p.format != chatexport.FormatJSONL {
@@ -84,6 +84,11 @@ func planChatExport(cmd *cobra.Command, space string, catalog []string, now time
 		return p, errors.New("--since must be before --until")
 	}
 	p.force, _ = cmd.Flags().GetBool("force")
+	channels := room.ChannelCatalog()
+	catalog := make([]string, 0, len(channels))
+	for _, channel := range channels {
+		catalog = append(catalog, channel.Name)
+	}
 	named, _ := cmd.Flags().GetStringArray("channel")
 	for _, name := range named {
 		if !strings.HasPrefix(name, "#") {
@@ -161,11 +166,7 @@ func runChatExport(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	var catalog []string
-	for _, channel := range header.Channels {
-		catalog = append(catalog, channel.Name)
-	}
-	plan, err := planChatExport(cmd, target.Space, catalog, time.Now())
+	plan, err := planChatExport(cmd, target.Space, status.Room, time.Now())
 	if err != nil {
 		return err
 	}

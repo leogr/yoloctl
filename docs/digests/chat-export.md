@@ -11,10 +11,10 @@ access rules apply unchanged. A chat view of the same human holds the
 nickname: the command then stops and names closing the view or `--take-over`,
 which closes it. [1](#source-1)
 
-[FACT] Before connecting, the command checks the flags and fixes every
-target:
+[FACT] Before connecting, the command uses the room catalog to check the flags and
+fix every target. The catalog supplies #space for a schema-1 room:
 - every catalog channel by default, or the named ones (a leading `#` may be
-  omitted); an unknown channel is an error;
+  omitted); an unknown channel is an error; [5](#source-5)
 - `--format text|jsonl`;
 - `--since` and `--until` as RFC 3339 or `YYYY-MM-DD` at 00:00 UTC, selecting
   `since ≤ time < until`;
@@ -67,3 +67,5 @@ offsets. No attachment bytes are fetched. [4](#source-4)
 2. <a id="source-2"></a> [export.go](../../internal/chatstream/export.go#L1) — `Export`, `SetupPendingCode`, `exporter.connect`, `control`, `channel`, `read`; export_test.go (fake stream); export_airc_integration_test.go (real aircd, `YOLOCTL_TEST_AIRC_BIN_DIR`).
 3. <a id="source-3"></a> [channel_history.go](../../internal/chatstream/channel_history.go#L1) — `emitLatest` from `requestHistory`, `finishHistory`, `historyGap`, `cancelChannelHistory`; channels_client.go `endPending`; channel_events.go setup-pending refusal code.
 4. <a id="source-4"></a> [chatexport.go](../../internal/chatexport/chatexport.go#L1) — `Select`, `Span`, `WriteText`, `WriteJSONL`, `Retention`; chatexport_test.go.
+
+5. <a id="source-5"></a> [Legacy channel catalog](../../internal/managedchat/channels.go#L79-L93) and export planner regression in chat_export_test.go.
