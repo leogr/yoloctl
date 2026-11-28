@@ -88,7 +88,7 @@ secrets and persists XDG state in one leaf. Its optional auth.import_home_dir
 selects a home-relative host import directory; custom XDG roots use --file. [14](#source-14)
 
 [FACT] `account auth status` follows the caller context through its native
-read. `account show` gives optional state-leaf discovery one minute. An
+read. `account show` gives optional state-leaf discovery one minute, and its plan readings a minute of their own ([shared plan readings](plan-sharing.md)). An
 unavailable leaf inventory differs from a successful empty list. Caller
 cancellation ends either request. [5](#source-5) [7](#source-7)
 

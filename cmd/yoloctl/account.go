@@ -254,14 +254,14 @@ VALUES are never printed.
 			if err := cmd.Context().Err(); err != nil {
 				return err
 			}
+			plans, plansErr := accountPlans(cmd.Context(), space, name)
+			if err := cmd.Context().Err(); err != nil {
+				return err
+			}
 			if asJSON {
-				plans, plansErr := accountPlans(cmd.Context(), space, name)
-				if err := cmd.Context().Err(); err != nil {
-					return err
-				}
 				return writeAccountShowJSON(cmd.OutOrStdout(), c, stateHome, leaves, plans, plansErr)
 			}
-			return writeAccountShow(cmd.OutOrStdout(), c, stateHome, leaves)
+			return writeAccountShow(cmd.OutOrStdout(), c, stateHome, leaves, plans, plansErr, time.Now())
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit JSON instead of the human-readable view")
@@ -315,7 +315,7 @@ func accountStateLeaves(ctx context.Context, space, name string) []accountStateL
 	return out
 }
 
-func writeAccountShow(w io.Writer, c *account.Config, stateHome string, leaves []accountStateLeaf) error {
+func writeAccountShow(w io.Writer, c *account.Config, stateHome string, leaves []accountStateLeaf, plans []agentplan.Shared, plansErr error, now time.Time) error {
 	_, _ = fmt.Fprintf(w, "Space:      %s\n", c.Space)
 	_, _ = fmt.Fprintf(w, "Name:       %s\n", c.Name)
 	_, _ = fmt.Fprintf(w, "Manifest:   %s\n", c.Path())
@@ -329,17 +329,42 @@ func writeAccountShow(w io.Writer, c *account.Config, stateHome string, leaves [
 			_, _ = fmt.Fprintf(w, "  %s\n", n)
 		}
 	}
-	if leaves == nil {
+	switch {
+	case leaves == nil:
 		_, _ = fmt.Fprintln(w, "State leaves: unavailable (space stopped or storage inaccessible)")
-		return nil
-	}
-	if len(leaves) == 0 {
+	case len(leaves) == 0:
 		_, _ = fmt.Fprintln(w, "State leaves: (none)")
-		return nil
+	default:
+		_, _ = fmt.Fprintln(w, "State leaves:")
+		for _, l := range leaves {
+			_, _ = fmt.Fprintf(w, "  %s\t%s\n", l.Agent, l.Path)
+		}
 	}
-	_, _ = fmt.Fprintln(w, "State leaves:")
+	return writeAccountPlans(w, leaves, plans, plansErr, now)
+}
+
+// writeAccountPlans is account show's "Plan usage" block: one line per agent
+// with its shared reading, or why there is none; unavailable readings are
+// said, never shown as none. The command runs in the controller, whose time
+// zone may differ from the host's, so the header names the zone of its
+// times.
+func writeAccountPlans(w io.Writer, leaves []accountStateLeaf, plans []agentplan.Shared, plansErr error, now time.Time) error {
+	if plansErr != nil {
+		_, err := fmt.Fprintf(w, "Plan usage: unavailable: %v\n", plansErr)
+		return err
+	}
+	var agents []string
 	for _, l := range leaves {
-		_, _ = fmt.Fprintf(w, "  %s\t%s\n", l.Agent, l.Path)
+		agents = append(agents, l.Agent)
+	}
+	lines := agentplan.AgentLines(agents, plans, now)
+	if len(lines) == 0 {
+		_, err := fmt.Fprintln(w, "Plan usage: (none)")
+		return err
+	}
+	_, _ = fmt.Fprintf(w, "Plan usage (times %s):\n", now.Format("MST"))
+	for _, l := range lines {
+		_, _ = fmt.Fprintf(w, "  %-8s %s\n", l[0], l[1])
 	}
 	return nil
 }

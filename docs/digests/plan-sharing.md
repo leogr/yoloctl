@@ -1,6 +1,6 @@
 # Shared plan readings
 
-Verification: `45b2aa3a8c2d82896992014de05923ab5b274121` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `45b2aa3a8c2d82896992014de05923ab5b274121` and accompanying changes; views on `a7c2965abda8761d67298fed757050172d7aea6f` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] A box's own plan and session reports reach its conversation view.
 - `observed.plan` holds the windows (name, used percent, reset time), the plan
@@ -52,6 +52,23 @@ error. Any such row makes the readings unknown: `account show` and each
 telemetry account then carry `plans_error` with the runtime's message,
 never an empty list. [3](#source-3) [6](#source-6) [7](#source-7)
 
+[FACT] Views show it in the viewer's time zone through one formatter.
+- **Chat card:** a Plan row: the plan name, each window with its reset,
+  the credits, then `observed 14:00 by archy`, or the age after a day
+  change. It comes in every case, since it carries its own time; `no plan
+  report yet` shows only beside other values, for Claude, Codex and agy.
+  A Session row, from the running launch only, shows an estimated cost as
+  `≈ $0.52 at API prices` (else `$0.52`), lines changed and the cache. [9](#source-9) [10](#source-10)
+- **Space view:** every box card has a plan row, so cards side by side
+  keep one height: the windows without resets, then when and by which box.
+  To fit, it drops the observer, then later windows. No plan reporter: `—`.
+  [11](#source-11)
+- **Account view:** `account show` and the space view's account popup have
+  one Plan usage line per agent with state on the account or a reading;
+  others say `not reported by this agent`. Unavailable readings are said,
+  never shown as none. The command runs in the controller; its header
+  names its time zone. [12](#source-12)
+
 ## Sources
 
 1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L94-L134) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L231, set by `DescribeContext` only for a record matching the declaration at L437; `ContainerPlan` at L245; `observedView` sets plan and session at L321 through `planReading` at L333.
@@ -61,4 +78,8 @@ never an empty list. [3](#source-3) [6](#source-6) [7](#source-7)
 5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L305-L310) — `box.inventory`; `controllerBoxView.Plan` at L35.
 6. <a id="source-6"></a> [Telemetry inventory](../../cmd/yoloctl/space_telemetry.go#L185-L199) — `inventory`, its `boxes` through `telemetryBoxes`; `Box.Plan` and `Account.Plans` in internal/spacetelemetry/telemetry.go.
 7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L271-L291) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
-8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L444) — real saved records: the design's three boxes and a reread, the keys, declaration edits before a recreate (`TestSharedPlanFollowsTheExistingContainer`, `TestSharedPlanSurvivesAnyDeclarationEdit`), the container's current reports (`TestSharedPlanReadsTheContainersCurrentReports`), the inventory, telemetry (a live read per inventory, an unreadable runtime) and account show replies.
+8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L489) — real saved records: three boxes and a reread, keys, declaration edits before a recreate (`TestSharedPlanFollowsTheExistingContainer`, `TestSharedPlanSurvivesAnyDeclarationEdit`), the container's current reports (`TestSharedPlanReadsTheContainersCurrentReports`), the inventory, telemetry (a live read per inventory, an unreadable runtime) and account show replies.
+9. <a id="source-9"></a> [Plan text](../../internal/agentplan/text.go#L1-L123) — `Reports`, `AgentLines`, `Reading.Line`, `Shared.Observed` and `When`; regressions in text_test.go.
+10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L312-L343) — `runtimeRows` Plan and Session; `RuntimeSession.text` at L121; filled by cmd/yoloctl/chat_participant_runtime.go `participantRuntime`; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go `TestParticipantRuntimeCarriesPlanAndSession`.
+11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1234-L1265) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
+12. <a id="source-12"></a> [Account views](../../cmd/yoloctl/account.go#L346-L370) — `writeAccountPlans`; the popup in internal/tui/spaceview/popup.go `accountLines` at L659; regressions `TestAccountShowTextCarriesPlanUsage` and `TestAccountPopupPlanUsage`.

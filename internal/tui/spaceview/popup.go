@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 )
 
@@ -611,6 +612,8 @@ func (m *Model) accountLines(name string, raw []byte) ([]line, error) {
 			Agent     string `json:"agent"`
 			StatePath string `json:"state_path"`
 		} `json:"state_leaves"`
+		Plans      []agentplan.Shared `json:"plans"`
+		PlansError string             `json:"plans_error"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, fmt.Errorf("unexpected account show output: %w", err)
@@ -649,8 +652,39 @@ func (m *Model) accountLines(name string, raw []byte) ([]line, error) {
 		}
 		out = append(out, kv(t, label, txt(m.agentIcon(l.Agent)+" "+fmt.Sprintf("%-10s", l.Agent), t.agent(l.Agent)), txt(l.StatePath, t.Text)))
 	}
+	var agents []string
+	for _, l := range a.StateLeaves {
+		agents = append(agents, l.Agent)
+	}
+	lines := agentplan.AgentLines(agents, a.Plans, m.now)
+	if a.PlansError != "" {
+		// Unknown, never shown as none.
+		lines = nil
+		out = append(out, kv(t, "Plan usage", txt("unavailable: "+a.PlansError, t.Bad)))
+	}
+	for i, l := range lines {
+		label := "Plan usage"
+		if i > 0 {
+			label = ""
+		}
+		style := t.Text
+		if _, ok := planOf(a.Plans, l[0]); !ok {
+			style = t.Dim
+		}
+		out = append(out, kv(t, label, txt(m.agentIcon(l[0])+" "+fmt.Sprintf("%-10s", l[0]), t.agent(l[0])), txt(l[1], style)))
+	}
 	out = append(out, nil, append(kv(t, "Used by"), m.boxChips(func(b spacetelemetry.Box) bool { return b.Account == name })...))
 	return out, nil
+}
+
+// planOf is the reading for agent in plans.
+func planOf(plans []agentplan.Shared, agent string) (agentplan.Shared, bool) {
+	for _, p := range plans {
+		if p.Agent == agent {
+			return p, true
+		}
+	}
+	return agentplan.Shared{}, false
 }
 
 // boxChips lists the boxes matching keep with their state glyph.

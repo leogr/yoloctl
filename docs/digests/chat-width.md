@@ -67,6 +67,6 @@ plain text-presentation ⏸ remains a separate host-observation boundary.
 5. <a id="source-5"></a> [View](../../internal/chatui/view.go#L75) and helpers in roster.go, preview.go, overlay.go, link_prompt.go and marquee.go.
 6. <a id="source-6"></a> [Transition](../../internal/chatui/width.go#L8) — `setWidthMethod`; mouse.go cancels release of old gestures.
 7. <a id="source-7"></a> [Quote maps](../../internal/chatui/quote.go#L56) — `quoteSource`, `rendered`; preview.go keeps preview eligibility/substitution; markdownview holds pure maps.
-8. <a id="source-8"></a> [Runtime bounds](../../internal/chatui/runtime.go#L110-L115) — `runtimeText`, `runtimeRows` Note; attachments.go `imageUploaded`, staging.go `imageStaged`; boundaries in `internal/chatui/editor.go:L80-L94` — `clusters`.
+8. <a id="source-8"></a> [Runtime bounds](../../internal/chatui/runtime.go#L169-L174) — `runtimeText`, `runtimeRows` Note; attachments.go `imageUploaded`, staging.go `imageStaged`; boundaries in `internal/chatui/editor.go:L80-L94` — `clusters`.
 9. <a id="source-9"></a> [Width regressions](../../internal/chatui/width_test.go#L15) — renderer cells, reports, symbol matrix, hits, cache transition and copy/Quote.
 10. <a id="source-10"></a> [Clipping](../../internal/markdownview/width.go#L11) — `DisplaySequence`, `Truncate`, `TruncateLeft`; ultraviolet styled.go printString uses the same method decoder and ASCII correction.

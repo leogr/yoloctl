@@ -43,7 +43,9 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	o, note := observedRuntime(b)
 	// A live read that missed the current launch's reports is transient:
 	// the view keeps the values it already had for this box's same launch.
-	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b)}
+	// The shared plan reading is not current-launch evidence: it carries
+	// its own observed time and box, so it shows in every case.
+	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), Plan: b.Plan}
 	if o == nil {
 		rt.Hint = reporterHint(b, note)
 		return rt
@@ -66,6 +68,10 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	}
 	if s := o.State; s != nil {
 		rt.State = chatui.RuntimeState{Kind: s.Kind, Source: s.Source, At: s.At}
+	}
+	if s := o.Session; s != nil {
+		rt.Session = &chatui.RuntimeSession{CostUSD: s.CostUSD, CostEstimate: s.CostEstimate, LinesAdded: s.LinesAdded,
+			LinesRemoved: s.LinesRemoved, CacheWarm: s.CacheWarm, CacheExpires: s.CacheExpires}
 	}
 	if rt.Model.Value == "" || rt.Effort.Value == "" {
 		rt.Note = "the agent has not reported every value in this launch"

@@ -442,3 +442,48 @@ func TestAccountShowJSONCarriesSharedPlans(t *testing.T) {
 		t.Fatalf("no readings: %+v %v", plans, err)
 	}
 }
+
+// The chat card gets the shared reading in every case, and the session
+// totals only from the running launch's current reports.
+func TestParticipantRuntimeCarriesPlanAndSession(t *testing.T) {
+	cost, estimate := 0.52, true
+	shared := &agentplan.Shared{Agent: "claude", ObservedBy: "archy", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 35}}, At: planHour(14)}}
+	b := currentObservation(&agentbox.Config{Name: "opus", ID: "box-opus", Agent: "claude"}, "claude-opus-5-5", "max")
+	b.Plan = shared
+	b.State.Conversation.Observed.Session = &agentsession.SessionView{CostUSD: &cost, CostEstimate: &estimate, At: planHour(14)}
+	rt := participantRuntime(b)
+	if rt.Plan != shared || rt.Session == nil || *rt.Session.CostUSD != 0.52 || !*rt.Session.CostEstimate {
+		t.Fatalf("current launch: plan %+v session %+v", rt.Plan, rt.Session)
+	}
+	b.State.Session.State = boxstate.SessionNone
+	if rt := participantRuntime(b); rt.Plan != shared || rt.Session != nil {
+		t.Fatalf("not running: plan %+v session %+v", rt.Plan, rt.Session)
+	}
+}
+
+// account show's text has one Plan usage line per agent, and says when the
+// readings are unavailable.
+func TestAccountShowTextCarriesPlanUsage(t *testing.T) {
+	c := &account.Config{Space: "dev", Name: "leogr"}
+	plans := []agentplan.Shared{{Agent: "claude", ObservedBy: "archy", Reading: agentplan.Reading{
+		Windows: []agentplan.Window{{Name: "5h", Used: 35, ResetsAt: planHour(18)}, {Name: "week", Used: 16}}, At: planHour(14)}}}
+	leaves := []accountStateLeaf{{Agent: "claude", Path: "/s/claude"}, {Agent: "codex", Path: "/s/codex"}, {Agent: "gemini", Path: "/s/gemini"}}
+	var out bytes.Buffer
+	if err := writeAccountShow(&out, c, "/state", leaves, plans, nil, planHour(14).Add(30*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	want := "Plan usage (times UTC):\n" +
+		"  claude   5h 35% (resets 18:00) · week 16% · observed 14:00 by archy\n" +
+		"  codex    no plan report yet\n" +
+		"  gemini   not reported by this agent\n"
+	if !strings.HasSuffix(out.String(), want) {
+		t.Fatalf("account show:\n%s\nwant suffix:\n%s", out.String(), want)
+	}
+	out.Reset()
+	if err := writeAccountShow(&out, c, "/state", nil, nil, errors.New("engine unavailable"), planHour(14)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(out.String(), "State leaves: unavailable (space stopped or storage inaccessible)\nPlan usage: unavailable: engine unavailable\n") {
+		t.Fatalf("unavailable:\n%s", out.String())
+	}
+}

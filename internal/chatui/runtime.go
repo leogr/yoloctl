@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 )
 
@@ -39,6 +40,13 @@ type AgentRuntime struct {
 	// Launch is the exact running launch these values belong to, proven by
 	// the host from the box inventory alone; zero when not proven.
 	Launch LaunchIdentity
+	// Plan is the plan reading every box of this box's space, account and
+	// agent shares, with the box that observed it and when; nil when none.
+	// It is not current-launch evidence: it carries its own time.
+	Plan *agentplan.Shared
+	// Session is the agent's own totals for the running launch; nil when
+	// unknown.
+	Session *RuntimeSession
 	// at is when the read that produced these values happened.
 	at time.Time
 }
@@ -94,6 +102,57 @@ const (
 type RuntimeContext struct {
 	Size, Used int64
 	Percent    int
+}
+
+// RuntimeSession is the agent's own totals for its conversation: the cost
+// (CostEstimate nil when the billing is unknown), lines changed and the
+// prompt cache. A nil field is unknown.
+type RuntimeSession struct {
+	CostUSD                  *float64
+	CostEstimate             *bool
+	LinesAdded, LinesRemoved *int64
+	CacheWarm                *bool
+	CacheExpires             time.Time
+}
+
+// text is the Session row, such as "≈ $0.52 at API prices · +120/−8 lines ·
+// cache warm 47 min": an estimated cost is what the same work costs at API
+// prices, not money owed on a subscription.
+func (s RuntimeSession) text(now time.Time) string {
+	var parts []string
+	if s.CostUSD != nil {
+		cost := fmt.Sprintf("$%.2f", *s.CostUSD)
+		switch {
+		case s.CostEstimate == nil:
+			cost = "≈ " + cost
+		case *s.CostEstimate:
+			cost = "≈ " + cost + " at API prices"
+		}
+		parts = append(parts, cost)
+	}
+	if s.LinesAdded != nil || s.LinesRemoved != nil {
+		var added, removed int64
+		if s.LinesAdded != nil {
+			added = *s.LinesAdded
+		}
+		if s.LinesRemoved != nil {
+			removed = *s.LinesRemoved
+		}
+		parts = append(parts, fmt.Sprintf("+%d/−%d lines", added, removed))
+	}
+	if s.CacheWarm != nil {
+		switch {
+		case !*s.CacheWarm:
+			parts = append(parts, "cache cold")
+		case s.CacheExpires.IsZero():
+			parts = append(parts, "cache warm")
+		case s.CacheExpires.After(now):
+			parts = append(parts, fmt.Sprintf("cache warm %d min", int((s.CacheExpires.Sub(now)+time.Minute-1)/time.Minute)))
+		default:
+			parts = append(parts, "cache expired "+s.CacheExpires.In(now.Location()).Format("15:04"))
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // runtimeFreshness is how long a successful host read stays current: about a
@@ -271,6 +330,16 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 	}
 	if rt.Context != nil && rt.Model.Value != "" {
 		rows = append(rows, [2]string{"Context", rt.Context.text()})
+	}
+	if p := rt.Plan; p != nil {
+		rows = append(rows, [2]string{"Plan", p.Line(now, true) + " · " + p.Observed(now)})
+	} else if len(rows) > 0 && agentplan.Reports(w.agent) {
+		rows = append(rows, [2]string{"Plan", "no plan report yet"})
+	}
+	if rt.Session != nil {
+		if text := rt.Session.text(now); text != "" {
+			rows = append(rows, [2]string{"Session", text})
+		}
 	}
 	if s, ok := m.stateOf(w, now); ok {
 		rows = append(rows, [2]string{"State", stateText(s) + " (" + reportedBy(s.Source) + ")"})
