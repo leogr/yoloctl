@@ -68,7 +68,7 @@ mounts, controller bundle and generation. [8](#source-8) [15](#source-15) [16](#
 4. <a id="source-4"></a> [adapter](../../internal/firecracker/driver_linux.go#L1) — `Start`, `Stop`, `shell`
 5. <a id="source-5"></a> [Native SSH](../../internal/firecracker/ssh_linux.go#L1) — selected VM host identity and private key.
 6. <a id="source-6"></a> [SSH transport](../../internal/sshtransport/client.go#L1) — `Run`, `Connect`, bounded handshake, stream/PTY/exit handling.
-7. <a id="source-7"></a> [Box exec](../../cmd/yoloctl/run.go#L95) — controller-authorized OpenShell SSH proxy.
+7. <a id="source-7"></a> [Box exec](../../cmd/yoloctl/run.go#L99) — controller-authorized OpenShell SSH proxy.
 8. <a id="source-8"></a> [Process proof](../../internal/firecracker/process_linux.go#L1) — `process`, `running`
 9. <a id="source-9"></a> [Boot activity](../../internal/firecracker/boot_activity_linux.go#L1) — `bootActivity`, `bootLogStat`; validated rotating generations.
 10. <a id="source-10"></a> [Preparation progress](../../internal/firecracker/prep_progress_linux.go#L1) — `prepReport`, `prepProgress`, `withPrepProgress` (counted in `contextDisk.WriteAt`), `prepReader`; `guestbinary.ResolveReporting`; the stages in `Helper`/`bootImage` (helper_linux.go) and seed_linux.go; `TestPrepRecordsFeedTheBootWatchUntilSilence`.

@@ -34,6 +34,10 @@ var ErrNotStarted = errors.New("the command was not started")
 // ErrExecUnknown means the command may have run but its result is not known.
 var ErrExecUnknown = errors.New("the command's result is not known")
 
+// ErrExecCutOff means the caller's deadline, Ctrl+C or the fail-safe ended
+// the wait: the command may still be running in the box.
+var ErrExecCutOff = errors.New("the command did not finish")
+
 // Box is what a run needs from the target: its metadata and a way to run a
 // command in it. Exec returns ErrNotStarted or ErrExecUnknown (wrapped) when
 // it cannot prove the command ran and exited.
@@ -71,6 +75,9 @@ type Run struct {
 	stderr  []string
 	result  Result
 	stopped bool
+	// failedExec is a command that exited non-zero; the next step the run
+	// executes must test ${exec.exit}, or the run ends there.
+	failedExec *Step
 }
 
 // ResolveInputs applies defaults and checks that every required input is
@@ -123,6 +130,7 @@ func (run *Run) Execute(ctx context.Context) Result {
 	}
 	run.result = Result{Outcome: OutcomeOK}
 	run.steps(ctx, run.Recipe.Steps)
+	run.checkFailedExec(nil)
 	run.result.Outputs = map[string]string{}
 	for _, o := range run.Recipe.Outputs {
 		v, ok := run.vars[o]
@@ -166,16 +174,17 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			return
 		}
 		s := &steps[i]
+		if run.checkFailedExec(s); run.stopped {
+			return
+		}
 		switch {
 		case s.Exec != nil:
 			run.exec(ctx, s)
 			if run.stopped {
 				return
 			}
-			// A non-zero exit ends the run unless the next step tests it.
-			if code := run.vars["exec.exit"]; code != "0" && !testsExit(steps, i+1) {
-				run.end(s, OutcomeCommandFailed, "the command exited "+code)
-				return
+			if run.vars["exec.exit"] != "0" {
+				run.failedExec = s
 			}
 		case s.If != nil:
 			ok, done := run.cond(s, *s.If)
@@ -203,12 +212,20 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 	}
 }
 
-func testsExit(steps []Step, i int) bool {
-	if i >= len(steps) || steps[i].If == nil {
-		return false
+// checkFailedExec ends the run at a command that exited non-zero unless next,
+// the next step executed on the run's path (nil at the end), tests its exit.
+func (run *Run) checkFailedExec(next *Step) {
+	failed := run.failedExec
+	if failed == nil || run.stopped {
+		return
 	}
-	_, ok := steps[i].If.Var["exec.exit"]
-	return ok
+	run.failedExec = nil
+	if next != nil && next.If != nil {
+		if _, ok := next.If.Var["exec.exit"]; ok {
+			return
+		}
+	}
+	run.end(failed, OutcomeCommandFailed, "the command exited "+run.vars["exec.exit"])
 }
 
 func (run *Run) exec(ctx context.Context, s *Step) {
@@ -216,7 +233,9 @@ func (run *Run) exec(ctx context.Context, s *Step) {
 	for i, a := range s.Exec.Run {
 		argv[i] = run.expand(a)
 	}
-	report := CommandReport{Line: CommandLine(argv)}
+	// Reported as written in the recipe: values substituted into the argv
+	// (captured output, inputs) stay private to the run.
+	report := CommandReport{Line: CommandLine(s.Exec.Run)}
 	res, err := run.Box.Exec(ctx, argv)
 	switch {
 	case errors.Is(err, ErrNotStarted):
@@ -224,7 +243,7 @@ func (run *Run) exec(ctx context.Context, s *Step) {
 		run.result.Commands = append(run.result.Commands, report)
 		run.end(s, OutcomeCommandNotStarted, err.Error())
 		return
-	case err != nil && ctx.Err() != nil:
+	case errors.Is(err, ErrExecCutOff) || err != nil && ctx.Err() != nil:
 		// The caller's deadline, Ctrl+C or the fail-safe ended the wait.
 		report.Note = "did not finish"
 		run.result.Commands = append(run.result.Commands, report)

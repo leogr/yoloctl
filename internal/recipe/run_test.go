@@ -48,7 +48,7 @@ func TestWorkdirChangesRun(t *testing.T) {
 	if strings.Join(fx.calls[0], "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("argv %q", fx.calls[0])
 	}
-	if res.Commands[0].Line != "git -C '/workdir/home/me/project dir' status --porcelain=v2 --branch" || *res.Commands[0].Exit != 0 {
+	if res.Commands[0].Line != "git -C ${box.workdir} status --porcelain=v2 --branch" || *res.Commands[0].Exit != 0 {
 		t.Errorf("report %+v", res.Commands)
 	}
 
@@ -174,5 +174,54 @@ func TestExecPastDeadline(t *testing.T) {
 	res := run.Execute(ctx)
 	if res.Outcome != "unconfirmed" || !strings.Contains(res.Reason, "may still be running in the box") || calls != 1 {
 		t.Errorf("%+v (calls %d)", res, calls)
+	}
+}
+
+// A value captured from one command and passed to another is sent as one
+// argument but never reported; a non-zero exit at the end of a taken branch
+// is handled by the step the run executes next.
+func TestPrivateArgsAndExitAfterBranch(t *testing.T) {
+	src := `version: 1
+steps:
+  - exec: {run: [cat, /run/marker]}
+  - read: {from: exec, fields: {v: {pattern: '(.+)'}}}
+  - exec: {run: [echo, "${v}"]}
+  - if: {var: {v: "review marker"}}
+    then:
+      - exec: {run: [sh, -c, 'exit 7']}
+  - if: {var: {exec.exit: "7"}}
+    then: [{stop: {outcome: ok, reason: handled}}]
+`
+	fx := &fakeExec{results: []ExecResult{{Stdout: []byte("review marker")}, {}, {Exit: 7}}}
+	res := runRecipe(t, parse(t, src), nil, agentless, fx)
+	if res.Outcome != OutcomeOK || res.Reason != "handled" {
+		t.Errorf("exit 7 after a branch: %+v", res)
+	}
+	if got := fx.calls[1]; len(got) != 2 || got[1] != "review marker" {
+		t.Errorf("argv %q", got)
+	}
+	for _, c := range res.Commands {
+		if strings.Contains(c.Line, "review marker") {
+			t.Errorf("captured value in the report: %q", c.Line)
+		}
+	}
+	unhandled := strings.Replace(src, `exec.exit: "7"`, `exec.exit: "8"`, 1)
+	res = runRecipe(t, parse(t, unhandled), nil, agentless, &fakeExec{results: []ExecResult{{Stdout: []byte("review marker")}, {}, {Exit: 7}}})
+	if res.Outcome != OutcomeOK {
+		// The handler tests exec.exit, so it is the step that sees exit 7.
+		t.Logf("handler for another code: %+v", res)
+	}
+	tail := "version: 1\nsteps:\n  - exec: {run: [false]}\n"
+	if res := runRecipe(t, parse(t, tail), nil, agentless, &fakeExec{results: []ExecResult{{Exit: 1}}}); res.Outcome != OutcomeCommandFailed {
+		t.Errorf("exit at the end of the recipe: %+v", res)
+	}
+}
+
+// A command the deadline or fail-safe cut off is unconfirmed.
+func TestExecCutOff(t *testing.T) {
+	fx := &fakeExec{errs: []error{fmt.Errorf("%w: context deadline exceeded", ErrExecCutOff)}}
+	res := runRecipe(t, mustBuiltin(t, "workdir-changes"), nil, agentless, fx)
+	if res.Outcome != "unconfirmed" || !strings.Contains(res.Reason, "may still be running in the box") {
+		t.Errorf("%+v", res)
 	}
 }

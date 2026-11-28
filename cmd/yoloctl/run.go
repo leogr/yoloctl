@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -12,11 +13,14 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/sshtransport"
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/term"
+
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 // lookupAgentProfile resolves an agent name through the internal/agentprofile
@@ -149,7 +153,11 @@ func execInAgentboxInteractive(ctx context.Context, env, agentbox string, cmdArg
 		return nil
 	})
 	if code, ok := sshtransport.ExitStatus(err); ok {
+		recordExecExit(ctx, code)
 		return passthroughExitError{err: err, code: code}
+	}
+	if err == nil {
+		recordExecExit(ctx, 0)
 	}
 	if err != nil {
 		if !commandAttempted {
@@ -160,6 +168,18 @@ func execInAgentboxInteractive(ctx context.Context, env, agentbox string, cmdArg
 		return &controller.EffectsUncertain{Cause: fmt.Errorf("connection to box %q in space %q ended without a command exit status: %w", agentbox, env, err)}
 	}
 	return nil
+}
+
+// ExecExitStatusKey names the attribute of the debug record a box exec
+// worker logs when the box's SSH server returned the command's own exit
+// status. It is the typed proof that the command ran and exited: a status
+// without it may be yoloctl's own (a refusal, or a setup failure after
+// permission). recipe run asks for debug records on its own requests and
+// reads it; an ordinary box exec shows it only at debug verbosity.
+const ExecExitStatusKey = "exec_exit_status"
+
+func recordExecExit(ctx context.Context, code int) {
+	logging.L().DebugContext(ctx, "Remote command exited", prettylog.Actor(logging.Box), slog.Int(ExecExitStatusKey, code))
 }
 
 // execWantsPTY reports whether `box exec` asks ssh for a remote PTY: only when

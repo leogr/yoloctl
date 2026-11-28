@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -19,11 +21,15 @@ import (
 type fakeRecipeController struct {
 	runtime boxstate.RuntimeState
 	execErr error  // what box.exec returns (nil: exit 0)
+	exitRec *int   // the worker's typed exit record, if it sends one
+	state   string // the exec receipt's state ("" = complete)
 	phase   string // the exec receipt's effect phase
 	stdout  string
 	stderr  string
 	calls   []controller.Request
 }
+
+func intp(n int) *int { return &n }
 
 func (f *fakeRecipeController) install(t *testing.T) {
 	t.Helper()
@@ -44,9 +50,18 @@ func (f *fakeRecipeController) call(_ context.Context, req controller.Request, i
 	case "box.exec":
 		_, _ = io.WriteString(io_.Out, f.stdout)
 		_, _ = io.WriteString(io_.Err, f.stderr)
+		if f.exitRec != nil && io_.Log != nil {
+			r := slog.NewRecord(time.Now(), slog.LevelDebug, "Remote command exited", 0)
+			r.AddAttrs(slog.Int(ExecExitStatusKey, *f.exitRec))
+			_ = io_.Log.Handle(context.Background(), r)
+		}
 		return f.execErr
 	case "control.status":
-		return json.NewEncoder(io_.Out).Encode(map[string]string{"method": "box.exec", "effect_phase": f.phase})
+		state := f.state
+		if state == "" {
+			state = "complete"
+		}
+		return json.NewEncoder(io_.Out).Encode(map[string]string{"method": "box.exec", "state": state, "effect_phase": f.phase})
 	}
 	return fmt.Errorf("unexpected %s", req.Method)
 }
@@ -63,13 +78,13 @@ func (f *fakeRecipeController) methods() string {
 // arguments, outputs printed, the command's own output never.
 func TestRecipeRunExecOK(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, phase: controller.EffectStarted, stdout: "# branch.oid abc\n# branch.head main\n1 .M N... x y z secret.txt\n"}
+	f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, exitRec: intp(0), phase: controller.EffectStarted, stdout: "# branch.oid abc\n# branch.head main\n1 .M N... x y z secret.txt\n"}
 	f.install(t)
 	out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"outcome=ok", "branch=main", "changed=1", "ran=git -C /workdir status --porcelain=v2 --branch (exit 0)", "recipe=workdir-changes (built-in)"} {
+	for _, want := range []string{"outcome=ok", "branch=main", "changed=1", "ran=git -C ${box.workdir} status --porcelain=v2 --branch (exit 0)", "recipe=workdir-changes (built-in)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -83,30 +98,58 @@ func TestRecipeRunExecOK(t *testing.T) {
 	}
 }
 
-// The receipt decides what a non-zero status means: started is the
-// command's exit, waiting is never started; a lost result is unknown.
+// An exit counts only with the worker's typed record; a refusal only with a
+// finished receipt that never let the command start; anything else is unknown.
 func TestRecipeRunExecProof(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, c := range []struct {
-		name  string
-		err   error
-		phase string
-		want  string
+		name    string
+		err     error
+		exitRec *int
+		state   string
+		phase   string
+		want    string
 	}{
-		{"exit 128 started", &controller.ExitError{Status: 128}, controller.EffectStarted, "outcome=command_failed"},
-		{"refused before start", &controller.ExitError{Status: 1, Message: "box builder is not running"}, controller.EffectWaiting, "outcome=command_not_started"},
-		{"lost result", &controller.ExitError{Status: 2, State: "command-uncertain"}, controller.EffectStarted, "outcome=delivery_unknown"},
-		{"legacy receipt", &controller.ExitError{Status: 1}, "", "outcome=delivery_unknown"},
+		{"guest exit 128", &controller.ExitError{Status: 128}, intp(128), "", controller.EffectStarted, "outcome=command_failed"},
+		{"refused before start", &controller.ExitError{Status: 1}, nil, "", controller.EffectWaiting, "reason=the command was not started: box builder is not running"},
+		{"setup failed after permission", &controller.ExitError{Status: 1}, nil, "", controller.EffectStarted, "outcome=delivery_unknown"},
+		{"waiting but still pending", fmt.Errorf("connection lost"), nil, "pending", controller.EffectWaiting, "outcome=delivery_unknown"},
+		{"lost result", &controller.ExitError{Status: 2, State: "command-uncertain"}, nil, "", controller.EffectStarted, "outcome=delivery_unknown"},
+		{"status without its record", &controller.ExitError{Status: 128}, intp(1), "", controller.EffectStarted, "outcome=delivery_unknown"},
+		{"success without a record", nil, nil, "", controller.EffectStarted, "outcome=delivery_unknown"},
 	} {
-		f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, execErr: c.err, phase: c.phase, stderr: "fatal: index file corrupt\n"}
+		f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, execErr: c.err, exitRec: c.exitRec, state: c.state, phase: c.phase, stderr: "Error: box builder is not running\n"}
 		f.install(t)
 		out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
 		if err == nil || !strings.Contains(out, c.want) {
 			t.Errorf("%s: err %v\n%s", c.name, err, out)
 		}
+		if c.want == "reason=the command was not started: box builder is not running" && !strings.Contains(out, "outcome=command_not_started") {
+			t.Errorf("%s: %s", c.name, out)
+		}
 		if n := strings.Count(f.methods(), "box.exec"); n != 1 {
 			t.Errorf("%s: %d exec requests (never retried)", c.name, n)
 		}
+		if f.calls[1].Log != controller.LogDebug {
+			t.Errorf("%s: exec request log level %q", c.name, f.calls[1].Log)
+		}
+	}
+}
+
+// A runtime that could not be read is not a stopped box: no start hint, no
+// exec; a negative --timeout is refused before the box is read.
+func TestRecipeRunUnreadableRuntimeAndTimeout(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	f := &fakeRecipeController{runtime: boxstate.RuntimeUnavailable}
+	f.install(t)
+	out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
+	if err == nil || !strings.Contains(out, "outcome=unconfirmed") || strings.Contains(out, "box start") || f.methods() != "box.inventory" {
+		t.Errorf("unavailable runtime: %v\n%s (calls %s)", err, out, f.methods())
+	}
+	f = &fakeRecipeController{runtime: boxstate.RuntimeRunning}
+	f.install(t)
+	if _, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder", "--timeout", "-1s"); err == nil || len(f.calls) != 0 {
+		t.Errorf("negative timeout: %v (calls %s)", err, f.methods())
 	}
 }
 

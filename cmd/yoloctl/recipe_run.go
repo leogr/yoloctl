@@ -8,15 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // newRecipeRunCmd runs a recipe against one running box from the caller's
@@ -37,15 +40,15 @@ outputs as key=value lines (--json for one JSON object). The box's metadata
 comes in as ${box.name}, ${box.agent}, ${box.account}, ${box.state},
 ${box.session}, ${box.workdir} and ${box.agent_version}.
 
-A recipe may run commands in the box (box exec) with your authority, exactly
-as yoloctl box exec would; recipe check lists every command it can run. It
-never starts, stops or changes a box: a box that is not running gets the
-command to start it. A command's output is never printed, only the outputs
+A recipe never starts a box: a box that is not running gets the command to
+start it. It may run commands in the box (box exec) with your authority,
+exactly as yoloctl box exec would, so a command can change the box's files;
+recipe check lists every command it can run. A command's output is never printed, only the outputs
 the recipe declares. The exit status is 0 only for outcome=ok.
 
 A command ends by its own exit, at --timeout (for the whole run) or at Ctrl+C;
-without a terminal and without --timeout each command has the two-minute
-fail-safe. A command cut off this way may still be running in the box: the run
+with neither a terminal on standard input or error nor --timeout, each
+command has the two-minute fail-safe. A command cut off this way may still be running in the box: the run
 says so (outcome=unconfirmed) and never runs it again.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -74,6 +77,9 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if err != nil {
 				return printRecipeResult(cmd, it, recipe.Result{Outcome: recipe.OutcomeInvalid, Reason: err.Error()}, nil, asJSON)
 			}
+			if timeout < 0 {
+				return asUserError(errors.New("--timeout must not be negative"))
+			}
 			given, err := parseRecipeInputs(cmd, inputs, stdinInput)
 			if err != nil {
 				return asUserError(err)
@@ -82,30 +88,40 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if err != nil {
 				return asUserError(err)
 			}
-			target, err := controllerTargetForCommand(cmd.Context(), cmd)
-			if err != nil {
-				return err
-			}
-			fields, running, err := recipeBoxFields(cmd.Context(), target, box)
-			if err != nil {
-				return err
-			}
-			if !running {
-				res := recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: "box " + box + " is not running", Remedy: "yoloctl box start " + box}
-				if target.Space != "" {
-					res.Remedy += " --space " + target.Space
-				}
-				return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
-			}
+			// The run's deadline covers everything from here, box read included.
 			ctx := cmd.Context()
 			if timeout > 0 {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(ctx, timeout)
 				defer cancel()
 			}
+			target, err := controllerTargetForCommand(ctx, cmd)
+			if err != nil {
+				return err
+			}
+			fields, runtime, err := recipeBoxFields(ctx, target, box)
+			if err != nil {
+				return err
+			}
+			switch runtime.State {
+			case boxstate.RuntimeRunning:
+			case boxstate.RuntimeStopped, boxstate.RuntimeMissing:
+				res := recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: "box " + box + " is not running", Remedy: "yoloctl box start " + box}
+				if target.Space != "" {
+					res.Remedy += " --space " + target.Space
+				}
+				return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
+			default:
+				// A runtime that could not be read is not a stopped box.
+				reason := "the state of box " + box + " could not be read (" + string(runtime.State) + ")"
+				if runtime.Detail != "" {
+					reason += ": " + runtime.Detail
+				}
+				return printRecipeResult(cmd, it, recipe.Result{Outcome: "unconfirmed", Reason: reason}, r.Outputs, asJSON)
+			}
 			// Nobody can press Ctrl+C without a terminal: with no deadline of
 			// its own, each command gets the two-minute fail-safe.
-			failSafe := timeout == 0 && !isInteractive(cmd.InOrStdin())
+			failSafe := timeout == 0 && !hasTerminal(cmd)
 			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: recipe.Box{Fields: fields, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
 				if failSafe {
 					var cancel context.CancelFunc
@@ -157,23 +173,34 @@ func parseRecipeInputs(cmd *cobra.Command, pairs []string, stdinName string) (ma
 
 // recipeBoxFields reads the box's metadata from the controller's ordinary
 // read-only inventory; nothing is started.
-func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (map[string]string, bool, error) {
+// recipeRuntime is the box's runtime state and, when it could not be read,
+// the resolver's explanation.
+type recipeRuntime struct {
+	State  boxstate.RuntimeState
+	Detail string
+}
+
+func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (map[string]string, recipeRuntime, error) {
 	var out bytes.Buffer
 	var errOut bytes.Buffer
+	none := recipeRuntime{}
 	req := controller.Request{ID: rand.Text(), Method: "box.inventory", Space: target.Space, Dash: -1}
 	if err := target.Call(ctx, req, controller.ClientIO{In: strings.NewReader(""), Out: &out, Err: &errOut}); err != nil {
-		return nil, false, fmt.Errorf("read box %s: %w", box, err)
+		if line := capturedLastLine(errOut.Bytes()); line != "" {
+			return nil, none, fmt.Errorf("read box %s: %s", box, line)
+		}
+		return nil, none, fmt.Errorf("read box %s: %w", box, err)
 	}
 	var views []controllerBoxView
 	if err := json.Unmarshal(out.Bytes(), &views); err != nil {
-		return nil, false, fmt.Errorf("read box %s: %w", box, err)
+		return nil, none, fmt.Errorf("read box %s: %w", box, err)
 	}
 	for _, v := range views {
 		if v.State.Name != box {
 			continue
 		}
 		if v.State.Declaration != boxstate.DeclarationDeclared || v.Config == nil {
-			return nil, false, missingBox(target.Space, box)
+			return nil, none, missingBox(target.Space, box)
 		}
 		agent := v.Config.Agent
 		if agent == "" {
@@ -192,69 +219,137 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		if c := v.State.Conversation; c != nil && c.Observed != nil && c.Observed.Version != nil {
 			fields["agent_version"] = c.Observed.Version.Value
 		}
-		return fields, v.State.Runtime == boxstate.RuntimeRunning, nil
+		rt := recipeRuntime{State: v.State.Runtime, Detail: v.State.RuntimeText}
+		if rt.Detail == "" {
+			var codes []string
+			for _, r := range v.State.Reasons {
+				codes = append(codes, string(r.Code))
+			}
+			rt.Detail = strings.Join(codes, ", ")
+		}
+		return fields, rt, nil
 	}
-	return nil, false, missingBox(target.Space, box)
+	return nil, none, missingBox(target.Space, box)
+}
+
+// hasTerminal reports a person who can press Ctrl+C: a terminal on standard
+// input or standard error (standard input may be --stdin's pipe).
+func hasTerminal(cmd *cobra.Command) bool {
+	if isInteractive(cmd.InOrStdin()) {
+		return true
+	}
+	f, ok := cmd.ErrOrStderr().(*os.File)
+	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// capturedLastLine is the last non-empty line of yoloctl's own captured messages.
+func capturedLastLine(b []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	return strings.TrimPrefix(strings.TrimSpace(lines[len(lines)-1]), "Error: ")
 }
 
 // recipeExec runs one command through the ordinary box.exec request and
-// reports, from proof only, whether it ran and exited: status 0 is an exit; a
-// lost result is unknown; any other status counts as the command's exit only
-// when this request's receipt says its effects started, and as never started
-// only when it says they did not.
+// reports, from proof only, whether it ran and exited:
+//
+//   - an exit, 0 included, only when the worker's typed record says the box's
+//     SSH server returned the command's own status (ExecExitStatusKey) and it
+//     matches the status the call ended with;
+//   - never started only when this request's finished receipt says the
+//     effect gate never let it start (waiting);
+//   - cut off when the deadline, Ctrl+C or the fail-safe ended the wait;
+//   - unknown otherwise (a lost result, a failure after permission but
+//     before the command was sent, a receipt still pending or unreadable).
+//
+// Nothing is retried.
 func recipeExec(ctx context.Context, target controllerTarget, box string, argv []string) (recipe.ExecResult, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = "/"
 	}
 	var stdout, stderr bytes.Buffer
-	req := controller.Request{ID: rand.Text(), Method: "box.exec", Space: target.Space, Args: append([]string{box}, argv...), Dash: 1, Flags: map[string][]string{}, Cwd: cwd}
-	err = target.Call(ctx, req, controller.ClientIO{In: strings.NewReader(""), Out: &stdout, Err: &stderr})
-	if err == nil {
-		return recipe.ExecResult{Exit: 0, Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}, nil
-	}
+	exits := &execExitRecords{}
+	req := controller.Request{ID: rand.Text(), Method: "box.exec", Space: target.Space, Args: append([]string{box}, argv...), Dash: 1, Flags: map[string][]string{}, Cwd: cwd, Log: controller.LogDebug}
+	err = target.Call(ctx, req, controller.ClientIO{In: strings.NewReader(""), Out: &stdout, Err: &stderr, Log: exits, LogError: func(error) {}})
+	result := recipe.ExecResult{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}
 	var exit *controller.ExitError
-	if errors.As(err, &exit) && exit.State != "" {
-		return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrExecUnknown, exit.State)
+	switch code, proved := exits.status(); {
+	case proved && err == nil && code == 0:
+		return result, nil
+	case proved && errors.As(err, &exit) && exit.State == "" && exit.Status == code:
+		result.Exit = code
+		return result, nil
+	case ctx.Err() != nil:
+		return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrExecCutOff, ctx.Err())
+	case errors.As(err, &exit) && exit.State != "":
+		return recipe.ExecResult{}, fmt.Errorf("%w (%s)", recipe.ErrExecUnknown, exit.State)
 	}
-	// The receipt is read even after the caller's deadline: the result must
-	// say whether the command started, with one fail-safe for the read.
-	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recipeCommandFailSafe)
-	defer cancel()
-	phase, qerr := recipeExecPhase(qctx, target, req.ID)
+	reason := capturedLastLine(stderr.Bytes())
+	if reason == "" && err != nil {
+		reason = err.Error()
+	}
+	receipt, qerr := recipeExecReceipt(ctx, target, req.ID)
 	switch {
-	case qerr == nil && phase == controller.EffectWaiting:
-		return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrNotStarted, err)
-	case qerr == nil && phase == controller.EffectStarted && exit != nil:
-		return recipe.ExecResult{Exit: exit.Status, Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}, nil
+	case qerr == nil && receipt.State != "pending" && receipt.EffectPhase == controller.EffectWaiting:
+		return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrNotStarted, reason)
+	case ctx.Err() != nil:
+		return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrExecCutOff, ctx.Err())
 	case qerr != nil:
-		return recipe.ExecResult{}, fmt.Errorf("%w: %v; its receipt could not be read: %v", recipe.ErrExecUnknown, err, qerr)
+		return recipe.ExecResult{}, fmt.Errorf("%w: %s; its receipt could not be read: %v", recipe.ErrExecUnknown, reason, qerr)
 	}
-	return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrExecUnknown, err)
+	return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrExecUnknown, reason)
 }
 
-// recipeExecPhase reads this request's receipt: whether the controller let
-// its effects (the command) start.
-func recipeExecPhase(ctx context.Context, target controllerTarget, id string) (string, error) {
+// execExitRecords keeps the worker's typed exit record of one request; the
+// request's other records stay private to the run.
+type execExitRecords struct {
+	mu     sync.Mutex
+	code   int
+	proved bool
+}
+
+func (e *execExitRecords) Handle(_ context.Context, r slog.Record) error {
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key != ExecExitStatusKey || a.Value.Kind() != slog.KindInt64 {
+			return true
+		}
+		e.mu.Lock()
+		e.code, e.proved = int(a.Value.Int64()), true
+		e.mu.Unlock()
+		return false
+	})
+	return nil
+}
+
+func (e *execExitRecords) status() (int, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.code, e.proved
+}
+
+type recipeReceipt struct {
+	Method      string `json:"method"`
+	State       string `json:"state"`
+	EffectPhase string `json:"effect_phase"`
+}
+
+// recipeExecReceipt reads this request's receipt under the caller's deadline.
+func recipeExecReceipt(ctx context.Context, target controllerTarget, id string) (recipeReceipt, error) {
 	payload, _ := json.Marshal(struct {
 		ID string `json:"id"`
 	}{id})
 	var out, errOut bytes.Buffer
 	req := controller.Request{ID: rand.Text(), Method: "control.status", Space: target.Space, Dash: -1, Payload: payload}
 	if err := target.Call(ctx, req, controller.ClientIO{Out: &out, Err: &errOut}); err != nil {
-		return "", err
+		return recipeReceipt{}, err
 	}
-	var view struct {
-		EffectPhase string `json:"effect_phase"`
-		Method      string `json:"method"`
-	}
+	var view recipeReceipt
 	if err := json.Unmarshal(out.Bytes(), &view); err != nil {
-		return "", err
+		return recipeReceipt{}, err
 	}
 	if view.Method != "box.exec" {
-		return "", fmt.Errorf("receipt %s is not this command's", id)
+		return recipeReceipt{}, fmt.Errorf("receipt %s is not this command's", id)
 	}
-	return view.EffectPhase, nil
+	return view, nil
 }
 
 func printRecipeResult(cmd *cobra.Command, it recipe.Item, res recipe.Result, outputs []string, asJSON bool) error {
