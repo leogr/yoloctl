@@ -47,16 +47,18 @@ reply is skipped by its request ID. [6](#source-6)
 Enter on a prompt or free screen is only `submit`. `type` needs a `free`
 screen, takes no line breaks, and sends nothing if the text would wrap past
 the row; it then waits, under the caller's deadline, until the cursor row
-shows exactly the row before the cursor plus the text (trailing spaces
-included) up to the cursor after it, then only padding, on a frame the
-session does not hold; otherwise `partial` (`text=queued enter=not_sent`),
+shows the row before the cursor plus the text, compared without trailing
+spaces (box use sends rows without them) and with the cursor exactly after
+the text (whole graphemes, so a final space, accent or joined emoji
+counts), on a row that may not be cut and a frame the session does not
+hold; otherwise `partial` (`text=queued enter=not_sent`),
 also as soon as someone else's input arrives. The proof keeps the peer
 revision from before typing: while the prompt shows exactly that text and
 no one else has typed since, a `person` prompt screen counts as `own_draft`,
 also for its echo while it is being typed. `submit` sends Enter once, only
 then. A lost reply to any input is `delivery_unknown`, never resent; input
 the session refuses before writing it was not sent (text: `unsupported`,
-nothing typed; Enter: `partial`). `sent` lists what went, an uncertain entry
+nothing typed; Enter: `partial`), also when the caller stops at the same moment; text with a control character is refused before typing. `sent` lists what went, an uncertain entry
 marked. [6](#source-6) [7](#source-7)
 
 [FACT] Tests cover the guard rule table, the marked refusal through a real
@@ -66,16 +68,16 @@ a peer-only change, a lost Enter, text not shown exactly, wrapping text, a
 question (also over two lines), someone's draft, the agent working, a panel
 closed first, a trailing space, peer input while typing, a held first frame
 past `within`, refused text and Enter, and, in recipes without guards, the
-engine's own draft and plain-Enter checks. [8](#source-8) [9](#source-9)
+engine's own draft and plain-Enter checks; the scripted terminal sends rows as box use does. [8](#source-8) [9](#source-9)
 
 ## Sources
 
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L164) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L528) — `NeedsScreen`.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L530) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L126) — `validateChatAttachCommand`, `errExactSessionChanged`, `ExactSessionRefusalKey`, `chatAttachNamesRoom`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L668) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L86) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
-6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L98) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
-7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L371) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
-8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L138) — the scripted prompt cases.
+6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L99) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
+7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L375) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
+8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L20) — guard table, refusal, precheck; recipe_terminal_test.go.

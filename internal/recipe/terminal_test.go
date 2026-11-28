@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // fakeAgent is a terminal that behaves like Claude's prompt: text typed on
@@ -36,18 +38,28 @@ func claudeFrame(lines ...string) Frame {
 	return Frame{Revision: 1, Lines: lines, Rows: len(lines), Cols: 100, CursorRow: len(lines) - 1, CursorCol: 2}
 }
 
-func newFakeAgent(t *testing.T, f Frame) *fakeAgent { return &fakeAgent{t: t, frame: f} }
+func newFakeAgent(t *testing.T, f Frame) *fakeAgent { return &fakeAgent{t: t, frame: wire(f)} }
 
 func (f *fakeAgent) set(next Frame) {
 	next.Revision = f.frame.Revision + 1
-	f.frame = next
+	f.frame = wire(next)
+}
+
+// wire is a frame as box use sends it: every row without trailing spaces
+// (internal/boxuse/state.go boundLines).
+func wire(f Frame) Frame {
+	f.Lines = slices.Clone(f.Lines)
+	for i, l := range f.Lines {
+		f.Lines[i] = strings.TrimRight(l, " ")
+	}
+	return f
 }
 
 func (f *fakeAgent) Look(context.Context) (Frame, error) {
 	if f.beforeLook != nil {
 		f.beforeLook(f)
 	}
-	return f.frame, nil
+	return wire(f.frame), nil
 }
 
 func (f *fakeAgent) Wait(ctx context.Context, since uint64, timeout time.Duration) (Frame, error) {
@@ -478,5 +490,104 @@ func TestPlainEnterOnThePromptIsRefusedByTheEngine(t *testing.T) {
 	run.key(t.Context(), s)
 	if run.result.Outcome != OutcomeInvalid || len(f.events) != 0 {
 		t.Fatalf("result %+v sent %q", run.result, f.events)
+	}
+}
+
+// box use sends rows without trailing spaces: "hello " is the row of
+// "hello" with the cursor one column on. A final combining accent and a
+// joined emoji are whole graphemes (archyAstra, r2 1).
+func TestDraftOnTheWireRows(t *testing.T) {
+	for _, text := range []string{"hello ", "hello  ", "修复错误 ", "café\u0301", "fix 👩\u200d💻"} {
+		f := newFakeAgent(t, claudeFrame("", promptLine))
+		f.onText = func(f *fakeAgent, text string) []Frame {
+			g := claudeFrame("", strings.TrimRight(promptLine+text, " "))
+			g.CursorCol = 2 + ansi.StringWidth(text)
+			return []Frame{g}
+		}
+		res := runPrompt(t, f, text)
+		if res.Outcome != OutcomeOK || !slices.Equal(f.events, []string{"text " + text, "key enter"}) {
+			t.Errorf("%q: result %+v sent %q", text, res, f.events)
+		}
+	}
+	// The same row with the cursor where "hello" ends is not "hello ".
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	f.onText = func(f *fakeAgent, text string) []Frame {
+		g := claudeFrame("", promptLine+"hello")
+		g.CursorCol = 7
+		return []Frame{g}
+	}
+	if res := runPrompt(t, f, "hello "); res.Outcome != OutcomePartial || slices.Contains(f.events, "key enter") {
+		t.Fatalf("cursor short of the space: %+v %q", res, f.events)
+	}
+}
+
+// A repeat without until whose first round stops, and an if whose agent
+// test fails whatever else it tests, need no session (archyAstra, r2 2).
+func TestNeedsScreenFollowsReachableSteps(t *testing.T) {
+	r := customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - repeat:
+      max: 1
+      steps:
+        - if: {box: {agent: none}}
+          then:
+            - stop: {outcome: ok}
+          else:
+            - stop: {outcome: unsupported}
+  - wait: {for: [prompt_empty], within: 3s}
+`)
+	if NeedsScreen(r, "none") || NeedsScreen(r, "claude") {
+		t.Fatal("a stopped first round still asks for a session")
+	}
+	r = customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - if: {box: {agent: claude, state: running}}
+    then:
+      - wait: {for: [prompt_empty], within: 3s}
+  - stop: {outcome: ok}
+`)
+	if NeedsScreen(r, "none") || !NeedsScreen(r, "claude") {
+		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
+	}
+}
+
+// A refusal the session confirmed is kept even when the caller stops at
+// the same moment; a lost acknowledgement stays unknown (archyAstra, r2 3).
+func TestConfirmedRefusalSurvivesCancel(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	ctx, cancel := context.WithCancel(t.Context())
+	f.textErr = errors.New("text must be printable")
+	f.onText = nil
+	r := builtinRecipe(t, "prompt")
+	in, _ := r.ResolveInputs(map[string]string{"prompt": "hi"})
+	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
+	term := &cancelOnText{fakeAgent: f, cancel: cancel}
+	res := (&Run{Recipe: r, Name: "prompt", Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
+	if res.Outcome != OutcomeUnsupported || len(res.Sent) != 0 {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+// cancelOnText stops the caller as the session's refusal comes back.
+type cancelOnText struct {
+	*fakeAgent
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnText) Text(ctx context.Context, text string) error {
+	err := c.fakeAgent.Text(ctx, text)
+	c.cancel()
+	return err
+}
+
+// Text with a control character (an Escape) is refused before anything is
+// typed (archyFable, r2).
+func TestControlCharactersAreNeverTyped(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	res := runPrompt(t, f, "hi\x1b[2J")
+	if res.Outcome != OutcomeInvalid || len(f.events) != 0 {
+		t.Fatalf("result %+v sent %q", res, f.events)
 	}
 }

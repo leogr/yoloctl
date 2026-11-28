@@ -31,7 +31,8 @@ type Terminal interface {
 	// at most timeout; the frame it returns is fresh and full.
 	Wait(ctx context.Context, since uint64, timeout time.Duration) (Frame, error)
 	// Key and Text return once the session accepted the input; an
-	// ErrInputUnknown (wrapped) means it may or may not have.
+	// ErrInputUnknown (wrapped) means it may or may not have, and any other
+	// error is the session's refusal before anything was written.
 	Key(ctx context.Context, name string) error
 	Text(ctx context.Context, text string) error
 }
@@ -180,18 +181,22 @@ func (ss *session) ownDraft() bool {
 	if d := ss.typing; d != nil {
 		// Its echo so far: the row as it was, then a beginning of the text,
 		// up to the cursor.
-		line := cellPrefix(cursorLine(f), f.CursorCol)
-		return f.PeerRevision == d.peer && f.CursorRow == d.row && strings.HasPrefix(line, ss.start) && strings.HasPrefix(d.line, line)
+		line := strings.TrimRight(cursorLine(f), " ")
+		return f.PeerRevision == d.peer && f.CursorRow == d.row && strings.HasPrefix(line, strings.TrimRight(ss.start, " ")) &&
+			strings.HasPrefix(d.line, line)
 	}
 	return false
 }
 
 // showsExactly reports a cursor row that is want up to the cursor at col,
 // trailing spaces included, and nothing but padding after it.
+//
+// box use sends rows without their trailing spaces, so a text that ends in
+// spaces shows as the same row: the cursor's column tells them apart. A row
+// that may be cut is never matched (cursorLine).
 func showsExactly(f Frame, want string, col int) bool {
 	line := cursorLine(f)
-	head := cellPrefix(line, col)
-	return f.CursorCol == col && head == want && strings.TrimRight(line[len(head):], " ") == ""
+	return line != "" && f.CursorCol == col && strings.TrimRight(line, " ") == strings.TrimRight(want, " ")
 }
 
 // kind is the kind of a matched screen; a prompt screen showing this run's
@@ -350,11 +355,10 @@ func (run *Run) key(ctx context.Context, s *Step) {
 // inputError ends the run on input whose delivery failed or is unknown.
 func (run *Run) inputError(ctx context.Context, s *Step, what string, err error) {
 	run.result.Sent = append(run.term.sent, what+" (unknown)")
+	refused := !errors.Is(err, ErrInputUnknown) // the session's own reply: nothing written
 	switch {
-	case errors.Is(err, ErrInputUnknown):
+	case !refused:
 		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box; nothing is sent again")
-	case ctx.Err() != nil:
-		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box before the caller stopped the run; nothing is sent again")
 	case what == "enter":
 		// Refused before it was written: the text stays queued.
 		run.result.Sent = append(run.term.sent, "enter not sent")
@@ -498,16 +502,14 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 	}
 }
 
-// cellPrefix is the part of line in its first col cells.
+// cellPrefix is line's first col cells, whole graphemes only, padded with
+// the spaces the row's trailing blanks lost on the wire.
 func cellPrefix(line string, col int) string {
-	w := 0
-	for i, r := range line {
-		if w >= col {
-			return line[:i]
-		}
-		w += ansi.StringWidth(string(r))
+	head := ansi.Truncate(line, col, "")
+	if w := ansi.StringWidth(head); w < col {
+		head += strings.Repeat(" ", col-w)
 	}
-	return line
+	return head
 }
 
 // cursorLine is the frame's line at the cursor row, or "" when it is not
@@ -545,12 +547,16 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 			if isScreenCond(*s.If) {
 				return true, false
 			}
-			if a, ok := s.If.Box["agent"]; ok && len(s.If.Box) == 1 {
-				branch := s.Else
-				if a == agent {
-					branch = s.Then
+			if a, ok := s.If.Box["agent"]; ok && a != agent {
+				// Another agent: only else can run, whatever else it tests.
+				n, st := stepsNeedScreen(s.Else, agent)
+				if n || st {
+					return n, st
 				}
-				n, st := stepsNeedScreen(branch, agent)
+				continue
+			}
+			if a, ok := s.If.Box["agent"]; ok && a == agent && len(s.If.Box) == 1 {
+				n, st := stepsNeedScreen(s.Then, agent)
 				if n || st {
 					return n, st
 				}
@@ -568,11 +574,16 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 			if s.Repeat.Until != nil && isScreenCond(*s.Repeat.Until) {
 				return true, false
 			}
-			if n, _ := stepsNeedScreen(s.Repeat.Steps, agent); n {
+			n, st := stepsNeedScreen(s.Repeat.Steps, agent)
+			if n {
 				return true, false
 			}
 			if n, _ := stepsNeedScreen(s.Repeat.Else, agent); n {
 				return true, false
+			}
+			if st && s.Repeat.Until == nil {
+				// No until: the first round runs, and it stops.
+				return false, true
 			}
 		}
 	}
