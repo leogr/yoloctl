@@ -3,7 +3,7 @@
 Verification: `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes.
 
 Strict-width fitting verified on `b44aebcad9b93b2efaee1db48e34cb2f5982d4df`
-and accompanying changes. Return corridors verified on
+and accompanying changes. Return corridors and ports verified on
 `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
 
 [FACT] `internal/mermaid` embeds a Mermaid text-rendering WASI command and its
@@ -37,8 +37,10 @@ The manifest binds these inputs to the embedded bytes. [1](#source-1)
   cell outside it are reserved for the edges into that node, parallel
   return corridors merge only into one node, and an LR/RL return label may
   not cover its own line or touch, or be nearer, a line of a return into
-  another node; beside one it sits next to its own line, nearest its tip.
-  [2](#source-2) [9](#source-9) [10](#source-10)
+  another node; beside one it sits next to its own line, nearest its tip;
+- a departure from a rectangle never starting just outside the tip of an
+  arrow into it, so an LR return leaving a node another return enters takes
+  its own bottom-border cell. [2](#source-2) [9](#source-9) [10](#source-10) [11](#source-11)
 
 [FACT] The diamond outline uses one-eighth horizontal lines and verticals
 (`▁ 🭻…🭶 ▔ ▕ ▏`); the sloped ones are in the Unicode "Symbols for Legacy
@@ -93,3 +95,4 @@ terminal/font; that remains a visual check. [5](#source-5) [8](#source-8)
 8. <a id="source-8"></a> [Routing regression](../../internal/mermaid/edge_routing_test.go#L1) — `TestRuntimeFlowEdgesJoin`, with testdata/fixtures/runtime-edges.mmd.
 9. <a id="source-9"></a> [Strict-width fitting](../../third_party/mermaid-text/patches/10-fit-strict-width-with-blank-margin.patch#L26) — `fit_strict_width` and its unit regression.
 10. <a id="source-10"></a> [Return corridors](../../third_party/mermaid-text/patches/11-separate-return-corridors.patch#L1) — `Grid::reserve`, `reserved_for_other`, `blocks_route`, `route_all`, `plan_parallel_merges`, `misreads_as_other_line`; tests/yolo_return_corridors.rs and `back_edges_into_different_nodes_keep_their_own_corridors`.
+11. <a id="source-11"></a> [Return ports](../../third_party/mermaid-text/patches/12-separate-return-ports.patch#L1) — `compute_spread_attaches` (`inward`, `taken_by_incoming`); `lr_return_leaving_a_node_another_return_enters_has_its_own_port`.

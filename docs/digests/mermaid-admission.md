@@ -63,14 +63,15 @@ messages count). Leading notes, notes after a message, and notes within the
 frame stay admitted. The check is one pass over the statements. [1](#source-1) [2](#source-2)
 
 [FACT] Back edges into different nodes whose ranks overlap (`C --> A` with
-`D --> B` in a chain) draw as separate lines (renderer patch 11), in the
-`repro-d3-td` and `repro-d3-lr` fixtures. [3](#source-3)
+`D --> B` in a chain) draw as separate lines (renderer patch 11), as does a
+left-to-right return leaving a rectangle another return enters (patch 12):
+fixtures `repro-d3-td`, `repro-d3-lr` and `repro-split-lr`. [3](#source-3)
 
 [FACT] Admission sets no size, count, label-length or nesting limit: diagram cost is
 bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
 (leogr's approved limits). [1](#source-1) [2](#source-2)
 
-[FACT] The fidelity corpus holds 25 admitted fixtures (the earlier experiment's
+[FACT] The fidelity corpus holds 26 admitted fixtures (the earlier experiment's
 samples, back-edge repros, the runtime edge-routing flowchart, narrow and rich
 sequences, one construct fixture per type, CJK and combining labels) and 10
 refused ones, three for note placement. A test draws each admitted fixture at 40, 60 and 80

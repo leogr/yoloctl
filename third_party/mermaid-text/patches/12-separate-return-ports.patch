@@ -1,0 +1,150 @@
+From: Leonardo Grasso <me@leonardograsso.com>
+Subject: [PATCH] fix(mermaid-text): give a return leaving a node its own port
+
+A rectangle's departing edge already moved off the cell of an incoming
+arrow. In LR/RL a return into the node has its tip on the bottom border,
+and a return leaving the node started just below it: the two lines joined
+and read as one arrow passing the node. Treat the border cell just inside
+a port like the port itself, so the departure takes the next free cell on
+that side. Include a regression.
+
+diff --git a/crates/mermaid-text/src/render/unicode.rs b/crates/mermaid-text/src/render/unicode.rs
+index 3e4fc21..4171323 100644
+--- a/crates/mermaid-text/src/render/unicode.rs
++++ b/crates/mermaid-text/src/render/unicode.rs
+@@ -1781,6 +1781,9 @@ fn compute_spread_attaches(
+ 
+     // An incoming arrow is protected. It cannot also be the first cell of
+     // another edge leaving this node: that hides the departure's border leg.
++    // Nor can a departure start just outside an incoming tip that sits on the
++    // border (a return into this node in LR/RL): the two lines would join
++    // there and read as one arrow passing the node.
+     // Prefer an unused interior port, then a corner port if needed.
+     for i in 0..pairs.len() {
+         let Some((src, _)) = pairs[i] else { continue };
+@@ -1791,14 +1794,6 @@ fn compute_spread_attaches(
+         {
+             continue;
+         }
+-        let collides = pairs.iter().enumerate().any(|(j, pair)| {
+-            j != i
+-                && graph.edges[j].to == *node
+-                && pair.is_some_and(|(_, dst)| dst.col == src.col && dst.row == src.row)
+-        });
+-        if !collides {
+-            continue;
+-        }
+         let Some(((x, y), geom)) = endpoint_geom(
+             node,
+             positions,
+@@ -1808,6 +1803,33 @@ fn compute_spread_attaches(
+         ) else {
+             continue;
+         };
++        // The border cell just inside a port outside the box, on its side.
++        let inward = |port: Attach| -> Option<(usize, usize)> {
++            if port.row == y + geom.height {
++                Some((port.col, port.row - 1))
++            } else if port.row + 1 == y {
++                Some((port.col, port.row + 1))
++            } else if port.col == x + geom.width {
++                Some((port.col - 1, port.row))
++            } else if port.col + 1 == x {
++                Some((port.col + 1, port.row))
++            } else {
++                None
++            }
++        };
++        let taken_by_incoming = |port: Attach| {
++            pairs.iter().enumerate().any(|(j, pair)| {
++                j != i
++                    && graph.edges[j].to == *node
++                    && pair.is_some_and(|(_, dst)| {
++                        (dst.col == port.col && dst.row == port.row)
++                            || inward(port) == Some((dst.col, dst.row))
++                    })
++            })
++        };
++        if !taken_by_incoming(src) {
++            continue;
++        }
+         let vertical_side = src.col == x + geom.width || src.col + 1 == x;
+         let horizontal_side = src.row == y + geom.height || src.row + 1 == y;
+         if !vertical_side && !horizontal_side {
+@@ -1832,17 +1854,15 @@ fn compute_spread_attaches(
+                     row: src.row,
+                 }
+             };
+-            let occupied = pairs.iter().enumerate().any(|(j, pair)| {
+-                pair.is_some_and(|(other_src, dst)| {
+-                    (j != i
+-                        && graph.edges[j].from == *node
+-                        && other_src.col == candidate.col
+-                        && other_src.row == candidate.row)
+-                        || (graph.edges[j].to == *node
+-                            && dst.col == candidate.col
+-                            && dst.row == candidate.row)
+-                })
+-            });
++            let occupied = taken_by_incoming(candidate)
++                || pairs.iter().enumerate().any(|(j, pair)| {
++                    pair.is_some_and(|(other_src, _)| {
++                        j != i
++                            && graph.edges[j].from == *node
++                            && other_src.col == candidate.col
++                            && other_src.row == candidate.row
++                    })
++                });
+             if !occupied {
+                 if let Some((source, _)) = &mut pairs[i] {
+                     *source = candidate;
+diff --git a/crates/mermaid-text/tests/yolo_return_corridors.rs b/crates/mermaid-text/tests/yolo_return_corridors.rs
+index 8ce0264..f4f6ef3 100644
+--- a/crates/mermaid-text/tests/yolo_return_corridors.rs
++++ b/crates/mermaid-text/tests/yolo_return_corridors.rs
+@@ -131,3 +131,45 @@ fn returns_into_one_node_keep_their_shared_way_in() {
+         }
+     }
+ }
++
++/// LR: a return leaving a rectangle that another return enters takes its
++/// own cell on the bottom border, next to the incoming tip, never the cell
++/// just below that tip (where the two lines would join and read as one).
++#[test]
++fn lr_return_leaving_a_node_another_return_enters_has_its_own_port() {
++    let source = "flowchart LR\n A[Plan] --> B[Build] --> C[Review] --> D[Merge] --> E[Ship]\n C -->|retry| A\n E -->|fix| C\n";
++    for width in WIDTHS {
++        let drawing = draw(source, width);
++        let g = grid(&drawing);
++        let review_row = g
++            .iter()
++            .position(|l| l.iter().collect::<String>().contains("Review"))
++            .expect("Review drawn");
++        let border: String = g[review_row + 1].iter().collect();
++        let review_col = g[review_row]
++            .iter()
++            .collect::<String>()
++            .find("Review")
++            .map(|b| g[review_row].iter().collect::<String>()[..b].chars().count())
++            .unwrap();
++        // Review's own bottom border: the run of border glyphs under it.
++        let cells: Vec<(usize, char)> = border
++            .chars()
++            .enumerate()
++            .skip(review_col.saturating_sub(4))
++            .take_while(|&(_, c)| c != ' ')
++            .collect();
++        let exit = cells.iter().find(|&&(_, c)| c == '┬').map(|&(c, _)| c);
++        let tip = cells.iter().find(|&&(_, c)| c == '↑').map(|&(c, _)| c);
++        assert!(
++            exit.is_some() && tip.is_some() && exit != tip,
++            "{width:?}: Review needs its own exit and the incoming tip:\n{drawing}"
++        );
++        let (exit, tip) = (exit.unwrap(), tip.unwrap());
++        let below = |col: usize| at(&g, col, review_row + 2);
++        assert!(
++            below(exit) == '│' && below(tip) == '│',
++            "{width:?}: each line leaves its own port:\n{drawing}"
++        );
++    }
++}

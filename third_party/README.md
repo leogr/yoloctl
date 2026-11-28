@@ -210,7 +210,9 @@ The patches, in order:
   blank left margin covers them;
 - 11: return arrows into different nodes keep their own lines: each return
   tip is reserved for its node, corridors merge only into one node, and an
-  LR/RL return label stays beside its own line, clear of other returns.
+  LR/RL return label stays beside its own line, clear of other returns;
+- 12: a return leaving a rectangle that another return enters starts on its
+  own border cell, never just outside the incoming tip.
 
 Drop each when upstream covers it, keeping its fixtures and goldens. Detailed artifact boundaries and source links:
 [Mermaid artifact](../docs/digests/mermaid-renderer.md).

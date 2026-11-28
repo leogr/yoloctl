@@ -1,0 +1,4 @@
+flowchart LR
+    A[Plan] --> B[Build] --> C[Review] --> D[Merge] --> E[Ship]
+    C -->|retry| A
+    E -->|fix| C
