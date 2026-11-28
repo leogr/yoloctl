@@ -372,16 +372,13 @@ func (m *Model) previewRows(msg *Message, key string, line int, indent []run) []
 // its token, and the chips' labels in token order. A message without chips
 // keeps its text.
 func chipText(msg *Message) (string, []rune, []string) {
-	var labels []string
-	switch {
-	case msg.Artifact != nil:
-		labels = []string{artifactLabel(msg.Artifact)}
-	case len(msg.Attachments) > 0 && attachmentText(msg) != msg.Text:
-		for i := range msg.Attachments {
-			labels = append(labels, artifactLabel(&msg.Attachments[i].ArtifactRef))
-		}
-	default:
+	refs := chipRefs(msg)
+	if refs == nil {
 		return msg.Text, nil, nil
+	}
+	labels := make([]string, len(refs))
+	for i := range refs {
+		labels[i] = artifactLabel(&refs[i])
 	}
 	tokens := make([]rune, 0, len(labels))
 	for r := rune(0x100000); len(tokens) < len(labels) && r <= 0x10fffd; r++ {
@@ -395,17 +392,35 @@ func chipText(msg *Message) (string, []rune, []string) {
 	return attachmentTextWith(msg, func(i int, _ *AttachmentRef) string { return string(tokens[i]) }), tokens, labels
 }
 
-// placeChips replaces each token with its chip label as literal text in the
-// surrounding style; each chip toggles its own preview of the message with
-// server ID previewID, when set. Copy yields the label. A token in a table, or one not seen exactly
-// once, reports false: the caller then shows the chips as plain text.
-func placeChips(lines []displayLine, tokens []rune, labels []string, previewID string) ([]displayLine, bool) {
+// chipRefs are a message's file chips in token order, or nil.
+func chipRefs(msg *Message) []ArtifactRef {
+	switch {
+	case msg.Artifact != nil:
+		return []ArtifactRef{*msg.Artifact}
+	case len(msg.Attachments) > 0 && attachmentText(msg) != msg.Text:
+		out := make([]ArtifactRef, len(msg.Attachments))
+		for i := range msg.Attachments {
+			out[i] = msg.Attachments[i].ArtifactRef
+		}
+		return out
+	}
+	return nil
+}
+
+// placeChips replaces each token with its styled chip (chipParts): the
+// token's own place holds the type mark and the other pieces follow it. Each
+// image chip toggles its own preview of the message with server ID
+// previewID, when set and show; other chips copy a download command. Copy
+// yields the label. A token in a table, or one not seen exactly once,
+// reports false: the caller then shows the chips as plain text.
+func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels []string, previewID string, show bool, t spaceview.Theme) ([]displayLine, bool) {
 	index := map[rune]int{}
 	for k, r := range tokens {
 		index[r] = k
 	}
 	seen := make([]int, len(tokens))
 	replacements := make([][]markdownview.Replacement, len(lines))
+	copies := make([][]string, len(lines))
 	for n, dl := range lines {
 		for at, r := range dl.Text {
 			k, ok := index[r]
@@ -416,17 +431,21 @@ func placeChips(lines []displayLine, tokens []rune, labels []string, previewID s
 				return nil, false
 			}
 			seen[k]++
-			// The label passes the same placeholder filter as message text.
-			replacement := markdownview.Replacement{Start: at, End: at + utf8.RuneLen(r), Text: chatimage.NeutralizeText(labels[k])}
-			for _, p := range dl.Pieces {
-				if p.Start <= at && at < p.End {
-					replacement.Style = p.Style
+			end := at + utf8.RuneLen(r)
+			// Every piece passes the same placeholder filter as message text.
+			for j, part := range chipParts(t, refs[k], previewID, k, show) {
+				replacement := markdownview.Replacement{Start: at, End: at, Text: chatimage.NeutralizeText(part.text), Style: part.style, Act: part.act}
+				copied := ""
+				if j == 0 { // the token's own place: copy keeps the plain label
+					replacement.End = end
+					copied = chatimage.NeutralizeText(labels[k])
+				} else {
+					replacement.Start = end
 				}
+				replacement.End = max(replacement.End, replacement.Start)
+				replacements[n] = append(replacements[n], replacement)
+				copies[n] = append(copies[n], copied)
 			}
-			if previewID != "" {
-				replacement.Act = chipAction(previewID, k)
-			}
-			replacements[n] = append(replacements[n], replacement)
 		}
 	}
 	for _, c := range seen {
@@ -444,7 +463,7 @@ func placeChips(lines []displayLine, tokens []rune, labels []string, previewID s
 	out := markdownview.ApplyReplacements(lines, replacements)
 	for n := range out {
 		for j := range out[n].Subs {
-			out[n].Subs[j].Copy = replacements[n][j].Text
+			out[n].Subs[j].Copy = copies[n][j]
 		}
 	}
 	return out, true

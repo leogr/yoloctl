@@ -56,7 +56,7 @@ func TestStagedDraftSendsTextAndImagesAsOneMessage(t *testing.T) {
 	if out.Text != want || len(out.Attach) != 2 || out.Attach[0] != (AttachRef{ID: stagedA, At: 5}) || out.Attach[1] != (AttachRef{ID: stagedB, At: strings.Index(want, "[Image #2]")}) {
 		t.Fatalf("the draft is one message with ordered markers: %q %+v", out.Text, out.Attach)
 	}
-	if !strings.Contains(view(m), "look [file paste-x-") || !strings.Contains(view(m), "◌ sending") {
+	if !strings.Contains(view(m), "look  ▣  paste-x-") || !strings.Contains(view(m), "◌ sending") {
 		t.Fatalf("the pending message shows its images inline:\n%s", view(m))
 	}
 	m.Update(DeliveryMsg{ID: out.ID, Channel: "#space", MessageID: "m1", State: Confirmed})
@@ -351,7 +351,7 @@ func TestPublishedAttachmentsRenderInlineAndOnlyAtTheirSpans(t *testing.T) {
 		{ArtifactRef: ArtifactRef{ID: stagedC, Name: "paste-c.png", Bytes: 10}, At: 20},
 	}}})
 	out := view(m)
-	if !strings.Contains(out, "see [file paste-a.png · 2048 B] then [file paste-c.png · 10 B], and a typed [Image #3]") {
+	if !strings.Contains(out, "see  ▣  paste-a.png  2048 B · PNG  then  ▣  paste-c.png  10 B · PNG , and a typed [Image #3]") {
 		t.Fatalf("images sit inline at their markers; a typed look-alike stays text:\n%s", out)
 	}
 	press(m, tea.KeyUp, tea.ModAlt)

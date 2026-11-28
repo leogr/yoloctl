@@ -3,6 +3,7 @@ package chatui
 import (
 	"hash/fnv"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -155,7 +156,9 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	if len(tokens) > 0 && len(previewArtifacts(msg)) > 0 {
 		previewID = msg.ID
 	}
-	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID
+	// A chip's Show button exists only while a preview can be shown.
+	show := m.canPreview(msg) || m.previewShown(msg)
+	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show)
 	body, ok := m.bodyCache[key]
 	if !ok || body.stale || body.text != cacheText || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
 		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: cacheText, source: m.source, me: m.self, width: -1}
@@ -169,7 +172,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 		}
 		base := parse(text)
 		if len(tokens) > 0 {
-			placed, placedOK := placeChips(base, tokens, chips, previewID)
+			placed, placedOK := placeChips(base, tokens, chipRefs(msg), chips, previewID, show, m.theme)
 			switch {
 			case placedOK && len(placed) == len(base):
 				base = placed

@@ -24,7 +24,8 @@ decor rows of placeholder cells (U+10EEEE with row and column marks) in the
 image ID's 24-bit colour; a press on them snaps a selection to the end of that
 row. A click on the rows
 releases it by its token. While previews apply, each of the message's own
-`[file NAME · SIZE]` chips toggles its own image; the footer action, for the
+image chips (its name and Show button, [chat file chips](chat-file-chips.md))
+toggles its own image; the footer action, for the
 keyboard, shows the first image, then each next one ("Show image 2 of 3"),
 then hides it. A shown preview is requested again, the old image released,
 when it no longer fits the area or the bound that held it changed; one held

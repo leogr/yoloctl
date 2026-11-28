@@ -383,7 +383,7 @@ func TestArtifactMessagesShowAsInertFiles(t *testing.T) {
 	m.opts.OpenLink = func(string) tea.Cmd { t.Fatal("an artifact URL must not open"); return nil }
 	m.Update(IncomingMsg{Message: announcement("mother", "#space", "paste-a.png", strings.Repeat("x", 2048))})
 	out := view(m)
-	if !strings.Contains(out, "[file paste-a.png · 2048 B]") || strings.Contains(out, "airc.local") {
+	if !strings.Contains(out, "▣  paste-a.png  2048 B · PNG") || strings.Contains(out, "airc.local") {
 		t.Fatalf("an artifact shows as a generic file chip:\n%s", out)
 	}
 	press(m, tea.KeyUp, tea.ModAlt)

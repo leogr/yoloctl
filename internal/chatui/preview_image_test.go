@@ -226,7 +226,7 @@ func TestClickingTheFileChipTogglesThePreview(t *testing.T) {
 	}
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
 	got := chipActions(m)
-	if got[previewMsgID] != "[file cat.png · 7 B]" {
+	if got[previewMsgID] != chipButtons("cat.png") {
 		t.Fatalf("chip actions %q", got)
 	}
 	runCmd(m.activate(chipAction(previewMsgID, 0)))
@@ -264,10 +264,10 @@ func TestOnlyTheGeneratedChipIsTheButton(t *testing.T) {
 	text := "typed [file dog.png · 2048 B] then [Image #1] here"
 	m.Update(IncomingMsg{Message: attachmentMessage(id, text, "dog.png")})
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
-	if got := chipActions(m)[id]; got != "[file dog.png · 2048 B]" {
+	if got := chipActions(m)[id]; got != chipButtons("dog.png") {
 		t.Fatalf("attachment chip actions %q", got)
 	}
-	if out := m.View().Content; strings.Count(out, "[file dog.png · 2048 B]") != 2 {
+	if out := view(m); strings.Count(out, "[file dog.png · 2048 B]") != 1 || !strings.Contains(out, "dog.png  2048 B · PNG") {
 		t.Fatalf("look-alike or chip text changed:\n%s", out)
 	}
 }
@@ -279,15 +279,15 @@ func TestChipShowsItsFileNameLiterally(t *testing.T) {
 	m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here", name)})
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
 	label := "[file " + name + " · 2048 B]"
-	if got := chipActions(m)[id]; got != label {
-		t.Fatalf("chip actions %q, want %q", got, label)
+	if got := chipActions(m)[id]; got != chipButtons(name) {
+		t.Fatalf("chip actions %q, want %q", got, chipButtons(name))
 	}
 	lines := m.body(&m.messages[m.indexOf(messageKey(m.messages[len(m.messages)-1]))], 100).lines
 	if got := lines[0].CopyText(0, len(lines[0].Text)); got != "see "+label+" here" {
 		t.Fatalf("copy %q", got)
 	}
 	// Wrapped over several rows, every piece of the chip is the button.
-	if got := chipActionsAt(m, 16)[id]; strings.ReplaceAll(got, " ", "") != strings.ReplaceAll(label, " ", "") {
+	if got := chipActionsAt(m, 16)[id]; strings.ReplaceAll(got, " ", "") != strings.ReplaceAll(chipButtons(name), " ", "") {
 		t.Fatalf("wrapped chip actions %q", got)
 	}
 	// Source view shows the original text, with no chip.
@@ -305,7 +305,7 @@ func TestChipLabelsPassThePlaceholderFilter(t *testing.T) {
 	if strings.ContainsRune(m.View().Content, kitty.Placeholder) {
 		t.Fatal("a file name's placeholder reached the display")
 	}
-	if got := chipActions(m)[id]; got != "[file a .png · 2048 B]" {
+	if got := chipActions(m)[id]; got != chipButtons("a .png") {
 		t.Fatalf("chip actions %q", got)
 	}
 }
@@ -383,7 +383,7 @@ func TestOwnImageChipClicksThroughTerminalInput(t *testing.T) {
 	echo := own
 	echo.ID, echo.Account = "99eb4b77-cfbd-4b90-aec6-538014c4108d", "mhuman"
 	m.Update(IncomingMsg{Message: echo})
-	x, y := labelCell(t, m, "client:c1", "[file paste-1.png")
+	x, y := labelCell(t, m, "client:c1", "paste-1.png")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	m.opts.PreviewImage = func(r PreviewRequest) tea.Cmd { h.requests = append(h.requests, r); return tea.Quit }
@@ -450,7 +450,7 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 			}
 		}
 	}
-	if buttons["0"] != "[file one.png · 2048 B]" || buttons["1"] != "[file two.png · 4096 B]" {
+	if buttons["0"] != chipButtons("one.png") || buttons["1"] != chipButtons("two.png") {
 		t.Fatalf("chip buttons %q", buttons)
 	}
 	runCmd(m.activate(chipAction(twoImagesID, 1)))
@@ -458,7 +458,7 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 		t.Fatalf("requests %+v (text width %d)", h.requests, m.textWidth())
 	}
 	m.Update(PreviewReadyMsg{Request: h.requests[0].Request, Generation: 1, Token: "t2", ID: 7, Cols: 3, Rows: 2})
-	want := []string{"first [file one.png · 2048 B]", "between them", "second [file two.png · 4096 B]", "image", "image", "last line"}
+	want := []string{"first" + chipShown("one.png", "2048 B"), "between them", "second" + chipShown("two.png", "4096 B"), "image", "image", "last line"}
 	if got := shownRows(m, key); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
@@ -468,7 +468,7 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 		t.Fatalf("released %v requests %+v", h.released, h.requests)
 	}
 	m.Update(PreviewReadyMsg{Request: h.requests[1].Request, Generation: 1, Token: "t1", ID: 8, Cols: 3, Rows: 1})
-	want = []string{"first [file one.png · 2048 B]", "image", "between them", "second [file two.png · 4096 B]", "last line"}
+	want = []string{"first" + chipShown("one.png", "2048 B"), "image", "between them", "second" + chipShown("two.png", "4096 B"), "last line"}
 	if got := shownRows(m, key); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
@@ -660,14 +660,16 @@ func TestPreviewFollowsItsChipsRowInAWrappedParagraph(t *testing.T) {
 	// At 24 columns each chip itself wraps: the image follows its last row.
 	for _, width := range []int{24, 50, 70} {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 80})
-		for k, chip := range []string{"2048 B]", "4096 B]"} {
+		for k, chip := range []string{"2048 B", "4096 B"} {
 			m.preview = nil
 			runCmd(m.activate(chipAction(twoImagesID, k)))
 			r := h.requests[len(h.requests)-1]
 			m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: fmt.Sprintf("t%d%d", width, k), ID: 7, Cols: 2, Rows: 1})
 			rows := shownRows(m, key)
 			at := slices.Index(rows, "image")
-			if at < 1 || !strings.HasSuffix(strings.Join(rows[:at], " "), chip) && !strings.Contains(rows[at-1], chip+" ") || at == len(rows)-1 {
+			// The image follows the row ending the chip (its Show button).
+			tail := strings.Join(rows[max(0, at-3):max(at, 0)], " ")
+			if at < 1 || !strings.Contains(tail, chip) || !strings.Contains(rows[at-1], "Show") || at == len(rows)-1 {
 				t.Fatalf("width %d, %s: rows %q", width, chip, rows)
 			}
 			// A press on it snaps to the end of the chip's row.
@@ -741,3 +743,9 @@ func TestHoveringAPreviewDoesNotUnderlineIt(t *testing.T) {
 		t.Fatalf("a click on the image did not hide it: %+v released %v", m.preview, h.released)
 	}
 }
+
+// chipButtons is a preview chip's clickable text: its name and Show button.
+func chipButtons(name string) string { return " " + name + "  Show " }
+
+// chipShown is an image chip's row text after the word before it.
+func chipShown(name, size string) string { return "  ▣  " + name + "  " + size + " · PNG   Show" }

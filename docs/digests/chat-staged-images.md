@@ -58,8 +58,8 @@ expire.
 `airc-artifacts` tag on an authenticated PRIVMSG, all entries valid and each
 marker at its offset; an echo confirms a send only with the same IDs and
 offsets, and a send with images reported confirmed without that echo becomes
-uncertain. The view draws each verified span as a `[file NAME · SIZE]` chip; a
-typed look-alike stays text, source view shows the original, and one "Copy file
+uncertain. The view draws each verified span as a file chip (copied as `[file NAME ·
+SIZE]`); a typed look-alike stays text, source view shows the original, and one "Copy file
 ids" message action copies one ID per line (chips have no hit target of their
 own). Refusals are parsed only from AIRC's exact
 `FAIL … ATTACHMENTS … attachments: <reason>` receipt.
