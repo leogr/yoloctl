@@ -30,6 +30,7 @@ fn main() {
             eprintln!("{actual}");
             std::process::exit(4);
         }
+        Err(mermaid_text::Error::LayoutNotDrawn) => std::process::exit(6),
         Err(_) => std::process::exit(3),
     }
 }

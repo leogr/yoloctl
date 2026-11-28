@@ -27,6 +27,11 @@ func denseGraph() string {
 	return dense.String()
 }
 
+// A return that would start on the tip of another arrow into the same
+// decision (top to bottom, the decision's side has one cell): the renderer
+// reports the layout as not drawn.
+const notDrawnFlow = "flowchart TD\n A[Plan] --> B[Build] --> C{Review} --> D[Merge] --> E[Ship]\n C -->|retry| A\n E -->|fix| C\n"
+
 func TestWorkerFramedSessionSurvivesFailedDiagram(t *testing.T) {
 	// A controlled trap: under a 16 MiB guest ceiling K25 traps, which is a
 	// generic failure (never claimed as an allocation failure), and the next
@@ -44,6 +49,12 @@ func TestWorkerFramedSessionSurvivesFailedDiagram(t *testing.T) {
 		{simple, 1, TooWide},
 		{denseGraph(), 80, Failed},
 		{"sequenceDiagram\n participant A as Alice\n A->>B: Hello", 80, OK},
+		// Not drawn, twice, leaves nothing behind for the next drawing.
+		{notDrawnFlow, 80, NotDrawn},
+		{notDrawnFlow, 80, NotDrawn},
+		{simple, 80, OK},
+		{"flowchart TD\n A[Plan] --> B[Build] --> C{Review} --> D[Merge]\n C -->|retry| A\n", 80, OK},
+		{notDrawnFlow, 40, NotDrawn},
 	} {
 		req := testRenderRequest(tc.width, "grapheme", tc.source)
 		req.ID = uint64(i + 1)

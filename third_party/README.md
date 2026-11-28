@@ -216,7 +216,13 @@ The patches, in order:
 - 13: sequence notes and blocks drawn in statement order, frames widened to
   their notes, and left notes never cut at the left edge;
 - 14: in LR/RL, several returns leaving one box spread across its bottom
-  border, never into the box or onto a tip entering it.
+  border, never into the box or onto a tip entering it;
+- 15: every return end gets a cell of its own: departures move off incoming
+  tips at rounded and decision nodes too, TD/BT returns spread over a side's
+  rows, other lines keep off a return's start, same-node merges keep their
+  ends, and TD/BT return labels stay beside their own line. Where a rounded
+  or decision node has no such cell (beside a corner), the worker exits 6
+  and the view shows the source.
 
 Drop each when upstream covers it, keeping its fixtures and goldens. Detailed artifact boundaries and source links:
 [Mermaid artifact](../docs/digests/mermaid-renderer.md).

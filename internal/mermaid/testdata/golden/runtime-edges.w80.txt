@@ -18,9 +18,9 @@
         │┌────────────↓───────────┐   ┌───────────↓───────────┐
         ││    Native data disk    │   │ containerd + BuildKit │
         ││ space, boxes, accounts │   │  composed box images  │←┐
-        │└────────────────────────┘   └───────────┬───────────┘ │
+        │└────────────────────────┘   └───────────┬───────────┘ │stops container
         │                        ┌────────────────┘             │
-        │                        │                              │stops container
+        │                        │                              │
         │                        │                              │
         │SSH openshell-main      │                              │
         │         ┌──────────────↓──────────────┐               │
@@ -29,11 +29,11 @@
         │         └──────────────┬──────────────┘ │
         │                        └─┐              │
         │                          │              │
-        │                          │              │
+        │                          │              │exits
         └──────────────────────┐   │              │
                 ┌──────────────↓───↓─────────────┐│
                 │      OpenShell supervisor      ││
-                │ Landlock, seccomp, netns proxy ││exits
+                │ Landlock, seccomp, netns proxy ││
                 └────────────────┬───────────────┘│
                                  │                │
                                  │                │

@@ -4,7 +4,9 @@ Verification: `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying change
 
 Strict-width fitting verified on `b44aebcad9b93b2efaee1db48e34cb2f5982d4df`
 and accompanying changes. Return corridors, ports and note order verified on
-`e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
+`e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes. Return
+ends and exit 6 verified on `0fdcaeaf9221baab0b7a372a07ef5fb9078d8190` and
+accompanying changes.
 
 [FACT] `internal/mermaid` embeds a Mermaid text-rendering WASI command and its
 manifest. Ordinary Go builds use the committed bytes; regeneration is a
@@ -17,8 +19,7 @@ The manifest binds these inputs to the embedded bytes. [1](#source-1)
 [FACT] The patch stack contains:
 - sequence width fitting, keeping participant names and note words whole when
   any layout fits;
-- non-rectangle back-edge port spreading, with its regression and lint
-  correction;
+- non-rectangle back-edge port spreading, with its regression and lint fix;
 - unshaded sequence block interiors;
 - solid lifelines joined to messages;
 - subgraph borders crossed perpendicularly, never followed;
@@ -33,20 +34,21 @@ The manifest binds these inputs to the embedded bytes. [1](#source-1)
   in fallback placement; alternative positions stay within the existing canvas;
 - strict-width fitting for uncoloured output using shared leading blank
   columns, with the original spacing of already fitting drawings;
-- return arrows into different nodes kept apart: each back-edge tip and the
-  cell outside it are reserved for the edges into that node, parallel
-  return corridors merge only into one node, and an LR/RL return label may
-  not cover its own line or touch, or be nearer, a line of a return into
-  another node; beside one it sits next to its own line, nearest its tip;
-- a departure from a rectangle never starting just outside the tip of an
-  arrow into it, so an LR return leaving a node another return enters takes
-  its own bottom-border cell, and several LR/RL returns leaving one box are
-  spread across its bottom border, not over its rows;
+- every return (back edge) end in a cell of its own: a tip and the cell
+  outside it belong to the edges into that node; corridors merge only into
+  one node and keep their ends; a departure never starts just outside an
+  incoming tip (at rounded and decision nodes, between the corners), and
+  returns leaving one side spread along it, across the bottom in LR/RL;
+  a return's first cell is crossed only by a line into its own node, the
+  next only straight, never by another return from that node once drawn.
+  A return label may not cover its own line or touch, or be nearer, a line
+  of a return into another node; beside one it sits next to its own line,
+  nearest its tip. An end beside a rounded or decision corner, or left
+  without a cell, makes the render `LayoutNotDrawn`;
 - sequence notes and blocks drawn in statement order (parser order numbers
-  on notes, openers, branches and ends), each frame widened to the notes and
-  note-widened frames inside it, and all columns shifted right when a note
-  left of a participant, or the frames around a note, would pass the left
-  edge. [2](#source-2) [9](#source-9) [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13)
+  on notes, openers, branches and ends), frames widened to their notes and
+  inner note-widened frames, and columns shifted right when a left note or
+  its frames would pass the left edge. [2](#source-2) [9](#source-9) [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14)
 
 [FACT] The diamond outline uses one-eighth horizontal lines and verticals
 (`▁ 🭻…🭶 ▔ ▕ ▏`); the sloped ones are in the Unicode "Symbols for Legacy
@@ -65,8 +67,8 @@ memory the Go owner grants). It delegates to
 only the missing columns if those columns are blank across its nonblank rows.
 Its rows and their relative positions are preserved. Exit 2 rejects
 input/arguments, 3 is a renderer error, 4 reports the width of the attempted
-drawing after accounting for the shared margin on stderr, and 5 reports an
-output-write error. A successful drawing goes to
+drawing after accounting for the shared margin on stderr, 5 reports an
+output-write error, and 6 a layout not drawn. A successful drawing goes to
 stdout. This command does not implement UI admission, process supervision or
 render scheduling. Embedding the artifact alone does not enable Mermaid fences
 in chat or follow. [4](#source-4) [5](#source-5) [9](#source-9)
@@ -100,7 +102,8 @@ terminal/font; that remains a visual check. [5](#source-5) [8](#source-8)
 
 8. <a id="source-8"></a> [Routing regression](../../internal/mermaid/edge_routing_test.go#L1) — `TestRuntimeFlowEdgesJoin`, with testdata/fixtures/runtime-edges.mmd.
 9. <a id="source-9"></a> [Strict-width fitting](../../third_party/mermaid-text/patches/10-fit-strict-width-with-blank-margin.patch#L26) — `fit_strict_width` and its unit regression.
-10. <a id="source-10"></a> [Return corridors](../../third_party/mermaid-text/patches/11-separate-return-corridors.patch#L1) — `Grid::reserve`, `reserved_for_other`, `blocks_route`, `route_all`, `plan_parallel_merges`, `misreads_as_other_line`; tests/yolo_return_corridors.rs and `back_edges_into_different_nodes_keep_their_own_corridors`.
+10. <a id="source-10"></a> [Return corridors](../../third_party/mermaid-text/patches/11-separate-return-corridors.patch#L1) — `Grid::reserve`, `route_all`, `plan_parallel_merges`, `misreads_as_other_line`; tests/yolo_return_corridors.rs.
 11. <a id="source-11"></a> [Return ports](../../third_party/mermaid-text/patches/12-separate-return-ports.patch#L1) — `compute_spread_attaches` (`inward`, `taken_by_incoming`); `lr_return_leaving_a_node_another_return_enters_has_its_own_port`.
 12. <a id="source-12"></a> [Note order](../../third_party/mermaid-text/patches/13-notes-in-statement-order.patch#L1) — `NoteEvent::seq`, `Block::open_seq`/`close_seq`, `BlockBranch::seq`, `steps_at`, `note_overhang`, `frame_ranges`; tests/yolo_note_placement.rs.
 13. <a id="source-13"></a> [Return exits](../../third_party/mermaid-text/patches/14-spread-return-exits-along-their-side.patch#L1) — `spread_sources` (`below_or_above`); `lr_two_returns_leave_a_node_a_third_enters_below_its_border`.
+14. <a id="source-14"></a> [Return ends](../../third_party/mermaid-text/patches/15-own-cells-for-return-ends.patch#L1) — `Departure`, `departure_blocks`, `beside_corner`, `NOT_DRAWN`, `spread_sources` (`side_exit`), `Error::LayoutNotDrawn`; tests/yolo_return_ends.rs.

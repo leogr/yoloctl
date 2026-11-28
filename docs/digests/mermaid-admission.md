@@ -1,6 +1,6 @@
 # Mermaid admission and fidelity corpus
 
-Verification: `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba` and accompanying changes; render deadline on `910bb54b2de768615ffda1dff1d11a236b77a04a`; sequence statements, returns and note placement on `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
+Verification: `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba` and accompanying changes; render deadline on `910bb54b2de768615ffda1dff1d11a236b77a04a`; sequence statements, returns and note placement on `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes; return ends, layouts not drawn and the corpus count on `0fdcaeaf9221baab0b7a372a07ef5fb9078d8190` and accompanying changes.
 
 [FACT] `admit.Check` decides whether a fence may be drawn and never rewrites it;
 only the worker rewrites it (`RendererSource`, below). It accepts
@@ -62,15 +62,18 @@ the renderer frames it around the next message or draws no frame.
 [1](#source-1) [2](#source-2) [3](#source-3)
 
 [FACT] Return arrows into different nodes with overlapping ranks (`C --> A`
-with `D --> B`), or leaving a rectangle another return enters, draw as
-separate lines (renderer patches 11, 12, 14; fixtures `repro-d3-*`,
-`repro-split-lr`, `repro-two-out-lr*`). [3](#source-3)
+with `D --> B`), leaving a node another return enters, or beside a forward
+arrow that skips a box draw as separate lines; where a rounded or decision
+node has no cell of its own for a return end the golden is
+`status: not_drawn` (renderer patches 11, 12, 14, 15; fixtures `repro-d3-*`,
+`repro-split-lr`, `repro-two-*`, `repro-three-out-td`, `repro-return-*`,
+`repro-skip-*`). [3](#source-3)
 
 [FACT] Admission sets no size, count, label-length or nesting limit: diagram cost is
 bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
 (leogr's approved limits). [1](#source-1) [2](#source-2)
 
-[FACT] The fidelity corpus holds 34 admitted fixtures (the earlier experiment's
+[FACT] The fidelity corpus holds 43 admitted fixtures (the earlier experiment's
 samples, back-edge repros, the runtime edge-routing flowchart, narrow and rich
 sequences, one construct fixture per type, CJK and combining labels, note placements) and 10
 refused ones. A test draws each admitted fixture at 40, 60 and 80

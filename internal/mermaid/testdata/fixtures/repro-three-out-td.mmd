@@ -1,0 +1,5 @@
+flowchart TD
+    A[Plan] --> B[Build] --> C{Review} --> D[Merge]
+    D -->|again| A
+    D -->|redo| B
+    D -->|fix| C

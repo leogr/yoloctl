@@ -141,6 +141,11 @@ func TestClientRendersOnceAndCachesDeterministicOutcomes(t *testing.T) {
 	if got := c.Render(ctx, "not a diagram", 80, ansi.GraphemeWidth); got.Status != ParseError {
 		t.Fatalf("%+v", got)
 	}
+	for range 2 {
+		if got := c.Render(ctx, notDrawnFlow, 80, ansi.GraphemeWidth); got.Status != NotDrawn || got.Note() != "layout not supported" {
+			t.Fatalf("%+v", got)
+		}
+	}
 	if got := c.Render(ctx, simple, 1, ansi.GraphemeWidth); got.Status != TooWide || got.NeedCols <= 1 {
 		t.Fatalf("%+v", got)
 	}

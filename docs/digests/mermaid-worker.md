@@ -9,7 +9,8 @@ Cluster stand-ins verified on `eace98ecbb1991693f7b8629d8bc6d95452b3cad`
 and accompanying changes. Sequence statements verified on
 `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
 
-Render deadline and exchange fail-safe verified on `910bb54b2de768615ffda1dff1d11a236b77a04a`
+Layouts not drawn verified on `0fdcaeaf9221baab0b7a372a07ef5fb9078d8190` and
+accompanying changes. Render deadline and exchange fail-safe verified on `910bb54b2de768615ffda1dff1d11a236b77a04a`
 and accompanying changes. Request cancellation verified on
 `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes.
 
@@ -26,7 +27,8 @@ transport frame bound). A separate reader accepts cancel frames for an active
 request while its fresh WASM instance runs. [1](#source-1) [2](#source-2)
 
 [FACT] Outcomes are honest: the deadline is `timeout`; a trap or abort,
-including at the memory limit, is `renderer failed`; exit 3 is a parse error.
+including at the memory limit, is `renderer failed`; exit 3 is a parse error,
+and exit 6 is a layout the renderer does not draw (`layout not supported`).
 Exit 4 reports the width of the attempted layout after accounting for the
 shared blank left margin. A drawing is accepted only if it is
 UTF-8 without controls (TAB and CR included), at most 120 rows (else
@@ -75,8 +77,8 @@ automatically retries a diagram. [4](#source-4) [5](#source-5)
 
 [FACT] A per-process LRU (64 entries, 4 MiB of drawing text, never on disk)
 keys sha256 over the artifact hash, width method, source and width. It keeps
-drawings, too wide/tall, parse errors and, as a no-retry policy, timeouts and
-renderer failures; busy, unavailable and internal outcomes are never cached.
+drawings, too wide/tall, parse errors, layouts not drawn and, as a no-retry
+policy, timeouts and renderer failures; busy, unavailable and internal outcomes are never cached.
 Under `-race` the tests that assert the real render deadline are skipped.
 [4](#source-4) [5](#source-5)
 
@@ -84,7 +86,7 @@ Under `-race` the tests that assert the real render deadline are skipped.
 
 1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L54) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
 2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render` (`admit.RendererSource`, then `withStandIns`).
-3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L189) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
+3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L192) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
 4. <a id="source-4"></a> [Client and cache](../../internal/mermaid/client.go#L157) — `Render`, `exchange`, `startLocked` (L89), `onHost`; cache.go `resultCache` (L36).
 5. <a id="source-5"></a> [Regressions](../../internal/mermaid/client_test.go#L1) — client cache/timeout/busy/hung-worker/protocol/host/too-tall/LRU and cooperative cancellation and a blocked frame write; worker_test.go controlled trap, real-limit timeout, deadline and output bounds.
 6. <a id="source-6"></a> [Renderer width result](../../third_party/mermaid-text/patches/10-fit-strict-width-with-blank-margin.patch#L26) — `fit_strict_width`; internal/mermaid/half_width_test.go checks the embedded worker at follow pane widths.

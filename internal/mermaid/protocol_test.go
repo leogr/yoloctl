@@ -103,6 +103,7 @@ func TestDrawingBoundary(t *testing.T) {
 		{Status: OK, Lines: []string{"\x1b"}}, {Status: OK, Lines: []string{"x"}, NeedCols: 2},
 		{Status: TooWide, NeedCols: 80}, {Status: TooWide, NeedCols: 81, Lines: []string{"x"}},
 		{Status: ParseError, Lines: []string{"oops"}}, {Status: Failed, NeedCols: 2},
+		{Status: NotDrawn, Lines: []string{"x"}}, {Status: NotDrawn, NeedCols: 2},
 		{Status: Busy}, {Status: "evil"},
 	} {
 		if r.valid(80, ansi.GraphemeWidth) {

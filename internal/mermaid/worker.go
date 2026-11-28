@@ -196,6 +196,8 @@ func render(ctx context.Context, runtime wazero.Runtime, compiled wazero.Compile
 		switch exit.ExitCode() {
 		case 3:
 			return Result{Status: ParseError}
+		case 6:
+			return Result{Status: NotDrawn}
 		case 4:
 			needed, err := strconv.Atoi(strings.TrimSpace(diagnostic.String()))
 			if err == nil && needed > req.Width && needed <= MaxDrawing*2 {

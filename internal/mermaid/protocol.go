@@ -35,6 +35,7 @@ const (
 	TooWide     Status = "too_wide"
 	TooTall     Status = "too_tall"
 	ParseError  Status = "parse_error"
+	NotDrawn    Status = "not_drawn" // a layout the renderer cannot trace: shown as source
 	Timeout     Status = "timeout"
 	Failed      Status = "failed"
 	Busy        Status = "busy"
@@ -60,6 +61,8 @@ func (r Result) Note() string {
 		return fmt.Sprintf("taller than %d rows", MaxRows)
 	case ParseError:
 		return "parse error"
+	case NotDrawn:
+		return "layout not supported"
 	case Timeout:
 		return "renderer timeout"
 	case Failed:
@@ -223,7 +226,7 @@ func (r Result) valid(width int, method ansi.Method) bool {
 		return verifyDrawing(strings.Join(r.Lines, "\n"), width, method).Status == OK
 	case TooWide:
 		return len(r.Lines) == 0 && r.NeedCols > width && r.NeedCols <= MaxDrawing*2
-	case ParseError, Timeout, Failed, TooTall, canceled:
+	case ParseError, NotDrawn, Timeout, Failed, TooTall, canceled:
 		return len(r.Lines) == 0 && r.NeedCols == 0
 	default:
 		return false

@@ -14,7 +14,7 @@
                  │             ││
                  │             ││
         ▁🭻🭺🭺🭹🭸🭷🭶▔▾🭶🭷🭸🭹🭺🭺🭻▁     ││
-       ▕ Architect review ├└───┘│fail
+       ▕ Architect review ├────┘│fail
         ▔🭶🭷🭷🭸🭹🭺🭻▁▁🭻🭺🭹🭸🭷🭷🭶▔      │
                  │              │
                  │accept        │

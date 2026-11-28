@@ -1,5 +1,5 @@
 {
-  "artifact_sha256": "4d61cf6012316618dfe5113363fb5cbd98ff0562cb8515b5130bb369eaa42626",
+  "artifact_sha256": "4e118569a3dd1754e581e2b339df1ff0909c15b6b0b624c0e28fcf50937e1aaf",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
     "licenses/ascii-dag-0.9.1/LICENSE-APACHE": "8761391f3a3280ef14c9ab74aa87063496a525c36f80f16ef653eeb2d6e8da0b",
@@ -16,7 +16,7 @@
     "rustc-repro.py": "f7422cd28d24bd60a2275011434a888d1de1c8ce7182f1d2083ce0e1979d9411",
     "worker/Cargo.lock": "ce6e711f85affa5c3a40d195df70af7c9dfbb6b59a73a4ff809ef3e57076e8f6",
     "worker/Cargo.toml": "51a8c9f83d8e071d0a28c8ef177be35a1ac0c24c6c18847989b87a767f707029",
-    "worker/src/main.rs": "8ee680505df2f0ec045380a5c86f98f5f920dc626a22b6a3816c1c5fd31ef80f"
+    "worker/src/main.rs": "cc5d5ae9a4f49c64a033758218d767b7cd3af9929e85f0b19b8828df57a7b412"
   },
   "patches": [
     {
@@ -74,9 +74,13 @@
     {
       "file": "patches/14-spread-return-exits-along-their-side.patch",
       "sha256": "ecf78711193fea8f63c4f6f3e146c5737906f7226fd4c742c49d0094df0c5211"
+    },
+    {
+      "file": "patches/15-own-cells-for-return-ends.patch",
+      "sha256": "a083641b4504d92a5929fee83107b4cce338a3e3b64324c752717e8b030f4a82"
     }
   ],
-  "recipe_sha256": "08f95b9ca565b75040ef2f50280a947cc5982ea1b13c969f1c26e8af722bc742",
+  "recipe_sha256": "21cf3652a4fa8ab3caf0008a793d108315946b933755b53bc62a0acc815503c2",
   "rust": "1.95.0",
   "schema": 1,
   "source_sha256": "90fa78f1bb32963ed114d9c318d880901ee4fa7103e133c3c3e530ebe5a09090",

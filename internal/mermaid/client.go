@@ -350,7 +350,7 @@ func (r Result) Transient() bool { return !r.cacheable() }
 // and (as a no-retry policy, not a fact) timeout and renderer failure.
 func (r Result) cacheable() bool {
 	switch r.Status {
-	case OK, TooWide, TooTall, ParseError, Timeout, Failed:
+	case OK, TooWide, TooTall, ParseError, NotDrawn, Timeout, Failed:
 		return true
 	default:
 		return false

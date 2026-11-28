@@ -1,0 +1,1050 @@
+From: Leonardo Grasso <me@leonardograsso.com>
+Subject: [PATCH] fix(mermaid-text): give every return end its own cell, or do not draw
+
+A return (back edge) could start on another arrow's tip, share its start
+with another line, or end beside a node corner, so two arrows read as one
+or a line passed a box it left. Each end now gets a cell of its own:
+
+- A departure moved off an incoming tip (patch 12) now does so at rounded
+  and decision nodes too, between the corners; in LR/RL it joins below the
+  border with no stamp on the slope or arc.
+- In TD/BT, returns leaving one node's side spread over its rows, as patch
+  14 does across the columns in LR/RL.
+- The router keeps each return's first two cells: only a line into the
+  return's own node crosses the first, others cross the second straight.
+  Another return from the same node never takes the first, nor the second
+  once a line runs there.
+- A merge of returns into one node keeps their ends whatever the shapes.
+- A return going straight on from its exit cell keeps its line there, and
+  the source stub into the box is for forward edges only.
+
+At a rounded or decision node a return end must sit between the corners.
+Where no cell of its own is left (a one-line node's side in TD/BT holds a
+single cell), rendering returns the new `Error::LayoutNotDrawn` instead of
+a drawing. Include the drawing update for the basic state machine, whose
+departure and arrival at Running now have their own lines, and regressions.
+
+diff --git a/crates/mermaid-text/src/layout/grid.rs b/crates/mermaid-text/src/layout/grid.rs
+index d93cb4b..fdd0841 100644
+--- a/crates/mermaid-text/src/layout/grid.rs
++++ b/crates/mermaid-text/src/layout/grid.rs
+@@ -314,15 +314,36 @@ pub struct Grid {
+     /// destination node they serve. Another edge never routes through
+     /// them, so a tip cannot land on a line that belongs to someone else.
+     reserved: HashMap<(usize, usize), usize>,
++    /// Each back edge's first cell and the one after it (see [`Departure`]).
++    departures: HashMap<(usize, usize), Departure>,
+     /// The destination of the edge being routed, which may use its own
+     /// reserved cells (back edges into one node share their corridor).
+     route_owner: Option<usize>,
++    /// The source node of the edge being routed.
++    route_source: Option<usize>,
+     /// Total columns.
+     width: usize,
+     /// Total rows.
+     height: usize,
+ }
+ 
++/// A cell at the start of a back edge: its first cell or the one after it.
++///
++/// Edges into the same destination share them. Another edge from the same
++/// source (a sibling departure) never enters the first cell, nor the one
++/// after it once a line runs there: it would run beside that line. Any
++/// other edge crosses the cell after the first straight through,
++/// perpendicular to the departure, never running along it or turning in it;
++/// the first cell it crosses only on its way into the departure's own
++/// source, as a return into that node does.
++#[derive(Debug, Clone, Copy)]
++struct Departure {
++    owner: usize,
++    source: usize,
++    horizontal: bool,
++    first: bool,
++}
++
+ /// Narrowest diamond: its outline climbs the 8 one-eighth levels at most one
+ /// per column on each side of the centre.
+ pub const DIAMOND_MIN_WIDTH: usize = 17;
+@@ -355,6 +376,8 @@ impl Grid {
+             hyperlink_urls: Vec::new(),
+             sg_border: vec![vec![0u8; width]; height],
+             reserved: HashMap::new(),
++            departures: HashMap::new(),
++            route_source: None,
+             route_owner: None,
+             width,
+             height,
+@@ -370,6 +393,53 @@ impl Grid {
+         }
+     }
+ 
++    /// Keep `cell`, the `first` cell of a back edge from `source` into
++    /// `owner` that leaves `horizontal`ly or the one after it, as a
++    /// [`Departure`].
++    pub(crate) fn reserve_departure(
++        &mut self,
++        cell: (usize, usize),
++        owner: usize,
++        source: usize,
++        horizontal: bool,
++        first: bool,
++    ) {
++        if cell.0 < self.width && cell.1 < self.height {
++            self.departures.entry(cell).or_insert(Departure {
++                owner,
++                source,
++                horizontal,
++                first,
++            });
++        }
++    }
++
++    /// Whether `(col, row)` is a departure cell the edge being routed may
++    /// not enter.
++    fn departure_blocks(&self, col: usize, row: usize) -> bool {
++        self.departures.get(&(col, row)).is_some_and(|d| {
++            let sibling = Some(d.source) == self.route_source;
++            let drawn = self.obstacles[row][col] != Obstacle::Free;
++            let into_source = Some(d.source) == self.route_owner;
++            Some(d.owner) != self.route_owner
++                && (sibling && (d.first || drawn) || d.first && !into_source)
++        })
++    }
++
++    /// For a departure cell the edge being routed may only cross, whether
++    /// that departure is horizontal.
++    fn crossing_only_for_other(&self, col: usize, row: usize) -> Option<bool> {
++        self.departures
++            .get(&(col, row))
++            .filter(|d| Some(d.owner) != self.route_owner && !self.departure_blocks(col, row))
++            .map(|d| d.horizontal)
++    }
++
++    /// Set the source node of the edge about to be routed.
++    pub(crate) fn set_route_source(&mut self, source: Option<usize>) {
++        self.route_source = source;
++    }
++
+     /// Set the destination of the edge about to be routed.
+     pub(crate) fn set_route_owner(&mut self, owner: Option<usize>) {
+         self.route_owner = owner;
+@@ -381,12 +451,16 @@ impl Grid {
+         self.reserved
+             .get(&(col, row))
+             .is_some_and(|&owner| Some(owner) != self.route_owner)
++            || self.departure_blocks(col, row)
+     }
+ 
+     /// A node box or another destination's reserved cell: what the router's
+     /// fast paths may not cross.
++    /// Crossing-only cells block them too, leaving those routes to A*.
+     pub(crate) fn blocks_route(&self, col: usize, row: usize) -> bool {
+-        self.is_node_box(col, row) || self.reserved_for_other(col, row)
++        self.is_node_box(col, row)
++            || self.reserved_for_other(col, row)
++            || self.crossing_only_for_other(col, row).is_some()
+     }
+ 
+     /// Whether a cell-by-cell `path` obeys the subgraph border rule that A*
+@@ -1655,6 +1729,16 @@ impl Grid {
+                     continue;
+                 }
+                 let vertical_move = dir_idx == 1 || dir_idx == 3;
++                if !goal && self.crossing_only_for_other(nc, nr) == Some(!vertical_move) {
++                    continue; // along another edge's departure
++                }
++                if self
++                    .crossing_only_for_other(current.col, current.row)
++                    .is_some()
++                    && dir_idx as u8 != current.dir
++                {
++                    continue; // cross a departure straight through
++                }
+                 if !goal {
+                     match self.sg_border[nr][nc] {
+                         SG_BORDER_H if !vertical_move => continue,
+diff --git a/crates/mermaid-text/src/layout/router.rs b/crates/mermaid-text/src/layout/router.rs
+index 2154e51..7b62c25 100644
+--- a/crates/mermaid-text/src/layout/router.rs
++++ b/crates/mermaid-text/src/layout/router.rs
+@@ -88,20 +88,35 @@ pub(crate) fn route_all(
+             .iter()
+             .position(|node| node.id == graph.edges[edge_idx].to)
+     };
++    let source_of = |edge_idx: usize| {
++        graph
++            .nodes
++            .iter()
++            .position(|node| node.id == graph.edges[edge_idx].from)
++    };
+     for edge_idx in 0..n {
+         if drawn[edge_idx] || !is_back(edge_idx) {
+             continue;
+         }
+-        let (Some(Some((_, dst))), Some(owner)) = (attach_points.get(edge_idx), owner_of(edge_idx))
+-        else {
++        let (Some(Some((src, dst))), Some(owner), Some(source)) = (
++            attach_points.get(edge_idx),
++            owner_of(edge_idx),
++            source_of(edge_idx),
++        ) else {
+             continue;
+         };
+-        let outside = if tip_for(edge_idx) == arrow::LEFT {
+-            (dst.col + 1, dst.row)
++        // The start and the cell after it, too: an edge routed earlier
++        // cannot take the start, and crosses the next cell only straight,
++        // so the departure begins on a line of its own.
++        let leaves_right = tip_for(edge_idx) == arrow::LEFT;
++        let (outside, src_next) = if leaves_right {
++            ((dst.col + 1, dst.row), (src.col + 1, src.row))
+         } else {
+-            (dst.col, dst.row + 1)
++            ((dst.col, dst.row + 1), (src.col, src.row + 1))
+         };
+         grid.reserve(&[(dst.col, dst.row), outside], owner);
++        grid.reserve_departure((src.col, src.row), owner, source, leaves_right, true);
++        grid.reserve_departure(src_next, owner, source, leaves_right, false);
+     }
+ 
+     // Route shortest edges first: fewer cells between endpoints means fewer
+@@ -120,6 +135,7 @@ pub(crate) fn route_all(
+         let tip = tip_for(edge_idx);
+         let back = is_back(edge_idx);
+         grid.set_route_owner(owner_of(edge_idx));
++        grid.set_route_source(source_of(edge_idx));
+ 
+         let path = if back {
+             // Back-edges always use A* with high InnerArea cost to bias them
+@@ -163,8 +179,11 @@ pub(crate) fn route_all(
+         // produced spurious corners (`│┐` `│┘`) on every edge with a
+         // vertical first step (back-edges, mid-side attach points in
+         // LR layouts containing internal TB subgraphs).
++        // A back edge leaves a side of its box, not its bottom or top: the
++        // border join beside it makes that connection.
+         if let Some(p) = &path
+             && p.len() >= 2
++            && !back
+         {
+             let (c0, r0) = p[0];
+             let (_, r1) = p[1];
+@@ -184,6 +203,7 @@ pub(crate) fn route_all(
+         paths[edge_idx] = path;
+     }
+     grid.set_route_owner(None);
++    grid.set_route_source(None);
+ 
+     paths
+ }
+diff --git a/crates/mermaid-text/src/lib.rs b/crates/mermaid-text/src/lib.rs
+index 1bbae2b..2596908 100644
+--- a/crates/mermaid-text/src/lib.rs
++++ b/crates/mermaid-text/src/lib.rs
+@@ -175,6 +175,10 @@ pub enum Error {
+     ///
+     /// The inner string is a human-readable description of the problem.
+     ParseError(String),
++    /// A return's start or tip at a rounded or decision node has no cell of
++    /// its own on the outline, so the drawing could not be traced from each
++    /// arrow's source to its target. No drawing is returned.
++    LayoutNotDrawn,
+     /// The rendered diagram is wider than the requested hard budget.
+     ///
+     /// Only returned when [`RenderOptions::max_width_strict`] is `true` and
+@@ -196,6 +200,7 @@ impl std::fmt::Display for Error {
+                 write!(f, "unsupported diagram type: '{kind}'")
+             }
+             Error::ParseError(msg) => write!(f, "parse error: {msg}"),
++            Error::LayoutNotDrawn => write!(f, "this layout is not drawn"),
+             Error::TooWide { requested, actual } => write!(
+                 f,
+                 "rendered diagram is {actual} columns wide, exceeding the strict budget of {requested}"
+@@ -722,25 +727,35 @@ pub fn render_with_options(input: &str, opts: &RenderOptions) -> Result<String,
+         }
+         DiagramKind::Flowchart => {
+             let graph = parser::parse(input)?;
+-            render_flowchart_with_color(
++            render::unicode::reset_not_drawn();
++            let drawing = render_flowchart_with_color(
+                 &graph,
+                 opts.max_width,
+                 opts.color,
+                 opts.backend,
+                 opts.gaps_override,
+-            )
++            );
++            if render::unicode::not_drawn() {
++                return Err(Error::LayoutNotDrawn);
++            }
++            drawing
+         }
+         DiagramKind::State => {
+             // State diagrams become a flowchart Graph at parse time, so the
+             // same compaction + color pipeline applies.
+             let graph = parser::state::parse(input)?;
+-            render_flowchart_with_color(
++            render::unicode::reset_not_drawn();
++            let drawing = render_flowchart_with_color(
+                 &graph,
+                 opts.max_width,
+                 opts.color,
+                 opts.backend,
+                 opts.gaps_override,
+-            )
++            );
++            if render::unicode::not_drawn() {
++                return Err(Error::LayoutNotDrawn);
++            }
++            drawing
+         }
+     };
+ 
+diff --git a/crates/mermaid-text/src/render/unicode.rs b/crates/mermaid-text/src/render/unicode.rs
+index 64a6826..81f4ea4 100644
+--- a/crates/mermaid-text/src/render/unicode.rs
++++ b/crates/mermaid-text/src/render/unicode.rs
+@@ -742,6 +742,9 @@ fn render_inner(
+     sg_bounds: &[SubgraphBounds],
+     with_color: bool,
+ ) -> String {
++    // Each layout attempt decides afresh; the drawing returned is the last.
++    reset_not_drawn();
++
+     // Pre-compute geometry for every node
+     let geoms: HashMap<String, NodeGeom> = graph
+         .nodes
+@@ -922,6 +925,29 @@ fn render_inner(
+             .or_default() += 1;
+     }
+ 
++    // A return's start or tip at a rounded or decision node sits beside its
++    // outline between the corners. A corner is an arc, or blank on a
++    // decision: an end beside it would not touch the node, and the drawing
++    // could not be traced to it. Such a layout is not drawn.
++    for (idx, edge) in graph.edges.iter().enumerate() {
++        if !edge_is_back_flags[idx] || edge.from == edge.to {
++            continue;
++        }
++        let Some(Some((src, dst))) = attach_points.get(idx) else {
++            continue;
++        };
++        for (id, end) in [(&edge.from, *src), (&edge.to, *dst)] {
++            let shaped = graph
++                .node(id)
++                .is_some_and(|n| matches!(n.shape, NodeShape::Rounded | NodeShape::Diamond));
++            if let (true, Some(&pos), Some(&geom)) = (shaped, positions.get(id), geoms.get(id))
++                && beside_corner(end, pos, geom)
++            {
++                NOT_DRAWN.with(|flag| flag.set(true));
++            }
++        }
++    }
++
+     // Pre-compute back-edge connector points. These are recorded before routing
+     // so that pass 2a.5 can stamp junction glyphs after node boxes are drawn.
+     //
+@@ -940,20 +966,10 @@ fn render_inner(
+             *back_destination_counts.entry(edge.to.as_str()).or_default() += 1;
+         }
+     }
+-    let repairs_multi_back_edges = |edge: &crate::types::Edge| {
+-        back_destination_counts
+-            .get(edge.to.as_str())
+-            .copied()
+-            .unwrap_or(0)
+-            > 1
+-            && graph
+-                .node(&edge.from)
+-                .is_some_and(|node| node.shape == NodeShape::Rectangle)
+-            && graph
+-                .node(&edge.to)
+-                .is_some_and(|node| node.shape == NodeShape::Rectangle)
+-    };
+-    let preserve_back_edge_endpoints = graph.edges.iter().any(repairs_multi_back_edges);
++    // A merge of two returns into one node keeps both ends of each, whatever
++    // the shapes: moving a departure's first cell away from its source leaves
++    // the border with no line and puts the departure on another one.
++    let preserve_back_edge_endpoints = back_destination_counts.values().any(|&count| count > 1);
+ 
+     let mut back_edge_border_joins: Vec<(usize, usize, bool, bool, Direction)> = Vec::new();
+     // First-path-cell joins (source end only — destination end is the arrow tip).
+@@ -994,19 +1010,37 @@ fn render_inner(
+                 &externally_attached_markers,
+             ),
+         ) {
+-            let (sb, sp) = back_edge_border_cells(fp, fg, dir);
++            let (mut sb, mut sp) = back_edge_border_cells(fp, fg, dir);
+             let (db, _) = back_edge_border_cells(tp, tg, dir);
++            // A departure moved off the centre port joins at its own cell. In
++            // LR/RL that is below the border, with no stamp on a slope or an
++            // arc; in TD/BT it is beside a side cell, joined like the centre.
++            let mut moved = false;
++            if let Some(Some((src, _))) = attach_points.get(edge_idx)
++                && (src.col, src.row) != sp
++            {
++                sp = (src.col, src.row);
++                sb = if matches!(dir, Direction::LeftToRight | Direction::RightToLeft) {
++                    moved = true;
++                    (src.col, src.row.saturating_sub(1))
++                } else {
++                    (src.col.saturating_sub(1), src.row)
++                };
++            }
+             // B12 guard: for LR/RL, the source border row is the bottom of the
+             // source box (`r + geom.height - 1`).  For rounded shapes that row is
+             // `╰──╯`; stamping `┬` there pierces the rounded arc.  Record whether
+             // to skip the border stamp for this source entry.
+-            let skip_src_border = matches!(dir, Direction::LeftToRight | Direction::RightToLeft)
+-                && graph
+-                    .node(&edge.from)
+-                    .is_some_and(|n| has_rounded_bottom_border(n.shape));
++            let skip_src_border = moved
++                || matches!(dir, Direction::LeftToRight | Direction::RightToLeft)
++                    && graph
++                        .node(&edge.from)
++                        .is_some_and(|n| has_rounded_bottom_border(n.shape));
+             back_edge_border_joins.push((sb.0, sb.1, false, skip_src_border, dir));
+             back_edge_border_joins.push((db.0, db.1, true, false, dir));
+-            back_edge_path_joins.push((sp.0, sp.1, dir));
++            if !moved {
++                back_edge_path_joins.push((sp.0, sp.1, dir));
++            }
+         }
+     }
+ 
+@@ -1340,6 +1374,16 @@ fn render_inner(
+         if current != '─' && current != '│' && !is_exit_collision {
+             continue;
+         }
++        // A return that goes straight on from its exit cell does not turn
++        // there: the cell keeps its line (LR/RL down its own corridor, TD/BT
++        // out to the side).
++        let straight = match dir {
++            Direction::LeftToRight | Direction::RightToLeft => '│',
++            Direction::TopToBottom | Direction::BottomToTop => '─',
++        };
++        if current == straight {
++            continue;
++        }
+         // For B9 exit-collision (cell already had `├` = up+down+right), the
+         // historic `┴` overlay produced `┼` — preserve that case.
+         let glyph = if is_exit_collision {
+@@ -1560,6 +1604,39 @@ fn paint_box_border_fg(grid: &mut Grid, col: usize, row: usize, w: usize, h: usi
+ // Endpoint spreading
+ // ---------------------------------------------------------------------------
+ 
++thread_local! {
++    /// Set when a return's start or tip at a rounded or decision node has no
++    /// cell of its own on the outline: a start on the tip of an arrow into
++    /// the node, two starts on one cell, or an end beside a corner. The
++    /// drawing could not be traced, so `render_with_options` reports
++    /// [`crate::Error::LayoutNotDrawn`] instead.
++    static NOT_DRAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++/// Clear the not-drawn mark before a render (and each layout attempt).
++pub(crate) fn reset_not_drawn() {
++    NOT_DRAWN.with(|flag| flag.set(false));
++}
++
++/// Whether a render since the last reset could not place a return's end.
++pub(crate) fn not_drawn() -> bool {
++    NOT_DRAWN.with(std::cell::Cell::get)
++}
++
++/// Whether `end`, a cell on or just outside the box at `pos`, sits beside
++/// one of the box's corners.
++fn beside_corner(end: Attach, pos: GridPos, geom: NodeGeom) -> bool {
++    let (col, row) = pos;
++    let (right, bottom) = (col + geom.width - 1, row + geom.height - 1);
++    let side_col = end.col + 1 == col || end.col == col || end.col == right || end.col == right + 1;
++    let edge_row =
++        end.row + 1 == row || end.row == row || end.row == bottom || end.row == bottom + 1;
++    let on_side = side_col && (row..=bottom).contains(&end.row);
++    let on_top_or_bottom = edge_row && (col..=right).contains(&end.col);
++    on_side && (end.row == row || end.row == bottom)
++        || on_top_or_bottom && (end.col == col || end.col == right)
++}
++
+ /// Compute spread-adjusted `(src, dst)` attach pairs for every edge.
+ ///
+ /// Edges that converge on the same destination cell (or diverge from the same
+@@ -1682,6 +1759,9 @@ fn compute_spread_attaches(
+             continue;
+         };
+         let reorder_for_lr_fanout = source_reordering_allowed(graph, indices);
++        let shaped = graph
++            .node(&first_edge.from)
++            .is_some_and(|n| matches!(n.shape, NodeShape::Rounded | NodeShape::Diamond));
+         spread_sources(
+             &mut pairs,
+             indices,
+@@ -1689,6 +1769,7 @@ fn compute_spread_attaches(
+             from_geom,
+             graph.direction,
+             reorder_for_lr_fanout,
++            shaped,
+         );
+     }
+ 
+@@ -1788,10 +1869,12 @@ fn compute_spread_attaches(
+     for i in 0..pairs.len() {
+         let Some((src, _)) = pairs[i] else { continue };
+         let node = &graph.edges[i].from;
+-        if !graph
+-            .node(node)
+-            .is_some_and(|n| n.shape == NodeShape::Rectangle)
+-        {
++        if !graph.node(node).is_some_and(|n| {
++            matches!(
++                n.shape,
++                NodeShape::Rectangle | NodeShape::Rounded | NodeShape::Diamond
++            )
++        }) {
+             continue;
+         }
+         let Some(((x, y), geom)) = endpoint_geom(
+@@ -1840,8 +1923,17 @@ fn compute_spread_attaches(
+         } else {
+             (x, geom.width, src.col)
+         };
+-        let mut slots: Vec<usize> = (lo..lo + len).collect();
++        // A rectangle may fall back to a corner port; a rounded corner is an
++        // arc and a decision's ends are its points, so those keep to the
++        // cells between.
++        let rectangle = graph
++            .node(node)
++            .is_some_and(|n| n.shape == NodeShape::Rectangle);
++        let mut slots: Vec<usize> = (lo..lo + len)
++            .filter(|&slot| rectangle || (slot != lo && slot + 1 != lo + len))
++            .collect();
+         slots.sort_by_key(|&slot| (slot == lo || slot + 1 == lo + len, slot.abs_diff(old), slot));
++        let mut placed = false;
+         for slot in slots {
+             let candidate = if vertical_side {
+                 Attach {
+@@ -1867,9 +1959,13 @@ fn compute_spread_attaches(
+                 if let Some((source, _)) = &mut pairs[i] {
+                     *source = candidate;
+                 }
++                placed = true;
+                 break;
+             }
+         }
++        if !placed && !rectangle {
++            NOT_DRAWN.with(|flag| flag.set(true));
++        }
+     }
+ 
+     pairs
+@@ -2015,7 +2111,9 @@ fn spread_sources(
+     from_geom: NodeGeom,
+     dir: Direction,
+     reorder_for_lr_fanout: bool,
++    shaped: bool,
+ ) {
++    let flow = dir;
+     let mut ordered_indices = indices.to_vec();
+     if reorder_for_lr_fanout && matches!(dir, Direction::LeftToRight | Direction::RightToLeft) {
+         // Prefer nearer-layer targets for the inner slots. Long skip edges
+@@ -2041,13 +2139,88 @@ fn spread_sources(
+     let below_or_above = first.is_some_and(|src| {
+         src.row == from_row + from_geom.height || src.row + 1 == from_row
+     });
++    let right_or_left = first.is_some_and(|src| {
++        src.col == from_col + from_geom.width || src.col + 1 == from_col
++    });
++    let side_exit = match dir {
++        Direction::LeftToRight | Direction::RightToLeft => below_or_above,
++        Direction::TopToBottom | Direction::BottomToTop => right_or_left,
++    };
+     let dir = match dir {
+         Direction::LeftToRight | Direction::RightToLeft if below_or_above => {
+             Direction::TopToBottom
+         }
++        Direction::TopToBottom | Direction::BottomToTop if right_or_left => {
++            Direction::LeftToRight
++        }
+         other => other,
+     };
+ 
++    // Returns leaving a rounded or decision node keep the usual spread when
++    // it stays between the corners (an arc, or blank on a decision), one
++    // cell each. Otherwise they take the cells between the corners nearest
++    // the centre; with fewer such cells than returns, two would share a
++    // start, and the layout is not drawn.
++    if shaped && side_exit {
++        let rows = matches!(dir, Direction::LeftToRight | Direction::RightToLeft);
++        let (lo, len, centre) = if rows {
++            (
++                from_row + 1,
++                from_geom.height.saturating_sub(2),
++                from_row + from_geom.cy(),
++            )
++        } else {
++            (
++                from_col + 1,
++                from_geom.width.saturating_sub(2),
++                from_col + from_geom.cx(),
++            )
++        };
++        let mut usual = pairs.to_vec();
++        spread_sources(
++            &mut usual,
++            indices,
++            from_pos,
++            from_geom,
++            flow,
++            reorder_for_lr_fanout,
++            false,
++        );
++        let slot_of = |pair: &Option<(Attach, Attach)>| {
++            pair.map(|(src, _)| if rows { src.row } else { src.col })
++        };
++        let usual_slots: Vec<Option<usize>> =
++            indices.iter().map(|&idx| slot_of(&usual[idx])).collect();
++        let inside = usual_slots
++            .iter()
++            .all(|slot| slot.is_some_and(|s| (lo..lo + len).contains(&s)));
++        let distinct = usual_slots.iter().collect::<HashSet<_>>().len() == usual_slots.len();
++        if inside && distinct {
++            for &idx in indices {
++                pairs[idx] = usual[idx];
++            }
++            return;
++        }
++        if n > len {
++            NOT_DRAWN.with(|flag| flag.set(true));
++            return;
++        }
++        let mut slots: Vec<usize> = (lo..lo + len).collect();
++        slots.sort_by_key(|&slot| (slot.abs_diff(centre), slot));
++        slots.truncate(n);
++        slots.sort_unstable();
++        for (&idx, slot) in ordered_indices.iter().zip(slots) {
++            if let Some((src, _)) = &mut pairs[idx] {
++                if rows {
++                    src.row = slot;
++                } else {
++                    src.col = slot;
++                }
++            }
++        }
++        return;
++    }
++
+     match dir {
+         Direction::LeftToRight | Direction::RightToLeft => {
+             // Exit cells are one column past the right border. Spread rows
+@@ -2581,23 +2754,34 @@ fn label_position(
+         (0..lbl_h)
+             .any(|dr| (c..c + lbl_w).any(|col| context.foreign_path_cells.contains(&(col, r + dr))))
+     };
+-    // A return label in LR/RL sits above or below its own corridor. It may
+-    // not hide a cell of its own line, nor touch a line of a return into
+-    // another node (a cell beside, above or below it), and within its columns
+-    // no such line may be nearer to it than its own (up to three rows away):
+-    // it would read as the label of that other return.
++    // A return label sits above or below its own corridor in LR/RL, beside
++    // its own line in TD/BT. It may not hide a cell of its own line, nor
++    // touch a line of a return into another node (a cell beside, above or
++    // below it), and across its side no such line may be nearer to it than
++    // its own (up to three cells away): it would read as the label of that
++    // other return.
+     let own_cells: HashSet<(usize, usize)> = path.iter().copied().collect();
+-    let return_label = context.edge_is_back && context.dir.is_horizontal();
++    let return_label = context.edge_is_back;
++    let horizontal = context.dir.is_horizontal();
+     let nearest = |c: usize, r: usize, cells: &dyn Fn(&(usize, usize)) -> bool| {
+         (1..=3).find(|&d| {
+-            (c..c + lbl_w).any(|col| {
+-                r.checked_sub(d).is_some_and(|above| cells(&(col, above)))
+-                    || cells(&(col, r + lbl_h - 1 + d))
+-            })
++            if horizontal {
++                (c..c + lbl_w).any(|col| {
++                    r.checked_sub(d).is_some_and(|above| cells(&(col, above)))
++                        || cells(&(col, r + lbl_h - 1 + d))
++                })
++            } else {
++                (r..r + lbl_h).any(|row| {
++                    c.checked_sub(d).is_some_and(|left| cells(&(left, row)))
++                        || cells(&(c + lbl_w - 1 + d, row))
++                })
++            }
+         })
+     };
+-    // Directly above or below its own line.
+-    let beside_own = |c: usize, r: usize| nearest(c, r, &|cell| own_cells.contains(cell)) == Some(1);
++    // Directly beside its own line: above or below it in LR/RL, left or
++    // right of it in TD/BT.
++    let beside_own =
++        |c: usize, r: usize| nearest(c, r, &|cell| own_cells.contains(cell)) == Some(1);
+     let misreads_as_other_line = |c: usize, r: usize| {
+         if !return_label {
+             return false;
+@@ -2639,10 +2823,14 @@ fn label_position(
+     // directly beside its own line, nearest its own tip: it then names the
+     // line into its destination.
+     let first: Vec<(usize, usize)> = if return_label && !context.other_return_cells.is_empty() {
+-        let tip = path.last().map_or(0, |&(c, _)| c);
++        let tip = path.last().copied().unwrap_or((0, 0));
+         let mut beside: Vec<(usize, usize)> =
+             positions().filter(|&(c, r)| beside_own(c, r)).collect();
+-        beside.sort_by_key(|&(c, _)| c.abs_diff(tip).min((c + lbl_w).abs_diff(tip)));
++        if horizontal {
++            beside.sort_by_key(|&(c, _)| c.abs_diff(tip.0).min((c + lbl_w).abs_diff(tip.0)));
++        } else {
++            beside.sort_by_key(|&(_, r)| r.abs_diff(tip.1));
++        }
+         beside
+     } else {
+         Vec::new()
+@@ -4256,6 +4444,8 @@ if_state --> False: !condition";
+     ///
+     /// The state_basic_machine diagram exposes this pattern: Running is both
+     /// the source of `Running→Idle` and the destination of `Paused→Running`.
++    /// Since the departure moves off the arrival's tip, the two no longer
++    /// share the exit cell; the pierce guards below still hold.
+     #[test]
+     fn back_edge_attach_does_not_pierce_source_perimeter() {
+         let src = "stateDiagram-v2
+@@ -4312,10 +4502,13 @@ if_state --> False: !condition";
+              Expected `┴` (exit stub) instead of `├` (pierce glyph).\n\
+              Perimeter row: {perimeter_row:?}\nFull output:\n{out}"
+         );
++        // The departure (`stop`) no longer starts under the arrival's tip
++        // (`resume`): it takes the next cell of the bottom border, so each
++        // has its own line below the border (yoloctl #13 leftovers).
+         assert!(
+-            perimeter_row.contains('┴'),
+-            "Expected `┴` (back-edge exit stub) on the perimeter row below Running's bottom \
+-             border, but it was not found.\nPerimeter row: {perimeter_row:?}\nFull output:\n{out}"
++            perimeter_row.contains("││"),
++            "Running's departure and arrival must each have their own line below its \
++             border.\nPerimeter row: {perimeter_row:?}\nFull output:\n{out}"
+         );
+     }
+ 
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap
+index 6e83967..ace43c1 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap
+@@ -6,11 +6,11 @@ expression: natural
+ ╭─────╮       ╭──────╮─────────────┐╭─────────╮      pause    ╭────────╮
+ (  ●  )──────▸│ Idle │             ▸│ Running │──────────────▸│ Paused │
+ ╰─────╯       ╰───▴──╯│             ╰────▴────╯               ╰────────╯
+-                  │   │                  ┴┐                        ┘────┐
+-                  │   │                  ││                   ╭───────╮ │
+-                  │   │                  ││                   │╭─────╮│ │
+-                  │   └──────────────────┼┼──────────────────▸││  ●  ││ │
+-                  │                      ││                   │╰─────╯│ │
+-                  │                      ││                   ╰───────╯ │
+-                  └──────────────────────┘└─────────────────────────────┘
+-                  stop                    resume
++                  │   │                 ││                         ┘────┐
++                  │   │                 ││                    ╭───────╮ │
++                  │   │                 ││                    │╭─────╮│ │
++                  │   └─────────────────┼┼───────────────────▸││  ●  ││ │
++                  │                     ││                    │╰─────╯│ │
++                  │                     ││                    ╰───────╯ │
++                  └─────────────────────┘└──────────────────────────────┘
++                  stop                   resume
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap
+index d388211..106c67d 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap
+@@ -6,11 +6,11 @@ expression: constrained
+ ╭─────╮       ╭──────╮─────────────┐╭─────────╮      pause    ╭────────╮
+ (  ●  )──────▸│ Idle │             ▸│ Running │──────────────▸│ Paused │
+ ╰─────╯       ╰───▴──╯│             ╰────▴────╯               ╰────────╯
+-                  │   │                  ┴┐                        ┘────┐
+-                  │   │                  ││                   ╭───────╮ │
+-                  │   │                  ││                   │╭─────╮│ │
+-                  │   └──────────────────┼┼──────────────────▸││  ●  ││ │
+-                  │                      ││                   │╰─────╯│ │
+-                  │                      ││                   ╰───────╯ │
+-                  └──────────────────────┘└─────────────────────────────┘
+-                  stop                    resume
++                  │   │                 ││                         ┘────┐
++                  │   │                 ││                    ╭───────╮ │
++                  │   │                 ││                    │╭─────╮│ │
++                  │   └─────────────────┼┼───────────────────▸││  ●  ││ │
++                  │                     ││                    │╰─────╯│ │
++                  │                     ││                    ╰───────╯ │
++                  └─────────────────────┘└──────────────────────────────┘
++                  stop                   resume
+diff --git a/crates/mermaid-text/tests/yolo_return_ends.rs b/crates/mermaid-text/tests/yolo_return_ends.rs
+new file mode 100644
+index 0000000..6d06104
+--- /dev/null
++++ b/crates/mermaid-text/tests/yolo_return_ends.rs
+@@ -0,0 +1,268 @@
++//! Regressions for where returns start and end (yoloctl #13 leftovers): each
++//! arrow is traced from its own source to its own target, or the layout is
++//! not drawn.
++use mermaid_text::{RenderOptions, render_with_options};
++
++const WIDTHS: [Option<usize>; 5] = [None, Some(40), Some(60), Some(80), Some(120)];
++
++fn try_draw(source: &str, width: Option<usize>) -> Result<String, mermaid_text::Error> {
++    render_with_options(
++        source,
++        &RenderOptions {
++            max_width: width,
++            ..Default::default()
++        },
++    )
++}
++
++fn draw(source: &str, width: Option<usize>) -> String {
++    try_draw(source, width).expect("drawn")
++}
++
++fn not_drawn(source: &str, width: Option<usize>) -> bool {
++    try_draw(source, width).is_err_and(|e| e.to_string() == "this layout is not drawn")
++}
++
++fn grid(drawing: &str) -> Vec<Vec<char>> {
++    drawing.lines().map(|l| l.chars().collect()).collect()
++}
++
++fn at(g: &[Vec<char>], col: usize, row: usize) -> char {
++    g.get(row).and_then(|l| l.get(col)).copied().unwrap_or(' ')
++}
++
++/// The row holding `text`, and the column where it starts.
++fn find(g: &[Vec<char>], text: &str) -> (usize, usize) {
++    g.iter()
++        .enumerate()
++        .find_map(|(row, line)| {
++            let s: String = line.iter().collect();
++            s.find(text).map(|b| (row, s[..b].chars().count()))
++        })
++        .unwrap_or_else(|| panic!("{text} is drawn"))
++}
++
++/// The columns of the box whose label row `row` holds text at `col`: from
++/// its left side to its right side.
++fn box_span(g: &[Vec<char>], row: usize, col: usize) -> (usize, usize) {
++    let left = (0..col).rev().find(|&c| matches!(at(g, c, row), '│' | '▕'));
++    let right = (col..g[row].len()).find(|&c| matches!(at(g, c, row), '│' | '▏' | '├'));
++    (left.expect("left side"), right.expect("right side"))
++}
++
++/// A line through a box's top or bottom border: `┼` on the row above or
++/// below one of its label rows, between its sides.
++fn crossed_border(drawing: &str, labels: &[&str]) -> Option<String> {
++    let g = grid(drawing);
++    for label in labels {
++        let (row, col) = find(&g, label);
++        let (left, right) = box_span(&g, row, col);
++        for border in [row.wrapping_sub(1), row + 1] {
++            if (left..=right).any(|c| at(&g, c, border) == '┼') {
++                return Some(format!("{label}'s border"));
++            }
++        }
++    }
++    None
++}
++
++const SHAPES: [&str; 2] = ["C(Review)", "C{Review}"];
++
++/// LR: a return leaving a rounded or decision node that another return
++/// enters starts beside the incoming tip, which stays drawn. Before, the
++/// departure covered the tip (decision) or started under it (rounded).
++#[test]
++fn lr_return_leaving_a_shaped_node_another_enters_keeps_the_tip() {
++    for shape in SHAPES {
++        let source = format!(
++            "flowchart LR\n A[Plan] --> B[Build] --> {shape} --> D[Merge] --> E[Ship]\n C -->|retry| A\n E -->|fix| C\n"
++        );
++        for width in WIDTHS {
++            let Ok(drawing) = try_draw(&source, width) else {
++                continue; // too wide for the budget
++            };
++            let g = grid(&drawing);
++            let (label_row, _) = find(&g, "Review");
++            let border = label_row + 1;
++            let (_, review_col) = find(&g, "Review");
++            let (left, right) = box_span(&g, label_row, review_col);
++            let outline = &g[border][left..=right];
++            let tip = outline
++                .iter()
++                .position(|&c| c == '▴')
++                .map(|i| left + i)
++                .unwrap_or_else(|| panic!("{shape} {width:?}: fix's tip is drawn:\n{drawing}"));
++            assert!(
++                !outline.iter().any(|&c| matches!(c, '┬' | '┴')),
++                "{shape} {width:?}: no join on the outline:\n{drawing}"
++            );
++            let below = |col: usize| at(&g, col, border + 1);
++            assert!(
++                below(tip) == '│' && (below(tip - 1) == '│' || below(tip + 1) == '│'),
++                "{shape} {width:?}: each line has its own cell under the border:\n{drawing}"
++            );
++        }
++    }
++}
++
++/// TD: the side of a one-line rounded or decision node has one cell. A
++/// return leaving it while another enters would start on the incoming tip:
++/// not drawn. A rectangle uses its corners; a single return still draws.
++#[test]
++fn td_two_return_ends_on_a_shaped_side_are_not_drawn() {
++    let pairs = " C -->|retry| A\n E -->|fix| C\n";
++    for shape in SHAPES {
++        let source = format!(
++            "flowchart TD\n A[Plan] --> B[Build] --> {shape} --> D[Merge] --> E[Ship]\n{pairs}"
++        );
++        let two_out = format!(
++            "flowchart TD\n A[Plan] --> B[Build] --> {shape} --> D[Merge]\n C -->|retry| A\n C -->|redo| B\n"
++        );
++        let single = format!(
++            "flowchart TD\n A[Plan] --> B[Build] --> {shape} --> D[Merge]\n C -->|retry| A\n"
++        );
++        for width in WIDTHS {
++            assert!(not_drawn(&source, width), "{shape} {width:?}: in and out");
++            assert!(not_drawn(&two_out, width), "{shape} {width:?}: two out");
++            assert!(
++                draw(&single, width).contains("retry"),
++                "{shape} {width:?}: one return"
++            );
++        }
++    }
++    let rectangle = format!(
++        "flowchart TD\n A[Plan] --> B[Build] --> C[Review] --> D[Merge] --> E[Ship]\n{pairs}"
++    );
++    for width in WIDTHS {
++        let drawing = draw(&rectangle, width);
++        assert!(
++            drawing.contains("retry") && drawing.contains("fix"),
++            "{width:?}:\n{drawing}"
++        );
++    }
++}
++
++/// A layout that is not drawn leaves nothing behind for the next render.
++#[test]
++fn not_drawn_does_not_carry_over_to_the_next_render() {
++    let refused = "flowchart TD\n A --> B --> C(Review) --> D --> E\n C --> A\n E --> C\n";
++    let drawn = "flowchart TD\n A --> B --> C --> D\n C --> A\n";
++    assert!(not_drawn(refused, Some(80)));
++    assert!(try_draw(drawn, Some(80)).is_ok());
++    assert!(not_drawn(refused, Some(80)));
++    assert!(try_draw(drawn, Some(80)).is_ok());
++}
++
++/// TD: two or three returns leaving one rectangle each leave its side; no
++/// line runs through a box, and every label is drawn. A two-line rounded or
++/// decision node has two side cells, one for each.
++#[test]
++fn td_returns_leaving_one_node_each_leave_its_side() {
++    let two = |c: &str| {
++        format!(
++            "flowchart TD\n A[Plan] --> B[Build] --> {c} --> D[Merge]\n C -->|retry| A\n C -->|redo| B\n"
++        )
++    };
++    let three = |d: &str| {
++        format!(
++            "flowchart TD\n A[Plan] --> B[Build] --> {d} --> D[Merge]\n D -->|again| A\n D -->|redo| B\n D -->|fix| C\n"
++        )
++    };
++    let cases = [
++        (two("C[Review]"), vec!["retry", "redo"]),
++        (two("C(\"Review<br/>gate\")"), vec!["retry", "redo"]),
++        (two("C{\"Review<br/>gate\"}"), vec!["retry", "redo"]),
++        (three("C[Review]"), vec!["again", "redo", "fix"]),
++        (three("C{Review}"), vec!["again", "redo", "fix"]),
++    ];
++    let boxes = ["Plan", "Build", "Review", "Merge"];
++    for (source, labels) in cases {
++        for width in WIDTHS {
++            let drawing = draw(&source, width);
++            assert_eq!(
++                crossed_border(&drawing, &boxes),
++                None,
++                "{width:?}: a line crosses a box:\n{drawing}"
++            );
++            for label in &labels {
++                assert!(
++                    drawing.contains(label),
++                    "{width:?} lost {label}:\n{drawing}"
++                );
++            }
++        }
++    }
++}
++
++/// A forward arrow that skips a box beside a return keeps off the return's
++/// start: in LR they no longer share the corridor row (two `┴` taps), in TD
++/// the return no longer starts on the forward line (`├┼`).
++#[test]
++fn forward_skip_beside_a_return_keeps_off_its_start() {
++    for node in ["C", "C(Review)", "C{Review}"] {
++        for skip in [
++            format!("A --> B --> {node} --> D\n B --> D\n C --> A\n"),
++            format!("A --> B --> {node} --> D --> E\n B --> E\n D --> A\n"),
++        ] {
++            for direction in ["LR", "TD"] {
++                let source = format!("flowchart {direction}\n {skip}");
++                for width in WIDTHS {
++                    let Ok(drawing) = try_draw(&source, width) else {
++                        continue;
++                    };
++                    for line in drawing.lines() {
++                        assert!(
++                            line.matches('┴').count() < 2 && !line.contains("├┼"),
++                            "{node} {direction} {width:?}: a return shares its start:\n{drawing}"
++                        );
++                    }
++                }
++            }
++        }
++    }
++}
++
++/// LR: two returns into a rounded or decision node and one leaving it between
++/// their tips. The return into it from Merge still leaves Merge's border (a
++/// merged corridor moved its start off the box), and the departure goes
++/// straight down (`│`, not a turn into the neighbouring line).
++#[test]
++fn lr_returns_into_a_shaped_node_keep_their_starts() {
++    for shape in SHAPES {
++        let source = format!(
++            "flowchart LR\n A[Plan] --> B[Build] --> {shape} --> D[Merge] --> E[Ship]\n C -->|retry| A\n D -->|redo| C\n E -->|fix| C\n"
++        );
++        for width in WIDTHS {
++            let Ok(drawing) = try_draw(&source, width) else {
++                continue;
++            };
++            let g = grid(&drawing);
++            let (merge_row, merge_col) = find(&g, "Merge");
++            let border: String = g[merge_row + 1][merge_col - 2..merge_col + 7]
++                .iter()
++                .collect();
++            assert!(
++                border.contains('┬'),
++                "{shape} {width:?}: redo leaves Merge:\n{drawing}"
++            );
++            let (review_row, _) = find(&g, "Review");
++            let under: String = g[review_row + 2].iter().collect();
++            assert!(
++                under.contains("│││"),
++                "{shape} {width:?}: three own lines:\n{drawing}"
++            );
++        }
++    }
++}
++
++/// A line from another source may still cross straight below a return's
++/// start, as before: here `redo` crosses under `retry`'s exit.
++#[test]
++fn another_line_may_cross_below_a_return_start() {
++    let source = "flowchart LR\n A[Plan] --> B[Build] --> C[Review] --> D[Merge] --> E[Ship]\n C -->|retry| A\n D -->|redo| C\n E -->|fix| C\n";
++    let drawing = draw(source, Some(80));
++    assert!(
++        drawing.contains("└┼┼"),
++        "redo crosses below retry's start:\n{drawing}"
++    );
++}
