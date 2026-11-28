@@ -113,7 +113,7 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L184-L368) — vectors, status line allowlist/context and real `/tmp` staging.
 6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L370-L470) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
 7. <a id="source-7"></a> [S0 vectors](../../internal/agentsession/observe/testdata/claude-2.1.311/expected.jsonl#L1-L6) — payloads beside it, copied from the S0 capture (`.yolo-team/tasks/feat-runtime-metadata/S0/runE-final/payloads`, devOpUs, 2026-10-27).
-8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L684-L799) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L885.
+8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L684-L818) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L904.
 9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L127) — per-case capture provenance and synthetic boundaries; `test_claude_state_vectors`, privacy, unknown-notification, subagent and task-array regressions in scripts/test_agent_observe.py L196-L261.
 10. <a id="source-10"></a> [Official hooks reference](https://code.claude.com/docs/en/hooks#notification) — Notification timing/types, `stop-input` arrays and `stopfailure-input`, checked 2026-10-28.
 

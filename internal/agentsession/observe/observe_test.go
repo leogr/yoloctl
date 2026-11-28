@@ -791,6 +791,25 @@ func TestReadLeavesOutUnstorableTimesAlone(t *testing.T) {
 	}
 }
 
+// A line whose only session field is a time left out has no session report
+// (an earlier writer emitted a cache expiry at its limit): the rest of the
+// line is kept, and the stored group is not replaced by an empty one.
+func TestReadDropsASessionLeftWithoutFields(t *testing.T) {
+	f := preparedGen(t, 1)
+	writeEvents(t, f, 1, 0,
+		event(StatusLine, fmt.Sprintf(`,"wrapped":false,"model":"m2","cache_expires":%d`, int64(EpochLimit))),
+		event(StatusLine, `,"wrapped":false,"model":"m3","cache_expires":0`))
+	res := read(t, f, 1, Cursor{})
+	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 2 {
+		t.Fatalf("kept: %+v", res)
+	}
+	for i, want := range []string{"m2", "m3"} {
+		if o := res.Observations[i]; o.Model != want || o.Session != nil {
+			t.Fatalf("no session group: %+v %+v", o, o.Session)
+		}
+	}
+}
+
 // Claude 2.1.312 D6/A+ capture-derived payloads and docs-backed input/dialog/failure fixtures;
 // scripts/test_agent_observe.py checks the writer against these same lines.
 func TestReadAcceptsTheClaudeStateVectors(t *testing.T) {

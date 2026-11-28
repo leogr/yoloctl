@@ -122,7 +122,7 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 9. <a id="source-9"></a> [Writer](../../internal/features/agent-observe.py#L1-L952) — `record`, `statusline_record`, `codex_record`, `lock`, `append`, `write`, `main`.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L99-L103) — `yolo.agent.observe`.
 11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L530) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
-12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L922) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
+12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L941) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L987) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L73) — optional enrichment after required box inventory.

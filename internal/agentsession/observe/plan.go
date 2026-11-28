@@ -38,7 +38,8 @@ type Plan struct {
 // Session is an agent's own totals for the running conversation. Each field
 // is nil (or zero) when the report did not carry it. CostEstimate is nil
 // when the report does not say whether the cost is an estimate at API
-// prices (a Claude status line without plan windows): unknown, not charged.
+// prices: unknown, never proof of a charge. (The writer marks every Claude
+// cost an estimate and passes agy's own flag.)
 type Session struct {
 	CostUSD      *float64
 	CostEstimate *bool
@@ -114,6 +115,11 @@ func (w wireEvent) session() (s *Session, ok bool) {
 	}
 	s = &Session{CostUSD: w.CostUSD, CostEstimate: w.CostEst, LinesAdded: w.LinesAdded,
 		LinesRemoved: w.LinesRemoved, CacheWarm: w.CacheWarm, CacheExpires: epoch(w.CacheExpires)}
+	if s.CostUSD == nil && s.LinesAdded == nil && s.LinesRemoved == nil && s.CacheWarm == nil && s.CacheExpires.IsZero() {
+		// Only a time left out alone: no session report, so the stored
+		// group and its time stay.
+		return nil, true
+	}
 	return s, true
 }
 

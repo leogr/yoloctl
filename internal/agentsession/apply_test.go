@@ -391,6 +391,38 @@ func TestApplyKeepsTheNewestPlanByObservedTime(t *testing.T) {
 	}
 }
 
+// A report whose session group was dropped (only an unstorable time) still
+// saves its model and cursor; the previous cost keeps its original time.
+func TestApplySavesAReportWithoutASessionGroup(t *testing.T) {
+	r := resuming()
+	cost := 0.52
+	r.applyDefault(result(3, observe.HealthOK, line(3, 20, observe.StatusLine, func(o *observe.Observation) {
+		o.SessionID, o.Model = convA, "m1"
+		o.Session = &observe.Session{CostUSD: &cost}
+	})))
+	r.applyDefault(result(3, observe.HealthOK, line(3, 30, observe.StatusLine, func(o *observe.Observation) {
+		o.SessionID, o.Model = convA, "m2"
+	})))
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if o := r.Observed; o.Model.Value != "m2" || *o.Session.CostUSD != 0.52 || !o.Session.At.Equal(time.Unix(2020, 0)) {
+		t.Fatalf("model updated, cost kept at its time: %+v %+v", o.Model, o.Session)
+	}
+	var cur observe.Cursor
+	if err := cur.UnmarshalText(r.Observed.Cursor); err != nil || cur.Offset != 30 {
+		t.Fatalf("cursor advanced: %+v %v", cur, err)
+	}
+	raw, err := strictyaml.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Record
+	if err := strictyaml.Decode(raw, &back); err != nil || back.Validate() != nil || back.Observed.Model.Value != "m2" {
+		t.Fatalf("the record saves and loads: %v", err)
+	}
+}
+
 // The last time a box record can store survives a save and load; the next
 // second is refused by the record checks.
 func TestObservedTimesSurviveASaveAndLoad(t *testing.T) {

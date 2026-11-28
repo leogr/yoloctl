@@ -91,7 +91,7 @@ is exercised here. [7](#source-7) [8](#source-8) [13](#source-13)
 1. <a id="source-1"></a> [Record](../../internal/agentsession/record.go#L83-L128) — `Record.Current`, `Assigned`, `Current`; sources and reasons L37-L81; `Validate` L244; `CurrentSource` L340; `retire`, `addPrevious`, `Target` L447-L479.
 2. <a id="source-2"></a> [Allocation](../../internal/agentsession/launch.go#L99-L210) — `Allocate` (learn, switch adoption), `CloseExit`, `SettleResume`.
 3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L87-L264) — `Apply` rules, `applyLine` (learned assignment, `current`).
-4. <a id="source-4"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L453) — `TestApplyCurrentFollowsTheLastMainStart`, `TestApplyLearnsTheFirstReportedConversation`.
+4. <a id="source-4"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L485) — `TestApplyCurrentFollowsTheLastMainStart`, `TestApplyLearnsTheFirstReportedConversation`.
 5. <a id="source-5"></a> [Plan](../../cmd/yoloctl/session_identity.go#L170) — `plan`, `uncertainError`, `checkOwner`, `namesConversation`; target check in `launch` L283; `CloseExit` in `noteExit` and `settle`.
 6. <a id="source-6"></a> [Plan regressions](../../cmd/yoloctl/session_observe_test.go#L205) — `TestReportedMismatchResumesTheReportedConversation`, `TestTheNextStartResumesTheLastObservedConversation`; owner by `current` in session_identity_test.go `TestResumeRefusesAConversationOwnedElsewhere`.
 7. <a id="source-7"></a> [Learn regressions](../../cmd/yoloctl/session_observe_test.go#L678) — `TestBoxSessionTextNamesALearnedConversation`; `TestArgvLearnsWithoutAnID` and `Argv` in policy.go L92-L134.
