@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,7 @@ func TestPeekFollowsTheSelectedTerminalRow(t *testing.T) {
 	key := log.started[0].Key
 	m.Update(PeekFrameMsg{Key: key, Lines: []string{"Wrote the release draft.", "Allow writing the generated file?", "1. Allow once    2. Deny"}, Rows: 24, CursorRow: 2, CursorVisible: true})
 	out := view(m)
-	for _, want := range []string{"Read-only screen · current session", "Allow writing the generated file?", "Attach to this session"} {
+	for _, want := range []string{"Read-only · sol5's screen", "Allow writing the generated file?", "Attach to this session"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}
@@ -158,7 +159,7 @@ func TestPeekFitsASmallPane(t *testing.T) {
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: lines, Rows: 24, CursorRow: 23, CursorVisible: true})
 	view(m)
 	out := view(m)
-	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Read-only screen") {
+	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Read-only · sol5") || !strings.Contains(out, "rows 24–24/24") {
 		t.Fatalf("40×12:\n%s", out)
 	}
 }
@@ -230,7 +231,7 @@ func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 	if log.inputs[1].Key.Text != "y" || m.peekPanX != 8 {
 		t.Fatalf("a typed y is a key press with its text; Shift+→ panned: %+v pan %d", log.inputs[1].Key, m.peekPanX)
 	}
-	if !strings.Contains(view(m), "Live terminal") || m.onYou == nil {
+	if !strings.Contains(view(m), "◉ LIVE · keys go to sol5") || m.onYou == nil {
 		t.Fatalf("live view:\n%s", view(m))
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl}))
@@ -333,7 +334,7 @@ func TestLiveScreenPansToTheCursor(t *testing.T) {
 		}
 		shown.WriteString("\n")
 	}
-	if out := shown.String(); !strings.Contains(out, "Deny") || !strings.Contains(out, "cols 58–92/100") {
+	if out := shown.String(); !strings.Contains(out, "Deny") || !strings.Contains(out, "cols 61–91/100") {
 		t.Fatalf("cursor column in view:\n%s", out)
 	}
 	before := m.peekPanX
@@ -361,7 +362,9 @@ func TestStyledRunsShowInverseVideo(t *testing.T) {
 	if sel == nil || plain == nil || red == nil {
 		t.Fatalf("runs %+v", runs)
 	}
-	if sel.Style.FG != plain.Style.BG || sel.Style.BG != plain.Style.FG {
+	// The default background is the chat's own (none), the same on every
+	// cell; inverse shows the text colour as the bar, legible on it.
+	if plain.Style.BG != 0 || sel.Style.BG != plain.Style.FG || sel.Style.FG != theme.Surface {
 		t.Fatalf("inverse swaps colours: %+v vs %+v", sel.Style, plain.Style)
 	}
 	if !red.Style.Bold || red.Style.FG != spaceview.PaletteColor(196) {
@@ -603,4 +606,46 @@ func TestScreenEndSameLaunchKeepsItsReason(t *testing.T) {
 	if m.actHold != "the live screen ended" {
 		t.Fatalf("same launch: hold %q", m.actHold)
 	}
+}
+
+// The screen is drawn in a rounded frame with one background: every framed
+// row has the same width, no screen cell carries the old grey patch, and
+// while keys go to the session the title shows the header's green LIVE.
+func TestScreenIsFramedWithOneBackground(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "\x1b[7m> 1. Yes \x1b[0m", "  2. No"}, Rows: 4, Cols: 40, CursorRow: 2, CursorVisible: true})
+	check := func(acting bool) {
+		t.Helper()
+		rows := m.peekView(m.transcriptWidth())
+		var widths []int
+		for _, r := range rows {
+			text := ""
+			for _, x := range r.runs {
+				text += x.Text
+				if x.Style.BG == m.theme.Surface && !strings.Contains(x.Text, "> 1. Yes") {
+					t.Fatalf("a grey patch behind %q", x.Text)
+				}
+			}
+			if strings.Contains(text, "╭") || strings.Contains(text, "│") || strings.Contains(text, "╰") {
+				widths = append(widths, m.widthMethod.StringWidth(text))
+			}
+		}
+		if len(widths) < 3 || slices.Min(widths) != slices.Max(widths) {
+			t.Fatalf("framed rows %v", widths)
+		}
+		top := rows[0].runs
+		var live *run
+		for i := range top {
+			if top[i].Text == "◉ LIVE" {
+				live = &top[i]
+			}
+		}
+		if acting != (live != nil) || live != nil && (live.Style.FG != m.theme.OK || !live.Style.Bold) {
+			t.Fatalf("acting %v: LIVE %+v", acting, live)
+		}
+	}
+	check(false)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	check(true)
 }

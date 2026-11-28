@@ -268,7 +268,9 @@ func (m *Model) peekView(width int) []transcriptRow {
 	// The window around the cursor, at the session's own size: the view
 	// never resizes the session. Only as many rows as the pane leaves room
 	// for and as many columns as fit; Shift+arrows move it locally.
-	avail := max(width-5, 1)
+	// The frame: four cells of indent, a border and one cell of padding on
+	// each side.
+	avail := max(width-9, 1)
 	rows := max(min(peekRows, m.lastBodyHeight-8), 1)
 	end := len(p.Lines)
 	if p.CursorVisible {
@@ -290,37 +292,164 @@ func (m *Model) peekView(width int) []transcriptRow {
 		left = p.CursorCol - avail*2/3
 	}
 	auto := left
-	left = min(max(left+m.peekPanX, 0), max(cols-avail, 0))
-	m.peekPanX = left - auto // panning stops at the edges
+	want := m.peekPanX
+	left = min(max(auto+want, 0), max(cols-avail, 0))
+	applied := left - auto
 	right := min(left+avail, cols)
-	title := "Read-only screen · current session"
-	if m.acting {
-		title = "Live terminal · keys go to the session"
+	// The anchor is the cell a line keeps when it is fitted to the host's
+	// display width: the cursor's, else the window's first. A pan the window
+	// cannot take moves it while some line is fitted, so the trimmed side
+	// can still be shown; panning stops at the edges.
+	anchor := left
+	if p.CursorVisible && p.CursorCol >= left && p.CursorCol < right {
+		anchor = p.CursorCol
 	}
-	// The window first, so a narrow pane still says which part it shows.
-	label := fmt.Sprintf("rows %d–%d/%d", p.StartRow+start+1, p.StartRow+end, p.Rows)
-	if left > 0 || right < cols {
-		label += fmt.Sprintf(", cols %d–%d/%d", left+1, right, cols)
-	}
-	label += " · " + title
-	if left > 0 || right < cols {
-		label += " · Shift+←→ pans"
-	}
-	out := []transcriptRow{plain(label, spaceview.Style{FG: t.Label})}
-	for _, line := range p.Lines[start:end] {
-		var runs []run
-		if p.Styled {
-			// Grapheme cutting: x/ansi's wcwidth Cut drops text after a
-			// left offset in styled lines.
-			runs = styledRuns(ansi.Cut(line, left, right), t)
-		} else {
-			text := strings.TrimRight(cleanScreenLine(line), " ")
-			runs = []run{deco(truncate(m.widthMethod, ansi.Cut(text, left, right), avail, "…"), spaceview.Style{FG: t.Text, BG: t.Surface})}
+	shift := 0
+	for _, l := range p.Lines[start:end] {
+		if m.widthMethod.StringWidth(cleanScreenLine(ansi.Strip(ansi.Cut(l, left, right)))) > right-left {
+			shift = min(max(want-applied, left-anchor), right-1-anchor)
+			break
 		}
-		out = append(out, transcriptRow{kind: rowDecor, runs: append([]run{deco("    ", spaceview.Style{})}, runs...)})
 	}
+	m.peekPanX = applied + shift
+	cursorLine := -1
+	if p.CursorVisible {
+		cursorLine = p.CursorRow - p.StartRow - start
+	}
+	rowsShown := fmt.Sprintf("rows %d–%d/%d", p.StartRow+start+1, p.StartRow+end, p.Rows)
+	out := m.framedScreen(p.Lines[start:end], screenWindow{left: left, right: right, cols: cols, anchor: anchor + shift, shift: shift, cursorLine: cursorLine}, avail, rowsShown)
 	if m.acting {
 		out = append(out, plain("Another viewer can also type · Ctrl+] back", spaceview.Style{FG: t.Dim}))
+	}
+	return out
+}
+
+// screenWindow is the part of the session's screen the frame shows, in the
+// session's own columns: the anchor is the cell a fitted line keeps, and
+// shift the pan beyond the window that moved it.
+type screenWindow struct {
+	left, right, cols int
+	anchor, shift     int
+	cursorLine        int // index in the shown lines, or -1
+}
+
+// framedScreen draws the screen window in a rounded frame, as the space view
+// draws its boxes: the title in the top border (read-only, or the chat
+// header's green LIVE while keys go to the session), the window's position
+// on the right of it, and the pan hint in the bottom border. Every line is
+// filled to the frame's width with the chat's own background.
+func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShown string) []transcriptRow {
+	t, wm := m.theme, m.widthMethod
+	left, right := w.left, w.right
+	// Fit each line to the host's display width: a grapheme the host draws
+	// wider than the session counted it would otherwise push the border
+	// out. Cells go around the anchor, never past it, so the cursor's option
+	// stays: from the side with more cells, or, after a pan beyond the
+	// window, from the side opposite the pan.
+	cut := make([]string, len(lines))
+	shownL, shownR := left, right
+	for i, l := range lines {
+		a, b := left, right
+		for b > a+1 && wm.StringWidth(cleanScreenLine(ansi.Strip(ansi.Cut(l, a, b)))) > right-left {
+			before, after := w.anchor-a, b-1-w.anchor
+			switch {
+			case after > 0 && (w.shift < 0 || w.shift == 0 && after > before):
+				b--
+			case before > 0:
+				a++
+			default:
+				b--
+			}
+		}
+		cut[i] = ansi.Cut(l, a, b)
+		if i == w.cursorLine || w.cursorLine < 0 && (a > shownL || b < shownR) {
+			shownL, shownR = a, b
+		}
+	}
+	pans := left > 0 || right < w.cols
+	pos := rowsShown
+	if pans || shownL > left || shownR < right {
+		pos += fmt.Sprintf(" · cols %d–%d/%d", shownL+1, shownR, w.cols)
+	}
+	name := m.identify(m.opts.Identities[m.peekReq.Account].Nick, m.peekReq.Account).name
+	border := spaceview.Style{FG: t.Frame}
+	title := []run{deco("Read-only · "+name+"'s screen", spaceview.Style{FG: t.Label, Bold: true})}
+	if m.acting {
+		border = spaceview.Style{FG: t.Brand}
+		title = []run{deco("◉ LIVE", spaceview.Style{FG: t.OK, Bold: true}), deco(" · keys go to "+name, spaceview.Style{FG: t.Label, Bold: true})}
+	}
+	// As wide as the window shows, and at least as wide as its title where
+	// the pane allows.
+	inner := max(right-left, min(avail, runsWidth(wm, title)+2))
+	frameW := inner + 4
+	indent := deco("    ", spaceview.Style{})
+	row := func(runs ...run) transcriptRow {
+		return transcriptRow{kind: rowDecor, runs: append([]run{indent}, runs...)}
+	}
+	line := func(n int) string { return strings.Repeat("─", max(n, 0)) }
+	// Top: "╭─ title ──── position ─╮"; a narrow frame keeps its title.
+	// The position goes in the top border when it fits beside the title,
+	// else in the bottom one, so a narrow pane still says which part it
+	// shows.
+	tail := []run{deco(" ", border), deco(pos, spaceview.Style{FG: t.Dim}), deco(" ─╮", border)}
+	foot := ""
+	if runsWidth(wm, title)+wm.StringWidth(pos)+9 > frameW {
+		tail, foot = []run{deco("─╮", border)}, pos
+	}
+	title = fitRuns(wm, title, max(frameW-4-runsWidth(wm, tail), 1))
+	top := append([]run{deco("╭─ ", border)}, title...)
+	top = append(top, deco(" ", border))
+	top = append(top, deco(line(frameW-runsWidth(wm, top)-runsWidth(wm, tail)), border))
+	out := []transcriptRow{row(append(top, tail...)...)}
+	for _, l := range cut {
+		var runs []run
+		if m.peek.Styled {
+			// Grapheme cutting (above): x/ansi's wcwidth Cut drops text after
+			// a left offset in styled lines.
+			runs = styledRuns(l, t)
+		} else {
+			runs = []run{deco(strings.TrimRight(cleanScreenLine(l), " "), spaceview.Style{FG: t.Text})}
+		}
+		if n := inner - runsWidth(wm, runs); n > 0 {
+			runs = append(runs, deco(strings.Repeat(" ", n), spaceview.Style{}))
+		}
+		body := append([]run{deco("│", border), deco(" ", spaceview.Style{})}, runs...)
+		out = append(out, row(append(body, deco(" ", spaceview.Style{}), deco("│", border))...))
+	}
+	// Bottom: "╰──── Shift+←→ pans ─╯" while the window can pan, after the
+	// position when it moved here. The first form that fits wins; the
+	// position before the hint, in a short form ("2–11/12 · 1–27/120")
+	// when the long one does not fit.
+	hint := ""
+	if pans {
+		hint = "Shift+←→ pans"
+	}
+	short := strings.NewReplacer("rows ", "", "cols ", "").Replace(foot)
+	var forms []string
+	for _, f := range []string{foot, short} {
+		if f != "" && hint != "" {
+			forms = append(forms, f+" · "+hint)
+		}
+		forms = append(forms, f)
+	}
+	if foot == "" {
+		forms = []string{hint}
+	}
+	chosen := ""
+	for _, f := range forms {
+		if f != "" && wm.StringWidth(f)+6 <= frameW {
+			chosen = f
+			break
+		}
+	}
+	if chosen == "" && len(forms) > 0 && forms[len(forms)-1] != "" {
+		chosen = truncate(wm, forms[len(forms)-1], max(frameW-6, 1), "…")
+	}
+	foot = chosen
+	if foot != "" && wm.StringWidth(foot)+6 <= frameW {
+		out = append(out, row(deco("╰"+line(frameW-5-wm.StringWidth(foot))+" ", border), deco(foot, spaceview.Style{FG: t.Dim}), deco(" ─╯", border)))
+	} else {
+		out = append(out, row(deco("╰"+line(frameW-2)+"╯", border)))
 	}
 	return out
 }

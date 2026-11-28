@@ -13,18 +13,20 @@ type sgrState struct {
 	bold, italic, under, inver bool
 }
 
-// style is the state as a run style on the preview's card. Inverse video
-// swaps foreground and background, with the card's own colours for the
-// terminal defaults, so a selection shown only by inversion stays visible.
+// style is the state as a run style inside the screen's frame. The
+// session's default background is the chat's own, the same on every cell;
+// inverse video swaps foreground and background, with the theme's text and
+// surface colours for the terminal defaults, so a selection shown only by
+// inversion stays visible.
 func (s sgrState) style(t spaceview.Theme) spaceview.Style {
 	fg, bg := s.fg, s.bg
-	if bg == 0 {
-		bg = t.Surface
-	}
 	if fg == 0 {
 		fg = t.Text
 	}
 	if s.inver {
+		if bg == 0 {
+			bg = t.Surface
+		}
 		fg, bg = bg, fg
 	}
 	return spaceview.Style{FG: fg, BG: bg, Bold: s.bold, Italic: s.italic, Underline: s.under}

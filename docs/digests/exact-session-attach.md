@@ -47,7 +47,20 @@ guard flags. The preview sends only screen and wait requests, so no input
 and no resize. It shows the rows around the cursor at the session's own
 width, only as many as the pane leaves room for, cleaned as message text
 is (tabs become spaces; CR, C1 controls and image placeholder cells never
-reach the host terminal); an empty screen says so. One preview runs, for
+reach the host terminal); an empty screen says so. The window is drawn in
+a rounded frame, as the space view draws its boxes: "Read-only · NAME's
+screen" in the top border, or the chat header's green `◉ LIVE` and "keys go
+to NAME" while acting (the border then turns orange), the rows and columns
+shown on the right of the title or, when they do not fit, in the bottom
+border with the pan hint, in a short form ("2–11/12 · 1–27/120") when the
+long one does not fit. Each line is fitted to the host's display width: a
+grapheme the host draws wider than the session counted is trimmed around
+an anchor, the cursor's cell (else the window's first), never past it, from
+the side with more cells, so the cursor's option stays whole. While a line
+is fitted, a Shift+arrow the window cannot take moves the anchor and trims
+the opposite side, so the trimmed columns can still be shown; the columns
+reported are the cursor line's. Each line is filled to the frame's width
+with the chat's own background; inverse cells use the theme's text colour as their bar. One preview runs, for
 the selected, proven row while the view is open; a new selection, launch
 or closing stops it and cancels its member lookup. Each run has its own
 key, so a late frame of an earlier run, also of the same launch, is
