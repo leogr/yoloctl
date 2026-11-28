@@ -18,7 +18,9 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 )
 
@@ -289,7 +291,7 @@ func TestBoxInventoryCarriesTheSharedPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(keys(t, raw), []string{"config", "container", "plan", "state"}) ||
-		!slices.Equal(sortedKeys(doc.Plan), []string{"agent", "at", "observed_by", "read_at", "source", "windows"}) {
+		!slices.Equal(sortedKeys(doc.Plan), []string{"account", "agent", "at", "observed_by", "read_at", "source", "windows"}) {
 		t.Fatalf("box view keys: %s", raw)
 	}
 	if o := doc.State.Conversation.Observed; o.Plan.Windows[0].Used != 29 || o.Session.CostUSD == nil || *o.Session.CostUSD != 0.5 {
@@ -458,6 +460,36 @@ func TestParticipantRuntimeCarriesPlanAndSession(t *testing.T) {
 	b.State.Session.State = boxstate.SessionNone
 	if rt := participantRuntime(b); rt.Plan != shared || rt.Session != nil {
 		t.Fatalf("not running: plan %+v session %+v", rt.Plan, rt.Session)
+	}
+}
+
+// A declaration edited before a recreate: the card's plan names the running
+// container's agent and account, and a declaration edited to no agent
+// still shows that reading.
+func TestParticipantRuntimeNamesTheContainersPlanOwner(t *testing.T) {
+	planTest(t)
+	source := planBox(t, "source", "claude", "first", 10, 29)
+	source.Config.Agent, source.Config.Account = "gemini", "second"
+	describePlanBox(t, &source)
+	boxes := []boxstate.Box{source}
+	view := boxInventoryView(t.Context(), boxes)
+	if rt := participantRuntime(view[0]); rt.Plan == nil || rt.PlanOwner != "claude @first" || rt.Plan.Windows[0].Used != 29 {
+		t.Fatalf("edited to gemini: %+v owner %q", rt.Plan, rt.PlanOwner)
+	}
+	source.Config.Agent, source.Config.Account = account.None, account.None
+	describePlanBox(t, &source)
+	view = boxInventoryView(t.Context(), []boxstate.Box{source})
+	header := chatstream.Header{Bootstrap: managedchat.Bootstrap{Identities: []managedchat.BootstrapIdentity{{ID: "m1", Account: "msource", BoxID: "box-source", Role: "member"}}}}
+	rt, ok := chatParticipantRuntime(header, view)["msource"]
+	if !ok || rt.Plan == nil || rt.PlanOwner != "claude @first" || rt.Model.Value != "" {
+		t.Fatalf("edited to no agent: %+v ok=%v", rt, ok)
+	}
+	// An agentless box without a reading has no runtime, as before.
+	shell := planBox(t, "shell", account.None, account.None, 0, -1)
+	shell.Config.ID = "box-shell"
+	if _, ok := chatParticipantRuntime(chatstream.Header{Bootstrap: managedchat.Bootstrap{Identities: []managedchat.BootstrapIdentity{{ID: "m2", Account: "mshell", BoxID: "box-shell", Role: "member"}}}},
+		boxInventoryView(t.Context(), []boxstate.Box{shell}))["mshell"]; ok {
+		t.Fatal("an agentless box without a reading has a runtime")
 	}
 }
 

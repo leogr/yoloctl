@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -57,5 +58,66 @@ func TestPlanAndSessionRows(t *testing.T) {
 	m.runtime["mqa"] = qa
 	if got := rowsOf(m, "mqa", now)["Plan"]; got != "week 22% · observed "+now.Format("15:04")+" by sol" {
 		t.Errorf("a stopped box's plan: %q", got)
+	}
+}
+
+// A refresh that missed the box's own reports keeps its launch values and
+// their read time, and still takes the new shared reading.
+func TestUnreadRefreshTakesTheNewPlan(t *testing.T) {
+	at := time.Now()
+	m := versionModel(at)
+	old := &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "astra", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 29}}, At: at.Add(-time.Hour)}}
+	fresh := &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "peer", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 41}}, At: at}}
+	launch := LaunchIdentity{BoxID: "box-astra", Generation: 3, Holder: "h"}
+	m.Update(AgentsMsg{At: at, Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{
+		"mastra": {Model: RuntimeValue{"gpt-6-astra", SourceQuery}, Effort: RuntimeValue{"high", SourceQuery}, Launch: launch, Plan: old}}})
+	m.Update(AgentsMsg{At: at.Add(10 * time.Second), Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{
+		"mastra": {Unread: true, Note: "the current reports could not be read", Launch: launch, Plan: fresh}}})
+	rt := m.runtime["mastra"]
+	if rt.Model.Value != "gpt-6-astra" || !rt.at.Equal(at) || rt.Plan != fresh {
+		t.Fatalf("kept %q read at %v, plan %+v", rt.Model.Value, rt.at, rt.Plan)
+	}
+	if got := rowsOf(m, "mastra", at.Add(10*time.Second))["Plan"]; !strings.HasPrefix(got, "5h 41% · observed ") || !strings.HasSuffix(got, " by peer") {
+		t.Fatalf("drawn plan: %q", got)
+	}
+}
+
+// A declaration edited before a recreate: the Plan row names the running
+// container's agent and account, also when the declaration has no agent.
+func TestPlanRowNamesTheContainersIdentity(t *testing.T) {
+	now := time.Now()
+	m := versionModel(now)
+	rt := m.runtime["mastra"]
+	rt.Plan = &agentplan.Shared{Agent: "claude", Account: "first", ObservedBy: "astra", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 35}}, At: now}}
+	rt.PlanOwner = "claude @first"
+	m.runtime["mastra"] = rt
+	want := "claude @first: 5h 35% · observed " + now.Format("15:04") + " by astra"
+	if got := rowsOf(m, "mastra", now)["Plan"]; got != want {
+		t.Errorf("edited agent: %q, want %q", got, want)
+	}
+	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "none"}, Runtime: map[string]AgentRuntime{"mastra": {Plan: rt.Plan, PlanOwner: "claude @first"}}})
+	if rows := m.runtimeRows(m.identify("", "mastra"), now); len(rows) != 1 || rows[0] != [2]string{"Plan", want} {
+		t.Errorf("edited to no agent: %v", rows)
+	}
+}
+
+// Session shows each reported count, a zero too, and a far cache expiry
+// as its date.
+func TestSessionTextShowsOnlyReportedValues(t *testing.T) {
+	now := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
+	twelve, zero, warm := int64(12), int64(0), true
+	for _, tc := range []struct {
+		s    RuntimeSession
+		want string
+	}{
+		{RuntimeSession{LinesAdded: &twelve}, "+12 lines"},
+		{RuntimeSession{LinesRemoved: &twelve}, "−12 lines"},
+		{RuntimeSession{LinesAdded: &zero, LinesRemoved: &twelve}, "+0/−12 lines"},
+		{RuntimeSession{CacheWarm: &warm, CacheExpires: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "cache warm until Fri 31 Dec 9999 23:59"},
+		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(90 * time.Second)}, "cache warm 2 min"},
+	} {
+		if got := tc.s.text(now); got != tc.want {
+			t.Errorf("text = %q, want %q", got, tc.want)
+		}
 	}
 }

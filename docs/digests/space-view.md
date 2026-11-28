@@ -127,7 +127,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 12. <a id="source-12"></a> [runtime_state.go](../../internal/container/runtime_state.go#L31) — `RuntimeStates`; shared `inspectEntry` decoding in `container.go` at L592.
 13. <a id="source-13"></a> [collect.go](../../internal/spacetelemetry/collect.go#L14-L193) — bounded reads, `Sample`, `BoxCgroup`.
 14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L106-L171) — breakpoints and `render`.
-15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1327) — `yoloRow`; `chatRows` at L1015.
+15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1334) — `yoloRow`; `chatRows` at L1015.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
 17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L562-L672) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L16-L42) — request handler and validation.
@@ -147,6 +147,6 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L226; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L86-L121) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L43, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
-34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1391-L1416) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L167; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
+34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1398-L1423) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L167; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L117) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.

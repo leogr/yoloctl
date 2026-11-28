@@ -44,6 +44,10 @@ type AgentRuntime struct {
 	// agent shares, with the box that observed it and when; nil when none.
 	// It is not current-launch evidence: it carries its own time.
 	Plan *agentplan.Shared
+	// PlanOwner names the running container's agent and account the plan
+	// belongs to when the box's declaration says otherwise (an edit before a
+	// recreate), such as "claude @first"; empty when they agree.
+	PlanOwner string
 	// Session is the agent's own totals for the running launch; nil when
 	// unknown.
 	Session *RuntimeSession
@@ -104,6 +108,20 @@ type RuntimeContext struct {
 	Percent    int
 }
 
+// planText is the Plan row: the reading, when and by which box it was
+// observed, after the running container's agent and account when the
+// declaration names others.
+func (rt AgentRuntime) planText(now time.Time) string {
+	text := rt.Plan.Observed(now)
+	if line := rt.Plan.Line(now, true); line != "" {
+		text = line + " · " + text
+	}
+	if rt.PlanOwner != "" {
+		text = rt.PlanOwner + ": " + text
+	}
+	return text
+}
+
 // RuntimeSession is the agent's own totals for its conversation: the cost
 // (CostEstimate nil when the billing is unknown), lines changed and the
 // prompt cache. A nil field is unknown.
@@ -130,24 +148,30 @@ func (s RuntimeSession) text(now time.Time) string {
 		}
 		parts = append(parts, cost)
 	}
-	if s.LinesAdded != nil || s.LinesRemoved != nil {
-		var added, removed int64
-		if s.LinesAdded != nil {
-			added = *s.LinesAdded
-		}
-		if s.LinesRemoved != nil {
-			removed = *s.LinesRemoved
-		}
-		parts = append(parts, fmt.Sprintf("+%d/−%d lines", added, removed))
+	// Each count only when reported; a reported zero is shown.
+	switch added, removed := s.LinesAdded, s.LinesRemoved; {
+	case added != nil && removed != nil:
+		parts = append(parts, fmt.Sprintf("+%d/−%d lines", *added, *removed))
+	case added != nil:
+		parts = append(parts, fmt.Sprintf("+%d lines", *added))
+	case removed != nil:
+		parts = append(parts, fmt.Sprintf("−%d lines", *removed))
 	}
 	if s.CacheWarm != nil {
+		left := s.CacheExpires.Sub(now) // saturates for far times
 		switch {
 		case !*s.CacheWarm:
 			parts = append(parts, "cache cold")
 		case s.CacheExpires.IsZero():
 			parts = append(parts, "cache warm")
-		case s.CacheExpires.After(now):
-			parts = append(parts, fmt.Sprintf("cache warm %d min", int((s.CacheExpires.Sub(now)+time.Minute-1)/time.Minute)))
+		case left > 24*time.Hour:
+			parts = append(parts, "cache warm until "+s.CacheExpires.In(now.Location()).Format("Mon 2 Jan 2006 15:04"))
+		case left > 0:
+			mins := left / time.Minute
+			if left%time.Minute != 0 {
+				mins++
+			}
+			parts = append(parts, fmt.Sprintf("cache warm %d min", mins))
 		default:
 			parts = append(parts, "cache expired "+s.CacheExpires.In(now.Location()).Format("15:04"))
 		}
@@ -219,6 +243,9 @@ func (m *Model) agents(msg AgentsMsg) {
 		// Only the same launch keeps its earlier values (and their age); a
 		// replacement drops them at once, even before it reports.
 		if prev, ok := m.runtime[account]; ok && rt.Unread && !prev.Unread && rt.Launch == prev.Launch {
+			// The shared plan reading is not launch-local: it always comes
+			// from this read, with its own observed time.
+			prev.Plan, prev.PlanOwner = rt.Plan, rt.PlanOwner
 			next[account] = prev
 			continue
 		}
@@ -310,10 +337,15 @@ func agentBox(agent string) bool { return agent != "" && agent != "none" }
 // context only has one beside an observed model, and with none observed there
 // are no rows at all.
 func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
+	rt, _ := m.runtimeOf(w)
 	if !agentBox(w.agent) {
+		// A declaration edited to no agent before a recreate: the running
+		// container's reading is still its own.
+		if rt.Plan != nil {
+			return [][2]string{{"Plan", rt.planText(now)}}
+		}
 		return nil
 	}
-	rt, _ := m.runtimeOf(w)
 	var rows [][2]string
 	for _, f := range []struct {
 		name string
@@ -331,8 +363,8 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 	if rt.Context != nil && rt.Model.Value != "" {
 		rows = append(rows, [2]string{"Context", rt.Context.text()})
 	}
-	if p := rt.Plan; p != nil {
-		rows = append(rows, [2]string{"Plan", p.Line(now, true) + " · " + p.Observed(now)})
+	if rt.Plan != nil {
+		rows = append(rows, [2]string{"Plan", rt.planText(now)})
 	} else if len(rows) > 0 && agentplan.Reports(w.agent) {
 		rows = append(rows, [2]string{"Plan", "no plan report yet"})
 	}

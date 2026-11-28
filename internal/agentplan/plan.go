@@ -52,9 +52,11 @@ type Report struct {
 	Reading Reading
 }
 
-// Shared is the newest reading for one key and the box that observed it.
+// Shared is the newest reading for one key and the box that observed it:
+// Agent and Account are the key's, those of the observing containers.
 type Shared struct {
-	Agent string `json:"agent"`
+	Agent   string `json:"agent"`
+	Account string `json:"account"`
 	Reading
 	ObservedBy string `json:"observed_by"`
 }
@@ -68,7 +70,7 @@ func Fold(reports []Report) map[Key]Shared {
 		if ok && (prev.At.After(r.Reading.At) || prev.At.Equal(r.Reading.At) && prev.ObservedBy <= r.Box) {
 			continue
 		}
-		out[r.Key] = Shared{Agent: r.Key.Agent, Reading: r.Reading, ObservedBy: r.Box}
+		out[r.Key] = Shared{Agent: r.Key.Agent, Account: r.Key.Account, Reading: r.Reading, ObservedBy: r.Box}
 	}
 	return out
 }

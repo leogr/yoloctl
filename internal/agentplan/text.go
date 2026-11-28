@@ -32,7 +32,10 @@ func AgentLines(agents []string, plans []Shared, now time.Time) [][2]string {
 	for _, agent := range slices.Compact(names) {
 		text := "not reported by this agent"
 		if p, ok := byAgent[agent]; ok {
-			text = p.Line(now, true) + " · " + p.Observed(now)
+			text = p.Observed(now)
+			if line := p.Line(now, true); line != "" {
+				text = line + " · " + text
+			}
 		} else if Reports(agent) {
 			text = "no plan report yet"
 		}
@@ -46,6 +49,11 @@ func AgentLines(agents []string, plans []Shared, now time.Time) [][2]string {
 // "pro · 5h 29% (resets 21:20) · week 16% (Tue 09:00) · credits 12.5".
 // withResets false leaves the resets out, for narrow views.
 func (r Reading) Line(now time.Time, withResets bool) string {
+	return strings.Join(r.Parts(now, withResets), " · ")
+}
+
+// Parts are Line's parts, for views that put one per line.
+func (r Reading) Parts(now time.Time, withResets bool) []string {
 	var parts []string
 	if r.Name != "" {
 		parts = append(parts, r.Name)
@@ -75,7 +83,18 @@ func (r Reading) Line(now time.Time, withResets bool) string {
 			parts = append(parts, "credits "+c.Balance)
 		}
 	}
-	return strings.Join(parts, " · ")
+	return parts
+}
+
+// Owner names the agent and account a reading belongs to, "claude
+// @first", when they differ from the box's declared ones: a declaration
+// edited before a recreate describes another box than the running
+// container that observed it. Empty when they agree.
+func (s Shared) Owner(agent, account string) string {
+	if s.Agent == agent && s.Account == account {
+		return ""
+	}
+	return s.Agent + " @" + s.Account
 }
 
 // Observed says when and by which box a shared reading was observed:
@@ -100,6 +119,8 @@ func when(at, now time.Time) string {
 	switch {
 	case age < 0:
 		return at.Format("Mon 15:04")
+	case age < time.Minute:
+		return "just now"
 	case age < time.Hour:
 		return fmt.Sprintf("%d min ago", int(age/time.Minute))
 	case age < 48*time.Hour:

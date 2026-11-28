@@ -667,11 +667,27 @@ func (m *Model) accountLines(name string, raw []byte) ([]line, error) {
 		if i > 0 {
 			label = ""
 		}
-		style := t.Text
-		if _, ok := planOf(a.Plans, l[0]); !ok {
-			style = t.Dim
+		agent := txt(m.agentIcon(l[0])+" "+fmt.Sprintf("%-10s", l[0]), t.agent(l[0]))
+		p, ok := planOf(a.Plans, l[0])
+		if !ok {
+			out = append(out, kv(t, label, agent, txt(l[1], t.Dim)))
+			continue
 		}
-		out = append(out, kv(t, label, txt(m.agentIcon(l[0])+" "+fmt.Sprintf("%-10s", l[0]), t.agent(l[0])), txt(l[1], style)))
+		// The popup cuts lines at its width, so each part of the reading
+		// (name, windows, credits), then when and by which box it was
+		// observed, gets a line of its own under its agent.
+		indent := txt(strings.Repeat(" ", textWidth(agent.text)), t.Dim)
+		parts := append(p.Parts(m.now, true), p.Observed(m.now))
+		for j, part := range parts {
+			head, style := agent, t.Text
+			if j > 0 {
+				head, label = indent, ""
+			}
+			if j == len(parts)-1 {
+				style = t.Dim
+			}
+			out = append(out, kv(t, label, head, txt(part, style)))
+		}
 	}
 	out = append(out, nil, append(kv(t, "Used by"), m.boxChips(func(b spacetelemetry.Box) bool { return b.Account == name })...))
 	return out, nil

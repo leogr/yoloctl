@@ -29,7 +29,15 @@ func chatParticipantRuntime(header chatstream.Header, view []controllerBoxView) 
 	out := map[string]chatui.AgentRuntime{}
 	for _, id := range header.Identities {
 		b, ok := byID[id.BoxID]
-		if id.Revoked || id.BoxID == "" || !ok || !b.Config.HasAgent() {
+		if id.Revoked || id.BoxID == "" || !ok {
+			continue
+		}
+		if !b.Config.HasAgent() {
+			// A declaration edited to no agent before a recreate: only the
+			// running container's plan reading, with whose it is.
+			if b.Plan != nil {
+				out[id.Account] = chatui.AgentRuntime{Plan: b.Plan, PlanOwner: b.Plan.Owner(b.Config.Agent, b.Config.Account)}
+			}
 			continue
 		}
 		out[id.Account] = participantRuntime(b)
@@ -46,6 +54,9 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	// The shared plan reading is not current-launch evidence: it carries
 	// its own observed time and box, so it shows in every case.
 	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), Plan: b.Plan}
+	if b.Plan != nil && b.Config != nil {
+		rt.PlanOwner = b.Plan.Owner(b.Config.Agent, b.Config.Account)
+	}
 	if o == nil {
 		rt.Hint = reporterHint(b, note)
 		return rt

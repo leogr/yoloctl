@@ -1234,18 +1234,25 @@ func (b *builder) identRow(box spacetelemetry.Box, inner int) line {
 // planRow is the plan reading the box's account and agent share, such as
 // "plan 5h 35% · week 16% · 14:00 by archy": its windows without resets,
 // then when and by which box it was observed, dropping the observer, then
-// the later windows, to fit. Every card has the row, so cards side by side
-// keep one height.
+// the later windows, to fit. A declaration edited before a recreate names
+// another agent or account than the running container's: the row then
+// says whose the reading is, "plan claude @first: 5h 35% · 14:00". Every
+// card has the row, so cards side by side keep one height.
 func (b *builder) planRow(box spacetelemetry.Box, inner int) line {
 	t, m := b.t, b.m
-	label := txt("plan ", t.Label)
+	label := line{txt("plan ", t.Label)}
 	p := box.Plan
+	if p != nil {
+		if owner := p.Owner(box.Agent, box.Account); owner != "" {
+			label = append(label, txt(owner+": ", t.agent(p.Agent)))
+		}
+	}
 	switch {
 	case p != nil:
 	case box.Agent == "" || box.Agent == "none" || !agentplan.Reports(box.Agent):
-		return line{label, txt("—", t.Faint)}
+		return append(label, txt("—", t.Faint))
 	default:
-		return line{label, txt("no plan report yet", t.Dim)}
+		return append(label, txt("no plan report yet", t.Dim))
 	}
 	windows := func(n int) string {
 		r := agentplan.Reading{Windows: p.Windows[:min(n, len(p.Windows))]}
@@ -1253,15 +1260,15 @@ func (b *builder) planRow(box spacetelemetry.Box, inner int) line {
 	}
 	at := strings.TrimSuffix(p.When(m.now), " by "+p.ObservedBy)
 	for _, c := range [][2]string{{windows(len(p.Windows)), p.When(m.now)}, {windows(len(p.Windows)), at}, {windows(1), at}} {
-		l := line{label, txt(c[0], t.Text), txt(" · "+c[1], t.Dim)}
+		l := append(slices.Clone(label), txt(c[0], t.Text), txt(" · "+c[1], t.Dim))
 		if c[0] == "" {
-			l = line{label, txt(c[1], t.Dim)}
+			l = append(slices.Clone(label), txt(c[1], t.Dim))
 		}
 		if l.width() <= inner {
 			return l
 		}
 	}
-	return line{label, txt(windows(1), t.Text), txt(" · "+at, t.Dim)}
+	return append(label, txt(windows(1), t.Text), txt(" · "+at, t.Dim))
 }
 
 func (b *builder) workdirRow(box spacetelemetry.Box) line {

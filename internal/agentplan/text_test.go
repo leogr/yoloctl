@@ -66,3 +66,15 @@ func TestAgentLines(t *testing.T) {
 		t.Errorf("no agents: %v", got)
 	}
 }
+
+// A reading seen just after midnight, and one with nothing to print.
+func TestObservedEdges(t *testing.T) {
+	now := time.Date(2026, 11, 28, 0, 0, 10, 0, time.UTC)
+	if got := (Shared{Reading: Reading{At: now.Add(-30 * time.Second)}, ObservedBy: "sol"}).Observed(now); got != "observed just now by sol" {
+		t.Errorf("past midnight: %q", got)
+	}
+	empty := Shared{Agent: "codex", Reading: Reading{Credits: &Credits{}, At: now}, ObservedBy: "sol"}
+	if got := AgentLines(nil, []Shared{empty}, now); len(got) != 1 || got[0][1] != "observed 00:00 by sol" {
+		t.Errorf("nothing to print: %v", got)
+	}
+}

@@ -1,6 +1,7 @@
 package spaceview
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 
 func planFixture() *spacetelemetry.Inventory {
 	inv := fixtureInventory()
-	archy := &agentplan.Shared{Agent: "claude", ObservedBy: "conductor", Reading: agentplan.Reading{
+	archy := &agentplan.Shared{Agent: "claude", Account: "personal", ObservedBy: "conductor", Reading: agentplan.Reading{
 		Windows: []agentplan.Window{{Name: "5h", Used: 35, ResetsAt: fixtureStart.Add(4 * time.Hour)}, {Name: "week", Used: 16}},
 		At:      fixtureStart.Add(-12 * time.Minute)}}
 	for i, b := range inv.Boxes {
@@ -49,6 +50,17 @@ func TestBoxCardPlanRow(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
+	// A declaration edited to another agent and account before a recreate:
+	// the running container's reading says whose it is, also for no agent.
+	edited, _ := m.box("api-refactor")
+	edited.Agent, edited.Account = "gemini", "second"
+	if got := b.planRow(edited, 60).plain(); got != "plan claude @personal: 5h 35% · week 16% · 13:48" {
+		t.Errorf("edited declaration: %q", got)
+	}
+	edited.Agent, edited.Account = "none", "none"
+	if got := b.planRow(edited, 60).plain(); got != "plan claude @personal: 5h 35% · week 16% · 13:48" {
+		t.Errorf("edited to no agent: %q", got)
+	}
 	box, _ := m.box("api-refactor")
 	for inner, want := range map[int]string{
 		38: "plan 5h 35% · week 16% · 13:48",
@@ -60,31 +72,33 @@ func TestBoxCardPlanRow(t *testing.T) {
 	}
 }
 
-// The account popup has one plan line per agent, from account show --json;
-// unavailable readings are said, never shown as none.
+// The account popup has one plan entry per agent, from account show
+// --json: each part of the reading on its own line, then when and by which
+// box it was observed, so the drawn popup cuts nothing at 80 or 160
+// columns; unavailable readings are said, never shown as none.
 func TestAccountPopupPlanUsage(t *testing.T) {
-	m := fixtureModelOf(t, 160, 50, planFixture(), fixtureSample)
 	raw := `{"space":"dev","state_available":true,"name":"personal","secrets":[],"state_leaves":[{"agent":"claude","state_path":"/s/claude"},{"agent":"gemini","state_path":"/s/gemini"}],
-"plans":[{"agent":"claude","windows":[{"name":"5h","used":35}],"at":"2026-10-16T13:48:00Z","read_at":"2026-10-16T13:49:00Z","observed_by":"conductor"}]}`
-	lines, err := m.accountLines("personal", []byte(raw))
+"plans":[{"agent":"claude","account":"personal","name":"max","windows":[{"name":"5h","used":35,"resets_at":"2026-10-16T18:00:00Z"},{"name":"week","used":16,"resets_at":"2026-10-20T09:00:00Z"}],"credits":{"unlimited":true},"at":"2026-10-16T13:48:00Z","read_at":"2026-10-16T13:49:00Z","observed_by":"conductor"}]}`
+	for _, width := range []int{80, 160} {
+		m := fixtureModelOf(t, width, 50, planFixture(), fixtureSample)
+		m.opts.Run = func(context.Context, ...string) ([]byte, error) { return []byte(raw), nil }
+		m.openAccount("personal")
+		m.Update(m.popup.cmd())
+		m.View()
+		canvas := m.last.c.plain()
+		for _, want := range []string{"Plan usage    ✳  claude    max", "5h 35% (resets 18:00)", "week 16% (Tue 09:00)", "credits unlimited",
+			"observed 13:48 by conductor", "✦  gemini    not reported by this agent"} {
+			if !strings.Contains(canvas, want) {
+				t.Errorf("%d columns: the drawn popup lacks %q:\n%s", width, want, canvas)
+			}
+		}
+	}
+	m := fixtureModelOf(t, 160, 50, planFixture(), fixtureSample)
+	lines, err := m.accountLines("personal", []byte(`{"name":"personal","state_available":true,"plans":[],"plans_error":"engine unavailable"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var text []string
-	for _, l := range lines {
-		text = append(text, strings.TrimSpace(l.plain()))
-	}
-	joined := strings.Join(text, "\n")
-	for _, want := range []string{"Plan usage", "claude", "5h 35% · observed 13:48 by conductor", "not reported by this agent"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("popup lacks %q:\n%s", want, joined)
-		}
-	}
-	lines, err = m.accountLines("personal", []byte(`{"name":"personal","state_available":true,"plans":[],"plans_error":"engine unavailable"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text = text[:0]
 	for _, l := range lines {
 		text = append(text, l.plain())
 	}
