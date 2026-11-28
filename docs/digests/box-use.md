@@ -1,6 +1,6 @@
 # Collaborative structured terminal frontend
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
+Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
 
 [FACT] `box attach --box-use` (also root `attach --box-use`) selects a frontend
 mutually exclusive with `--passthrough`. It reuses controller-authorized attach,
@@ -41,10 +41,10 @@ order, including waits; EOF detaches after queued requests. [3](#source-3)
 | Operation | Request fields and result |
 |---|---|
 | `screen` | Optional `since`; screen text, cursor, geometry, title, alternate-screen/hold state, revision and input activity. |
-| `wait` | `since`, optional `timeout_ms` (0–60000, default 30000), `settle_ms` (0–1000, default 100); observation after a settled change, or `timed_out` at the deadline. |
+| `wait` | Optional `since`, `timeout_ms` (0–60000, default 30000) and `settle_ms` (0–1000, default 100). The screen is included on timeout, with `timed_out: true`. |
 | `text` | `text`: 1–16384 UTF-8 bytes; inserts without appending Enter. |
 | `key` | Native key name such as `enter`, `arrow_up`, `key_c`; optional `modifiers` array containing `shift`, `ctrl`, `alt`, `super`. |
-| `history` | `offset` back from the newest retained line; `limit` 1–200 (default 100); total/start/lines and truncation. |
+| `history` | Optional `offset` back from the newest retained line (default 0) and `limit` 1–200 (default 100). Returns total/start/lines and truncation. |
 | `detach` | Ends this attachment, preserving the session. |
 
 [FACT] Screens contain at most the last 200 grid rows and 32 KiB of text,
@@ -64,8 +64,8 @@ All input follows the existing ordered command-stdin route. `sent` waits until
 activity reports this attachment's cumulative queued bytes equal to its writes;
 peer counts, sequences and partial progress cannot satisfy it, so detach follows
 holder acceptance. That is not reading, execution or durability across holder
-death. Write errors, cancellation, refusal or disconnect first report
-`input_uncertain` and end the frontend without replay. Reads and later input are
+death. If delivery fails after submission begins, the frontend attempts to
+report `input_uncertain` and exits without replay. Reads and later input are
 not atomic against other participants. [3](#source-3) [4](#source-4) [7](#source-7)
 
 [FACT] Private session protocol 6 carries ephemeral attachment IDs and ordered
@@ -80,9 +80,17 @@ from other builds. [5](#source-5) [6](#source-6)
 [10](#source-10) [11](#source-11)
 
 [FACT] Deliberate detach signals only the controller worker, drains private
-output to obtain its final receipt and leaves the holder alive. Known exit
-retains final screen/status; missing receipts stay explicit unknown outcomes.
-Killing the client or closing its output during setup never pauses the space;
+output to obtain its final receipt and leaves the holder alive. `exit` includes a
+full final screen and status, even zero. `disconnected` includes a full final
+screen and an error. A missing worker receipt can fail a finite run after it
+prints `detached`, while earlier action results remain valid. [3](#source-3) [15](#source-15) [19](#source-19)
+
+[FACT] The published v1 schemas describe individual requests and responses.
+The response schema tolerates additional fields on known types. Tests validate
+both CLI paths with stricter producer field checks using the same schema.
+[7](#source-7) [19](#source-19) [20](#source-20) [21](#source-21) [22](#source-22)
+
+[FACT] Killing the client or closing its output during setup never pauses the space;
 see [owned attach setup](attach-setup.md). Local tests cover validation, rejection, cancellation, provenance,
 ordered input, holder acceptance, peer activity, redraws, bounds, keys, exit and
 detach. The attach smoke includes a
@@ -98,7 +106,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.
 5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L38) — `InputActivity` framing and decoder.
 6. <a id="source-6"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L109) — peer activity and per-source bytes.
-7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L104) — routing, input, detach, exit, uncertain setup and holder acceptance.
+7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.
 9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L362-L367) — frontend routing.
 10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L607) — `clientReadLoop` admission, per-attachment bytes and activity.
@@ -111,3 +119,6 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 17. <a id="source-17"></a> [tui.go](../../internal/tui/tui.go#L597) — `boxUseReadsStdin`.
 18. <a id="source-18"></a> [input.go](../../internal/boxuse/input.go#L21) — `validateInput`.
 19. <a id="source-19"></a> [box_use_cli_test.go](../../cmd/yoloctl/box_use_cli_test.go#L102) — finite batch frontend, regular-file/pipe and null-device stdin.
+20. <a id="source-20"></a> [request.schema.json](../api/box-use/v1/request.schema.json#L1-L12) — request shape.
+21. <a id="source-21"></a> [response.schema.json](../api/box-use/v1/response.schema.json#L1-L20) — response shape and additive fields.
+22. <a id="source-22"></a> [box-use-schema](../../scripts/box-use-schema/main.go#L28-L81) — local schema loading and strict checks in the test tool.

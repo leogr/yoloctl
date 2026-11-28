@@ -167,6 +167,11 @@ uses this attachment's observation baseline; it does not infer completion.
 The command can start a missing session or stopped box, with autoupdate skipped
 by default. [3](#source-3)
 
+[FACT] The v1 request and response schemas validate individual JSON objects.
+The process exit status is separate from the frontend's `detached` record.
+A receipt failure can leave valid action results on stdout and still return
+a nonzero exit status. [3](#source-3)
+
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last
 observed conversation when it differs (the next start resumes it), whether the

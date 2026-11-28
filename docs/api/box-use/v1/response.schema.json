@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/leogr/yoloctl/main/docs/api/box-use/v1/response.schema.json",
+  "title": "yoloctl box use v1 response",
+  "description": "Known v1 records. Consumers can ignore unfamiliar fields.",
+  "type": "object",
+  "required": ["type"],
+  "oneOf": [
+    {
+      "required": ["version", "session", "client"],
+      "properties": {
+        "type": { "const": "ready" },
+        "version": { "const": 1 },
+        "session": { "$ref": "#/$defs/nonempty" },
+        "client": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    {
+      "required": ["id", "screen"],
+      "properties": {
+        "type": { "const": "screen" },
+        "id": { "$ref": "#/$defs/nonempty" },
+        "screen": { "$ref": "#/$defs/screen" }
+      }
+    },
+    {
+      "required": ["id", "screen"],
+      "properties": {
+        "type": { "const": "wait" },
+        "id": { "$ref": "#/$defs/nonempty" },
+        "screen": { "$ref": "#/$defs/screen" },
+        "timed_out": { "const": true }
+      }
+    },
+    {
+      "required": ["id", "history"],
+      "properties": {
+        "type": { "const": "history" },
+        "id": { "$ref": "#/$defs/nonempty" },
+        "history": { "$ref": "#/$defs/history" }
+      }
+    },
+    {
+      "required": ["id"],
+      "properties": {
+        "type": { "const": "sent" },
+        "id": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    {
+      "properties": {
+        "type": { "const": "detached" },
+        "id": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    {
+      "required": ["error"],
+      "properties": {
+        "type": { "const": "error" },
+        "id": { "$ref": "#/$defs/nonempty" },
+        "error": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    {
+      "required": ["id", "error"],
+      "properties": {
+        "type": { "const": "input_uncertain" },
+        "id": { "$ref": "#/$defs/nonempty" },
+        "error": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    {
+      "required": ["status", "screen"],
+      "properties": {
+        "type": { "const": "exit" },
+        "status": { "type": "integer" },
+        "screen": { "$ref": "#/$defs/finalScreen" }
+      }
+    },
+    {
+      "required": ["error", "screen"],
+      "properties": {
+        "type": { "const": "disconnected" },
+        "error": { "$ref": "#/$defs/nonempty" },
+        "screen": { "$ref": "#/$defs/finalScreen" }
+      }
+    }
+  ],
+  "$defs": {
+    "nonempty": { "type": "string", "minLength": 1 },
+    "index": { "type": "integer", "minimum": 0 },
+    "uint64": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615 },
+    "lines": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string" }
+    },
+    "cursor": {
+      "type": "object",
+      "required": ["row", "col", "visible"],
+      "properties": {
+        "row": { "$ref": "#/$defs/index" },
+        "col": { "$ref": "#/$defs/index" },
+        "visible": { "type": "boolean" }
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["sequence", "peer_revision"],
+      "properties": {
+        "sequence": { "$ref": "#/$defs/uint64" },
+        "peer_revision": { "$ref": "#/$defs/uint64" },
+        "last_peer": { "$ref": "#/$defs/nonempty" }
+      }
+    },
+    "rowChange": {
+      "type": "object",
+      "required": ["row", "text"],
+      "properties": {
+        "row": { "$ref": "#/$defs/index" },
+        "text": { "type": "string" }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "required": [
+        "revision", "rows", "cols", "start_row", "cursor", "alternate",
+        "holding", "input", "truncated", "full"
+      ],
+      "properties": {
+        "revision": { "$ref": "#/$defs/uint64" },
+        "rows": { "type": "integer", "minimum": 1 },
+        "cols": { "type": "integer", "minimum": 1 },
+        "start_row": { "$ref": "#/$defs/index" },
+        "cursor": { "$ref": "#/$defs/cursor" },
+        "alternate": { "type": "boolean" },
+        "holding": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "input": { "$ref": "#/$defs/input" },
+        "truncated": { "type": "boolean" },
+        "full": { "type": "boolean" },
+        "lines": { "$ref": "#/$defs/lines", "minItems": 1 },
+        "changed": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/rowChange" }
+        }
+      },
+      "if": { "properties": { "full": { "const": true } } },
+      "then": { "not": { "required": ["changed"] } },
+      "else": { "not": { "required": ["lines"] } }
+    },
+    "finalScreen": {
+      "$ref": "#/$defs/screen",
+      "properties": { "full": { "const": true } }
+    },
+    "history": {
+      "type": "object",
+      "required": ["total", "start", "lines", "truncated"],
+      "properties": {
+        "total": { "$ref": "#/$defs/index" },
+        "start": { "$ref": "#/$defs/index" },
+        "lines": { "$ref": "#/$defs/lines" },
+        "truncated": { "type": "boolean" }
+      }
+    }
+  }
+}

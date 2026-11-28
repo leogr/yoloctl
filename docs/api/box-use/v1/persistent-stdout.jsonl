@@ -1,0 +1,4 @@
+{"type":"ready","version":1,"session":"fixture","client":"self"}
+{"type":"screen","id":"observe","screen":{"revision":1,"rows":2,"cols":20,"start_row":0,"cursor":{"row":1,"col":2,"visible":true},"alternate":false,"holding":false,"input":{"sequence":0,"peer_revision":0},"truncated":false,"full":true,"lines":["Project ready",">"]}}
+{"type":"wait","id":"watch","screen":{"revision":2,"rows":2,"cols":20,"start_row":0,"cursor":{"row":1,"col":2,"visible":true},"alternate":false,"holding":false,"input":{"sequence":9007199254740993,"peer_revision":9007199254740993,"last_peer":"peer"},"truncated":false,"full":false}}
+{"type":"detached","id":"leave"}

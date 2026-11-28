@@ -505,6 +505,15 @@ smoke for VM, image, policy, account, authentication or lifecycle changes.
 Report checks you could not run. The guides are in the repository; no private
 team history or shared account state is needed to contribute.
 
+The `cmd/yoloctl` tests build the box-use schema checker from its own Go
+module. With an empty Go module cache and no network access, those tests
+fail at “build schema checker”. To prepare for an offline test run, download
+the checker dependencies while online.
+
+```sh
+go -C scripts/box-use-schema mod download
+```
+
 ## License
 
 yoloctl's original code is licensed under [MIT](LICENSE). Third-party components

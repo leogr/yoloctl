@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -102,6 +103,9 @@ func boxUseAdmit(in io.Reader, events chan<- func(*boxUseEmitter) error, receive
 }
 
 func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
+	schemas := buildBoxUseSchemaChecker(t)
+	requestSchema := schemas.schema("request", false)
+	responseSchema := schemas.schema("response", true)
 	vt, err := terminal.New(6, 60, 100, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -117,15 +121,13 @@ func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
 	t.Cleanup(func() { _ = requests.Close(); _ = input.Close(); _ = output.Close(); _ = replies.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := newAgentboxAttachCmd()
-	cmd.SetContext(ctx)
+	cmd := newClientRootCmd()
+	cmd.SetArgs([]string{"box", "attach", "box", "--box-use"})
+	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetIn(requests)
 	cmd.SetOut(replies)
 	var diagnostics bytes.Buffer
 	cmd.SetErr(&diagnostics)
-	if err := cmd.Flags().Set("box-use", "true"); err != nil {
-		t.Fatal(err)
-	}
 	events := make(chan func(*boxUseEmitter) error, 4)
 	gotInput := make(chan string, 8)
 	callErr := make(chan error, 1)
@@ -155,20 +157,22 @@ func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
 			}
 		}
 	}}
+	stubBoxUseContractTarget(t, target)
 	go func() {
-		callErr <- callControllerTerminal(cmd, target, controller.Request{Method: "box.attach", Space: "fixture", Args: []string{"box"}, Flags: map[string][]string{}})
+		callErr <- cmd.ExecuteContext(ctx)
 		_ = replies.Close()
 	}()
-	parsed := make(chan map[string]any, 8)
+	lines := make(chan string, 8)
 	go func() {
-		defer close(parsed)
-		d := json.NewDecoder(output)
-		for {
-			var response map[string]any
-			if d.Decode(&response) != nil {
+		defer close(lines)
+		scanner := bufio.NewScanner(output)
+		scanner.Buffer(make([]byte, 4096), 512<<10)
+		for scanner.Scan() {
+			select {
+			case lines <- scanner.Text():
+			case <-ctx.Done():
 				return
 			}
-			parsed <- response
 		}
 	}()
 	// Drain decoded replies before observing exit: a successful detach
@@ -176,10 +180,11 @@ func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
 	next := func(kind string) map[string]any {
 		t.Helper()
 		select {
-		case response, ok := <-parsed:
+		case line, ok := <-lines:
 			if !ok {
 				t.Fatalf("frontend output ended before %s", kind)
 			}
+			response := boxUseRecord(t, responseSchema, line)
 			if response["type"] != kind {
 				t.Fatalf("response = %+v, want %s", response, kind)
 			}
@@ -189,25 +194,42 @@ func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
 		}
 		return nil
 	}
-	send := func(p string) {
+	writeRequest := func(p string) {
 		t.Helper()
 		if _, err := io.WriteString(input, p+"\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	next("ready")
+	send := func(p string) {
+		t.Helper()
+		boxUseRecord(t, requestSchema, p)
+		writeRequest(p)
+	}
+	if ready := next("ready"); ready["session"] != "fixture" || ready["client"] != "self" {
+		t.Fatalf("wrong attachment identity: %v", ready)
+	}
 	send(`{"id":"1","op":"screen"}`)
 	first := next("screen")
 	encoded, _ := json.Marshal(first)
 	if !bytes.Contains(encoded, []byte("SHARED_SCREEN")) || bytes.Contains(encoded, []byte("FAKE_SCREEN")) {
 		t.Fatalf("wrong provenance: %s", encoded)
 	}
-	send(`{"id":"bad","op":"text","text":"should not send","unknown":true}`)
-	next("error")
+	writeRequest(`{"id":"bad","op":"text","text":"should not send","unknown":true}`)
+	if reply := next("error"); reply["id"] != "bad" {
+		t.Fatalf("wrong error correlation: %v", reply)
+	}
+	send(`{"id":"history","op":"history"}`)
+	if reply := next("history"); reply["id"] != "history" {
+		t.Fatalf("wrong history correlation: %v", reply)
+	}
 	send(`{"id":"2","op":"text","text":"hello"}`)
-	next("sent")
+	if reply := next("sent"); reply["id"] != "2" {
+		t.Fatalf("wrong text correlation: %v", reply)
+	}
 	send(`{"id":"3","op":"key","key":"enter"}`)
-	next("sent")
+	if reply := next("sent"); reply["id"] != "3" {
+		t.Fatalf("wrong key correlation: %v", reply)
+	}
 	var delivered string
 	for delivered != "hello\r" {
 		select {
@@ -217,34 +239,52 @@ func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
 			t.Fatalf("input = %q", delivered)
 		}
 	}
-	waitAfter := func(id string, since uint64) map[string]any {
+	waitAfter := func(id string, since int64) map[string]any {
 		t.Helper()
 		send(fmt.Sprintf(`{"id":%q,"op":"wait","since":%d,"settle_ms":0}`, id, since))
 		response := next("wait")
 		screen := response["screen"].(map[string]any)
-		if response["timed_out"] == true || uint64(screen["revision"].(float64)) <= since {
+		revision, err := screen["revision"].(json.Number).Int64()
+		if err != nil || response["id"] != id || response["timed_out"] != nil || revision <= since {
 			t.Fatalf("wait after revision %d did not observe a change: %+v", since, response)
 		}
 		return screen
 	}
 	// Own acceptance advances this attachment's revision; wait from after it.
 	send(`{"id":"3b","op":"screen"}`)
-	revision := uint64(next("screen")["screen"].(map[string]any)["revision"].(float64))
-	events <- func(e *boxUseEmitter) error { return e.accept("another-agent", 17) }
+	revision, err := next("screen")["screen"].(map[string]any)["revision"].(json.Number).Int64()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const peerSequence = 9007199254740993
+	events <- func(e *boxUseEmitter) error {
+		e.inputs = peerSequence - 1
+		return e.accept("another-agent", 17)
+	}
 	accepted := waitAfter("4a", revision)
-	if accepted["input"].(map[string]any)["last_peer"] != "another-agent" {
-		t.Fatalf("peer acceptance not observed: %+v", accepted)
+	activity := accepted["input"].(map[string]any)
+	if activity["last_peer"] != "another-agent" ||
+		activity["sequence"] != json.Number("9007199254740993") ||
+		activity["peer_revision"] != json.Number("9007199254740993") ||
+		accepted["full"] != false || accepted["lines"] != nil || accepted["changed"] != nil {
+		t.Fatalf("wrong peer-only delta: %+v", accepted)
 	}
 	// A peer acceptance can satisfy a wait without changing any screen text.
 	// Send the screen data after observing that acceptance, then wait from its revision.
 	events <- func(e *boxUseEmitter) error { return e.emit('d', []byte("\x1b[2;1H> peer steering")) }
-	wait := waitAfter("4", uint64(accepted["revision"].(float64)))
+	revision, err = accepted["revision"].(json.Number).Int64()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait := waitAfter("4", revision)
 	encoded, _ = json.Marshal(wait)
 	if !bytes.Contains(encoded, []byte("another-agent")) || !bytes.Contains(encoded, []byte("peer steering")) {
 		t.Fatalf("missing collaboration: %s", encoded)
 	}
 	send(`{"id":"5","op":"detach"}`)
-	next("detached")
+	if reply := next("detached"); reply["id"] != "5" {
+		t.Fatalf("wrong detach correlation: %v", reply)
+	}
 	select {
 	case err := <-callErr:
 		if err != nil {
@@ -252,6 +292,9 @@ func TestBoxUseControllerUsesPrivateStateAndOriginalInput(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("detach did not finish receipt")
+	}
+	if line, ok := <-lines; ok {
+		t.Fatalf("output after detach: %q", line)
 	}
 	if !strings.Contains(diagnostics.String(), "FAKE_SCREEN_FROM_STDOUT") {
 		t.Fatal("setup stdout did not reach diagnostics")
@@ -278,6 +321,8 @@ func TestBoxUseModeIsExclusiveAndAvailableThroughAlias(t *testing.T) {
 }
 
 func TestBoxUseSessionExitAndUncertainSetup(t *testing.T) {
+	schemas := buildBoxUseSchemaChecker(t)
+	responseSchema := schemas.schema("response", true)
 	vt, err := terminal.New(2, 20, 0, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +333,7 @@ func TestBoxUseSessionExitAndUncertainSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []string{"exit", "unknown", "unavailable"} {
+	for _, tc := range []string{"exit", "exit zero", "disconnect", "unknown", "unavailable"} {
 		t.Run(tc, func(t *testing.T) {
 			cmd := newAgentboxAttachCmd()
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -310,20 +355,41 @@ func TestBoxUseSessionExitAndUncertainSetup(t *testing.T) {
 				if err := boxUseBootstrap(streams.View, snapshot); err != nil {
 					return err
 				}
-				return boxUsePacket(streams.View, 'e', []byte{0, 0, 0, 7})
+				if tc == "disconnect" {
+					return nil
+				}
+				status := byte(7)
+				if tc == "exit zero" {
+					status = 0
+				}
+				return boxUsePacket(streams.View, 'e', []byte{0, 0, 0, status})
 			}}
 			err := callControllerBoxUse(cmd, target, controller.Request{Method: "box.attach"})
-			if tc == "exit" {
-				if classifyError(err) != 7 || !strings.Contains(output.String(), `"status":7`) || !strings.Contains(output.String(), "FINAL_SCREEN") {
-					t.Fatalf("exit = %v, output = %s", err, output.String())
-				}
-			} else if tc == "unknown" {
+			records := boxUseRecords(t, responseSchema, output.String())
+			switch tc {
+			case "unknown":
 				var unknown *controller.OutcomeUnknown
-				if !errors.As(err, &unknown) || unknown.ID != "inspect-this" {
-					t.Fatalf("lost uncertain receipt: %v", err)
+				if len(records) != 0 || !errors.As(err, &unknown) || unknown.ID != "inspect-this" {
+					t.Fatalf("lost uncertain receipt: %v, stdout=%q", err, output.String())
 				}
-			} else if err == nil || err.Error() != "matching controller required" {
-				t.Fatalf("lost setup failure: %v", err)
+			case "unavailable":
+				if len(records) != 0 || err == nil || err.Error() != "matching controller required" {
+					t.Fatalf("lost setup failure: %v, stdout=%q", err, output.String())
+				}
+			default:
+				if len(records) != 2 || records[0]["type"] != "ready" ||
+					records[1]["id"] != nil || !strings.Contains(output.String(), "FINAL_SCREEN") {
+					t.Fatalf("wrong final screen: %v, stdout=%q", err, output.String())
+				}
+				final := records[1]
+				if tc == "disconnect" {
+					if final["type"] != "disconnected" || classifyError(err) == 0 {
+						t.Fatalf("disconnect = %v, stdout=%q", err, output.String())
+					}
+				} else if final["type"] != "exit" || final["status"] != json.Number(fmt.Sprint(classifyError(err))) ||
+					(tc == "exit" && classifyError(err) != 7) || (tc == "exit zero" && classifyError(err) != 0) {
+					t.Fatalf("exit = %v, stdout=%q", err, output.String())
+				}
 			}
 		})
 	}
@@ -334,6 +400,8 @@ func TestBoxUseSessionExitAndUncertainSetup(t *testing.T) {
 // this attachment; peer and partial own progress cannot release it. Without
 // that acceptance the input is uncertain and is never resent.
 func TestBoxUseSentWaitsForHolderAcceptance(t *testing.T) {
+	schemas := buildBoxUseSchemaChecker(t)
+	responseSchema := schemas.schema("response", true)
 	vt, err := terminal.New(3, 40, 10, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -411,6 +479,7 @@ func TestBoxUseSentWaitsForHolderAcceptance(t *testing.T) {
 				t.Fatalf("holder input = %q, want exactly one copy", got)
 			}
 			sent := strings.Contains(out.String(), `"type":"sent"`)
+			records := boxUseRecords(t, responseSchema, out.String())
 			if tc == "accepted" {
 				if err != nil || !sent || !strings.Contains(out.String(), `"type":"detached"`) {
 					t.Fatalf("accepted input: %v\n%s", err, out.String())
@@ -420,7 +489,8 @@ func TestBoxUseSentWaitsForHolderAcceptance(t *testing.T) {
 			if sent || err == nil || attachErr == nil || !strings.Contains(attachErr.Error(), "inspect before sending again") {
 				t.Fatalf("unconfirmed input: batch %v, attach %v\n%s", err, attachErr, out.String())
 			}
-			if tc == "disconnected" && !strings.Contains(out.String(), `"type":"input_uncertain"`) {
+			if tc == "disconnected" && (len(records) != 2 || records[0]["type"] != "ready" ||
+				records[1]["type"] != "input_uncertain" || records[1]["id"] != "1") {
 				t.Fatalf("no uncertain record:\n%s", out.String())
 			}
 		})

@@ -100,6 +100,9 @@ func TestBoxUseCLICompletionAndAttachDelegation(t *testing.T) {
 // The finite driver runs through the actual frontend/private protocol and
 // controller receipt path. Ordinary stdout cannot impersonate session state.
 func TestBoxUseCLIBatchUsesExistingManagedFrontend(t *testing.T) {
+	schemas := buildBoxUseSchemaChecker(t)
+	requestSchema := schemas.schema("request", false)
+	responseSchema := schemas.schema("response", true)
 	vt, err := terminal.New(3, 40, 10, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -110,66 +113,122 @@ func TestBoxUseCLIBatchUsesExistingManagedFrontend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := newAgentboxUseCmd()
-	if err := cmd.Flags().Set("stdin", "true"); err != nil {
-		t.Fatal(err)
-	}
-	batch, err := prepareBoxUseBatch(cmd, []string{"coder", "batch"}, strings.NewReader("{\"id\":\"1\",\"op\":\"text\",\"text\":\"hello\"}\n{\"id\":\"2\",\"op\":\"key\",\"key\":\"enter\"}\n{\"id\":\"3\",\"op\":\"screen\"}"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out, diagnostics bytes.Buffer
-	input := make(chan string, 1)
-	err = batch.Run(t.Context(), &out, func(ctx context.Context, in io.Reader, out io.Writer) error {
-		attach := newAgentboxAttachCmd()
-		attach.SetContext(ctx)
-		attach.SetIn(in)
-		attach.SetOut(out)
-		attach.SetErr(&diagnostics)
-		target := controllerTarget{Operator: true, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
-			if req.Method != "box.attach" || !req.View || req.Terminal || streams.Resize != nil {
-				return errors.New("wrong attachment route")
+	const wait = `{"id":"watch","op":"wait","timeout_ms":0}`
+	const text = `{"id":"1","op":"text","text":"hello"}`
+	const key = `{"id":"2","op":"key","key":"enter"}`
+	const screen = `{"id":"3","op":"screen"}`
+	const reject = `{"id":"reject","op":"wait","since":18446744073709551615,"timeout_ms":0}`
+	for _, tc := range []struct {
+		name      string
+		requests  []string
+		types     []string
+		ids       []string
+		delivered string
+		receipt   error
+		wantError string
+	}{
+		{
+			name: "success", requests: []string{wait, text, key, screen},
+			types: []string{"ready", "screen", "wait", "sent", "sent", "screen", "detached"},
+			ids:   []string{"", "yoloctl-baseline-0", "watch", "1", "2", "3", ""}, delivered: "hello\r",
+		},
+		{
+			name: "receipt failed after detach", requests: []string{text},
+			types: []string{"ready", "sent", "detached"}, ids: []string{"", "1", ""}, delivered: "hello",
+			receipt:   &controller.OutcomeUnknown{ID: "test-batch-receipt", Cause: io.ErrUnexpectedEOF},
+			wantError: "per-action results remain valid",
+		},
+		{
+			name: "rejected action stops dispatch", requests: []string{reject, text},
+			types: []string{"ready", "error", "detached"}, ids: []string{"", "reject", ""},
+			wantError: "remaining actions were not sent",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, line := range tc.requests {
+				boxUseRecord(t, requestSchema, line)
 			}
-			_, _ = io.WriteString(streams.Out, "UNTRUSTED_STDOUT\n")
-			if err := boxUseBootstrap(streams.View, snapshot); err != nil {
-				return err
+			var out, diagnostics bytes.Buffer
+			input := make(chan string, 1)
+			calls := 0
+			target := controllerTarget{Operator: true, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+				calls++
+				if req.Method != "box.attach" || !req.View || req.Terminal || streams.Resize != nil {
+					return errors.New("wrong attachment route")
+				}
+				_, _ = io.WriteString(streams.Out, "UNTRUSTED_STDOUT\n")
+				if err := boxUseBootstrap(streams.View, snapshot); err != nil {
+					return err
+				}
+				events, received := make(chan func(*boxUseEmitter) error, 4), make(chan string, 8)
+				go boxUseAdmit(streams.In, events, received)
+				emitter, data := &boxUseEmitter{view: streams.View}, ""
+				for {
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case p := <-received:
+						data += p
+					case event := <-events:
+						if err := event(emitter); err != nil {
+							return err
+						}
+					case <-streams.Signals:
+						// Each chunk is received before its acceptance releases sent.
+						for len(received) > 0 {
+							data += <-received
+						}
+						input <- data
+						return tc.receipt
+					}
+				}
+			}}
+			stubBoxUseContractTarget(t, target)
+			root := newClientRootCmd()
+			root.SilenceErrors, root.SilenceUsage = true, true
+			root.SetArgs([]string{"box", "use", "coder", "batch", "--stdin", "--timeout", "10s"})
+			root.SetIn(strings.NewReader(strings.Join(tc.requests, "\n")))
+			root.SetOut(&out)
+			root.SetErr(&diagnostics)
+			err := root.ExecuteContext(t.Context())
+			if tc.wantError == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if classifyError(err) == 0 || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("exit=%d err=%v, want %q", classifyError(err), err, tc.wantError)
 			}
-			events, received := make(chan func(*boxUseEmitter) error, 4), make(chan string, 8)
-			go boxUseAdmit(streams.In, events, received)
-			emitter, data := &boxUseEmitter{view: streams.View}, ""
-			for {
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case p := <-received:
-					data += p
-				case event := <-events:
-					if err := event(emitter); err != nil {
-						return err
-					}
-				case <-streams.Signals:
-					// Each chunk is received before its acceptance releases sent.
-					for len(received) > 0 {
-						data += <-received
-					}
-					input <- data
-					return nil
+			if calls != 1 {
+				t.Fatalf("attach calls=%d, want 1", calls)
+			}
+			select {
+			case got := <-input:
+				if got != tc.delivered {
+					t.Fatalf("input=%q, want %q", got, tc.delivered)
+				}
+			default:
+				t.Fatal("holder never observed detach")
+			}
+			if !strings.Contains(diagnostics.String(), "UNTRUSTED_STDOUT") {
+				t.Fatal("lost diagnostic output")
+			}
+			records := boxUseRecords(t, responseSchema, out.String())
+			if len(records) != len(tc.types) {
+				t.Fatalf("wrong record count: %s", out.String())
+			}
+			for i, record := range records {
+				id, _ := record["id"].(string)
+				if record["type"] != tc.types[i] || id != tc.ids[i] {
+					t.Fatalf("record %d: %v, want %s id=%q", i, record, tc.types[i], tc.ids[i])
 				}
 			}
-		}}
-		return callControllerBoxUse(attach, target, controller.Request{ID: "test-batch", Method: "box.attach"})
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := <-input; got != "hello\r" {
-		t.Fatalf("input: %q", got)
-	}
-	if !strings.Contains(out.String(), "REAL_SCREEN") || strings.Contains(out.String(), "UNTRUSTED_STDOUT") || !strings.Contains(diagnostics.String(), "UNTRUSTED_STDOUT") {
-		t.Fatal("lost output provenance")
-	}
-	if !strings.Contains(out.String(), `"type":"detached"`) {
-		t.Fatal("no confirmed detach")
+			if tc.name == "success" {
+				if records[2]["timed_out"] != true || !strings.Contains(out.String(), "REAL_SCREEN") ||
+					strings.Contains(out.String(), "UNTRUSTED_STDOUT") {
+					t.Fatalf("lost wait or screen provenance: %s", out.String())
+				}
+			}
+		})
 	}
 }
 
