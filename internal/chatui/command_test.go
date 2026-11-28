@@ -417,3 +417,39 @@ func TestChatScreenshotsKeepTheCommandCard(t *testing.T) {
 		}
 	}
 }
+
+// archyAstra2's fixture: a table with a screenshot, then a refused fence and
+// a valid one, with and without diagrams. The refused fence stays code and
+// the valid one keeps its pinned line, also where the chips' literal
+// re-parse falls back to the attachment text.
+func TestChatTableScreenshotThenFences(t *testing.T) {
+	const good = "follow -- /p/notes.md"
+	const pinned = "follow --space trial -- /p/notes.md"
+	const bad = "follow" + string(chatimage.Placeholder) + "-- /p/notes.md"
+	const table = "| Evidence | Result |\n|---|---|\n| [Image #1] | passed |"
+	for _, diagram := range []bool{false, true} {
+		m, _, _ := commandChatModel(t)
+		intro := ""
+		if diagram {
+			m.opts.Mermaid = &fakeDiagrams{rows: 2}
+			intro = chatFence(1) + "\n\n"
+		}
+		fence := func(s string) string { return "```yoloctl\n" + s + "\n```" }
+		msg := attachmentMessage("combined", intro+table+"\n\n"+fence(bad)+"\n\n"+fence(good), "résultat.png")
+		_, cmd := m.Update(IncomingMsg{Message: msg})
+		if diagram {
+			settle(t, m, cmd)
+		}
+		m.View()
+		m.pick(messageKey(msg))
+		var blocks []string
+		for _, line := range m.body(m.selectedMessage(), 44).lines {
+			if line.Fence == markdownview.FenceOpen && line.Text == markdownview.CommandInfo {
+				blocks = append(blocks, line.Block)
+			}
+		}
+		if len(blocks) != 2 || strings.TrimSpace(blocks[0]) == pinned || blocks[1] != pinned {
+			t.Fatalf("diagrams %v: %q", diagram, blocks)
+		}
+	}
+}
