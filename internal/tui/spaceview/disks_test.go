@@ -203,7 +203,7 @@ func TestDiskGaugesHoverAndClick(t *testing.T) {
 
 	x, y = findTarget(t, m, target{tDisk, ""})
 	click(m, x, y, tea.MouseLeft)
-	if m.popup == nil || m.popup.title != "data disk" || !strings.Contains(m.last.c.plain(), "kept across VM rebuilds") || !strings.Contains(m.last.c.plain(), "@personal") {
+	if m.popup == nil || m.popup.title != "data disk & accounts" || !strings.Contains(m.last.c.plain(), "kept across VM rebuilds") || !strings.Contains(m.last.c.plain(), "@personal") {
 		t.Fatalf("data disk popup:\n%s", m.last.c.plain())
 	}
 }

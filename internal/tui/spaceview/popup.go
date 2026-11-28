@@ -351,7 +351,7 @@ func (m *Model) openVM() {
 }
 
 func (m *Model) openDisk() {
-	m.show(&popup{icon: "▤", iconFG: m.theme.Label, title: "data disk", titleFG: m.theme.Label, kind: "space " + m.opts.Space,
+	m.show(&popup{icon: "▤", iconFG: m.theme.Label, title: "data disk & accounts", titleFG: m.theme.Label, kind: "space " + m.opts.Space,
 		local: func(m *Model) []line { return m.diskLines() }})
 }
 
@@ -1005,40 +1005,15 @@ func (m *Model) vmLines() []line {
 	return out
 }
 
-func (m *Model) diskLines() []line {
-	t := m.theme
-	out := m.usageLines(m.disks()[1].usage)
-	out = append(out, nil, line{txt("Holds accounts and box settings: declarations and native account state.", t.Dim)},
-		line{txt("It is kept across VM rebuilds (space recreate); space destroy removes it.", t.Dim)}, nil)
-	if inv := m.d.inv; inv != nil {
-		out = append(out, line{txt("Accounts", t.Label).bold()})
-		if inv.AccountsError != "" {
-			out = append(out, line{txt("  "+inv.AccountsError, t.Bad)})
-		}
-		for _, a := range inv.Accounts {
-			l := line{txt("  ", t.Text), txt(fmt.Sprintf("@%-14s", a.Name), t.Account).bold()}
-			if len(a.Agents) == 0 {
-				l = append(l, txt("no native state", t.Dim))
-			}
-			for _, agent := range a.Agents {
-				l = append(l, txt(m.agentIcon(agent)+" "+agent+"  ", t.agent(agent)))
-			}
-			if a.Name == inv.DefaultAccount {
-				l = append(l, txt("★ default", t.Brand))
-			}
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
 // ---- drawing ---------------------------------------------------------------------------------
+
+func popupWidth(w int) int { return min(w-2, 90) }
 
 func (b *builder) popup(f *frame) {
 	m, t := b.m, b.t
 	p := m.popup
 	w, h := f.c.w, f.c.h
-	pw := min(w-2, 90)
+	pw := popupWidth(w)
 	inner := pw - 4
 	bg := Style{FG: t.Text, BG: t.Popup}
 	in := b.hit(tPopup, "")

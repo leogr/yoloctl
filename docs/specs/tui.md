@@ -130,6 +130,9 @@ min(2 GiB, 10%) or from 95%, shown in the band, the title's warning slot and one
 crossing. Unknown usage is never shown as a healthy gauge. The system disk
 popup runs `space storage --json` on demand, showing completed measurements
 with unavailable sizes explicitly unknown when a walk exhausts its budget. [28](#source-28)
+The account-count chip opens `data disk & accounts`, where the current space's
+account and agent readings can be compared with their reset times, credits
+and observation times where reported. [67](#source-67)
 
 [FACT] Space view's VM memory fill uses only its labeled
 `MemTotal − MemAvailable`. Box and pool charges (`memory.current`, file cache
@@ -554,3 +557,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 64. <a id="source-64"></a> [Exact-session chat attachment](../digests/exact-session-attach.md).
 65. <a id="source-65"></a> [TUI layout restore](../digests/tui-layout-restore.md).
 66. <a id="source-66"></a> [Command cards](../digests/tui-command-chips.md).
+67. <a id="source-67"></a> [Account plan comparison](../digests/space-account-plans.md).
