@@ -16,6 +16,8 @@ import (
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/accountstate"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/manifestio"
@@ -253,13 +255,36 @@ VALUES are never printed.
 				return err
 			}
 			if asJSON {
-				return writeAccountShowJSON(cmd.OutOrStdout(), c, stateHome, leaves)
+				plans, plansErr := accountPlans(cmd.Context(), space, name)
+				if err := cmd.Context().Err(); err != nil {
+					return err
+				}
+				return writeAccountShowJSON(cmd.OutOrStdout(), c, stateHome, leaves, plans, plansErr)
 			}
 			return writeAccountShow(cmd.OutOrStdout(), c, stateHome, leaves)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit JSON instead of the human-readable view")
 	return cmd
+}
+
+// accountSpaceBoxes resolves the space's boxes with their reports for the
+// account's plan readings.
+var accountSpaceBoxes = func(ctx context.Context, space string) ([]boxstate.Box, error) {
+	return newBoxStateResolver().ResolveSpaceSummary(ctx, space)
+}
+
+// accountPlans is the plan reading each agent's boxes share for the
+// account (sharedPlans): an optional source with its own minute, so a slow
+// or failed box read shows only the plans as unavailable.
+func accountPlans(ctx context.Context, space, name string) ([]agentplan.Shared, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	boxes, err := accountSpaceBoxes(ctx, space)
+	if err != nil {
+		return nil, err
+	}
+	return agentplan.ForAccount(sharedPlans(boxes), space, name), nil
 }
 
 // accountStateLeaf is one per-agent native-state leaf present in an account's
@@ -316,7 +341,7 @@ func writeAccountShow(w io.Writer, c *account.Config, stateHome string, leaves [
 	return nil
 }
 
-func writeAccountShowJSON(w io.Writer, c *account.Config, stateHome string, leaves []accountStateLeaf) error {
+func writeAccountShowJSON(w io.Writer, c *account.Config, stateHome string, leaves []accountStateLeaf, plans []agentplan.Shared, plansErr error) error {
 	type leafJSON struct {
 		Agent     string `json:"agent"`
 		StatePath string `json:"state_path"`
@@ -329,6 +354,10 @@ func writeAccountShowJSON(w io.Writer, c *account.Config, stateHome string, leav
 		StateHome      string     `json:"state_home"`
 		Secrets        []string   `json:"secrets"` // KEY NAMES only — never values
 		StateLeaves    []leafJSON `json:"state_leaves"`
+		// Plans has one shared reading per agent; PlansError says they are
+		// unavailable, never none.
+		Plans      []agentplan.Shared `json:"plans"`
+		PlansError string             `json:"plans_error,omitempty"`
 	}
 	names := c.SecretNames()
 	if names == nil {
@@ -345,6 +374,13 @@ func writeAccountShowJSON(w io.Writer, c *account.Config, stateHome string, leav
 		StateHome:    stateHome,
 		Secrets:      names,
 		StateLeaves:  ls,
+		Plans:        plans,
+	}
+	if out.Plans == nil {
+		out.Plans = []agentplan.Shared{}
+	}
+	if plansErr != nil {
+		out.PlansError = plansErr.Error()
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")

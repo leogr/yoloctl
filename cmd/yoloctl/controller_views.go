@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -28,6 +29,10 @@ type controllerBoxView struct {
 	State     boxstate.Box         `json:"state"`
 	Config    *agentbox.Config     `json:"config,omitempty"`
 	Container *container.Container `json:"container,omitempty"`
+	// Plan is the plan reading shared by the boxes of this space, creating
+	// account and agent (sharedPlans); the box's own reading and session
+	// values stay in State.Conversation.Observed.
+	Plan *agentplan.Shared `json:"plan,omitempty"`
 }
 
 var callControllerView = callHostController
@@ -302,11 +307,7 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		if err != nil {
 			return true, err
 		}
-		view := make([]controllerBoxView, 0, len(boxes))
-		for _, box := range boxes {
-			view = append(view, controllerBoxView{box, box.Config, box.Container})
-		}
-		return true, json.NewEncoder(out).Encode(view)
+		return true, json.NewEncoder(out).Encode(boxInventoryView(boxes))
 	case "image.inventory":
 		filter := "yoloctl/*"
 		if values := req.Flags["all"]; len(values) > 0 && values[0] == "true" {

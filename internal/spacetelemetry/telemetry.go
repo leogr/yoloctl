@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/agentplan"
 )
 
 // Version identifies the frame shape. Host and controller always run the same
@@ -58,10 +60,13 @@ type Grant struct {
 	Writable bool   `json:"writable"`
 }
 
-// Account lists the agents that have native state on the data disk.
+// Account lists the agents that have native state on the data disk, and
+// per agent the plan reading its boxes share (absent while the boxes are
+// unavailable).
 type Account struct {
-	Name   string   `json:"name"`
-	Agents []string `json:"agents"`
+	Name   string             `json:"name"`
+	Agents []string           `json:"agents"`
+	Plans  []agentplan.Shared `json:"plans,omitempty"`
 }
 
 type Box struct {
@@ -102,6 +107,9 @@ type Box struct {
 	RuntimeMode       string `json:"runtime_mode,omitempty"`
 	RuntimeModeReason string `json:"runtime_mode_reason,omitempty"`
 	RuntimePrivileged bool   `json:"runtime_privileged,omitempty"`
+	// Plan is the plan reading shared by the boxes of this space, creating
+	// account and agent.
+	Plan *agentplan.Shared `json:"plan,omitempty"`
 }
 
 type Port struct {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 )
@@ -100,12 +101,32 @@ type ObservedView struct {
 	Context    *ContextView       `json:"context,omitempty"`
 	State      *StateView         `json:"state,omitempty"`
 	Diverged   *DivergenceView    `json:"diverged,omitempty"`
+	// Plan is this box's own plan reading; the reading every box of its
+	// space, creating account and agent shares comes from the space's
+	// views (agentplan.Fold).
+	Plan    *agentplan.Reading `json:"plan,omitempty"`
+	Session *SessionView       `json:"session,omitempty"`
 	// Live says whether this view read the running launch's reports:
 	// "current", or "unavailable: why"; absent when no read was attempted.
 	Live string `json:"live,omitempty"`
 	// PendingOutcome is an outcome the latest reports would decide. It is
 	// agent-reported and pending the persisted fold at the next start.
 	PendingOutcome string `json:"pending_outcome,omitempty"`
+}
+
+// SessionView is the agent's own totals for its conversation: cost
+// (cost_estimate absent when the billing is unknown), lines changed and the
+// prompt cache, with the report that set them.
+type SessionView struct {
+	CostUSD      *float64  `json:"cost_usd,omitempty"`
+	CostEstimate *bool     `json:"cost_estimate,omitempty"`
+	LinesAdded   *int64    `json:"lines_added,omitempty"`
+	LinesRemoved *int64    `json:"lines_removed,omitempty"`
+	CacheWarm    *bool     `json:"cache_warm,omitempty"`
+	CacheExpires time.Time `json:"cache_expires,omitzero"`
+	Source       string    `json:"source,omitempty"`
+	At           time.Time `json:"at"`
+	ReadAt       time.Time `json:"read_at"`
 }
 
 // DivergenceView is the launch's first agent report of a conversation other
@@ -259,7 +280,40 @@ func observedView(o *Observed) *ObservedView {
 	if d := o.Diverged; d != nil {
 		view.Diverged = &DivergenceView{ID: d.ID, Source: d.Source, At: d.At, ReadAt: d.ReadAt}
 	}
+	view.Plan = planReading(o.Plan)
+	if s := o.Session; s != nil {
+		// Every field but Session, the conversation the report named.
+		view.Session = &SessionView{CostUSD: clonePtr(s.CostUSD), CostEstimate: clonePtr(s.CostEstimate),
+			LinesAdded: clonePtr(s.LinesAdded), LinesRemoved: clonePtr(s.LinesRemoved), CacheWarm: clonePtr(s.CacheWarm),
+			CacheExpires: s.CacheExpires, Source: s.Source, At: s.At, ReadAt: s.ReadAt}
+	}
 	return view
+}
+
+// planReading is the public view of a box's plan: every field but Session,
+// the conversation the report named.
+func planReading(p *ObservedPlan) *agentplan.Reading {
+	if p == nil {
+		return nil
+	}
+	r := &agentplan.Reading{Name: p.Name, Source: p.Source, At: p.At, ReadAt: p.ReadAt}
+	for _, w := range p.Windows {
+		// A conversion, so a field added to ObservedWindow fails to compile
+		// here until the view decides whether to show it.
+		r.Windows = append(r.Windows, agentplan.Window(w))
+	}
+	if c := p.Credits; c != nil {
+		r.Credits = &agentplan.Credits{Unlimited: clonePtr(c.Unlimited), Balance: c.Balance}
+	}
+	return r
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 func previousViews(ps []Previous) []PreviousView {

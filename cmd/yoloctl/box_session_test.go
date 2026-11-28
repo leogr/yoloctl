@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -101,6 +102,7 @@ func keys(t *testing.T, raw json.RawMessage) []string {
 func statusFixture() *agentsession.Status {
 	at := time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)
 	used, percent := int64(84000), 42
+	cost, estimate, added, removed, warm, unlimited := 0.52, true, int64(120), int64(7), true, false
 	return &agentsession.Status{
 		Provider: "claude", Policy: "last (default)", Tracked: true,
 		ID: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", AssignedAt: &at, AssignedSource: "switched", Selection: "reported",
@@ -114,7 +116,11 @@ func statusFixture() *agentsession.Status {
 			Context:  &agentsession.ContextView{Size: 200000, Used: &used, Percent: &percent, Source: "statusline", At: at, ReadAt: at},
 			State:    &agentsession.StateView{Kind: "waiting_permission", Source: "hook", At: at, ReadAt: at},
 			Diverged: &agentsession.DivergenceView{ID: "5d1c0000-0000-4000-8000-000000000001", Source: "clear", At: at, ReadAt: at, Pending: true},
-			Live:     "current", PendingOutcome: "mismatch"},
+			Plan: &agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 35, ResetsAt: at}}, Name: "pro",
+				Credits: &agentplan.Credits{Unlimited: &unlimited, Balance: "12.5"}, Source: "statusline", At: at, ReadAt: at},
+			Session: &agentsession.SessionView{CostUSD: &cost, CostEstimate: &estimate, LinesAdded: &added, LinesRemoved: &removed,
+				CacheWarm: &warm, CacheExpires: at, Source: "statusline", At: at, ReadAt: at},
+			Live: "current", PendingOutcome: "mismatch"},
 		Previous: []agentsession.PreviousView{{ID: "5d1c0000-0000-4000-8000-000000000000", EndedAt: at, Why: "new-session"},
 			{ID: "5d1c0000-0000-4000-8000-000000000002", EndedAt: at, Why: "switched", To: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", Source: "resume"}},
 		Note: "n",
@@ -135,7 +141,7 @@ func checkConversationShape(t *testing.T, surface string, raw json.RawMessage) {
 		"launch":   {"at", "detail", "generation", "holder", "incarnation", "kind", "operation", "state"},
 		"resume":   {"at", "detail", "generation", "outcome", "requested"},
 		"current":  {"at", "generation", "id", "read_at", "source"},
-		"observed": {"at", "context", "detail", "diverged", "effort", "generation", "health", "id", "live", "model", "pending_outcome", "read_at", "source", "state", "version"},
+		"observed": {"at", "context", "detail", "diverged", "effort", "generation", "health", "id", "live", "model", "pending_outcome", "plan", "read_at", "session", "source", "state", "version"},
 	} {
 		if got := keys(t, doc[section]); !slices.Equal(got, want) {
 			t.Errorf("%s conversation.%s keys = %v, want %v", surface, section, got, want)
@@ -156,6 +162,20 @@ func checkConversationShape(t *testing.T, surface string, raw json.RawMessage) {
 	}
 	if got := keys(t, observed["diverged"]); !slices.Equal(got, []string{"at", "id", "pending", "read_at", "source"}) {
 		t.Errorf("%s conversation.observed.diverged keys = %v", surface, got)
+	}
+	if got := keys(t, observed["plan"]); !slices.Equal(got, []string{"at", "credits", "name", "read_at", "source", "windows"}) {
+		t.Errorf("%s conversation.observed.plan keys = %v", surface, got)
+	}
+	var plan struct {
+		Windows []json.RawMessage `json:"windows"`
+		Credits json.RawMessage   `json:"credits"`
+	}
+	_ = json.Unmarshal(observed["plan"], &plan)
+	if len(plan.Windows) != 1 || !slices.Equal(keys(t, plan.Windows[0]), []string{"name", "resets_at", "used"}) || !slices.Equal(keys(t, plan.Credits), []string{"balance", "unlimited"}) {
+		t.Errorf("%s conversation.observed.plan = %s", surface, observed["plan"])
+	}
+	if got := keys(t, observed["session"]); !slices.Equal(got, []string{"at", "cache_expires", "cache_warm", "cost_estimate", "cost_usd", "lines_added", "lines_removed", "read_at", "source"}) {
+		t.Errorf("%s conversation.observed.session keys = %v", surface, got)
 	}
 	var previous []json.RawMessage
 	_ = json.Unmarshal(doc["previous"], &previous)

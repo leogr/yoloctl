@@ -11,6 +11,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/session"
@@ -182,9 +183,19 @@ func (src telemetrySource) inventory(ctx context.Context, accounts []spaceteleme
 		// Counters need the init PID; declarations remain accurate without it.
 		states = nil
 	}
+	// Each inventory attaches the plans to its own copy: the account list is
+	// reused across inventories between its slower reads.
+	plans := sharedPlans(boxes)
+	inv.Accounts = slices.Clone(inv.Accounts)
+	for i := range inv.Accounts {
+		if shared := agentplan.ForAccount(plans, src.space, inv.Accounts[i].Name); len(shared) > 0 {
+			inv.Accounts[i].Plans = shared
+		}
+	}
 	var live []liveBox
 	for _, b := range boxes {
 		tb := telemetryBox(b)
+		tb.Plan = boxSharedPlan(plans, b)
 		st, ok := states[b.Name]
 		if ok && st.Running {
 			tb.Container = st.ID

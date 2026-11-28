@@ -161,6 +161,11 @@ blocks a launch, but an unverifiable bound root or a foreign bind fails closed
 before dispatch. Views show the live launch's reports read-only.
 [14](#source-14)
 
+[FACT] A box's views also show its own plan and session reports. The chat's
+inventory, the space view and `account show --json` carry one plan reading per
+space, container account and agent: the newest that any existing container
+observed, named by its box. No view asks a provider for it. [26](#source-26)
+
 [FACT] A profile's reporter (`session.observe.push`) is one of its required
 features, so every box of that agent composes it and an existing box gains it
 with its next recreate; Claude's is a managed status line, which also runs the
@@ -215,3 +220,4 @@ a read showing it stopped (never after a lost or uncertain result).
 23. <a id="source-23"></a> [Saved conversation presence](../digests/resume-file-presence.md).
 24. <a id="source-24"></a> [Pre-native boxes](../digests/pre-native-boxes.md).
 25. <a id="source-25"></a> [Model and effort on resume](../digests/resume-model-effort.md).
+26. <a id="source-26"></a> [Shared plan readings](../digests/plan-sharing.md).

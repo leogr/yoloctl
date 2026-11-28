@@ -1,6 +1,7 @@
 package agentsession
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -393,6 +394,33 @@ func TestApplyAPlanLineChangesOnlyThePlan(t *testing.T) {
 	}
 	if o.Plan == nil || o.Plan.Windows[0].Used != 41 || o.Plan.Source != SourceQuery || !o.Plan.At.Equal(time.Unix(2040, 0)) {
 		t.Fatalf("the plan line sets the plan with its own time, another thread's never: %+v", o.Plan)
+	}
+}
+
+// A box's own plan and session reach its view with their times and source,
+// without the conversation they were reported for, and as copies.
+func TestObservedViewCarriesPlanAndSession(t *testing.T) {
+	at, unlimited, cost, estimate, lines := time.Unix(2000, 0).UTC(), true, 0.52, true, int64(7)
+	o := &Observed{
+		Plan: &ObservedPlan{Windows: []ObservedWindow{{Name: "5h", Used: 105, ResetsAt: at.Add(time.Hour)}}, Name: "pro",
+			Credits: &ObservedCredits{Unlimited: &unlimited, Balance: "12.5"}, Source: SourceQuery, Session: convA, At: at, ReadAt: at.Add(time.Second)},
+		Session: &ObservedSession{CostUSD: &cost, CostEstimate: &estimate, LinesAdded: &lines, Source: SourceStatusLine, Session: convA, At: at, ReadAt: at},
+	}
+	v := observedView(o)
+	p, ss := v.Plan, v.Session
+	if p == nil || len(p.Windows) != 1 || p.Windows[0].Used != 105 || !p.Windows[0].ResetsAt.Equal(at.Add(time.Hour)) || p.Name != "pro" ||
+		p.Credits == nil || !*p.Credits.Unlimited || p.Credits.Balance != "12.5" || p.Source != SourceQuery || !p.At.Equal(at) || !p.ReadAt.Equal(at.Add(time.Second)) {
+		t.Fatalf("plan view: %+v", p)
+	}
+	if ss == nil || *ss.CostUSD != 0.52 || !*ss.CostEstimate || *ss.LinesAdded != 7 || ss.LinesRemoved != nil || ss.Source != SourceStatusLine || !ss.At.Equal(at) {
+		t.Fatalf("session view: %+v", ss)
+	}
+	*o.Session.CostUSD, *o.Plan.Credits.Unlimited, o.Plan.Windows[0].Used = 9, false, 1
+	if *ss.CostUSD != 0.52 || !*p.Credits.Unlimited || p.Windows[0].Used != 105 {
+		t.Fatal("the view shares the record's values")
+	}
+	if raw, err := json.Marshal(v); err != nil || strings.Contains(string(raw), convA) {
+		t.Fatalf("the view leaks the reported conversation: %s %v", raw, err)
 	}
 }
 
