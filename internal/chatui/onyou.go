@@ -14,11 +14,11 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-// The view of requests waiting on this person. Its label is a placeholder
-// leogr may rename; the ID and command stay stable so references to the
-// view survive a rename.
+// The view of requests waiting on this person. Its label may change;
+// the ID and command stay stable so references to the view survive a
+// rename.
 const (
-	onYouTitle   = "On you"
+	onYouTitle   = "Your call"
 	onYouViewID  = "on-you"
 	onYouCommand = "/waiting"
 )

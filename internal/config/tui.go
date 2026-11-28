@@ -438,7 +438,7 @@ markdown:
   mermaid: true
 
 chat:
-  # A waiting terminal in chat's On you view: live (default) offers Act
+  # A waiting terminal in chat's Your call view: live (default) offers Act
   # here, answering inside the view after you choose it; readonly shows a
   # read-only screen and Attach only.
   terminal_peek: live

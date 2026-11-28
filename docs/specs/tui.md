@@ -201,7 +201,7 @@ is shown, outside the participant overlay) [17](#source-17),
 quick-reply questions (a final `choices` fence shown as chips that prepare an
 editable, literal reply to that message, inert to Enter until edited)
 [62](#source-62),
-an On you view (`/waiting` or Ctrl+G) of questions addressed to the local
+an On you view, shown as Your call (`/waiting` or Ctrl+G), of questions addressed to the local
 account across joined channels' loaded history [63](#source-63), and terminal
 waits whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`)

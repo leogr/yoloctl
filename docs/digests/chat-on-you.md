@@ -1,6 +1,6 @@
 # Chat On you view
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes.
 
 [FACT] The view lists the questions waiting on the local account across the
 loaded history of every channel with confirmed membership (or the legacy
@@ -11,9 +11,9 @@ counts) whose text is a quick-reply question and whose first token is
 `@name` alone, resolved by the shared name resolver uniquely to the local
 account. `@all`, `@here`, a later or second mention (after spaces, tabs or
 punctuation), an unbound or
-conflicting name, and an FYI without choices make no row. Its label is a
-placeholder in one constant; its stable ID `on-you` and `OpenView` serve
-later references. [1](#source-1) [4](#source-4)
+conflicting name, and an FYI without choices make no row. Its label, "Your
+call", is one constant; its stable ID `on-you`, the `/waiting` command and
+`OpenView` serve later references, and the code still names the view On you. [1](#source-1) [4](#source-4)
 
 [FACT] A row leaves the list when this account's confirmed reply to it is
 loaded in the same channel (either list, either order), when a confirmed
@@ -24,7 +24,7 @@ the question stays loaded. Dismiss is
 local to the running view: it sends nothing and is forgotten when chat
 closes. [1](#source-1) [2](#source-2) [4](#source-4)
 
-[FACT] `/waiting` (as the whole draft) and a last row `On you (N)` in the
+[FACT] `/waiting` (as the whole draft) and a last row `Your call (N)` in the
 Ctrl+G picker open it over the current channel, whose position, selection,
 focus, filter and draft stay as they were; arrivals under it stay unread
 until that channel is shown again. Esc closes it and channel navigation leaves it. While it is open it
