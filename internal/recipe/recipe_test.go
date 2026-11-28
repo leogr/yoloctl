@@ -1,0 +1,364 @@
+package recipe
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func mustBuiltin(t *testing.T, name string) *Recipe {
+	t.Helper()
+	it, err := Lookup(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ParseRecipe(it.Raw)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return r
+}
+
+func agentReport(t *testing.T, rep Report, agent string) AgentReport {
+	t.Helper()
+	for _, a := range rep.Agents {
+		if a.Agent == agent {
+			return a
+		}
+	}
+	t.Fatalf("no report for agent %q", agent)
+	return AgentReport{}
+}
+
+func frames(t *testing.T, name string) []Frame {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	out, err := ReadFrames(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func screensFor(t *testing.T, r *Recipe, agent string) *Screens {
+	t.Helper()
+	s, ok, err := r.ScreensFor(agent)
+	if err != nil || !ok {
+		t.Fatalf("screens for %s: ok=%v err=%v", agent, ok, err)
+	}
+	return s
+}
+
+// The built-ins are valid, and the check says what each can send per agent.
+func TestBuiltinsCheckAndBound(t *testing.T) {
+	for _, name := range []string{"quota", "prompt", "workdir-changes"} {
+		rep := Check(mustBuiltin(t, name))
+		if !rep.Valid() {
+			t.Fatalf("%s: %v", name, rep.Errors)
+		}
+		for _, a := range rep.Agents {
+			if len(a.Refused) > 0 {
+				t.Errorf("%s for %q refused: %v", name, a.Agent, a.Refused)
+			}
+		}
+	}
+	quota := Check(mustBuiltin(t, "quota"))
+	if got := agentReport(t, quota, "claude").Bound.Describe(); got != `at most 6 keys (escape ×4, text "/usage", enter)` {
+		t.Errorf("quota claude: %s", got)
+	}
+	if got := agentReport(t, quota, "codex").Bound.Describe(); got != `at most 2 keys (text "/status", enter)` {
+		t.Errorf("quota codex: %s", got)
+	}
+	if got := agentReport(t, quota, "").Bound.Describe(); got != "nothing" {
+		t.Errorf("quota other agents: %s", got)
+	}
+	if quota.AnswersQuestions {
+		t.Error("quota stops on a person's screen: it does not answer questions")
+	}
+	prompt := Check(mustBuiltin(t, "prompt"))
+	if got := agentReport(t, prompt, "claude").Bound.Describe(); got != `at most 4 keys (escape ×2, text "${input.prompt}", enter)` {
+		t.Errorf("prompt claude: %s", got)
+	}
+	if got := agentReport(t, prompt, "").Bound.Describe(); got != "nothing" {
+		t.Errorf("prompt on other agents (also agentless): %s", got)
+	}
+	wd := Check(mustBuiltin(t, "workdir-changes"))
+	b := agentReport(t, wd, "").Bound
+	if b.KeyCount() != 0 || b.CommandCount() != 1 {
+		t.Errorf("workdir-changes: %s", b.Describe())
+	}
+	if _, ok := b.Commands["git -C ${box.workdir} status --porcelain=v2 --branch"]; !ok {
+		t.Errorf("workdir-changes command lines: %v", b.Commands)
+	}
+}
+
+// The saved Claude frames: the empty prompt is "❯" + U+00A0 at column 2; the
+// usage panel wins over the other panel; closing returns the prompt.
+func TestClaudeScreensOnSavedFrames(t *testing.T) {
+	scr := screensFor(t, mustBuiltin(t, "quota"), "claude")
+	want := map[string][]string{
+		"claude-usage-open.jsonl":  {"prompt_empty", "usage_panel"},
+		"claude-usage-close.jsonl": {"usage_panel", "prompt_empty"},
+	}
+	for file, names := range want {
+		fs := frames(t, file)
+		if len(fs) != len(names) {
+			t.Fatalf("%s: %d frames", file, len(fs))
+		}
+		for i, f := range fs {
+			got, all, err := scr.Showing(f, nil)
+			if err != nil || got != names[i] {
+				t.Errorf("%s rev %d: %q (all %v, err %v), want %q", file, f.Revision, got, all, err, names[i])
+			}
+		}
+	}
+	panel := frames(t, "claude-usage-open.jsonl")[1]
+	_, all, _ := scr.Showing(panel, nil)
+	if !slices.Equal(all, []string{"usage_panel", "other_panel"}) {
+		t.Errorf("panel matches %v", all)
+	}
+	fields := map[string]Field{
+		"session_used":   {After: `Current session`, Pattern: `(\d+)% used`},
+		"session_resets": {After: `Current session`, Pattern: `Resets (.+)`},
+		"week_used":      {After: `Current week \(all models\)`, Pattern: `(\d+)% used`},
+		"week_resets":    {After: `Current week \(all models\)`, Pattern: `Resets (.+)`},
+		"fable_used":     {After: `Current week \(Opus\)`, Pattern: `(\d+)% used`},
+	}
+	got, err := ReadFields(panel.Lines, fields, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantVals := map[string]string{"session_used": "26", "session_resets": "9:20pm (UTC)", "week_used": "15", "week_resets": "Nov 3, 8am (UTC)", "fable_used": Unavailable}
+	for k, v := range wantVals {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+// A read stops at the next empty line: a missing session Resets line is
+// unavailable, never the week's.
+func TestReadStopsAtEmptyLine(t *testing.T) {
+	lines := []string{"   Current session", "   ███   26% used", "", "   Current week (all models)", "   ██  15% used", "   Resets Nov 3"}
+	got, _ := ReadFields(lines, map[string]Field{"r": {After: "Current session", Pattern: "Resets (.+)"}}, nil)
+	if got["r"] != Unavailable {
+		t.Fatalf("got %q", got["r"])
+	}
+}
+
+// Codex: the placeholder (cursor at column 2) is a free prompt, also while
+// Codex works; "› /status" with the cursor after it is a person's draft.
+func TestCodexScreensOnSavedFrames(t *testing.T) {
+	scr := screensFor(t, mustBuiltin(t, "quota"), "codex")
+	fs := frames(t, "codex-status.jsonl")
+	for i, want := range []string{"prompt_draft", "prompt_while_working"} {
+		got, all, err := scr.Showing(fs[i], nil)
+		if err != nil || got != want {
+			t.Errorf("rev %d: %q (all %v, err %v), want %q", fs[i].Revision, got, all, err, want)
+		}
+	}
+}
+
+// The new reply is the whole block below this run's /status whose own text
+// is new: 57% on the saved pair; the old 60% never counts, also when the
+// screen scrolled.
+func TestCodexNewReply(t *testing.T) {
+	fs := frames(t, "codex-status.jsonl")
+	nb := NewBlock{AfterCommand: "/status", Start: `^\s+>_ OpenAI Codex`, End: `^\s+Weekly limit:`}
+	block, ok, err := NewReply(fs[0], fs[1], nb)
+	if err != nil || !ok {
+		t.Fatalf("no new reply: %v", err)
+	}
+	got, _ := ReadFields(block, map[string]Field{"context_left": {After: "Context window:", Pattern: `(\d+)% left`}, "week_left": {After: "Weekly limit:", Pattern: `(\d+)% left`}}, nil)
+	if got["context_left"] != "57" || got["week_left"] != "19" {
+		t.Fatalf("read %v", got)
+	}
+	if _, ok, _ := NewReply(fs[0], fs[0], nb); ok {
+		t.Error("the same frame twice gave a new reply")
+	}
+	scrolled := fs[0]
+	scrolled.Lines = append(append([]string{}, fs[0].Lines[10:]...), make([]string, 10)...)
+	if _, ok, _ := NewReply(scrolled, fs[0], nb); ok {
+		t.Error("the old reply scrolled away and back counted as new")
+	}
+	if _, ok, _ := NewReply(fs[0], scrolled, nb); ok {
+		t.Error("the old reply scrolled counted as new")
+	}
+}
+
+// An input enters a pattern as one group; an `after` screen needs exactly one
+// line, so a wrapped command never matches.
+func TestPatternInputsAndWrappedCommand(t *testing.T) {
+	sc := Screen{After: &AfterOn{Label: "Bash command", Pattern: `^\s+${input.allow}\s*$`}}
+	in := map[string]string{"allow": `go test \./internal/chatui/( -run \w+)?`}
+	frame := func(lines ...string) Frame { return Frame{Lines: append([]string{"Bash command", ""}, lines...)} }
+	for _, c := range []struct {
+		lines []string
+		want  bool
+	}{
+		{[]string{"  go test ./internal/chatui/ -run TestStatus"}, true},
+		{[]string{"  go test ./internal/chatui/ -run X; rm -rf build"}, false},
+		{[]string{"  go test ./internal/chatui/", "  -run X; rm -rf build"}, false},
+	} {
+		got, err := sc.Match(frame(c.lines...), in)
+		if err != nil || got != c.want {
+			t.Errorf("%q: %v (err %v), want %v", c.lines, got, err, c.want)
+		}
+	}
+	re, err := Pattern(`^\s+${input.allow}$`, map[string]string{"allow": "go vet|status"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if re.MatchString("  git status --short") || !re.MatchString("  status") {
+		t.Errorf("input not grouped: %s", re)
+	}
+}
+
+func parse(t *testing.T, src string) *Recipe {
+	t.Helper()
+	r, err := ParseRecipe([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func refusedFor(rep Report, agent string) string {
+	for _, a := range rep.Agents {
+		if a.Agent == agent {
+			return strings.Join(a.Refused, "; ")
+		}
+	}
+	return ""
+}
+
+// Enter on the prompt is submit on this run's typed text; Enter on a question
+// with its option selected is an ordinary key.
+func TestEnterRules(t *testing.T) {
+	base := "version: 1\nscreens: {claude: claude}\nextra_screens:\n  claude:\n    allowed_yes: {line: ['Do you want to proceed\\?', '^\\s*❯ 1\\. Yes'], kind: person}\nsteps:\n"
+	for _, c := range []struct {
+		steps, refused string
+	}{
+		{"  - key: {name: enter, on: allowed_yes}\n", ""},
+		{"  - key: {name: enter, on: prompt_empty}\n", "Enter on the prompt is submit"},
+		{"  - key: {name: enter, on: prompt_draft}\n", "Enter on the prompt is submit"},
+		{"  - submit: {}\n", "submit with no type before it"},
+		{"  - type: {text: hi, on: prompt_empty}\n  - submit: {}\n  - submit: {}\n", "submit with no type before it"},
+		{"  - type: {text: hi, on: prompt_draft}\n", "type needs a free prompt"},
+		{"  - wait: {for: [nope]}\n", `screen "nope" is not defined for claude`},
+	} {
+		rep := Check(parse(t, base+c.steps))
+		if !rep.Valid() {
+			t.Fatalf("%q: %v", c.steps, rep.Errors)
+		}
+		got := refusedFor(rep, "claude")
+		if c.refused == "" && got != "" || c.refused != "" && !strings.Contains(got, c.refused) {
+			t.Errorf("%q: refused %q, want %q", c.steps, got, c.refused)
+		}
+	}
+}
+
+// Mistakes in a file are reported before anything runs.
+func TestInvalidFiles(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{"version: 1\nsteps:\n  - wiat: {for: [x]}\n", "field wiat not found"},
+		{"version: 2\nsteps:\n  - stop: {outcome: ok}\n", "version must be 1"},
+		{"version: 1\nsteps:\n  - repeat: {max: 0, steps: [{stop: {outcome: ok}}]}\n", "repeat max must be a number of at least 1"},
+		{"version: 1\nsteps:\n  - key: {name: return, on: x}\n", `key "return" is not a key name`},
+		{"version: 1\nsteps:\n  - stop: {outcome: done}\n", `stop outcome "done"`},
+		{"version: 1\nsteps:\n  - set: {a: \"=${b}*2\"}\n", "allows whole numbers"},
+		{"version: 1\nsteps:\n  - type: {input: prompt, on: x}\n", `input "prompt", which is not declared`},
+		{"version: 1\nsteps:\n  - read: {from: exec, fields: {v: {pattern: 'x'}}}\n", "needs a group"},
+		{"version: 1\nsteps:\n  - wait: {gone: x, within: 3s}\n", "wait gone has no within"},
+		{"version: 1\nguards:\n  - if: {input: {a: b}}\n    stop: {outcome: ok}\nsteps:\n  - stop: {outcome: ok}\n", "a guard tests the screen or peer input only"},
+	} {
+		r, err := ParseRecipe([]byte(c.src))
+		if err != nil {
+			if !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%q: %v, want %q", c.src, err, c.want)
+			}
+			continue
+		}
+		rep := Check(r)
+		if !strings.Contains(strings.Join(rep.Errors, "; "), c.want) {
+			t.Errorf("%q: %v, want %q", c.src, rep.Errors, c.want)
+		}
+	}
+}
+
+// A recipe without a guard on a person's screen says it answers questions.
+func TestAnswersQuestions(t *testing.T) {
+	src := "version: 1\nscreens: {claude: claude}\nsteps:\n  - key: {name: escape, on: question}\n"
+	if !Check(parse(t, src)).AnswersQuestions {
+		t.Error("a recipe sending keys with no person guard must say it answers questions")
+	}
+}
+
+// Steps after a branch that always stops are not reached; repeats multiply.
+func TestBoundBranchesAndRepeats(t *testing.T) {
+	src := `version: 1
+screens: {claude: claude}
+steps:
+  - if: {box: {agent: none}}
+    then: [{stop: {outcome: unsupported}}]
+  - repeat:
+      max: 3
+      steps:
+        - repeat: {max: 2, steps: [{key: {name: escape, on: other_panel}}]}
+  - stop: {outcome: ok}
+`
+	rep := Check(parse(t, src))
+	if got := agentReport(t, rep, "claude").Bound.Keys["escape"]; got != 6 {
+		t.Errorf("escape bound %d, want 6", got)
+	}
+	if got := agentReport(t, rep, "none"); got.Bound.KeyCount() != 0 || len(got.Refused) != 0 {
+		t.Errorf("agentless: %+v", got)
+	}
+	if got := refusedFor(rep, ""); !strings.Contains(got, "no screens for any other agent") {
+		t.Errorf("other agents: %q", got)
+	}
+}
+
+// The catalog: built-ins are read-only; custom items live in the config dir
+// and may not reuse a built-in name.
+func TestCatalog(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("YOLOCTL_HOME", "")
+	for _, n := range []string{"quota", "prompt", "workdir-changes", "screens/claude", "screens/codex"} {
+		if !IsBuiltin(n) {
+			t.Errorf("%s is not a built-in", n)
+		}
+	}
+	p, err := CustomPath("screens/my-claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("version: 1\nscreens:\n  prompt_empty: {cursor_row: '^❯', kind: free}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	names, err := CustomNames()
+	if err != nil || !slices.Equal(names, []string{"screens/my-claude"}) {
+		t.Fatalf("custom names %v, %v", names, err)
+	}
+	r := parse(t, "version: 1\nscreens: {claude: my-claude}\nsteps:\n  - wait: {for: [prompt_empty]}\n")
+	if refused := refusedFor(Check(r), "claude"); refused != "" {
+		t.Errorf("custom screen set: %s", refused)
+	}
+	shadow, _ := CustomPath("quota")
+	if err := os.WriteFile(shadow, []byte("version: 1\nsteps: [{stop: {outcome: ok}}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CustomNames(); err == nil || !strings.Contains(err.Error(), "may not reuse a built-in name") {
+		t.Errorf("shadowing a built-in: %v", err)
+	}
+}

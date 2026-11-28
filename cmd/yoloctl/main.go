@@ -231,6 +231,7 @@ path. An ephemeral workdir uses /workdir directly.`,
 		newAgentCmd(),
 		newFeatureCmd(),
 		newCapabilityCmd(),
+		newRecipeCmd(),
 	)
 	rejectUnknownCommandGroups(cmd)
 	registerSpaceOperations(cmd)

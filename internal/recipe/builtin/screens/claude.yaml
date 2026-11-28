@@ -1,0 +1,9 @@
+version: 1
+description: Claude Code's screens, from the team's saved checks
+screens:
+  question:     {line: 'Do you want to', kind: person}
+  prompt_draft: {cursor_row: '^❯[\x{00A0} ]\S', kind: person, prompt: true}
+  usage_panel:  {line: ['^\s+Settings\s+Status\s+Config\s+Usage\s+Stats', '^\s+Current session$'], kind: closable, close_key: escape}
+  other_panel:  {line: '^\s+Settings\s+Status\s+Config\s+Usage\s+Stats', kind: closable, close_key: escape}
+  working:      {line: 'esc to interrupt', kind: busy}
+  prompt_empty: {cursor_row: '^❯\x{00A0}?$', cursor_col: 2, kind: free, prompt: true}

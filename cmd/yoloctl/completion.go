@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/ocifeature"
+	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -146,6 +147,13 @@ func registerCompletions(root *cobra.Command) {
 		{[]string{"capability", "copy"}, copyArgs(completeCapabilities)},
 		{[]string{"capability", "edit"}, firstArgOnly(completeCustomCapabilities)},
 		{[]string{"capability", "destroy"}, firstArgOnly(completeCustomCapabilities)},
+
+		// recipe catalog: show/check = any recipe or screen set; edit/destroy = custom only.
+		{[]string{"recipe", "show"}, firstArgOnly(completeRecipes)},
+		{[]string{"recipe", "check"}, firstArgOnly(completeRecipes)},
+		{[]string{"recipe", "copy"}, copyArgs(completeRecipes)},
+		{[]string{"recipe", "edit"}, firstArgOnly(completeCustomRecipes)},
+		{[]string{"recipe", "destroy"}, firstArgOnly(completeCustomRecipes)},
 
 		// image — PROFILE or catalog REF for refresh; catalog REF for pull.
 		{[]string{"image", "pull"}, firstArgOnly(completeCatalogRefs)},
@@ -349,6 +357,15 @@ func completeCustomFeatures(_ *cobra.Command, _ []string, _ string) ([]cobra.Com
 
 func completeCustomCapabilities(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	return complete(customCapabilityNames())
+}
+
+func completeRecipes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	custom, err := recipe.CustomNames()
+	return complete(append(recipe.BuiltinNames(), custom...), err)
+}
+
+func completeCustomRecipes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	return complete(recipe.CustomNames())
 }
 
 // completeNoArgs offers nothing and suppresses file completion for positionals

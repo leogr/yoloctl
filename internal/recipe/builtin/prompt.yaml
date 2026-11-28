@@ -1,0 +1,53 @@
+version: 1
+description: Type a prompt into the box's agent and submit it; optionally watch it work and become ready again
+inputs:
+  prompt:     {required: true}
+  wait_reply: {default: "no"}
+outputs: [observed]
+screens: {claude: claude, codex: codex}
+guards:
+  - if: {any_kind: person}
+    stop: {outcome: needs_human, reason: "a person's screen: ${screen}"}
+  - if: {peer_input: "yes"}
+    stop: {outcome: needs_human, reason: "someone else is typing"}
+  - if: {kind: busy, while: key}
+    stop: {outcome: busy, reason: "the agent is working"}
+steps:
+  - if: {box: {agent: claude}}
+    then:
+      - wait: {for: [other_panel, working, prompt_empty], within: 3s}
+      - if: {screen: working}
+        then:
+          - stop: {outcome: busy, reason: "the agent is working; try again when it is ready"}
+      - repeat:
+          max: 2
+          until: {screen: prompt_empty}
+          steps:
+            - if: {screen: other_panel}
+              then:
+                - key: {name: escape, on: other_panel}
+                - wait: {gone: other_panel}
+              else:
+                - stop: {outcome: needs_human, reason: "the prompt is not free: ${screen}"}
+    else:
+      - if: {box: {agent: codex}}
+        then:
+          - wait: {for: [working, prompt_while_working, prompt_empty], within: 3s}
+          - if: {screen_in: [working, prompt_while_working]}
+            then:
+              - stop: {outcome: busy, reason: "the agent is working; try again when it is ready"}
+        else:
+          - stop: {outcome: unsupported, reason: "no prompt screens for agent ${box.agent}"}
+  - type: {input: prompt, on: prompt_empty}
+  - submit: {}
+  - set: {observed: submitted}
+  - if: {input: {wait_reply: "yes"}}
+    then:
+      - if: {box: {agent: codex}}
+        then:
+          - wait: {for: [working, prompt_while_working]}
+        else:
+          - wait: {for: [working]}
+      - wait: {for: [prompt_empty]}                  # idle again
+      - set: {observed: working_then_ready}
+  - stop: {outcome: ok}

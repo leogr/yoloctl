@@ -1,0 +1,342 @@
+package recipe
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// Frame is one screen observation: its visible lines and cursor.
+type Frame struct {
+	Revision  uint64
+	Lines     []string
+	CursorRow int
+	CursorCol int
+}
+
+// Screens is the resolved set for one agent: this recipe's extra screens
+// first, then the set's, each in file order.
+type Screens struct {
+	Agent  string
+	Set    string
+	names  []string
+	byName map[string]Screen
+}
+
+// Names lists the screens in the order they are tested.
+func (s *Screens) Names() []string { return append([]string(nil), s.names...) }
+
+// Get returns a screen by name.
+func (s *Screens) Get(name string) (Screen, bool) {
+	sc, ok := s.byName[name]
+	return sc, ok
+}
+
+func newScreens(agent, set string) *Screens {
+	return &Screens{Agent: agent, Set: set, byName: map[string]Screen{}}
+}
+
+func (s *Screens) add(name string, sc Screen) {
+	if _, dup := s.byName[name]; dup {
+		return
+	}
+	s.names = append(s.names, name)
+	s.byName[name] = sc
+}
+
+// inputGroup marks where an input enters a pattern: always as one group, so an
+// input like `a|b` cannot widen the pattern around it.
+var inputRef = regexp.MustCompile(`\$\{input\.([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// Pattern compiles a screen or field pattern, putting each ${input.NAME} in as
+// one non-capturing group. With inputs nil every input is a placeholder, for
+// checking a file before a run.
+func Pattern(p string, inputs map[string]string) (*regexp.Regexp, error) {
+	var missing string
+	expanded := inputRef.ReplaceAllStringFunc(p, func(m string) string {
+		name := inputRef.FindStringSubmatch(m)[1]
+		if inputs == nil {
+			return "(?:x)"
+		}
+		v, ok := inputs[name]
+		if !ok {
+			missing = name
+			return ""
+		}
+		return "(?:" + v + ")"
+	})
+	if missing != "" {
+		return nil, fmt.Errorf("pattern %q uses input %q, which was not given", p, missing)
+	}
+	re, err := regexp.Compile(expanded)
+	if err != nil {
+		return nil, fmt.Errorf("pattern %q: %v", p, err)
+	}
+	return re, nil
+}
+
+// Match reports whether all of a screen's conditions hold on f.
+func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
+	for _, p := range sc.Line {
+		re, err := Pattern(p, inputs)
+		if err != nil {
+			return false, err
+		}
+		if !anyLine(f.Lines, re) {
+			return false, nil
+		}
+	}
+	for _, p := range sc.NotLine {
+		re, err := Pattern(p, inputs)
+		if err != nil {
+			return false, err
+		}
+		if anyLine(f.Lines, re) {
+			return false, nil
+		}
+	}
+	if sc.CursorRow != "" {
+		re, err := Pattern(sc.CursorRow, inputs)
+		if err != nil {
+			return false, err
+		}
+		if f.CursorRow < 0 || f.CursorRow >= len(f.Lines) || !re.MatchString(f.Lines[f.CursorRow]) {
+			return false, nil
+		}
+	}
+	if c := sc.CursorCol; c != nil {
+		if c.IsMin && f.CursorCol < c.Min || !c.IsMin && f.CursorCol != c.Exact {
+			return false, nil
+		}
+	}
+	if a := sc.After; a != nil {
+		label, err := Pattern(a.Label, inputs)
+		if err != nil {
+			return false, err
+		}
+		re, err := Pattern(a.Pattern, inputs)
+		if err != nil {
+			return false, err
+		}
+		// Exactly one line after the label, up to the next empty line: a
+		// command wrapped or cut over two lines never matches, so it gets no key.
+		block, ok := afterBlock(f.Lines, label)
+		if !ok || len(block) != 1 || !re.MatchString(block[0]) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func anyLine(lines []string, re *regexp.Regexp) bool {
+	for _, l := range lines {
+		if re.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// afterBlock is the non-empty lines after the first line matching label, up
+// to the next empty line.
+func afterBlock(lines []string, label *regexp.Regexp) ([]string, bool) {
+	for i, l := range lines {
+		if !label.MatchString(l) {
+			continue
+		}
+		j := i + 1
+		for j < len(lines) && strings.TrimSpace(lines[j]) == "" {
+			j++
+		}
+		var out []string
+		for ; j < len(lines) && strings.TrimSpace(lines[j]) != ""; j++ {
+			out = append(out, lines[j])
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// Showing is the screen f shows (the first match in order) and every screen
+// that matches, in order.
+func (s *Screens) Showing(f Frame, inputs map[string]string) (string, []string, error) {
+	var all []string
+	for _, name := range s.names {
+		ok, err := s.byName[name].Match(f, inputs)
+		if err != nil {
+			return "", nil, fmt.Errorf("screen %s: %w", name, err)
+		}
+		if ok {
+			all = append(all, name)
+		}
+	}
+	if len(all) == 0 {
+		return "", nil, nil
+	}
+	return all[0], all, nil
+}
+
+// Unavailable is the value of a field that was not found.
+const Unavailable = "unavailable"
+
+// ReadFields reads each field from lines: Pattern's first group, searched from
+// the first line matching After (that line included) to the next empty line,
+// or over all lines without After; Count counts the lines matching.
+func ReadFields(lines []string, fields map[string]Field, inputs map[string]string) (map[string]string, error) {
+	out := make(map[string]string, len(fields))
+	for name, fd := range fields {
+		v, err := readField(lines, fd, inputs)
+		if err != nil {
+			return nil, fmt.Errorf("field %s: %w", name, err)
+		}
+		out[name] = v
+	}
+	return out, nil
+}
+
+func readField(lines []string, fd Field, inputs map[string]string) (string, error) {
+	if fd.Count != "" {
+		re, err := Pattern(fd.Count, inputs)
+		if err != nil {
+			return "", err
+		}
+		n := 0
+		for _, l := range lines {
+			if re.MatchString(l) {
+				n++
+			}
+		}
+		return fmt.Sprint(n), nil
+	}
+	re, err := Pattern(fd.Pattern, inputs)
+	if err != nil {
+		return "", err
+	}
+	scope := lines
+	if fd.After != "" {
+		label, err := Pattern(fd.After, inputs)
+		if err != nil {
+			return "", err
+		}
+		scope = nil
+		for i, l := range lines {
+			if !label.MatchString(l) {
+				continue
+			}
+			for j := i; j < len(lines); j++ {
+				if j > i && strings.TrimSpace(lines[j]) == "" {
+					break
+				}
+				scope = append(scope, lines[j])
+			}
+			break
+		}
+	}
+	for _, l := range scope {
+		if m := re.FindStringSubmatch(l); len(m) > 1 {
+			return strings.TrimSpace(m[1]), nil
+		}
+	}
+	return Unavailable, nil
+}
+
+// block is one reply block on a frame: its rows and whether both ends show.
+type block struct {
+	start, end int // rows; start -1 when cut at the top, end -1 when cut at the bottom
+	lines      []string
+}
+
+func blocks(f Frame, start, end *regexp.Regexp) []block {
+	var out []block
+	open := -1
+	// A reply whose start scrolled off: its end line before any start.
+	for i, l := range f.Lines {
+		switch {
+		case start.MatchString(l):
+			if open >= 0 { // a start without an end: cut by the next reply
+				out = append(out, block{start: open, end: -1, lines: f.Lines[open:i]})
+			}
+			open = i
+		case end.MatchString(l):
+			if open >= 0 {
+				out = append(out, block{start: open, end: i, lines: f.Lines[open : i+1]})
+				open = -1
+			} else {
+				out = append(out, block{start: -1, end: i, lines: f.Lines[:i+1]})
+			}
+		}
+	}
+	if open >= 0 {
+		out = append(out, block{start: open, end: -1, lines: f.Lines[open:]})
+	}
+	return out
+}
+
+// NewReply finds the reply a command appended: a whole block right below the
+// command's own line whose text matches none of the blocks, whole or cut, on
+// the frame before the command was sent. It returns the block's lines.
+func NewReply(before, after Frame, nb NewBlock) ([]string, bool, error) {
+	start, err := Pattern(nb.Start, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	end, err := Pattern(nb.End, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	old := blocks(before, start, end)
+	var found []string
+	for _, b := range blocks(after, start, end) {
+		if b.start < 0 || b.end < 0 || !belowCommand(after.Lines, b.start, nb.AfterCommand) {
+			continue
+		}
+		if seenBefore(b.lines, old) {
+			continue
+		}
+		found = b.lines // the last such block is the newest
+	}
+	return found, found != nil, nil
+}
+
+func belowCommand(lines []string, start int, command string) bool {
+	for i := start - 1; i >= 0; i-- {
+		if t := strings.TrimSpace(lines[i]); t != "" {
+			return t == command
+		}
+	}
+	return false
+}
+
+// seenBefore reports whether lines equal a block on the earlier frame: a whole
+// one exactly, a cut one where its visible lines sit in the candidate.
+func seenBefore(lines []string, old []block) bool {
+	for _, o := range old {
+		switch {
+		case o.start >= 0 && o.end >= 0:
+			if equal(lines, o.lines) {
+				return true
+			}
+		case o.start < 0: // cut at the top: its lines are the candidate's tail
+			if len(o.lines) <= len(lines) && equal(lines[len(lines)-len(o.lines):], o.lines) {
+				return true
+			}
+		default: // cut at the bottom: its lines are the candidate's head
+			if len(o.lines) <= len(lines) && equal(lines[:len(o.lines)], o.lines) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func equal(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

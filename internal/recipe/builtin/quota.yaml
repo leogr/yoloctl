@@ -1,0 +1,61 @@
+version: 1
+description: Plan usage of the box's agent, read from its own screen (Claude /usage, Codex /status)
+outputs: [week_used, week_resets, session_used, session_resets, read_from, cleanup]
+screens: {claude: claude, codex: codex}
+guards:
+  - if: {any_kind: person}
+    stop: {outcome: needs_human, reason: "a person's screen: ${screen}"}
+  - if: {peer_input: "yes"}
+    stop: {outcome: needs_human, reason: "someone else is typing"}
+  - if: {kind: busy, while: key}
+    stop: {outcome: busy, reason: "the agent is working"}
+steps:
+  - if: {box: {agent: claude}}
+    then:
+      - wait: {for: [usage_panel, other_panel, working, prompt_empty], within: 3s}
+      - if: {screen: usage_panel}                    # already open: read it, zero keys, leave it open
+        then:
+          - read:
+              on: usage_panel
+              fields: &claude_fields
+                session_used:   {after: 'Current session',            pattern: '(\d+)% used'}
+                session_resets: {after: 'Current session',            pattern: 'Resets (.+)'}
+                week_used:      {after: 'Current week \(all models\)', pattern: '(\d+)% used'}
+                week_resets:    {after: 'Current week \(all models\)', pattern: 'Resets (.+)'}
+          - set: {read_from: open_on_entry, cleanup: left_open}
+          - stop: {outcome: ok}
+      - repeat:                                      # free the prompt: one Escape per panel, at most 3
+          max: 3
+          until: {screen: prompt_empty}
+          steps:
+            - if: {screen: other_panel}
+              then:
+                - key: {name: escape, on: other_panel}
+                - wait: {gone: other_panel}
+              else:
+                - stop: {outcome: needs_human, reason: "the prompt is not free: ${screen}"}
+      - type: {text: /usage, on: prompt_empty}
+      - submit: {}
+      - wait: {for: [usage_panel]}                   # under the caller's deadline: a slow panel still counts
+      - read: {on: usage_panel, fields: *claude_fields}
+      - key: {name: escape, on: usage_panel}         # this run opened it: close it once
+      - wait: {gone: usage_panel}
+      - set: {read_from: opened_here, cleanup: closed}
+      - stop: {outcome: ok}
+  - if: {box: {agent: codex}}
+    then:
+      - wait: {for: [prompt_empty, prompt_while_working], within: 3s}
+      - if: {screen_in: [prompt_empty, prompt_while_working]}   # /status also works while Codex works
+        else:
+          - stop: {outcome: needs_human, reason: "the prompt is not free: ${screen}"}
+      - type: {text: /status, on: [prompt_empty, prompt_while_working]}
+      - submit: {}
+      - read:
+          new_block: {after_command: /status, start: '^\s+>_ OpenAI Codex', end: '^\s+Weekly limit:'}
+          fields:
+            week_left:    {after: 'Weekly limit:', pattern: '(\d+)% left'}
+            week_resets:  {after: 'Weekly limit:', pattern: 'resets ([^)]+)'}
+            session_left: {after: '5h limit:',     pattern: '(\d+)% left'}
+      - set: {week_used: "=100-${week_left}", session_used: "=100-${session_left}", read_from: new_reply, cleanup: none}
+      - stop: {outcome: ok}
+  - stop: {outcome: unsupported, reason: "no quota screen for agent ${box.agent}"}

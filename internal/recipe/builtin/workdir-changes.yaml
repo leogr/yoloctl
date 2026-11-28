@@ -1,0 +1,19 @@
+version: 1
+description: The Git branch and number of changed paths in the box's workdir; works on any running box, also agentless
+outputs: [branch, changed]
+steps:
+  - exec: {run: [git, -C, "${box.workdir}", status, --porcelain=v2, --branch]}
+  - if: {var: {exec.exit: "0"}}
+    else:
+      - read: {from: exec_stderr, fields: {not_repo: {pattern: '(not a git repository)'}}}
+      - if: {var: {not_repo: unavailable}}
+        then:
+          - stop: {outcome: command_failed, reason: "git status failed (exit ${exec.exit})"}
+        else:
+          - stop: {outcome: unsupported, reason: "no git repository at ${box.workdir}"}
+  - read:
+      from: exec
+      fields:
+        branch:  {pattern: '^# branch\.head (\S+)$'}
+        changed: {count: '^[^#]'}                    # every line but the "# branch" headers is one changed path
+  - stop: {outcome: ok}

@@ -173,6 +173,13 @@ The process exit status is separate from the frontend's `detached` record.
 A receipt failure can leave valid action results on stdout and still return
 a nonzero exit status. [3](#source-3)
 
+[FACT] `recipe ls/show/copy/edit/destroy` manage recipes (small programs over
+one box) and their screen sets like the feature catalog: built-ins plus custom
+files, a built-in name never reused. `recipe check NAME|--file PATH [--frames
+FILE]` validates a recipe and prints, per agent, the most keys it can send,
+every command line, its guards and whether it answers questions; it runs
+nothing. [44](#source-44)
+
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last
 observed conversation when it differs (the next start resumes it), whether the
@@ -406,3 +413,4 @@ the writable layer require their tool's cache command or explicit recreation
 41. <a id="source-41"></a> [Missing box diagnostics](../digests/missing-box.md).
 42. <a id="source-42"></a> [Controller selection and stop diagnostic](../digests/controller.md).
 43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1175).
+44. <a id="source-44"></a> [Recipes: format, catalog and check](../digests/recipes.md).

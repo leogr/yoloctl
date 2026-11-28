@@ -1,0 +1,8 @@
+version: 1
+description: Codex's screens, from the team's saved checks
+screens:
+  question:             {line: 'Allow command\?|Would you like to', kind: person}
+  prompt_draft:         {cursor_row: '^› \S', cursor_col: {min: 3}, kind: person, prompt: true}
+  prompt_while_working: {line: 'Working \(.*esc to interrupt', cursor_row: '^› (Ask Codex to do anything)?$', cursor_col: 2, kind: free, prompt: true}
+  prompt_empty:         {cursor_row: '^› (Ask Codex to do anything)?$', cursor_col: 2, not_line: 'Working \(.*esc to interrupt', kind: free, prompt: true}
+  working:              {line: 'Working \(.*esc to interrupt', kind: busy}

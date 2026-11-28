@@ -1,0 +1,840 @@
+package recipe
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/leogr/yoloctl/internal/boxuse"
+)
+
+// Kinds a screen may have.
+var kinds = []string{"free", "closable", "person", "busy"}
+
+// Outcomes a recipe's own stop may give; the engine adds the others
+// (unexpected_screen, partial, delivery_unknown, command_not_started,
+// invalid_recipe, no_running_session).
+var stopOutcomes = []string{"ok", "needs_human", "busy", "unsupported", "unconfirmed", "command_failed"}
+
+// Box metadata a recipe may read as ${box.NAME}.
+var boxFields = []string{"name", "space", "agent", "account", "state", "session", "workdir", "agent_version"}
+
+// Report is the result of checking a recipe, per agent.
+type Report struct {
+	Errors           []string // wrong for every agent: the file is invalid
+	Agents           []AgentReport
+	Guards           []string
+	AnswersQuestions bool
+}
+
+// Valid reports whether the file has no error for every agent.
+func (r Report) Valid() bool { return len(r.Errors) == 0 }
+
+// AgentReport is what the recipe can do on a box running Agent ("" stands for
+// any other agent, including none).
+type AgentReport struct {
+	Agent        string
+	Set          string
+	Refused      []string // the recipe cannot run for this agent
+	Bound        Bound
+	MissingKinds []string
+}
+
+// Bound is the most a run can send: keys by name, texts, Enters through
+// submit, and every command line.
+type Bound struct {
+	Keys     map[string]int
+	Texts    map[string]int
+	Enters   int
+	Commands map[string]int
+}
+
+func newBound() Bound {
+	return Bound{Keys: map[string]int{}, Texts: map[string]int{}, Commands: map[string]int{}}
+}
+
+func (b Bound) add(o Bound) Bound {
+	out := newBound()
+	for _, m := range []struct{ dst, a, c map[string]int }{{out.Keys, b.Keys, o.Keys}, {out.Texts, b.Texts, o.Texts}, {out.Commands, b.Commands, o.Commands}} {
+		for k, v := range m.a {
+			m.dst[k] += v
+		}
+		for k, v := range m.c {
+			m.dst[k] += v
+		}
+	}
+	out.Enters = b.Enters + o.Enters
+	return out
+}
+
+func (b Bound) max(o Bound) Bound {
+	out := newBound()
+	for _, m := range []struct{ dst, a, c map[string]int }{{out.Keys, b.Keys, o.Keys}, {out.Texts, b.Texts, o.Texts}, {out.Commands, b.Commands, o.Commands}} {
+		for k, v := range m.a {
+			m.dst[k] = max(m.dst[k], v)
+		}
+		for k, v := range m.c {
+			m.dst[k] = max(m.dst[k], v)
+		}
+	}
+	out.Enters = max(b.Enters, o.Enters)
+	return out
+}
+
+func (b Bound) times(n int) Bound {
+	out := newBound()
+	for _, m := range []struct{ dst, a map[string]int }{{out.Keys, b.Keys}, {out.Texts, b.Texts}, {out.Commands, b.Commands}} {
+		for k, v := range m.a {
+			m.dst[k] = v * n
+		}
+	}
+	out.Enters = b.Enters * n
+	return out
+}
+
+// KeyCount is the most keys a run can send: keys, texts and Enters.
+func (b Bound) KeyCount() int {
+	n := b.Enters
+	for _, v := range b.Keys {
+		n += v
+	}
+	for _, v := range b.Texts {
+		n += v
+	}
+	return n
+}
+
+// CommandCount is the most commands a run can run.
+func (b Bound) CommandCount() int {
+	n := 0
+	for _, v := range b.Commands {
+		n += v
+	}
+	return n
+}
+
+// Validate checks a screen set on its own.
+func (s *ScreenSet) Validate() error {
+	if s.Version != 1 {
+		return fmt.Errorf("version must be 1, got %d", s.Version)
+	}
+	if len(s.Screens) == 0 {
+		return fmt.Errorf("screens is empty")
+	}
+	for _, name := range s.order {
+		if err := checkScreen(name, s.Screens[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkScreen(name string, sc Screen) error {
+	if !validIdent(name) {
+		return fmt.Errorf("screen name %q: use letters, digits and _", name)
+	}
+	if len(sc.Line) == 0 && len(sc.NotLine) == 0 && sc.CursorRow == "" && sc.CursorCol == nil && sc.After == nil {
+		return fmt.Errorf("screen %s has no condition", name)
+	}
+	if sc.Kind != "" && !slices.Contains(kinds, sc.Kind) {
+		return fmt.Errorf("screen %s: kind %q is not one of %s", name, sc.Kind, strings.Join(kinds, ", "))
+	}
+	if sc.CloseKey != "" {
+		if sc.Kind != "closable" {
+			return fmt.Errorf("screen %s: close_key needs kind closable", name)
+		}
+		if !slices.Contains(boxuse.KeyNames(), sc.CloseKey) {
+			return fmt.Errorf("screen %s: close_key %q is not a key name", name, sc.CloseKey)
+		}
+	}
+	pats := append(append([]string{}, sc.Line...), sc.NotLine...)
+	if sc.CursorRow != "" {
+		pats = append(pats, sc.CursorRow)
+	}
+	if sc.After != nil {
+		pats = append(pats, sc.After.Label, sc.After.Pattern)
+	}
+	for _, p := range pats {
+		if _, err := Pattern(p, nil); err != nil {
+			return fmt.Errorf("screen %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func validIdent(s string) bool { return identRe.MatchString(s) }
+
+// checker walks a recipe once for the file and once per agent.
+type checker struct {
+	r       *Recipe
+	errs    map[string]bool
+	vars    map[string]bool // variables the recipe reads or sets
+	refused map[string]bool
+	scr     *Screens // nil for an agent without screens
+	agent   string
+}
+
+func (c *checker) fail(line int, format string, a ...any) {
+	msg := fmt.Sprintf(format, a...)
+	if line > 0 {
+		msg = fmt.Sprintf("line %d: %s", line, msg)
+	}
+	c.errs[msg] = true
+}
+
+func (c *checker) refuse(line int, format string, a ...any) {
+	msg := fmt.Sprintf(format, a...)
+	if line > 0 {
+		msg = fmt.Sprintf("line %d: %s", line, msg)
+	}
+	c.refused[msg] = true
+}
+
+// Check validates a recipe and works out, per agent, what it can send.
+// Screen sets it names are loaded from the catalog.
+func Check(r *Recipe) Report {
+	c := &checker{r: r, errs: map[string]bool{}, vars: map[string]bool{}}
+	if r.Version != 1 {
+		c.fail(0, "version must be 1, got %d", r.Version)
+	}
+	if len(r.Steps) == 0 {
+		c.fail(0, "steps is empty")
+	}
+	for name, in := range r.Inputs {
+		if !validIdent(name) {
+			c.fail(0, "input name %q: use letters, digits and _", name)
+		}
+		if in.Required && in.Default != nil {
+			c.fail(0, "input %s: required and default together", name)
+		}
+	}
+	for _, o := range r.Outputs {
+		if !validIdent(o) {
+			c.fail(0, "output name %q: use letters, digits and _", o)
+		}
+		c.vars[o] = true
+	}
+	collectVars(r.Steps, c.vars)
+	for agent, extra := range r.ExtraScreens {
+		for _, name := range r.extraOrder[agent] {
+			if err := checkScreen(name, extra[name]); err != nil {
+				c.fail(0, "extra_screens %s: %v", agent, err)
+			}
+		}
+	}
+	var guards []string
+	for _, g := range r.Guards {
+		c.checkCond(0, g.If, true)
+		c.checkStop(0, g.Stop)
+		guards = append(guards, describeGuard(g))
+	}
+	c.staticSteps(r.Steps)
+
+	rep := Report{Guards: guards}
+	agents := map[string]bool{"": true}
+	for a := range r.Screens {
+		agents[a] = true
+	}
+	for a := range r.ExtraScreens {
+		agents[a] = true
+	}
+	collectAgents(r.Steps, agents)
+	names := make([]string, 0, len(agents))
+	for a := range agents {
+		names = append(names, a)
+	}
+	sort.Slice(names, func(i, j int) bool { // named agents first, then any other
+		if (names[i] == "") != (names[j] == "") {
+			return names[j] == ""
+		}
+		return names[i] < names[j]
+	})
+	sendsKeys := false
+	for _, a := range names {
+		ar := c.checkAgent(a)
+		if ar.Bound.KeyCount() > 0 && len(ar.Refused) == 0 {
+			sendsKeys = true
+		}
+		rep.Agents = append(rep.Agents, ar)
+	}
+	rep.AnswersQuestions = sendsKeys && !guardsStopOnPerson(r.Guards)
+	for e := range c.errs {
+		rep.Errors = append(rep.Errors, e)
+	}
+	sort.Strings(rep.Errors)
+	return rep
+}
+
+func guardsStopOnPerson(gs []Guard) bool {
+	for _, g := range gs {
+		if g.If.Kind == "person" || g.If.AnyKind == "person" {
+			return true
+		}
+	}
+	return false
+}
+
+func describeGuard(g Guard) string {
+	var test string
+	switch c := g.If; {
+	case c.AnyKind != "":
+		test = "any " + c.AnyKind + " screen"
+	case c.Kind != "":
+		test = c.Kind + " screen"
+	case c.PeerInput != "":
+		test = "peer input " + c.PeerInput
+	case c.Screen != "":
+		test = "screen " + c.Screen
+	case len(c.ScreenIn) > 0:
+		test = "screen in " + strings.Join(c.ScreenIn, ", ")
+	default:
+		test = "?"
+	}
+	switch g.If.While {
+	case "key":
+		test += " (before keys)"
+	case "wait":
+		test += " (during waits)"
+	}
+	return test + " → " + g.Stop.Outcome
+}
+
+func collectVars(steps []Step, vars map[string]bool) {
+	for i := range steps {
+		s := &steps[i]
+		if s.Read != nil {
+			for f := range s.Read.Fields {
+				vars[f] = true
+			}
+		}
+		for k := range s.Set {
+			vars[k] = true
+		}
+		collectVars(s.Then, vars)
+		collectVars(s.Else, vars)
+		if s.Repeat != nil {
+			collectVars(s.Repeat.Steps, vars)
+			collectVars(s.Repeat.Else, vars)
+		}
+	}
+}
+
+func collectAgents(steps []Step, agents map[string]bool) {
+	for i := range steps {
+		s := &steps[i]
+		if s.If != nil {
+			if a, ok := s.If.Box["agent"]; ok {
+				agents[a] = true
+			}
+		}
+		collectAgents(s.Then, agents)
+		collectAgents(s.Else, agents)
+		if s.Repeat != nil {
+			collectAgents(s.Repeat.Steps, agents)
+			collectAgents(s.Repeat.Else, agents)
+		}
+	}
+}
+
+// staticSteps checks what does not depend on the agent.
+func (c *checker) staticSteps(steps []Step) {
+	for i := range steps {
+		s := &steps[i]
+		line := c.r.Line(s)
+		n := 0
+		for _, set := range []bool{s.Wait != nil, s.If != nil, s.Repeat != nil, s.Key != nil, s.Type != nil, s.Submit != nil, s.Exec != nil, s.Read != nil, s.Set != nil, s.Stop != nil} {
+			if set {
+				n++
+			}
+		}
+		if n != 1 {
+			c.fail(line, "a step has exactly one of wait, if, repeat, key, type, submit, exec, read, set, stop (found %d)", n)
+			continue
+		}
+		if s.If == nil && (s.Then != nil || s.Else != nil) {
+			c.fail(line, "then/else belong to if")
+		}
+		switch {
+		case s.Wait != nil:
+			w := s.Wait
+			if (len(w.For) == 0) == (w.Gone == "") {
+				c.fail(line, "wait has exactly one of for, gone")
+			}
+			if w.Within != "" {
+				if d, err := time.ParseDuration(w.Within); err != nil || d <= 0 {
+					c.fail(line, "within %q is not a duration like 3s", w.Within)
+				}
+				if w.Gone != "" {
+					c.fail(line, "wait gone has no within: a screen that did not go ends the run")
+				}
+			}
+		case s.If != nil:
+			c.checkCond(line, *s.If, false)
+			if s.Then == nil && s.Else == nil {
+				c.fail(line, "if needs then or else")
+			}
+			c.staticSteps(s.Then)
+			c.staticSteps(s.Else)
+		case s.Repeat != nil:
+			if s.Repeat.Max < 1 {
+				c.fail(line, "repeat max must be a number of at least 1")
+			}
+			if len(s.Repeat.Steps) == 0 {
+				c.fail(line, "repeat steps is empty")
+			}
+			if s.Repeat.Until != nil {
+				c.checkCond(line, *s.Repeat.Until, false)
+			}
+			c.staticSteps(s.Repeat.Steps)
+			c.staticSteps(s.Repeat.Else)
+		case s.Key != nil:
+			if !slices.Contains(boxuse.KeyNames(), s.Key.Name) {
+				c.fail(line, "key %q is not a key name (%s)", s.Key.Name, strings.Join(boxuse.KeyNames()[:14], ", ")+", key_a…key_z")
+			}
+			if len(s.Key.On) == 0 {
+				c.fail(line, "key needs on: the screen it is sent on")
+			}
+		case s.Type != nil:
+			t := s.Type
+			if (t.Text == "") == (t.Input == "") {
+				c.fail(line, "type has exactly one of text, input")
+			}
+			if t.Input != "" {
+				if _, ok := c.r.Inputs[t.Input]; !ok {
+					c.fail(line, "type uses input %q, which is not declared", t.Input)
+				}
+			}
+			c.checkRefs(line, t.Text)
+			if len(t.On) == 0 {
+				c.fail(line, "type needs on: the free prompt it types into")
+			}
+		case s.Exec != nil:
+			if len(s.Exec.Run) == 0 {
+				c.fail(line, "exec run is empty")
+			}
+			for _, a := range s.Exec.Run {
+				c.checkRefs(line, a)
+			}
+		case s.Read != nil:
+			c.checkRead(line, s.Read)
+		case s.Set != nil:
+			for k, v := range s.Set {
+				if !validIdent(k) || strings.Contains(k, ".") {
+					c.fail(line, "set name %q: use letters, digits and _", k)
+				}
+				c.checkSetValue(line, k, v, s.Set)
+			}
+		case s.Stop != nil:
+			c.checkStop(line, *s.Stop)
+		}
+	}
+}
+
+func (c *checker) checkStop(line int, st Stop) {
+	if !slices.Contains(stopOutcomes, st.Outcome) {
+		c.fail(line, "stop outcome %q is not one of %s", st.Outcome, strings.Join(stopOutcomes, ", "))
+	}
+	c.checkRefs(line, st.Reason)
+}
+
+func (c *checker) checkCond(line int, cd Cond, guard bool) {
+	n := 0
+	for _, set := range []bool{cd.Screen != "", len(cd.ScreenIn) > 0, cd.Kind != "", cd.AnyKind != "", cd.PeerInput != "", cd.Box != nil, cd.Input != nil, cd.Var != nil, cd.Match != nil} {
+		if set {
+			n++
+		}
+	}
+	if n != 1 {
+		c.fail(line, "a test has exactly one of screen, screen_in, kind, any_kind, peer_input, box, input, var, match (found %d)", n)
+	}
+	if cd.While != "" && !guard {
+		c.fail(line, "while is for guards only")
+	}
+	if guard {
+		if cd.Box != nil || cd.Input != nil || cd.Var != nil || cd.Match != nil {
+			c.fail(line, "a guard tests the screen or peer input only")
+		}
+		if cd.While != "" && cd.While != "key" && cd.While != "wait" {
+			c.fail(line, "guard while %q must be key or wait", cd.While)
+		}
+	}
+	for _, k := range []string{cd.Kind, cd.AnyKind} {
+		if k != "" && !slices.Contains(kinds, k) {
+			c.fail(line, "kind %q is not one of %s", k, strings.Join(kinds, ", "))
+		}
+	}
+	if cd.PeerInput != "" && cd.PeerInput != "yes" && cd.PeerInput != "no" {
+		c.fail(line, "peer_input must be yes or no")
+	}
+	for k := range cd.Box {
+		if !slices.Contains(boxFields, k) {
+			c.fail(line, "box %q is not one of %s", k, strings.Join(boxFields, ", "))
+		}
+	}
+	for k := range cd.Input {
+		if _, ok := c.r.Inputs[k]; !ok {
+			c.fail(line, "test uses input %q, which is not declared", k)
+		}
+	}
+	for k := range cd.Var {
+		c.checkVarName(line, k)
+	}
+	if m := cd.Match; m != nil {
+		c.checkVarName(line, m.Var)
+		if _, err := Pattern(m.Pattern, nil); err != nil {
+			c.fail(line, "%v", err)
+		}
+	}
+}
+
+func (c *checker) checkRead(line int, rd *Read) {
+	n := 0
+	for _, set := range []bool{len(rd.On) > 0, rd.NewBlock != nil, rd.From != ""} {
+		if set {
+			n++
+		}
+	}
+	if n != 1 {
+		c.fail(line, "read has exactly one of on, new_block, from")
+	}
+	if rd.From != "" && rd.From != "exec" && rd.From != "exec_stderr" {
+		c.fail(line, "read from %q must be exec or exec_stderr", rd.From)
+	}
+	if nb := rd.NewBlock; nb != nil {
+		if nb.AfterCommand == "" || nb.Start == "" || nb.End == "" {
+			c.fail(line, "new_block needs after_command, start and end")
+		}
+		for _, p := range []string{nb.Start, nb.End} {
+			if _, err := Pattern(p, nil); err != nil {
+				c.fail(line, "%v", err)
+			}
+		}
+	}
+	if len(rd.Fields) == 0 {
+		c.fail(line, "read fields is empty")
+	}
+	for name, f := range rd.Fields {
+		if !validIdent(name) {
+			c.fail(line, "field name %q: use letters, digits and _", name)
+		}
+		if (f.Pattern == "") == (f.Count == "") {
+			c.fail(line, "field %s has exactly one of pattern, count", name)
+			continue
+		}
+		if f.Count != "" && f.After != "" {
+			c.fail(line, "field %s: after is for pattern", name)
+		}
+		for _, p := range []string{f.Pattern, f.Count, f.After} {
+			if p == "" {
+				continue
+			}
+			re, err := Pattern(p, nil)
+			if err != nil {
+				c.fail(line, "field %s: %v", name, err)
+				continue
+			}
+			if p == f.Pattern && re.NumSubexp() < 1 {
+				c.fail(line, "field %s: pattern needs a group ( ) for the value", name)
+			}
+		}
+	}
+}
+
+var refRe = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+// checkRefs checks every ${…} in a text.
+func (c *checker) checkRefs(line int, text string) {
+	for _, m := range refRe.FindAllStringSubmatch(text, -1) {
+		c.checkVarName(line, m[1])
+	}
+}
+
+func (c *checker) checkVarName(line int, ref string) {
+	switch {
+	case strings.HasPrefix(ref, "input."):
+		if _, ok := c.r.Inputs[strings.TrimPrefix(ref, "input.")]; !ok {
+			c.fail(line, "${%s}: input not declared", ref)
+		}
+	case strings.HasPrefix(ref, "box."):
+		if !slices.Contains(boxFields, strings.TrimPrefix(ref, "box.")) {
+			c.fail(line, "${%s}: box has %s", ref, strings.Join(boxFields, ", "))
+		}
+	case ref == "screen" || ref == "seen" || ref == "exec.exit" || ref == "peer_input":
+	case validIdent(ref):
+		if !c.vars[ref] {
+			c.fail(line, "${%s}: no step reads or sets it and it is not an output", ref)
+		}
+	default:
+		c.fail(line, "${%s} is not a variable", ref)
+	}
+}
+
+var termRe = regexp.MustCompile(`^\s*(\$\{[^}]+\}|-?\d+)\s*$`)
+
+func (c *checker) checkSetValue(line int, key, v string, same map[string]string) {
+	if !strings.HasPrefix(v, "=") {
+		c.checkRefs(line, v)
+		return
+	}
+	expr := strings.TrimPrefix(v, "=")
+	for _, term := range splitTerms(expr) {
+		if !termRe.MatchString(term) {
+			c.fail(line, "set %s: %q allows whole numbers and ${…} with + and - only", key, v)
+			return
+		}
+	}
+	for _, m := range refRe.FindAllStringSubmatch(expr, -1) {
+		c.checkVarName(line, m[1])
+		if _, ok := same[m[1]]; ok && m[1] != key {
+			c.fail(line, "set %s uses %s, set in the same step: set it in an earlier step", key, m[1])
+		}
+	}
+}
+
+// splitTerms splits an expression at + and - outside ${…}.
+func splitTerms(expr string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range expr {
+		switch {
+		case r == '{':
+			depth++
+		case r == '}':
+			depth--
+		case depth == 0 && (r == '+' || r == '-') && i > start && strings.TrimSpace(expr[start:i]) != "":
+			out = append(out, expr[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, expr[start:])
+}
+
+// checkAgent walks the steps a box running agent can reach.
+func (c *checker) checkAgent(agent string) AgentReport {
+	ar := AgentReport{Agent: agent, Set: c.r.Screens[agent]}
+	c.refused = map[string]bool{}
+	c.agent = agent
+	c.scr = nil
+	if agent != "" {
+		scr, ok, err := c.r.ScreensFor(agent)
+		switch {
+		case err != nil:
+			c.refuse(0, "%v", err)
+		case ok:
+			c.scr = scr
+		}
+	}
+	for _, g := range c.r.Guards {
+		c.screenNames(0, condScreens(g.If))
+	}
+	_, ar.Bound, _ = c.agentSteps(c.r.Steps, false)
+	if c.scr != nil {
+		have := map[string]bool{}
+		for _, n := range c.scr.names {
+			have[c.scr.byName[n].Kind] = true
+		}
+		for _, k := range kinds {
+			if !have[k] {
+				ar.MissingKinds = append(ar.MissingKinds, k)
+			}
+		}
+	}
+	for m := range c.refused {
+		ar.Refused = append(ar.Refused, m)
+	}
+	sort.Strings(ar.Refused)
+	return ar
+}
+
+func condScreens(cd Cond) []string {
+	var out []string
+	if cd.Screen != "" {
+		out = append(out, cd.Screen)
+	}
+	return append(out, cd.ScreenIn...)
+}
+
+// screenNames refuses screens the agent's set does not define.
+func (c *checker) screenNames(line int, names []string) []Screen {
+	if len(names) == 0 {
+		return nil
+	}
+	if c.scr == nil {
+		who := c.agent
+		if who == "" {
+			who = "any other agent"
+		}
+		c.refuse(0, "no screens for %s", who)
+		return nil
+	}
+	var out []Screen
+	for _, n := range names {
+		sc, ok := c.scr.byName[n]
+		if !ok {
+			c.refuse(line, "screen %q is not defined for %s", n, c.agent)
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out
+}
+
+// agentSteps returns whether text may be typed and not yet submitted, the
+// most the steps can send, and whether every path through them ends in stop.
+func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
+	b := newBound()
+	for i := range steps {
+		s := &steps[i]
+		line := c.r.Line(s)
+		switch {
+		case s.Wait != nil:
+			names := append([]string{}, s.Wait.For...)
+			if s.Wait.Gone != "" {
+				names = append(names, s.Wait.Gone)
+			}
+			c.screenNames(line, names)
+		case s.If != nil:
+			c.screenNames(line, condScreens(*s.If))
+			want, isAgent := s.If.Box["agent"]
+			thenOK, elseOK := true, true
+			if isAgent {
+				thenOK, elseOK = c.agent == want, c.agent != want
+			}
+			tOut, tb, tEnd := typed, newBound(), true
+			eOut, eb, eEnd := typed, newBound(), true
+			if thenOK {
+				tOut, tb, tEnd = c.agentSteps(s.Then, typed)
+				if s.Then == nil {
+					tEnd = false
+				}
+			}
+			if elseOK {
+				eOut, eb, eEnd = c.agentSteps(s.Else, typed)
+				if s.Else == nil {
+					eEnd = false
+				}
+			}
+			typed = tOut || eOut
+			b = b.add(tb.max(eb))
+			if tEnd && eEnd {
+				return typed, b, true
+			}
+		case s.Repeat != nil:
+			if s.Repeat.Until != nil {
+				c.screenNames(line, condScreens(*s.Repeat.Until))
+			}
+			out, body, _ := c.agentSteps(s.Repeat.Steps, typed)
+			eOut, eb, _ := c.agentSteps(s.Repeat.Else, typed || out)
+			typed = typed || out || eOut
+			if s.Repeat.Max > 0 {
+				b = b.add(body.times(s.Repeat.Max)).add(eb)
+			}
+		case s.Key != nil:
+			for _, sc := range c.screenNames(line, s.Key.On) {
+				if s.Key.Name == "enter" && (sc.Prompt || sc.Kind == "free") {
+					c.refuse(line, "Enter on the prompt is submit, on the text this run typed and saw")
+				}
+			}
+			b.Keys[s.Key.Name]++
+		case s.Type != nil:
+			for j, sc := range c.screenNames(line, s.Type.On) {
+				if sc.Kind != "free" {
+					c.refuse(line, "type needs a free prompt; %s is %q", s.Type.On[j], sc.Kind)
+				}
+			}
+			text := s.Type.Text
+			if s.Type.Input != "" {
+				text = "${input." + s.Type.Input + "}"
+			}
+			b.Texts[text]++
+			typed = true
+		case s.Submit != nil:
+			if !typed {
+				c.refuse(line, "submit with no type before it: Enter only on the text this run typed")
+			}
+			b.Enters++
+			typed = false
+		case s.Exec != nil:
+			b.Commands[CommandLine(s.Exec.Run)]++
+		case s.Read != nil:
+			c.screenNames(line, s.Read.On)
+		case s.Stop != nil:
+			return typed, b, true
+		}
+	}
+	return typed, b, false
+}
+
+var plainArg = regexp.MustCompile(`^[A-Za-z0-9_./=:@%+,${}-]+$`)
+
+// CommandLine shows an exec command as one line, quoting arguments with
+// spaces or shell characters.
+func CommandLine(argv []string) string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		if plainArg.MatchString(a) {
+			out[i] = a
+			continue
+		}
+		out[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+	}
+	return strings.Join(out, " ")
+}
+
+// Describe renders a bound for people: "at most 6 keys (escape ×4, text "/usage", enter)".
+func (b Bound) Describe() string {
+	n := b.KeyCount()
+	if n == 0 && b.CommandCount() == 0 {
+		return "nothing"
+	}
+	var parts []string
+	keys := sortedKeys(b.Keys)
+	for _, k := range keys {
+		parts = append(parts, times(k, b.Keys[k]))
+	}
+	for _, t := range sortedKeys(b.Texts) {
+		parts = append(parts, times("text "+strconv.Quote(t), b.Texts[t]))
+	}
+	if b.Enters > 0 {
+		parts = append(parts, times("enter", b.Enters))
+	}
+	var out []string
+	if n > 0 {
+		out = append(out, fmt.Sprintf("at most %d %s (%s)", n, plural(n, "key", "keys"), strings.Join(parts, ", ")))
+	} else {
+		out = append(out, "no keys")
+	}
+	if c := b.CommandCount(); c > 0 {
+		out = append(out, fmt.Sprintf("at most %d %s", c, plural(c, "command", "commands")))
+	}
+	return strings.Join(out, ", ")
+}
+
+func times(s string, n int) string {
+	if n == 1 {
+		return s
+	}
+	return fmt.Sprintf("%s ×%d", s, n)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func sortedKeys(m map[string]int) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
