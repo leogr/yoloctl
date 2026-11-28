@@ -63,8 +63,8 @@ the renderer frames it around the next message or draws no frame.
 
 [FACT] Return arrows into different nodes with overlapping ranks (`C --> A`
 with `D --> B`), leaving a node another return enters, or beside a forward
-arrow that skips a box draw as separate lines; where a rounded or decision
-node has no cell of its own for a return end the golden is
+arrow that skips a box draw as separate lines; where a return leaving a
+rounded or decision node has no cell of its own the golden is
 `status: not_drawn` (renderer patches 11, 12, 14, 15; fixtures `repro-d3-*`,
 `repro-split-lr`, `repro-two-*`, `repro-three-out-td`, `repro-return-*`,
 `repro-skip-*`). [3](#source-3)
@@ -73,7 +73,7 @@ node has no cell of its own for a return end the golden is
 bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
 (leogr's approved limits). [1](#source-1) [2](#source-2)
 
-[FACT] The fidelity corpus holds 43 admitted fixtures (the earlier experiment's
+[FACT] The fidelity corpus holds 44 admitted fixtures (the earlier experiment's
 samples, back-edge repros, the runtime edge-routing flowchart, narrow and rich
 sequences, one construct fixture per type, CJK and combining labels, note placements) and 10
 refused ones. A test draws each admitted fixture at 40, 60 and 80

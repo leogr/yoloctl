@@ -1,5 +1,5 @@
 {
-  "artifact_sha256": "4e118569a3dd1754e581e2b339df1ff0909c15b6b0b624c0e28fcf50937e1aaf",
+  "artifact_sha256": "8fe9623515c150efac4a4636d3c64697d174f6152610a897ca3251275a9d1868",
   "builder_sha256": "374f4a3549e8693f886aa6596e66585577494965cfb184dbf6a71b1298b93b13",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
@@ -78,7 +78,7 @@
     },
     {
       "file": "patches/15-own-cells-for-return-ends.patch",
-      "sha256": "a083641b4504d92a5929fee83107b4cce338a3e3b64324c752717e8b030f4a82"
+      "sha256": "1dc68bcb0eed6d4d0f81ca4ba3de70c4422e76b77b7305c892ce784437a8405a"
     }
   ],
   "rust": "1.95.0",

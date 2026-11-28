@@ -38,12 +38,13 @@ The manifest binds these inputs to the embedded bytes. [1](#source-1)
   outside it belong to the edges into that node; corridors merge only into
   one node and keep their ends; a departure never starts just outside an
   incoming tip (at rounded and decision nodes, between the corners), and
-  returns leaving one side spread along it, across the bottom in LR/RL;
-  a return's first cell is crossed only by a line into its own node, the
-  next only straight, never by another return from that node once drawn.
-  A return label may not cover its own line or touch, or be nearer, a line
-  of a return into another node; beside one it sits next to its own line,
-  nearest its tip. An end beside a rounded or decision corner, or left
+  returns leaving one side spread along it; a return's first cell is crossed
+  only by a line into its own node, the next only straight, never by another
+  return from that node once drawn. A return label may not cover its own
+  line or touch, or be nearer, a line of a return into another node (then it
+  sits next to its own line, nearest its tip), nor end against another
+  return's separate line into its node when there is room. A departure from
+  a rounded or decision node beside a corner or another return's tip, or
   without a cell, makes the render `LayoutNotDrawn`;
 - sequence notes and blocks drawn in statement order (parser order numbers
   on notes, openers, branches and ends), frames widened to their notes and

@@ -1,5 +1,5 @@
 {
-  "artifact_sha256": "4e118569a3dd1754e581e2b339df1ff0909c15b6b0b624c0e28fcf50937e1aaf",
+  "artifact_sha256": "8fe9623515c150efac4a4636d3c64697d174f6152610a897ca3251275a9d1868",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
     "licenses/ascii-dag-0.9.1/LICENSE-APACHE": "8761391f3a3280ef14c9ab74aa87063496a525c36f80f16ef653eeb2d6e8da0b",
@@ -77,10 +77,10 @@
     },
     {
       "file": "patches/15-own-cells-for-return-ends.patch",
-      "sha256": "a083641b4504d92a5929fee83107b4cce338a3e3b64324c752717e8b030f4a82"
+      "sha256": "1dc68bcb0eed6d4d0f81ca4ba3de70c4422e76b77b7305c892ce784437a8405a"
     }
   ],
-  "recipe_sha256": "21cf3652a4fa8ab3caf0008a793d108315946b933755b53bc62a0acc815503c2",
+  "recipe_sha256": "3f3f3fc960fbc7ab1078b99aee9b1d03f16697c426efc18a7eac31d2fc69fac7",
   "rust": "1.95.0",
   "schema": 1,
   "source_sha256": "90fa78f1bb32963ed114d9c318d880901ee4fa7103e133c3c3e530ebe5a09090",

@@ -1,0 +1,4 @@
+flowchart TD
+    A[Plan] --> B[Build] --> C(Review) --> D[Merge] --> E[Ship]
+    D -->|redo| C
+    E -->|fix| C
