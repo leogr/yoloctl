@@ -4,12 +4,15 @@ package boxendpoint
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,56 +29,215 @@ import (
 func TestExitedLeaderRetainsIgnoringDescendantThroughEscalation(t *testing.T) {
 	for _, natural := range []bool{true, false} {
 		t.Run(fmt.Sprintf("natural-exit=%v", natural), func(t *testing.T) {
-			sock, srv := startEndpoint(t, func(c *Config) { c.HangupGrace = time.Second })
-			client := dialEndpoint(t, sock)
+			ctx := cleanupWatchdog(t)
+			sock, srv := startEndpoint(t, func(c *Config) {
+				// On disconnect the reaper must first observe the leader's
+				// actual HUP exit before groupDone can examine the descendants.
+				c.HangupGrace = 2 * time.Second
+				if natural {
+					c.HangupGrace = time.Nanosecond
+				}
+			})
+			client := dialCleanupEndpoint(t, ctx, sock)
 			sibling := startEchoSession(t, client)
 			ch, reports, p, child := startIgnoringDescendant(t, client, srv, natural)
+			var goneEarly atomic.Bool
+			var release func()
 			if natural {
+				observing := make(chan struct{})
+				proceed := make(chan struct{})
+				release = sync.OnceFunc(func() { close(proceed) })
+				t.Cleanup(release)
+				p.mu.Lock()
+				scans := 0
+				p.live = func(group int) bool {
+					scans++
+					// The first scan after natural exit precedes SIGHUP.
+					if scans == 2 {
+						close(observing)
+						<-proceed
+					}
+					return groupLive(group)
+				}
+				p.mu.Unlock()
 				if _, err := io.WriteString(ch, "exit\n"); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := ch.Close(); err != nil {
-				t.Fatal(err)
-			}
-			awaitClosed(t, p.exited, 2*time.Second, "leader exit")
-			// The child installed SIG_IGN before its readiness file. It must still
-			// be live after HUP; an already-reaped leader would lose the reservation.
-			if !liveProcess(child) || !reserved(p.pid) {
-				t.Fatal("group lost before escalation")
-			}
-			select {
-			case <-p.reaped:
-				t.Fatal("leader reaped before escalation")
-			default:
-			}
-			time.Sleep(100 * time.Millisecond)
-			if !liveProcess(child) {
-				t.Fatal("descendant did not survive HUP through the grace")
-			}
-			checkEchoSession(t, sibling)
-			awaitClosed(t, p.reaped, 5*time.Second, "group cleanup and leader reap")
-			if !waitFor(func() bool { return !liveProcess(child) }, time.Second) {
-				t.Fatal("HUP-ignoring descendant survived escalation")
-			}
-			assertReapedOnce(t, p)
-			if natural {
+				awaitCleanupEvent(t, ctx, observing, "post-HUP group scan")
+				if !liveProcess(child) || !reserved(p.pid) {
+					t.Fatal("group lost before escalation")
+				}
+				select {
+				case <-p.reaped:
+					t.Fatal("leader reaped before escalation")
+				default:
+				}
 				select {
 				case got := <-reports:
 					if len(got) != 1 || got[0] != 7 {
 						t.Fatalf("exit reports = %v, want exactly [7]", got)
 					}
-				case <-time.After(time.Second):
-					t.Fatal("exit reports did not finish")
+				case <-ctx.Done():
+					t.Fatal("exit report waited for group cleanup")
 				}
 				if ws := p.exitStatus(); !ws.Exited() || ws.ExitStatus() != 7 {
 					t.Fatalf("leader status = %v", ws)
 				}
-			} else if ws := p.exitStatus(); !ws.Signaled() || ws.Signal() != unix.SIGHUP {
-				t.Fatalf("disconnect status = %v, want HUP", ws)
+			} else {
+				// The channel cannot trigger teardown before this point.
+				// A scan inside the grace runs before a valid KILL. A later
+				// scan can see a group that has already been escalated.
+				closing := time.Now()
+				p.mu.Lock()
+				p.live = func(group int) bool {
+					if time.Since(closing) < srv.cfg.HangupGrace && !liveProcess(child) {
+						goneEarly.Store(true)
+					}
+					return groupLive(group)
+				}
+				p.mu.Unlock()
+				if err := ch.Close(); err != nil {
+					t.Fatal(err)
+				}
+				// The reaper may observe the HUP exit after the grace expired.
+				awaitCleanupEvent(t, ctx, p.exited, "disconnected leader exit")
+				if ws := p.exitStatus(); !ws.Signaled() || ws.Signal() != unix.SIGHUP {
+					t.Fatalf("disconnect status = %v, want HUP", ws)
+				}
 			}
-			checkEchoSession(t, sibling)
+			if err := sibling.echo(); err != nil {
+				t.Fatal(err)
+			}
+			if release != nil {
+				release()
+			}
+			awaitCleanupEvent(t, ctx, p.reaped, "group escalation and leader reap")
+			if liveProcess(child) {
+				t.Fatal("HUP-ignoring descendant survived escalation")
+			}
+			if goneEarly.Load() {
+				t.Fatal("descendant gone inside the hangup grace after a disconnect")
+			}
+			assertReapedOnce(t, p)
+			if err := sibling.echo(); err != nil {
+				t.Fatal(err)
+			}
 		})
 	}
+}
+
+// The child mode is run inside the endpoint-owned group. A fresh exec resets
+// caught dispositions to default, even when the test runner inherited SIG_IGN.
+func TestBoxEndpointCleanupChild(t *testing.T) {
+	i := slices.Index(os.Args, "--boxendpoint-cleanup-child")
+	if i == -1 {
+		return
+	}
+	mode, arg := os.Args[i+1], os.Args[i+2]
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, unix.SIGHUP)
+	defer signal.Stop(hup)
+	if mode == "default" {
+		t.Fatal(unix.Exec("/bin/sh", []string{"sh", "-c", arg}, os.Environ()))
+	}
+	if err := os.WriteFile(arg+".ready", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	<-hup
+	if err := os.WriteFile(arg+".hup", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, err := os.Stat("cleanup-release")
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func cleanupChildCommand(t *testing.T) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cleanupShellQuote(exe) + " -test.run=^TestBoxEndpointCleanupChild$ -- --boxendpoint-cleanup-child"
+}
+
+func cleanupShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
+}
+
+func cleanupWatchdog(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func dialCleanupEndpoint(t *testing.T, ctx context.Context, sock string) *ssh.Client {
+	t.Helper()
+	client := dialEndpoint(t, sock)
+	stop := context.AfterFunc(ctx, func() { _ = client.Close() })
+	t.Cleanup(func() { stop() })
+	return client
+}
+
+func awaitCleanupEvent(t *testing.T, ctx context.Context, done <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatalf("cleanup watchdog waiting for %s: %v", what, ctx.Err())
+	}
+}
+
+func waitForCleanup(t *testing.T, ctx context.Context, what string, observed func() bool) {
+	t.Helper()
+	deadline, _ := ctx.Deadline()
+	if !waitFor(observed, time.Until(deadline)) {
+		t.Fatalf("cleanup watchdog waiting for %s", what)
+	}
+}
+
+func cleanupGate(t *testing.T, srv *Server) func() {
+	t.Helper()
+	release := func() {
+		if err := os.WriteFile(filepath.Join(srv.cfg.Workdir, "cleanup-release"), nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(release)
+	return release
+}
+
+// Output waits for the SSH exit report while the child remains alive. The
+// second marker proves this particular group has entered cleanup and got HUP.
+func startGatedCleanupGroup(t *testing.T, ctx context.Context, srv *Server, client *ssh.Client, index int) *process {
+	t.Helper()
+	tag := fmt.Sprintf("cleanup-%d", index)
+	command := fmt.Sprintf(`GORACE=atexit_sleep_ms=0 %s gate %s >/dev/null 2>&1 & child=$!; until [ -e %s.ready ]; do kill -0 "$child" || exit 1; sleep 0.01; done; printf '%%s %%s\n' "$$" "$child"`, cleanupChildCommand(t), tag, tag)
+	out, err := mustSession(t, client).Output(command)
+	if err != nil {
+		t.Fatalf("cleanup group %d exit report: %v", index, err)
+	}
+	var leader, child int
+	if _, err := fmt.Sscanf(string(out), "%d %d", &leader, &child); err != nil {
+		t.Fatalf("cleanup group %d PIDs: %q: %v", index, out, err)
+	}
+	waitForCleanup(t, ctx, tag+" HUP receipt", func() bool {
+		_, err := os.Stat(filepath.Join(srv.cfg.Workdir, tag+".hup"))
+		return err == nil
+	})
+	p := requireCleanupGroup(t, srv, leader, child)
+	if !liveProcess(child) || !reserved(leader) {
+		t.Fatal("gated group lost before release")
+	}
+	return p
 }
 
 // Ready means the child has already ignored HUP, and both PIDs have been
@@ -87,11 +249,14 @@ func startIgnoringDescendant(t *testing.T, client *ssh.Client, srv *Server, natu
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ch.Close() })
-	end := "while :; do sleep 1; done"
+	end := "exec sleep 300"
 	if natural {
 		end = "read -r release; exit 7"
 	}
 	command := `sh -c 'trap "" HUP; echo $$ > descendant.ready; exec sleep 300' >/dev/null 2>&1 & child=$!; until [ -s descendant.ready ]; do sleep 0.01; done; printf '%s %s\n' "$$" "$child"; ` + end
+	if !natural {
+		command = "exec " + cleanupChildCommand(t) + " default " + cleanupShellQuote(command)
+	}
 	reports := make(chan []uint32, 1)
 	go func() {
 		var statuses []uint32
@@ -120,6 +285,26 @@ func startIgnoringDescendant(t *testing.T, client *ssh.Client, srv *Server, natu
 	if _, err = fmt.Sscanf(line, "%d %d", &leader, &child); err != nil {
 		t.Fatal(err)
 	}
+	owned := requireCleanupGroup(t, srv, leader, child)
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", child))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored := false
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "SigIgn:") {
+			mask, e := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(line, "SigIgn:")), 16, 64)
+			ignored = e == nil && mask&1 != 0
+		}
+	}
+	if !ignored {
+		t.Fatal("descendant readiness did not establish SIGHUP ignored")
+	}
+	return ch, reports, owned, child
+}
+
+func requireCleanupGroup(t *testing.T, srv *Server, leader, child int) *process {
+	t.Helper()
 	var owned *process
 	for _, p := range srv.reaper.tracked() {
 		if p.pid == leader {
@@ -138,21 +323,7 @@ func startIgnoringDescendant(t *testing.T, client *ssh.Client, srv *Server, natu
 	if !found {
 		t.Fatal("descendant is not in the fixture leader's group")
 	}
-	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", child))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ignored := false
-	for _, line := range strings.Split(string(raw), "\n") {
-		if strings.HasPrefix(line, "SigIgn:") {
-			mask, e := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(line, "SigIgn:")), 16, 64)
-			ignored = e == nil && mask&1 != 0
-		}
-	}
-	if !ignored {
-		t.Fatal("descendant readiness did not establish SIGHUP ignored")
-	}
-	return ch, reports, owned, child
+	return owned
 }
 
 func liveProcess(pid int) bool {
@@ -207,17 +378,7 @@ func startEchoSession(t *testing.T, c *ssh.Client) echoSession {
 func checkEchoSession(t *testing.T, s echoSession) {
 	t.Helper()
 	done := make(chan error, 1)
-	go func() {
-		if _, err := io.WriteString(s.in, "still-live\n"); err != nil {
-			done <- err
-			return
-		}
-		line, err := s.out.ReadString('\n')
-		if err == nil && line != "still-live\n" {
-			err = fmt.Errorf("echo = %q", line)
-		}
-		done <- err
-	}()
+	go func() { done <- s.echo() }()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -226,6 +387,17 @@ func checkEchoSession(t *testing.T, s echoSession) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("live sibling stopped responding")
 	}
+}
+
+func (s echoSession) echo() error {
+	if _, err := io.WriteString(s.in, "still-live\n"); err != nil {
+		return err
+	}
+	line, err := s.out.ReadString('\n')
+	if err == nil && line != "still-live\n" {
+		return fmt.Errorf("echo = %q", line)
+	}
+	return err
 }
 
 func TestConcurrentDisconnectAndShutdownReapOwnedGroups(t *testing.T) {
@@ -354,15 +526,13 @@ func TestControlWriteFallbackReleasesRepeatedFaults(t *testing.T) {
 // Completed SSH channels must not let a client admit more than the session
 // bound while their process groups are still completing cleanup.
 func TestSessionLimitIncludesGroupsAwaitingCleanup(t *testing.T) {
-	sock, srv := startEndpoint(t, func(c *Config) { c.HangupGrace = 30 * time.Second })
-	client := dialEndpoint(t, sock)
-	release := filepath.Join(srv.cfg.Workdir, "cleanup-release")
-	t.Cleanup(func() { _ = os.WriteFile(release, nil, 0o600) })
+	ctx := cleanupWatchdog(t)
+	sock, srv := startEndpoint(t, func(c *Config) { c.HangupGrace = 2 * time.Minute })
+	client := dialCleanupEndpoint(t, ctx, sock)
+	release := cleanupGate(t, srv)
+	groups := make([]*process, 0, maxSessionsPerConn)
 	for i := 0; i < maxSessionsPerConn; i++ {
-		command := fmt.Sprintf(`sh -c 'trap "while [ ! -e cleanup-release ]; do sleep 0.02; done; exit 0" HUP; : > ready-%d; while :; do sleep 0.02; done' >/dev/null 2>&1 & until [ -e ready-%d ]; do sleep 0.01; done`, i, i)
-		if _, err := mustSession(t, client).Output(command); err != nil {
-			t.Fatal(err)
-		}
+		groups = append(groups, startGatedCleanupGroup(t, ctx, srv, client, i))
 	}
 	if got := len(srv.reaper.tracked()); got != maxSessionsPerConn {
 		t.Fatalf("tracked cleanup = %d, want %d", got, maxSessionsPerConn)
@@ -376,16 +546,18 @@ func TestSessionLimitIncludesGroupsAwaitingCleanup(t *testing.T) {
 	if !errors.As(err, &refused) || refused.Reason != ssh.ResourceShortage {
 		t.Fatalf("admission error = %v", err)
 	}
-	if err = os.WriteFile(release, nil, 0o600); err != nil {
-		t.Fatal(err)
+	release()
+	for _, p := range groups {
+		awaitCleanupEvent(t, ctx, p.reaped, "released session group reap")
+		assertReapedOnce(t, p)
 	}
-	waitUntracked(t, srv, 5*time.Second)
 	// Reaping precedes the serve goroutine's last step; wait for admission to
 	// return without manufacturing capacity or replacing the connection.
 	var next *ssh.Session
-	if !waitFor(func() bool { next, err = client.NewSession(); return err == nil }, time.Second) {
-		t.Fatalf("capacity not returned: %v", err)
-	}
+	waitForCleanup(t, ctx, "session admission to return", func() bool {
+		next, err = client.NewSession()
+		return err == nil
+	})
 	if out, err := next.Output("echo reusable"); err != nil || string(out) != "reusable\n" {
 		t.Fatalf("reused session = %q, %v", out, err)
 	}

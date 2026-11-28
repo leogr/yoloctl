@@ -835,41 +835,38 @@ func waitConnections(t *testing.T, srv *Server, n int, within time.Duration) {
 // A session's admission stays charged until its group cleanup finishes, even
 // after the exit report and the client's disconnect; then it is released.
 func TestAdmissionHeldUntilGroupCleanup(t *testing.T) {
-	sock, srv := startEndpoint(t, func(c *Config) { c.HangupGrace = 3 * time.Second })
-	conn, err := net.Dial("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, chans, reqs, err := ssh.NewClientConn(conn, "endpoint", clientConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := ssh.NewClient(c, chans, reqs)
-	s, err := client.NewSession()
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	if _, err := s.Output(`sh -c 'trap "sleep 1; exit 0" HUP; : >ready; while :; do sleep 0.1; done' >/dev/null 2>&1 & until [ -e ready ]; do sleep 0.01; done`); err != nil {
-		t.Fatal(err)
-	}
-	if elapsed := time.Since(start); elapsed > 800*time.Millisecond {
-		t.Fatalf("exit report waited for group cleanup: %s", elapsed)
-	}
-	_ = client.Close()
-	time.Sleep(300 * time.Millisecond)
+	ctx := cleanupWatchdog(t)
+	sock, srv := startEndpoint(t, func(c *Config) { c.HangupGrace = 2 * time.Minute })
+	client := dialCleanupEndpoint(t, ctx, sock)
+	release := cleanupGate(t, srv)
+	p := startGatedCleanupGroup(t, ctx, srv, client, 0)
+	var heldConn net.Conn
 	srv.mu.Lock()
-	held := len(srv.conns)
-	srv.mu.Unlock()
-	if held != 1 {
-		t.Fatalf("connection released with group cleanup outstanding (%d held)", held)
+	for nc := range srv.conns {
+		heldConn = nc
 	}
-	other := dialEndpoint(t, sock)
+	srv.mu.Unlock()
+	_ = client.Close()
+	other := dialCleanupEndpoint(t, ctx, sock)
 	if out, err := mustSession(t, other).Output("echo live"); err != nil || string(out) != "live\n" {
 		t.Fatalf("unrelated session = %q, %v", out, err)
 	}
-	waitConnections(t, srv, 1, 5*time.Second) // only the unrelated connection
-	waitUntracked(t, srv, 5*time.Second)
+	srv.mu.Lock()
+	_, held := srv.conns[heldConn]
+	slots := len(srv.slots)
+	srv.mu.Unlock()
+	if !held || slots != 2 {
+		t.Fatalf("connection released with group cleanup outstanding (held = %v, slots = %d)", held, slots)
+	}
+	release()
+	awaitCleanupEvent(t, ctx, p.reaped, "released connection group reap")
+	assertReapedOnce(t, p)
+	waitForCleanup(t, ctx, "only the unrelated connection to remain", func() bool {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		_, held := srv.conns[heldConn]
+		return !held && len(srv.conns) == 1 && len(srv.slots) == 1
+	})
 }
 
 func mustSession(t *testing.T, c *ssh.Client) *ssh.Session {
