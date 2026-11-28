@@ -47,6 +47,9 @@ type browserPrompt struct {
 type browserDialog struct {
 	surface       *term.Session
 	returnPalette bool
+	// receiveShown is whether the frame on screen offered Ctrl+O for a
+	// browser reply: only a frame that shows the whole prompt does.
+	receiveShown bool
 }
 
 type browserRequestMsg browserPrompt
@@ -209,6 +212,9 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 	if k.Code == 'o' && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == tea.ModCtrl {
 		switch {
 		case prompt.callback != nil:
+			if m.browserDialog == nil || !m.browserDialog.receiveShown {
+				return nil, true // the frame on screen did not offer it
+			}
 			return m.verifyBrowserReply(*prompt), true
 		case prompt.unreceivable != "":
 			return nil, true // only Open only or Cancel
@@ -239,26 +245,39 @@ func (m *model) browserPopup(rows int) []string {
 	switch {
 	case prompt.callback != nil:
 		c := prompt.callback
-		lines = append(lines, "Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)),
-			fmt.Sprintf("The browser's reply goes back to the program in this box that opened this page, on port %d.", c.Port),
-			"Redirects on that port stay in the box; others open in your browser.")
+		receive := popup{Title: "Receive the browser's reply?"}
+		inner, _, _ := receive.layout(m.width, rows)
+		wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, max(inner, 1), ""), "\n") }
+		receive.Footer = strings.Join(wrap("Ctrl+O Open and receive one reply   Ctrl+N Open only   Esc Cancel"), "\n")
+		_, _, capacity := receive.layout(m.width, rows)
+		// The warnings come right under the site. Ctrl+O is offered only in
+		// a frame that shows every line of the prompt whole.
+		head := append(lines, wrap("Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)))...)
 		if c.Host == "localhost" {
-			lines = append(lines, "This window listens on IPv4 only. If your browser uses IPv6 (::1), the reply could go to another service on this computer.")
+			head = append(head, wrap("This window listens on IPv4 only. If your browser uses IPv6 (::1), the reply could go to another service on this computer.")...)
 		}
 		if !c.HasState {
-			lines = append(lines, "yoloctl can't tell which page sent the reply. Another program on this computer, or a browser finishing an earlier visit, can send the first matching request. Its contents will go to this box.")
+			head = append(head, wrap("yoloctl can't tell which page sent the reply. Another program on this computer, or a browser finishing an earlier visit, can send the first matching request. Its contents will go to this box.")...)
 		}
-		return (popup{
-			Title: "Receive the browser's reply?", Lines: lines,
-			Footer: "Ctrl+O Open and receive one reply   Ctrl+N Open only   Esc Cancel",
-		}).render(m.width, rows, m.surfaceBg())
+		lines = append(head, wrap(fmt.Sprintf("The browser's reply goes back to the program in this box that opened this page, on port %d.", c.Port))...)
+		lines = append(lines, wrap("Redirects on that port stay in the box; others open in your browser.")...)
+		whole := len(lines) <= capacity
+		if m.browserDialog != nil {
+			m.browserDialog.receiveShown = whole
+		}
+		if !whole {
+			receive.Footer = strings.Join(wrap("Ctrl+N Open only   Esc Cancel   (enlarge the window to receive the reply)"), "\n")
+		}
+		receive.Lines = lines
+		return receive.render(m.width, rows, m.surfaceBg())
 	case prompt.unreceivable != "":
-		lines = append(lines, "Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)),
-			chatimage.NeutralizeText(prompt.unreceivable)+", so its reply would land on this computer.")
-		return (popup{
-			Title: "The browser's reply cannot be received", Lines: lines,
-			Footer: "Ctrl+N Open without receiving a reply   Esc Cancel",
-		}).render(m.width, rows, m.surfaceBg())
+		cannot := popup{Title: "The browser's reply cannot be received"}
+		inner, _, _ := cannot.layout(m.width, rows)
+		wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, max(inner, 1), ""), "\n") }
+		cannot.Footer = strings.Join(wrap("Ctrl+N Open without receiving a reply   Esc Cancel"), "\n")
+		lines = append(lines, wrap("Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)))...)
+		cannot.Lines = append(lines, wrap(chatimage.NeutralizeText(prompt.unreceivable)+", so its reply would land on this computer.")...)
+		return cannot.render(m.width, rows, m.surfaceBg())
 	}
 	lines = append(lines, chatimage.NeutralizeText(prompt.request.URL))
 	return (popup{

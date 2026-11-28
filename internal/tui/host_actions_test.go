@@ -840,6 +840,7 @@ func TestBrowserCallbackDialogChoices(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatal("no browser request")
 		}
+		m.browserPopup(14) // the frame the person sees
 		t.Cleanup(func() { _ = s.SendInput([]byte("END")); _ = s.Wait(3 * time.Second) })
 		return m, s, path, port, opened
 	}
@@ -925,4 +926,67 @@ func TestBrowserCallbackDialogChoices(t *testing.T) {
 			t.Fatalf("%+v opened=%d", msg, *opened)
 		}
 	})
+}
+
+// Receive is offered only in a frame that shows the whole prompt, wrapped at
+// spaces, warnings included; otherwise Ctrl+O does nothing.
+func TestBrowserReplyWarningsNeverCut(t *testing.T) {
+	warning := "yoloctl can't tell which page sent the reply. Another program on this computer, or a browser finishing an earlier visit, can send the first matching request. Its contents will go to this box."
+	for _, width := range []int{100, 60, 40, 30} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			s, err := term.Start(term.Options{Rows: 4, Cols: 20, Argv: []string{"sh", "-c", "sleep 5"}})
+			if err != nil {
+				t.Skip(err)
+			}
+			defer s.Close()
+			m := &model{cfg: &config.TUI{}, width: width, height: 14}
+			m.console = term.NewConsole(6, width, 0, nil)
+			defer func() { _ = m.console.Close() }()
+			m.tabs.Add(testTab(s, "box gh", false))
+			done := make(chan struct{})
+			m.browserRequest(browserRequestMsg{surface: s, request: session.BrowserRequest{ID: "0123456789abcdefg", URL: "https://idp.test/short", CallbackPort: 1455}, done: done})
+			frame := m.browserPopup(14)
+			if os.Getenv("YOLOCTL_TEST_SHOW_FRAME") != "" {
+				t.Logf("width %d:\n%s", width, ansi.Strip(strings.Join(frame, "\n")))
+			}
+			var text []string
+			for _, row := range frame {
+				row = strings.Trim(ansi.Strip(row), " │╭╮╰╯─")
+				text = append(text, strings.TrimSpace(row))
+				if strings.HasSuffix(row, "…") && m.browserDialog.receiveShown {
+					t.Fatalf("a line was cut while Receive is offered: %q", row)
+				}
+			}
+			joined := strings.Join(strings.Fields(strings.Join(text, " ")), " ")
+			if m.browserDialog.receiveShown && !strings.Contains(joined, warning) {
+				t.Fatalf("Receive offered without the whole warning\n%s", strings.Join(text, "\n"))
+			}
+			if warn, back := strings.Index(joined, "can't tell"), strings.Index(joined, "goes back"); !strings.Contains(joined, "Site: ") || (back >= 0 && (warn < 0 || warn > back)) {
+				t.Fatalf("warning not right under the site\n%s", strings.Join(text, "\n"))
+			}
+			for _, row := range text {
+				for _, word := range strings.Fields(row) {
+					if !strings.Contains(joined, " "+word+" ") && !strings.HasPrefix(joined, word+" ") && !strings.HasSuffix(joined, " "+word) {
+						t.Fatalf("row %q splits a word", row)
+					}
+				}
+			}
+			if strings.Contains(joined, "Ctrl+O") != m.browserDialog.receiveShown {
+				t.Fatalf("footer and offer disagree\n%s", strings.Join(text, "\n"))
+			}
+			offered := m.browserDialog.receiveShown
+			if width == 100 && !offered {
+				t.Fatal("a wide window should offer Receive")
+			}
+			if width == 30 && offered {
+				t.Fatal("a 30-column window cannot show the warning whole")
+			}
+			if !offered {
+				// Ctrl+O does nothing and the prompt stays.
+				if cmd, handled := m.browserKey(tea.Key{Code: 'o', Mod: tea.ModCtrl}); !handled || cmd != nil || m.currentBrowserPrompt() == nil {
+					t.Fatalf("Ctrl+O acted while not offered (cmd=%v)", cmd != nil)
+				}
+			}
+		})
+	}
 }
