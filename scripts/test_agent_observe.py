@@ -27,6 +27,7 @@ CLAUDE_STATE_VECTORS = REPO / 'internal/agentsession/observe/testdata/claude-2.1
 # Synthetic Codex 0.164 payloads from the documented hook fields, until the
 # stage 2 live check replaces them with a capture.
 CODEX_VECTORS = REPO / 'internal/agentsession/observe/testdata/codex-0.164-synthetic'
+CODEX_PLAN_VECTORS = REPO / 'internal/agentsession/observe/testdata/codex-0.172-plan-synthetic'
 spec = importlib.util.spec_from_file_location('agent_observe', WRITER)
 agent_observe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(agent_observe)
@@ -818,11 +819,16 @@ class CodexWriterTests(WriterBase):
     def test_a_main_stop_reads_the_plan_once(self):
         d = self.daemon(limits=self.LIMITS)
         self.stop()
-        hook, query = self.lines()
-        self.assertEqual(query['plan'], [{'w': '5h', 'pct': 105, 'reset': 1793136000},
-                                         {'w': 'week', 'pct': 62, 'reset': 1793692800}])
-        self.assertEqual((query['plan_name'], query['credits'], query['model'], query['effort']),
-                         ('pro', {'unlimited': False, 'balance': '12.5'}, 'gpt-5.6-luna', 'high'))
+        hook, query, plan = self.lines()
+        # The thread's values are written first, without any plan field; the
+        # plan follows on its own line naming only its thread.
+        self.assertEqual((query['event'], query['model'], query['effort']), ('query', 'gpt-5.6-luna', 'high'))
+        self.assertFalse(set(query) & set(agent_observe.PLAN_KEYS))
+        self.assertEqual(set(plan) - {'pid', 'ts', 'dur_ms'}, {'v', 'event', 'session_id', 'plan', 'plan_name', 'credits'})
+        self.assertEqual((plan['event'], plan['session_id']), ('plan', SID))
+        self.assertEqual(plan['plan'], [{'w': '5h', 'pct': 105, 'reset': 1793136000},
+                                        {'w': 'week', 'pct': 62, 'reset': 1793692800}])
+        self.assertEqual((plan['plan_name'], plan['credits']), ('pro', {'unlimited': False, 'balance': '12.5'}))
         self.assertEqual(len(d.limits_requests), 1)
         self.assertNotIn('params', d.limits_requests[0], 'the supported form has no params member')
         raw = (self.gen / 'events.0.jsonl').read_text()
@@ -841,12 +847,15 @@ class CodexWriterTests(WriterBase):
 
     @IN_BOX_DAEMON_READ
     def test_a_failed_plan_read_keeps_the_thread_values(self):
-        for i, limits in enumerate(('error', 'close', None, {'rateLimits': {'primary': {'usedPercent': -1}}})):
+        no_window = {'rateLimits': {'primary': None, 'secondary': None, 'planType': 'pro',
+                                    'credits': {'hasCredits': True, 'unlimited': True}}}
+        for i, limits in enumerate(('error', 'close', None, {'rateLimits': {'primary': {'usedPercent': -1}}}, no_window)):
             with self.subTest(limits=limits):
                 d = self.daemon(name='d%d' % i, limits=limits)
                 self.stop()
                 query = self.lines()[-1]
-                self.assertEqual((query['event'], query['model'], query['effort']), ('query', 'gpt-5.6-luna', 'high'))
+                self.assertEqual((query['event'], query['model'], query['effort']), ('query', 'gpt-5.6-luna', 'high'),
+                                 'no plan line: the stored plan keeps its windows and time')
                 self.assertNotIn('plan', query)
                 self.assertEqual(len(d.limits_requests), 1)
                 d.close()
@@ -855,11 +864,38 @@ class CodexWriterTests(WriterBase):
     @IN_BOX_DAEMON_READ
     def test_the_plan_read_has_its_own_wait(self):
         # Past the thread/read's 500 ms: the measured read took 534-602 ms.
-        d = self.daemon(limits=self.LIMITS, limits_delay=0.7)
+        d = self.daemon(limits=self.LIMITS, limits_delay=1.2)
         self.stop()
-        query = self.lines()[-1]
-        self.assertEqual(query['plan'][0]['pct'], 105)
-        self.assertGreater(query['dur_ms'], 700)
+        hook, query, plan = self.lines()
+        self.assertLess(query['dur_ms'], 1000, 'the thread values do not wait for the plan')
+        self.assertEqual(plan['plan'][0]['pct'], 105)
+        self.assertGreater(plan['dur_ms'], 1200)
+        stamp = lambda line: time.mktime(time.strptime(line['ts'], '%Y-%m-%dT%H:%M:%SZ'))
+        self.assertGreaterEqual(stamp(plan) - stamp(query), 1, 'the plan is stamped when it arrived')
+
+    @IN_BOX_DAEMON_READ
+    def test_codex_0_172_plan_vectors(self):
+        # The lines the reader test reads with a slow plan line (61 s, 119 s).
+        self.daemon(limits=json.loads((CODEX_PLAN_VECTORS / 'limits.json').read_text()))
+        self.stop()
+        got = []
+        for line in self.lines():
+            self.assertGreaterEqual(line.pop('dur_ms'), 0)
+            line.update(pid=42, ts='2026-11-28T00:00:00Z')
+            got.append(line)
+        want = [json.loads(line) for line in (CODEX_PLAN_VECTORS / 'expected.jsonl').read_text().splitlines()]
+        self.assertEqual(got, want)
+
+    @IN_BOX_DAEMON_READ
+    def test_a_plan_read_past_its_wait_keeps_the_thread_values(self):
+        # The two-minute wait shortened: past it, the thread's values stay
+        # written and no plan line follows.
+        d = self.daemon(limits=self.LIMITS, limits_delay=0.8)
+        with patch.object(agent_observe, 'LIMITS_WAIT', 0.3):
+            self.stop()
+        hook, query = self.lines()
+        self.assertEqual((query['event'], query['model'], query['effort']), ('query', 'gpt-5.6-luna', 'high'))
+        self.assertEqual(len(d.limits_requests), 1)
 
     def test_codex_windows_are_named_by_length(self):
         name = agent_observe.window_name
@@ -872,6 +908,8 @@ class CodexWriterTests(WriterBase):
             'credits': {'unlimited': True, 'balance': 'lots'}}})
         self.assertEqual(plan, {'plan': [{'w': '5h', 'pct': 7}], 'credits': {'unlimited': True}},
                          'one window per name; a balance that is not a decimal is left out')
+        self.assertIsNone(agent_observe.codex_plan({'rateLimits': {'planType': 'pro', 'credits': {'unlimited': True}}}),
+                          'no usable window is no plan reading')
 
     @IN_BOX_DAEMON_READ
     def test_the_daemon_status_gives_the_state(self):

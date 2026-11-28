@@ -797,6 +797,34 @@ func TestReadLeavesOutUnstorableTimesAlone(t *testing.T) {
 	}
 }
 
+// The Codex plan line: its thread and plan only, with a run time up to the
+// limits read's own two-minute wait; every other line keeps 60 s.
+func TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan(t *testing.T) {
+	f := preparedGen(t, 1)
+	plan := `,"plan":[{"w":"5h","pct":41}]`
+	good := []string{
+		event(PlanLine, `,"session_id":"`+sidA+`"`+plan+`,"dur_ms":61000`),
+		event(PlanLine, `,"session_id":"`+sidA+`"`+plan+`,"plan_name":"pro","credits":{"unlimited":true},"dur_ms":129000`),
+	}
+	bad := []string{
+		event(Query, `,"model":"gpt-5.6-luna","effort":"high","session_id":"`+sidA+`","dur_ms":61000`),
+		event(PlanLine, `,"session_id":"`+sidA+`"`+plan+`,"dur_ms":131000`),
+		event(PlanLine, plan),
+		event(PlanLine, `,"session_id":"`+sidA+`"`),
+		event(PlanLine, `,"session_id":"`+sidA+`"`+plan+`,"model":"gpt-5.6-luna"`),
+		event(PlanLine, `,"session_id":"`+sidA+`"`+plan+`,"state":"working"`),
+		event(PlanLine, `,"session_id":"`+sidA+`"`+plan+`,"cost_usd":1`),
+	}
+	writeEvents(t, f, 1, 0, append(good, bad...)...)
+	res := read(t, f, 1, Cursor{})
+	if res.Rejected != len(bad) || len(res.Observations) != len(good) {
+		t.Fatalf("plan lines: %+v", res)
+	}
+	if o := res.Observations[1]; o.Event != PlanLine || o.Plan == nil || o.Plan.Name != "pro" || o.Model != "" {
+		t.Fatalf("a plan line carries its plan only: %+v", o)
+	}
+}
+
 // A line whose only session field is a time left out has no session report
 // (an earlier writer emitted a cache expiry at its limit): the rest of the
 // line is kept, and the stored group is not replaced by an empty one.
@@ -868,6 +896,41 @@ func TestReadAcceptsTheCodexVectors(t *testing.T) {
 	}
 	if resume := res.Observations[3]; resume.Source != "resume" || resume.Model != "gpt-5.6-luna" {
 		t.Fatalf("a Codex resume reports its model: %+v", resume)
+	}
+}
+
+// The writer's lines for a main Codex Stop with a synthetic plan read
+// (scripts/test_agent_observe.py makes the same lines), with the plan line's
+// run time at 61 s and 119 s: a slow answer keeps the query's values and
+// the reports healthy.
+func TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "codex-0.172-plan-synthetic", "expected.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(strings.TrimRight(string(raw), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("vector lines: %d", len(lines))
+	}
+	for _, dur := range []int{61000, 119000} {
+		f := preparedGen(t, 1)
+		withDur := func(line string, ms int) string {
+			return strings.Replace(strings.TrimRight(line, "\n"), `,"session_id"`, fmt.Sprintf(`,"dur_ms":%d,"session_id"`, ms), 1) + "\n"
+		}
+		writeEvents(t, f, 1, 0, withDur(lines[0], 12), withDur(lines[1], 400), withDur(lines[2], dur))
+		res := read(t, f, 1, Cursor{})
+		if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 3 {
+			t.Fatalf("%d ms: every line accepted: %+v", dur, res)
+		}
+		q, p := res.Observations[1], res.Observations[2]
+		if q.Event != Query || q.Model != "gpt-5.6-luna" || q.Effort != "high" || q.Plan != nil {
+			t.Fatalf("the query keeps the thread's values: %+v", q)
+		}
+		if p.Event != PlanLine || p.Model != "" || p.Plan == nil || p.Plan.Name != "pro" || len(p.Plan.Windows) != 2 ||
+			p.Plan.Windows[0] != (PlanWindow{Name: "5h", Used: 41, ResetsAt: time.Unix(1793136000, 0).UTC()}) ||
+			p.Plan.Credits == nil || p.Plan.Credits.Balance != "12.5" {
+			t.Fatalf("the plan line: %+v %+v", p, p.Plan)
+		}
 	}
 }
 

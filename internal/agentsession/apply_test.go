@@ -371,6 +371,31 @@ func TestApplyKeepsEachGroupUntilAReportCarriesIt(t *testing.T) {
 	}
 }
 
+// A late Codex plan line changes only the plan, with its own time: never a
+// newer model, effort or waiting state, nor another thread's box.
+func TestApplyAPlanLineChangesOnlyThePlan(t *testing.T) {
+	r := resuming()
+	r.applyDefault(result(3, observe.HealthOK, line(3, 10, "SessionStart", start(convA, "resume"))))
+	r.applyDefault(result(3, observe.HealthOK,
+		line(3, 20, observe.Query, func(o *observe.Observation) { o.SessionID, o.Model, o.Effort = convA, "gpt-new", "xhigh" }),
+		line(3, 30, "PermissionRequest", func(o *observe.Observation) { o.SessionID, o.State = convA, observe.StateWaitingPermission }),
+		line(3, 40, observe.PlanLine, func(o *observe.Observation) {
+			o.SessionID = convA
+			o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 41}}}
+		}),
+		line(3, 50, observe.PlanLine, func(o *observe.Observation) {
+			o.SessionID = convB
+			o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 99}}}
+		})))
+	o := r.Observed
+	if o.Model.Value != "gpt-new" || o.Effort.Value != "xhigh" || o.State.Kind != observe.StateWaitingPermission {
+		t.Fatalf("model, effort and the wait stay: %+v %+v %+v", o.Model, o.Effort, o.State)
+	}
+	if o.Plan == nil || o.Plan.Windows[0].Used != 41 || o.Plan.Source != SourceQuery || !o.Plan.At.Equal(time.Unix(2040, 0)) {
+		t.Fatalf("the plan line sets the plan with its own time, another thread's never: %+v", o.Plan)
+	}
+}
+
 // A delayed older report never replaces a newer reading; the cursor still
 // advances past it.
 func TestApplyKeepsTheNewestPlanByObservedTime(t *testing.T) {

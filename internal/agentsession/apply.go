@@ -223,7 +223,7 @@ func after(ob observe.Observation, c observe.Cursor) bool {
 
 // applyLine applies one main-session report of the current generation.
 func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool {
-	if ob.Event == observe.Query && (ob.SessionID == "" || ob.SessionID != r.currentConversation()) {
+	if (ob.Event == observe.Query || ob.Event == observe.PlanLine) && (ob.SessionID == "" || ob.SessionID != r.currentConversation()) {
 		// A read of another thread (a switch since, or before it was
 		// folded) is not this conversation's evidence.
 		return false
@@ -233,7 +233,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	switch ob.Event {
 	case observe.StatusLine:
 		source = SourceStatusLine
-	case observe.Query:
+	case observe.Query, observe.PlanLine:
 		source = SourceQuery
 	}
 	session := ""

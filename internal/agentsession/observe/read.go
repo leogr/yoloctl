@@ -124,6 +124,16 @@ const StatusLine = "statusline"
 // still parses; the fold drops it.
 const Query = "query"
 
+// PlanLine is the event name of the Codex writer's plan read after a main
+// Stop: only the plan of the thread named by its session_id, stamped when
+// the reply arrived, on a line of its own so a slow reply never holds or
+// rewrites the thread's model, effort or state.
+const PlanLine = "plan"
+
+// PlanLineDurMS bounds a plan line's run time: its read has a two-minute
+// wait of its own (internal/features/agent-observe.py LIMITS_WAIT).
+const PlanLineDurMS = 130_000
+
 // Cursor is the position after the last consumed line of one generation:
 // events file K, byte Offset in it, and the SHA-256 of the line ending there
 // so a rewritten file is noticed. The zero value starts at the beginning.
@@ -455,7 +465,7 @@ func (w wireEvent) context() (c *Context, ok bool) {
 var (
 	// Claude conversation IDs are canonical lowercase UUIDs (profile id_format).
 	sessionIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	events           = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query,
+	events           = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query, PlanLine,
 		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest"}
 	// stateEvents may carry a state; contextEvents a context.
 	stateEvents   = []string{"SessionStart", "SessionEnd", "Stop", StatusLine, Query, "UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest"}
@@ -499,7 +509,7 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case !printable(w.Model, 128):
 		return Observation{}, false
-	case w.DurMS != nil && (*w.DurMS < 0 || *w.DurMS > 60_000):
+	case w.DurMS != nil && (*w.DurMS < 0 || *w.DurMS > 60_000 && (w.Event != PlanLine || *w.DurMS > PlanLineDurMS)):
 		return Observation{}, false
 	case statusLine != (w.Wrapped != nil) || (!statusLine && w.statusLineOnly()) || (statusLine && w.Subagent):
 		return Observation{}, false
@@ -514,6 +524,10 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	case w.hasContext() && !slices.Contains(contextEvents, w.Event):
 		return Observation{}, false
 	case !planOK || !sessionOK || (w.hasPlan() || w.hasSession()) && !slices.Contains(planEvents, w.Event):
+		return Observation{}, false
+	case w.Event == PlanLine && (w.SessionID == "" || plan == nil || w.hasSession() || w.Model != "" || w.Effort != "" ||
+		w.State != "" || w.Version != "" || w.hasContext() || w.Source != "" || w.Subagent):
+		// A plan line carries the thread and its plan, nothing else.
 		return Observation{}, false
 	case w.State != "" && (!ValidState(w.State) || !slices.Contains(stateEvents, w.Event) || w.Subagent):
 		return Observation{}, false

@@ -598,15 +598,16 @@ class CodexRead:
             raise QueryStop('peer is not the codex app-server')
         return pid, ident
 
-    def run(self, path, limits=False):
+    def run(self, path, limits=False, on_thread=None):
         """(model, effort, state, version, plan) when model and effort are
         current for the thread, else None. state is the thread's working, idle
         or waiting state from its status and active flags; version is the CLI
-        version the daemon's initialize response names, or None. With limits,
-        after that thread/read the same daemon gets one account/rateLimits/read
-        (Codex asks OpenAI for it) under its own LIMITS_WAIT; plan is its plan
-        fields, or None when it fails, is refused, is slow or the peer changed,
-        which keeps the thread's values."""
+        version the daemon's initialize response names, or None. on_thread,
+        when given, gets those values as soon as they are known, so they are
+        written before any limits read. With limits, the same daemon then gets
+        one account/rateLimits/read (Codex asks OpenAI for it) under its own
+        LIMITS_WAIT; plan is its plan fields, or None when it fails, is
+        refused, is slow, has no usable window or the peer changed."""
         self.sock = self.socket.socket(self.socket.AF_UNIX, self.socket.SOCK_STREAM)
         try:
             self.sock.settimeout(self.remaining())
@@ -622,6 +623,8 @@ class CodexRead:
                 raise QueryStop('peer changed')
             found = self.thread_values(result, init)
             plan = None
+            if found is not None and on_thread is not None:
+                on_thread(found + (None,))
             if found is not None and limits:
                 self.deadline = time.monotonic() + LIMITS_WAIT
                 try:
@@ -701,8 +704,11 @@ def codex_plan(result):
         if name is not None and used is not None and name not in seen:
             seen.add(name)
             windows.append(plan_window(name, used, epoch(w.get('resetsAt'))))
-    if windows:
-        out['plan'] = windows
+    if not windows:
+        # No usable window is no plan reading: the name or credits alone
+        # would replace the stored windows and their time.
+        return None
+    out['plan'] = windows
     plan = printable(limits.get('planType'), 32)
     if plan:
         out['plan_name'] = plan
@@ -716,7 +722,7 @@ def codex_plan(result):
             kept['balance'] = balance
         if kept:
             out['credits'] = kept
-    return out or None
+    return out
 
 
 def codex_version(init):
@@ -752,7 +758,7 @@ def daemon_sockets(uid):
         os.close(fd)
 
 
-def codex_query(thread, limits=False):
+def codex_query(thread, limits=False, on_thread=None):
     """The daemon's current (model, effort, state, version, plan) for
     thread, or None; plan only with limits (see CodexRead.run)."""
     deadline = time.monotonic() + QUERY_BUDGET
@@ -762,7 +768,7 @@ def codex_query(thread, limits=False):
         return None
     for path in sockets:
         try:
-            found = CodexRead(thread, deadline).run(path, limits)
+            found = CodexRead(thread, deadline).run(path, limits, on_thread)
         except (QueryStop, OSError, ValueError, UnicodeDecodeError, ImportError):
             found = None
         if found is not None:
@@ -970,22 +976,28 @@ def codex_hook(started):
         return 0
     write(gen, dict(out), started)
     if out['event'] in ('SessionStart', 'Stop') and not out.get('subagent') and 'session_id' in out:
-        # One provider read per finished main turn: only a main Stop asks
-        # for the plan limits (decision 3 c).
-        found = codex_query(out['session_id'], limits=out['event'] == 'Stop')
-        if found is not None:
+        def publish(found):
             # Labelled with the thread it was read for: the reader applies it
             # only while that thread is the box's current conversation.
             line = {'v': 1, 'event': 'query', 'pid': out['pid'], 'ts': now, 'session_id': out['session_id'],
                     'model': found[0], 'effort': found[1]}
             if found[3] is not None:
                 line['version'] = found[3]
-            if found[4]:
-                line.update(found[4])
             # The daemon may still report a finishing turn as active: the Stop
             # hook's idle stays authoritative.
             if out['event'] == 'SessionStart':
                 line['state'] = found[2]
+            write(gen, line, started)
+
+        # One provider read per finished main turn: only a main Stop asks
+        # for the plan limits (decision 3 c). The thread's values are written
+        # first; the plan follows on its own line, stamped when it arrived,
+        # so a slow reply never holds or rewrites them.
+        found = codex_query(out['session_id'], limits=out['event'] == 'Stop', on_thread=publish)
+        if found is not None and found[4]:
+            line = {'v': 1, 'event': 'plan', 'pid': out['pid'],
+                    'ts': time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z', 'session_id': out['session_id']}
+            line.update(found[4])
             write(gen, line, started)
     return 0
 

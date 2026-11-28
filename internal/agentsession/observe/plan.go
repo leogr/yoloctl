@@ -63,8 +63,9 @@ type Session struct {
 }
 
 // Plan and session fields come only on reports that read them from the
-// agent: a status line, or a query of the agent's own server.
-var planEvents = []string{StatusLine, Query}
+// agent: a status line, a query of the agent's own server, or the Codex
+// writer's plan line.
+var planEvents = []string{StatusLine, Query, PlanLine}
 
 var windowName = regexp.MustCompile(`^[0-9a-z][0-9a-z. ]{0,15}$`)
 

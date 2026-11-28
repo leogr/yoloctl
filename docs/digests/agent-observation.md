@@ -72,7 +72,8 @@ Each line is decoded strictly against the writer's schema:
 - `source` only on SessionStart: startup, resume, fork, clear or compact;
 - an enumerated effort (Claude's and Codex's named levels);
 - a model of at most 128 printable bytes;
-- an RFC 3339 timestamp, and `dur_ms` within 0–60 000;
+- an RFC 3339 timestamp, and `dur_ms` within 0–60 000 (0–130 000 on a Codex
+  `plan` line, whose read has a two-minute wait of its own);
 - `wrapped` on `statusline` lines only, which alone may carry a `handover`
   reason (`too-large` or `unavailable`) when not wrapped; a status line is
   never subagent evidence;
@@ -119,10 +120,10 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2029-L2033) — `startExistingAgentboxContainer` remounts; destroy calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L173) — status line, async hooks, interpreter resolution, wrappers and drop-in.
-9. <a id="source-9"></a> [Writer](../../internal/features/agent-observe.py#L1-L1038) — `record`, `statusline_record`, `codex_record`, `lock`, `append`, `write`, `main`.
+9. <a id="source-9"></a> [Writer](../../internal/features/agent-observe.py#L1-L1050) — `record`, `statusline_record`, `codex_record`, `lock`, `append`, `write`, `main`.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L99-L103) — `yolo.agent.observe`.
-11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L531) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
-12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L947) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
-13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1066) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
+11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L545) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
+12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1032) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
+13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1104) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L73) — optional enrichment after required box inventory.
