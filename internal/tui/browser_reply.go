@@ -165,12 +165,25 @@ func (m *model) replyWaiting(msg replyWaitingMsg) tea.Cmd {
 
 func (m *model) replyEnded(msg replyEndedMsg) {
 	delete(m.browserReplies, msg.id)
+	// The waiting notice gives way to the outcome.
+	for i := range m.notices {
+		if m.notices[i].reply == msg.id {
+			m.removeNotice(i)
+			break
+		}
+	}
 	kind, text := prettylog.KindNotice, ""
 	switch msg.outcome.kind {
 	case "delivered":
 		kind, text = prettylog.KindOK, fmt.Sprintf("Browser reply delivered to box %s.", msg.box)
 	case "too-large":
 		kind, text = prettylog.KindOK, fmt.Sprintf("Browser reply delivered to box %s; its page was too large to show.", msg.box)
+	case "unshown":
+		kind, text = prettylog.KindOK, fmt.Sprintf("Browser reply delivered to box %s; its page could not be shown: %s.", msg.box, strings.TrimSuffix(msg.outcome.reason, "."))
+	case "unknown":
+		// The program may have received it: never shown as not delivered,
+		// and never sent again.
+		kind, text = prettylog.KindWarn, fmt.Sprintf("Browser reply to box %s: outcome unknown, %s.", msg.box, strings.TrimSuffix(msg.outcome.reason, "."))
 	case "detached":
 		kind, text = prettylog.KindWarn, fmt.Sprintf("The waiting browser reply for box %s ended when this window detached.", msg.box)
 	case "cancelled":

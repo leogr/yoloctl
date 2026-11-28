@@ -29,13 +29,24 @@ func (m *model) noticeExpiryCmd() tea.Cmd {
 
 func (m *model) allToastChoices() []noticeChoice {
 	var choices []noticeChoice
-	if n := m.currentToast(); n != nil && n.reply != "" && m.browserReplies[n.reply] != nil {
+	waiting := m.waitingReply(m.currentToast())
+	if waiting {
 		choices = append(choices, noticeChoice{action: "cancel-reply", label: "Cancel"})
 	}
 	if m.toastTab(m.currentToast()) != nil {
 		choices = append(choices, noticeChoice{action: "visit", label: "Go to tab"})
 	}
-	return append(choices, noticeChoice{action: "dismiss", label: "Dismiss"}, noticeChoice{action: "prev", label: "‹ Previous", disabled: m.noticeIndex == 0}, noticeChoice{action: "next", label: "Next ›", disabled: m.noticeIndex == len(m.notices)-1})
+	if !waiting {
+		// A waiting browser reply keeps its notice, and so its Cancel, until
+		// it ends; Esc only hides it.
+		choices = append(choices, noticeChoice{action: "dismiss", label: "Dismiss"})
+	}
+	return append(choices, noticeChoice{action: "prev", label: "‹ Previous", disabled: m.noticeIndex == 0}, noticeChoice{action: "next", label: "Next ›", disabled: m.noticeIndex == len(m.notices)-1})
+}
+
+// waitingReply is whether a notice belongs to a browser reply still waiting.
+func (m *model) waitingReply(n *toastNotice) bool {
+	return n != nil && n.reply != "" && m.browserReplies[n.reply] != nil
 }
 func (m *model) selectedToastButtonFor(choices []noticeChoice) int {
 	if m.noticeSelected < 0 || m.noticeSelected >= len(choices) || choices[m.noticeSelected].disabled {
@@ -45,7 +56,8 @@ func (m *model) selectedToastButtonFor(choices []noticeChoice) int {
 }
 
 // Keyboard actions are exactly the controls that paint and accept clicks.
-// Compact geometry therefore exposes only its visible Dismiss control.
+// Compact geometry therefore exposes only its one visible control: Dismiss,
+// or Cancel for a waiting browser reply.
 func (m *model) toastChoices() []noticeChoice {
 	all := m.allToastChoices()
 	var visible []noticeChoice

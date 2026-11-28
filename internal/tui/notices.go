@@ -141,15 +141,27 @@ func (m *model) moveToast(delta int) {
 	}
 }
 func (m *model) dismissToast() {
-	if m.currentToast() == nil {
+	if n := m.currentToast(); n == nil || m.waitingReply(n) {
+		return // a waiting browser reply's notice stays: it holds its Cancel
+	}
+	m.removeNotice(m.noticeIndex)
+}
+
+// removeNotice drops notice i and keeps the selection on a neighbour.
+func (m *model) removeNotice(i int) {
+	if i < 0 || i >= len(m.notices) {
 		return
 	}
-	i := m.noticeIndex
 	copy(m.notices[i:], m.notices[i+1:])
 	m.notices[len(m.notices)-1] = toastNotice{}
 	m.notices = m.notices[:len(m.notices)-1]
-	m.noticeIndex = max(min(i, len(m.notices)-1), 0)
-	m.noticeSelected = 0
+	switch {
+	case m.noticeIndex > i:
+		m.noticeIndex-- // the shown notice stays shown
+	case m.noticeIndex == i:
+		m.noticeIndex = max(min(i, len(m.notices)-1), 0)
+		m.noticeSelected = 0
+	}
 	if len(m.notices) == 0 {
 		m.closeToast()
 	} else if m.noticeFocused {
@@ -261,12 +273,16 @@ func (m *model) toastLayout() toastRect {
 		o.closeX = o.x
 		o.capacity = max(o.h-1, 0)
 		o.maxScroll = max(len(body)-o.capacity, 0)
-		header := ansi.Truncate("[x] "+title, w, "")
+		control, action := "[x]", "dismiss"
+		if m.waitingReply(n) {
+			control, action = "[Cancel]", "cancel-reply"
+		}
+		header := ansi.Truncate(control+" "+title, w, "")
 		if m.noticeFocused {
 			header = style(header, theme.Brand)
 		}
 		o.rows = append(o.rows, header)
-		o.buttons = []toastButton{{action: "dismiss", x: o.x, y: o.y, w: min(3, w)}}
+		o.buttons = []toastButton{{action: action, x: o.x, y: o.y, w: min(ansi.StringWidth(control), w)}}
 		scroll := min(max(n.scroll, 0), o.maxScroll)
 		for i := 0; i < o.capacity; i++ {
 			o.rows = append(o.rows, ansi.Truncate(body[scroll+i], w, ""))

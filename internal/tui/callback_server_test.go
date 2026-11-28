@@ -210,6 +210,61 @@ func TestCallbackServerOutcomes(t *testing.T) {
 			t.Fatalf("%+v", o)
 		}
 	})
+	t.Run("answer lost after delivery: outcome unknown", func(t *testing.T) {
+		s, host, base := startTestCallback(t, true)
+		done := make(chan string, 1)
+		go func() {
+			resp, body := get(t, base+"/oauth/callback?code=c&state=s")
+			done <- strconv.Itoa(resp.StatusCode) + " " + body
+		}()
+		waitSubmit(t, host, 1)
+		host.replies <- session.CallbackReply{Done: true, Kind: "unknown", Reason: "the program's answer could not be read"}
+		if got := <-done; !strings.HasPrefix(got, "502 ") || !strings.Contains(got, "may have received the reply") || strings.Contains(got, "couldn't be delivered") {
+			t.Fatalf("%q", got)
+		}
+		if o := <-s.done; o.kind != "unknown" || o.reason != "the program's answer could not be read" {
+			t.Fatalf("%+v", o)
+		}
+	})
+	t.Run("delivered, its page not shown", func(t *testing.T) {
+		s, host, base := startTestCallback(t, true)
+		done := make(chan string, 1)
+		go func() { _, body := get(t, base+"/oauth/callback?code=c&state=s"); done <- body }()
+		waitSubmit(t, host, 1)
+		host.replies <- session.CallbackReply{Done: true, Kind: "unshown", Reason: "the program redirected in a loop"}
+		if body := <-done; !strings.Contains(body, "The reply reached box gh") {
+			t.Fatalf("%q", body)
+		}
+		if o := <-s.done; o.kind != "unshown" {
+			t.Fatalf("%+v", o)
+		}
+	})
+	t.Run("window stops waiting after the request went to the box", func(t *testing.T) {
+		s, host, base := startTestCallback(t, true)
+		done := make(chan string, 1)
+		go func() { _, body := get(t, base+"/oauth/callback?code=c&state=s"); done <- body }()
+		waitSubmit(t, host, 1)
+		close(host.replies)
+		if body := <-done; !strings.Contains(body, "may have received the reply") {
+			t.Fatalf("%q", body)
+		}
+		if o := <-s.done; o.kind != "unknown" {
+			t.Fatalf("%+v", o)
+		}
+	})
+	t.Run("cancel after the request went to the box: outcome unknown, not sent again", func(t *testing.T) {
+		s, host, base := startTestCallback(t, true)
+		go func() {
+			if resp, err := noRedirect.Get(base + "/oauth/callback?code=c&state=s"); err == nil {
+				_ = resp.Body.Close()
+			}
+		}()
+		waitSubmit(t, host, 1)
+		s.cancel()
+		if o := <-s.done; o.kind != "unknown" || host.cancelled != 1 || len(host.submissions()) != 1 {
+			t.Fatalf("%+v cancelled=%d submissions=%d", o, host.cancelled, len(host.submissions()))
+		}
+	})
 	t.Run("port busy", func(t *testing.T) {
 		held, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {

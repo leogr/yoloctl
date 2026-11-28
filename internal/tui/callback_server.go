@@ -24,7 +24,7 @@ type callbackHost interface {
 
 // callbackOutcome is how one waiting browser reply ended, for the window's notice.
 type callbackOutcome struct {
-	kind   string // delivered, too-large, outward, refused, cancelled, detached
+	kind   string // delivered, too-large, unshown, unknown, refused, cancelled, detached
 	reason string
 }
 
@@ -46,8 +46,11 @@ type callbackServer struct {
 	launched chan struct{} // closed once the page was opened: early requests wait
 	stopped  chan struct{} // closed when the browser reply ends for any reason
 	claimed  atomic.Bool
-	inbox    chan session.CallbackReply
-	done     chan callbackOutcome // exactly one outcome
+	// submitted: the request went to the holder, so the program may have
+	// received it; an end after that is never reported as not delivered.
+	submitted atomic.Bool
+	inbox     chan session.CallbackReply
+	done      chan callbackOutcome // exactly one outcome
 
 	mu      sync.Mutex
 	conns   map[net.Conn]struct{}
@@ -98,6 +101,12 @@ func (s *callbackServer) pump() {
 		select {
 		case r, ok := <-s.replies:
 			if !ok {
+				if s.submitted.Load() {
+					// The request went to the box: its handler answers the
+					// browser with the outcome unknown.
+					close(s.inbox)
+					return
+				}
 				s.stop(callbackOutcome{kind: "detached"})
 				close(s.inbox)
 				return
@@ -170,10 +179,21 @@ func (s *callbackServer) finish(o callbackOutcome) {
 }
 
 // cancel is the person's Cancel: the holder ends the reply and the
-// listener closes.
+// listener closes. Once the request went to the box, its outcome is
+// unknown.
 func (s *callbackServer) cancel() {
 	_ = s.host.CancelCallback(s.id)
+	if s.submitted.Load() {
+		s.stop(callbackOutcome{kind: "unknown", reason: "cancelled while it was being delivered"})
+		return
+	}
 	s.stop(callbackOutcome{kind: "cancelled"})
+}
+
+// unknownPage is the browser's page when the program may have received the
+// reply but its answer never came back.
+func (s *callbackServer) unknownPage(w http.ResponseWriter) {
+	s.page(w, http.StatusBadGateway, fmt.Sprintf("The program in box %s may have received the reply, but its answer could not be read. You can close this tab.", s.box))
 }
 
 func (s *callbackServer) page(w http.ResponseWriter, status int, text string) {
@@ -211,7 +231,9 @@ func (s *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusBadGateway, "The wait ended before the reply could be delivered.")
 		return
 	}
+	s.submitted.Store(true) // before the frame: a racing Cancel errs on unknown
 	if _, err := s.host.SubmitCallback(s.id, r.URL.RequestURI(), r.Host); err != nil {
+		s.submitted.Store(false) // the frame was not sent
 		s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
 		s.complete(callbackOutcome{kind: "refused", reason: err.Error()})
 		return
@@ -227,12 +249,13 @@ func (s *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			// The browser went away: the reply may still reach the box.
 			_ = s.host.CancelCallback(s.id)
-			s.complete(callbackOutcome{kind: "cancelled", reason: "the browser closed the connection"})
+			s.complete(callbackOutcome{kind: "unknown", reason: "the browser closed the connection while it was being delivered"})
 			return
 		}
 		if !ok {
-			s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
-			s.complete(callbackOutcome{kind: "detached"})
+			// The request already went to the box: never "not delivered".
+			s.unknownPage(w)
+			s.complete(callbackOutcome{kind: "unknown", reason: "this window stopped waiting while it was being delivered"})
 			return
 		}
 		if !reply.Done {
@@ -259,6 +282,12 @@ func (s *callbackServer) respond(w http.ResponseWriter, reply session.CallbackRe
 	case reply.Kind == "outward":
 		writeAnswer(w, reply.Status, hostintegration.CallbackResponseHeader(reply.Status, http.Header{"Location": {reply.Location}}), nil)
 		s.complete(callbackOutcome{kind: "delivered"})
+	case reply.Kind == "unshown":
+		s.page(w, http.StatusOK, fmt.Sprintf("The reply reached box %s; the program's page could not be shown. You can close this tab.", s.box))
+		s.complete(callbackOutcome{kind: "unshown", reason: reply.Reason})
+	case reply.Kind == "unknown":
+		s.unknownPage(w)
+		s.complete(callbackOutcome{kind: "unknown", reason: reply.Reason})
 	default:
 		s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
 		s.complete(callbackOutcome{kind: "refused", reason: reply.Reason})
