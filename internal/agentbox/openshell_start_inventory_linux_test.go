@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/container"
@@ -44,8 +45,8 @@ case "$START_INVENTORY_MODE" in
    : > "$START_INVENTORY_FIXTURE/holder-released"
   ) &
   cat "$START_INVENTORY_FIXTURE/rows";;
+ rows) cat "$START_INVENTORY_FIXTURE/rows";;
  slow-foreground) sleep 1; cat "$START_INVENTORY_FIXTURE/rows";;
- slow-owned) sleep 0.45; cat "$START_INVENTORY_FIXTURE/rows";;
  empty) ;;
  *) exit 43;;
 esac
@@ -182,39 +183,65 @@ func testStartInventoryCallerCancellation(t *testing.T, owned bool) {
 }
 
 func TestNativeStartForwardInventoryRenewsOwnedWaitAndKeepsAllBoxes(t *testing.T) {
-	const failSafe = 750 * time.Millisecond
-	setStartInventoryFailSafe(t, failSafe)
+	synctest.Test(t, func(t *testing.T) {
+		client, _ := startInventoryFixture(t)
+		caller := &startInventoryDeadlineReads{Context: t.Context()}
+		conflicting := port.Spec{Agentbox: "fixture", HostPort: 9200, ContainerPort: 8200}
+
+		assertComplete := func(ctx context.Context) {
+			t.Helper()
+			services, err := nativeStartForwardInventory(ctx, client)
+			if err != nil || len(services) != 2 || services[0].Spec.Agentbox != conflicting.Agentbox || services[0].OpenShell ||
+				services[1].Spec.Agentbox != "other" || !services[1].OpenShell {
+				t.Fatalf("incomplete forward roster: %v (%v)", services, err)
+			}
+			if err := noNativeForwardConflict(services, conflicting); !errors.Is(err, port.ErrPortInUse) {
+				t.Fatalf("qualification did not report another box's conflicting port: %v", err)
+			}
+		}
+
+		owned := WithOwnedStartInventory(caller)
+		t.Setenv("START_INVENTORY_MODE", "rows")
+		start := time.Now()
+		assertComplete(owned)
+		assertComplete(owned)
+		if elapsed := time.Since(start); caller.reads != 2 || elapsed <= vmservice.InventoryFailSafe {
+			t.Fatalf("two owned reads took %v and consulted the caller deadline %d times", elapsed, caller.reads)
+		}
+		assertComplete(caller)
+		if caller.reads != 2 {
+			t.Fatalf("foreground inventory created an owned allowance: deadline reads=%d", caller.reads)
+		}
+		t.Setenv("START_INVENTORY_MODE", "empty")
+		if services, err := nativeStartForwardInventory(owned, client); err != nil || len(services) != 0 {
+			t.Fatalf("successful empty inventory: services=%v error=%v", services, err)
+		}
+	})
+}
+
+// Each new owned allowance consults the caller's deadline. Put 75 virtual
+// seconds in each read, so two reads outlast one allowance without sleeping
+// in the shell fixture or imposing a short real deadline on its startup.
+type startInventoryDeadlineReads struct {
+	context.Context
+	reads int
+}
+
+func (c *startInventoryDeadlineReads) Deadline() (time.Time, bool) {
+	c.reads++
+	time.Sleep(75 * time.Second)
+	return c.Context.Deadline()
+}
+
+func TestNativeStartForwardInventoryForegroundHasNoOwnedFailSafe(t *testing.T) {
+	// This allowance applies to owned reads only. A foreground read follows
+	// the caller even when a command takes longer than the owned allowance.
+	setStartInventoryFailSafe(t, 750*time.Millisecond)
 	client, _ := startInventoryFixture(t)
-	caller, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	cfg := &Config{Name: "fixture"}
-	conflicting := port.Spec{Agentbox: cfg.Name, HostPort: 9200, ContainerPort: 8200}
-
-	assertComplete := func(ctx context.Context) {
-		t.Helper()
-		services, err := nativeStartForwardInventory(ctx, client)
-		if err != nil || len(services) != 2 || services[0].Spec.Agentbox != cfg.Name || services[0].OpenShell ||
-			services[1].Spec.Agentbox != "other" || !services[1].OpenShell {
-			t.Fatalf("incomplete forward roster: %v (%v)", services, err)
-		}
-		if err := noNativeForwardConflict(services, conflicting); !errors.Is(err, port.ErrPortInUse) {
-			t.Fatalf("qualification did not report another box's conflicting port: %v", err)
-		}
-	}
-
-	owned := WithOwnedStartInventory(caller)
-	t.Setenv("START_INVENTORY_MODE", "slow-owned")
-	start := time.Now()
-	assertComplete(owned)
-	assertComplete(owned)
-	if time.Since(start) <= failSafe {
-		t.Fatal("the two replies did not exercise independent waits")
-	}
 	t.Setenv("START_INVENTORY_MODE", "slow-foreground")
-	assertComplete(caller)
-	t.Setenv("START_INVENTORY_MODE", "empty")
-	if services, err := nativeStartForwardInventory(owned, client); err != nil || len(services) != 0 {
-		t.Fatalf("successful empty inventory: services=%v error=%v", services, err)
+	services, err := nativeStartForwardInventory(t.Context(), client)
+	if err != nil || len(services) != 2 {
+		t.Fatalf("foreground inventory lost its complete roster: %v (%v)", services, err)
 	}
 }
 
