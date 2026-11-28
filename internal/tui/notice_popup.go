@@ -29,6 +29,9 @@ func (m *model) noticeExpiryCmd() tea.Cmd {
 
 func (m *model) allToastChoices() []noticeChoice {
 	var choices []noticeChoice
+	if n := m.currentToast(); n != nil && n.reply != "" && m.browserReplies[n.reply] != nil {
+		choices = append(choices, noticeChoice{action: "cancel-reply", label: "Cancel"})
+	}
 	if m.toastTab(m.currentToast()) != nil {
 		choices = append(choices, noticeChoice{action: "visit", label: "Go to tab"})
 	}

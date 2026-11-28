@@ -37,6 +37,11 @@ type browserPrompt struct {
 	surface *term.Session
 	request session.BrowserRequest
 	done    <-chan struct{}
+	// A page that asks for a browser reply: callback when its one reply can be received,
+	// unreceivable (why not) when it cannot. The window decides this from
+	// the page itself, never from the box.
+	callback     *hostintegration.CallbackIntent
+	unreceivable string
 }
 
 type browserDialog struct {
@@ -78,9 +83,15 @@ func (m *model) browserRequest(msg browserRequestMsg) tea.Cmd {
 		}
 	}
 	prompt := browserPrompt(msg)
+	switch intent, err := hostintegration.ParseCallbackIntent(msg.request.URL, msg.request.CallbackPort); {
+	case err == nil:
+		prompt.callback = &intent
+	case !errors.Is(err, hostintegration.ErrNoCallback):
+		prompt.unreceivable = err.Error()
+	}
 	m.browserPrompts[msg.surface] = prompt
-	// A request that offers a sign-in reply always asks, even with "on".
-	if m.cfg.BrowserPolicy() == "on" && msg.request.CallbackPort == 0 {
+	// A page that asks for a browser reply always asks, even with "on".
+	if m.cfg.BrowserPolicy() == "on" && prompt.callback == nil && prompt.unreceivable == "" {
 		return m.answerBrowser(prompt, true)
 	}
 	m.showBrowserDialog()
@@ -152,7 +163,7 @@ func (m *model) answerBrowser(prompt browserPrompt, accept bool) tea.Cmd {
 }
 
 // answerBrowserChoice opens the page when accepted; receive is the person's
-// choice to receive one sign-in reply for a request that offers it.
+// choice to receive one browser reply for a request that offers it.
 func (m *model) answerBrowserChoice(prompt browserPrompt, accept, receive bool) tea.Cmd {
 	m.finishBrowserPrompt(prompt.surface, prompt.request.ID)
 	return func() tea.Msg {
@@ -194,11 +205,17 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 	if prompt == nil || k.IsRepeat {
 		return nil, true
 	}
-	callback := prompt.request.CallbackPort != 0
+	asksReply := prompt.callback != nil || prompt.unreceivable != ""
 	if k.Code == 'o' && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == tea.ModCtrl {
-		return m.answerBrowserChoice(*prompt, true, callback), true
+		switch {
+		case prompt.callback != nil:
+			return m.verifyBrowserReply(*prompt), true
+		case prompt.unreceivable != "":
+			return nil, true // only Open only or Cancel
+		}
+		return m.answerBrowserChoice(*prompt, true, false), true
 	}
-	if callback && k.Code == 'n' && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == tea.ModCtrl {
+	if asksReply && k.Code == 'n' && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == tea.ModCtrl {
 		return m.answerBrowserChoice(*prompt, true, false), true
 	}
 	if k.Code == tea.KeyEscape && k.Mod & ^(tea.ModCapsLock|tea.ModNumLock) == 0 {
@@ -219,14 +236,31 @@ func (m *model) browserPopup(rows int) []string {
 		label := strings.Join(strings.Fields(ansi.Strip(p.Title())), " ")
 		lines = append(lines, ansi.Truncate("From: "+label, max(m.width-4, 1), "…"))
 	}
-	lines = append(lines, chatimage.NeutralizeText(prompt.request.URL))
-	if port := prompt.request.CallbackPort; port != 0 {
-		lines = append(lines, fmt.Sprintf("Sign-in reply to port %d in this box", port))
+	switch {
+	case prompt.callback != nil:
+		c := prompt.callback
+		lines = append(lines, "Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)),
+			fmt.Sprintf("The browser's reply goes back to the program in this box that opened this page, on port %d.", c.Port),
+			"Redirects on that port stay in the box; others open in your browser.")
+		if c.Host == "localhost" {
+			lines = append(lines, "This window listens on IPv4 only. If your browser uses IPv6 (::1), the reply could go to another service on this computer.")
+		}
+		if !c.HasState {
+			lines = append(lines, "yoloctl can't tell which page sent the reply. Another program on this computer, or a browser finishing an earlier visit, can send the first matching request. Its contents will go to this box.")
+		}
 		return (popup{
-			Title: "Sign in and receive one reply?", Lines: lines,
+			Title: "Receive the browser's reply?", Lines: lines,
 			Footer: "Ctrl+O Open and receive one reply   Ctrl+N Open only   Esc Cancel",
 		}).render(m.width, rows, m.surfaceBg())
+	case prompt.unreceivable != "":
+		lines = append(lines, "Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)),
+			chatimage.NeutralizeText(prompt.unreceivable)+", so its reply would land on this computer.")
+		return (popup{
+			Title: "The browser's reply cannot be received", Lines: lines,
+			Footer: "Ctrl+N Open without receiving a reply   Esc Cancel",
+		}).render(m.width, rows, m.surfaceBg())
 	}
+	lines = append(lines, chatimage.NeutralizeText(prompt.request.URL))
 	return (popup{
 		Title: "Open link in your browser?", Lines: lines,
 		Footer: "Ctrl+O Open     Esc Cancel",

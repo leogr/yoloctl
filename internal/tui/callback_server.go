@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/session"
@@ -20,14 +22,14 @@ type callbackHost interface {
 	CancelCallback(id string) error
 }
 
-// callbackOutcome is how one waiting sign-in ended, for the window's notice.
+// callbackOutcome is how one waiting browser reply ended, for the window's notice.
 type callbackOutcome struct {
 	kind   string // delivered, too-large, outward, refused, cancelled, detached
 	reason string
 }
 
 // callbackServer is the host's one-shot listener on 127.0.0.1:P for one
-// approved sign-in reply. The first request that MatchCallback accepts
+// approved browser reply. The first request that MatchCallback accepts
 // claims it: the listener and every other connection close, the request
 // goes to the box through the holder, and the box's answer is written back
 // on that same connection. Every other request gets a short page and
@@ -42,7 +44,7 @@ type callbackServer struct {
 	srv     *http.Server
 
 	launched chan struct{} // closed once the page was opened: early requests wait
-	stopped  chan struct{} // closed when the sign-in ends for any reason
+	stopped  chan struct{} // closed when the browser reply ends for any reason
 	claimed  atomic.Bool
 	inbox    chan session.CallbackReply
 	done     chan callbackOutcome // exactly one outcome
@@ -59,10 +61,15 @@ type callbackConnKey struct{}
 // opens no page.
 func bindCallback(port int) (net.Listener, error) {
 	ln, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	if err != nil {
-		return nil, fmt.Errorf("Port %d is in use on this computer. No sign-in page was opened.", port) //nolint:staticcheck // shown to the person as written
+	switch {
+	case err == nil:
+		return ln, nil
+	case errors.Is(err, syscall.EADDRINUSE):
+		return nil, fmt.Errorf("Port %d is in use on this computer. No page was opened.", port) //nolint:staticcheck // shown to the person as written
+	case errors.Is(err, syscall.EACCES):
+		return nil, fmt.Errorf("Port %d may not be used on this computer (permission denied). No page was opened.", port) //nolint:staticcheck // shown to the person as written
 	}
-	return ln, nil
+	return nil, fmt.Errorf("Port %d could not be opened on this computer. No page was opened.", port) //nolint:staticcheck // shown to the person as written
 }
 
 func newCallbackServer(id, box string, intent hostintegration.CallbackIntent, host callbackHost, replies <-chan session.CallbackReply, ln net.Listener) *callbackServer {
@@ -135,7 +142,7 @@ func (s *callbackServer) closeOthers(keep net.Conn) {
 	}
 }
 
-// stop ends the sign-in from outside a request (Cancel, the view gone):
+// stop ends the browser reply from outside a request (Cancel, the view gone):
 // the listener and every connection close.
 func (s *callbackServer) stop(o callbackOutcome) {
 	s.finish(o)
@@ -143,7 +150,7 @@ func (s *callbackServer) stop(o callbackOutcome) {
 	_ = s.srv.Close()
 }
 
-// complete ends the sign-in after its claimed request was answered: the
+// complete ends the browser reply after its claimed request was answered: the
 // listener is already closed and the answered connection closes itself
 // (no keep-alive) once its response is written.
 func (s *callbackServer) complete(o callbackOutcome) {
@@ -187,11 +194,11 @@ func writeAnswer(w http.ResponseWriter, status int, header http.Header, body []b
 
 func (s *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := hostintegration.MatchCallback(r, s.intent); err != nil {
-		s.page(w, http.StatusBadRequest, fmt.Sprintf("This reply doesn't belong to the sign-in waiting here; nothing was sent to box %s.", s.box))
+		s.page(w, http.StatusBadRequest, fmt.Sprintf("This request doesn't belong to the reply waiting here; nothing was sent to box %s.", s.box))
 		return
 	}
 	if !s.claimed.CompareAndSwap(false, true) {
-		s.page(w, http.StatusConflict, "This sign-in has already received its reply.")
+		s.page(w, http.StatusConflict, "This page has already received its reply.")
 		return
 	}
 	// One request only: nobody else can connect or keep a connection.
@@ -201,11 +208,11 @@ func (s *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	select {
 	case <-s.launched:
 	case <-s.stopped:
-		s.page(w, http.StatusBadGateway, "The sign-in ended before its reply could be delivered.")
+		s.page(w, http.StatusBadGateway, "The wait ended before the reply could be delivered.")
 		return
 	}
 	if _, err := s.host.SubmitCallback(s.id, r.URL.RequestURI(), r.Host); err != nil {
-		s.page(w, http.StatusBadGateway, fmt.Sprintf("The sign-in reply couldn't be delivered to box %s. You can close this tab.", s.box))
+		s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
 		s.complete(callbackOutcome{kind: "refused", reason: err.Error()})
 		return
 	}
@@ -224,7 +231,7 @@ func (s *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !ok {
-			s.page(w, http.StatusBadGateway, fmt.Sprintf("The sign-in reply couldn't be delivered to box %s. You can close this tab.", s.box))
+			s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
 			s.complete(callbackOutcome{kind: "detached"})
 			return
 		}
@@ -240,8 +247,12 @@ func (s *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *callbackServer) respond(w http.ResponseWriter, reply session.CallbackReply, body []byte) {
 	switch {
 	case reply.Kind == "page" && reply.TooLarge:
-		s.page(w, http.StatusOK, "Sign-in delivered; the program's page was too large to show. You can close this tab.")
+		s.page(w, http.StatusOK, "Delivered; the program's page was too large to show. You can close this tab.")
 		s.complete(callbackOutcome{kind: "too-large"})
+	case reply.Kind == "page" && reply.Status < 200:
+		// An informational status would leave the browser waiting.
+		s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
+		s.complete(callbackOutcome{kind: "refused", reason: "the program answered with an unusable status"})
 	case reply.Kind == "page":
 		writeAnswer(w, reply.Status, hostintegration.CallbackResponseHeader(reply.Status, http.Header{"Content-Type": {reply.ContentType}}), body)
 		s.complete(callbackOutcome{kind: "delivered"})
@@ -249,7 +260,7 @@ func (s *callbackServer) respond(w http.ResponseWriter, reply session.CallbackRe
 		writeAnswer(w, reply.Status, hostintegration.CallbackResponseHeader(reply.Status, http.Header{"Location": {reply.Location}}), nil)
 		s.complete(callbackOutcome{kind: "delivered"})
 	default:
-		s.page(w, http.StatusBadGateway, fmt.Sprintf("The sign-in reply couldn't be delivered to box %s. You can close this tab.", s.box))
+		s.page(w, http.StatusBadGateway, fmt.Sprintf("The reply couldn't be delivered to box %s. You can close this tab.", s.box))
 		s.complete(callbackOutcome{kind: "refused", reason: reply.Reason})
 	}
 }

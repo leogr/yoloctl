@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// A smoke-only build for the sign-in reply proof on macOS, where the host
+// A smoke-only build for the browser reply proof on macOS, where the host
 // opener is the fixed /usr/bin/open. This build never runs a desktop
 // program: it compares the URL with the driver's synthetic prefix in memory
 // and appends only whether it matched, so no URL reaches the evidence.

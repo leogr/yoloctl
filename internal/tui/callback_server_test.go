@@ -91,7 +91,7 @@ func waitSubmit(t *testing.T, host *fakeCallbackHost, n int) {
 
 func TestCallbackServerDeliversTheMatchingReplyOnce(t *testing.T) {
 	s, host, base := startTestCallback(t, true)
-	// Another sign-in's reply never reaches the box and the listener waits.
+	// Another browser reply's reply never reaches the box and the listener waits.
 	if resp, body := get(t, base+"/oauth/callback?code=c&state=late"); resp.StatusCode != 400 || !strings.Contains(body, "nothing was sent to box gh") || len(host.submissions()) != 0 {
 		t.Fatalf("mismatch: %d %q %v", resp.StatusCode, body, host.submissions())
 	}
@@ -197,6 +197,19 @@ func TestCallbackServerOutcomes(t *testing.T) {
 			t.Fatalf("%+v %d", o, host.cancelled)
 		}
 	})
+	t.Run("informational status is not delivered", func(t *testing.T) {
+		s, host, base := startTestCallback(t, true)
+		done := make(chan int, 1)
+		go func() { resp, _ := get(t, base+"/oauth/callback?code=c&state=s"); done <- resp.StatusCode }()
+		waitSubmit(t, host, 1)
+		host.replies <- session.CallbackReply{Done: true, Kind: "page", Status: 101}
+		if code := <-done; code != 502 {
+			t.Fatalf("status %d", code)
+		}
+		if o := <-s.done; o.kind != "refused" {
+			t.Fatalf("%+v", o)
+		}
+	})
 	t.Run("port busy", func(t *testing.T) {
 		held, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
@@ -204,7 +217,7 @@ func TestCallbackServerOutcomes(t *testing.T) {
 		}
 		defer func() { _ = held.Close() }()
 		port := held.Addr().(*net.TCPAddr).Port
-		if _, err := bindCallback(port); err == nil || err.Error() != "Port "+strconv.Itoa(port)+" is in use on this computer. No sign-in page was opened." {
+		if _, err := bindCallback(port); err == nil || err.Error() != "Port "+strconv.Itoa(port)+" is in use on this computer. No page was opened." {
 			t.Fatalf("%v", err)
 		}
 	})

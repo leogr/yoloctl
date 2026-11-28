@@ -152,8 +152,9 @@ type model struct {
 	osc52NoticeShown    bool
 	browserPrompts      map[*term.Session]browserPrompt
 	browserDialog       *browserDialog
-	chrome              *chromeGesture // a held left press on strip, bar or border
-	confirm             *closeConfirm  // the open "close a running command?" popup
+	browserReplies      map[string]*browserReply // waiting browser reply replies by request ID
+	chrome              *chromeGesture           // a held left press on strip, bar or border
+	confirm             *closeConfirm            // the open "close a running command?" popup
 	keyOwners           map[rune]keyTerminal
 	toastKeys           map[rune]bool                      // toast-owned physical presses through release
 	consumedKeys        map[rune]bool                      // keys the prefix layers took, until their release
@@ -1264,6 +1265,13 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		if msg.err != nil {
 			m.postNotice(prettylog.KindError, msg.err.Error())
 		}
+		return m, nil
+	case replyRefusedMsg:
+		return m, m.replyRefused(msg)
+	case replyWaitingMsg:
+		return m, m.replyWaiting(msg)
+	case replyEndedMsg:
+		m.replyEnded(msg)
 		return m, nil
 	case tea.KeyReleaseMsg:
 		k := normalizeHostKey(msg.Key(), m.hostKitty)

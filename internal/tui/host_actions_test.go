@@ -3,14 +3,18 @@ package tui
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -94,7 +98,7 @@ func TestHostIntegrationChild(t *testing.T) {
 		_, _ = os.Stdout.WriteString("{\"id\":\"forged\",\"url\":\"https://forged.invalid/\"}")
 		r := session.BrowserRequest{ID: "0123456789ABCDEFG", URL: "https://example.org/approve-me"}
 		if mode == "browser-callback" {
-			r.CallbackPort = 1455
+			r.CallbackPort, _ = strconv.Atoi(os.Getenv("YOLOCTL_TEST_CALLBACK_PORT"))
 		}
 		request, _ := json.Marshal(r)
 		send('u', request)
@@ -134,7 +138,31 @@ func TestHostIntegrationChild(t *testing.T) {
 				}
 				p, _ := json.Marshal(map[string]string{"id": id, "path": testImagePath})
 				send('P', p)
+			case 'k':
+				// The view's claimed request: answer with a small page.
+				var submit struct{ ID, Target, Authority string }
+				_ = json.Unmarshal(p, &submit)
+				_ = os.WriteFile(path+".submit", p, 0o600)
+				body, _ := json.Marshal(map[string]string{"id": submit.ID, "op": "body", "data": base64.StdEncoding.EncodeToString([]byte("signed in"))})
+				send('K', body)
+				done, _ := json.Marshal(map[string]any{"id": submit.ID, "op": "done", "kind": "page", "status": 200, "content_type": "text/html"})
+				send('K', done)
 			case 'U':
+				// A browser reply Receive first asks for verification; this
+				// stand-in holder answers with the configured verdict.
+				var answer struct {
+					ID    string `json:"id"`
+					Stage string `json:"stage"`
+				}
+				if json.Unmarshal(p, &answer) == nil && answer.Stage == "verify" {
+					verdict := os.Getenv("YOLOCTL_TEST_VERDICT")
+					if verdict == "" {
+						verdict = "ok"
+					}
+					v, _ := json.Marshal(map[string]string{"id": answer.ID, "op": "verified", "kind": verdict, "reason": "the program on port 1 could not be checked"})
+					send('K', v)
+					continue
+				}
 				if err := os.WriteFile(path+".reply", p, 0o600); err != nil {
 					os.Exit(77)
 				}
@@ -349,7 +377,7 @@ func hostIntegrationViewWithEvents(t *testing.T, mode string) (*model, *term.Ses
 	events := &hostViewEvents{ctx: ctx, frames: make(chan struct{}, 1)}
 	requests := make(chan browserRequestMsg, 2)
 	handler := func(s *term.Session, r session.BrowserRequest, done <-chan struct{}) {
-		requests <- browserRequestMsg{s, r, done}
+		requests <- browserRequestMsg{surface: s, request: r, done: done}
 	}
 	if mode == "browser-loop" {
 		// No request is emitted until 'b', after the test starts the program.
@@ -764,77 +792,137 @@ func TestClipboardSwitchDisablesHostImageReads(t *testing.T) {
 	}
 }
 
-// A request that offers a sign-in reply always asks, also with the default
-// "on" policy; only Ctrl+O receives, Ctrl+N opens only, Esc and Enter do not
-// receive.
+// A page that asks for a browser reply always asks, also with the default "on" policy. Ctrl+O
+// verifies, binds, opens and confirms; the browser's reply on the port is
+// delivered through the holder and answered on the same connection. A
+// refused verdict leaves only Open only; Ctrl+N and Esc never receive.
 func TestBrowserCallbackDialogChoices(t *testing.T) {
 	ctrl := func(r rune) tea.Key { return tea.Key{Code: r, Mod: tea.ModCtrl} }
+	freePort := func() int {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		return ln.Addr().(*net.TCPAddr).Port
+	}
+	reply := func(t *testing.T, path string) (r struct {
+		Error   string `json:"error"`
+		Receive bool   `json:"receive"`
+	}) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if b, err := os.ReadFile(path + ".reply"); err == nil && len(b) > 0 {
+				if err := json.Unmarshal(b, &r); err != nil {
+					t.Fatal(err)
+				}
+				return r
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("no final reply reached the holder side")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	setup := func(t *testing.T, verdict string) (*model, *term.Session, string, int, *int) {
+		port := freePort()
+		t.Setenv("YOLOCTL_TEST_CALLBACK_PORT", strconv.Itoa(port))
+		t.Setenv("YOLOCTL_TEST_VERDICT", verdict)
+		m, s, path, requests := hostIntegrationView(t, "browser-callback")
+		old := openHostURL
+		t.Cleanup(func() { openHostURL = old })
+		opened := new(int)
+		openHostURL = func(context.Context, string) error { *opened++; return nil }
+		select {
+		case request := <-requests:
+			m.browserRequest(request)
+		case <-time.After(3 * time.Second):
+			t.Fatal("no browser request")
+		}
+		t.Cleanup(func() { _ = s.SendInput([]byte("END")); _ = s.Wait(3 * time.Second) })
+		return m, s, path, port, opened
+	}
+
+	t.Run("receive", func(t *testing.T) {
+		m, _, path, port, opened := setup(t, "ok")
+		popup := strings.Join(m.browserPopup(12), "\n")
+		if !strings.Contains(popup, "Receive the browser's reply?") || !strings.Contains(popup, "Site: https://example.org") ||
+			strings.Contains(popup, "approve-me") || !strings.Contains(popup, "can't tell which page") {
+			t.Fatalf("popup %q", popup)
+		}
+		if cmd, handled := m.browserKey(tea.Key{Code: tea.KeyEnter}); cmd != nil || !handled {
+			t.Fatal("Enter acted on the browser reply prompt")
+		}
+		cmd, _ := m.browserKey(ctrl('o'))
+		waiting, ok := cmd().(replyWaitingMsg)
+		if !ok || *opened != 1 || !reply(t, path).Receive {
+			t.Fatalf("receive: %T opened=%d", waiting, *opened)
+		}
+		ended := m.replyWaiting(waiting)
+		resp, err := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/cb?code=c")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != 200 || string(body) != "signed in" || resp.Header.Get("Content-Security-Policy") == "" {
+			t.Fatalf("browser got %d %q", resp.StatusCode, body)
+		}
+		m.replyEnded(ended().(replyEndedMsg))
+		if n := m.notices[len(m.notices)-1]; !strings.Contains(n.text, "Browser reply delivered") {
+			t.Fatalf("notice %q", n.text)
+		}
+	})
+
+	t.Run("refused verdict leaves only open only", func(t *testing.T) {
+		m, _, path, _, opened := setup(t, "refused")
+		cmd, _ := m.browserKey(ctrl('o'))
+		refused, ok := cmd().(replyRefusedMsg)
+		if !ok || *opened != 0 {
+			t.Fatalf("%T opened=%d", refused, *opened)
+		}
+		m.replyRefused(refused)
+		if popup := strings.Join(m.browserPopup(12), "\n"); !strings.Contains(popup, "The browser's reply cannot be received") || strings.Contains(popup, "Ctrl+O") {
+			t.Fatalf("popup %q", popup)
+		}
+		if cmd, _ := m.browserKey(ctrl('o')); cmd != nil {
+			t.Fatal("Ctrl+O acted after a refused verdict")
+		}
+		cmd, _ = m.browserKey(ctrl('n'))
+		_ = cmd()
+		if r := reply(t, path); *opened != 1 || r.Receive || r.Error != "" {
+			t.Fatalf("open only: %+v opened=%d", r, *opened)
+		}
+	})
+
 	for _, tc := range []struct {
 		name    string
 		key     tea.Key
 		opened  int
-		receive bool
 		decline bool
-	}{
-		{"receive", ctrl('o'), 1, true, false},
-		{"open only", ctrl('n'), 1, false, false},
-		{"cancel", tea.Key{Code: tea.KeyEscape}, 0, false, true},
-	} {
+	}{{"open only", ctrl('n'), 1, false}, {"cancel", tea.Key{Code: tea.KeyEscape}, 0, true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, s, path, requests := hostIntegrationView(t, "browser-callback")
-			old := openHostURL
-			t.Cleanup(func() { openHostURL = old })
-			opened := 0
-			openHostURL = func(context.Context, string) error { opened++; return nil }
-			var request browserRequestMsg
-			select {
-			case request = <-requests:
-			case <-time.After(3 * time.Second):
-				t.Fatal("no browser request")
-			}
-			m.browserRequest(request)
-			prompt := m.currentBrowserPrompt()
-			if prompt == nil || prompt.request.CallbackPort != 1455 {
-				t.Fatal("callback request opened without asking")
-			}
-			popup := strings.Join(m.browserPopup(8), "\n")
-			if !strings.Contains(popup, "Sign in and receive one reply?") || !strings.Contains(popup, "Ctrl+N Open only") {
-				t.Fatalf("popup %q", popup)
-			}
-			if cmd, handled := m.browserKey(tea.Key{Code: tea.KeyEnter}); cmd != nil || !handled {
-				t.Fatal("Enter acted on the callback prompt")
-			}
-			cmd, handled := m.browserKey(tc.key)
-			if cmd == nil || !handled {
-				t.Fatal("key ignored")
-			}
+			m, _, path, _, opened := setup(t, "ok")
+			cmd, _ := m.browserKey(tc.key)
 			_ = cmd()
-			if opened != tc.opened {
-				t.Fatalf("opened %d", opened)
+			if r := reply(t, path); *opened != tc.opened || r.Receive || (r.Error != "") != tc.decline {
+				t.Fatalf("%+v opened=%d", r, *opened)
 			}
-			deadline := time.Now().Add(3 * time.Second)
-			var reply []byte
-			for {
-				if b, err := os.ReadFile(path + ".reply"); err == nil && len(b) > 0 {
-					reply = b
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatal("no reply reached the holder side")
-				}
-				time.Sleep(5 * time.Millisecond)
-			}
-			var r struct {
-				Error   string `json:"error"`
-				Receive bool   `json:"receive"`
-			}
-			if err := json.Unmarshal(reply, &r); err != nil || r.Receive != tc.receive || (r.Error != "") != tc.decline {
-				t.Fatalf("reply %s", reply)
-			}
-			if err := s.SendInput([]byte("END")); err != nil {
-				t.Fatal(err)
-			}
-			_ = s.Wait(3 * time.Second)
 		})
 	}
+
+	t.Run("port busy opens nothing", func(t *testing.T) {
+		m, _, path, port, opened := setup(t, "ok")
+		held, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = held.Close() }()
+		cmd, _ := m.browserKey(ctrl('o'))
+		msg, ok := cmd().(browserFinishedMsg)
+		if !ok || msg.err == nil || !strings.Contains(msg.err.Error(), "is in use on this computer") || *opened != 0 || reply(t, path).Error == "" {
+			t.Fatalf("%+v opened=%d", msg, *opened)
+		}
+	})
 }

@@ -24,6 +24,7 @@ type toastNotice struct {
 	box, space, tab    string
 	when               time.Time
 	unread             bool
+	reply              string // a waiting browser reply this notice can cancel
 }
 
 func (m *model) postNotice(kind prettylog.Kind, text string) { m.postTabNotice(nil, kind, text) }
@@ -361,6 +362,10 @@ func (m *model) toastAction(action string) {
 		m.moveToast(1)
 	case "dismiss":
 		m.dismissToast()
+	case "cancel-reply":
+		if n := m.currentToast(); n != nil {
+			m.cancelBrowserReply(n.reply)
+		}
 	case "visit":
 		if t := m.toastTab(m.currentToast()); t != nil {
 			m.closeToast()
