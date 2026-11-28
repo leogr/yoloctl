@@ -1,6 +1,6 @@
 # TUI notice history and auto-popup
 
-Verification: `bed24c41066911ae40a5f9c835122716c00f9263` and accompanying changes. Palette arrow routing re-verified at `f75fb9b22c2a9db0644f328c05d55e426bbe7d18` and accompanying changes. Retained bell counts verified at `ca5bf102bdbb658d2f41b8ead982c005ed2b2218` and accompanying changes.
+Verification: `bed24c41066911ae40a5f9c835122716c00f9263` and accompanying changes. Palette arrow routing re-verified at `f75fb9b22c2a9db0644f328c05d55e426bbe7d18` and accompanying changes. Retained bell counts verified at `ca5bf102bdbb658d2f41b8ead982c005ed2b2218` and accompanying changes. Waiting browser reply exception on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes.
 
 [FACT] Outer feedback is an in-memory notice queue, separate from the header,
 standalone result and palette command output. Consecutive identical kind, text
@@ -62,7 +62,9 @@ standalone retains its centered layout. Unknown pixel geometry remains refused.
 badge, including when closing the active tab selects a neighbour. Removing a
 notice leaves the tab's attention alone. Standalone
 has auto-popup/click/expiry but no top-bar bell, palette shortcut or history
-reopen route. Startup error/exit results remain independent of popup closure.
+reopen route. A waiting browser reply's notice is the exception: it offers
+Cancel in place of Dismiss and stays on screen until the reply ends, since
+expiry, Esc and another notice's close return to it. [10](#source-10) Startup error/exit results remain independent of popup closure.
 Source/PTy controls are not native graphical/macOS parity evidence.
 [1](#source-1) [3](#source-3) [5](#source-5) [7](#source-7) [10](#source-10)
 

@@ -33,9 +33,11 @@ box; the first matching request claims it and closes every other
 connection. The holder consumes the one-time ID before the bridge sees the
 request, and sends the request only after the bridge has the approval line:
 a submission that comes sooner waits for it. Ending an approval (Cancel,
-its view gone, a newer request) removes exactly that one. While a reply
-waits, its notice offers Cancel in place of Dismiss, also in the compact
-layout; Esc only hides it. Private frames carry the
+its view gone, a newer request) removes exactly that one and releases each
+of its view and holder watches. While a reply waits, its notice offers
+Cancel in place of Dismiss, also in the compact layout, and stays on screen
+until the reply ends: expiry, Esc and another notice's close return to it.
+Private frames carry the
 view's submission (`k`), the holder's verified, body (8 KiB chunks) and done
 answers (`K`) and a cancel (`y`). [3](#source-3) [8](#source-8)
 [9](#source-9) [14](#source-14) [15](#source-15)
@@ -53,8 +55,8 @@ written; an exited caller gets no delivery. Plain-HTTP redirects to the same
 redirect URL never leaves it; any other Location returns to the browser only
 if it passes the browser URL rule. A page over 1 MiB is withheld (the
 reply still reached the program); others return with `Cache-Control:
-no-store` and a sandbox Content-Security-Policy; a page with a status
-under 200 is not shown. [9](#source-9) [10](#source-10)
+no-store` and a sandbox Content-Security-Policy. An informational answer
+(1xx) is delivered with its page not shown and never reaches the browser. [9](#source-9) [10](#source-10)
 [11](#source-11)
 
 [FACT] Tests cover parsing and matching, the holder's reads against fake
@@ -81,4 +83,4 @@ acceptance. [12](#source-12) [13](#source-13)
 12. <a id="source-12"></a> [callback_owner_linux_test.go](../../internal/session/callback_owner_linux_test.go#L1) — reader tests; also callback_decision_test.go, callback_relay_linux_test.go, host_bridge_callback_linux_test.go, callback_server_test.go and `TestBrowserCallbackDialogChoices`.
 13. <a id="source-13"></a> [browser-reply.sh](../../scripts/smoke/browser-reply.sh#L1) — the relay cases through a confined box.
 14. <a id="source-14"></a> [protocol.go](../../internal/session/protocol.go#L67) — `frameCallbackSubmit`, `frameCallbackReply`, `frameCallbackCancel`.
-15. <a id="source-15"></a> [notice_popup.go](../../internal/tui/notice_popup.go#L30) — `allToastChoices`, `waitingReply`; notices.go `dismissToast`, compact `[Cancel]`.
+15. <a id="source-15"></a> [notice_popup.go](../../internal/tui/notice_popup.go#L30) — `allToastChoices`, `waitingReply`, `closeToast`; notices.go `dismissToast`, compact `[Cancel]`.
