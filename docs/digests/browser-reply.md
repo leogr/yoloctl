@@ -74,7 +74,7 @@ acceptance. [12](#source-12) [13](#source-13)
 3. <a id="source-3"></a> [browser_reply.go](../../internal/tui/browser_reply.go#L70) — `verifyBrowserReply` and its notices.
 4. <a id="source-4"></a> [holder.go](../../internal/session/holder.go#L155) — run tick read at holder start.
 5. <a id="source-5"></a> [callback_owner_linux.go](../../internal/session/callback_owner_linux.go#L218) — `runTick`, `find`, `checkListener`, `checkConnection`, `tcpTable`.
-6. <a id="source-6"></a> [callback_owner.go](../../internal/session/callback_owner.go#L104) — `callbackVerify`, `callbackDecision`.
+6. <a id="source-6"></a> [callback_owner.go](../../internal/session/callback_owner.go#L132) — `callbackVerify`, `callbackDecision`.
 7. <a id="source-7"></a> [host_actions.go](../../internal/session/host_actions.go#L108) — `openBrowserRequest`, `ReplyBrowserVerify`, `ReplyBrowserCallback`.
 8. <a id="source-8"></a> [callback_server.go](../../internal/tui/callback_server.go#L65) — `bindCallback`, `ServeHTTP`, `respond`.
 9. <a id="source-9"></a> [callback_relay.go](../../internal/session/callback_relay.go#L92) — `bridgeLine`, `callbackSubmit`, `callbackVerdict`, `callbackForward`.
