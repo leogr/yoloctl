@@ -81,7 +81,7 @@ never every connection of the account. [14](#source-14)
 5. <a id="source-5"></a> [Controller stream](../../cmd/yoloctl/chat_stream.go#L18) — setup and relay.
 6. <a id="source-6"></a> [JSONL adapter](../../internal/chatstream/client.go#L160) — `Run`, receipt/echo correlation.
 7. <a id="source-7"></a> [Stream allowlist](../../internal/chatstream/protocol.go#L101) — `DecodeRequest`, `Filter`.
-8. <a id="source-8"></a> [Host view](../../cmd/yoloctl/chat_view.go#L30) — `runChatView`.
+8. <a id="source-8"></a> [Host view](../../cmd/yoloctl/chat_view.go#L33) — `runChatView`.
 9. <a id="source-9"></a> [Stream diagnostics](../../cmd/yoloctl/chat_stream_stderr.go#L21) — `callChatStream`, bounded `stderrTail`; real controller transport regression in `chat_stream_stderr_test.go`.
 10. <a id="source-10"></a> [Frame failures](../../internal/chatstream/client.go#L303-L333) — `closeFor`, `frameError`; deadline and malformed-input regressions in `stream_diag_test.go`.
 11. <a id="source-11"></a> [Relay input cleanup](../../cmd/yoloctl/chat_stream.go#L87) — `relayManagedChatWithExec`, `chatFilterInput`; `TestChatRelayExitDoesNotWaitForStdin` in cmd/yoloctl/chat_stream_test.go keeps inherited blocking stdin open with empty or partial input while the client succeeds or fails; `TestChatRelayPreservesFilterFailure` retains a filter refusal; `TestChatRelayReportsRefusalBeforeClientEOF` covers a client that exits cleanly on the refusal's EOF.

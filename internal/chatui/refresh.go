@@ -24,6 +24,7 @@ const (
 	noticeGeneric noticeOwner = iota
 	noticeRefresh
 	noticeJoin
+	noticeStopped
 )
 
 type refreshState struct {

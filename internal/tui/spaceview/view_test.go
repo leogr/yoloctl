@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 var sizes = [][2]int{{200, 60}, {160, 50}, {132, 50}, {120, 45}, {100, 40}, {80, 30}, {64, 30}, {48, 24}, {40, 20}, {24, 10}, {20, 7}, {19, 6}, {1, 1}, {80, 3}}
@@ -344,15 +345,47 @@ func TestKeyboardFocusFilterAndSort(t *testing.T) {
 }
 
 func TestStoppedSpaceIsExplicit(t *testing.T) {
-	m := New(context.Background(), Options{Space: "dev"})
+	m := New(t.Context(), Options{Space: "dev"})
 	m.w, m.h = 100, 30
-	m.Update(lostMsg{err: errors.New("space dev is not running; start it with: yoloctl space start dev"), retryAt: time.Now().Add(time.Second)})
+	m.Update(lostMsg{err: vmapi.SpaceStoppedError("dev"), retryAt: time.Now().Add(time.Second)})
 	m.View()
 	screen := m.last.c.plain()
-	for _, s := range []string{"is not available", "never starts a VM", "yoloctl space start dev", "SIGNAL LOST"} {
-		if !strings.Contains(screen, s) {
-			t.Errorf("stopped screen lacks %q:\n%s", s, screen)
+	for _, want := range []string{"STOPPED", "Space dev is stopped", "yoloctl space start dev"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("stopped screen lacks %q:\n%s", want, screen)
 		}
+	}
+	m.Update(lostMsg{err: errors.New("VM inventory unavailable")})
+	m.View()
+	screen = m.last.c.plain()
+	if !strings.Contains(screen, "SIGNAL LOST") || !strings.Contains(screen, "VM inventory unavailable") ||
+		strings.Contains(screen, "STOPPED") || strings.Contains(screen, "yoloctl space start") {
+		t.Fatalf("unknown status presented as stopped:\n%s", screen)
+	}
+}
+
+func TestStoppedSpaceViewRetainsMetricsUntilFreshSample(t *testing.T) {
+	m := fixtureModel(t, 100, 30)
+	last := m.d.last
+	m.Update(lostMsg{err: vmapi.SpaceStoppedError("dev")})
+	m.Update(connectingMsg{})
+	m.View()
+	if out := m.last.c.plain(); m.d.last != last || !strings.Contains(out, "STOPPED · last seen") ||
+		!strings.Contains(out, "yoloctl space start dev") {
+		t.Fatalf("retry did not retain stopped state and data:\n%s", out)
+	}
+	m.Update(frameMsg(spacetelemetry.Frame{Kind: spacetelemetry.KindInventory, At: time.Now(), Inventory: fixtureInventory()}))
+	m.View()
+	current, _ := m.sampleCurrent()
+	if current || !strings.Contains(m.last.c.plain(), "metrics last seen") {
+		t.Fatal("inventory alone made retained metrics live")
+	}
+	m.Update(frameMsg(spacetelemetry.Frame{Kind: spacetelemetry.KindSample, At: time.Now(), Sample: fixtureSample(42)}))
+	m.View()
+	current, _ = m.sampleCurrent()
+	if out := m.last.c.plain(); !current || m.d.last == last || !strings.Contains(out, "LIVE") ||
+		strings.Contains(out, "last seen") || strings.Contains(out, "yoloctl space start dev") {
+		t.Fatalf("first fresh sample did not replace stale display:\n%s", out)
 	}
 }
 

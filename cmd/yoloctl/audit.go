@@ -491,7 +491,7 @@ func runAuditView(cmd *cobra.Command, _ []string) error {
 	}
 	target, err := auditTarget(cmd)
 	if err != nil {
-		return err
+		return viewSpaceError(err)
 	}
 	view, err := termio.InheritedView()
 	if err != nil {
@@ -499,14 +499,7 @@ func runAuditView(cmd *cobra.Command, _ []string) error {
 	}
 	defer runtime.KeepAlive(view)
 	fetch := func(ctx context.Context, q audit.Query) (auditui.Batch, error) {
-		var batch auditui.Batch
-		var err error
-		batch.Status, err = fetchAuditStatus(ctx, target)
-		if err != nil {
-			return batch, err
-		}
-		batch.Summary, err = scanAudit(ctx, target, "audit.logs", q, func(e audit.Event) error { batch.Events = append(batch.Events, e); return nil })
-		return batch, err
+		return fetchAuditView(ctx, target, q)
 	}
 	settings, err := logSettings(cmd.Flags(), os.Getenv)
 	if err != nil {
@@ -517,4 +510,22 @@ func runAuditView(cmd *cobra.Command, _ []string) error {
 	defer func() { _ = model.Close() }()
 	_, err = tea.NewProgram(model, tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
 	return err
+}
+
+func fetchAuditView(ctx context.Context, target controllerTarget, q audit.Query) (auditui.Batch, error) {
+	var batch auditui.Batch
+	var err error
+	batch.Status, err = fetchAuditStatus(ctx, target)
+	if err == nil {
+		batch.Summary, err = scanAudit(ctx, target, "audit.logs", q, func(e audit.Event) error {
+			batch.Events = append(batch.Events, e)
+			return nil
+		})
+	}
+	if err != nil {
+		if stopped := observeStoppedSpace(ctx, target); stopped != "" {
+			return batch, stopped
+		}
+	}
+	return batch, err
 }

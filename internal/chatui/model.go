@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // Delivery describes a whole logical message, never an individual wire chunk.
@@ -235,6 +236,9 @@ type Options struct {
 	// Reconnect restarts the client stream with saved settings. The host
 	// sends ConnectionMsg updates and a SessionMsg; nothing is resent.
 	Reconnect func() tea.Cmd
+	// ObserveStopped checks the pinned host space during a disconnect.
+	// An empty result keeps the transport's notice and retries with backoff.
+	ObserveStopped func(context.Context) vmapi.SpaceStoppedError
 	// TakeOver connects again, replacing this account's other session that
 	// holds the nickname; the user chose it after NickHeldMsg. The host sends
 	// ConnectionMsg updates; nothing is resent.
@@ -351,6 +355,9 @@ type Model struct {
 	layout                viewLayout
 	hits                  []hit
 	reconnecting          bool
+	stopProbe             uint64
+	cancelStopProbe       context.CancelFunc
+	stoppedSpace          vmapi.SpaceStoppedError
 	// rosterScroll is how many participant cards the panel has scrolled
 	// past; each frame clamps it to the cards that do not fit.
 	rosterScroll    int
@@ -615,7 +622,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case ConnectionMsg:
-		m.connection(msg)
+		return m, m.connection(msg)
+	case stoppedSpaceMsg:
+		if msg.probe == m.stopProbe && m.reopenOffered() {
+			m.stoppedSpace = msg.space
+			m.say(levelError, msg.notice)
+			m.noticeOwner = noticeStopped
+		}
 	case NickHeldMsg:
 		m.nickHeld()
 	case GapMsg:
@@ -738,7 +751,8 @@ func (m *Model) runPending(cmd tea.Cmd) tea.Cmd {
 	return tea.Batch(cmd, m.submit())
 }
 
-func (m *Model) connection(msg ConnectionMsg) {
+func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
+	m.endStopProbe()
 	m.captureAnchor()
 	m.clearReference()
 	m.dropBack() // positions read before a new stream may not mean the same
@@ -782,7 +796,7 @@ func (m *Model) connection(msg ConnectionMsg) {
 		} else if msg.Err != nil {
 			m.say(levelWarn, msg.Err.Error())
 		}
-		return
+		return nil
 	}
 	m.linkPrompt = nil
 	m.pending, m.joinSwitch = nil, joinSwitch{} // a new stream starts with no outstanding action
@@ -797,7 +811,7 @@ func (m *Model) connection(msg ConnectionMsg) {
 	m.lostImage()
 	if m.reconnecting && msg.Err == nil {
 		m.say(levelInfo, "Reconnecting…")
-		return
+		return nil
 	}
 	m.reconnecting = false
 	// Reconnect is explicit: a new view loads history; nothing is resent.
@@ -809,9 +823,10 @@ func (m *Model) connection(msg ConnectionMsg) {
 		notice += " (" + msg.Err.Error() + ")"
 	}
 	if uncertain {
-		notice += "; the last send is uncertain, check history before resending"
+		notice += uncertainSendNotice
 	}
 	m.say(levelError, notice)
+	return m.probeStoppedSpace(uncertain)
 }
 
 // nickHeld asks whether to replace this account's other session holding the

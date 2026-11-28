@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/audit"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/logging/logtheme"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -189,5 +190,29 @@ func TestAuditPrinterRetainsWriterFailureWithoutRetry(t *testing.T) {
 	}
 	if err := p.Close(); !errors.Is(err, want) {
 		t.Fatal(err)
+	}
+}
+
+func TestAuditStoppedSpaceRetainsEventsUntilRecovery(t *testing.T) {
+	m := New(t.Context(), "dev", nil)
+	t.Cleanup(func() { _ = m.Close() })
+	m, _ = apply(m, loaded{Err: vmapi.SpaceStoppedError("dev")})
+	cold := ansi.Strip(m.View().Content)
+	if !strings.Contains(cold, "Space dev is stopped") || strings.Contains(cold, "No matching retained events") {
+		t.Fatalf("cold stopped audit made a data claim: %s", cold)
+	}
+	event := streamEvent("last event", "user")
+	m, _ = apply(m, loaded{Batch: Batch{Status: audit.Status{State: "running"}, Events: []audit.Event{event}}})
+	m, _ = apply(m, loaded{Err: vmapi.SpaceStoppedError("dev")})
+	stopped := ansi.Strip(m.View().Content)
+	for _, want := range []string{"Space dev is stopped", "yoloctl space start dev", "Last seen health and events", "last event"} {
+		if !strings.Contains(stopped, want) {
+			t.Errorf("stopped audit lacks %q: %s", want, stopped)
+		}
+	}
+	m, _ = apply(m, loaded{Batch: Batch{Status: audit.Status{State: "running"}}})
+	if recovered := ansi.Strip(m.View().Content); strings.Contains(recovered, "is stopped") ||
+		strings.Contains(recovered, "Last seen") || !strings.Contains(recovered, "last event") {
+		t.Fatalf("fresh audit did not recover: %s", recovered)
 	}
 }

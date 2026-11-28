@@ -69,8 +69,8 @@ clears when the palette was already closed. [4](#source-4) [7](#source-7) [8](#s
 6. <a id="source-6"></a> [Toast regressions](../../internal/tui/spaceview/log_notices_test.go#L10) — semantic roles in both themes.
 7. <a id="source-7"></a> [Parser boundary](../../internal/tui/term/lifecycle_test.go#L90) — `TestConsoleReuseExcludesRetainedDescendantOutput`.
 8. <a id="source-8"></a> [Terminal feedback](../../internal/tui/term/log_notices_test.go#L14) — shared palette, outcomes and escaping.
-9. <a id="source-9"></a> [Toast model](../../internal/tui/spaceview/model.go#L348) — `say` and event classification.
-10. <a id="source-10"></a> [Toast rendering](../../internal/tui/spaceview/layout.go#L328) — shared glyphs and semantic tone.
+9. <a id="source-9"></a> [Toast model](../../internal/tui/spaceview/model.go#L350) — `say` and event classification.
+10. <a id="source-10"></a> [Toast rendering](../../internal/tui/spaceview/layout.go#L334) — shared glyphs and semantic tone.
 11. <a id="source-11"></a> [Disk warnings](../../internal/tui/spaceview/disks.go#L204) — `diskEvents`.
 12. <a id="source-12"></a> [Console history](../../internal/tui/term/console.go#L1) — `Console.history`, `begin`, `Shown`, `ClearShown`, `HistoryFrame`, `History`, the pump/echo writes to both; emulator.go `ClearKeepHistory`, `reset`; native `Terminal.ResetKeepHistory`.
 13. <a id="source-13"></a> [Consecutive-command regression](../../internal/tui/term/console_test.go#L57) — last output shown alone; history order, exit notices, blank lines and fresh input modes; `TestConsoleHistoryRotatesByLines`, `TestConsoleClearShownKeepsHistory`; lifecycle_test.go keeps old direct-child text in history only and rejects the late descendant's output and clipboard tail.

@@ -25,6 +25,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -44,11 +45,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	}
 	header, err := openChatHeader(cmd.Context(), cmd, nil)
 	if err != nil {
-		return err
+		return viewSpaceError(err)
 	}
 	target, err := selectControllerTarget(cmd.Context(), cmd)
 	if err != nil {
-		return err
+		return viewSpaceError(err)
 	}
 	if target.Operator {
 		return errors.New("human chat view requires the host controller endpoint")
@@ -137,6 +138,9 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 			}
 			return chatui.NickSavedMsg{Nick: nick}
 		}
+	}
+	opts.ObserveStopped = func(ctx context.Context) vmapi.SpaceStoppedError {
+		return observeStoppedSpace(ctx, target)
 	}
 	opts.Reconnect = func() tea.Cmd {
 		return func() tea.Msg { return s.reconnect(cmd) }

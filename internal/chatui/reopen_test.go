@@ -1,11 +1,16 @@
 package chatui
 
 import (
+	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 func disconnectedReopen(t *testing.T) (*Model, *[]Outgoing, *int) {
@@ -168,5 +173,164 @@ func TestChatReopenDoesNotTakeOverNick(t *testing.T) {
 	m.reopen()
 	if *n != 0 || takes != 0 {
 		t.Fatal("reopen bypassed nickname prompt")
+	}
+}
+
+func TestChatStoppedSpaceObservationDoesNotDelayDisconnectOrReopen(t *testing.T) {
+	m, sends := readyModel()
+	t.Cleanup(m.CloseLinks)
+	paste(m, "draft")
+	press(m, tea.KeyEnter, 0)
+	m.opts.Reconnect = func() tea.Cmd { return func() tea.Msg { return ConnectionMsg{Connected: true} } }
+	entered := make(chan context.Context, 1)
+	release := make(chan struct{})
+	releaseProbe := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(releaseProbe)
+	m.opts.ObserveStopped = func(ctx context.Context) vmapi.SpaceStoppedError {
+		entered <- ctx
+		<-release
+		return vmapi.SpaceStoppedError(m.opts.Space)
+	}
+	_, probe := m.Update(ConnectionMsg{Err: errors.New("lost")})
+	if !strings.Contains(m.notice, "Disconnected") || m.Messages()[0].Delivery != Uncertain {
+		t.Fatalf("waiting for adapter delayed loss handling: %q, %v", m.notice, m.Messages())
+	}
+	if probe == nil {
+		t.Fatal("missing asynchronous stopped-space observation")
+	}
+	result := make(chan tea.Msg, 1)
+	go func() { result <- probe() }()
+	var old context.Context
+	select {
+	case old = <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("adapter observation did not start")
+	}
+
+	generation := m.stopProbe
+	cmd := m.reopen()
+	if cmd == nil {
+		t.Fatal("blocked adapter prevented reopening")
+	}
+	m.Update(SessionMsg{Nick: "human"})
+	m.Update(cmd())
+	select {
+	case <-old.Done():
+	default:
+		t.Fatal("reopen left the old observation active")
+	}
+	releaseProbe()
+	select {
+	case msg := <-result:
+		if msg != nil {
+			t.Fatalf("cancelled observation emitted %v", msg)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("adapter observation did not finish")
+	}
+	// A result can already be queued when the old probe is cancelled.
+	m.Update(stoppedSpaceMsg{probe: generation, space: "trial", notice: "stale stopped result"})
+	if !m.connected || m.Draft() != "draft" || len(*sends) != 1 ||
+		m.Messages()[0].Delivery != Uncertain || m.stoppedSpace != "" || strings.Contains(m.notice, "stale stopped result") {
+		t.Fatalf("old stop changed the recovered view: connected=%v draft=%q sends=%d notice=%q", m.connected, m.Draft(), len(*sends), m.notice)
+	}
+}
+
+func TestChatStoppedSpaceNoticeRetainsDeliveryState(t *testing.T) {
+	m, sends := readyModel()
+	t.Cleanup(m.CloseLinks)
+	paste(m, "draft")
+	press(m, tea.KeyEnter, 0)
+	m.opts.Reconnect = func() tea.Cmd { return func() tea.Msg { return nil } }
+	m.opts.ObserveStopped = func(context.Context) vmapi.SpaceStoppedError { return "trial" }
+	_, cmd := m.Update(ConnectionMsg{Err: errors.New("lost")})
+	m.Update(cmd())
+	for _, want := range []string{"Space trial stopped", "Draft kept.", "last send is uncertain"} {
+		if !strings.Contains(m.notice, want) {
+			t.Errorf("notice lacks %q: %q", want, m.notice)
+		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+	frame := view(m)
+	for _, want := range []string{"Space trial stopped", "\nyoloctl space start trial", "[ Reopen ]", "draft"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("40-column frame lacks %q: %s", want, frame)
+		}
+	}
+	if !m.reopenOffered() || m.Draft() != "draft" || len(*sends) != 1 || m.Messages()[0].Delivery != Uncertain {
+		t.Fatal("stop notice changed draft, delivery or reopen")
+	}
+}
+
+func TestChatObservesStopAfterTheLinkEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := readyModel()
+		t.Cleanup(m.CloseLinks)
+		m.opts.Reconnect = func() tea.Cmd { return nil }
+		calls := 0
+		m.opts.ObserveStopped = func(context.Context) vmapi.SpaceStoppedError {
+			calls++
+			if calls == 1 {
+				return ""
+			}
+			return "trial"
+		}
+		_, check := m.Update(ConnectionMsg{Err: errors.New("link lost before VM stop")})
+		if !strings.Contains(view(m), "Disconnected") {
+			t.Fatal("chat did not show the link failure at once")
+		}
+		m.Update(check())
+		frame := view(m)
+		if calls != 2 || !strings.Contains(frame, "Space trial stopped") || !strings.Contains(frame, "yoloctl space start trial") {
+			t.Fatalf("late VM stop did not replace Disconnected after %d checks: %s", calls, frame)
+		}
+	})
+}
+
+func TestChatStoppedSpaceCommandWrapsAndLeavesWithItsNotice(t *testing.T) {
+	m, _ := readyModel()
+	t.Cleanup(m.CloseLinks)
+	const space = "production-eu-west-1"
+	m.opts.Space = space
+	m.opts.Reconnect = func() tea.Cmd { return nil }
+	m.opts.ObserveStopped = func(context.Context) vmapi.SpaceStoppedError { return space }
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 12})
+	_, check := m.Update(ConnectionMsg{Err: errors.New("link lost")})
+	stopped := check()
+	m.Update(stopped)
+	frame := view(m)
+	if !strings.Contains(frame, "Space stopped.") || !strings.Contains(frame, "\nyoloctl space start ") ||
+		!strings.Contains(frame, "\n"+space) || !strings.Contains(frame, "[ Reopen ]") {
+		t.Fatalf("incomplete stopped guidance at 30 columns: %s", frame)
+	}
+	m.Update(ActionResultMsg{Text: "Copied 12 characters"})
+	if frame := view(m); strings.Contains(frame, "yoloctl space start") || !strings.Contains(frame, "Copied 12 characters") {
+		t.Fatalf("a later notice left an orphaned command: %s", frame)
+	}
+	m.Update(stopped)
+	press(m, tea.KeyEscape, 0)
+	if frame := view(m); strings.Contains(frame, "yoloctl space start") || strings.Contains(frame, "Space stopped.") {
+		t.Fatalf("dismissed notice left stopped guidance: %s", frame)
+	}
+}
+
+func TestChatStoppedSpaceWrapsTheFullStatusAt40Columns(t *testing.T) {
+	m, _ := readyModel()
+	t.Cleanup(m.CloseLinks)
+	const space = "work-01234567890"
+	m.opts.Space = space
+	m.opts.Reconnect = func() tea.Cmd { return nil }
+	m.opts.ObserveStopped = func(context.Context) vmapi.SpaceStoppedError { return space }
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	if err := m.SetDraft("draft still here"); err != nil {
+		t.Fatal(err)
+	}
+	_, check := m.Update(ConnectionMsg{Err: errors.New("link lost")})
+	m.Update(check())
+	frame := view(m)
+	for _, want := range []string{"Space " + space + " stopped.", "kept.", "yoloctl space start " + space, "draft still here", "[ Reopen ]"} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("40-column stopped frame lacks %q: %s", want, frame)
+		}
 	}
 }

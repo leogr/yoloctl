@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 type Format string
@@ -275,6 +276,7 @@ type Model struct {
 	top                             int
 	anchor                          int64
 	stale, notice                   string
+	stopped                         vmapi.SpaceStoppedError
 	selection                       *selection
 	drag                            bool
 	pressed                         markdownview.Action
@@ -538,10 +540,13 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.acceptLinkBatch(msg)
 		}
 		keepTop := msg.view != nil && m.sameTopRow(msg.view, msg.snapshot.Start)
+		bodyHeight := m.bodyHeight()
 		// Cached rerendering says nothing about source availability. Only an
 		// actual read (including an unchanged success) can change that state.
 		if msg.read {
+			m.stopped = ""
 			if msg.err != nil {
+				_ = errors.As(msg.err, &m.stopped)
 				m.stale = markdownview.Plain(msg.err.Error())
 			} else {
 				m.stale = ""
@@ -585,6 +590,13 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.placeAnchor()
 			}
 			m.acceptDiagrams(msg.view.drawn)
+		} else if bodyHeight != m.bodyHeight() {
+			// The stop command takes a footer row. Keep the same reading
+			// position, or the last line when following the end.
+			m.top = min(m.top, m.maxTop())
+			if m.following {
+				m.top = m.maxTop()
+			}
 		}
 		return m, tea.Batch(m.acceptLinkBatch(msg), m.diagramCommands())
 	case diagramDoneMsg:
@@ -681,7 +693,16 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
-func (m *Model) bodyHeight() int { return max(0, m.height-1) }
+func (m *Model) stoppedCommandRows() []string {
+	if m.stopped == "" {
+		return nil
+	}
+	return m.stopped.StartCommandRows(m.width, m.height-2)
+}
+
+func (m *Model) bodyHeight() int {
+	return max(0, m.height-1-len(m.stoppedCommandRows()))
+}
 func (m *Model) maxTop() int {
 	if m.view == nil {
 		return 0
@@ -984,7 +1005,7 @@ func (m *Model) View() tea.View {
 	title := strings.ReplaceAll(markdownview.Plain(path), "\n", " ")
 	rows := make([]string, 0, m.height)
 	a, b, selected := m.selectedBounds()
-	for y := 0; y < m.bodyHeight(); y++ {
+	for y := range m.bodyHeight() {
 		i := m.top + y
 		var runs []markdownview.Run
 		line := -1
@@ -1054,7 +1075,16 @@ func (m *Model) View() tea.View {
 		status = m.notice + " · " + status
 	}
 	style := spaceview.Style{FG: m.theme.Dim, BG: m.theme.Surface}
-	if m.stale != "" {
+	if m.stopped != "" {
+		status = "Space " + m.opts.Space + " is stopped"
+		if len(status) > m.width {
+			status = "Space stopped"
+		}
+		if m.snapshot.Key != "" {
+			status += " · last seen"
+		}
+		style.FG = m.theme.Bad
+	} else if m.stale != "" {
 		status = "Unavailable: " + m.stale
 		if m.snapshot.Key != "" {
 			status = "Unavailable (last display retained): " + m.stale
@@ -1062,6 +1092,10 @@ func (m *Model) View() tea.View {
 		style.FG = m.theme.Bad
 	}
 	rows = append(rows, markdownview.Paint(m.method, []markdownview.Run{markdownview.Deco(strings.ReplaceAll(status, "\n", " "), style)}, m.width, m.theme.Surface, nil, spaceview.Style{}))
+	for _, row := range m.stoppedCommandRows() {
+		command := markdownview.Deco(row, spaceview.Style{FG: m.theme.Bright, BG: m.theme.Surface})
+		rows = append(rows, markdownview.Paint(m.method, []markdownview.Run{command}, m.width, m.theme.Surface, nil, spaceview.Style{}))
+	}
 	v := tea.NewView(strings.Join(rows[:min(len(rows), m.height)], "\n"))
 	v.AltScreen = true
 	v.KeyboardEnhancements.ReportEventTypes = true

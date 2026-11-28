@@ -85,7 +85,7 @@ func callHostController(ctx context.Context, boot *spaceconfig.Bootstrap, req co
 
 var controllerSpaceLookup = findSpaceInstance
 
-func checkControllerSpace(ctx context.Context, space string) (*spaceconfig.Bootstrap, error) {
+func controllerSpaceBootstrap(space string) (*spaceconfig.Bootstrap, error) {
 	boot, err := loadRequiredSpaceBootstrap(space)
 	if err != nil {
 		return nil, err
@@ -100,15 +100,26 @@ func checkControllerSpace(ctx context.Context, space string) (*spaceconfig.Boots
 	if boot.Bundle != identity {
 		return nil, asUserError(fmt.Errorf("space %s selects controller bundle %s; this CLI is %s; use the selected build, run yoloctl space upgrade %s, or select this controller with yoloctl space start %s --update-controller", space, boot.Bundle, identity, space, space))
 	}
+	return boot, nil
+}
+
+func checkControllerSpace(ctx context.Context, space string) (*spaceconfig.Bootstrap, error) {
+	boot, err := controllerSpaceBootstrap(space)
+	if err != nil {
+		return nil, err
+	}
 	inst, found, err := controllerSpaceLookup(ctx, space)
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if inst.Status == "Paused" && inst.StatusDetail != "" {
 		return nil, asUserError(errors.New(inst.StatusDetail))
 	}
 	if !found || inst.Status != "Running" {
-		return nil, asUserError(fmt.Errorf("space %s is not running; start it with: yoloctl space start %s", space, space))
+		return nil, asUserError(controllerSpaceNotRunning{space: space, stopped: inst.Status == "Stopped" && found, missing: !found})
 	}
 	return boot, nil
 }

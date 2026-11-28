@@ -12,9 +12,11 @@ registered non-mutating, host-only operation handled before Cobra. Each
 connection first runs the ordinary bundle/running-VM check, so the view never
 boots a VM. Reads are not counted as active work, so the stream neither takes
 the native lock nor delays drain. When the stream fails, the view reconnects
-with 1-15s backoff and shows the error; a stopped space stays visibly
-unavailable. [4](#source-4) [5](#source-5) [6](#source-6) [7](#source-7)
-[8](#source-8)
+with 1–15s backoff and shows the error. A confirmed adapter stop displays
+`STOPPED` with the exact `yoloctl space start SPACE` command. Retained cards
+are marked last seen. A fresh inventory clears the stop, and sample metrics
+stay last seen until a fresh sample. The view keeps checking during recovery.
+[4](#source-4) [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] The worker writes one JSON frame per line, each at most 4 MiB, and the
 host decoder rejects any other version or shape. An inventory frame is sent
@@ -116,7 +118,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L43) — host-only registration.
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L122-L123) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L270) — typed internal views.
-6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L83-L111) — `checkControllerSpace`.
+6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L106-L125) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L115-L122) — reads are admitted without active-work accounting.
 8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
 9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L25-L253) — frame types, limits and decoder.
@@ -124,10 +126,10 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 11. <a id="source-11"></a> [data.go](../../internal/tui/spaceview/data.go#L1) — host rates, history and transitions.
 12. <a id="source-12"></a> [runtime_state.go](../../internal/container/runtime_state.go#L31) — `RuntimeStates`; shared `inspectEntry` decoding in `container.go` at L592.
 13. <a id="source-13"></a> [collect.go](../../internal/spacetelemetry/collect.go#L14-L193) — bounded reads, `Sample`, `BoxCgroup`.
-14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L101-L152) — breakpoints and `render`.
-15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1249) — `yoloRow`; `chatRows` at L972.
+14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L105-L170) — breakpoints and `render`.
+15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1292) — `yoloRow`; `chatRows` at L1015.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
-17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L529-L639) — `mouse`, `activateBox`, `attach`.
+17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L562-L672) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L17-L43) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L114) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L16-L69) — request wire format.
@@ -137,14 +139,14 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 24. <a id="source-24"></a> [view_test.go](../../internal/tui/spaceview/view_test.go#L1) — layout and interaction tests.
 25. <a id="source-25"></a> [tabrequest_test.go](../../internal/tui/term/tabrequest_test.go#L1) — PTY child request test.
 26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L82) — running-space completion.
-27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L160) — `titleBar` (warnings at L204-L224, fitted at L254); `summaryChips` L593, `frameTop` L800, `vmLabel` L833, legend L895.
-28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L227-L240) — `agentIcon` two-column slot.
+27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L179) — `titleBar`, warnings and row fitting; `summaryChips` L636, `frameTop` L843, `vmLabel` L876, legend in `gauges`.
+28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L237-L246) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
-30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L531) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
+30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L564) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L226; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L86-L121) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L43, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
-34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1309-L1338) — `privilegeMark`, `privilegedPill`; hint at L410, compact chip at L1516, click in `popup.go` at L166; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
+34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1356-L1381) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L166; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L116) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.

@@ -1,10 +1,13 @@
 package chatui
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 // Reopen is explicit and uses the existing stream owner. A fresh model is
@@ -19,6 +22,7 @@ func (m *Model) reopen() tea.Cmd {
 	}
 	// connection has already marked any in-flight delivery uncertain. Keep
 	// that marker and the draft in this model: reconnect never replays it.
+	m.endStopProbe()
 	m.reconnecting = true
 	m.focus = focusComposer
 	m.say(levelInfo, "Reconnecting… drafts and uncertain deliveries are kept")
@@ -75,4 +79,58 @@ func (m *Model) reopenFooter(w, y int) string {
 	runs = append(runs, deco(hint, spaceview.Style{FG: t.Dim}))
 
 	return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
+}
+
+const uncertainSendNotice = "; the last send is uncertain, check history before resending"
+
+type stoppedSpaceMsg struct {
+	probe  uint64
+	space  vmapi.SpaceStoppedError
+	notice string
+}
+
+func (m *Model) endStopProbe() {
+	m.stopProbe++
+	m.stoppedSpace = ""
+	if m.noticeOwner == noticeStopped {
+		m.clearNotice()
+	}
+	if m.cancelStopProbe != nil {
+		m.cancelStopProbe()
+		m.cancelStopProbe = nil
+	}
+}
+
+func (m *Model) probeStoppedSpace(uncertain bool) tea.Cmd {
+	observe := m.opts.ObserveStopped
+	if observe == nil || !m.reopenOffered() {
+		return nil
+	}
+	probe, space := m.stopProbe, m.opts.Space
+	ctx, cancel := context.WithCancel(m.linkJobs.ctx)
+	m.cancelStopProbe = cancel
+	return func() tea.Msg {
+		defer cancel()
+		backoff := time.Second
+		for ctx.Err() == nil {
+			stopped := observe(ctx)
+			if ctx.Err() != nil {
+				return nil
+			}
+			if stopped != "" && string(stopped) == space {
+				notice := "Space " + space + " stopped. Draft kept."
+				if uncertain {
+					notice += " The last send is uncertain. Check history before resending."
+				}
+				return stoppedSpaceMsg{probe: probe, space: stopped, notice: notice}
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(backoff):
+			}
+			backoff = min(backoff*2, 15*time.Second)
+		}
+		return nil
+	}
 }

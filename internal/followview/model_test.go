@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/vmapi"
 )
 
 func applyWork(t *testing.T, m *Model, cmd tea.Cmd) {
@@ -402,5 +403,53 @@ func TestLabelledTableDragCopiesCellWithoutLabels(t *testing.T) {
 	}
 	if copied != "alpha" {
 		t.Fatalf("labelled drag copied %q", copied)
+	}
+}
+
+func TestFollowStoppedSpaceRetainsDisplayAndRecovers(t *testing.T) {
+	const text = "last file contents"
+	m, _ := fileModel(t, strings.Repeat("earlier line\n", 15)+text, Text)
+	reader := m.opts.Reader
+	m.opts.Space = "dev"
+	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) ([]string, error) {
+		return nil, vmapi.SpaceStoppedError("dev")
+	}}
+	applyWork(t, m, key(m, 'r', 0))
+	if !strings.Contains(ansi.Strip(m.View().Content), text) {
+		t.Fatal("extra footer row hid the last file line")
+	}
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	applyWork(t, m, cmd)
+	screen := ansi.Strip(m.View().Content)
+	for _, want := range []string{text, "Space dev is stopped · last seen", "\nyoloctl space start dev"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("stopped follow lacks %q in %s", want, screen)
+		}
+	}
+	if m.stopped == "" {
+		t.Fatal("resize claimed recovery")
+	}
+	m.opts.Reader = reader
+	applyWork(t, m, key(m, 'r', 0))
+	if screen := ansi.Strip(m.View().Content); !strings.Contains(screen, text) || strings.Contains(screen, "is stopped") {
+		t.Fatalf("unchanged successful read did not recover: %s", screen)
+	}
+}
+
+func TestFollowStoppedSpaceCommandWrapsAtSplitWidth(t *testing.T) {
+	const space = "production-eu-west-1"
+	m, _ := fileModel(t, "last file line", Text)
+	m.opts.Space = space
+	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) ([]string, error) {
+		return nil, vmapi.SpaceStoppedError(space)
+	}}
+	applyWork(t, m, key(m, 'r', 0))
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 30, Height: 12})
+	applyWork(t, m, cmd)
+	frame := ansi.Strip(m.View().Content)
+	for _, want := range []string{"last file line", "Space stopped · last seen", "\nyoloctl space start ", "\n" + space} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("30-column follow frame lacks %q: %s", want, frame)
+		}
 	}
 }

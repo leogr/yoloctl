@@ -15,8 +15,8 @@ const (
 )
 
 // Run shows the view until the user quits or ctx ends. The stream reconnects
-// with backoff; reading never starts a VM, so a stopped space stays visible as
-// unavailable until it is started elsewhere.
+// with backoff and keeps a confirmed stop visible while attempting to reconnect.
+// Reading never starts a VM.
 func Run(ctx context.Context, opts Options) error {
 	m := New(ctx, opts)
 	p := tea.NewProgram(m, tea.WithoutSignalHandler())

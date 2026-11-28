@@ -75,8 +75,8 @@ breakdown from fixture cgroup files. They use fixtures, not a live VM.
 3. <a id="source-3"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L170-L216) — `BoxSample`, signals and `MemStat`.
 4. <a id="source-4"></a> [Linux cgroup v2 memory interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) — `memory.current`, `memory.stat`, `memory.events`, `memory_localevents`; docs.kernel.org 7.3.0, read 2026-10-26.
 5. <a id="source-5"></a> [memory.go](../../internal/tui/spaceview/memory.go#L11-L207) — `boxMemory`, `working`, `Model.memory`, `memScale`, `memRow`, details.
-6. <a id="source-6"></a> [model.go](../../internal/tui/spaceview/model.go#L202-L216) — memory sort and `sampleCurrent` at L286-L288.
-7. <a id="source-7"></a> [layout.go](../../internal/tui/spaceview/layout.go#L883-L923) — VM row; card stats L1324-L1331; compact VM row L1409-L1420 and box rows L1433-L1447.
+6. <a id="source-6"></a> [model.go](../../internal/tui/spaceview/model.go#L205-L219) — Memory sort; `sampleCurrent` at L289-L292.
+7. <a id="source-7"></a> [layout.go](../../internal/tui/spaceview/layout.go#L876-L896) — VM row; card stats in `metricRows`; compact VM and box rows in `compactBody`.
 8. <a id="source-8"></a> [popup.go](../../internal/tui/spaceview/popup.go#L901-L950) — `vmLines`.
 9. <a id="source-9"></a> [data.go](../../internal/tui/spaceview/data.go#L157-L163) — aggregate OOM toast.
 10. <a id="source-10"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L54-L73) — `TestParseMemStat`; `TestCollectorNamesUnreadMemoryCounters` L326-L357.

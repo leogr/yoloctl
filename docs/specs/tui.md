@@ -96,6 +96,13 @@ paste and overlays keep priority. A failure remains visible and permits
 explicit retry; telemetry-only loss does not request IRC reconnect.
 [46](#source-46)
 
+[FACT] Chat, space view, VM follow and audit show an exact start command
+when the selected VM adapter confirms the space stopped. They never start
+the space as part of a read. Chat shows Disconnected immediately and checks
+with backoff until a stop is confirmed or the link is replaced. It uses
+explicit Reopen. The other views retain last-seen content and resume
+through their normal read loops. [15](#source-15) [14](#source-14) [45](#source-45) [51](#source-51)
+
 [FACT] Private attachment failures use the palette's wrapped result area,
 deferred while a palette command runs. Background failures leave another live
 tab's input focus intact. If a holder stream ends without an exit status,

@@ -4,6 +4,7 @@ package auditui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/audit"
 	"github.com/leogr/yoloctl/internal/logging/logtheme"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -54,6 +56,7 @@ type Model struct {
 	fetching                   bool
 	generation                 uint64
 	err                        string
+	stopped                    vmapi.SpaceStoppedError
 }
 
 func New(ctx context.Context, space string, fetch Fetch) Model {
@@ -165,7 +168,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		m.stopped = ""
 		if msg.Err != nil {
+			_ = errors.As(msg.Err, &m.stopped)
 			m.err = audit.Clean(msg.Err.Error())
 			return m, next()
 		}
@@ -292,15 +297,28 @@ func (m Model) View() tea.View {
 	if m.filtering {
 		lines[3] = "Box filter: " + m.draft + "_  Enter applies · Esc cancels"
 	}
-	if m.err != "" {
+	if m.stopped != "" {
+		if !m.loadedOnce {
+			lines = append(lines[:1], lines[3:]...)
+		}
+		reason := prettylog.DefaultGlyphs.Error + " Space " + m.space + " is stopped"
+		if ansi.StringWidth(reason) > width {
+			reason = prettylog.DefaultGlyphs.Error + " Space stopped"
+		}
+		lines = append(lines, decorate(reason, m.renderer.roles[prettylog.KindError]))
+		lines = append(lines, m.stopped.StartCommandRows(width, height-len(lines)-1)...)
+		if m.loadedOnce {
+			lines = append(lines, "Last seen health and events")
+		}
+	} else if m.err != "" {
 		lines = append(lines, decorate(prettylog.DefaultGlyphs.Error+" Unavailable: "+m.err, m.renderer.roles[prettylog.KindError]))
 	} else if m.status.Error != "" {
 		lines = append(lines, decorate(prettylog.DefaultGlyphs.Error+" "+audit.Clean(m.status.Error), m.renderer.roles[prettylog.KindError]))
 	}
 	events := m.visible()
-	if len(events) == 0 {
+	if len(events) == 0 && (m.stopped == "" || m.loadedOnce) {
 		lines = append(lines, "No matching retained events.")
-		if !m.status.Desired.Enabled && m.status.State != "unsupported" {
+		if m.stopped == "" && !m.status.Desired.Enabled && m.status.State != "unsupported" {
 			lines = append(lines, "Enable with yoloctl audit enable.")
 		}
 	}

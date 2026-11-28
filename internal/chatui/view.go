@@ -154,9 +154,9 @@ func (m *Model) View() tea.View {
 	m.lastTextWidth = m.textWidth()
 	transcript := m.buildTranscript(tw)
 	// boxRows are the composer's rows besides the draft: with room, a blank
-	// row above it; the reply being written; and always a blank row below
-	// its last visible line. statusRows keep a notice readable above a
-	// selected message's actions.
+	// row above it; the reply being written; and usually a blank row below
+	// its last visible line. Status rows keep a notice and any start command
+	// readable above the footer.
 	padRows, blankRows, statusRows := 0, 1, 0
 	if h >= 16 {
 		padRows = 1
@@ -164,14 +164,28 @@ func (m *Model) View() tea.View {
 	if m.statusRow() {
 		statusRows = 1
 	}
+	stopped := m.reopenOffered() && m.noticeOwner == noticeStopped && m.stoppedSpace != ""
+	if stopped {
+		blankRows = 0
+	}
 	boxRows := padRows + blankRows
 	if m.replyTo != "" {
 		boxRows++
 	}
+	dividerRows := 1
+	var stoppedRows, commandRows []string
+	if stopped {
+		// Leave the draft, reason and Reopen visible at the minimum pane size.
+		if h-top-boxRows-statusRows-3 < 1 {
+			dividerRows = 0
+		}
+		available := h - top - boxRows - dividerRows - 2
+		commandRows = m.stoppedSpace.StartCommandRows(w, available-1)
+		stoppedRows = m.stoppedNoticeLines(w, max(1, available-len(commandRows)))
+		statusRows = len(stoppedRows) + len(commandRows)
+	}
 	inputRows := min(max(len(draft), 1), 8, max(h-top-boxRows-statusRows-4, 1))
-	// Only at the minimum height, replying with a notice beside the actions,
-	// does the transcript give up its last row rather than overflow.
-	bodyHeight := max(h-top-1-boxRows-statusRows-inputRows-1, 0)
+	bodyHeight := max(h-top-dividerRows-boxRows-statusRows-inputRows-1, 0)
 
 	m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
 	m.place(transcript, bodyHeight)
@@ -235,7 +249,9 @@ func (m *Model) View() tea.View {
 	}
 
 	composerTop := len(lines)
-	lines = append(lines, m.composerDivider(w, composerTop))
+	if dividerRows > 0 {
+		lines = append(lines, m.composerDivider(w, composerTop))
+	}
 	if padRows > 0 {
 		// Visual padding only: it is not a line of the draft.
 		m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
@@ -255,8 +271,14 @@ func (m *Model) View() tea.View {
 		m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
 		lines = append(lines, m.inputRow(nil, 0, false, w, len(lines)))
 	}
-	if statusRows > 0 {
+	if stopped {
+		lines = append(lines, stoppedRows...)
+	} else if statusRows > 0 {
 		lines = append(lines, m.noticeLine(w))
+	}
+	for _, row := range commandRows {
+		runs := []run{deco(row, spaceview.Style{FG: t.Bright})}
+		lines = append(lines, paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{}))
 	}
 	lines = append(lines, m.footer(w, len(lines)))
 	if m.suggest != nil && m.overlay == nil {
@@ -716,6 +738,19 @@ func (m *Model) noticeLine(w int) string {
 	return paint(m.widthMethod, m.noticeRuns(), w, 0, nil, spaceview.Style{})
 }
 
+func (m *Model) stoppedNoticeLines(w, limit int) []string {
+	runs := m.noticeRuns()
+	lines := strings.Split(m.widthMethod.Wrap(runs[0].Text+runs[1].Text, w, ""), "\n")
+	if len(lines) > limit {
+		lines = lines[:limit]
+		lines[limit-1] = truncate(m.widthMethod, strings.TrimRight(lines[limit-1], " "), w-1, "") + "…"
+	}
+	for i, line := range lines {
+		lines[i] = paint(m.widthMethod, []run{deco(line, runs[0].Style)}, w, 0, nil, spaceview.Style{})
+	}
+	return lines
+}
+
 func (m *Model) noticeRuns() []run {
 	t := m.theme
 	// Level glyphs and tones are the shared log presentation's.
@@ -729,7 +764,14 @@ func (m *Model) noticeRuns() []run {
 	case levelError:
 		icon, st = g.Error+" ", spaceview.Style{FG: t.Bad, Bold: true}
 	}
-	return []run{deco(" "+icon, st), deco(oneLine(m.notice), st)}
+	prefix, text := " "+icon, oneLine(m.notice)
+	if m.noticeOwner == noticeStopped {
+		reason := "Space " + string(m.stoppedSpace) + " stopped."
+		if m.widthMethod.StringWidth(prefix+reason) > m.width {
+			text = "Space stopped. Draft kept."
+		}
+	}
+	return []run{deco(prefix, st), deco(text, st)}
 }
 
 // quoteChip leads the footer while a highlight can be quoted, before the

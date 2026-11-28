@@ -110,7 +110,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 10. <a id="source-10"></a> [policy_test.go](../../internal/storagegc/policy_test.go#L11) — policy tests.
 11. <a id="source-11"></a> [storage-gc.sh](../../scripts/smoke/storage-gc.sh#L1) — isolated smoke.
 12. <a id="source-12"></a> [policy.go](../../internal/storagegc/policy.go#L19) — measured disk budgets.
-13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L151) — deployment.
+13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L157) — deployment.
 14. <a id="source-14"></a> [server.go](../../internal/controller/server.go#L71) — drain/mutations.
 15. <a id="source-15"></a> [storage.go](../../internal/container/storage.go#L27) — snapshot/batch inspection.
 16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L767) — build guard.

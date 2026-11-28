@@ -48,7 +48,12 @@ after a read gap, paging stays off and late history is discarded.
 [FACT] Logical line/offset anchors preserve reading position across resize, the
 participants panel, arrivals and eviction; in a wrapped table the row holding
 the anchor's cell byte wins, else the row showing the next cell text.
-Disconnects flag an uncertain last send and offer explicit Reopen when the caller supplies the reconnect callback; otherwise they advise rerunning `yoloctl chat`. [11](#source-11) [1](#source-1) [5](#source-5)
+Disconnects flag an uncertain last send and offer explicit Reopen when the caller supplies the reconnect callback. Otherwise they advise rerunning `yoloctl chat`.
+Host chat shows Disconnected immediately, then checks the pinned adapter with
+backoff until it confirms a stop or the link is replaced. The stopped notice
+and start command appear together above Reopen. Both wrap at the pane width. A late
+answer from before Reopen cannot change the replacement connection or its
+draft and delivery state. [11](#source-11) [12](#source-12) [13](#source-13) [1](#source-1) [5](#source-5)
 
 [FACT] Component regressions cover paste, grapheme/kill editing, receipts,
 replay, callbacks, Unicode bounds, Markdown, code cards, source mode, body
@@ -59,11 +64,11 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L34) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L35) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L48-L424) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L18) — fixed destination and modal input.
-4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L759-L777) — `configureChatBrowser`, validation and cancellation.
+4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L852-L870) — `configureChatBrowser`, validation and cancellation.
 5. <a id="source-5"></a> [Scrolling and anchors](../../internal/chatui/render.go#L288) — `moveScroll`, `captureAnchor`; `place` in view.go.
 6. <a id="source-6"></a> [Stream adapter](../../internal/chatstream/client.go#L160) — `Run`, `topicEvent`, `rosterEvent`, `record`, `historyGap`.
 7. <a id="source-7"></a> [Roster, paging and topic regressions](../../internal/chatstream/roster_test.go#L9) — counts, refusals, gaps, `TestTopicEvents`.
@@ -72,4 +77,8 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 10. <a id="source-10"></a> [Nickname display regressions](../../internal/chatui/nickname_display_test.go#L40) — `TestParticipantDisplaysUseSavedNicknames`, `TestNicknameCardsKeepSavedNickAndConnectionAlias`, `TestNicknameFallbackAndRawSourceIdentity`; generated labels, aliases, source and untrusted sessions.
 
-11. <a id="source-11"></a> [Disconnected reopen](../../internal/chatui/reopen.go#L10) — `reopenOffered`, `reopenKey`, `reopen`, `reopenFooter`; `connection` in model.go marks uncertain delivery before explicit reconnect. `reopen_test.go` covers draft/reply/history retention, input priority, errors, duplicate activation and telemetry/deleted-channel exclusion.
+11. <a id="source-11"></a> [Disconnected reopen](../../internal/chatui/reopen.go#L13) — `reopenOffered`, `reopenKey`, `reopen`, `reopenFooter`; `connection` in model.go marks uncertain delivery before explicit reconnect. `reopen_test.go` covers draft/reply/history retention, input priority, errors, duplicate activation and telemetry/deleted-channel exclusion.
+
+12. <a id="source-12"></a> [Stopped-space observation](../../cmd/yoloctl/view_space_status.go#L45) — checks the pinned space, disk, selected build and adapter.
+
+13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L104) — rechecks after link loss and fences the result.

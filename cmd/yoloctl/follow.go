@@ -24,6 +24,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/termio"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -150,7 +151,7 @@ Fragments open the file only. A failed read marks the last display stale.
 			if err != nil {
 				var absent absentSpaceError
 				if followRelativePath(args[0]) || errors.As(err, &absent) {
-					return err
+					return viewSpaceError(err)
 				}
 				// Absolute/home targets do not need settings to resolve; retain
 				// their existing reader path when the title base is unavailable.
@@ -280,8 +281,17 @@ func currentFollowGrants(ctx context.Context, space string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !found || inst.Status != "Running" {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if found && inst.Status == "Stopped" && boot.ImageUpdate == nil {
+		return nil, vmapi.SpaceStoppedError(boot.Name)
+	}
+	if !found {
 		return nil, fmt.Errorf("space %s is not running; start it explicitly", space)
+	}
+	if inst.Status != "Running" {
+		return nil, fmt.Errorf("space %s is not running", space)
 	}
 	roots := make([]string, 0, len(boot.Mounts))
 	for _, mount := range boot.Mounts {

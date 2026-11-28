@@ -138,6 +138,15 @@ func (m *Model) render() *frame {
 		}
 	}
 	f.bodyY, f.bodyH = 1, h-2
+	if m.conn.stopped != "" {
+		// Keep the start command visible even when there are retained cards
+		// and the body has been scrolled.
+		for _, l := range m.conn.stopped.StartCommandRows(w-2, f.bodyH-1) {
+			f.c.put(0, f.bodyY, line{txt(" "+l, m.theme.Brand)}.fit(w))
+			f.bodyY++
+			f.bodyH--
+		}
+	}
 	body := layoutBody(w)
 	if len(body) > f.bodyH {
 		// The scrollbar owns the last column; lay out content beside it rather
@@ -243,8 +252,18 @@ func (b *builder) titleBar(w int) line {
 		if m.motion {
 			pc = t.ActiveTone(t.OK, true, m.now)
 		}
+		detail := shortInterval(m.opts.Interval)
+		if m.sampleSeen.IsZero() && m.d.last != nil {
+			detail = "metrics last seen"
+		}
 		right = line{{text: "◉", style: on(pc)}, {text: " LIVE", style: on(t.OK).bold()},
-			{text: " · " + shortInterval(m.opts.Interval), style: on(t.Dim)}}
+			{text: " · " + detail, style: on(t.Dim)}}
+	case m.conn.stopped != "":
+		label := "STOPPED"
+		if m.d.inv != nil || m.d.last != nil {
+			label += " · last seen"
+		}
+		right = line{{text: label, style: on(t.Bad).bold()}}
 	case m.conn.state == connConnecting:
 		right = line{{text: "◌ CONNECTING", style: on(t.Brand).bold()}}
 	default:
@@ -483,8 +502,10 @@ func (b *builder) waiting(w int) []line {
 	var out []line
 	out = append(out, nil, nil)
 	frames := []string{"◐", "◓", "◑", "◒"}
-	switch m.conn.state {
-	case connConnecting, connLive:
+	switch {
+	case m.conn.stopped != "":
+		out = append(out, line{txt("   Space "+m.opts.Space+" is stopped", t.Bad).bold()})
+	case m.conn.state == connConnecting || m.conn.state == connLive:
 		out = append(out, line{txt("   "+frames[m.pulse%len(frames)]+" ", t.Brand), txt("connecting to space ", t.Text), txt(m.opts.Space, t.Bright).bold()})
 		out = append(out, nil, line{txt("   space view opens one live read stream to the space controller.", t.Dim)})
 	default:
@@ -493,8 +514,7 @@ func (b *builder) waiting(w int) []line {
 		for _, l := range wrapText(m.conn.err, max(w-6, 20)) {
 			out = append(out, line{txt("   "+l, t.Dim)})
 		}
-		out = append(out, nil, line{txt("   space view never starts a VM. It keeps checking and connects once the", t.Dim)},
-			line{txt("   space is running: ", t.Dim), txt("yoloctl space start "+m.opts.Space, t.Brand)})
+		out = append(out, nil, line{txt("   space view never starts a VM. It keeps checking and connects once the space is running.", t.Dim)})
 	}
 	return out
 }

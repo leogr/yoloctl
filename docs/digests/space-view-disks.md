@@ -77,7 +77,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 3. <a id="source-3"></a> [init_linux.go](../../internal/vmguest/init_linux.go#L270-L294) — runtime directories bound from `/run/system`; root overlay at L550-L556.
 4. <a id="source-4"></a> [disk.go](../../internal/spacetelemetry/disk.go#L1-L56) — `DiskLevel`, thresholds, `Used`, `WarnFree`, `CriticalFree`, `Pressure`.
 5. <a id="source-5"></a> [disks.go](../../internal/tui/spaceview/disks.go#L14-L166) — `disks`, `levelGauge`, `diskBlock`, `diskBand`; popups at L234-L278.
-6. <a id="source-6"></a> [layout.go](../../internal/tui/spaceview/layout.go#L411-L421) — disk hover hints; `tSystemDisk` at L29; click in `popup.go` at L164.
+6. <a id="source-6"></a> [layout.go](../../internal/tui/spaceview/layout.go#L436-L446) — Disk hover hints; `tSystemDisk` at L30; click in `popup.go` at L164.
 7. <a id="source-7"></a> [disks.go](../../internal/tui/spaceview/disks.go#L168-L230) — `diskAlerts`, `diskEvents`; title slot in `layout.go` at L255-L270.
 8. <a id="source-8"></a> [data.go](../../internal/tui/spaceview/data.go#L168) — disk events per sample.
 9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L124) — `space.storage` entry; view in `controller_views.go` at L284–L285.

@@ -37,6 +37,10 @@ and export never fold. A read failure or exit still closes the presentation
 stream and drains its pending summary. Writer errors remain errors, without
 retry. [9](#source-9) [11](#source-11) [12](#source-12) [15](#source-15)
 
+[FACT] A failed live audit read checks the pinned VM. A confirmed stop shows
+the space’s start command and labels retained health and events last seen
+until a later poll succeeds. [20](#source-20) [21](#source-21)
+
 [FACT] The TUI retains at most 500 displayed logical rows and bounded snapshots,
 not a second raw-event backlog. A summary retains its first displayed event's
 immutable details through eviction; an evicted owner never resolves to a newer
@@ -90,10 +94,12 @@ shipped names retain the shipped template even when semantics differ. [5](#sourc
 10. <a id="source-10"></a> [Domain rendering](../../internal/auditui/render.go#L33) — `newEventRenderer`, `rolePrefix`, heading/message/fields and summary.
 11. <a id="source-11"></a> [Bounded presentation owner](../../internal/auditui/stream.go#L27) — `rowSink.Emit`, `eventFromRecord`, `newEventStream`, `add`, `close`.
 12. <a id="source-12"></a> [Line presentation](../../internal/auditui/printer.go#L19) — `printSink.Emit`, `NewLogPrinter`.
-13. <a id="source-13"></a> [Display regressions](../../internal/auditui/display_test.go#L19) — summary ownership, filter/wake/close, theme, consecutive streams and writer errors.
+13. <a id="source-13"></a> [Display regressions](../../internal/auditui/display_test.go#L21) — summary ownership, filter/wake/close, theme, consecutive streams and writer errors.
 14. <a id="source-14"></a> [Theme bridge](../../internal/logging/logtheme/logtheme.go#L18) — `Palette`, `SetBackground`.
 15. <a id="source-15"></a> [Shared emission](../../pkg/prettylog/emission.go#L21) — typed record/summary decisions from `Logger.emitOwned`/`endRun`.
 16. <a id="source-16"></a> [CLI regressions](../../cmd/yoloctl/audit_logging_test.go#L46) — flags, unchanged JSON and failure drain.
 17. <a id="source-17"></a> [Composed presentation](../../internal/auditui/composition_test.go#L17) — custom and built-in names, selected numeric fields, privacy and shared final folding.
 18. <a id="source-18"></a> [Mandatory extraction](../../internal/audit/config.go#L1) — `Configuration`, `RulesDigest`.
 19. <a id="source-19"></a> [Readability regressions](../../internal/audit/output_readability_test.go#L1) — output-only token parity, current rendering of older messages, duplicate names and retained JSON fields; cmd/yoloctl/audit_test.go `TestAuditFollowMetadataCounterGrowthIsOneDegradedState`.
+20. <a id="source-20"></a> [Audit space observation](../../cmd/yoloctl/audit.go#L515) — observe the VM after a poll failure.
+21. <a id="source-21"></a> [Retained results](../../internal/auditui/view.go#L275) — confirmed stop presentation.

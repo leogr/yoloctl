@@ -9,6 +9,7 @@ package spaceview
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"log/slog"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -64,6 +66,7 @@ const (
 type connState struct {
 	state   connPhase
 	err     string
+	stopped vmapi.SpaceStoppedError
 	retryAt time.Time
 }
 
@@ -370,12 +373,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.tick()
 	case connectingMsg:
-		m.conn = connState{state: connConnecting}
+		if m.conn.stopped == "" {
+			m.conn = connState{state: connConnecting}
+		} else {
+			m.conn.retryAt = time.Time{}
+		}
 	case lostMsg:
 		m.conn = connState{state: connLost, err: msg.err.Error(), retryAt: msg.retryAt}
+		_ = errors.As(msg.err, &m.conn.stopped)
+		m.sampleSeen = time.Time{}
 		m.d.rebaseline()
 	case frameMsg:
-		m.conn.state = connLive
+		m.conn = connState{state: connLive}
 		if m.paused {
 			return m, nil
 		}

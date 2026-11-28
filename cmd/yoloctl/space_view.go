@@ -53,8 +53,8 @@ of a smaller disk, or from 85% used) or almost full (under 2 GiB, 10%, or from
 row for its live breakdown: total charge, limit or shared pool, and an
 estimated working set.
 
-The view reads the space; it never starts a VM. A stopped space is shown as
-unavailable until it is started. Press ? for keys.
+The view reads the space; it never starts a VM. It identifies a stopped space
+and reconnects when the space is running. Press ? for keys.
 
   yoloctl space view
   yoloctl space view dev --interval 2s`,
@@ -149,7 +149,7 @@ func streamSpaceView(ctx context.Context, space string, interval time.Duration, 
 	boot, err := checkControllerSpace(probe, space)
 	cancel()
 	if err != nil {
-		return err
+		return viewSpaceError(err)
 	}
 	streamCtx, stop := context.WithCancel(ctx)
 	defer stop()
