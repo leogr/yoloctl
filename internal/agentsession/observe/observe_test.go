@@ -486,13 +486,11 @@ func TestReadValidatesEveryLine(t *testing.T) {
 		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":100001}]`),
 		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1.5}]`),
 		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5H","pct":1}]`),
-		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1,"reset":0}]`),
 		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1,"id":"x"}]`),
 		event(StatusLine, `,"wrapped":false,"plan_name":"P\u0007ro"`),
 		event(StatusLine, `,"wrapped":false,"cost_usd":-0.01`),
 		event(StatusLine, `,"wrapped":false,"cost_est":true`),
 		event(StatusLine, `,"wrapped":false,"lines_added":-1`),
-		event(StatusLine, `,"wrapped":false,"cache_expires":0`),
 	}
 	good := event("SubagentStop", `,"effort":"low","session_id":"`+sidB+`"`)
 	writeEvents(t, f, 1, 0, append(bad, good)...)
@@ -768,6 +766,28 @@ func TestReadKeepsPlanReadingsAndPartialGroups(t *testing.T) {
 	}
 	if n.Plan == nil || n.Plan.Name != "Pro" || n.Plan.Windows != nil || n.Session != nil {
 		t.Fatalf("a plan name alone: %+v", n.Plan)
+	}
+}
+
+// An optional time a box record cannot store (not positive, year 10000 or
+// later) is left out alone; the line and its other fields are kept.
+func TestReadLeavesOutUnstorableTimesAlone(t *testing.T) {
+	f := preparedGen(t, 1)
+	last, next := int64(EpochLimit-1), int64(EpochLimit)
+	writeEvents(t, f, 1, 0,
+		event(StatusLine, fmt.Sprintf(`,"wrapped":false,"model":"m","plan":[{"w":"5h","pct":1,"reset":%d},{"w":"week","pct":2,"reset":%d}],"cache_warm":true,"cache_expires":%d`, last, next, next)),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1,"reset":0}],"cost_usd":0.5,"cache_expires":-1`))
+	res := read(t, f, 1, Cursor{})
+	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 2 {
+		t.Fatalf("both lines kept: %+v", res)
+	}
+	a, b := res.Observations[0], res.Observations[1]
+	if a.Model != "m" || !a.Plan.Windows[0].ResetsAt.Equal(time.Unix(last, 0)) || !a.Plan.Windows[1].ResetsAt.IsZero() ||
+		a.Plan.Windows[1].Used != 2 || a.Session == nil || !*a.Session.CacheWarm || !a.Session.CacheExpires.IsZero() {
+		t.Fatalf("the last storable second is kept, the next left out alone: %+v %+v", a.Plan, a.Session)
+	}
+	if !b.Plan.Windows[0].ResetsAt.IsZero() || *b.Session.CostUSD != 0.5 || !b.Session.CacheExpires.IsZero() {
+		t.Fatalf("non-positive times left out alone: %+v %+v", b.Plan, b.Session)
 	}
 }
 

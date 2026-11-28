@@ -140,7 +140,9 @@ def encode(out):
 
 
 PERCENT_LIMIT = 100000  # a plan window's used percent: may exceed 100 (Codex)
-EPOCH_LIMIT = 1 << 40  # Unix seconds
+# Unix seconds before year 10000: the last time a box record can store and
+# load (9999-12-31T23:59:59Z).
+EPOCH_LIMIT = 253402300800
 COST_LIMIT = 1000000.0  # USD
 LINES_LIMIT = 10 ** 9
 
@@ -180,11 +182,17 @@ def iso_seconds(value):
         return None
 
 
+def epoch(value):
+    """A reported Unix time a box record can store, or None (left out alone)."""
+    seconds = count(value, EPOCH_LIMIT - 1)
+    return seconds if seconds else None
+
+
 def claude_plan_session(payload, out):
     """Claude's plan windows (rate_limits five_hour as 5h, seven_day as
-    week) and session totals (cost, lines changed, prompt cache). Plan windows
-    come only to a subscription, so a cost with them is an estimate at API
-    prices; without them the billing is unknown and cost_est is left out."""
+    week) and session totals (cost, lines changed, prompt cache). No Claude
+    report proves API-key billing (a new subscription reports a cost before
+    its first plan windows), so its cost is always an estimate at API prices."""
     limits = payload.get('rate_limits')
     windows = []
     if isinstance(limits, dict):
@@ -192,16 +200,14 @@ def claude_plan_session(payload, out):
             w = limits.get(key)
             used = used_percent(w.get('used_percentage')) if isinstance(w, dict) else None
             if used is not None:
-                windows.append(plan_window(name, used, count(w.get('resets_at'), EPOCH_LIMIT)))
+                windows.append(plan_window(name, used, epoch(w.get('resets_at'))))
     if windows:
         out['plan'] = windows
     spent = payload.get('cost')
     if isinstance(spent, dict):
         usd = cost(spent.get('total_cost_usd'))
         if usd is not None:
-            out['cost_usd'] = usd
-            if windows:
-                out['cost_est'] = True
+            out['cost_usd'], out['cost_est'] = usd, True
         for key, name in (('total_lines_added', 'lines_added'), ('total_lines_removed', 'lines_removed')):
             lines = count(spent.get(key), LINES_LIMIT)
             if lines is not None:
@@ -210,7 +216,7 @@ def claude_plan_session(payload, out):
     if isinstance(cache, dict):
         if isinstance(cache.get('warm'), bool):
             out['cache_warm'] = cache['warm']
-        expires = count(cache.get('expires_at'), EPOCH_LIMIT)
+        expires = epoch(cache.get('expires_at'))
         if expires:
             out['cache_expires'] = expires
 

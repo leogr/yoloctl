@@ -10,8 +10,9 @@ const (
 	// PercentLimit bounds a plan window's used percent: a reading may exceed
 	// 100 (Codex reports usage past the limit).
 	PercentLimit = 100_000
-	// EpochLimit bounds a reported Unix time in seconds.
-	EpochLimit = 1 << 40
+	// EpochLimit bounds a reported Unix time in seconds: before year 10000,
+	// the last time a box record can store and load (9999-12-31T23:59:59Z).
+	EpochLimit = 253_402_300_800
 	// CostLimit bounds a reported session cost in USD.
 	CostLimit = 1_000_000.0
 	// LinesLimit bounds a reported count of changed lines.
@@ -92,12 +93,7 @@ func (w wireEvent) plan() (p *Plan, ok bool) {
 		}
 		seen[win.W] = true
 		pw := PlanWindow{Name: win.W, Used: int(*win.Pct)}
-		if win.Reset != nil {
-			if *win.Reset <= 0 || *win.Reset >= EpochLimit {
-				return nil, false
-			}
-			pw.ResetsAt = time.Unix(*win.Reset, 0).UTC()
-		}
+		pw.ResetsAt = epoch(win.Reset)
 		p.Windows = append(p.Windows, pw)
 	}
 	return p, true
@@ -113,14 +109,23 @@ func (w wireEvent) session() (s *Session, ok bool) {
 	case w.CostUSD != nil && (*w.CostUSD < 0 || *w.CostUSD > CostLimit),
 		w.CostEst != nil && w.CostUSD == nil,
 		w.LinesAdded != nil && (*w.LinesAdded < 0 || *w.LinesAdded > LinesLimit),
-		w.LinesRemoved != nil && (*w.LinesRemoved < 0 || *w.LinesRemoved > LinesLimit),
-		w.CacheExpires != nil && (*w.CacheExpires <= 0 || *w.CacheExpires >= EpochLimit):
+		w.LinesRemoved != nil && (*w.LinesRemoved < 0 || *w.LinesRemoved > LinesLimit):
 		return nil, false
 	}
 	s = &Session{CostUSD: w.CostUSD, CostEstimate: w.CostEst, LinesAdded: w.LinesAdded,
-		LinesRemoved: w.LinesRemoved, CacheWarm: w.CacheWarm}
-	if w.CacheExpires != nil {
-		s.CacheExpires = time.Unix(*w.CacheExpires, 0).UTC()
-	}
+		LinesRemoved: w.LinesRemoved, CacheWarm: w.CacheWarm, CacheExpires: epoch(w.CacheExpires)}
 	return s, true
 }
+
+// epoch is a reported optional time a box record can store; anything else
+// (absent, not positive, year 10000 or later) is left out alone, keeping the
+// rest of the report.
+func epoch(seconds *int64) time.Time {
+	if seconds == nil || *seconds <= 0 || *seconds >= EpochLimit {
+		return time.Time{}
+	}
+	return time.Unix(*seconds, 0).UTC()
+}
+
+// StorableTime reports whether t is zero or a time a box record can store.
+func StorableTime(t time.Time) bool { return t.IsZero() || t.Unix() > 0 && t.Unix() < EpochLimit }

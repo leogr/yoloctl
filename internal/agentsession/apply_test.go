@@ -368,6 +368,60 @@ func TestApplyKeepsEachGroupUntilAReportCarriesIt(t *testing.T) {
 	}
 }
 
+// A delayed older report never replaces a newer reading; the cursor still
+// advances past it.
+func TestApplyKeepsTheNewestPlanByObservedTime(t *testing.T) {
+	r := resuming()
+	plan := func(used int, at int64) observe.Observation {
+		o := line(3, at, observe.StatusLine, func(o *observe.Observation) {
+			o.SessionID = convA
+			o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: used}}}
+		})
+		return o
+	}
+	late := plan(29, 59)
+	late.Offset = 70 // appended after the newer one, observed before it
+	r.applyDefault(result(3, observe.HealthOK, plan(41, 60), late))
+	if got := r.Observed.Plan; got.Windows[0].Used != 41 || !got.At.Equal(time.Unix(2060, 0)) {
+		t.Fatalf("the 14:00 reading stays: %+v", got)
+	}
+	r.applyDefault(result(3, observe.HealthOK, func() observe.Observation { o := plan(50, 60); o.Offset = 80; return o }()))
+	if r.Observed.Plan.Windows[0].Used != 50 {
+		t.Fatalf("an equal time follows the file order: %+v", r.Observed.Plan)
+	}
+}
+
+// The last time a box record can store survives a save and load; the next
+// second is refused by the record checks.
+func TestObservedTimesSurviveASaveAndLoad(t *testing.T) {
+	last, next := time.Unix(observe.EpochLimit-1, 0).UTC(), time.Unix(observe.EpochLimit, 0).UTC()
+	cost := 0.5
+	for _, tc := range []struct {
+		at   time.Time
+		want bool
+	}{{last, true}, {next, false}} {
+		r := resuming()
+		r.BeginObservation(3, observe.HealthOK, "")
+		r.Observed.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "5h", Used: 1, ResetsAt: tc.at}}, Source: SourceStatusLine}
+		r.Observed.Session = &ObservedSession{CostUSD: &cost, CacheExpires: tc.at, Source: SourceStatusLine}
+		if err := r.Validate(); (err == nil) != tc.want {
+			t.Fatalf("%v: validate %v", tc.at, err)
+		}
+		if !tc.want {
+			continue
+		}
+		raw, err := strictyaml.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back Record
+		if err := strictyaml.Decode(raw, &back); err != nil || back.Validate() != nil ||
+			!back.Observed.Plan.Windows[0].ResetsAt.Equal(last) || !back.Observed.Session.CacheExpires.Equal(last) {
+			t.Fatalf("round trip of %v: %v", tc.at, err)
+		}
+	}
+}
+
 func TestValidateBoundsObservedPlanAndSession(t *testing.T) {
 	neg, cost, yes := int64(-1), 0.5, true
 	for name, edit := range map[string]func(*Observed){

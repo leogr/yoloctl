@@ -296,14 +296,21 @@ class WriterTests(WriterBase):
         for changes, want in (
                 ({}, {'plan': [{'w': '5h', 'pct': 29, 'reset': 1793136000}, {'w': 'week', 'pct': 16, 'reset': 1793692800}],
                       'cost_usd': 0.5221, 'cost_est': True}),
-                # Plan windows prove a subscription; without them the billing is unknown.
-                ({'rate_limits': None}, {'cost_usd': 0.5221}),
+                # No Claude report proves API-key billing: a cost is always
+                # an estimate at API prices, with or without plan windows.
+                ({'rate_limits': None}, {'cost_usd': 0.5221, 'cost_est': True}),
                 # A used percent over 100 is a reading; negatives, booleans and text are not.
                 ({'rate_limits': {'five_hour': {'used_percentage': 105.4, 'resets_at': 1793136000},
                                   'seven_day': {'used_percentage': -1}}},
                  {'plan': [{'w': '5h', 'pct': 105, 'reset': 1793136000}], 'cost_usd': 0.5221, 'cost_est': True}),
                 ({'rate_limits': {'five_hour': {'used_percentage': True}, 'seven_day': {'used_percentage': '16'}}},
-                 {'cost_usd': 0.5221}),
+                 {'cost_usd': 0.5221, 'cost_est': True}),
+                # The last time a box record can store is kept; year 10000 is
+                # left out alone, keeping the window.
+                ({'rate_limits': {'five_hour': {'used_percentage': 1, 'resets_at': 253402300799},
+                                  'seven_day': {'used_percentage': 2, 'resets_at': 253402300800}}},
+                 {'plan': [{'w': '5h', 'pct': 1, 'reset': 253402300799}, {'w': 'week', 'pct': 2}],
+                  'cost_usd': 0.5221, 'cost_est': True}),
                 ({'rate_limits': {'five_hour': {'used_percentage': 3, 'resets_at': 'soon'}}},
                  {'plan': [{'w': '5h', 'pct': 3}], 'cost_usd': 0.5221, 'cost_est': True}),
                 ({'cost': {'total_cost_usd': -0.5}, 'rate_limits': None}, {})):
@@ -314,6 +321,16 @@ class WriterTests(WriterBase):
         last = self.lines()[0]
         self.assertEqual((last['lines_added'], last['lines_removed'], last['cache_warm'], last['cache_expires']),
                          (0, 0, True, 1793133542))
+        # A cache expiry at year 10000 is left out alone; the model and cache
+        # state stay (the reader would otherwise refuse the whole line).
+        self.run_hook(dict(base, prompt_cache={'warm': True, 'expires_at': 253402300800}), ['statusline'])
+        last = self.lines()[-1]
+        self.assertEqual((last['model'], last['cache_warm'], 'cache_expires' in last), ('claude-opus-5-5', True, False))
+        # A cost-only report keeps the label in both orders: before any plan
+        # reading and after one.
+        for _ in range(2):
+            self.run_hook({'cost': {'total_cost_usd': 0.52}}, ['statusline'])
+            self.assertEqual((self.lines()[-1]['cost_usd'], self.lines()[-1]['cost_est']), (0.52, True))
 
     def test_new_groups_are_left_out_before_a_line_is_too_long(self):
         payload = json.loads((VECTORS / 'statusline.json').read_bytes())

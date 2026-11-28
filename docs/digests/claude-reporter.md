@@ -39,12 +39,14 @@ writer, under the observation substrate's writer bounds. [3](#source-3)
 [FACT] A status line also keeps two optional groups. The plan:
 `rate_limits.five_hour` and `seven_day` as windows `5h` and `week`, with the
 used percent rounded (no 100 cap) and `resets_at`. The session:
-`cost.total_cost_usd`, marked `cost_est` only beside plan windows (only a
-subscription reports them; without them the billing is unknown, never
-"charged"), `total_lines_added`/`removed`, and `prompt_cache` `warm` and
-`expires_at`. Before a line would pass 4096 bytes the session group is left
-out, then the plan, so they never cost the fields above. Session name, prompt
-ID, paths and the other cache details are never kept. [12](#source-12)
+`cost.total_cost_usd`, always marked `cost_est` (no Claude report proves
+API-key billing: a new subscription reports a cost before its first plan
+windows), `total_lines_added`/`removed`, and `prompt_cache` `warm` and
+`expires_at`. A reset or expiry a box record cannot store (year 10000 or
+later) is left out alone. Before a line would pass 4096 bytes the session
+group is left out, then the plan, so they never cost the fields above.
+Session name, prompt ID, paths and the other cache details are never kept.
+[12](#source-12)
 
 [FACT] Main hooks map UserPromptSubmit to `working`, StopFailure to `failed`,
 and Stop to `idle`, or `working` if either `background_tasks` or `session_crons`
@@ -107,13 +109,13 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L162-L231) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L549-L558; `requires_features` and `session.observe` in builtin/claude.yaml L45-L70.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L244-L273) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L12-L173) — `agentObserveEvents`, `agentObserveSettingsJSON`, `agentObservePython`, `agentObserveInstallDockerfile`; async-only regression in agent_observe_test.go `TestAgentObserveSettingsRegisterOnlyTheContractHooks`.
-4. <a id="source-4"></a> [Writer fields](../../internal/features/agent-observe.py#L75-L330) — `NOTIFICATION_STATES`, `EFFORTS`, `record`, `statusline_record`; `write` at L732, `user_command` L757, `stage` L822, `statusline` L923, `main` L958.
-5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L184-L351) — vectors, status line allowlist/context and real `/tmp` staging.
-6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L353-L453) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
+4. <a id="source-4"></a> [Writer fields](../../internal/features/agent-observe.py#L75-L336) — `NOTIFICATION_STATES`, `EFFORTS`, `record`, `statusline_record`; `write` at L738, `user_command` L763, `stage` L828, `statusline` L929, `main` L964.
+5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L184-L368) — vectors, status line allowlist/context and real `/tmp` staging.
+6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L370-L470) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
 7. <a id="source-7"></a> [S0 vectors](../../internal/agentsession/observe/testdata/claude-2.1.311/expected.jsonl#L1-L6) — payloads beside it, copied from the S0 capture (`.yolo-team/tasks/feat-runtime-metadata/S0/runE-final/payloads`, devOpUs, 2026-10-27).
-8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L686-L779) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L865.
+8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L684-L799) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L885.
 9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L127) — per-case capture provenance and synthetic boundaries; `test_claude_state_vectors`, privacy, unknown-notification, subagent and task-array regressions in scripts/test_agent_observe.py L196-L261.
 10. <a id="source-10"></a> [Official hooks reference](https://code.claude.com/docs/en/hooks#notification) — Notification timing/types, `stop-input` arrays and `stopfailure-input`, checked 2026-10-28.
 
 11. <a id="source-11"></a> [Capture limits](../../internal/agentsession/observe/testdata/claude-2.1.312-state/SOURCE.txt#L1-L16) — raw hashes, normalization, exec scope and remaining synthetic cases.
-12. <a id="source-12"></a> [Plan and session groups](../../internal/features/agent-observe.py#L124-L216) — `PLAN_KEYS`, `SESSION_KEYS`, `encode`, `used_percent`, `claude_plan_session`; scripts/test_agent_observe.py `test_statusline_plan_and_session_values`, `test_new_groups_are_left_out_before_a_line_is_too_long`.
+12. <a id="source-12"></a> [Plan and session groups](../../internal/features/agent-observe.py#L124-L222) — `PLAN_KEYS`, `SESSION_KEYS`, `encode`, `used_percent`, `epoch`, `claude_plan_session`; scripts/test_agent_observe.py `test_statusline_plan_and_session_values`, `test_new_groups_are_left_out_before_a_line_is_too_long`.

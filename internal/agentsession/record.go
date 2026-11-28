@@ -279,7 +279,7 @@ func (p *ObservedPlan) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, w := range p.Windows {
-		if !observe.ValidWindowName(w.Name) || seen[w.Name] || w.Used < 0 || w.Used > observe.PercentLimit {
+		if !observe.ValidWindowName(w.Name) || seen[w.Name] || w.Used < 0 || w.Used > observe.PercentLimit || !observe.StorableTime(w.ResetsAt) {
 			return false
 		}
 		seen[w.Name] = true
@@ -295,6 +295,7 @@ func (s *ObservedSession) valid() bool {
 		s.CostEstimate != nil && s.CostUSD == nil,
 		s.LinesAdded != nil && (*s.LinesAdded < 0 || *s.LinesAdded > observe.LinesLimit),
 		s.LinesRemoved != nil && (*s.LinesRemoved < 0 || *s.LinesRemoved > observe.LinesLimit),
+		!observe.StorableTime(s.CacheExpires),
 		!validSource(s.Source), s.Session != "" && !ValidID(s.Session):
 		return false
 	}

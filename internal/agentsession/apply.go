@@ -305,16 +305,18 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			o.Version, changed = value(ob.Version), true
 		}
 	}
-	// Each group is replaced whole, only by a report that carries it: a later
-	// report without plan fields keeps the plan and the time it was observed.
-	if p := ob.Plan; p != nil {
+	// Each group is replaced whole, only by a report that carries it and was
+	// observed no earlier than the stored one (a delayed older report never
+	// replaces a newer reading; equal times follow the file order): a report
+	// without plan fields keeps the plan and the time it was observed.
+	if p := ob.Plan; p != nil && (o.Plan == nil || !ob.AgentTS.Before(o.Plan.At)) {
 		plan := &ObservedPlan{Name: p.Name, Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
 		for _, w := range p.Windows {
 			plan.Windows = append(plan.Windows, ObservedWindow{Name: w.Name, Used: w.Used, ResetsAt: w.ResetsAt})
 		}
 		o.Plan, changed = plan, true
 	}
-	if s := ob.Session; s != nil {
+	if s := ob.Session; s != nil && (o.Session == nil || !ob.AgentTS.Before(o.Session.At)) {
 		o.Session = &ObservedSession{CostUSD: s.CostUSD, CostEstimate: s.CostEstimate, LinesAdded: s.LinesAdded,
 			LinesRemoved: s.LinesRemoved, CacheWarm: s.CacheWarm, CacheExpires: s.CacheExpires,
 			Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
