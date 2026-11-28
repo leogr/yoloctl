@@ -64,6 +64,9 @@ type session struct {
 	showing string
 	matches []string
 	draft   *draft
+	// submitted is the text Enter was sent for, while the prompt may still
+	// show it.
+	submitted *draft
 	// typing is the text being typed until the prompt shows it whole: its
 	// echo, whole or in part, is this run's own text too.
 	typing *draft
@@ -141,6 +144,11 @@ func (run *Run) observe(s *Step, f Frame, phase string) bool {
 		ss.looked, ss.peer0 = true, f.PeerRevision
 	}
 	ss.frame = f
+	if d := ss.submitted; d != nil && !f.Holding && !d.shownOn(f) {
+		// The echo is over once any frame no longer shows it: the same
+		// text shown again later is someone's draft.
+		ss.submitted = nil
+	}
 	showing, all, err := ss.screens.Showing(f, run.Inputs)
 	if err != nil {
 		run.end(s, OutcomeInvalid, err.Error())
@@ -178,6 +186,11 @@ func (ss *session) ownDraft() bool {
 	if d := ss.draft; d != nil {
 		return !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
 	}
+	if d := ss.submitted; d != nil && d.shownOn(f) {
+		// Just submitted: until the agent takes it in, the prompt still
+		// shows exactly this run's text, which is no one else's draft.
+		return true
+	}
 	if d := ss.typing; d != nil {
 		// Its echo so far: the row as it was, then a beginning of the text,
 		// up to the cursor.
@@ -197,6 +210,20 @@ func (ss *session) ownDraft() bool {
 func showsExactly(f Frame, want string, col int) bool {
 	line := cursorLine(f)
 	return line != "" && f.CursorCol == col && strings.TrimRight(line, " ") == strings.TrimRight(want, " ")
+}
+
+// shownOn reports whether f shows exactly this text where it was typed, with
+// no one else's input since.
+func (d *draft) shownOn(f Frame) bool {
+	return f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
+}
+
+// freshDraft reports the draft this run typed and saw, not yet submitted:
+// the only text Enter may go on. The echo of a submitted text keeps guards
+// quiet (ownDraft) but never allows a second Enter.
+func (ss *session) freshDraft() bool {
+	d, f := ss.draft, ss.frame
+	return d != nil && !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
 }
 
 // kind is the kind of a matched screen; a prompt screen showing this run's
@@ -282,11 +309,12 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 		}
 		return slices.Contains(w.For, run.term.showing)
 	}
+	since := run.term.frame.Revision
 	for fresh && !met() {
 		if wctx.Err() != nil {
 			break
 		}
-		f, err := run.term.t.Wait(wctx, run.term.frame.Revision, waitSlice)
+		f, err := run.term.t.Wait(wctx, since, waitSlice)
 		if err != nil {
 			if ctx.Err() == nil && wctx.Err() != nil {
 				break // within passed: an unmet look, not a failure
@@ -294,6 +322,7 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 			run.sessionError(ctx, s, err)
 			return
 		}
+		since = f.Revision // past a held frame too, never matched
 		if f.Holding {
 			continue
 		}
@@ -452,7 +481,7 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 		return
 	}
 	ss := run.term
-	if !ss.ownDraft() {
+	if !ss.freshDraft() {
 		run.result.Sent = append(ss.sent, "enter not sent")
 		run.end(s, OutcomePartial, "text=queued enter=not_sent: the prompt no longer shows exactly the text this run typed")
 		return
@@ -462,13 +491,17 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 		run.inputError(ctx, s, "enter", err)
 		return
 	}
-	ss.draft, ss.before = nil, &before
+	ss.draft, ss.submitted, ss.before = nil, ss.draft, &before
 	ss.sent = append(ss.sent, "enter")
 }
 
 // readScreen reads fields from the screen or from the reply a submit added.
 func (run *Run) readScreen(ctx context.Context, s *Step) {
-	if !run.look(ctx, s, "") {
+	phase := ""
+	if s.Read.NewBlock != nil {
+		phase = "wait" // waiting for the reply: wait guards apply first
+	}
+	if !run.look(ctx, s, phase) {
 		return
 	}
 	ss := run.term
@@ -478,13 +511,36 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 			run.end(s, OutcomeInvalid, "new_block reads the reply to a submit, and none was sent")
 			return
 		}
-		block, ok, err := NewReply(*ss.before, ss.frame, *nb)
-		if err != nil {
-			run.end(s, OutcomeInvalid, err.Error())
-			return
-		}
-		if ok {
-			lines = block
+		// The reply comes after Enter: wait for it on fresh frames, under
+		// the caller's deadline; the guards apply to each before its reply
+		// is taken.
+		since := ss.frame.Revision
+		for {
+			block, ok, err := NewReply(*ss.before, ss.frame, *nb)
+			if err != nil {
+				run.end(s, OutcomeInvalid, err.Error())
+				return
+			}
+			if ok {
+				lines = block
+				break
+			}
+			f, err := ss.t.Wait(ctx, since, waitSlice)
+			if err != nil {
+				if ctx.Err() != nil {
+					run.end(s, OutcomeUnconfirmed, "the reply to "+nb.AfterCommand+" was not seen")
+					return
+				}
+				run.sessionError(ctx, s, err)
+				return
+			}
+			since = f.Revision // past a held frame too, never matched
+			if f.Holding {
+				continue
+			}
+			if !run.observe(s, f, "wait") {
+				return
+			}
 		}
 	} else {
 		if !run.expectOn(s, s.Read.On) {

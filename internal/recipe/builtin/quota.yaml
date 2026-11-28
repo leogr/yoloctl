@@ -53,9 +53,11 @@ steps:
       - read:
           new_block: {after_command: /status, start: '^\s+>_ OpenAI Codex', end: '^\s+Weekly limit:'}
           fields:
-            week_left:    {after: 'Weekly limit:', pattern: '(\d+)% left'}
-            week_resets:  {after: 'Weekly limit:', pattern: 'resets ([^)]+)'}
-            session_left: {after: '5h limit:',     pattern: '(\d+)% left'}
+            # each on its own row: a value missing there stays unavailable
+            week_left:      {pattern: '^\s+Weekly limit:.*?(\d+)% left'}
+            week_resets:    {pattern: '^\s+Weekly limit:.*\(resets ([^)]+)\)'}
+            session_left:   {pattern: '^\s+5h limit:.*?(\d+)% left'}
+            session_resets: {pattern: '^\s+5h limit:.*\(resets ([^)]+)\)'}
       - set: {week_used: "=100-${week_left}", session_used: "=100-${session_left}", read_from: new_reply, cleanup: none}
       - stop: {outcome: ok}
   - stop: {outcome: unsupported, reason: "no quota screen for agent ${box.agent}"}

@@ -138,7 +138,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 23. <a id="source-23"></a> [space_telemetry_test.go](../../cmd/yoloctl/space_telemetry_test.go#L1) — stream tests.
 24. <a id="source-24"></a> [view_test.go](../../internal/tui/spaceview/view_test.go#L1) — layout and interaction tests.
 25. <a id="source-25"></a> [tabrequest_test.go](../../internal/tui/term/tabrequest_test.go#L1) — PTY child request test.
-26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L82) — running-space completion.
+26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L88) — running-space completion.
 27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L180) — `titleBar`, warnings and row fitting; `summaryChips` L636, `frameTop` L843, `vmLabel` L876, legend in `gauges`.
 28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L237-L246) — `agentIcon` two-column slot.
 
