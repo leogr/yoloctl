@@ -55,7 +55,7 @@ type HolderOptions struct {
 	HostIntegration bool
 	// Canonical host workdir for optional image reuse; empty for ephemeral boxes.
 	HostWorkdir string
-	// Run is the box container run whose processes the sign-in callback
+	// Run is the box container run whose processes the browser reply
 	// check may read; zero leaves that check unavailable.
 	Run RunIdentity
 	// StartMain starts the session as the box's main process (stop-box
@@ -153,7 +153,7 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 		// One read of the container task's own stat, so a later check can
 		// compare the exact run without a clock; no box process is read.
 		if h.run.Tick = observeRunTick(h.run); h.run.Tick == 0 {
-			logf("browser callback check: box run unavailable for the sign-in reply check")
+			logf("browser callback check: box run unavailable for the browser reply check")
 		}
 	}
 	defer func() {

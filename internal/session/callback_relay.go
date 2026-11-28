@@ -124,7 +124,7 @@ func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error
 			_ = send(bridgeResult{Verdict: h.callbackConnection(p, request.Connect.Port, request.Connect.Local)})
 		}()
 	case callbackPort(request.URL, request.CallbackPort) != 0:
-		// A sign-in page: the explicit port, or the page's own loopback
+		// A page that asks for a browser reply: the explicit port, or the page's own loopback
 		// redirect_uri. A new one replaces any earlier approval.
 		port := callbackPort(request.URL, request.CallbackPort)
 		h.dropCallback("replaced by a newer request")
@@ -154,7 +154,7 @@ func (h *holder) bridgeLine(line []byte, bridge boxProcess, send func(any) error
 	return nil
 }
 
-// callbackPort is the port a request offers a sign-in reply on: the
+// callbackPort is the port a request offers a browser reply on: the
 // explicit --callback-port, else the authorization URL's own loopback
 // redirect_uri when it can be received; 0 for an ordinary page.
 func callbackPort(url string, flag int) int {
@@ -202,7 +202,7 @@ func (h *holder) dropCallback(reason string) {
 func (h *holder) callbackSubmit(c *holderClient, payload []byte) error {
 	var s callbackSubmit
 	if decodeJSON(payload, &s) != nil || !validHostID(s.ID) || !strings.HasPrefix(s.Target, "/") || !printableASCII(s.Target, 8192) {
-		return errors.New("invalid sign-in reply submission")
+		return errors.New("invalid browser reply submission")
 	}
 	h.mu.Lock()
 	p, send := h.callback, h.bridgeSend
@@ -214,7 +214,7 @@ func (h *holder) callbackSubmit(c *holderClient, payload []byte) error {
 	h.mu.Unlock()
 	if !ok {
 		h.logf("browser callback relay: submission refused, nothing sent")
-		reply, _ := json.Marshal(callbackFrame{ID: s.ID, Op: "done", Kind: "error", Reason: "no pending sign-in reply for this window"})
+		reply, _ := json.Marshal(callbackFrame{ID: s.ID, Op: "done", Kind: "error", Reason: "no pending browser reply for this window"})
 		c.enqueueFrame(frameCallbackReply, reply)
 		return nil
 	}
@@ -331,7 +331,7 @@ func (c *HostClient) ExpectCallback(id string) (<-chan CallbackReply, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.ready || !validHostID(id) || c.callbacks[id] != nil {
-		return nil, errors.New("sign-in reply unavailable or already expected")
+		return nil, errors.New("browser reply unavailable or already expected")
 	}
 	// Chunks are at most 8 KiB of an answer of at most 1 MiB, plus the
 	// verdict and Done.
@@ -348,7 +348,7 @@ func (c *HostClient) SubmitCallback(id, target, authority string) (<-chan Callba
 	c.mu.Lock()
 	if !c.ready {
 		c.mu.Unlock()
-		return nil, errors.New("sign-in reply unavailable")
+		return nil, errors.New("browser reply unavailable")
 	}
 	ch := c.callbacks[id]
 	if ch == nil {
@@ -367,13 +367,13 @@ func (c *HostClient) SubmitCallback(id, target, authority string) (<-chan Callba
 	return ch, nil
 }
 
-// CancelCallback ends the view's pending or running sign-in reply.
+// CancelCallback ends the view's pending or running browser reply.
 func (c *HostClient) CancelCallback(id string) error {
 	c.mu.Lock()
 	ready, send := c.ready, c.send
 	c.mu.Unlock()
 	if !ready || !validHostID(id) {
-		return errors.New("no sign-in reply to cancel")
+		return errors.New("no browser reply to cancel")
 	}
 	return send(frameCallbackCancel, []byte(id))
 }
@@ -381,7 +381,7 @@ func (c *HostClient) CancelCallback(id string) error {
 func (c *HostClient) receiveCallback(p []byte) error {
 	var f callbackFrame
 	if decodeJSON(p, &f) != nil || !validHostID(f.ID) {
-		return errors.New("invalid sign-in reply frame")
+		return errors.New("invalid browser reply frame")
 	}
 	ch := c.callbacks[f.ID]
 	if ch == nil {
@@ -391,20 +391,20 @@ func (c *HostClient) receiveCallback(p []byte) error {
 	switch f.Op {
 	case "verified":
 		if f.Kind != "ok" && f.Kind != "refused" {
-			return errors.New("invalid sign-in verdict")
+			return errors.New("invalid browser reply verdict")
 		}
 		r.Verified, r.Reason = f.Kind, f.Reason
 	case "body":
 		raw, err := base64.StdEncoding.DecodeString(f.Data)
 		if err != nil {
-			return fmt.Errorf("invalid sign-in reply chunk: %w", err)
+			return fmt.Errorf("invalid browser reply chunk: %w", err)
 		}
 		r.Body = raw
 	case "done":
 		r = CallbackReply{Done: true, Kind: f.Kind, Status: f.Status, ContentType: f.ContentType, Location: f.Location,
 			TooLarge: f.TooLarge, Reason: f.Reason}
 	default:
-		return errors.New("unknown sign-in reply frame")
+		return errors.New("unknown browser reply frame")
 	}
 	select {
 	case ch <- r:

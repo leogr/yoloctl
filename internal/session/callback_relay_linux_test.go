@@ -320,7 +320,7 @@ func TestCallbackRelayOutwardRedirectRule(t *testing.T) {
 }
 
 // An authorization page with a loopback redirect_uri and no --callback-port
-// (the shape AWS and Codex open) is a sign-in page too.
+// (the shape AWS and Codex open) is a page that asks for a browser reply too.
 func TestCallbackRelayRecognizesRedirectURI(t *testing.T) {
 	r := newRelayTest(t)
 	r.line(t, map[string]any{"url": "https://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=s",
@@ -334,5 +334,5 @@ func TestCallbackRelayRecognizesRedirectURI(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no browser request")
 	}
-	r.bridge.wait(t, "a declined sign-in result", func(m map[string]any) bool { return m["callback"] == "declined" })
+	r.bridge.wait(t, "a declined browser-reply result", func(m map[string]any) bool { return m["callback"] == "declined" })
 }

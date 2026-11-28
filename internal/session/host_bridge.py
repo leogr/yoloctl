@@ -26,7 +26,7 @@ import json, os, socket, sys
 try:
     args = sys.argv[1:]
     request = {}
-    # A listening sign-in program may name its callback port explicitly.
+    # A listening program that opened the page may name its callback port explicitly.
     if len(args) >= 2 and args[0] == "--callback-port":
         if not args[1].isdigit() or not 1 <= int(args[1]) <= 65535:
             raise ValueError("--callback-port needs a port from 1 to 65535")
@@ -115,7 +115,7 @@ class Refused(Exception):
 
 
 class Delivery(threading.Thread):
-    """One approved sign-in reply, delivered to the program in the box.
+    """One approved browser reply, delivered to the program in the box.
 
     Every connection is opened without sending a byte and reported to the
     holder, which checks from the VM that the original program holds its
@@ -224,7 +224,7 @@ class Delivery(threading.Thread):
                 current = following
                 continue
             if len(body) > ANSWER_LIMIT:
-                # The sign-in reached the program; only its page is withheld.
+                # The reply reached the program; only its page is withheld.
                 return {"kind": "page", "status": status, "content_type": "", "too_large": True}
             for i in range(0, len(body), CHUNK):
                 emit({"op": "body", "id": self.id, "data": base64.b64encode(body[i:i + CHUNK]).decode()})
@@ -348,7 +348,7 @@ def serve(directory):
                             probe.close()
                             probe = None
                         else:
-                            # The holder decides what is a sign-in page and
+                            # The holder decides what is a page that asks for a browser reply and
                             # which port it approved; plain pages leave the
                             # current approval alone.
                             decided = result.pop("callback", None)
@@ -383,7 +383,7 @@ def serve(directory):
                         raise ValueError("invalid request")
                     if set(request) == {"callback_port", "proceed"} and request["proceed"] is True:
                         if approved != port:
-                            conn.sendall(b'{"error":"no approved sign-in reply for this port"}\n')
+                            conn.sendall(b'{"error":"no approved browser reply for this port"}\n')
                             conn.close()
                             continue
                         approved = None
@@ -399,7 +399,7 @@ def serve(directory):
                         continue
                     if set(request) not in ({"url"}, {"url", "callback_port"}) or not isinstance(request["url"], str):
                         raise ValueError("invalid request")
-                    # Any page may be a sign-in page with its own loopback
+                    # Any page may be a page that asks for a browser reply with its own loopback
                     # redirect: the holder needs the helper behind every one.
                     helper = helper_identity(conn)
                     if helper is not None:

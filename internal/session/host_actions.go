@@ -24,7 +24,7 @@ type BrowserRequest struct {
 	ID  string `json:"id"`
 	URL string `json:"url"`
 	// CallbackPort is the box's explicit `open-url --callback-port`: the
-	// view may then offer to receive one sign-in reply.
+	// view may then offer to receive one browser reply.
 	CallbackPort int `json:"callback_port,omitempty"`
 }
 
@@ -32,7 +32,7 @@ type hostResult struct {
 	ID    string `json:"id,omitempty"`
 	Error string `json:"error,omitempty"`
 	Path  string `json:"path,omitempty"`
-	// Receive is the person's choice to receive one sign-in reply.
+	// Receive is the person's choice to receive one browser reply.
 	Receive bool `json:"receive,omitempty"`
 	// Stage "verify" asks the holder to check the program before the view
 	// binds the port and opens the page; the final answer follows.
@@ -65,7 +65,7 @@ type browserPending struct {
 }
 
 // browserAnswer is the owning view's reply: an error, or the page opened;
-// receive only when the person chose to receive the sign-in reply.
+// receive only when the person chose to receive the browser reply.
 type browserAnswer struct {
 	err     error
 	receive bool
@@ -90,7 +90,7 @@ func (h *holder) openBrowser(value string) error {
 }
 
 // browserOutcome is the owning view's answer to one request: its holder ID,
-// the person's choice to receive a sign-in reply, and the view itself, with
+// the person's choice to receive a browser reply, and the view itself, with
 // which that approval lapses.
 type browserOutcome struct {
 	id      string
@@ -254,7 +254,7 @@ func (c *HostClient) ReplyBrowser(id string, err error) error {
 }
 
 // ReplyBrowserVerify asks the holder to verify the program behind a
-// request that offers a sign-in reply, before the view binds or opens
+// request that offers a browser reply, before the view binds or opens
 // anything. The verdict arrives on ExpectCallback's channel; the request
 // stays pending for its final ReplyBrowserCallback.
 func (c *HostClient) ReplyBrowserVerify(id string) error {
@@ -270,7 +270,7 @@ func (c *HostClient) ReplyBrowserVerify(id string) error {
 }
 
 // ReplyBrowserCallback answers a request; receive reports the person's choice
-// to receive one sign-in reply for a request that offered it.
+// to receive one browser reply for a request that offered it.
 func (c *HostClient) ReplyBrowserCallback(id string, err error, receive bool) error {
 	c.mu.Lock()
 	done, ok := c.browser[id]

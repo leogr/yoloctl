@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// deliverFixture plays the sign-in program: it serves argv[2]'s routes
+// deliverFixture plays the program that opened the page: it serves argv[2]'s routes
 // (path → [status, Location or body]), logs every connection it accepts
-// (request line, Host, bytes received) and then asks for the sign-in page
+// (request line, Host, bytes received) and then asks the browser for a page
 // through the real helper, so the bridge sees an approvable request.
 const deliverFixture = `import json, socket, subprocess, sys, threading
 helper, routes = sys.argv[1], json.loads(sys.argv[2])

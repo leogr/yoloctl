@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// callbackFixture plays a sign-in program: it listens, runs open-url as its
+// callbackFixture plays a program that opened the page: it listens, runs open-url as its
 // child, then (after the holder's answer) asks to proceed and reports the
 // helper's output and the bytes its listener received.
 const callbackFixture = `import json, os, socket, subprocess, sys, threading
@@ -119,11 +119,11 @@ func TestBrowserBridgeCallbackProofLines(t *testing.T) {
 			if final.Proceed != 0 || final.Verdict != "ok" || len(final.Bytes) != 1 || final.Bytes[0] != 0 {
 				t.Fatalf("approved: %+v", final)
 			}
-		} else if final.Proceed == 0 || !strings.Contains(final.Error, "no approved sign-in reply") {
+		} else if final.Proceed == 0 || !strings.Contains(final.Error, "no approved browser reply") {
 			t.Fatalf("not approved: %+v", final)
 		}
 		// One approval allows one check.
-		if final.Again == 0 || !strings.Contains(final.AgainError, "no approved sign-in reply") {
+		if final.Again == 0 || !strings.Contains(final.AgainError, "no approved browser reply") {
 			t.Fatalf("second proceed: %+v", final)
 		}
 	}

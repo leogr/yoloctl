@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
-// ErrNoCallback means the URL names no loopback sign-in callback: it opens as
+// ErrNoCallback means the URL names no loopback reply address: it opens as
 // an ordinary web page. Any other ParseCallbackIntent error describes a
 // recognizable callback whose reply cannot be received.
-var ErrNoCallback = errors.New("no loopback sign-in callback")
+var ErrNoCallback = errors.New("no loopback reply address")
 
 // CallbackIntent is the loopback OAuth redirect (RFC 8252 section 7.3) that an
 // authorization URL asks the browser to use, or an explicit port named by
@@ -61,27 +61,27 @@ func ParseCallbackIntent(raw string, flagPort int) (CallbackIntent, error) {
 		if !anyLoopback(redirects) && flagPort == 0 {
 			return CallbackIntent{}, ErrNoCallback
 		}
-		return CallbackIntent{}, errors.New("the sign-in page names more than one redirect address")
+		return CallbackIntent{}, errors.New("the page names more than one reply address")
 	default:
 		intent, err = parseRedirect(redirects[0])
 		if errors.Is(err, ErrNoCallback) && flagPort != 0 {
-			return CallbackIntent{}, errors.New("the sign-in page redirects elsewhere than the requested callback port")
+			return CallbackIntent{}, errors.New("the page's reply address is elsewhere than the requested callback port")
 		}
 		if err != nil {
 			return CallbackIntent{}, err
 		}
 		if flagPort != 0 && flagPort != intent.Port {
-			return CallbackIntent{}, fmt.Errorf("the requested callback port %d differs from the sign-in page's port %d", flagPort, intent.Port)
+			return CallbackIntent{}, fmt.Errorf("the requested callback port %d differs from the page's reply port %d", flagPort, intent.Port)
 		}
 	}
 	if queryErr != nil {
-		return CallbackIntent{}, errors.New("the sign-in address has a malformed query")
+		return CallbackIntent{}, errors.New("the page address has a malformed query")
 	}
 	switch states := query["state"]; {
 	case len(states) > 1:
-		return CallbackIntent{}, errors.New("the sign-in address repeats its state")
+		return CallbackIntent{}, errors.New("the page address repeats its state")
 	case len(states) == 1 && states[0] == "":
-		return CallbackIntent{}, errors.New("the sign-in address has an empty state")
+		return CallbackIntent{}, errors.New("the page address has an empty state")
 	case len(states) == 1:
 		intent.State, intent.HasState = states[0], true
 	}
@@ -116,21 +116,21 @@ func parseRedirect(value string) (CallbackIntent, error) {
 	host := u.Hostname()
 	switch {
 	case u.Scheme != "http":
-		return CallbackIntent{}, errors.New("the sign-in reply address must use http")
+		return CallbackIntent{}, errors.New("the reply address must use http")
 	case u.User != nil || u.Opaque != "":
-		return CallbackIntent{}, errors.New("the sign-in reply address carries credentials or is not a plain URL")
+		return CallbackIntent{}, errors.New("the reply address carries credentials or is not a plain URL")
 	case u.Fragment != "" || strings.Contains(value, "#"):
-		return CallbackIntent{}, errors.New("the sign-in reply address has a fragment")
+		return CallbackIntent{}, errors.New("the reply address has a fragment")
 	case host != "127.0.0.1" && host != "localhost":
 		return CallbackIntent{}, fmt.Errorf("only 127.0.0.1 and localhost replies can be received, not %s", host)
 	}
 	port, err := strconv.Atoi(u.Port())
 	if err != nil || u.Port() != strconv.Itoa(port) || port < 1 || port > 65535 {
-		return CallbackIntent{}, errors.New("the sign-in reply address has no explicit port")
+		return CallbackIntent{}, errors.New("the reply address has no explicit port")
 	}
 	fixed, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
-		return CallbackIntent{}, errors.New("the sign-in reply address has a malformed query")
+		return CallbackIntent{}, errors.New("the reply address has a malformed query")
 	}
 	path := u.EscapedPath()
 	if path == "" {
@@ -177,7 +177,7 @@ func MatchCallback(r *http.Request, intent CallbackIntent) error {
 	if intent.HasState {
 		states := query["state"]
 		if len(states) != 1 || states[0] != intent.State {
-			return errors.New("state does not belong to this sign-in")
+			return errors.New("state does not belong to this request")
 		}
 	}
 	return nil

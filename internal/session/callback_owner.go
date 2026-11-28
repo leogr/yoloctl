@@ -48,12 +48,12 @@ func (r ownerReport) line(port int) string {
 // check, or the verdict on the bridge's zero-byte connection.
 type bridgeResult struct {
 	Error    string `json:"error,omitempty"`
-	Callback string `json:"callback,omitempty"` // approved or declined, for a sign-in page
+	Callback string `json:"callback,omitempty"` // approved or declined, for a page that asks for a browser reply
 	Port     int    `json:"port,omitempty"`     // the approved port
 	Verdict  string `json:"verdict,omitempty"`
 }
 
-// callbackProof is the one approved sign-in reply of a holder (h.callback,
+// callbackProof is the one approved browser reply of a holder (h.callback,
 // under h.mu). It belongs to the view that chose Receive and lapses with that
 // view, with the session, when a newer request replaces it, or on use; no
 // clock ends it. Its pinned processes stay open across redirect hops.

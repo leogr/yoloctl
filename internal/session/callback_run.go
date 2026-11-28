@@ -4,7 +4,7 @@ import "strings"
 
 // RunIdentity names the box container run a holder serves, as the session
 // starter's container inspect reported it: the container ID and its task's
-// VM-visible PID and start time. The sign-in callback check reads only that
+// VM-visible PID and start time. The browser reply check reads only that
 // run's processes, and only after a person chose to receive a reply; a zero
 // value leaves the check unavailable.
 type RunIdentity struct {
