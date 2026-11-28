@@ -35,18 +35,19 @@ func (m *model) openPlaceholder(t *tabs.Tab, vertical bool) {
 // fillPlaceholder starts args in t's empty pane e: the new pane takes its
 // place and focus. When the command does not start, the empty pane stays
 // and a notice toast says why.
-func (m *model) fillPlaceholder(t *tabs.Tab, e *panes.Pane, args []string) {
+func (m *model) fillPlaceholder(t *tabs.Tab, e *panes.Pane, args []string) bool {
 	m.laidOut(t)
 	r := e.Rect()
 	p := m.startPane(args, r.H, r.W)
 	if p == nil {
-		return
+		return false
 	}
 	t.Layout.Replace(e, p)
 	m.layoutTab(t)
 	m.activatePane(t, p) // clears the shown output if the palette closes
 	m.resetConsoleView()
 	m.watchPaneExit(p)
+	return true
 }
 
 // inChooser reports the empty pane's Chooser: it is focused, with the

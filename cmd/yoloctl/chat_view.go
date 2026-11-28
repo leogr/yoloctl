@@ -102,9 +102,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	}
 	configureChatBrowser(ctx, &opts, prefs.BrowserPolicy(), hostintegration.OpenURL)
 	defer configureChatDiagrams(&opts, prefs.MermaidEnabled(), mermaid.OnHost())()
-	opts.ResolveAttach = func(account string) tea.Cmd {
-		return func() tea.Msg { return s.resolveAttach(cmd, account) }
-	}
+	opts.ResolveAttach, opts.ResolveSession = s.attachResolvers(cmd)
 	opts.Attach = chatAttacher(target.Space, requests)
 	opts.TerminalPeek = prefs.TerminalPeekMode()
 	// Live mode: the in-process live view; read-only: the box-use preview.
@@ -778,9 +776,32 @@ func (s *chatSession) resolveAttach(cmd *cobra.Command, account string) tea.Msg 
 // resolveAttachIn is resolveAttach ended early by parent, for a preview the
 // person may leave before the controller answers.
 func (s *chatSession) resolveAttachIn(parent context.Context, cmd *cobra.Command, account string) tea.Msg {
+	return s.resolveAttachLookup(parent, cmd, account, false)
+}
+
+// attachResolvers are the chat's two attach lookups: the quick one for an
+// ordinary attach, and the one that also proves the running launch, for an
+// exact-session action.
+func (s *chatSession) attachResolvers(cmd *cobra.Command) (attach, session func(account string) tea.Cmd) {
+	attach = func(account string) tea.Cmd {
+		return func() tea.Msg { return s.resolveAttach(cmd, account) }
+	}
+	session = func(account string) tea.Cmd {
+		return func() tea.Msg { return s.resolveAttachLookup(s.ctx, cmd, account, true) }
+	}
+	return attach, session
+}
+
+// chatAttachTargetCall asks the controller for an attach target; a seam
+// for tests.
+var chatAttachTargetCall = callChatViewControllerInto
+
+// resolveAttachLookup is the attach lookup; with launch it also proves the
+// running launch, for an exact-session action.
+func (s *chatSession) resolveAttachLookup(parent context.Context, cmd *cobra.Command, account string, launch bool) tea.Msg {
 	return s.resolveAttachFrom(parent, account, func(ctx context.Context, member string) (managedchat.AttachTarget, error) {
 		var target managedchat.AttachTarget
-		err := callChatViewControllerInto(ctx, cmd, "chat.attach-target", chatRuntimeRequest{MemberID: member}, &target)
+		err := chatAttachTargetCall(ctx, cmd, "chat.attach-target", chatAttachTargetRequest{chatRuntimeRequest: chatRuntimeRequest{MemberID: member}, Launch: launch}, &target)
 		return target, err
 	})
 }
@@ -825,7 +846,8 @@ func (s *chatSession) resolveAttachFrom(parent context.Context, account string, 
 // without a running container needs the human's consent to start it, which
 // the guarded attach then accepts with --chat-allow-start.
 func attachTargetView(account string, t managedchat.AttachTarget) chatui.AttachTarget {
-	out := chatui.AttachTarget{Account: account, Box: t.Box, BoxID: t.BoxID, State: t.State, RoomID: t.RoomID, MemberID: t.MemberID}
+	out := chatui.AttachTarget{Account: account, Box: t.Box, BoxID: t.BoxID, State: t.State, RoomID: t.RoomID, MemberID: t.MemberID,
+		Running: chatui.LaunchIdentity{BoxID: t.BoxID, Generation: t.Generation, Holder: t.Holder}}
 	switch {
 	case t.State == "revoked":
 		out.Box, out.Reason = "", "its room membership was revoked"

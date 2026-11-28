@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -89,8 +88,7 @@ func (m *model) handleTabRequest(r termio.TabRequest, chat bool, from *term.Sess
 	// A pane (in any tab) is reused only for the identical argv. For chat that
 	// includes the identities the click just resolved afresh; any change opens
 	// a new guarded attach, which validates again before it touches a session.
-	command := "yoloctl " + strings.Join(args, " ")
-	if t, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Command == command && !p.Exited }); p != nil {
+	if t, p := m.findView(openerViewKey(args), live); p != nil {
 		if home != nil && home.Layout.Empty() != nil {
 			m.postTabNotice(home, prettylog.KindNotice, fmt.Sprintf("already open in tab %d", m.tabs.Index(t)+1))
 		}
@@ -98,10 +96,10 @@ func (m *model) handleTabRequest(r termio.TabRequest, chat bool, from *term.Sess
 		return
 	}
 	if home != nil && home.Layout.Empty() != nil {
-		m.fillPlaceholder(home, home.Layout.Empty(), args)
+		m.openView(args, home, home.Layout.Empty())
 		return
 	}
-	m.openTab(args)
+	m.openView(args, nil, nil)
 }
 
 // A local file always opens a new tab, never an empty attach placeholder.
@@ -124,22 +122,11 @@ func (m *model) handleFollowRequest(r termio.TabRequest, c *filelink.Context, fr
 		return
 	}
 	args := followTargetArgs(t)
-	if tab, pane := m.tabs.Owner(func(p *panes.Pane) bool {
-		v, ok := parseReopenView(p.Args)
-		live := !p.Exited && p.Session != nil
-		if live {
-			select {
-			case <-p.Session.Done():
-				live = false
-			default:
-			}
-		}
-		return live && (slices.Equal(p.Args, args) || ok && v.kind == "follow" && v.path == t.Path && v.root == t.Root && v.space == t.Space && v.host == (t.Mode == "host"))
-	}); pane != nil {
+	if tab, pane := m.findView(followViewKey(t), func(p *panes.Pane) bool { return p.Session != nil && live(p) }); pane != nil {
 		m.activatePane(tab, pane)
 		return
 	}
-	m.openTab(args)
+	m.openView(args, nil, nil)
 }
 
 func followTargetArgs(t filelink.Target) []string { return followSourceArgs(t, true) }

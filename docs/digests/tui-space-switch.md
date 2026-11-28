@@ -86,11 +86,11 @@ proof.
 1. <a id="source-1"></a> [Shared resolver](../../internal/config/context.go#L107) — `SpaceEnv`, `ResolveSpace`, `SourceEnvironment`.
 2. <a id="source-2"></a> [CLI selection](../../cmd/yoloctl/context.go#L25) — `resolveSpacePositional`, `selectedSpace`.
 3. <a id="source-3"></a> [Switcher](../../internal/tui/space_switch.go#L25) — `initSpace`, `childEnv`, picker, snapshot, `acceptSpaceSwitch`.
-4. <a id="source-4"></a> [TUI](../../internal/tui/tui.go#L188) — `Run`, `dispatch`, `startPane`, `Update`, `suggestionsCommand`, `completePalette`, `contextChip`.
+4. <a id="source-4"></a> [TUI](../../internal/tui/tui.go#L189) — `Run`, `dispatch`, `startPane`, `Update`, `suggestionsCommand`, `completePalette`, `contextChip`.
 5. <a id="source-5"></a> [Completion subprocess](../../internal/tui/yoloctlcli/complete.go#L47) — `Complete`.
 6. <a id="source-6"></a> [Pane bindings](../../internal/tui/pane_prefix.go#L425) — `paneKeys`.
 7. <a id="source-7"></a> [Close confirmation](../../internal/tui/confirm_close.go#L62) — aggregate confirmation, `closeEffect`, `checkConfirm`, labels.
-8. <a id="source-8"></a> [Private requests](../../internal/tui/tab_requests.go#L15) — captured generation; `Update` validates generation and source membership.
+8. <a id="source-8"></a> [Private requests](../../internal/tui/tab_requests.go#L14) — captured generation; `Update` validates generation and source membership.
 9. <a id="source-9"></a> [UI regressions](../../internal/tui/space_switch_test.go#L22) — `TestSpace*`.
 10. <a id="source-10"></a> [CLI regressions](../../cmd/yoloctl/space_pin_test.go#L17) — host/native/operator selection.
 11. <a id="source-11"></a> [Space use](../../cmd/yoloctl/space.go#L1574) — global write and resolved-source display.

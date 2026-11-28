@@ -19,7 +19,7 @@ var errChatAttachLookupDeadline = fmt.Errorf("participant lookup deadline reache
 // cleanup holding it cannot stall the click. The preview grants nothing:
 // validateChatAttachCommand rechecks identity and start consent under the
 // lock. Unavailable runtime evidence is an error, never a stopped box.
-func observeChatAttachTarget(ctx context.Context, space string, store managedchat.Store, memberID string) (managedchat.AttachTarget, error) {
+func observeChatAttachTarget(ctx context.Context, space string, store managedchat.Store, memberID string, launch bool) (managedchat.AttachTarget, error) {
 	if err := checkOperatorChatRuntime(ctx, "chat.attach-target", chatRuntimeRequest{MemberID: memberID}, store); err != nil {
 		return managedchat.AttachTarget{}, err
 	}
@@ -41,8 +41,19 @@ func observeChatAttachTarget(ctx context.Context, space string, store managedcha
 	if err != nil {
 		return managedchat.AttachTarget{}, err
 	}
-	// The room snapshot and the inventory are separate reads; publish only a
-	// target whose room, disk, human and membership did not change between them.
+	// Only an action that needs launch proof (an exact-session attach) reads
+	// the running box's session summary, for the same declaration: the
+	// lifecycle inventory has no holder or launch. An ordinary attach keeps
+	// the quick lookup, with no holder probe. An unreadable summary proves
+	// none, and the exact action then refuses.
+	if launch && target.State == "running" {
+		if box, err := resolveChatSessionBox(ctx, space, target.Box); err == nil && box.Config != nil && box.Config.ID == target.BoxID {
+			target.Generation, target.Holder = provenLaunch(box)
+		}
+	}
+	// The room snapshot and the inventory (and summary) are separate reads;
+	// publish only a target whose room, disk, human and membership did not
+	// change between them, checked after the last one.
 	current, err := store.ReadManifestSnapshot()
 	if err != nil {
 		return managedchat.AttachTarget{}, err

@@ -887,12 +887,16 @@ type attachDoneMsg struct {
 // identity at action time; anything else gets an explanatory card. One
 // lookup runs at a time: repeated clicks never queue more.
 func (m *Model) requestAttach(nick, account string) tea.Cmd {
+	return m.requestAttachWith(nick, account, m.opts.ResolveAttach)
+}
+
+func (m *Model) requestAttachWith(nick, account string, resolve func(string) tea.Cmd) tea.Cmd {
 	w := m.identify(nick, account)
 	switch {
 	case !w.trusted || w.human || !w.box:
 		m.openCard(nick, account)
 		return nil
-	case m.opts.ResolveAttach == nil:
+	case resolve == nil:
 		m.say(levelWarn, "Attaching is unavailable in this view")
 		return nil
 	case m.attaching != nil && m.attaching.account == account:
@@ -903,7 +907,7 @@ func (m *Model) requestAttach(nick, account string) tea.Cmd {
 		return nil
 	}
 	m.say(levelInfo, fmt.Sprintf("Checking %s before attaching…", w.name))
-	cmd := m.opts.ResolveAttach(account)
+	cmd := resolve(account)
 	if cmd == nil {
 		return nil
 	}
@@ -994,8 +998,15 @@ func (m *Model) attachResolved(msg AttachTargetMsg) tea.Cmd {
 // launch and holder to final admission. It never starts a session.
 func (m *Model) requestExactAttach(account string, launch LaunchIdentity) tea.Cmd {
 	id := m.opts.Identities[account]
-	cmd := m.requestAttach(id.Nick, account)
-	if m.attaching != nil && m.attaching.account == account {
+	resolve := m.opts.ResolveSession // the lookup that proves the running launch
+	if resolve == nil {
+		resolve = m.opts.ResolveAttach
+	}
+	cmd := m.requestAttachWith(id.Nick, account, resolve)
+	// Only the lookup this click started expects its launch: a click while
+	// another lookup of the same box is pending ("Still checking") leaves
+	// that lookup as it was.
+	if cmd != nil && m.attaching != nil && m.attaching.account == account {
 		l := launch
 		m.attaching.expect = &l
 	}
@@ -1008,7 +1019,10 @@ func (m *Model) exactAttachResolved(msg AttachTargetMsg, launch LaunchIdentity) 
 	t := msg.Target
 	// The answer may come after the wait was replaced or its proof lost:
 	// open only a wait the view still offers for that same launch.
-	if msg.Err != nil || t.State != "running" || t.BoxID != launch.BoxID || m.opts.Attach == nil || !m.waitOffered(t.Account, launch) {
+	// The host's lookup names the session running now: an earlier one's wait
+	// opens and focuses nothing, even before the view's next runtime read.
+	if msg.Err != nil || t.State != "running" || t.BoxID != launch.BoxID || t.Running.Generation != launch.Generation || t.Running.Holder != launch.Holder ||
+		m.opts.Attach == nil || !m.waitOffered(t.Account, launch) {
 		m.say(levelWarn, sessionChangedText)
 		return nil
 	}

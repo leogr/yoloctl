@@ -62,7 +62,12 @@ func attachObserveRuntime(list func(context.Context) ([]container.Container, err
 }
 
 func lookupAttachTarget(ctx context.Context, memberID string) (managedchat.AttachTarget, error) {
-	payload, _ := json.Marshal(chatRuntimeRequest{MemberID: memberID})
+	return lookupAttachTargetLaunch(ctx, memberID, false)
+}
+
+// lookupAttachTargetLaunch is the lookup an exact-session action makes.
+func lookupAttachTargetLaunch(ctx context.Context, memberID string, launch bool) (managedchat.AttachTarget, error) {
+	payload, _ := json.Marshal(chatAttachTargetRequest{chatRuntimeRequest: chatRuntimeRequest{MemberID: memberID}, Launch: launch})
 	var out bytes.Buffer
 	_, err := runControllerChatRuntime(ctx, controller.Request{Method: "chat.attach-target", Space: "work", Payload: payload}, &out, io.Discard)
 	var target managedchat.AttachTarget

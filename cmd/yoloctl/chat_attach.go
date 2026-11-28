@@ -194,3 +194,17 @@ func validateChatAttachSession(boxes []boxstate.Box, name string, generation uin
 var resolveChatSessionBox = func(ctx context.Context, space, name string) (boxstate.Box, error) {
 	return newBoxStateResolver().ResolveOne(ctx, space, name, boxstate.RuntimeSummary)
 }
+
+// provenLaunch is the running launch the inventory proves for box, as
+// verifiedLaunch has it: runtime and session running, the recorded launch
+// launched and bound to the holder whose marker the running session
+// carries. Anything less is none.
+func provenLaunch(box boxstate.Box) (uint64, string) {
+	st := box.Conversation
+	if box.Runtime != boxstate.RuntimeRunning || box.Session.State != boxstate.SessionRunning ||
+		st == nil || st.Note != "" || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
+		st.Launch.Holder == "" || st.Launch.Holder != box.Session.Holder {
+		return 0, ""
+	}
+	return st.Launch.Generation, st.Launch.Holder
+}

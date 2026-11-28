@@ -14,8 +14,8 @@ Focus landing on it, or a press on it, opens the palette: its input.
 - **Live palette command:** fills the current tab's empty pane, whichever
   pane is focused, in place; prefix `c` bypasses it for a new tab.
 - **Other command:** runs in the overlay; the empty pane stays.
-- **Attach request:** from a pane of its own tab, an identical open pane is
-  reused first (status `already open in tab N`), else the attach fills it;
+- **Attach request:** from a pane of its own tab, an open pane showing the
+  same view is reused first (status `already open in tab N`), else the attach fills it;
   from another tab, the normal route.
 - **Tab moves:** prefix `j` or a dock drag fill it with a whole tab.
 - **Remove:** Esc on its empty palette line with no suggestion shown, its
@@ -71,14 +71,14 @@ join and dock drags.
 
 ## Sources
 
-1. <a id="source-1"></a> [Empty pane](../../internal/tui/placeholder.go#L1-L103) — `openPlaceholder`, `fillPlaceholder`, `inChooser`, `syncPlaceholder`, `placeholderRows`.
-2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L273-L439) — `Pane.Empty` at L51; `Layout.Empty`, `Replace`, `barButtons` at L701, `barSegs`, `DropAt`, `SetDrop`.
-3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L1747-L1839) — `View`, `hostCursor`; `handleKey`, `handleChromeClick`, paste in `Update`.
+1. <a id="source-1"></a> [Empty pane](../../internal/tui/placeholder.go#L1-L104) — `openPlaceholder`, `fillPlaceholder`, `inChooser`, `syncPlaceholder`, `placeholderRows`.
+2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L277-L443) — `Pane.Empty` at L51; `Layout.Empty`, `Replace`, `barButtons` at L701, `barSegs`, `DropAt`, `SetDrop`.
+3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L1751-L1843) — `View`, `hostCursor`; `handleKey`, `handleChromeClick`, paste in `Update`.
 4. <a id="source-4"></a> [Pane keys](../../internal/tui/pane_prefix.go#L393-L461) — `splitAct`, the `!` and `j` rows of `paneKeys`.
-5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L39-L78) — `handleTabRequest`; `dispatch` in tui.go.
+5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L38-L77) — `handleTabRequest`; `dispatch` in tui.go.
 6. <a id="source-6"></a> [Session paths](../../internal/tui/frames.go#L20-L155) — `eachSession`, `tabFrame`, `scroller`, `syncFocus`; guards in selection, mouse and geometry files.
-7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L305-L372) — `CanGraft`, `Graft`, `graft`, `fits`.
-8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L27-L238) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
+7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L309-L376) — `CanGraft`, `Graft`, `graft`, `fits`.
+8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L30-L246) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
 9. <a id="source-9"></a> [Join picker](../../internal/tui/tab_picker.go#L46-L245) — `openJoinPicker`, `checkPicker`, `pickerOverlay`, `pickTab`; `joinTab`, `canJoin`, `breakPane` in placeholder.go (L105-L175); `popup.Dimmed`.
 10. <a id="source-10"></a> [Dock gesture](../../internal/tui/chrome_gestures.go#L106-L234) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`; the reversed label in `tabStrip`.
 11. <a id="source-11"></a> [Drop drawing](../../internal/tui/panes/compose.go#L43-L158) — `drawDrop`, the orange target border in `Compose`.

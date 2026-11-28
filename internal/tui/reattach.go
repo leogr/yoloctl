@@ -151,19 +151,7 @@ func (m *model) reattachPane(t *tabs.Tab, old *panes.Pane) {
 		return
 	}
 	action, _ := viewActionForPane(old)
-	m.laidOut(t)
-	r := old.Rect()
-	p := m.startPane(action.args, max(r.H, 1), max(r.W, 1))
-	if p == nil {
-		return // startPane set the status; the ended view is kept
-	}
-	m.dropPaneOwners(old)
-	t.Layout.Replace(old, p)
-	old.Session.Close()
-	m.layoutTab(t)
-	m.activatePane(t, p)
-	m.scrollToLive()
-	m.watchPaneExit(p)
+	m.openView(action.args, t, old)
 }
 
 // endedButtonSlot is a button on the last row of an ended pane, in tab-area cells.

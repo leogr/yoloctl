@@ -284,3 +284,22 @@ func TestReattachKeyIgnoresLockModifiers(t *testing.T) {
 		})
 	}
 }
+
+// Two copies of one box: the ended copy reopens in its own split, as the
+// same view instance, and the live copy stays where it is.
+func TestEndedCopyReattachesInItsOwnSplit(t *testing.T) {
+	old := executable
+	t.Cleanup(func() { executable = old })
+	executable = func() (string, error) { return truePath(t), nil }
+	m := newTestModel(t, 100, 26)
+	ended := endedAttach(t, "box", "attach", "api", "--space", "dev")
+	ended.ID = 41
+	tab, live := splitWithEnded(t, m, ended)
+	live.Args, live.Command, live.ID = []string{"box", "attach", "api", "--space", "dev"}, "yoloctl box attach api --space dev", 40
+	_, _ = m.Update(key('r', 0, "r"))
+	p := tab.Focused()
+	if ps := tab.Layout.Panes(); p == ended || p.ID != 41 || len(ps) != 2 || ps[0] != live || ps[1] != p || live.ID != 40 {
+		t.Fatalf("the ended copy reopened in its own slot as instance 41: %d, live %d", p.ID, live.ID)
+	}
+	p.Session.Close()
+}

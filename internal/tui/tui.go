@@ -102,6 +102,7 @@ type model struct {
 	initialArgs   []string
 	attachPrefix  *tea.Key
 	tabs          tabs.Model
+	lastPaneID    uint64        // the last view instance ID given to a pane
 	console       *term.Console // the palette overlay's backing buffer
 	pal           palette.Model
 	program       *tea.Program // for wake/exit sends from session goroutines
@@ -790,16 +791,17 @@ func (m *model) dispatch(args []string) tea.Cmd {
 		m.newTab = nil
 		defer m.pal.Restore(n.draft)
 		if opensLiveSurface(args) {
-			m.openTab(args)
+			m.openView(args, nil, nil)
 			return nil
 		}
 	}
 	if opensLiveSurface(args) {
-		// The current tab's empty pane takes a live command; else a new tab.
+		// A new copy: the current tab's empty pane takes a live command; else
+		// a new tab.
 		if t := m.tabs.Current(); t != nil && t.Layout.Empty() != nil {
-			m.fillPlaceholder(t, t.Layout.Empty(), args)
+			m.openView(args, t, t.Layout.Empty())
 		} else {
-			m.openTab(args)
+			m.openView(args, nil, nil)
 		}
 		return nil
 	}
@@ -828,10 +830,10 @@ func promptLine(args []string) string {
 }
 
 // openTab launches `yoloctl args...` as a subprocess tab.
-func (m *model) openTab(args []string) {
+func (m *model) openTab(args []string) bool {
 	p := m.startPane(args, m.viewRows(), max(m.width, 20))
 	if p == nil {
-		return
+		return false
 	}
 	t := tabs.New(p)
 	m.tabs.Add(t)
@@ -843,6 +845,7 @@ func (m *model) openTab(args []string) {
 		m.console.ClearShown()
 	}
 	m.watchPaneExit(p)
+	return true
 }
 
 // closeFocusedPane closes the current tab's focused pane (a detach for
@@ -907,7 +910,8 @@ func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
 		return nil
 	}
 	self.Store(s)
-	return &panes.Pane{Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args)}
+	m.lastPaneID++
+	return &panes.Pane{ID: m.lastPaneID, Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args)}
 }
 
 // watchPaneExit reports a pane's subprocess exit to the event loop.

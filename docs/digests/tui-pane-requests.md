@@ -4,8 +4,19 @@ Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying change
 
 [FACT] An attach request from a `space view` or `chat` pane resolves in this
 order:
-1. **Reuse:** a pane in any tab whose argv is identical is reused; its tab is
-   selected and the pane focused.
+1. **Reuse:** a pane that shows the same view is reused; its tab is selected
+   and the pane focused. One lookup finds it, by what the pane shows: for an
+   attach the same space, box and every other flag with its value, the
+   exact-session `--chat-generation` and `--chat-holder` included (argument
+   order, `--flag=value` against `--flag value` and the `attach` alias aside,
+   and an explicitly empty `--space` counts as none); a repeated flag, `--`
+   or a command the attach parser does not know keeps the identical command
+   text; a Follow view is the same when its path, link root, navigation
+   root, space and host mode match (or its argv is identical). A pane and
+   its own opener argv always have the same key. Only a
+   live pane is reused: one whose session is done is skipped even before its
+   exit event arrives. It looks in the current tab first, then in tab and
+   pane order.
    When the requesting pane's tab has an empty pane, its notice toast says
    `already open in tab N` and the empty pane stays.
 2. **Empty pane:** otherwise, if the requesting pane's tab (where it is now)
@@ -15,7 +26,16 @@ order:
 
 A request never moves an existing view. Each pane's request carries its
 session, set when its child starts; a request that arrives before then names
-no pane. [1](#source-1) [2](#source-2) [7](#source-7)
+no pane. [1](#source-1) [2](#source-2) [7](#source-7) [13](#source-13)
+
+[FACT] Each tab and each pane has an ID within its window. A tab's ID stays
+while tabs are added, moved or closed around it. A pane's ID stays while the
+pane moves between splits and tabs, and when an ended view reopens in its
+place, so a second copy of the same box keeps its own instance. Every view
+opens through one path, `openView`: into an empty pane, in place of an
+ended view (the reopen), or in a new tab. The palette's new copy, tab
+requests, file requests and Reopen use it.
+[13](#source-13)
 
 [FACT] Browser and image-paste requests are matched against every pane of
 every tab. A browser prompt still opens at once, as for a background tab.
@@ -66,8 +86,8 @@ Browser and image requests and real host rendering are not covered.
 
 ## Sources
 
-1. <a id="source-1"></a> [Tab requests](../../internal/tui/tab_requests.go#L1-L81) — `tabRequestMsg.from`, `tabRequestHandler`, `handleTabRequest`.
-2. <a id="source-2"></a> [Empty pane](../../internal/tui/placeholder.go#L36-L54) — `fillPlaceholder`; `Layout.Empty` in panes/layout.go.
+1. <a id="source-1"></a> [Tab requests](../../internal/tui/tab_requests.go#L1-L80) — `tabRequestMsg.from`, `tabRequestHandler`, `handleTabRequest`.
+2. <a id="source-2"></a> [Empty pane](../../internal/tui/placeholder.go#L36-L55) — `fillPlaceholder`; `Layout.Empty` in panes/layout.go.
 3. <a id="source-3"></a> [Browser requests](../../internal/tui/host_actions.go#L57-L89) — `browserRequest`: badge and mark.
 4. <a id="source-4"></a> [Bells and marks](../../internal/tui/bell.go#L1-L48) — `paneBellMsg`, `paneBellHandler`, `markUnfocused`; exits in tui.go `Update` (`tabExitMsg`).
 5. <a id="source-5"></a> [Mark drawing](../../internal/tui/panes/compose.go#L261-L321) — `drawBar`; cleared by `Layout.SetFocus` and `tabs.Model.Select`.
@@ -79,3 +99,4 @@ Browser and image requests and real host rendering are not covered.
 11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L581) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.
 
 12. <a id="source-12"></a> [Notice ownership](../../internal/tui/notices.go#L26) — `postTabNotice`, `postSurfaceNotice`; tabs.go `Select`; tui.go `tabStripLabels`.
+13. <a id="source-13"></a> [View lookup](../../internal/tui/views.go#L25) — `viewKey`, `viewKeyOf`, `attachViewKey`, `repeatsAFlag`, `live`, `openView`, `findView`; `Pane.ID` in panes/layout.go, `Tab.ID` and `Model.Add` in tabs/tabs.go, `reattachPane` in reattach.go; tests in views_test.go and `TestEndedCopyReattachesInItsOwnSplit`.

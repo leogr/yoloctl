@@ -36,6 +36,10 @@ func (r Rect) contains(x, y int) bool { return x >= r.X && x < r.X+r.W && y >= r
 // Pane is one subprocess of a tab: a palette command under a PTY, or an
 // empty pane (a placeholder) that shows what fills it.
 type Pane struct {
+	// ID names this view instance within its window: it stays the same
+	// while the pane moves between splits and tabs, and when an ended view
+	// reopens in its place. Zero for an empty pane.
+	ID      uint64
 	Session *term.Session // nil for an empty pane
 	Command string        // the verbatim palette line, for title fallback
 	// Args is a private copy of the argv the pane was started with (without

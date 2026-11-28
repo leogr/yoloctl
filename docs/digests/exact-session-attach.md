@@ -15,7 +15,13 @@ dialog wait (never activity) for a proven launch, keyed by account and
 launch. A stale report or a failed latest read keeps the row as "status
 unavailable" with no action. Otherwise its one action, Attach to this
 session, resolves the member again and opens it only if the host still names
-the same running box and the view still offers that wait for that launch;
+the same running box with that same launch (this action's lookup alone
+reads that box's session summary, for the same declaration, and carries the
+generation and holder it proves, with the room checked again after that
+read; an ordinary attach keeps the quick lookup, with no holder probe and no
+exact-session guards) and the view still offers that
+wait for that launch, so a wait of an earlier session opens and focuses
+nothing even before the view's next runtime read;
 anything else says "This session changed. Select its current wait." (once:
 the worker renders that refusal as its outcome, as for a missing box, and
 box use returns that shown exit when the view closed empty before the

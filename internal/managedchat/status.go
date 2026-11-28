@@ -45,4 +45,9 @@ type AttachTarget struct {
 	Box      string `json:"box,omitempty"`
 	BoxID    string `json:"box_id,omitempty"`
 	State    string `json:"state"` // running, stopped, missing, revoked
+	// Generation and Holder name the running session the inventory proves
+	// (empty when none is proven), so a click on an earlier session's wait
+	// is refused before anything is focused or opened.
+	Generation uint64 `json:"generation,omitempty"`
+	Holder     string `json:"holder,omitempty"`
 }

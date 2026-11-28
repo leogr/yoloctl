@@ -81,12 +81,12 @@ degradation order and wide titles.
 
 ## Sources
 
-1. <a id="source-1"></a> [Layout geometry](../../internal/tui/panes/layout.go#L195-L530) — `CanSplit`, `Split`, `Resize`, `place`; `Pane.Rect`/`Bar` at L56-L62.
-2. <a id="source-2"></a> [Bar layout](../../internal/tui/panes/layout.go#L672-L795) — `BarPart`, `barButtons`, `barSegs`, `BarAt`.
+1. <a id="source-1"></a> [Layout geometry](../../internal/tui/panes/layout.go#L199-L534) — `CanSplit`, `Split`, `Resize`, `place`; `Pane.Rect`/`Bar` at L56-L62.
+2. <a id="source-2"></a> [Bar layout](../../internal/tui/panes/layout.go#L676-L799) — `BarPart`, `barButtons`, `barSegs`, `BarAt`.
 3. <a id="source-3"></a> [Composer](../../internal/tui/panes/compose.go#L11-L321) — `barColors`, `Compose`, `drawBorders`, `drawBar`.
 4. <a id="source-4"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L221-L365) — `TestCanSplitCountsBars`, `TestBarAndBorderHitTesting`, `TestPreviewClampsAndCommitsOnce`, `TestPreviewKeepsEveryPaneAtSkewedRatios`.
 5. <a id="source-5"></a> [Composer tests](../../internal/tui/panes/compose_test.go#L74-L386) — goldens in panes/testdata.
-6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2519-L2694) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
+6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2523-L2698) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
 7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L304) — `chromeAt`, `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
 8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L339-L398) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
 9. <a id="source-9"></a> [Gesture tests](../../internal/tui/chrome_gestures_test.go#L1-L539) — `TestStripCloseAndReleaseActivation`, `TestResizeDragPreviewsThenCommitsOnce`, `TestSeparatorBarIsASplitHandle` and the others.

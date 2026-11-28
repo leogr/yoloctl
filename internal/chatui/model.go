@@ -137,9 +137,13 @@ type AttachTarget struct {
 	Account, Box, BoxID, State, Reason string
 	RoomID, MemberID                   string
 	// Generation and Holder, when set, name the exact running session a
-	// terminal wait was observed on: the attach joins only it.
+	// terminal wait was observed on: the attach joins only it. Only an
+	// explicit exact-session action sets them.
 	Generation uint64
 	Holder     string
+	// Running is the session the host's lookup proves running now; an exact
+	// action opens only when it is the wait's.
+	Running LaunchIdentity
 }
 
 // AttachTargetMsg answers Options.ResolveAttach.
@@ -233,6 +237,9 @@ type Options struct {
 	// ResolveAttach checks, at action time, which box an authenticated
 	// account's membership currently names and answers AttachTargetMsg.
 	ResolveAttach func(account string) tea.Cmd
+	// ResolveSession is ResolveAttach that also proves the running launch,
+	// for an exact-session action; nil uses ResolveAttach.
+	ResolveSession func(account string) tea.Cmd
 	// Attach opens a resolved target's session; it reports ActionResultMsg.
 	Attach func(AttachTarget) tea.Cmd
 	// Peek starts a screen of the exact running session a terminal wait

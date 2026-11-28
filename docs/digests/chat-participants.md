@@ -60,7 +60,8 @@ asks first, a deleted, replaced or revoked member explains itself. Mentions open
 only the card of the account they name ([identities](chat-filter.md)); shared `m:` or `msgid:` references and reply labels go to their message, fetching it when the chat does not hold it
 ([references](chat-references.md), [jumps](chat-jumps.md)). Attachment carries room, member and box IDs. Native `chat` tabs may send the TUI only complete guarded requests
 (32-hex identities, valid names), `space view` tabs only plain ones; tabs are
-reused only for identical guarded argv. A plain terminal runs the same guarded
+reused only for the same guarded view (every guard equal; argument order and
+spelling aside). A plain terminal runs the same guarded
 `box attach`, then resumes. [4](#source-4) [5](#source-5) [6](#source-6)
 [7](#source-7) [11](#source-11) [12](#source-12)
 
@@ -77,9 +78,9 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 
 1. <a id="source-1"></a> [Participants](../../internal/chatui/roster.go#L17) — `sortedMembers`, `participantRows`, `scrollRoster`, `rosterShown`, `memberCard`; wheel routing `inRoster` in mouse.go, page keys in model.go `key`.
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L42) — `observeMembers`, `addPresence`, `presenceRows`.
-3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L941) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L948) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L391) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
-5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L442-L873) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
+5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L440-L895) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L13-L86) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 8. <a id="source-8"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.

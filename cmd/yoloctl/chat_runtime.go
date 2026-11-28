@@ -39,6 +39,15 @@ type chatRuntimeRequest struct {
 	Nickname     string `json:"nickname,omitempty"`
 }
 
+// chatAttachTargetRequest is chat.attach-target's own payload: the shared
+// request (of which only the member may be set) and whether to prove its
+// running launch. Only that method decodes it, so every other method's
+// strict decoder refuses a launch field in any form.
+type chatAttachTargetRequest struct {
+	chatRuntimeRequest
+	Launch bool `json:"launch,omitempty"`
+}
+
 func runControllerChatRuntime(ctx context.Context, req controller.Request, out, notice io.Writer) (_ bool, result error) {
 	if req.Method != "chat.ensure" && req.Method != "chat.status" && req.Method != "chat.enroll" && req.Method != "chat.revoke" && req.Method != "chat.nickname" && req.Method != "chat.attach-target" {
 		return false, nil
@@ -47,8 +56,17 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, errors.New("managed chat runtime accepts only a typed payload")
 	}
 	var input chatRuntimeRequest
+	var launch bool
 	if len(req.Payload) > 0 {
-		if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &input, 4096); err != nil {
+		var err error
+		if req.Method == "chat.attach-target" {
+			var target chatAttachTargetRequest
+			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &target, 4096)
+			input, launch = target.chatRuntimeRequest, target.Launch
+		} else {
+			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &input, 4096)
+		}
+		if err != nil {
 			return true, errors.New("invalid managed chat request")
 		}
 	}
@@ -79,7 +97,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, json.NewEncoder(out).Encode(status)
 	}
 	if req.Method == "chat.attach-target" {
-		target, err := observeChatAttachTarget(ctx, req.Space, store, input.MemberID)
+		target, err := observeChatAttachTarget(ctx, req.Space, store, input.MemberID, launch)
 		if err != nil {
 			return true, err
 		}

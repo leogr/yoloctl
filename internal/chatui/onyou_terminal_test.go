@@ -22,7 +22,7 @@ func terminalModel(t *testing.T) (*Model, *[]AttachTarget, *[]string) {
 	m.opts.ResolveAttach = func(account string) tea.Cmd {
 		resolved = append(resolved, account)
 		return func() tea.Msg {
-			return AttachTargetMsg{Target: AttachTarget{Account: account, Box: "sol5", BoxID: "box-sol5", State: "running", RoomID: "r", MemberID: "mm"}}
+			return AttachTargetMsg{Target: AttachTarget{Account: account, Box: "sol5", BoxID: "box-sol5", State: "running", RoomID: "r", MemberID: "mm", Running: launchA}}
 		}
 	}
 	return m, &attached, &resolved
@@ -165,5 +165,80 @@ func TestHintsForARowWithoutAction(t *testing.T) {
 	out := view(m)
 	if strings.Contains(out, "Enter run") || !strings.Contains(out, "no action for this request") || !strings.Contains(out, "Esc close") {
 		t.Fatalf("hints:\n%s", out)
+	}
+}
+
+// The holder changed before the view's next runtime read: the host's lookup
+// names the new session, so the old wait opens and focuses nothing.
+func TestOldWaitAfterAHolderChangeOpensNothing(t *testing.T) {
+	m, attached, _ := terminalModel(t)
+	m.opts.ResolveAttach = func(account string) tea.Cmd {
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Account: account, Box: "sol5", BoxID: "box-sol5", State: "running", RoomID: "r", MemberID: "mm", Running: launchB}}
+		}
+	}
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
+	m.openOnYou()
+	m.onYou.action = 0
+	if cmd := press(m, tea.KeyEnter, 0); cmd != nil {
+		m.Update(cmd())
+	}
+	if len(*attached) != 0 || !strings.Contains(view(m), sessionChangedText) {
+		t.Fatalf("attached %v\n%s", *attached, view(m))
+	}
+}
+
+// Only the exact-session action asks the lookup to prove the launch; an
+// ordinary attach keeps the quick lookup.
+func TestOnlyTheExactActionProvesTheLaunch(t *testing.T) {
+	m, _, resolved := terminalModel(t)
+	var proved []string
+	m.opts.ResolveSession = func(account string) tea.Cmd {
+		proved = append(proved, account)
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Account: account, Box: "sol5", BoxID: "box-sol5", State: "running", RoomID: "r", MemberID: "mm", Running: launchA}}
+		}
+	}
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
+	m.openOnYou()
+	m.onYou.action = 0
+	if cmd := press(m, tea.KeyEnter, 0); cmd != nil {
+		m.Update(cmd())
+	}
+	if len(proved) != 1 || len(*resolved) != 0 {
+		t.Fatalf("exact action: proved %v, quick %v", proved, *resolved)
+	}
+	m.closeOnYou()
+	m.attaching = nil
+	m.requestAttach("sol5", "msol5")
+	if len(proved) != 1 || len(*resolved) != 1 {
+		t.Fatalf("ordinary attach: proved %v, quick %v", proved, *resolved)
+	}
+}
+
+// An exact action while an ordinary lookup of the same box is pending says
+// "Still checking" and leaves that lookup as it was: the ordinary attach
+// goes ahead, without exact-session guards (archyAstra2's case).
+func TestExactActionDuringAPendingLookupChangesNothing(t *testing.T) {
+	m, attached, _ := terminalModel(t)
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
+	pending := m.requestAttach("sol5", "msol5")
+	if pending == nil || m.attaching == nil {
+		t.Fatal("no pending lookup")
+	}
+	m.openOnYou()
+	m.onYou.action = 0
+	if cmd := press(m, tea.KeyEnter, 0); cmd != nil {
+		t.Fatal("the exact action started a second lookup")
+	}
+	if m.attaching.expect != nil {
+		t.Fatalf("the pending lookup now expects %+v", *m.attaching.expect)
+	}
+	m.Update(pending())
+	if len(*attached) != 1 || (*attached)[0].Generation != 0 || (*attached)[0].Holder != "" {
+		t.Fatalf("ordinary attach: %+v", *attached)
 	}
 }

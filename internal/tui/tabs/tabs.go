@@ -13,6 +13,9 @@ import (
 
 // Tab is one pane layout. A tab with one pane is a tab as it always was.
 type Tab struct {
+	// ID names the tab within its window, stable while tabs are added,
+	// moved or closed around it.
+	ID              uint64
 	Layout          *panes.Layout
 	NoticeID        uint64 // assigned by the outer model, never a session reference
 	NoticeAttention bool   // a tab-owned notice; cleared by an explicit visit only
@@ -44,10 +47,15 @@ func (t *Tab) Title() string {
 type Model struct {
 	Tabs   []*Tab
 	Active int
+	lastID uint64
 }
 
-// Add appends a tab and focuses it.
+// Add appends a tab and focuses it. A tab without an ID gets the next one.
 func (m *Model) Add(t *Tab) {
+	if t.ID == 0 {
+		m.lastID++
+		t.ID = m.lastID
+	}
 	m.Tabs = append(m.Tabs, t)
 	m.Active = len(m.Tabs) - 1
 	t.Badge = false
