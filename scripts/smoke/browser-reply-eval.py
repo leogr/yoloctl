@@ -22,7 +22,10 @@ CASES = ("codex", "aws", "localhost", "explicit", "all-address", "dual-stack", "
 MODES = {"no-view": "unapproved", "off": "unapproved"}
 DECISION = re.compile(r"browser callback decision: port=(\d+) decision=([a-z-]+)( reads=0| approved| after verify)?")
 CHECK = re.compile(r"browser callback check: port=(\d+) (.*?) phase=(listener|connection)")
-RELAY = re.compile(r"browser callback relay: port=(\d+) outcome=([a-z-]+)")
+RELAY = re.compile(r"browser callback relay: port=(\d+) outcome=([a-z-]+)(?: \(([^)]*)\))?")
+# Receive keeps a tentative approval while the program is checked; a refusal
+# drops it, and the holder records that drop once.
+DROPPED = "cancelled (not received: not-opened)"
 READS = ("run", "bridge", "helper", "caller", "netns", "table", "files")
 OK_READS = {k: "ok" for k in READS}
 RECEIVED = [("receive", ""), ("receive", " approved")]
@@ -69,10 +72,11 @@ def judge(row, decided, listener, connections, relays):
             ok = ok and b.get("location") == answer
         return ok and row.get("helper_exit") == 0 and row.get("driver_done") is True
     if case in ("sibling", "launcher"):
-        # Refused at Receive: the page is never opened, nothing connects.
+        # Refused at Receive: the page is never opened, nothing connects, and
+        # the tentative approval is dropped once.
         want_l = dict(OK_READS, listen="mismatch") if case == "sibling" else {"caller": "ok", "listen": "mismatch"}
         ok = decided == REFUSED and len(listener) == 1 and all(one.get(k) == v for k, v in want_l.items())
-        ok = ok and not connections and not relays and row.get("helper_exit") != 0 and not b
+        ok = ok and not connections and relays == [DROPPED] and row.get("helper_exit") != 0 and not b
         if case == "sibling":
             return ok and row.get("sibling_bytes") == []
         return ok and got == []
@@ -109,7 +113,7 @@ def main():
             fields = dict(kv.split("=", 1) for kv in m.group(2).split() if "=" in kv)
             checks.setdefault((int(m.group(1)), m.group(3)), []).append(fields)
         elif m := RELAY.search(line):
-            relays.setdefault(int(m.group(1)), []).append(m.group(2))
+            relays.setdefault(int(m.group(1)), []).append(m.group(2) + (" (%s)" % m.group(3) if m.group(3) else ""))
 
     problems = []
     cases = [r.get("case") for r in rows]

@@ -59,6 +59,7 @@ def good():
         p = add(case, helper_exit=1, helper_error="declined", browser=None, **extra)
         log.append("browser callback decision: port=%d decision=receive" % p)
         log.append(check(p, "mismatch", "listener", reads=reads))
+        log.append("browser callback relay: port=%d outcome=cancelled (not received: not-opened)" % p)
         log.append("browser callback decision: port=%d decision=not-opened after verify" % p)
     p = add("replaced", helper_exit=0, helper_error="", driver_done=True, replacement_ready=True, sibling_bytes=[0],
             browser={"status": 502, "location": "", "body": "x", "csp": CSP})
@@ -119,6 +120,12 @@ class BrowserReplyVerdict(unittest.TestCase):
                 log.index(next(line for line in log if "port=%d" % row_of(rows, "aws")["port"] in line and "phase=connection" in line)),
                 check(row_of(rows, "aws")["port"], "ok", "connection", "client=ok accepted=mismatch")),
             "sibling opened": lambda rows, log: log.append("browser callback relay: port=%d outcome=page" % row_of(rows, "sibling")["port"]),
+            "refusal without its dropped approval": drop_line(lambda rows, line: "port=%d outcome=cancelled" % row_of(rows, "sibling")["port"] in line),
+            "refusal dropped for another reason": lambda rows, log: log.__setitem__(
+                log.index(next(line for line in log if "port=%d outcome=cancelled" % row_of(rows, "launcher")["port"] in line)),
+                "browser callback relay: port=%d outcome=cancelled (the window closed)" % row_of(rows, "launcher")["port"]),
+            "delivered case also dropped": lambda rows, log: log.append(
+                "browser callback relay: port=%d outcome=cancelled (not received: not-opened)" % row_of(rows, "aws")["port"]),
             "sibling got bytes": lambda rows, log: row_of(rows, "sibling").update(sibling_bytes=[90]),
             "launcher listener accepted": lambda rows, log: log.__setitem__(
                 log.index(next(line for line in log if "port=%d" % row_of(rows, "launcher")["port"] in line and "phase=listener" in line)),
