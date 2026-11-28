@@ -1,0 +1,642 @@
+From: Leonardo Grasso <me@leonardograsso.com>
+Subject: [PATCH] fix(mermaid-text): draw sequence notes and blocks in statement order
+
+A note was tied only to the message before it, and at a message boundary
+all notes came before the block events, closes before opens and opens
+before branch dividers. So a note after `end` landed inside the finished
+block, one after `alt` or `else` in the wrong branch, and `else` followed
+by a nested block drew its divider inside that block. Number notes, block
+openers, branches and ends in statement order and draw each boundary in
+that order. Widen each frame to the notes inside it and to the nested
+frames they widen, and shift every column right when a note left of a
+participant, or the frames around a note, would run past the left edge.
+Include regressions.
+
+diff --git a/crates/mermaid-text/src/parser/sequence.rs b/crates/mermaid-text/src/parser/sequence.rs
+index 7d8399c..e1ac459 100644
+--- a/crates/mermaid-text/src/parser/sequence.rs
++++ b/crates/mermaid-text/src/parser/sequence.rs
+@@ -53,6 +53,7 @@ struct OpenBlock {
+     kind: BlockKind,
+     start_message: usize,
+     branches: Vec<BlockBranch>,
++    open_seq: usize,
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -102,6 +103,8 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+     let mut diag = SequenceDiagram::default();
+     let mut act_events: Vec<ActEvent> = Vec::new();
+     let mut block_stack: Vec<OpenBlock> = Vec::new();
++    // Statement order of notes and block statements, from 1.
++    let mut seq = 0usize;
+     // In-flight box group; set between `box` and `end` during participant scope.
+     let mut open_box: Option<OpenBox> = None;
+     // Once the first message is encountered, boxes are no longer accepted.
+@@ -177,10 +180,12 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+                 let text_part = rest[colon_pos + 1..].trim();
+                 if let Some(anchor) = parse_sequence_note_anchor(anchor_part) {
+                     let text = text_part.replace("<br/>", "\n").replace("<br>", "\n");
++                    seq += 1;
+                     diag.notes.push(NoteEvent {
+                         anchor,
+                         text,
+                         after_message: diag.messages.len(),
++                        seq,
+                     });
+                     continue;
+                 }
+@@ -295,6 +300,7 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+                 .trim()
+                 .to_string();
+             let at = diag.messages.len();
++            seq += 1;
+             block_stack.push(OpenBlock {
+                 kind,
+                 start_message: at,
+@@ -302,7 +308,9 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+                     label,
+                     start_message: at,
+                     end_message: 0, // patched on continuation or close
++                    seq,
+                 }],
++                open_seq: seq,
+             });
+             continue;
+         }
+@@ -327,10 +335,12 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+                 .unwrap_or("")
+                 .trim()
+                 .to_string();
++            seq += 1;
+             top.branches.push(BlockBranch {
+                 label,
+                 start_message: diag.messages.len(),
+                 end_message: 0,
++                seq,
+             });
+             continue;
+         }
+@@ -345,11 +355,14 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+                 .last_mut()
+                 .expect("frame has 1+ branches")
+                 .end_message = last_msg;
++            seq += 1;
+             diag.blocks.push(Block {
+                 kind: frame.kind,
+                 branches: frame.branches,
+                 start_message: frame.start_message,
+                 end_message: last_msg,
++                open_seq: frame.open_seq,
++                close_seq: seq,
+             });
+             continue;
+         }
+@@ -357,6 +370,7 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+             let colour_str = strip_keyword_prefix(line, "rect").unwrap_or("").trim();
+             let (rgb, alpha) = parse_rect_colour(colour_str);
+             let at = diag.messages.len();
++            seq += 1;
+             block_stack.push(OpenBlock {
+                 kind: BlockKind::Rect { rgb, alpha },
+                 start_message: at,
+@@ -364,7 +378,9 @@ pub fn parse(src: &str) -> Result<SequenceDiagram, Error> {
+                     label: String::new(),
+                     start_message: at,
+                     end_message: 0,
++                    seq,
+                 }],
++                open_seq: seq,
+             });
+             continue;
+         }
+diff --git a/crates/mermaid-text/src/render/sequence.rs b/crates/mermaid-text/src/render/sequence.rs
+index 23140a7..50c5a37 100644
+--- a/crates/mermaid-text/src/render/sequence.rs
++++ b/crates/mermaid-text/src/render/sequence.rs
+@@ -557,6 +557,25 @@ fn note_columns(
+     }
+ }
+ 
++/// Columns a note box of width `box_w` would lose left of column 0 at
++/// `note_columns`' position. Only a note left of a participant is cut there;
++/// an `over` note's box keeps its width and moves right instead.
++fn note_overhang(
++    anchor: &NoteAnchor,
++    layouts: &[ParticipantLayout],
++    diag: &SequenceDiagram,
++    box_w: usize,
++) -> Option<usize> {
++    match anchor {
++        NoteAnchor::LeftOf(id) => {
++            let i = diag.participant_index(id)?;
++            let right = layouts[i].center.saturating_sub(2);
++            Some((box_w.saturating_sub(1)).saturating_sub(right))
++        }
++        NoteAnchor::RightOf(_) | NoteAnchor::Over(_) | NoteAnchor::OverPair(..) => Some(0),
++    }
++}
++
+ /// Compute the maximum display width across the lines of `text`.
+ fn max_line_width(text: &str) -> usize {
+     text.lines().map(|l| l.width()).max().unwrap_or(0)
+@@ -1067,7 +1086,7 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+             _ => Cow::Borrowed(p.label.as_str()),
+         })
+         .collect();
+-    let layouts = compute_layout(
++    let mut layouts = compute_layout(
+         diag,
+         &lane_widths,
+         &labels,
+@@ -1189,6 +1208,37 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+         })
+         .collect();
+ 
++    // A note's box and the borders of the framed blocks around it never run
++    // past the left edge: a note inside `depth` frames needs `depth` columns
++    // left of its box. When one would, every column shifts right by the
++    // largest shortfall (a note left of the first participant, for one).
++    let frame_depth = |note_index: usize| {
++        let seq = diag.notes[note_index].seq;
++        diag.blocks
++            .iter()
++            .filter(|b| {
++                !matches!(b.kind, BlockKind::Rect { .. })
++                    && seq > 0
++                    && b.open_seq < seq
++                    && seq < b.close_seq
++            })
++            .count()
++    };
++    let shift = (0..diag.notes.len())
++        .filter_map(|i| {
++            let box_w = max_line_width(&note_wrapped[i]) + 4;
++            let overhang = note_overhang(&diag.notes[i].anchor, &layouts, diag, box_w)?;
++            let (left, _) =
++                note_columns(&diag.notes[i].anchor, &layouts, diag, box_w - 4, &lane_widths)?;
++            let left = if overhang > 0 { 0 } else { left };
++            Some((frame_depth(i) + overhang).saturating_sub(left))
++        })
++        .max()
++        .unwrap_or(0);
++    for layout in &mut layouts {
++        layout.center += shift;
++    }
++
+     // Notes consume their own rows in the message stream. Sum them
+     // into the height budget so `Canvas::new` allocates enough space.
+     // Use the wrapped text line count so the canvas is tall enough.
+@@ -1249,12 +1299,14 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+         .notes
+         .iter()
+         .zip(note_wrapped.iter())
+-        .filter_map(|(note, wrapped)| {
++        .enumerate()
++        .filter_map(|(i, (note, wrapped))| {
+             let text_w = max_line_width(wrapped);
+             // box_w = text_w + 4 (border + padding on each side)
+             let (_l, r) = note_columns(&note.anchor, &layouts, diag, text_w, &lane_widths)?;
+-            // right edge of the note box + 1 margin
+-            Some(r + 2)
++            // right edge of the note box + 1 margin, past the borders of the
++            // framed blocks around it.
++            Some(r + 1 + frame_depth(i).max(1))
+         })
+         .max()
+         .unwrap_or(0);
+@@ -1336,96 +1388,84 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+         .map(|b| vec![0usize; b.branches.len()])
+         .collect();
+ 
+-    // Helper closure: process all block events at message-index `pos`,
+-    // advancing `arrow_row` by 2 per event (1 for the border/divider
+-    // glyph row + 1 spacer below it so adjacent message labels don't
+-    // collide). The border row is the *first* of the two; the spacer
+-    // is implicitly the second. Inner blocks close before outer blocks
+-    // at the same position, and outer blocks open before inner blocks.
+-    let apply_block_events = |arrow_row: &mut usize,
+-                              pos: usize,
+-                              top_rows: &mut [usize],
+-                              bottom_rows: &mut [usize],
+-                              dividers: &mut [Vec<usize>]| {
+-        // Bottom borders first (innermost first = forward order in
+-        // diag.blocks since LIFO close order means innermost has
+-        // lower idx).
++    // At each message-index boundary `pos` the notes and block events there
++    // are drawn in statement order (`NoteEvent::seq`, `Block::open_seq`,
++    // `BlockBranch::seq`, `Block::close_seq`): a note after `end` lands
++    // below that block's bottom border, one after `alt` or `else` inside
++    // that branch. Each block event advances `arrow_row` by 2 (the border or
++    // divider row and a spacer), each note by its height. Unknown order
++    // (all 0) keeps notes first, then bottom borders (innermost first), top
++    // borders (outermost first) and branch dividers.
++    enum Step {
++        Note(usize),
++        Close(usize),
++        Open(usize),
++        Divider(usize, usize),
++    }
++    let steps_at = |pos: usize| -> Vec<Step> {
++        let mut steps: Vec<(usize, Step)> = Vec::new();
++        for (i, note) in diag.notes.iter().enumerate() {
++            if note.after_message == pos {
++                steps.push((note.seq, Step::Note(i)));
++            }
++        }
+         for (i, b) in diag.blocks.iter().enumerate() {
+             if pos > 0 && b.end_message + 1 == pos {
+-                bottom_rows[i] = *arrow_row;
+-                *arrow_row += 2;
++                steps.push((b.close_seq, Step::Close(i)));
+             }
+         }
+-        // Top borders next, outermost first (outer block has higher
+-        // idx in diag.blocks because it closed later — iterate REV).
+         for (i, b) in diag.blocks.iter().enumerate().rev() {
+             if b.start_message == pos {
+-                top_rows[i] = *arrow_row;
+-                *arrow_row += 2;
++                steps.push((b.open_seq, Step::Open(i)));
+             }
+         }
+-        // Branch dividers (continuation rows). Order doesn't matter
+-        // visually since each belongs to a different block.
+         for (i, b) in diag.blocks.iter().enumerate() {
+             for (j, branch) in b.branches.iter().enumerate().skip(1) {
+                 if branch.start_message == pos {
+-                    dividers[i][j] = *arrow_row;
+-                    *arrow_row += 2;
++                    steps.push((branch.seq, Step::Divider(i, j)));
+                 }
+             }
+         }
++        steps.sort_by_key(|(seq, _)| *seq);
++        steps.into_iter().map(|(_, step)| step).collect()
+     };
+-
+-    // Helper closure: render any notes whose `after_message` matches
+-    // `at`, advancing `arrow_row` by each note's height. Uses the
+-    // pre-computed wrapped text so drawing and height accounting agree.
+     let mut note_placements = Vec::new();
+     let mut note_start_rows = vec![None; diag.notes.len()];
+-    let mut render_notes_at = |canvas: &mut Canvas, arrow_row: &mut usize, at: usize| {
+-        for (note_index, (note, wrapped)) in diag
+-            .notes
+-            .iter()
+-            .zip(note_wrapped.iter())
+-            .enumerate()
+-            .filter(|(_, (n, _))| n.after_message == at)
+-        {
+-            let text_w = max_line_width(wrapped);
+-            if let Some((l, r)) = note_columns(&note.anchor, &layouts, diag, text_w, &lane_widths) {
+-                note_start_rows[note_index] = Some(*arrow_row);
+-                note_placements.push((l, r, *arrow_row, wrapped.as_str()));
+-                draw_note_box(canvas, l, r, *arrow_row, wrapped);
+-                *arrow_row += wrapped.lines().count().max(1) + 3;
++    let mut boundary = |canvas: &mut Canvas, arrow_row: &mut usize, pos: usize| {
++        for step in steps_at(pos) {
++            match step {
++                Step::Note(note_index) => {
++                    let (note, wrapped) = (&diag.notes[note_index], &note_wrapped[note_index]);
++                    let text_w = max_line_width(wrapped);
++                    if let Some((l, r)) =
++                        note_columns(&note.anchor, &layouts, diag, text_w, &lane_widths)
++                    {
++                        note_start_rows[note_index] = Some(*arrow_row);
++                        note_placements.push((l, r, *arrow_row, wrapped.as_str()));
++                        draw_note_box(canvas, l, r, *arrow_row, wrapped);
++                        *arrow_row += wrapped.lines().count().max(1) + 3;
++                    }
++                }
++                Step::Close(i) => {
++                    block_bottom_rows[i] = *arrow_row;
++                    *arrow_row += 2;
++                }
++                Step::Open(i) => {
++                    block_top_rows[i] = *arrow_row;
++                    *arrow_row += 2;
++                }
++                Step::Divider(i, j) => {
++                    branch_divider_rows[i][j] = *arrow_row;
++                    *arrow_row += 2;
++                }
+             }
+         }
+     };
+ 
+-    // Notes positioned BEFORE any message (after_message == 0) land
+-    // at the top of the body, before the first message label.
+-    render_notes_at(&mut canvas, &mut arrow_row, 0);
+-
+-    // Block events at position 0 (any block opening before the first
+-    // message) land here, before the first message's label row.
+-    apply_block_events(
+-        &mut arrow_row,
+-        0,
+-        &mut block_top_rows,
+-        &mut block_bottom_rows,
+-        &mut branch_divider_rows,
+-    );
++    // Notes and block events before the first message.
++    boundary(&mut canvas, &mut arrow_row, 0);
+ 
+     for (msg_idx, msg) in diag.messages.iter().enumerate() {
+-        // Block events for this message-index boundary (skip msg_idx == 0
+-        // because we already applied position 0 events above).
+-        if msg_idx > 0 {
+-            apply_block_events(
+-                &mut arrow_row,
+-                msg_idx,
+-                &mut block_top_rows,
+-                &mut block_bottom_rows,
+-                &mut branch_divider_rows,
+-            );
+-        }
+-
+         let label = labels[msg_idx].as_ref();
+         let extra_rows = line_count(label) - 1;
+ 
+@@ -1435,7 +1475,7 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+         else {
+             // Public diagrams may contain unknown IDs. Skip their arrow but
+             // retain original message indices and following annotation events.
+-            render_notes_at(&mut canvas, &mut arrow_row, msg_idx + 1);
++            boundary(&mut canvas, &mut arrow_row, msg_idx + 1);
+             continue;
+         };
+ 
+@@ -1472,22 +1512,10 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+             arrow_row += EVENT_ROW_H;
+         }
+ 
+-        // Render notes positioned AFTER this message (those whose
+-        // `after_message` index equals this iteration's index + 1
+-        // — see NoteEvent::after_message docs in src/sequence.rs).
+-        render_notes_at(&mut canvas, &mut arrow_row, msg_idx + 1);
+-    }
+-
+-    // Trailing block-close events: any block whose end_message + 1
+-    // equals num_messages (i.e., closes after the last message) needs
+-    // its bottom border drawn here.
+-    apply_block_events(
+-        &mut arrow_row,
+-        num_messages,
+-        &mut block_top_rows,
+-        &mut block_bottom_rows,
+-        &mut branch_divider_rows,
+-    );
++        // Notes and block events after this message, in statement order.
++        boundary(&mut canvas, &mut arrow_row, msg_idx + 1);
++    }
++    // With no messages, boundary 0 above was the only one.
+ 
+     // 4. Draw continuous activation lanes. Message endpoints and labels
+     // were laid out outside these lanes, including nested and self calls.
+@@ -1544,6 +1572,14 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+     //    a post-fill pass (step 7).
+     // (top, bottom, left, right, shade_glyph)
+     let mut rect_interiors: Vec<(usize, usize, usize, usize, char)> = Vec::new();
++    // Each frame spans its messages' participants, inset by nesting depth,
++    // and is widened to every note inside it and to every nested frame that
++    // notes widened, with one column to spare, so no note or inner frame
++    // crosses its border. Inner blocks close first and so come first in
++    // `diag.blocks`. Frames stay within the canvas.
++    let mut frame_ranges: Vec<Option<(usize, usize)>> = vec![None; diag.blocks.len()];
++    let mut widened = vec![false; diag.blocks.len()];
++    let last_col = canvas.width.saturating_sub(1);
+     for (i, b) in diag.blocks.iter().enumerate() {
+         // Empty block (no inner messages) — nothing to draw.
+         if b.start_message > b.end_message
+@@ -1563,8 +1599,37 @@ fn render_fitted(diag: &SequenceDiagram, fit: Option<Fit>) -> String {
+         let depth = block_depth(i, &diag.blocks);
+         let max_inset = (natural_right - natural_left) / 4;
+         let inset = depth.min(max_inset);
+-        let left = natural_left.saturating_add(inset);
+-        let right = natural_right.saturating_sub(inset);
++        let (inset_left, inset_right) =
++            (natural_left.saturating_add(inset), natural_right.saturating_sub(inset));
++        let (mut left, mut right) = (inset_left, inset_right);
++        let (top, bottom) = (block_top_rows[i], block_bottom_rows[i]);
++        if !matches!(b.kind, BlockKind::Rect { .. }) {
++            for &(l, r, row, _) in &note_placements {
++                if top < row && row < bottom {
++                    left = left.min(l.saturating_sub(1));
++                    right = right.max(r + 1);
++                }
++            }
++            for (j, inner) in diag.blocks.iter().enumerate().take(i) {
++                if let Some((inner_left, inner_right)) = frame_ranges[j]
++                    && widened[j]
++                    && !matches!(inner.kind, BlockKind::Rect { .. })
++                    && top < block_top_rows[j]
++                    && block_bottom_rows[j] < bottom
++                {
++                    left = left.min(inner_left.saturating_sub(1));
++                    right = right.max(inner_right + 1);
++                }
++            }
++        }
++        right = right.min(last_col);
++        widened[i] = (left, right) != (inset_left, inset_right);
++        frame_ranges[i] = Some((left, right));
++    }
++    for (i, b) in diag.blocks.iter().enumerate() {
++        let Some((left, right)) = frame_ranges[i] else {
++            continue;
++        };
+         let top = block_top_rows[i];
+         let bottom = block_bottom_rows[i];
+         if top == 0 || bottom == 0 || top >= bottom {
+diff --git a/crates/mermaid-text/src/sequence.rs b/crates/mermaid-text/src/sequence.rs
+index 05da97e..59a5839 100644
+--- a/crates/mermaid-text/src/sequence.rs
++++ b/crates/mermaid-text/src/sequence.rs
+@@ -142,6 +142,11 @@ pub struct NoteEvent {
+     /// Insertion position. `0` = before the first message;
+     /// `messages.len()` = after the last message.
+     pub after_message: usize,
++    /// Statement order among notes and block statements (`Block::open_seq`,
++    /// `BlockBranch::seq`, `Block::close_seq`), from 1. At one message
++    /// boundary they are drawn in this order. `0` (unknown) keeps the
++    /// earlier order: notes first, then the block events.
++    pub seq: usize,
+ }
+ 
+ /// A lifeline activation span — a region where a participant is "active"
+@@ -186,6 +191,9 @@ pub struct Block {
+     /// contains zero messages this equals `start_message - 1` and
+     /// callers should treat the block as empty.
+     pub end_message: usize,
++    /// Statement order of the opener and of `end` (see `NoteEvent::seq`).
++    pub open_seq: usize,
++    pub close_seq: usize,
+ }
+ 
+ /// A single branch within a [`Block`]. For single-branch blocks
+@@ -198,6 +206,9 @@ pub struct BlockBranch {
+     pub label: String,
+     pub start_message: usize,
+     pub end_message: usize,
++    /// Statement order of the line that opens this branch: the block's
++    /// opener for the first branch, its `else`/`and`/`option` after it.
++    pub seq: usize,
+ }
+ 
+ /// The kind of control-flow block, controlling its visible label and
+diff --git a/crates/mermaid-text/tests/issue_41_geometry.rs b/crates/mermaid-text/tests/issue_41_geometry.rs
+index 3adbd58..e52bad8 100644
+--- a/crates/mermaid-text/tests/issue_41_geometry.rs
++++ b/crates/mermaid-text/tests/issue_41_geometry.rs
+@@ -347,6 +347,7 @@ fn unknown_public_messages_do_not_shift_valid_activation_indices_or_drop_notes()
+         anchor: mermaid_text::sequence::NoteAnchor::Over("A".into()),
+         text: "boundary note".into(),
+         after_message: 1,
++        seq: 0,
+     });
+     let out = mermaid_text::render::sequence::render(&diagram);
+     exact_note(&out, false, 4, 0, 17, "boundary note");
+diff --git a/crates/mermaid-text/tests/yolo_note_placement.rs b/crates/mermaid-text/tests/yolo_note_placement.rs
+new file mode 100644
+index 0000000..d18ef4f
+--- /dev/null
++++ b/crates/mermaid-text/tests/yolo_note_placement.rs
+@@ -0,0 +1,138 @@
++//! Regressions for sequence notes and frames drawn in statement order
++//! (yoloctl #13 D1/D2): a note lands in its declared branch or after the
++//! closed block, whole and inside every frame around it.
++use mermaid_text::{RenderOptions, render_with_options};
++
++const WIDTHS: [Option<usize>; 4] = [None, Some(40), Some(60), Some(80)];
++
++fn draw(source: &str, width: Option<usize>) -> Vec<String> {
++    render_with_options(
++        source,
++        &RenderOptions {
++            max_width: width,
++            ..Default::default()
++        },
++    )
++    .expect("valid sequence diagram")
++    .lines()
++    .map(str::to_owned)
++    .collect()
++}
++
++fn row_of(lines: &[String], needle: &str) -> usize {
++    lines
++        .iter()
++        .position(|l| l.contains(needle))
++        .unwrap_or_else(|| panic!("{needle:?} not drawn:\n{}", lines.join("\n")))
++}
++
++fn rows_of(lines: &[String], needle: &str) -> Vec<usize> {
++    (0..lines.len()).filter(|&r| lines[r].contains(needle)).collect()
++}
++
++/// Display column of the first `ch` in `line`.
++fn col_of(line: &str, ch: char) -> Option<usize> {
++    line.chars().position(|c| c == ch)
++}
++
++/// D1: a note after `end` is drawn below the block's bottom border.
++#[test]
++fn note_after_end_is_below_the_closed_block() {
++    let src = "sequenceDiagram\nalt ready\nA->>B: go\nend\nNote over A,B: next\n";
++    for width in WIDTHS {
++        let lines = draw(src, width);
++        assert!(
++            row_of(&lines, "next") > row_of(&lines, "╚"),
++            "{width:?}:\n{}",
++            lines.join("\n")
++        );
++    }
++}
++
++/// A note right after `alt` or `else` is inside that branch: between the
++/// branch's top border or divider and its first message.
++#[test]
++fn note_after_block_start_or_else_is_in_that_branch() {
++    let src = "sequenceDiagram\nA->>B: m\nalt x\nNote over A,B: first\nA->>B: n\nelse y\nNote over A,B: second\nA->>B: o\nend\n";
++    for width in WIDTHS {
++        let lines = draw(src, width);
++        let (top, first, n) = (row_of(&lines, "[alt]"), row_of(&lines, "first"), row_of(&lines, " n "));
++        let (divider, second, o) = (row_of(&lines, "[y]"), row_of(&lines, "second"), row_of(&lines, " o "));
++        assert!(top < first && first < n && n < divider, "{width:?}:\n{}", lines.join("\n"));
++        assert!(divider < second && second < o, "{width:?}:\n{}", lines.join("\n"));
++    }
++}
++
++/// `else` followed by a nested block: the divider comes before that block.
++#[test]
++fn divider_before_a_nested_block_opened_after_it() {
++    let src = "sequenceDiagram\nalt x\nA->>B: m1\nelse y\nloop z\nA->>B: m2\nend\nend\n";
++    for width in WIDTHS {
++        let lines = draw(src, width);
++        assert!(
++            row_of(&lines, "[y]") < row_of(&lines, "[loop]"),
++            "{width:?}:\n{}",
++            lines.join("\n")
++        );
++    }
++}
++
++/// D2 and the leading case: a note left of the first participant keeps its
++/// whole box, and inside a block the frame's left border is left of it.
++#[test]
++fn left_note_on_the_first_participant_is_whole_and_framed() {
++    for (src, framed) in [
++        ("sequenceDiagram\nalt ready\nA->>B: go\nNote left of A: keep\nend\n", true),
++        ("sequenceDiagram\nA->>B: go\nNote left of A: keep\n", false),
++    ] {
++        for width in WIDTHS {
++            let lines = draw(src, width);
++            let row = row_of(&lines, "keep");
++            let line = &lines[row];
++            assert!(line.contains("│ keep │"), "{width:?}: cut box:\n{}", lines.join("\n"));
++            if framed {
++                let note_left = line.find("│ keep").map(|b| line[..b].chars().count()).unwrap();
++                let frame_left = col_of(line, '║').expect("frame border on the note row");
++                assert!(frame_left < note_left, "{width:?}:\n{}", lines.join("\n"));
++            }
++        }
++    }
++}
++
++/// Notes on both sides of nested boundaries: each sits in its declared
++/// place, and every frame around it holds its whole box.
++#[test]
++fn nested_branch_notes_stay_in_place_and_inside_their_frames() {
++    let src = "sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nloop poll\nA->>B: ask\nalt ready\nNote left of A: left in branch\nB-->>A: yes\nelse wait\nNote right of B: right in else\nB-->>A: no\nend\nNote over A,B: after inner end\nend\nNote over C: after outer end\n";
++    for width in [None, Some(80)] {
++        let lines = draw(src, width);
++        let joined = lines.join("\n");
++        let tops = rows_of(&lines, "╔");
++        let bottoms = rows_of(&lines, "╚");
++        assert_eq!((tops.len(), bottoms.len()), (2, 2), "{width:?}:\n{joined}");
++        let (outer_top, inner_top) = (tops[0], tops[1]);
++        let (inner_bottom, outer_bottom) = (bottoms[0], bottoms[1]);
++        let divider = row_of(&lines, "[wait]");
++        let left = row_of(&lines, "left in branch");
++        let right = row_of(&lines, "right in else");
++        let after_inner = row_of(&lines, "after inner end");
++        let after_outer = row_of(&lines, "after outer end");
++        assert!(inner_top < left && left < divider, "{width:?}:\n{joined}");
++        assert!(divider < right && right < inner_bottom, "{width:?}:\n{joined}");
++        assert!(inner_bottom < after_inner && after_inner < outer_bottom, "{width:?}:\n{joined}");
++        assert!(outer_bottom < after_outer, "{width:?}:\n{joined}");
++        assert!(outer_top < inner_top, "{width:?}:\n{joined}");
++        // Each framed note row: the note's box lies between two frame borders
++        // on each side (inner and outer).
++        for row in [left, right] {
++            let line: Vec<char> = lines[row].chars().collect();
++            let borders: Vec<usize> = (0..line.len()).filter(|&c| line[c] == '║').collect();
++            let note: Vec<usize> = (0..line.len()).filter(|&c| line[c] == '│').collect();
++            let (first, last) = (borders[..2].to_vec(), borders[borders.len() - 2..].to_vec());
++            assert!(
++                note.iter().all(|&c| first[1] < c && c < last[0]),
++                "{width:?}: row {row} crosses a frame:\n{joined}"
++            );
++        }
++    }
++}

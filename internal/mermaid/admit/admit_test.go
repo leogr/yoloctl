@@ -33,26 +33,27 @@ func TestAcceptAndRejectTable(t *testing.T) {
 		source string
 		reason string // "" = admitted
 	}{
-		// note placement (deep QA D1/D2): a note goes beside the message before it;
-		// a block's frame spans its messages' participants
-		{"sequenceDiagram\nA->>B: m\nalt x\nA->>B: n\nend\nNote right of B: after", "line 6: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
-		{"sequenceDiagram\nA->>B: m\nalt x\nA->>B: n\nend\nNote over A,B: after", "line 6: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
-		{"sequenceDiagram\nA->>B: m\nalt x\nNote over A,B: first\nA->>B: n\nend", "line 4: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
-		{"sequenceDiagram\nalt x\nA->>B: n\nelse y\nNote over A,B: n\nA->>B: o\nend", "line 5: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
-		{"sequenceDiagram\nloop x\nalt y\nA->>B: n\nend\nA->>B: o\nend\nNote over A: after", "line 8: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
+		// note placement (deep QA D1/D2): every placement is admitted, as the
+		// renderer draws notes and blocks in statement order and widens each
+		// frame to its notes (renderer patch 13)
+		{"sequenceDiagram\nA->>B: m\nalt x\nA->>B: n\nend\nNote right of B: after", ""},
+		{"sequenceDiagram\nA->>B: m\nalt x\nA->>B: n\nend\nNote over A,B: after", ""},
+		{"sequenceDiagram\nA->>B: m\nalt x\nNote over A,B: first\nA->>B: n\nend", ""},
+		{"sequenceDiagram\nalt x\nA->>B: n\nelse y\nNote over A,B: n\nA->>B: o\nend", ""},
+		{"sequenceDiagram\nloop x\nalt y\nA->>B: n\nend\nA->>B: o\nend\nNote over A: after", ""},
 		{"sequenceDiagram\nalt x\nA->>B: n\nend\nB->>A: o\nNote right of B: fine", ""},
 		{"sequenceDiagram\nNote over A: first\nA->>B: m", ""},
 		{"sequenceDiagram\nA->>B: m\nNote right of B: one\nNote left of A: two", ""},
-		{"sequenceDiagram\nalt x\nA->>B: n\nNote left of A: l\nend", "line 4: a note left of a block's first participant crosses the block's frame"},
-		{"sequenceDiagram\nalt x\nA->>B: n\nNote right of B: r\nend", "line 4: a note right of a block's last participant crosses the block's frame"},
+		{"sequenceDiagram\nalt x\nA->>B: n\nNote left of A: l\nend", ""},
+		{"sequenceDiagram\nalt x\nA->>B: n\nNote right of B: r\nend", ""},
 		// interior side notes stay: the frame is A–D
 		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nparticipant D\nalt x\nA->>D: n\nB->>C: m\nNote right of B: hi\nNote left of C: ho\nend", ""},
-		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nalt x\nB->>C: n\nNote left of A: l\nend", "line 7: a note left of a block's first participant crosses the block's frame"},
-		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nalt x\nB->>C: n\nNote over A: o\nend", "line 7: a note inside a block over a participant without messages in that block is drawn outside it"},
+		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nalt x\nB->>C: n\nNote left of A: l\nend", ""},
+		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nalt x\nB->>C: n\nNote over A: o\nend", ""},
 		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nalt x\nB->>C: n\nNote over B,C: o\nend", ""},
 		// a block's span includes its nested blocks' messages, before and after the note
 		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nloop x\nA->>B: n\nNote over C: o\nalt y\nB->>C: m\nend\nend", ""},
-		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nloop x\nA->>C: n\nalt y\nA->>B: m\nNote over C: o\nend\nend", "line 9: a note inside a block over a participant without messages in that block is drawn outside it"},
+		{"sequenceDiagram\nparticipant A\nparticipant B\nparticipant C\nloop x\nA->>C: n\nalt y\nA->>B: m\nNote over C: o\nend\nend", ""},
 		// flowchart
 		{"graph TD\nA-->B", ""},
 		{"flowchart TB\n  A[x] --> B{y} --> C(z)", ""},
@@ -160,7 +161,7 @@ func TestAcceptAndRejectTable(t *testing.T) {
 		{"sequenceDiagram\nparticipant A as Al;ice", "line 2: unsupported statement"},
 		{"sequenceDiagram\nA->>B: hi;A-xB: no", "line 2: unsupported arrow"},
 		{"sequenceDiagram;sequenceDiagram", "line 1: unsupported statement"},
-		{"sequenceDiagram\nA->>B: m\nalt x;Note over A,B: n;A->>B: o;end", "line 3: a note right after a block's start, else, and or end is drawn in the wrong place; put a message before it"},
+		{"sequenceDiagram\nA->>B: m\nalt x;Note over A,B: n;A->>B: o;end", ""},
 		{"sequenceDiagram\nalt x;A->>B: m", "block without end"},
 		{"sequenceDiagram\nA->>B: a#59;b", "line 2: entity code #59; is not supported in a sequence diagram"},
 		{"sequenceDiagram;A->>B: #quot;", "line 1: entity code #quot; is not supported in a sequence diagram"},

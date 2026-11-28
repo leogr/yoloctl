@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant A
+    participant B
+    participant C
+    loop poll
+    A->>B: ask
+    alt ready
+    Note left of A: left in branch
+    B-->>A: yes
+    else wait
+    Note right of B: right in else
+    B-->>A: no
+    end
+    Note over A,B: after inner end
+    end
+    Note over C: after outer end

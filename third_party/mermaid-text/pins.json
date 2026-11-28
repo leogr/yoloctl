@@ -1,5 +1,5 @@
 {
-  "artifact_sha256": "d5f009a2485f6d3cecd166e12d8406d2f5d6b4cb61cc2dce800f9a086763824b",
+  "artifact_sha256": "5f57f51cd4b833f12f98074712f58d154a51c4aeb4055b469217052b6f36d801",
   "builder_sha256": "374f4a3549e8693f886aa6596e66585577494965cfb184dbf6a71b1298b93b13",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
@@ -67,6 +67,10 @@
     {
       "file": "patches/12-separate-return-ports.patch",
       "sha256": "267ff5a9659e1c5c51d9956f9100666f7a01681633abf0fdbca001b7984d7195"
+    },
+    {
+      "file": "patches/13-notes-in-statement-order.patch",
+      "sha256": "f6c5bb05588d38a91f733227f9605c9a07c36f9b33b2595cb8136c2ffcfac049"
     }
   ],
   "rust": "1.95.0",
