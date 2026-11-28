@@ -173,7 +173,11 @@ func (s RuntimeSession) text(now time.Time) string {
 			}
 			parts = append(parts, fmt.Sprintf("cache warm %d min", mins))
 		default:
-			parts = append(parts, "cache expired "+s.CacheExpires.In(now.Location()).Format("15:04"))
+			at, layout := s.CacheExpires.In(now.Location()), "15:04"
+			if y, mo, d := at.Date(); y != now.Year() || mo != now.Month() || d != now.Day() {
+				layout = "Mon 2 Jan 15:04"
+			}
+			parts = append(parts, "cache expired "+at.Format(layout))
 		}
 	}
 	return strings.Join(parts, " · ")
@@ -228,6 +232,9 @@ func (m *Model) agents(msg AgentsMsg) {
 		identities[account] = id
 	}
 	m.opts.Identities = identities
+	// An open card names the agent its new declaration says, beside the
+	// Plan row whose owner label depends on it.
+	m.refreshParticipantLabels()
 	m.eachView(m.touch)
 	if msg.Runtime == nil {
 		return

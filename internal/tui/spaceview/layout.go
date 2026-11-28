@@ -1240,35 +1240,42 @@ func (b *builder) identRow(box spacetelemetry.Box, inner int) line {
 // card has the row, so cards side by side keep one height.
 func (b *builder) planRow(box spacetelemetry.Box, inner int) line {
 	t, m := b.t, b.m
-	label := line{txt("plan ", t.Label)}
+	label := txt("plan ", t.Label)
 	p := box.Plan
-	if p != nil {
-		if owner := p.Owner(box.Agent, box.Account); owner != "" {
-			label = append(label, txt(owner+": ", t.agent(p.Agent)))
-		}
-	}
 	switch {
 	case p != nil:
 	case box.Agent == "" || box.Agent == "none" || !agentplan.Reports(box.Agent):
-		return append(label, txt("—", t.Faint))
+		return line{label, txt("—", t.Faint)}
 	default:
-		return append(label, txt("no plan report yet", t.Dim))
+		return line{label, txt("no plan report yet", t.Dim)}
 	}
+	owner := p.Owner(box.Agent, box.Account)
 	windows := func(n int) string {
 		r := agentplan.Reading{Windows: p.Windows[:min(n, len(p.Windows))]}
 		return r.Line(m.now, false)
 	}
 	at := strings.TrimSuffix(p.When(m.now), " by "+p.ObservedBy)
-	for _, c := range [][2]string{{windows(len(p.Windows)), p.When(m.now)}, {windows(len(p.Windows)), at}, {windows(1), at}} {
-		l := append(slices.Clone(label), txt(c[0], t.Text), txt(" · "+c[1], t.Dim))
-		if c[0] == "" {
-			l = append(slices.Clone(label), txt(c[1], t.Dim))
+	row := func(owner, w, when string) line {
+		l := line{label}
+		if owner != "" {
+			l = append(l, txt(owner+": ", t.agent(p.Agent)))
 		}
-		if l.width() <= inner {
+		if w == "" {
+			return append(l, txt(when, t.Dim))
+		}
+		return append(l, txt(w, t.Text), txt(" · "+when, t.Dim))
+	}
+	for _, c := range [][2]string{{windows(len(p.Windows)), p.When(m.now)}, {windows(len(p.Windows)), at}, {windows(1), at}} {
+		if l := row(owner, c[0], c[1]); l.width() <= inner {
 			return l
 		}
 	}
-	return append(label, txt(windows(1), t.Text), txt(" · "+at, t.Dim))
+	// A long owner is shortened before the first window and the time go.
+	if owner != "" {
+		room := inner - row("", windows(1), at).width() - 2
+		return row(truncate(owner, max(room, 4)), windows(1), at)
+	}
+	return row("", windows(1), at)
 }
 
 func (b *builder) workdirRow(box spacetelemetry.Box) line {

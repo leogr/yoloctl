@@ -55,21 +55,21 @@ the declaration names another agent or account than the reading's
 (`Shared.Owner`), the reading is labelled `claude @first:`.
 - **Chat card:** a Plan row: plan name, windows with resets, credits, then
   `observed 14:00 by archy` (an age on another day, `just now` within a
-  minute), in every case, also for a declaration edited to no agent; a refresh that missed the box's own reports keeps its launch
-  values and takes the new reading. `no plan report yet` shows only beside
+  minute), in every case, also for a declaration edited to no agent; a refresh keeps launch values its reports missed, takes the new reading
+  and renames an open card's agent. `no plan report yet` shows only beside
   other values, for Claude, Codex and agy. A Session row, from the running
   launch only: an estimated cost as `≈ $0.52 at API prices` (else
   `$0.52`), each reported line count, and the cache (its date past a day).
   [9](#source-9) [10](#source-10)
-- **Space view:** every box card has a plan row, so cards side by side
-  keep one height: windows without resets, then when and by which box,
-  dropping the observer, then later windows, to fit. No reporter: `—`.
+- **Space view:** every box card has a plan row (cards side by side keep
+  one height): windows without resets, then when and by which box,
+  dropping the observer, later windows, then shortening an owner, to fit. No reporter: `—`.
   [11](#source-11)
 - **Account view:** `account show` has one Plan usage line per agent with
   state or a reading (else `not reported by this agent`); the popup puts
   each part and the observation on its own line, since it cuts lines at
   its width. Unavailable readings are said, never shown as none; the
-  command's header names its time zone. [12](#source-12)
+  command's header names its zone. [12](#source-12)
 
 ## Sources
 
@@ -82,6 +82,6 @@ the declaration names another agent or account than the reading's
 7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L271-L291) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
 8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L521) — real saved records: the three boxes and a reread, keys, declaration edits, the container's current reports, the inventory, telemetry and account replies.
 9. <a id="source-9"></a> [Plan text](../../internal/agentplan/text.go#L1-L144) — `Reports`, `AgentLines`, `Reading.Line`, `Shared.Observed` and `When`; regressions in text_test.go.
-10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L339-L375) — `runtimeRows`, `planText`, `RuntimeSession.text`; filled by cmd/yoloctl/chat_participant_runtime.go; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go.
-11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1234-L1272) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
+10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L346-L382) — `runtimeRows`, `planText`, `RuntimeSession.text`; filled by cmd/yoloctl/chat_participant_runtime.go; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go.
+11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1234-L1279) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
 12. <a id="source-12"></a> [Account views](../../cmd/yoloctl/account.go#L346-L370) — `writeAccountPlans`; the popup's `accountLines` in internal/tui/spaceview/popup.go; regressions `TestAccountShowTextCarriesPlanUsage`, `TestAccountPopupPlanUsage`.

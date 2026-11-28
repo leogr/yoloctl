@@ -61,6 +61,21 @@ func TestBoxCardPlanRow(t *testing.T) {
 	if got := b.planRow(edited, 60).plain(); got != "plan claude @personal: 5h 35% · week 16% · 13:48" {
 		t.Errorf("edited to no agent: %q", got)
 	}
+	// A long owner is shortened before the numbers go; a reading with
+	// nothing to print has no separator.
+	edited.Agent, edited.Account = "gemini", "second"
+	long := *edited.Plan
+	long.Account = strings.Repeat("a", 34)
+	edited.Plan = &long
+	if got := b.planRow(edited, 36).plain(); !strings.HasPrefix(got, "plan claude @a") || !strings.HasSuffix(got, "…: 5h 35% · 13:48") || ansi.StringWidthWc(got) > 36 {
+		t.Errorf("long owner: %q", got)
+	}
+	bare := long
+	bare.Windows = nil
+	edited.Plan = &bare
+	if got := b.planRow(edited, 30).plain(); strings.Contains(got, "·") || !strings.HasSuffix(got, "13:48") {
+		t.Errorf("nothing to print: %q", got)
+	}
 	box, _ := m.box("api-refactor")
 	for inner, want := range map[int]string{
 		38: "plan 5h 35% · week 16% · 13:48",

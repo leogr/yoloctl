@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/leogr/yoloctl/internal/agentplan"
 )
 
@@ -99,6 +101,12 @@ func TestPlanRowNamesTheContainersIdentity(t *testing.T) {
 	if rows := m.runtimeRows(m.identify("", "mastra"), now); len(rows) != 1 || rows[0] != [2]string{"Plan", want} {
 		t.Errorf("edited to no agent: %v", rows)
 	}
+	// A reading with nothing to print shows only when and by whom.
+	empty := &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "astra", Reading: agentplan.Reading{Credits: &agentplan.Credits{}, At: now}}
+	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{"mastra": {Model: RuntimeValue{"gpt-6", SourceQuery}, Plan: empty}}})
+	if got := rowsOf(m, "mastra", now)["Plan"]; got != "observed "+now.Format("15:04")+" by astra" {
+		t.Errorf("nothing to print: %q", got)
+	}
 }
 
 // Session shows each reported count, a zero too, and a far cache expiry
@@ -115,9 +123,35 @@ func TestSessionTextShowsOnlyReportedValues(t *testing.T) {
 		{RuntimeSession{LinesAdded: &zero, LinesRemoved: &twelve}, "+0/−12 lines"},
 		{RuntimeSession{CacheWarm: &warm, CacheExpires: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "cache warm until Fri 31 Dec 9999 23:59"},
 		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(90 * time.Second)}, "cache warm 2 min"},
+		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(-time.Hour)}, "cache expired 13:00"},
+		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(-71 * time.Hour)}, "cache expired Wed 25 Nov 15:00"},
 	} {
 		if got := tc.s.text(now); got != tc.want {
 			t.Errorf("text = %q, want %q", got, tc.want)
 		}
+	}
+}
+
+// An open card follows the declaration: restored from Gemini to Claude, the
+// next read names Claude, and the Claude plan needs no owner label.
+func TestOpenCardFollowsTheDeclaration(t *testing.T) {
+	now := time.Now()
+	m := versionModel(now)
+	plan := &agentplan.Shared{Agent: "claude", Account: "first", ObservedBy: "astra", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 41}}, At: now}}
+	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "gemini"}, Runtime: map[string]AgentRuntime{
+		"mastra": {Model: RuntimeValue{"gemini-3", SourceStatusLine}, Plan: plan, PlanOwner: "claude @first"}}})
+	m.openCard("astra", "mastra")
+	card := strings.Join(m.cardRows(100), "\n")
+	if !strings.Contains(card, "gemini") || !strings.Contains(card, "claude @first: 5h 41%") {
+		t.Fatalf("edited card:\n%s", card)
+	}
+	m.Update(AgentsMsg{At: now.Add(10 * time.Second), Agents: map[string]string{"mastra": "claude"}, Runtime: map[string]AgentRuntime{
+		"mastra": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Plan: plan}}})
+	if m.overlay == nil || m.overlay.kind != overlayCard {
+		t.Fatal("the card closed")
+	}
+	card = ansi.Strip(strings.Join(m.cardRows(100), "\n"))
+	if !strings.Contains(card, "Agent         claude") || strings.Contains(card, "gemini") || !strings.Contains(card, "Plan          5h 41%") {
+		t.Fatalf("restored card:\n%s", card)
 	}
 }
