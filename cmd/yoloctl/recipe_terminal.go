@@ -184,7 +184,11 @@ func (t *boxUseTerminal) call(ctx context.Context, fields map[string]any) (json.
 	for {
 		raw, err := t.reply(ctx)
 		if err != nil {
-			t.ended = err
+			if ctx.Err() == nil {
+				t.ended = err // the attachment ended
+			}
+			// A step's deadline leaves the attachment usable: its late
+			// reply is skipped by request ID.
 			return nil, boxUseReply{}, err
 		}
 		var r boxUseReply

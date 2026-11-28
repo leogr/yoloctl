@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -109,5 +110,29 @@ func TestBoxUseTerminalLostReplyIsUnknown(t *testing.T) {
 	}
 	if err := term.Text(t.Context(), "again"); !errors.Is(err, recipe.ErrInputUnknown) || len(*seen) != 1 {
 		t.Fatalf("after the end: %v, %d requests", err, len(*seen))
+	}
+}
+
+// A step's deadline that ends before box use answers its wait leaves the
+// attachment usable: the late reply is skipped by its request ID and the
+// next screen read works (archyAstra, slice 3 r1 2).
+func TestBoxUseTerminalSurvivesAStepDeadline(t *testing.T) {
+	release := make(chan struct{})
+	term, _ := fakeBoxUse(t, func(req map[string]any) map[string]any {
+		if req["op"] == "wait" {
+			<-release // answered only after the step's deadline
+			return map[string]any{"type": "wait", "timed_out": true}
+		}
+		return screenReply(5, "", "❯ ")
+	})
+	step, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := term.Wait(step, 4, 30*time.Second); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("wait: %v", err)
+	}
+	close(release)
+	f, err := term.Look(t.Context())
+	if err != nil || f.Revision != 5 {
+		t.Fatalf("look after the deadline: %+v %v", f, err)
 	}
 }

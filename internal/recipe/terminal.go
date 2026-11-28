@@ -111,6 +111,28 @@ func (run *Run) look(ctx context.Context, s *Step, phase string) bool {
 	return run.observe(s, f, phase)
 }
 
+// lookWithin is a wait's first look: under wctx, the wait's budget, so a
+// held frame past it is an unmet look (the run's frame stays the earlier
+// one), never a failure; the caller's own stop still ends the run.
+func (run *Run) lookWithin(ctx, wctx context.Context, s *Step) (ok, observed bool) {
+	ss, ok := run.screenSession(s)
+	if !ok {
+		return false, false
+	}
+	f, err := ss.t.Look(wctx)
+	for err == nil && f.Holding {
+		f, err = ss.t.Wait(wctx, f.Revision, waitSlice)
+	}
+	if err != nil {
+		if ctx.Err() == nil && wctx.Err() != nil {
+			return true, false // the budget ended first: unmet
+		}
+		run.sessionError(ctx, s, err)
+		return false, false
+	}
+	return run.observe(s, f, "wait"), true
+}
+
 // observe makes f the run's frame, classifies it and applies the guards.
 func (run *Run) observe(s *Step, f Frame, phase string) bool {
 	ss := run.term
@@ -153,15 +175,23 @@ func (run *Run) peerInput() string {
 func (ss *session) ownDraft() bool {
 	f := ss.frame
 	if d := ss.draft; d != nil {
-		return !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && f.CursorCol == d.col &&
-			strings.TrimRight(cursorLine(f), " ") == d.line
+		return !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
 	}
 	if d := ss.typing; d != nil {
-		// Its echo so far: the row as it was, then a beginning of the text.
-		line := strings.TrimRight(cursorLine(f), " ")
+		// Its echo so far: the row as it was, then a beginning of the text,
+		// up to the cursor.
+		line := cellPrefix(cursorLine(f), f.CursorCol)
 		return f.PeerRevision == d.peer && f.CursorRow == d.row && strings.HasPrefix(line, ss.start) && strings.HasPrefix(d.line, line)
 	}
 	return false
+}
+
+// showsExactly reports a cursor row that is want up to the cursor at col,
+// trailing spaces included, and nothing but padding after it.
+func showsExactly(f Frame, want string, col int) bool {
+	line := cursorLine(f)
+	head := cellPrefix(line, col)
+	return f.CursorCol == col && head == want && strings.TrimRight(line[len(head):], " ") == ""
 }
 
 // kind is the kind of a matched screen; a prompt screen showing this run's
@@ -229,7 +259,16 @@ func (run *Run) expectOn(s *Step, on Names) bool {
 // the caller's deadline.
 func (run *Run) wait(ctx context.Context, s *Step) {
 	w := s.Wait
-	if !run.look(ctx, s, "wait") {
+	wctx := ctx
+	if w.Within != "" {
+		d, _ := time.ParseDuration(w.Within) // checked by Check
+		var cancel context.CancelFunc
+		wctx, cancel = context.WithTimeout(ctx, d)
+		defer cancel()
+	}
+	// The budget covers the first look too, a held frame included.
+	ok, fresh := run.lookWithin(ctx, wctx, s)
+	if !ok {
 		return
 	}
 	met := func() bool {
@@ -238,14 +277,7 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 		}
 		return slices.Contains(w.For, run.term.showing)
 	}
-	wctx := ctx
-	if w.Within != "" {
-		d, _ := time.ParseDuration(w.Within) // checked by Check
-		var cancel context.CancelFunc
-		wctx, cancel = context.WithTimeout(ctx, d)
-		defer cancel()
-	}
-	for !met() {
+	for fresh && !met() {
 		if wctx.Err() != nil {
 			break
 		}
@@ -264,7 +296,7 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 			return
 		}
 	}
-	if met() {
+	if fresh && met() {
 		run.vars["seen"] = "yes"
 		return
 	}
@@ -323,8 +355,16 @@ func (run *Run) inputError(ctx context.Context, s *Step, what string, err error)
 		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box; nothing is sent again")
 	case ctx.Err() != nil:
 		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box before the caller stopped the run; nothing is sent again")
+	case what == "enter":
+		// Refused before it was written: the text stays queued.
+		run.result.Sent = append(run.term.sent, "enter not sent")
+		run.end(s, OutcomePartial, "text=queued enter=not_sent: the session refused Enter before sending it ("+err.Error()+")")
+	case what == "text":
+		run.result.Sent = run.term.sent
+		run.end(s, OutcomeUnsupported, "the session refused the text before sending it ("+err.Error()+"); nothing was typed")
 	default:
-		run.end(s, OutcomeDeliveryUnknown, what+": "+err.Error()+"; nothing is sent again")
+		run.result.Sent = run.term.sent
+		run.end(s, OutcomeUnsupported, "the session refused the "+what+" before sending it ("+err.Error()+"); it was not sent")
 	}
 }
 
@@ -350,8 +390,8 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	start := cellPrefix(cursorLine(f), f.CursorCol)
 	want := start + text
 	col := f.CursorCol + ansi.StringWidth(text)
-	if text == "" || strings.ContainsAny(text, "\r\n\t") {
-		run.end(s, OutcomeInvalid, "the text to type is empty or holds line breaks or tabs")
+	if text == "" || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		run.end(s, OutcomeInvalid, "the text to type is empty or holds control characters (line breaks, tabs)")
 		return
 	}
 	if f.Cols == 0 || col >= f.Cols {
@@ -370,8 +410,16 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	// deadline; guards still apply to every frame.
 	for {
 		g := ss.frame
-		if !g.Holding && g.CursorRow == f.CursorRow && g.CursorCol == col && strings.TrimRight(cursorLine(g), " ") == want {
-			ss.draft, ss.typing = &draft{row: g.CursorRow, line: want, col: col, peer: g.PeerRevision}, nil
+		if g.PeerRevision != f.PeerRevision {
+			// Someone else's input since the text was typed: this run cannot
+			// prove the draft is only its own, so Enter is never sent.
+			run.result.Sent = append(ss.sent, "enter not sent")
+			run.end(s, OutcomePartial, "text=queued enter=not_sent: someone else's input reached the session while this run typed")
+			return
+		}
+		if !g.Holding && g.CursorRow == f.CursorRow && showsExactly(g, want, col) {
+			// The proof keeps the peer revision from before typing.
+			ss.draft, ss.typing = &draft{row: g.CursorRow, line: want, col: col, peer: f.PeerRevision}, nil
 			return
 		}
 		next, err := ss.t.Wait(ctx, g.Revision, waitSlice)
@@ -475,38 +523,58 @@ func cursorLine(f Frame) string {
 // NeedsScreen reports whether a run for agent can reach a screen step (a
 // wait, key, type, submit, screen read or screen test): such a run needs
 // the box's running session before its first step. An if on the box's
-// agent follows only its branch for agent.
-func NeedsScreen(r *Recipe, agent string) bool { return stepsNeedScreen(r.Steps, agent) }
+// agent follows only its branch for agent, and steps after a stop on every
+// path that reaches them are not reached.
+func NeedsScreen(r *Recipe, agent string) bool {
+	needs, _ := stepsNeedScreen(r.Steps, agent)
+	return needs
+}
 
-func stepsNeedScreen(steps []Step, agent string) bool {
+// stepsNeedScreen reports whether steps can reach a screen step, and
+// whether every path through them stops.
+func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 	for _, s := range steps {
 		switch {
+		case s.Stop != nil:
+			return false, true
 		case s.Wait != nil || s.Key != nil || s.Type != nil || s.Submit != nil:
-			return true
+			return true, false
 		case s.Read != nil && s.Read.From == "":
-			return true
+			return true, false
 		case s.If != nil:
 			if isScreenCond(*s.If) {
-				return true
+				return true, false
 			}
 			if a, ok := s.If.Box["agent"]; ok && len(s.If.Box) == 1 {
 				branch := s.Else
 				if a == agent {
 					branch = s.Then
 				}
-				if stepsNeedScreen(branch, agent) {
-					return true
+				n, st := stepsNeedScreen(branch, agent)
+				if n || st {
+					return n, st
 				}
 				continue
 			}
-			if stepsNeedScreen(s.Then, agent) || stepsNeedScreen(s.Else, agent) {
-				return true
+			n1, st1 := stepsNeedScreen(s.Then, agent)
+			n2, st2 := stepsNeedScreen(s.Else, agent)
+			if n1 || n2 {
+				return true, false
+			}
+			if st1 && st2 {
+				return false, true
 			}
 		case s.Repeat != nil:
-			if s.Repeat.Until != nil && isScreenCond(*s.Repeat.Until) || stepsNeedScreen(s.Repeat.Steps, agent) || stepsNeedScreen(s.Repeat.Else, agent) {
-				return true
+			if s.Repeat.Until != nil && isScreenCond(*s.Repeat.Until) {
+				return true, false
+			}
+			if n, _ := stepsNeedScreen(s.Repeat.Steps, agent); n {
+				return true, false
+			}
+			if n, _ := stepsNeedScreen(s.Repeat.Else, agent); n {
+				return true, false
 			}
 		}
 	}
-	return false
+	return false, false
 }

@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -25,6 +26,8 @@ type fakeAgent struct {
 	beforeLook func(f *fakeAgent)
 	keyErr     map[string]error
 	textErr    error
+	// releaseAt, when set, is when a held frame is released.
+	releaseAt time.Time
 }
 
 const promptLine = "❯ "
@@ -48,6 +51,17 @@ func (f *fakeAgent) Look(context.Context) (Frame, error) {
 }
 
 func (f *fakeAgent) Wait(ctx context.Context, since uint64, timeout time.Duration) (Frame, error) {
+	if !f.releaseAt.IsZero() && f.frame.Holding {
+		select {
+		case <-time.After(time.Until(f.releaseAt)):
+			next := f.frame
+			next.Holding = false
+			f.set(next)
+			return f.frame, nil
+		case <-ctx.Done():
+			return Frame{}, ctx.Err()
+		}
+	}
 	if len(f.queue) > 0 {
 		f.set(f.queue[0])
 		f.queue = f.queue[1:]
@@ -295,5 +309,174 @@ func TestMultiLineQuestionSendsNothing(t *testing.T) {
 	res := runPrompt(t, f, "hi")
 	if res.Outcome != OutcomeNeedsHuman || len(f.events) != 0 {
 		t.Fatalf("result %+v sent %q", res, f.events)
+	}
+}
+
+func customRecipe(t *testing.T, yaml string) *Recipe {
+	t.Helper()
+	r, err := ParseRecipe([]byte(yaml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep := Check(r); !rep.Valid() {
+		t.Fatal(rep.Errors)
+	}
+	return r
+}
+
+func runCustom(t *testing.T, r *Recipe, agent string, term Terminal, inputs map[string]string) Result {
+	t.Helper()
+	in, err := r.ResolveInputs(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	return (&Run{Recipe: r, Name: "custom", Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
+}
+
+const typeAndSubmit = `version: 1
+inputs:
+  text: {required: true}
+screens: {claude: claude}
+steps:
+  - type: {input: text, on: prompt_empty}
+  - submit: {}
+  - stop: {outcome: ok}
+`
+
+// Someone else's input between the accepted text and its first exact
+// echo: even a recipe without a peer guard never sends Enter, since the
+// draft's proof keeps the revision from before typing (archyAstra, r1 1).
+func TestPeerInputWhileTypingNeverSubmits(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	f.onText = func(f *fakeAgent, text string) []Frame {
+		g := claudeFrame("", promptLine+text)
+		g.CursorCol += len(text)
+		g.PeerRevision = 9
+		return []Frame{g}
+	}
+	res := runCustom(t, customRecipe(t, typeAndSubmit), "claude", f, map[string]string{"text": "hello"})
+	if res.Outcome != OutcomePartial || slices.Contains(f.events, "key enter") {
+		t.Fatalf("result %+v sent %q", res, f.events)
+	}
+}
+
+// A trailing space is part of the text: seen through the cursor, then
+// submitted (archyAstra, r1 1).
+func TestTrailingSpaceIsSeenAndSubmitted(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	res := runPrompt(t, f, "hello ")
+	if res.Outcome != OutcomeOK || !slices.Equal(f.events, []string{"text hello ", "key enter"}) {
+		t.Fatalf("result %+v sent %q", res, f.events)
+	}
+}
+
+// A wait's budget starts before its first look: a held frame released after
+// it is an unmet look, and the next step still reads the screen on the same
+// session (archyAstra, r1 2).
+func TestWaitBudgetCoversAHeldFirstFrame(t *testing.T) {
+	r := customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - wait: {for: [prompt_empty], within: 10ms}
+  - if: {var: {seen: "yes"}}
+    then:
+      - stop: {outcome: ok, reason: seen}
+  - if: {screen: prompt_empty}
+    then:
+      - stop: {outcome: needs_human, reason: "not seen in time, then shown"}
+  - stop: {outcome: needs_human, reason: "not seen"}
+`)
+	held := claudeFrame("", promptLine)
+	held.Holding = true
+	f := newFakeAgent(t, held)
+	f.releaseAt = time.Now().Add(100 * time.Millisecond)
+	res := runCustom(t, r, "claude", f, nil)
+	if res.Outcome != OutcomeNeedsHuman || res.Reason != "not seen in time, then shown" {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+// A path that stops before any screen step needs no session (archyAstra,
+// r1 3).
+func TestNeedsScreenStopsAtAStop(t *testing.T) {
+	r := customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - if: {box: {agent: none}}
+    then:
+      - stop: {outcome: ok, reason: "nothing to do"}
+  - wait: {for: [prompt_empty], within: 3s}
+  - stop: {outcome: ok}
+`)
+	if NeedsScreen(r, "none") || !NeedsScreen(r, "claude") {
+		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
+	}
+	if NeedsScreen(builtinRecipe(t, "workdir-changes"), "claude") || !NeedsScreen(builtinRecipe(t, "prompt"), "codex") {
+		t.Fatal("built-ins")
+	}
+}
+
+// Text the session refuses before writing it was not sent: not an unknown
+// delivery (archyAstra, r1 4); a lost acknowledgement stays one.
+func TestRefusedTextIsNotSent(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	f.textErr = errors.New("text must be printable")
+	res := runPrompt(t, f, "hi")
+	if res.Outcome != OutcomeUnsupported || slices.Contains(res.Sent, "text (unknown)") || len(res.Sent) != 0 {
+		t.Fatalf("refused: %+v", res)
+	}
+	g := newFakeAgent(t, claudeFrame("", promptLine))
+	g.textErr = fmt.Errorf("lost: %w", ErrInputUnknown)
+	if res := runPrompt(t, g, "hi"); res.Outcome != OutcomeDeliveryUnknown || !slices.Equal(res.Sent, []string{"text (unknown)"}) {
+		t.Fatalf("lost: %+v", res)
+	}
+}
+
+// Enter refused before it was written: the text is queued, Enter not sent
+// (archyFable, r1 2).
+func TestRefusedEnterIsPartial(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	f.keyErr = map[string]error{"enter": errors.New("key refused")}
+	res := runCustom(t, customRecipe(t, typeAndSubmit), "claude", f, map[string]string{"text": "hi"})
+	if res.Outcome != OutcomePartial || !slices.Equal(res.Sent, []string{"text", "enter not sent"}) {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+// With no guards, the engine's own draft check decides: a prompt edited
+// after the text was seen (no peer input recorded) gets no Enter
+// (archyFable, r1 3).
+func TestSubmitChecksTheDraftWithoutGuards(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	f.beforeLook = func(f *fakeAgent) {
+		if len(f.events) == 1 { // text sent, before Enter's look
+			g := f.frame
+			g.Lines = slices.Clone(g.Lines)
+			g.Lines[g.CursorRow] = promptLine + "hello!"
+			g.CursorCol++
+			f.set(g)
+		}
+	}
+	res := runCustom(t, customRecipe(t, typeAndSubmit), "claude", f, map[string]string{"text": "hello"})
+	if res.Outcome != OutcomePartial || slices.Contains(f.events, "key enter") {
+		t.Fatalf("result %+v sent %q", res, f.events)
+	}
+}
+
+// The engine refuses Enter as a plain key on a prompt screen even when a
+// file reached it unchecked (Check refuses such a file first), so the rule
+// does not rest on the check alone (archyFable, r1 3).
+func TestPlainEnterOnThePromptIsRefusedByTheEngine(t *testing.T) {
+	f := newFakeAgent(t, claudeFrame("", promptLine))
+	r := customRecipe(t, "version: 1\nscreens: {claude: claude}\nsteps:\n  - stop: {outcome: ok}\n")
+	run := &Run{Recipe: r, Name: "custom", Inputs: map[string]string{}, Box: Box{Fields: map[string]string{"agent": "claude"}, Terminal: f}}
+	run.vars = map[string]string{}
+	s := &Step{Key: &Key{Name: "enter", On: Names{"prompt_empty"}}}
+	run.key(t.Context(), s)
+	if run.result.Outcome != OutcomeInvalid || len(f.events) != 0 {
+		t.Fatalf("result %+v sent %q", run.result, f.events)
 	}
 }
