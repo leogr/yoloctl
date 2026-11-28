@@ -185,3 +185,67 @@ func TestInformationalAnswerIsDeliveredWithoutAPage(t *testing.T) {
 		t.Fatalf("browser %d %q, notice %q", w.Code, w.Body.String(), notice)
 	}
 }
+
+// While a browser reply waits, clicks outside its notice reach the pane,
+// press and release, in the dashboard and standalone; a click on Cancel
+// still ends the reply and reaches nothing behind it (archyAstra's PTY
+// control, extended).
+func TestWaitingReplyNoticeLetsOutsideClicksThrough(t *testing.T) {
+	oldClock := clock
+	now := time.Unix(1000, 0)
+	clock = func() time.Time { return now }
+	t.Cleanup(func() { clock = oldClock })
+	for _, standalone := range []bool{false, true} {
+		for _, waiting := range []bool{false, true} {
+			name := map[bool]string{false: "dashboard", true: "standalone"}[standalone] + "/" + map[bool]string{false: "idle", true: "waiting"}[waiting]
+			t.Run(name, func(t *testing.T) {
+				m := newTestModel(t, 120, 30)
+				m.standalone = standalone
+				surface, capture := mouseCapture(t, m, "\x1b[?1002h\x1b[?1006h")
+				var s *callbackServer
+				var host *fakeCallbackHost
+				if waiting {
+					s, host, _ = startTestCallback(t, true)
+					m.replyWaiting(replyWaitingMsg{id: s.id, server: s, surface: surface, box: "gh"})
+					now = now.Add(noticeAutoTime)
+					m.Update(noticeExpireMsg(m.noticeEpoch))
+				}
+				const x, y = 4, 25
+				for i := 0; i < 2; i++ {
+					if m.toastLayout().contains(x, y) {
+						t.Fatal("the fixture must click outside the notice")
+					}
+					m.Update(click(x, y))
+					m.Update(releaseAt(x, y))
+				}
+				if waiting {
+					// Cancel is still on screen; clicking it ends the reply.
+					var cancel toastButton
+					for _, b := range m.toastLayout().buttons {
+						if b.action == "cancel-reply" {
+							cancel = b
+						}
+					}
+					if cancel.w == 0 {
+						t.Fatal("no Cancel on screen after the outside clicks")
+					}
+					m.Update(click(cancel.x, cancel.y))
+					m.Update(releaseAt(cancel.x, cancel.y))
+					select {
+					case o := <-s.done:
+						if o.kind != "cancelled" || host.cancelled != 1 {
+							t.Fatalf("%+v cancelled=%d", o, host.cancelled)
+						}
+					case <-time.After(3 * time.Second):
+						t.Fatal("Cancel did nothing")
+					}
+				}
+				got := capture()
+				presses, releases := strings.Count(got, "M"), strings.Count(got, "m")
+				if presses != 2 || releases != 2 || !strings.Contains(got, "\x1b[<0;5;") {
+					t.Fatalf("the pane got %q (%d presses, %d releases), want two outside clicks only", got, presses, releases)
+				}
+			})
+		}
+	}
+}

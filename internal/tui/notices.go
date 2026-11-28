@@ -488,6 +488,12 @@ func (m *model) toastMouse(msg tea.Msg, mo tea.Mouse) bool {
 			if hit, _ := m.welcomeTextHit(m.mouseHit(mo)); hit && mo.Mod == 0 {
 				return false
 			}
+			if !m.noticeFocused && m.waitingReply(m.currentToast()) {
+				// A waiting browser reply's notice stays on screen for its
+				// Cancel: a click elsewhere goes, press and release, to its
+				// usual target.
+				return false
+			}
 			m.ownPopupPress(mo.Button)
 			m.closeToast()
 			return true
