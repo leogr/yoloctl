@@ -91,8 +91,9 @@ func TestPaletteOpensAnotherViewAnew(t *testing.T) {
 
 // Q1 (b): every live command is reused, a shell too.
 func TestPaletteReusesEveryLiveCommandWhenAsked(t *testing.T) {
+	old := reuseEveryLiveCommand
+	t.Cleanup(func() { reuseEveryLiveCommand = old })
 	reuseEveryLiveCommand = true
-	t.Cleanup(func() { reuseEveryLiveCommand = false })
 	m := reuseModel(t)
 	openPane(t, m, []string{"space", "view"})
 	tab, _ := openPane(t, m, []string{"box", "exec", "coder", "--", "bash"})
@@ -118,6 +119,8 @@ func TestPaletteReusesChatSpaceViewAndAFollowedLog(t *testing.T) {
 // Q2: an empty pane in the current tab takes the command; with the other
 // answer the open view comes forward and the empty pane stays.
 func TestPaletteEmptyPaneFirst(t *testing.T) {
+	old := emptyPaneFirst
+	t.Cleanup(func() { emptyPaneFirst = old })
 	for _, first := range []bool{true, false} {
 		emptyPaneFirst = first
 		m := reuseModel(t)
@@ -136,7 +139,6 @@ func TestPaletteEmptyPaneFirst(t *testing.T) {
 			t.Fatalf("Q2 (b): reuse first: empty %v active %d", home.Layout.Empty(), m.tabs.Active)
 		}
 	}
-	emptyPaneFirst = true
 }
 
 // The focused copy wins over another, and a match behind a zoomed sibling
@@ -300,5 +302,27 @@ func TestPaletteNextLineClearsTheReuseStatus(t *testing.T) {
 	_ = m.dispatch([]string{"follow", "docs/x.md"})
 	if len(m.tabs.Tabs) != 3 || m.headerStatus != "" || strings.Contains(ansi.Strip(m.inputLine()), "already open") {
 		t.Fatalf("tabs %d status %q", len(m.tabs.Tabs), m.headerStatus)
+	}
+}
+
+// leogr's answers are the shipped defaults: run with the package's own
+// switches, an empty pane in the current tab takes the command (Q2 a) and a
+// shell opens anew (Q1 a) (archyFable r2 1).
+func TestPaletteDefaultsAreLeogrsAnswers(t *testing.T) {
+	m := reuseModel(t)
+	home, _ := openPane(t, m, []string{"space", "view"})
+	openPane(t, m, []string{"box", "attach", "coder"})
+	openPane(t, m, []string{"box", "exec", "coder", "--", "bash"})
+	if err := home.Layout.Split(false, &panes.Pane{}); err != nil {
+		t.Fatal(err)
+	}
+	m.layoutTab(home)
+	typed(m, "box attach coder")
+	if home.Layout.Empty() != nil || m.tabs.Current() != home || len(m.tabs.Tabs) != 3 {
+		t.Fatalf("Q2 a: the empty pane takes it: empty %v active %d tabs %d", home.Layout.Empty() != nil, m.tabs.Active, len(m.tabs.Tabs))
+	}
+	typed(m, "box exec coder -- bash")
+	if len(m.tabs.Tabs) != 4 {
+		t.Fatalf("Q1 a: a shell opens anew: %d tabs", len(m.tabs.Tabs))
 	}
 }
