@@ -453,3 +453,35 @@ func TestChatTableScreenshotThenFences(t *testing.T) {
 		}
 	}
 }
+
+// archyAstra2's fallback case: an attachment inside an HTML comment, one in
+// visible text, then a fence. The chips' literal re-parse finds the hidden
+// token zero times and falls back to the attachment text; the visible file
+// shows and Copy keeps the pinned line.
+func TestCommentedAttachmentKeepsTheVisibleFileAndPinnedCopy(t *testing.T) {
+	m, _, _ := commandChatModel(t)
+	msg := twoImages()
+	msg.Text = "<!-- [Image #1] -->\n\nResult: [Image #2]\n\n```yoloctl\nfollow -- /p/notes.md\n```"
+	for i := range msg.Attachments {
+		msg.Attachments[i].At = strings.Index(msg.Text, imageLabel(i+1))
+	}
+	var copied string
+	m.opts.Copy = func(v string) tea.Cmd { copied = v; return nil }
+	m.Update(IncomingMsg{Message: msg})
+	m.View()
+	m.pick(messageKey(msg))
+	var visible strings.Builder
+	for _, line := range m.body(m.selectedMessage(), 60).lines {
+		if !line.Hidden {
+			visible.WriteString(line.Text)
+			visible.WriteByte('\n')
+		}
+	}
+	if strings.Contains(visible.String(), "one.png") || !strings.Contains(visible.String(), "two.png") {
+		t.Errorf("visible file label: got %q", visible.String())
+	}
+	m.runAction("code")
+	if want := "follow --space trial -- /p/notes.md"; copied != want {
+		t.Errorf("Copy code returned %q; want %q", copied, want)
+	}
+}

@@ -212,7 +212,8 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 				if literal, ok := literalChipLines(msg, tokens, chips, parse, m.widthMethod); ok {
 					base = literal
 				} else {
-					// Not reached for well-formed text: the chips as plain text.
+					// The chips as plain text: reached when a chip's token is not
+					// drawn once (an attachment inside an HTML comment, say).
 					plain := attachmentText(msg)
 					if msg.Artifact != nil {
 						plain = artifactLabel(msg.Artifact)
