@@ -121,9 +121,124 @@ def field(payload, key, inner):
     return value.get(inner) if isinstance(value, dict) else value
 
 
+# The optional report groups, left out of a line before it could exceed
+# LINE_BYTES (the session group first, then the plan group), so they never
+# cost the fields a line already carried.
+PLAN_KEYS = ('plan', 'plan_name')
+SESSION_KEYS = ('cost_usd', 'cost_est', 'lines_added', 'lines_removed', 'cache_warm', 'cache_expires')
+
+
 def encode(out):
-    line = (json.dumps(out, separators=(',', ':'), ensure_ascii=True) + '\n').encode()
-    return line if len(line) <= LINE_BYTES else None
+    candidate = dict(out)
+    for drop in ((), SESSION_KEYS, PLAN_KEYS):
+        for key in drop:
+            candidate.pop(key, None)
+        line = (json.dumps(candidate, separators=(',', ':'), ensure_ascii=True) + '\n').encode()
+        if len(line) <= LINE_BYTES:
+            return line
+    return None
+
+
+PERCENT_LIMIT = 100000  # a plan window's used percent: may exceed 100 (Codex)
+EPOCH_LIMIT = 1 << 40  # Unix seconds
+COST_LIMIT = 1000000.0  # USD
+LINES_LIMIT = 10 ** 9
+
+
+def used_percent(value):
+    """A reported used percentage, rounded, in [0, PERCENT_LIMIT]; or None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= PERCENT_LIMIT:
+        return None
+    return int(value + 0.5)
+
+
+def plan_window(name, used, reset):
+    window = {'w': name, 'pct': used}
+    if reset is not None and 0 < reset < EPOCH_LIMIT:
+        window['reset'] = reset
+    return window
+
+
+def cost(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= COST_LIMIT:
+        return None
+    return round(float(value), 4)
+
+
+ISO_TIME = re.compile(r'([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]+)?Z')
+
+
+def iso_seconds(value):
+    """Unix seconds of a UTC ISO time (YYYY-MM-DDTHH:MM:SS[.f]Z), or None."""
+    import calendar
+    m = ISO_TIME.fullmatch(value) if isinstance(value, str) else None
+    if m is None:
+        return None
+    try:
+        return calendar.timegm(time.strptime(value[:19], '%Y-%m-%dT%H:%M:%S'))
+    except ValueError:
+        return None
+
+
+def claude_plan_session(payload, out):
+    """Claude's plan windows (rate_limits five_hour as 5h, seven_day as
+    week) and session totals (cost, lines changed, prompt cache). Plan windows
+    come only to a subscription, so a cost with them is an estimate at API
+    prices; without them the billing is unknown and cost_est is left out."""
+    limits = payload.get('rate_limits')
+    windows = []
+    if isinstance(limits, dict):
+        for key, name in (('five_hour', '5h'), ('seven_day', 'week')):
+            w = limits.get(key)
+            used = used_percent(w.get('used_percentage')) if isinstance(w, dict) else None
+            if used is not None:
+                windows.append(plan_window(name, used, count(w.get('resets_at'), EPOCH_LIMIT)))
+    if windows:
+        out['plan'] = windows
+    spent = payload.get('cost')
+    if isinstance(spent, dict):
+        usd = cost(spent.get('total_cost_usd'))
+        if usd is not None:
+            out['cost_usd'] = usd
+            if windows:
+                out['cost_est'] = True
+        for key, name in (('total_lines_added', 'lines_added'), ('total_lines_removed', 'lines_removed')):
+            lines = count(spent.get(key), LINES_LIMIT)
+            if lines is not None:
+                out[name] = lines
+    cache = payload.get('prompt_cache')
+    if isinstance(cache, dict):
+        if isinstance(cache.get('warm'), bool):
+            out['cache_warm'] = cache['warm']
+        expires = count(cache.get('expires_at'), EPOCH_LIMIT)
+        if expires:
+            out['cache_expires'] = expires
+
+
+def agy_plan_session(payload, out):
+    """agy's documented plan and cost (not yet seen live): quota.weekly as
+    week and quota.five_hour as 5h, used = 100 x (1 - remaining_fraction),
+    reset_time; plan_tier; cost.total_usd with its own estimated flag."""
+    quota = payload.get('quota')
+    windows = []
+    if isinstance(quota, dict):
+        for key, name in (('five_hour', '5h'), ('weekly', 'week')):
+            w = quota.get(key)
+            left = w.get('remaining_fraction') if isinstance(w, dict) else None
+            if isinstance(left, (int, float)) and not isinstance(left, bool) and 0 <= left <= 1:
+                windows.append(plan_window(name, int(100 * (1 - left) + 0.5), iso_seconds(w.get('reset_time'))))
+    if windows:
+        out['plan'] = windows
+    tier = printable(payload.get('plan_tier'), 32)
+    if tier:
+        out['plan_name'] = tier
+    spent = payload.get('cost')
+    if isinstance(spent, dict):
+        usd = cost(spent.get('total_usd'))
+        if usd is not None:
+            out['cost_usd'] = usd
+            if isinstance(spent.get('estimated'), bool):
+                out['cost_est'] = spent['estimated']
 
 
 def record(payload, now, pid):
@@ -203,6 +318,7 @@ def statusline_record(payload, now, pid, wrapped, handover):
                          ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens')]
                 if None not in parts and sum(parts) <= CONTEXT_TOKENS:
                     out['ctx_used'] = sum(parts)
+    claude_plan_session(payload, out)
     return out
 
 
@@ -267,6 +383,7 @@ def agy_record(payload, now, pid, wrapped, handover):
         out['state'] = 'waiting_permission'
     elif isinstance(state, str) and AGY_STATES.get(state) in STATES:
         out['state'] = AGY_STATES[state]
+    agy_plan_session(payload, out)
     return out
 
 

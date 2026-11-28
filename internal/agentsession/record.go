@@ -177,6 +177,10 @@ type Observed struct {
 	Context *ObservedContext `yaml:"context,omitempty"`
 	// State is the agent's reported state in this launch (see Apply).
 	State *ObservedState `yaml:"state,omitempty"`
+	// Plan and Session are the latest plan and session reports of this
+	// launch, each replaced whole only by a report that carries it.
+	Plan    *ObservedPlan    `yaml:"plan,omitempty"`
+	Session *ObservedSession `yaml:"session,omitempty"`
 	// Diverged is the generation's first main-session report of a
 	// conversation other than the assigned one: evidence that the agent
 	// switched. A later report of the assigned ID never clears it; a new
@@ -227,6 +231,74 @@ type ObservedContext struct {
 	Source  string    `yaml:"source,omitempty"`
 	At      time.Time `yaml:"at"`
 	ReadAt  time.Time `yaml:"read_at"`
+}
+
+// ObservedPlan is an agent's report of its account's plan: usage windows
+// and the plan's name, with the report that set it. A report without plan
+// fields keeps it and its time: the time says when a box observed it.
+type ObservedPlan struct {
+	Windows []ObservedWindow `yaml:"windows,omitempty"`
+	Name    string           `yaml:"name,omitempty"`
+	Source  string           `yaml:"source,omitempty"`
+	// Session is the conversation the report named, when valid.
+	Session string    `yaml:"session,omitempty"`
+	At      time.Time `yaml:"at"`
+	ReadAt  time.Time `yaml:"read_at"`
+}
+
+// ObservedWindow is one plan usage window: its name, the used percent (a
+// reading may exceed 100) and its reset time when reported.
+type ObservedWindow struct {
+	Name     string    `yaml:"name"`
+	Used     int       `yaml:"used"`
+	ResetsAt time.Time `yaml:"resets_at,omitempty"`
+}
+
+// ObservedSession is an agent's own totals for its conversation: cost
+// (CostEstimate nil when the billing is unknown), lines changed and prompt
+// cache, with the report that set them, replaced whole by the next report
+// that carries any of them.
+type ObservedSession struct {
+	CostUSD      *float64  `yaml:"cost_usd,omitempty"`
+	CostEstimate *bool     `yaml:"cost_estimate,omitempty"`
+	LinesAdded   *int64    `yaml:"lines_added,omitempty"`
+	LinesRemoved *int64    `yaml:"lines_removed,omitempty"`
+	CacheWarm    *bool     `yaml:"cache_warm,omitempty"`
+	CacheExpires time.Time `yaml:"cache_expires,omitempty"`
+	Source       string    `yaml:"source,omitempty"`
+	Session      string    `yaml:"session,omitempty"`
+	At           time.Time `yaml:"at"`
+	ReadAt       time.Time `yaml:"read_at"`
+}
+
+// valid reports whether p is within the reader's bounds.
+func (p *ObservedPlan) valid() bool {
+	if len(p.Windows) == 0 && p.Name == "" || p.Name != "" && !observe.ValidPlanName(p.Name) ||
+		!validSource(p.Source) || p.Session != "" && !ValidID(p.Session) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, w := range p.Windows {
+		if !observe.ValidWindowName(w.Name) || seen[w.Name] || w.Used < 0 || w.Used > observe.PercentLimit {
+			return false
+		}
+		seen[w.Name] = true
+	}
+	return true
+}
+
+// valid reports whether s is within the reader's bounds.
+func (s *ObservedSession) valid() bool {
+	switch {
+	case s.CostUSD == nil && s.CostEstimate == nil && s.LinesAdded == nil && s.LinesRemoved == nil && s.CacheWarm == nil && s.CacheExpires.IsZero(),
+		s.CostUSD != nil && (*s.CostUSD < 0 || *s.CostUSD > observe.CostLimit),
+		s.CostEstimate != nil && s.CostUSD == nil,
+		s.LinesAdded != nil && (*s.LinesAdded < 0 || *s.LinesAdded > observe.LinesLimit),
+		s.LinesRemoved != nil && (*s.LinesRemoved < 0 || *s.LinesRemoved > observe.LinesLimit),
+		!validSource(s.Source), s.Session != "" && !ValidID(s.Session):
+		return false
+	}
+	return true
 }
 
 // context is c in the reader's terms, for its bounds.
@@ -347,6 +419,12 @@ func (r *Record) Validate() error {
 		}
 		if o.Diverged != nil && !ValidID(o.Diverged.ID) {
 			return errors.New("session record has an invalid diverged conversation id")
+		}
+		if o.Plan != nil && !o.Plan.valid() {
+			return errors.New("session record has an invalid observed plan")
+		}
+		if o.Session != nil && !o.Session.valid() {
+			return errors.New("session record has an invalid observed session")
 		}
 	}
 	if len(r.Previous) > MaxPrevious {

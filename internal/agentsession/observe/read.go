@@ -175,6 +175,9 @@ type Observation struct {
 	Context *Context
 	// State is the agent's state as this report gives it, or empty.
 	State string
+	// Plan and Session come from status line and query reports (plan.go).
+	Plan    *Plan
+	Session *Session
 	// Subagent events are kept as evidence and never update box values.
 	Subagent bool
 	AgentTS  time.Time
@@ -404,6 +407,15 @@ type wireEvent struct {
 	Wrapped   *bool    `json:"wrapped"`
 	Handover  string   `json:"handover"`
 	State     string   `json:"state"`
+	// Optional plan and session groups (plan.go).
+	Plan         []wirePlanWindow `json:"plan"`
+	PlanName     string           `json:"plan_name"`
+	CostUSD      *float64         `json:"cost_usd"`
+	CostEst      *bool            `json:"cost_est"`
+	LinesAdded   *int64           `json:"lines_added"`
+	LinesRemoved *int64           `json:"lines_removed"`
+	CacheWarm    *bool            `json:"cache_warm"`
+	CacheExpires *int64           `json:"cache_expires"`
 }
 
 // statusLineOnly reports whether w carries a field only status line lines may.
@@ -472,6 +484,8 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	}
 	ts, err := time.Parse(time.RFC3339Nano, w.TS)
 	ctx, ctxOK := w.context()
+	plan, planOK := w.plan()
+	session, sessionOK := w.session()
 	statusLine := w.Event == StatusLine
 	switch {
 	case err != nil || len(w.TS) > 40 || w.V != 1 || w.PID < 1 || !slices.Contains(events, w.Event):
@@ -498,6 +512,8 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case w.hasContext() && !slices.Contains(contextEvents, w.Event):
 		return Observation{}, false
+	case !planOK || !sessionOK || (w.hasPlan() || w.hasSession()) && !slices.Contains(planEvents, w.Event):
+		return Observation{}, false
 	case w.State != "" && (!ValidState(w.State) || !slices.Contains(stateEvents, w.Event) || w.Subagent):
 		return Observation{}, false
 	case slices.Contains(stateOnlyEvents, w.Event) && (w.State == "" || w.Model != "" || w.Effort != "" || w.Source != ""):
@@ -505,7 +521,7 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	}
 	return Observation{
 		Generation: gen, K: k, Offset: end, Event: w.Event, SessionID: w.SessionID, Source: w.Source,
-		Model: w.Model, Effort: w.Effort, Version: w.Version, Context: ctx, State: w.State,
+		Model: w.Model, Effort: w.Effort, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
 		Subagent: w.Subagent || w.Event == "SubagentStop" || w.Event == "SubagentStart", AgentTS: ts, ReadAt: readAt,
 	}, true
 }

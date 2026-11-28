@@ -476,6 +476,23 @@ func TestReadValidatesEveryLine(t *testing.T) {
 		event(Query, `,"model":"gpt-5.6-luna","effort":"high","version":"`+strings.Repeat("9", 33)+`"`),
 		event(Query, `,"model":"gpt-5.6-luna","effort":"high","version":"0.166.0\u001b[31m"`),
 		event("PostModelRequest", `,"version":"0.166.0"`),
+		// Plan and session groups: status line and query lines only, in bounds.
+		event("Stop", `,"plan":[{"w":"5h","pct":1}]`),
+		event("PostModelRequest", `,"cost_usd":0.5`),
+		event(StatusLine, `,"wrapped":false,"plan":[]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1},{"w":"5h","pct":2}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h"}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":-1}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":100001}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1.5}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5H","pct":1}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1,"reset":0}]`),
+		event(StatusLine, `,"wrapped":false,"plan":[{"w":"5h","pct":1,"id":"x"}]`),
+		event(StatusLine, `,"wrapped":false,"plan_name":"P\u0007ro"`),
+		event(StatusLine, `,"wrapped":false,"cost_usd":-0.01`),
+		event(StatusLine, `,"wrapped":false,"cost_est":true`),
+		event(StatusLine, `,"wrapped":false,"lines_added":-1`),
+		event(StatusLine, `,"wrapped":false,"cache_expires":0`),
 	}
 	good := event("SubagentStop", `,"effort":"low","session_id":"`+sidB+`"`)
 	writeEvents(t, f, 1, 0, append(bad, good)...)
@@ -714,6 +731,44 @@ func TestReadAcceptsTheClaudeVectors(t *testing.T) {
 		sl.Context == nil || *sl.Context != (Context{Size: 1000000, Used: 39763, Percent: 4}) {
 		t.Fatalf("status line: %+v %+v", sl, sl.Context)
 	}
+	if want := []PlanWindow{{Name: "5h", Used: 29, ResetsAt: time.Unix(1793136000, 0).UTC()},
+		{Name: "week", Used: 16, ResetsAt: time.Unix(1793692800, 0).UTC()}}; sl.Plan == nil || !slices.Equal(sl.Plan.Windows, want) {
+		t.Fatalf("plan: %+v", sl.Plan)
+	}
+	if s := sl.Session; s == nil || *s.CostUSD != 0.5221 || !*s.CostEstimate || *s.LinesAdded != 0 || *s.LinesRemoved != 0 ||
+		!*s.CacheWarm || !s.CacheExpires.Equal(time.Unix(1793133542, 0)) {
+		t.Fatalf("session: %+v", sl.Session)
+	}
+	for _, o := range res.Observations[:5] {
+		if o.Plan != nil || o.Session != nil {
+			t.Fatalf("plan and session only come from the status line: %+v", o)
+		}
+	}
+}
+
+// A used percent over 100 is a reading (Codex), kept as it is; a group may
+// come alone, and a cost without a label is of unknown billing.
+func TestReadKeepsPlanReadingsAndPartialGroups(t *testing.T) {
+	f := preparedGen(t, 1)
+	writeEvents(t, f, 1, 0,
+		event(Query, `,"model":"gpt-5.6-luna","effort":"high","session_id":"`+sidA+`","plan":[{"w":"5h","pct":105},{"w":"1.5h","pct":0}],"plan_name":"pro"`),
+		event(StatusLine, `,"wrapped":false,"cost_usd":0.52`),
+		event(StatusLine, `,"wrapped":false,"plan_name":"Pro"`))
+	res := read(t, f, 1, Cursor{})
+	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 3 {
+		t.Fatalf("all accepted: %+v", res)
+	}
+	q, c, n := res.Observations[0], res.Observations[1], res.Observations[2]
+	if q.Plan == nil || q.Plan.Name != "pro" || len(q.Plan.Windows) != 2 || q.Plan.Windows[0].Used != 105 ||
+		!q.Plan.Windows[0].ResetsAt.IsZero() || q.Session != nil {
+		t.Fatalf("query plan: %+v", q.Plan)
+	}
+	if c.Plan != nil || c.Session == nil || *c.Session.CostUSD != 0.52 || c.Session.CostEstimate != nil {
+		t.Fatalf("a cost alone, billing unknown: %+v", c.Session)
+	}
+	if n.Plan == nil || n.Plan.Name != "Pro" || n.Plan.Windows != nil || n.Session != nil {
+		t.Fatalf("a plan name alone: %+v", n.Plan)
+	}
 }
 
 // Claude 2.1.312 D6/A+ capture-derived payloads and docs-backed input/dialog/failure fixtures;
@@ -796,6 +851,14 @@ func TestReadAcceptsTheAgyVectors(t *testing.T) {
 	}
 	if c := res.Observations[6].Context; c == nil || *c != (Context{Used: 9120, Percent: -1}) {
 		t.Fatalf("an unknown agy window keeps the used tokens alone: %+v", c)
+	}
+	// Documented format, not yet seen live: weekly remaining 0.77 is 23% used.
+	if p := res.Observations[0].Plan; p == nil || p.Name != "Pro" || len(p.Windows) != 1 ||
+		p.Windows[0] != (PlanWindow{Name: "week", Used: 23, ResetsAt: time.Unix(1793577600, 0).UTC()}) {
+		t.Fatalf("agy plan: %+v", p)
+	}
+	if s := res.Observations[0].Session; s == nil || *s.CostUSD != 0.4213 || !*s.CostEstimate {
+		t.Fatalf("agy cost: %+v", s)
 	}
 }
 

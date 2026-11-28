@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
+	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
 const (
@@ -306,6 +307,89 @@ func TestValidateBoundsObservedValues(t *testing.T) {
 	r.Observed.Model = &ObservedValue{Value: "m"}
 	if err := r.Validate(); err != nil {
 		t.Fatal("a value stored before sources existed stays valid:", err)
+	}
+}
+
+// Each report group is replaced whole, only by a report that carries it: a
+// later report without plan fields keeps the plan and the time a box
+// observed it (DESIGN-r3.1 section 3).
+func TestApplyKeepsEachGroupUntilAReportCarriesIt(t *testing.T) {
+	r := resuming()
+	r.applyDefault(result(3, observe.HealthOK, line(3, 10, "SessionStart", start(convA, "resume"))))
+	cost, lines, warm, est := 0.52, int64(120), true, true
+	reset := time.Unix(1793136000, 0).UTC()
+	r.applyDefault(result(3, observe.HealthOK, line(3, 20, observe.StatusLine, func(o *observe.Observation) {
+		o.SessionID = convA
+		o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 29, ResetsAt: reset}, {Name: "week", Used: 16}}}
+		o.Session = &observe.Session{CostUSD: &cost, CostEstimate: &est, LinesAdded: &lines, CacheWarm: &warm}
+	})))
+	o := r.Observed
+	if o.Plan == nil || len(o.Plan.Windows) != 2 || o.Plan.Windows[0] != (ObservedWindow{Name: "5h", Used: 29, ResetsAt: reset}) ||
+		o.Plan.Source != SourceStatusLine || o.Plan.Session != convA || !o.Plan.At.Equal(time.Unix(2020, 0)) {
+		t.Fatalf("plan: %+v", o.Plan)
+	}
+	if o.Session == nil || *o.Session.CostUSD != 0.52 || !*o.Session.CostEstimate || *o.Session.LinesAdded != 120 || !*o.Session.CacheWarm {
+		t.Fatalf("session: %+v", o.Session)
+	}
+	// A cost-only status line replaces the session group whole and keeps the
+	// plan with its earlier time; a hook without either changes neither.
+	later := 0.61
+	r.applyDefault(result(3, observe.HealthOK,
+		line(3, 30, observe.StatusLine, func(o *observe.Observation) {
+			o.SessionID = convA
+			o.Session = &observe.Session{CostUSD: &later}
+		}),
+		line(3, 40, "Stop", func(o *observe.Observation) { o.SessionID, o.Effort = convA, "high" })))
+	if !o.Plan.At.Equal(time.Unix(2020, 0)) || len(o.Plan.Windows) != 2 {
+		t.Fatalf("a report without plan fields keeps the plan and its time: %+v", o.Plan)
+	}
+	if *o.Session.CostUSD != 0.61 || o.Session.CostEstimate != nil || o.Session.LinesAdded != nil || !o.Session.At.Equal(time.Unix(2030, 0)) {
+		t.Fatalf("the session group is replaced whole: %+v", o.Session)
+	}
+	// A query of the box's own thread (Codex) sets the plan, labelled query.
+	r.applyDefault(result(3, observe.HealthOK, line(3, 50, observe.Query, func(o *observe.Observation) {
+		o.SessionID, o.Model, o.Effort = convA, "gpt-5.6-luna", "high"
+		o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 105}}, Name: "pro"}
+	})))
+	if o.Plan.Source != SourceQuery || o.Plan.Name != "pro" || o.Plan.Windows[0].Used != 105 {
+		t.Fatalf("query plan: %+v", o.Plan)
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := strictyaml.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Record
+	if err := strictyaml.Decode(raw, &back); err != nil || back.Validate() != nil ||
+		back.Observed.Plan.Windows[0].Used != 105 || *back.Observed.Session.CostUSD != 0.61 {
+		t.Fatalf("round trip: %v %+v", err, back.Observed)
+	}
+}
+
+func TestValidateBoundsObservedPlanAndSession(t *testing.T) {
+	neg, cost, yes := int64(-1), 0.5, true
+	for name, edit := range map[string]func(*Observed){
+		"empty plan":       func(o *Observed) { o.Plan = &ObservedPlan{} },
+		"window name":      func(o *Observed) { o.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "Five Hours", Used: 1}}} },
+		"duplicate window": func(o *Observed) { o.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "5h"}, {Name: "5h"}}} },
+		"used over limit": func(o *Observed) {
+			o.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "5h", Used: observe.PercentLimit + 1}}}
+		},
+		"plan name":            func(o *Observed) { o.Plan = &ObservedPlan{Name: "P\x07ro"} },
+		"plan source":          func(o *Observed) { o.Plan = &ObservedPlan{Name: "Pro", Source: "configured"} },
+		"empty session":        func(o *Observed) { o.Session = &ObservedSession{} },
+		"estimate, no cost":    func(o *Observed) { o.Session = &ObservedSession{CostEstimate: &yes} },
+		"negative lines":       func(o *Observed) { o.Session = &ObservedSession{LinesAdded: &neg} },
+		"session conversation": func(o *Observed) { o.Session = &ObservedSession{CostUSD: &cost, Session: "not-a-uuid"} },
+	} {
+		r := resuming()
+		r.BeginObservation(3, observe.HealthOK, "")
+		edit(r.Observed)
+		if r.Validate() == nil {
+			t.Errorf("%s accepted", name)
+		}
 	}
 }
 

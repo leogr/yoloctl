@@ -265,9 +265,13 @@ class WriterTests(WriterBase):
         self.run_hook(payload, ['statusline'])
         line = self.lines()[0]
         self.assertEqual(set(line), {'v', 'event', 'pid', 'ts', 'dur_ms', 'wrapped', 'session_id', 'model',
-                                     'effort', 'version', 'ctx_size', 'ctx_pct', 'ctx_used'})
+                                     'effort', 'version', 'ctx_size', 'ctx_pct', 'ctx_used', 'plan', 'cost_usd',
+                                     'cost_est', 'lines_added', 'lines_removed', 'cache_warm', 'cache_expires'})
         self.assertEqual((line['event'], line['model'], line['effort'], line['version']),
                          ('statusline', 'claude-opus-5-5', 'high', '2.1.311'))
+        raw = (self.gen / 'events.0.jsonl').read_text()
+        for leak in ('/workdir', 'transcript', 'session_name', 'prompt_id', 'hit_ratio', 'miss_causes'):
+            self.assertNotIn(leak, raw)
         # The documented basis of used_percentage: input + cache creation + cache read.
         self.assertEqual((line['ctx_size'], line['ctx_pct'], line['ctx_used']), (1000000, 4, 4 + 16 + 39743))
         self.assertIs(line['wrapped'], False)
@@ -286,6 +290,42 @@ class WriterTests(WriterBase):
         self.run_hook({'model': 'claude-opus-5-5', 'effort': 'high', 'version': 'v\n1'}, ['statusline'])
         self.assertEqual(set(self.lines()[-1]) & {'model', 'effort', 'version'}, {'model', 'effort'},
                          'a control character drops the version')
+
+    def test_statusline_plan_and_session_values(self):
+        base = json.loads((VECTORS / 'statusline.json').read_bytes())
+        for changes, want in (
+                ({}, {'plan': [{'w': '5h', 'pct': 29, 'reset': 1793136000}, {'w': 'week', 'pct': 16, 'reset': 1793692800}],
+                      'cost_usd': 0.5221, 'cost_est': True}),
+                # Plan windows prove a subscription; without them the billing is unknown.
+                ({'rate_limits': None}, {'cost_usd': 0.5221}),
+                # A used percent over 100 is a reading; negatives, booleans and text are not.
+                ({'rate_limits': {'five_hour': {'used_percentage': 105.4, 'resets_at': 1793136000},
+                                  'seven_day': {'used_percentage': -1}}},
+                 {'plan': [{'w': '5h', 'pct': 105, 'reset': 1793136000}], 'cost_usd': 0.5221, 'cost_est': True}),
+                ({'rate_limits': {'five_hour': {'used_percentage': True}, 'seven_day': {'used_percentage': '16'}}},
+                 {'cost_usd': 0.5221}),
+                ({'rate_limits': {'five_hour': {'used_percentage': 3, 'resets_at': 'soon'}}},
+                 {'plan': [{'w': '5h', 'pct': 3}], 'cost_usd': 0.5221, 'cost_est': True}),
+                ({'cost': {'total_cost_usd': -0.5}, 'rate_limits': None}, {})):
+            payload = dict(base, **changes)
+            self.run_hook(payload, ['statusline'])
+            last = self.lines()[-1]
+            self.assertEqual({k: last[k] for k in ('plan', 'cost_usd', 'cost_est') if k in last}, want, changes)
+        last = self.lines()[0]
+        self.assertEqual((last['lines_added'], last['lines_removed'], last['cache_warm'], last['cache_expires']),
+                         (0, 0, True, 1793133542))
+
+    def test_new_groups_are_left_out_before_a_line_is_too_long(self):
+        payload = json.loads((VECTORS / 'statusline.json').read_bytes())
+        out = agent_observe.statusline_record(payload, '2026-10-27T00:00:00Z', 42, False, None)
+        full = agent_observe.encode(out)
+        base = {k: v for k, v in out.items() if k not in agent_observe.PLAN_KEYS + agent_observe.SESSION_KEYS}
+        no_session = {k: v for k, v in out.items() if k not in agent_observe.SESSION_KEYS}
+        size = lambda o: len(json.dumps(o, separators=(',', ':')).encode()) + 1
+        for limit, want in ((len(full), out), (size(no_session), no_session), (size(base), base), (size(base) - 1, None)):
+            with patch.object(agent_observe, 'LINE_BYTES', limit):
+                line = agent_observe.encode(out)
+                self.assertEqual(json.loads(line) if line else None, want, limit)
 
     @IN_BOX_TMPFILE
     def test_stage_prefers_an_unnamed_tmp_file_then_a_pipe(self):
@@ -439,9 +479,12 @@ class AgyWriterTests(WriterBase):
         self.run_hook(self.payload(pending_input_count=3), ['agy'])
         line = self.lines()[0]
         self.assertEqual(set(line), {'v', 'event', 'pid', 'ts', 'dur_ms', 'wrapped', 'session_id', 'model',
-                                     'effort', 'version', 'ctx_size', 'ctx_pct', 'ctx_used', 'state'})
+                                     'effort', 'version', 'ctx_size', 'ctx_pct', 'ctx_used', 'state', 'plan',
+                                     'plan_name', 'cost_usd', 'cost_est'})
         raw = (self.gen / 'events.0.jsonl').read_text()
-        for leak in ('someone@example.com', 'Fix the build', 'transcript', '/workdir', 'Pro', 'explorer', '0.4213'):
+        # Decision 1 keeps the plan tier and the cost; never the e-mail,
+        # the title, paths or subagents.
+        for leak in ('someone@example.com', 'Fix the build', 'transcript', '/workdir', 'explorer', 'subagent_usd'):
             self.assertNotIn(leak, raw)
         self.assertEqual(line['state'], 'idle', 'queued input is not a wait')
 
@@ -462,6 +505,24 @@ class AgyWriterTests(WriterBase):
             self.assertEqual(self.lines()[-1].get('state'), want, changes)
         self.assertTrue(all(line.get('state', 'idle') in agent_observe.STATES for line in self.lines()),
                         'an unmapped agent value writes no state field')
+
+    def test_agy_plan_and_cost(self):
+        for changes, want in (
+                ({}, {'plan': [{'w': 'week', 'pct': 23, 'reset': 1793577600}], 'plan_name': 'Pro',
+                      'cost_usd': 0.4213, 'cost_est': True}),
+                ({'quota': {'weekly': {'remaining_fraction': 0, 'reset_time': '2026-11-02T00:00:00.5Z'},
+                            'five_hour': {'remaining_fraction': 1}},
+                  'cost': {'total_usd': 1, 'estimated': False}, 'plan_tier': 'Ultra'},
+                 {'plan': [{'w': '5h', 'pct': 0}, {'w': 'week', 'pct': 100, 'reset': 1793577600}],
+                  'plan_name': 'Ultra', 'cost_usd': 1.0, 'cost_est': False}),
+                ({'quota': {'weekly': {'remaining_fraction': 1.2, 'reset_time': '2026-11-02'}},
+                  'cost': {'total_usd': 'x'}, 'plan_tier': 'P\nro'}, {}),
+                ({'quota': {'weekly': {'remaining_fraction': 0.5, 'reset_time': 'tomorrow'}}, 'cost': None,
+                  'plan_tier': None}, {'plan': [{'w': 'week', 'pct': 50}]})):
+            self.run_hook(self.payload(**changes), ['agy'])
+            last = self.lines()[-1]
+            self.assertEqual({k: last[k] for k in ('plan', 'plan_name', 'cost_usd', 'cost_est') if k in last},
+                             want, changes)
 
     def test_agy_values_and_bounds(self):
         window = {'context_window_size': 1048576, 'used_percentage': 14.24,
