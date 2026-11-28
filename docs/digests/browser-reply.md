@@ -28,8 +28,8 @@ page; a busy port opens nothing. Open only, Esc and no view log
 
 [FACT] The approval lives with its view, the session, a newer request or one
 use; no clock ends it. The host listener (keep-alives off, 16 KiB headers)
-answers non-matching requests without sending anything; the first matching
-request claims it and closes every other connection. The holder consumes the
+answers a non-matching request with its own page and sends nothing to the
+box; the first matching request claims it and closes every other connection. The holder consumes the
 one-time ID before the bridge sees the request. Private frames carry the
 view's submission (`k`), the holder's verified, body (8 KiB chunks) and done
 answers (`K`) and a cancel (`y`). [3](#source-3) [8](#source-8)
@@ -44,8 +44,8 @@ written; an exited caller gets no delivery. Plain-HTTP redirects to the same
 redirect URL never leaves it; any other Location returns to the browser only
 if it passes the browser URL rule. A page over 1 MiB is withheld (the
 reply still reached the program); others return with `Cache-Control:
-no-store` and a sandbox Content-Security-Policy; a status under 200 is not
-delivered. [9](#source-9) [10](#source-10)
+no-store` and a sandbox Content-Security-Policy; a page with a status
+under 200 is not shown. [9](#source-9) [10](#source-10)
 [11](#source-11)
 
 [FACT] Tests cover parsing and matching, the holder's reads against fake
