@@ -369,7 +369,7 @@ func TestStandaloneParentDoesNotOffer(t *testing.T) {
 	oldOut, oldRun := os.Stdout, runAttachedView
 	defer func() { os.Stdout = oldOut; runAttachedView = oldRun }()
 	os.Stdout = slave
-	runAttachedView = func(context.Context, []string) (bool, error) { return false, nil }
+	runAttachedView = func(context.Context, string, []string) (bool, error) { return false, nil }
 	previous := recreateOfferInteractive
 	t.Cleanup(func() { recreateOfferInteractive = previous })
 	recreateOfferInteractive = func(*cobra.Command) bool { return true }

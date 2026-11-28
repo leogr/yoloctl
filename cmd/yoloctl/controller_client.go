@@ -374,7 +374,7 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 		if err != nil {
 			return err
 		}
-		detached, err := runAttachedView(cmd.Context(), args)
+		detached, err := runAttachedView(cmd.Context(), req.Space, args)
 		var status interface{ ExitCode() int }
 		if errors.As(err, &status) && status.ExitCode() >= 0 {
 			err = &controller.ExitError{Status: status.ExitCode(), Message: err.Error()}

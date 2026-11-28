@@ -40,6 +40,7 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/internal/tui/term"
+	"github.com/leogr/yoloctl/internal/tui/windowtitle"
 	"github.com/leogr/yoloctl/internal/tui/yoloctlcli"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/mattn/go-runewidth"
@@ -96,14 +97,15 @@ type suggestionsMsg struct {
 var debugTUI = os.Getenv("YOLOCTL_TUI_DEBUG") == "1"
 
 type model struct {
-	standalone   bool
-	initialArgs  []string
-	attachPrefix *tea.Key
-	tabs         tabs.Model
-	console      *term.Console // the palette overlay's backing buffer
-	pal          palette.Model
-	program      *tea.Program // for wake/exit sends from session goroutines
-	pending      *atomic.Bool // coalesces onData wakes
+	standalone    bool
+	attachedSpace string // resolved target for the standalone window title
+	initialArgs   []string
+	attachPrefix  *tea.Key
+	tabs          tabs.Model
+	console       *term.Console // the palette overlay's backing buffer
+	pal           palette.Model
+	program       *tea.Program // for wake/exit sends from session goroutines
+	pending       *atomic.Bool // coalesces onData wakes
 	// imageLedger maps native chat preview image IDs to attachment chips
 	// for local copy; bounded, host-wide (IDs are allocated per host).
 	imageLedger *chatimage.Ledger
@@ -1987,34 +1989,20 @@ func (m *model) View() tea.View {
 	v.KeyboardEnhancements = tea.KeyboardEnhancements{ReportEventTypes: true, ReportAlternateKeys: true, ReportAllKeysAsEscapeCodes: true, ReportAssociatedText: true}
 	// Host tracking and encoding are serialized together in host_mouse_encoding.
 	v.MouseMode = tea.MouseModeNone
-	v.WindowTitle = "yoloctl"
+	var title string
 	if t := m.tabs.Current(); t != nil {
-		v.WindowTitle = windowTitle(t.Title())
+		title = t.Title()
 	}
+	space := m.ctxSpace
+	if m.standalone {
+		space = m.attachedSpace
+	}
+	v.WindowTitle = windowtitle.Format(space, title)
 	v.Cursor = m.hostCursor()
 	if o := m.toastLayout(); v.Cursor != nil && o.contains(v.Cursor.X, v.Cursor.Y) {
 		v.Cursor = nil
 	}
 	return v
-}
-
-// titleWrapper is the generated window-title prefix; a nested yoloctl tab
-// reports a title that already carries it.
-const titleWrapper = "yoloctl — "
-
-// windowTitle wraps a tab title once. Only exact leading generated wrappers
-// collapse: interior text, case variants and other dashes stay. An empty or
-// app-name-only remainder (including an older nested build's empty wrapper,
-// which Tab.Title trims) yields the bare name. The stored title is unchanged.
-func windowTitle(title string) string {
-	for strings.HasPrefix(title, titleWrapper) {
-		title = title[len(titleWrapper):]
-	}
-	switch title {
-	case "", "yoloctl", strings.TrimSpace(titleWrapper):
-		return "yoloctl"
-	}
-	return titleWrapper + title
 }
 
 // overlayContent renders the palette overlay: the suggestion menu when
@@ -2610,7 +2598,7 @@ func (m *model) tabStripLabels() []string {
 		if i == active {
 			titleMax = m.cfg.GetTabTitleMaxActive()
 		}
-		title := tabIconTitle(strings.TrimPrefix(m.tabs.Tabs[i].Title(), titleWrapper), icons, method)
+		title := tabIconTitle(windowtitle.TabLabel(m.tabs.Tabs[i].Title()), icons, method)
 		l := circledNumber(i+1) + " " + truncateTabText(title, titleMax, method)
 		if m.tabs.Tabs[i].NoticeAttention {
 			l += " !"

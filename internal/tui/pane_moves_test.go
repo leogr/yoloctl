@@ -235,7 +235,7 @@ func TestEmptyPaneOnEverySessionPath(t *testing.T) {
 			t.Fatalf("the hint says %q:\n%s", want, plain)
 		}
 	}
-	if v.Cursor == nil || v.Cursor.Y != 0 || v.WindowTitle != "yoloctl — first" {
+	if v.Cursor == nil || v.Cursor.Y != 0 || v.WindowTitle != "yoloctl · first" {
 		t.Fatalf("the palette has the cursor and the tab keeps its title: %+v %q", v.Cursor, v.WindowTitle)
 	}
 	_, _ = m.Update(tea.WindowSizeMsg{Width: 90, Height: 24})

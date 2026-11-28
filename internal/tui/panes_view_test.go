@@ -78,6 +78,7 @@ func TestUndividedTabKeepsTheSingleFramePath(t *testing.T) {
 // and no other pane's visible cursor is used.
 func TestDividedTabComposesPanesWithOneCursor(t *testing.T) {
 	m := newTestModel(t, 100, 26)
+	m.ctxSpace = "lab"
 	left := paneSession(t, 24, 100, "sh", "-c", `printf 'left pane'; sleep 30`)
 	right := paneSession(t, 24, 100, "sh", "-c", `printf 'right pane\r\nprompt> '; sleep 30`)
 	tab := splitTab(t, m, left, right)
@@ -105,14 +106,17 @@ func TestDividedTabComposesPanesWithOneCursor(t *testing.T) {
 	if c == nil || c.X != rp.Rect().X+want.X || c.Y != m.chromeRows()+rp.Rect().Y+want.Y {
 		t.Fatalf("host cursor %+v, want the right pane's %+v offset by %+v", c, want, rp.Rect())
 	}
+	if title := m.View().WindowTitle; title != "yoloctl⇢lab · next" {
+		t.Fatalf("window title from the right pane: %q", title)
+	}
 	// Focus the left pane: its cursor (after "left pane") is the only one.
 	tab.Layout.SetFocus(lp)
 	c, want = m.hostCursor(), left.Frame().Cursor
 	if c == nil || c.X != want.X || c.Y != m.chromeRows()+want.Y {
 		t.Fatalf("host cursor %+v, want the left pane's %+v", c, want)
 	}
-	if m.View().WindowTitle != windowTitle(lp.Title()) {
-		t.Fatalf("window title from the focused pane: %q", m.View().WindowTitle)
+	if title := m.View().WindowTitle; title != "yoloctl⇢lab · first" {
+		t.Fatalf("window title from the left pane: %q", title)
 	}
 }
 

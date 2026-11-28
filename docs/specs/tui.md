@@ -243,11 +243,15 @@ grant no action authority. [18](#source-18)
 The holder initializes the template with an empty application title, so quiet
 agents still identify their box; `{title}` alone opts out of initialization.
 With `{agent-icon}` in the template, the holder removes a matching leading icon
-before composition. The tab strip removes an exact leading `yoloctl — ` only
-from its displayed labels. The window title collapses repeated exact leading
-copies into one wrapper, so nested yoloctl views do not stack it; an empty or
-name-only remainder shows `yoloctl`. [1](#source-1) The TUI colors only the active tab's leading icon; inactive
-icons retain their tab's foreground and underline. [8](#source-8)
+before composition. The window title shows `yoloctl⇢SPACE · TAB` using the
+TUI’s current space and active tab title. In `default` it shows `yoloctl · TAB`.
+With no tab title it shows `yoloctl⇢SPACE` or `yoloctl` for `default`.
+Standalone managed attachment, chat and space view use their resolved space
+in the same format.
+Nested yoloctl titles collapse to one wrapper, and the tab
+strip removes one leading wrapper for display. [1](#source-1) The TUI colors
+the active tab's leading icon. Inactive icons retain their tab's foreground
+and underline. [8](#source-8)
 
 [FACT] The first row of each yoloctl-owned tab view is explicit RGB black
 across the full width in every theme, with dark-palette text: chat's top band,
@@ -468,7 +472,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2409-L2457) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2623-L2680) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).

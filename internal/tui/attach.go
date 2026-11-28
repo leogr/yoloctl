@@ -18,12 +18,12 @@ import (
 // RunAttached uses the same terminal, input, selection and host integration as
 // a tab, with no palette or tab strip. The shared CLI still performs all setup.
 // Its inherited session channel prevents recursive frontend startup.
-func RunAttached(ctx context.Context, args []string) (detached bool, err error) {
+func RunAttached(ctx context.Context, space string, args []string) (detached bool, err error) {
 	cfg, err := config.LoadTUI()
 	if err != nil {
 		return false, err
 	}
-	m := &model{pending: &atomic.Bool{}, cfg: cfg, standalone: true, initialArgs: args, imageLedger: chatimage.NewLedger()}
+	m := &model{pending: &atomic.Bool{}, cfg: cfg, standalone: true, attachedSpace: space, initialArgs: args, imageLedger: chatimage.NewLedger()}
 	m.imageRegistry = chatimage.NewRegistry(m.imageLedger)
 	defer m.resetHostMouse(os.Stdout)
 	// runProgram owns context cancellation and graceful terminal cleanup.

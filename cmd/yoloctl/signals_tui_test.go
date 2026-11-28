@@ -24,7 +24,7 @@ func TestTUISignalShutdown(t *testing.T) {
 		ctx, stop := commandSignalContext()
 		defer stop()
 		if mode == "attached" {
-			detached, err := tui.RunAttached(ctx, []string{"-test.run=^TestSignalViewPayload$"})
+			detached, err := tui.RunAttached(ctx, "fixture", []string{"-test.run=^TestSignalViewPayload$"})
 			if err != nil || !detached {
 				t.Fatalf("detach=%t error=%v", detached, err)
 			}
@@ -120,10 +120,12 @@ func testTUISignalShutdown(t *testing.T, mode string, sig syscall.Signal) {
 	var captured bytes.Buffer
 	buf := make([]byte, 32768)
 	ready, finished := "ATTACHED_READY", "DETACHED_CLEANLY"
+	title := []byte("\x1b]2;yoloctl⇢fixture · ")
 	if mode == "palette" {
 		ready, finished = "yoloctl", "TUI_CLOSED_CLEANLY"
+		title = nil
 	}
-	for !bytes.Contains(captured.Bytes(), []byte(ready)) {
+	for !bytes.Contains(captured.Bytes(), []byte(ready)) || !bytes.Contains(captured.Bytes(), title) {
 		n, err := reader.Read(buf)
 		captured.Write(buf[:n])
 		if err != nil {

@@ -73,6 +73,6 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L90) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.
 5. <a id="source-5"></a> [Input regressions](../../internal/tui/notices_test.go#L1) — notice_dialog_test.go and notice_bell_test.go add focus, expiry, button, gesture, standalone and retained history controls.
 6. <a id="source-6"></a> [Shared dialog frame](../../internal/tui/spaceview/dialog.go#L9) — participant/notice border, background and button faces.
-7. <a id="source-7"></a> [Standalone](../../internal/tui/attach.go#L21) — attachment prefix, input ownership and final result.
+7. <a id="source-7"></a> [Standalone](../../internal/tui/attach.go#L21-L100) — `RunAttached` result handling and `attachedKey` input ownership.
 8. <a id="source-8"></a> [Header dropdown anchor](../../internal/tui/popup.go#L9) — shared headerPopupOrigin for notice and space switch.
 9. <a id="source-9"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — the notice yields to the palette shortcuts after earlier input owners.

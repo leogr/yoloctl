@@ -20,6 +20,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/tui/windowtitle"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -672,6 +673,6 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(f.c.render())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
-	v.WindowTitle = "yoloctl — space view"
+	v.WindowTitle = windowtitle.Format(m.opts.Space, "space view")
 	return v
 }

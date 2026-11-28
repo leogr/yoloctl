@@ -22,6 +22,13 @@ func TestTabStripStripsOnlyExactLeadingYoloctlPrefix(t *testing.T) {
 	for _, tc := range []struct{ title, want string }{
 		{"yoloctl — space view", "space view"},
 		{"yoloctl — yoloctl — chat", "yoloctl — chat"},
+		{"yoloctl · chat #space", "chat #space"},
+		{"yoloctl ·chat", "yoloctl ·chat"},
+		{"yoloctl⇢lab · chat #space", "chat #space"},
+		{"yoloctl⇢lab", "yoloctl"},
+		{"Yoloctl⇢lab · chat", "Yoloctl⇢lab · chat"},
+		{"yoloctl→lab · chat", "yoloctl→lab · chat"},
+		{"yoloctl⇢not a space · chat", "yoloctl⇢not a space · chat"},
 		{"other yoloctl — chat", "other yoloctl — chat"},
 		{"yoloctl - chat", "yoloctl - chat"},
 		{"yoloctl – chat", "yoloctl – chat"},
@@ -42,7 +49,12 @@ func TestTabStripStripsOnlyExactLeadingYoloctlPrefix(t *testing.T) {
 
 func TestWindowTitleCollapsesOnlyExactGeneratedPrefixes(t *testing.T) {
 	m := newTestModel(t, 200, 24)
+	m.ctxSpace = "default"
 	if got := m.View().WindowTitle; got != "yoloctl" {
+		t.Fatalf("default space with no tab: window title %q", got)
+	}
+	m.ctxSpace = "yolospace"
+	if got := m.View().WindowTitle; got != "yoloctl⇢yolospace" {
 		t.Fatalf("no tab: window title %q", got)
 	}
 	s, err := term.Start(term.Options{Argv: []string{"true"}, Rows: 20, Cols: 200})
@@ -63,23 +75,33 @@ func TestWindowTitleCollapsesOnlyExactGeneratedPrefixes(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ title, want string }{
-		{"space view", "yoloctl — space view"},
-		{"yoloctl — space view", "yoloctl — space view"},
-		{"yoloctl — yoloctl — yoloctl — chat", "yoloctl — chat"},
-		{"", "yoloctl"},
-		{"yoloctl", "yoloctl"},
-		{"yoloctl — yoloctl", "yoloctl"},
-		{"yoloctl — ", "yoloctl"},
-		{"yoloctl — yoloctl — ", "yoloctl"},
-		{"other yoloctl — chat", "yoloctl — other yoloctl — chat"},
-		{"yoloctl — chat — yoloctl — x", "yoloctl — chat — yoloctl — x"},
-		{"yoloctl — Yoloctl — chat", "yoloctl — Yoloctl — chat"},
-		{"yoloctl - chat", "yoloctl — yoloctl - chat"},
-		{"yoloctl – chat", "yoloctl — yoloctl – chat"},
-		{"Yoloctl — chat", "yoloctl — Yoloctl — chat"},
-		{"yoloctl —chat", "yoloctl — yoloctl —chat"},
-		{"yoloctl —", "yoloctl"},
-		{"yoloctl —x", "yoloctl — yoloctl —x"},
+		{"space view", "yoloctl⇢yolospace · space view"},
+		{"yoloctl — space view", "yoloctl⇢yolospace · space view"},
+		{"yoloctl — yoloctl — yoloctl — chat", "yoloctl⇢yolospace · chat"},
+		{"yoloctl · chat #space", "yoloctl⇢yolospace · chat #space"},
+		{"yoloctl ·chat", "yoloctl⇢yolospace · yoloctl ·chat"},
+		{"yoloctl⇢lab · yoloctl — chat #space", "yoloctl⇢yolospace · chat #space"},
+		{"yoloctl⇢long-existing-space · chat", "yoloctl⇢yolospace · chat"},
+		{"yoloctl⇢lab", "yoloctl⇢yolospace"},
+		{"", "yoloctl⇢yolospace"},
+		{"yoloctl", "yoloctl⇢yolospace"},
+		{"yoloctl — yoloctl", "yoloctl⇢yolospace"},
+		{"yoloctl — ", "yoloctl⇢yolospace"},
+		{"yoloctl — yoloctl — ", "yoloctl⇢yolospace"},
+		{"other yoloctl — chat", "yoloctl⇢yolospace · other yoloctl — chat"},
+		{"chat · yoloctl⇢lab · logs", "yoloctl⇢yolospace · chat · yoloctl⇢lab · logs"},
+		{"yoloctl — chat — yoloctl — x", "yoloctl⇢yolospace · chat — yoloctl — x"},
+		{"yoloctl — Yoloctl — chat", "yoloctl⇢yolospace · Yoloctl — chat"},
+		{"yoloctl - chat", "yoloctl⇢yolospace · yoloctl - chat"},
+		{"yoloctl – chat", "yoloctl⇢yolospace · yoloctl – chat"},
+		{"Yoloctl — chat", "yoloctl⇢yolospace · Yoloctl — chat"},
+		{"yoloctl —chat", "yoloctl⇢yolospace · yoloctl —chat"},
+		{"yoloctl —", "yoloctl⇢yolospace"},
+		{"yoloctl —x", "yoloctl⇢yolospace · yoloctl —x"},
+		{"Yoloctl⇢lab · chat", "yoloctl⇢yolospace · Yoloctl⇢lab · chat"},
+		{"yoloctl→lab · chat", "yoloctl⇢yolospace · yoloctl→lab · chat"},
+		{"yoloctl⇢not a space · chat", "yoloctl⇢yolospace · yoloctl⇢not a space · chat"},
+		{"yoloctl⇢lab·chat", "yoloctl⇢yolospace · yoloctl⇢lab·chat"},
 	} {
 		setTitle(tc.title)
 		stored := tab.Title()
@@ -95,6 +117,18 @@ func TestWindowTitleCollapsesOnlyExactGeneratedPrefixes(t *testing.T) {
 		if again := m.View().WindowTitle; again != got {
 			t.Errorf("%q: nested window title %q; want %q", tc.title, again, got)
 		}
+	}
+	m.ctxSpace = "default"
+	for _, title := range []string{"chat #space", "yoloctl · chat #space", "yoloctl⇢lab · chat #space"} {
+		setTitle(title)
+		if got := m.View().WindowTitle; got != "yoloctl · chat #space" {
+			t.Errorf("default space with tab %q: window title %q", title, got)
+		}
+	}
+	m.ctxSpace = "Default"
+	setTitle("chat #space")
+	if got := m.View().WindowTitle; got != "yoloctl⇢Default · chat #space" {
+		t.Fatalf("space named Default: window title %q", got)
 	}
 }
 

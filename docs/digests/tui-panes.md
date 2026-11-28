@@ -18,10 +18,9 @@ holds two panes, each pane's bar ([pane chrome](tui-pane-chrome.md)).
 - **No new mechanism:** panes add no holder, program or persistence.
 [1](#source-1) [2](#source-2) [3](#source-3)
 
-[FACT] The focused pane of the current tab is the single source of every
-window-level fact:
+[FACT] The focused pane of the current tab determines:
 - the keys a tab takes;
-- the window title;
+- the tab portion of the window title [15](#source-15);
 - the host cursor;
 - focus reports, which go to that pane only.
 
@@ -80,7 +79,7 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 2. <a id="source-2"></a> [Tabs](../../internal/tui/tabs/tabs.go#L1-L238) — `Tab.Layout`, `Focused`, `CloseCurrent`, `ClosePane`, `Owner`, `Select`.
 3. <a id="source-3"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L1) — geometry, refusal, focus, resize, removal, hit-testing.
 4. <a id="source-4"></a> [Per-pane geometry and focus](../../internal/tui/host_geometry.go#L57-L91) — `resizeSurfaces`, `laidOut` (pane rectangles on demand), `layoutTab` (also resizes sessions); `syncFocus` and `eachPane` in frames.go; `closeFocusedPane`, `startPane` in tui.go.
-5. <a id="source-5"></a> [Pane composition](../../internal/tui/tui.go#L1905-L1956) — `composePanes` and the divided and undivided rendering paths in `View`.
+5. <a id="source-5"></a> [Pane composition](../../internal/tui/tui.go#L1907-L1958) — `composePanes` and the divided and undivided rendering paths in `View`.
 6. <a id="source-6"></a> [Composer](../../internal/tui/panes/compose.go#L1-L349) — `Compose`, `placeRow`, `drawBorders`, `renderRow`; goldens in panes/testdata via compose_test.go.
 7. <a id="source-7"></a> [Selection rows](../../internal/tui/selection.go#L120) — `selectionLines` per pane frame.
 8. <a id="source-8"></a> [Model tests](../../internal/tui/panes_view_test.go#L1) — undivided path seam, divided composition, cursor, title, benchmarks.
@@ -89,4 +88,5 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 11. <a id="source-11"></a> [Mouse routing](../../internal/tui/mouse.go#L23-L169) — `mouseOwner`, `tabTop`, `paneAt`, `paneOwner`, `focusPaneAt`, `dropPaneOwners`, `mouseTarget`, `deliverMouse`; press, hover and wheel in `handleMouse`.
 12. <a id="source-12"></a> [Selection](../../internal/tui/selection.go#L21-L81) — `selectionScrollDirection`, `selectionTarget`, `selectMouse`.
 13. <a id="source-13"></a> [Host mouse mode](../../internal/tui/host_mouse_encoding.go#L56-L96) — `wantedMouseTracking`, `wantedMousePixels` from the focused pane.
-14. <a id="source-14"></a> [Focused pane cursor](../../internal/tui/tui.go#L2152-L2164) — `hostCursor` reads the focused frame and offsets its cursor by the pane rectangle.
+14. <a id="source-14"></a> [Focused pane cursor](../../internal/tui/tui.go#L2140-L2153) — `hostCursor` reads the focused frame and offsets its cursor by the pane rectangle.
+15. <a id="source-15"></a> [Window title inputs](../../internal/tui/tui.go#L1992-L2000) — `View` forms the window title from the space and active tab’s title.

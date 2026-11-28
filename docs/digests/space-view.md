@@ -127,7 +127,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L101-L152) — breakpoints and `render`.
 15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1249) — `yoloRow`; `chatRows` at L972.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
-17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L528-L638) — `mouse`, `activateBox`, `attach`.
+17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L529-L639) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L17-L43) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L114) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L16-L69) — request wire format.
@@ -138,10 +138,10 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 25. <a id="source-25"></a> [tabrequest_test.go](../../internal/tui/term/tabrequest_test.go#L1) — PTY child request test.
 26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L82) — running-space completion.
 27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L160) — `titleBar` (warnings at L204-L224, fitted at L254); `summaryChips` L593, `frameTop` L800, `vmLabel` L833, legend L895.
-28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L226-L239) — `agentIcon` two-column slot.
+28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L227-L240) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
-30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L518) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
+30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L531) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L226; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L86-L121) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L43, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.

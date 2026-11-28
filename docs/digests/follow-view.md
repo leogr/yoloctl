@@ -10,8 +10,9 @@ Each read or completion rechecks the running VM and current bootstrap grants. It
 changes mounts, updates a controller or falls back to host reads. `--host`
 explicitly reads an ordinarily readable host regular file, relative to launch
 cwd, without a VM; it rejects an explicit `--space`. In-box and operator
-invocations are refused. The pane/window title contains only the path: relative inside the
-space default workdir (launch cwd for `--host`), absolute outside. This display
+invocations are refused. The pane title and standalone window title show a
+path relative inside the space default workdir (launch cwd for `--host`) or
+absolute outside. This display
 base is pinned at launch; the reader keeps its absolute path. The file name is
 not repeated inside the view: body row zero starts the file viewport, all but
 the footer row are available to it, and pointer hits use that same origin.

@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
+	"github.com/leogr/yoloctl/internal/tui/windowtitle"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -269,7 +270,7 @@ func (m *Model) View() tea.View {
 	v.AltScreen = true
 	// All motion, so a buttonless pointer can highlight click targets.
 	v.MouseMode = tea.MouseModeAllMotion
-	v.WindowTitle = "yoloctl — chat"
+	v.WindowTitle = windowtitle.Format(m.opts.Space, "chat")
 	if m.focus == focusComposer && m.overlay == nil {
 		v.Cursor = tea.NewCursor(composerIndent+cursorCol, m.layout.inputTop+cursorRow-first)
 	}

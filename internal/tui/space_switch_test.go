@@ -70,6 +70,9 @@ func TestSpaceSwitchConfirmationAndWarnings(t *testing.T) {
 	if len(m.tabs.Tabs) != 1 || m.ctxSpace != "first" {
 		t.Fatal("default Enter changed the space")
 	}
+	if title := m.View().WindowTitle; !strings.HasPrefix(title, "yoloctl⇢first · ") {
+		t.Fatalf("title after cancelling the switch: %q", title)
+	}
 	if line, _ := m.pal.Line(); line != "keep this" {
 		t.Fatal("cancel lost the palette draft")
 	}
@@ -77,6 +80,9 @@ func TestSpaceSwitchConfirmationAndWarnings(t *testing.T) {
 	_, _ = m.Update(key('y', 0, "y"))
 	if len(m.tabs.Tabs) != 0 || m.ctxSpace != "second" || !m.focusPalette || m.confirm != nil {
 		t.Fatal("confirmed switch did not close all tabs")
+	}
+	if title := m.View().WindowTitle; title != "yoloctl⇢second" {
+		t.Fatalf("title after switching spaces: %q", title)
 	}
 	if line, _ := m.pal.Line(); line != "" {
 		t.Fatal("switch retained draft")
@@ -316,6 +322,9 @@ func TestSpacePinOperatorBoundary(t *testing.T) {
 	}
 	if m.ctxSpace != "bound" || !m.spaceBound {
 		t.Fatal("env overrode endpoint metadata")
+	}
+	if title := m.View().WindowTitle; title != "yoloctl⇢bound" {
+		t.Fatalf("title for a bound operator: %q", title)
 	}
 	m.openSpacePicker()
 	if m.spacePicker != nil {

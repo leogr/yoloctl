@@ -17,6 +17,19 @@ import (
 
 var sizes = [][2]int{{200, 60}, {160, 50}, {132, 50}, {120, 45}, {100, 40}, {80, 30}, {64, 30}, {48, 24}, {40, 20}, {24, 10}, {20, 7}, {19, 6}, {1, 1}, {80, 3}}
 
+func TestViewWindowTitleUsesSpace(t *testing.T) {
+	for _, tc := range []struct{ space, want string }{
+		{"lab", "yoloctl⇢lab · space view"},
+		{"default", "yoloctl · space view"},
+	} {
+		m := New(t.Context(), Options{Space: tc.space})
+		m.w, m.h = 80, 24
+		if got := m.View().WindowTitle; got != tc.want {
+			t.Errorf("space %q: space view window title %q; want %q", tc.space, got, tc.want)
+		}
+	}
+}
+
 // Every layout must fit the terminal exactly: no horizontal scrolling, ever.
 func TestRenderFitsEveryWidth(t *testing.T) {
 	for _, size := range sizes {
