@@ -56,15 +56,49 @@ also when it ends before reading a request), cleaned to one line, and
 keeps Attach.
 [9](#source-9) [10](#source-10)
 
+[FACT] With `chat.terminal_peek: live` (the default; `readonly` keeps the
+box-use read-only screen and Attach) the chat runs its own live view in
+process: the hidden `--chat-view` frontend of `box attach`, with the same
+exact-session guard flags, keeps a private copy of the session's terminal,
+draws its styled grid (inverse video shown as swapped colours) around the
+cursor, and pans locally with Shift+arrows; it sends no resize and no
+colours. Act here, once chosen (its Enter and repeats are consumed), sends
+each later key and each paste as the terminal's own encoding, in order,
+through one writer apart from the frames, and the release of a key the
+session got goes to it when its keyboard mode asks for releases. A paste
+holding an escape, input before the screen exists, or a full queue is
+refused whole; from then on nothing is taken, not even a following Enter,
+until the person chooses Act here again; the refusal is never replaced by a
+newer screen, and the screen stays. The call's receipt is awaited as long
+as the caller does; leaving the view cancels and joins the call (a receipt
+already received (success, exit, detach with its request or an uncertain
+receipt) is kept, also over a later cancel; two-minute fail-safe
+for that join); the end shows an uncertain receipt with its
+operation ID, the exit status, the controller's reason or the holder's
+refusal, "the session ended" for a clean exit, and a diagnostic line only
+for an end nothing explains. The activating Enter stays consumed through its
+repeats until released, and only an admitted press has its release sent. Ctrl+] or Back returns to the list; Full session
+opens the exact Attach. When Act here ends by itself the view holds:
+one line says why ("NAME went on" when the same launch's wait ended, in
+warning colour "session replaced", "status unavailable", a refusal or a
+failed screen), and every key, Ctrl+C and Reconnect's included, does
+nothing until Ctrl+] or a click, so keys typed for that session reach it or
+nothing. While acting, a click on another row leaves Act here without
+holding, Back and Full session run on their release, and a click on the
+live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source-10)
+[11](#source-11) [12](#source-12)
+
 ## Sources
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L171) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
 2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L49) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L221) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L994).
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L222) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L994).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L176) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.
 7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L269).
 8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L109) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.
 9. <a id="source-9"></a> [Preview host](../../cmd/yoloctl/chat_peek.go#L50) — `chatPeeker`, `peekPump`, `runChatPeek`, `peekLoop`; chat_peek_test.go.
-10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L41) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.
+10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L67) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.
+11. <a id="source-11"></a> [Live view](../../cmd/yoloctl/chat_live.go#L142) — `callControllerChatView`, `liveReplica`, `chatLiveViewer`, `liveHandle.Send`, `runChatLive`; `ChildKeyBytes`/`PasteBytes` in internal/tui/terminal_keys.go; `actingKey`, `panPeek`, `endActing`, `peekView` in chatui/peek.go and `styledRuns` in peek_style.go; chat_live_test.go, peek_test.go.
+12. <a id="source-12"></a> [Setting](../../internal/config/tui.go#L79) — `TUIChat.TerminalPeek`, `TerminalPeekMode`, the default tui.yaml; `TestTerminalPeekMode`.

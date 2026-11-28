@@ -12,10 +12,25 @@ import (
 )
 
 type keyTerminal interface {
-	KeyboardFlags() int
-	EncodeKey(terminal.Key) ([]byte, error)
+	KeyEncoder
 	SendInput([]byte) error
 }
+
+// KeyEncoder is a terminal replica that encodes keys in its current modes.
+type KeyEncoder interface {
+	KeyboardFlags() int
+	EncodeKey(terminal.Key) ([]byte, error)
+}
+
+// ChildKeyBytes encodes a host key press, or its release, for a child
+// terminal exactly as a pane does: layout text, modifiers and the child's
+// keyboard modes (a release is empty unless the child asked for releases).
+func ChildKeyBytes(target KeyEncoder, k tea.Key, release bool) ([]byte, error) {
+	return childKey(target, k, release)
+}
+
+// PasteBytes is a paste as a child receives it, bracketed when it asked.
+func PasteBytes(content string, bracketed bool) []byte { return pasteBytes(content, bracketed) }
 
 // UV's CSI-u decoder swaps the XTerm Meta/Super bit positions for Kitty;
 // its CSI ~ / ABCDFHPQS paths currently omit that conversion. Apply it only
@@ -63,7 +78,7 @@ func (m *model) sendKey(target keyTerminal, k tea.Key, release bool) {
 // The host has already applied keyboard layout/IME processing. Preserve those
 // logical codepoints, including all Kitty modifiers, rather than reconstructing
 // text from a US keymap. The native encoder handles the legacy terminal modes.
-func childKey(target keyTerminal, k tea.Key, release bool) ([]byte, error) {
+func childKey(target KeyEncoder, k tea.Key, release bool) ([]byte, error) {
 	flags := target.KeyboardFlags()
 	if flags != 0 {
 		return kittyKey(k, release, flags), nil

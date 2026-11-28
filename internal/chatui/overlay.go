@@ -199,6 +199,7 @@ func (m *Model) settingRows() []settingRow {
 		{"copy", "Copy on select", onOff(m.copyOnSelect, "on", "off"), "Releasing a drag copies the selection", true},
 		{"clipboard", "Host clipboard", policy(m.opts.Clipboard), "seams.clipboard in ~/.config/yoloctl/tui.yaml", false},
 		{"browser", "Open links", policy(m.opts.Browser), "seams.browser (on · ask · off) in ~/.config/yoloctl/tui.yaml", false},
+		{"terminal-peek", "Waiting terminals", terminalPeekLabel(m.opts.TerminalPeek), "chat.terminal_peek (live · readonly) in ~/.config/yoloctl/tui.yaml", false},
 		{"availability", "Availability", m.availabilityDetail(), "/away [reason] or /back. Connection-wide; typing does not change it.", false},
 	}
 }
@@ -1019,3 +1020,11 @@ func (m *Model) exactAttachResolved(msg AttachTargetMsg, launch LaunchIdentity) 
 // sessionChangedText refuses an action on a session that is not the one
 // the person saw.
 const sessionChangedText = "This session changed. Select its current wait."
+
+// terminalPeekLabel names what On you offers for a waiting terminal.
+func terminalPeekLabel(mode string) string {
+	if mode == "live" {
+		return "live · Act here"
+	}
+	return "read-only screen"
+}

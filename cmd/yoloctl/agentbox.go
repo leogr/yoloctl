@@ -248,6 +248,9 @@ session or space operation by request ID and never replay input.
 	addPassthroughFlag(cmd)
 	cmd.Flags().Bool("box-use", false, "Use the structured collaborative terminal interface (JSON Lines over stdin/stdout)")
 	cmd.MarkFlagsMutuallyExclusive("box-use", "passthrough")
+	cmd.Flags().Bool(chatViewFlag, false, "The chat's own live view of an exact session")
+	_ = cmd.Flags().MarkHidden(chatViewFlag)
+	cmd.MarkFlagsMutuallyExclusive(chatViewFlag, "box-use", "passthrough")
 	addChatAttachFlags(cmd)
 	return cmd
 }

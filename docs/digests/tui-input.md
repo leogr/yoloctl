@@ -130,13 +130,13 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 2. <a id="source-2"></a> [palette.go](../../internal/tui/palette/palette.go#L25) — `Insert`, `set`, `singleLine`, `Submit`, `CompletionInput`.
 3. <a id="source-3"></a> [complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L100) — `Complete` and result parsing.
 4. <a id="source-4"></a> [tui.go](../../internal/tui/tui.go#L1446-L1682) — `handleKey`, `handleRunningKey`, tab close.
-5. <a id="source-5"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L1-L294) — host normalization, `sendKey`, `childKey`, `kittyKey` and functional mapping.
+5. <a id="source-5"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L1-L309) — host normalization, `sendKey`, `childKey`, `kittyKey` and functional mapping.
 6. <a id="source-6"></a> [tui.go](../../internal/tui/tui.go#L759) — `Update`, release/paste routing, `sendInput`, input notices and `reportViewErrors`.
 7. <a id="source-7"></a> [terminal_keys_test.go](../../internal/tui/terminal_keys_test.go#L1) — negotiated bytes, restored Enter/Ctrl+J, modifier matrix, release ownership, independent modifier oracle and palette Tab reports.
 8. <a id="source-8"></a> [keys_test.go](../../internal/tui/keys_test.go#L1-L122) — legacy decode/encode, Control text, reserved chords and DECCKM.
 9. <a id="source-9"></a> [dependencies_test.go](../../internal/tui/dependencies_test.go#L1-L136) — pinned host decoder/renderer/keyboard-stack regressions and palette input loop.
 10. <a id="source-10"></a> [Mouse delivery and selection boundaries](terminal-mouse.md) — native encoding, gesture ownership, console coordinates and selection limits.
-11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L339) — configuration, commented defaults and load.
+11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L357) — configuration, commented defaults and load.
 12. <a id="source-12"></a> [debug.go](../../internal/tui/debug.go#L1-L28) — opt-in input diagnostics.
 13. <a id="source-13"></a> [tui.go](../../internal/tui/tui.go#L1612) — `View`, host keyboard enhancement requests.
 14. <a id="source-14"></a> [Display snapshots, history and focus](terminal-display.md) — focus state, mode gating and input-delivery regressions.
@@ -165,4 +165,4 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L1992-L2000) — `View` uses the selected or attached space and current tab title.
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L313) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L685) — `View` formats its title using `opts.Space`.
-38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L371-L389) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
+38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L377-L395) — `callControllerTerminal` passes `req.Space` to `RunAttached`.

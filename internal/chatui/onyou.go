@@ -67,6 +67,7 @@ type onYouState struct {
 	// press is the action under the last mouse press: a click acts on its
 	// release over the same action, as everywhere else.
 	press action
+	model *Model // for the live screen's state
 }
 
 // actOnYou runs one of a row's actions (value: the action, extra: the row's
@@ -268,7 +269,7 @@ func (m *Model) onYouCount() int {
 // The channel's selection and focus stay as they were.
 func (m *Model) openOnYou() {
 	if m.onYou == nil {
-		m.onYou = &onYouState{}
+		m.onYou = &onYouState{model: m}
 	}
 	m.overlay = nil
 	m.suggest = nil
@@ -343,6 +344,12 @@ func (o *onYouState) actions(r onYouRow) []onYouAction {
 		if r.wait.unavailable {
 			return nil
 		}
+		if o.model != nil && o.model.acting {
+			return []onYouAction{{"back", "Back"}, {"attach", "Full session"}}
+		}
+		if o.model != nil && o.model.livePeek() {
+			return []onYouAction{{"act", "Act here"}, {"attach", "Attach to this session"}}
+		}
 		return []onYouAction{{"attach", "Attach to this session"}}
 	}
 	if o.conflict != nil && *o.conflict == r.key {
@@ -366,6 +373,15 @@ func (m *Model) onYouTranscript(width int) []transcriptRow {
 	var out []transcriptRow
 	plain := func(text string, st spaceview.Style) transcriptRow {
 		return transcriptRow{kind: rowDecor, runs: []run{deco("  ", spaceview.Style{}), deco(truncate(m.widthMethod, text, max(width-3, 1), "…"), st)}}
+	}
+	if m.actHold != "" {
+		// Held after Act here ended by itself: Ctrl+] first, so a narrow
+		// pane still shows the way back.
+		st := spaceview.Style{FG: t.Label}
+		if m.actHoldWarn {
+			st = spaceview.Style{FG: t.Warn, Bold: true}
+		}
+		out = append(out, plain("Ctrl+] back · "+m.actHold, st))
 	}
 	if len(rows) == 0 {
 		out = append(out, plain("No requests in loaded chat or current agent reports.", spaceview.Style{FG: t.Dim}))
@@ -463,6 +479,18 @@ func (m *Model) onYouHeading() string {
 // was handled; other keys (global shortcuts) keep working.
 func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 	o := m.onYou
+	if m.actHold != "" {
+		// Keys typed for the session reach it or nothing: none act here
+		// until a deliberate Ctrl+] (or a click).
+		if key == peekBackKey {
+			m.releaseHold()
+		}
+		return nil, true
+	}
+	if m.acting && m.peekHandle != nil {
+		m.actingKey(k, key) // every key goes to the session but Ctrl+]
+		return nil, true
+	}
 	rows, _ := m.onYouRows()
 	i, ok := m.onYouSelected(rows)
 	// Text while a reply prepared here waits: the person chose to edit it,
@@ -486,12 +514,14 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		}
 	case "left", "shift+tab":
 		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
-			o.action = (o.action + n - 1) % n
+			o.action = (max(o.action, 0) + n - 1) % n
 		}
 	case "right":
 		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
 			o.action = (o.action + 1) % n
 		}
+	case "shift+left", "shift+right", "shift+up", "shift+down":
+		m.panPeek(key) // the preview's window, locally
 	case "tab":
 		if o.prepared != nil {
 			return m.editPreparedFromOnYou(""), true
@@ -529,7 +559,18 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 		m.closeOnYou()
 		return m.showMessage(r.key.id)
 	case id == "attach" && r.wait != nil:
+		m.acting = false
 		return m.requestExactAttach(r.wait.account, r.wait.launch)
+	case id == "act" && r.wait != nil && m.livePeek():
+		// The click or Enter that chose Act here is consumed here; only
+		// later keys reach the session.
+		m.acting, m.actSkip = true, true
+		m.peekHandle.Activate() // a deliberate choice: input is taken again
+		o.action = 0
+		m.say(levelInfo, "Keys go to "+r.wait.name+" · Ctrl+] back")
+	case id == "back" && r.wait != nil:
+		m.acting = false
+		o.action = 0
 	case id == "open-draft":
 		m.openExistingDraft(r.key)
 	case id == "back":
@@ -631,6 +672,13 @@ func (m *Model) editPreparedFromOnYou(text string) tea.Cmd {
 // onYouPaste is a paste while the view is open: it edits a reply prepared
 // from here, in its channel, and nothing else.
 func (m *Model) onYouPaste(text string) {
+	if m.actHold != "" {
+		return // held: nothing acts until Ctrl+] or a click
+	}
+	if m.acting && m.peekHandle != nil {
+		m.peekHandle.Send(PeekInput{Paste: text})
+		return
+	}
 	if !m.preparedShown() {
 		m.say(levelInfo, "Nothing to paste into here · Esc returns to "+m.name)
 		return
@@ -671,8 +719,27 @@ func (m *Model) onYouAt(x, y int) (questionKey, action, bool) {
 // onYouPress records the action under a press; nothing runs yet.
 func (m *Model) onYouPress(x, y int) {
 	o := m.onYou
+	if m.actHold != "" {
+		m.releaseHold() // the click returns to the list and does nothing else
+		o.press = action{}
+		return
+	}
 	k, act, ok := m.onYouAt(x, y)
 	o.press = action{}
+	if m.acting {
+		// A click on the live screen, or anywhere outside the rows, keeps
+		// the keyboard on the session. Back and Full session stay as they
+		// are from press to release, which runs them; a click on another
+		// row is the person's own way out (it leaves, with no hold).
+		if !ok || k == o.sel {
+			if ok && act.Kind == actOnYou {
+				o.press = act
+			}
+			return
+		}
+		m.acting = false
+		m.clearNotice()
+	}
 	if !ok {
 		return
 	}
@@ -742,6 +809,10 @@ func (m *Model) OpenView(id string) bool {
 func (m *Model) onYouHints() (placeholder string, keys [][2]string) {
 	o := m.onYou
 	switch {
+	case m.actHold != "":
+		return "Ctrl+] back · " + m.actHold, [][2]string{{"Ctrl+]", "back"}}
+	case m.acting:
+		return "Keys go to the session · Ctrl+] back", [][2]string{{"Ctrl+]", "back"}}
 	case o.prepared != nil:
 		return "Prepared · Tab edit · Esc discard",
 			[][2]string{{"Tab/type", "edit"}, {"Esc", "discard"}, {"Ctrl+G", "channels"}}
@@ -782,8 +853,8 @@ func (m *Model) runOnYouSelected() tea.Cmd {
 		return nil
 	}
 	actions := m.onYou.actions(rows[i])
-	if len(actions) == 0 {
-		return nil
+	if len(actions) == 0 || m.onYou.action < 0 {
+		return nil // nothing focused: a new choice comes first
 	}
 	return m.runOnYou(rows[i], actions[min(m.onYou.action, len(actions)-1)].id)
 }

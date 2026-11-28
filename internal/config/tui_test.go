@@ -214,6 +214,9 @@ func TestDefaultTUIYAMLMatchesDefaults(t *testing.T) {
 		t.Errorf("palette heights %q/%q != documented defaults 1/75%%",
 			parsed.GetPaletteMinHeight(), parsed.GetPaletteMaxHeight())
 	}
+	if parsed.TerminalPeekMode() != zero.TerminalPeekMode() || parsed.Chat.TerminalPeek != "live" {
+		t.Errorf("chat.terminal_peek %q != default live", parsed.Chat.TerminalPeek)
+	}
 	if parsed.GetPaletteBg() != "auto" {
 		t.Errorf("palette_bg %q != auto", parsed.GetPaletteBg())
 	}
@@ -312,5 +315,16 @@ func TestImagesSeamDefaultsOn(t *testing.T) {
 	var def TUI
 	if err := yaml.Unmarshal([]byte(defaultTUIYAML), &def); err != nil || def.Seams.Images == nil || !*def.Seams.Images {
 		t.Fatal("default config does not spell images out")
+	}
+}
+
+func TestTerminalPeekMode(t *testing.T) {
+	for value, want := range map[string]string{"": "live", "live": "live", "readonly": "readonly", "other": "live"} {
+		if got := (&TUI{Chat: TUIChat{TerminalPeek: value}}).TerminalPeekMode(); got != want {
+			t.Errorf("%q: %q, want %q", value, got, want)
+		}
+	}
+	if (*TUI)(nil).TerminalPeekMode() != "live" {
+		t.Error("nil config is live")
 	}
 }

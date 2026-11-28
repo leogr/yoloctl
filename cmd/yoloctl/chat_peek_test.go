@@ -139,7 +139,7 @@ func TestChatPeekLookupEndsWithThePreview(t *testing.T) {
 		return chatui.AttachTargetMsg{Err: ctx.Err()}
 	}, func(tea.Msg) {})(chatui.PeekRequest{Key: "k", Account: "msol5"})
 	<-started
-	stop()
+	stop.Stop()
 	select {
 	case <-ended:
 	case <-time.After(2 * time.Second):

@@ -86,7 +86,7 @@ separate checks. [8](#source-8) [20](#source-20)
 1. <a id="source-1"></a> [Embedded profile](../../internal/agentprofile/builtin/opencode.yaml#L1) — launch, state and secrets.
 2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L16) — launch, install, import and completion.
 3. <a id="source-3"></a> [Upstream TUI CLI](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/cli/cmd/tui.ts#L108) — auto approval.
-4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L144) — OpenCode defaults.
+4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L162) — OpenCode defaults.
 5. <a id="source-5"></a> [Feature recipe](../../internal/features/opencode.go#L3) — installation.
 6. <a id="source-6"></a> [Upstream installer](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/script/postinstall.mjs#L23) — native selection and target.
 7. <a id="source-7"></a> [Capabilities](../../internal/capabilities/capabilities.go#L232) — network.opencode.

@@ -73,7 +73,7 @@ narrow sizes, the idle legend and standalone. PTY tests skip without `fs.pty.all
 
 ## Sources
 
-1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L19-L130) — `PanePrefix`, `DefaultPanePrefix`, `GetPanePrefix`; the documented default in `defaultTUIYAML`.
+1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L19-L148) — `PanePrefix`, `DefaultPanePrefix`, `GetPanePrefix`; the documented default in `defaultTUIYAML`.
 2. <a id="source-2"></a> [Chords](../../internal/tui/keys.go#L56-L170) — `chord`, `parseChord`, `matches`, `controlByte`, `resolvePanePrefix`; `Run` reports the notice.
 3. <a id="source-3"></a> [Prefix](../../internal/tui/pane_prefix.go#L1-L365) — `prefixLayer`, `armPrefix`, `disarmPrefix`, `checkPrefix`, `prefixedKey`, `forwardPrefix`, `takeConsumedRelease`, `resizeBorder`, `startNewTab`, `cancelNewTab`, `endNewTab`; `dispatch` and `inputLine` in tui.go.
 4. <a id="source-4"></a> [Key table](../../internal/tui/pane_prefix.go#L366) — `paneBinding`, `paneKeys`, `splitAct`; disarm calls in `Update` and `handleMouse`.

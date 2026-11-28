@@ -235,10 +235,13 @@ type Options struct {
 	ResolveAttach func(account string) tea.Cmd
 	// Attach opens a resolved target's session; it reports ActionResultMsg.
 	Attach func(AttachTarget) tea.Cmd
-	// Peek starts a read-only screen of the exact running session a
-	// terminal wait was observed on, delivering PeekFrameMsg for req.Key
-	// until the returned stop is called. Nil offers no preview.
-	Peek func(req PeekRequest) (stop func())
+	// Peek starts a screen of the exact running session a terminal wait
+	// was observed on, delivering PeekFrameMsg for req.Key until stopped.
+	// It sends nothing to the session until the view sends input through
+	// the handle, only after an explicit Act here. Nil offers no preview.
+	Peek func(req PeekRequest) PeekHandle
+	// TerminalPeek is "live" (Act here is offered) or "readonly".
+	TerminalPeek string
 	// SaveNick persists a new display nickname and answers NickSavedMsg.
 	SaveNick func(nick string) tea.Cmd
 	// Reconnect restarts the client stream with saved settings. The host
@@ -418,13 +421,29 @@ type Model struct {
 	onYou          *onYouState
 	onYouAnswered  map[questionKey]bool
 	onYouDismissed map[questionKey]bool
-	// peekKey names the running read-only screen (peek.go), peekStop ends
+	// peekKey names the running screen (peek.go), peekHandle drives
 	// it, peek is its newest frame.
-	peekRow  string // the row whose preview runs
-	peekKey  string // its run's own key
-	peekRuns uint64
-	peekStop func()
-	peek     *PeekFrameMsg
+	peekRow    string // the row whose preview runs
+	peekKey    string // its run's own key
+	peekRuns   uint64
+	peekHandle PeekHandle
+	peek       *PeekFrameMsg
+	// acting: Act here gave the live screen the keyboard (peek.go);
+	// actSkip consumes the activating key's repeats; livePaste collects a
+	// streamed paste; peekPanX/Y move the shown window locally.
+	acting  bool
+	actSkip bool
+	// livePressed: keys whose press the live session got, so their
+	// release goes to that same session.
+	livePressed        map[string]PeekHandle
+	livePaste          string
+	peekPanX, peekPanY int
+	// actHold: Act here ended by itself; the view says why and takes
+	// every key, doing nothing, until Ctrl+] or a click. peekReq is the
+	// running peek's request.
+	actHold     string
+	actHoldWarn bool
+	peekReq     PeekRequest
 }
 
 // wireLineBytes approximates the text one IRC line carries after the relay
@@ -562,6 +581,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.suggest = nil
 	case tea.PasteEndMsg:
 		m.pasting = false
+		if paste := m.livePaste; paste != "" {
+			m.livePaste = ""
+			if m.acting && m.peekHandle != nil {
+				m.peekHandle.Send(PeekInput{Paste: paste})
+			}
+		}
 		m.refreshSuggest()
 	case tea.PasteMsg:
 		if m.linkPrompt != nil || m.overlay != nil {
@@ -581,6 +606,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.editor.foldPaste(start)
 		}
 		m.refreshSuggest()
+	case tea.KeyReleaseMsg:
+		m.liveRelease(msg)
 	case tea.KeyPressMsg:
 		return m, m.runPending(m.key(msg))
 	case tea.MouseMsg:
@@ -917,7 +944,20 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.clearNotice()
 	}
 	if m.pasting && m.onYou != nil {
-		return nil // no editor takes a paste while the view covers it
+		// No editor takes a paste while the view covers it; the live
+		// screen, while acting, takes it as text.
+		// The whole paste is sent at its end, as one input.
+		if m.acting && m.peekHandle != nil {
+			switch k.Code {
+			case tea.KeyEnter:
+				m.livePaste += "\n"
+			case tea.KeyTab:
+				m.livePaste += "\t"
+			default:
+				m.livePaste += k.Text
+			}
+		}
+		return nil
 	}
 	if m.pasting {
 		m.quitArmed = false
@@ -935,6 +975,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	// Only the explicitly focused, displayed action owns r. Pasted or
 	// extended committed text above/below always goes to the composer.
+	// Act here and its held state own every key, before any other action
+	// such as Reconnect can take one.
+	if m.onYou != nil && (m.acting || m.actHold != "") {
+		cmd, _ := m.onYouKey(k, strings.ToLower(k.Keystroke()))
+		return cmd
+	}
 	if cmd, handled := m.reopenKey(k); handled {
 		return cmd
 	}

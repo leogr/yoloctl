@@ -359,6 +359,12 @@ func reportClientDetached(cmd *cobra.Command, req controller.Request, err error)
 
 func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req controller.Request) (result error) {
 	passthrough, _ := cmd.Flags().GetBool("passthrough")
+	if chatView, _ := cmd.Flags().GetBool(chatViewFlag); chatView {
+		if _, holder := chatAttachExpected(cmd); holder == "" {
+			return asUserError(errors.New("--chat-view needs an exact session"))
+		}
+		return callControllerChatView(cmd, target, req)
+	}
 	boxUse, _ := cmd.Flags().GetBool("box-use")
 	if boxUse {
 		if passthrough {

@@ -7,20 +7,37 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 type peekLog struct {
-	started []PeekRequest
-	stopped int
+	started   []PeekRequest
+	stopped   int
+	inputs    []PeekInput
+	activated int
+	refuse    bool // the session admits nothing
 }
+
+type fakePeek struct{ log *peekLog }
+
+func (f fakePeek) Stop() { f.log.stopped++ }
+func (f fakePeek) Send(in PeekInput) bool {
+	if f.log.refuse {
+		return false
+	}
+	f.log.inputs = append(f.log.inputs, in)
+	return true
+}
+func (f fakePeek) Activate() { f.log.activated++ }
 
 func peekModel(t *testing.T) (*Model, *peekLog) {
 	t.Helper()
 	m, _, _ := terminalModel(t)
 	log := &peekLog{}
-	m.opts.Peek = func(req PeekRequest) func() {
+	m.opts.Peek = func(req PeekRequest) PeekHandle {
 		log.started = append(log.started, req)
-		return func() { log.stopped++ }
+		return fakePeek{log}
 	}
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
@@ -160,5 +177,392 @@ func TestPeekReasonIsOneCleanLine(t *testing.T) {
 	}
 	if !strings.Contains(view(m), "Preview unavailable: holder refused the session") {
 		t.Fatalf("reason:\n%s", view(m))
+	}
+}
+
+func livePeekModel(t *testing.T) (*Model, *peekLog) {
+	t.Helper()
+	m, log := peekModel(t)
+	m.opts.TerminalPeek = "live"
+	m.openOnYou()
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: []string{"Allow writing?", "> Allow once   Deny"}, Rows: 24, CursorRow: 1, CursorVisible: true})
+	return m, log
+}
+
+// Act here gives the live screen the keyboard: the choosing Enter and its
+// repeats are consumed, later keys go as key presses, pastes as one paste,
+// Shift+arrows pan locally, Ctrl+] comes back.
+func TestActHereSendsOnlyLaterKeys(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	if out := view(m); !strings.Contains(out, " Act here ") {
+		t.Fatalf("live mode offers Act here:\n%s", out)
+	}
+	press(m, tea.KeyEnter, 0) // Act here
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
+	if !m.acting || len(log.inputs) != 0 {
+		t.Fatalf("the choosing Enter and its repeats are consumed: acting %v inputs %v", m.acting, log.inputs)
+	}
+	press(m, tea.KeyEnter, 0) // a fresh press goes
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
+	press(m, tea.KeyEscape, 0)
+	press(m, 'c', tea.ModCtrl)
+	press(m, tea.KeyRight, tea.ModShift) // local pan, never sent
+	m.Update(tea.PasteMsg{Content: "a\tb"})
+	m.Update(tea.PasteStartMsg{})
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'z', Text: "z"}))
+	m.Update(tea.PasteEndMsg{})
+	got := []string{}
+	for _, in := range log.inputs {
+		if in.Paste != "" {
+			got = append(got, "paste:"+in.Paste)
+		} else {
+			got = append(got, "key:"+in.Key.String())
+		}
+	}
+	if want := "key:enter|key:y|key:esc|key:ctrl+c|paste:a\tb|paste:x\tz"; strings.Join(got, "|") != want {
+		t.Fatalf("inputs %q, want %q", strings.Join(got, "|"), want)
+	}
+	if log.inputs[1].Key.Text != "y" || m.peekPanX != 8 {
+		t.Fatalf("a typed y is a key press with its text; Shift+→ panned: %+v pan %d", log.inputs[1].Key, m.peekPanX)
+	}
+	if !strings.Contains(view(m), "Live terminal") || m.onYou == nil {
+		t.Fatalf("live view:\n%s", view(m))
+	}
+	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl}))
+	n := len(log.inputs)
+	if m.acting {
+		t.Fatal("Ctrl+] leaves the live screen")
+	}
+	press(m, tea.KeyRight, 0)
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
+	if len(log.inputs) != n {
+		t.Fatalf("nothing reaches the session after Ctrl+]: %d→%d", n, len(log.inputs))
+	}
+}
+
+// An input the host refuses ends Act here and holds: the screen stays, the
+// reason shows, and no key acts until Ctrl+].
+func TestRefusedInputHoldsTheView(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	screen := m.peek
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, InputErr: "input is not being taken; nothing more was sent"})
+	if m.acting || m.peek != screen || !m.actHoldWarn || !strings.Contains(view(m), "Ctrl+] back · input refused") {
+		t.Fatalf("refusal: acting %v screen kept %v hold %q\n%s", m.acting, m.peek == screen, m.actHold, view(m))
+	}
+	press(m, tea.KeyEnter, 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
+	if m.acting || len(log.inputs) != 0 || m.actHold == "" {
+		t.Fatal("held: no key acts")
+	}
+	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl}))
+	if m.actHold != "" {
+		t.Fatal("Ctrl+] leaves the held state")
+	}
+}
+
+// A box restart while acting: the old wait goes, the new one comes; keys
+// typed meanwhile, Ctrl+C included, reach nothing and quit nothing.
+func TestRestartWhileActingHolds(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, At: time.Now()}) // the old wait is gone
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchB, StateWaitingPermission, now)}, At: now})
+	if m.acting || !m.actHoldWarn || !strings.Contains(m.actHold, "session replaced") {
+		t.Fatalf("restart: acting %v hold %q", m.acting, m.actHold)
+	}
+	press(m, tea.KeyEnter, 0)
+	press(m, tea.KeyEnter, 0)
+	m.Update(tea.KeyPressMsg(tea.Key{Code: 'n', Text: "n"}))
+	press(m, tea.KeyEnter, 0)
+	var quit bool
+	for range 2 {
+		if cmd := press(m, 'c', tea.ModCtrl); cmd != nil {
+			if _, ok := cmd().(tea.QuitMsg); ok {
+				quit = true
+			}
+		}
+	}
+	if len(log.inputs) != 1 || quit || m.onYou == nil {
+		t.Fatalf("only the y before the restart went; nothing quit: %+v quit %v", log.inputs, quit)
+	}
+}
+
+// The ordinary case: the prompt is answered and the wait ends on the same
+// launch. The view says so plainly and holds; one Ctrl+] returns.
+func TestAnsweredPromptHoldsPlainly(t *testing.T) {
+	m, _ := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchA, State: RuntimeState{Kind: StateWorking, Source: "hook", At: now}}}, At: now})
+	if m.acting || m.actHoldWarn || !strings.Contains(m.actHold, "went on") {
+		t.Fatalf("answered: hold %q warn %v", m.actHold, m.actHoldWarn)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 24, Height: 12})
+	if !strings.Contains(view(m), "Ctrl+]") {
+		t.Fatalf("the way back is visible at 24 columns:\n%s", view(m))
+	}
+}
+
+// A wide screen at 40×12: the window follows the cursor's column, says
+// which columns it shows, and Shift+arrows pan without input.
+func TestLiveScreenPansToTheCursor(t *testing.T) {
+	m, log := peekModel(t)
+	m.opts.TerminalPeek = "live"
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	m.openOnYou()
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
+	row := strings.Repeat(" ", 60) + "Allow once" + strings.Repeat(" ", 10) + "\x1b[7mDeny\x1b[27m"
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"", row}, Rows: 2, Cols: 100, CursorRow: 1, CursorCol: 80, CursorVisible: true})
+	view(m)
+	var shown strings.Builder
+	for _, r := range m.peekView(m.transcriptWidth()) {
+		for _, x := range r.runs {
+			shown.WriteString(x.Text)
+		}
+		shown.WriteString("\n")
+	}
+	if out := shown.String(); !strings.Contains(out, "Deny") || !strings.Contains(out, "cols 58–92/100") {
+		t.Fatalf("cursor column in view:\n%s", out)
+	}
+	before := m.peekPanX
+	press(m, tea.KeyLeft, tea.ModShift)
+	if m.peekPanX >= before || len(log.inputs) != 0 {
+		t.Fatalf("Shift+← pans locally: %d→%d inputs %v", before, m.peekPanX, log.inputs)
+	}
+}
+
+// Inverse video stays visible: the selected cell swaps its colours.
+func TestStyledRunsShowInverseVideo(t *testing.T) {
+	theme := spaceview.NewTheme(true, nil, nil)
+	runs := styledRuns("> \x1b[7mAllow once\x1b[27m   Deny \x1b]8;;x\x1b\\\x1b[1;38;5;196mX\x1b[0m", theme)
+	var sel, plain, red *run
+	for i := range runs {
+		switch strings.TrimSpace(runs[i].Text) {
+		case "Allow once":
+			sel = &runs[i]
+		case "Deny":
+			plain = &runs[i]
+		case "X":
+			red = &runs[i]
+		}
+	}
+	if sel == nil || plain == nil || red == nil {
+		t.Fatalf("runs %+v", runs)
+	}
+	if sel.Style.FG != plain.Style.BG || sel.Style.BG != plain.Style.FG {
+		t.Fatalf("inverse swaps colours: %+v vs %+v", sel.Style, plain.Style)
+	}
+	if !red.Style.Bold || red.Style.FG != spaceview.PaletteColor(196) {
+		t.Fatalf("SGR colours and bold: %+v", red.Style)
+	}
+	for _, r := range runs {
+		if strings.ContainsAny(r.Text, "\x1b\x07") {
+			t.Fatalf("an escape reached the text: %q", r.Text)
+		}
+	}
+}
+
+// Read-only mode, an unavailable screen, or a replaced launch offer no
+// live input.
+func TestNoActHereWithoutALiveScreen(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.opts.TerminalPeek = "readonly"
+	if strings.Contains(view(m), " Act here ") {
+		t.Fatal("read-only mode offers no Act here")
+	}
+	m.opts.TerminalPeek = "live"
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
+	if strings.Contains(view(m), " Act here ") {
+		t.Fatal("no Act here without a screen")
+	}
+	m2, log2 := livePeekModel(t)
+	m2.onYou.action = 0
+	press(m2, tea.KeyEnter, 0) // acting
+	now := time.Now()
+	m2.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchB, StateWaitingPermission, now)}, At: now})
+	press(m2, tea.KeyEnter, 0)
+	if m2.acting || len(log2.inputs) != 0 {
+		t.Fatalf("a replaced launch ends acting before any key: %v %v", m2.acting, log2.inputs)
+	}
+}
+
+// A live screen that fails ends Act here: later keys reach nothing.
+func TestFailedLiveScreenEndsActing(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0) // Act here
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
+	press(m, tea.KeyEnter, 0)
+	if m.acting || len(log.inputs) != 0 {
+		t.Fatalf("acting %v inputs %v", m.acting, log.inputs)
+	}
+}
+
+// A key the session got gets its release there; the activating key's
+// release stays here, and so does one whose session is gone.
+func TestLiveReleasesFollowTheirPress(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0) // Act here
+	m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyEnter}))
+	press(m, tea.KeyRight, 0)
+	m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyRight}))
+	if len(log.inputs) != 2 || log.inputs[0].Release || !log.inputs[1].Release || log.inputs[1].Key.Code != tea.KeyRight || log.activated != 1 {
+		t.Fatalf("inputs %+v activated %d", log.inputs, log.activated)
+	}
+	press(m, tea.KeyLeft, 0)
+	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl})) // back before the release
+	m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyLeft}))
+	if len(log.inputs) != 4 || !log.inputs[3].Release {
+		t.Fatalf("the release follows its press after Back: %+v", log.inputs)
+	}
+}
+
+// The held Enter that chose Act here stays consumed across a pan.
+func TestActivatingEnterStaysConsumedAcrossAPan(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0) // Act here, held
+	press(m, tea.KeyRight, tea.ModShift)
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
+	if len(log.inputs) != 0 {
+		t.Fatalf("the repeat reached the session: %+v", log.inputs)
+	}
+	m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyEnter}))
+	press(m, tea.KeyEnter, 0)
+	if len(log.inputs) != 1 {
+		t.Fatalf("a fresh Enter after the release goes: %+v", log.inputs)
+	}
+}
+
+// A press the session did not admit sends no release later.
+func TestNoReleaseForANotAdmittedPress(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	log.refuse = true
+	press(m, tea.KeyLeft, 0)
+	log.refuse = false
+	m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyLeft}))
+	if len(log.inputs) != 0 {
+		t.Fatalf("release without its press: %+v", log.inputs)
+	}
+}
+
+// The hold owns every key: with chat disconnected, Shift+Tab then Enter
+// does not reconnect.
+func TestHoldOwnsKeysOverReconnect(t *testing.T) {
+	m, _ := livePeekModel(t)
+	reconnects := 0
+	m.opts.Reconnect = func() tea.Cmd { reconnects++; return nil }
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	m.endActing("session replaced", true)
+	m.connected, m.connectionEnded = false, true
+	press(m, tea.KeyTab, tea.ModShift)
+	press(m, tea.KeyEnter, 0)
+	if reconnects != 0 || m.actHold == "" {
+		t.Fatalf("held keys reconnected: %d hold %q", reconnects, m.actHold)
+	}
+}
+
+// A failed inventory read while acting: only "status unavailable", and no
+// "Keys go to" left behind.
+func TestFailedReadWhileActingSaysUnavailable(t *testing.T) {
+	m, _ := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	m.Update(AgentsMsg{Err: errors.New("inventory unavailable")})
+	out := view(m)
+	if m.acting || !strings.Contains(m.actHold, "status unavailable") || strings.Contains(out, "went on") || strings.Contains(out, "Keys go to") {
+		t.Fatalf("hold %q\n%s", m.actHold, out)
+	}
+}
+
+// A click on another waiting row while acting is a leave, not a hold.
+func TestClickElsewhereLeavesActHere(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.opts.Identities["msol6"] = Identity{Name: "sol6", Nick: "sol6", Box: true, Agent: "codex"}
+	now := time.Now()
+	other := LaunchIdentity{BoxID: "box-sol6", Generation: 1, Holder: "9@2026-11-28T10:00:00Z"}
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now), "msol6": waiting(other, StateWaitingInput, now.Add(time.Second))}, At: now})
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0) // Act here on sol5
+	view(m)
+	y := -1
+	for i, row := range m.onYou.rows {
+		if row.key == terminalKey("msol6", other).extra() {
+			y = m.onYou.top + i - m.onYou.scroll
+			break
+		}
+	}
+	if y < 0 {
+		t.Fatal("no sol6 row")
+	}
+	click(m, 3, y)
+	if m.acting || m.actHold != "" || len(log.inputs) != 0 {
+		t.Fatalf("click elsewhere: acting %v hold %q inputs %v", m.acting, m.actHold, log.inputs)
+	}
+}
+
+// A click on the live screen while acting keeps the keyboard on the
+// session; ↓ Enter typed next still reaches it.
+func TestClickOnTheLiveScreenKeepsActing(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	out := view(m)
+	y := -1
+	for i, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "Allow once") {
+			y = i
+			break
+		}
+	}
+	if y < 0 {
+		t.Fatalf("no live screen line:\n%s", out)
+	}
+	click(m, 6, y)
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyEnter, 0)
+	if !m.acting || len(log.inputs) != 2 {
+		t.Fatalf("click on the screen: acting %v inputs %+v", m.acting, log.inputs)
+	}
+}
+
+// Full session pressed while acting, a redraw, then the release on the
+// same cell: it opens the exact attach.
+func TestFullSessionClickSurvivesARedraw(t *testing.T) {
+	m, _ := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	out := view(m)
+	x, y := -1, -1
+	for i, line := range strings.Split(out, "\n") {
+		if c := strings.Index(line, "Full session"); c >= 0 {
+			x, y = ansi.StringWidth(line[:c])+2, i
+			break
+		}
+	}
+	if y < 0 {
+		t.Fatalf("no Full session button:\n%s", out)
+	}
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	view(m) // a redraw between press and release
+	m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if m.attaching == nil || m.attaching.expect == nil || *m.attaching.expect != launchA {
+		t.Fatalf("Full session did not open the exact attach; acting %v\n%s", m.acting, view(m))
 	}
 }

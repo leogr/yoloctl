@@ -63,6 +63,24 @@ type TUI struct {
 	Session    TUISession           `yaml:"session,omitempty"`
 	Seams      TUISeams             `yaml:"seams,omitempty"`
 	Markdown   TUIMarkdown          `yaml:"markdown,omitempty"`
+	Chat       TUIChat              `yaml:"chat,omitempty"`
+}
+
+// TUIChat is how the chat view behaves.
+type TUIChat struct {
+	// TerminalPeek is what the On you view offers for a waiting terminal:
+	// "live" (default) adds Act here, a live view that takes keys after an
+	// explicit choice; "readonly" shows the read-only screen and Attach.
+	TerminalPeek string `yaml:"terminal_peek,omitempty"`
+}
+
+// TerminalPeekMode reports chat.terminal_peek: "readonly" when set so,
+// "live" otherwise (the default, also for an unknown value).
+func (t *TUI) TerminalPeekMode() string {
+	if t != nil && t.Chat.TerminalPeek == "readonly" {
+		return "readonly"
+	}
+	return "live"
 }
 
 // TUIMarkdown is how rendered Markdown views (chat, follow) draw content.
@@ -361,6 +379,12 @@ markdown:
   # Draw admitted mermaid fences (flowcharts, sequence diagrams) as text
   # diagrams in chat and follow, on this host only. Off keeps code cards.
   mermaid: true
+
+chat:
+  # A waiting terminal in chat's On you view: live (default) offers Act
+  # here, answering inside the view after you choose it; readonly shows a
+  # read-only screen and Attach only.
+  terminal_peek: live
 `
 
 // LoadTUI reads tui.yaml. A missing file is materialized with explicit

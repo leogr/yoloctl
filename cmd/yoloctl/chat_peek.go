@@ -47,8 +47,8 @@ type peekScreen struct {
 // of an exact chat attachment: existing holder only, never a start): the
 // preview only ever asks it for the screen and waits for changes, so it
 // sends no input and no resize.
-func chatPeeker(ctx context.Context, space string, resolve func(ctx context.Context, account string) tea.Msg, send func(tea.Msg)) func(chatui.PeekRequest) func() {
-	return func(req chatui.PeekRequest) func() {
+func chatPeeker(ctx context.Context, space string, resolve func(ctx context.Context, account string) tea.Msg, send func(tea.Msg)) func(chatui.PeekRequest) chatui.PeekHandle {
+	return func(req chatui.PeekRequest) chatui.PeekHandle {
 		ctx, cancel := context.WithCancel(ctx)
 		frames := newPeekPump(ctx, send)
 		// The one-minute allowance starts at selection and covers the
@@ -69,16 +69,25 @@ func chatPeeker(ctx context.Context, space string, resolve func(ctx context.Cont
 				frames.put(chatui.PeekFrameMsg{Key: req.Key, Err: err.Error()})
 			}
 		}()
-		return func() { first.Stop(); cancel() }
+		return readOnlyPeek(func() { first.Stop(); cancel() })
 	}
 }
+
+// readOnlyPeek is the read-only preview's handle: it takes no input.
+type readOnlyPeek func()
+
+func (stop readOnlyPeek) Stop()                 { stop() }
+func (readOnlyPeek) Send(chatui.PeekInput) bool { return false }
+func (readOnlyPeek) Activate()                  {}
 
 // peekPump delivers a peek's frames to the view, at most one waiting: a
 // newer frame replaces one the view has not taken yet.
 type peekPump struct {
 	mu      sync.Mutex
 	pending *chatui.PeekFrameMsg
-	ready   chan struct{}
+	// refusals are never replaced by a newer screen; they go first.
+	refusals []chatui.PeekFrameMsg
+	ready    chan struct{}
 }
 
 func newPeekPump(ctx context.Context, send func(tea.Msg)) *peekPump {
@@ -91,9 +100,12 @@ func newPeekPump(ctx context.Context, send func(tea.Msg)) *peekPump {
 			case <-p.ready:
 			}
 			p.mu.Lock()
-			frame := p.pending
-			p.pending = nil
+			frame, refusals := p.pending, p.refusals
+			p.pending, p.refusals = nil, nil
 			p.mu.Unlock()
+			for _, r := range refusals {
+				send(r)
+			}
 			if frame != nil {
 				send(*frame)
 			}
@@ -104,7 +116,11 @@ func newPeekPump(ctx context.Context, send func(tea.Msg)) *peekPump {
 
 func (p *peekPump) put(frame chatui.PeekFrameMsg) {
 	p.mu.Lock()
-	p.pending = &frame
+	if frame.InputErr != "" {
+		p.refusals = append(p.refusals, frame)
+	} else {
+		p.pending = &frame
+	}
 	p.mu.Unlock()
 	select {
 	case p.ready <- struct{}{}:

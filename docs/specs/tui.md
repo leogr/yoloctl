@@ -195,7 +195,9 @@ editable, literal reply to that message, inert to Enter until edited)
 [62](#source-62),
 an On you view (`/waiting` or Ctrl+G) of questions addressed to the local
 account across joined channels' loaded history [63](#source-63), and terminal
-waits whose Attach joins only the observed running session [64](#source-64),
+waits whose Attach joins only the observed running session, with a read-only
+screen and, by default, Act here for answering in place (`chat.terminal_peek`)
+[64](#source-64),
 explicit human channel selection that requests JOIN when needed (with drafts
 kept and fresh catalog/server ACL admission), while background updates and
 explicit part never automatically rejoin [18](#source-18),

@@ -106,7 +106,13 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		return func() tea.Msg { return s.resolveAttach(cmd, account) }
 	}
 	opts.Attach = chatAttacher(target.Space, requests)
-	opts.Peek = chatPeeker(ctx, target.Space, func(ctx context.Context, account string) tea.Msg { return s.resolveAttachIn(ctx, cmd, account) },
+	opts.TerminalPeek = prefs.TerminalPeekMode()
+	// Live mode: the in-process live view; read-only: the box-use preview.
+	viewer := chatPeeker
+	if opts.TerminalPeek == "live" {
+		viewer = chatLiveViewer
+	}
+	opts.Peek = viewer(ctx, target.Space, func(ctx context.Context, account string) tea.Msg { return s.resolveAttachIn(ctx, cmd, account) },
 		func(msg tea.Msg) {
 			if s.program != nil {
 				s.program.Send(msg)
