@@ -516,6 +516,8 @@ The phases are:
   delivered whole: those four, an all-address and an IPv6 all-address listener,
   and an outward redirect returned to the browser; the Codex success redirect
   is followed in the box and its token must appear in no host capture or log.
+  A program that reads the reply and closes without answering gets it once and
+  the browser page says the outcome is unknown, never "not delivered".
   Refused at Receive, nothing opened: a sibling's listener and an `sh`
   launcher. Refused per connection with zero bytes written: a listener
   replaced after Receive; a caller that exited gets no delivery. Ctrl+N, Esc,

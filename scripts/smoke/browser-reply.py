@@ -33,10 +33,19 @@ SYNTHETIC = "http://127.0.0.1:9/"  # every page the stand-in opens
 # (key, case, what the person does in the prompt)
 CASES = [("1", "codex", "receive"), ("2", "aws", "receive"), ("3", "localhost", "receive"),
          ("4", "explicit", "receive"), ("5", "all-address", "receive"), ("6", "dual-stack", "receive"),
-         ("7", "outward", "receive"), ("8", "sibling", "refused"), ("9", "launcher", "refused"),
+         ("7", "outward", "receive"), ("d", "closed", "receive"), ("8", "sibling", "refused"), ("9", "launcher", "refused"),
          ("0", "replaced", "receive"), ("a", "exited", "receive"), ("b", "open-only", "open-only"),
          ("c", "cancel", "cancel")]
 LABELS = [c for _, c, _ in CASES] + ["no-view", "off"]
+
+
+def build_tags(info):
+    """The exact -tags values of a `go version -m` report (one per comma)."""
+    for line in info.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0] == "build" and fields[1].startswith("-tags="):
+            return set(fields[1][len("-tags="):].split(","))
+    return set()
 
 
 def events(path):
@@ -79,7 +88,7 @@ def run(driver, workdir):
         # macOS opens /usr/bin/open directly; only the smoke-only build,
         # whose opener never runs a desktop program, may be used here.
         info = subprocess.run(["go", "version", "-m", driver.yoloctl], capture_output=True, text=True).stdout
-        if "-tags=smokeopener" not in info:
+        if "smokeopener" not in build_tags(info):
             raise mixed.Failure("macOS needs the smoke-only opener build: make smoke-browser-reply-mac")
     else:
         raise mixed.Failure("unsupported host for this smoke")

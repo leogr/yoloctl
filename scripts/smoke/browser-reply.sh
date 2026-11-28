@@ -30,7 +30,7 @@ smoke_destroy_box "$BOX"
 HOST_WORKDIR="$(cd "$SMOKE_WORKDIR" && pwd -P)"
 # A previous run's audit and driver marks, by exact name.
 rm -f "${HOST_WORKDIR}/browser-reply-audit.jsonl"
-for mode in codex aws localhost explicit all-address dual-stack outward sibling launcher replaced exited open-only cancel unapproved; do
+for mode in codex aws localhost explicit all-address dual-stack outward closed sibling launcher replaced exited open-only cancel unapproved; do
 	rm -f "${HOST_WORKDIR}/browser-reply-go-${mode}"
 done
 smoke_info "generic shell box: the stand-in runs in its shell session, like an agent's tools"

@@ -15,7 +15,7 @@ import sys
 # Codex's local success redirect, ID token included: it may reach only the
 # program in the box, never the host.
 LEAK = "id_token=SYNTH_ID_TOKEN_7f3a"
-CASES = ("codex", "aws", "localhost", "explicit", "all-address", "dual-stack", "outward", "sibling", "launcher",
+CASES = ("codex", "aws", "localhost", "explicit", "all-address", "dual-stack", "outward", "closed", "sibling", "launcher",
          "replaced", "exited", "open-only", "cancel", "no-view", "off")
 # The stand-in's own mode for each case: no-view and off both run the same
 # unapproved request, in different host states.
@@ -80,6 +80,13 @@ def judge(row, decided, listener, connections, relays):
         if case == "sibling":
             return ok and row.get("sibling_bytes") == []
         return ok and got == []
+    if case == "closed":
+        # The program read the one request and closed: never shown as not
+        # delivered, and never sent again.
+        ok = decided == RECEIVED and len(listener) == 1 and all(one.get(k) == "ok" for k in READS) and one.get("listen") == "ok"
+        ok = ok and len(connections) == 1 and connections[0].get("accepted") == "ok" and relays == ["unknown"]
+        ok = ok and b.get("status") == 502 and "may have received the reply" in b.get("body", "") and "couldn't be delivered" not in b.get("body", "")
+        return ok and got == [request("/cb?code=c&state=s-closed", "127.0.0.1:%d" % row.get("port"))] and row.get("helper_exit") == 0
     if case == "replaced":
         # Checked at Receive; another process took the port before the
         # reply: the connection is refused before a byte is written.
@@ -129,8 +136,8 @@ def main():
     for port in set(decisions) | {p for p, _ in checks} | set(relays):
         if port not in ports:
             problems.append("holder lines for port %d belong to no case" % port)
-    # Opened: the seven delivered cases, replaced, exited and Open only.
-    expected_opened = 10 - len(skipped)
+    # Opened: the seven delivered cases, closed, replaced, exited and Open only.
+    expected_opened = 11 - len(skipped)
     if args.opened != expected_opened:
         problems.append("the stand-in opener ran %d times, expected %d" % (args.opened, expected_opened))
     shown = [p for p in sorted(Path(args.captures).glob("*.raw")) if LEAK in p.read_text(errors="replace")]

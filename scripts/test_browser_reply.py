@@ -1,5 +1,6 @@
 """Verdicts of scripts/smoke/browser-reply-eval.py on synthetic inputs."""
 import copy
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -54,6 +55,11 @@ def good():
             requests=[{"request": "GET /cb?code=c&state=s-outward HTTP/1.1", "host": "127.0.0.1:%d" % (port + 1), "bytes": 90}],
             browser={"status": 302, "location": "https://idp.example/done", "body": "", "csp": CSP})
     received(p, ["client=ok accepted=ok"], "outward")
+    p = add("closed", helper_exit=0, helper_error="", driver_done=True,
+            requests=[{"request": "GET /cb?code=c&state=s-closed HTTP/1.1", "host": "127.0.0.1:%d" % (port + 1), "bytes": 90}],
+            browser={"status": 502, "location": "", "csp": CSP,
+                     "body": "The program in box b may have received the reply, but its answer could not be read."})
+    received(p, ["client=ok accepted=ok"], "unknown")
     for case, reads in (("sibling", OK), ("launcher", "run=ok bridge=ok helper=ok caller=ok netns=- table=- files=-")):
         extra = {"sibling_bytes": []} if case == "sibling" else {"requests": []}
         p = add(case, helper_exit=1, helper_error="declined", browser=None, **extra)
@@ -75,7 +81,7 @@ def good():
     return rows, log
 
 
-def verdict(rows, log, opened=10, capture=""):
+def verdict(rows, log, opened=11, capture=""):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "result.json").write_text(json.dumps({"rows": rows}))
@@ -130,6 +136,13 @@ class BrowserReplyVerdict(unittest.TestCase):
             "launcher listener accepted": lambda rows, log: log.__setitem__(
                 log.index(next(line for line in log if "port=%d" % row_of(rows, "launcher")["port"] in line and "phase=listener" in line)),
                 check(row_of(rows, "launcher")["port"], "ok", "listener")),
+            "lost answer shown as not delivered": lambda rows, log: row_of(rows, "closed")["browser"].update(
+                body="The reply couldn't be delivered to box b."),
+            "lost answer sent twice": lambda rows, log: row_of(rows, "closed")["requests"].append(
+                dict(row_of(rows, "closed")["requests"][0])),
+            "lost answer reported as an error": lambda rows, log: log.__setitem__(
+                log.index("browser callback relay: port=%d outcome=unknown" % row_of(rows, "closed")["port"]),
+                "browser callback relay: port=%d outcome=error" % row_of(rows, "closed")["port"]),
             "replacement got bytes": lambda rows, log: row_of(rows, "replaced").update(sibling_bytes=[90]),
             "replacement delivered": lambda rows, log: row_of(rows, "replaced")["browser"].update(status=200),
             "exited caller still connected": lambda rows, log: log.append(
@@ -148,7 +161,7 @@ class BrowserReplyVerdict(unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
         with self.subTest("opener count"):
             rows, log = good()
-            self.assertNotEqual(verdict(rows, log, opened=9)[0], 0)
+            self.assertNotEqual(verdict(rows, log, opened=10)[0], 0)
         with self.subTest("token in a host capture"):
             rows, log = good()
             self.assertNotEqual(verdict(rows, log, capture="http://127.0.0.1:1/success?" + LEAK)[0], 0)
@@ -162,11 +175,21 @@ class BrowserReplyVerdict(unittest.TestCase):
         dual = row_of(rows, "dual-stack")
         log[:] = [line for line in log if "port=%d " % dual["port"] not in line]
         rows[rows.index(dual)] = {"case": "dual-stack", "mode": "dual-stack", "not_applicable": "no IPv6 in this box"}
-        code, out = verdict(rows, log, opened=9)
+        code, out = verdict(rows, log, opened=10)
         self.assertEqual(code, 0, out)
         self.assertIn("n/a: no IPv6", out)
         rows[rows.index(row_of(rows, "aws"))] = {"case": "aws", "mode": "aws", "not_applicable": "no IPv6 in this box"}
-        self.assertNotEqual(verdict(rows, log, opened=9)[0], 0)
+        self.assertNotEqual(verdict(rows, log, opened=10)[0], 0)
+
+
+class MacBuildTag(unittest.TestCase):
+    def test_only_the_exact_tag_counts(self):
+        spec = importlib.util.spec_from_file_location("browser_reply_driver", Path(__file__).with_name("smoke") / "browser-reply.py")
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        for info, want in (("\tbuild\t-tags=smokeopener\n", True), ("\tbuild\t-tags=other,smokeopener\n", True),
+                           ("\tbuild\t-tags=smokeopenercheck\n", False), ("\tbuild\t-ldflags=-X smokeopener\n", False), ("", False)):
+            self.assertEqual("smokeopener" in driver.build_tags(info), want, info)
 
 
 if __name__ == "__main__":

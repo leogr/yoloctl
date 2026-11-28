@@ -74,6 +74,9 @@ class Program:
         if request.count(" ") == 2:
             path = request.split(" ")[1].split("?")[0]
             status, value = self.routes.get(path, self.routes.get("*", (404, "missing")))
+            if status == 0:
+                conn.close()  # read the request, never answer
+                return
             if status in (301, 302, 303, 307, 308):
                 head = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value.replace("PORT", str(self.port)))
                 conn.sendall(head.encode())
@@ -178,6 +181,8 @@ SHAPES = {
     "all-address": ("0.0.0.0", {"/cb": (200, "all-address done")}, "127.0.0.1", "/cb", "/cb?code=c&state=s-all-address"),
     "dual-stack": ("::", {"/cb": (200, "dual-stack done")}, "127.0.0.1", "/cb", "/cb?code=c&state=s-dual-stack"),
     "outward": ("127.0.0.1", {"/cb": (302, "https://idp.example/done")}, "127.0.0.1", "/cb", "/cb?code=c&state=s-outward"),
+    # Reads the reply and closes without answering: the outcome is unknown.
+    "closed": ("127.0.0.1", {"/cb": (0, "")}, "127.0.0.1", "/cb", "/cb?code=c&state=s-closed"),
     "sibling": (None, {}, "127.0.0.1", "/cb", "/cb?code=c&state=s-sibling"),
     "launcher": ("127.0.0.1", {"*": (200, "never")}, "127.0.0.1", "/cb", "/cb?code=c&state=s-launcher"),
     "replaced": ("127.0.0.1", {"*": (200, "never")}, "127.0.0.1", "/cb", "/cb?code=c&state=s-replaced"),
@@ -251,7 +256,7 @@ def row(mode, record, workdir):
 
 
 KEYS = {"1": "codex", "2": "aws", "3": "localhost", "4": "explicit", "5": "all-address", "6": "dual-stack",
-        "7": "outward", "8": "sibling", "9": "launcher", "0": "replaced", "a": "exited", "b": "open-only",
+        "7": "outward", "d": "closed", "8": "sibling", "9": "launcher", "0": "replaced", "a": "exited", "b": "open-only",
         "c": "cancel", "n": "unapproved"}
 
 
