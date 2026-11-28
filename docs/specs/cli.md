@@ -180,6 +180,12 @@ FILE]` validates a recipe and prints, per agent, the most keys it can send,
 every command line, its guards and whether it answers questions; it runs
 nothing. [44](#source-44)
 
+[FACT] `recipe run NAME|--file PATH BOX` runs a recipe against a running box
+from the caller's side, with the box's metadata as `${box.*}` and commands as
+ordinary `box exec` requests; it never starts or changes a box, prints the
+outcome first and only declared outputs, and uses a command's exit only when
+its receipt proves the command started. [45](#source-45)
+
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last
 observed conversation when it differs (the next start resumes it), whether the
@@ -414,3 +420,4 @@ the writable layer require their tool's cache command or explicit recreation
 42. <a id="source-42"></a> [Controller selection and stop diagnostic](../digests/controller.md).
 43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1175).
 44. <a id="source-44"></a> [Recipes: format, catalog and check](../digests/recipes.md).
+45. <a id="source-45"></a> [Recipe runs: commands and box metadata](../digests/recipe-runs.md).

@@ -25,7 +25,7 @@ repeats bounded by a number in the file, and key/value outputs. They are found
 like features: built-ins, your own files under the yoloctl config directory
 (recipes/NAME.yaml, screen sets in recipes/screens/NAME.yaml), or a file by
 path. A custom item may not reuse a built-in name: copy it to a new name.`
-	cmd.AddCommand(newRecipeCheckCmd())
+	cmd.AddCommand(newRecipeCheckCmd(), newRecipeRunCmd())
 	return cmd
 }
 

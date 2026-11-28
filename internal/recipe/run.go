@@ -1,0 +1,393 @@
+package recipe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Engine outcomes, beside the ones a recipe's own stop may give.
+const (
+	OutcomeOK                = "ok"
+	OutcomeInvalid           = "invalid_recipe"
+	OutcomeNoRunningSession  = "no_running_session"
+	OutcomeUnsupported       = "unsupported"
+	OutcomeCommandFailed     = "command_failed"
+	OutcomeCommandNotStarted = "command_not_started"
+	OutcomeDeliveryUnknown   = "delivery_unknown"
+	OutcomeNeedsHuman        = "needs_human"
+)
+
+// ExecResult is a command that ran in the box and exited.
+type ExecResult struct {
+	Exit   int
+	Stdout []byte
+	Stderr []byte
+}
+
+// ErrNotStarted means the command was never allowed to start: nothing ran.
+var ErrNotStarted = errors.New("the command was not started")
+
+// ErrExecUnknown means the command may have run but its result is not known.
+var ErrExecUnknown = errors.New("the command's result is not known")
+
+// Box is what a run needs from the target: its metadata and a way to run a
+// command in it. Exec returns ErrNotStarted or ErrExecUnknown (wrapped) when
+// it cannot prove the command ran and exited.
+type Box struct {
+	Fields map[string]string // name, space, agent, account, state, session, workdir, agent_version
+	Exec   func(ctx context.Context, argv []string) (ExecResult, error)
+}
+
+// Result is what a run reports.
+type Result struct {
+	Outcome  string            `json:"outcome"`
+	Reason   string            `json:"reason,omitempty"`
+	Step     string            `json:"step,omitempty"`
+	Outputs  map[string]string `json:"outputs,omitempty"`
+	Commands []CommandReport   `json:"commands,omitempty"`
+	Remedy   string            `json:"remedy,omitempty"`
+}
+
+// CommandReport is one command a run sent; its output is never reported.
+type CommandReport struct {
+	Line string `json:"line"`
+	Exit *int   `json:"exit,omitempty"` // nil when it did not start or is not known
+	Note string `json:"note,omitempty"`
+}
+
+// Run is one execution of a recipe against one box.
+type Run struct {
+	Recipe *Recipe
+	Name   string // the file name used in step references
+	Inputs map[string]string
+	Box    Box
+
+	vars    map[string]string
+	stdout  []string
+	stderr  []string
+	result  Result
+	stopped bool
+}
+
+// ResolveInputs applies defaults and checks that every required input is
+// given and every given input is declared.
+func (r *Recipe) ResolveInputs(given map[string]string) (map[string]string, error) {
+	out := map[string]string{}
+	for name, v := range given {
+		if _, ok := r.Inputs[name]; !ok {
+			return nil, fmt.Errorf("input %q is not declared by this recipe", name)
+		}
+		out[name] = v
+	}
+	var missing []string
+	for name, in := range r.Inputs {
+		if _, ok := out[name]; ok {
+			continue
+		}
+		switch {
+		case in.Default != nil:
+			out[name] = *in.Default
+		case in.Required:
+			missing = append(missing, name)
+		default:
+			out[name] = ""
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("required input not given: %s", strings.Join(missing, ", "))
+	}
+	return out, nil
+}
+
+// Execute runs the recipe. The file must have passed Check for the box's
+// agent; Execute repeats the parts of that check a run depends on.
+func (run *Run) Execute(ctx context.Context) Result {
+	rep := Check(run.Recipe)
+	if !rep.Valid() {
+		return Result{Outcome: OutcomeInvalid, Reason: strings.Join(rep.Errors, "; ")}
+	}
+	if ar := reportFor(rep, run.Box.Fields["agent"]); len(ar.Refused) > 0 {
+		return Result{Outcome: OutcomeInvalid, Reason: strings.Join(ar.Refused, "; ")}
+	}
+	run.vars = map[string]string{}
+	for k, v := range run.Inputs {
+		run.vars["input."+k] = v
+	}
+	for k, v := range run.Box.Fields {
+		run.vars["box."+k] = v
+	}
+	run.result = Result{Outcome: OutcomeOK}
+	run.steps(ctx, run.Recipe.Steps)
+	run.result.Outputs = map[string]string{}
+	for _, o := range run.Recipe.Outputs {
+		v, ok := run.vars[o]
+		if !ok {
+			v = Unavailable
+		}
+		run.result.Outputs[o] = v
+	}
+	return run.result
+}
+
+// reportFor is the check's report for agent, or for any other agent.
+func reportFor(rep Report, agent string) AgentReport {
+	var other AgentReport
+	for _, a := range rep.Agents {
+		if a.Agent == agent {
+			return a
+		}
+		if a.Agent == "" {
+			other = a
+		}
+	}
+	return other
+}
+
+func (run *Run) end(s *Step, outcome, reason string) {
+	run.result.Outcome, run.result.Reason = outcome, reason
+	if s != nil {
+		run.result.Step = fmt.Sprintf("%s.yaml:%d", run.Name, run.Recipe.Line(s))
+	}
+	run.stopped = true
+}
+
+func (run *Run) steps(ctx context.Context, steps []Step) {
+	for i := range steps {
+		if run.stopped {
+			return
+		}
+		if err := ctx.Err(); err != nil {
+			run.end(&steps[i], "unconfirmed", "the caller stopped the run")
+			return
+		}
+		s := &steps[i]
+		switch {
+		case s.Exec != nil:
+			run.exec(ctx, s)
+			if run.stopped {
+				return
+			}
+			// A non-zero exit ends the run unless the next step tests it.
+			if code := run.vars["exec.exit"]; code != "0" && !testsExit(steps, i+1) {
+				run.end(s, OutcomeCommandFailed, "the command exited "+code)
+				return
+			}
+		case s.If != nil:
+			ok, done := run.cond(s, *s.If)
+			if done {
+				return
+			}
+			if ok {
+				run.steps(ctx, s.Then)
+			} else {
+				run.steps(ctx, s.Else)
+			}
+		case s.Repeat != nil:
+			run.repeat(ctx, s)
+		case s.Read != nil:
+			run.read(s)
+		case s.Set != nil:
+			run.set(s)
+		case s.Stop != nil:
+			run.end(s, s.Stop.Outcome, run.expand(s.Stop.Reason))
+			return
+		default:
+			run.end(s, OutcomeUnsupported, "screen steps are not supported by this yoloctl yet")
+			return
+		}
+	}
+}
+
+func testsExit(steps []Step, i int) bool {
+	if i >= len(steps) || steps[i].If == nil {
+		return false
+	}
+	_, ok := steps[i].If.Var["exec.exit"]
+	return ok
+}
+
+func (run *Run) exec(ctx context.Context, s *Step) {
+	argv := make([]string, len(s.Exec.Run))
+	for i, a := range s.Exec.Run {
+		argv[i] = run.expand(a)
+	}
+	report := CommandReport{Line: CommandLine(argv)}
+	res, err := run.Box.Exec(ctx, argv)
+	switch {
+	case errors.Is(err, ErrNotStarted):
+		report.Note = "not started"
+		run.result.Commands = append(run.result.Commands, report)
+		run.end(s, OutcomeCommandNotStarted, err.Error())
+		return
+	case err != nil && ctx.Err() != nil:
+		// The caller's deadline, Ctrl+C or the fail-safe ended the wait.
+		report.Note = "did not finish"
+		run.result.Commands = append(run.result.Commands, report)
+		run.end(s, "unconfirmed", "the command did not finish; it may still be running in the box")
+		return
+	case err != nil:
+		report.Note = "result not known"
+		run.result.Commands = append(run.result.Commands, report)
+		run.end(s, OutcomeDeliveryUnknown, err.Error())
+		return
+	}
+	exit := res.Exit
+	report.Exit = &exit
+	run.result.Commands = append(run.result.Commands, report)
+	run.vars["exec.exit"] = strconv.Itoa(exit)
+	run.stdout = splitLines(res.Stdout)
+	run.stderr = splitLines(res.Stderr)
+}
+
+func splitLines(b []byte) []string {
+	s := strings.TrimRight(string(b), "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+// cond evaluates a test; done is true when the run ended on it.
+func (run *Run) cond(s *Step, c Cond) (ok, done bool) {
+	switch {
+	case c.Box != nil:
+		for k, v := range c.Box {
+			if run.vars["box."+k] != v {
+				return false, false
+			}
+		}
+		return true, false
+	case c.Input != nil:
+		for k, v := range c.Input {
+			if run.vars["input."+k] != v {
+				return false, false
+			}
+		}
+		return true, false
+	case c.Var != nil:
+		for k, v := range c.Var {
+			if run.value(k) != v {
+				return false, false
+			}
+		}
+		return true, false
+	case c.Match != nil:
+		re, err := Pattern(c.Match.Pattern, run.Inputs)
+		if err != nil {
+			run.end(s, OutcomeInvalid, err.Error())
+			return false, true
+		}
+		return re.MatchString(run.value(c.Match.Var)), false
+	}
+	run.end(s, OutcomeUnsupported, "screen tests are not supported by this yoloctl yet")
+	return false, true
+}
+
+func (run *Run) repeat(ctx context.Context, s *Step) {
+	rp := s.Repeat
+	for round := 0; round < rp.Max; round++ {
+		if rp.Until != nil {
+			ok, done := run.cond(s, *rp.Until)
+			if done {
+				return
+			}
+			if ok {
+				return
+			}
+		}
+		run.steps(ctx, rp.Steps)
+		if run.stopped {
+			return
+		}
+	}
+	if rp.Until != nil {
+		ok, done := run.cond(s, *rp.Until)
+		if done || ok {
+			return
+		}
+		if rp.Else != nil {
+			run.steps(ctx, rp.Else)
+			return
+		}
+		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("still not done after %d rounds", rp.Max))
+	}
+}
+
+func (run *Run) read(s *Step) {
+	var lines []string
+	switch s.Read.From {
+	case "exec":
+		lines = run.stdout
+	case "exec_stderr":
+		lines = run.stderr
+	default:
+		run.end(s, OutcomeUnsupported, "screen reads are not supported by this yoloctl yet")
+		return
+	}
+	vals, err := ReadFields(lines, s.Read.Fields, run.Inputs)
+	if err != nil {
+		run.end(s, OutcomeInvalid, err.Error())
+		return
+	}
+	for k, v := range vals {
+		run.vars[k] = v
+	}
+}
+
+func (run *Run) set(s *Step) {
+	keys := make([]string, 0, len(s.Set))
+	for k := range s.Set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	vals := map[string]string{}
+	for _, k := range keys {
+		v := s.Set[k]
+		if strings.HasPrefix(v, "=") {
+			vals[k] = run.arithmetic(strings.TrimPrefix(v, "="))
+		} else {
+			vals[k] = run.expand(v)
+		}
+	}
+	for k, v := range vals {
+		run.vars[k] = v
+	}
+}
+
+// arithmetic evaluates whole-number + and -; any unavailable or non-number
+// value gives unavailable.
+func (run *Run) arithmetic(expr string) string {
+	total := 0
+	for _, t := range signedTerms(expr) {
+		v := strings.TrimSpace(t.text)
+		if m := refRe.FindStringSubmatch(v); m != nil && m[0] == v {
+			v = run.value(m[1])
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return Unavailable
+		}
+		total += t.sign * n
+	}
+	return strconv.Itoa(total)
+}
+
+func (run *Run) value(name string) string {
+	if v, ok := run.vars[name]; ok {
+		return v
+	}
+	return Unavailable
+}
+
+// expand replaces each ${…} in a text with its value; the text stays one
+// argument whatever the value holds.
+func (run *Run) expand(text string) string {
+	return refRe.ReplaceAllStringFunc(text, func(m string) string {
+		return run.value(refRe.FindStringSubmatch(m)[1])
+	})
+}

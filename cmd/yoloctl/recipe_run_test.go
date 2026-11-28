@@ -1,0 +1,151 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/spf13/cobra"
+)
+
+// fakeRecipeController answers box.inventory, box.exec and control.status
+// like the controller: an exec's exit and its receipt's effect phase.
+type fakeRecipeController struct {
+	runtime boxstate.RuntimeState
+	execErr error  // what box.exec returns (nil: exit 0)
+	phase   string // the exec receipt's effect phase
+	stdout  string
+	stderr  string
+	calls   []controller.Request
+}
+
+func (f *fakeRecipeController) install(t *testing.T) {
+	t.Helper()
+	prev := controllerTargetForCommand
+	t.Cleanup(func() { controllerTargetForCommand = prev })
+	controllerTargetForCommand = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		return controllerTarget{Space: "dev", Call: f.call}, nil
+	}
+}
+
+func (f *fakeRecipeController) call(_ context.Context, req controller.Request, io_ controller.ClientIO) error {
+	f.calls = append(f.calls, req)
+	switch req.Method {
+	case "box.inventory":
+		cfg := &agentbox.Config{Agent: "", Account: "none", Workdir: agentbox.Workdir{Mode: "ephemeral"}}
+		views := []controllerBoxView{{State: boxstate.Box{Name: "builder", Declaration: boxstate.DeclarationDeclared, Runtime: f.runtime}, Config: cfg}}
+		return json.NewEncoder(io_.Out).Encode(views)
+	case "box.exec":
+		_, _ = io.WriteString(io_.Out, f.stdout)
+		_, _ = io.WriteString(io_.Err, f.stderr)
+		return f.execErr
+	case "control.status":
+		return json.NewEncoder(io_.Out).Encode(map[string]string{"method": "box.exec", "effect_phase": f.phase})
+	}
+	return fmt.Errorf("unexpected %s", req.Method)
+}
+
+func (f *fakeRecipeController) methods() string {
+	var out []string
+	for _, c := range f.calls {
+		out = append(out, c.Method)
+	}
+	return strings.Join(out, ",")
+}
+
+// workdir-changes on an agentless running box: one box.exec with the argv as
+// arguments, outputs printed, the command's own output never.
+func TestRecipeRunExecOK(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, phase: controller.EffectStarted, stdout: "# branch.oid abc\n# branch.head main\n1 .M N... x y z secret.txt\n"}
+	f.install(t)
+	out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"outcome=ok", "branch=main", "changed=1", "ran=git -C /workdir status --porcelain=v2 --branch (exit 0)", "recipe=workdir-changes (built-in)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "secret.txt") {
+		t.Errorf("command output printed:\n%s", out)
+	}
+	exec := f.calls[1]
+	if exec.Method != "box.exec" || strings.Join(exec.Args, " ") != "builder git -C /workdir status --porcelain=v2 --branch" || exec.Dash != 1 {
+		t.Errorf("exec request %+v", exec)
+	}
+}
+
+// The receipt decides what a non-zero status means: started is the
+// command's exit, waiting is never started; a lost result is unknown.
+func TestRecipeRunExecProof(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, c := range []struct {
+		name  string
+		err   error
+		phase string
+		want  string
+	}{
+		{"exit 128 started", &controller.ExitError{Status: 128}, controller.EffectStarted, "outcome=command_failed"},
+		{"refused before start", &controller.ExitError{Status: 1, Message: "box builder is not running"}, controller.EffectWaiting, "outcome=command_not_started"},
+		{"lost result", &controller.ExitError{Status: 2, State: "command-uncertain"}, controller.EffectStarted, "outcome=delivery_unknown"},
+		{"legacy receipt", &controller.ExitError{Status: 1}, "", "outcome=delivery_unknown"},
+	} {
+		f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, execErr: c.err, phase: c.phase, stderr: "fatal: index file corrupt\n"}
+		f.install(t)
+		out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
+		if err == nil || !strings.Contains(out, c.want) {
+			t.Errorf("%s: err %v\n%s", c.name, err, out)
+		}
+		if n := strings.Count(f.methods(), "box.exec"); n != 1 {
+			t.Errorf("%s: %d exec requests (never retried)", c.name, n)
+		}
+	}
+}
+
+// A stopped box runs nothing and gets the start command.
+func TestRecipeRunStoppedBox(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	f := &fakeRecipeController{runtime: boxstate.RuntimeStopped}
+	f.install(t)
+	out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
+	if err == nil || !strings.Contains(out, "outcome=no_running_session") || !strings.Contains(out, "remedy=yoloctl box start builder --space dev") {
+		t.Errorf("err %v\n%s", err, out)
+	}
+	if f.methods() != "box.inventory" {
+		t.Errorf("calls %s", f.methods())
+	}
+}
+
+// Inputs come from --input and --stdin; an undeclared or missing one is
+// refused before the box is read.
+func TestRecipeRunInputs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	f := &fakeRecipeController{runtime: boxstate.RuntimeRunning}
+	f.install(t)
+	if _, _, err := execCmd(t, newRecipeCmd(), "", "run", "prompt", "builder"); err == nil || !strings.Contains(err.Error(), "required input not given: prompt") {
+		t.Errorf("missing input: %v", err)
+	}
+	if _, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder", "--input", "x=1"); err == nil || !strings.Contains(err.Error(), "not declared") {
+		t.Errorf("undeclared input: %v", err)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("box read before inputs were checked: %s", f.methods())
+	}
+	out, _, err := execCmd(t, newRecipeCmd(), "line one\nline two\n", "run", "prompt", "builder", "--stdin", "prompt", "--json")
+	var res struct {
+		Outcome string `json:"outcome"`
+		Reason  string `json:"reason"`
+	}
+	// The real root silences usage; this bare subcommand tree prints it after.
+	if jerr := json.NewDecoder(strings.NewReader(out)).Decode(&res); jerr != nil || res.Outcome != "unsupported" || err == nil {
+		t.Errorf("prompt on an agentless box: %v %v\n%s", err, jerr, out)
+	}
+}

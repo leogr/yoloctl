@@ -580,7 +580,7 @@ func (c *checker) checkVarName(line int, ref string) {
 	}
 }
 
-var termRe = regexp.MustCompile(`^\s*(\$\{[^}]+\}|-?\d+)\s*$`)
+var termRe = regexp.MustCompile(`^\s*(\$\{[^}]+\}|\d+)\s*$`)
 
 func (c *checker) checkSetValue(line int, key, v string, same map[string]string) {
 	if !strings.HasPrefix(v, "=") {
@@ -588,8 +588,8 @@ func (c *checker) checkSetValue(line int, key, v string, same map[string]string)
 		return
 	}
 	expr := strings.TrimPrefix(v, "=")
-	for _, term := range splitTerms(expr) {
-		if !termRe.MatchString(term) {
+	for _, t := range signedTerms(expr) {
+		if !termRe.MatchString(t.text) {
 			c.fail(line, "set %s: %q allows whole numbers and ${…} with + and - only", key, v)
 			return
 		}
@@ -602,22 +602,40 @@ func (c *checker) checkSetValue(line int, key, v string, same map[string]string)
 	}
 }
 
-// splitTerms splits an expression at + and - outside ${…}.
-func splitTerms(expr string) []string {
-	var out []string
-	depth, start := 0, 0
+// term is one part of a set expression with its sign.
+type term struct {
+	sign int
+	text string
+}
+
+// signedTerms splits an expression at + and - outside ${…}; a leading sign
+// belongs to the first term.
+func signedTerms(expr string) []term {
+	var out []term
+	depth, start, sign := 0, 0, 1
 	for i, r := range expr {
 		switch {
 		case r == '{':
 			depth++
 		case r == '}':
 			depth--
-		case depth == 0 && (r == '+' || r == '-') && i > start && strings.TrimSpace(expr[start:i]) != "":
-			out = append(out, expr[start:i])
+		case depth == 0 && (r == '+' || r == '-'):
+			if strings.TrimSpace(expr[start:i]) == "" {
+				if r == '-' {
+					sign = -sign
+				}
+				start = i + 1
+				continue
+			}
+			out = append(out, term{sign, expr[start:i]})
+			sign = 1
+			if r == '-' {
+				sign = -1
+			}
 			start = i + 1
 		}
 	}
-	return append(out, expr[start:])
+	return append(out, term{sign, expr[start:]})
 }
 
 // checkAgent walks the steps a box running agent can reach.
