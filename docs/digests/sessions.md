@@ -134,4 +134,4 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L787) — `waitForAttachSocket`, `startSessionHolder`.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L791) — `waitForAttachSocket`, `startSessionHolder`.
