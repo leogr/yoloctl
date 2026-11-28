@@ -124,4 +124,4 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 9. <a id="source-9"></a> [Preview host](../../cmd/yoloctl/chat_peek.go#L50) — `chatPeeker`, `peekPump`, `runChatPeek`, `peekLoop`; chat_peek_test.go.
 10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L67) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.
 11. <a id="source-11"></a> [Live view](../../cmd/yoloctl/chat_live.go#L142) — `callControllerChatView`, `liveReplica`, `chatLiveViewer`, `liveHandle.Send`, `runChatLive`; `ChildKeyBytes`/`PasteBytes` in internal/tui/terminal_keys.go; `actingKey`, `panPeek`, `endActing`, `peekView` in chatui/peek.go and `styledRuns` in peek_style.go; chat_live_test.go, peek_test.go.
-12. <a id="source-12"></a> [Setting](../../internal/config/tui.go#L79) — `TUIChat.TerminalPeek`, `TerminalPeekMode`, the default tui.yaml; `TestTerminalPeekMode`.
+12. <a id="source-12"></a> [Setting](../../internal/config/tui.go#L86) — `TUIChat.TerminalPeek`, `TerminalPeekMode`, the default tui.yaml; `TestTerminalPeekMode`.

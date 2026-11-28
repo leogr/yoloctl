@@ -250,6 +250,9 @@ func (m *model) confirmOverlay() *overlay {
 	}
 	if c.space != "" {
 		title = "Switch from " + m.ctxSpace + " to " + c.space + " and close all tabs?"
+		if m.keepsLayout() {
+			title = "Switch from " + m.ctxSpace + " to " + c.space + "?"
+		}
 		if len(c.all) == 0 {
 			title = "Switch this TUI from " + m.ctxSpace + " to " + c.space + "?"
 		}
@@ -332,6 +335,13 @@ func (m *model) confirmCloseLabel() string {
 	if m.confirm.space != "" {
 		if len(m.confirm.all) == 0 {
 			return "[ Switch ]" // nothing to close
+		}
+		if m.keepsLayout() {
+			for _, p := range m.allPanes() {
+				if _, ok := savedOpener(p, m.ctxSpace); ok {
+					return "[ Switch ]" // the tabs are kept for this space
+				}
+			}
 		}
 		return "[ Close tabs & switch ]"
 	}

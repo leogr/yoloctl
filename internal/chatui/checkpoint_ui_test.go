@@ -459,3 +459,19 @@ func TestUndoingAnExpansionKeepsThePendingSendMatched(t *testing.T) {
 		t.Fatal("the confirmed text was sent twice")
 	}
 }
+
+// Settings shows the TUI's layout_restore, read-only, with where to change
+// it and what reopen_all can start.
+func TestSettingsShowTheLayoutRestore(t *testing.T) {
+	m, _ := readyModel()
+	m.opts.LayoutRestore = "reopen_all"
+	var row *settingRow
+	for _, r := range m.settingRows() {
+		if r.id == "layout" {
+			row = &r
+		}
+	}
+	if row == nil || row.value != "reopen_all" || row.editable || !strings.Contains(row.hint, "layout_restore") || !strings.Contains(row.hint, "can start") {
+		t.Fatalf("layout row %+v", row)
+	}
+}

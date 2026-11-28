@@ -62,8 +62,15 @@ type TUI struct {
 	AgentIcons map[string]AgentIcon `yaml:"agent_icons,omitempty"`
 	Session    TUISession           `yaml:"session,omitempty"`
 	Seams      TUISeams             `yaml:"seams,omitempty"`
-	Markdown   TUIMarkdown          `yaml:"markdown,omitempty"`
-	Chat       TUIChat              `yaml:"chat,omitempty"`
+	// LayoutRestore is what the TUI does with a space's saved tabs and
+	// splits: autosave_closed (default) saves after each layout change and
+	// shows them closed, each with its button, plus Reopen all;
+	// save_on_switch_or_quit saves only on a clean switch or quit;
+	// reopen_all saves like the default and reopens every eligible pane on
+	// arrival. Resolved through LayoutRestoreMode.
+	LayoutRestore string      `yaml:"layout_restore,omitempty"`
+	Markdown      TUIMarkdown `yaml:"markdown,omitempty"`
+	Chat          TUIChat     `yaml:"chat,omitempty"`
 }
 
 // TUIChat is how the chat view behaves.
@@ -283,6 +290,25 @@ func (t *TUI) ImagesEnabled() bool {
 	return t == nil || t.Seams.Images == nil || *t.Seams.Images
 }
 
+// The layout_restore values.
+const (
+	LayoutAutosaveClosed     = "autosave_closed"
+	LayoutSaveOnSwitchOrQuit = "save_on_switch_or_quit"
+	LayoutReopenAll          = "reopen_all"
+)
+
+// LayoutRestoreMode is the layout_restore value; an unrecognized one is the
+// default, which starts nothing on arrival.
+func (t *TUI) LayoutRestoreMode() string {
+	if t != nil {
+		switch v := strings.TrimSpace(t.LayoutRestore); v {
+		case LayoutSaveOnSwitchOrQuit, LayoutReopenAll:
+			return v
+		}
+	}
+	return LayoutAutosaveClosed
+}
+
 func (t *TUI) BrowserPolicy() string {
 	if t == nil || t.Seams.Browser == "" {
 		return "on"
@@ -361,6 +387,14 @@ session:
   # "{title}" alone disables composition. Applied when a session starts
   # (run / restart / recreate), never to a live session.
   box_title_template: "{agent-icon} {account}\\{box}: {title}"
+
+# Saved tabs and splits per space. autosave_closed (default) saves after
+# each layout change and, on return, shows them closed with Reopen buttons
+# and Reopen all; nothing starts. save_on_switch_or_quit saves only on a
+# clean space switch or quit. reopen_all reopens every eligible pane on
+# return: a saved attach can start a stopped box or its agent, and a saved
+# "space ssh --start" can start the VM.
+layout_restore: autosave_closed
 
 seams:
   # All yoloctl clipboard integration: explicit copy, agent OSC 52 writes,

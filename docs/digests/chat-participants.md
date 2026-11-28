@@ -78,9 +78,9 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 
 1. <a id="source-1"></a> [Participants](../../internal/chatui/roster.go#L17) — `sortedMembers`, `participantRows`, `scrollRoster`, `rosterShown`, `memberCard`; wheel routing `inRoster` in mouse.go, page keys in model.go `key`.
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L42) — `observeMembers`, `addPresence`, `presenceRows`.
-3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L948) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
-4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L391) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
-5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L440-L895) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
+3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L950) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L392) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
+5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L441-L896) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L13-L86) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 8. <a id="source-8"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.

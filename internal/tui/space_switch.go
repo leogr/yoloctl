@@ -334,6 +334,7 @@ func (m *model) acceptSpaceSwitch() {
 	}
 	target, created := c.space, c.created
 	m.cancelConfirm()
+	m.saveLayout(m.ctxSpace) // before the tabs close: closing them is no layout change
 	for _, t := range slices.Clone(m.tabs.Tabs) {
 		m.detachTab(t)
 	}
@@ -362,12 +363,14 @@ func (m *model) switchSpace(target string, follow bool) {
 	m.attachPrefix = nil
 	m.selectionPointer = nil
 	if follow {
+		m.restoreLayout(target)
 		return
 	}
 	m.prefix, m.newTab = nil, nil
 	m.pal.Restore(palette.Draft{}) // history belongs to the palette, not the draft
 	m.resetConsoleView()
 	m.focusPalette = true
+	m.restoreLayout(target)
 }
 
 func (m *model) switchSummary() []string {
@@ -378,6 +381,37 @@ func (m *model) switchSummary() []string {
 	}
 	if len(c.all) == 0 {
 		return nil // nothing to close: the title asks only to switch
+	}
+	if m.keepsLayout() {
+		// What the saved layout keeps, from the same rule as the save.
+		keptTabs, keptPanes := 0, 0
+		var notKept []string
+		for _, t := range m.tabs.Tabs {
+			n := 0
+			for _, p := range t.Layout.Panes() {
+				if _, ok := savedOpener(p, m.ctxSpace); ok {
+					n++
+				} else if !p.Empty() {
+					notKept = append(notKept, strings.TrimPrefix(p.Command, "yoloctl "))
+				}
+			}
+			if n > 0 {
+				keptTabs++
+				keptPanes += n
+			}
+		}
+		back := "switching back shows them closed, ready to reopen."
+		if m.layoutMode() == config.LayoutReopenAll {
+			back = "switching back reopens them (layout_restore: reopen_all); an attach can start a stopped box or its agent."
+		}
+		lines := []string{fmt.Sprintf("%s / %s are kept for %s; %s", counted(keptTabs, "tab"), counted(keptPanes, "pane"), m.ctxSpace, back)}
+		if keptPanes == 0 {
+			lines = []string{"Nothing here is kept: no pane can be reopened by its button."}
+		}
+		if len(notKept) > 0 {
+			lines = append(lines, "Not kept: "+strings.Join(notKept, ", ")+".")
+		}
+		return append(lines, "Chat drafts are lost. Established managed sessions keep running; other remote outcomes may be unknown.")
 	}
 	return []string{fmt.Sprintf("Close %s / %s. Chat drafts and local view state are lost.", counted(len(reviewedTabs), "tab"), counted(len(c.all), "pane")), "Established managed sessions keep running; other remote outcomes may be unknown."}
 }

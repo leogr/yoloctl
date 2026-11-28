@@ -60,8 +60,8 @@ plain text-presentation ⏸ remains a separate host-observation boundary.
 
 ## Sources
 
-1. <a id="source-1"></a> [Model method and reports](../../internal/chatui/model.go#L342) — `widthMethod`; `Update` mode-report branch at L520-L526.
-2. <a id="source-2"></a> [TUI predicate](../../internal/tui/tui.go#L941-L948); pins in `go.mod:L13-L16`.
+1. <a id="source-1"></a> [Model method and reports](../../internal/chatui/model.go#L344) — `widthMethod`; `Update` mode-report branch at L520-L526.
+2. <a id="source-2"></a> [TUI predicate](../../internal/tui/tui.go#L950-L961); pins in `go.mod:L13-L16`.
 3. <a id="source-3"></a> [Row geometry](../../internal/markdownview/rows.go#L36) — `Paint`, `RunsWidth`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Shared bodies/tables](../../internal/markdownview/body.go#L103) — `parseLines`, `TableLines`, `FitTable`; shared render.go owns tab mapping; chat render.go and editor.go retain draft geometry.
 5. <a id="source-5"></a> [View](../../internal/chatui/view.go#L75) and helpers in roster.go, preview.go, overlay.go, link_prompt.go and marquee.go.

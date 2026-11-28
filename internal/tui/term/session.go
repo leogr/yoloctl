@@ -571,7 +571,7 @@ func (s *Session) Wait(timeout time.Duration) error {
 	select {
 	case <-s.done:
 	case <-time.After(timeout):
-		if s.cmd.Process != nil {
+		if s.cmd != nil && s.cmd.Process != nil {
 			_ = s.cmd.Process.Kill()
 		}
 		<-s.done
@@ -591,7 +591,7 @@ func (s *Session) Close() {
 	if s.managed != nil {
 		s.managed.cancel()
 	}
-	if s.cmd.Process != nil {
+	if s.cmd != nil && s.cmd.Process != nil { // a kept view has no child
 		_ = s.cmd.Process.Kill()
 	}
 	<-s.done

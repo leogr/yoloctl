@@ -105,6 +105,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	opts.ResolveAttach, opts.ResolveSession = s.attachResolvers(cmd)
 	opts.Attach = chatAttacher(target.Space, requests)
 	opts.TerminalPeek = prefs.TerminalPeekMode()
+	opts.LayoutRestore = prefs.LayoutRestoreMode()
 	// Live mode: the in-process live view; read-only: the box-use preview.
 	viewer := chatPeeker
 	if opts.TerminalPeek == "live" {

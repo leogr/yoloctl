@@ -99,7 +99,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L39) — startBrowserBridge and browserLaunch.
 5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L183) — optional integration setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
-7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L235) — policies and commented defaults.
+7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L242) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L60) — Transform reserves ordered input.
 9. <a id="source-9"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L1) — protocol/cancellation tests.
 10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L209) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.

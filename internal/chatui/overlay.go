@@ -199,6 +199,7 @@ func (m *Model) settingRows() []settingRow {
 		{"copy", "Copy on select", onOff(m.copyOnSelect, "on", "off"), "Releasing a drag copies the selection", true},
 		{"clipboard", "Host clipboard", policy(m.opts.Clipboard), "seams.clipboard in ~/.config/yoloctl/tui.yaml", false},
 		{"browser", "Open links", policy(m.opts.Browser), "seams.browser (on · ask · off) in ~/.config/yoloctl/tui.yaml", false},
+		{"layout", "Layout restore", policy(m.opts.LayoutRestore), "layout_restore in ~/.config/yoloctl/tui.yaml: autosave_closed (closed panes, Reopen all) · save_on_switch_or_quit · reopen_all (can start a stopped box or its agent)", false},
 		{"terminal-peek", "Waiting terminals", terminalPeekLabel(m.opts.TerminalPeek), "chat.terminal_peek (live · readonly) in ~/.config/yoloctl/tui.yaml", false},
 		{"availability", "Availability", m.availabilityDetail(), "/away [reason] or /back. Connection-wide; typing does not change it.", false},
 	}

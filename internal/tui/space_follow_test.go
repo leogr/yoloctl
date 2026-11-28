@@ -138,8 +138,8 @@ func TestFollowCreateWithTabsUsesTheCloseDialog(t *testing.T) {
 		if m.confirm == nil || m.confirm.space != "lab" || len(m.confirm.all) != 2 || m.ctxSpace != "default" {
 			t.Fatalf("current=%v: tabs must ask first", current)
 		}
-		if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch from default to lab and close all") ||
-			!strings.Contains(text, "Close 1 tab / 2 panes.") || !strings.Contains(text, "[ Close tabs & switch ]") {
+		if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch from default to lab?") ||
+			!strings.Contains(text, "Nothing here is kept") || !strings.Contains(text, "[ Close tabs & switch ]") {
 			t.Fatalf("current=%v: dialog in %q", current, text)
 		}
 		_, _ = m.Update(key('y', 0, "y"))

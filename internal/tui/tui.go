@@ -102,11 +102,19 @@ type model struct {
 	initialArgs   []string
 	attachPrefix  *tea.Key
 	tabs          tabs.Model
-	lastPaneID    uint64        // the last view instance ID given to a pane
-	console       *term.Console // the palette overlay's backing buffer
-	pal           palette.Model
-	program       *tea.Program // for wake/exit sends from session goroutines
-	pending       *atomic.Bool // coalesces onData wakes
+	lastPaneID    uint64 // the last view instance ID given to a pane
+	// layoutSaved is the space's layout as last saved or restored (its
+	// fingerprint); layoutSaveDue an autosave is scheduled.
+	layoutSaved    string
+	layoutDisk     string // the disk this window entered its space on; "" saves nothing
+	layoutUnbound  string // with no disk: the layout the window started with
+	layoutSig      string // cheap change signature, compared on every update
+	layoutSaveDue  bool
+	layoutRestored bool          // the start's restore ran (it needs the window size)
+	console        *term.Console // the palette overlay's backing buffer
+	pal            palette.Model
+	program        *tea.Program // for wake/exit sends from session goroutines
+	pending        *atomic.Bool // coalesces onData wakes
 	// imageLedger maps native chat preview image IDs to attachment chips
 	// for local copy; bounded, host-wide (IDs are allocated per host).
 	imageLedger *chatimage.Ledger
@@ -933,13 +941,18 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		m.checkConfirm()
 		m.syncPlaceholder()
 		m.syncFocus()
-		cmd = tea.Batch(cmd, m.syncMouseShift(), m.syncHostGeometry(), m.syncHostMouseEncoding(), m.syncImages(), m.syncCreated(), m.syncWelcome())
+		m.syncLayoutRestore()
+		cmd = tea.Batch(cmd, m.syncLayoutSave(), m.syncMouseShift(), m.syncHostGeometry(), m.syncHostMouseEncoding(), m.syncImages(), m.syncCreated(), m.syncWelcome())
 	}()
 	if m.imageProbeMsg(msg) {
 		return m, nil
 	}
 	if r, ok := msg.(imageReadyMsg); ok {
 		m.imageReady(r)
+		return m, nil
+	}
+	if s, ok := msg.(layoutSaveMsg); ok {
+		m.layoutSaveTick(s)
 		return m, nil
 	}
 	switch msg := msg.(type) {
@@ -999,7 +1012,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, nil
 	case createdSpaceMsg:
 		m.followCreated(msg)
-		return m, nil
+		return m, m.syncLayoutSave()
 	case wakeMsg:
 		m.pending.Store(false)
 		m.reportInputErrors()
@@ -1368,6 +1381,10 @@ func (m *model) handleChromeClick(mo tea.Mouse) bool {
 		// The tab strip: a click on a tab activates and focuses it; a click on
 		// the margin / arrows / trailing pad does nothing. Either way the
 		// chrome row never reaches a child.
+		if label := m.reopenAllLabel(); label != "" && mo.X >= m.width-ansi.StringWidth(label) {
+			m.reopenAll()
+			return true
+		}
 		if i := m.tabAt(mo.X); i >= 0 {
 			m.activateTab(i)
 		}
@@ -1591,6 +1608,7 @@ func (m *model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeFocusedPane() // detach: the agent keeps running
 		m.scrollToLive()
 	case k.Code == 'd' && k.Mod&tea.ModCtrl != 0:
+		m.saveLayout(m.ctxSpace) // before the tabs close; teardown never saves
 		return m, tea.Quit
 	case k.Code == 'r' && k.Mod&tea.ModCtrl != 0:
 		// Toggle the console between the last command and its history, both
@@ -2621,7 +2639,11 @@ func (m *model) tabStripLayout() (segs []visibleTab, hidLeft, hidRight bool, fir
 	if len(labels) == 0 {
 		return nil, false, false, tabStripMargin
 	}
-	return tabSegments(labels, m.tabs.Active, m.width, m.tabWidthMethod())
+	width := m.width
+	if label := m.reopenAllLabel(); label != "" {
+		width -= ansi.StringWidth(label) + 1
+	}
+	return tabSegments(labels, m.tabs.Active, max(width, 1), m.tabWidthMethod())
 }
 
 func (m *model) tabStrip() string {
@@ -2676,11 +2698,18 @@ func (m *model) tabStrip() string {
 		b.WriteString(bg + cBlue + cUnderline + "›" + cReset)
 		visible++
 	}
-	// Underlined surface padding completes the separation line to the edge.
-	if pad := max(m.width, 1) - visible; pad > 0 {
+	// Underlined surface padding completes the separation line to the edge,
+	// before Reopen all while a restore left closed panes: the button keeps
+	// the strip's last cells at every width, and the tabs give way.
+	button := m.reopenAllLabel()
+	room := max(m.width, 1) - ansi.StringWidth(button)
+	if pad := room - visible; pad > 0 {
 		b.WriteString(bg + cBlue + cUnderline + strings.Repeat(" ", pad) + cReset)
 	}
-	return b.String()
+	if button == "" {
+		return b.String()
+	}
+	return ansi.Truncate(b.String(), max(room, 0), "") + "\x1b[7m" + button + cReset
 }
 
 // tabCloseAt reports the tab whose close button is at a strip column, or

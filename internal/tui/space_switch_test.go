@@ -61,7 +61,7 @@ func TestSpaceSwitchConfirmationAndWarnings(t *testing.T) {
 		t.Fatal("must confirm with Keep selected")
 	}
 	text := ansi.Strip(m.View().Content)
-	for _, s := range []string{"Switch from first to second", "2 panes", "drafts", "unsaved changes", "unknown", "Close tabs & switch"} {
+	for _, s := range []string{"Switch from first to second", "Not kept: box exec coder", "drafts", "unsaved changes", "unknown", "Close tabs & switch"} {
 		if !strings.Contains(text, s) {
 			t.Fatalf("missing %q in %q", s, text)
 		}

@@ -56,11 +56,16 @@ func (m *model) syncCreated() tea.Cmd {
 	parse, current := m.createdSpace, m.ctxSpace
 	return func() tea.Msg {
 		name := parse(c.args)
-		if name == "" || name == current {
+		if name == "" {
 			return nil
 		}
 		if created, err := spaceRecordExists(name); err != nil || !created {
 			return nil
+		}
+		if name == current {
+			// This window's own space now exists: its layout edits made
+			// before the create can be saved.
+			return createdSpaceMsg{run: c.run, generation: c.generation, name: name, current: true}
 		}
 		exists, err := spaceRecordExists(current)
 		if err != nil {
@@ -73,7 +78,16 @@ func (m *model) syncCreated() tea.Cmd {
 // followCreated rechecks that the answer is still about the newest command
 // and the same space, then switches or asks.
 func (m *model) followCreated(msg createdSpaceMsg) {
-	if msg.run != m.consoleRuns || msg.generation != m.spaceGeneration || m.spaceSwitchWhy() != "" {
+	if msg.generation != m.spaceGeneration {
+		return
+	}
+	if msg.name == m.ctxSpace {
+		// The space exists whatever ran after the create: only navigation
+		// belongs to the newest command.
+		m.layoutSpaceCreated()
+		return
+	}
+	if msg.run != m.consoleRuns || m.spaceSwitchWhy() != "" {
 		return
 	}
 	if !msg.current && len(m.tabs.Tabs) == 0 {

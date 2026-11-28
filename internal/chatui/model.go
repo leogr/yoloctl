@@ -236,6 +236,8 @@ type Options struct {
 	RefreshChannels func() tea.Cmd
 	// ResolveAttach checks, at action time, which box an authenticated
 	// account's membership currently names and answers AttachTargetMsg.
+	// LayoutRestore is the TUI's layout_restore, shown read-only in Settings.
+	LayoutRestore string
 	ResolveAttach func(account string) tea.Cmd
 	// ResolveSession is ResolveAttach that also proves the running launch,
 	// for an exact-session action; nil uses ResolveAttach.

@@ -122,11 +122,11 @@ echo-independent readiness and preserved shell state.
 16. <a id="source-16"></a> [scripts/test_pty_run.py](../../scripts/test_pty_run.py#L24) — shared smoke fixture, scheduled race, unmocked output/exit, control leakage and timeout regressions.
 17. <a id="source-17"></a> [Authoritative state and compatibility replay](session-replay.md) — canonical snapshots, compatibility limits, output queues and tests.
 18. <a id="source-18"></a> [tabicon.go](../../internal/tui/tabicon.go#L1-L98) — icon matching, padding, coloring and width-aware truncation.
-19. <a id="source-19"></a> [internal/config/tui.go](../../internal/config/tui.go#L149-L357) — defaults, `GetAgentIcons`, `AgentIconGlyphs`, `LoadTUI` preservation.
+19. <a id="source-19"></a> [internal/config/tui.go](../../internal/config/tui.go#L156-L383) — defaults, `GetAgentIcons`, `AgentIconGlyphs`, `LoadTUI` preservation.
 20. <a id="source-20"></a> [title_test.go](../../internal/session/title_test.go#L170) — literal expansion, generic-box and agentless conventional-label contracts.
 21. <a id="source-21"></a> [tabicon_test.go](../../internal/tui/tabicon_test.go#L1-L214) — inactive styles, icon spacing, negotiation, truncation and shared-glyph stability.
-22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L2532-L2715) — `tabSegments`, `tabStripLabels`, `tabStrip`, `tabAt`.
-23. <a id="source-23"></a> [width negotiation](../../internal/tui/tui.go#L774) — `Update` mirrors renderer mode-2027 support.
+22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L2550-L2744) — `tabSegments`, `tabStripLabels`, `tabStrip`, `tabAt`.
+23. <a id="source-23"></a> [width negotiation](../../internal/tui/tui.go#L782) — `Update` mirrors renderer mode-2027 support.
 24. <a id="source-24"></a> [Managed view transport](session-views.md) — frontend selection, private descriptors and protocol identities.
 25. <a id="source-25"></a> [holder_title_test.go](../../internal/session/holder_title_test.go#L10) — `TestHolderInitialTitleAndAgentUpdates`: silent startup, templates, live updates and both attachment modes.
 26. <a id="source-26"></a> [internal/vmservice/service.go](../../internal/vmservice/service.go#L1) — guest service selection
