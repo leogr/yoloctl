@@ -16,7 +16,10 @@ launch. A stale report or a failed latest read keeps the row as "status
 unavailable" with no action. Otherwise its one action, Attach to this
 session, resolves the member again and opens it only if the host still names
 the same running box and the view still offers that wait for that launch;
-anything else says "This session changed. Select its current wait." and
+anything else says "This session changed. Select its current wait." (once:
+the worker renders that refusal as its outcome, as for a missing box, and
+box use returns that shown exit when the view closed empty before the
+holder; a partial first frame stays its own error) and
 opens nothing. [2](#source-2) [3](#source-3)
 
 [FACT] The typed tab request carries the launch generation and holder (both
@@ -81,7 +84,8 @@ repeats until released, and only an admitted press has its release sent. Ctrl+] 
 opens the exact Attach. When Act here ends by itself the view holds:
 one line says why ("NAME went on" when the same launch's wait ended, in
 warning colour "session replaced", "status unavailable", a refusal or a
-failed screen), and every key, Ctrl+C and Reconnect's included, does
+failed screen; a screen that ended becomes "session replaced" once the box
+lists another launch), and every key, Ctrl+C and Reconnect's included, does
 nothing until Ctrl+] or a click, so keys typed for that session reach it or
 nothing. While acting, a click on another row leaves Act here without
 holding, Back and Full session run on their release, and a click on the

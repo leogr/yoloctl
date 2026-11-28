@@ -76,6 +76,13 @@ func (m *Model) syncPeek() {
 			req = PeekRequest{Account: w.account, Launch: w.launch}
 		}
 	}
+	// A screen that ended while acting may be a restart: once the box lists
+	// another launch, the hold says the session was replaced.
+	if m.actHoldScreen {
+		if rt, ok := m.runtime[m.actHoldReq.Account]; ok && rt.Launch != (LaunchIdentity{}) && rt.Launch != m.actHoldReq.Launch {
+			m.actHold, m.actHoldWarn, m.actHoldScreen = "session replaced", true, false
+		}
+	}
 	if m.peekRow == want {
 		return
 	}
@@ -197,7 +204,7 @@ func (m *Model) endActing(why string, warn bool) {
 		return
 	}
 	m.acting = false
-	m.actHold, m.actHoldWarn = why, warn
+	m.actHold, m.actHoldWarn, m.actHoldReq, m.actHoldScreen = why, warn, m.peekReq, false
 	m.clearNotice() // "Keys go to …" no longer holds
 }
 
@@ -214,7 +221,7 @@ func (m *Model) waitUnavailable(req PeekRequest) bool {
 
 // releaseHold leaves the held state, back to the list.
 func (m *Model) releaseHold() {
-	m.actHold, m.actHoldWarn = "", false
+	m.actHold, m.actHoldWarn, m.actHoldScreen = "", false, false
 	if m.onYou != nil {
 		m.onYou.action = 0
 	}
@@ -233,7 +240,10 @@ func (m *Model) peekFrame(msg PeekFrameMsg) {
 	}
 	m.peek = &msg
 	if msg.Err != "" {
-		m.endActing("the live screen ended", true)
+		if m.acting {
+			m.endActing("the live screen ended", true)
+			m.actHoldScreen = true
+		}
 	}
 }
 

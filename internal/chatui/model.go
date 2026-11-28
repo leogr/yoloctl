@@ -444,6 +444,10 @@ type Model struct {
 	actHold     string
 	actHoldWarn bool
 	peekReq     PeekRequest
+	// actHoldReq is the request the hold is about; actHoldScreen marks a
+	// hold made because its screen ended, which a later replacement names.
+	actHoldReq    PeekRequest
+	actHoldScreen bool
 }
 
 // wireLineBytes approximates the text one IRC line carries after the relay

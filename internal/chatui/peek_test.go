@@ -566,3 +566,41 @@ func TestFullSessionClickSurvivesARedraw(t *testing.T) {
 		t.Fatalf("Full session did not open the exact attach; acting %v\n%s", m.acting, view(m))
 	}
 }
+
+// A box restart while acting, as seen live: the screen ends first, the new
+// launch is listed after. The hold then says the session was replaced.
+func TestScreenEndThenReplacementSaysReplaced(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
+	if m.actHold != "the live screen ended" {
+		t.Fatalf("screen end: hold %q", m.actHold)
+	}
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, At: time.Now()})
+	if m.actHold != "the live screen ended" {
+		t.Fatalf("no launch listed yet: hold %q", m.actHold)
+	}
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchB, StateWaitingPermission, now)}, At: now})
+	if m.actHold != "session replaced" || !m.actHoldWarn || !strings.Contains(view(m), "Ctrl+] back · session replaced") {
+		t.Fatalf("replacement: hold %q warn %v\n%s", m.actHold, m.actHoldWarn, view(m))
+	}
+	press(m, tea.KeyEnter, 0)
+	if len(log.inputs) != 0 {
+		t.Fatalf("held keys reached a session: %+v", log.inputs)
+	}
+}
+
+// A screen end on the same launch stays named as it was.
+func TestScreenEndSameLaunchKeepsItsReason(t *testing.T) {
+	m, log := livePeekModel(t)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
+	if m.actHold != "the live screen ended" {
+		t.Fatalf("same launch: hold %q", m.actHold)
+	}
+}

@@ -650,14 +650,23 @@ func runControllerWorker(ctx context.Context) error {
 }
 
 // Direct worker returns bypass the ordinary Cobra outcome renderer. Publish
-// this typed refusal while the worker's structured log pipe is still open.
+// a typed refusal (a missing box, or an exact attachment whose session
+// changed) while the worker's structured log pipe is still open, so the
+// client shows it once as the outcome.
 func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 	var missing *missingBoxError
-	if log == nil || !errors.As(err, &missing) {
+	var changed sessionChangedError
+	switch {
+	case log == nil:
+		return err
+	case errors.As(err, &missing):
+		log.Outcome(prettylog.OutcomeFailed, missing.Error(), prettylog.Actor(logging.Box),
+			slog.String(prettylog.KeyRemedy, controller.MissingBoxRemedy))
+	case errors.As(err, &changed):
+		log.Outcome(prettylog.OutcomeFailed, changed.Error(), prettylog.Actor(logging.Box))
+	default:
 		return err
 	}
-	log.Outcome(prettylog.OutcomeFailed, missing.Error(), prettylog.Actor(logging.Box),
-		slog.String(prettylog.KeyRemedy, controller.MissingBoxRemedy))
 	if log.Err() == nil {
 		return &cliRenderedError{err}
 	}
@@ -666,8 +675,10 @@ func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 
 func controllerInternalStatus(stderr io.Writer, err error) int {
 	var missing *missingBoxError
+	var changed sessionChangedError
 	var rendered *cliRenderedError
-	if err != nil && (!errors.As(err, &missing) || !errors.As(err, &rendered)) {
+	typed := errors.As(err, &missing) || errors.As(err, &changed)
+	if err != nil && (!typed || !errors.As(err, &rendered)) {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 	}
 	return classifyError(err)

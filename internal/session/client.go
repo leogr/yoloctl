@@ -31,6 +31,10 @@ func (e *ExitError) ExitCode() int { return e.Status }
 // presumably kept running. Detach-like, but initiated by the far end.
 var ErrSessionClosed = errors.New("session: connection to holder closed without an exit status")
 
+// ErrHandshake marks a view that ended before the holder's first frame: the
+// holder was never reached.
+var ErrHandshake = errors.New("session handshake")
+
 // AttachIO is the local terminal side of an attach.
 type AttachIO struct {
 	Stdin  io.Reader

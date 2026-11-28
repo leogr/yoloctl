@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxuse"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
@@ -166,6 +167,12 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	}
 	if frontErr != nil {
 		var remote *controller.ExitError
+		// The holder was never reached and the view closed empty: the
+		// controller's exit (its refusal already shown) is the whole outcome.
+		// A partial first frame stays an error of its own.
+		if errors.As(remoteErr, &remote) && remote.Rendered && errors.Is(frontErr, session.ErrHandshake) && errors.Is(frontErr, io.EOF) {
+			return remoteErr
+		}
 		if errors.As(remoteErr, &remote) && remote.Message != "" {
 			if knownMissingBoxExit(remoteErr) != nil && !errors.Is(frontErr, io.EOF) {
 				return settleMissingBoxStream(errors.Join(remoteErr, frontErr), remote, nil)

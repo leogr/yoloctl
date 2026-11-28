@@ -223,7 +223,7 @@ func attachView(ctx context.Context, transport io.ReadWriteCloser, aio AttachIO)
 	go func() { <-ctx.Done(); _ = transport.Close() }()
 	first, err := readFrame(transport)
 	if err != nil {
-		return fmt.Errorf("session handshake: %w", err)
+		return fmt.Errorf("%w: %w", ErrHandshake, err)
 	}
 	if foreignHello(first) {
 		return buildMismatch{protocolMismatch}
