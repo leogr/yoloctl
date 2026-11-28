@@ -78,7 +78,7 @@ func (c *chatPreviews) relay(send func(tea.Msg)) {
 			case chatimage.OpCapability:
 				send(chatui.PreviewCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows})
 			case chatimage.OpReady:
-				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows})
+				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format})
 			case chatimage.OpError:
 				send(chatui.PreviewErrorMsg{Request: f.Request, Code: f.Code})
 			}

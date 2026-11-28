@@ -85,6 +85,9 @@ type Frame struct {
 	ID    uint32 `json:"id,omitempty"`
 	Cols  int    `json:"cols,omitempty"`
 	Rows  int    `json:"rows,omitempty"`
+	// Format is what the host decoded (ready): png, jpeg or gif. A GIF
+	// preview shows its first frame.
+	Format string `json:"format,omitempty"`
 
 	// error
 	Code string `json:"code,omitempty"`
@@ -129,9 +132,9 @@ func (f Frame) Validate() error {
 			return errors.New("image preview needs a printable chip of at most 512 bytes")
 		}
 	case OpReady:
-		allowed = set("Generation", "Request", "Token", "ID", "Cols", "Rows")
+		allowed = set("Generation", "Request", "Token", "ID", "Cols", "Rows", "Format")
 		if f.Generation == 0 || f.Request == 0 || !validToken(f.Token) || f.ID == 0 || f.ID > 0xffffff ||
-			f.Cols < 1 || f.Cols > 512 || f.Rows < 1 || f.Rows > 256 {
+			f.Cols < 1 || f.Cols > 512 || f.Rows < 1 || f.Rows > 256 || !validFormat(f.Format) {
 			return errors.New("invalid image ready")
 		}
 	case OpError:
@@ -171,8 +174,13 @@ func (f Frame) present() map[string]bool {
 		"Channel": f.Channel != "", "MessageID": f.MessageID != "", "Artifact": f.Artifact != "",
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",
 		"Token": f.Token != "", "ID": f.ID != 0, "Cols": f.Cols != 0, "Rows": f.Rows != 0,
-		"Code": f.Code != "",
+		"Code": f.Code != "", "Format": f.Format != "",
 	}
+}
+
+// validFormat accepts a decoded format a ready frame may name, or none.
+func validFormat(s string) bool {
+	return s == "" || s == FormatPNG || s == FormatJPEG || s == FormatGIF
 }
 
 // validChip accepts one printable line of 1–512 bytes without placeholders.

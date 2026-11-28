@@ -88,8 +88,8 @@ func TestPrepareShrinksPixelsToTheByteBound(t *testing.T) {
 }
 
 func TestPrepareRefusesBadInputBeforeDecoding(t *testing.T) {
-	if _, err := Prepare([]byte("GIF89a not a png"), 10, 20, 60, 30); !errors.Is(err, ErrNotPNG) {
-		t.Fatalf("non-PNG: %v", err)
+	if _, err := Prepare([]byte("%PDF-1.7 not an image"), 10, 20, 60, 30); !errors.Is(err, ErrNotPNG) {
+		t.Fatalf("not an image: %v", err)
 	}
 	// A header that claims 5000×5000 pixels is refused from its config.
 	small := pngOf(t, 1, 1, color.NRGBA{A: 255})

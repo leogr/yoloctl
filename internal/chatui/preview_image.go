@@ -35,6 +35,8 @@ type PreviewReadyMsg struct {
 	Token               string
 	ID                  uint32
 	Cols, Rows          int
+	// Format is what the host decoded: "gif" shows its first frame, labelled.
+	Format string
 }
 
 // PreviewErrorMsg says the host could not show the requested image.
@@ -68,6 +70,7 @@ type imagePreview struct {
 	token      string // empty while pending
 	id         uint32
 	cols, rows int
+	format     string // what the host decoded; "gif" is its first frame
 }
 
 // previewArtifacts are the files a message may preview, in chip order: a
@@ -274,7 +277,7 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			}
 			return nil, true
 		}
-		p.token, p.id, p.cols, p.rows = msg.Token, msg.ID, msg.Cols, msg.Rows
+		p.token, p.id, p.cols, p.rows, p.format = msg.Token, msg.ID, msg.Cols, msg.Rows, msg.Format
 		m.touch()
 		return nil, true
 	case PreviewErrorMsg:
@@ -295,7 +298,7 @@ func previewReason(code string) string {
 	case "busy":
 		return "another image is loading; try again"
 	case "not_png":
-		return "the file is not a PNG image"
+		return "the file is not a PNG, JPEG or GIF image"
 	case "too_large":
 		return "the image is too large"
 	case "denied":
@@ -362,6 +365,11 @@ func (m *Model) previewRows(msg *Message, key string, line int, indent []run) []
 		}
 		rows = append(rows, transcriptRow{key: key, line: line + linePreview + r, kind: rowDecor,
 			runs: append(slicesCloneRuns(indent), run{Text: cells.String(), Style: style, Act: chipAction(msg.ID, p.chip)})})
+	}
+	if p.format == chatimage.FormatGIF {
+		// A GIF shows its first frame, and says so under the picture.
+		rows = append(rows, transcriptRow{key: key, line: line + linePreview + p.rows, kind: rowDecor,
+			runs: append(slicesCloneRuns(indent), deco("GIF · first frame", spaceview.Style{FG: m.theme.Dim}))})
 	}
 	return rows
 }

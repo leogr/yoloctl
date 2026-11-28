@@ -155,3 +155,28 @@ func TestDragOverAChipCopiesItsLabel(t *testing.T) {
 		t.Errorf("the chip is %d copy ranges, want 1", subs)
 	}
 }
+
+// A GIF preview is its first frame, and says so under the picture; other
+// formats show no such line.
+func TestGIFPreviewSaysFirstFrame(t *testing.T) {
+	for _, format := range []string{"gif", "png", ""} {
+		m, h := previewModel(t)
+		m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+		const id = "acec4b77-cfbd-4b90-aec6-538014c4108d"
+		m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here", "loop.gif")})
+		runCmd(m.activate(chipAction(id, 0)))
+		r := h.requests[len(h.requests)-1]
+		m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: 1, Format: format})
+		labelled := false
+		for _, row := range m.transcript(100) {
+			for _, r := range row.runs {
+				if row.key == "server:"+id && strings.Contains(r.Text, "GIF · first frame") && row.line > linePreview && row.line < lineSpacer {
+					labelled = true // under the one preview row
+				}
+			}
+		}
+		if labelled != (format == "gif") {
+			t.Errorf("format %q: labelled %v", format, labelled)
+		}
+	}
+}

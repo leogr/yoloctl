@@ -21,6 +21,13 @@ its plain `[file NAME · SIZE]` label once, also beside an expanded message
 reference.
 [1](#source-1) [2](#source-2)
 
+[FACT] The host decodes PNG, JPEG and GIF, chosen by the file's own
+signature, never its name, each after reading its size (16 Mi pixels at
+most); a GIF shows its first frame (no animation), drawn on its logical
+screen, and the pane writes `GIF · first frame` under it. The ready reply
+names the decoded format (`png`, `jpeg`, `gif`); a file that is none of them
+answers "not a PNG, JPEG or GIF image". [4](#source-4) [5](#source-5)
+
 [FACT] Tests cover the kinds by name and size, a document chip without Show,
 the label beside a message reference, a preview from the actions under its
 chip, Show following host support, and the image chip tests updated for the
@@ -29,5 +36,7 @@ new chip. [3](#source-3)
 ## Sources
 
 1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L35) — `chipKind`, `chipParts`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L420) — the chip's pieces and copy label; transcript.go body cache key.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L428) — the chip's pieces and copy label; transcript.go body cache key.
 3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L14) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
+4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L59) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `validFormat`; formats_test.go.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L352) — the `GIF · first frame` row; `TestGIFPreviewSaysFirstFrame`.

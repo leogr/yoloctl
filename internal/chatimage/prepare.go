@@ -6,10 +6,20 @@ import (
 	"errors"
 	"image"
 	"image/draw"
+	"image/gif"
+	"image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"strconv"
 	"strings"
+)
+
+// Formats the host decodes; a GIF previews its first frame.
+const (
+	FormatPNG  = "png"
+	FormatJPEG = "jpeg"
+	FormatGIF  = "gif"
 )
 
 // Preview bounds: a preview spans at most MaxPreviewCells columns and rows,
@@ -25,7 +35,7 @@ const (
 
 // Errors a preparation can end with; the broker maps them to control codes.
 var (
-	ErrNotPNG   = errors.New("chatimage: not a PNG")
+	ErrNotPNG   = errors.New("chatimage: not a PNG, JPEG or GIF image")
 	ErrTooLarge = errors.New("chatimage: image too large")
 )
 
@@ -34,6 +44,7 @@ var (
 type Prepared struct {
 	PNG        []byte
 	Cols, Rows int
+	Format     string // what was decoded: FormatPNG, FormatJPEG or FormatGIF
 }
 
 // Prepare checks the dimensions before a single full decode and fits the
@@ -49,16 +60,28 @@ func Prepare(data []byte, cellW, cellH, cols, rows int) (Prepared, error) {
 	if cellW < 1 || cellH < 1 || cols < 1 || rows < 1 {
 		return Prepared{}, errors.New("chatimage: unknown cell geometry")
 	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	format, decodeConfig, decode := decoderFor(data)
+	if decodeConfig == nil {
+		return Prepared{}, ErrNotPNG
+	}
+	// The size is read before any pixel is decoded, for every format.
+	cfg, err := decodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return Prepared{}, ErrNotPNG
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > MaxDecodePixels/cfg.Height {
 		return Prepared{}, ErrTooLarge
 	}
-	src, err := png.Decode(bytes.NewReader(data))
+	src, err := decode(bytes.NewReader(data))
 	if err != nil {
 		return Prepared{}, ErrNotPNG
+	}
+	if format == FormatGIF {
+		// gif.Decode returns the first frame only, placed within the
+		// image's logical screen: draw it on a canvas of that size.
+		canvas := image.NewRGBA(image.Rect(0, 0, cfg.Width, cfg.Height))
+		draw.Draw(canvas, src.Bounds().Intersect(canvas.Bounds()), src, src.Bounds().Min, draw.Src)
+		src = canvas
 	}
 	tw, th := fit(cfg.Width, cfg.Height, min(cols, MaxPreviewCells)*cellW, min(rows, MaxPreviewCells)*cellH)
 	cols, rows = (tw+cellW-1)/cellW, (th+cellH-1)/cellH
@@ -71,7 +94,7 @@ func Prepare(data []byte, cellW, cellH, cols, rows int) (Prepared, error) {
 			return Prepared{}, err
 		}
 		if buf.Len() <= MaxPreviewBytes {
-			return Prepared{PNG: buf.Bytes(), Cols: cols, Rows: rows}, nil
+			return Prepared{PNG: buf.Bytes(), Cols: cols, Rows: rows, Format: format}, nil
 		}
 		if tw == 1 && th == 1 {
 			return Prepared{}, ErrTooLarge
@@ -80,6 +103,20 @@ func Prepare(data []byte, cellW, cellH, cols, rows int) (Prepared, error) {
 		f := math.Sqrt(float64(MaxPreviewBytes)/float64(buf.Len())) * 0.9
 		tw, th = max(1, int(float64(tw)*f)), max(1, int(float64(th)*f))
 	}
+}
+
+// decoderFor picks the decoder by the file's own signature, never its name:
+// PNG, JPEG or GIF; nil for anything else.
+func decoderFor(data []byte) (string, func(r io.Reader) (image.Config, error), func(r io.Reader) (image.Image, error)) {
+	switch {
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+		return FormatPNG, png.DecodeConfig, png.Decode
+	case bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}):
+		return FormatJPEG, jpeg.DecodeConfig, jpeg.Decode
+	case bytes.HasPrefix(data, []byte("GIF87a")) || bytes.HasPrefix(data, []byte("GIF89a")):
+		return FormatGIF, gif.DecodeConfig, gif.Decode
+	}
+	return "", nil, nil
 }
 
 // fit scales a w×h picture, keeping its aspect ratio, to the largest size

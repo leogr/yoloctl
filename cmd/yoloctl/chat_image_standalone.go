@@ -314,7 +314,7 @@ func (img *standaloneImages) show(req chatui.PreviewRequest, p chatimage.Prepare
 	img.active = chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text()}
 	img.shown = true
 	ready := chatui.PreviewReadyMsg{Request: req.Request, Generation: img.generation, Token: img.active.Token,
-		ID: id, Cols: p.Cols, Rows: p.Rows}
+		ID: id, Cols: p.Cols, Rows: p.Rows, Format: p.Format}
 	return tea.Sequence(tea.Raw(seq.String()), func() tea.Msg { return ready })
 }
 

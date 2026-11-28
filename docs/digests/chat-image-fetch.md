@@ -38,7 +38,7 @@ gets `busy`. The job has a two-minute fail-safe and ends when its pane closes.
 The reader that `cmd/yoloctl` installs resolves the pane's space like the CLI (its `--space`, else the TUI's pinned
 space, else the default) and runs `chat.artifact.read` with the job context
 and output bounded to the requested size, accepting only those exact bytes. `chatimage.Prepare`
-then checks the PNG dimensions (at most 16 Mi pixels) before one full decode
+then decodes PNG, JPEG or a GIF's first frame, size checked first (at most 16 Mi pixels)
 and fits the image, aspect kept, inside that area at the measured cell size
 and inside its own pixel size, so it is never enlarged (a Kitty diacritic
 names each cell's row and column, hence at most 256 of each). Its cells are
@@ -52,7 +52,7 @@ failures answer `not_png` or `too_large`, others `failed`. Otherwise the host
 allocates an ID, registers the placement and chip for that pane (deleting a
 replaced one), writes one Kitty sequence through Bubble Tea's raw output
 (direct PNG, `a=T`, virtual placement `U=1`, quiet, 4 KiB base64 chunks) and
-answers `ready` with a fresh token, the ID and the cell size, only after the
+answers `ready` with a fresh token, the ID, the cell size and the decoded format, only after the
 transmit has been written (the two are sequenced). A release with that token or
 the pane's end deletes exactly that ID; a pane's end also cancels its in-flight
 job, and the TUI deletes every image it still owns when it exits.
