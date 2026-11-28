@@ -29,16 +29,25 @@ page; a busy port opens nothing. Open only, Esc and no view log
 [FACT] The approval lives with its view, the session, a newer request or one
 use; no clock ends it. The host listener (keep-alives off, 16 KiB headers)
 answers a non-matching request with its own page and sends nothing to the
-box; the first matching request claims it and closes every other connection. The holder consumes the
-one-time ID before the bridge sees the request. Private frames carry the
+box; the first matching request claims it and closes every other
+connection. The holder consumes the one-time ID before the bridge sees the
+request, and sends the request only after the bridge has the approval line:
+a submission that comes sooner waits for it. Ending an approval (Cancel,
+its view gone, a newer request) removes exactly that one. While a reply
+waits, its notice offers Cancel in place of Dismiss, also in the compact
+layout; Esc only hides it. Private frames carry the
 view's submission (`k`), the holder's verified, body (8 KiB chunks) and done
 answers (`K`) and a cancel (`y`). [3](#source-3) [8](#source-8)
-[9](#source-9) [14](#source-14)
+[9](#source-9) [14](#source-14) [15](#source-15)
 
 [FACT] The bridge opens each connection to `127.0.0.1:P` without a byte and
 reports it. The holder checks that the bridge holds the client side and the
 caller the accepted side, re-checking every pinned process, and only then
-lets it write the GET. A replaced listener is refused with zero bytes
+lets it write the GET. The end says what is known and nothing is sent
+again: refused before any write is not delivered; written without an answer
+(the program closed, Cancel or the window gone after that) is "outcome
+unknown" on the page and in the notice; once the program answered, a later
+failure is delivered with its page not shown. A replaced listener is refused with zero bytes
 written; an exited caller gets no delivery. Plain-HTTP redirects to the same
 `127.0.0.1:P` are followed in the box (ten hops, no loops), so a local
 redirect URL never leaves it; any other Location returns to the browser only
@@ -72,3 +81,4 @@ acceptance. [12](#source-12) [13](#source-13)
 12. <a id="source-12"></a> [callback_owner_linux_test.go](../../internal/session/callback_owner_linux_test.go#L1) — reader tests; also callback_decision_test.go, callback_relay_linux_test.go, host_bridge_callback_linux_test.go, callback_server_test.go and `TestBrowserCallbackDialogChoices`.
 13. <a id="source-13"></a> [browser-reply.sh](../../scripts/smoke/browser-reply.sh#L1) — the relay cases through a confined box.
 14. <a id="source-14"></a> [protocol.go](../../internal/session/protocol.go#L67) — `frameCallbackSubmit`, `frameCallbackReply`, `frameCallbackCancel`.
+15. <a id="source-15"></a> [notice_popup.go](../../internal/tui/notice_popup.go#L30) — `allToastChoices`, `waitingReply`; notices.go `dismissToast`, compact `[Cancel]`.
