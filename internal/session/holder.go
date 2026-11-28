@@ -480,7 +480,7 @@ type holder struct {
 	admissions     sync.WaitGroup
 	hostCtx        context.Context
 	run            RunIdentity     // the box run the callback check may read
-	callback       *callbackProof  // the one approved sign-in reply, under mu
+	callback       *callbackProof  // the one approved browser reply, under mu
 	bridgeSend     func(any) error // writes one line to the in-box bridge; nil without it
 	browserPending map[string]browserPending
 	activity       uint64
