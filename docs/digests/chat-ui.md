@@ -79,6 +79,6 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 11. <a id="source-11"></a> [Disconnected reopen](../../internal/chatui/reopen.go#L13) — `reopenOffered`, `reopenKey`, `reopen`, `reopenFooter`; `connection` in model.go marks uncertain delivery before explicit reconnect. `reopen_test.go` covers draft/reply/history retention, input priority, errors, duplicate activation and telemetry/deleted-channel exclusion.
 
-12. <a id="source-12"></a> [Stopped-space observation](../../cmd/yoloctl/view_space_status.go#L45) — checks the pinned space, disk, selected build and adapter.
+12. <a id="source-12"></a> [Stopped-space observation](../../cmd/yoloctl/view_space_status.go#L41) — checks the pinned space, disk, selected build and adapter.
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L104) — rechecks after link loss and fences the result.

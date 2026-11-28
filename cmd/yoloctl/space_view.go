@@ -149,7 +149,7 @@ func streamSpaceView(ctx context.Context, space string, interval time.Duration, 
 	boot, err := checkControllerSpace(probe, space)
 	cancel()
 	if err != nil {
-		return viewSpaceError(err)
+		return err
 	}
 	streamCtx, stop := context.WithCancel(ctx)
 	defer stop()

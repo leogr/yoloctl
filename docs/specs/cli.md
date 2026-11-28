@@ -143,7 +143,11 @@ the optional aws feature adds only the CLI. [22](#source-22) [23](#source-23)
 Offline `space list/show` provide boot/VM metadata, with unavailable declarations
 identified explicitly. Aggregation reports unavailable spaces and returns a
 nonzero partial-result status rather than presenting them as empty. Read views
-never boot the VM. [1](#source-1)
+never boot the VM. [1](#source-1) When the selected adapter confirms a
+stopped space, native commands show `yoloctl space start SPACE` in the
+diagnostic. Stream failures keep their original result and already printed
+output. `space ssh` still accepts explicit `--start`. [39](#source-39)
+[42](#source-42) [43](#source-43)
 
 [FACT] Shared resolution separates declaration, runtime, session and drift.
 A reachable controller may report uncertain container runtime; destructive
@@ -394,3 +398,5 @@ the writable layer require their tool's cache command or explicit recreation
 39. <a id="source-39"></a> [Stored log views](../digests/log-views.md).
 40. <a id="source-40"></a> [Box secret declaration and delivery](../digests/auth.md).
 41. <a id="source-41"></a> [Missing box diagnostics](../digests/missing-box.md).
+42. <a id="source-42"></a> [Controller selection and stop diagnostic](../digests/controller.md).
+43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1175).

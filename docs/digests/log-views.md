@@ -51,6 +51,13 @@ is refused before the VM is contacted. A Firecracker controller inherits the
 guest init's output, so its name shows the mixed VM log with a notice. It never
 starts the VM or a service; debug keeps the bytes. [7](#source-7)
 
+[FACT] When a box log loses its controller link or a guest unit command fails,
+the CLI adds a start command after a confirmed stop of the same space and
+disk. The error retains its original cause and exit class. Previously relayed
+output stays intact. A host output failure returns its first error without
+a VM lookup, including when the renderer flushes a final partial line. Host log files and the Firecracker controller fallback
+still read locally. [7](#source-7) [8](#source-8)
+
 ## Sources
 
 1. <a id="source-1"></a> [Log view](../../cmd/yoloctl/space_log_render.go#L17) — `spaceLogOutput`, `spaceLogRecord`; `space.go` `tailLimaLog`.
@@ -59,4 +66,5 @@ starts the VM or a service; debug keeps the bytes. [7](#source-7)
 4. <a id="source-4"></a> [Firecracker adapter](../../cmd/yoloctl/firecracker_space_log_render.go#L41) — `newFirecrackerSpaceLogRecord`, `firecrackerRecord`; `firecracker_space_log_render_test.go` with real v1.17.0 console lines in `testdata/firecracker-vm-console.log`.
 5. <a id="source-5"></a> [Firecracker v1.17.0 logger](https://github.com/firecracker-microvm/firecracker/blob/v1.17.0/src/vmm/src/logger/logging.rs) — line format, defaults and stdout target; `src/utils/src/time.rs` `LocalTime`.
 6. <a id="source-6"></a> [Box log view](../../cmd/yoloctl/box_log_render.go#L37) — `newBoxLogRecord`, `viewBoxLogs`; `controller_client.go` box.logs; `box_log_render_test.go` with real OpenShell output in `testdata/box-logs-openshell.txt`.
-7. <a id="source-7"></a> [Unit log view](../../cmd/yoloctl/space.go#L133) — `tailUnitLog`; `unit_log_render.go` `newUnitLogRecord`; `internal/vmservice/service.go` `LogCommand`, `logArgv`, `ErrControllerInVMLog`; `internal/vmwire/unit.go` `ManagedUnitName`; log_command_test.go, tcp_test.go `TestManagedUnitName`.
+7. <a id="source-7"></a> [Unit log view](../../cmd/yoloctl/space.go#L134) — `tailUnitLog`; `unit_log_render.go` `newUnitLogRecord`; `internal/vmservice/service.go` `LogCommand`, `logArgv`, `ErrControllerInVMLog`; `internal/vmwire/unit.go` `ManagedUnitName`; log_command_test.go, tcp_test.go `TestManagedUnitName`.
+8. <a id="source-8"></a> [Host box log routing](../../cmd/yoloctl/controller_client.go#L106) — checks for a confirmed stop after a lost log link.

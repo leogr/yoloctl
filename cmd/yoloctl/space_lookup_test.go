@@ -152,7 +152,7 @@ func TestRequiredSpaceLookupPreservesRetainedBundle(t *testing.T) {
 		return vmhost.Instance{Name: "work", Status: "Stopped"}, true, nil
 	}
 	_, err := executeSpaceLookupCLI(t, "box", "list", "--space", "work")
-	if err == nil || !strings.Contains(err.Error(), "is not running") {
+	if classifyError(err) != exitUser || !strings.Contains(err.Error(), "Space work is stopped. Start it with: yoloctl space start work") {
 		t.Fatalf("stopped space lost its remedy: %v", err)
 	}
 

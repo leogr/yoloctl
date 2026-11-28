@@ -45,11 +45,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	}
 	header, err := openChatHeader(cmd.Context(), cmd, nil)
 	if err != nil {
-		return viewSpaceError(err)
+		return err
 	}
 	target, err := selectControllerTarget(cmd.Context(), cmd)
 	if err != nil {
-		return viewSpaceError(err)
+		return err
 	}
 	if target.Operator {
 		return errors.New("human chat view requires the host controller endpoint")

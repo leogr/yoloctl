@@ -42,16 +42,14 @@ func TestViewSpaceDiagnosticRequiresConfirmedStop(t *testing.T) {
 				}
 				return vmhost.Instance{Name: name, Status: tc.status, StatusDetail: tc.detail}, tc.found, tc.err
 			}
-			_, legacyErr := checkControllerSpace(t.Context(), boot.Name)
-			viewErr := viewSpaceError(legacyErr)
+			_, viewErr := checkControllerSpace(t.Context(), boot.Name)
 			var stopped vmapi.SpaceStoppedError
 			wantStopped := tc.name == "stopped"
 			if errors.As(viewErr, &stopped) != wantStopped || (observeStoppedSpace(t.Context(), target) != "") != wantStopped {
 				t.Fatalf("confirmed stop=%t, got %v and %q", wantStopped, viewErr, stopped)
 			}
-			if wantStopped && (legacyErr.Error() != "space work is not running; start it with: yoloctl space start work" ||
-				viewErr.Error() != "Space work is stopped. Start it with: yoloctl space start work" || !IsUserError(viewErr)) {
-				t.Fatalf("legacy=%v, live=%v", legacyErr, viewErr)
+			if wantStopped && (viewErr.Error() != "Space work is stopped. Start it with: yoloctl space start work" || !IsUserError(viewErr)) {
+				t.Fatalf("preflight stopped diagnostic: %v", viewErr)
 			}
 			hasHint := viewErr != nil && strings.Contains(viewErr.Error(), "yoloctl space start")
 			if hasHint != (wantStopped || tc.name == "missing") {

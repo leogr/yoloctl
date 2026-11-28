@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/logging"
@@ -46,4 +48,30 @@ func ownedRecordFrame(text string) bool {
 	}
 	_, _, _, known := logging.ParseLabel(head)
 	return known
+}
+
+// unitLogOutput records the first host write failure, including output the
+// renderer flushes after exec has collected the guest exit.
+type unitLogOutput struct {
+	io.Writer
+	mu       sync.Mutex
+	writeErr error
+}
+
+func (w *unitLogOutput) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	if err != nil {
+		w.mu.Lock()
+		if w.writeErr == nil {
+			w.writeErr = err
+		}
+		w.mu.Unlock()
+	}
+	return n, err
+}
+
+func (w *unitLogOutput) err() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.writeErr
 }

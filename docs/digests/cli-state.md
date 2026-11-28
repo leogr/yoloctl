@@ -129,8 +129,8 @@ adding a new command. [3](#source-3) [11](#source-11)
 1. <a id="source-1"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — selection helpers.
 2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L31) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L849, Args/RunE validation at L886–898.
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L21-L314) — `Depth` through `ResolveSpace`.
-4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1331) — space JSON and unavailable declarations.
-5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1524) — runtime list JSON.
+4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
+5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1676) — runtime list JSON.
 6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2715) — box state JSON.
 7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L151) — remote/user/runtime exit classification.
 8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L111) — shared root definitions and TUI.
@@ -159,5 +159,5 @@ adding a new command. [3](#source-3) [11](#source-11)
 30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L129) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
 31. <a id="source-31"></a> [Help parity](../../cmd/yoloctl/main_test.go#L36) — client and worker help output, flag state and explicit `--help` execution.
 32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L13-L98) — user error, retained bundle recovery and VM metadata checks.
-33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L94-L119) — historical filter and VM target selection.
+33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.

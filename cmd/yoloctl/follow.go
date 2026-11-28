@@ -151,7 +151,7 @@ Fragments open the file only. A failed read marks the last display stale.
 			if err != nil {
 				var absent absentSpaceError
 				if followRelativePath(args[0]) || errors.As(err, &absent) {
-					return viewSpaceError(err)
+					return err
 				}
 				// Absolute/home targets do not need settings to resolve; retain
 				// their existing reader path when the title base is unavailable.

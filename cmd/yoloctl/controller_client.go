@@ -193,7 +193,11 @@ func routeControllerCommands(root *cobra.Command) {
 				}
 			}
 		}
-		return callControllerTerminal(cmd, target, req)
+		err = callControllerTerminal(cmd, target, req)
+		if method == "box.logs" && controllerReadLost(err) {
+			err = withStoppedSpaceHint(err, observeStoppedSpace(cmd.Context(), target))
+		}
+		return err
 	}
 }
 

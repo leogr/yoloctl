@@ -358,14 +358,20 @@ func streamAuditLogs(cmd *cobra.Command, target controllerTarget, query audit.Qu
 	var previous audit.Summary
 	first := true
 	for {
+		var outputErr error
 		summary, err := scanAudit(cmd.Context(), target, "audit.logs", query, func(event audit.Event) error {
 			if jsonOutput {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(event)
+				outputErr = json.NewEncoder(cmd.OutOrStdout()).Encode(event)
+			} else {
+				outputErr = printer.Add(cmd.Context(), event)
 			}
-			return printer.Add(cmd.Context(), event)
+			return outputErr
 		})
+		if outputErr != nil {
+			return outputErr
+		}
 		if err != nil {
-			return err
+			return withStoppedSpaceHint(err, observeStoppedSpace(cmd.Context(), target))
 		}
 		// Count, cursors and interval timestamps describe each bounded page.
 		// Report a metadata degradation/recovery, not each increment of its
@@ -491,7 +497,7 @@ func runAuditView(cmd *cobra.Command, _ []string) error {
 	}
 	target, err := auditTarget(cmd)
 	if err != nil {
-		return viewSpaceError(err)
+		return err
 	}
 	view, err := termio.InheritedView()
 	if err != nil {

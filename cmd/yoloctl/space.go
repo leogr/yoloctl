@@ -25,6 +25,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/internal/vmservice"
 	"github.com/spf13/cobra"
 )
@@ -139,12 +140,33 @@ func tailUnitLog(ctx context.Context, spaceName, unit string, lines int, follow 
 	if err != nil {
 		return asUserError(err)
 	}
+	// Retained Lima logs can still be read without a bootstrap. Bind a stop
+	// hint to the original disk when a current declaration is available.
+	boot, bootErr := loadRequiredSpaceBootstrap(spaceName)
 	read := vmhost.ShellCommand(ctx, spaceName, argv...)
-	view := newLogView(stdout, logging.CurrentSettings(), newUnitLogRecord())
+	output := &unitLogOutput{Writer: stdout}
+	var target io.Writer = output
+	if fd, ok := stdout.(interface{ Fd() uintptr }); ok {
+		target = terminalWriter{Writer: output, fd: fd.Fd()}
+	}
+	view := newLogView(target, logging.CurrentSettings(), newUnitLogRecord())
 	read.Stdout = view
 	read.Stderr = stderr
-	err = read.Run()
-	return errors.Join(err, view.Close())
+	readErr := read.Run()
+	closeErr := view.Close()
+	if writeErr := output.err(); writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return errors.Join(readErr, closeErr)
+	}
+	if _, exited := subprocessExitCode(readErr); exited && ctx.Err() == nil && bootErr == nil && boot.ImageUpdate == nil {
+		current, currentErr := loadRequiredSpaceBootstrap(spaceName)
+		if currentErr == nil && current.DiskID == boot.DiskID && current.ImageUpdate == nil {
+			return withStoppedSpaceHint(readErr, lookupStoppedSpace(ctx, current.Name, boot.DiskID))
+		}
+	}
+	return readErr
 }
 
 // tailLimaLog wraps `tail` on the Lima host-agent log file. We shell
@@ -1163,6 +1185,9 @@ func ensureSpaceRunningForShell(ctx context.Context, name string, start bool) er
 		return nil
 	}
 	if !start {
+		if inst.Status == "Stopped" && ctx.Err() == nil {
+			return asUserError(fmt.Errorf("%w (or pass --start)", vmapi.SpaceStoppedError(name)))
+		}
 		return asUserError(fmt.Errorf(
 			"space %s is not running (status: %s) — start it with: "+
 				"yoloctl space start %s  (or pass --start)", name, inst.Status, name))
