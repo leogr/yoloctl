@@ -64,7 +64,8 @@ notice leaves the tab's attention alone. Standalone
 has auto-popup/click/expiry but no top-bar bell, palette shortcut or history
 reopen route. A waiting browser reply's notice is the exception: it offers
 Cancel in place of Dismiss and stays on screen until the reply ends, since
-expiry, Esc and another notice's close return to it. [10](#source-10) Startup error/exit results remain independent of popup closure.
+expiry, Esc and another notice's close return to it; while it is not focused,
+an outside press and its release reach their usual target. [10](#source-10) Startup error/exit results remain independent of popup closure.
 Source/PTy controls are not native graphical/macOS parity evidence.
 [1](#source-1) [3](#source-3) [5](#source-5) [7](#source-7) [10](#source-10)
 

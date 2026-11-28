@@ -36,7 +36,8 @@ a submission that comes sooner waits for it. Ending an approval (Cancel,
 its view gone, a newer request) removes exactly that one and releases each
 of its view and holder watches. While a reply waits, its notice offers
 Cancel in place of Dismiss, also in the compact layout, and stays on screen
-until the reply ends: expiry, Esc and another notice's close return to it.
+until the reply ends: expiry, Esc and another notice's close return to it,
+and while it is not focused a click elsewhere reaches its usual target.
 Private frames carry the
 view's submission (`k`), the holder's verified, body (8 KiB chunks) and done
 answers (`K`) and a cancel (`y`). [3](#source-3) [8](#source-8)
