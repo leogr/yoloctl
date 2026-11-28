@@ -491,6 +491,9 @@ func TestReadValidatesEveryLine(t *testing.T) {
 		event(StatusLine, `,"wrapped":false,"cost_usd":-0.01`),
 		event(StatusLine, `,"wrapped":false,"cost_est":true`),
 		event(StatusLine, `,"wrapped":false,"lines_added":-1`),
+		event(Query, `,"model":"gpt-5.6-luna","effort":"high","credits":{}`),
+		event(Query, `,"model":"gpt-5.6-luna","effort":"high","credits":{"balance":"lots"}`),
+		event(Query, `,"model":"gpt-5.6-luna","effort":"high","credits":{"unlimited":true,"accountId":1}`),
 	}
 	good := event("SubagentStop", `,"effort":"low","session_id":"`+sidB+`"`)
 	writeEvents(t, f, 1, 0, append(bad, good)...)
@@ -749,7 +752,7 @@ func TestReadAcceptsTheClaudeVectors(t *testing.T) {
 func TestReadKeepsPlanReadingsAndPartialGroups(t *testing.T) {
 	f := preparedGen(t, 1)
 	writeEvents(t, f, 1, 0,
-		event(Query, `,"model":"gpt-5.6-luna","effort":"high","session_id":"`+sidA+`","plan":[{"w":"5h","pct":105},{"w":"1.5h","pct":0}],"plan_name":"pro"`),
+		event(Query, `,"model":"gpt-5.6-luna","effort":"high","session_id":"`+sidA+`","plan":[{"w":"5h","pct":105},{"w":"1.5h","pct":0}],"plan_name":"pro","credits":{"unlimited":false,"balance":"12.5"}`),
 		event(StatusLine, `,"wrapped":false,"cost_usd":0.52`),
 		event(StatusLine, `,"wrapped":false,"plan_name":"Pro"`))
 	res := read(t, f, 1, Cursor{})
@@ -760,6 +763,9 @@ func TestReadKeepsPlanReadingsAndPartialGroups(t *testing.T) {
 	if q.Plan == nil || q.Plan.Name != "pro" || len(q.Plan.Windows) != 2 || q.Plan.Windows[0].Used != 105 ||
 		!q.Plan.Windows[0].ResetsAt.IsZero() || q.Session != nil {
 		t.Fatalf("query plan: %+v", q.Plan)
+	}
+	if c := q.Plan.Credits; c == nil || c.Unlimited == nil || *c.Unlimited || c.Balance != "12.5" {
+		t.Fatalf("credits: %+v", c)
 	}
 	if c.Plan != nil || c.Session == nil || *c.Session.CostUSD != 0.52 || c.Session.CostEstimate != nil {
 		t.Fatalf("a cost alone, billing unknown: %+v", c.Session)

@@ -639,13 +639,15 @@ class FakeCodexDaemon:
     """A Unix-socket app-server answering initialize and one thread/read over
     a WebSocket upgrade of /rpc, as Codex 0.164/0.165 does."""
 
-    def __init__(self, path, thread=None, delay=0, reset=False, init=None):
+    def __init__(self, path, thread=None, delay=0, reset=False, init=None, limits=None, limits_delay=0):
         import base64
         import hashlib
         import socket
         import threading
         self.b64, self.sha1, self.thread, self.delay, self.reset = base64, hashlib.sha1, thread, delay, reset
         self.init = {'userAgent': 'codex/0.165.0'} if init is None else init
+        # The account/rateLimits/read answer: a result, 'error' or 'close'.
+        self.limits, self.limits_delay, self.limits_requests = limits, limits_delay, []
         self.reads = []
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
@@ -702,6 +704,15 @@ class FakeCodexDaemon:
                 # A notification first: the reader must skip it.
                 self.frame(conn, {'method': 'thread/status/changed', 'params': {}})
                 result = {'thread': self.thread}
+            elif msg['method'] == 'account/rateLimits/read':
+                self.limits_requests.append(msg)
+                time.sleep(self.limits_delay)
+                if self.limits == 'close':
+                    return
+                if self.limits == 'error':
+                    self.frame(conn, {'id': msg['id'], 'error': {'code': -32603, 'message': 'x'}})
+                    continue
+                result = self.limits
             else:
                 result = self.init
             self.frame(conn, {'id': msg['id'], 'result': result})
@@ -793,6 +804,74 @@ class CodexWriterTests(WriterBase):
                          ('query', SID, 'gpt-5.6-luna', 'high', 'idle', '0.165.0'), 'labelled with the thread it read')
         self.assertEqual(d.reads, [{'threadId': SID, 'includeTurns': False}])
         self.assertLess(query['dur_ms'], 1000)
+
+    LIMITS = {'ordinaryUsageAllowed': True, 'accountId': 987654321, 'rateLimitsByLimitId': {'acct-dyn-key': {}},
+              'rateLimits': {'limitId': 'codex', 'limitName': 'Codex', 'planType': 'pro',
+                             'primary': {'usedPercent': 105, 'windowDurationMins': 300, 'resetsAt': 1793136000},
+                             'secondary': {'usedPercent': 62, 'windowDurationMins': 10080, 'resetsAt': 1793692800},
+                             'credits': {'hasCredits': True, 'unlimited': False, 'balance': '12.5'}}}
+
+    def stop(self):
+        self.run_hook({'hook_event_name': 'Stop', 'session_id': SID, 'model': 'gpt-5.6-luna'}, ['codex'])
+
+    @IN_BOX_DAEMON_READ
+    def test_a_main_stop_reads_the_plan_once(self):
+        d = self.daemon(limits=self.LIMITS)
+        self.stop()
+        hook, query = self.lines()
+        self.assertEqual(query['plan'], [{'w': '5h', 'pct': 105, 'reset': 1793136000},
+                                         {'w': 'week', 'pct': 62, 'reset': 1793692800}])
+        self.assertEqual((query['plan_name'], query['credits'], query['model'], query['effort']),
+                         ('pro', {'unlimited': False, 'balance': '12.5'}, 'gpt-5.6-luna', 'high'))
+        self.assertEqual(len(d.limits_requests), 1)
+        self.assertNotIn('params', d.limits_requests[0], 'the supported form has no params member')
+        raw = (self.gen / 'events.0.jsonl').read_text()
+        for leak in ('987654321', 'acct-dyn-key', 'limitId', 'ordinaryUsageAllowed'):
+            self.assertNotIn(leak, raw)
+
+    @IN_BOX_DAEMON_READ
+    def test_a_start_and_a_refresh_never_read_the_plan(self):
+        d = self.daemon(limits=self.LIMITS)
+        self.start()
+        self.assertEqual(d.limits_requests, [])
+        self.assertNotIn('plan', self.lines()[-1])
+        d2 = self.daemon(name='235323cb', limits=self.LIMITS)
+        self.assertEqual(agent_observe.main(['codex-query', '1', SID]), 0)
+        self.assertEqual(d2.limits_requests, [])
+
+    @IN_BOX_DAEMON_READ
+    def test_a_failed_plan_read_keeps_the_thread_values(self):
+        for i, limits in enumerate(('error', 'close', None, {'rateLimits': {'primary': {'usedPercent': -1}}})):
+            with self.subTest(limits=limits):
+                d = self.daemon(name='d%d' % i, limits=limits)
+                self.stop()
+                query = self.lines()[-1]
+                self.assertEqual((query['event'], query['model'], query['effort']), ('query', 'gpt-5.6-luna', 'high'))
+                self.assertNotIn('plan', query)
+                self.assertEqual(len(d.limits_requests), 1)
+                d.close()
+                os.remove(self.dir / ('d%d' % i))
+
+    @IN_BOX_DAEMON_READ
+    def test_the_plan_read_has_its_own_wait(self):
+        # Past the thread/read's 500 ms: the measured read took 534-602 ms.
+        d = self.daemon(limits=self.LIMITS, limits_delay=0.7)
+        self.stop()
+        query = self.lines()[-1]
+        self.assertEqual(query['plan'][0]['pct'], 105)
+        self.assertGreater(query['dur_ms'], 700)
+
+    def test_codex_windows_are_named_by_length(self):
+        name = agent_observe.window_name
+        self.assertEqual([name(m) for m in (300, 10080, 90, 1440, 2880, 45, 60)],
+                         ['5h', 'week', '1.5h', '1 day', '2 days', '45 min', '1h'])
+        self.assertEqual([name(m) for m in (0, -5, True, '300', None)], [None] * 5)
+        plan = agent_observe.codex_plan({'rateLimits': {
+            'primary': {'usedPercent': 7, 'windowDurationMins': 300},
+            'secondary': {'usedPercent': 8, 'windowDurationMins': 300},
+            'credits': {'unlimited': True, 'balance': 'lots'}}})
+        self.assertEqual(plan, {'plan': [{'w': '5h', 'pct': 7}], 'credits': {'unlimited': True}},
+                         'one window per name; a balance that is not a decimal is left out')
 
     @IN_BOX_DAEMON_READ
     def test_the_daemon_status_gives_the_state(self):

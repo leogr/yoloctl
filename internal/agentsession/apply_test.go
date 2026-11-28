@@ -349,9 +349,12 @@ func TestApplyKeepsEachGroupUntilAReportCarriesIt(t *testing.T) {
 	// A query of the box's own thread (Codex) sets the plan, labelled query.
 	r.applyDefault(result(3, observe.HealthOK, line(3, 50, observe.Query, func(o *observe.Observation) {
 		o.SessionID, o.Model, o.Effort = convA, "gpt-5.6-luna", "high"
-		o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 105}}, Name: "pro"}
+		unlimited := true
+		o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 105}}, Name: "pro",
+			Credits: &observe.Credits{Unlimited: &unlimited}}
 	})))
-	if o.Plan.Source != SourceQuery || o.Plan.Name != "pro" || o.Plan.Windows[0].Used != 105 {
+	if o.Plan.Source != SourceQuery || o.Plan.Name != "pro" || o.Plan.Windows[0].Used != 105 ||
+		o.Plan.Credits == nil || !*o.Plan.Credits.Unlimited {
 		t.Fatalf("query plan: %+v", o.Plan)
 	}
 	if err := r.Validate(); err != nil {
@@ -465,6 +468,8 @@ func TestValidateBoundsObservedPlanAndSession(t *testing.T) {
 		},
 		"plan name":            func(o *Observed) { o.Plan = &ObservedPlan{Name: "P\x07ro"} },
 		"plan source":          func(o *Observed) { o.Plan = &ObservedPlan{Name: "Pro", Source: "configured"} },
+		"empty credits":        func(o *Observed) { o.Plan = &ObservedPlan{Credits: &ObservedCredits{}} },
+		"credit balance":       func(o *Observed) { o.Plan = &ObservedPlan{Credits: &ObservedCredits{Balance: "lots"}} },
 		"empty session":        func(o *Observed) { o.Session = &ObservedSession{} },
 		"estimate, no cost":    func(o *Observed) { o.Session = &ObservedSession{CostEstimate: &yes} },
 		"negative lines":       func(o *Observed) { o.Session = &ObservedSession{LinesAdded: &neg} },

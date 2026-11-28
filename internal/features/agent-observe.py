@@ -124,7 +124,7 @@ def field(payload, key, inner):
 # The optional report groups, left out of a line before it could exceed
 # LINE_BYTES (the session group first, then the plan group), so they never
 # cost the fields a line already carried.
-PLAN_KEYS = ('plan', 'plan_name')
+PLAN_KEYS = ('plan', 'plan_name', 'credits')
 SESSION_KEYS = ('cost_usd', 'cost_est', 'lines_added', 'lines_removed', 'cache_warm', 'cache_expires')
 
 
@@ -398,6 +398,10 @@ CODEX_EVENTS = ('SessionStart', 'Stop', 'SessionEnd', 'SubagentStart', 'UserProm
 SOURCES = ('startup', 'resume', 'fork', 'clear', 'compact')
 UUID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 QUERY_BUDGET = 0.5
+# The limits read after thread/read: Codex asks OpenAI (534-602 ms measured,
+# #17b check), and the hook is async, so no turn waits for it; the team's
+# two-minute fail-safe for one wait bounds it.
+LIMITS_WAIT = 120.0
 DAEMON_DIR = '/tmp/codex-daemon-%d'
 DAEMON_SOCKETS = 16
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
@@ -548,8 +552,12 @@ class CodexRead:
                 return b''.join(parts).decode('utf-8')
 
     def call(self, request_id, method, params):
-        self.send(0x1, json.dumps({'id': request_id, 'method': method, 'params': params},
-                                  separators=(',', ':')).encode())
+        # A request without params (account/rateLimits/read) has no params
+        # member at all, its only supported form.
+        request = {'id': request_id, 'method': method}
+        if params is not None:
+            request['params'] = params
+        self.send(0x1, json.dumps(request, separators=(',', ':')).encode())
         while True:
             text = self.message()
             if text is None:
@@ -590,11 +598,15 @@ class CodexRead:
             raise QueryStop('peer is not the codex app-server')
         return pid, ident
 
-    def run(self, path):
-        """(model, effort, state, version) when model and effort are current
-        for the thread, else None. state is the thread's working, idle or
-        waiting state from its status and active flags; version is the CLI
-        version the daemon's initialize response names, or None."""
+    def run(self, path, limits=False):
+        """(model, effort, state, version, plan) when model and effort are
+        current for the thread, else None. state is the thread's working, idle
+        or waiting state from its status and active flags; version is the CLI
+        version the daemon's initialize response names, or None. With limits,
+        after that thread/read the same daemon gets one account/rateLimits/read
+        (Codex asks OpenAI for it) under its own LIMITS_WAIT; plan is its plan
+        fields, or None when it fails, is refused, is slow or the peer changed,
+        which keeps the thread's values."""
         self.sock = self.socket.socket(self.socket.AF_UNIX, self.socket.SOCK_STREAM)
         try:
             self.sock.settimeout(self.remaining())
@@ -608,8 +620,21 @@ class CodexRead:
             result = self.call('read-1', 'thread/read', {'threadId': self.thread, 'includeTurns': False})
             if peer_identity(pid) != ident:
                 raise QueryStop('peer changed')
+            found = self.thread_values(result, init)
+            plan = None
+            if found is not None and limits:
+                self.deadline = time.monotonic() + LIMITS_WAIT
+                try:
+                    read = self.call('limits-1', 'account/rateLimits/read', None)
+                    if peer_identity(pid) == ident:
+                        plan = codex_plan(read)
+                except (QueryStop, OSError, ValueError, UnicodeDecodeError):
+                    plan = None
         finally:
             self.sock.close()
+        return None if found is None else found + (plan,)
+
+    def thread_values(self, result, init):
         thread = result.get('thread') if isinstance(result, dict) else None
         if not isinstance(thread, dict) or thread.get('id') != self.thread:
             return None
@@ -636,6 +661,62 @@ class CodexRead:
 # first token is CLIENT/VERSION (observed: "codex-tui/0.166.0 (…)"); the
 # client name is not pinned. Anything else gives no version.
 CODEX_VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*')
+
+
+def window_name(minutes):
+    """A Codex window named by its length: 300 min is 5h, 10080 week, any
+    other its own duration (90 min 1.5h, 1440 1 day, 45 min), or None."""
+    if not isinstance(minutes, int) or isinstance(minutes, bool) or not 0 < minutes <= 10 ** 7:
+        return None
+    if minutes == 300:
+        return '5h'
+    if minutes == 10080:
+        return 'week'
+    if minutes % 1440 == 0:
+        days = minutes // 1440
+        return '%d day%s' % (days, '' if days == 1 else 's')
+    if minutes >= 60 and minutes * 10 % 60 == 0:
+        return ('%.1f' % (minutes / 60)).rstrip('0').rstrip('.') + 'h'
+    return '%d min' % minutes
+
+
+BALANCE = re.compile(r'-?[0-9]{1,12}(\.[0-9]{1,6})?')
+
+
+def codex_plan(result):
+    """The plan fields of an account/rateLimits/read result (app-server
+    protocol v2, rust-v0.172.0): rateLimits primary and secondary windows
+    named by length, usedPercent as reported (it may exceed 100) and
+    resetsAt; planType; credits unlimited and balance. Nothing else (the
+    per-limit map, reset credits, any account field) is kept."""
+    limits = result.get('rateLimits') if isinstance(result, dict) else None
+    if not isinstance(limits, dict):
+        return None
+    out, windows, seen = {}, [], set()
+    for key in ('primary', 'secondary'):
+        w = limits.get(key)
+        if not isinstance(w, dict):
+            continue
+        name, used = window_name(w.get('windowDurationMins')), count(w.get('usedPercent'), PERCENT_LIMIT)
+        if name is not None and used is not None and name not in seen:
+            seen.add(name)
+            windows.append(plan_window(name, used, epoch(w.get('resetsAt'))))
+    if windows:
+        out['plan'] = windows
+    plan = printable(limits.get('planType'), 32)
+    if plan:
+        out['plan_name'] = plan
+    credits = limits.get('credits')
+    if isinstance(credits, dict):
+        kept = {}
+        if isinstance(credits.get('unlimited'), bool):
+            kept['unlimited'] = credits['unlimited']
+        balance = credits.get('balance')
+        if isinstance(balance, str) and BALANCE.fullmatch(balance):
+            kept['balance'] = balance
+        if kept:
+            out['credits'] = kept
+    return out or None
 
 
 def codex_version(init):
@@ -671,8 +752,9 @@ def daemon_sockets(uid):
         os.close(fd)
 
 
-def codex_query(thread):
-    """The daemon's current (model, effort, state, version) for thread, or None."""
+def codex_query(thread, limits=False):
+    """The daemon's current (model, effort, state, version, plan) for
+    thread, or None; plan only with limits (see CodexRead.run)."""
     deadline = time.monotonic() + QUERY_BUDGET
     try:
         sockets = daemon_sockets(os.getuid())
@@ -680,7 +762,7 @@ def codex_query(thread):
         return None
     for path in sockets:
         try:
-            found = CodexRead(thread, deadline).run(path)
+            found = CodexRead(thread, deadline).run(path, limits)
         except (QueryStop, OSError, ValueError, UnicodeDecodeError, ImportError):
             found = None
         if found is not None:
@@ -888,7 +970,9 @@ def codex_hook(started):
         return 0
     write(gen, dict(out), started)
     if out['event'] in ('SessionStart', 'Stop') and not out.get('subagent') and 'session_id' in out:
-        found = codex_query(out['session_id'])
+        # One provider read per finished main turn: only a main Stop asks
+        # for the plan limits (decision 3 c).
+        found = codex_query(out['session_id'], limits=out['event'] == 'Stop')
         if found is not None:
             # Labelled with the thread it was read for: the reader applies it
             # only while that thread is the box's current conversation.
@@ -896,6 +980,8 @@ def codex_hook(started):
                     'model': found[0], 'effort': found[1]}
             if found[3] is not None:
                 line['version'] = found[3]
+            if found[4]:
+                line.update(found[4])
             # The daemon may still report a finishing turn as active: the Stop
             # hook's idle stays authoritative.
             if out['event'] == 'SessionStart':

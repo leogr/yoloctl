@@ -311,6 +311,9 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	// without plan fields keeps the plan and the time it was observed.
 	if p := ob.Plan; p != nil && (o.Plan == nil || !ob.AgentTS.Before(o.Plan.At)) {
 		plan := &ObservedPlan{Name: p.Name, Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
+		if c := p.Credits; c != nil {
+			plan.Credits = &ObservedCredits{Unlimited: c.Unlimited, Balance: c.Balance}
+		}
 		for _, w := range p.Windows {
 			plan.Windows = append(plan.Windows, ObservedWindow{Name: w.Name, Used: w.Used, ResetsAt: w.ResetsAt})
 		}

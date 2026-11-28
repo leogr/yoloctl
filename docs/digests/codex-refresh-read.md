@@ -30,6 +30,7 @@ Attempt budgets re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accomp
   labelled with the thread, to the existing generation directory; with no
   daemon it writes nothing. The fold applies it only while that thread is
   still the box's conversation, so a switch during a run drops it.
+  It never asks for the plan limits; only a main Stop hook does.
 [1](#source-1) [2](#source-2) [3](#source-3)
 
 ## Sources

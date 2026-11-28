@@ -28,12 +28,25 @@ type PlanWindow struct {
 	ResetsAt time.Time
 }
 
-// Plan is an agent's report of its account's plan: usage windows and the
-// plan's name. Either may be absent.
+// Plan is an agent's report of its account's plan: usage windows, the
+// plan's name and its credits (Codex). Any may be absent.
 type Plan struct {
 	Windows []PlanWindow
 	Name    string
+	Credits *Credits
 }
+
+// Credits is a plan's credit report: whether it is unlimited and the
+// balance as the provider's decimal text, either possibly absent.
+type Credits struct {
+	Unlimited *bool
+	Balance   string
+}
+
+var balance = regexp.MustCompile(`^-?[0-9]{1,12}(\.[0-9]{1,6})?$`)
+
+// ValidBalance reports whether s is a credit balance the reader accepts.
+func ValidBalance(s string) bool { return balance.MatchString(s) }
 
 // Session is an agent's own totals for the running conversation. Each field
 // is nil (or zero) when the report did not carry it. CostEstimate is nil
@@ -61,6 +74,12 @@ func ValidWindowName(s string) bool { return windowName.MatchString(s) }
 // ValidPlanName reports whether s is a plan name the reader accepts.
 func ValidPlanName(s string) bool { return printable(s, 32) }
 
+// wireCredits is the writer's credits object.
+type wireCredits struct {
+	Unlimited *bool  `json:"unlimited"`
+	Balance   string `json:"balance"`
+}
+
 // wirePlanWindow is one window of the writer's plan list.
 type wirePlanWindow struct {
 	W     string `json:"w"`
@@ -69,7 +88,7 @@ type wirePlanWindow struct {
 }
 
 // hasPlan reports whether w carries any plan field.
-func (w wireEvent) hasPlan() bool { return w.Plan != nil || w.PlanName != "" }
+func (w wireEvent) hasPlan() bool { return w.Plan != nil || w.PlanName != "" || w.Credits != nil }
 
 // hasSession reports whether w carries any session field.
 func (w wireEvent) hasSession() bool {
@@ -87,6 +106,12 @@ func (w wireEvent) plan() (p *Plan, ok bool) {
 		return nil, false
 	}
 	p = &Plan{Name: w.PlanName}
+	if c := w.Credits; c != nil {
+		if c.Unlimited == nil && c.Balance == "" || c.Balance != "" && !ValidBalance(c.Balance) {
+			return nil, false
+		}
+		p.Credits = &Credits{Unlimited: c.Unlimited, Balance: c.Balance}
+	}
 	seen := map[string]bool{}
 	for _, win := range w.Plan {
 		if !windowName.MatchString(win.W) || seen[win.W] || win.Pct == nil || *win.Pct < 0 || *win.Pct > PercentLimit {

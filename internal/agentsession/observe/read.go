@@ -410,6 +410,7 @@ type wireEvent struct {
 	// Optional plan and session groups (plan.go).
 	Plan         []wirePlanWindow `json:"plan"`
 	PlanName     string           `json:"plan_name"`
+	Credits      *wireCredits     `json:"credits"`
 	CostUSD      *float64         `json:"cost_usd"`
 	CostEst      *bool            `json:"cost_est"`
 	LinesAdded   *int64           `json:"lines_added"`

@@ -239,11 +239,19 @@ type ObservedContext struct {
 type ObservedPlan struct {
 	Windows []ObservedWindow `yaml:"windows,omitempty"`
 	Name    string           `yaml:"name,omitempty"`
+	Credits *ObservedCredits `yaml:"credits,omitempty"`
 	Source  string           `yaml:"source,omitempty"`
 	// Session is the conversation the report named, when valid.
 	Session string    `yaml:"session,omitempty"`
 	At      time.Time `yaml:"at"`
 	ReadAt  time.Time `yaml:"read_at"`
+}
+
+// ObservedCredits is a plan's credits (Codex): unlimited, and the balance
+// as the provider's decimal text.
+type ObservedCredits struct {
+	Unlimited *bool  `yaml:"unlimited,omitempty"`
+	Balance   string `yaml:"balance,omitempty"`
 }
 
 // ObservedWindow is one plan usage window: its name, the used percent (a
@@ -273,7 +281,10 @@ type ObservedSession struct {
 
 // valid reports whether p is within the reader's bounds.
 func (p *ObservedPlan) valid() bool {
-	if len(p.Windows) == 0 && p.Name == "" || p.Name != "" && !observe.ValidPlanName(p.Name) ||
+	if c := p.Credits; c != nil && (c.Unlimited == nil && c.Balance == "" || c.Balance != "" && !observe.ValidBalance(c.Balance)) {
+		return false
+	}
+	if len(p.Windows) == 0 && p.Name == "" && p.Credits == nil || p.Name != "" && !observe.ValidPlanName(p.Name) ||
 		!validSource(p.Source) || p.Session != "" && !ValidID(p.Session) {
 		return false
 	}
