@@ -76,11 +76,11 @@ agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 
 ## Sources
 
-1. <a id="source-1"></a> [selection.go](../../internal/tui/selection.go#L1-L144) — selection eligibility, autoscroll, key copy and highlighting.
-2. <a id="source-2"></a> [mouse.go](../../internal/tui/mouse.go#L1-L273) — gesture ownership, local selection and application routing.
-3. <a id="source-3"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L452-L526) — native gesture bridge, bounded plain-text formatter and `yolo_vt_selection_vt` styled export.
+1. <a id="source-1"></a> [selection.go](../../internal/tui/selection.go#L1-L148) — selection eligibility, autoscroll, key copy and highlighting.
+2. <a id="source-2"></a> [mouse.go](../../internal/tui/mouse.go#L1-L307) — gesture ownership, local selection and application routing.
+3. <a id="source-3"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L470-L544) — native gesture bridge, bounded plain-text formatter and `yolo_vt_selection_vt` styled export.
 4. <a id="source-4"></a> [selection.go](../../internal/terminal/selection.go#L1-L98) — viewport mapping, validation, clearing, `SelectedText` and `SelectedStyledText`.
-5. <a id="source-5"></a> [selection.go](../../internal/tui/term/selection.go#L1-L50) — terminal locking and synchronized-output handling.
+5. <a id="source-5"></a> [selection.go](../../internal/tui/term/selection.go#L1-L65) — terminal locking and synchronized-output handling.
 6. <a id="source-6"></a> [selection_test.go](../../internal/tui/selection_test.go#L1-L128) — real PTY selection/copy, policy, palette/application boundaries and autoscroll.
 7. <a id="source-7"></a> [selection_test.go](../../internal/terminal/selection_test.go#L1-L123) — native text, history/reflow, screen invalidation and eviction contracts.
 8. <a id="source-8"></a> [selection_test.go](../../internal/tui/term/selection_test.go#L1-L37) — held-output selection and copy regression.
@@ -91,10 +91,10 @@ agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 13. <a id="source-13"></a> [Codex terminal detection at rust-v0.162.1](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/terminal-detection/src/lib.rs#L248) — terminal environment detection.
 14. <a id="source-14"></a> [identity.go](../../internal/termio/identity.go#L5) — bounded metadata and confined child argv.
 15. <a id="source-15"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L425) — host request metadata.
-16. <a id="source-16"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L646) — holder argv uses `sessionTerminalIdentity` (L829).
+16. <a id="source-16"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L646) — holder argv uses `sessionTerminalIdentity` (L646 and L836).
 17. <a id="source-17"></a> [controller_view_test.go](../../cmd/yoloctl/controller_view_test.go#L104) — wire preservation and control rejection.
 18. <a id="source-18"></a> [identity_test.go](../../internal/termio/identity_test.go#L10) — literal argv execution.
 19. <a id="source-19"></a> [TUI panes](tui-panes.md) — selection kept inside its pane in a divided tab.
 20. <a id="source-20"></a> [selection_styled_test.go](../../internal/terminal/selection_styled_test.go#L1) — placeholder colours, order, breaks and size bound through the styled export.
 21. <a id="source-21"></a> [chatimage copy.go](../../internal/chatimage/copy.go#L1) — `Ledger`, `MapSelection`, `tokenize`, `parseSGR`; tests in copy_test.go, including the native styled path.
-22. <a id="source-22"></a> [TUI copy](../../internal/tui/selection.go#L95) — `copySelection`, `selectedCopyText`; `term.Options.ImageCopy` set for chat views in tui.go; image_copy_test.go.
+22. <a id="source-22"></a> [TUI copy](../../internal/tui/selection.go#L100) — `copySelection`, `selectedCopyText`; `term.Options.ImageCopy` set for chat views in tui.go; image_copy_test.go.

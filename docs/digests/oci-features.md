@@ -110,21 +110,21 @@ upstream Feature or either CPU architecture. [8](#source-8) [9](#source-9) [15](
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L928) — create/copy flags.
+1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1132-L1133) — create/copy flags.
 2. <a id="source-2"></a> [Plan](../../internal/ocifeature/plan.go#L75) — `Definition`, `Compatible`, `RuntimeRequests`, `Values`, `ApplyOptions`, `Resolve`, `Dockerfile`.
-3. <a id="source-3"></a> [Persistence](../../internal/agentbox/oci_features.go#L10) — `ResolveFeatures`, `FeaturePlan`.
-4. <a id="source-4"></a> [Registry](../../internal/ocifeature/registry.go#L30) — `Parse`, `get`, `Resolve`, `Files`, `unpack`.
+3. <a id="source-3"></a> [Persistence](../../internal/agentbox/oci_features.go#L16) — `ResolveFeatures`, `FeaturePlan`.
+4. <a id="source-4"></a> [Registry](../../internal/ocifeature/registry.go#L85) — `Parse`, `get`, `Resolve`, `Files`, `unpack`.
 5. <a id="source-5"></a> [Capability composition](../../internal/agentbox/compose.go#L55) — `EffectiveCapabilities`.
-6. <a id="source-6"></a> [Completion](../../cmd/yoloctl/completion_features.go#L14) — selected declarations and metadata options.
+6. <a id="source-6"></a> [Completion](../../cmd/yoloctl/completion_features.go#L15-L42) — selected declarations and metadata options.
 7. <a id="source-7"></a> [Advisory cache](../../internal/ocifeature/completion.go#L30) — `remember`, `MetadataForCompletion`, `CachedReferences`.
 8. <a id="source-8"></a> [Resolver tests](../../internal/ocifeature/oci_test.go#L66) — registry, archive, options and dependencies.
-9. <a id="source-9"></a> [Declaration tests](../../internal/agentbox/oci_features_test.go#L9) — persisted pins and option drift.
+9. <a id="source-9"></a> [Declaration tests](../../internal/agentbox/oci_features_test.go#L10) — persisted pins and option drift.
 10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L449) — replacement and option updates.
-11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L344) — Feature-aware build context.
+11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L360-L417) — Feature-aware build context.
 12. <a id="source-12"></a> [Image composition](../../internal/agentboximage/composed.go#L45) — recipe identity and archive context.
-13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L279) — no implicit capability requirements.
-14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L262) — feature and option completion.
-15. <a id="source-15"></a> [Completion tests](../../cmd/yoloctl/completion_features_test.go#L13) — CLI routes and metadata values.
+13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L286) — no implicit capability requirements.
+14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L272) — feature and option completion.
+15. <a id="source-15"></a> [Completion tests](../../cmd/yoloctl/completion_features_test.go#L14) — CLI routes and metadata values.
 16. <a id="source-16"></a> [Runtime notice](../../cmd/yoloctl/feature_runtime_notice.go#L14) — `noticeIgnoredRuntime`; tests `internal/ocifeature/runtime_test.go`, `cmd/yoloctl/feature_runtime_notice_test.go`.
 17. <a id="source-17"></a> [Feature runtime](../../internal/agentbox/feature_runtime.go#L59) — `FeatureRuntimeOf`, `featureGrants`, `FeatureEnvironment`, `workloadLiterals`; `compilePolicy`; `ChildEnvironmentWithFeatures`; tests `feature_runtime_test.go`, golden `oci_go_rust.yaml`.
 18. <a id="source-18"></a> [Expansion and folders](../../internal/ocifeature/runtime_env.go#L79) — `Environment`, `PathCandidates`, `ProtectedPath`, `linkGuard`; tests `runtime_env_test.go`.

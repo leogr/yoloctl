@@ -94,17 +94,17 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 ## Sources
 
 1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L71) — routing, HostClient lifecycle and bounded imageReceiver.
-2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L186) — private admission/delivery.
-3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L28) — prompts, approval and ordered image key ownership.
+2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L108-L130) — private admission/delivery.
+3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L29-L62) — prompts, approval and ordered image key ownership.
 4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L39) — startBrowserBridge and browserLaunch.
 5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L183) — optional integration setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
-7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L242) — policies and commented defaults.
-8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L60) — Transform reserves ordered input.
+7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L274-L328) — policies and commented defaults.
+8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L65) — Transform reserves ordered input.
 9. <a id="source-9"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L1) — protocol/cancellation tests.
 10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L209) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
 11. <a id="source-11"></a> [host-integration.py](../../scripts/smoke/host-integration.py#L1) — isolated transport driver.
-12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L39) — version and action frames.
+12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L40-L78) — version and action frames.
 13. <a id="source-13"></a> [host_bridge.py](../../internal/session/host_bridge.py#L71) — serve and helper lifecycle.
 14. <a id="source-14"></a> [OpenShell v0.0.72 ssh.rs](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/ssh.rs#L899-L971) — pipe exec confinement; source rather than live evidence.
 15. <a id="source-15"></a> [input_test.go](../../internal/tui/term/input_test.go#L1) — preparation ordering/cancellation.
@@ -115,7 +115,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 20. <a id="source-20"></a> [image_file.go](../../internal/hostintegration/image_file.go#L17) — single-file parsing, canonical reading and shell quoting.
 21. <a id="source-21"></a> [image_reuse.py](../../internal/session/image_reuse.py#L8) — confined read-only content verification.
 22. <a id="source-22"></a> [image_file_test.go](../../internal/hostintegration/image_file_test.go#L19) — file references, aliases, special files and quoting tests.
-23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L9) — shared popup frame, wrapping and palette background.
+23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L14) — shared popup frame, wrapping and palette background.
 24. <a id="source-24"></a> [TUI pane requests](tui-pane-requests.md) — requests matched to panes, attention marks.
 25. <a id="source-25"></a> [host_failsafe_test.go](../../internal/tui/host_failsafe_test.go#L1) — paste cancel and fail-safes; hostintegration failsafe_test.go.
 26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L149) — image transport ownership and endpoint check.

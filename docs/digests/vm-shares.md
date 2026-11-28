@@ -58,7 +58,7 @@ validation or power-loss durability proof. [6](#source-6) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Share adapter](../../internal/vmshare/share.go#L24) — `Share`, `Open`, `fileHandle.SetStat`, `SetStat`.
+1. <a id="source-1"></a> [Share adapter](../../internal/vmshare/share.go#L25) — `Share`, `Open`, `fileHandle.SetStat`, `SetStat`.
 2. <a id="source-2"></a> [Guest mount](../../internal/vmguest/init_linux.go#L378) — `share`.
 3. <a id="source-3"></a> [Namespace operations](../../internal/vmshare/namespace.go#L12) — pinned parents, exclusive creation, synchronization.
 4. <a id="source-4"></a> [Vendor recipe](../../scripts/vendor-sftp.py#L11) — alpha pin/checksum, patches, license and regeneration.

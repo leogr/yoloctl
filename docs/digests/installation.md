@@ -123,12 +123,12 @@ ends the remaining advice walk. [9](#source-9)
 ## Sources
 
 1. <a id="source-1"></a> [Identity](../../internal/buildinfo/buildinfo.go#L1-L47), `IsRelease`, `Channel`;
-   [Make flags](../../Makefile#L12-L58).
+   [Make flags](../../Makefile#L12-L62).
 2. <a id="source-2"></a> [Roots](../../internal/layout/layout.go#L117-L171), `ConfigRoot`, `CacheRoot`, `selectedHome`;
    [matrix](../../internal/layout/homes_test.go#L1-L91); test-binary isolation in [testhome.go](../../internal/layout/testhome.go#L1), sentinel regression in [home_isolation_test.go](../../internal/layout/home_isolation_test.go#L1).
 3. <a id="source-3"></a> [Startup](../../cmd/yoloctl/main.go#L71-L109), `main`;
    [routing](../../cmd/yoloctl/main.go#L261-L268), `readOnlyStartup`;
-   [bounded probe](../../cmd/yoloctl/version.go#L88-L107).
+   [bounded probe](../../cmd/yoloctl/version.go#L89-L108).
 4. <a id="source-4"></a> [Smoke roots](../../scripts/smoke/common.sh#L146-L194), `smoke_init`;
    [sentinel regression](../../scripts/test_vm_smoke.py#L101-L130);
    [Lima gate](../../scripts/smoke/lima_stack.py#L390), `identity`, `setup`, `check`;
@@ -136,14 +136,14 @@ ends the remaining advice walk. [9](#source-9)
 5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L121), `BuildNotices`, `goToolchainRoot`;
-   [native preparation](../../Makefile#L48-L112), `native-embed`;
+   [native preparation](../../Makefile#L52-L119), `native-embed`;
    [helper inputs](../../helperinputs.go#L27-L33), production closure.
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);
-   [Workflow](../../.github/workflows/release.yml#L1-L212), OpenShell cache in `install-smoke`;
+   [Workflow](../../.github/workflows/release.yml#L1-L214), OpenShell cache in `install-smoke`;
    [CI](../../.github/workflows/ci.yml#L16-L56), OpenShell cache in `build`;
    [publication](../../scripts/publish-release.py#L1-L199), `identity`, `verify_artifact`, `main`;
    [archive checks](../../scripts/check-dist.go#L30-L185), `run`, `extract`.
-7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L279), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
+7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L281), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;
    [output](../../cmd/yoloctl/install_output.go#L1-L107), `installOut`, `installCommand`.
 8. <a id="source-8"></a> [Publication engine](../../internal/installer/engine.go#L1-L496), `Inspect`, `Publish`, `lock`, `publishDirectory`
    (platform `renameNoReplace`/`noReplaceUnsupported` in rename_linux.go and rename_darwin.go);

@@ -30,7 +30,7 @@ events are unchanged. There is no new margin, quota or cleanup ownership.
 ## Sources
 
 1. <a id="source-1"></a> [storage_warning.go](../../cmd/yoloctl/storage_warning.go#L1) — `diskReserveWarning`, request filtering and optional startup read.
-2. <a id="source-2"></a> [policy.go](../../internal/storagegc/policy.go#L17) — root statfs, `Low` and `TargetFree`.
+2. <a id="source-2"></a> [policy.go](../../internal/storagegc/policy.go#L19) — root statfs, `Low` and `TargetFree`.
 3. <a id="source-3"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L568-L571) — warning after authorization, outside warming retries.
 4. <a id="source-4"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L174-L189) — successful host start observation.
 5. <a id="source-5"></a> [server.go](../../internal/controller/server.go#L329-L355) — admin ping and opt-in result.

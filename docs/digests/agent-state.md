@@ -61,14 +61,14 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 
 ## Sources
 
-1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L85-L112) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L437-L450, `wireEvent.context` at L413, `parseLine` at L452-L499.
-2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L958-L1010) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
+1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L85-L112) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L470-L478, `wireEvent.context` at L444-L463, `parseLine` at L486-L542.
+2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L985-L1029) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
 3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L258-L291) — `applyLine`: context from any line carrying one, the state rule, the Codex recovery and the wait resolution.
-4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L591) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
-5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L689-L939) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L294.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L169-L196) — `StateView`, `StateText`; `ContextView.text` at L407, `Lines` at L368, `Line` at L420.
+4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L607) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
+5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L706-L956) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L295-L296.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L169-L196) — `StateView`, `StateText`; `ContextView.text` at L542, `Lines` at L503, `Line` at L555.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L190) — `statusFixture`, `checkConversationShape` with the state keys.
-8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L27-L75) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L189, `runtimeRows` at L208, `stateOf`, `stateText`, `stateTag` at L253-L318.
+8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L34-L87) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L327, `runtimeRows` at L346, `stateOf`, `stateText`, `stateTag` at L421-L482.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L267-L343) — `memberCard`, `stateTagRun` at L336; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L132) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`; used-only text in ui_package_test.go `TestRuntimeContextText`.
 11. <a id="source-11"></a> [Activity gate](../../internal/chatui/telemetry.go#L124-L139) — `boxActivity`: `participantBox`, `spacetelemetry.ActivityCurrent` and the tracker's `State`.

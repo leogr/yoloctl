@@ -128,27 +128,27 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 
 1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L488) — `opensLiveSurface`, dispatch and `openTab`.
 2. <a id="source-2"></a> [palette.go](../../internal/tui/palette/palette.go#L25) — `Insert`, `set`, `singleLine`, `Submit`, `CompletionInput`.
-3. <a id="source-3"></a> [complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L100) — `Complete` and result parsing.
+3. <a id="source-3"></a> [complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and result parsing.
 4. <a id="source-4"></a> [tui.go](../../internal/tui/tui.go#L1467-L1704) — `handleKey`, `handleRunningKey`, tab close.
-5. <a id="source-5"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L1-L309) — host normalization, `sendKey`, `childKey`, `kittyKey` and functional mapping.
-6. <a id="source-6"></a> [tui.go](../../internal/tui/tui.go#L768) — `Update`, release/paste routing, `sendInput`, input notices and `reportViewErrors`.
+5. <a id="source-5"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L1-L310) — host normalization, `sendKey`, `childKey`, `kittyKey` and functional mapping.
+6. <a id="source-6"></a> [tui.go](../../internal/tui/tui.go#L936) — `Update`, release/paste routing, `sendInput`, input notices and `reportViewErrors`.
 7. <a id="source-7"></a> [terminal_keys_test.go](../../internal/tui/terminal_keys_test.go#L1) — negotiated bytes, restored Enter/Ctrl+J, modifier matrix, release ownership, independent modifier oracle and palette Tab reports.
 8. <a id="source-8"></a> [keys_test.go](../../internal/tui/keys_test.go#L1-L122) — legacy decode/encode, Control text, reserved chords and DECCKM.
 9. <a id="source-9"></a> [dependencies_test.go](../../internal/tui/dependencies_test.go#L1-L136) — pinned host decoder/renderer/keyboard-stack regressions and palette input loop.
 10. <a id="source-10"></a> [Mouse delivery and selection boundaries](terminal-mouse.md) — native encoding, gesture ownership, console coordinates and selection limits.
-11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L383) — configuration, commented defaults and load.
+11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L429) — configuration, commented defaults and load.
 12. <a id="source-12"></a> [debug.go](../../internal/tui/debug.go#L1-L28) — opt-in input diagnostics.
-13. <a id="source-13"></a> [tui.go](../../internal/tui/tui.go#L1634) — `View`, host keyboard enhancement requests.
+13. <a id="source-13"></a> [tui.go](../../internal/tui/tui.go#L1931) — `View`, host keyboard enhancement requests.
 14. <a id="source-14"></a> [Display snapshots, history and focus](terminal-display.md) — focus state, mode gating and input-delivery regressions.
 15. <a id="source-15"></a> [Native selection and explicit copy](terminal-selection.md) — local selection and conditional copy-key ownership.
-16. <a id="source-16"></a> [box-attach.sh](../../scripts/smoke/box-attach.sh#L15) — scripted Enter bytes in `pty_run` and shared detach/reattach input fixtures.
+16. <a id="source-16"></a> [box-attach.sh](../../scripts/smoke/box-attach.sh#L77) — scripted Enter bytes in `pty_run` and shared detach/reattach input fixtures.
 17. <a id="source-17"></a> [view_errors_test.go](../../internal/tui/view_errors_test.go#L93) — inherited-channel rejection, palette wrapping/defer, background focus and standalone diagnostics;
     [holder_closed_test.go](../../internal/tui/holder_closed_test.go#L17-L108) — exitless holder closes in tab and standalone views, and other failures in the palette.
 18. <a id="source-18"></a> [Compatibility evidence](terminal-compatibility.md) — legacy input, committed text, focus/cursor coverage and limits.
 19. <a id="source-19"></a> [Host integrations](host-integrations.md) — explicit PNG paste ownership and live browser approval.
 20. <a id="source-20"></a> [palette_paste_test.go](../../internal/tui/palette_paste_test.go#L13) — host-reader paste/focus and cursor alignment regression.
 21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2348) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
-22. <a id="source-22"></a> [tui_test.go](../../internal/tui/tui_test.go#L839) — wave width, context position and command echo regressions.
+22. <a id="source-22"></a> [tui_test.go](../../internal/tui/tui_test.go#L878) — wave width, context position and command echo regressions.
 
 23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2609) — `tabStripLabels`.
 24. <a id="source-24"></a> [Tab title regressions](../../internal/tui/microfix_ui_test.go#L12) — `TestTabStripStripsOnlyExactLeadingYoloctlPrefix`.

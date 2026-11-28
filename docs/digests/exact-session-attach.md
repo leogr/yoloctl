@@ -118,11 +118,11 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L188) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
 2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L222) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L994).
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L222) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L230) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.
-7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L269).
+7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L266-L269).
 8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L116) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.
 9. <a id="source-9"></a> [Preview host](../../cmd/yoloctl/chat_peek.go#L50) — `chatPeeker`, `peekPump`, `runChatPeek`, `peekLoop`; chat_peek_test.go.
 10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L67) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.

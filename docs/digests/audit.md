@@ -119,7 +119,7 @@ health is bound to the selected generation. [24](#source-24)
 3. <a id="source-3"></a> [Read-only view](../../internal/auditui/view.go#L1) — `Model`, bounded requests, filters, pause and details.
 4. <a id="source-4"></a> [Native settings](../../internal/spaceconfig/native.go#L1) — `loadNative`, `saveNative`.
 5. <a id="source-5"></a> [Private paths](../../internal/layout/audit.go#L1) — native disk, run root and host cache selection.
-6. <a id="source-6"></a> [Archive selection](../../internal/spacearchive/state.go#L74) — `WriteState` includes selected rule sources, excluding infrastructure/enablement.
+6. <a id="source-6"></a> [Archive selection](../../internal/spacearchive/state.go#L77) — `WriteState` includes selected rule sources, excluding infrastructure/enablement.
 7. <a id="source-7"></a> [Pinned artifacts](../../internal/audit/artifacts.go#L1) — `Pinned`, `Fetch`, `Install`, `VerifyInstalled`.
 8. <a id="source-8"></a> [Falco 0.45.2 release](https://github.com/falcosecurity/falco/releases/tag/0.45.2) — official architecture tarballs.
 9. <a id="source-9"></a> [Guest service adapter](../../internal/vmservice/service.go#L103) — `Start`, `StopAcknowledged`.

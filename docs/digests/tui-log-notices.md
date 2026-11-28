@@ -63,17 +63,17 @@ clears when the palette was already closed. [4](#source-4) [7](#source-7) [8](#s
 
 1. <a id="source-1"></a> [Notice records](../../internal/tui/log_notices.go#L19) — `noticeRecord`, `noticeLineOptions`, `noticeFooter`.
 2. <a id="source-2"></a> [Notice regressions](../../internal/tui/log_notices_test.go#L23) — error-level refusal, escaping, bounds, shared light/dark theme.
-3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L311) — `updateTerminalColors`, `startPane`, background response, `inputLine`.
+3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L342) — `updateTerminalColors`, `startPane`, background response, `inputLine`.
 4. <a id="source-4"></a> [Terminal notices](../../internal/tui/term/log_notices.go#L16) — `SetLogPalette`, `logNoticeOptions`; console.go `Run`, `ShowError`, `pump`; session.go `writeExitBanner`.
 5. <a id="source-5"></a> [Toast roles](../../internal/tui/spaceview/log_notices.go#L5) — `Theme.LogTone`.
 6. <a id="source-6"></a> [Toast regressions](../../internal/tui/spaceview/log_notices_test.go#L10) — semantic roles in both themes.
-7. <a id="source-7"></a> [Parser boundary](../../internal/tui/term/lifecycle_test.go#L90) — `TestConsoleReuseExcludesRetainedDescendantOutput`.
+7. <a id="source-7"></a> [Parser boundary](../../internal/tui/term/lifecycle_test.go#L92) — `TestConsoleReuseExcludesRetainedDescendantOutput`.
 8. <a id="source-8"></a> [Terminal feedback](../../internal/tui/term/log_notices_test.go#L14) — shared palette, outcomes and escaping.
 9. <a id="source-9"></a> [Toast model](../../internal/tui/spaceview/model.go#L350) — `say` and event classification.
 10. <a id="source-10"></a> [Toast rendering](../../internal/tui/spaceview/layout.go#L335) — shared glyphs and semantic tone.
 11. <a id="source-11"></a> [Disk warnings](../../internal/tui/spaceview/disks.go#L204) — `diskEvents`.
 12. <a id="source-12"></a> [Console history](../../internal/tui/term/console.go#L1) — `Console.history`, `begin`, `Shown`, `ClearShown`, `HistoryFrame`, `History`, the pump/echo writes to both; emulator.go `ClearKeepHistory`, `reset`; native `Terminal.ResetKeepHistory`.
-13. <a id="source-13"></a> [Consecutive-command regression](../../internal/tui/term/console_test.go#L57) — last output shown alone; history order, exit notices, blank lines and fresh input modes; `TestConsoleHistoryRotatesByLines`, `TestConsoleClearShownKeepsHistory`; lifecycle_test.go keeps old direct-child text in history only and rejects the late descendant's output and clipboard tail.
+13. <a id="source-13"></a> [Consecutive-command regression](../../internal/tui/term/console_test.go#L60) — last output shown alone; history order, exit notices, blank lines and fresh input modes; `TestConsoleHistoryRotatesByLines`, `TestConsoleClearShownKeepsHistory`; lifecycle_test.go keeps old direct-child text in history only and rejects the late descendant's output and clipboard tail.
 14. <a id="source-14"></a> [History view and UI transitions](../../internal/tui/tui.go#L1) — the Ctrl+R case, `consoleHistory`, `showConsoleCommand`, `resetConsoleView`, `closeConsoleView`, `paletteClosed`, `activatePane`, `openTab`, `leavePaletteForTab`, `refreshSuggestions`, the palette legend; frames.go `consoleDisplayFrame`, `drafting`, `edit`, `scroller`; `menuShown`; `suggestionsCommand`, `askCompletion` and the `suggestionsMsg` case; welcome.go `fillWelcome`; palette_draft_output_test.go `TestPaletteEditHidesPreviousOutput`, `TestPalettePasteLeavesHistory`, `TestPaletteNoOpKeyKeepsFreshOutput`; tui_test.go `TestOverlayShowsOneCommandAndCtrlRShowsHistory`, `TestConsoleHistoryWinsOverCompletionMenu`, `TestClickTabIdlePreservesConsoleHistory`, `TestClosingPaletteKeepsARunningCommandsOutput`, `TestPaneRoutesClosingThePaletteClearIt`, `TestRequestWithPaletteClosedKeepsItsOutput`, `TestRequestReuseLeavesTheHistoryView`; pane_prefix.go `x`; confirm_close.go `clearPalette`, `cancelConfirm`, `acceptConfirm`.
 
-15. <a id="source-15"></a> [Persistent outer feedback](../../internal/tui/notices.go#L24) — captured emission, queue/layout and input; notices_test.go covers ownership and dismissal.
+15. <a id="source-15"></a> [Persistent outer feedback](../../internal/tui/notices.go#L29) — captured emission, queue/layout and input; notices_test.go covers ownership and dismissal.

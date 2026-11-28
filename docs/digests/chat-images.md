@@ -69,16 +69,16 @@ authority, AIRC HTTP interoperability or provider image consumption.
 
 ## Sources
 
-1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L22) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 22–202.
-2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L21) — request validation, framing, identity and reply checks, lines 21–167.
-3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L23) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, lines 24–138.
-4. <a id="source-4"></a> [PNG bounds](../../internal/hostintegration/host.go#L53) — `ValidateImage`.
-5. <a id="source-5"></a> [Receipt contents](../../internal/controller/receipts.go#L17) — `Receipt`.
+1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L35-L207) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 35–207.
+2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L21-L191) — request validation, framing, identity and reply checks, lines 21–191.
+3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L24-L147) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, lines 24–147.
+4. <a id="source-4"></a> [PNG bounds](../../internal/hostintegration/host.go#L57) — `ValidateImage`.
+5. <a id="source-5"></a> [Receipt contents](../../internal/controller/receipts.go#L22) — `Receipt`.
 6. <a id="source-6"></a> [Reserved metadata](../../internal/chatstream/artifact.go#L8) — `Artifact`, `artifactFromTags`.
 7. <a id="source-7"></a> [Protocol regressions](../../cmd/yoloctl/chat_image_protocol_test.go#L46) — metadata, framing, identity and reply validation.
 8. <a id="source-8"></a> [Receipt boundary fixture](../../cmd/yoloctl/chat_image_receipt_test.go#L21) — `TestChatImageReceiptSeparatesPreEffectCancellationFromPossiblePOST`.
 9. <a id="source-9"></a> [Operation registration](../../cmd/yoloctl/controller_internal.go#L42) — `controllerOperations`.
-10. <a id="source-10"></a> [Stream mapping](../../internal/chatstream/client.go#L667) — authenticated message adaptation.
+10. <a id="source-10"></a> [Stream mapping](../../internal/chatstream/client.go#L669) — authenticated message adaptation.
 11. <a id="source-11"></a> [Host regressions](../../cmd/yoloctl/chat_image_host_test.go#L34) — clipboard authority, stale drafts, bounds, outcome correlation and no replay.
 12. <a id="source-12"></a> [Upload regressions](../../cmd/yoloctl/chat_image_runtime_test.go#L36) — fixed argv, preflight rejection, bounded outcomes and effect gate.
 13. <a id="source-13"></a> [Metadata regressions](../../internal/chatstream/artifact_test.go#L18) — reserved tags and replay.

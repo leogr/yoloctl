@@ -42,14 +42,14 @@ that pipe, while `Run` waits for the session before closing its SSH client.
 
 ## Sources
 
-1. <a id="source-1"></a> [Host forwarding](../../internal/firecracker/ports_linux.go#L56) — `portInventory.query`, `forwardPorts`, `exposePort`.
+1. <a id="source-1"></a> [Host forwarding](../../internal/firecracker/ports_linux.go#L72) — `portInventory.query`, `forwardPorts`, `exposePort`.
 2. <a id="source-2"></a> [Guest discovery and bridge](../../internal/vmguest/ports_linux.go#L23) — `portInventory`, `forwardBridge`, `serveForward`, `copyDatagrams`.
-3. <a id="source-3"></a> [Guest vsock endpoints](../../internal/vmguest/transport_linux.go#L13) — `hostPeer`, `listenForward`.
+3. <a id="source-3"></a> [Guest vsock endpoints](../../internal/vmguest/transport_linux.go#L14) — `hostPeer`, `listenForward`.
 4. <a id="source-4"></a> [Host vsock carrier](../../internal/firecracker/api.go#L52) — `DialGuest`, `bufferedConn.CloseWrite`.
 5. <a id="source-5"></a> [Firecracker 1.17.0 connection state](https://github.com/firecracker-microvm/firecracker/blob/v1.17.0/src/vmm/src/devices/virtio/vsock/csm/connection.rs#L207-L221) — `recv_pkt` maps host EOF to both shutdown flags.
 6. <a id="source-6"></a> [Firecracker version pin](../../assets/vm/firecracker/pins.json#L2).
 7. <a id="source-7"></a> [SSH session transport](../../internal/sshtransport/client.go#L18) — `Run` closes the session stdin pipe independently of the client connection.
 8. <a id="source-8"></a> [Pinned guest identity](../../internal/firecracker/ssh_linux.go#L64) — `guestClientConfig` reads the selected VM's private client key and pinned host key.
 9. <a id="source-9"></a> [TCP framing](../../internal/vmwire/tcp.go#L11) — `ForwardRequest`, `TCPStream`, `BridgeTCP`.
-10. <a id="source-10"></a> [Half-close tests](../../internal/vmwire/tcp_test.go#L13) — replies after EOF in either direction, frame validation and cancellation.
+10. <a id="source-10"></a> [Half-close tests](../../internal/vmwire/tcp_test.go#L14) — replies after EOF in either direction, frame validation and cancellation.
 11. <a id="source-11"></a> [Port setup](../../internal/firecracker/ports_linux.go#L23) — `portSetupTimeout`, `dialPort`.

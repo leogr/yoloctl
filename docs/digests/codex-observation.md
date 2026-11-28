@@ -99,7 +99,7 @@ the writer's `codex-query` mode [10](#source-10).
 
 ## Sources
 
-1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L28) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`, `agentObserveWriterInstall`.
+1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L61) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`, `agentObserveWriterInstall`.
 2. <a id="source-2"></a> [Feature tests](../../internal/features/agent_observe_codex_test.go#L1) — Claude recipe golden, TOML schema and install.
 3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L104) — `yolo.agent.observe-codex`.
 4. <a id="source-4"></a> [Writer](../../internal/features/agent-observe.py#L1) — `codex_record`, `CodexRead`, `daemon_sockets`, `codex_query`, `codex_hook`.

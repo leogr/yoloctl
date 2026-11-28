@@ -122,20 +122,20 @@ physical power loss.
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L167) — Diff and recreateReason.
-2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L68) — `Inspect` and `liveWorkdirMount`, lines 66–211.
-3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L23) — managed session cleanup.
+2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L76-L229) — `Inspect` and `liveWorkdirMount`, lines 76–229.
+3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L271) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L40) — SSH readiness and container exit probe.
-5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L29) — native setup locks and streaming release.
-6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L16) — stable lock, wait notification and cancellation.
+5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native setup locks and streaming release.
+6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L17-L48) — stable lock, wait notification and cancellation.
 7. <a id="source-7"></a> [Controller evidence](controller.md) — transport, editor revisions, receipt recovery and drain.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L71-L267) — create/start/recreate/destroy orchestration.
-9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L36) — dependent checks and mount lifecycle.
+9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L391-L422) — drain and bounded VM stop.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L233) — verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L147) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
 
-14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L92) — stopSpaceBoxes; concurrent grace and one reaper.
+14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L127) — stopSpaceBoxes; concurrent grace and one reaper.
 15. <a id="source-15"></a> [internal/sandbox/stop.go](../../internal/sandbox/stop.go#L23) — bounded confined signalling and runtime fallback.
 16. <a id="source-16"></a> [runc v1.3.4 kill](https://github.com/opencontainers/runc/blob/v1.3.4/kill.go#L45) — obsolete all flag and init-only signal.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.
@@ -148,7 +148,7 @@ physical power loss.
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L91) — `ReconcileForStart`, `CheckStart`, shared planning.
-26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L710) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
+26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L790) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L24) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.

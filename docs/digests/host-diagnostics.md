@@ -74,11 +74,11 @@ exact debug bytes. These are not native macOS/Lima/TUI qualification.
 ## Sources
 
 1. <a id="source-1"></a> [Layout](../../internal/layout/layout.go#L118-L210) — `HostDiagnosticsLogPath` and `ConfigRoot` selection.
-2. <a id="source-2"></a> [Capture and log](../../internal/lima/diagnostics.go#L24-L204) — `LogDiagnostics`, `openLogsDirectory`, `appendHostLog`, `openHostLog` (ENOENT retry), `recordDiagnostics`, `runWithDiagnostics`.
-3. <a id="source-3"></a> [Lima commands](../../internal/lima/lima.go#L31-L122) — `Create`, `runSpace`, `runDisk`.
+2. <a id="source-2"></a> [Capture and log](../../internal/lima/diagnostics.go#L24-L220) — `LogDiagnostics`, `openLogsDirectory`, `appendHostLog`, `openHostLog` (ENOENT retry), `recordDiagnostics`, `runWithDiagnostics`.
+3. <a id="source-3"></a> [Lima commands](../../internal/lima/lima.go#L32-L123) — `Create`, `runSpace`, `runDisk`.
 4. <a id="source-4"></a> [Inventory](../../internal/lima/list.go#L28-L158) — `Client.List`, `homeHasInstances`.
-5. <a id="source-5"></a> [Lima regressions](../../internal/lima/diagnostics_test.go#L63) — warning, skip, operation, error, daemon, planted-log, rotation, ENOENT-retry and logs-directory mode tests.
-6. <a id="source-6"></a> [Interactive helpers](../../cmd/yoloctl/chat_stream_stderr.go#L27-L115) — `callChatStream`, `callChatViewControllerInto`, `stderrTail.finishSpace`, `logChatExpiry`; its callers are `chat_open.go:69-81`, `chat_view.go:131,332,761` and, for the expiry record, `refreshCatalogRead`.
+5. <a id="source-5"></a> [Lima regressions](../../internal/lima/diagnostics_test.go#L65) — warning, skip, operation, error, daemon, planted-log, rotation, ENOENT-retry and logs-directory mode tests.
+6. <a id="source-6"></a> [Interactive helpers](../../cmd/yoloctl/chat_stream_stderr.go#L27-L115) — `callChatStream`, `callChatViewControllerInto`, `stderrTail.finishSpace`, `logChatExpiry`; its callers are `chat_open.go:69-81`, `chat_view.go:143,347,500,632` and, for the expiry record, `refreshCatalogRead`.
 7. <a id="source-7"></a> [Telemetry](../../cmd/yoloctl/space_view.go#L150-L194) — `streamSpaceView`.
 8. <a id="source-8"></a> [Chat regressions](../../cmd/yoloctl/chat_view_diagnostics_test.go#L17-L57) — interactive methods, success/error diagnostics and terminal sinks.
 9. <a id="source-9"></a> [Disk inspection](../../internal/lima/disk.go#L21-L40) — `AccountDisk`.
@@ -91,7 +91,7 @@ exact debug bytes. These are not native macOS/Lima/TUI qualification.
 
 16. <a id="source-16"></a> [Stale-generation regression](../../internal/lima/diagnostics_test.go#L333) — `TestHostDiagnosticsReopensUnlinkedGeneration` uses two production rotations, a retained unlinked descriptor and current hardlink/mode negatives; `appendLocked` in internal/rotatelog/append.go checks identity before current-file validation.
 
-17. <a id="source-17"></a> [Shared appender](../../internal/rotatelog/append.go#L35) — `Append`, `appendLocked`, `rotate`; `internal/lima/diagnostics.go` `hostLogAppender`, `appendHostLog` delegation.
+17. <a id="source-17"></a> [Shared appender](../../internal/rotatelog/append.go#L55) — `Append`, `appendLocked`, `rotate`; `internal/lima/diagnostics.go` `hostLogAppender`, `appendHostLog` delegation.
 
 18. <a id="source-18"></a> [Host log reader](../../internal/lima/hostlog.go#L25) — `ParseHostDiagnostic`, `TailHostDiagnostics`, `hostLogSnapshot`, `followHostLog`; hostlog_test.go history/filter/rotation/privacy controls; rotatelog/read.go `OpenRead`. Snapshot line iteration verified at `4c8feb32ca543724e57161ebf97afb44e7748ccb` and accompanying changes.
 19. <a id="source-19"></a> [Host view](../../cmd/yoloctl/host_log.go#L1) — `hostLogRecord`, `tailHostLogWithSettings`; host_log_test.go command, complete-body, exact-debug and failure controls.

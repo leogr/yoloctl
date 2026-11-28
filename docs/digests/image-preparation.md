@@ -144,7 +144,7 @@ not retry. Lost application replies retain the normal fence contract.
 27. <a id="source-27"></a> [autoupdate_prepare.go](../../cmd/yoloctl/autoupdate_prepare.go#L1) — npm preparation.
 28. <a id="source-28"></a> [advisory.go](../../internal/controller/advisory.go#L1) — blocker ownership.
 29. <a id="source-29"></a> [image_connection.go](../../internal/controller/image_connection.go#L1) — namespace isolation and readiness.
-30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L103) — `privateSolveOptions`, immutable context targets and stage exclusions.
+30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L115) — `privateSolveOptions`, immutable context targets and stage exclusions.
 31. <a id="source-31"></a> [image_sources.go](../../internal/controller/image_sources.go#L19) — `dockerfileStageContexts`, frontend parser and normalized alias exclusions.
 32. <a id="source-32"></a> [image_frontend_test.go](../../internal/controller/image_frontend_test.go#L62) — `TestImageNamedContextsPreserveDockerfileStageInstructions`, actual frontend graph with synthetic metadata and production policy.
 33. <a id="source-33"></a> [box_edit_native_warm_test.go](../../cmd/yoloctl/box_edit_native_warm_test.go#L1) — `TestNativeBoxEditPreEffectCheckRetainsWhatReconcileRequires`, `TestBoxMutationPreEffectChecksUseTheCreationMode`; call sites in `controller_documents.go` (edit apply) and `agentbox_reconcile.go` (`runSet`, `mutateAndReconcile`) on main `1d265df3` and accompanying changes.

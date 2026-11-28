@@ -50,16 +50,16 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 ## Sources
 
 1. <a id="source-1"></a> [Box projection](../../internal/agentbox/chat.go#L15) — creation, discovery, drift and live verification.
-2. <a id="source-2"></a> [Native binds](../../internal/managedchat/projection.go#L13) — `Projection`, `EnableRuntime`, `PrepareEndpoints`.
+2. <a id="source-2"></a> [Native binds](../../internal/managedchat/projection.go#L35) — `Projection`, `EnableRuntime`, `PrepareEndpoints`.
 3. <a id="source-3"></a> [Renderer](../../internal/managedchat/render.go#L22) — accounts, nicknames, identity map, snapshot publication.
-4. <a id="source-4"></a> [Settings and roles dispatcher](../../cmd/yoloctl/chat_runtime.go#L40) — admitted settings/role mutations and observational attachment lookup.
-5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L39) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
-6. <a id="source-6"></a> [Control proof](../../internal/managedchat/control.go#L16) — `Applied`, `Control.Call`.
-7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_status.go#L15) — `observeManagedChat`.
+4. <a id="source-4"></a> [Settings and roles dispatcher](../../cmd/yoloctl/chat_runtime.go#L51) — admitted settings/role mutations and observational attachment lookup.
+5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L51) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
+6. <a id="source-6"></a> [Control proof](../../internal/managedchat/control.go#L40) — `Applied`, `Control.Call`.
+7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_status.go#L20) — `observeManagedChat`.
 8. <a id="source-8"></a> [Linux peer](../../cmd/yoloctl/chat_peer_linux.go#L17) — `verifyChatControlPeer`, `chatPeerCollector`; `workloadPoolRel` in workload_pool.go.
 9. <a id="source-9"></a> [Listener wire contract](../../internal/managedchat/control_test.go#L120) — literal status JSON, Unix-only endpoints and rejected shapes.
 10. <a id="source-10"></a> [Availability](../../cmd/yoloctl/chat_availability_test.go#L28) — actual handlers and lock contention.
-11. <a id="source-11"></a> [Connection](../../cmd/yoloctl/chat_connection_test.go#L157) — real Unix/SSH fixtures; runtime authority stubbed.
+11. <a id="source-11"></a> [Connection](../../cmd/yoloctl/chat_connection_test.go#L41) — real Unix/SSH fixtures; runtime authority stubbed.
 12. <a id="source-12"></a> [Runtime regressions](../../cmd/yoloctl/chat_runtime_test.go#L16) — reserved ownership, partial inventory, name reuse and operator/human operation separation.
 13. <a id="source-13"></a> [Stream regressions](../../internal/chatstream/client_test.go#L19) — receipts, spoofing, epochs, gaps and disconnects.
 14. <a id="source-14"></a> [Proof regressions](../../internal/managedchat/control_test.go#L18) — exact proof and rejected peer/bounded response tests.

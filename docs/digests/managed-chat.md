@@ -92,19 +92,19 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 
 1. <a id="source-1"></a> [Controller state dispatcher](../../cmd/yoloctl/controller_chat.go#L20) — `chatStateRequest`, `chatInventory`, `runControllerChatState`.
 2. <a id="source-2"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L42) — `controllerOperations`, `runControllerWorker`.
-3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L16) — `Store`, `Ensure`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
+3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L22) — `Store`, `Ensure`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
 4. <a id="source-4"></a> [Ownership verification](../../internal/managedchat/verify.go#L14) — `Verify`.
 5. <a id="source-5"></a> [Chat paths](../../internal/layout/chat.go#L24) — path helpers.
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L14) — `NewIdentity`, `preserveIdentity`.
 7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L20) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L12) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.
-10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L33) — `Room`, `Validate`, `Reidentify`.
+10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L40) — `Room`, `Validate`, `Reidentify`.
 11. <a id="source-11"></a> [No-follow directories](../../internal/safepath/directory.go#L14) — `VerifyPrivateDirectory`, `PrivateDirectory`.
 12. <a id="source-12"></a> [Atomic writes](../../internal/safepath/safepath.go#L166) — `WriteFileOwned`.
 13. <a id="source-13"></a> [Copy options](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
-14. <a id="source-14"></a> [Native archive](../../internal/spacearchive/state.go#L30) — `readDeclarations`, `WriteState`, `inspectState`, `RestoreState`.
-15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L260) — `prepareImportedSpace`.
+14. <a id="source-14"></a> [Native archive](../../internal/spacearchive/state.go#L31) — `readDeclarations`, `WriteState`, `inspectState`, `RestoreState`.
+15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L288) — `prepareImportedSpace`.
 16. <a id="source-16"></a> [Archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore, unsafe inventories.
 17. <a id="source-17"></a> [Identity regressions](../../internal/agentbox/identity_test.go#L1) — ordinary saves, immutability, name reuse.
 18. <a id="source-18"></a> [Controller/copy regressions](../../cmd/yoloctl/controller_chat_test.go#L1) — authorization, inventory, copy boundary.

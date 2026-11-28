@@ -32,10 +32,10 @@ or non-terminal descriptors. They do not qualify every native terminal.
 
 ## Sources
 
-1. <a id="source-1"></a> [Host terminal adapter](../../internal/logging/logging.go#L123-L270) — `Init`, `NewFollowLogger`, `terminalWidth`, `IsTerminal`.
-2. <a id="source-2"></a> [Pretty layout](../../pkg/prettylog/format.go#L257-L420) — `terminalWidth`, `prettyText`, `render`, `summary`.
-3. <a id="source-3"></a> [Width option](../../pkg/prettylog/logger.go#L117) — `Options.TerminalWidth`.
-4. <a id="source-4"></a> [Wire/filter boundary](../../pkg/prettylog/logger.go#L294) — `emitOwned`.
+1. <a id="source-1"></a> [Host terminal adapter](../../internal/logging/logging.go#L237-L388) — `Init`, `NewFollowLogger`, `terminalWidth`, `IsTerminal`.
+2. <a id="source-2"></a> [Pretty layout](../../pkg/prettylog/format.go#L265-L459) — `terminalWidth`, `prettyText`, `render`, `summary`.
+3. <a id="source-3"></a> [Width option](../../pkg/prettylog/logger.go#L148) — `Options.TerminalWidth`.
+4. <a id="source-4"></a> [Wire/filter boundary](../../pkg/prettylog/logger.go#L308) — `emitOwned`.
 5. <a id="source-5"></a> [Step block](../../pkg/prettylog/stepview/stepview.go#L300-L317) — `drawLocked` terminal-row truncation.
 6. <a id="source-6"></a> [Renderer controls](../../pkg/prettylog/wrap_test.go#L1) — hanging indent, resize, Unicode/colour and byte parity.
 7. <a id="source-7"></a> [PTY adapter controls](../../internal/logging/terminal_width_test.go#L1) — live column probes and non-terminal opt-out.

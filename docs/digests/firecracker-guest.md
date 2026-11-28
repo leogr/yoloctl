@@ -50,7 +50,7 @@ not Firecracker/KVM behavior. The adapter boots fresh; snapshots remain experime
 ## Sources
 
 1. <a id="source-1"></a> [Guest boot](../../internal/vmguest/init_linux.go#L1) — `boot`, `writableRoot`, Landlock/runtime readiness, `waitForContainerd`, `probeContainerd` and `serveControl`.
-2. <a id="source-2"></a> [Build service](../../internal/vmguest/buildkit_linux.go#L78) — `ensureBuilder`, explicit worker namespace and namespace-specific cache root.
+2. <a id="source-2"></a> [Build service](../../internal/vmguest/buildkit_linux.go#L79) — `ensureBuilder`, explicit worker namespace and namespace-specific cache root.
 3. <a id="source-3"></a> [Guest build policy](../../internal/vmguest/buildkit_linux.go#L1) — `configureBuilder`.
 4. <a id="source-4"></a> [Container operations](../../internal/container/container.go#L1) — `EnsureBuilder`, `Build`, `Stop`.
 5. <a id="source-5"></a> [Image assembly](../../internal/firecracker/assemble_linux.go#L1) — `assembleLocalImage`, dependency and kernel verification.

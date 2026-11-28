@@ -107,12 +107,12 @@ or native application parity. [12](#source-12)
 1. <a id="source-1"></a> [terminal.go](../../internal/terminal/terminal.go#L1-L369) — imports, memory, ownership, rows, events, cleanup.
 2. <a id="source-2"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L42) — private ABI, defaults, native rows, keyboard encoder.
 3. <a id="source-3"></a> [build-terminal.py](../../scripts/build-terminal.py#L1-L80) — pins, hashes, regeneration, reproduction.
-4. <a id="source-4"></a> [emulator.go](../../internal/tui/term/emulator.go#L1-L249) — synchronization, interception, reset, close.
+4. <a id="source-4"></a> [emulator.go](../../internal/tui/term/emulator.go#L1-L268) — synchronization, interception, reset, close.
 5. <a id="source-5"></a> [handler.go](../../internal/tui/term/handler.go#L10) — `SetColors`; shared query handling in `internal/terminal/colors.go`.
 6. <a id="source-6"></a> [Display frames](../../internal/tui/tui.go#L1931-L1951) — `View` captures the console and visible pane frames and selects the focused frame.
 7. <a id="source-7"></a> [input.go](../../internal/tui/term/input.go#L11) — queue bounds, prepared input, failures, close.
 8. <a id="source-8"></a> [pty_test.go](../../internal/tui/term/pty_test.go#L1-L52) — PTY close with blocked I/O, retained slave.
-9. <a id="source-9"></a> [session.go](../../internal/tui/term/session.go#L69) — `Start`, pumps, reset/banner, `Wait`, `Close`.
+9. <a id="source-9"></a> [session.go](../../internal/tui/term/session.go#L120) — `Start`, pumps, reset/banner, `Wait`, `Close`.
 10. <a id="source-10"></a> [console.go](../../internal/tui/term/console.go#L15-L274) — direct-child completion, ordered reuse, `Kill`, `Close`.
 11. <a id="source-11"></a> [reset.go](../../internal/termio/reset.go#L1-L49) — `SessionEndResetInPlace`, `SessionEndResetHost`.
 12. <a id="source-12"></a> [fidelity_test.go](../../internal/tui/term/fidelity_test.go#L1-L128) — strict harness, JSON/source map, fragmented writes.
@@ -127,7 +127,7 @@ or native application parity. [12](#source-12)
 21. <a id="source-21"></a> [terminal_reader.go](../../third_party/ultraviolet/terminal_reader.go#L289-L296) — split string-terminator wait.
 22. <a id="source-22"></a> [stray_backslash_test.go](../../internal/tui/stray_backslash_test.go#L159) — `TestSTReplySplitAtEveryPoint`, OSC/DCS/APC splits.
 23. <a id="source-23"></a> [pty.go](../../internal/tui/term/pty.go#L28-L90) — retained slave, bounded release.
-24. <a id="source-24"></a> [pty_output_test.go](../../internal/tui/term/pty_output_test.go#L23-L102) — late-read regression.
+24. <a id="source-24"></a> [pty_output_test.go](../../internal/tui/term/pty_output_test.go#L23-L103) — late-read regression.
 25. <a id="source-25"></a> [native.patch](../../internal/terminal/wasm/native.patch#L65-L342) — `resetKeepHistory`, `resetTransient`; bridge `yolo_vt_reset_keep_history`; reset_keep_history_test.go and term handler_test.go `TestClearKeepHistoryKeepsRowsResetsState`.
 26. <a id="source-26"></a> [native.patch](../../internal/terminal/wasm/native.patch#L388-L420) — the embedded Unicode width table uses uucode’s width flag for appended skin-tone modifiers.
 27. <a id="source-27"></a> [core_memory_unix.go](../../internal/terminal/core_memory_unix.go#L1) — wazero experimental allocator, reservation, commit, heap fallback; maintenance in third_party/README.md.

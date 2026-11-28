@@ -104,12 +104,12 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 7. <a id="source-7"></a> [Bootstrap](../../internal/spaceconfig/bootstrap.go#L1) — `ImportState`, `ErrLegacySchema`, strict decoding.
 8. <a id="source-8"></a> [Archive regressions](../../internal/spacearchive/archive_test.go#L1) — round trip and unsafe archive tests.
 9. <a id="source-9"></a> [Archive runtime gate](../../scripts/smoke/space-archive.sh#L1) — isolated export, independent restore and lifecycle checks.
-10. <a id="source-10"></a> [Import mapping regression](../../cmd/yoloctl/space_archive_test.go#L53) — canonical grants and a symlink destination exercise Firecracker-to-Lima mapping, preserving AIRC features and the resolved session argv.
-11. <a id="source-11"></a> [Native export policy](../../internal/spacearchive/native_export.go#L17) — `nativeExportPolicy.skip`, `relativeLink`; bounded runtime exclusions and portable targets.
+10. <a id="source-10"></a> [Import mapping regression](../../cmd/yoloctl/space_archive_test.go#L56-L164) — canonical grants and a symlink destination exercise Firecracker-to-Lima mapping, preserving AIRC features and the resolved session argv.
+11. <a id="source-11"></a> [Native export policy](../../internal/spacearchive/native_export.go#L35) — `nativeExportPolicy.skip`, `relativeLink`; bounded runtime exclusions and portable targets.
 12. <a id="source-12"></a> [Native export regressions](../../internal/spacearchive/native_export_test.go#L63) — Codex and custom-profile round trips, original bytes/links retained and unsafe targets rejected by name.
 13. <a id="source-13"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L43) — `state_archive_excludes` identifies disposable process state.
-14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L385) — `Profile.Validate` rejects unsafe exclusion paths.
+14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L522) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L20) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L79-L81) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L90-L92) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.

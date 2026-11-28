@@ -113,13 +113,13 @@ continues to come from the controller grant. [17](#source-17)
 
 1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L114) — built-in operator installation recipe.
 2. <a id="source-2"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L146) — operator filesystem grant.
-3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L184) — CLI fidelity, authority and path tests.
-4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L28) — authorization, provisioning support, warnings and path translation.
+3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
+4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.
 5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L259) — `ServeConn`: trusted principal, request admission and execution cancellation.
-6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L170) — operator mounts and incarnation labels.
+6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L365-L382) — operator mounts and incarnation labels.
 7. <a id="source-7"></a> [internal/operator/endpoint.go](../../internal/operator/endpoint.go#L58) — registration lifecycle and endpoint provisioning.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L95) — shared frontend routing and cross-space copy.
-9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L13) — embedded BoxOperatorSkill.
+9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L19) — embedded BoxOperatorSkill.
 10. <a id="source-10"></a> [OpenAI skills documentation](https://learn.chatgpt.com/docs/build-skills) — administrator scope `/etc/codex/skills`, consulted 2026-09-30.
 11. <a id="source-11"></a> [Claude Code skills documentation](https://code.claude.com/docs/en/skills) — managed Linux skills path, consulted 2026-09-30.
 12. <a id="source-12"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L306) — admitted-command survival, new-request refusal and explicit cancellation regressions.
@@ -143,4 +143,4 @@ continues to come from the controller grant. [17](#source-17)
 25. <a id="source-25"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
 26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L142) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
-27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L126) — request uses the selected account and profile.
+27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.

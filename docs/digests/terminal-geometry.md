@@ -64,17 +64,17 @@ behavior or current macOS support. [2](#source-2) [7](#source-7) [10](#source-10
 
 ## Sources
 
-1. <a id="source-1"></a> [host_geometry.go](../../internal/tui/host_geometry.go#L12) — measurement lifecycle.
+1. <a id="source-1"></a> [host_geometry.go](../../internal/tui/host_geometry.go#L13) — measurement lifecycle.
 2. <a id="source-2"></a> [host_geometry_test.go](../../internal/tui/host_geometry_test.go#L13) — padded-window, coalescing and real-reader tests.
 3. <a id="source-3"></a> [protocol.go](../../internal/session/protocol.go#L29) — geometry framing and validation.
 4. <a id="source-4"></a> [holder_view.go](../../internal/session/holder_view.go#L142) — serialized `resizeView`, notification flush and ordered event.
 5. <a id="source-5"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L42) — size callback and restore validation.
-6. <a id="source-6"></a> [geometry.go](../../internal/session/geometry.go#L9) — explicit SSH requests.
+6. <a id="source-6"></a> [geometry.go](../../internal/session/geometry.go#L14-L45) — explicit SSH requests.
 7. <a id="source-7"></a> [geometry_test.go](../../internal/session/geometry_test.go#L12) — SSH and holder replies.
-8. <a id="source-8"></a> [mouse.go](../../internal/tui/mouse.go#L128) — pixel origin/routing.
+8. <a id="source-8"></a> [mouse.go](../../internal/tui/mouse.go#L132) — pixel origin/routing.
 9. <a id="source-9"></a> [mouse.go](../../internal/terminal/mouse.go#L58) — measured input and scaling.
 10. <a id="source-10"></a> [mouse_pixels_test.go](../../internal/tui/mouse_pixels_test.go#L17) — PTY and real-loop negotiation.
-11. <a id="source-11"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L532) — already-routed pixel encoding.
+11. <a id="source-11"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L570) — already-routed pixel encoding.
 12. <a id="source-12"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L147) — cell-only compatibility resize.
 13. <a id="source-13"></a> [geometry.go](../../internal/terminal/geometry.go#L8) — bounds and native resize.
 14. <a id="source-14"></a> [geometry_test.go](../../internal/terminal/geometry_test.go#L9) — native query/snapshot contracts.
@@ -83,6 +83,6 @@ behavior or current macOS support. [2](#source-2) [7](#source-7) [10](#source-10
 17. <a id="source-17"></a> [ultraviolet.patch](../../third_party/ultraviolet.patch#L35) — signed decoder.
 18. <a id="source-18"></a> [host_mouse_decoder_test.go](../../internal/tui/host_mouse_decoder_test.go#L17) — signed/fragmented host input.
 19. <a id="source-19"></a> [native.patch](../../internal/terminal/wasm/native.patch#L5-L24) — native report admission option.
-20. <a id="source-20"></a> [session.go](../../internal/tui/term/session.go#L344) — `ResizeGeometry` after the child's exit; `TestResizeWhileTheSessionCompletesIsLocal` in geometry_test.go.
+20. <a id="source-20"></a> [session.go](../../internal/tui/term/session.go#L525) — `ResizeGeometry` after the child's exit; `TestResizeWhileTheSessionCompletesIsLocal` in geometry_test.go.
 21. <a id="source-21"></a> [view.go](../../internal/session/view.go#L284) — bounded local resize failure publication and read-error precedence in `attachView`.
 22. <a id="source-22"></a> [attach_geometry_test.go](../../internal/session/attach_geometry_test.go#L98) — local holder/protocol geometry and result controls in both attachment modes.

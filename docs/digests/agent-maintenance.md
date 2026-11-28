@@ -84,8 +84,8 @@ governs registry dial, TLS and response reads. [21](#source-21)
 
 1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L37) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L73-L77) — `NPMGlobalPrefix`, the box user's prefix.
-3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L110-L125) — `AgentNpmPackage`.
-4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L30-L52) — `RuntimeFeatures`.
+3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L110-L129) — `AgentNpmPackage`.
+4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L30-L53) — `RuntimeFeatures`.
 5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L134) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L390-L451) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L150) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
@@ -98,7 +98,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
     [`OriginAgent`](../../internal/capabilities/capabilities.go#L470) in the `Origin` constants.
 14. <a id="source-14"></a> [Origin regression](../../internal/agentbox/compose_capabilities_test.go#L200-L227) — `TestEffectiveCapabilitiesAgentNpmRead`.
 15. <a id="source-15"></a> [Mount guard](../../internal/agentbox/openshell_container_plan_linux.go#L103-L131) — `agentNpmProtected`, `mountOverlaps`; regression `TestNativeContainerPlanProtectsTheAgentNpmFolders`.
-16. <a id="source-16"></a> [Image regression](../../internal/agentbox/resolved_image_test.go#L112-L197) — `TestResolvedImage_AgentNpmPackageSelectsTheManagedPrefix`, `TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures`.
+16. <a id="source-16"></a> [Image regression](../../internal/agentbox/resolved_image_test.go#L113-L198) — `TestResolvedImage_AgentNpmPackageSelectsTheManagedPrefix`, `TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures`.
 17. <a id="source-17"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L23-L27) — managed and user package paths, write refusal and forced update.
 18. <a id="source-18"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity` managed-prefix owner and mode.
 19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L39-L59) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.

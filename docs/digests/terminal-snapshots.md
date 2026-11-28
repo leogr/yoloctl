@@ -60,7 +60,7 @@ not live Lima or graphical-host parity results. [4](#source-4)
 
 ## Sources
 
-1. <a id="source-1"></a> [snapshot.go](../../internal/terminal/snapshot.go#L12) — envelope, `Snapshot`, `RestoreSnapshot`, size/context bounds and error ownership.
+1. <a id="source-1"></a> [snapshot.go](../../internal/terminal/snapshot.go#L38) — envelope, `Snapshot`, `RestoreSnapshot`, size/context bounds and error ownership.
 2. <a id="source-2"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L20-L121) — creation, callback installation and strict native restore.
 3. <a id="source-3"></a> [terminal.go](../../internal/terminal/terminal.go#L39-L262) — runtime from `runtimeConfig` (cache.go: interruptible, bounded), `New`, isolated instances and call errors.
 4. <a id="source-4"></a> [snapshot_test.go](../../internal/terminal/snapshot_test.go#L99) — restoration/continuation/effect/malformed-input tests and `FuzzRestoreSnapshot`.

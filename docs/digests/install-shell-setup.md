@@ -32,4 +32,4 @@ installed (the author's environment had neither).
 ## Sources
 
 1. <a id="source-1"></a> [Shell setup](../../cmd/yoloctl/install_shell.go#L1-L438), `installShellSetup`, `blockState`, `readRC`, `addBlock`, `installShellSteps`, `manualPathCommand`; flags and help in install.go `newInstallCmd`.
-2. <a id="source-2"></a> [Tests](../../cmd/yoloctl/install_shell_test.go#L1-L354), `TestAddBlockAppendsAtomicallyAndRefusesUnsafeFiles`, `TestInstallShellStepsAskWriteOnceAndPrintOnly`, `TestInstallShellBlocksSourceInBash`, `TestInstallShellBlocksSourceInZshAndFish`, `TestInstallShellStepsStopOnInputErrorOrInterrupt`.
+2. <a id="source-2"></a> [Tests](../../cmd/yoloctl/install_shell_test.go#L1-L355), `TestAddBlockAppendsAtomicallyAndRefusesUnsafeFiles`, `TestInstallShellStepsAskWriteOnceAndPrintOnly`, `TestInstallShellBlocksSourceInBash`, `TestInstallShellBlocksSourceInZshAndFish`, `TestInstallShellStepsStopOnInputErrorOrInterrupt`.

@@ -98,18 +98,18 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 3. <a id="source-3"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L251-L275) — bounded single-value `read`; `publish` at L392.
 4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L58-L139) — `managedRoomTelemetry`, `nativeServerStatus`; `refresh` (stale-holder release) at L353-L390.
 5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L208-L248) — reader validation in `room`.
-6. <a id="source-6"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L211-L216) — inventory wiring of the managed room; stream lease lifetime and early inventory at L264-L289.
+6. <a id="source-6"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L211-L216) — inventory wiring of the managed room; stream lease lifetime and early inventory at L275-L307.
 7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L547-L595) — WHO flags and `AWAY` in the roster.
 8. <a id="source-8"></a> [presence.go](../../internal/spacetelemetry/presence.go#L1-L41) — `PresenceEvidence`, `ClassifyPresence`.
 9. <a id="source-9"></a> [chat_view_telemetry.go](../../cmd/yoloctl/chat_view_telemetry.go#L12-L38) — `streamChatTelemetry`.
 10. <a id="source-10"></a> [telemetry.go](../../internal/chatui/telemetry.go#L1-L142) — `participantBox`, `memberPresence`, pulse tick and frame time.
 11. <a id="source-11"></a> [activity.go](../../internal/spacetelemetry/activity.go#L1-L239) — `ActivityCurrent`, `ActivityTracker`; classification rules in the box-activity digest.
-12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L95-L156) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L90.
+12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L95-L156) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L97.
 13. <a id="source-13"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1155-L1191) — `statePill` active dot; LIVE mark in `titleBar` at L246-L260.
 14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L267-L332) — `memberCard` (its detail text from `roleLine` in marquee.go L66), `presenceDot`, `presenceLabel`.
 15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L1-L362) — mapping, sharing, validation, ownership and stream.
 16. <a id="source-16"></a> [presence_test.go](../../internal/spacetelemetry/presence_test.go#L1-L48) — rule and freshness gate.
-17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L347) — explicit availability, AWAY/back, participant details, activity and shared waveform.
+17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L353) — explicit availability, AWAY/back, participant details, activity and shared waveform.
 18. <a id="source-18"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L154-L327) — space view dot and `TestActiveToneBreathesGently`.
 
 19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display; stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.

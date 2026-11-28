@@ -70,11 +70,11 @@ refusal and no-replay rules are unchanged. [13](#source-13)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L18) — `newChatCmd`, `callChatController`, `writeChatStatus`; chat_open.go `offerChatServerRecreate`, `openChatHeader`.
-2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L39) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
+1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L22) — `newChatCmd`, `callChatController`, `writeChatStatus`; chat_open.go `offerChatServerRecreate`, `openChatHeader`.
+2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L51) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
 3. <a id="source-3"></a> [Box projection](../../internal/agentbox/chat.go#L15) — creation, discovery, drift and live verification.
 
-4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L15) — `observeManagedChat`.
+4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L20) — `observeManagedChat`.
 
 5. <a id="source-5"></a> [Lifecycle output](../../cmd/yoloctl/chat_runtime_output_test.go#L22) — create/start, member recreation, build, preflight image removal and failure; VM subprocesses are stubbed.
 6. <a id="source-6"></a> [Actual ensure wiring](../../cmd/yoloctl/chat_runtime_output_test.go#L110) — absent/stopped server paths stop at the native-only feature probe after stubbed lifecycle work.
@@ -83,7 +83,7 @@ refusal and no-replay rules are unchanged. [13](#source-13)
 8. <a id="source-8"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L28-L139) — bounded snapshot reads.
 9. <a id="source-9"></a> [Open](../../cmd/yoloctl/chat_open.go#L14) — inspect-first decision.
 
-10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L152-L299) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L224; ensure's refusal `managedServerPlanError` in chat_runtime.go L442; `ServerStatus` in managedchat/status.go L17-L28, set in chat_status.go L60 and printed by chat.go `writeChatStatus` L159.
+10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L152-L299) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L296; ensure's refusal `managedServerPlanError` in chat_runtime.go L625; `ServerStatus` in managedchat/status.go L17-L28, set in chat_status.go L77-L88 and printed by chat.go `writeChatStatus` L182.
 11. <a id="source-11"></a> [Temporary directory regressions](../../internal/agentbox/chat_env_test.go#L86-L209) — generated maps, conflicts, envelope cases, Diff and the start preflight, the unchanged literal; native `TestChatServerTemporaryDirectoryIsDeploymentDrift` in cmd/yoloctl/chat_server_tmpdir_test.go: an older server verifies, connects and shows status drift, ensure's decision refuses it, and explicit recreation replaces it.
 
 12. <a id="source-12"></a> [Native chat environment](../../internal/agentbox/openshell_chat_environment_linux.go#L10-L45) — `retainChatEnvironment`; called after chat option assembly in `openshell_create_linux.go`. `openshell_chat_environment_linux_test.go` covers actual plan/bootstrap, account secrecy, reserved collisions and unchanged no-injection/server selection.

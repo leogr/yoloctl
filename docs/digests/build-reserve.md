@@ -51,7 +51,7 @@ are source controls, not live VM or macOS validation. [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [reserve.go](../../internal/storagegc/reserve.go#L1) — parser, `AdmissionFree`, `Admits`.
-2. <a id="source-2"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L165) — native reserve read and `beforeBuild`.
+2. <a id="source-2"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L236) — native reserve read and `beforeBuild`.
 3. <a id="source-3"></a> [policy.go](../../internal/storagegc/policy.go#L31) — unchanged cleanup targets.
 4. <a id="source-4"></a> [storage.go](../../internal/spaceconfig/storage.go#L1) — native setting and parser.
 5. <a id="source-5"></a> [native.go](../../internal/spaceconfig/native.go#L1) — load/save; `Settings` split/compose in `bootstrap.go`.
@@ -60,7 +60,7 @@ are source controls, not live VM or macOS validation. [11](#source-11)
    [dispatch](../../cmd/yoloctl/controller_internal.go#L794-L796).
 8. <a id="source-8"></a> [build_reserve.go](../../cmd/yoloctl/build_reserve.go#L1) — observation, formatting and fallback.
 9. <a id="source-9"></a> [storage_warning.go](../../cmd/yoloctl/storage_warning.go#L1) — effective threshold and preserved filtering.
-10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L79) — optional reserve source, JSON and human output.
+10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L150-L173) — optional reserve source (L159-L169), JSON (L90) and human output (L516).
 11. <a id="source-11"></a> [reserve_test.go](../../internal/storagegc/reserve_test.go#L1) — boundary/parser/cleanup invariants.
 12. <a id="source-12"></a> [storage_test.go](../../internal/spaceconfig/storage_test.go#L1) — distinct persistence and bootstrap separation.
 13. <a id="source-13"></a> [build_reserve_test.go](../../cmd/yoloctl/build_reserve_test.go#L1) — preflight cancellation/fallback and warning/report controls.

@@ -76,10 +76,10 @@ Unauthorized curl still requires an attributed denial. [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1) — adapter declarations.
-2. <a id="source-2"></a> [TUI icon](../../internal/config/tui.go#L159) — `DefaultAgentIcons`.
+2. <a id="source-2"></a> [TUI icon](../../internal/config/tui.go#L198) — `DefaultAgentIcons`.
 3. <a id="source-3"></a> [Installer](../../internal/features/pi.go#L3) — latest npm and search-tool recipe.
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/pi_test.go#L16) — launch, maintenance, import, completion.
-5. <a id="source-5"></a> [Capability](../../internal/capabilities/capabilities.go#L253).
+5. <a id="source-5"></a> [Capability](../../internal/capabilities/capabilities.go#L253-L269).
 6. <a id="source-6"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15).
 7. <a id="source-7"></a> [Pi smoke](../../scripts/smoke/pi.sh#L1).
 8. <a id="source-8"></a> [Local runtime fixture](../../scripts/smoke/pi-runtime.mjs#L1).
@@ -89,12 +89,12 @@ Unauthorized curl still requires an attributed denial. [7](#source-7)
 12. <a id="source-12"></a> [Pi v1.0.3 providers](https://github.com/earendil-works/pi/tree/v1.0.3/packages/ai/src/providers) — Anthropic, OpenAI, legacy Codex, Google and OpenRouter modules.
 13. <a id="source-13"></a> [Pi v1.0.3 state paths](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/config.ts#L605).
 14. <a id="source-14"></a> [Pi v1.0.3 skill discovery](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/core/package-manager.ts#L2549).
-15. <a id="source-15"></a> [Composed builder](../../internal/agentboximage/composed.go#L133) — identity and npm ownership.
+15. <a id="source-15"></a> [Composed builder](../../internal/agentboximage/composed.go#L37-L81) — identity and npm ownership (base preparation at L167-L174).
 16. <a id="source-16"></a> [Pi golden](../../internal/agentbox/testdata/policy_golden/pi.yaml#L1).
 17. <a id="source-17"></a> [Pi v1.0.3 CLI options](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/cli/args.ts#L290).
 18. <a id="source-18"></a> [Pi v1.0.3 startup](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/main.ts#L573).
 19. <a id="source-19"></a> [Pi v1.0.3 telemetry](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/core/telemetry.ts#L8).
 20. <a id="source-20"></a> [Pi v1.0.3 OAuth](https://github.com/earendil-works/pi/tree/v1.0.3/packages/ai/src/auth/oauth) — provider exchange/refresh endpoints.
 21. <a id="source-21"></a> [Pi v1.0.3 credential precedence](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/docs/models.md#L25).
-22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L45) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
+22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L48) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
 23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L122) — status handling and attributed allowances.

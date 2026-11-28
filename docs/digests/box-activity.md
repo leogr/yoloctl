@@ -81,20 +81,20 @@ No live VM calibration is recorded here.
 
 ## Sources
 
-1. <a id="source-1"></a> [holder.go](../../internal/session/holder.go#L313-L320) — PTY read count and input count at L626.
+1. <a id="source-1"></a> [holder.go](../../internal/session/holder.go#L313-L320) — PTY read count and input count at L626-L632.
 2. <a id="source-2"></a> [stats.go](../../internal/session/stats.go#L17-L112) — `Stats`, `serveStats`, `sessionDigest`, `ReadStats`, `readStats`.
 3. <a id="source-3"></a> [holder_view.go](../../internal/session/holder_view.go#L243-L246) — stats admission branch.
 4. <a id="source-4"></a> [protocol.go](../../internal/session/protocol.go#L65-L67) — `frameStats`.
 5. <a id="source-5"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L126-L145) — `telemetryPTYStats`, `liveBox.session`/`sessionUnknown`; unknown-session regression in space_telemetry_test.go `TestTelemetryUnknownSessionIsUnreadOutput`.
-6. <a id="source-6"></a> [collect.go](../../internal/spacetelemetry/collect.go#L19-L25) — shared deadline and reader bound; `Target` at L30-L39, container ID at L98, unread counters at L215-L230, `ptys` at L234-L287.
+6. <a id="source-6"></a> [collect.go](../../internal/spacetelemetry/collect.go#L19-L25) — shared deadline and reader bound; `Target` at L30-L39, container ID at L105, unread counters at L212-L245, `ptys` at L248-L294.
 7. <a id="source-7"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L194-L235) — `Container`, `Unavailable`, `PTY`, `PTYCounters`.
 8. <a id="source-8"></a> [activity.go](../../internal/spacetelemetry/activity.go#L19-L239) — thresholds, `DefaultInterval`, `boxActivity.observe`, `busyPair`, `ActivityTracker`; space view's use in data.go `applySample`; chat's `TelemetryInterval` in chatui/telemetry.go.
 9. <a id="source-9"></a> [model.go](../../internal/tui/spaceview/model.go#L285-L301) — `staleAfter`, `sampleCurrent`, `Model.activity`; stall check at L400-L402.
 10. <a id="source-10"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1155-L1191) — `statePill`; hover details in `hint`; `ActiveTone` in theme.go L79-L140.
 11. <a id="source-11"></a> [popup.go](../../internal/tui/spaceview/popup.go#L394-L397) — help legend.
 12. <a id="source-12"></a> [stats_test.go](../../internal/session/stats_test.go#L42) — holder counter, admission and bound tests.
-13. <a id="source-13"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L252-L389) — session-only and unknown-session sampling, unread counters and stalled holders.
+13. <a id="source-13"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L269-L442) — session-only and unknown-session sampling, unread counters and stalled holders.
 14. <a id="source-14"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L39) — classification, freshness and dot.
-15. <a id="source-15"></a> [data.go](../../internal/tui/spaceview/data.go#L149-L155) — `rebaseline`; `ActivityTracker.Rebaseline` in activity.go.
+15. <a id="source-15"></a> [data.go](../../internal/tui/spaceview/data.go#L150-L156) — `rebaseline`; `ActivityTracker.Rebaseline` in activity.go.
 16. <a id="source-16"></a> [activity_test.go](../../internal/spacetelemetry/activity_test.go#L53-L190) — sustained load, spikes, continuity and resets.
 17. <a id="source-17"></a> [Space view memory readings](space-view-memory.md) — memory freshness.

@@ -101,16 +101,16 @@ it is for Claude. [1](#source-1) [7](#source-7)
 
 1. <a id="source-1"></a> [Official status line docs](https://www.antigravity.google/docs/cli/statusline) — payload fields, `statusLine` keys, triggers, rate limit and timeout, read 2026-10-28.
 2. <a id="source-2"></a> [Official settings docs](https://www.antigravity.google/docs/cli/settings) — user settings path, hooks files; no system layer, read 2026-10-28.
-3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L46-L51) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L98.
+3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L46-L51) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L109.
 4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L139-L223) — `TestAgentObserveAgyInstall`; `STATES` against the reader in `TestAgentObserveWriterMatchesReaderBounds`.
 5. <a id="source-5"></a> [Writer](../../internal/features/agent-observe.py#L333-L393) — `AGY_STATES`, `agy_percent`, `agy_record`; `read_settings`, `chained_command`, `agy_command` at L870/L888/L898, `statusline` at L1027, `main` at L1062.
 6. <a id="source-6"></a> [Writer regressions](../../scripts/test_agent_observe.py#L477-L636) — `AgyWriterTests`, `AgyHandOverTests`.
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../internal/features/agy-launch.py#L8-L30) — `OBSERVE`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../internal/features/agy_test.go#L8-L47) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
-10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L115) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L90.
-11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest.py#L48-L126) — `strict_object`, `load_json`, `runs_command`, `status_line`; dispatch in `run` at L182-L184 and L218; `StatusLine`, `Result.Outcome` in state.go.
-12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/testdata/test_guest.py#L115-L191) — set and restore, kept keys, refusals, links.
+10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L115) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L109.
+11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest.py#L49-L127) — `strict_object`, `load_json`, `runs_command`, `status_line`; dispatch in `run` at L344-L346 and L393-L395; `StatusLine`, `Result.Outcome` in state.go.
+12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/testdata/test_guest.py#L374-L448) — set and restore, kept keys, refusals, links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L121) — request, outcomes, refusals, registry class, launcher match.
 14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L24-L57) — `session`; `StatusLineIdentity`, `CarryArgs.Format` in profile.go.
 15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L366) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.

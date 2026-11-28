@@ -94,9 +94,9 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/secret_injection.go](../../internal/agentbox/secret_injection.go#L15) — validation, snapshot and `userEnvironmentJSON`.
+1. <a id="source-1"></a> [internal/agentbox/secret_injection.go](../../internal/agentbox/secret_injection.go#L23-L164) — validation, snapshot and `userEnvironmentJSON`.
 2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L46-L116) — `launch_env`, `auth`, `secret_injection`.
-3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L13) — `command`, `requires_features`, `auth` (line 89).
+3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L12) — `command`, `requires_features`, `auth` (line 111).
 4. <a id="source-4"></a> [cmd/yoloctl/launchenv.go](../../cmd/yoloctl/launchenv.go#L26-L42) — `applyLaunchEnv`.
 5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L131-L437) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L81) — authoritative consumer matching.
@@ -116,6 +116,6 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 15. <a id="source-15"></a> [Claude profile storage](claude-auth.md) — managed relocation, supported local formats, import and preservation order.
 16. <a id="source-16"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L1) — same primary state path, native status format and explicit optional AWS injection.
 17. <a id="source-17"></a> [cmd/yoloctl/secret_prompt_unix.go](../../cmd/yoloctl/secret_prompt_unix.go#L22) — `readHiddenLine`: echo off before the prompt, a polled read with nothing left reading after cancellation, settings restored on every return.
-18. <a id="source-18"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L78) — private bootstrap and literal precedence in `bootstrapForCreated`.
-19. <a id="source-19"></a> [Privileged engine launch](../../internal/container/container.go#L189) — private entry inheritance with only its key in argv.
+18. <a id="source-18"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L147) — private bootstrap and literal precedence in `bootstrapForCreated`.
+19. <a id="source-19"></a> [Privileged engine launch](../../internal/container/container.go#L81) — private entry inheritance with only its key in argv.
 20. <a id="source-20"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — Feature defaults and account-map precedence.

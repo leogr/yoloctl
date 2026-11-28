@@ -68,14 +68,14 @@ The end banner says `Press Enter to close` and appends any `EndHint`
 ## Sources
 
 1. <a id="source-1"></a> [Re-attach](../../internal/tui/reattach.go#L1) — `reattachArgs`, `viewEndAction`, `viewActionForPane`, `reattachHint`, `reattachable`, `reattachPane`, `endedButtonSlots`, `applyEndedButtons`, `endedButtonClick`, `closeEndedPane`.
-2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1718) — `handleExitedTabKey`. `startPane` (L863) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
-3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L262-L265) — `handleMouse` calls `endedButtonClick` after popups and before chrome.
+2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1718) — `handleExitedTabKey`. `startPane` (L874) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
+3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L266-L269) — `handleMouse` calls `endedButtonClick` after popups and before chrome.
 4. <a id="source-4"></a> [Drawing order](../../internal/tui/tui.go#L1964) — `applyEndedButtons` before `applyOverlay`.
 5. <a id="source-5"></a> [Tests](../../internal/tui/reattach_test.go#L17) — `TestReattachArgs`, `TestEndedAttachReattachesInPlace`, `TestReattachOnlyEndedAttachViews`, `TestReattachButton`, `TestCloseEndedViewButton`, `TestReattachKeyIgnoresLockModifiers`; `reopen_test.go`, `reopen_launch_test.go` and `reopen_args_test.go` cover non-box actions, actual child argv/context changes, exclusions and clipping.
 6. <a id="source-6"></a> [End banner](../../internal/tui/term/session.go#L453) — `writeExitBanner`, `ExitCloseHint`; `TestExitBannerEndHint` in term_test.go; `attachedSetupOutput` in attach.go.
 
 7. <a id="source-7"></a> [Host publication](../../cmd/yoloctl/resume_target.go#L35) — `publishControllerResumeTarget`, `publishResumeTarget`; `callControllerTerminal` in controller_client.go publishes before dispatch; `TestHostLifecycleResumeTargetThroughClientRoot` in resume_target_test.go.
-8. <a id="source-8"></a> [Typed framing](../../internal/termio/tabrequest.go#L16) — `TabRequest`, `ValidateResumeTarget`, `ReadTabRequests`; `claimTabRequests` in cmd/yoloctl/resume_target.go and startup in main.go; chat_view.go, space_view.go and follow.go consume that context channel; `TestFollowOpensFileLinksThroughTheClaimedChannel` in follow_test.go.
+8. <a id="source-8"></a> [Typed framing](../../internal/termio/tabrequest.go#L30) — `TabRequest`, `ValidateResumeTarget`, `ReadTabRequests`; `claimTabRequests` in cmd/yoloctl/resume_target.go and startup in main.go; chat_view.go, space_view.go and follow.go consume that context channel; `TestFollowOpensFileLinksThroughTheClaimedChannel` in follow_test.go.
 9. <a id="source-9"></a> [Retained target](../../internal/tui/term/session.go#L128) — `Start`, `pump`, `ResumeTarget`; `resumeTargetKind` and `reattachArgsForPane` in internal/tui/resume_target.go; resume_target_test.go in term and tui, and reattach_completion_test.go.
 
 10. <a id="source-10"></a> [View classification and target pinning](../../internal/tui/reopen_args.go#L1) — `parseReopenView`, `plainInteractiveShell`, `pinReopenArgs`; `reopenSpace` in reopen_space.go preserves trusted native scope and the per-TUI pin; `startPane` passes and records pinned argv. Regressions in reopen_args_test.go, reopen_space_test.go and reopen_launch_test.go.

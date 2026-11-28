@@ -78,7 +78,7 @@ or live Lima validation. [3](#source-3) [8](#source-8) [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L176-L395) — `yolo_vt_palette_color` defaults, `BellStream` and the override-mask row formatting.
+1. <a id="source-1"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L185-L413) — `yolo_vt_palette_color` defaults, `BellStream` and the override-mask row formatting.
 2. <a id="source-2"></a> [palette.go](../../internal/terminal/palette.go#L1-L55) — `SetPaletteColor`, native override state and canonical SGR replacement.
 3. <a id="source-3"></a> [palette_test.go](../../internal/terminal/palette_test.go#L1-L68) — inherited indices, local overrides, history and resets.
 4. <a id="source-4"></a> [colors.go](../../internal/tui/colors.go#L16-L122) — `requestHostPalette`, `programOptions`, `filterHostPalette`, `flushHostPalette`, `applyHostPalette`.
@@ -86,13 +86,13 @@ or live Lima validation. [3](#source-3) [8](#source-8) [10](#source-10)
 6. <a id="source-6"></a> [colors.go](../../internal/termio/colors.go#L1-L71) — strict bounded `ParsePaletteReport`.
 7. <a id="source-7"></a> [colors.go](../../internal/terminal/colors.go#L54-L162) — `ColorQueries`: grouped native replies, deferred queries and measured defaults (`Reply`, `Apply`).
 8. <a id="source-8"></a> [palette_test.go](../../internal/tui/term/palette_test.go#L1-L65) — delayed/fragmented queries and console clearing.
-9. <a id="source-9"></a> [emulator.go](../../internal/tui/term/emulator.go#L69-L111) — `writeOutput`: counted native events and unlocked callbacks.
+9. <a id="source-9"></a> [emulator.go](../../internal/tui/term/emulator.go#L72-L114) — `writeOutput`: counted native events and unlocked callbacks.
 10. <a id="source-10"></a> [bell_test.go](../../internal/tui/bell_test.go#L1-L48) — bells through the real Bubble Tea writer.
 11. <a id="source-11"></a> [bell.go](../../internal/terminal/bell.go#L1-L31) — separate stream ownership and bounded filtering.
 12. <a id="source-12"></a> [xterm operating-system commands](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Operating-System-Commands) — OSC 4 queries/reports and reset controls, consulted 2026-10-02.
 13. <a id="source-13"></a> [terminal_state.go](../../internal/session/terminal_state.go#L1-L90) — filter errors, evicted-prefix ownership and replay admission.
 14. <a id="source-14"></a> [bell_test.go](../../internal/terminal/bell_test.go#L1-L66) — native classification and Unicode boundaries.
-15. <a id="source-15"></a> [holder_test.go](../../internal/session/holder_test.go#L562) — `TestHolderBellsAreLiveOnly`: quiet replay with unchanged live bells and titles.
+15. <a id="source-15"></a> [holder_test.go](../../internal/session/holder_test.go#L641) — `TestHolderBellsAreLiveOnly`: quiet replay with unchanged live bells and titles.
 16. <a id="source-16"></a> [cell.go](../../third_party/ultraviolet/cell.go#L416-L446) — palette-aware `colorEqual` and `paletteIndex`.
 17. <a id="source-17"></a> [palette_identity_test.go](../../internal/tui/palette_identity_test.go#L14-L97) — actual renderer transitions and color-only repaint.
 18. <a id="source-18"></a> [vendor-ultraviolet.py](../../scripts/vendor-ultraviolet.py#L1-L55) — module pin, checksum, isolated patches and reproduction comparison.
@@ -100,5 +100,5 @@ or live Lima validation. [3](#source-3) [8](#source-8) [10](#source-10)
 19. <a id="source-19"></a> [Canonical session state](session-replay.md) — query/color ownership, native snapshots and compatibility replay.
 20. <a id="source-20"></a> [colors_test.go](../../internal/tui/colors_test.go#L66-L249) — `TestHostPaletteBurstThroughHostInputLoop`, `TestHostPalettePartialRepliesFlushAtFixedDeadline`.
 21. <a id="source-21"></a> [chat_view.go](../../cmd/yoloctl/chat_view.go#L174) — standalone chat program without the host palette probe or focus reports.
-22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L175-L187) — `Run` builds its program with `programOptions`.
+22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L226-L264) — `Run` builds its program with `programOptions`.
 23. <a id="source-23"></a> [attach.go](../../internal/tui/attach.go#L21-L29) — `RunAttached` uses the same terminal program options.

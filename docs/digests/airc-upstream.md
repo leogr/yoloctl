@@ -128,7 +128,7 @@ confinement, decoded images or native UI.
 4. <a id="source-4"></a> [AIRC server](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/server/core.rs#L130-L422) — reload/status; presence L1820–1946; `store.rs:37–98` schema/addition.
 5. <a id="source-5"></a> [AIRC features](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/src/lib.rs#L14-L41) — `FEATURES`.
 6. <a id="source-6"></a> [Real server fixture](../../internal/managedchat/airc_channel_integration_test.go#L109) — `TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation`.
-7. <a id="source-7"></a> [Real client fixture](../../internal/chatstream/airc_channels_integration_test.go#L297) — `TestRealAIRCRunChannelsTopicHistoryAndACLRemoval`.
+7. <a id="source-7"></a> [Real client fixture](../../internal/chatstream/airc_channels_integration_test.go#L372) — `TestRealAIRCRunChannelsTopicHistoryAndACLRemoval`.
 8. <a id="source-8"></a> [Source pin](../../internal/features/airc-source/manifest.json#L1) — release source commit and per-architecture archive checksums.
 9. <a id="source-9"></a> [Finite CLI](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/bin/airc.rs#L101-L195) — dispatch; `client.rs:1157–1327` HTTP/bounds; `config.rs:108–125` defaults.
 10. <a id="source-10"></a> [Artifact commit](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/server/core.rs#L2116-L2187) — access/metadata; `store.rs:150–179` transaction.
