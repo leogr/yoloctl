@@ -575,16 +575,22 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 				return true, false
 			}
 			n, st := stepsNeedScreen(s.Repeat.Steps, agent)
-			if n {
+			switch {
+			case n:
 				return true, false
-			}
-			if n, _ := stepsNeedScreen(s.Repeat.Else, agent); n {
-				return true, false
-			}
-			if st && s.Repeat.Until == nil {
-				// No until: the first round runs, and it stops.
+			case s.Repeat.Until == nil && st:
+				// No until: the first round runs, and every path through it
+				// stops. Without until there is no else either.
 				return false, true
+			case s.Repeat.Until != nil && !st:
+				// A round can finish, so the rounds can run out and reach
+				// else (run.repeat); an until true on entry skips past.
+				if n, _ := stepsNeedScreen(s.Repeat.Else, agent); n {
+					return true, false
+				}
 			}
+			// Otherwise the path goes on after the repeat (an until true on
+			// entry, or rounds that finish without until).
 		}
 	}
 	return false, false

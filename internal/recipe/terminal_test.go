@@ -591,3 +591,29 @@ func TestControlCharactersAreNeverTyped(t *testing.T) {
 		t.Fatalf("result %+v sent %q", res, f.events)
 	}
 }
+
+// A repeat's else is reached only when a round can finish and an until
+// decides; a body that stops on every path for this agent never gets there
+// (archyAstra, r3).
+func TestNeedsScreenRepeatElseOnlyAfterFinishedRounds(t *testing.T) {
+	r := customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - repeat:
+      max: 2
+      until: {var: {done: "yes"}}
+      steps:
+        - if: {box: {agent: none}}
+          then:
+            - exec: {run: [pwd]}
+            - stop: {outcome: ok}
+          else:
+            - set: {done: "no"}
+      else:
+        - wait: {for: [prompt_empty], within: 3s}
+  - stop: {outcome: ok}
+`)
+	if NeedsScreen(r, "none") || !NeedsScreen(r, "claude") {
+		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
+	}
+}

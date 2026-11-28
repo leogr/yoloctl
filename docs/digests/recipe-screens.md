@@ -7,7 +7,8 @@ check in [recipes](recipes.md).
 [FACT] A run whose path for the box's agent can reach a screen step (`wait`,
 `key`, `type`, `submit`, a screen `read` or a screen test; an `if` on
 `box.agent` follows only that agent's branch, and nothing after a stop on
-every path counts) needs the box's running
+every path counts; a repeat's `else` counts only when a round can finish and
+an `until` decides) needs the box's running
 session before its first step. It attaches only to the launch the inventory
 proves running (`verifiedLaunch`: runtime and session running, the recorded
 launch launched and bound to the running holder). Without one it sends
