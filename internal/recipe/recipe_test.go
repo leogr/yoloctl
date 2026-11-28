@@ -546,3 +546,13 @@ steps:
 		}
 	}
 }
+
+// archyAstra's slice-1 r4 control: counts never wrap; past the range they
+// are reported as beyond it, never as nothing or a negative number.
+func TestBoundSaturates(t *testing.T) {
+	src := "version: 1\nsteps:\n  - repeat:\n      max: 65536\n      steps:\n        - repeat:\n            max: 65536\n            steps:\n              - repeat:\n                  max: 65536\n                  steps:\n                    - repeat: {max: 65536, steps: [{exec: {run: [pwd]}}]}\n"
+	b := agentReport(t, Check(parse(t, src)), "").Bound
+	if !b.Beyond() || b.CommandCount() < 65536 || !strings.Contains(b.Describe(), "the maximum commands exceeds the reporting range") {
+		t.Errorf("at most %d commands, beyond %v: %s", b.CommandCount(), b.Beyond(), b.Describe())
+	}
+}

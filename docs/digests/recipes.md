@@ -56,7 +56,8 @@ a `submit` with no `type` before it on a path that reaches it (text typed on
 a path or a repeat body that stops lends nothing); Enter on another screen, such as a
 question's selected option, is a key. It prints the most keys and commands one run can send
 (a sequence adds, of two branches the larger counts, a repeat multiplies, a
-path that stops counts once and reaches nothing after it) and
+path that stops counts once and reaches nothing after it; a maximum past
+2^30 is reported as exceeding the reporting range, also in JSON) and
 lists every key, text and command line any path can send, so alternatives
 show as "at most 1 key (enter or escape)", the guards, and "answers questions: yes" when the recipe sends
 keys without a person guard that acts before keys. `--frames FILE` replays
@@ -81,11 +82,11 @@ recognised. [8](#source-8) [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Cond`, `Screen`, `Names`, `Column`.
-2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`, `ParseScreenSet`, `recordLines`.
-3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L183) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
-4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L97) — `Pattern`, `Screen.Match`, `Showing`, `ReadFields`, `NewReply`.
-5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — built-in bounds, saved Claude and Codex frames, new reply, wrapped command, Enter rules, catalog (fixtures in `internal/recipe/testdata`, reduced from recorded screens).
-6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`, `writeRecipeFrames`; tests in `cmd/yoloctl/recipe_test.go`.
+1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Screen`.
+2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`.
+3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L204) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
+4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L97) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
+5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — bounds, saved frames, new reply, wrapped and cut lines, Enter rules, catalog.
+6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
 7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L48) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
 8. <a id="source-8"></a> [Built-ins](../../internal/recipe/builtin/quota.yaml#L1) — `quota.yaml`, `prompt.yaml`, `workdir-changes.yaml`, `screens/claude.yaml`, `screens/codex.yaml`.

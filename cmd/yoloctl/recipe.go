@@ -176,16 +176,19 @@ type recipeFrame struct {
 }
 
 type recipeAgent struct {
-	Agent        string         `json:"agent"`
-	Refused      []string       `json:"refused,omitempty"`
-	Sends        string         `json:"sends"`
-	MaxKeys      int            `json:"max_keys"`       // most keys, texts and Enters in one run
-	MaxCommands  int            `json:"max_commands"`   // most commands in one run
-	Keys         map[string]int `json:"keys,omitempty"` // every key any path can send, with its most per run
-	Texts        map[string]int `json:"texts,omitempty"`
-	Enters       int            `json:"enters,omitempty"`
-	Commands     []string       `json:"commands,omitempty"`
-	MissingKinds []string       `json:"missing_kinds,omitempty"`
+	Agent       string   `json:"agent"`
+	Refused     []string `json:"refused,omitempty"`
+	Sends       string   `json:"sends"`
+	MaxKeys     int      `json:"max_keys"`     // most keys, texts and Enters in one run
+	MaxCommands int      `json:"max_commands"` // most commands in one run
+	// MaxBeyondRange: a maximum exceeded the reporting range; the max fields
+	// then hold that range, never a smaller number.
+	MaxBeyondRange bool           `json:"max_beyond_range,omitempty"`
+	Keys           map[string]int `json:"keys,omitempty"` // every key any path can send, with its most per run
+	Texts          map[string]int `json:"texts,omitempty"`
+	Enters         int            `json:"enters,omitempty"`
+	Commands       []string       `json:"commands,omitempty"`
+	MissingKinds   []string       `json:"missing_kinds,omitempty"`
 }
 
 func checkItem(it recipe.Item) recipeCheck {
@@ -205,7 +208,7 @@ func checkItem(it recipe.Item) recipeCheck {
 	out.Guards = rep.Guards
 	out.AnswersQuestions = rep.AnswersQuestions
 	for _, a := range rep.Agents {
-		ra := recipeAgent{Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), MaxKeys: a.Bound.KeyCount(), MaxCommands: a.Bound.CommandCount(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
+		ra := recipeAgent{Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), MaxKeys: a.Bound.KeyCount(), MaxCommands: a.Bound.CommandCount(), MaxBeyondRange: a.Bound.Beyond(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
 		for c := range a.Bound.Commands {
 			ra.Commands = append(ra.Commands, c)
 		}

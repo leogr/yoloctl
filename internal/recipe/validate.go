@@ -61,6 +61,27 @@ func newBound() Bound {
 	return Bound{Keys: map[string]int{}, Texts: map[string]int{}, Commands: map[string]int{}}
 }
 
+// boundRange is where counting stops: a count that reaches it is reported as
+// beyond the range, never as a smaller (or wrapped) number.
+const boundRange = 1 << 30
+
+func satAdd(x, y int) int {
+	if x >= boundRange-y {
+		return boundRange
+	}
+	return x + y
+}
+
+func satMul(x, n int) int {
+	if n > 0 && x > boundRange/n {
+		return boundRange
+	}
+	return min(x*n, boundRange)
+}
+
+// Beyond reports a maximum that exceeds the reporting range.
+func (b Bound) Beyond() bool { return b.keys >= boundRange || b.commands >= boundRange }
+
 func (b Bound) combine(o Bound, f func(x, y int) int) Bound {
 	out := newBound()
 	for _, m := range []struct{ dst, a, c map[string]int }{{out.Keys, b.Keys, o.Keys}, {out.Texts, b.Texts, o.Texts}, {out.Commands, b.Commands, o.Commands}} {
@@ -77,7 +98,7 @@ func (b Bound) combine(o Bound, f func(x, y int) int) Bound {
 	return out
 }
 
-func (b Bound) add(o Bound) Bound { return b.combine(o, func(x, y int) int { return x + y }) }
+func (b Bound) add(o Bound) Bound { return b.combine(o, satAdd) }
 
 // either is the most of two alternatives: they never both run.
 func (b Bound) either(o Bound) Bound { return b.combine(o, func(x, y int) int { return max(x, y) }) }
@@ -86,10 +107,10 @@ func (b Bound) times(n int) Bound {
 	out := newBound()
 	for _, m := range []struct{ dst, a map[string]int }{{out.Keys, b.Keys}, {out.Texts, b.Texts}, {out.Commands, b.Commands}} {
 		for k, v := range m.a {
-			m.dst[k] = v * n
+			m.dst[k] = satMul(v, n)
 		}
 	}
-	out.Enters, out.keys, out.commands = b.Enters*n, b.keys*n, b.commands*n
+	out.Enters, out.keys, out.commands = satMul(b.Enters, n), satMul(b.keys, n), satMul(b.commands, n)
 	return out
 }
 
@@ -896,7 +917,10 @@ func (b Bound) Describe() string {
 		parts = append(parts, times("enter", b.Enters))
 	}
 	var out []string
-	if n > 0 {
+	switch {
+	case n >= boundRange:
+		out = append(out, "the maximum keys exceeds the reporting range ("+strings.Join(parts, ", ")+")")
+	case n > 0:
 		list := strings.Join(parts, ", ")
 		if listed > n { // alternatives: not all of them in one run
 			list = "from: " + list
@@ -905,16 +929,22 @@ func (b Bound) Describe() string {
 			}
 		}
 		out = append(out, fmt.Sprintf("at most %d %s (%s)", n, plural(n, "key", "keys"), list))
-	} else {
+	default:
 		out = append(out, "no keys")
 	}
-	if c := b.CommandCount(); c > 0 {
+	switch c := b.CommandCount(); {
+	case c >= boundRange:
+		out = append(out, "the maximum commands exceeds the reporting range")
+	case c > 0:
 		out = append(out, fmt.Sprintf("at most %d %s", c, plural(c, "command", "commands")))
 	}
 	return strings.Join(out, ", ")
 }
 
 func times(s string, n int) string {
+	if n >= boundRange {
+		return s + " ×(beyond range)"
+	}
 	if n == 1 {
 		return s
 	}
