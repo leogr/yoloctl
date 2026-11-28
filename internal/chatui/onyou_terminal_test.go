@@ -112,7 +112,7 @@ func TestEmptyViewHintSaysClose(t *testing.T) {
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
-	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "Enter runs the focused action") {
+	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "no requests") {
 		t.Fatalf("empty view hint:\n%s", out)
 	}
 }
@@ -154,5 +154,16 @@ func TestLateLookupForAReplacedLaunchOpensNothing(t *testing.T) {
 	}
 	if len(*attached) != 0 || !strings.Contains(m.notice, sessionChangedText) {
 		t.Fatalf("late answer: attached %v notice %q", *attached, m.notice)
+	}
+}
+
+func TestHintsForARowWithoutAction(t *testing.T) {
+	m, _, _ := terminalModel(t)
+	old := time.Now().Add(-10 * time.Minute)
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, old)}, At: old})
+	m.openOnYou()
+	out := view(m)
+	if strings.Contains(out, "Enter run") || !strings.Contains(out, "no action for this request") || !strings.Contains(out, "Esc close") {
+		t.Fatalf("hints:\n%s", out)
 	}
 }

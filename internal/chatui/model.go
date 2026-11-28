@@ -235,6 +235,10 @@ type Options struct {
 	ResolveAttach func(account string) tea.Cmd
 	// Attach opens a resolved target's session; it reports ActionResultMsg.
 	Attach func(AttachTarget) tea.Cmd
+	// Peek starts a read-only screen of the exact running session a
+	// terminal wait was observed on, delivering PeekFrameMsg for req.Key
+	// until the returned stop is called. Nil offers no preview.
+	Peek func(req PeekRequest) (stop func())
 	// SaveNick persists a new display nickname and answers NickSavedMsg.
 	SaveNick func(nick string) tea.Cmd
 	// Reconnect restarts the client stream with saved settings. The host
@@ -414,6 +418,13 @@ type Model struct {
 	onYou          *onYouState
 	onYouAnswered  map[questionKey]bool
 	onYouDismissed map[questionKey]bool
+	// peekKey names the running read-only screen (peek.go), peekStop ends
+	// it, peek is its newest frame.
+	peekRow  string // the row whose preview runs
+	peekKey  string // its run's own key
+	peekRuns uint64
+	peekStop func()
+	peek     *PeekFrameMsg
 }
 
 // wireLineBytes approximates the text one IRC line carries after the relay
@@ -480,6 +491,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(previewCmd, m.resizePreview())
 	}
 	_, cmd := m.update(msg)
+	m.syncPeek()
 	cmd = tea.Batch(previewCmd, cmd)
 	if v := m.cur; v.win == nil && v.follow {
 		// The reader is at the latest messages again, by whatever means:
@@ -666,6 +678,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if msg.Text != "" {
 			m.say(levelOK, msg.Text)
 		}
+	case PeekFrameMsg:
+		m.peekFrame(msg)
 	case AttachTargetMsg:
 		// Answers come wrapped by requestAttach; a bare one acts only when
 		// no lookup is pending, so it cannot stand in for another's answer.

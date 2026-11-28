@@ -46,7 +46,7 @@ type terminalWait struct {
 // terminalKey names a wait by account and exact launch: a replacement
 // launch is another row, so no action meant for one reaches the other.
 func terminalKey(account string, l LaunchIdentity) questionKey {
-	return questionKey{"", "term:" + account + "\x00" + strconv.FormatUint(l.Generation, 10) + "\x00" + l.Holder}
+	return questionKey{"", "term:" + account + "\x00" + l.BoxID + "\x00" + strconv.FormatUint(l.Generation, 10) + "\x00" + l.Holder}
 }
 
 // onYouState is the open view. It owns no channel state: opening and
@@ -396,6 +396,10 @@ func (m *Model) onYouTranscript(width int) []transcriptRow {
 			out = append(out, plain("    "+w.name+" · status unavailable", spaceview.Style{FG: t.Dim}))
 		} else if r.wait != nil {
 			out = append(out, plain("    "+w.name+" is "+stateText(r.wait.state), spaceview.Style{FG: t.Text, Bold: true}))
+			for _, row := range m.peekView(width) { // the selected row's own preview
+				row.key = r.key.extra()
+				out = append(out, row)
+			}
 		}
 		if context := r.choices.Context; context != "" {
 			for n, line := range strings.Split(context, "\n") {
@@ -744,6 +748,16 @@ func (m *Model) onYouHints() (placeholder string, keys [][2]string) {
 	case o.conflict != nil:
 		return o.conflict.channel + " has a draft · Open it or go Back",
 			[][2]string{{"←→", "action"}, {"Enter", "run"}, {"Esc", "close"}}
+	}
+	rows, _ := m.onYouRows()
+	i, ok := m.onYouSelected(rows)
+	switch {
+	case !ok:
+		return onYouTitle + " · no requests", [][2]string{{"Esc", "close"}}
+	case len(o.actions(rows[i])) == 0:
+		// Nothing to run on this row: offer only what works.
+		return onYouTitle + " · no action for this request",
+			[][2]string{{"↑↓", "request"}, {"Esc", "close"}}
 	}
 	return onYouTitle + " · Enter runs the focused action",
 		[][2]string{{"↑↓", "request"}, {"←→", "action"}, {"Enter", "run"}, {"Esc", "close"}}

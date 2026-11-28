@@ -106,6 +106,12 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		return func() tea.Msg { return s.resolveAttach(cmd, account) }
 	}
 	opts.Attach = chatAttacher(target.Space, requests)
+	opts.Peek = chatPeeker(ctx, target.Space, func(ctx context.Context, account string) tea.Msg { return s.resolveAttachIn(ctx, cmd, account) },
+		func(msg tea.Msg) {
+			if s.program != nil {
+				s.program.Send(msg)
+			}
+		})
 	settingsCtx, settingsCancel := context.WithTimeout(ctx, chatOptionalObservationTimeout)
 	workdir, settingsErr := followDefault(settingsCtx, target.Space)
 	settingsCancel()
@@ -760,7 +766,13 @@ var attachLookupTimeout = chatViewRequestTimeout
 // account's membership currently names. Only the immutable member ID from
 // the trusted identity map selects it; the guarded attach checks again.
 func (s *chatSession) resolveAttach(cmd *cobra.Command, account string) tea.Msg {
-	return s.resolveAttachWith(account, func(ctx context.Context, member string) (managedchat.AttachTarget, error) {
+	return s.resolveAttachIn(s.ctx, cmd, account)
+}
+
+// resolveAttachIn is resolveAttach ended early by parent, for a preview the
+// person may leave before the controller answers.
+func (s *chatSession) resolveAttachIn(parent context.Context, cmd *cobra.Command, account string) tea.Msg {
+	return s.resolveAttachFrom(parent, account, func(ctx context.Context, member string) (managedchat.AttachTarget, error) {
 		var target managedchat.AttachTarget
 		err := callChatViewControllerInto(ctx, cmd, "chat.attach-target", chatRuntimeRequest{MemberID: member}, &target)
 		return target, err
@@ -768,6 +780,10 @@ func (s *chatSession) resolveAttach(cmd *cobra.Command, account string) tea.Msg 
 }
 
 func (s *chatSession) resolveAttachWith(account string, lookup func(context.Context, string) (managedchat.AttachTarget, error)) tea.Msg {
+	return s.resolveAttachFrom(s.ctx, account, lookup)
+}
+
+func (s *chatSession) resolveAttachFrom(parent context.Context, account string, lookup func(context.Context, string) (managedchat.AttachTarget, error)) tea.Msg {
 	s.mu.Lock()
 	member, ok := s.members[account]
 	room := s.header.RoomID
@@ -775,7 +791,7 @@ func (s *chatSession) resolveAttachWith(account string, lookup func(context.Cont
 	if !ok {
 		return chatui.AttachTargetMsg{Err: errors.New("not an enrolled box member of this room")}
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, attachLookupTimeout)
+	ctx, cancel := context.WithTimeout(parent, attachLookupTimeout)
 	defer cancel()
 	t, err := lookup(ctx, member)
 	if err == nil {

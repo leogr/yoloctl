@@ -37,6 +37,25 @@ to the first subscription it relays from a private view, forwarding every
 other frame byte for byte; a direct attach sends it itself. [7](#source-7)
 [8](#source-8)
 
+[FACT] The selected terminal row shows a read-only screen of that exact
+session: the host resolves the member again, refuses another or a stopped
+box, and runs a `box attach --box-use` child with the same exact-session
+guard flags. The preview sends only screen and wait requests, so no input
+and no resize. It shows the rows around the cursor at the session's own
+width, only as many as the pane leaves room for, cleaned as message text
+is (tabs become spaces; CR, C1 controls and image placeholder cells never
+reach the host terminal); an empty screen says so. One preview runs, for
+the selected, proven row while the view is open; a new selection, launch
+or closing stops it and cancels its member lookup. Each run has its own
+key, so a late frame of an earlier run, also of the same launch, is
+dropped. At most one frame waits for the view, the newest replacing it.
+The one-minute allowance starts at selection. On failure it says "Preview
+unavailable" with that failure's own reason (the child's structured error,
+exit or detach when it reports one; otherwise its last diagnostic line,
+also when it ends before reading a request), cleaned to one line, and
+keeps Attach.
+[9](#source-9) [10](#source-10)
+
 ## Sources
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L171) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
@@ -47,3 +66,5 @@ other frame byte for byte; a direct attach sends it itself. [7](#source-7)
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.
 7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L269).
 8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L109) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.
+9. <a id="source-9"></a> [Preview host](../../cmd/yoloctl/chat_peek.go#L50) — `chatPeeker`, `peekPump`, `runChatPeek`, `peekLoop`; chat_peek_test.go.
+10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L41) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.

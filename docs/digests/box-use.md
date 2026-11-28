@@ -47,6 +47,10 @@ order, including waits; EOF detaches after queued requests. [3](#source-3)
 | `history` | Optional `offset` back from the newest retained line (default 0) and `limit` 1–200 (default 100). Returns total/start/lines and truncation. |
 | `detach` | Ends this attachment, preserving the session. |
 
+[FACT] With the hidden exact-session chat guard flags, `box attach --box-use`
+joins only the named running holder and never starts one (see
+[exact-session attachment](exact-session-attach.md)).
+
 [FACT] Screens contain at most the last 200 grid rows and 32 KiB of text,
 with explicit truncation. History shares those bounds; the replica caps visible
 history at 10000 lines without changing canonical retention.
