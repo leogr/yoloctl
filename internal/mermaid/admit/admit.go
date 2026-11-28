@@ -405,9 +405,20 @@ func plainLabelReason(text string) string {
 
 // sequence checks statements one by one. Every note placement is admitted:
 // the pinned renderer draws notes and blocks in statement order and widens
-// each frame to the notes inside it (renderer patch 13).
+// each frame to the notes inside it (renderer patch 13). A block with no
+// message inside it is refused: the renderer frames it around the next
+// message, after its "end", or draws no frame at all.
 type sequence struct {
-	depth int
+	// open holds, per open block from the outermost, its opener's line and
+	// whether a message is inside it yet. A message marks the innermost
+	// block; a block's end passes its mark to the enclosing one.
+	open []openBlock
+	at   int // the physical line being checked
+}
+
+type openBlock struct {
+	line    int
+	message bool
 }
 
 var blockWords = map[string]bool{"alt": true, "opt": true, "loop": true, "par": true, "critical": true, "break": true}
@@ -434,13 +445,14 @@ func checkSequence(lines []string, header int) Decision {
 		if n == header {
 			statements = statements[1:]
 		}
+		q.at = n + 1
 		for _, statement := range statements {
 			if reason := q.line(statement); reason != "" {
 				return reject(Sequence, "line %d: %s", n+1, reason)
 			}
 		}
 	}
-	if q.depth != 0 {
+	if len(q.open) != 0 {
 		return reject(Sequence, "block without end")
 	}
 	return Decision{Kind: Sequence}
@@ -523,16 +535,23 @@ func (q *sequence) line(line string) string {
 	case line == "autonumber":
 		return ""
 	case line == "end":
-		if q.depth == 0 {
+		if len(q.open) == 0 {
 			return "end without block"
 		}
-		q.depth--
+		block := q.open[len(q.open)-1]
+		q.open = q.open[:len(q.open)-1]
+		if !block.message {
+			return fmt.Sprintf("the block opened on line %d has no message inside it; add one or remove the block", block.line)
+		}
+		if len(q.open) > 0 {
+			q.open[len(q.open)-1].message = true
+		}
 		return ""
 	case blockWords[word]:
-		q.depth++
+		q.open = append(q.open, openBlock{line: q.at})
 		return ""
 	case innerWords[word]:
-		if q.depth == 0 {
+		if len(q.open) == 0 {
 			return word + " outside a block"
 		}
 		return ""
@@ -558,7 +577,11 @@ func (q *sequence) line(line string) string {
 	case word == "Note" || word == "note":
 		return q.note(rest)
 	}
-	return q.message(line)
+	reason := q.message(line)
+	if reason == "" && len(q.open) > 0 {
+		q.open[len(q.open)-1].message = true
+	}
+	return reason
 }
 
 func (q *sequence) note(s string) string {

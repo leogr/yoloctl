@@ -56,13 +56,14 @@ comment: a known difference, kept so a `#` can be shown. [1](#source-1) [2](#sou
 [FACT] Every note placement is admitted: renderer patch 13 draws notes and
 blocks in statement order (a note after `end` below that block, one after
 `alt`/`else` in that branch) and widens each frame to the notes inside it.
+A block with no message inside it (nested blocks' messages count) is refused:
+the renderer frames it around the next message or draws no frame.
 [1](#source-1) [2](#source-2) [3](#source-3)
 
-[FACT] Back edges into different nodes whose ranks overlap (`C --> A` with
-`D --> B` in a chain) draw as separate lines (renderer patch 11), as does a
-left-to-right return leaving a rectangle another return enters (patches 12
-and 14): fixtures `repro-d3-*`, `repro-split-lr` and `repro-two-out-lr*`.
-[3](#source-3)
+[FACT] Return arrows into different nodes with overlapping ranks (`C --> A`
+with `D --> B`), or leaving a rectangle another return enters, draw as
+separate lines (renderer patches 11, 12, 14; fixtures `repro-d3-*`,
+`repro-split-lr`, `repro-two-out-lr*`). [3](#source-3)
 
 [FACT] Admission sets no size, count, label-length or nesting limit: diagram cost is
 bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
@@ -70,7 +71,7 @@ bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
 
 [FACT] The fidelity corpus holds 34 admitted fixtures (the earlier experiment's
 samples, back-edge repros, the runtime edge-routing flowchart, narrow and rich
-sequences, one construct fixture per type, CJK and combining labels, note placements) and 7
+sequences, one construct fixture per type, CJK and combining labels, note placements) and 10
 refused ones. A test draws each admitted fixture at 40, 60 and 80
 columns with the embedded artifact and requires the stored golden (drawing or
 status, e.g. too wide with its columns); `-update` rewrites them, after which

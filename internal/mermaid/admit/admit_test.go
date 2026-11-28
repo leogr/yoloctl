@@ -33,6 +33,16 @@ func TestAcceptAndRejectTable(t *testing.T) {
 		source string
 		reason string // "" = admitted
 	}{
+		// a block with no message inside it: the renderer frames it around the
+		// next message, after its end, or draws no frame (archyFable, step C)
+		{"sequenceDiagram\nalt a\nNote over A: only\nend\nA->>B: go", "line 4: the block opened on line 2 has no message inside it; add one or remove the block"},
+		{"sequenceDiagram\nA->>B: m1\nloop z\nNote over A: idle\nend\nA->>B: go", "line 5: the block opened on line 3 has no message inside it; add one or remove the block"},
+		{"sequenceDiagram\nA->>B: go\nopt quiet\nNote over A,B: nothing to do\nend\nB->>A: ok", "line 5: the block opened on line 3 has no message inside it; add one or remove the block"},
+		{"sequenceDiagram\nalt a\nend\nA->>B: go", "line 3: the block opened on line 2 has no message inside it; add one or remove the block"},
+		{"sequenceDiagram\nloop x\nalt y\nend\nA->>B: m\nend", "line 4: the block opened on line 3 has no message inside it; add one or remove the block"},
+		{"sequenceDiagram\nloop x;alt y;end;A->>B: m;end", "line 2: the block opened on line 2 has no message inside it; add one or remove the block"},
+		{"sequenceDiagram\nloop x\nalt y\nA->>B: m\nend\nend", ""}, // the outer block holds the inner one's message
+		{"sequenceDiagram\nloop x\nA->>A: self\nend", ""},
 		// note placement (deep QA D1/D2): every placement is admitted, as the
 		// renderer draws notes and blocks in statement order and widens each
 		// frame to its notes (renderer patch 13)
@@ -240,7 +250,7 @@ func TestAdmissionSetsNoSizeLimits(t *testing.T) {
 		big.String(),
 		seq.String(),
 		"flowchart TD\n" + strings.Repeat("a", 500) + " --> B[" + strings.Repeat("long ", 100) + "]",
-		"sequenceDiagram\nparticipant " + strings.Repeat("p", 500) + "\n" + strings.Repeat("loop x\n", 8) + strings.Repeat("end\n", 8),
+		"sequenceDiagram\nparticipant " + strings.Repeat("p", 500) + "\n" + strings.Repeat("loop x\n", 8) + "A->>B: m\n" + strings.Repeat("end\n", 8),
 	} {
 		if d := Check(source); !d.Admitted() {
 			t.Errorf("size or count refused: %q", d.Reason)
