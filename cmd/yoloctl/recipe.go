@@ -179,7 +179,9 @@ type recipeAgent struct {
 	Agent        string         `json:"agent"`
 	Refused      []string       `json:"refused,omitempty"`
 	Sends        string         `json:"sends"`
-	Keys         map[string]int `json:"keys,omitempty"`
+	MaxKeys      int            `json:"max_keys"`       // most keys, texts and Enters in one run
+	MaxCommands  int            `json:"max_commands"`   // most commands in one run
+	Keys         map[string]int `json:"keys,omitempty"` // every key any path can send, with its most per run
 	Texts        map[string]int `json:"texts,omitempty"`
 	Enters       int            `json:"enters,omitempty"`
 	Commands     []string       `json:"commands,omitempty"`
@@ -203,7 +205,7 @@ func checkItem(it recipe.Item) recipeCheck {
 	out.Guards = rep.Guards
 	out.AnswersQuestions = rep.AnswersQuestions
 	for _, a := range rep.Agents {
-		ra := recipeAgent{Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
+		ra := recipeAgent{Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), MaxKeys: a.Bound.KeyCount(), MaxCommands: a.Bound.CommandCount(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
 		for c := range a.Bound.Commands {
 			ra.Commands = append(ra.Commands, c)
 		}

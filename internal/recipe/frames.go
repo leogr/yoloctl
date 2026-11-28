@@ -16,6 +16,7 @@ func ReadFrames(r io.Reader) ([]Frame, error) {
 			Type   string `json:"type"`
 			Screen *struct {
 				Revision  uint64 `json:"revision"`
+				Rows      int    `json:"rows"`
 				StartRow  int    `json:"start_row"`
 				Truncated bool   `json:"truncated"`
 				Cursor    struct {
@@ -35,6 +36,6 @@ func ReadFrames(r io.Reader) ([]Frame, error) {
 		if reply.Type != "screen" || s == nil || !s.Full || len(s.Lines) == 0 {
 			continue
 		}
-		out = append(out, Frame{Revision: s.Revision, Lines: s.Lines, StartRow: s.StartRow, Truncated: s.Truncated, CursorRow: s.Cursor.Row, CursorCol: s.Cursor.Col})
+		out = append(out, Frame{Revision: s.Revision, Lines: s.Lines, Rows: s.Rows, StartRow: s.StartRow, Truncated: s.Truncated, CursorRow: s.Cursor.Row, CursorCol: s.Cursor.Col})
 	}
 }

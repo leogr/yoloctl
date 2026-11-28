@@ -44,55 +44,43 @@ type AgentReport struct {
 	MissingKinds []string
 }
 
-// Bound is the most a run can send: keys by name, texts, Enters through
-// submit, and every command line.
+// Bound is the most one run can send. The totals are exact maxima over the
+// paths a run can take (a sequence adds, of two branches the larger counts,
+// a repeat multiplies); the maps list every key, text, Enter and command line
+// any path can send, with its most per run, so two alternatives both show.
 type Bound struct {
 	Keys     map[string]int
 	Texts    map[string]int
 	Enters   int
 	Commands map[string]int
+	keys     int // most keys, texts and Enters in one run
+	commands int // most commands in one run
 }
 
 func newBound() Bound {
 	return Bound{Keys: map[string]int{}, Texts: map[string]int{}, Commands: map[string]int{}}
 }
 
-func (b Bound) add(o Bound) Bound {
+func (b Bound) combine(o Bound, f func(x, y int) int) Bound {
 	out := newBound()
 	for _, m := range []struct{ dst, a, c map[string]int }{{out.Keys, b.Keys, o.Keys}, {out.Texts, b.Texts, o.Texts}, {out.Commands, b.Commands, o.Commands}} {
 		for k, v := range m.a {
-			m.dst[k] += v
+			m.dst[k] = f(m.dst[k], v)
 		}
 		for k, v := range m.c {
-			m.dst[k] += v
+			m.dst[k] = f(m.dst[k], v)
 		}
 	}
-	out.Enters = b.Enters + o.Enters
+	out.Enters = f(b.Enters, o.Enters)
+	out.keys = f(b.keys, o.keys)
+	out.commands = f(b.commands, o.commands)
 	return out
 }
 
-// either is the most of two alternatives: the keys of the one that sends
-// more (they never both run), and every command line either can run.
-func (b Bound) either(o Bound) Bound {
-	keys := b
-	if o.KeyCount() > b.KeyCount() {
-		keys = o
-	}
-	out := newBound()
-	for k, v := range keys.Keys {
-		out.Keys[k] = v
-	}
-	for k, v := range keys.Texts {
-		out.Texts[k] = v
-	}
-	out.Enters = keys.Enters
-	for _, m := range []map[string]int{b.Commands, o.Commands} {
-		for k, v := range m {
-			out.Commands[k] = max(out.Commands[k], v)
-		}
-	}
-	return out
-}
+func (b Bound) add(o Bound) Bound { return b.combine(o, func(x, y int) int { return x + y }) }
+
+// either is the most of two alternatives: they never both run.
+func (b Bound) either(o Bound) Bound { return b.combine(o, func(x, y int) int { return max(x, y) }) }
 
 func (b Bound) times(n int) Bound {
 	out := newBound()
@@ -101,30 +89,15 @@ func (b Bound) times(n int) Bound {
 			m.dst[k] = v * n
 		}
 	}
-	out.Enters = b.Enters * n
+	out.Enters, out.keys, out.commands = b.Enters*n, b.keys*n, b.commands*n
 	return out
 }
 
-// KeyCount is the most keys a run can send: keys, texts and Enters.
-func (b Bound) KeyCount() int {
-	n := b.Enters
-	for _, v := range b.Keys {
-		n += v
-	}
-	for _, v := range b.Texts {
-		n += v
-	}
-	return n
-}
+// KeyCount is the most keys one run can send: keys, texts and Enters.
+func (b Bound) KeyCount() int { return b.keys }
 
-// CommandCount is the most commands a run can run.
-func (b Bound) CommandCount() int {
-	n := 0
-	for _, v := range b.Commands {
-		n += v
-	}
-	return n
-}
+// CommandCount is the most commands one run can run.
+func (b Bound) CommandCount() int { return b.commands }
 
 // Validate checks a screen set on its own.
 func (s *ScreenSet) Validate() error {
@@ -747,9 +720,12 @@ func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
 			if s.Repeat.Until != nil {
 				c.screenNames(line, condScreens(*s.Repeat.Until))
 			}
-			out, body, _ := c.agentSteps(s.Repeat.Steps, typed)
-			eOut, eb, _ := c.agentSteps(s.Repeat.Else, typed || out)
-			typed = typed || out || eOut
+			// After the loop: zero rounds (until met at once) keep the text
+			// typed before it; a body or else that stops lends nothing.
+			out, body, bodyEnd := c.agentSteps(s.Repeat.Steps, typed)
+			after := typed || out && !bodyEnd
+			eOut, eb, elseEnd := c.agentSteps(s.Repeat.Else, after)
+			typed = after || eOut && !elseEnd
 			if s.Repeat.Max > 0 {
 				b = b.add(body.times(s.Repeat.Max)).add(eb)
 			}
@@ -760,6 +736,7 @@ func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
 				}
 			}
 			b.Keys[s.Key.Name]++
+			b.keys++
 		case s.Type != nil:
 			for j, sc := range c.screenNames(line, s.Type.On) {
 				if sc.Kind != "free" {
@@ -771,15 +748,18 @@ func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
 				text = "${input." + s.Type.Input + "}"
 			}
 			b.Texts[text]++
+			b.keys++
 			typed = true
 		case s.Submit != nil:
 			if !typed {
 				c.refuse(line, "submit with no type before it: Enter only on the text this run typed")
 			}
 			b.Enters++
+			b.keys++
 			typed = false
 		case s.Exec != nil:
 			b.Commands[CommandLine(s.Exec.Run)]++
+			b.commands++
 		case s.Read != nil:
 			c.screenNames(line, s.Read.On)
 		case s.Stop != nil:
@@ -805,26 +785,37 @@ func CommandLine(argv []string) string {
 	return strings.Join(out, " ")
 }
 
-// Describe renders a bound for people: "at most 6 keys (escape ×4, text "/usage", enter)".
+// Describe renders a bound for people: "at most 6 keys (escape ×4, text
+// "/usage", enter)"; when alternatives send fewer than all listed, "at most 1
+// key (enter or escape)" or "at most 2 keys (from: …)".
 func (b Bound) Describe() string {
 	n := b.KeyCount()
 	if n == 0 && b.CommandCount() == 0 {
 		return "nothing"
 	}
 	var parts []string
-	keys := sortedKeys(b.Keys)
-	for _, k := range keys {
+	listed := b.Enters
+	for _, k := range sortedKeys(b.Keys) {
 		parts = append(parts, times(k, b.Keys[k]))
+		listed += b.Keys[k]
 	}
 	for _, t := range sortedKeys(b.Texts) {
 		parts = append(parts, times("text "+strconv.Quote(t), b.Texts[t]))
+		listed += b.Texts[t]
 	}
 	if b.Enters > 0 {
 		parts = append(parts, times("enter", b.Enters))
 	}
 	var out []string
 	if n > 0 {
-		out = append(out, fmt.Sprintf("at most %d %s (%s)", n, plural(n, "key", "keys"), strings.Join(parts, ", ")))
+		list := strings.Join(parts, ", ")
+		if listed > n { // alternatives: not all of them in one run
+			list = "from: " + list
+			if n == 1 {
+				list = strings.Join(parts, " or ")
+			}
+		}
+		out = append(out, fmt.Sprintf("at most %d %s (%s)", n, plural(n, "key", "keys"), list))
 	} else {
 		out = append(out, "no keys")
 	}

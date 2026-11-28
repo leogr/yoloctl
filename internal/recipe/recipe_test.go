@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/boxuse"
 )
 
 func mustBuiltin(t *testing.T, name string) *Recipe {
@@ -404,8 +406,8 @@ steps:
     then: [{key: {name: enter, on: question}}]
     else: [{key: {name: escape, on: question}}]
 `
-	if got := agentReport(t, Check(parse(t, approve)), "claude").Bound.KeyCount(); got != 1 {
-		t.Errorf("approve-like: at most %d keys, want 1", got)
+	if got := agentReport(t, Check(parse(t, approve)), "claude").Bound.Describe(); got != "at most 1 key (enter or escape)" {
+		t.Errorf("approve-like: %s", got)
 	}
 	named := `version: 1
 steps:
@@ -413,9 +415,9 @@ steps:
     then: [{exec: {run: [pwd]}}]
     else: [{exec: {run: [hostname]}}]
 `
-	cmds := agentReport(t, Check(parse(t, named)), "claude").Bound.Commands
-	if _, ok := cmds["hostname"]; !ok {
-		t.Errorf("claude commands %v miss the else command", cmds)
+	nb := agentReport(t, Check(parse(t, named)), "claude").Bound
+	if _, ok := nb.Commands["hostname"]; !ok || nb.Commands["pwd"] != 1 || nb.CommandCount() != 1 {
+		t.Errorf("claude commands %v (at most %d), want pwd and hostname, at most 1", nb.Commands, nb.CommandCount())
 	}
 	stopped := `version: 1
 inputs: {x: {default: "a"}}
@@ -455,3 +457,44 @@ func TestInputMustBeAPatternAndNoShadowing(t *testing.T) {
 		t.Errorf("shadowing: refused %q", got)
 	}
 }
+
+// archyAstra's slice-1 r2 controls: a top-cropped frame keeps its bottom
+// prompt; a byte-cut last line never matches; a repeat whose body types and
+// stops lends nothing to a later submit.
+func TestCroppedFramesAndRepeatTyping(t *testing.T) {
+	prompt := Screen{CursorRow: `^❯\x{00A0}?$`, CursorCol: &Column{Exact: 2}}
+	lines := make([]string, 200)
+	lines[199] = "❯\u00a0"
+	cropped := Frame{Lines: lines, Rows: 201, StartRow: 1, Truncated: true, CursorRow: 200, CursorCol: 2}
+	if ok, _ := prompt.Match(cropped, nil); !ok {
+		t.Error("a complete bottom prompt on a top-cropped frame was missed")
+	}
+	done := Screen{Line: Names{`^Done$`}}
+	big := strings.Repeat("x", 100)
+	var cut []string
+	n := 0
+	for n+len(big)+1 < boxuseBudget() {
+		cut = append(cut, big)
+		n += len(big) + 1
+	}
+	cut = append(cut, "Done"[:min(4, boxuseBudget()-n-1)])
+	if ok, _ := done.Match(Frame{Lines: cut, Rows: len(cut) + 5, Truncated: true}, nil); ok {
+		t.Error(`a byte-cut "Done later" matched ^Done$`)
+	}
+	rep := `version: 1
+screens: {claude: claude}
+steps:
+  - repeat:
+      max: 2
+      until: {screen: prompt_empty}
+      steps:
+        - type: {text: hi, on: prompt_empty}
+        - stop: {outcome: ok}
+  - submit: {}
+`
+	if got := refusedFor(Check(parse(t, rep)), "claude"); !strings.Contains(got, "submit with no type before it") {
+		t.Errorf("submit after a stopping repeat body: refused %q", got)
+	}
+}
+
+func boxuseBudget() int { return boxuse.MaxScreenTextBytes }

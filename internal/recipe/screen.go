@@ -4,28 +4,53 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/leogr/yoloctl/internal/boxuse"
 )
 
 // Frame is one screen observation as `box use` reports it: Lines are the
-// screen rows from StartRow (the cursor row is absolute), and Truncated says
-// rows above StartRow or text at the end were left out.
+// screen rows from StartRow (the cursor row is absolute) of a screen Rows
+// tall, and Truncated says rows above StartRow, or text at the end, were left
+// out.
 type Frame struct {
 	Revision  uint64
 	Lines     []string
+	Rows      int
 	StartRow  int
 	Truncated bool
 	CursorRow int
 	CursorCol int
 }
 
-// certain is how many lines from the top are known complete: on a truncated
-// frame the last one may be cut.
+// lastMayBeCut reports whether the last line may be incomplete. box use sets
+// Truncated both when it leaves out top rows (StartRow > 0) and when its byte
+// budget cuts the text; only the second leaves a partial last line: fewer
+// lines than rows, or lines that fill the budget.
+func (f Frame) lastMayBeCut() bool {
+	if !f.Truncated || len(f.Lines) == 0 {
+		return false
+	}
+	if f.StartRow == 0 || f.Rows == 0 || len(f.Lines) < f.Rows-f.StartRow {
+		return true
+	}
+	n := 0
+	for _, l := range f.Lines {
+		n += len(l) + 1
+	}
+	return n >= boxuse.MaxScreenTextBytes
+}
+
+// certain is how many lines from the top are known complete.
 func (f Frame) certain() int {
-	if f.Truncated && len(f.Lines) > 0 {
+	if f.lastMayBeCut() {
 		return len(f.Lines) - 1
 	}
 	return len(f.Lines)
 }
+
+// CertainLines are the lines known complete: every positive match and read
+// uses only these.
+func (f Frame) CertainLines() []string { return f.Lines[:f.certain()] }
 
 // Screens is the resolved set for one agent: this recipe's extra screens
 // first, then the set's, each in file order.
@@ -107,7 +132,7 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if !anyLine(f.Lines, re) {
+		if !anyLine(f.CertainLines(), re) {
 			return false, nil
 		}
 	}
@@ -150,7 +175,7 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 		// Exactly one line after the label, ended by an empty line on the
 		// frame: a command wrapped over two lines, or cut by the frame's end,
 		// never matches, so it gets no key.
-		block, ok := afterBlock(f.Lines[:f.certain()], label)
+		block, ok := afterBlock(f.CertainLines(), label)
 		if !ok || len(block) != 1 || !re.MatchString(block[0]) {
 			return false, nil
 		}
@@ -279,25 +304,26 @@ type block struct {
 func blocks(f Frame, start, end *regexp.Regexp) []block {
 	var out []block
 	open := -1
+	lines := f.CertainLines()
 	// A reply whose start scrolled off: its end line before any start.
-	for i, l := range f.Lines {
+	for i, l := range lines {
 		switch {
 		case start.MatchString(l):
 			if open >= 0 { // a start without an end: cut by the next reply
-				out = append(out, block{start: open, end: -1, lines: f.Lines[open:i]})
+				out = append(out, block{start: open, end: -1, lines: lines[open:i]})
 			}
 			open = i
 		case end.MatchString(l):
 			if open >= 0 {
-				out = append(out, block{start: open, end: i, lines: f.Lines[open : i+1]})
+				out = append(out, block{start: open, end: i, lines: lines[open : i+1]})
 				open = -1
 			} else {
-				out = append(out, block{start: -1, end: i, lines: f.Lines[:i+1]})
+				out = append(out, block{start: -1, end: i, lines: lines[:i+1]})
 			}
 		}
 	}
 	if open >= 0 {
-		out = append(out, block{start: open, end: -1, lines: f.Lines[open:]})
+		out = append(out, block{start: open, end: -1, lines: lines[open:]})
 	}
 	return out
 }

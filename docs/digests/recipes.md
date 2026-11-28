@@ -32,8 +32,11 @@ one group `(?:…)`, and each input must be a pattern by itself, so it cannot
 close that group. [4](#source-4)
 
 [FACT] Frames keep `box use`'s row offset and truncation: the cursor row is
-absolute (lines start at `start_row`); on a truncated frame the last line
-counts as possibly cut, `not_line` never holds, and an `after` block must end
+absolute (lines start at `start_row`); the last line counts as possibly cut
+only when the text was cut (fewer lines than rows, or lines filling the byte
+budget), not when only top rows were left out; positive matches and reads use
+the complete lines, `not_line` never holds on a truncated frame, and an
+`after` block must end
 with an empty line inside the certain lines, so a field of uncertain extent
 never qualifies a key. [4](#source-4)
 
@@ -49,10 +52,12 @@ reach: paths that end in `stop` go no further, and `if: {box: {agent: X}}`
 skips its other branch for X only when the agent is the test's only field. Per agent
 it refuses a screen the agent's set lacks, `type` on a screen that is not
 free, Enter by `key` on a prompt screen (Enter on prompt text is `submit`) and
-a `submit` with no `type` before it on a path that reaches it; Enter on another screen, such as a
-question's selected option, is a key. It prints the most keys a run can send
-(keys, texts and Enters; repeats multiply, of two branches the one sending
-more), every command line either branch can run, the guards, and "answers questions: yes" when the recipe sends
+a `submit` with no `type` before it on a path that reaches it (text typed on
+a path or a repeat body that stops lends nothing); Enter on another screen, such as a
+question's selected option, is a key. It prints the most keys and commands one run can send
+(a sequence adds, of two branches the larger counts, a repeat multiplies) and
+lists every key, text and command line any path can send, so alternatives
+show as "at most 1 key (enter or escape)", the guards, and "answers questions: yes" when the recipe sends
 keys without a person guard that acts before keys. `--frames FILE` replays
 recorded `box use` replies and prints each agent's screen per frame; with
 `--json` the frames are part of the one JSON document. [3](#source-3)
@@ -77,9 +82,9 @@ recognised. [8](#source-8) [5](#source-5)
 
 1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Cond`, `Screen`, `Names`, `Column`.
 2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`, `ParseScreenSet`, `recordLines`.
-3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L210) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
-4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L70) — `Pattern`, `Screen.Match`, `Showing`, `ReadFields`, `NewReply`.
-5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L60) — built-in bounds, saved Claude and Codex frames, new reply, wrapped command, Enter rules, catalog (fixtures in `internal/recipe/testdata`, reduced from recorded screens).
+3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L183) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
+4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L95) — `Pattern`, `Screen.Match`, `Showing`, `ReadFields`, `NewReply`.
+5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — built-in bounds, saved Claude and Codex frames, new reply, wrapped command, Enter rules, catalog (fixtures in `internal/recipe/testdata`, reduced from recorded screens).
 6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`, `writeRecipeFrames`; tests in `cmd/yoloctl/recipe_test.go`.
 7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L48) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
 8. <a id="source-8"></a> [Built-ins](../../internal/recipe/builtin/quota.yaml#L1) — `quota.yaml`, `prompt.yaml`, `workdir-changes.yaml`, `screens/claude.yaml`, `screens/codex.yaml`.

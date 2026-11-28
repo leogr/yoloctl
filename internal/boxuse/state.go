@@ -22,6 +22,10 @@ const (
 	maxInputBytes = 16 << 10
 )
 
+// MaxScreenTextBytes is the byte budget of a screen's lines (each counted
+// with its newline). A frame whose lines fill it may end with a cut line.
+const MaxScreenTextBytes = maxTextBytes
+
 type cursor struct {
 	Row     int  `json:"row"`
 	Col     int  `json:"col"`
