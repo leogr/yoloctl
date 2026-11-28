@@ -498,3 +498,51 @@ steps:
 }
 
 func boxuseBudget() int { return boxuse.MaxScreenTextBytes }
+
+// archyAstra's slice-1 r3 controls: a cut at a UTF-8 boundary leaves bytes
+// unused, and a path that stops counts once and reaches nothing after it.
+func TestUTF8CutAndStoppedPaths(t *testing.T) {
+	// 200 rows, top cropped, the encoder cut "Done✓" to "Done" one byte short
+	// of the budget (it backed up to the boundary).
+	lines := make([]string, 199)
+	row := strings.Repeat("x", (boxuseBudget()-1)/199-1)
+	used := 0
+	for i := range lines {
+		lines[i] = row
+		used += len(row) + 1
+	}
+	pad := boxuseBudget() - 1 - used - len("Done") - 1
+	lines[0] += strings.Repeat("x", pad)
+	lines = append(lines, "Done")
+	f := Frame{Lines: lines, Rows: 201, StartRow: 1, Truncated: true}
+	total := 0
+	for _, l := range lines {
+		total += len(l) + 1
+	}
+	if total != boxuseBudget()-1 {
+		t.Fatalf("fixture uses %d bytes", total)
+	}
+	if ok, _ := (Screen{Line: Names{`^Done$`}}).Match(f, nil); ok {
+		t.Error(`"Done" cut from "Done✓" at a UTF-8 boundary matched ^Done$`)
+	}
+	src := `version: 1
+screens: {claude: claude}
+steps:
+  - repeat:
+      max: 3
+      until: {screen: usage_panel}
+      steps:
+        - exec: {run: [pwd]}
+        - stop: {outcome: ok}
+  - exec: {run: [hostname]}
+`
+	b := agentReport(t, Check(parse(t, src)), "claude").Bound
+	if b.CommandCount() != 1 || b.Commands["pwd"] != 1 || b.Commands["hostname"] != 1 {
+		t.Errorf("stopped repeat body: at most %d commands %v, want 1 (pwd or hostname)", b.CommandCount(), b.Commands)
+	}
+	for name, want := range map[string]string{"claude": `at most 6 keys (escape ×4, text "/usage", enter)`, "codex": `at most 2 keys (text "/status", enter)`} {
+		if got := agentReport(t, Check(mustBuiltin(t, "quota")), name).Bound.Describe(); got != want {
+			t.Errorf("quota %s: %s", name, got)
+		}
+	}
+}

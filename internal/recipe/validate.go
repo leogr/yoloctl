@@ -620,7 +620,8 @@ func (c *checker) checkAgent(agent string) AgentReport {
 	for _, g := range c.r.Guards {
 		c.screenNames(0, condScreens(g.If))
 	}
-	_, ar.Bound, _ = c.agentSteps(c.r.Steps, false)
+	_, all := c.agentSteps(c.r.Steps, false)
+	ar.Bound = all.most()
 	if c.scr != nil {
 		have := map[string]bool{}
 		for _, n := range c.scr.names {
@@ -672,101 +673,189 @@ func (c *checker) screenNames(line int, names []string) []Screen {
 	return out
 }
 
-// agentSteps returns whether text may be typed and not yet submitted, the
-// most the steps can send, and whether every path through them ends in stop.
-func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
-	b := newBound()
-	for i := range steps {
-		s := &steps[i]
-		line := c.r.Line(s)
-		switch {
-		case s.Wait != nil:
-			names := append([]string{}, s.Wait.For...)
-			if s.Wait.Gone != "" {
-				names = append(names, s.Wait.Gone)
-			}
-			c.screenNames(line, names)
-		case s.If != nil:
-			c.screenNames(line, condScreens(*s.If))
-			// Only a test of the agent alone decides both branches; with more
-			// fields (agent and name) a box of that agent can take either.
-			want, isAgent := s.If.Box["agent"]
-			thenOK, elseOK := true, true
-			if isAgent {
-				thenOK = c.agent == want
-				elseOK = c.agent != want || len(s.If.Box) > 1
-			}
-			tOut, tb, tEnd := typed, newBound(), true
-			eOut, eb, eEnd := typed, newBound(), true
-			if thenOK {
-				tOut, tb, tEnd = c.agentSteps(s.Then, typed)
-				if s.Then == nil {
-					tEnd = false
-				}
-			}
-			if elseOK {
-				eOut, eb, eEnd = c.agentSteps(s.Else, typed)
-				if s.Else == nil {
-					eEnd = false
-				}
-			}
-			// Text typed on a path that stopped never reaches a later submit.
-			typed = tOut && !tEnd || eOut && !eEnd
-			b = b.add(tb.either(eb))
-			if tEnd && eEnd {
-				return typed, b, true
-			}
-		case s.Repeat != nil:
-			if s.Repeat.Until != nil {
-				c.screenNames(line, condScreens(*s.Repeat.Until))
-			}
-			// After the loop: zero rounds (until met at once) keep the text
-			// typed before it; a body or else that stops lends nothing.
-			out, body, bodyEnd := c.agentSteps(s.Repeat.Steps, typed)
-			after := typed || out && !bodyEnd
-			eOut, eb, elseEnd := c.agentSteps(s.Repeat.Else, after)
-			typed = after || eOut && !elseEnd
-			if s.Repeat.Max > 0 {
-				b = b.add(body.times(s.Repeat.Max)).add(eb)
-			}
-		case s.Key != nil:
-			for _, sc := range c.screenNames(line, s.Key.On) {
-				if s.Key.Name == "enter" && (sc.Prompt || sc.Kind == "free") {
-					c.refuse(line, "Enter on the prompt is submit, on the text this run typed and saw")
-				}
-			}
-			b.Keys[s.Key.Name]++
-			b.keys++
-		case s.Type != nil:
-			for j, sc := range c.screenNames(line, s.Type.On) {
-				if sc.Kind != "free" {
-					c.refuse(line, "type needs a free prompt; %s is %q", s.Type.On[j], sc.Kind)
-				}
-			}
-			text := s.Type.Text
-			if s.Type.Input != "" {
-				text = "${input." + s.Type.Input + "}"
-			}
-			b.Texts[text]++
-			b.keys++
-			typed = true
-		case s.Submit != nil:
-			if !typed {
-				c.refuse(line, "submit with no type before it: Enter only on the text this run typed")
-			}
-			b.Enters++
-			b.keys++
-			typed = false
-		case s.Exec != nil:
-			b.Commands[CommandLine(s.Exec.Run)]++
-			b.commands++
-		case s.Read != nil:
-			c.screenNames(line, s.Read.On)
-		case s.Stop != nil:
-			return typed, b, true
-		}
+// flow is what a list of steps can send, split by how a path leaves it:
+// paths that go on past its end (cont, if contOK) and paths that stopped
+// inside it (done, if doneOK). A stopped path reaches nothing after it.
+type flow struct {
+	cont, done     Bound
+	contOK, doneOK bool
+}
+
+func newFlow() flow { return flow{cont: newBound(), done: newBound(), contOK: true} }
+
+// most is the most one run can send through these steps.
+func (f flow) most() Bound {
+	switch {
+	case f.contOK && f.doneOK:
+		return f.cont.either(f.done)
+	case f.doneOK:
+		return f.done
 	}
-	return typed, b, false
+	return f.cont
+}
+
+func (f *flow) addDone(b Bound) {
+	if f.doneOK {
+		f.done = f.done.either(b)
+		return
+	}
+	f.done, f.doneOK = b, true
+}
+
+// then appends a step's flow to the paths that go on.
+func (f *flow) then(s flow) {
+	if s.doneOK {
+		f.addDone(f.cont.add(s.done))
+	}
+	if s.contOK {
+		f.cont = f.cont.add(s.cont)
+	} else {
+		f.contOK = false
+	}
+}
+
+// agentSteps walks the steps a box running c.agent can reach. typed says
+// whether text typed and not yet submitted may be in the prompt on a path
+// that goes on; the flow says what the steps can send.
+func (c *checker) agentSteps(steps []Step, typed bool) (bool, flow) {
+	f := newFlow()
+	for i := range steps {
+		if !f.contOK {
+			break // every path stopped: later steps are not reached
+		}
+		var sf flow
+		typed, sf = c.agentStep(&steps[i], typed)
+		f.then(sf)
+	}
+	return typed, f
+}
+
+func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
+	line := c.r.Line(s)
+	f := newFlow()
+	switch {
+	case s.Wait != nil:
+		names := append([]string{}, s.Wait.For...)
+		if s.Wait.Gone != "" {
+			names = append(names, s.Wait.Gone)
+		}
+		c.screenNames(line, names)
+	case s.If != nil:
+		c.screenNames(line, condScreens(*s.If))
+		// Only a test of the agent alone decides both branches; with more
+		// fields (agent and name) a box of that agent can take either.
+		want, isAgent := s.If.Box["agent"]
+		thenOK, elseOK := true, true
+		if isAgent {
+			thenOK = c.agent == want
+			elseOK = c.agent != want || len(s.If.Box) > 1
+		}
+		out := flow{cont: newBound(), done: newBound()}
+		outTyped := false
+		for _, br := range []struct {
+			ok    bool
+			steps []Step
+		}{{thenOK, s.Then}, {elseOK, s.Else}} {
+			if !br.ok {
+				continue
+			}
+			t, bf := c.agentSteps(br.steps, typed)
+			if bf.contOK {
+				// Text typed on a path that stopped never reaches a later submit.
+				outTyped = outTyped || t
+				if out.contOK {
+					out.cont = out.cont.either(bf.cont)
+				} else {
+					out.cont, out.contOK = bf.cont, true
+				}
+			}
+			if bf.doneOK {
+				out.addDone(bf.done)
+			}
+		}
+		return outTyped, out
+	case s.Repeat != nil:
+		rp := s.Repeat
+		if rp.Until != nil {
+			c.screenNames(line, condScreens(*rp.Until))
+		}
+		n := max(rp.Max, 1)
+		bodyTyped, bf := c.agentSteps(rp.Steps, typed)
+		out := flow{cont: newBound(), done: newBound()}
+		// Paths leaving the loop: after some rounds that went on, or at once
+		// (until met before the first round).
+		after, afterOK := newBound(), rp.Until != nil
+		if bf.contOK {
+			after, afterOK = bf.cont.times(n), true
+		}
+		if bf.doneOK { // a round that stopped, after rounds that went on
+			pre := newBound()
+			if bf.contOK {
+				pre = bf.cont.times(n - 1)
+			}
+			out.addDone(pre.add(bf.done))
+		}
+		// A body that stops lends its text to nothing after the loop; zero
+		// rounds keep the text typed before it.
+		afterTyped := rp.Until != nil && typed || bf.contOK && bodyTyped
+		if !afterOK {
+			return afterTyped, out
+		}
+		if rp.Until == nil { // exactly n rounds, no else
+			out.cont, out.contOK = after, true
+			return afterTyped, out
+		}
+		if rp.Else == nil { // until never met: the run ends needs_human
+			out.addDone(after)
+			out.cont, out.contOK = after, true
+			return afterTyped, out
+		}
+		elseTyped, ef := c.agentSteps(rp.Else, afterTyped)
+		out.cont, out.contOK = after, true // until met: past the loop
+		if ef.contOK {
+			out.cont = after.add(ef.cont)
+		}
+		if ef.doneOK {
+			out.addDone(after.add(ef.done))
+		}
+		return afterTyped || ef.contOK && elseTyped, out
+	case s.Key != nil:
+		for _, sc := range c.screenNames(line, s.Key.On) {
+			if s.Key.Name == "enter" && (sc.Prompt || sc.Kind == "free") {
+				c.refuse(line, "Enter on the prompt is submit, on the text this run typed and saw")
+			}
+		}
+		f.cont.Keys[s.Key.Name]++
+		f.cont.keys++
+	case s.Type != nil:
+		for j, sc := range c.screenNames(line, s.Type.On) {
+			if sc.Kind != "free" {
+				c.refuse(line, "type needs a free prompt; %s is %q", s.Type.On[j], sc.Kind)
+			}
+		}
+		text := s.Type.Text
+		if s.Type.Input != "" {
+			text = "${input." + s.Type.Input + "}"
+		}
+		f.cont.Texts[text]++
+		f.cont.keys++
+		typed = true
+	case s.Submit != nil:
+		if !typed {
+			c.refuse(line, "submit with no type before it: Enter only on the text this run typed")
+		}
+		f.cont.Enters++
+		f.cont.keys++
+		typed = false
+	case s.Exec != nil:
+		f.cont.Commands[CommandLine(s.Exec.Run)]++
+		f.cont.commands++
+	case s.Read != nil:
+		c.screenNames(line, s.Read.On)
+	case s.Stop != nil:
+		f.contOK, f.doneOK = false, true
+	}
+	return typed, f
 }
 
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9_./=:@%+,${}-]+$`)

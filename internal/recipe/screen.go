@@ -25,7 +25,8 @@ type Frame struct {
 // lastMayBeCut reports whether the last line may be incomplete. box use sets
 // Truncated both when it leaves out top rows (StartRow > 0) and when its byte
 // budget cuts the text; only the second leaves a partial last line: fewer
-// lines than rows, or lines that fill the budget.
+// lines than rows, or lines that fill the budget (less the up to 3 bytes a
+// cut at a UTF-8 boundary leaves unused).
 func (f Frame) lastMayBeCut() bool {
 	if !f.Truncated || len(f.Lines) == 0 {
 		return false
@@ -33,11 +34,12 @@ func (f Frame) lastMayBeCut() bool {
 	if f.StartRow == 0 || f.Rows == 0 || len(f.Lines) < f.Rows-f.StartRow {
 		return true
 	}
+	// The encoder cuts at a UTF-8 boundary, leaving up to 3 bytes unused.
 	n := 0
 	for _, l := range f.Lines {
 		n += len(l) + 1
 	}
-	return n >= boxuse.MaxScreenTextBytes
+	return n >= boxuse.MaxScreenTextBytes-3
 }
 
 // certain is how many lines from the top are known complete.
