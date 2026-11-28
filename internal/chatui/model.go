@@ -1315,9 +1315,6 @@ func (m *Model) messageActions() []messageAction {
 	case len(msg.Attachments) > 1:
 		out = append(out, messageAction{"artifact", "Copy file ids", ""})
 	}
-	if refs := messageFiles(msg); len(refs) > 0 {
-		out = append(out, messageAction{"download", "Copy download command", ""})
-	}
 	if msg.Artifact == nil && firstLink(msg.Text) != "" && m.opts.OpenLink != nil {
 		out = append(out, messageAction{"link", "↗ Open link", "Ctrl+O"})
 	}
@@ -1399,8 +1396,6 @@ func (m *Model) runAction(id string) tea.Cmd {
 				m.setThread(i)
 			}
 		}
-	case "download":
-		return m.copyDownload(msg, -1)
 	case "artifact":
 		var ids []string
 		if msg.Artifact != nil {

@@ -374,9 +374,8 @@ in any pane or the palette console is shown as a space. A native chat pane's
 explicit copy turns preview cells into their attachment chip. On a host
 terminal that passes the image probe, each image of a chat message offers a
 preview: a click on its file chip's name or Show button toggles it, and Show
-image steps through them, while the pane draws truecolor. A posted file shows
-as a styled chip (type mark, name, size and kind, buttons); a document chip
-copies a box-shell download command instead [62](#source-62). The TUI reads it through the
+image steps through them, while the pane draws truecolor. A posted file shows as a styled chip (type mark, name, size and kind; Show on
+image chips) [62](#source-62). The TUI reads it through the
 controller and fits it, aspect kept and never enlarged, within the message
 text's width and the transcript's steady height; the pane places it under the
 line holding its chip and does not underline it on hover. Elsewhere the chip stays. A reduced colour profile, disconnect or lost channel membership

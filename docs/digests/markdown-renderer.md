@@ -109,7 +109,9 @@ ordered, nonoverlapping replacements whose endpoints align to piece boundaries.
 Chat chooses those ranges and labels. `ReplacementBounds` widens hits to whole
 replacements; `ReplacementSourceMap` composes with explicit source maps, so
 whole previews copy/quote their original token and partial ones stay inexact.
-A table row's cell ranges and forced breaks move with the text. An `Atomic`
+A table row's cell ranges and forced breaks move with the text, and so do an
+earlier pass's copy ranges that no new replacement covers (a file chip's
+label beside an expanded message reference keeps both). An `Atomic`
 replacement stands for its original in a table: the layout measures it as the
 original and table wrapping offers no break inside it. `DrawnWhole` reports
 whether a layout draws a byte range in one piece on one row. Table Quote builds
@@ -135,7 +137,7 @@ component parity, not native terminal, live-room or future file-view behavior.
 7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L7) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.
 9. <a id="source-9"></a> [Chat Quote effects](../../internal/chatui/quote.go#L25) — eligibility, source assembly, `quoteSpans`, `quoteSelection`, `insertQuote`; body.go keeps token identity recognition and preview.go keeps preview lookup/cache decisions.
-10. <a id="source-10"></a> [Generic replacements](../../internal/markdownview/replacement.go#L9) — `Replacement`, `ApplyReplacements`; atomic measuring in table_words.go `measuredText`, unbroken wrapping in rows.go `wrapRanges`, quote.go `TableText`.
+10. <a id="source-10"></a> [Generic replacements](../../internal/markdownview/replacement.go#L10) — `Replacement`, `ApplyReplacements`; atomic measuring in table_words.go `measuredText`, unbroken wrapping in rows.go `wrapRanges`, quote.go `TableText`.
 11. <a id="source-11"></a> [Replacement geometry](../../internal/markdownview/preview.go#L5) — `TextSub`, `ReplacementBounds`, `ReplacementSourceMap`, `DrawnWhole`, `atomicIn`.
 12. <a id="source-12"></a> [Frozen chat parity](../../internal/chatui/markdown_parity_test.go#L1) — `TestMarkdownFrozenParity`, testdata/markdown-parity.json; no regeneration path.
 13. <a id="source-13"></a> [Plain-consumer regressions](../../internal/markdownview/document_test.go#L15) — generic render/layout, explicit maps, replacement copy/refusal and limit metadata; highlight_test.go retains the lexer corpus.

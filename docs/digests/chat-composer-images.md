@@ -48,8 +48,7 @@ acknowledging the operation; text alone never does, and the rest waits for
 Enter. Operation guidance leads with the inspect command, also for a later
 outcome of a published or removed image, and is kept as a wrapped note in its
 channel and shown even from a hidden one. Artifact messages render as a file chip
-(see the chat file chips digest) with Copy file id and Copy download command
-(and Show image when the host supports previews, see the chat image panes
+(see the chat file chips digest) with Copy file id (and Show image when the host supports previews, see the chat image panes
 digest); source view keeps the
 original text but no link target. [1](#source-1) [6](#source-6)
 

@@ -382,17 +382,6 @@ func (m *Model) activate(act action) tea.Cmd {
 			}
 		}
 		return nil
-	case actDownload:
-		k, err := strconv.Atoi(act.Extra)
-		if err != nil {
-			return nil
-		}
-		for i := range m.messages {
-			if m.messages[i].ID == act.Value {
-				return m.copyDownload(&m.messages[i], k)
-			}
-		}
-		return nil
 	case actMention:
 		m.mentionCard(act.Value)
 	case actFilter:

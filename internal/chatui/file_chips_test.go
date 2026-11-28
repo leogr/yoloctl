@@ -8,7 +8,7 @@ import (
 )
 
 // The chip's kind comes from the name and the host's fetch bound; only
-// image names offer Show.
+// image names offer a Show button.
 func TestChipKindsByNameAndSize(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -22,6 +22,7 @@ func TestChipKindsByNameAndSize(t *testing.T) {
 		{"notes.pdf", 10, fileOther},
 		{"noext", 10, fileOther},
 		{"huge.png", 5 << 20, fileOther},
+		{"empty.png", 0, fileOther},
 	} {
 		if got := chipKind(ArtifactRef{Name: c.name, Bytes: c.bytes}); got != c.want {
 			t.Errorf("%s (%d B): kind %d, want %d", c.name, c.bytes, got, c.want)
@@ -29,67 +30,95 @@ func TestChipKindsByNameAndSize(t *testing.T) {
 	}
 }
 
-// The copied command writes ./NAME with leading dots and dashes removed.
-func TestDownloadCommandNames(t *testing.T) {
-	for name, want := range map[string]string{"notes.pdf": "./notes.pdf", "..profile": "./profile", ".bashrc": "./bashrc", "-rf": "./rf", "...": "./file", "--": "./file"} {
-		got := downloadCommand(ArtifactRef{ID: "0f3c4b77-cfbd-4b90-aec6-538014c4108d", Name: name})
-		if !strings.HasSuffix(got, " 0f3c4b77-cfbd-4b90-aec6-538014c4108d "+want) || !strings.HasPrefix(got, "airc artifact download --config /run/yoloctl/chat/member/client.toml ") {
-			t.Errorf("%s: %q", name, got)
+func chipLine(m *Model, name string) string {
+	for _, l := range strings.Split(view(m), "\n") {
+		if strings.Contains(l, name) {
+			return l
 		}
 	}
+	return ""
 }
 
-// A document's chip has Copy download command and no Show; the button and
-// the message's action copy that command through the clipboard policy;
-// copying the message keeps the plain label.
-func TestDocumentChipCopiesItsDownloadCommand(t *testing.T) {
+// A document chip has no Show button; its name still toggles a preview,
+// as the chip did before, and copying the message keeps the plain label.
+func TestDocumentChipHasNoShowButton(t *testing.T) {
 	m, _ := previewModel(t)
-	var copied []string
-	m.opts.Copy = func(s string) tea.Cmd { copied = append(copied, s); return nil }
-	m.opts.Clipboard = "on"
 	const id = "bbeb4b77-cfbd-4b90-aec6-538014c4108d"
 	m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here", "notes.pdf")})
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
-	line := ""
-	for _, l := range strings.Split(view(m), "\n") {
-		if strings.Contains(l, "notes.pdf") {
-			line = l
-		}
-	}
-	if !strings.Contains(line, "≡  notes.pdf  2048 B · PDF   Copy download command") || strings.Contains(line, "Show") {
+	line := chipLine(m, "notes.pdf")
+	if !strings.Contains(line, "≡  notes.pdf  2048 B · PDF") || strings.Contains(line, "Show") || strings.Contains(line, "download") {
 		t.Fatalf("document chip: %q", line)
 	}
-	if got := chipActions(m)[id]; got != "" {
-		t.Fatalf("a document chip toggles a preview: %q", got)
+	if got := chipActions(m)[id]; got != " notes.pdf " {
+		t.Fatalf("the document's name is its preview anchor: %q", got)
 	}
-	var download action
-	for _, row := range m.transcript(100) {
-		for _, r := range row.runs {
-			if r.Act.Kind == actDownload {
-				download = r.Act
-			}
-		}
-	}
-	if download.Value != id || download.Extra != "0" {
-		t.Fatalf("download button %+v", download)
-	}
-	runCmd(m.activate(download))
 	msg := &m.messages[len(m.messages)-1]
-	want := downloadCommand(msg.Attachments[0].ArtifactRef)
-	if len(copied) != 1 || copied[0] != want || !strings.Contains(m.notice, "paste it in a box's shell") {
-		t.Fatalf("copied %q (notice %q), want %q", copied, m.notice, want)
-	}
-	runCmd(m.copyDownload(msg, -1)) // the message action's path
-	if len(copied) != 2 || copied[1] != want {
-		t.Fatalf("message action copied %q", copied)
-	}
 	lines := m.body(msg, 100).lines
 	if got := lines[0].CopyText(0, len(lines[0].Text)); got != "see [file notes.pdf · 2048 B] here" {
 		t.Fatalf("copy %q", got)
 	}
-	m.opts.Clipboard = "off"
-	runCmd(m.activate(download))
-	if len(copied) != 2 || !strings.Contains(m.notice, "seams.clipboard") {
-		t.Fatalf("clipboard off: copied %q, notice %q", copied, m.notice)
+}
+
+// Copying a line with a file chip and a loaded message reference keeps the
+// chip's label and the reference token (archyAstra, slice 1 review 1).
+func TestChipLabelSurvivesAReferenceOnItsLine(t *testing.T) {
+	text := "file [Image #1] and msgid:" + refTarget + " now"
+	m := previewRoom(t, "unused")
+	m.Update(IncomingMsg{Message: Message{ID: "t2", Channel: "#space", Account: "mo", Nick: "opus", Text: text,
+		Attachments: []AttachmentRef{{ArtifactRef: ArtifactRef{ID: "00000000-0000-4000-8000-000000000002", Name: "notes.pdf", Bytes: 2048}, At: strings.Index(text, "[Image #1]")}}}})
+	m.View()
+	dl := lineOf(m, "t2", 0)
+	if !strings.Contains(dl.Text, "↗ qa: plan ready") {
+		t.Fatalf("reference not expanded: %q", dl.Text)
+	}
+	if got := dl.CopyText(0, len(dl.Text)); got != "file [file notes.pdf · 2048 B] and msgid:"+refTarget+" now" {
+		t.Fatalf("copy %q", got)
+	}
+}
+
+// Show image from the actions places a document's preview right under its
+// chip, before the next paragraph (archyAstra, slice 1 review 2).
+func TestActionPreviewStaysUnderItsChip(t *testing.T) {
+	m, h := previewModel(t)
+	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+	const id = "eeeb4b77-cfbd-4b90-aec6-538014c4108d"
+	m.Update(IncomingMsg{Message: attachmentMessage(id, "see [Image #1] here\n\nthe next paragraph", "picture.dat")})
+	msg := &m.messages[len(m.messages)-1]
+	runCmd(m.stepPreview(msg))
+	if len(h.requests) == 0 {
+		t.Fatal("no preview request")
+	}
+	r := h.requests[len(h.requests)-1]
+	m.Update(PreviewReadyMsg{Request: r.Request, Generation: 1, Token: "t1", ID: 7, Cols: 2, Rows: 1})
+	rows := shownRows(m, "server:"+id)
+	at := -1
+	for i, row := range rows {
+		if row == "image" {
+			at = i
+		}
+	}
+	if at < 1 || !strings.Contains(rows[at-1], "picture.dat") || !strings.Contains(strings.Join(rows[at:], " "), "the next paragraph") {
+		t.Fatalf("rows %q", rows)
+	}
+}
+
+// A change in preview support redraws at once: Show appears on the first
+// frame after support arrives and goes on the first after it is withdrawn
+// (archyAstra, slice 1 review 3).
+func TestShowButtonFollowsPreviewSupport(t *testing.T) {
+	m, _ := previewModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	m.Update(IncomingMsg{Message: attachmentMessage("ffeb4b77-cfbd-4b90-aec6-538014c4108d", "see [Image #1] here", "shot.png")})
+	if line := chipLine(m, "shot.png"); strings.Contains(line, "Show") {
+		t.Fatalf("Show before support: %q", line)
+	}
+	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+	if line := chipLine(m, "shot.png"); !strings.Contains(line, "Show") {
+		t.Fatalf("Show missing on the first frame with support: %q", line)
+	}
+	m.Update(PreviewCapabilityMsg{Supported: false, Generation: 2})
+	if line := chipLine(m, "shot.png"); strings.Contains(line, "Show") {
+		t.Fatalf("Show left after support went: %q", line)
 	}
 }

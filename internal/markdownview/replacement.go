@@ -1,6 +1,7 @@
 package markdownview
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
@@ -43,6 +44,17 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 			}
 			return o + shift
 		}
+		// copyAt maps an offset of this line to its copy text, where an
+		// earlier pass's ranges (dl.Subs) copy their own text.
+		copyAt := func(o int) int {
+			c := o
+			for _, sub := range dl.Subs {
+				if sub.End <= o {
+					c += len(sub.Copy) - (sub.End - sub.Start)
+				}
+			}
+			return c
+		}
 		at := 0
 		for _, replacement := range replacements[n] {
 			from, to := replacement.Start, replacement.End
@@ -57,7 +69,7 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 			start := text.Len()
 			text.WriteString(replacement.Text)
 			pieces = append(pieces, Piece{Start: start, End: text.Len(), Style: replacement.Style, Act: replacement.Act})
-			subs = append(subs, TextSub{Start: start, End: text.Len(), Base: from, Copy: dl.Text[from:to], Atomic: replacement.Atomic})
+			subs = append(subs, TextSub{Start: start, End: text.Len(), Base: copyAt(from), Copy: dl.Text[from:to], Atomic: replacement.Atomic})
 			at = to
 		}
 		shift := text.Len() - at
@@ -68,6 +80,24 @@ func ApplyReplacements(base []DisplayLine, replacements [][]Replacement) []Displ
 			}
 		}
 		text.WriteString(dl.Text[at:])
+		// An earlier pass's ranges that no replacement covers stay, moved
+		// with the text, so a line keeps every range's copy (a file chip's
+		// label beside an expanded message reference).
+		for _, sub := range dl.Subs {
+			covered := false
+			for _, r := range replacements[n] {
+				if sub.Start < r.End && r.Start < sub.End {
+					covered = true
+				}
+			}
+			if !covered {
+				w := sub.End - sub.Start
+				sub.Start = moved(sub.Start)
+				sub.End = sub.Start + w
+				subs = append(subs, sub)
+			}
+		}
+		slices.SortFunc(subs, func(a, b TextSub) int { return a.Start - b.Start })
 		out[n].Text, out[n].Pieces, out[n].Subs = text.String(), pieces, subs
 		// A table row's cell ranges and forced breaks follow the text. The
 		// parsed row is cached, so these are new slices.

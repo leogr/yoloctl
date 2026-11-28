@@ -11,28 +11,22 @@ fetch bound (`chatimage.MaxArtifactBytes`, 4 MiB); anything else, or larger,
 is a document (≡). Whether a file is an image is still decided by the host's
 decode. [1](#source-1)
 
-[FACT] An image chip's name and its Show button toggle its own preview, and
-appear only while a preview can be shown (the body is cached with that
-state). A document chip has a Copy download command button and no Show;
-the message's actions keep Show image for any file, as before, so an image
-with an unusual name can still be tried. Copying a message keeps each chip's
-plain `[file NAME · SIZE]` label. [1](#source-1) [2](#source-2)
+[FACT] Every chip's name toggles its own preview while a preview can be shown
+(the body is cached with that state, and a change of host support redraws at
+once); it is also where a preview opened from the message's actions is
+placed, under its chip. Image chips add a Show button; document chips have
+none yet (Save comes later). The message's actions keep Show image for any
+file and Copy file id. Copying a message keeps each chip's plain `[file NAME ·
+SIZE]` label, also beside an expanded message reference.
+[1](#source-1) [2](#source-2)
 
-[FACT] Copy download command (the chip's button, or the message action for
-every file, one per line) copies a command for a box enrolled in the chat:
-`airc artifact download --config /run/yoloctl/chat/member/client.toml ID
-./NAME`, by the file's ID, into that box's current directory. The name loses
-its leading dots and dashes (`..profile` → `./profile`, `-rf` → `./rf`,
-`file` when nothing is left); a posted name has only letters, digits, `.`,
-`_` and `-`. It goes through `seams.clipboard`; with the clipboard off
-nothing is copied and the status line says why. [1](#source-1)
-
-[FACT] Tests cover the kinds by name and size, the command's names, a
-document chip's button, its copy and the clipboard policy, and the image
-chip tests updated for the new chip. [3](#source-3)
+[FACT] Tests cover the kinds by name and size, a document chip without Show,
+the label beside a message reference, a preview from the actions under its
+chip, Show following host support, and the image chip tests updated for the
+new chip. [3](#source-3)
 
 ## Sources
 
-1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L35) — `chipKind`, `chipParts`, `downloadCommand`, `copyDownload`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L416) — the chip's pieces and copy label; transcript.go body cache key.
-3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L12) — kinds, names, document chip; preview_image_test.go for image chips.
+1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L35) — `chipKind`, `chipParts`.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L419) — the chip's pieces and copy label; transcript.go body cache key.
+3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L12) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.

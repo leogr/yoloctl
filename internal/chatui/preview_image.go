@@ -257,6 +257,9 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, false
 	case PreviewCapabilityMsg:
 		changed := msg.Generation != m.previewCap.Generation || !msg.Supported
+		if msg.Supported != m.previewCap.Supported {
+			m.touch() // chips gain or lose their Show button on the next frame
+		}
 		m.previewCap = msg
 		if changed && m.preview != nil && m.preview.generation != msg.Generation {
 			return m.releasePreview(), true
