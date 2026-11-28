@@ -49,7 +49,8 @@ stays admitted. [1](#source-1) [2](#source-2)
 in Mermaid, header line and line ends included; each is checked at its physical
 line. The renderer never splits there (it draws `hi;`, fails on `end;`), so
 `RendererSource` gives it one statement per line, other lines unchanged. A `%%`
-statement comments out its line's rest; one starting with `#` is refused. A `#`
+statement comments out its line's rest, entity codes included; one starting
+with `#` is refused. A `#`
 in sequence text, and any `;` after it, is drawn as text where Mermaid starts a
 comment: a known difference, kept so a `#` can be shown. [1](#source-1) [2](#source-2) [5](#source-5)
 

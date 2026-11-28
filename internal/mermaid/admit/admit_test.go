@@ -175,8 +175,12 @@ func TestAcceptAndRejectTable(t *testing.T) {
 		{"sequenceDiagram\nalt x;A->>B: m", "block without end"},
 		{"sequenceDiagram\nA->>B: a#59;b", "line 2: entity code #59; is not supported in a sequence diagram"},
 		{"sequenceDiagram;A->>B: #quot;", "line 1: entity code #quot; is not supported in a sequence diagram"},
-		{"sequenceDiagram\nA->>B: file #2, C#; B->>A: still text", ""},                // after the first "#", a ";" stays text
-		{"sequenceDiagram\nA->>B: file #2, C#\nA->>B: hi # c;B->>A: next\n%% c;", ""}, // "#" drawn as text: a known difference
+		{"sequenceDiagram\nA->>B: build; %% example #59;", ""}, // the comment is not drawn (archyAstra)
+		{"sequenceDiagram\nA->>B: build\n%% example #59;", ""},
+		{"sequenceDiagram\nA->>B: build; B->>A: #59;", "line 2: entity code #59; is not supported in a sequence diagram"},
+		{"sequenceDiagram\nA->>B: a #x %% #59;", "line 2: entity code #59; is not supported in a sequence diagram"}, // after "#", drawn as text
+		{"sequenceDiagram\nA->>B: file #2, C#; B->>A: still text", ""},                                              // after the first "#", a ";" stays text
+		{"sequenceDiagram\nA->>B: file #2, C#\nA->>B: hi # c;B->>A: next\n%% c;", ""},                               // "#" drawn as text: a known difference
 		{"flowchart LR\nsubgraph \"Two\"\nB\nend", "line 2: quoted subgraph titles are not supported"},
 		{"flowchart LR\nsubgraph t[\"Three\"]\nB\nend", "line 2: quoted subgraph titles are not supported"},
 		{"flowchart LR\n\tA --> B", "contains control characters"}, // TAB: the renderer's protocol refuses it

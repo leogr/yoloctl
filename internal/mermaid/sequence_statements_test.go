@@ -25,6 +25,7 @@ func TestSequenceStatementsDrawAsSeparateLines(t *testing.T) {
 		{"sequenceDiagram;participant A;participant B;A->>B: hi;", "sequenceDiagram\nparticipant A\nparticipant B\nA->>B: hi"},
 		{"sequenceDiagram\n  alt ok;B->>A: yes;else no;B->>A: later;end;\n", "sequenceDiagram\n  alt ok\n  B->>A: yes\n  else no\n  B->>A: later\n  end\n"},
 		{"sequenceDiagram\nA->>B: hi; %% B->>A: not drawn", "sequenceDiagram\nA->>B: hi"},
+		{"sequenceDiagram\nA->>B: build; %% example #59;", "sequenceDiagram\nA->>B: build\n%% example #59;"},
 		{"sequenceDiagram\nA->>B: x;B->>A: file #2, C#; y", "sequenceDiagram\nA->>B: x\nB->>A: file #2, C#; y"},
 	} {
 		for _, width := range fidelityWidths {

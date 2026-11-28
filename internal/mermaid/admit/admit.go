@@ -437,11 +437,15 @@ func checkSequence(lines []string, header int) Decision {
 			continue
 		}
 		// Mermaid decodes a code even when its ";" ends the line; the renderer
-		// draws every code as typed.
-		if code := anyEntityCode(raw); code != "" {
-			return reject(Sequence, "line %d: entity code %s is not supported in a sequence diagram", n+1, code)
-		}
+		// draws every code as typed. Only the statements the diagram keeps
+		// count: a "%%" comment after a ";" is not drawn. A code starts with
+		// "#", where splitting stops, so it stays whole in its statement.
 		statements := sequenceStatements(raw)
+		for _, statement := range statements {
+			if code := anyEntityCode(statement); code != "" {
+				return reject(Sequence, "line %d: entity code %s is not supported in a sequence diagram", n+1, code)
+			}
+		}
 		if n == header {
 			statements = statements[1:]
 		}
