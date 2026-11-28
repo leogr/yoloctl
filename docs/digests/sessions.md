@@ -104,7 +104,7 @@ echo-independent readiness and preserved shell state.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/session/view.go](../../internal/session/view.go#L179) — `attachView`.
+1. <a id="source-1"></a> [internal/session/view.go](../../internal/session/view.go#L186) — `attachView`.
 2. <a id="source-2"></a> [internal/session/dial.go](../../internal/session/dial.go#L21) — `DialVM`.
 3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L115-L309) — `RunHolder`, initial title before output/admission.
 4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L107) — socket/state layout and ring/keepalive defaults.

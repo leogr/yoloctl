@@ -94,7 +94,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 ## Sources
 
 1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L71) — routing, HostClient lifecycle and bounded imageReceiver.
-2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L179) — private admission/delivery.
+2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L186) — private admission/delivery.
 3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L28) — prompts, approval and ordered image key ownership.
 4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L39) — startBrowserBridge and browserLaunch.
 5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L183) — optional integration setup.

@@ -20,6 +20,12 @@ type Frame struct {
 	Truncated bool
 	CursorRow int
 	CursorCol int
+	Cols      int
+	// PeerRevision is the input sequence of the last input someone else
+	// sent to the session (box use's input.peer_revision); Holding says the
+	// session holds its output, so the lines may be stale.
+	PeerRevision uint64
+	Holding      bool
 }
 
 // lastMayBeCut reports whether the last line may be incomplete. box use sets

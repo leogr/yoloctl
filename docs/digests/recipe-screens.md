@@ -1,0 +1,72 @@
+# Recipe runs: screen steps
+
+Verification: `22e67f2836b5e31c807bbbcb8676d50afa8a777a` and accompanying changes.
+Commands and box metadata are in the recipe runs digest; the format and
+check in [recipes](recipes.md).
+
+[FACT] A run whose path for the box's agent can reach a screen step (`wait`,
+`key`, `type`, `submit`, a screen `read` or a screen test; an `if` on
+`box.agent` follows only that agent's branch) needs the box's running
+session before its first step. It attaches only to the launch the inventory
+proves running (`verifiedLaunch`: runtime and session running, the recorded
+launch launched and bound to the running holder). Without one it sends
+nothing: a confirmed stopped session (`none`, `exited`, `lost`) is
+`no_running_session` with the `box attach` command as remedy; a running
+session without a tracked launch (manual tracking) is `unconfirmed`, "cannot
+verify"; an unreadable state is `unconfirmed`; an agentless box with no
+session is `unsupported`. An exec-only recipe never attaches. [1](#source-1) [2](#source-2)
+
+[FACT] The run attaches through the ordinary `box.attach` operation with box
+use, naming that launch's generation and holder and no chat identity. The
+attach guard takes one rule: all three chat identities, as the chat's
+[exact attachment](exact-session-attach.md); none of them, the generation and
+holder together and no start consent, the exact session only, with the room
+checks skipped and the lock, operator re-check, effect checkpoint and the
+holder's own check kept; any other mix is refused. A session that changed is
+refused in plain words, and the worker marks that outcome record with
+`exact_session_refusal=session_changed`; the holder's own refusal is the typed
+`session.IsSessionChanged`. Only those two make `no_running_session`; any
+other attach failure keeps its own reason, and nothing is retried. A run from
+an operator box drives another box's session through that same admitted
+operation. [3](#source-3) [4](#source-4) [5](#source-5)
+
+[FACT] Every screen step takes a fresh full frame, waiting while the session
+holds its output. The frame's screen is the first match in order (`${screen}`),
+and each guard is tested on it: those without `while` always, `while: key`
+before a key, `while: wait` during waits; the first that holds ends the run
+with its stop. `peer_input` is yes once the session's peer revision moves
+from the run's first frame. A `wait` loops on box use waits (each at most 30
+s) until a named screen shows, within `within` or the caller's deadline; an
+unmet look ends the run `unconfirmed` unless an `if` or `until` follows, and
+an unmet `gone` always does. [6](#source-6)
+
+[FACT] `key` and `type` need their `on` screen (else `unexpected_screen`);
+Enter on a prompt or free screen is only `submit`. `type` needs a `free`
+screen, takes no line breaks, and sends nothing if the text would wrap past
+the row; it then waits, under the caller's deadline, until the cursor row
+shows exactly the row before the cursor plus the text, with the cursor after
+it, on a frame the session does not hold; otherwise `partial`
+(`text=queued enter=not_sent`). While the prompt shows exactly that text and
+no one else has typed, a `person` prompt screen counts as `own_draft`, also
+for its echo while it is being typed. `submit` sends Enter once, only then.
+A lost reply to any input is `delivery_unknown`, never resent; `sent` lists
+what went, the uncertain one marked. [6](#source-6) [7](#source-7)
+
+[FACT] Tests cover the guard rule table, the marked refusal through a real
+controller server and client, the session precheck, the stream client's
+replies, and on a scripted Claude and Codex prompt: one Enter, a held frame,
+a peer-only change, a lost Enter, text not shown exactly, wrapping text, a
+question (also over two lines), someone's draft, the agent working and a
+panel closed first. [8](#source-8) [9](#source-9)
+
+## Sources
+
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L164) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L479) — `NeedsScreen`.
+3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L126) — `validateChatAttachCommand`, `errExactSessionChanged`, `ExactSessionRefusalKey`, `chatAttachNamesRoom`.
+4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L668) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
+5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L86) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
+6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L98) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
+7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L331) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
+8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L124) — the scripted prompt cases.
+9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L20) — guard table, refusal, precheck; recipe_terminal_test.go.

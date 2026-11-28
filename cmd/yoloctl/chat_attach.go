@@ -73,6 +73,23 @@ type sessionChangedError struct{}
 
 func (sessionChangedError) Error() string { return "This session changed. Select its current wait." }
 
+// errExactSessionChanged refuses an exact attachment that names no chat
+// identity (a recipe run's) whose session is no longer the launch it read.
+var errExactSessionChanged error = exactSessionChangedError{}
+
+// exactSessionChangedError is that refusal in plain words; the worker marks
+// its outcome record with ExactSessionRefusalKey so a caller tells it apart
+// by that field, never by the sentence.
+type exactSessionChangedError struct{}
+
+func (exactSessionChangedError) Error() string {
+	return "the box's session is not the running launch this command read; nothing was attached"
+}
+
+// ExactSessionRefusalKey marks the worker's outcome record of a refused
+// exact attachment (value "session_changed").
+const ExactSessionRefusalKey = "exact_session_refusal"
+
 // chatAttachExpected is the exact running session a chat attachment names,
 // or "" for an ordinary participant attachment.
 func chatAttachExpected(cmd *cobra.Command) (uint64, string) {
@@ -82,6 +99,16 @@ func chatAttachExpected(cmd *cobra.Command) (uint64, string) {
 	generation, _ := cmd.Flags().GetUint64("chat-generation")
 	holder, _ := cmd.Flags().GetString("chat-holder")
 	return generation, holder
+}
+
+// chatAttachNamesRoom reports a chat attachment: any chat identity given.
+func chatAttachNamesRoom(cmd *cobra.Command) bool {
+	for _, name := range chatAttachIdentityFlags {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+			return true
+		}
+	}
+	return false
 }
 
 func chatAttachGuardPresent(cmd *cobra.Command) bool {
@@ -99,6 +126,33 @@ func chatAttachGuardPresent(cmd *cobra.Command) bool {
 func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) error {
 	if len(args) != 1 {
 		return errors.New("managed chat attachment requires exactly one box")
+	}
+	given := 0
+	for _, flag := range chatAttachIdentityFlags {
+		if cmd.Flags().Changed(flag) {
+			given++
+		}
+	}
+	if given == 0 {
+		// No chat identity: only the exact running session a caller read
+		// (generation and holder together, never start consent). The room
+		// checks do not apply; the lock, the operator re-check, the effect
+		// checkpoint and the holder's own check still do.
+		allowStart, _ := cmd.Flags().GetBool("chat-allow-start")
+		generation, holder := chatAttachExpected(cmd)
+		if generation == 0 || holder == "" || allowStart {
+			return errors.New("managed chat attachment requires room, member and box identities")
+		}
+		b, err := resolveChatSessionBox(cmd.Context(), space, args[0])
+		if err != nil {
+			return err
+		}
+		if err := validateChatAttachSession([]boxstate.Box{b}, args[0], generation, holder); errors.Is(err, errChatSessionChanged) {
+			return errExactSessionChanged
+		} else if err != nil {
+			return err
+		}
+		return nil
 	}
 	ids := make([]string, len(chatAttachIdentityFlags))
 	for i, flag := range chatAttachIdentityFlags {

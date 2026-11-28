@@ -39,6 +39,13 @@ type sessionChangedError struct{}
 
 func (sessionChangedError) Error() string { return SessionChangedReason }
 
+// IsSessionChanged reports a view the holder refused because it is not the
+// expected one: before the subscription, or as the holder's own refusal.
+func IsSessionChanged(err error) bool {
+	var changed sessionChangedError
+	return errors.As(err, &changed)
+}
+
 type viewState struct {
 	Bundle, Core, Session string
 	Client                string
@@ -209,6 +216,9 @@ func viewRefusal(payload []byte) error {
 	reason := string(payload)
 	if reason == holderMismatchReason || strings.HasPrefix(reason, holderMismatchReason+"; ") {
 		return buildMismatch{reason}
+	}
+	if reason == SessionChangedReason {
+		return errSessionChanged // the same sentence, now testable
 	}
 	return errors.New(reason)
 }

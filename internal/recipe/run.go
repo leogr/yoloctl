@@ -44,6 +44,9 @@ var ErrExecCutOff = errors.New("the command did not finish")
 type Box struct {
 	Fields map[string]string // name, space, agent, account, state, session, workdir, agent_version
 	Exec   func(ctx context.Context, argv []string) (ExecResult, error)
+	// Terminal is the box's running session, nil when the run has none:
+	// a screen step then ends the run as unsupported.
+	Terminal Terminal
 }
 
 // Result is what a run reports.
@@ -53,7 +56,11 @@ type Result struct {
 	Step     string            `json:"step,omitempty"`
 	Outputs  map[string]string `json:"outputs,omitempty"`
 	Commands []CommandReport   `json:"commands,omitempty"`
-	Remedy   string            `json:"remedy,omitempty"`
+	// Sent is the input a run sent to the session, in order, when it ended
+	// before finishing what it typed ("text", "key escape", "enter"); a
+	// last entry marked (unknown) may or may not have arrived.
+	Sent   []string `json:"sent,omitempty"`
+	Remedy string   `json:"remedy,omitempty"`
 }
 
 // CommandReport is one command a run sent; its output is never reported.
@@ -78,6 +85,10 @@ type Run struct {
 	// failedExec is a command that exited non-zero; the next step the run
 	// executes must test ${exec.exit}, or the run ends there.
 	failedExec *Step
+	// unmetWait is a wait whose screen did not show; the next step must be
+	// an if (or a repeat's until), or the run ends there.
+	unmetWait *Step
+	term      *session
 }
 
 // ResolveInputs applies defaults and checks that every required input is
@@ -131,6 +142,10 @@ func (run *Run) Execute(ctx context.Context) Result {
 	run.result = Result{Outcome: OutcomeOK}
 	run.steps(ctx, run.Recipe.Steps)
 	run.checkFailedExec(nil)
+	run.checkUnmetWait(nil, false)
+	if run.term != nil && run.result.Sent == nil {
+		run.result.Sent = run.term.sent
+	}
 	run.result.Outputs = map[string]string{}
 	for _, o := range run.Recipe.Outputs {
 		v, ok := run.vars[o]
@@ -177,6 +192,9 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 		if run.checkFailedExec(s); run.stopped {
 			return
 		}
+		if run.checkUnmetWait(s, false); run.stopped {
+			return
+		}
 		switch {
 		case s.Exec != nil:
 			run.exec(ctx, s)
@@ -187,7 +205,7 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 				run.failedExec = s
 			}
 		case s.If != nil:
-			ok, done := run.cond(s, *s.If)
+			ok, done := run.cond(ctx, s, *s.If)
 			if done {
 				return
 			}
@@ -198,15 +216,25 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			}
 		case s.Repeat != nil:
 			run.repeat(ctx, s)
-		case s.Read != nil:
+		case s.Read != nil && s.Read.From != "":
 			run.read(s)
+		case s.Read != nil:
+			run.readScreen(ctx, s)
+		case s.Wait != nil:
+			run.wait(ctx, s)
+		case s.Key != nil:
+			run.key(ctx, s)
+		case s.Type != nil:
+			run.typeText(ctx, s)
+		case s.Submit != nil:
+			run.submit(ctx, s)
 		case s.Set != nil:
 			run.set(s)
 		case s.Stop != nil:
 			run.end(s, s.Stop.Outcome, run.expand(s.Stop.Reason))
 			return
 		default:
-			run.end(s, OutcomeUnsupported, "screen steps are not supported by this yoloctl yet")
+			run.end(s, OutcomeInvalid, "a step with nothing to do")
 			return
 		}
 	}
@@ -274,9 +302,15 @@ func splitLines(b []byte) []string {
 	return strings.Split(s, "\n")
 }
 
-// cond evaluates a test; done is true when the run ended on it.
-func (run *Run) cond(s *Step, c Cond) (ok, done bool) {
+// cond evaluates a test; done is true when the run ended on it. A screen
+// test takes a fresh frame.
+func (run *Run) cond(ctx context.Context, s *Step, c Cond) (ok, done bool) {
 	switch {
+	case isScreenCond(c):
+		if !run.look(ctx, s, "") {
+			return false, true
+		}
+		return run.screenCond(c), false
 	case c.Box != nil:
 		for k, v := range c.Box {
 			if run.vars["box."+k] != v {
@@ -306,7 +340,7 @@ func (run *Run) cond(s *Step, c Cond) (ok, done bool) {
 		}
 		return re.MatchString(run.value(c.Match.Var)), false
 	}
-	run.end(s, OutcomeUnsupported, "screen tests are not supported by this yoloctl yet")
+	run.end(s, OutcomeInvalid, "a test with nothing to test")
 	return false, true
 }
 
@@ -314,7 +348,8 @@ func (run *Run) repeat(ctx context.Context, s *Step) {
 	rp := s.Repeat
 	for round := 0; round < rp.Max; round++ {
 		if rp.Until != nil {
-			ok, done := run.cond(s, *rp.Until)
+			run.checkUnmetWait(nil, true)
+			ok, done := run.cond(ctx, s, *rp.Until)
 			if done {
 				return
 			}
@@ -328,7 +363,8 @@ func (run *Run) repeat(ctx context.Context, s *Step) {
 		}
 	}
 	if rp.Until != nil {
-		ok, done := run.cond(s, *rp.Until)
+		run.checkUnmetWait(nil, true)
+		ok, done := run.cond(ctx, s, *rp.Until)
 		if done || ok {
 			return
 		}

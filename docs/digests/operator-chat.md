@@ -91,7 +91,7 @@ confinement or AIRC connection proof.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L18) — allowlist, scope, first human identity and self-recreation preflight.
 11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L75) — `callChatControllerInto`.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L99) — `execInAgentboxInteractive`.
-13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L259) — `maybeAutoAttach`.
+13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L265) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L53) — `ValidateChatServer`.
 15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay.

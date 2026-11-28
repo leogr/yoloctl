@@ -28,6 +28,9 @@ box use returns that shown exit when the view closed empty before the
 holder; a partial first frame stays its own error) and
 opens nothing. [2](#source-2) [3](#source-3)
 
+[FACT] Without any chat identity, the same pair (and no start consent)
+admits only that exact session, for a recipe run (recipe screen steps). [5](#source-5)
+
 [FACT] The typed tab request carries the launch generation and holder (both
 or neither, never with start consent) as hidden `--chat-generation` and
 `--chat-holder` guard flags. Under the native lock the guard reads that box
@@ -117,10 +120,10 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
 3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L222) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L994).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
-5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L176) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
+5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L230) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.
 7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L269).
-8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L109) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.
+8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L116) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.
 9. <a id="source-9"></a> [Preview host](../../cmd/yoloctl/chat_peek.go#L50) — `chatPeeker`, `peekPump`, `runChatPeek`, `peekLoop`; chat_peek_test.go.
 10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L67) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.
 11. <a id="source-11"></a> [Live view](../../cmd/yoloctl/chat_live.go#L142) — `callControllerChatView`, `liveReplica`, `chatLiveViewer`, `liveHandle.Send`, `runChatLive`; `ChildKeyBytes`/`PasteBytes` in internal/tui/terminal_keys.go; `actingKey`, `panPeek`, `endActing`, `peekView` in chatui/peek.go and `styledRuns` in peek_style.go; chat_live_test.go, peek_test.go.

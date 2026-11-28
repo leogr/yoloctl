@@ -122,7 +122,21 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			// Nobody can press Ctrl+C without a terminal: with no deadline of
 			// its own, each command gets the two-minute fail-safe.
 			failSafe := timeout == 0 && !hasTerminal(cmd)
-			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: recipe.Box{Fields: fields, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
+			var term recipe.Terminal
+			if recipe.NeedsScreen(r, fields["agent"]) {
+				// Before the first step: attach to exactly the launch read, or
+				// end the run having sent nothing. Never a start.
+				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime); !ok {
+					return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
+				}
+				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch)
+				if err != nil {
+					return printRecipeResult(cmd, it, recipeAttachResult(ctx, err), r.Outputs, asJSON)
+				}
+				defer func() { _ = t.close() }()
+				term = t
+			}
+			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: recipe.Box{Fields: fields, Terminal: term, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
 				if failSafe {
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, recipeCommandFailSafe)
@@ -140,6 +154,45 @@ says so (outcome=unconfirmed) and never runs it again.`,
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print one JSON object instead of key=value lines")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Deadline for the whole run (default: none; without a terminal each command gets a two-minute fail-safe)")
 	return cmd
+}
+
+// recipeSessionPrecheck decides, from the inventory alone, whether a run
+// that needs the box's session can attach: only to a launch the inventory
+// proves running. A confirmed stopped session gets the attach command (which
+// starts it) as its remedy; a running one the inventory cannot tie to a
+// tracked launch is reported as unverifiable, with no start hint.
+func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime) (recipe.Result, bool) {
+	if rt.Launch.Holder != "" {
+		return recipe.Result{}, true
+	}
+	remedy := "yoloctl box attach " + box
+	if target.Space != "" {
+		remedy += " --space " + target.Space
+	}
+	switch {
+	case rt.Session == boxstate.SessionRunning:
+		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed,
+			Reason: "box " + box + "'s session is running, but its launch is not tracked, so this run cannot verify it; nothing was sent"}, false
+	case agent == "none" && rt.Session != boxstate.SessionUnknown:
+		return recipe.Result{Outcome: recipe.OutcomeUnsupported, Reason: "this recipe needs a running session, and box " + box + " has none"}, false
+	case rt.Session == boxstate.SessionUnknown:
+		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: "the session state of box " + box + " could not be read; nothing was sent"}, false
+	}
+	return recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: "box " + box + " has no running session", Remedy: remedy}, false
+}
+
+// recipeAttachResult is a refused or failed attach: no_running_session only
+// when the session changed after the run read it; every other refusal (a
+// missing box, the operator check, an effect checkpoint, the caller's stop)
+// keeps its own reason.
+func recipeAttachResult(ctx context.Context, err error) recipe.Result {
+	switch {
+	case errors.Is(err, errRecipeSessionChanged):
+		return recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: err.Error()}
+	case ctx.Err() != nil:
+		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: "the caller stopped the run before it attached; nothing was sent"}
+	}
+	return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: "could not attach to the session: " + err.Error() + "; nothing was sent"}
 }
 
 // recipeCommandFailSafe ends one command's wait when no caller can (no
@@ -178,6 +231,10 @@ func parseRecipeInputs(cmd *cobra.Command, pairs []string, stdinName string) (ma
 type recipeRuntime struct {
 	State  boxstate.RuntimeState
 	Detail string
+	// Session is the session state the inventory read; Launch is the
+	// running launch it proves (zero when it proves none).
+	Session boxstate.SessionState
+	Launch  recipeLaunch
 }
 
 func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (map[string]string, recipeRuntime, error) {
@@ -231,7 +288,10 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 				details = append(details, string(r.Code))
 			}
 		}
-		rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; ")}
+		rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State}
+		if l := verifiedLaunch(v); l.Holder != "" {
+			rt.Launch = recipeLaunch{Generation: l.Generation, Holder: l.Holder}
+		}
 		return fields, rt, nil
 	}
 	return nil, none, missingBox(target.Space, box)
@@ -398,6 +458,9 @@ func printRecipeResult(cmd *cobra.Command, it recipe.Item, res recipe.Result, ou
 			if v, ok := res.Outputs[k]; ok {
 				_, _ = fmt.Fprintf(w, "%s=%s\n", k, oneLineValue(v))
 			}
+		}
+		if len(res.Sent) > 0 {
+			_, _ = fmt.Fprintf(w, "sent=%s\n", oneLineValue(strings.Join(res.Sent, ", ")))
 		}
 		for _, c := range res.Commands {
 			status := c.Note

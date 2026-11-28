@@ -234,7 +234,13 @@ session or space operation by request ID and never replay input.
 				if err := gateWithoutImageBuild(ctx); err != nil {
 					return err
 				}
-				return finishAttach(attachToSession(withExpectedHolder(ctx, holder), spaceName, name), spaceName, name)
+				err := attachToSession(withExpectedHolder(ctx, holder), spaceName, name)
+				if errors.Is(err, errChatSessionChanged) && !chatAttachNamesRoom(cmd) {
+					// The holder went before the dial: an exact attach
+					// without chat identities refuses in its own words.
+					err = errExactSessionChanged
+				}
+				return finishAttach(err, spaceName, name)
 			}
 			if err := ensureSpaceRunning(ctx, spaceName); err != nil {
 				return fmt.Errorf("ensure space %s: %w", spaceName, err)

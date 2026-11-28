@@ -1,0 +1,512 @@
+package recipe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// Outcomes of screen steps, beside the engine's other ones.
+const (
+	OutcomeUnexpectedScreen = "unexpected_screen"
+	OutcomeUnconfirmed      = "unconfirmed"
+	OutcomePartial          = "partial"
+)
+
+// KindOwnDraft is the kind a prompt screen has while it shows exactly the
+// text this run typed, nobody else has typed since and it was not submitted.
+const KindOwnDraft = "own_draft"
+
+// Terminal is the box's running session as a run drives it through box use.
+// Every method follows the caller's ctx.
+type Terminal interface {
+	// Look returns a fresh full frame.
+	Look(ctx context.Context) (Frame, error)
+	// Wait returns once the session's revision moves past since, or after
+	// at most timeout; the frame it returns is fresh and full.
+	Wait(ctx context.Context, since uint64, timeout time.Duration) (Frame, error)
+	// Key and Text return once the session accepted the input; an
+	// ErrInputUnknown (wrapped) means it may or may not have.
+	Key(ctx context.Context, name string) error
+	Text(ctx context.Context, text string) error
+}
+
+// ErrInputUnknown means input may have reached the session: never resent.
+var ErrInputUnknown = errors.New("the input may have reached the session")
+
+// waitSlice is one try of a longer wait: the session's own wait is bounded
+// (box use allows at most a minute), and the loop rechecks its deadline.
+const waitSlice = 30 * time.Second
+
+// draft is the text this run typed and saw, not yet submitted.
+type draft struct {
+	row  int    // the cursor row it was typed on
+	line string // that row as it showed the text (trailing spaces trimmed)
+	col  int    // the cursor column after it
+	peer uint64 // the peer revision when it was seen
+}
+
+// session is the run's view of the terminal.
+type session struct {
+	t       Terminal
+	screens *Screens
+	frame   Frame
+	looked  bool
+	peer0   uint64 // the peer revision when the run first looked
+	// showing and matches are the frame's screen and every match, after the
+	// own-draft rule; kinds maps each to its kind.
+	showing string
+	matches []string
+	draft   *draft
+	// typing is the text being typed until the prompt shows it whole: its
+	// echo, whole or in part, is this run's own text too.
+	typing *draft
+	start  string // the cursor row before typing (trailing spaces trimmed)
+	before *Frame // the frame Enter of the last submit was decided on
+	sent   []string
+}
+
+func (run *Run) screenSession(s *Step) (*session, bool) {
+	if run.term != nil {
+		return run.term, true
+	}
+	if run.Box.Terminal == nil {
+		run.end(s, OutcomeUnsupported, "a screen step needs the box's running session")
+		return nil, false
+	}
+	screens, ok, err := run.Recipe.ScreensFor(run.Box.Fields["agent"])
+	switch {
+	case err != nil:
+		run.end(s, OutcomeInvalid, err.Error())
+		return nil, false
+	case !ok:
+		run.end(s, OutcomeUnsupported, "no screens for agent "+run.Box.Fields["agent"])
+		return nil, false
+	}
+	run.term = &session{t: run.Box.Terminal, screens: screens}
+	return run.term, true
+}
+
+// look takes a fresh frame for step s (one the session does not hold),
+// classifies it and applies the guards that hold at phase ("key" before a
+// key, "wait" during a wait, "" otherwise). ok is false when the run ended.
+func (run *Run) look(ctx context.Context, s *Step, phase string) bool {
+	ss, ok := run.screenSession(s)
+	if !ok {
+		return false
+	}
+	f, err := ss.t.Look(ctx)
+	for err == nil && f.Holding {
+		f, err = ss.t.Wait(ctx, f.Revision, waitSlice)
+	}
+	if err != nil {
+		run.sessionError(ctx, s, err)
+		return false
+	}
+	return run.observe(s, f, phase)
+}
+
+// observe makes f the run's frame, classifies it and applies the guards.
+func (run *Run) observe(s *Step, f Frame, phase string) bool {
+	ss := run.term
+	if !ss.looked {
+		ss.looked, ss.peer0 = true, f.PeerRevision
+	}
+	ss.frame = f
+	showing, all, err := ss.screens.Showing(f, run.Inputs)
+	if err != nil {
+		run.end(s, OutcomeInvalid, err.Error())
+		return false
+	}
+	ss.showing, ss.matches = showing, all
+	run.vars["screen"] = showing
+	if showing == "" {
+		run.vars["screen"] = "none"
+	}
+	run.vars["peer_input"] = run.peerInput()
+	for _, g := range run.Recipe.Guards {
+		if g.If.While != "" && g.If.While != phase {
+			continue
+		}
+		if run.screenCond(g.If) {
+			run.end(s, g.Stop.Outcome, run.expand(g.Stop.Reason))
+			return false
+		}
+	}
+	return true
+}
+
+func (run *Run) peerInput() string {
+	if ss := run.term; ss != nil && ss.looked && ss.frame.PeerRevision != ss.peer0 {
+		return "yes"
+	}
+	return "no"
+}
+
+// ownDraft reports whether the frame shows exactly this run's unsubmitted
+// text, with no one else's input since it was seen.
+func (ss *session) ownDraft() bool {
+	f := ss.frame
+	if d := ss.draft; d != nil {
+		return !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && f.CursorCol == d.col &&
+			strings.TrimRight(cursorLine(f), " ") == d.line
+	}
+	if d := ss.typing; d != nil {
+		// Its echo so far: the row as it was, then a beginning of the text.
+		line := strings.TrimRight(cursorLine(f), " ")
+		return f.PeerRevision == d.peer && f.CursorRow == d.row && strings.HasPrefix(line, ss.start) && strings.HasPrefix(d.line, line)
+	}
+	return false
+}
+
+// kind is the kind of a matched screen; a prompt screen showing this run's
+// own draft is KindOwnDraft.
+func (ss *session) kind(name string) string {
+	sc, _ := ss.screens.Get(name)
+	if sc.Prompt && sc.Kind == "person" && ss.ownDraft() {
+		return KindOwnDraft
+	}
+	return sc.Kind
+}
+
+// screenCond evaluates a screen test on the run's frame.
+func (run *Run) screenCond(c Cond) bool {
+	ss := run.term
+	switch {
+	case c.Screen != "":
+		return ss.showing == c.Screen
+	case len(c.ScreenIn) > 0:
+		return ss.showing != "" && slices.Contains(c.ScreenIn, ss.showing)
+	case c.Kind != "":
+		return ss.showing != "" && ss.kind(ss.showing) == c.Kind
+	case c.AnyKind != "":
+		for _, m := range ss.matches {
+			if ss.kind(m) == c.AnyKind {
+				return true
+			}
+		}
+		return false
+	case c.PeerInput != "":
+		return run.peerInput() == c.PeerInput
+	}
+	return false
+}
+
+// isScreenCond reports a test that looks at the screen.
+func isScreenCond(c Cond) bool {
+	return c.Screen != "" || len(c.ScreenIn) > 0 || c.Kind != "" || c.AnyKind != "" || c.PeerInput != ""
+}
+
+// sessionError ends the run on a terminal failure: the caller's own stop,
+// or the session ending under it.
+func (run *Run) sessionError(ctx context.Context, s *Step, err error) {
+	if ctx.Err() != nil {
+		run.end(s, OutcomeUnconfirmed, "the caller stopped the run")
+		return
+	}
+	run.end(s, OutcomeUnconfirmed, "the session ended or could not be read: "+err.Error())
+}
+
+// expectOn ends the run unless the frame shows one of on.
+func (run *Run) expectOn(s *Step, on Names) bool {
+	if slices.Contains(on, run.term.showing) {
+		return true
+	}
+	saw := run.term.showing
+	if saw == "" {
+		saw = "no known screen"
+	}
+	run.end(s, OutcomeUnexpectedScreen, fmt.Sprintf("expected %s, saw %s", strings.Join(on, " or "), saw))
+	return false
+}
+
+// wait runs a wait step: for one of For, or for Gone to go, within Within or
+// the caller's deadline.
+func (run *Run) wait(ctx context.Context, s *Step) {
+	w := s.Wait
+	if !run.look(ctx, s, "wait") {
+		return
+	}
+	met := func() bool {
+		if w.Gone != "" {
+			return run.term.showing != w.Gone
+		}
+		return slices.Contains(w.For, run.term.showing)
+	}
+	wctx := ctx
+	if w.Within != "" {
+		d, _ := time.ParseDuration(w.Within) // checked by Check
+		var cancel context.CancelFunc
+		wctx, cancel = context.WithTimeout(ctx, d)
+		defer cancel()
+	}
+	for !met() {
+		if wctx.Err() != nil {
+			break
+		}
+		f, err := run.term.t.Wait(wctx, run.term.frame.Revision, waitSlice)
+		if err != nil {
+			if ctx.Err() == nil && wctx.Err() != nil {
+				break // within passed: an unmet look, not a failure
+			}
+			run.sessionError(ctx, s, err)
+			return
+		}
+		if f.Holding {
+			continue
+		}
+		if !run.observe(s, f, "wait") {
+			return
+		}
+	}
+	if met() {
+		run.vars["seen"] = "yes"
+		return
+	}
+	run.vars["seen"] = "no"
+	if ctx.Err() != nil {
+		run.end(s, OutcomeUnconfirmed, "the caller stopped the run")
+		return
+	}
+	if w.Gone != "" {
+		run.end(s, OutcomeUnconfirmed, w.Gone+" did not go")
+		return
+	}
+	// An unmet look ends the run unless the next step tests it.
+	run.unmetWait = s
+}
+
+// checkUnmetWait ends the run at an unmet wait unless next, the next step
+// on the run's path, is an if (or tested is set: a repeat's until follows).
+func (run *Run) checkUnmetWait(next *Step, tested bool) {
+	w := run.unmetWait
+	if w == nil || run.stopped {
+		return
+	}
+	run.unmetWait = nil
+	if tested || next != nil && next.If != nil {
+		return
+	}
+	want := w.Wait.For
+	saw := run.vars["screen"]
+	run.end(w, OutcomeUnconfirmed, fmt.Sprintf("waited for %s, saw %s", strings.Join(want, " or "), saw))
+}
+
+func (run *Run) key(ctx context.Context, s *Step) {
+	if !run.look(ctx, s, "key") || !run.expectOn(s, s.Key.On) {
+		return
+	}
+	if s.Key.Name == "enter" {
+		if sc, _ := run.term.screens.Get(run.term.showing); sc.Prompt || sc.Kind == "free" {
+			run.end(s, OutcomeInvalid, "Enter on the prompt is only submit, on text this run typed")
+			return
+		}
+	}
+	if err := run.term.t.Key(ctx, s.Key.Name); err != nil {
+		run.inputError(ctx, s, "key "+s.Key.Name, err)
+		return
+	}
+	run.term.draft = nil
+	run.term.sent = append(run.term.sent, "key "+s.Key.Name)
+}
+
+// inputError ends the run on input whose delivery failed or is unknown.
+func (run *Run) inputError(ctx context.Context, s *Step, what string, err error) {
+	run.result.Sent = append(run.term.sent, what+" (unknown)")
+	switch {
+	case errors.Is(err, ErrInputUnknown):
+		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box; nothing is sent again")
+	case ctx.Err() != nil:
+		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box before the caller stopped the run; nothing is sent again")
+	default:
+		run.end(s, OutcomeDeliveryUnknown, what+": "+err.Error()+"; nothing is sent again")
+	}
+}
+
+func (run *Run) typeText(ctx context.Context, s *Step) {
+	t := s.Type
+	text := t.Text
+	if t.Input != "" {
+		text = run.vars["input."+t.Input]
+	} else {
+		text = run.expand(text)
+	}
+	if !run.look(ctx, s, "key") || !run.expectOn(s, t.On) {
+		return
+	}
+	ss := run.term
+	if k := ss.kind(ss.showing); k != "free" {
+		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("text is typed only on an empty prompt; %s is %s", ss.showing, k))
+		return
+	}
+	f := ss.frame
+	// Text goes in at the cursor: what the row shows from there on (an
+	// empty prompt's placeholder, say) is not part of it.
+	start := cellPrefix(cursorLine(f), f.CursorCol)
+	want := start + text
+	col := f.CursorCol + ansi.StringWidth(text)
+	if text == "" || strings.ContainsAny(text, "\r\n\t") {
+		run.end(s, OutcomeInvalid, "the text to type is empty or holds line breaks or tabs")
+		return
+	}
+	if f.Cols == 0 || col >= f.Cols {
+		// It would wrap: the run could not see it whole on its row.
+		run.end(s, OutcomeNeedsHuman, "the text would wrap on the prompt; this run cannot check it, so nothing was typed")
+		return
+	}
+	ss.typing, ss.start = &draft{row: f.CursorRow, line: want, col: col, peer: f.PeerRevision}, start
+	defer func() { ss.typing = nil }()
+	if err := ss.t.Text(ctx, text); err != nil {
+		run.inputError(ctx, s, "text", err)
+		return
+	}
+	ss.sent = append(ss.sent, "text")
+	// Wait until the prompt shows exactly this text, under the caller's
+	// deadline; guards still apply to every frame.
+	for {
+		g := ss.frame
+		if !g.Holding && g.CursorRow == f.CursorRow && g.CursorCol == col && strings.TrimRight(cursorLine(g), " ") == want {
+			ss.draft, ss.typing = &draft{row: g.CursorRow, line: want, col: col, peer: g.PeerRevision}, nil
+			return
+		}
+		next, err := ss.t.Wait(ctx, g.Revision, waitSlice)
+		if err != nil {
+			run.result.Sent = append(ss.sent, "enter not sent")
+			if ctx.Err() != nil {
+				run.end(s, OutcomePartial, "text=queued enter=not_sent: the prompt never showed exactly the typed text")
+				return
+			}
+			run.end(s, OutcomePartial, "text=queued enter=not_sent: "+err.Error())
+			return
+		}
+		if next.Holding {
+			ss.frame = next
+			continue
+		}
+		if !run.observe(s, next, "") {
+			run.result.Sent = append(ss.sent, "enter not sent")
+			return
+		}
+	}
+}
+
+func (run *Run) submit(ctx context.Context, s *Step) {
+	if !run.look(ctx, s, "key") {
+		return
+	}
+	ss := run.term
+	if !ss.ownDraft() {
+		run.result.Sent = append(ss.sent, "enter not sent")
+		run.end(s, OutcomePartial, "text=queued enter=not_sent: the prompt no longer shows exactly the text this run typed")
+		return
+	}
+	before := ss.frame
+	if err := ss.t.Key(ctx, "enter"); err != nil {
+		run.inputError(ctx, s, "enter", err)
+		return
+	}
+	ss.draft, ss.before = nil, &before
+	ss.sent = append(ss.sent, "enter")
+}
+
+// readScreen reads fields from the screen or from the reply a submit added.
+func (run *Run) readScreen(ctx context.Context, s *Step) {
+	if !run.look(ctx, s, "") {
+		return
+	}
+	ss := run.term
+	var lines []string
+	if nb := s.Read.NewBlock; nb != nil {
+		if ss.before == nil {
+			run.end(s, OutcomeInvalid, "new_block reads the reply to a submit, and none was sent")
+			return
+		}
+		block, ok, err := NewReply(*ss.before, ss.frame, *nb)
+		if err != nil {
+			run.end(s, OutcomeInvalid, err.Error())
+			return
+		}
+		if ok {
+			lines = block
+		}
+	} else {
+		if !run.expectOn(s, s.Read.On) {
+			return
+		}
+		lines = ss.frame.CertainLines()
+	}
+	vals, err := ReadFields(lines, s.Read.Fields, run.Inputs)
+	if err != nil {
+		run.end(s, OutcomeInvalid, err.Error())
+		return
+	}
+	for k, v := range vals {
+		run.vars[k] = v
+	}
+}
+
+// cellPrefix is the part of line in its first col cells.
+func cellPrefix(line string, col int) string {
+	w := 0
+	for i, r := range line {
+		if w >= col {
+			return line[:i]
+		}
+		w += ansi.StringWidth(string(r))
+	}
+	return line
+}
+
+// cursorLine is the frame's line at the cursor row, or "" when it is not
+// among the lines (or may be cut).
+func cursorLine(f Frame) string {
+	i := f.CursorRow - f.StartRow
+	if i < 0 || i >= f.certain() {
+		return ""
+	}
+	return f.Lines[i]
+}
+
+// NeedsScreen reports whether a run for agent can reach a screen step (a
+// wait, key, type, submit, screen read or screen test): such a run needs
+// the box's running session before its first step. An if on the box's
+// agent follows only its branch for agent.
+func NeedsScreen(r *Recipe, agent string) bool { return stepsNeedScreen(r.Steps, agent) }
+
+func stepsNeedScreen(steps []Step, agent string) bool {
+	for _, s := range steps {
+		switch {
+		case s.Wait != nil || s.Key != nil || s.Type != nil || s.Submit != nil:
+			return true
+		case s.Read != nil && s.Read.From == "":
+			return true
+		case s.If != nil:
+			if isScreenCond(*s.If) {
+				return true
+			}
+			if a, ok := s.If.Box["agent"]; ok && len(s.If.Box) == 1 {
+				branch := s.Else
+				if a == agent {
+					branch = s.Then
+				}
+				if stepsNeedScreen(branch, agent) {
+					return true
+				}
+				continue
+			}
+			if stepsNeedScreen(s.Then, agent) || stepsNeedScreen(s.Else, agent) {
+				return true
+			}
+		case s.Repeat != nil:
+			if s.Repeat.Until != nil && isScreenCond(*s.Repeat.Until) || stepsNeedScreen(s.Repeat.Steps, agent) || stepsNeedScreen(s.Repeat.Else, agent) {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -1,8 +1,8 @@
 # Recipe runs: commands and box metadata
 
 Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
-Format, catalog and check are in [recipes](recipes.md); screen steps do not
-run yet and report `unsupported`.
+Format, catalog and check are in [recipes](recipes.md); screen steps in
+[recipe screen steps](recipe-screens.md).
 
 [FACT] `yoloctl recipe run NAME|--file PATH BOX [--input K=V]… [--stdin K]
 [--timeout D] [--json]` runs on the caller's side with the caller's own
@@ -62,9 +62,9 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L30) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
-2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L116) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
-3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L183) — `recipeBoxFields`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L269) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeCommandFailSafe`.
+2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L127) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
+3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L240) — `recipeBoxFields`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L329) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeCommandFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L34) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17) — `visibleReceipt`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L40) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.

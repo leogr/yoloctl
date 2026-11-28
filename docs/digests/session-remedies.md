@@ -87,7 +87,7 @@ live update was run. [5](#source-5) [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [View refusals](../../internal/session/view.go#L98-L212) — `Relay` first-frame check, `protocolMismatch`, `foreignHello`, `viewRefusal`; `attachView` at L194 and L288; `buildMismatch` and `holderMismatchReason` in stats.go.
+1. <a id="source-1"></a> [View refusals](../../internal/session/view.go#L105-L222) — `Relay` first-frame check, `protocolMismatch`, `foreignHello`, `viewRefusal`; `attachView` at L194 and L288; `buildMismatch` and `holderMismatchReason` in stats.go.
 2. <a id="source-2"></a> [Remedies](../../cmd/yoloctl/session_remedy.go#L1-L155) — `sessionRemedyOf`, `staleSessionInspectTimeout`, `resolveStaleSessionsFn`, `staleSessionError`, `staleSessionGuidance`, `conversationNote`, `staleSessionMessage`, `boxDriftMethod`, `collectBoxDrift`; callers in session_client.go `attachToSession` L121 and L207.
 3. <a id="source-3"></a> [Restart offer](../../cmd/yoloctl/controller_sessions.go#L250-L391) — `setAsideRecreations`; the `drift` closure L75, `restartConversationNote`.
 4. <a id="source-4"></a> [Controller view](../../cmd/yoloctl/controller_views.go#L291-L303) — `box.drift` in `runControllerView`; its registry entry in controller_internal.go L77.

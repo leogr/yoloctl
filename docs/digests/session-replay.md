@@ -88,7 +88,7 @@ These tests do not establish a live-VM pass or graphical parity.
 1. <a id="source-1"></a> [holder.go](../../internal/session/holder.go#L115) — `RunHolder`, `broadcast`, `retainReplay`, shutdown and marker outcomes.
 2. <a id="source-2"></a> [holder_view.go](../../internal/session/holder_view.go#L18) — `initView`, `flushRepliesLocked`, `resizeView`, `selectColorsLocked`, `admitView`.
 3. <a id="source-3"></a> [colors.go](../../internal/terminal/colors.go#L60) — shared `ColorQueries`, native overrides, bounded pending reports.
-4. <a id="source-4"></a> [view.go](../../internal/session/view.go#L177) — `attachView`, identity, snapshot and ordered event validation.
+4. <a id="source-4"></a> [view.go](../../internal/session/view.go#L184) — `attachView`, identity, snapshot and ordered event validation.
 5. <a id="source-5"></a> [Native snapshots](terminal-snapshots.md) — format, bounds, restoration and omitted resources.
 6. <a id="source-6"></a> [holder_client.go](../../internal/session/holder_client.go#L9) — per-viewer queue, deadlines and writer.
 7. <a id="source-7"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L224) — native `PassthroughHandler` and bounded control publication.

@@ -111,7 +111,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L67) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
 3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L18) — request/response types, `parseRequest`, `Run` input acceptance, history.
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.
-5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L52) — `InputActivity` framing and decoder.
+5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L59) — `InputActivity` framing and decoder.
 6. <a id="source-6"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L109) — peer activity and per-source bytes.
 7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.

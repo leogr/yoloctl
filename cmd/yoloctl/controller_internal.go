@@ -656,6 +656,7 @@ func runControllerWorker(ctx context.Context) error {
 func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 	var missing *missingBoxError
 	var changed sessionChangedError
+	var exact exactSessionChangedError
 	switch {
 	case log == nil:
 		return err
@@ -664,6 +665,9 @@ func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 			slog.String(prettylog.KeyRemedy, controller.MissingBoxRemedy))
 	case errors.As(err, &changed):
 		log.Outcome(prettylog.OutcomeFailed, changed.Error(), prettylog.Actor(logging.Box))
+	case errors.As(err, &exact):
+		log.Outcome(prettylog.OutcomeFailed, exact.Error(), prettylog.Actor(logging.Box),
+			slog.String(ExactSessionRefusalKey, "session_changed"))
 	default:
 		return err
 	}
@@ -676,8 +680,9 @@ func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 func controllerInternalStatus(stderr io.Writer, err error) int {
 	var missing *missingBoxError
 	var changed sessionChangedError
+	var exact exactSessionChangedError
 	var rendered *cliRenderedError
-	typed := errors.As(err, &missing) || errors.As(err, &changed)
+	typed := errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact)
 	if err != nil && (!typed || !errors.As(err, &rendered)) {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 	}

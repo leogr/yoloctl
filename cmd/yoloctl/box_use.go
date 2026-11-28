@@ -132,7 +132,7 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	req.View, req.Terminal, req.Term = true, false, "xterm-256color"
 	go func() {
 		err := target.Call(ctx, req, controller.ClientIO{In: input, Out: cmd.ErrOrStderr(), Err: cmd.ErrOrStderr(),
-			View: &drainingView{ReadWriteCloser: remote, detaching: &detaching}, Signals: signals})
+			View: &drainingView{ReadWriteCloser: remote, detaching: &detaching}, Signals: signals, Log: boxUseLogSink(cmd.Context())})
 		_ = input.Close()
 		_ = remote.Close()
 		done <- err

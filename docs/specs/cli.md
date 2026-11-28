@@ -184,7 +184,10 @@ nothing. [44](#source-44)
 from the caller's side, with the box's metadata as `${box.*}` and commands as
 ordinary `box exec` requests; it never starts or changes a box, prints the
 outcome first and only declared outputs, and uses a command's exit only when
-its receipt proves the command started. [45](#source-45)
+its receipt proves the command started. [45](#source-45) A run that reaches a
+screen step attaches first, through box use, to exactly the running launch
+the inventory proves, never starting one, and types only on an empty prompt
+what it then sees whole; Enter goes once, on that text. [46](#source-46)
 
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last
@@ -421,3 +424,4 @@ the writable layer require their tool's cache command or explicit recreation
 43. <a id="source-43"></a> [VM shell preflight](../../cmd/yoloctl/space.go#L1175).
 44. <a id="source-44"></a> [Recipes: format, catalog and check](../digests/recipes.md).
 45. <a id="source-45"></a> [Recipe runs: commands and box metadata](../digests/recipe-runs.md).
+46. <a id="source-46"></a> [Recipe runs: screen steps](../digests/recipe-screens.md).
