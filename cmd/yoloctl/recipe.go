@@ -163,6 +163,16 @@ type recipeCheck struct {
 	Agents           []recipeAgent     `json:"agents,omitempty"`
 	Guards           []string          `json:"guards,omitempty"`
 	AnswersQuestions bool              `json:"answers_questions"`
+	Frames           []recipeFrame     `json:"frames,omitempty"`
+}
+
+// recipeFrame is one replayed frame for one agent.
+type recipeFrame struct {
+	Revision uint64   `json:"revision"`
+	Agent    string   `json:"agent"`
+	Screen   string   `json:"screen,omitempty"`
+	Kind     string   `json:"kind,omitempty"`
+	Matches  []string `json:"matches,omitempty"`
 }
 
 type recipeAgent struct {
@@ -240,7 +250,7 @@ func writeRecipeCheck(w io.Writer, c recipeCheck) {
 			_, _ = fmt.Fprintf(w, "    %s\n", cmd)
 		}
 		if len(a.MissingKinds) > 0 && len(a.MissingKinds) < 4 {
-			_, _ = fmt.Fprintf(w, "    screens without kind: %s\n", strings.Join(a.MissingKinds, ", "))
+			_, _ = fmt.Fprintf(w, "    its screen set has no %s screen\n", strings.Join(a.MissingKinds, ", no "))
 		}
 	}
 	if len(c.Guards) > 0 {
@@ -309,7 +319,13 @@ sees and every screen that matches.`,
 				return asUserError(errors.New("check takes a recipe; a screen set is checked with the recipes that use it"))
 			}
 			c := checkItem(it)
+			if c.Valid && framesPath != "" {
+				if c.Frames, err = replayRecipeFrames(it, framesPath); err != nil {
+					return err
+				}
+			}
 			if asJSON {
+				// One JSON document, frames included: nothing else on stdout.
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")
 				if err := enc.Encode(c); err != nil {
@@ -317,12 +333,12 @@ sees and every screen that matches.`,
 				}
 			} else {
 				writeRecipeCheck(cmd.OutOrStdout(), c)
+				if framesPath != "" && c.Valid {
+					writeRecipeFrames(cmd.OutOrStdout(), framesPath, c.Frames)
+				}
 			}
 			if !c.Valid {
 				return asUserError(fmt.Errorf("recipe %s is invalid", c.Name))
-			}
-			if framesPath != "" {
-				return writeRecipeFrames(cmd.OutOrStdout(), it, framesPath)
 			}
 			return nil
 		},
@@ -333,19 +349,19 @@ sees and every screen that matches.`,
 	return cmd
 }
 
-func writeRecipeFrames(w io.Writer, it recipe.Item, path string) error {
+func replayRecipeFrames(it recipe.Item, path string) ([]recipeFrame, error) {
 	r, err := recipe.ParseRecipe(it.Raw)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return asUserError(err)
+		return nil, asUserError(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	frames, err := recipe.ReadFrames(f)
 	if err != nil {
-		return asUserError(fmt.Errorf("%s: %w", path, err))
+		return nil, asUserError(fmt.Errorf("%s: %w", path, err))
 	}
 	agents := map[string]bool{}
 	for a := range r.Screens {
@@ -359,30 +375,44 @@ func writeRecipeFrames(w io.Writer, it recipe.Item, path string) error {
 		names = append(names, a)
 	}
 	sort.Strings(names)
-	_, _ = fmt.Fprintf(w, "\n%d frames from %s (input patterns as placeholders)\n", len(frames), path)
+	out := []recipeFrame{}
 	for _, fr := range frames {
 		for _, a := range names {
 			scr, _, err := r.ScreensFor(a)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			shown, all, err := scr.Showing(fr, nil)
 			if err != nil {
-				return err
+				return nil, err
 			}
-			line := "no screen"
-			if shown != "" {
-				sc, _ := scr.Get(shown)
-				line = shown
-				if sc.Kind != "" {
-					line += " (" + sc.Kind + ")"
-				}
-				if len(all) > 1 {
-					line += " · also " + strings.Join(all[1:], ", ")
-				}
+			rf := recipeFrame{Revision: fr.Revision, Agent: a, Screen: shown, Matches: all}
+			if sc, ok := scr.Get(shown); ok {
+				rf.Kind = sc.Kind
 			}
-			_, _ = fmt.Fprintf(w, "  rev %d · %s: %s\n", fr.Revision, a, line)
+			out = append(out, rf)
 		}
 	}
-	return nil
+	return out, nil
+}
+
+func writeRecipeFrames(w io.Writer, path string, frames []recipeFrame) {
+	revs := map[uint64]bool{}
+	for _, f := range frames {
+		revs[f.Revision] = true
+	}
+	_, _ = fmt.Fprintf(w, "\n%d frames from %s (input patterns as placeholders)\n", len(revs), path)
+	for _, f := range frames {
+		line := "no screen"
+		if f.Screen != "" {
+			line = f.Screen
+			if f.Kind != "" {
+				line += " (" + f.Kind + ")"
+			}
+			if len(f.Matches) > 1 {
+				line += " · also " + strings.Join(f.Matches[1:], ", ")
+			}
+		}
+		_, _ = fmt.Fprintf(w, "  rev %d · %s: %s\n", f.Revision, f.Agent, line)
+	}
 }

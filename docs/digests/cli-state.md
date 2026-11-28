@@ -143,7 +143,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 15. <a id="source-15"></a> [cmd/yoloctl/controller_completion.go](../../cmd/yoloctl/controller_completion.go#L34) — completion routing.
 16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L43) — `applyAgentProfileDefaults` preserves explicit image selection.
 17. <a id="source-17"></a> [cmd/yoloctl/box_run_removed_test.go](../../cmd/yoloctl/box_run_removed_test.go#L1) — actual CLI/help/completion and controller removal regressions; supported agentless session flags.
-18. <a id="source-18"></a> [Completion registration](../../cmd/yoloctl/completion.go#L197) — `registerFlagCompleters`, `completeVMBackends`, `completeHostDirs`.
+18. <a id="source-18"></a> [Completion registration](../../cmd/yoloctl/completion.go#L205) — `registerFlagCompleters`, `completeVMBackends`, `completeHostDirs`.
 19. <a id="source-19"></a> [Linked adapters](../../internal/vm/vm.go#L47) — `BackendNames`.
 20. <a id="source-20"></a> [Completion regressions](../../cmd/yoloctl/completion_test.go#L24) — actual Cobra protocol for create/import, prefixes, aliases, unavailable host tools and image directories.
 21. <a id="source-21"></a> [Host command assembly](../../cmd/yoloctl/controller_lifecycle.go#L25) — `newClientRootCmd`.

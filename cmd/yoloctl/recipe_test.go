@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,5 +77,32 @@ func TestRecipeCheckFileAndFrames(t *testing.T) {
 	out, _, err = execCmd(t, newRecipeCmd(), "", "check", "quota", "--frames", frames)
 	if err != nil || !strings.Contains(out, "rev 104 · codex: prompt_while_working (free) · also working") {
 		t.Errorf("frames: %v\n%s", err, out)
+	}
+}
+
+// --json with --frames is one JSON document with the frames in it.
+func TestRecipeCheckJSONWithFrames(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	frames := filepath.Join("..", "..", "internal", "recipe", "testdata", "codex-status.jsonl")
+	out, _, err := execCmd(t, newRecipeCmd(), "", "check", "quota", "--frames", frames, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(strings.NewReader(out))
+	var got recipeCheck
+	if err := dec.Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if dec.More() {
+		t.Fatalf("extra output after the JSON document:\n%s", out)
+	}
+	found := false
+	for _, f := range got.Frames {
+		if f.Revision == 104 && f.Agent == "codex" && f.Screen == "prompt_while_working" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("frames %+v", got.Frames)
 	}
 }

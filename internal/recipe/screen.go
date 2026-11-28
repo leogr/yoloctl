@@ -6,12 +6,25 @@ import (
 	"strings"
 )
 
-// Frame is one screen observation: its visible lines and cursor.
+// Frame is one screen observation as `box use` reports it: Lines are the
+// screen rows from StartRow (the cursor row is absolute), and Truncated says
+// rows above StartRow or text at the end were left out.
 type Frame struct {
 	Revision  uint64
 	Lines     []string
+	StartRow  int
+	Truncated bool
 	CursorRow int
 	CursorCol int
+}
+
+// certain is how many lines from the top are known complete: on a truncated
+// frame the last one may be cut.
+func (f Frame) certain() int {
+	if f.Truncated && len(f.Lines) > 0 {
+		return len(f.Lines) - 1
+	}
+	return len(f.Lines)
 }
 
 // Screens is the resolved set for one agent: this recipe's extra screens
@@ -21,6 +34,8 @@ type Screens struct {
 	Set    string
 	names  []string
 	byName map[string]Screen
+	// shadowed are set screens a recipe's own screen of the same name hid.
+	shadowed []string
 }
 
 // Names lists the screens in the order they are tested.
@@ -38,6 +53,7 @@ func newScreens(agent, set string) *Screens {
 
 func (s *Screens) add(name string, sc Screen) {
 	if _, dup := s.byName[name]; dup {
+		s.shadowed = append(s.shadowed, name)
 		return
 	}
 	s.names = append(s.names, name)
@@ -52,7 +68,7 @@ var inputRef = regexp.MustCompile(`\$\{input\.([A-Za-z_][A-Za-z0-9_]*)\}`)
 // one non-capturing group. With inputs nil every input is a placeholder, for
 // checking a file before a run.
 func Pattern(p string, inputs map[string]string) (*regexp.Regexp, error) {
-	var missing string
+	var missing, bad string
 	expanded := inputRef.ReplaceAllStringFunc(p, func(m string) string {
 		name := inputRef.FindStringSubmatch(m)[1]
 		if inputs == nil {
@@ -63,10 +79,19 @@ func Pattern(p string, inputs map[string]string) (*regexp.Regexp, error) {
 			missing = name
 			return ""
 		}
+		if _, err := regexp.Compile(v); err != nil {
+			bad = name
+			return ""
+		}
 		return "(?:" + v + ")"
 	})
 	if missing != "" {
 		return nil, fmt.Errorf("pattern %q uses input %q, which was not given", p, missing)
+	}
+	// Each input must be a pattern by itself, so it cannot close the group
+	// it is put in (allow='x)|(?:.*' would otherwise match any line).
+	if bad != "" {
+		return nil, fmt.Errorf("input %q is not a pattern by itself", bad)
 	}
 	re, err := regexp.Compile(expanded)
 	if err != nil {
@@ -86,6 +111,9 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 			return false, nil
 		}
 	}
+	if len(sc.NotLine) > 0 && f.Truncated {
+		return false, nil // a left-out line could hold what must be absent
+	}
 	for _, p := range sc.NotLine {
 		re, err := Pattern(p, inputs)
 		if err != nil {
@@ -100,7 +128,8 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if f.CursorRow < 0 || f.CursorRow >= len(f.Lines) || !re.MatchString(f.Lines[f.CursorRow]) {
+		row := f.CursorRow - f.StartRow
+		if row < 0 || row >= f.certain() || !re.MatchString(f.Lines[row]) {
 			return false, nil
 		}
 	}
@@ -118,9 +147,10 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		// Exactly one line after the label, up to the next empty line: a
-		// command wrapped or cut over two lines never matches, so it gets no key.
-		block, ok := afterBlock(f.Lines, label)
+		// Exactly one line after the label, ended by an empty line on the
+		// frame: a command wrapped over two lines, or cut by the frame's end,
+		// never matches, so it gets no key.
+		block, ok := afterBlock(f.Lines[:f.certain()], label)
 		if !ok || len(block) != 1 || !re.MatchString(block[0]) {
 			return false, nil
 		}
@@ -138,7 +168,7 @@ func anyLine(lines []string, re *regexp.Regexp) bool {
 }
 
 // afterBlock is the non-empty lines after the first line matching label, up
-// to the next empty line.
+// to the next empty line; ok is false when no empty line ends them.
 func afterBlock(lines []string, label *regexp.Regexp) ([]string, bool) {
 	for i, l := range lines {
 		if !label.MatchString(l) {
@@ -152,7 +182,7 @@ func afterBlock(lines []string, label *regexp.Regexp) ([]string, bool) {
 		for ; j < len(lines) && strings.TrimSpace(lines[j]) != ""; j++ {
 			out = append(out, lines[j])
 		}
-		return out, true
+		return out, j < len(lines)
 	}
 	return nil, false
 }

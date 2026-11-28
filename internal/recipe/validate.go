@@ -71,17 +71,26 @@ func (b Bound) add(o Bound) Bound {
 	return out
 }
 
-func (b Bound) max(o Bound) Bound {
+// either is the most of two alternatives: the keys of the one that sends
+// more (they never both run), and every command line either can run.
+func (b Bound) either(o Bound) Bound {
+	keys := b
+	if o.KeyCount() > b.KeyCount() {
+		keys = o
+	}
 	out := newBound()
-	for _, m := range []struct{ dst, a, c map[string]int }{{out.Keys, b.Keys, o.Keys}, {out.Texts, b.Texts, o.Texts}, {out.Commands, b.Commands, o.Commands}} {
-		for k, v := range m.a {
-			m.dst[k] = max(m.dst[k], v)
-		}
-		for k, v := range m.c {
-			m.dst[k] = max(m.dst[k], v)
+	for k, v := range keys.Keys {
+		out.Keys[k] = v
+	}
+	for k, v := range keys.Texts {
+		out.Texts[k] = v
+	}
+	out.Enters = keys.Enters
+	for _, m := range []map[string]int{b.Commands, o.Commands} {
+		for k, v := range m {
+			out.Commands[k] = max(out.Commands[k], v)
 		}
 	}
-	out.Enters = max(b.Enters, o.Enters)
 	return out
 }
 
@@ -271,9 +280,11 @@ func Check(r *Recipe) Report {
 	return rep
 }
 
+// guardsStopOnPerson reports a guard that stops on a person's screen before
+// keys (a guard only during waits does not stop a key).
 func guardsStopOnPerson(gs []Guard) bool {
 	for _, g := range gs {
-		if g.If.Kind == "person" || g.If.AnyKind == "person" {
+		if (g.If.Kind == "person" || g.If.AnyKind == "person") && g.If.While != "wait" {
 			return true
 		}
 	}
@@ -628,6 +639,9 @@ func (c *checker) checkAgent(agent string) AgentReport {
 			c.refuse(0, "%v", err)
 		case ok:
 			c.scr = scr
+			for _, n := range scr.shadowed {
+				c.refuse(0, "extra screen %q has the name of a %s screen in set %s: give it its own name", n, agent, scr.Set)
+			}
 		}
 	}
 	for _, g := range c.r.Guards {
@@ -701,10 +715,13 @@ func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
 			c.screenNames(line, names)
 		case s.If != nil:
 			c.screenNames(line, condScreens(*s.If))
+			// Only a test of the agent alone decides both branches; with more
+			// fields (agent and name) a box of that agent can take either.
 			want, isAgent := s.If.Box["agent"]
 			thenOK, elseOK := true, true
 			if isAgent {
-				thenOK, elseOK = c.agent == want, c.agent != want
+				thenOK = c.agent == want
+				elseOK = c.agent != want || len(s.If.Box) > 1
 			}
 			tOut, tb, tEnd := typed, newBound(), true
 			eOut, eb, eEnd := typed, newBound(), true
@@ -720,8 +737,9 @@ func (c *checker) agentSteps(steps []Step, typed bool) (bool, Bound, bool) {
 					eEnd = false
 				}
 			}
-			typed = tOut || eOut
-			b = b.add(tb.max(eb))
+			// Text typed on a path that stopped never reaches a later submit.
+			typed = tOut && !tEnd || eOut && !eEnd
+			b = b.add(tb.either(eb))
 			if tEnd && eEnd {
 				return typed, b, true
 			}

@@ -150,7 +150,7 @@ func registerCompletions(root *cobra.Command) {
 
 		// recipe catalog: show/check = any recipe or screen set; edit/destroy = custom only.
 		{[]string{"recipe", "show"}, firstArgOnly(completeRecipes)},
-		{[]string{"recipe", "check"}, firstArgOnly(completeRecipes)},
+		{[]string{"recipe", "check"}, firstArgOnly(completeRunnableRecipes)},
 		{[]string{"recipe", "copy"}, copyArgs(completeRecipes)},
 		{[]string{"recipe", "edit"}, firstArgOnly(completeCustomRecipes)},
 		{[]string{"recipe", "destroy"}, firstArgOnly(completeCustomRecipes)},
@@ -362,6 +362,18 @@ func completeCustomCapabilities(_ *cobra.Command, _ []string, _ string) ([]cobra
 func completeRecipes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	custom, err := recipe.CustomNames()
 	return complete(append(recipe.BuiltinNames(), custom...), err)
+}
+
+// completeRunnableRecipes leaves out screen sets, which check refuses.
+func completeRunnableRecipes(c *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	all, dir := completeRecipes(c, args, prefix)
+	out := all[:0]
+	for _, n := range all {
+		if !strings.HasPrefix(n, recipe.ScreensPrefix) {
+			out = append(out, n)
+		}
+	}
+	return out, dir
 }
 
 func completeCustomRecipes(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {

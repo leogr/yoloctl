@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -197,7 +198,9 @@ func TestCodexNewReply(t *testing.T) {
 func TestPatternInputsAndWrappedCommand(t *testing.T) {
 	sc := Screen{After: &AfterOn{Label: "Bash command", Pattern: `^\s+${input.allow}\s*$`}}
 	in := map[string]string{"allow": `go test \./internal/chatui/( -run \w+)?`}
-	frame := func(lines ...string) Frame { return Frame{Lines: append([]string{"Bash command", ""}, lines...)} }
+	frame := func(lines ...string) Frame {
+		return Frame{Lines: append(append([]string{"Bash command", ""}, lines...), "", " Do you want to proceed?", " ❯ 1. Yes")}
+	}
 	for _, c := range []struct {
 		lines []string
 		want  bool
@@ -360,5 +363,95 @@ func TestCatalog(t *testing.T) {
 	}
 	if _, err := CustomNames(); err == nil || !strings.Contains(err.Error(), "may not reuse a built-in name") {
 		t.Errorf("shadowing a built-in: %v", err)
+	}
+}
+
+// archyAstra's slice-1 controls: a command of uncertain extent (cut by the
+// frame's end, or truncated) never matches; the cursor row is absolute.
+func TestFrameTruncationAndStartRow(t *testing.T) {
+	sc := Screen{After: &AfterOn{Label: "Bash command", Pattern: `^\s+pwd\s*$`}}
+	ended := Frame{Lines: []string{"Bash command", "", "  pwd"}}
+	if ok, _ := sc.Match(ended, nil); ok {
+		t.Error("a command ending at the frame's last line matched")
+	}
+	truncated := Frame{Lines: []string{"Bash command", "", "  pwd", ""}, Truncated: true}
+	if ok, _ := sc.Match(truncated, nil); ok {
+		t.Error("a command whose ending line is the truncated last line matched")
+	}
+	whole := Frame{Lines: []string{"Bash command", "", "  pwd", "", " ❯ 1. Yes"}, Truncated: true}
+	if ok, _ := sc.Match(whole, nil); !ok {
+		t.Error("a whole command on a truncated frame did not match")
+	}
+	prompt := Screen{CursorRow: `^❯\x{00A0}?$`, CursorCol: &Column{Exact: 2}}
+	lines := make([]string, 200)
+	lines[199] = "❯\u00a0"
+	if ok, _ := prompt.Match(Frame{Lines: lines, StartRow: 1, CursorRow: 200, CursorCol: 2}, nil); !ok {
+		t.Error("cursor row 200 on a frame starting at row 1 was not found")
+	}
+	if ok, _ := (Screen{NotLine: Names{"x"}, Line: Names{"y"}}).Match(Frame{Lines: []string{"y"}, Truncated: true}, nil); ok {
+		t.Error("not_line held on a truncated frame")
+	}
+}
+
+// Alternatives count once, a multi-field box test keeps both branches, and a
+// type on a stopped path never validates another path's submit.
+func TestCheckAlternativesAndPaths(t *testing.T) {
+	approve := `version: 1
+inputs: {answer: {default: "yes"}}
+screens: {claude: claude}
+steps:
+  - if: {input: {answer: "yes"}}
+    then: [{key: {name: enter, on: question}}]
+    else: [{key: {name: escape, on: question}}]
+`
+	if got := agentReport(t, Check(parse(t, approve)), "claude").Bound.KeyCount(); got != 1 {
+		t.Errorf("approve-like: at most %d keys, want 1", got)
+	}
+	named := `version: 1
+steps:
+  - if: {box: {agent: claude, name: review}}
+    then: [{exec: {run: [pwd]}}]
+    else: [{exec: {run: [hostname]}}]
+`
+	cmds := agentReport(t, Check(parse(t, named)), "claude").Bound.Commands
+	if _, ok := cmds["hostname"]; !ok {
+		t.Errorf("claude commands %v miss the else command", cmds)
+	}
+	stopped := `version: 1
+inputs: {x: {default: "a"}}
+screens: {claude: claude}
+steps:
+  - if: {input: {x: "a"}}
+    then:
+      - type: {text: hi, on: prompt_empty}
+      - stop: {outcome: ok}
+  - submit: {}
+`
+	if got := refusedFor(Check(parse(t, stopped)), "claude"); !strings.Contains(got, "submit with no type before it") {
+		t.Errorf("submit after a stopped type: refused %q", got)
+	}
+}
+
+// A person guard only during waits does not stop a key: answers questions.
+func TestWaitOnlyGuardAnswersQuestions(t *testing.T) {
+	base := "version: 1\nscreens: {claude: claude}\nguards:\n  - if: {any_kind: person%s}\n    stop: {outcome: needs_human}\nsteps:\n  - key: {name: escape, on: question}\n"
+	if !Check(parse(t, fmt.Sprintf(base, ", while: wait"))).AnswersQuestions {
+		t.Error("a wait-only person guard must leave answers questions: yes")
+	}
+	if Check(parse(t, fmt.Sprintf(base, ""))).AnswersQuestions {
+		t.Error("a person guard before keys must give answers questions: no")
+	}
+}
+
+// archyFable's slice-1 controls: an input that is not a pattern by itself is
+// refused (it could close its group); a recipe's own screen may not reuse a
+// name from its set.
+func TestInputMustBeAPatternAndNoShadowing(t *testing.T) {
+	if _, err := Pattern(`^\s+${input.allow}\s*$`, map[string]string{"allow": `x)|(?:.*`}); err == nil || !strings.Contains(err.Error(), "not a pattern by itself") {
+		t.Errorf("escaping input: %v", err)
+	}
+	src := "version: 1\nscreens: {claude: claude}\nextra_screens:\n  claude:\n    prompt_draft: {line: 'x', kind: person}\nsteps:\n  - key: {name: enter, on: prompt_draft}\n"
+	if got := refusedFor(Check(parse(t, src)), "claude"); !strings.Contains(got, `extra screen "prompt_draft" has the name of a claude screen in set claude`) {
+		t.Errorf("shadowing: refused %q", got)
 	}
 }

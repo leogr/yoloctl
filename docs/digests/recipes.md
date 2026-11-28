@@ -26,8 +26,16 @@ matches some line), `not_line`, `cursor_row`, `cursor_col` (exact or
 are exactly one line and it matches, so a wrapped command never matches). Its
 `kind` is free, closable (with `close_key`), person or busy; `prompt: true`
 marks the agent's input prompt. A recipe's extra screens are tested before
-its set's, each in file order; the first match is the screen shown.
-`${input.NAME}` enters a pattern as one group `(?:…)`. [4](#source-4)
+its set's, each in file order; the first match is the screen shown; an extra
+screen may not reuse a name from its set. `${input.NAME}` enters a pattern as
+one group `(?:…)`, and each input must be a pattern by itself, so it cannot
+close that group. [4](#source-4)
+
+[FACT] Frames keep `box use`'s row offset and truncation: the cursor row is
+absolute (lines start at `start_row`); on a truncated frame the last line
+counts as possibly cut, `not_line` never holds, and an `after` block must end
+with an empty line inside the certain lines, so a field of uncertain extent
+never qualifies a key. [4](#source-4)
 
 [FACT] Reads search from the first line matching `after` (that line
 included) to the next empty line and give `unavailable` when nothing matches.
@@ -37,15 +45,17 @@ before the command; recorded Codex frames give 57% context left and never the
 older 60%, also when it scrolled away and back. [4](#source-4) [5](#source-5)
 
 [FACT] `recipe check` validates the file, then walks the steps each agent can
-reach (`if: {box: {agent: …}}` branches, paths that end in `stop`). Per agent
+reach: paths that end in `stop` go no further, and `if: {box: {agent: X}}`
+skips its other branch for X only when the agent is the test's only field. Per agent
 it refuses a screen the agent's set lacks, `type` on a screen that is not
 free, Enter by `key` on a prompt screen (Enter on prompt text is `submit`) and
-a `submit` with no `type` before it; Enter on another screen, such as a
+a `submit` with no `type` before it on a path that reaches it; Enter on another screen, such as a
 question's selected option, is a key. It prints the most keys a run can send
-(keys, texts and Enters; repeats multiply, branches take the larger), every
-command line, the guards, and "answers questions: yes" when the recipe sends
-keys without a guard on a person's screen. `--frames FILE` replays recorded
-`box use` replies and prints each agent's screen per frame. [3](#source-3)
+(keys, texts and Enters; repeats multiply, of two branches the one sending
+more), every command line either branch can run, the guards, and "answers questions: yes" when the recipe sends
+keys without a person guard that acts before keys. `--frames FILE` replays
+recorded `box use` replies and prints each agent's screen per frame; with
+`--json` the frames are part of the one JSON document. [3](#source-3)
 [6](#source-6)
 
 [FACT] The catalog works like features: built-ins `quota`, `prompt`,
@@ -56,19 +66,20 @@ ls/show/copy/edit/destroy` share the catalog commands, `copy` keeps the file's
 bytes, and destroying a custom screen set lists the custom recipes using it.
 `check --file PATH` reads a recipe by path. [6](#source-6) [7](#source-7)
 
-[FACT] The built-ins carry three guards (a person's screen, someone else's
-input, a busy screen before a key). On recorded frames the Claude empty prompt
+[FACT] `quota` and `prompt` carry three guards (a person's screen, someone
+else's input, a busy screen before a key); `workdir-changes` has no screen
+step and no guard. On recorded frames the Claude empty prompt
 (`❯` + U+00A0, column 2), the usage panel before the other panel, and Codex's
 placeholder while working (`prompt_while_working`) versus a typed draft are
 recognised. [8](#source-8) [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L1) — `Recipe`, `Step`, `Cond`, `Screen`, `Names`, `Column`.
-2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L1) — `ParseRecipe`, `ParseScreenSet`, `recordLines`.
-3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L1) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
-4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L1) — `Pattern`, `Screen.Match`, `Showing`, `ReadFields`, `NewReply`.
-5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L1) — built-in bounds, saved Claude and Codex frames, new reply, wrapped command, Enter rules, catalog (fixtures in `internal/recipe/testdata`, reduced from recorded screens).
-6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L1) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`, `writeRecipeFrames`; tests in `cmd/yoloctl/recipe_test.go`.
-7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L1) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
+1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Cond`, `Screen`, `Names`, `Column`.
+2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`, `ParseScreenSet`, `recordLines`.
+3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L210) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
+4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L70) — `Pattern`, `Screen.Match`, `Showing`, `ReadFields`, `NewReply`.
+5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L60) — built-in bounds, saved Claude and Codex frames, new reply, wrapped command, Enter rules, catalog (fixtures in `internal/recipe/testdata`, reduced from recorded screens).
+6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`, `writeRecipeFrames`; tests in `cmd/yoloctl/recipe_test.go`.
+7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L48) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
 8. <a id="source-8"></a> [Built-ins](../../internal/recipe/builtin/quota.yaml#L1) — `quota.yaml`, `prompt.yaml`, `workdir-changes.yaml`, `screens/claude.yaml`, `screens/codex.yaml`.
