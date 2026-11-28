@@ -287,7 +287,7 @@ func accountPlans(ctx context.Context, space, name string) ([]agentplan.Shared, 
 	if err != nil {
 		return nil, err
 	}
-	return agentplan.ForAccount(sharedPlans(boxes), space, name), nil
+	return agentplan.ForAccount(sharedPlans(ctx, boxes), space, name), nil
 }
 
 // accountStateLeaf is one per-agent native-state leaf present in an account's

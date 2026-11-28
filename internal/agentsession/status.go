@@ -224,17 +224,38 @@ func (s *Status) LiveLaunch() bool { return s != nil && s.liveLaunch }
 // record without one learns it from the agent's first report.
 func (s *Status) LearnsID() bool { return s != nil && s.learns }
 
-// PlanReading is the box record's plan reading and the account and agent
-// that record was written for, or a nil plan. It is set also when the view
-// treats the record as stale because the declaration changed its account or
-// agent before a recreate, so the reading can still count for the identity
-// its existing container was created with; a record of another box never
-// gives one.
+// PlanReading is the plan reading this view read and the account and agent
+// its record was written for, set only when that record matched the
+// declaration (a tracked agent, its account and box ID); empty otherwise,
+// when ContainerPlan reads it by the container's identity instead.
 func (s *Status) PlanReading() (account, agent string, plan *agentplan.Reading) {
 	if s == nil {
 		return "", "", nil
 	}
 	return s.planAccount, s.planAgent, s.plan
+}
+
+// ContainerPlan is the plan reading of a box's existing container: its
+// record's plan when that record was written for the container's account and
+// agent and not for another box ID, with the current launch's unread reports
+// applied on a copy under the views' read allowance, as views apply them. The
+// declaration plays no part: an edit before a recreate changes neither the
+// container nor what it observed. Nil when there is no such record or
+// reading; it decides and writes nothing.
+func ContainerPlan(ctx context.Context, space, box, boxID, account, agent string) *agentplan.Reading {
+	profile, err := agentprofile.Lookup(agent)
+	if err != nil {
+		return nil
+	}
+	rec, ok, err := Load(space, box)
+	if err != nil || !ok || rec.Account != account || rec.Provider != agent || rec.BoxID != "" && boxID != "" && rec.BoxID != boxID {
+		return nil
+	}
+	rec.foldForView(ctx, box, FoldFor(profile))
+	if rec.Observed == nil {
+		return nil
+	}
+	return planReading(rec.Observed.Plan)
 }
 
 // Switched reports that the last observed conversation differs from the
@@ -386,15 +407,8 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 			st.Note = Untracked
 		}
 		return st
-	case rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID:
+	case rec.Account != cfg.Account || rec.Provider != cfg.Agent || (rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID):
 		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
-		return st
-	case rec.Account != cfg.Account || rec.Provider != cfg.Agent:
-		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
-		// Its saved plan still names the identity it was written for.
-		if rec.Observed != nil {
-			st.plan, st.planAccount, st.planAgent = planReading(rec.Observed.Plan), rec.Account, rec.Provider
-		}
 		return st
 	}
 	fold := rec.foldForView(ctx, cfg.Name, FoldFor(profile))
@@ -420,8 +434,9 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 			st.Observed.Diverged.Pending = fold.pendingDivergence
 		}
 	}
+	st.planAccount, st.planAgent = rec.Account, rec.Provider
 	if st.Observed != nil {
-		st.plan, st.planAccount, st.planAgent = st.Observed.Plan, rec.Account, rec.Provider
+		st.plan = st.Observed.Plan
 	}
 	st.liveLaunch = live && rec.Launch != nil && liveToken != "" && liveToken == rec.Launch.Token
 	if live && !st.liveLaunch {

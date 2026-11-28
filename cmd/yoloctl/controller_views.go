@@ -307,7 +307,7 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		if err != nil {
 			return true, err
 		}
-		return true, json.NewEncoder(out).Encode(boxInventoryView(boxes))
+		return true, json.NewEncoder(out).Encode(boxInventoryView(ctx, boxes))
 	case "image.inventory":
 		filter := "yoloctl/*"
 		if values := req.Flags["all"]; len(values) > 0 && values[0] == "true" {

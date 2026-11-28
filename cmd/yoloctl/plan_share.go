@@ -8,6 +8,7 @@ import (
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 )
 
@@ -15,9 +16,9 @@ import (
 // space, account and agent of the box's existing container. Any existing
 // container feeds it, running or stopped, with its box record's reading
 // when that record was written for the same account and agent; a box
-// without a container feeds and gets nothing. It reads only the reports the
-// resolver already read: no view asks a provider.
-func sharedPlans(boxes []boxstate.Box) map[agentplan.Key]agentplan.Shared {
+// without a container feeds and gets nothing. No view asks a provider: the
+// readings are the box records and their current reports.
+func sharedPlans(ctx context.Context, boxes []boxstate.Box) map[agentplan.Key]agentplan.Shared {
 	var reports []agentplan.Report
 	for _, b := range boxes {
 		key, ok := boxPlanKey(b)
@@ -25,7 +26,13 @@ func sharedPlans(boxes []boxstate.Box) map[agentplan.Key]agentplan.Shared {
 			continue
 		}
 		account, agent, plan := b.Conversation.PlanReading()
-		if plan == nil || account != key.Account || agent != key.Agent {
+		if account != key.Account || agent != key.Agent {
+			// The declaration no longer describes the container (an edit
+			// before a recreate, an untracked or agentless declaration):
+			// read what the container observed by its own identity.
+			plan = agentsession.ContainerPlan(ctx, b.Space, b.Name, b.Config.ID, key.Account, key.Agent)
+		}
+		if plan == nil {
 			continue
 		}
 		reports = append(reports, agentplan.Report{Key: key, Box: b.Name, Reading: *plan})
@@ -49,9 +56,9 @@ func boxPlanKey(b boxstate.Box) (agentplan.Key, bool) {
 }
 
 // boxInventoryView is the box.inventory reply for a space's resolved boxes.
-func boxInventoryView(boxes []boxstate.Box) []controllerBoxView {
+func boxInventoryView(ctx context.Context, boxes []boxstate.Box) []controllerBoxView {
 	view := make([]controllerBoxView, 0, len(boxes))
-	plans := sharedPlans(boxes)
+	plans := sharedPlans(ctx, boxes)
 	for _, box := range boxes {
 		view = append(view, controllerBoxView{State: box, Config: box.Config, Container: box.Container, Plan: boxSharedPlan(plans, box)})
 	}

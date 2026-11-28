@@ -184,7 +184,7 @@ func (src telemetrySource) inventory(ctx context.Context, accounts []spaceteleme
 	}
 	// Each inventory attaches the plans to its own copy: the account list is
 	// reused across inventories between its slower reads.
-	plans, plansErr := sharedPlans(boxes), plansUnavailable(boxes)
+	plans, plansErr := sharedPlans(ctx, boxes), plansUnavailable(boxes)
 	inv.Accounts = slices.Clone(inv.Accounts)
 	for i := range inv.Accounts {
 		if plansErr != nil {

@@ -102,7 +102,7 @@ func TestSharedPlanIsTheNewestPerAccountAndAgent(t *testing.T) {
 		planBox(t, "archy", "claude", "leogr", 14, 35),
 		planBox(t, "sol", "codex", "leogr", 13, 41),
 	}
-	shared := sharedPlans(boxes)
+	shared := sharedPlans(t.Context(), boxes)
 	for name, want := range map[string]string{"opus": "35% 14:00 archy", "archy": "35% 14:00 archy", "sol": "41% 13:00 sol"} {
 		if got := planOf(t, shared, boxes, name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
@@ -113,7 +113,7 @@ func TestSharedPlanIsTheNewestPerAccountAndAgent(t *testing.T) {
 	for i := range boxes {
 		describePlanBox(t, &boxes[i])
 	}
-	if planOf(t, sharedPlans(boxes), boxes, "opus") != "35% 14:00 archy" {
+	if planOf(t, sharedPlans(t.Context(), boxes), boxes, "opus") != "35% 14:00 archy" {
 		t.Fatal("a reread changed the reading or its observed time")
 	}
 }
@@ -134,7 +134,7 @@ func TestSharedPlanKeys(t *testing.T) {
 	elsewhere := planBox(t, "elsewhere", "claude", "leogr", 18, 80)
 	elsewhere.Space = "lab"
 	boxes = append(boxes, elsewhere)
-	shared := sharedPlans(boxes)
+	shared := sharedPlans(t.Context(), boxes)
 	for name, want := range map[string]string{
 		// A stopped container feeds the reading; a removed one neither feeds
 		// nor gets one; another space and an agentless box stay apart.
@@ -152,7 +152,7 @@ func TestSharedPlanKeys(t *testing.T) {
 	}
 	// Equal times: the first box by name.
 	tie := []boxstate.Box{planBox(t, "tie-b", "claude", "leogr", 9, 2), planBox(t, "tie-a", "claude", "leogr", 9, 1)}
-	if got := planOf(t, sharedPlans(tie), tie, "tie-b"); got != "1% 09:00 tie-a" {
+	if got := planOf(t, sharedPlans(t.Context(), tie), tie, "tie-b"); got != "1% 09:00 tie-a" {
 		t.Fatalf("tie: %q", got)
 	}
 }
@@ -182,7 +182,7 @@ func TestSharedPlanFollowsTheExistingContainer(t *testing.T) {
 	describePlanBox(t, &reborn)
 	boxes := []boxstate.Box{repointed, switched, replaced, reborn,
 		planBox(t, "peer", "codex", "main", 11, 41), planBox(t, "otherclaude", "claude", "other", 8, 3)}
-	shared := sharedPlans(boxes)
+	shared := sharedPlans(t.Context(), boxes)
 	for name, want := range map[string]string{
 		"repointed":   "29% 10:00 repointed",
 		"switched":    "29% 10:00 repointed",
@@ -197,6 +197,71 @@ func TestSharedPlanFollowsTheExistingContainer(t *testing.T) {
 	}
 }
 
+// A declaration edited to an untracked or agentless agent, or to manual
+// tracking, describes no conversation; the existing container still feeds
+// what it observed.
+func TestSharedPlanSurvivesAnyDeclarationEdit(t *testing.T) {
+	for name, edit := range map[string]func(*agentbox.Config){
+		"gemini":    func(c *agentbox.Config) { c.Agent = "gemini" },
+		"agentless": func(c *agentbox.Config) { c.Agent, c.Account = account.None, account.None },
+		"manual":    func(c *agentbox.Config) { c.AgentExtraArgs = []string{"--continue"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			planTest(t)
+			source := planBox(t, "source", "claude", "main", 10, 29)
+			edit(source.Config)
+			describePlanBox(t, &source)
+			if source.Conversation != nil && source.Conversation.Observed != nil {
+				t.Fatalf("the edited declaration still describes the record: %+v", source.Conversation)
+			}
+			boxes := []boxstate.Box{source, planBox(t, "peer", "claude", "main", 8, 7)}
+			if got := planOf(t, sharedPlans(t.Context(), boxes), boxes, "peer"); got != "29% 10:00 source" {
+				t.Fatalf("peer: %q", got)
+			}
+		})
+	}
+}
+
+// The container's newest reading may still be only in its current reports:
+// it feeds before and after a declaration edit.
+func TestSharedPlanReadsTheContainersCurrentReports(t *testing.T) {
+	f := newObserveFixture(t)
+	t.Cleanup(resetObservationViewBudget)
+	beginObservationViewBudget(t.Context())
+	source := planBox(t, "source", "claude", "main", 10, 29)
+	lock, err := agentsession.LockBox("dev", "source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, _, _ := agentsession.Load("dev", "source")
+	rec.LastGeneration = 1
+	rec.Assigned = &agentsession.Assigned{ID: "0f8fad5b-d9cb-469f-a165-70867728950e", At: planHour(9)}
+	rec.Launch = &agentsession.Launch{Generation: 1, Kind: agentsession.KindResume, State: agentsession.StateLaunched, Token: strings.Repeat("c", 32), At: planHour(9)}
+	err = agentsession.Save(lock, rec)
+	lock.Release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.reports[1] = []observe.Observation{{Offset: 10, Event: observe.StatusLine, AgentTS: planHour(11),
+		Plan: &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 41}}}}}
+	peer := planBox(t, "peer", "claude", "main", 8, 7)
+	describePlanBox(t, &source)
+	boxes := []boxstate.Box{source, peer}
+	if got := planOf(t, sharedPlans(t.Context(), boxes), boxes, "peer"); got != "41% 11:00 source" {
+		t.Fatalf("before the edit: %q", got)
+	}
+	source.Config.Account = "other"
+	describePlanBox(t, &source)
+	boxes = []boxstate.Box{source, peer}
+	shared := sharedPlans(t.Context(), boxes)
+	if got := planOf(t, shared, boxes, "peer"); got != "41% 11:00 source" {
+		t.Fatalf("after the account edit: %q", got)
+	}
+	if plans := agentplan.ForAccount(shared, "dev", "main"); len(plans) != 1 || plans[0].Windows[0].Used != 41 {
+		t.Fatalf("the original account: %+v", plans)
+	}
+}
+
 // The chat's inventory carries the shared reading beside each box's own
 // reading and session values.
 func TestBoxInventoryCarriesTheSharedPlan(t *testing.T) {
@@ -204,7 +269,7 @@ func TestBoxInventoryCarriesTheSharedPlan(t *testing.T) {
 	opus := planBox(t, "opus", "claude", "leogr", 10, 29)
 	cost := 0.5
 	opus.Conversation.Observed.Session = &agentsession.SessionView{CostUSD: &cost, At: planHour(10)}
-	view := boxInventoryView([]boxstate.Box{opus, planBox(t, "archy", "claude", "leogr", 14, 35)})
+	view := boxInventoryView(t.Context(), []boxstate.Box{opus, planBox(t, "archy", "claude", "leogr", 14, 35)})
 	raw, err := json.Marshal(view[0])
 	if err != nil {
 		t.Fatal(err)
