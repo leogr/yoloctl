@@ -1,6 +1,6 @@
 # Exact-session chat attachment
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the live view's controller refusal and the order of waits at the same time on `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
 
 [FACT] The host proves a box's running launch from the inventory alone
 (`verifiedLaunch`): runtime and session running, the recorded launch
@@ -12,7 +12,8 @@ same launch; a replacement drops them at once. [1](#source-1) [2](#source-2)
 
 [FACT] The On you view lists a box whose report is a permission, input or
 dialog wait (never activity) for a proven launch, keyed by account and
-launch. A stale report or a failed latest read keeps the row as "status
+launch, ordered with the questions by the wait's report time; waits with
+the same time are listed by account, the same at every draw. A stale report or a failed latest read keeps the row as "status
 unavailable" with no action. Otherwise its one action, Attach to this
 session, resolves the member again and opens it only if the host still names
 the same running box with that same launch (this action's lookup alone
@@ -99,8 +100,10 @@ as the caller does; leaving the view cancels and joins the call (a receipt
 already received (success, exit, detach with its request or an uncertain
 receipt) is kept, also over a later cancel; two-minute fail-safe
 for that join); the end shows an uncertain receipt with its
-operation ID, the exit status, the controller's reason or the holder's
-refusal, "the session ended" for a clean exit, and a diagnostic line only
+operation ID, the controller's reason, the refusal it rendered as its
+outcome (a session that changed before the holder was reached says "This
+session changed. Select its current wait.", not its exit status), the exit
+status or the holder's refusal, "the session ended" for a clean exit, and a diagnostic line only
 for an end nothing explains. The activating Enter stays consumed through its
 repeats until released, and only an admitted press has its release sent. Ctrl+] or Back returns to the list; Full session
 opens the exact Attach. When Act here ends by itself the view holds:
@@ -118,7 +121,7 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L188) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
 2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L222) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L225) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L230) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.

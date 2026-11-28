@@ -10,15 +10,17 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
 
-// An exact attach to a replaced holder, through the worker's refusal
-// handling, a real controller server and client, box use and the CLI
-// renderer: the person sees the refusal once, exit 2, no handshake line.
-func TestExactRefusalShowsOnceThroughTheController(t *testing.T) {
+// exactRefusalController is a real controller server and client whose
+// worker refuses an exact attach to a replaced holder through the worker's
+// own refusal handling.
+func exactRefusalController(t *testing.T) func(context.Context, controller.Request, controller.ClientIO) error {
+	t.Helper()
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "dev", Generation: "gen"}
 	server := controller.Server{Hello: hello, Operations: controllerOperations, Receipts: controller.Receipts{Dir: t.TempDir()}}
 	server.Execute = func(ctx context.Context, _ controller.Principal, req controller.Request, streams controller.Streams) (int, error) {
@@ -50,6 +52,14 @@ func TestExactRefusalShowsOnceThroughTheController(t *testing.T) {
 		<-done
 		return err
 	}
+	return call
+}
+
+// An exact attach to a replaced holder, through the worker's refusal
+// handling, a real controller server and client, box use and the CLI
+// renderer: the person sees the refusal once, exit 2, no handshake line.
+func TestExactRefusalShowsOnceThroughTheController(t *testing.T) {
+	call := exactRefusalController(t)
 	var out, diag bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetContext(t.Context())
@@ -64,6 +74,19 @@ func TestExactRefusalShowsOnceThroughTheController(t *testing.T) {
 	all := diag.String() + shown.String()
 	if classifyError(e) != 2 || strings.Count(all, errChatSessionChanged.Error()) != 1 || strings.Contains(all, "handshake") || strings.Contains(all, "Error:") {
 		t.Fatalf("exit=%d err=%v stderr=%q shown=%q", classifyError(e), e, diag.String(), shown.String())
+	}
+}
+
+// The same refusal reaching the chat's live view: the view ends with the
+// controller's sentence, not with the bare exit status.
+func TestExactRefusalNamesItselfInTheLiveView(t *testing.T) {
+	cmd := &cobra.Command{}
+	var frames []chatui.PeekFrameMsg
+	cio := &chatViewIO{frame: func(f chatui.PeekFrameMsg) { frames = append(frames, f) }, inputs: make(chan []byte), replica: &liveReplica{}}
+	cmd.SetContext(context.WithValue(t.Context(), chatViewIOKey{}, cio))
+	e := callControllerChatView(cmd, controllerTarget{Operator: true, Call: exactRefusalController(t)}, controller.Request{ID: "old-holder-qa-exact-12", Method: "box.attach", Space: "dev", Args: []string{"qa"}})
+	if e == nil || e.Error() != errChatSessionChanged.Error() || len(frames) != 0 {
+		t.Fatalf("live view ended with %v (want %q), frames %d", e, errChatSessionChanged.Error(), len(frames))
 	}
 }
 

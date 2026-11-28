@@ -244,8 +244,8 @@ func joinLiveCall(done <-chan error, cancel context.CancelFunc, req controller.R
 }
 
 // liveOutcome names how a live view ended. A structured outcome comes
-// first: an uncertain receipt with its operation ID, the session's exit
-// status, the holder's refusal. A diagnostic line explains only an end
+// first: an uncertain receipt with its operation ID, the controller's
+// refusal, the session's exit status, the holder's refusal. A diagnostic line explains only an end
 // nothing else explains.
 func liveOutcome(ctx context.Context, remoteErr, frontErr error, diagnostic string) error {
 	var exit *controller.ExitError
@@ -260,6 +260,11 @@ func liveOutcome(ctx context.Context, remoteErr, frontErr error, diagnostic stri
 		return remoteErr
 	case errors.As(remoteErr, &exit) && exit.Message != "":
 		return errors.New(exit.Message)
+	case errors.As(remoteErr, &exit) && exit.Outcome != "":
+		// A refusal the controller rendered as its outcome, such as a
+		// session that changed before the holder was reached: box use shows
+		// it in the log, the live view says it here.
+		return errors.New(exit.Outcome)
 	case errors.As(remoteErr, &exit):
 		return fmt.Errorf("the session ended with status %d", exit.Status)
 	case canceledCall && ctx.Err() != nil:

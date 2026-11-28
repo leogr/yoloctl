@@ -260,3 +260,45 @@ func TestCallExitCarriesOnlyTheLastOutcomeRemedyOfAKnownFailure(t *testing.T) {
 		})
 	}
 }
+
+// A known failure the host rendered carries that outcome record's message:
+// the last explicit outcome only, a failed one only, and never from a sink
+// that did not render it, a step, or an uncertain or interrupted result.
+func TestCallExitCarriesTheRenderedFailureMessage(t *testing.T) {
+	failed := func(msg string) Frame {
+		return logFrame(t, slog.LevelError, msg, prettylog.Outcome(prettylog.OutcomeFailed), prettylog.Actor("box"))
+	}
+	refusal := "This session changed. Select its current wait."
+	for _, tc := range []struct {
+		name   string
+		frames []Frame
+		sink   LogSink
+		state  string
+		want   string
+	}{
+		{"a rendered failure", []Frame{failed(refusal)}, nil, "", refusal},
+		{"the last outcome only", []Frame{failed("earlier"), failed(refusal)}, nil, "", refusal},
+		{"a later ok outcome", []Frame{failed(refusal), logFrame(t, slog.LevelInfo, "ready", prettylog.Outcome(prettylog.OutcomeOK))}, nil, "", ""},
+		{"an unknown outcome", []Frame{logFrame(t, slog.LevelWarn, "may be uncertain", prettylog.Outcome(prettylog.OutcomeUnknown))}, nil, "", ""},
+		{"a later unknown outcome", []Frame{failed(refusal), logFrame(t, slog.LevelWarn, "may be uncertain", prettylog.Outcome(prettylog.OutcomeUnknown))}, nil, "", ""},
+		{"a failed step is not an outcome", []Frame{logFrame(t, slog.LevelError, "Building image", slog.String(prettylog.KeyStep, "s.1"), slog.String(prettylog.KeyState, "failed"))}, nil, "", ""},
+		{"a sink that failed did not render", []Frame{failed(refusal)}, failingSink{}, "", ""},
+		{"uncertain result", []Frame{failed(refusal)}, nil, "uncertain", ""},
+		{"interrupted result", []Frame{failed(refusal)}, nil, "interrupted", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, _ := fakeController(t, append(tc.frames, Frame{Type: "exit", Status: 2, State: tc.state})...)
+			err := Call(t.Context(), conn, hello(), request("box.attach"), ClientIO{Err: &bytes.Buffer{}, Log: tc.sink})
+			var exit *ExitError
+			if !errors.As(err, &exit) {
+				t.Fatalf("err %v", err)
+			}
+			if exit.Outcome != tc.want {
+				t.Fatalf("outcome %q, want %q", exit.Outcome, tc.want)
+			}
+			if exit.Message != "" || exit.Error() != "command exited with status 2" {
+				t.Fatalf("the exit's own text changed: %q / %q", exit.Message, exit.Error())
+			}
+		})
+	}
+}

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -166,6 +168,9 @@ func TestLiveOutcomeKeepsTheStructuredReason(t *testing.T) {
 		want          string
 	}{
 		{&controller.ExitError{Status: 3}, nil, "the session ended with status 3"},
+		{&controller.ExitError{Status: 2, Rendered: true, Outcome: session.SessionChangedReason}, fmt.Errorf("%w: %w", session.ErrHandshake, io.EOF), session.SessionChangedReason},
+		{&controller.ExitError{Status: 2, Rendered: true}, fmt.Errorf("%w: %w", session.ErrHandshake, io.EOF), "the session ended with status 2"},
+		{&controller.ExitError{Status: 1, Message: "no box qa", Rendered: true, Outcome: "no box qa in space dev"}, nil, "no box qa"},
 		{nil, errors.New(session.SessionChangedReason), session.SessionChangedReason},
 		{unknown, nil, unknown.Error()},
 		{nil, nil, "the session ended"}, // EXIT(0): a clean end, not the note

@@ -3,6 +3,7 @@ package chatui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -218,10 +219,13 @@ func sortOnYou(rows []onYouRow, order map[string]int) {
 
 // terminalRows are the enrolled boxes whose current agent session reports
 // a wait for a launch the host proved: a stale or missing report, a state
-// taken from activity, or an unproven launch lists nothing.
+// taken from activity, or an unproven launch lists nothing. They come in
+// account order, so waits reported at the same instant keep their places
+// from one draw to the next.
 func (m *Model) terminalRows(now time.Time) []onYouRow {
 	var rows []onYouRow
-	for account, rt := range m.runtime {
+	for _, account := range slices.Sorted(maps.Keys(m.runtime)) {
+		rt := m.runtime[account]
 		id := m.opts.Identities[account]
 		if !id.Box || id.Human || rt.Launch.BoxID == "" || rt.Launch.Holder == "" {
 			continue

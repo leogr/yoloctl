@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -240,5 +241,33 @@ func TestExactActionDuringAPendingLookupChangesNothing(t *testing.T) {
 	m.Update(pending())
 	if len(*attached) != 1 || (*attached)[0].Generation != 0 || (*attached)[0].Holder != "" {
 		t.Fatalf("ordinary attach: %+v", *attached)
+	}
+}
+
+// Waits reported at the same instant keep their order from one build of
+// the list to the next: by account, whatever order the runtime map walks.
+func TestEqualTimeWaitsKeepTheirOrder(t *testing.T) {
+	m, _, _ := terminalModel(t)
+	names := []string{"msol5", "msol6", "mopus2", "magy"}
+	m.opts.Identities = map[string]Identity{}
+	runtime := map[string]AgentRuntime{}
+	now := time.Now()
+	for i, a := range names {
+		m.opts.Identities[a] = Identity{Name: a[1:], Nick: a[1:], Box: true, Agent: "codex"}
+		runtime[a] = waiting(LaunchIdentity{BoxID: "box-" + a, Generation: uint64(i + 1), Holder: a + "@h"}, StateWaitingInput, now)
+	}
+	m.Update(AgentsMsg{Runtime: runtime, At: now})
+	want := []string{"magy", "mopus2", "msol5", "msol6"}
+	for range 200 {
+		rows, _ := m.onYouRows()
+		var got []string
+		for _, r := range rows {
+			if r.wait != nil {
+				got = append(got, r.wait.account)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("equal-time waits in order %v, want %v", got, want)
+		}
 	}
 }
