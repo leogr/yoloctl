@@ -1,0 +1,924 @@
+From: Leonardo Grasso <me@leonardograsso.com>
+Subject: [PATCH] fix(mermaid-text): keep return arrows into different nodes apart
+
+Reserve each back edge's tip and the cell just outside it for the edges
+into that node, so another return line never runs through them and is cut
+by the tip. Merge parallel back-edge corridors only for returns into the
+same node: merged, returns into different nodes ran on one line. In LR/RL,
+a return label may not cover its own line, touch a line of a return into
+another node, or be nearer such a line than its own; beside such a return
+it first takes a place directly beside its own line, nearest its own tip.
+Include the drawing updates for these labels and regressions for both
+directions.
+
+diff --git a/crates/mermaid-text/src/layout/grid.rs b/crates/mermaid-text/src/layout/grid.rs
+index ac99e29..d93cb4b 100644
+--- a/crates/mermaid-text/src/layout/grid.rs
++++ b/crates/mermaid-text/src/layout/grid.rs
+@@ -310,6 +310,13 @@ pub struct Grid {
+     /// elsewhere. An edge may cross a border only perpendicularly and never
+     /// travel along it.
+     sg_border: Vec<Vec<u8>>,
++    /// Back-edge arrow tips and the cell just outside each, by the
++    /// destination node they serve. Another edge never routes through
++    /// them, so a tip cannot land on a line that belongs to someone else.
++    reserved: HashMap<(usize, usize), usize>,
++    /// The destination of the edge being routed, which may use its own
++    /// reserved cells (back edges into one node share their corridor).
++    route_owner: Option<usize>,
+     /// Total columns.
+     width: usize,
+     /// Total rows.
+@@ -347,11 +354,41 @@ impl Grid {
+             hyperlink: vec![vec![None; width]; height],
+             hyperlink_urls: Vec::new(),
+             sg_border: vec![vec![0u8; width]; height],
++            reserved: HashMap::new(),
++            route_owner: None,
+             width,
+             height,
+         }
+     }
+ 
++    /// Reserve `cells` for the edges into destination `owner`.
++    pub(crate) fn reserve(&mut self, cells: &[(usize, usize)], owner: usize) {
++        for &cell in cells {
++            if cell.0 < self.width && cell.1 < self.height {
++                self.reserved.entry(cell).or_insert(owner);
++            }
++        }
++    }
++
++    /// Set the destination of the edge about to be routed.
++    pub(crate) fn set_route_owner(&mut self, owner: Option<usize>) {
++        self.route_owner = owner;
++    }
++
++    /// Whether `(col, row)` is reserved for another destination than the
++    /// edge being routed.
++    pub(crate) fn reserved_for_other(&self, col: usize, row: usize) -> bool {
++        self.reserved
++            .get(&(col, row))
++            .is_some_and(|&owner| Some(owner) != self.route_owner)
++    }
++
++    /// A node box or another destination's reserved cell: what the router's
++    /// fast paths may not cross.
++    pub(crate) fn blocks_route(&self, col: usize, row: usize) -> bool {
++        self.is_node_box(col, row) || self.reserved_for_other(col, row)
++    }
++
+     /// Whether a cell-by-cell `path` obeys the subgraph border rule that A*
+     /// applies: a border line cell is entered perpendicularly and left
+     /// straight through; corners and titles are never used. The first and
+@@ -1614,6 +1651,9 @@ impl Grid {
+                 // Subgraph borders: cross one cell perpendicularly, never
+                 // travel along them, never through a corner or the title.
+                 let goal = nc == col2 && nr == row2;
++                if !goal && self.reserved_for_other(nc, nr) {
++                    continue;
++                }
+                 let vertical_move = dir_idx == 1 || dir_idx == 3;
+                 if !goal {
+                     match self.sg_border[nr][nc] {
+diff --git a/crates/mermaid-text/src/layout/nudge.rs b/crates/mermaid-text/src/layout/nudge.rs
+index cbdc7db..54dc805 100644
+--- a/crates/mermaid-text/src/layout/nudge.rs
++++ b/crates/mermaid-text/src/layout/nudge.rs
+@@ -93,7 +93,7 @@ struct HaloRun {
+ pub(crate) fn run(
+     grid: &mut Grid,
+     paths: &mut [Option<Vec<(usize, usize)>>],
+-    edge_is_back: &[bool],
++    back_target: &[Option<usize>],
+     edge_has_label: &[bool],
+     node_boxes: &[(usize, usize, usize, usize)],
+     options: (bool, bool),
+@@ -105,7 +105,7 @@ pub(crate) fn run(
+         &segments,
+         paths,
+         grid,
+-        edge_is_back,
++        back_target,
+         preserve_back_edge_endpoints,
+     );
+     apply_shifts(grid, paths, shifts, &tip_for);
+@@ -191,13 +191,14 @@ fn plan_parallel_merges(
+     segments: &[Segment],
+     paths: &[Option<Vec<(usize, usize)>>],
+     grid: &Grid,
+-    edge_is_back: &[bool],
++    back_target: &[Option<usize>],
+     preserve_endpoints: bool,
+ ) -> Vec<Shift> {
+     let mut shifts = Vec::new();
++    let target = |edge_idx: usize| back_target.get(edge_idx).copied().flatten();
+     let horizontals: Vec<&Segment> = segments
+         .iter()
+-        .filter(|s| edge_is_back.get(s.edge_idx).copied().unwrap_or(false))
++        .filter(|s| target(s.edge_idx).is_some())
+         .filter(|s| s.axis == Axis::Horizontal)
+         .filter(|s| s.range.1 - s.range.0 + 1 >= MIN_SEGMENT_LEN_FOR_NUDGE)
+         // Moving a segment that contains the first or last waypoint moves the
+@@ -220,6 +221,11 @@ fn plan_parallel_merges(
+             if a.edge_idx == b.edge_idx {
+                 continue;
+             }
++            // Only returns into the same node share a corridor: merged, two
++            // returns into different nodes would run on one line.
++            if target(a.edge_idx) != target(b.edge_idx) {
++                continue;
++            }
+             if already_shifted.contains(&a.edge_idx) || already_shifted.contains(&b.edge_idx) {
+                 continue;
+             }
+diff --git a/crates/mermaid-text/src/layout/router.rs b/crates/mermaid-text/src/layout/router.rs
+index d7f221f..2154e51 100644
+--- a/crates/mermaid-text/src/layout/router.rs
++++ b/crates/mermaid-text/src/layout/router.rs
+@@ -23,7 +23,7 @@
+ //! `paths[edge_idx]` without any remapping.
+ 
+ use crate::layout::Grid;
+-use crate::layout::grid::{Attach, DIR_DOWN, DIR_UP};
++use crate::layout::grid::{Attach, DIR_DOWN, DIR_UP, arrow};
+ use crate::types::{Direction, Graph, NodeShape};
+ 
+ // ---------------------------------------------------------------------------
+@@ -79,6 +79,31 @@ pub(crate) fn route_all(
+         }
+     }
+ 
++    // Each back edge's tip and the cell just outside it belong to the edges
++    // into that destination: another return line routed past the node first
++    // would otherwise run through them and be cut by the tip.
++    let owner_of = |edge_idx: usize| {
++        graph
++            .nodes
++            .iter()
++            .position(|node| node.id == graph.edges[edge_idx].to)
++    };
++    for edge_idx in 0..n {
++        if drawn[edge_idx] || !is_back(edge_idx) {
++            continue;
++        }
++        let (Some(Some((_, dst))), Some(owner)) = (attach_points.get(edge_idx), owner_of(edge_idx))
++        else {
++            continue;
++        };
++        let outside = if tip_for(edge_idx) == arrow::LEFT {
++            (dst.col + 1, dst.row)
++        } else {
++            (dst.col, dst.row + 1)
++        };
++        grid.reserve(&[(dst.col, dst.row), outside], owner);
++    }
++
+     // Route shortest edges first: fewer cells between endpoints means fewer
+     // obstacles to compete with when claiming corridor space.
+     let order = order_edges(graph, attach_points);
+@@ -94,6 +119,7 @@ pub(crate) fn route_all(
+         let (src, dst) = (*src, *dst);
+         let tip = tip_for(edge_idx);
+         let back = is_back(edge_idx);
++        grid.set_route_owner(owner_of(edge_idx));
+ 
+         let path = if back {
+             // Back-edges always use A* with high InnerArea cost to bias them
+@@ -157,6 +183,7 @@ pub(crate) fn route_all(
+ 
+         paths[edge_idx] = path;
+     }
++    grid.set_route_owner(None);
+ 
+     paths
+ }
+@@ -207,13 +234,13 @@ fn try_straight_route(
+     if src.col == dst.col {
+         // Same column — try vertical straight line.
+         let (r0, r1) = min_max(src.row, dst.row);
+-        if (r0..=r1).all(|r| !grid.is_node_box(src.col, r)) {
++        if (r0..=r1).all(|r| !grid.blocks_route(src.col, r)) {
+             return grid.route_edge(src.col, src.row, dst.col, dst.row, horizontal_first, tip);
+         }
+     } else if src.row == dst.row {
+         // Same row — try horizontal straight line.
+         let (c0, c1) = min_max(src.col, dst.col);
+-        if (c0..=c1).all(|c| !grid.is_node_box(c, src.row)) {
++        if (c0..=c1).all(|c| !grid.blocks_route(c, src.row)) {
+             return grid.route_edge(src.col, src.row, dst.col, dst.row, horizontal_first, tip);
+         }
+     }
+@@ -440,7 +467,7 @@ fn l_cost(grid: &Grid, src: Attach, dst: Attach, hv_first: bool) -> Option<u32>
+     };
+     for c in c0..=c1 {
+         for r in r0..=r1 {
+-            if grid.is_node_box(c, r) && !(c == dst.col && r == dst.row) {
++            if grid.blocks_route(c, r) && !(c == dst.col && r == dst.row) {
+                 return None;
+             }
+             cost += grid.edge_occupied_cost(c, r);
+@@ -460,7 +487,7 @@ fn l_cost(grid: &Grid, src: Attach, dst: Attach, hv_first: bool) -> Option<u32>
+     };
+     for c in c0..=c1 {
+         for r in r0..=r1 {
+-            if grid.is_node_box(c, r) && !(c == dst.col && r == dst.row) {
++            if grid.blocks_route(c, r) && !(c == dst.col && r == dst.row) {
+                 return None;
+             }
+             cost += grid.edge_occupied_cost(c, r);
+@@ -529,21 +556,21 @@ fn u_route_clear(grid: &Grid, src: Attach, dst: Attach, turn_col: usize, below_r
+     // Segment 1 — horizontal from src to (turn_col, src.row).
+     let (c0, c1) = min_max(src.col, turn_col);
+     for c in c0..=c1 {
+-        if grid.is_node_box(c, src.row) {
++        if grid.blocks_route(c, src.row) {
+             return false;
+         }
+     }
+     // Segment 2 — vertical from (turn_col, src.row) to (turn_col, below_row).
+     let (r0, r1) = min_max(src.row, below_row);
+     for r in r0..=r1 {
+-        if grid.is_node_box(turn_col, r) {
++        if grid.blocks_route(turn_col, r) {
+             return false;
+         }
+     }
+     // Segment 3 — horizontal from (turn_col, below_row) to (dst.col, below_row).
+     let (c0, c1) = min_max(turn_col, dst.col);
+     for c in c0..=c1 {
+-        if grid.is_node_box(c, below_row) {
++        if grid.blocks_route(c, below_row) {
+             return false;
+         }
+     }
+@@ -551,7 +578,7 @@ fn u_route_clear(grid: &Grid, src: Attach, dst: Attach, turn_col: usize, below_r
+     // itself is the arrow-tip node border — treat it as reachable.
+     let (r0, r1) = min_max(below_row, dst.row);
+     for r in r0..r1 {
+-        if grid.is_node_box(dst.col, r) {
++        if grid.blocks_route(dst.col, r) {
+             return false;
+         }
+     }
+diff --git a/crates/mermaid-text/src/render/unicode.rs b/crates/mermaid-text/src/render/unicode.rs
+index 12f0cc6..3e4fc21 100644
+--- a/crates/mermaid-text/src/render/unicode.rs
++++ b/crates/mermaid-text/src/render/unicode.rs
+@@ -1036,11 +1036,20 @@ fn render_inner(
+     // (Bug 4). Operates on path data rather than A* costs so the router's
+     // load-bearing direction-bit conventions stay intact.
+     let edge_has_label: Vec<bool> = graph.edges.iter().map(|e| e.label.is_some()).collect();
++    let back_targets: Vec<Option<usize>> = graph
++        .edges
++        .iter()
++        .zip(&edge_is_back_flags)
++        .map(|(edge, &back)| {
++            back.then(|| graph.nodes.iter().position(|node| node.id == edge.to))
++                .flatten()
++        })
++        .collect();
+     let enable_endpoint_corner_nudge = graph_supports_simple_lr_fanout_heuristics(graph);
+     crate::layout::nudge::run(
+         &mut grid,
+         &mut paths,
+-        &edge_is_back_flags,
++        &back_targets,
+         &edge_has_label,
+         &node_rects,
+         (preserve_back_edge_endpoints, enable_endpoint_corner_nudge),
+@@ -1199,8 +1208,22 @@ fn render_inner(
+                     .filter_map(|(_, path)| path.as_ref())
+                     .flat_map(|path| path.iter().copied())
+                     .collect();
++                // The lines of returns into other nodes than this edge's.
++                let other_return_cells: HashSet<(usize, usize)> = paths
++                    .iter()
++                    .enumerate()
++                    .filter(|(idx, _)| {
++                        edge_is_back
++                            && *idx != edge_idx
++                            && back_targets[*idx].is_some()
++                            && back_targets[*idx] != back_targets[edge_idx]
++                    })
++                    .filter_map(|(_, path)| path.as_ref())
++                    .flat_map(|path| path.iter().copied())
++                    .collect();
+                 let label_context = LabelPlacementContext {
+                     foreign_path_cells: &foreign_path_cells,
++                    other_return_cells: &other_return_cells,
+                     dir: edge_effective_dirs
+                         .get(edge_idx)
+                         .copied()
+@@ -2433,6 +2456,8 @@ fn draw_label_centred(
+ 
+ struct LabelPlacementContext<'a> {
+     foreign_path_cells: &'a HashSet<(usize, usize)>,
++    /// For a back edge, the lines of back edges into other nodes.
++    other_return_cells: &'a HashSet<(usize, usize)>,
+     dir: Direction,
+     node_rects: &'a [(usize, usize, usize, usize)],
+     sg_bounds: &'a [SubgraphBounds],
+@@ -2520,6 +2545,40 @@ fn label_position(
+         (0..lbl_h)
+             .any(|dr| (c..c + lbl_w).any(|col| context.foreign_path_cells.contains(&(col, r + dr))))
+     };
++    // A return label in LR/RL sits above or below its own corridor. It may
++    // not hide a cell of its own line, nor touch a line of a return into
++    // another node (a cell beside, above or below it), and within its columns
++    // no such line may be nearer to it than its own (up to three rows away):
++    // it would read as the label of that other return.
++    let own_cells: HashSet<(usize, usize)> = path.iter().copied().collect();
++    let return_label = context.edge_is_back && context.dir.is_horizontal();
++    let nearest = |c: usize, r: usize, cells: &dyn Fn(&(usize, usize)) -> bool| {
++        (1..=3).find(|&d| {
++            (c..c + lbl_w).any(|col| {
++                r.checked_sub(d).is_some_and(|above| cells(&(col, above)))
++                    || cells(&(col, r + lbl_h - 1 + d))
++            })
++        })
++    };
++    // Directly above or below its own line.
++    let beside_own = |c: usize, r: usize| nearest(c, r, &|cell| own_cells.contains(cell)) == Some(1);
++    let misreads_as_other_line = |c: usize, r: usize| {
++        if !return_label {
++            return false;
++        }
++        let nearest = |cells: &dyn Fn(&(usize, usize)) -> bool| nearest(c, r, cells);
++        let covers_own =
++            (0..lbl_h).any(|dr| (c..c + lbl_w).any(|col| own_cells.contains(&(col, r + dr))));
++        let other = |col: usize, row: usize| context.other_return_cells.contains(&(col, row));
++        let touches_other = (0..lbl_h).any(|dr| {
++            c.checked_sub(1).is_some_and(|left| other(left, r + dr)) || other(c + lbl_w, r + dr)
++        }) || (c..c + lbl_w).any(|col| {
++            r.checked_sub(1).is_some_and(|above| other(col, above)) || other(col, r + lbl_h)
++        });
++        let own = nearest(&|cell| own_cells.contains(cell));
++        let foreign = nearest(&|cell| context.other_return_cells.contains(cell));
++        covers_own || touches_other || foreign.is_some_and(|f| own.is_none_or(|o| f < o))
++    };
+ 
+     // Pass A: avoid every visually-protected region — other labels,
+     // node interiors, node border rows (the `┌──┐` / `└──┘` rows),
+@@ -2540,9 +2599,22 @@ fn label_position(
+     // For multi-line labels each subsequent row (r+1, r+2, …) must also
+     // clear the subgraph border (B11): the second wrapped line must not
+     // fall on the subgraph bottom border or outside the subgraph.
+-    for (c, r) in positions() {
++    // Beside a return into another node, a return label first takes a place
++    // directly beside its own line, nearest its own tip: it then names the
++    // line into its destination.
++    let first: Vec<(usize, usize)> = if return_label && !context.other_return_cells.is_empty() {
++        let tip = path.last().map_or(0, |&(c, _)| c);
++        let mut beside: Vec<(usize, usize)> =
++            positions().filter(|&(c, r)| beside_own(c, r)).collect();
++        beside.sort_by_key(|&(c, _)| c.abs_diff(tip).min((c + lbl_w).abs_diff(tip)));
++        beside
++    } else {
++        Vec::new()
++    };
++    for (c, r) in first.into_iter().chain(positions()) {
+         // Check the first (and only, for single-line) row.
+         let row_ok = !crosses_foreign_path(c, r)
++            && !misreads_as_other_line(c, r)
+             && !collides(c, r, lbl_w, placed)
+             && !overlaps_prior_path(c, r, lbl_w, context.prior_path_cells)
+             && !overlaps_node_interior(c, r, lbl_w, context.node_rects)
+@@ -2775,23 +2847,30 @@ fn candidate_positions(
+                     // path's first cell: that's the topological source for
+                     // LR/RL irrespective of the perimeter direction.
+                     let third = (hi_col - lo_col) / 3;
+-                    let col_anchors = if edge_is_back {
++                    let col_anchors: Vec<usize> = if edge_is_back {
+                         // Source-side bias: prefer the endpoint nearest the
+                         // path's first cell.  We don't have direct access to
+                         // path[0] here, but for LR back-edges the convention
+                         // is source-on-right (so hi_col is source-side); for
+-                        // RL it's source-on-left.
++                        // RL it's source-on-left. Last, the destination end,
++                        // beside the line into the destination.
+                         match dir {
+-                            Direction::LeftToRight => [
++                            Direction::LeftToRight => vec![
+                                 hi_col.saturating_sub(lbl_w / 2),
+                                 lo_col + 2 * third,
+                                 mid_col,
++                                lo_col + 1,
+                             ],
+-                            Direction::RightToLeft => [lo_col + lbl_w / 2, lo_col + third, mid_col],
+-                            _ => [mid_col, lo_col + third, lo_col + 2 * third],
++                            Direction::RightToLeft => vec![
++                                lo_col + lbl_w / 2,
++                                lo_col + third,
++                                mid_col,
++                                hi_col.saturating_sub(lbl_w),
++                            ],
++                            _ => vec![mid_col, lo_col + third, lo_col + 2 * third],
+                         }
+                     } else {
+-                        [mid_col, lo_col + third, lo_col + 2 * third]
++                        vec![mid_col, lo_col + third, lo_col + 2 * third]
+                     };
+                     // Row offsets: alternate above/below in growing distance
+                     // so nearby rows are tried before far-away ones.
+@@ -4716,56 +4795,21 @@ if_state --> False: !condition";
+         }
+     }
+ 
+-    /// **Known limitation (Bug 5, deferred from Phase 3.B)**: every
+-    /// back-edge in an LR (or TB) graph carves its OWN return corridor
+-    /// row below (or beside) the main chain. Two back-edges that both
+-    /// return from the right half to the left half of the diagram should
+-    /// share a single corridor row — the A* router currently doesn't
+-    /// reward route reuse on the perimeter, so each back-edge picks a
+-    /// unique row to avoid the (artificially high) crossing-cost of
+-    /// stepping onto an already-occupied edge cell.
+-    ///
+-    /// The fix attempted (2026-05-05): reduce `SAME_AXIS_COST` for
+-    /// back-edges so two back-edges flowing in the same direction
+-    /// merge onto a shared row. Tried both global-back-edge reduction
+-    /// (0.5) and canvas-perimeter-only reduction (0.5 for cells where
+-    /// `nr==0 || nr+1==H || nc==0 || nc+1==W`). Both broke the
+-    /// state-diagram exit-stub convention pinned by
+-    /// `back_edge_attach_does_not_pierce_source_perimeter`: the
+-    /// `┴` glyph (UP+LEFT+RIGHT, "exit stub") on the cell immediately
+-    /// below a back-edge source's bottom border became `├`
+-    /// (UP+DOWN+RIGHT, "pierce glyph") because A* found cheaper paths
+-    /// that descended through that cell rather than turning at it.
+-    ///
+-    /// Conclusion: the A*-cost-tweak approach can make sharing happen
+-    /// but cannot distinguish "shared perimeter corridor cell" (good)
+-    /// from "shared exit-stub cell" (breaks load-bearing direction
+-    /// bits). Per-cell metadata or a post-routing nudging pass
+-    /// (Wybrow 2009 §4 — same algorithm Bug 4 needs) is the correct
+-    /// path. Bug 4 + Bug 5 should be tackled together once the
+-    /// post-routing pipeline is in place.
+-    ///
+-    /// Fixture: 5-node LR chain with 2 back-edges (E→A, D→B). Both
+-    /// back-edges flow leftward along the bottom perimeter; without
+-    /// nudging they carve separate corridor rows. With the post-
+-    /// routing nudge pass the bottom-most corridor row carries BOTH
+-    /// back-edges' tap-points simultaneously, producing two `┴`
+-    /// junctions where the back-edges turn upward to their source
+-    /// boxes. Without sharing, that row has at most one `┴`.
++    /// Back edges into different nodes keep their own corridor rows. Bug 5
++    /// merged the two returns of this fixture (E→A, D→B) onto one bottom
++    /// row, where their lines coincide between B and D: a reader could not
++    /// tell which return reaches B and which reaches A. Only returns into
++    /// the same node may share a corridor (`plan_parallel_merges`).
+     ///
+     /// Trap-checks (all must pass to defend against no-op renders):
+     /// 1. All 5 chain boxes (`│ A │` through `│ E │`) are present.
+-    /// 2. At least 2 back-edge arrow tips (`◂` / `▴` / `◀` / `▾`)
+-    ///    are rendered. A trivial implementation that drops back-edges
+-    ///    would still have boxes but no tips.
+-    /// 3. At least one row contains a `┴` junction (back-edges must
+-    ///    actually be routed to the perimeter, not omitted).
++    /// 2. At least 2 back-edge arrow tips are rendered.
++    /// 3. Both labels are drawn.
+     ///
+-    /// Bug 5 acceptance assertion: the LAST row containing a `┴`
+-    /// (the bottommost perimeter corridor) carries 2+ `┴` glyphs —
+-    /// proof that both back-edges share that row.
++    /// Assertion: no row carries two `┴` taps, the shape of the merged
++    /// corridor (one tap where D joins it, one where B's tip leaves it).
+     #[test]
+-    fn back_edges_share_return_corridor() {
++    fn back_edges_into_different_nodes_keep_their_own_corridors() {
+         let src = "graph LR
+     A --> B --> C --> D --> E
+     E -->|back1| A
+@@ -4778,64 +4822,19 @@ if_state --> False: !condition";
+             .iter()
+             .filter(|needle| lines_str.iter().any(|l| l.contains(*needle)))
+             .count();
+-        assert_eq!(
+-            box_count, 5,
+-            "trap-check: not all 5 chain boxes rendered ({box_count}/5).\nFull:\n{out}"
+-        );
+-
+-        let back_tip_count = lines
+-            .iter()
+-            .map(|l| {
+-                l.iter()
+-                    .filter(|&&c| {
+-                        matches!(
+-                            c,
+-                            '\u{25C2}'
+-                                | '\u{25B4}'
+-                                | '\u{25C0}'
+-                                | '\u{25BE}'
+-                                | '↑'
+-                                | '↓'
+-                                | '←'
+-                                | '→'
+-                        )
+-                    })
+-                    .count()
+-            })
+-            .sum::<usize>();
+-        assert!(
+-            back_tip_count >= 2,
+-            "trap-check: expected ≥2 back-edge arrow tips; found {back_tip_count}.\n\
+-             A nudge pass that drops a path during shift-apply would fail here \
+-             without actually changing the corridor layout.\nFull:\n{out}"
+-        );
++        assert_eq!(box_count, 5, "not all 5 chain boxes rendered:\n{out}");
++        let back_tip_count = out.chars().filter(|&c| matches!(c, '▴' | '↑')).count();
++        assert!(back_tip_count >= 2, "expected ≥2 back-edge tips:\n{out}");
++        assert!(out.contains("back1") && out.contains("back2"), "a label is missing:\n{out}");
+ 
+-        let any_t_junction = lines.iter().any(|l| l.contains(&'\u{2534}'));
+-        assert!(
+-            any_t_junction,
+-            "trap-check: no `┴` glyphs at all — back-edges aren't reaching the \
+-             perimeter. Test cannot meaningfully assert sharing without taps.\n\
+-             Full:\n{out}"
+-        );
+-
+-        let (bottom_corridor_row, t_junction_count) = lines
+-            .iter()
+-            .enumerate()
+-            .rev()
+-            .find_map(|(r, line)| {
+-                let count = line.iter().filter(|&&c| c == '\u{2534}').count();
+-                if count > 0 { Some((r, count)) } else { None }
+-            })
+-            .expect("checked above that ≥1 `┴` exists");
+-
+-        assert!(
+-            t_junction_count >= 2,
+-            "Bug 5: bottom corridor row {bottom_corridor_row} has only \
+-             {t_junction_count} `┴` junction(s); both back-edges should \
+-             share this row (expected ≥2). Without sharing, each back-edge \
+-             carves its own row and only one tap lands on the bottommost \
+-             corridor.\nRender:\n{out}"
+-        );
++        for (r, line) in lines.iter().enumerate() {
++            let taps = line.iter().filter(|&&c| c == '\u{2534}').count();
++            assert!(
++                taps < 2,
++                "row {r} carries {taps} `┴` taps: two returns into different nodes \
++                 share one corridor.\nRender:\n{out}"
++            );
++        }
+     }
+ 
+     /// Bug 7 — Perimeter back-edge labels must be placed near the SOURCE,
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.snap
+index ebb47ce..0bc246b 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.snap
+@@ -12,6 +12,6 @@ expression: natural
+  ││           →└─┬─┘ │
+  ││┌───┐  creates│   │
+  │││ C ├──────┘  │   │
+- ││└───┘      panics │
++ ││└───┘ panics  │   │
+  │└──────────────┘   │
+  ╰───────────────────╯
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.width80.snap
+index a783245..80521a7 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/flowchart_edge_label_no_corner_adjacent.width80.snap
+@@ -12,6 +12,6 @@ expression: constrained
+  ││           →└─┬─┘ │
+  ││┌───┐  creates│   │
+  │││ C ├──────┘  │   │
+- ││└───┘      panics │
++ ││└───┘ panics  │   │
+  │└──────────────┘   │
+  ╰───────────────────╯
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap
+index fb0c71a..6e83967 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.snap
+@@ -13,4 +13,4 @@ expression: natural
+                   │                      ││                   │╰─────╯│ │
+                   │                      ││                   ╰───────╯ │
+                   └──────────────────────┘└─────────────────────────────┘
+-                                       stop                          resume
++                  stop                    resume
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap
+index 3ce0749..d388211 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_basic_machine.width80.snap
+@@ -13,4 +13,4 @@ expression: constrained
+                   │                      ││                   │╰─────╯│ │
+                   │                      ││                   ╰───────╯ │
+                   └──────────────────────┘└─────────────────────────────┘
+-                                       stop                          resume
++                  stop                    resume
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap
+index 13ebebd..4ad8e2b 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.snap
+@@ -7,6 +7,6 @@ expression: natural
+ ╭─────╮       ╭───────────────────────────────╮│      ╭─────────────────────────────────────────────╮                                       ▸│ One probe call allowed through │
+ (  ●  )──────┐│   All DB calls pass through   ││      │ DB calls skipped (sleep for probe interval) │                                       │╰────────────────────────────────╯
+ ╰─────╯      ▸│ Counting consecutive failures │├─────▸│             No writes attempted             │───────────────────────────────────────┘                 ┘
+-              ╰───────────────▴───────────────╯│      ╰──────────────────────▴──────────────────────╯                   probe interval elapsed probe fails (increased backoff)
++              ╰───────────────▴───────────────╯│      ╰──────────────────────▴──────────────────────╯                   probe interval elapsed                │
+                               └────────────────┘ 5 consecutive failures      └────────────────────────────────────────────────────────────────────────────────┘
+-                                        probe succeeds
++                              probe succeeds                                 probe fails (increased backoff)
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap
+index 528acc3..37a9b43 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_circuit_breaker.width80.snap
+@@ -8,6 +8,6 @@ expression: constrained
+ (  ●  )───┐│       through        │    │  (sleep for probe   │                                    ▸│ allowed through │
+ ╰─────╯   ▸│ Counting consecutive │───▸│      interval)      │────────────────────────────────────┘╰─────────────────╯
+            │       failures       │    │ No writes attempted │                  probe interval elapsed      ┘
+-           ╰───────────▴──────────╯    ╰──────────▴──────────╯                               probe fails (increased backoff)
+-                                                  └─────────────────────────────────────────────────────────┘
+-                        probe succeeds
++           ╰───────────▴──────────╯    ╰──────────▴──────────╯                                              │
++                       probe succeeds             └─────────────────────────────────────────────────────────┘
++                                                  probe fails (increased backoff)
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.snap
+index c1795bf..6dd5f7b 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.snap
+@@ -8,11 +8,10 @@ expression: natural
+  │││ NumLockOff │──────────────────────────▸│ NumLockOn │ ││
+  ││╰──────▴─────╯                           ╰───────────╯ ││
+  │└───────┘                  EvNumLockPressed     ┘───────┘│
+- │ EvNumLockPressed                                        │
++ │        EvNumLockPressed                                 │
+  │                            EvCapsLockPressed            │
+  │ ╭─────────────╮                          ╭────────────╮ │
+  │ │ CapsLockOff │─────────────────────────▸│ CapsLockOn │ │
+- │ ╰──────▴──────╯                          ╰────────────╯ │
++ │ ╰──────▴──────╯EvCapsLockPressed         ╰────────────╯ │
+  │        └────────────────────────────────────────┘       │
+  ╰─────────────────────────────────────────────────────────╯
+-                                           EvCapsLockPressed
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.width80.snap
+index bc81a48..aac757d 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_composite_keyboard_lock.width80.snap
+@@ -8,11 +8,10 @@ expression: constrained
+  │││ NumLockOff │──────────────────────────▸│ NumLockOn │ ││
+  ││╰──────▴─────╯                           ╰───────────╯ ││
+  │└───────┘                  EvNumLockPressed     ┘───────┘│
+- │ EvNumLockPressed                                        │
++ │        EvNumLockPressed                                 │
+  │                            EvCapsLockPressed            │
+  │ ╭─────────────╮                          ╭────────────╮ │
+  │ │ CapsLockOff │─────────────────────────▸│ CapsLockOn │ │
+- │ ╰──────▴──────╯                          ╰────────────╯ │
++ │ ╰──────▴──────╯EvCapsLockPressed         ╰────────────╯ │
+  │        └────────────────────────────────────────┘       │
+  ╰─────────────────────────────────────────────────────────╯
+-                                           EvCapsLockPressed
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.snap
+index bb609a4..d5f4f3e 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.snap
+@@ -2,12 +2,6 @@
+ source: crates/mermaid-text/tests/regression_corpus.rs
+ expression: natural
+ ---
+-
+-
+-
+-
+-
+-
+ ╭─────╮       ╭─────────╮       ╭──────╮
+ (  ●  )──────▸│ pending │──────▸│ sent │
+ ╰─────╯       ╰────▴────╯       ╰──────╯
+diff --git a/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.width80.snap b/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.width80.snap
+index 64c20df..cc200e2 100644
+--- a/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.width80.snap
++++ b/crates/mermaid-text/tests/regression_corpus/snapshots/state_self_loop_multi_outgoing.width80.snap
+@@ -2,12 +2,6 @@
+ source: crates/mermaid-text/tests/regression_corpus.rs
+ expression: constrained
+ ---
+-
+-
+-
+-
+-
+-
+ ╭─────╮       ╭─────────╮       ╭──────╮
+ (  ●  )──────▸│ pending │──────▸│ sent │
+ ╰─────╯       ╰────▴────╯       ╰──────╯
+diff --git a/crates/mermaid-text/tests/snapshots/snapshots__edge_label_not_adjacent_to_corner_glyph.snap b/crates/mermaid-text/tests/snapshots/snapshots__edge_label_not_adjacent_to_corner_glyph.snap
+index b081119..39b70f4 100644
+--- a/crates/mermaid-text/tests/snapshots/snapshots__edge_label_not_adjacent_to_corner_glyph.snap
++++ b/crates/mermaid-text/tests/snapshots/snapshots__edge_label_not_adjacent_to_corner_glyph.snap
+@@ -12,6 +12,6 @@ expression: out
+  ││           →└─┬─┘ │
+  ││┌───┐  creates│   │
+  │││ C ├──────┘  │   │
+- ││└───┘      panics │
++ ││└───┘ panics  │   │
+  │└──────────────┘   │
+  ╰───────────────────╯
+diff --git a/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap b/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap
+index 7b1f6fa..640a27d 100644
+--- a/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap
++++ b/crates/mermaid-text/tests/snapshots/snapshots__state_circuit_breaker.snap
+@@ -7,6 +7,6 @@ expression: out
+ ╭─────╮       ╭───────────────────────────────╮│      ╭─────────────────────────────────────────────╮                                       ▸│ One probe call allowed through │
+ (  ●  )──────┐│   All DB calls pass through   ││      │ DB calls skipped (sleep for probe interval) │                                       │╰────────────────────────────────╯
+ ╰─────╯      ▸│ Counting consecutive failures │├─────▸│             No writes attempted             │───────────────────────────────────────┘                 ┘
+-              ╰───────────────▴───────────────╯│      ╰──────────────────────▴──────────────────────╯                   probe interval elapsed probe fails (increased backoff)
++              ╰───────────────▴───────────────╯│      ╰──────────────────────▴──────────────────────╯                   probe interval elapsed                │
+                               └────────────────┘ 5 consecutive failures      └────────────────────────────────────────────────────────────────────────────────┘
+-                                        probe succeeds
++                              probe succeeds                                 probe fails (increased backoff)
+diff --git a/crates/mermaid-text/tests/snapshots/snapshots__state_composite_keyboard_lock.snap b/crates/mermaid-text/tests/snapshots/snapshots__state_composite_keyboard_lock.snap
+index f2d46d9..fd7edef 100644
+--- a/crates/mermaid-text/tests/snapshots/snapshots__state_composite_keyboard_lock.snap
++++ b/crates/mermaid-text/tests/snapshots/snapshots__state_composite_keyboard_lock.snap
+@@ -8,11 +8,10 @@ expression: out
+  │││ NumLockOff │──────────────────────────▸│ NumLockOn │ ││
+  ││╰──────▴─────╯                           ╰───────────╯ ││
+  │└───────┘                  EvNumLockPressed     ┘───────┘│
+- │ EvNumLockPressed                                        │
++ │        EvNumLockPressed                                 │
+  │                            EvCapsLockPressed            │
+  │ ╭─────────────╮                          ╭────────────╮ │
+  │ │ CapsLockOff │─────────────────────────▸│ CapsLockOn │ │
+- │ ╰──────▴──────╯                          ╰────────────╯ │
++ │ ╰──────▴──────╯EvCapsLockPressed         ╰────────────╯ │
+  │        └────────────────────────────────────────┘       │
+  ╰─────────────────────────────────────────────────────────╯
+-                                           EvCapsLockPressed
+diff --git a/crates/mermaid-text/tests/snapshots/snapshots__state_self_loop_multi_outgoing.snap b/crates/mermaid-text/tests/snapshots/snapshots__state_self_loop_multi_outgoing.snap
+index c51de16..79334f9 100644
+--- a/crates/mermaid-text/tests/snapshots/snapshots__state_self_loop_multi_outgoing.snap
++++ b/crates/mermaid-text/tests/snapshots/snapshots__state_self_loop_multi_outgoing.snap
+@@ -2,12 +2,6 @@
+ source: crates/mermaid-text/tests/snapshots.rs
+ expression: out
+ ---
+-
+-
+-
+-
+-
+-
+ ╭─────╮       ╭─────────╮       ╭──────╮
+ (  ●  )──────▸│ pending │──────▸│ sent │
+ ╰─────╯       ╰────▴────╯       ╰──────╯
+diff --git a/crates/mermaid-text/tests/snapshots/snapshots__state_self_transition.snap b/crates/mermaid-text/tests/snapshots/snapshots__state_self_transition.snap
+index af6b323..8a8de9c 100644
+--- a/crates/mermaid-text/tests/snapshots/snapshots__state_self_transition.snap
++++ b/crates/mermaid-text/tests/snapshots/snapshots__state_self_transition.snap
+@@ -2,12 +2,6 @@
+ source: crates/mermaid-text/tests/snapshots.rs
+ expression: out
+ ---
+-
+-
+-
+-
+-
+-
+ ╭─────╮       ╭───╮
+ (  ●  )──────▸│ A │
+ ╰─────╯       ╰─▴─╯
+diff --git a/crates/mermaid-text/tests/yolo_return_corridors.rs b/crates/mermaid-text/tests/yolo_return_corridors.rs
+new file mode 100644
+index 0000000..8ce0264
+--- /dev/null
++++ b/crates/mermaid-text/tests/yolo_return_corridors.rs
+@@ -0,0 +1,133 @@
++//! Regressions for return arrows into different nodes whose ranks overlap
++//! (yoloctl #13 D3): each must be traceable to its own source and target.
++use mermaid_text::{RenderOptions, render_with_options};
++
++const WIDTHS: [Option<usize>; 5] = [None, Some(40), Some(60), Some(80), Some(120)];
++
++fn draw(source: &str, width: Option<usize>) -> String {
++    render_with_options(
++        source,
++        &RenderOptions {
++            max_width: width,
++            ..Default::default()
++        },
++    )
++    .expect("valid flowchart")
++}
++
++fn grid(drawing: &str) -> Vec<Vec<char>> {
++    drawing.lines().map(|l| l.chars().collect()).collect()
++}
++
++fn at(g: &[Vec<char>], col: usize, row: usize) -> char {
++    g.get(row).and_then(|l| l.get(col)).copied().unwrap_or(' ')
++}
++
++/// In TD, a return tip sits beside its node. Another return line that ran
++/// through that cell would continue above and below the tip.
++#[test]
++fn td_return_tip_never_cuts_another_return_line() {
++    for node in ["B", "B{Review}", "B([Review])"] {
++        let source = format!(
++            "flowchart TD\n A --> {node} --> C --> D\n C -->|retry| A\n D -->|redo| B\n"
++        );
++        for width in WIDTHS {
++            let drawing = draw(&source, width);
++            let g = grid(&drawing);
++            for (row, line) in g.iter().enumerate() {
++                for (col, &c) in line.iter().enumerate() {
++                    if !matches!(c, '◂' | '←') || row == 0 {
++                        continue;
++                    }
++                    let above = at(&g, col, row - 1);
++                    let below = at(&g, col, row + 1);
++                    let cut = matches!(above, '│' | '┐' | '┌' | '┬' | '┼' | '├' | '┤')
++                        && matches!(below, '│' | '┘' | '└' | '┴' | '┼' | '├' | '┤');
++                    assert!(
++                        !cut,
++                        "{node} {width:?}: the tip at {col},{row} cuts a line:\n{drawing}"
++                    );
++                }
++            }
++            for label in ["retry", "redo"] {
++                assert!(drawing.contains(label), "{node} {width:?} lost {label}:\n{drawing}");
++            }
++        }
++    }
++}
++
++/// In LR, both returns leave their own source boxes: one `┬` exit under C
++/// and one under D, and no merged corridor (two `┴` taps on one row).
++#[test]
++fn lr_returns_into_different_nodes_leave_their_own_sources() {
++    let source = "flowchart LR\n A --> B --> C --> D\n C -->|retry| A\n D -->|redo| B\n";
++    for width in WIDTHS {
++        let drawing = draw(source, width);
++        let bottom = drawing
++            .lines()
++            .find(|l| l.contains('└'))
++            .expect("a box bottom row");
++        assert_eq!(
++            bottom.matches('┬').count(),
++            2,
++            "{width:?}: each return must leave its source box:\n{drawing}"
++        );
++        for line in drawing.lines() {
++            assert!(
++                line.matches('┴').count() < 2,
++                "{width:?}: two returns share one corridor:\n{drawing}"
++            );
++        }
++        for label in ["retry", "redo"] {
++            assert!(drawing.contains(label), "{width:?} lost {label}:\n{drawing}");
++        }
++    }
++}
++
++/// In LR, a return label touches no line but its own: `retry` (into A) may
++/// sit beside the line into A, never against the line into B.
++#[test]
++fn lr_return_label_touches_only_its_own_line() {
++    let source = "flowchart LR\n A --> B --> C --> D\n C -->|retry| A\n D -->|redo| B\n";
++    for width in WIDTHS {
++        let drawing = draw(source, width);
++        let g = grid(&drawing);
++        let tip_a = drawing
++            .lines()
++            .find(|l| l.contains('└'))
++            .and_then(|l| l.chars().position(|c| c == '↑'))
++            .expect("A's tip");
++        let (row, line) = g
++            .iter()
++            .enumerate()
++            .find(|(_, l)| l.iter().collect::<String>().contains("retry"))
++            .expect("retry is drawn");
++        let text: String = line.iter().collect();
++        let start = text[..text.find("retry").unwrap()].chars().count();
++        let end = start + "retry".len();
++        let before = at(&g, start.wrapping_sub(1), row);
++        let after = at(&g, end, row);
++        assert!(
++            before == ' ' || before == '│' && start - 1 == tip_a,
++            "{width:?}: retry touches {before:?} on its left:\n{drawing}"
++        );
++        assert_eq!(after, ' ', "{width:?}: retry touches a line on its right:\n{drawing}");
++    }
++}
++
++/// Returns into the same node still share their way in, as before.
++#[test]
++fn returns_into_one_node_keep_their_shared_way_in() {
++    for direction in ["TD", "LR"] {
++        let source =
++            format!("flowchart {direction}\n A --> B --> C --> D\n C -->|again| A\n D -->|again| A\n");
++        for width in WIDTHS {
++            let drawing = draw(&source, width);
++            assert_eq!(
++                drawing.matches("again").count(),
++                2,
++                "{direction} {width:?}:\n{drawing}"
++            );
++        }
++    }
++}

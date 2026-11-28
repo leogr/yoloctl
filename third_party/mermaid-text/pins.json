@@ -1,5 +1,5 @@
 {
-  "artifact_sha256": "24e93012edacaa55e096ae501c31053ce2806bd18df9fc47e04bb33ea8a1ff5a",
+  "artifact_sha256": "22b3ffc23549dd31f5732f571e5b43de0cf741d2644929886d88edeafdbc58c0",
   "builder_sha256": "374f4a3549e8693f886aa6596e66585577494965cfb184dbf6a71b1298b93b13",
   "inputs": {
     "LICENSE": "5203d5cf8b80e46ea53ad08e47bc30c938cbf742757c15f6906ffa9d385c4cb5",
@@ -59,6 +59,10 @@
     {
       "file": "patches/10-fit-strict-width-with-blank-margin.patch",
       "sha256": "87cfc704a3aee9d8e558f62c6aa5359120ca63bf2f5afaede17a63b495644de1"
+    },
+    {
+      "file": "patches/11-separate-return-corridors.patch",
+      "sha256": "9786e3571536dd7babf4c0489be3ba41af0dd558af6bdc76edd07705aec61824"
     }
   ],
   "rust": "1.95.0",

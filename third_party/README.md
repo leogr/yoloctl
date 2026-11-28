@@ -207,7 +207,10 @@ The patches, in order:
 - 09: rectangular flowchart borders joined to routed paths, shafted arrowheads,
   and spaced vertical fan-in ports, with the embedded-artifact routing regression;
 - 10: overflowing drawings shift by the missing columns when the shared
-  blank left margin covers them.
+  blank left margin covers them;
+- 11: return arrows into different nodes keep their own lines: each return
+  tip is reserved for its node, corridors merge only into one node, and an
+  LR/RL return label stays beside its own line, clear of other returns.
 
 Drop each when upstream covers it, keeping its fixtures and goldens. Detailed artifact boundaries and source links:
 [Mermaid artifact](../docs/digests/mermaid-renderer.md).

@@ -2,10 +2,9 @@
 
 Verification: `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba` and accompanying changes; render deadline on `910bb54b2de768615ffda1dff1d11a236b77a04a`; sequence statements on `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes.
 
-[FACT] `admit.Check` decides whether a fence may be drawn and never rewrites it:
-the worker gets the original source and alone rewrites it (`RendererSource`,
-below). It accepts `graph|flowchart` with TD,
-TB or LR (RL/BT refused) and `sequenceDiagram`; every non-blank, non-`%%` line
+[FACT] `admit.Check` decides whether a fence may be drawn and never rewrites it;
+only the worker rewrites it (`RendererSource`, below). It accepts
+`graph|flowchart` with TD, TB or LR (RL/BT refused) and `sequenceDiagram`; every non-blank, non-`%%` line
 must be recognized, otherwise the fence is refused with `line N: reason`. A
 header-less fence (only `;`, blanks or comments) is an empty diagram. Besides
 syntax, only what the renderer cannot take is refused: invalid UTF-8 and
@@ -47,13 +46,12 @@ typed (checked before a line's final `;` is dropped); and Markdown node text
 stays admitted. [1](#source-1) [2](#source-2)
 
 [FACT] In a sequence diagram each `;` before the first `#` ends a statement, as
-in Mermaid, also on the header line and at a line's end; each is checked at its
-physical line. The renderer never splits (it draws `hi;`, a participant `A;`,
-fails on `end;`), so `RendererSource` gives it one statement per line and keeps
-other lines and diagrams byte for byte. A `%%` statement comments out the rest
-of its line; one starting with `#` is refused. A `#` in sequence text, and a
-`;` after it, is drawn as text where Mermaid starts a comment: a known
-difference, kept so a `#` can be shown. [1](#source-1) [2](#source-2) [5](#source-5)
+in Mermaid, header line and line ends included; each is checked at its physical
+line. The renderer never splits there (it draws `hi;`, fails on `end;`), so
+`RendererSource` gives it one statement per line, other lines unchanged. A `%%`
+statement comments out its line's rest; one starting with `#` is refused. A `#`
+in sequence text, and any `;` after it, is drawn as text where Mermaid starts a
+comment: a known difference, kept so a `#` can be shown. [1](#source-1) [2](#source-2) [5](#source-5)
 
 [FACT] Notes the pinned renderer draws in the wrong place are refused
 (`notePlacement`): it draws a note beside the message before it, and a block's
@@ -64,17 +62,15 @@ or over a participant without messages in the innermost block (nested blocks'
 messages count). Leading notes, notes after a message, and notes within the
 frame stay admitted. The check is one pass over the statements. [1](#source-1) [2](#source-2)
 
-[FACT] Flowcharts whose back edges into different nodes overlap in rank
-(e.g. `C --> A` with `D --> B` in a chain) stay admitted although the pinned
-renderer draws their lines merged: the crate lays flowcharts out with its
-Sugiyama backend (`ascii-dag`), which no source-level test reproduces, so the
-fidelity review and an upstream report cover them. [3](#source-3)
+[FACT] Back edges into different nodes whose ranks overlap (`C --> A` with
+`D --> B` in a chain) draw as separate lines (renderer patch 11), in the
+`repro-d3-td` and `repro-d3-lr` fixtures. [3](#source-3)
 
 [FACT] Admission sets no size, count, label-length or nesting limit: diagram cost is
 bounded by the worker's 64 MiB and 20 s per diagram and the 120-row drawing cap
 (leogr's approved limits). [1](#source-1) [2](#source-2)
 
-[FACT] The fidelity corpus holds 23 admitted fixtures (the earlier experiment's
+[FACT] The fidelity corpus holds 25 admitted fixtures (the earlier experiment's
 samples, back-edge repros, the runtime edge-routing flowchart, narrow and rich
 sequences, one construct fixture per type, CJK and combining labels) and 10
 refused ones, three for note placement. A test draws each admitted fixture at 40, 60 and 80
