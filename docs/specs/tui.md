@@ -345,9 +345,18 @@ One accepting managed view receives each request;
 the host opens automatically by default. Explicit `ask` opens a rounded
 prompt on the palette background and restores the previous view afterward;
 `off` disables registration. Requests expire and are
-never replayed or rerouted after disconnect. No host daemon, administrative
-authority or login callback tunnel is added. Passthrough and ordinary exec
-remain outside both host integrations. [13](#source-13)
+never replayed or rerouted after disconnect. No host daemon or administrative
+authority is added. Passthrough and ordinary exec remain outside both host
+integrations. [13](#source-13)
+
+[FACT] A page that asks for one reply on its own loopback port, as sign-ins
+do, always asks. Receive first has the holder check from the VM that the
+program which opened the page holds the port; only then does the window
+listen on the host port and open the page. It relays the one matching
+request after checking each box connection, and returns the program's
+answer. Local redirects stay in the box. An end after the request was
+written is reported as outcome unknown, never as not delivered, and nothing
+is sent twice; a waiting reply keeps its Cancel. [62](#source-62)
 
 [DERIVED] A clipboard image failure must be investigated separately from key
 encoding and copy-out. A guest application's clipboard reader cannot receive

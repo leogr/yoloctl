@@ -1,6 +1,6 @@
 # Explicit host image paste and browser requests
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; callback caller observation on `cf438cae` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] Managed tabs/standalone attachment offer local Ctrl+V PNG reads and
 confined HTTP(S) requests. The private session protocol carries bounded image
@@ -21,15 +21,10 @@ cancels independently of peer EOF; an unanswered optional bridge does not keep
 attachment waiting indefinitely.
 [4](#source-4) [5](#source-5) [13](#source-13) [14](#source-14) [16](#source-16)
 
-[FACT] `open-url --callback-port P URL` sends that port with the URL. While
-the helper waits, the bridge takes its kernel peer PID, pins the helper's
-parent through an open `/proc` directory plus start time, and checks whether
-that parent holds the LISTEN socket of exactly `127.0.0.1:P`. After the
-acknowledgment it connects without sending bytes and checks that the parent
-holds the accepted socket. The holder logs one `browser caller check` line with
-the port, both PIDs and each result (`ok`, `mismatch`, `refused`, `gone`,
-`timeout`, `error`), never the URL. It changes no routing or prompt.
-[4](#source-4) [13](#source-13) [28](#source-28) [29](#source-29)
+[FACT] A page that asks for one reply on its own loopback port (sign-ins)
+follows the browser reply relay: the prompt always asks, and only Receive
+makes the holder check the program from the VM before the host listens.
+[28](#source-28)
 
 [FACT] In a divided TUI tab a request is matched to its pane; an unfocused
 pane is marked [24](#source-24).
@@ -46,8 +41,7 @@ restores focus/drafts. Ordinary typing, paste and Enter cannot approve.
 Requests reject credentials, non-web schemes, controls,
 invisible characters and URLs beyond 8192 bytes. The host runs fixed argv for
 `xdg-open` or macOS `/usr/bin/open`, with no shell interpolation, under a
-2-minute fail-safe. No callback
-port or localhost translation is created. [1](#source-1) [3](#source-3)
+2-minute fail-safe. Only an approved browser reply listens on a host port. [1](#source-1) [3](#source-3)
 [6](#source-6) [7](#source-7) [23](#source-23)
 
 [FACT] `seams.clipboard` defaults on and also gates copy-out/OSC 52 writes. Only a locally received Ctrl+V in a
@@ -112,7 +106,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L278-L351) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L65) — Transform reserves ordered input.
 9. <a id="source-9"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L1) — protocol/cancellation tests.
-10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L209) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
+10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L242) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
 11. <a id="source-11"></a> [host-integration.py](../../scripts/smoke/host-integration.py#L1) — isolated transport driver.
 12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L40-L78) — version and action frames.
 13. <a id="source-13"></a> [host_bridge.py](../../internal/session/host_bridge.py#L71) — serve and helper lifecycle.
@@ -128,7 +122,6 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L14) — shared popup frame, wrapping and palette background.
 24. <a id="source-24"></a> [TUI pane requests](tui-pane-requests.md) — requests matched to panes, attention marks.
 25. <a id="source-25"></a> [host_failsafe_test.go](../../internal/tui/host_failsafe_test.go#L1) — paste cancel and fail-safes; hostintegration failsafe_test.go.
-26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L187) — image transport ownership and endpoint check.
+26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L159) — image transport ownership and endpoint check.
 27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L304) — withheld exec acknowledgement, expiry and detach.
-28. <a id="source-28"></a> [host_bridge_callback_linux_test.go](../../internal/session/host_bridge_callback_linux_test.go#L107) — caller observation with own, sibling and launcher listeners.
-29. <a id="source-29"></a> [oauth-callback.sh](../../scripts/smoke/oauth-callback.sh#L1) — the same observation through a confined box.
+28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
