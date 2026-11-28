@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -467,5 +468,44 @@ func TestBoxUseStdinReadsNullDeviceAsEOF(t *testing.T) {
 	}
 	if isNullDevice(zero) {
 		t.Fatal("another character device was treated as the null device")
+	}
+}
+
+func TestBoxUseCLIKeepsControllerDialError(t *testing.T) {
+	oldTarget := controllerTargetForCommand
+	t.Cleanup(func() { controllerTargetForCommand = oldTarget })
+	dialErr := &net.OpError{Op: "dial", Net: "unix", Err: errors.New("controller fixture refused the connection")}
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{name: "finite", args: []string{"box", "use", "coder", "screen"}},
+		{name: "persistent", args: []string{"box", "attach", "--box-use", "coder"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			controllerTargetForCommand = func(context.Context, *cobra.Command) (controllerTarget, error) {
+				return controllerTarget{Space: "dev", Operator: true, Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+					calls++
+					if req.Method != "box.attach" || !req.View || streams.View == nil {
+						return errors.New("fixture expected a structured attach")
+					}
+					return dialErr
+				}}, nil
+			}
+			var out bytes.Buffer
+			root := newClientRootCmd()
+			root.SetArgs(tc.args)
+			root.SetIn(strings.NewReader(""))
+			root.SetOut(&out)
+			root.SetErr(io.Discard)
+			root.SilenceErrors = true
+			err := root.ExecuteContext(t.Context())
+			if !errors.Is(err, dialErr) || !strings.Contains(err.Error(), dialErr.Error()) ||
+				strings.Contains(err.Error(), "session handshake: EOF") || classifyError(err) != exitRuntime ||
+				out.Len() != 0 || calls != 1 {
+				t.Fatalf("err=%v status=%d stdout=%q calls=%d", err, classifyError(err), out.String(), calls)
+			}
+		})
 	}
 }

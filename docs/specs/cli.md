@@ -165,7 +165,8 @@ screen, history, text, key, wait or a bounded JSONL batch. It retains structured
 identity/results, stops the batch on rejection and detaches afterward. Wait
 uses this attachment's observation baseline; it does not infer completion.
 The command can start a missing session or stopped box, with autoupdate skipped
-by default. [3](#source-3)
+by default. If the controller cannot connect, the command reports the
+connection failure. [3](#source-3)
 
 [FACT] The v1 request and response schemas validate individual JSON objects.
 The process exit status is separate from the frontend's `detached` record.

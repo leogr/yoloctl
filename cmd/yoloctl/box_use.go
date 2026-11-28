@@ -167,10 +167,11 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	}
 	if frontErr != nil {
 		var remote *controller.ExitError
-		// The holder was never reached and the view closed empty: the
-		// controller's exit (its refusal already shown) is the whole outcome.
+		// An empty view before the first holder frame can be explained by
+		// the controller call failing or an exit whose reason was already shown.
 		// A partial first frame stays an error of its own.
-		if errors.As(remoteErr, &remote) && remote.Rendered && errors.Is(frontErr, session.ErrHandshake) && errors.Is(frontErr, io.EOF) {
+		if remoteErr != nil && errors.Is(frontErr, session.ErrHandshake) && errors.Is(frontErr, io.EOF) &&
+			(!errors.As(remoteErr, &remote) || remote.Rendered) {
 			return remoteErr
 		}
 		if errors.As(remoteErr, &remote) && remote.Message != "" {
