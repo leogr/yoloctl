@@ -1,40 +1,51 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/boxstate"
 )
 
 // sharedPlans folds the plan readings of resolved boxes: the newest per
-// space, account the box's container was created with, and the box's agent.
-// Any existing container feeds it, running or stopped; a box without a
-// container feeds and gets nothing. It reads only the reports the resolver
-// already read: no view asks a provider.
+// space, account and agent of the box's existing container. Any existing
+// container feeds it, running or stopped, with its box record's reading
+// when that record was written for the same account and agent; a box
+// without a container feeds and gets nothing. It reads only the reports the
+// resolver already read: no view asks a provider.
 func sharedPlans(boxes []boxstate.Box) map[agentplan.Key]agentplan.Shared {
 	var reports []agentplan.Report
 	for _, b := range boxes {
 		key, ok := boxPlanKey(b)
-		if !ok || b.Conversation == nil || b.Conversation.Observed == nil || b.Conversation.Observed.Plan == nil {
+		if !ok {
 			continue
 		}
-		reports = append(reports, agentplan.Report{Key: key, Box: b.Name, Reading: *b.Conversation.Observed.Plan})
+		account, agent, plan := b.Conversation.PlanReading()
+		if plan == nil || account != key.Account || agent != key.Agent {
+			continue
+		}
+		reports = append(reports, agentplan.Report{Key: key, Box: b.Name, Reading: *plan})
 	}
 	return agentplan.Fold(reports)
 }
 
-// boxPlanKey is what b's readings count for: its space, its container's
-// account label (not the declaration's, which a re-point changes before a
-// recreate) and its agent.
+// boxPlanKey is what a declared box's readings count for: its space and its
+// container's account and agent labels, never the declaration's, which a
+// re-point changes before a recreate.
 func boxPlanKey(b boxstate.Box) (agentplan.Key, bool) {
-	if b.Container == nil || b.Config == nil || !b.Config.HasAgent() {
+	if b.Container == nil || b.Config == nil {
 		return agentplan.Key{}, false
 	}
-	account := parseLabels(b.Container.Labels)[agentbox.LabelAccount]
-	if account == "" {
+	labels := parseLabels(b.Container.Labels)
+	acct, agent := labels[agentbox.LabelAccount], labels[agentbox.LabelAgent]
+	if acct == "" || acct == account.None || agent == "" || agent == account.None {
 		return agentplan.Key{}, false
 	}
-	return agentplan.Key{Space: b.Space, Account: account, Agent: b.Config.Agent}, true
+	return agentplan.Key{Space: b.Space, Account: acct, Agent: agent}, true
 }
 
 // boxInventoryView is the box.inventory reply for a space's resolved boxes.
@@ -58,4 +69,36 @@ func boxSharedPlan(shared map[agentplan.Key]agentplan.Shared, b boxstate.Box) *a
 		return nil
 	}
 	return &s
+}
+
+// plansUnavailable is why resolved boxes cannot give an account's readings:
+// the resolver keeps the rows of a runtime it could not read, without an
+// error, and the readings of their containers are then unknown, not absent.
+func plansUnavailable(boxes []boxstate.Box) error {
+	for _, b := range boxes {
+		if b.Runtime != boxstate.RuntimeUnavailable {
+			continue
+		}
+		for _, r := range b.Reasons {
+			if (r.Code == boxstate.ReasonRuntimeProbeFailed || r.Code == boxstate.ReasonRuntimeUnavailable) && r.Message != "" {
+				return errors.New(r.Message)
+			}
+		}
+		return errors.New("box runtime unavailable")
+	}
+	return nil
+}
+
+// telemetryBoxes resolves one inventory of the space view. Each inventory
+// gets its own live-read allowance: the view stays open far longer than one
+// command's minute, past which its live reports would no longer be read.
+func telemetryBoxes(ctx context.Context, space string) ([]boxstate.Box, error) {
+	beginObservationViewBudget(ctx)
+	return telemetryResolveSpace(boxstate.WithHolderStatsAttempt(ctx, telemetryHolderStatsAttempt), space)
+}
+
+const telemetryHolderStatsAttempt = 500 * time.Millisecond
+
+var telemetryResolveSpace = func(ctx context.Context, space string) ([]boxstate.Box, error) {
+	return newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeSummary)
 }

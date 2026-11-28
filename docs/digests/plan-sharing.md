@@ -13,17 +13,22 @@ Verification: `45b2aa3a8c2d82896992014de05923ab5b274121` and accompanying change
   reading. [1](#source-1) [2](#source-2)
 
 [FACT] One fold turns the boxes a view already resolved into shared readings.
-- **Key:** the space, the account label of the box's container, and the box's
-  agent. The label decides, not the declaration, which a re-point changes
-  before a recreate.
-- **Who feeds:** any box whose container exists, running or stopped. A box
-  without a container, an agentless box, or a container without an account
-  label feeds nothing and gets nothing.
+- **Key:** the space and the account and agent labels of the box's
+  container, for the box that feeds and the box that gets the reading. The
+  labels decide, not the declaration, which an edit changes before a
+  recreate.
+- **Who feeds:** any declared box whose container exists, running or stopped,
+  with its record's plan when that record was written for the container's
+  account and agent. The conversation view still calls such a record stale
+  after a declaration edit; its plan feeds all the same. A record of another
+  box ID feeds nothing. A box without a container, or a container without
+  an account or agent label, feeds nothing and gets nothing.
 - **Which wins:** the newest report time; on equal times, the first box by name.
-- **What it shows:** the box that observed the reading (`observed_by`) and
-  that box's times, so reading it again never makes it look fresher.
+- **What it shows:** the box that observed the reading (`observed_by`), its
+  report time `at`, which a reread never advances, and `read_at`, when the
+  controller read the report.
 - **Cost:** it reads only the reports the resolver already read; no view asks
-  a provider. [3](#source-3) [4](#source-4) [8](#source-8)
+  a provider. [1](#source-1) [3](#source-3) [4](#source-4) [8](#source-8)
 
 [FACT] Three replies carry the fold, each over the whole space it resolved:
 - `box.inventory` (the chat): each box view's `plan`, beside the box's own
@@ -31,18 +36,25 @@ Verification: `45b2aa3a8c2d82896992014de05923ab5b274121` and accompanying change
   [5](#source-5)
 - `space.telemetry`: each box's `plan`, and for each account one `plans`
   entry per agent. These go on the inventory's own copy of the account
-  list, which is reused between its 30 s reads. [6](#source-6)
+  list, which is reused between its 30 s reads. Each inventory starts its own
+  live-read allowance, so an open view keeps reading new reports.
+  [6](#source-6)
 - `account show --json`: `plans`, one entry per agent. It resolves the space's boxes as the
   inventory does, as an optional source with its own minute. When that read
   fails, `plans` is empty and `plans_error` says why. [7](#source-7)
 
+[FACT] The resolver keeps an unreadable box runtime as rows without an
+error. Any such row makes the readings unknown: `account show` and each
+telemetry account then carry `plans_error` with the runtime's message,
+never an empty list. [3](#source-3) [6](#source-6) [7](#source-7)
+
 ## Sources
 
-1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L90-L131) — `ObservedView.Plan`, `Session`, `SessionView`; `observedView` sets them at L283 through `planReading` at L295.
+1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L94-L134) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L233, set by `DescribeContext` also for a record stale for the declaration at L392; `observedView` sets plan and session at L300 through `planReading` at L312.
 2. <a id="source-2"></a> [View regressions](../../internal/agentsession/apply_test.go#L402-L425) — `TestObservedViewCarriesPlanAndSession`; the JSON keys in cmd/yoloctl/box_session_test.go `checkConversationShape`.
-3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L61) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`.
-4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L86) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.
+3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L104) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`, `plansUnavailable`, `telemetryBoxes`.
+4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L87) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.
 5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L305-L310) — `box.inventory`; `controllerBoxView.Plan` at L35.
-6. <a id="source-6"></a> [Telemetry inventory](../../cmd/yoloctl/space_telemetry.go#L186-L198) — `inventory`; `Box.Plan` and `Account.Plans` in internal/spacetelemetry/telemetry.go.
-7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L271-L288) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
-8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L237) — the design's three boxes and a reread, the keys, the inventory, telemetry and account show replies.
+6. <a id="source-6"></a> [Telemetry inventory](../../cmd/yoloctl/space_telemetry.go#L185-L199) — `inventory`, its `boxes` through `telemetryBoxes`; `Box.Plan` and `Account.Plans` in internal/spacetelemetry/telemetry.go.
+7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L271-L291) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
+8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L379) — real saved records: the design's three boxes and a reread, the keys, declaration edits before a recreate (`TestSharedPlanFollowsTheExistingContainer`), the inventory, telemetry (a live read per inventory, an unreadable runtime) and account show replies.

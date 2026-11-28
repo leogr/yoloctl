@@ -65,7 +65,7 @@ launch, an unreadable live read or a gap is not current evidence. The time of a
 model report does not age it; the read time does. Missing effort stays unknown
 beside a known model. Nothing else fills a gap: `--model` in a box's
 `agent_extra_args` yields no value and the note `no agent reports for this box`.
-The space telemetry worker is not used: its live-read budget is process-wide. [3](#source-3) [5](#source-5) [7](#source-7)
+The chat does not read the space telemetry stream. [3](#source-3) [5](#source-5) [7](#source-7)
 
 [FACT] The card has a Version row, the agent CLI's version with the report
 that carried it (a status line, or a query of the agent's own server), under

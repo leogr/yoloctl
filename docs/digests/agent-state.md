@@ -66,7 +66,7 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L258-L291) — `applyLine`: context from any line carrying one, the state rule, the Codex recovery and the wait resolution.
 4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L591) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L689-L939) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L294.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L165-L192) — `StateView`, `StateText`; `ContextView.text` at L407, `Lines` at L368, `Line` at L420.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L169-L196) — `StateView`, `StateText`; `ContextView.text` at L407, `Lines` at L368, `Line` at L420.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L190) — `statusFixture`, `checkConversationShape` with the state keys.
 8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L26-L63) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L189, `runtimeRows` at L208, `stateOf`, `stateText`, `stateTag` at L253-L318.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L267-L343) — `memberCard`, `stateTagRun` at L336; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.

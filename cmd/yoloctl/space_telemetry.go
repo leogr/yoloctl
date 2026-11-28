@@ -76,8 +76,7 @@ func nativeTelemetrySource(space string) telemetrySource {
 		space:    space,
 		settings: func() (*spaceconfig.Config, error) { return spaceconfig.Load(space) },
 		boxes: func(ctx context.Context) ([]boxstate.Box, error) {
-			ctx = boxstate.WithHolderStatsAttempt(ctx, 500*time.Millisecond)
-			return newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeSummary)
+			return telemetryBoxes(ctx, space)
 		},
 		runtime: func(ctx context.Context, names []string) (map[string]container.RuntimeState, error) {
 			return container.New(space).RuntimeStates(ctx, names)
@@ -185,10 +184,12 @@ func (src telemetrySource) inventory(ctx context.Context, accounts []spaceteleme
 	}
 	// Each inventory attaches the plans to its own copy: the account list is
 	// reused across inventories between its slower reads.
-	plans := sharedPlans(boxes)
+	plans, plansErr := sharedPlans(boxes), plansUnavailable(boxes)
 	inv.Accounts = slices.Clone(inv.Accounts)
 	for i := range inv.Accounts {
-		if shared := agentplan.ForAccount(plans, src.space, inv.Accounts[i].Name); len(shared) > 0 {
+		if plansErr != nil {
+			inv.Accounts[i].PlansError = plansErr.Error()
+		} else if shared := agentplan.ForAccount(plans, src.space, inv.Accounts[i].Name); len(shared) > 0 {
 			inv.Accounts[i].Plans = shared
 		}
 	}

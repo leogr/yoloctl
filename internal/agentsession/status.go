@@ -50,6 +50,10 @@ type Status struct {
 	// learns reports that the agent names new conversations itself (the
 	// profile has no assign_args). It is not part of the JSON shape.
 	learns bool
+	// plan is the record's plan reading and the account and agent the
+	// record was written for (PlanReading). It is not part of the JSON shape.
+	plan                   *agentplan.Reading
+	planAccount, planAgent string
 }
 
 // CurrentView is the public view of Record.Current.
@@ -220,6 +224,19 @@ func (s *Status) LiveLaunch() bool { return s != nil && s.liveLaunch }
 // record without one learns it from the agent's first report.
 func (s *Status) LearnsID() bool { return s != nil && s.learns }
 
+// PlanReading is the box record's plan reading and the account and agent
+// that record was written for, or a nil plan. It is set also when the view
+// treats the record as stale because the declaration changed its account or
+// agent before a recreate, so the reading can still count for the identity
+// its existing container was created with; a record of another box never
+// gives one.
+func (s *Status) PlanReading() (account, agent string, plan *agentplan.Reading) {
+	if s == nil {
+		return "", "", nil
+	}
+	return s.planAccount, s.planAgent, s.plan
+}
+
 // Switched reports that the last observed conversation differs from the
 // assigned one, so the next start resumes it.
 func (s *Status) Switched() bool { return s != nil && s.Current != nil && s.Current.ID != s.ID }
@@ -369,8 +386,15 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 			st.Note = Untracked
 		}
 		return st
-	case rec.Account != cfg.Account || rec.Provider != cfg.Agent || (rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID):
+	case rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID:
 		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
+		return st
+	case rec.Account != cfg.Account || rec.Provider != cfg.Agent:
+		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
+		// Its saved plan still names the identity it was written for.
+		if rec.Observed != nil {
+			st.plan, st.planAccount, st.planAgent = planReading(rec.Observed.Plan), rec.Account, rec.Provider
+		}
 		return st
 	}
 	fold := rec.foldForView(ctx, cfg.Name, FoldFor(profile))
@@ -395,6 +419,9 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 		if st.Observed.Diverged != nil {
 			st.Observed.Diverged.Pending = fold.pendingDivergence
 		}
+	}
+	if st.Observed != nil {
+		st.plan, st.planAccount, st.planAgent = st.Observed.Plan, rec.Account, rec.Provider
 	}
 	st.liveLaunch = live && rec.Launch != nil && liveToken != "" && liveToken == rec.Launch.Token
 	if live && !st.liveLaunch {

@@ -72,7 +72,7 @@ breakdown from fixture cgroup files. They use fixtures, not a live VM.
 
 1. <a id="source-1"></a> [collect.go](../../internal/spacetelemetry/collect.go#L175-L232) — `box`: charge, limit, `memory.stat` and named unavailability.
 2. <a id="source-2"></a> [parse.go](../../internal/spacetelemetry/parse.go#L127-L141) — `ParseMemStat`.
-3. <a id="source-3"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L178-L224) — `BoxSample`, signals and `MemStat`.
+3. <a id="source-3"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L179-L225) — `BoxSample`, signals and `MemStat`.
 4. <a id="source-4"></a> [Linux cgroup v2 memory interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) — `memory.current`, `memory.stat`, `memory.events`, `memory_localevents`; docs.kernel.org 7.3.0, read 2026-10-26.
 5. <a id="source-5"></a> [memory.go](../../internal/tui/spaceview/memory.go#L11-L207) — `boxMemory`, `working`, `Model.memory`, `memScale`, `memRow`, details.
 6. <a id="source-6"></a> [model.go](../../internal/tui/spaceview/model.go#L205-L219) — Memory sort; `sampleCurrent` at L289-L292.
@@ -82,5 +82,5 @@ breakdown from fixture cgroup files. They use fixtures, not a live VM.
 10. <a id="source-10"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L54-L73) — `TestParseMemStat`; `TestCollectorNamesUnreadMemoryCounters` L326-L357.
 11. <a id="source-11"></a> [memory_view_test.go](../../internal/tui/spaceview/memory_view_test.go#L33-L160) — fill, stale and heat regressions.
 12. <a id="source-12"></a> [memory_test.go](../../internal/tui/spaceview/memory_test.go#L40-L274) — estimate, cards, details, sort, pool and widths.
-13. <a id="source-13"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L185-L208) — inventory records the running container's ID.
+13. <a id="source-13"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L184-L209) — inventory records the running container's ID.
 14. <a id="source-14"></a> [memory_identity_test.go](../../internal/tui/spaceview/memory_identity_test.go#L1) — replacement and unknown identity; `TestStreamTelemetryCarriesBoxMemory` in cmd/yoloctl/space_telemetry_test.go.

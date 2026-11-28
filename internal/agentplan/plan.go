@@ -27,8 +27,9 @@ type Credits struct {
 }
 
 // Reading is one box's plan report: At is when the box observed it (the
-// agent's report time), ReadAt when the controller read that report. A
-// view that reads it again keeps both.
+// agent's report time), which a later read never advances, so freshness is
+// At; ReadAt is when the controller read the report, later on a view's
+// reread of a report not yet folded into the record.
 type Reading struct {
 	Windows []Window  `json:"windows,omitempty"`
 	Name    string    `json:"name,omitempty"`

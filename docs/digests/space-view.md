@@ -21,7 +21,7 @@ stay last seen until a fresh sample. The view keeps checking during recovery.
 [FACT] The worker writes one JSON frame per line, each at most 4 MiB, and the
 host decoder rejects any other version or shape. An inventory frame is sent
 immediately and then every 5s: grants, defaults, the box resolver at
-`RuntimeSummary` depth, each running box's observed container ID, effective
+`RuntimeSummary` depth (each inventory with its own live-read allowance), each running box's observed container ID, effective
 features and capabilities, the declared `privileged` setting, observed chat rooms, and the plan reading each box and each account's agents share. Account state leaves are refreshed every 30s. Unavailable boxes or
 accounts carry an error and are never shown as empty. Sample frames carry raw
 cumulative counters, and the host derives rates from consecutive samples.
@@ -121,8 +121,8 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L106-L125) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L115-L122) — reads are admitted without active-work accounting.
 8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
-9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L261) — frame types, limits and decoder.
-10. <a id="source-10"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L29-L85) — cadences, telemetry inventory and the holder stats attempt (managed room at L215, launch evidence at L208–L211, shared plans at L186–L198) and `streamTelemetry`.
+9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L262) — frame types, limits and decoder.
+10. <a id="source-10"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L29-L84) — cadences, telemetry inventory and the holder stats attempt (managed room at L216, launch evidence at L209–L212, shared plans at L185–L199) and `streamTelemetry`; `telemetryBoxes` in plan_share.go starts each inventory's live-read allowance.
 11. <a id="source-11"></a> [data.go](../../internal/tui/spaceview/data.go#L1) — host rates, history and transitions.
 12. <a id="source-12"></a> [runtime_state.go](../../internal/container/runtime_state.go#L31) — `RuntimeStates`; shared `inspectEntry` decoding in `container.go` at L592.
 13. <a id="source-13"></a> [collect.go](../../internal/spacetelemetry/collect.go#L14-L193) — bounded reads, `Sample`, `BoxCgroup`.

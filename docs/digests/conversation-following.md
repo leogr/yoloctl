@@ -97,7 +97,7 @@ is exercised here. [7](#source-7) [8](#source-8) [13](#source-13)
 7. <a id="source-7"></a> [Learn regressions](../../cmd/yoloctl/session_observe_test.go#L678) — `TestBoxSessionTextNamesALearnedConversation`; `TestArgvLearnsWithoutAnID` and `Argv` in policy.go L92-L134.
 8. <a id="source-8"></a> [Failed resume](../../cmd/yoloctl/session_observe.go#L176-L197) — `observeCurrentLaunch` settles after a successful read; regressions `TestAFailedResumeIsRetriedNeverReplaced`, `TestSettleResumeDecidesOnlyAReadSilentFailure`.
 9. <a id="source-9"></a> [Selection](../../internal/agentprofile/profile.go#L216) — `ObserveSpec.Selection`, `SelectionReport`; validation in `validateSession`; builtin/claude.yaml and builtin/codex.yaml `session.observe`.
-10. <a id="source-10"></a> [Status](../../internal/agentsession/status.go#L203) — `Status` fields, `CurrentView`, `PreviousView.Text`, `LearnsID`, `Switched`; `Describe` L280.
+10. <a id="source-10"></a> [Status](../../internal/agentsession/status.go#L207) — `Status` fields, `CurrentView`, `PreviousView.Text`, `LearnsID`, `Switched`; `Describe` L280.
 11. <a id="source-11"></a> [box session](../../cmd/yoloctl/box_session.go#L165) — `writeBoxSession`; keys in box_session_test.go `checkConversationShape`.
 12. <a id="source-12"></a> [Card row](../../cmd/yoloctl/chat_participant_runtime.go#L36-L106) — `participantRuntime`, `participantConversation`, `resumeOutcome`; `AgentRuntime.Conversation` and `runtimeRows` in internal/chatui/runtime.go.
 13. <a id="source-13"></a> [Card regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L75) — `TestParticipantConversationIsCertainOnly`; the card row in internal/chatui/ui_package_test.go `TestParticipantsShowObservedModelAndEffortOnly`.

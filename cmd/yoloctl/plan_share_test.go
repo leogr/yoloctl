@@ -7,13 +7,16 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
@@ -21,20 +24,53 @@ import (
 
 func planHour(hour int) time.Time { return time.Date(2026, 11, 28, hour, 0, 0, 0, time.UTC) }
 
-// planBox is a running agent box of space dev whose container was created
-// with account label; used < 0 means no reading of its own, else a five-hour
-// reading observed at hour.
-func planBox(name, agent, label string, hour, used int) boxstate.Box {
+// planBox is a running box of space dev whose container was created with
+// account and agent, declared the same until a test edits it. used < 0
+// means no record, else its saved record (written for that account and
+// agent) holds a five-hour reading observed at hour. Its conversation is
+// described from that record, as the resolver does.
+func planBox(t *testing.T, name, agent, acct string, hour, used int) boxstate.Box {
+	t.Helper()
 	b := boxstate.Box{Space: "dev", Name: name, State: boxstate.DisplayRunning, Runtime: boxstate.RuntimeRunning,
-		Config:    &agentbox.Config{Space: "dev", Name: name, Agent: agent, Account: label},
-		Container: &container.Container{Name: name, Labels: agentbox.LabelAgentbox + "=" + name + "," + agentbox.LabelAccount + "=" + label}}
-	if used >= 0 {
+		Config: &agentbox.Config{Space: "dev", Name: name, ID: "box-" + name, Agent: agent, Account: acct},
+		Container: &container.Container{Name: name, Labels: agentbox.LabelAgentbox + "=" + name + "," +
+			agentbox.LabelAccount + "=" + acct + "," + agentbox.LabelAgent + "=" + agent}}
+	if used >= 0 && agent != account.None {
 		at := planHour(hour)
-		b.Conversation = &agentsession.Status{Provider: agent, Observed: &agentsession.ObservedView{
-			Plan: &agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: used}}, Source: "statusline", At: at, ReadAt: at.Add(time.Minute)}}}
+		rec := agentsession.NewRecord(agentsession.Scope{BoxID: b.Config.ID, Account: acct, Provider: agent})
+		rec.Observed = &agentsession.Observed{Plan: &agentsession.ObservedPlan{Windows: []agentsession.ObservedWindow{{Name: "5h", Used: used}},
+			Source: agentsession.SourceStatusLine, At: at, ReadAt: at.Add(time.Minute)}}
+		lock, err := agentsession.LockBox(b.Space, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = agentsession.Save(lock, rec)
+		lock.Release()
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
+	describePlanBox(t, &b)
 	return b
 }
+
+// describePlanBox reads b's conversation from its saved record for its current
+// declaration, as the box-state resolver does.
+func describePlanBox(t *testing.T, b *boxstate.Box) {
+	t.Helper()
+	if !b.Config.HasAgent() {
+		b.Conversation = nil
+		return
+	}
+	profile, err := agentprofile.Lookup(b.Config.Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Conversation = agentsession.DescribeContext(t.Context(), b.Config, profile, false, "")
+}
+
+// planTest points records at a fresh root.
+func planTest(t *testing.T) { t.Setenv("XDG_CONFIG_HOME", t.TempDir()) }
 
 // planOf is the shared reading box name gets: "35% 14:00 archy", or "".
 func planOf(t *testing.T, shared map[agentplan.Key]agentplan.Shared, boxes []boxstate.Box, name string) string {
@@ -47,7 +83,7 @@ func planOf(t *testing.T, shared map[agentplan.Key]agentplan.Shared, boxes []box
 		if p == nil {
 			return ""
 		}
-		if len(p.Windows) != 1 || p.Agent != b.Config.Agent {
+		if len(p.Windows) != 1 || p.Agent != parseLabels(b.Container.Labels)[agentbox.LabelAgent] {
 			t.Fatalf("%s: shared plan %+v", name, p)
 		}
 		return strconv.Itoa(p.Windows[0].Used) + "% " + p.At.Format("15:04") + " " + p.ObservedBy
@@ -60,10 +96,11 @@ func planOf(t *testing.T, shared map[agentplan.Key]agentplan.Shared, boxes []box
 // Claude's newest reading, the Codex box keeps its own; its time stays the
 // observed time, never the read time.
 func TestSharedPlanIsTheNewestPerAccountAndAgent(t *testing.T) {
+	planTest(t)
 	boxes := []boxstate.Box{
-		planBox("opus", "claude", "leogr", 10, 29),
-		planBox("archy", "claude", "leogr", 14, 35),
-		planBox("sol", "codex", "leogr", 13, 41),
+		planBox(t, "opus", "claude", "leogr", 10, 29),
+		planBox(t, "archy", "claude", "leogr", 14, 35),
+		planBox(t, "sol", "codex", "leogr", 13, 41),
 	}
 	shared := sharedPlans(boxes)
 	for name, want := range map[string]string{"opus": "35% 14:00 archy", "archy": "35% 14:00 archy", "sol": "41% 13:00 sol"} {
@@ -71,40 +108,41 @@ func TestSharedPlanIsTheNewestPerAccountAndAgent(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-	// A reopened view reads the same reports again: the same reading and time.
-	again := sharedPlans(boxes)
-	if planOf(t, again, boxes, "opus") != "35% 14:00 archy" || !boxSharedPlan(again, boxes[0]).ReadAt.Equal(planHour(14).Add(time.Minute)) {
-		t.Fatal("a reread changed the reading or its times")
+	// A reopened view reads the same saved reports again: the same reading
+	// and observed time.
+	for i := range boxes {
+		describePlanBox(t, &boxes[i])
+	}
+	if planOf(t, sharedPlans(boxes), boxes, "opus") != "35% 14:00 archy" {
+		t.Fatal("a reread changed the reading or its observed time")
 	}
 }
 
 func TestSharedPlanKeys(t *testing.T) {
-	stopped := planBox("stopped", "claude", "leogr", 15, 50)
+	planTest(t)
+	stopped := planBox(t, "stopped", "claude", "leogr", 15, 50)
 	stopped.State, stopped.Runtime = boxstate.DisplayStopped, boxstate.RuntimeStopped
-	missing := planBox("missing", "claude", "leogr", 16, 60)
+	missing := planBox(t, "missing", "claude", "leogr", 16, 60)
 	missing.Container, missing.Runtime = nil, boxstate.RuntimeMissing
-	repointed := planBox("repointed", "claude", "work", 17, 70)
-	repointed.Config.Account = "leogr" // declared re-point, container not recreated
-	other := planBox("elsewhere", "claude", "leogr", 18, 80)
-	other.Space, other.Config.Space = "lab", "lab"
-	shell := planBox("shell", "none", "leogr", 19, 90)
+	shell := planBox(t, "shell", account.None, account.None, 19, 90)
 	boxes := []boxstate.Box{
-		planBox("opus", "claude", "leogr", 10, 29),
-		stopped, missing, repointed, other, shell,
-		planBox("fresh", "claude", "leogr", 0, -1),
-		planBox("work", "claude", "work", 11, 5),
+		planBox(t, "opus", "claude", "leogr", 10, 29),
+		stopped, missing, shell,
+		planBox(t, "fresh", "claude", "leogr", 0, -1),
+		planBox(t, "work", "claude", "work", 11, 5),
 	}
+	elsewhere := planBox(t, "elsewhere", "claude", "leogr", 18, 80)
+	elsewhere.Space = "lab"
+	boxes = append(boxes, elsewhere)
 	shared := sharedPlans(boxes)
 	for name, want := range map[string]string{
 		// A stopped container feeds the reading; a removed one neither feeds
 		// nor gets one; another space and an agentless box stay apart.
-		"opus":    "50% 15:00 stopped",
-		"stopped": "50% 15:00 stopped",
-		"missing": "",
-		"fresh":   "50% 15:00 stopped",
-		// The container's account label decides, not the declaration.
-		"repointed": "70% 17:00 repointed",
-		"work":      "70% 17:00 repointed",
+		"opus":      "50% 15:00 stopped",
+		"stopped":   "50% 15:00 stopped",
+		"missing":   "",
+		"fresh":     "50% 15:00 stopped",
+		"work":      "5% 11:00 work",
 		"elsewhere": "80% 18:00 elsewhere",
 		"shell":     "",
 	} {
@@ -113,19 +151,60 @@ func TestSharedPlanKeys(t *testing.T) {
 		}
 	}
 	// Equal times: the first box by name.
-	tie := []boxstate.Box{planBox("b", "claude", "leogr", 9, 2), planBox("a", "claude", "leogr", 9, 1)}
-	if got := planOf(t, sharedPlans(tie), tie, "b"); got != "1% 09:00 a" {
+	tie := []boxstate.Box{planBox(t, "tie-b", "claude", "leogr", 9, 2), planBox(t, "tie-a", "claude", "leogr", 9, 1)}
+	if got := planOf(t, sharedPlans(tie), tie, "tie-b"); got != "1% 09:00 tie-a" {
 		t.Fatalf("tie: %q", got)
+	}
+}
+
+// A declaration edited before a recreate changes nothing the existing
+// container's reading counts for or receives: its account and agent come
+// from the container, and its saved record still feeds while it was written
+// for them. The conversation view keeps calling that record stale.
+func TestSharedPlanFollowsTheExistingContainer(t *testing.T) {
+	planTest(t)
+	repointed := planBox(t, "repointed", "claude", "main", 10, 29)
+	repointed.Config.Account = "other"
+	describePlanBox(t, &repointed)
+	if repointed.Conversation.Observed != nil || !strings.Contains(repointed.Conversation.Note, "stale record") {
+		t.Fatalf("the conversation view keeps the stale-record rule: %+v", repointed.Conversation)
+	}
+	switched := planBox(t, "switched", "claude", "main", 9, 20)
+	switched.Config.Agent = "codex"
+	describePlanBox(t, &switched)
+	// A container recreated for another account keeps an older record: it
+	// feeds nothing, and gets the new account's reading.
+	replaced := planBox(t, "replaced", "claude", "main", 12, 77)
+	replaced.Container.Labels = strings.Replace(replaced.Container.Labels, agentbox.LabelAccount+"=main", agentbox.LabelAccount+"=other", 1)
+	// A record of another box with the same name feeds nothing.
+	reborn := planBox(t, "reborn", "claude", "main", 13, 88)
+	reborn.Config.ID = "box-reborn-2"
+	describePlanBox(t, &reborn)
+	boxes := []boxstate.Box{repointed, switched, replaced, reborn,
+		planBox(t, "peer", "codex", "main", 11, 41), planBox(t, "otherclaude", "claude", "other", 8, 3)}
+	shared := sharedPlans(boxes)
+	for name, want := range map[string]string{
+		"repointed":   "29% 10:00 repointed",
+		"switched":    "29% 10:00 repointed",
+		"peer":        "41% 11:00 peer",
+		"replaced":    "3% 08:00 otherclaude",
+		"otherclaude": "3% 08:00 otherclaude",
+		"reborn":      "29% 10:00 repointed",
+	} {
+		if got := planOf(t, shared, boxes, name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
 	}
 }
 
 // The chat's inventory carries the shared reading beside each box's own
 // reading and session values.
 func TestBoxInventoryCarriesTheSharedPlan(t *testing.T) {
-	opus := planBox("opus", "claude", "leogr", 10, 29)
+	planTest(t)
+	opus := planBox(t, "opus", "claude", "leogr", 10, 29)
 	cost := 0.5
 	opus.Conversation.Observed.Session = &agentsession.SessionView{CostUSD: &cost, At: planHour(10)}
-	view := boxInventoryView([]boxstate.Box{opus, planBox("archy", "claude", "leogr", 14, 35)})
+	view := boxInventoryView([]boxstate.Box{opus, planBox(t, "archy", "claude", "leogr", 14, 35)})
 	raw, err := json.Marshal(view[0])
 	if err != nil {
 		t.Fatal(err)
@@ -168,14 +247,14 @@ func sortedKeys(m map[string]json.RawMessage) []string {
 // The space view gets the same reading per box and one per agent per
 // account, on its own copy of the account list.
 func TestTelemetryInventoryCarriesSharedPlans(t *testing.T) {
+	planTest(t)
 	src := fakeTelemetrySource(t)
-	src.boxes = func(context.Context) ([]boxstate.Box, error) {
-		return []boxstate.Box{
-			planBox("opus", "claude", "leogr", 10, 29),
-			planBox("archy", "claude", "leogr", 14, 35),
-			planBox("sol", "codex", "leogr", 13, 41),
-		}, nil
+	boxes := []boxstate.Box{
+		planBox(t, "opus", "claude", "leogr", 10, 29),
+		planBox(t, "archy", "claude", "leogr", 14, 35),
+		planBox(t, "sol", "codex", "leogr", 13, 41),
 	}
+	src.boxes = func(context.Context) ([]boxstate.Box, error) { return boxes, nil }
 	src.runtime = func(context.Context, []string) (map[string]container.RuntimeState, error) { return nil, nil }
 	accounts := []spacetelemetry.Account{{Name: "leogr", Agents: []string{"claude", "codex"}}, {Name: "work", Agents: []string{}}}
 	src.space = "dev"
@@ -190,8 +269,49 @@ func TestTelemetryInventoryCarriesSharedPlans(t *testing.T) {
 	if len(plans) != 2 || plans[0].Agent != "claude" || plans[0].ObservedBy != "archy" || plans[1].Agent != "codex" || plans[1].ObservedBy != "sol" {
 		t.Fatalf("account plans: %+v", plans)
 	}
-	if inv.Accounts[1].Plans != nil || accounts[0].Plans != nil {
+	if inv.Accounts[1].Plans != nil || inv.Accounts[1].PlansError != "" || accounts[0].Plans != nil {
 		t.Fatalf("an account without readings has none; the reused list is never changed: %+v %+v", inv.Accounts[1], accounts[0])
+	}
+	// An unreadable box runtime makes every account's readings unknown.
+	unavailable := []boxstate.Box{{Space: "dev", Name: "opus", Runtime: boxstate.RuntimeUnavailable, Config: boxes[0].Config,
+		Reasons: []boxstate.Reason{{Code: boxstate.ReasonRuntimeProbeFailed, Message: "engine unavailable"}}}}
+	src.boxes = func(context.Context) ([]boxstate.Box, error) { return unavailable, nil }
+	inv, _ = src.inventory(t.Context(), accounts, nil)
+	if a := inv.Accounts[0]; a.Plans != nil || a.PlansError != "engine unavailable" || inv.Boxes[0].Plan != nil {
+		t.Fatalf("unknown readings: %+v %+v", a, inv.Boxes[0])
+	}
+}
+
+// Each inventory of an open space view gets its own live-read allowance,
+// so a report newer than the view's first minute is still read.
+func TestTelemetryInventoryReadsLiveReportsEveryRefresh(t *testing.T) {
+	saved, savedResolve := readObservationFn, telemetryResolveSpace
+	t.Cleanup(func() { readObservationFn, telemetryResolveSpace = saved, savedResolve; resetObservationViewBudget() })
+	newObserveFixture(t)
+	reads := 0
+	readObservationFn = func(context.Context, string, uint64, observe.Cursor, int, time.Time) (observe.Result, error) {
+		reads++
+		return observe.Result{}, nil
+	}
+	telemetryResolveSpace = func(ctx context.Context, _ string) ([]boxstate.Box, error) {
+		_, err := agentsession.ReadCurrentReports(ctx, "opus", 1, observe.Cursor{Generation: 1})
+		return nil, err
+	}
+	// The stream's command spent its allowance a minute ago.
+	beginObservationViewBudget(t.Context())
+	viewReads.Lock()
+	viewReads.start = time.Now().Add(-observationViewBudget - time.Second)
+	viewReads.Unlock()
+	if _, err := agentsession.ReadCurrentReports(t.Context(), "opus", 1, observe.Cursor{Generation: 1}); err == nil {
+		t.Fatal("the spent allowance still read")
+	}
+	for range 2 {
+		if _, err := telemetryBoxes(t.Context(), "dev"); err != nil {
+			t.Fatal("an inventory past the first minute:", err)
+		}
+	}
+	if reads != 2 {
+		t.Fatalf("live reads = %d, want one per inventory", reads)
 	}
 }
 
@@ -200,13 +320,13 @@ func TestTelemetryInventoryCarriesSharedPlans(t *testing.T) {
 func TestAccountShowJSONCarriesSharedPlans(t *testing.T) {
 	saved := accountSpaceBoxes
 	t.Cleanup(func() { accountSpaceBoxes = saved })
-	accountSpaceBoxes = func(context.Context, string) ([]boxstate.Box, error) {
-		return []boxstate.Box{
-			planBox("opus", "claude", "leogr", 10, 29),
-			planBox("sol", "codex", "leogr", 13, 41),
-			planBox("work", "claude", "work", 15, 5),
-		}, nil
+	planTest(t)
+	boxes := []boxstate.Box{
+		planBox(t, "opus", "claude", "leogr", 10, 29),
+		planBox(t, "sol", "codex", "leogr", 13, 41),
+		planBox(t, "work", "claude", "work", 15, 5),
 	}
+	accountSpaceBoxes = func(context.Context, string) ([]boxstate.Box, error) { return boxes, nil }
 	plans, err := accountPlans(t.Context(), "dev", "leogr")
 	if err != nil || len(plans) != 2 || plans[0].ObservedBy != "opus" || plans[1].ObservedBy != "sol" {
 		t.Fatalf("plans %+v %v", plans, err)
@@ -233,5 +353,27 @@ func TestAccountShowJSONCarriesSharedPlans(t *testing.T) {
 	}
 	if err := json.Unmarshal(out.Bytes(), &doc); err != nil || string(doc["plans"]) != "[]" || string(doc["plans_error"]) != `"boxes unavailable"` {
 		t.Fatalf("unavailable plans: %s", out.Bytes())
+	}
+
+	// The resolver keeps an unreadable container list as rows without an
+	// error: the readings are unknown, and the other fields stay.
+	accountSpaceBoxes = func(context.Context, string) ([]boxstate.Box, error) {
+		return []boxstate.Box{{Space: "dev", Name: "opus", Runtime: boxstate.RuntimeUnavailable, Config: boxes[0].Config,
+			Reasons: []boxstate.Reason{{Code: boxstate.ReasonRuntimeProbeFailed, Message: "engine unavailable"}}}}, nil
+	}
+	plans, err = accountPlans(t.Context(), "dev", "leogr")
+	out.Reset()
+	if err := writeAccountShowJSON(&out, c, "/state", []accountStateLeaf{}, plans, err); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil || string(doc["plans"]) != "[]" || string(doc["plans_error"]) != `"engine unavailable"` || string(doc["name"]) != `"leogr"` {
+		t.Fatalf("unknown plans: %s", out.Bytes())
+	}
+	// A readable space without readings: none, without an error.
+	accountSpaceBoxes = func(context.Context, string) ([]boxstate.Box, error) {
+		return []boxstate.Box{planBox(t, "quiet", "claude", "leogr", 0, -1)}, nil
+	}
+	if plans, err := accountPlans(t.Context(), "dev", "leogr"); err != nil || len(plans) != 0 {
+		t.Fatalf("no readings: %+v %v", plans, err)
 	}
 }

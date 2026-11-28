@@ -281,6 +281,9 @@ func accountPlans(ctx context.Context, space, name string) ([]agentplan.Shared, 
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	boxes, err := accountSpaceBoxes(ctx, space)
+	if err == nil {
+		err = plansUnavailable(boxes)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -61,12 +61,13 @@ type Grant struct {
 }
 
 // Account lists the agents that have native state on the data disk, and
-// per agent the plan reading its boxes share (absent while the boxes are
-// unavailable).
+// per agent the plan reading its boxes share. PlansError says the readings
+// are unknown (the box runtime could not be read), never none.
 type Account struct {
-	Name   string             `json:"name"`
-	Agents []string           `json:"agents"`
-	Plans  []agentplan.Shared `json:"plans,omitempty"`
+	Name       string             `json:"name"`
+	Agents     []string           `json:"agents"`
+	Plans      []agentplan.Shared `json:"plans,omitempty"`
+	PlansError string             `json:"plans_error,omitempty"`
 }
 
 type Box struct {
