@@ -20,6 +20,7 @@ import (
 // like the controller: an exec's exit and its receipt's effect phase.
 type fakeRecipeController struct {
 	runtime boxstate.RuntimeState
+	reasons []boxstate.Reason
 	execErr error  // what box.exec returns (nil: exit 0)
 	exitRec *int   // the worker's typed exit record, if it sends one
 	state   string // the exec receipt's state ("" = complete)
@@ -45,7 +46,7 @@ func (f *fakeRecipeController) call(_ context.Context, req controller.Request, i
 	switch req.Method {
 	case "box.inventory":
 		cfg := &agentbox.Config{Agent: "", Account: "none", Workdir: agentbox.Workdir{Mode: "ephemeral"}}
-		views := []controllerBoxView{{State: boxstate.Box{Name: "builder", Declaration: boxstate.DeclarationDeclared, Runtime: f.runtime}, Config: cfg}}
+		views := []controllerBoxView{{State: boxstate.Box{Name: "builder", Declaration: boxstate.DeclarationDeclared, Runtime: f.runtime, Reasons: f.reasons}, Config: cfg}}
 		return json.NewEncoder(io_.Out).Encode(views)
 	case "box.exec":
 		_, _ = io.WriteString(io_.Out, f.stdout)
@@ -118,11 +119,18 @@ func TestRecipeRunExecProof(t *testing.T) {
 		{"status without its record", &controller.ExitError{Status: 128}, intp(1), "", controller.EffectStarted, "outcome=delivery_unknown"},
 		{"success without a record", nil, nil, "", controller.EffectStarted, "outcome=delivery_unknown"},
 	} {
-		f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, execErr: c.err, exitRec: c.exitRec, state: c.state, phase: c.phase, stderr: "Error: box builder is not running\n"}
+		stderr := "Error: box builder is not running\n"
+		if c.phase == controller.EffectStarted {
+			stderr = "token=PRIVATE-LINE-OF-THE-COMMAND\n" // the command's own output
+		}
+		f := &fakeRecipeController{runtime: boxstate.RuntimeRunning, execErr: c.err, exitRec: c.exitRec, state: c.state, phase: c.phase, stderr: stderr}
 		f.install(t)
 		out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
 		if err == nil || !strings.Contains(out, c.want) {
 			t.Errorf("%s: err %v\n%s", c.name, err, out)
+		}
+		if strings.Contains(out, "PRIVATE-LINE") {
+			t.Errorf("%s: the command's output reached the report:\n%s", c.name, out)
 		}
 		if c.want == "reason=the command was not started: box builder is not running" && !strings.Contains(out, "outcome=command_not_started") {
 			t.Errorf("%s: %s", c.name, out)
@@ -140,10 +148,10 @@ func TestRecipeRunExecProof(t *testing.T) {
 // exec; a negative --timeout is refused before the box is read.
 func TestRecipeRunUnreadableRuntimeAndTimeout(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	f := &fakeRecipeController{runtime: boxstate.RuntimeUnavailable}
+	f := &fakeRecipeController{runtime: boxstate.RuntimeUnavailable, reasons: []boxstate.Reason{{Code: "runtime_probe_failed", Message: "container inventory unavailable during restart"}}}
 	f.install(t)
 	out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
-	if err == nil || !strings.Contains(out, "outcome=unconfirmed") || strings.Contains(out, "box start") || f.methods() != "box.inventory" {
+	if err == nil || !strings.Contains(out, "outcome=unconfirmed") || !strings.Contains(out, "container inventory unavailable during restart") || strings.Contains(out, "box start") || f.methods() != "box.inventory" {
 		t.Errorf("unavailable runtime: %v\n%s (calls %s)", err, out, f.methods())
 	}
 	f = &fakeRecipeController{runtime: boxstate.RuntimeRunning}

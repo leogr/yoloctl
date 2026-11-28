@@ -15,8 +15,8 @@ box is read; declared defaults apply. [1](#source-1) [2](#source-2)
 `state`, `session`, `workdir` (the path in the box) and `agent_version` (as
 reported, else `unavailable`). A stopped or missing container gets
 `outcome=no_running_session` and `remedy=yoloctl box start BOX --space S`; a
-runtime that could not be read is `unconfirmed` with the resolver's reason and
-no start hint; either way nothing else is requested or started. [3](#source-3)
+runtime that could not be read is `unconfirmed` with the resolver's reason
+messages and no start hint; either way nothing else is requested or started. [3](#source-3)
 
 [FACT] Each `exec` is one ordinary `box.exec` request with every element one
 argument (`${…}` substituted inside it), no input, captured output and debug
@@ -28,13 +28,16 @@ only with that record and the same status; otherwise a finished receipt
 (`state` not `pending`) whose effect phase is `waiting` is
 `command_not_started`, with yoloctl's own last error line as the reason; any
 other case (a lost result, a failure after permission before the command was
-sent, a pending or unreadable receipt) is `delivery_unknown`. Nothing is
+sent, a pending or unreadable receipt) is `delivery_unknown` with fixed words
+and the transport's error, never a captured line (once permitted, captured
+output may be the command's own). Nothing is
 branched on unproven or retried. The receipt is the requester's own
 (`visibleReceipt`), so operator boxes read theirs. [4](#source-4) [5](#source-5)
 [6](#source-6) [9](#source-9)
 
 [FACT] A non-zero exit ends the run as `command_failed` unless the next step
-the run executes (also past the end of a branch) tests `${exec.exit}`.
+the run executes (also past the end of a branch) tests `${exec.exit}` (by
+`var` or `match`).
 `--timeout` covers the whole run from the box read on (negative is refused);
 Ctrl+C ends it too; with no terminal on standard input or error and no
 `--timeout`, each command has a two-minute fail-safe. A command cut off that
@@ -61,9 +64,9 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L30) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
 2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L116) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
 3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L183) — `recipeBoxFields`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L264) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeCommandFailSafe`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L269) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeCommandFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L34) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17) — `visibleReceipt`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L40) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
-8. <a id="source-8"></a> [CLI tests](../../cmd/yoloctl/recipe_run_test.go#L103) — `TestRecipeRunExecProof` and the runtime, timeout and input cases.
+8. <a id="source-8"></a> [CLI tests](../../cmd/yoloctl/recipe_run_test.go#L104) — `TestRecipeRunExecProof` and the runtime, timeout and input cases.
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L179) — `ExecExitStatusKey`, `recordExecExit`.

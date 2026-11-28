@@ -225,3 +225,12 @@ func TestExecCutOff(t *testing.T) {
 		t.Errorf("%+v", res)
 	}
 }
+
+// A match on ${exec.exit} handles a non-zero exit like the equality form.
+func TestMatchHandlesExit(t *testing.T) {
+	src := "version: 1\nsteps:\n  - exec: {run: [sh, -c, 'exit 7']}\n  - if: {match: {var: exec.exit, pattern: '^7$'}}\n    then: [{stop: {outcome: ok, reason: handled}}]\n"
+	res := runRecipe(t, parse(t, src), nil, agentless, &fakeExec{results: []ExecResult{{Exit: 7}}})
+	if res.Outcome != OutcomeOK || res.Reason != "handled" {
+		t.Errorf("%+v", res)
+	}
+}

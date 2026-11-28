@@ -224,6 +224,9 @@ func (run *Run) checkFailedExec(next *Step) {
 		if _, ok := next.If.Var["exec.exit"]; ok {
 			return
 		}
+		if m := next.If.Match; m != nil && m.Var == "exec.exit" {
+			return
+		}
 	}
 	run.end(failed, OutcomeCommandFailed, "the command exited "+run.vars["exec.exit"])
 }

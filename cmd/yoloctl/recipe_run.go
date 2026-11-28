@@ -219,14 +219,19 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		if c := v.State.Conversation; c != nil && c.Observed != nil && c.Observed.Version != nil {
 			fields["agent_version"] = c.Observed.Version.Value
 		}
-		rt := recipeRuntime{State: v.State.Runtime, Detail: v.State.RuntimeText}
-		if rt.Detail == "" {
-			var codes []string
-			for _, r := range v.State.Reasons {
-				codes = append(codes, string(r.Code))
-			}
-			rt.Detail = strings.Join(codes, ", ")
+		// The resolver's own words: each reason's message, else its code.
+		var details []string
+		if v.State.RuntimeText != "" {
+			details = append(details, v.State.RuntimeText)
 		}
+		for _, r := range v.State.Reasons {
+			if r.Message != "" {
+				details = append(details, r.Message)
+			} else {
+				details = append(details, string(r.Code))
+			}
+		}
+		rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; ")}
 		return fields, rt, nil
 	}
 	return nil, none, missingBox(target.Space, box)
@@ -283,20 +288,26 @@ func recipeExec(ctx context.Context, target controllerTarget, box string, argv [
 	case errors.As(err, &exit) && exit.State != "":
 		return recipe.ExecResult{}, fmt.Errorf("%w (%s)", recipe.ErrExecUnknown, exit.State)
 	}
-	reason := capturedLastLine(stderr.Bytes())
-	if reason == "" && err != nil {
-		reason = err.Error()
+	// The transport's own error, never the command's captured output.
+	cause := "no exit status was received"
+	if err != nil {
+		cause = err.Error()
 	}
 	receipt, qerr := recipeExecReceipt(ctx, target, req.ID)
 	switch {
 	case qerr == nil && receipt.State != "pending" && receipt.EffectPhase == controller.EffectWaiting:
+		// Proven never started: what was captured is yoloctl's own refusal.
+		reason := capturedLastLine(stderr.Bytes())
+		if reason == "" {
+			reason = cause
+		}
 		return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrNotStarted, reason)
 	case ctx.Err() != nil:
 		return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrExecCutOff, ctx.Err())
 	case qerr != nil:
-		return recipe.ExecResult{}, fmt.Errorf("%w: %s; its receipt could not be read: %v", recipe.ErrExecUnknown, reason, qerr)
+		return recipe.ExecResult{}, fmt.Errorf("%w: %s; its receipt could not be read: %v", recipe.ErrExecUnknown, cause, qerr)
 	}
-	return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrExecUnknown, reason)
+	return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrExecUnknown, cause)
 }
 
 // execExitRecords keeps the worker's typed exit record of one request; the
