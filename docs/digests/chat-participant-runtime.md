@@ -84,7 +84,7 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 
 ## Sources
 
-1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L14-L364) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L782; Help row in overlay.go L121.
+1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L14-L364) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L783; Help row in overlay.go L121.
 2. <a id="source-2"></a> [Participant detail line](../../internal/chatui/roster.go#L267-L299) — `memberCard`; the line from `roleLine` in marquee.go L66; `agentBox` in runtime.go; model-first truncation and scrolled cards in presence_panel_test.go `TestParticipantAwayDetails` L160.
 3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L11-L152) — `chatParticipantRuntime`, `participantRuntime`, `participantConversation`, `observedRuntime`.
 4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L473-L588) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
