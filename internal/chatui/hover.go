@@ -36,7 +36,7 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 	}
 	if ok {
 		switch h.area {
-		case hitComposer, hitOverlay, hitOverlayRow, hitOverlayButton:
+		case hitComposer, hitOverlay, hitOverlayRow, hitOverlayButton, hitDetail:
 			return hoverKey{}
 		case hitTop:
 			if h.id == "" {
@@ -254,6 +254,11 @@ func (m *Model) hoverHint() []run {
 			}
 		case markdownview.IntentLocalFile:
 			name, what = h.act.Value, "click to open a new follow tab"
+			if _, hint := chipHint(h.act); hint != "" {
+				// A command chip: the file it shows and its whole command.
+				// The file and whole command are shown above the footer (chipDetail).
+				name, what = "Show", "click to show"
+			}
 		case actLink:
 			name = h.act.Value
 			switch {

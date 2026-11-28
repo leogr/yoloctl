@@ -52,6 +52,10 @@ type Options struct {
 	// Mermaid draws admitted mermaid fences of Markdown files; nil
 	// (markdown.mermaid off) keeps them as code cards.
 	Mermaid Renderer
+	// Commands gives each ```yoloctl command fence its card (the command
+	// as it would be typed, and a Show chip); nil keeps them as code cards.
+	// It must not block or do I/O.
+	Commands func(markdownview.CommandFence) (markdownview.CommandCard, bool)
 }
 
 type rendered struct {
@@ -93,12 +97,18 @@ func (v *rendered) displayLine(line int) int {
 }
 
 func renderFile(raw []byte, large, source bool, format Format, width int, method ansi.Method, theme spaceview.Theme, draw drawing) *rendered {
-	return renderFileTables(raw, large, source, format, width, method, theme, draw, nil)
+	return renderFileTables(raw, large, source, format, width, method, theme, draw, nil, nil)
 }
-func renderFileTables(raw []byte, large, source bool, format Format, width int, method ansi.Method, theme spaceview.Theme, draw drawing, opened map[followTableKey]bool, policies ...markdownview.LinkPolicy) *rendered {
+func renderFileTables(raw []byte, large, source bool, format Format, width int, method ansi.Method, theme spaceview.Theme, draw drawing, opened map[followTableKey]bool, commands func(markdownview.CommandFence) (markdownview.CommandCard, bool), policies ...markdownview.LinkPolicy) *rendered {
 	text := markdownview.Plain(string(raw))
 	isMarkdown := format == Markdown && !large
 	options := markdownview.ParseOptions{Method: method, Theme: theme, Source: source || !isMarkdown}
+	// Each fence is decided on the raw bytes: cleaning for display must not
+	// turn a fence with hidden characters into a command. Card rows change
+	// the line count, so the source is mapped.
+	if commands != nil && !options.Source {
+		options.Commands, options.CommandSource, options.MapSource = commands, string(raw), true
+	}
 	if !isMarkdown {
 		options.Decorate = func(_ string, pieces []markdownview.Piece, _ spaceview.Theme, _ bool) []markdownview.Piece {
 			return pieces
@@ -248,10 +258,16 @@ type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
 
 type Model struct {
-	observed                        map[string]bool
-	checking                        map[string]bool
-	linkEpoch                       uint64
-	hoverAction                     markdownview.Action
+	observed    map[string]bool
+	checking    map[string]bool
+	linkEpoch   uint64
+	hoverAction markdownview.Action
+	// chipFocus is the command chip Tab focused; Enter shows it.
+	chipFocus markdownview.Action
+	// detailTop and detailRows are the body rows the last frame covered with
+	// a chip's detail: they are no pointer target.
+	detailTop, detailRows           int
+	hoverY                          int // the body row of the last hover
 	opening                         bool
 	admissions                      filelink.Admissions
 	linkPrompt                      *browserPrompt
@@ -369,7 +385,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					clear(admissions)
 					clear(requested)
 				}
-				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, linkview.Policy(admissions, string(result.raw)))
+				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, linkview.Policy(admissions, string(result.raw)))
 				if m.opts.Navigation != nil && !source && format == Markdown && !result.snapshot.Large {
 					start := min(top, max(0, len(result.view.rows)-height))
 					if following {
@@ -405,7 +421,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					result.admissions, result.admitting = m.admit(ctx, result.linkBatch, publishAt)
 					if len(result.admissions) > 0 || result.admitting != nil && len(result.view.drawn.attempts) != 0 {
 						maps.Copy(admissions, result.admissions)
-						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, linkview.Policy(admissions, string(result.raw)))
+						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, linkview.Policy(admissions, string(result.raw)))
 					}
 				}
 			}
@@ -568,6 +584,9 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.hoverAction = markdownview.Action{}
 			m.view = msg.view
+			if !slices.Contains(m.commandChips(), m.chipFocus) {
+				m.chipFocus = markdownview.Action{} // its fence changed or left
+			}
 			if msg.linksPending {
 				m.pendingRender = true
 			}
@@ -644,6 +663,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.work(true, render)
 		case "ctrl+s":
+			m.chipFocus = markdownview.Action{} // the source view has no chips
 			m.captureAnchor()
 			m.resetDiagrams()
 			m.source = !m.source
@@ -675,7 +695,25 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.toggleTableRows("", true)
 		case "y", "ctrl+shift+c":
 			return m, m.copySelection()
+		case "tab":
+			if !m.pasting {
+				m.focusChip(1)
+			}
+		case "shift+tab":
+			if !m.pasting {
+				m.focusChip(-1)
+			}
+		case "enter":
+			// A fresh Enter only: not a repeat, not inside a paste, not in the
+			// source view.
+			if m.chipFocus.Kind != markdownview.IntentNone && !msg.IsRepeat && !m.pasting && !m.source {
+				return m, m.activateLink(m.chipFocus)
+			}
 		case "esc":
+			if m.chipFocus.Kind != markdownview.IntentNone {
+				m.chipFocus = markdownview.Action{}
+				break
+			}
 			m.clearSelection()
 			m.notice = ""
 		}
@@ -796,6 +834,53 @@ func (m *Model) placeAnchor() {
 	}
 	m.top = min(target, m.maxTop())
 }
+
+// commandChips are the view's command chips in document order: Show chips
+// carry their hint in Extra, which links never do.
+func (m *Model) commandChips() []markdownview.Action {
+	if m.view == nil || m.source {
+		return nil
+	}
+	var chips []markdownview.Action
+	for _, row := range m.view.rows {
+		for _, run := range row.Runs {
+			if a := run.Act; a.Kind == markdownview.IntentLocalFile && a.Extra != "" && !slices.Contains(chips, a) {
+				chips = append(chips, a)
+			}
+		}
+	}
+	return chips
+}
+
+// focusChip moves the chip focus by step, wrapping, and scrolls its row into
+// view.
+func (m *Model) focusChip(step int) {
+	chips := m.commandChips()
+	if len(chips) == 0 {
+		return
+	}
+	i := slices.Index(chips, m.chipFocus)
+	switch {
+	case i < 0 && step > 0:
+		i = 0
+	case i < 0:
+		i = len(chips) - 1
+	default:
+		i = (i + step + len(chips)) % len(chips)
+	}
+	m.chipFocus = chips[i]
+	for r, row := range m.view.rows {
+		if slices.ContainsFunc(row.Runs, func(run markdownview.Run) bool { return run.Act == m.chipFocus }) {
+			if r < m.top || r >= m.top+m.bodyHeight() {
+				m.pause()
+				m.top = min(max(0, r-m.bodyHeight()/2), m.maxTop())
+				m.captureAnchor()
+			}
+			break
+		}
+	}
+}
+
 func (m *Model) pause() {
 	if m.following {
 		m.following = false
@@ -915,6 +1000,9 @@ func (m *Model) pointAt(x, y int) (point, markdownview.Action, bool) {
 	if m.view == nil || len(m.view.rows) == 0 {
 		return point{}, markdownview.Action{}, false
 	}
+	if m.detailRows > 0 && y >= m.detailTop && y < m.detailTop+m.detailRows {
+		return point{}, markdownview.Action{}, false // a chip's detail covers it
+	}
 	index := min(max(m.top+y, 0), len(m.view.rows)-1)
 	row := m.view.rows[index]
 	line := min(max(row.Line, 0), len(m.view.doc.Lines)-1)
@@ -951,6 +1039,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			m.hoverAction = markdownview.Action{}
 			if mouse.Y >= 0 && mouse.Y < m.bodyHeight() {
 				_, m.hoverAction, _ = m.pointAt(mouse.X, mouse.Y)
+				m.hoverY = mouse.Y
 			}
 		}
 		if m.drag && m.selection != nil {
@@ -1012,6 +1101,14 @@ func (m *Model) View() tea.View {
 		if m.view != nil && i < len(m.view.rows) {
 			runs = m.view.rows[i].Runs
 			line = m.view.rows[i].Line
+			if m.chipFocus.Kind != markdownview.IntentNone && slices.ContainsFunc(runs, func(run markdownview.Run) bool { return run.Act == m.chipFocus }) {
+				runs = slices.Clone(runs)
+				for j := range runs {
+					if runs[j].Act == m.chipFocus {
+						runs[j].Style.Bold, runs[j].Style.Underline = true, true
+					}
+				}
+			}
 		}
 		highlight := func(run markdownview.Run) (int, int) {
 			if !selected || line < a.line || line > b.line {
@@ -1056,12 +1153,27 @@ func (m *Model) View() tea.View {
 	if m.snapshot.Key == "" {
 		status = "Loading · " + status
 	}
-	if a := m.hoverAction; a.Value != "" {
+	act := m.hoverAction
+	if act.Value == "" {
+		act = m.chipFocus
+	}
+	// A Show chip's whole command and file, wrapped above the footer; the
+	// command alone when both do not fit.
+	detail, detailCommand := "", ""
+	if act.Value != "" {
 		what := "not admitted as a readable local file"
-		if a.Kind == markdownview.IntentLocalFile {
+		if act.Kind == markdownview.IntentLocalFile {
 			what = "click to open a new follow tab"
 		}
-		if a.Kind == markdownview.IntentURL {
+		lead := act.Value
+		if act.Kind == markdownview.IntentLocalFile && act.Extra != "" {
+			lead, what = "", "click to show"
+			detail, detailCommand = markdownview.ShowDetail(act.Extra)
+			if m.hoverAction.Value == "" {
+				what = "Enter shows · Esc"
+			}
+		}
+		if act.Kind == markdownview.IntentURL {
 			what = "click to open host browser"
 			if m.opts.OpenLink == nil {
 				what = "opening links is off (seams.browser)"
@@ -1069,7 +1181,10 @@ func (m *Model) View() tea.View {
 				what = "click, then Ctrl+O to open host browser"
 			}
 		}
-		status = a.Value + " · " + what + " · " + status
+		if lead != "" {
+			what = lead + " · " + what
+		}
+		status = what + " · " + status
 	}
 	if m.notice != "" {
 		status = m.notice + " · " + status
@@ -1090,6 +1205,42 @@ func (m *Model) View() tea.View {
 			status = "Unavailable (last display retained): " + m.stale
 		}
 		style.FG = m.theme.Bad
+	}
+	m.detailRows = 0
+	if detail != "" {
+		// Wrapped over the last body rows, which are then no click target.
+		ranges := markdownview.WrapRanges(m.method, detail, m.width, true)
+		if len(ranges) > len(rows) {
+			detail = detailCommand
+			ranges = markdownview.WrapRanges(m.method, detail, m.width, true)
+		}
+		// Never over the chip's row that opened it: the row under the
+		// pointer, or the focused chip's first visible row, so it stays
+		// visible and clickable while the rest is the hint's.
+		var trigger []int
+		if m.hoverAction.Value != "" {
+			trigger = []int{m.hoverY}
+		} else {
+			for y := range rows {
+				if i := m.top + y; m.view != nil && i < len(m.view.rows) && slices.ContainsFunc(m.view.rows[i].Runs, func(run markdownview.Run) bool { return run.Act == act }) {
+					trigger = []int{y}
+					break
+				}
+			}
+		}
+		start, n := markdownview.PlaceDetail(len(rows), len(ranges), trigger)
+		m.detailTop, m.detailRows = start, n
+		if n == 0 {
+			status = "▤ … · " + status // no row left for the hint: say it is cut
+		}
+		hint := spaceview.Style{FG: m.theme.Bright, BG: m.theme.Raised}
+		for i, r := range ranges[:n] {
+			text := detail[r[0]:r[1]]
+			if i == n-1 && n < len(ranges) {
+				text = markdownview.Truncate(m.method, text+"…", m.width, "…") // longer than the room: visibly cut
+			}
+			rows[start+i] = markdownview.Paint(m.method, []markdownview.Run{markdownview.Deco(text, hint)}, m.width, m.theme.Raised, nil, spaceview.Style{})
+		}
 	}
 	rows = append(rows, markdownview.Paint(m.method, []markdownview.Run{markdownview.Deco(strings.ReplaceAll(status, "\n", " "), style)}, m.width, m.theme.Surface, nil, spaceview.Style{}))
 	for _, row := range m.stoppedCommandRows() {

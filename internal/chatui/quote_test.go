@@ -285,7 +285,7 @@ func TestQuoteMappingKeepsTheDisplay(t *testing.T) {
 	for _, text := range quoteFixtures {
 		for _, source := range []bool{false, true} {
 			var srcs []lineSrc
-			got := displayLinesMap(ansi.WcWidth, text, source, m.theme, "leogr", &srcs, nil)
+			got := displayLinesMap(ansi.WcWidth, text, source, m.theme, "leogr", &srcs, nil, nil, "", nil)
 			if want := displayLines(ansi.WcWidth, text, source, m.theme, "leogr"); !reflect.DeepEqual(got, want) || len(srcs) != len(got) {
 				t.Fatalf("%q source=%v: lines differ or %d sources for %d lines", text, source, len(srcs), len(got))
 			}

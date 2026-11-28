@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/markdownview"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -195,7 +196,11 @@ type SessionMsg struct {
 // acceptance alone must not return Confirmed. Copy/OpenLink are explicit user
 // actions and must apply the outer host's clipboard/browser policy.
 type Options struct {
-	Context               context.Context
+	Context context.Context
+	// Commands gives each ```yoloctl command fence its card (the command as
+	// it would be typed, and a Show chip); nil keeps them as code cards. It
+	// must not block or do I/O.
+	Commands              func(markdownview.CommandFence) (markdownview.CommandCard, bool)
 	Navigation            *filelink.Navigator
 	LinkActions           bool
 	NavigationUnavailable string
@@ -361,6 +366,7 @@ type Model struct {
 	widthMethod       ansi.Method
 	connected         bool
 	pasting           bool
+	hoverY            int // the screen row of the last hover
 	inflight          string
 	inflightChannel   string
 	sentRevision      uint64
@@ -1140,6 +1146,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.runAction("link")
 	}
 	if m.focus == focusMessages {
+		// A held Enter shows a file once: its repeats are consumed.
+		if actions := m.messageActions(); key == "enter" && k.IsRepeat && m.actionIndex < len(actions) && strings.HasPrefix(actions[m.actionIndex].id, "show:") {
+			return nil
+		}
 		if cmd, handled := m.messageFocusKey(key); handled {
 			return cmd
 		}
@@ -1323,6 +1333,48 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 
 type messageAction struct{ id, label, keys string }
 
+type messageChip struct {
+	label string
+	act   action
+}
+
+// chipDetail is what a hovered Show chip, or else a focused Show action,
+// shows in full: its whole command and the file it opens, and the command
+// alone for when both do not fit ("" for anything else). The hover comes
+// first: it names the file a click there would open.
+func (m *Model) chipDetail() (full, command string) {
+	if h := m.activeHover(); h.area == hitTranscript && h.act.Kind == markdownview.IntentLocalFile {
+		if _, hint := chipHint(h.act); hint != "" {
+			return markdownview.ShowDetail(hint)
+		}
+	}
+	if m.focus == focusMessages && m.actionsShown() {
+		if actions := m.messageActions(); m.actionIndex < len(actions) && strings.HasPrefix(actions[m.actionIndex].id, "show:") {
+			for _, c := range m.messageChips(m.selectedMessage()) {
+				if "show:"+c.act.Value == actions[m.actionIndex].id {
+					return markdownview.ShowDetail(c.act.Extra)
+				}
+			}
+		}
+	}
+	return "", ""
+}
+
+// messageChips are the admitted Show chips of msg's command cards, in order:
+// what its Show actions offer from the keyboard.
+func (m *Model) messageChips(msg *Message) []messageChip {
+	var out []messageChip
+	for _, dl := range m.body(msg, max(m.lastTextWidth, 1)).lines {
+		if !dl.Command || len(dl.Pieces) == 0 {
+			continue
+		}
+		if a := dl.Pieces[0].Act; a.Kind == markdownview.IntentLocalFile && a.Extra != "" {
+			out = append(out, messageChip{label: dl.Text, act: a})
+		}
+	}
+	return out
+}
+
 // messageActions lists what applies to the selected message, so the footer
 // never offers an action that would silently do nothing.
 func (m *Model) messageActions() []messageAction {
@@ -1349,6 +1401,9 @@ func (m *Model) messageActions() []messageAction {
 	}
 	if _, ok := firstCode(msg.Text); ok {
 		out = append(out, messageAction{"code", "Copy code", "Alt+C"})
+	}
+	for _, c := range m.messageChips(msg) {
+		out = append(out, messageAction{"show:" + c.act.Value, c.label, ""})
 	}
 	// Refused files (no image in their bytes) offer no Show image.
 	if m.previewShown(msg) || m.canPreview(msg) && m.nextPreview(msg) >= 0 {
@@ -1397,6 +1452,15 @@ func (m *Model) runAction(id string) tea.Cmd {
 	target := m.messageName(msg)
 	if strings.HasPrefix(id, "choice:") {
 		m.runChoice(msg, id)
+		return nil
+	}
+	if value, ok := strings.CutPrefix(id, "show:"); ok {
+		for _, c := range m.messageChips(msg) {
+			if c.act.Value == value {
+				c.act.Extra = stampFileAction(messageKey(*msg), c.act.Extra)
+				return m.openFileLink(c.act)
+			}
+		}
 		return nil
 	}
 	switch id {
@@ -1466,6 +1530,15 @@ func (m *Model) runAction(id string) tea.Cmd {
 		return m.opts.Copy(ids[0])
 	case "code":
 		code, ok := firstCode(msg.Text)
+		// A command card copies the command as typed, like its Copy button.
+		for _, dl := range m.body(msg, max(m.lastTextWidth, 1)).lines {
+			if dl.Fence == markdownview.FenceOpen {
+				if dl.Text == markdownview.CommandInfo && dl.Block != "" {
+					code = dl.Block
+				}
+				break
+			}
+		}
 		switch {
 		case !ok:
 			m.say(levelWarn, "No fenced code block in "+target)

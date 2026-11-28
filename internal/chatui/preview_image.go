@@ -778,7 +778,7 @@ func cutPieces(pieces []piece, at int) []piece {
 // its line, shifting only later byte offsets. No Markdown sees the file name
 // and nothing is renamed. Such chips carry no action; the footer action
 // still applies. It reports false if a run is not seen exactly once.
-func literalChipLines(msg *Message, tokens []rune, labels []string, parse func(string) []displayLine, wm ansi.Method) ([]displayLine, bool) {
+func literalChipLines(msg *Message, tokens []rune, labels []string, parse func(text, source string) []displayLine, wm ansi.Method) ([]displayLine, bool) {
 	shown := make([]string, len(labels))
 	runs := make([]string, len(labels))
 	for k := range labels {
@@ -789,7 +789,9 @@ func literalChipLines(msg *Message, tokens []rune, labels []string, parse func(s
 	if msg.Artifact == nil {
 		text = attachmentTextWith(msg, func(i int, _ *AttachmentRef) string { return runs[i] })
 	}
-	lines := parse(chatimage.NeutralizeText(text))
+	// Command fences are decided on this widened text, so their places
+	// move with the widened tokens.
+	lines := parse(chatimage.NeutralizeText(text), text)
 	seen := make([]int, len(labels))
 	for n := range lines {
 		for k := range runs {

@@ -140,6 +140,12 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	text, tokens, chips := msg.Text, []rune(nil), []string(nil)
 	if !m.source {
 		text, tokens, chips = chipText(msg)
+	}
+	// Command fences are decided on the original bytes after the attachment
+	// chips' substitution, before the image characters become spaces and
+	// before any cleaning; their places are found through the same steps.
+	commandSource := text
+	if !m.source {
 		// A quick-reply question shows its context here and its prompt and
 		// choices as rows after it (choiceRows); copies keep the Markdown.
 		if c, ok := m.messageChoices(msg); ok && len(tokens) == 0 {
@@ -178,16 +184,19 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + marks.String() + "\x00" + chipW
 	body, ok := m.bodyCache[key]
 	if !ok || body.stale || body.text != cacheText || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
-		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: cacheText, source: m.source, me: m.self, width: -1}
+		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: cacheText, source: m.source, me: m.self, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
 		// map for exactly the lines it returns) when chat draws diagrams.
-		parse := func(text string) []displayLine {
+		// source is the text command fences are decided on for this parse:
+		// the parsed text before its image characters became spaces.
+		parse := func(text, source string) []displayLine {
+			next.commandSource = source
 			if m.opts.Mermaid != nil && !m.source {
 				return m.parseDiagrams(key, text, width, &next) // drawings are for this width
 			}
-			return displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, nil, nil, m.linkPolicy(key, msg.Text))
+			return displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, nil, nil, m.opts.Commands, source, chatimage.NeutralizeText, m.linkPolicy(key, msg.Text))
 		}
-		base := parse(text)
+		base := parse(text, commandSource)
 		if len(tokens) > 0 {
 			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, states, m.theme, m.widthMethod, width)
 			switch {
@@ -208,7 +217,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 					if msg.Artifact != nil {
 						plain = artifactLabel(msg.Artifact)
 					}
-					base = parse(chatimage.NeutralizeText(plain))
+					base = parse(chatimage.NeutralizeText(plain), plain)
 				}
 			}
 		}
@@ -351,7 +360,7 @@ func (m *Model) transcript(width int) []transcriptRow {
 			row.runs = slices.Concat(indent, br.Runs)
 			for i := range row.runs {
 				if row.runs[i].Act.Kind == markdownview.IntentLocalFile {
-					row.runs[i].Act.Extra = key
+					row.runs[i].Act.Extra = stampFileAction(key, row.runs[i].Act.Extra)
 				}
 			}
 			if !m.canPreview(msg) && !m.previewShown(msg) {

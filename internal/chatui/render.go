@@ -86,7 +86,9 @@ type viewAnchor struct {
 type cachedBody struct {
 	links    markdownview.LinkPolicy
 	text, me string
-	source   bool
+	// commandSource is the text command fences are decided on (see body).
+	commandSource string
+	source        bool
 	// base is the lines before reference previews; keys are the previews
 	// lines shows (see previewKeys).
 	base  []displayLine

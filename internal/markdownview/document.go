@@ -37,6 +37,95 @@ type ParseOptions struct {
 	// (the opener's Block). It must not block or do I/O: the caller answers
 	// from its cache, for DiagramWidth of the layout width it will use.
 	Diagrams func(source string) (Diagram, bool)
+	// Commands gives a ```yoloctl fence that CommandFences reads as one
+	// command its card: the command as it would be typed (shown under the
+	// card when it differs from the fence, and copied by its Copy button)
+	// and an optional chip. It must not block or do I/O. Source views
+	// ignore it.
+	Commands func(CommandFence) (CommandCard, bool)
+	// CommandSource is the original text the command fences are decided on
+	// when the parsed text was already cleaned for display or is a part of
+	// it (a question's context); "" means the parsed text itself.
+	CommandSource string
+	// CommandDisplay is what the caller applied to CommandSource, besides
+	// cleaning, to get the parsed text (nil for nothing): fences are decided
+	// on CommandSource and found at their place in the parsed text.
+	CommandDisplay func(string) string
+}
+
+// showSeparator joins a Show chip's command and file in its Extra.
+const showSeparator = "\x1f"
+
+// ShowExtra is a Show chip's Extra: the command as typed and the file it
+// opens.
+func ShowExtra(line, path string) string { return line + showSeparator + path }
+
+// ShowDetail is what a hovered or focused Show chip shows in full: its whole
+// command first, then the file it opens; command alone is the same without
+// the file, for when both do not fit.
+func ShowDetail(extra string) (full, command string) {
+	line, path, _ := strings.Cut(extra, showSeparator)
+	return "▤ " + line + " · opens " + path, "▤ " + line
+}
+
+// PlaceDetail chooses where n rows of a chip's detail go among rows screen
+// rows so that they cover none of the trigger rows (the chip that opened it):
+// at the bottom when they can, else at the top, else at the bottom of the
+// largest gap with as many rows as fit there. It returns the first row and
+// the number of rows.
+func PlaceDetail(rows, n int, trigger []int) (start, count int) {
+	n = max(min(n, rows), 0)
+	covers := func(a, k int) bool {
+		for _, t := range trigger {
+			if t >= a && t < a+k {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case !covers(rows-n, n):
+		return rows - n, n
+	case !covers(0, n):
+		return 0, n
+	}
+	gapStart, bestEnd, bestLen := 0, 0, 0
+	for r := 0; r <= rows; r++ {
+		if r == rows || covers(r, 1) {
+			if r-gapStart > bestLen {
+				bestEnd, bestLen = r, r-gapStart
+			}
+			gapStart = r + 1
+		}
+	}
+	count = min(n, bestLen)
+	return bestEnd - count, count
+}
+
+// localChip passes a Show chip's file destination through the view's link
+// policy, as a link to it would be: inert until admitted, an IntentLocalFile
+// once it is, and gone when the policy denies it or there is none.
+func localChip(chip Action, links LinkPolicy) Action {
+	if links == nil {
+		return Action{}
+	}
+	a := links(chip.Value)
+	if a.Kind != IntentLocalFile && a.Kind != IntentNone || a.Value != chip.Value {
+		return Action{}
+	}
+	return Action{Kind: a.Kind, Value: a.Value, Extra: chip.Extra}
+}
+
+// CommandCard is what a caller shows for one command fence. Line is the
+// whole command as it would be typed in the palette; Chip, when its Kind is
+// set, is one action row under the card, labelled Label; Note is an inert
+// row, such as where the chip would work.
+type CommandCard struct {
+	Line  string
+	Label string
+	Chip  Action
+	Note  string
+	fence string // the fence's line as decided on the original text
 }
 
 // Diagram is what the caller has for a mermaid fence: drawing rows (shown in
@@ -72,7 +161,35 @@ func Parse(text string, options ParseOptions) Document {
 	if !options.Source {
 		diagrams = options.Diagrams
 	}
-	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links)
+	var cards map[int]CommandCard
+	if options.Commands != nil && !options.Source {
+		source := options.CommandSource
+		if source == "" {
+			source = text
+		}
+		for _, f := range commandFences(source, options.CommandDisplay) {
+			if c, ok := options.Commands(f); ok && c.Line != "" {
+				if c.Chip.Kind == IntentLocalFile {
+					c.Chip = localChip(c.Chip, options.Links)
+				}
+				if c.Chip.Kind == IntentNone && c.Chip.Value == "" {
+					c.Label = ""
+				}
+				c.fence = f.Line
+				if cards == nil {
+					cards = map[int]CommandCard{}
+				}
+				cards[f.At] = c
+			}
+		}
+	}
+	if cards != nil && sources == nil {
+		// Line offsets past a table are tracked only while mapping sources,
+		// and cards are found by offset: map them, and keep no map.
+		var unused []LineSource
+		sources = &unused
+	}
+	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links, cards)
 	return doc
 }
 

@@ -178,7 +178,7 @@ func (m *Model) details(mo tea.Mouse, h hit, onTarget bool) tea.Cmd {
 func (m *Model) mouseMove(mo tea.Mouse) tea.Cmd {
 	d := &m.drag
 	if !d.active {
-		m.hover = m.hoverAt(mo.X, mo.Y)
+		m.hover, m.hoverY = m.hoverAt(mo.X, mo.Y), mo.Y
 		return nil
 	}
 	if d.area != hitTranscript || !d.pressOK {

@@ -47,7 +47,9 @@ func TestMarkdownFrozenParity(t *testing.T) {
 // mermaidFields are the DisplayLine/LineSource fields added for mermaid
 // drawings after the golden was frozen. The frozen inputs draw no diagram, so
 // they are left out while zero and the rendering stays compared byte for byte.
-var mermaidFields = map[string]bool{"Diagram": true, "DiagramFirst": true, "DiagramLast": true, "QuoteDepth": true, "Hidden": true, "Breaks": true}
+// Command marks the rows a ```yoloctl command card adds; the frozen inputs
+// have no card, so it is left out while zero too.
+var mermaidFields = map[string]bool{"Diagram": true, "DiagramFirst": true, "DiagramLast": true, "QuoteDepth": true, "Hidden": true, "Breaks": true, "Command": true}
 
 // Snapshot field spelling is case-insensitive so exporting the same pure data
 // does not count as a rendering change. Numeric enums, nil/empty distinctions,
@@ -127,7 +129,7 @@ func markdownParityBytes(t *testing.T) []byte {
 			}{{"wc", ansi.WcWidth}, {"grapheme", ansi.GraphemeWidth}} {
 				for _, source := range []bool{false, true} {
 					var srcs []lineSrc
-					lines := displayLinesMap(method.wm, in.text, source, theme, "me", &srcs, nil)
+					lines := displayLinesMap(method.wm, in.text, source, theme, "me", &srcs, nil, nil, "", nil)
 					if in.name == "preview" && !source {
 						// One key per reference; the table cell's stays the token.
 						lines = substitute(lines, []string{"↗ author: a loaded message", ""}, theme)

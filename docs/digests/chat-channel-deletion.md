@@ -79,10 +79,10 @@ refusal on older servers. None of these proves a VM or live room.
 11. <a id="source-11"></a> [Driver](../../internal/chatstream/channels_client.go#L19-L252) — `deleted`, `origin`, `send`; history refusal in channel_history.go.
 12. <a id="source-12"></a> [Controls](../../internal/chatstream/channel_events.go#L30-L323) — deleted refusals; `membershipEvent` finishes a pending action uncertain on a self-KICK.
 13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L60-L560) — `deleted`, `canSend`, `membershipChanged`, `control`.
-14. <a id="source-14"></a> [Composer](../../internal/chatui/model.go#L1568-L1617) — Read-only send; paging starts in `historyPage` at L807.
+14. <a id="source-14"></a> [Composer](../../internal/chatui/model.go#L1641-L1690) — Read-only send; paging starts in `historyPage` at L813.
 15. <a id="source-15"></a> [Controller regressions](../../cmd/yoloctl/chat_channel_delete_test.go#L1-L286) — request/CLI, feature gate, one reload, lost acknowledgment, create gate, relay, view catalog identity.
 16. <a id="source-16"></a> [Native regressions](../../internal/managedchat/channel_delete_test.go#L1-L197) — mutation, ledger bounds, rendering and import.
 17. <a id="source-17"></a> [Driver regressions](../../internal/chatstream/channel_delete_test.go#L1-L281) — explicit removal, refusals before Write, pending outcomes, header records, KICK before/after the catalog.
 18. <a id="source-18"></a> [View regression](../../internal/chatui/channel_deleted_test.go#L1-L122) — read-only deleted view, including a deletion missed while disconnected.
 19. <a id="source-19"></a> [Real AIRC](../../internal/managedchat/airc_channel_integration_test.go#L349-L420) — opt-in deletion, restart and recreation; skipped on older servers.
-20. <a id="source-20"></a> [Host catalog](../../cmd/yoloctl/chat_view.go#L1005-L1022) — `chatCatalog` passes channel IDs and ledger IDs; view binding in `bindIdentities` (chatui/channels.go).
+20. <a id="source-20"></a> [Host catalog](../../cmd/yoloctl/chat_view.go#L1012-L1029) — `chatCatalog` passes channel IDs and ledger IDs; view binding in `bindIdentities` (chatui/channels.go).

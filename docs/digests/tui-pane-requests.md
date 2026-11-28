@@ -12,7 +12,8 @@ order:
    and an explicitly empty `--space` counts as none); a repeated flag, `--`
    or a command the attach parser does not know keeps the identical command
    text; a Follow view is the same when its path, link root, navigation
-   root, space and host mode match (or its argv is identical). A pane and
+   root, space, host mode and resolved format match (or its argv is
+   identical). A pane and
    its own opener argv always have the same key. Only a
    live pane is reused: one whose session is done is skipped even before its
    exit event arrives. It looks in the current tab first, then in tab and
@@ -99,4 +100,4 @@ Browser and image requests and real host rendering are not covered.
 11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L581) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.
 
 12. <a id="source-12"></a> [Notice ownership](../../internal/tui/notices.go#L31) — `postTabNotice`, `postSurfaceNotice`; tabs.go `Select`; tui.go `tabStripLabels`.
-13. <a id="source-13"></a> [View lookup](../../internal/tui/views.go#L25) — `viewKey`, `viewKeyOf`, `attachViewKey`, `repeatsAFlag`, `live`, `openView`, `findView`; `Pane.ID` in panes/layout.go, `Tab.ID` and `Model.Add` in tabs/tabs.go, `reattachPane` in reattach.go; tests in views_test.go and `TestEndedCopyReattachesInItsOwnSplit`.
+13. <a id="source-13"></a> [View lookup](../../internal/tui/views.go#L26) — `viewKey`, `viewKeyOf`, `attachViewKey`, `repeatsAFlag`, `live`, `openView`, `findView`; `Pane.ID` in panes/layout.go, `Tab.ID` and `Model.Add` in tabs/tabs.go, `reattachPane` in reattach.go; tests in views_test.go and `TestEndedCopyReattachesInItsOwnSplit`.

@@ -141,6 +141,13 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if settingsErr != nil {
 		opts.NavigationUnavailable = "Local file links unavailable: " + settingsErr.Error()
 	}
+	// Command cards in this chat mean its space. Show needs the TUI's request
+	// channel; a relative path in chat gives Copy only (B2a plan, item 4).
+	presenter := presenterView{root: cmd.Root(), space: target.Space, standalone: requests == nil}
+	if settingsErr == nil {
+		presenter.navigation = &filelink.Context{Mode: "vm", Space: target.Space, Base: workdir, Root: workdir}
+	}
+	opts.Commands = presenter.commands()
 
 	opts.SaveNick = func(nick string) tea.Cmd {
 		return func() tea.Msg {

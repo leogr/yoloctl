@@ -78,14 +78,14 @@ exact debug bytes. These are not native macOS/Lima/TUI qualification.
 3. <a id="source-3"></a> [Lima commands](../../internal/lima/lima.go#L32-L123) — `Create`, `runSpace`, `runDisk`.
 4. <a id="source-4"></a> [Inventory](../../internal/lima/list.go#L28-L158) — `Client.List`, `homeHasInstances`.
 5. <a id="source-5"></a> [Lima regressions](../../internal/lima/diagnostics_test.go#L65) — warning, skip, operation, error, daemon, planted-log, rotation, ENOENT-retry and logs-directory mode tests.
-6. <a id="source-6"></a> [Interactive helpers](../../cmd/yoloctl/chat_stream_stderr.go#L27-L115) — `callChatStream`, `callChatViewControllerInto`, `stderrTail.finishSpace`, `logChatExpiry`; its callers are `chat_open.go:69-81`, `chat_view.go:150,354,507,639` and, for the expiry record, `refreshCatalogRead`.
+6. <a id="source-6"></a> [Interactive helpers](../../cmd/yoloctl/chat_stream_stderr.go#L27-L115) — `callChatStream`, `callChatViewControllerInto`, `stderrTail.finishSpace`, `logChatExpiry`; its callers are `chat_open.go:69-81`, `chat_view.go:157,361,514,646` and, for the expiry record, `refreshCatalogRead`.
 7. <a id="source-7"></a> [Telemetry](../../cmd/yoloctl/space_view.go#L150-L194) — `streamSpaceView`.
 8. <a id="source-8"></a> [Chat regressions](../../cmd/yoloctl/chat_view_diagnostics_test.go#L17-L57) — interactive methods, success/error diagnostics and terminal sinks.
 9. <a id="source-9"></a> [Disk inspection](../../internal/lima/disk.go#L21-L40) — `AccountDisk`.
 10. <a id="source-10"></a> [Explicit streaming](../../internal/lima/stderr.go#L68-L157) — caller-owned application stderr.
 11. <a id="source-11"></a> [Log-view command](../../cmd/yoloctl/space.go#L57-L132) — `newSpaceLogsCmd`.
 12. <a id="source-12"></a> [Catalog regressions](../../cmd/yoloctl/chat_catalog_diagnostics_test.go#L38-L116) — real controller frames and private concurrent tails.
-13. <a id="source-13"></a> [Chat callbacks](../../cmd/yoloctl/chat_view.go#L33-L850) — nickname, participant polling (`agentsLoop`) and attach (`resolveAttach`); setup/reconnect use `openChatHeader` in `chat_open.go:49`.
+13. <a id="source-13"></a> [Chat callbacks](../../cmd/yoloctl/chat_view.go#L33-L857) — nickname, participant polling (`agentsLoop`) and attach (`resolveAttach`); setup/reconnect use `openChatHeader` in `chat_open.go:49`.
 14. <a id="source-14"></a> [Lima v2.2.1 instance enumeration](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/store/store.go#L47-L70) — directory-only, dot/underscore exclusions.
 15. <a id="source-15"></a> [Stop regression](../../cmd/yoloctl/lima_log_failure_stop_test.go#L1-L58) — `stopSpaceRuntime` with a planted log; `RecordSpaceDiagnostics` callers in `chat_stream_stderr.go` and `space_view.go`.
 

@@ -159,6 +159,11 @@ closing-hash headings, rule spellings, nested quotes, TAB-indented items,
 indented code cards and a small HTML subset (`<br>` in table cells included),
 with recorded deviations; source view applies none. [43](#source-43) [53](#source-53)
 
+[FACT] In chat and Markdown Follow a one-line ```` ```yoloctl ```` fence is a
+command card: it shows and copies the command as the palette of that window
+would run it, with the space written in, and offers **Show** for a file view
+it can open; other commands are copied, not run. [66](#source-66)
+
 [FACT] `follow PATH` titles its pane with the path relative to its main workdir
 (absolute outside), without a `follow` prefix. The path is not repeated as a
 header inside the view; content begins on its first row and the status footer
@@ -548,3 +553,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 63. <a id="source-63"></a> [Chat On you view](../digests/chat-on-you.md).
 64. <a id="source-64"></a> [Exact-session chat attachment](../digests/exact-session-attach.md).
 65. <a id="source-65"></a> [TUI layout restore](../digests/tui-layout-restore.md).
+66. <a id="source-66"></a> [Command cards](../digests/tui-command-chips.md).

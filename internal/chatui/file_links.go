@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
@@ -145,13 +146,32 @@ func (m *Model) receiveFileLinks(msg linkAdmissionMsg) {
 		}
 	}
 }
+
+// stampFileAction is a local file action's Extra in the transcript: the key
+// of its message, and for a command chip its hint after a NUL (message keys
+// never hold one; a link's Extra is empty before it is stamped).
+func stampFileAction(key, extra string) string {
+	if extra == "" {
+		return key
+	}
+	return key + "\x00" + extra
+}
+
+// chipHint splits a stamped local file action: its message key, and the
+// hint of a command chip ("" for a link).
+func chipHint(a action) (key, hint string) {
+	key, hint, _ = strings.Cut(a.Extra, "\x00")
+	return key, hint
+}
+
 func (m *Model) openFileLink(a action) tea.Cmd {
 	// The source message identity is part of the press/action, independent of
 	// whatever later occupies that cell. Only current admitted targets route.
 	if m.linksOpening {
 		return nil
 	}
-	key := linkCacheKey{m.name, a.Extra, ""}
+	message, _ := chipHint(a)
+	key := linkCacheKey{m.name, message, ""}
 	var target filelink.Target
 	found := false
 	for _, msg := range m.messages {

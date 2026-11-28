@@ -34,6 +34,10 @@ type DisplayLine struct {
 	Fence      FenceFrame
 	// Nested is set on a fence opener inside a list item.
 	Nested bool
+	// Command marks a command card's added rows (the command as typed and
+	// its chip): decoration that wraps at the width instead of being cut,
+	// and keeps its chip's action.
+	Command bool
 	// block is a fence opener's code, its source lines as its copy button
 	// copies them ("" for an empty block, which shows no button).
 	Block string
@@ -155,9 +159,10 @@ const MaxBodyRows = 16384
 
 // parseLines optionally records where each display line comes from in
 // Plain(text), one LineSource per display line. Display is identical either way.
-func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, preserveControls ...bool) []DisplayLine {
+func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, cards map[int]CommandCard, preserveControls ...bool) []DisplayLine {
 	var out []DisplayLine
 	fence, fences := "", 0
+	openerAt := 0   // the open fence's opener line offset in Plain(text)
 	openerSrcs := 0 // len(*srcs) right after the open fence's opener
 	if len(preserveControls) == 0 || !preserveControls[0] {
 		text = Plain(text)
@@ -336,16 +341,27 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		if !source {
 			if marker := FenceMarker(trim); marker != "" && (fence != "" && ClosesFence(trim, fence) || fence == "" && fenceIndentOK(line, lists.active())) {
 				var note string
+				var card *CommandCard
 				if fence == "" {
 					fence, fences = marker, fences+1
 					dl.Text, dl.Fence = strings.TrimSpace(strings.TrimPrefix(trim, marker)), FenceOpen
 					dl.Nested = lists.active()
-					opener = len(out)
+					opener, openerAt = len(out), at
 					block.Reset()
 					lang, hl = syntaxFor(dl.Text), hlState{}
 				} else {
 					dl.Text, dl.Fence, fence = "", FenceClose, ""
 					out[opener].Block = block.String()
+					// The card belongs to this fence only when its line is the one
+					// decided on the original text.
+					if c, ok := cards[openerAt]; ok && out[opener].Text == CommandInfo && fenceLine(out[opener].Block) == c.fence {
+						card = &c
+						written, _ := singleLine(out[opener].Block)
+						out[opener].Block = c.Line // Copy copies the command as typed
+						if c.Line == written {
+							c.Line = "" // the card already shows it
+						}
+					}
 					if diagrams != nil && IsMermaid(out[opener].Text) {
 						if d, ok := diagrams(out[opener].Block); ok {
 							note = d.Note
@@ -376,6 +392,9 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 					if srcs != nil {
 						*srcs = append(*srcs, LineSource{Start: ls.End, End: ls.End})
 					}
+				}
+				if card != nil {
+					out = appendCommandRows(out, srcs, ls.End, *card, theme)
 				}
 				continue
 			}
@@ -1060,6 +1079,20 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		switch {
 		case tbl != nil && fitted != nil:
 			rows = append(rows, fitted[n-first]...)
+		case dl.Command:
+			// Wrapped, never cut; not copyable text; the chip keeps its action.
+			for _, r := range WrapRanges(wm, dl.Text, textWidth, true) {
+				runs := CloneRuns(prefix)
+				for _, p := range dl.Pieces {
+					if s, e := max(p.Start, r[0]), min(p.End, r[1]); s < e {
+						runs = append(runs, Run{Text: dl.Text[s:e], Style: p.Style, Act: p.Act})
+					}
+				}
+				rows = append(rows, BodyRow{Line: n, Runs: PadCard(wm, append(runs, suffix...), cards[n]), Decor: true})
+				if len(rows) >= rowLimit {
+					return limit(n, 0)
+				}
+			}
 		case dl.Decor:
 			text := dl.Text
 			if dl.Fence != FenceNone {
@@ -1194,6 +1227,37 @@ func CopyGap(label string) int {
 	}
 	return 2
 }
+
+// appendCommandRows adds a command fence's rows after its card: the command
+// as it would be typed, when it differs from what the fence says, and the
+// chip. Both are shown, never copied as message text.
+func appendCommandRows(out []DisplayLine, srcs *[]LineSource, at int, c CommandCard, theme spaceview.Theme) []DisplayLine {
+	add := func(dl DisplayLine) {
+		out = append(out, dl)
+		if srcs != nil {
+			*srcs = append(*srcs, LineSource{Start: at, End: at})
+		}
+	}
+	if c.Line != "" {
+		text := CommandArrow + c.Line
+		add(DisplayLine{Text: text, Decor: true, Command: true, Pieces: []Piece{{End: len(text), Style: spaceview.Style{FG: theme.Dim}, Code: true}}})
+	}
+	if c.Label != "" && (c.Chip.Kind != IntentNone || c.Chip.Value != "") {
+		add(DisplayLine{Text: c.Label, Decor: true, Command: true, Pieces: []Piece{{End: len(c.Label), Style: spaceview.Style{FG: theme.Label}, Act: c.Chip}}})
+	}
+	if c.Note != "" {
+		add(DisplayLine{Text: c.Note, Decor: true, Command: true, Pieces: []Piece{{End: len(c.Note), Style: spaceview.Style{FG: theme.Dim, Italic: true}}}})
+	}
+	return out
+}
+
+func fenceLine(block string) string {
+	line, _ := singleLine(block)
+	return line
+}
+
+// CommandArrow starts the row that shows a command as it would be typed.
+const CommandArrow = "↳ "
 
 // copyButtonRuns renders a fence opener with code as its label, truncated
 // first, and the copy button flush right within textWidth. It is nil when

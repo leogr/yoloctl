@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/mermaid/admit"
@@ -125,7 +126,7 @@ func (m *Model) parseDiagrams(key, text string, width int, body *cachedBody) []d
 		body.transient = append(body.transient, class == fenceEligible && !pending && d.Lines == nil && m.diagrams.transient[diagramKey{source, markdownview.DiagramWidth(width)}].Status != "")
 		return d, ok
 	}
-	lines := markdownview.Parse(text, markdownview.ParseOptions{Method: m.widthMethod, Theme: m.theme, Decorate: chatDecorator(m.self), Diagrams: lookup, Links: m.linkPolicy(key, originalMessageText(m, key, text))}).Lines
+	lines := markdownview.Parse(text, markdownview.ParseOptions{Method: m.widthMethod, Theme: m.theme, Decorate: chatDecorator(m.self), Diagrams: lookup, Links: m.linkPolicy(key, originalMessageText(m, key, text)), Commands: m.opts.Commands, CommandSource: body.commandSource, CommandDisplay: chatimage.NeutralizeText}).Lines
 	body.fenceAt = fenceLines(lines, len(body.fences))
 	return lines
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -49,6 +50,7 @@ const (
 	hitFold      // a collapsed paste or image in the composer; id is its number
 	hitFilter    // the divider's For me / filter toggle
 	hitPanelHead // a side panel list's heading; id is "channels" or "participants"
+	hitDetail    // a Show chip's detail above the footer: no action
 )
 
 // hit is one click target of the last frame, covering cells [x0, x1) of
@@ -299,6 +301,34 @@ func (m *Model) View() tea.View {
 		lines = append(lines, paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{}))
 	}
 	lines = append(lines, m.footer(w, len(lines)))
+	if detail, command := m.chipDetail(); detail != "" && m.overlay == nil {
+		// A Show chip's whole command and file, wrapped over the rows just
+		// above the input (the end of the transcript and the divider),
+		// growing up over the top band when it needs them, never over the
+		// input (the command alone when both do not fit). Its rows are their
+		// own click target, which does nothing.
+		room := min(m.layout.inputTop, len(lines)-1)
+		ranges := wrapRanges(m.widthMethod, detail, w, true)
+		if len(ranges) > room {
+			detail = command
+			ranges = wrapRanges(m.widthMethod, detail, w, true)
+		}
+		// Never over the row the pointer rests on, so the chip there stays
+		// clickable.
+		var trigger []int
+		if h := m.activeHover(); h.area == hitTranscript {
+			trigger = []int{m.hoverY}
+		}
+		at, n := markdownview.PlaceDetail(room, len(ranges), trigger)
+		for i, r := range ranges[:n] {
+			text := detail[r[0]:r[1]]
+			if i == n-1 && n < len(ranges) {
+				text = truncate(m.widthMethod, text+"…", w, "…") // longer than the room: visibly cut
+			}
+			lines[at+i] = paint(m.widthMethod, []run{deco(text, spaceview.Style{FG: t.Bright, BG: t.Raised})}, w, t.Raised, nil, spaceview.Style{})
+		}
+		m.hits = append(m.hits, hit{x0: 0, x1: w, y: at, y1: at + n, area: hitDetail})
+	}
 	if m.suggest != nil && m.overlay == nil {
 		m.suggestPopup(lines, w, composerTop)
 	}

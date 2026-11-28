@@ -202,6 +202,7 @@ Fragments open the file only. A failed read marks the last display stale.
 		if err != nil {
 			return err
 		}
+		opts.Commands = followPresenter(cmd.Root(), host, space, workdir, navigation, requests != nil).commands()
 		opts.Navigation = nav
 		opts.OpenFile = func(t filelink.Target) tea.Cmd {
 			return func() tea.Msg { return followview.ActionResultMsg{Err: open(t), Text: "Opened file in follow"} }
@@ -375,4 +376,23 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 		}
 	}
 	return append(out, grantCandidates...), directive
+}
+
+// followPresenter is what a Follow view knows for its command cards. A VM
+// file's commands mean its own space; a host file's mean the space of the TUI
+// window showing it, and none outside a TUI. Show needs the TUI's request
+// channel (outside a TUI the card says where it would work), and a relative
+// path is resolved only against the VM space's default workdir.
+func followPresenter(root *cobra.Command, host bool, space, workdir string, navigation filelink.Context, inTUI bool) presenterView {
+	v := presenterView{root: root, space: space}
+	if host {
+		v.space = ""
+		if os.Getenv("YOLOCTL_TUI") == "1" {
+			v.space = os.Getenv(config.SpaceEnv)
+		}
+	} else {
+		v.workdir = workdir
+	}
+	v.navigation, v.standalone = &navigation, !inTUI
+	return v
 }

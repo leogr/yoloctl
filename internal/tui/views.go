@@ -2,6 +2,7 @@ package tui
 
 import (
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -32,6 +33,10 @@ type viewKey struct {
 	path, root string
 	navRoot    string // follow: --navigation-root, apart from --link-root
 	host       bool
+	// format is follow's resolved format, "markdown" or "text": two views of
+	// one file in different formats are different views. A saved layout does
+	// not keep it (savedViewOf): its opener already holds the flag.
+	format string
 
 	text string // text: the verbatim command line
 }
@@ -54,14 +59,26 @@ func viewKeyOf(args []string, command string) viewKey {
 		return k
 	}
 	if v, ok := parseReopenView(args); ok && v.kind == viewFollow {
-		return viewKey{kind: viewFollow, args: slices.Clone(args), path: v.path, root: v.root, navRoot: v.navigationRoot, space: v.space, host: v.host}
+		return viewKey{kind: viewFollow, args: slices.Clone(args), path: v.path, root: v.root, navRoot: v.navigationRoot, space: v.space, host: v.host, format: followFormat(v.path, v.format)}
 	}
 	return viewKey{kind: viewText, text: command}
 }
 
 // followViewKey is the key of a requested local file view.
 func followViewKey(t filelink.Target) viewKey {
-	return viewKey{kind: viewFollow, args: followTargetArgs(t), path: t.Path, root: t.Root, space: t.Space, host: t.Mode == "host"}
+	return viewKey{kind: viewFollow, args: followTargetArgs(t), path: t.Path, root: t.Root, space: t.Space, host: t.Mode == "host", format: followFormat(t.Path, "auto")}
+}
+
+// followFormat is the format `follow` shows path in: an explicit one, or
+// for auto Markdown by the .md/.markdown extension and text otherwise.
+func followFormat(path, format string) string {
+	if format != "" && format != "auto" {
+		return format
+	}
+	if ext := strings.ToLower(filepath.Ext(path)); ext == ".md" || ext == ".markdown" {
+		return "markdown"
+	}
+	return "text"
 }
 
 // attachViewKey parses `attach` or `box attach` argv with the attach
@@ -177,7 +194,7 @@ func (k viewKey) shows(o viewKey) bool {
 	case viewAttach:
 		return k.space == o.space && k.box == o.box && k.flags == o.flags
 	case viewFollow:
-		return slices.Equal(k.args, o.args) || k.path == o.path && k.root == o.root && k.navRoot == o.navRoot && k.space == o.space && k.host == o.host
+		return slices.Equal(k.args, o.args) || k.path == o.path && k.root == o.root && k.navRoot == o.navRoot && k.space == o.space && k.host == o.host && k.format == o.format
 	}
 	return k.text == o.text
 }

@@ -197,7 +197,7 @@ func TestFollowRefreshViewIsOneLayoutWithFinalAdmissions(t *testing.T) {
 	}}
 	oneLayout := func() *rendered {
 		draw := drawing{renderer: m.opts.Mermaid, attempts: m.diagramAttempts, now: m.now}
-		view := renderFileTables(m.raw, false, false, Markdown, m.width, m.method, m.theme, draw, nil, linkview.Policy(m.admissions, string(m.raw)))
+		view := renderFileTables(m.raw, false, false, Markdown, m.width, m.method, m.theme, draw, nil, nil, linkview.Policy(m.admissions, string(m.raw)))
 		return view
 	}
 	local := func(destination string) bool {

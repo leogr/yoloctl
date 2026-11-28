@@ -45,7 +45,7 @@ func TestChatLocalLinkKeepsDraftQuoteAndBrowserIsolation(t *testing.T) {
 		t.Fatal(body.lines[0].Text)
 	}
 	var srcs []lineSrc
-	displayLinesMap(m.widthMethod, m.messages[0].Text, false, m.theme, m.self, &srcs, nil, body.links)
+	displayLinesMap(m.widthMethod, m.messages[0].Text, false, m.theme, m.self, &srcs, nil, nil, "", nil, body.links)
 	q := markdownview.SourceSelection{Lines: body.lines, Sources: srcs, Text: m.messages[0].Text, Render: func(s string) string { return rendered(s, false, m, body) }}
 	if text, ok := q.Exact(0, 0, 0, 4, true, true); !ok || text != "[file](a.md)" {
 		t.Fatal(text, ok)

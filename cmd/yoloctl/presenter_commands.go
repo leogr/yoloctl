@@ -1,0 +1,205 @@
+package main
+
+import (
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+// presenterView is what a native view knows for its ```yoloctl cards: the
+// running command tree, the space a command without --space means there
+// (empty when none), and, for Show, the view's own file navigation and the
+// default workdir of its space ("" when not known). standalone is a view
+// outside any TUI: it has no request channel, so a file it could show gets
+// a note instead of a chip.
+type presenterView struct {
+	root       *cobra.Command
+	space      string
+	navigation *filelink.Context
+	workdir    string
+	standalone bool
+}
+
+// commands gives a native view the card of each ```yoloctl fence: the
+// command written in full, as the person would type it in the palette of the
+// window showing it, and a Show chip when it names a file this view can
+// open. It reads the running command tree with Find and flag lookups only,
+// never parsing or running anything, and does no I/O.
+func (v presenterView) commands() func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+	return func(f markdownview.CommandFence) (markdownview.CommandCard, bool) {
+		argv, ok := pinCommand(v.root, f.Argv, v.space)
+		if !ok {
+			return markdownview.CommandCard{}, false
+		}
+		card := markdownview.CommandCard{Line: strings.Join(argv, " ")}
+		if destination, path, ok := v.followTarget(argv); ok && v.standalone {
+			card.Note = "Open in the full yoloctl TUI to show " + filepath.Base(path)
+		} else if ok {
+			card.Label = "▤ Show " + filepath.Base(path)
+			card.Chip = markdownview.Action{Kind: markdownview.IntentLocalFile, Value: destination, Extra: markdownview.ShowExtra(card.Line, path)}
+		}
+		return card, true
+	}
+}
+
+// followTarget is the file `follow [--space S | --host] [--] PATH` opens,
+// resolved the way the command resolves it (an absolute path as it is; a
+// relative one against the space's default workdir with --space; a relative
+// --host path is not resolved here), when this view's navigation would open
+// that same file: same mode, same space, inside its root. destination is
+// the link the view's own navigation resolves to exactly that file.
+func (v presenterView) followTarget(argv []string) (destination, path string, ok bool) {
+	if v.navigation == nil || len(argv) < 2 || argv[0] != "follow" {
+		return "", "", false
+	}
+	mode, space, target := "", "", ""
+	for i := 1; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case a == "--host" && mode == "":
+			mode = "host"
+		case a == "--space" && mode == "" && i+1 < len(argv):
+			mode, space = "vm", argv[i+1]
+			i++
+		case strings.HasPrefix(a, "--space=") && mode == "":
+			mode, space = "vm", strings.TrimPrefix(a, "--space=")
+		case a == "--" && i+2 == len(argv):
+			target = argv[i+1]
+			i++
+		case !strings.HasPrefix(a, "-") && i+1 == len(argv):
+			target = a
+		default:
+			return "", "", false // any other flag or word: Copy only
+		}
+	}
+	n := *v.navigation
+	if target == "" || mode != n.Mode || space != n.Space {
+		return "", "", false
+	}
+	switch {
+	case strings.HasPrefix(target, "~"):
+		return "", "", false // the CLI reads ~ as the home: Copy only
+	case filepath.IsAbs(target) && filepath.Clean(target) == target:
+		path = target
+	case !filepath.IsAbs(target) && mode == "vm" && v.workdir != "" && filepath.IsAbs(v.workdir):
+		path = filepath.Join(v.workdir, target)
+	default:
+		return "", "", false
+	}
+	rel, err := filepath.Rel(n.Base, path)
+	if err != nil || !filelink.CleanAbsolute(path) {
+		return "", "", false
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	destination = strings.Join(parts, "/")
+	// The view's own navigation decides: it refuses a file outside its root,
+	// and the chip exists only when it opens exactly the command's file.
+	if t, err := n.Resolve(destination); err != nil || t.Path != path {
+		return "", "", false
+	}
+	return destination, path, true
+}
+
+// pinCommand is argv with `--space SPACE` written in when its command takes
+// a space and does not name one: before a `--`, else at the end. A command
+// the CLI does not know, a hidden command or flag, or an unknown flag is not
+// a command here (false). A command that takes no space, names one already,
+// asks for every space, or has no space to pin is returned as it is.
+func pinCommand(root *cobra.Command, argv []string, space string) ([]string, bool) {
+	if len(argv) == 0 {
+		return nil, false
+	}
+	c, _, err := root.Find(argv)
+	if err != nil || c == root || !c.Runnable() {
+		return nil, false
+	}
+	for p := c; p != nil; p = p.Parent() {
+		if p.Hidden {
+			return nil, false
+		}
+	}
+	end := len(argv)
+	for i, a := range argv {
+		if a == "--" {
+			end = i
+			break
+		}
+	}
+	// A space is named by --space, or made moot by --host (a host file) or
+	// --all-spaces whose last value is true, as the CLI reads them.
+	spaceFlag, host, all := false, false, false
+	for _, a := range argv[:end] {
+		if !strings.HasPrefix(a, "-") || a == "-" {
+			continue
+		}
+		f := lookupFlag(c, a)
+		if f == nil || f.Hidden {
+			return nil, false
+		}
+		switch f.Name {
+		case "space":
+			spaceFlag = true
+		case "host":
+			host = boolFlagOn(a)
+		case "all-spaces":
+			all = boolFlagOn(a)
+		}
+	}
+	if spaceFlag || host || all || space == "" || lookupFlag(c, "--space") == nil {
+		return argv, true
+	}
+	pinned := append(append(append([]string{}, argv[:end]...), "--space", space), argv[end:]...)
+	return pinned, true
+}
+
+// boolFlagOn is a boolean flag token's value: true unless it says =false.
+func boolFlagOn(token string) bool {
+	_, value, ok := strings.Cut(token, "=")
+	if !ok {
+		return true
+	}
+	b, err := strconv.ParseBool(value)
+	return err != nil || b
+}
+
+// lookupFlag finds a `--name`, `--name=value` or `-x` token among c's own
+// and inherited flags; a bundle of short flags is looked up by each letter
+// and refused (nil) when any is unknown or hidden.
+func lookupFlag(c *cobra.Command, token string) *pflag.Flag {
+	find := func(get func(*pflag.FlagSet) *pflag.Flag) *pflag.Flag {
+		if f := get(c.Flags()); f != nil {
+			return f
+		}
+		return get(c.InheritedFlags())
+	}
+	if name, ok := strings.CutPrefix(token, "--"); ok {
+		name, _, _ = strings.Cut(name, "=")
+		if name == "help" {
+			return &pflag.Flag{Name: "help"}
+		}
+		return find(func(s *pflag.FlagSet) *pflag.Flag { return s.Lookup(name) })
+	}
+	short, _, _ := strings.Cut(token[1:], "=")
+	var last *pflag.Flag
+	for _, r := range short {
+		if r == 'h' {
+			last = &pflag.Flag{Name: "help"}
+			continue
+		}
+		f := find(func(s *pflag.FlagSet) *pflag.Flag { return s.ShorthandLookup(string(r)) })
+		if f == nil || f.Hidden {
+			return nil
+		}
+		last = f
+	}
+	return last
+}
