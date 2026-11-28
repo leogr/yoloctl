@@ -50,8 +50,8 @@ the pane relay [6](#source-6).
 ## Sources
 
 1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L28) — `chipKind`, `chipParts`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L494) — the chip's pieces and copy label; transcript.go body cache key.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L489) — the chip's pieces and copy label; transcript.go body cache key.
 3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L15) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
 4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L61) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `Animated`, `validFormat`; `gifFrames`, `gifBackground`; formats_test.go.
-5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L411) — the caption row; `imageRows`, `previewSpace`, `notImage`; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L406) — the caption row; `imageRows`, `previewSpace`, `notImage`; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
 6. <a id="source-6"></a> [image_broker_gif_test.go](../../internal/tui/image_broker_gif_test.go#L35) — the TUI host's ready frame; `TestStandaloneReadyNamesAGIFsFormat` and `TestChatPreviewBridge` in cmd/yoloctl for the standalone chat and the pane relay.

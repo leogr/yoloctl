@@ -104,16 +104,11 @@ func (m *Model) previewWidth() int {
 	return max(min(m.textWidth(), m.previewCap.MaxCols), 1)
 }
 
-// previewHeight is the tallest a preview may be: the transcript's steady
-// height less one row, so the chip line it hangs under stays in view with
-// the whole image, at most the host's tallest preview. A draft's extra lines
-// or a notice do not shrink it, so typing never asks for the image again.
-func (m *Model) previewHeight() int {
-	return max(min(m.previewSpace(), m.previewCap.MaxRows), 1)
-}
-
 // previewSpace is the pane rows under the chip line a preview and its
-// caption may take, before the host's own image cap.
+// caption may take, before the host's own image cap: the transcript's steady
+// height less one row, so the chip line stays in view with the whole image.
+// A draft's extra lines or a notice do not shrink it, so typing never asks
+// for the image again.
 func (m *Model) previewSpace() int { return max(m.steadyBodyHeight()-1, 1) }
 
 // imageRows is the rows an image may take: a GIF leaves one row of pane
