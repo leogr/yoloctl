@@ -97,18 +97,18 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 
 ## Sources
 
-1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L71) — routing, HostClient lifecycle and bounded imageReceiver.
+1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L87) — routing, HostClient lifecycle and bounded imageReceiver.
 2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L108-L130) — private admission/delivery.
-3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L29-L62) — prompts, approval and ordered image key ownership.
-4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L39) — startBrowserBridge and browserLaunch.
-5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L183) — optional integration setup.
+3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L29-L70) — prompts, approval and ordered image key ownership.
+4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L40) — startBrowserBridge and browserLaunch.
+5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L194) — optional integration setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
 7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L278-L351) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L65) — Transform reserves ordered input.
 9. <a id="source-9"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L1) — protocol/cancellation tests.
 10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L242) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
 11. <a id="source-11"></a> [host-integration.py](../../scripts/smoke/host-integration.py#L1) — isolated transport driver.
-12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L40-L78) — version and action frames.
+12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L40-L83) — version and action frames.
 13. <a id="source-13"></a> [host_bridge.py](../../internal/session/host_bridge.py#L277) — serve and helper lifecycle; `helper_identity`, `Delivery`.
 14. <a id="source-14"></a> [OpenShell v0.0.72 ssh.rs](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/ssh.rs#L899-L971) — pipe exec confinement; source rather than live evidence.
 15. <a id="source-15"></a> [input_test.go](../../internal/tui/term/input_test.go#L1) — preparation ordering/cancellation.

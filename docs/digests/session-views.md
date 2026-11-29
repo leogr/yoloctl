@@ -120,7 +120,7 @@ holder view are unaffected. [24](#source-24)
 4. <a id="source-4"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L120) — shared attach help and `addPassthroughFlag`.
 5. <a id="source-5"></a> [Holder and replay](session-replay.md) — canonical state, mixed viewers and compatibility limitations.
 6. <a id="source-6"></a> [view.go](../../internal/session/view.go#L21) — subscription, `Relay`, snapshot/event validation and clipboard framing.
-7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L83) — session version, frame bounds and status.
+7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L88) — session version, frame bounds and status.
 8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L54) — private pollable socket pair and inherited descriptor validation.
 9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L376) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
 10. <a id="source-10"></a> [worker.go](../../internal/controller/worker.go#L27) — private worker descriptor and bounded output drain; request validation in `protocol.go`.

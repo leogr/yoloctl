@@ -58,8 +58,8 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L336-L538) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
 5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L284) — `launch`, `settle`.
-6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L60) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L266, L429.
-7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L34-L166) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L54-L56.
+6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L60) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L277, L440.
+7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L34-L174) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L54-L56.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L413) — `applySessionStart`, `recordSessionEnded`.
 9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L791) — `startAgentbox`; `recreateAgentbox` at L2726; `removeAgentboxConfig` at L2609.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L801-L826) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
