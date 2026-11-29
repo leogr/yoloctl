@@ -1,6 +1,6 @@
 # Chat participant model and effort
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; kept values across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; 10 s reads, Version row and reporter hint `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; state row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; conversation row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; kept values across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; 10 s reads, Version row and reporter hint `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; state row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; conversation row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the telemetry sentence re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] A roomy Participants panel's card detail line is exactly
 `Model (effort) · away reason`, such as `Opus 5.5 (max) · reviewing C`, below
@@ -68,7 +68,8 @@ launch, an unreadable live read or a gap is not current evidence. The time of a
 model report does not age it; the read time does. Missing effort stays unknown
 beside a known model. Nothing else fills a gap: `--model` in a box's
 `agent_extra_args` yields no value and the note `no agent reports for this box`.
-The chat does not read the space telemetry stream. [3](#source-3) [5](#source-5) [7](#source-7)
+Model, effort, context, version and plan never come from the space telemetry
+stream, which chat reads only for [box activity](chat-presence.md). [3](#source-3) [5](#source-5) [7](#source-7)
 
 [FACT] The card has a Version row, the agent CLI's version with the report
 that carried it (a status line, or a query of the agent's own server), under

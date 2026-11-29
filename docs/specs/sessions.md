@@ -46,9 +46,11 @@ overflow closes its transport rather than silently dropping terminal bytes.
 Final output precedes the known exit status within a shared shutdown budget.
 [5](#source-5)
 
-[FACT] A box whose agent declares conversation identity (Claude) owns its
-conversation by ID instead of the shared account's last one: a new session
-starts with a fresh ID and later sessions resume it, unless
+[FACT] A box whose agent declares conversation identity (Claude, Codex,
+Antigravity) owns its conversation by ID instead of the shared account's last
+one: for Claude yoloctl chooses a fresh ID at launch, for Codex and
+Antigravity it learns the ID from the agent's reports, and later sessions
+resume it, unless
 `agent_session.resume` is `never` or `manual`. Launches bind to their holder
 by a launch token; a launch with no evidence is uncertain and never replayed,
 and explicit `--new-session` can replace a conversation. Before a new Claude

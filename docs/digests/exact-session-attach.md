@@ -1,6 +1,6 @@
 # Exact-session chat attachment
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the live view's controller refusal and the order of waits at the same time on `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the live view's controller refusal and the order of waits at the same time on `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes; pane reuse re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] The host proves a box's running launch from the inventory alone
 (`verifiedLaunch`): runtime and session running, the recorded launch
@@ -43,7 +43,8 @@ requires the recorded launch to be that generation bound to that holder and
 the running marker to name it. The command then takes the no-image effect
 checkpoint and dials that holder directly: no ensure, start, restart or
 recreate. Only a holder gone before the dial gives the same refusal; a guard
-refusal, a checkpoint error or cancellation stay what they are. A pane is reused only for the identical argv. [4](#source-4)
+refusal, a checkpoint error or cancellation stay what they are. A pane is reused only when it shows the same view: the same space, box and
+every flag value, the guards included ([pane requests](tui-pane-requests.md)). [4](#source-4)
 [5](#source-5) [6](#source-6)
 
 [FACT] A subscription may name an expected holder: the holder admits it only

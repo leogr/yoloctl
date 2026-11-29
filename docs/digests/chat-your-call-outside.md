@@ -1,6 +1,6 @@
 # Your call: boxes outside the chat
 
-Verification: `96d66d644889b56e7aa7a1921696679677f5692e` and accompanying changes (S3 r3).
+Verification: `96d66d644889b56e7aa7a1921696679677f5692e` and accompanying changes (S3 r3); tab reuse re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] Your call also lists every agent box of the space that is not a
 trusted, non-revoked member of the room (a box that left keeps its
@@ -41,7 +41,9 @@ mixed with a membership or start consent, is refused at the CLI and in the
 tab request; the CLI also refuses an explicitly empty ID flag, while on the
 tab wire an empty declaration ID is no ID (the field is omitted). The
 recipe form (generation and holder alone) is unchanged. A TUI tab is reused
-only for the identical argv and is never kept in a saved layout.
+only when it shows the same view (the same space, box and every flag value,
+the guards included; see [pane requests](tui-pane-requests.md)) and is never
+kept in a saved layout.
 [3](#source-3) [4](#source-4) [6](#source-6)
 
 [FACT] A member that leaves the room while the person acts on it ends Act

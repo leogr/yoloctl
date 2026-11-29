@@ -1,13 +1,14 @@
 # TUI pane requests, attention and shared sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the four exact-session guard flags re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read cited symbols when changing behavior.
 
 [FACT] An attach request from a `space view` or `chat` pane resolves in this
 order:
 1. **Reuse:** a pane that shows the same view is reused; its tab is selected
    and the pane focused. One lookup finds it, by what the pane shows: for an
    attach the same space, box and every other flag with its value, the
-   exact-session `--chat-generation` and `--chat-holder` included (argument
+   exact-session `--chat-disk-id`, `--chat-declaration-id`,
+   `--chat-generation` and `--chat-holder` included (argument
    order, `--flag=value` against `--flag value` and the `attach` alias aside,
    and an explicitly empty `--space` counts as none); a repeated flag, `--`
    or a command the attach parser does not know keeps the identical command

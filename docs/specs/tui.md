@@ -118,11 +118,14 @@ or adding a notice `!` to the tab. Standalone attachment shows a failure notice.
 [FACT] `space view` opens in a tab unless help is requested. Only that tab
 and native `chat` tabs may request new attach tabs through the private channel. Through it, the view can
 ask for a `box attach NAME --space SPACE` tab with validated names; chat may
-only ask for a participant attach guarded by its room, member and box
-identities. The channel never carries a command line. Outside the TUI, either
+ask for two kinds of attach, each with its own guards: a participant's,
+guarded by its room, member and box identities, or the exact running
+session of a box outside the chat, guarded by the space's disk, the
+declaration ID when there is one, and the launch generation and holder. The
+channel never carries a command line. Outside the TUI, either
 view hands the terminal to `box attach` and resumes after detach. Eligible
 lifecycle panes use the same framing only for retained-target metadata, never
-an open-tab action. [41](#source-41)
+an open-tab action. [41](#source-41) [64](#source-64)
 [14](#source-14) [39](#source-39)
 
 [FACT] Space view shows the system disk (boxes, images, build caches) beside
