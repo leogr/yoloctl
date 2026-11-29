@@ -134,30 +134,31 @@ var diacriticIndex = func() map[rune]int {
 // is not a complete cell of one of ps: exactly a row and a column mark inside
 // that placement's size, drawn in its 24-bit ID colour. With no placements
 // (the session displays no preview) every placeholder cell is neutralized.
-// Escape sequences and other text are kept byte for byte.
+// Escape sequences and other text are kept byte for byte. A row whose cells
+// are all kept is returned as it is; others are copied once.
 func FilterLine(line string, ps []Placement) string {
 	if !strings.ContainsRune(line, Placeholder) {
 		return line
 	}
+	// out stays empty while every cell is kept: the row is returned as it is.
 	var out strings.Builder
-	out.Grow(len(line))
+	copied := 0 // line[:copied] is in out
 	var fg uint32
 	for i := 0; i < len(line); {
 		if line[i] == 0x1b {
 			n, next := escapeLen(line[i:], fg)
 			fg = next
-			out.WriteString(line[i : i+n])
 			i += n
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(line[i:])
 		if r != Placeholder {
-			out.WriteString(line[i : i+size])
 			i += size
 			continue
 		}
 		j := i + size
-		var marks []int
+		var marks [2]int
+		n := 0
 		valid := true
 		for j < len(line) {
 			m, msize := utf8.DecodeRuneInString(line[j:])
@@ -168,16 +169,26 @@ func FilterLine(line string, ps []Placement) string {
 			if !known {
 				valid = false
 			}
-			marks = append(marks, idx)
+			if n < len(marks) {
+				marks[n] = idx
+			}
+			n++
 			j += msize
 		}
-		if valid && len(marks) == 2 && inside(ps, fg, marks[0], marks[1]) {
-			out.WriteString(line[i:j])
-		} else {
+		if !valid || n != 2 || !inside(ps, fg, marks[0], marks[1]) {
+			if copied == 0 && out.Len() == 0 {
+				out.Grow(len(line))
+			}
+			out.WriteString(line[copied:i])
 			out.WriteString(inert)
+			copied = j
 		}
 		i = j
 	}
+	if out.Len() == 0 {
+		return line
+	}
+	out.WriteString(line[copied:])
 	return out.String()
 }
 

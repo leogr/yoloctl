@@ -167,3 +167,33 @@ func TestNeutralizeTextForChrome(t *testing.T) {
 		}
 	}
 }
+
+// A shown preview's rows come back as they are, and the cells cost no
+// allocation: a row of 40 kept cells allocates as one of 1 (its colour
+// escapes are parsed either way), and a row with cleared cells is copied
+// once.
+func TestFilterLineCopiesOnlyRowsItChanges(t *testing.T) {
+	p := Placement{ID: 0x010203, Rows: 1, Cols: 40}
+	ps := []Placement{p}
+	row := func(cells int) string {
+		s := "text " + rgb(p.ID)
+		for c := 0; c < cells; c++ {
+			s += tile(0, c)
+		}
+		return s + "\x1b[39m more text"
+	}
+	one, forty := row(1), row(40)
+	if got := FilterLine(forty, ps); got != forty {
+		t.Fatalf("a kept row changed: %q", got)
+	}
+	allocs := func(line string, ps []Placement) float64 {
+		return testing.AllocsPerRun(100, func() { _ = FilterLine(line, ps) })
+	}
+	base := allocs(one, ps)
+	if a := allocs(forty, ps); a != base {
+		t.Fatalf("40 kept cells: %.0f allocations, 1 kept cell: %.0f", a, base)
+	}
+	if a := allocs(forty, nil); a != base+1 {
+		t.Fatalf("40 cleared cells: %.0f allocations, want %.0f", a, base+1)
+	}
+}
