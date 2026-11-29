@@ -287,9 +287,20 @@ func TestSpacePinActualChildrenAndCompletion(t *testing.T) {
 		t.Fatalf("completion environment differs: %v", items)
 	}
 	m.pal.Insert("f")
+	m.focusPalette = true
+	oldAsk := askCompletion
+	t.Cleanup(func() { askCompletion = oldAsk })
+	var pending []tea.Cmd
+	askCompletion = func(_ *model, request tea.Cmd) { pending = append(pending, request) }
 	m.completePalette()
+	if len(pending) != 1 {
+		t.Fatalf("Tab asked %d completions", len(pending))
+	}
+	m.ctxSpace = "changed-after-tab"
+	_, _ = m.Update(pending[0]())
+	m.ctxSpace = "first"
 	if line, _ := m.pal.Line(); line != "first " {
-		t.Fatal("synchronous completion missed pin", line)
+		t.Fatal("Tab completion missed pin", line)
 	}
 	for _, nav := range []bool{false, true} {
 		m.ctxSpace = "first"

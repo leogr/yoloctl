@@ -90,6 +90,16 @@ type suggestionsMsg struct {
 	NoSpace    bool // Items' NoSpace directive bit: accepted values keep the token open
 }
 
+// tabCompletionMsg is a Tab press's own completion, computed off the event
+// loop when no on-screen suggestion applied. It completes only the line it
+// was asked for, under the same guards as suggestionsMsg.
+type tabCompletionMsg struct {
+	Generation uint64
+	Shown      uint64
+	Line       string
+	Value      string // the first match with its terminator; "" when none
+}
+
 // debugTUI writes input-event diagnostics when YOLOCTL_TUI_DEBUG=1 for
 // bisecting "nothing happens" reports into delivery vs model problems
 // without instrumented builds.
@@ -1120,6 +1130,13 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 
+	case tabCompletionMsg:
+		if line, _ := m.pal.Line(); m.focusPalette && msg.Value != "" && line == msg.Line && msg.Generation == m.spaceGeneration && msg.Shown == m.console.Shown() {
+			m.edit(func() { m.pal.ApplyCompletion(msg.Value) })
+			m.refreshSuggestions(true)
+		}
+		return m, nil
+
 	case spaceListMsg:
 		m.receiveSpaceList(msg)
 		return m, nil
@@ -1875,10 +1892,10 @@ func matchCandidates(items []yoloctlcli.Candidate, last string) []yoloctlcli.Can
 
 // completePalette resolves TAB: it inserts the selected suggestion — the
 // one shown as the inline ghost — so what you see is what you get. Prefers
-// the on-screen list (already filtered + selected via the arrows); falls
-// back to a synchronous `yoloctl __complete` when the async list hasn't
-// arrived yet (or under test, where there's no event loop). Same
-// machinery as shell completion, so there's zero drift.
+// the on-screen list (already filtered + selected via the arrows); asks
+// `yoloctl __complete` off the event loop when the async list hasn't
+// arrived yet, and completes when the answer arrives for the same line.
+// Same machinery as shell completion, so there's zero drift.
 func (m *model) completePalette() {
 	m.suggNav = false // accepting exits menu-steering
 	words, last, ok := m.pal.CompletionInput()
@@ -1886,19 +1903,27 @@ func (m *model) completePalette() {
 		return
 	}
 	// Prefer the on-screen selection (matches the ghost) while it still
-	// extends the current token; otherwise recompute synchronously — the
-	// async list lagged a keystroke, or there's no event loop under test.
+	// extends the current token; otherwise ask again off the event loop —
+	// the async list lagged a keystroke. A slow completion never holds
+	// input, output or resizes.
 	if len(m.sugg) > 0 {
 		if v := m.sugg[m.selectedSuggestion()].Value; strings.HasPrefix(v, last) {
 			m.pal.ApplyCompletion(v + completionTerminator(v, m.suggNoSpace))
 			return
 		}
 	}
-	items, directive := completeCLI(context.Background(), words, last, m.childEnv())
-	if matched := matchCandidates(items, last); len(matched) > 0 {
-		v := matched[0].Value
-		m.pal.ApplyCompletion(v + completionTerminator(v, noSpaceGoverns(matched, directive)))
-	}
+	line, _ := m.pal.Line()
+	env, generation, shown := m.childEnv(), m.spaceGeneration, m.console.Shown()
+	words = slices.Clone(words)
+	askCompletion(m, func() tea.Msg {
+		items, directive := completeCLI(context.Background(), words, last, env)
+		msg := tabCompletionMsg{Generation: generation, Shown: shown, Line: line}
+		if matched := matchCandidates(items, last); len(matched) > 0 {
+			v := matched[0].Value
+			msg.Value = v + completionTerminator(v, noSpaceGoverns(matched, directive))
+		}
+		return msg
+	})
 }
 
 // noSpaceGoverns decides whether the NoSpace directive should apply to

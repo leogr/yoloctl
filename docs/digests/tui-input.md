@@ -1,6 +1,6 @@
 # TUI routing, keyboard, mouse, and paste
 
-Verification: `d0825d0c4b8e4656e1c523f6ecbe94c57aaca552` and accompanying changes (holder-closed feedback); notice placement re-verified at `16684468` plus accompanying changes; other facts at `1d265df3`; palette tab shortcuts and idle-palette Ctrl+D re-verified at `bed24c41066911ae40a5f9c835122716c00f9263` and accompanying changes; modified arrow routing re-verified at `f75fb9b22c2a9db0644f328c05d55e426bbe7d18` and accompanying changes; tab legend re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes; window title re-verified at `7902b51f` and accompanying changes.
+Verification: `d0825d0c4b8e4656e1c523f6ecbe94c57aaca552` and accompanying changes (holder-closed feedback); notice placement re-verified at `16684468` plus accompanying changes; other facts at `1d265df3`; palette tab shortcuts and idle-palette Ctrl+D re-verified at `bed24c41066911ae40a5f9c835122716c00f9263` and accompanying changes; modified arrow routing re-verified at `f75fb9b22c2a9db0644f328c05d55e426bbe7d18` and accompanying changes; tab legend re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes; window title re-verified at `7902b51f` and accompanying changes; Tab completion off the event loop (source 39) verified on `f57e5f5b` and accompanying changes.
 
 [FACT] `opensLiveSurface` routes box attach, exec/edit, space shells, catalog
 editors and following logs to tabs; lifecycle commands use attachment flags.
@@ -11,7 +11,9 @@ There is no universal help override. Dispatch executes the current binary.
 controls, preserving its single-row layout and child cursor alignment. It
 submits `strings.Fields` argv without shell interpretation. Completion runs the
 same binary's Cobra `__complete`, parses descriptions/directives and uses a
-two-second deadline. [2](#source-2) [3](#source-3) [20](#source-20)
+two-second deadline, always off the event loop: Tab with no matching shown
+suggestion completes when its answer arrives for the same line.
+[2](#source-2) [3](#source-3) [20](#source-20) [39](#source-39)
 
 [FACT] The palette ends with the bold, right-aligned `(space)` label. Command
 echoes omit the working directory. Busy commands replace the left `yoloctl`
@@ -126,19 +128,19 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 
 ## Sources
 
-1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L491) — `opensLiveSurface`, dispatch and `openTab`.
+1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L501) — `opensLiveSurface`, dispatch and `openTab`.
 2. <a id="source-2"></a> [palette.go](../../internal/tui/palette/palette.go#L27) — `Insert`, `set`, `singleLine`, `Submit`, `CompletionInput`.
 3. <a id="source-3"></a> [complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and result parsing.
-4. <a id="source-4"></a> [tui.go](../../internal/tui/tui.go#L1482-L1719) — `handleKey`, `handleRunningKey`, tab close.
+4. <a id="source-4"></a> [tui.go](../../internal/tui/tui.go#L1499-L1736) — `handleKey`, `handleRunningKey`, tab close.
 5. <a id="source-5"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L1-L310) — host normalization, `sendKey`, `childKey`, `kittyKey` and functional mapping.
-6. <a id="source-6"></a> [tui.go](../../internal/tui/tui.go#L948) — `Update`, release/paste routing, `sendInput`, input notices and `reportViewErrors`.
+6. <a id="source-6"></a> [tui.go](../../internal/tui/tui.go#L958) — `Update`, release/paste routing, `sendInput`, input notices and `reportViewErrors`.
 7. <a id="source-7"></a> [terminal_keys_test.go](../../internal/tui/terminal_keys_test.go#L1) — negotiated bytes, restored Enter/Ctrl+J, modifier matrix, release ownership, independent modifier oracle and palette Tab reports.
 8. <a id="source-8"></a> [keys_test.go](../../internal/tui/keys_test.go#L1-L122) — legacy decode/encode, Control text, reserved chords and DECCKM.
 9. <a id="source-9"></a> [dependencies_test.go](../../internal/tui/dependencies_test.go#L1-L136) — pinned host decoder/renderer/keyboard-stack regressions and palette input loop.
 10. <a id="source-10"></a> [Mouse delivery and selection boundaries](terminal-mouse.md) — native encoding, gesture ownership, console coordinates and selection limits.
 11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L452) — configuration, commented defaults and load.
 12. <a id="source-12"></a> [debug.go](../../internal/tui/debug.go#L1-L28) — opt-in input diagnostics.
-13. <a id="source-13"></a> [tui.go](../../internal/tui/tui.go#L1946) — `View`, host keyboard enhancement requests.
+13. <a id="source-13"></a> [tui.go](../../internal/tui/tui.go#L1971) — `View`, host keyboard enhancement requests.
 14. <a id="source-14"></a> [Display snapshots, history and focus](terminal-display.md) — focus state, mode gating and input-delivery regressions.
 15. <a id="source-15"></a> [Native selection and explicit copy](terminal-selection.md) — local selection and conditional copy-key ownership.
 16. <a id="source-16"></a> [box-attach.sh](../../scripts/smoke/box-attach.sh#L77) — scripted Enter bytes in `pty_run` and shared detach/reattach input fixtures.
@@ -147,10 +149,10 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 18. <a id="source-18"></a> [Compatibility evidence](terminal-compatibility.md) — legacy input, committed text, focus/cursor coverage and limits.
 19. <a id="source-19"></a> [Host integrations](host-integrations.md) — explicit PNG paste ownership and live browser approval.
 20. <a id="source-20"></a> [palette_paste_test.go](../../internal/tui/palette_paste_test.go#L13) — host-reader paste/focus and cursor alignment regression.
-21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2363) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
+21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2388) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
 22. <a id="source-22"></a> [tui_test.go](../../internal/tui/tui_test.go#L878) — wave width, context position and command echo regressions.
 
-23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2627) — `tabStripLabels`.
+23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2652) — `tabStripLabels`.
 24. <a id="source-24"></a> [Tab title regressions](../../internal/tui/microfix_ui_test.go#L12) — `TestTabStripStripsOnlyExactLeadingYoloctlPrefix`.
 25. <a id="source-25"></a> [Window title format](../../internal/tui/windowtitle/title.go#L11-L59) — `trimWrapper`, `Format` and `TabLabel`.
 26. <a id="source-26"></a> [Window title regressions](../../internal/tui/microfix_ui_test.go#L50) — `TestWindowTitleCollapsesOnlyExactGeneratedPrefixes`.
@@ -159,10 +161,11 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 29. <a id="source-29"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — notice precedence before the palette handles modified arrows.
 30. <a id="source-30"></a> [Host arrow regression](../../internal/tui/palette_arrows_test.go#L10) — wire sequences with and without notice focus.
 31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L413-L478) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
-32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1309-L1348) — `reportViewErrors` routes private attachment diagnostics.
+32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1326-L1365) — `reportViewErrors` routes private attachment diagnostics.
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L351) — `switchSpace` changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L47) — `TestSpaceSwitchConfirmationAndWarnings`.
-35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2029-L2037) — `View` uses the selected or attached space and current tab title.
+35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2054-L2062) — `View` uses the selected or attached space and current tab title.
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L360) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L685) — `View` formats its title using `opts.Space`.
 38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L377-L395) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
+39. <a id="source-39"></a> [Tab completion](../../internal/tui/tui.go#L1899-L1927) — `completePalette` asks `askCompletion`; `tabCompletionMsg` applies only to its line; `TestTabCompletionRunsOffTheUpdateLoop` in palette_tab_async_test.go.
