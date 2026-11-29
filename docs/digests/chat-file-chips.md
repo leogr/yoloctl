@@ -1,6 +1,6 @@
 # Chat file chips
 
-Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
+Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; the tall-text case at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] A posted file (a server artifact, or each published attachment) shows
 as a chip in its message: a type mark, the name in bold, its size and kind
@@ -40,7 +40,11 @@ chip, after) and maps their rows back, so the text, copy and tables
 are unchanged (a chip in a table keeps its cell). The request leaves 4 columns
 and 2 rows for the frame, and the message's rows after the chip counted in
 that same layout, shown or not, so chip, frame and that text stay on screen
-together and a shown image is never asked for again by itself. GIFs use ▣ as images do. A chip never breaks across
+together and a shown image is never asked for again by itself. When those
+rows alone fill the pane, the image takes the whole space. A picture the
+person opened, or one on screen when the pane changes size, keeps its chip
+line in view while the view follows the latest and no newer message came:
+the line goes to the top. An automatic preview moves nothing. GIFs use ▣ as images do. A chip never breaks across
 lines (non-breaking spaces); wider than the line, its name is shortened, then
 its kind and size drop, while copy keeps the whole label (Quote of a
 message with file chips stays refused outside source view, Alt+Y, as before). After a
@@ -72,9 +76,9 @@ the pane relay [6](#source-6).
 ## Sources
 
 1. <a id="source-1"></a> [file_chips.go](../../internal/chatui/file_chips.go#L30) — `chipKind`, `chipParts`.
-2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L691) — the chip's pieces and copy label; transcript.go body cache key.
+2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L788) — the chip's pieces and copy label; transcript.go body cache key.
 3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L16) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
 4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L61) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `Animated`, `validFormat`; `gifFrames`, `gifBackground`; formats_test.go.
-5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L588) — `drawFramedPreview`, `imageRowsFor`, `autoPreview`, `autoChip`, `chipFailure`, `notImage`; `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L685) — `drawFramedPreview`, `imageRowsFor`, `showPreview`, `openedChipOnScreen`, `keepOpenedChip` (tests in preview_tall_test.go), `autoPreview`, `autoChip`, `chipFailure`, `notImage`; `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
 6. <a id="source-6"></a> [image_broker_gif_test.go](../../internal/tui/image_broker_gif_test.go#L35) — the TUI host's ready frame; `TestStandaloneReadyNamesAGIFsFormat` and `TestChatPreviewBridge` in cmd/yoloctl for the standalone chat and the pane relay.
 7. <a id="source-7"></a> [preview_auto_test.go](../../internal/chatui/preview_auto_test.go#L1) — auto-show, limits, the frame at 20–100 columns; image_broker_n_test.go and chat_image_standalone_n_test.go for the hosts.

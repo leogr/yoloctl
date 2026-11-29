@@ -131,12 +131,19 @@ func (m *Model) previewSpace() int { return max(m.steadyBodyHeight()-1-frameRows
 
 // imageRowsFor is the rows chip k's image of msg may take: the pane's space
 // inside the frame less the message's rows after the chip, so chip, frame
-// and that text stay on screen together; at most the host's image cap. The
+// and that text stay on screen together; at most the host's image cap. When
+// those rows alone fill the space, they cannot share the pane with the chip:
+// the image takes the whole space, and a person's Show puts the chip line at
+// the top (showPreview), the text after it below. The
 // rows after the chip are counted in the layout the shown chip has (its own
 // row), whether it is shown yet or not, so the request and the fit check
 // agree and a shown image is never asked for again by itself.
 func (m *Model) imageRowsFor(msg *Message, k int) int {
-	return max(min(m.previewSpace()-m.rowsAfterChip(msg, k), m.previewCap.MaxRows), 1)
+	space, after := m.previewSpace(), m.rowsAfterChip(msg, k)
+	if after >= space {
+		after = 0
+	}
+	return max(min(space-after, m.previewCap.MaxRows), 1)
 }
 
 // rowsAfterChip is how many of msg's rows follow chip k's own row when it is
@@ -294,7 +301,97 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 	// Before the host decodes it, the name is the only hint of a GIF; a
 	// wrong guess is refitted when the ready reply names the format.
 	cmds = append(cmds, m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, auto))
+	if !auto {
+		// A picture the person opened keeps its chip line in view while
+		// the view follows the latest (keepOpenedChip).
+		m.keepChip = m.openedChip(msg, k)
+	}
 	return tea.Batch(cmds...)
+}
+
+// chipAnchor is where chip k of msg starts: its display line and byte.
+func (m *Model) chipAnchor(msg *Message, k int) (viewAnchor, bool) {
+	n, lo, _, ok := chipSpan(msg, m.body(msg, m.textWidth()).lines, k)
+	return viewAnchor{key: messageKey(*msg), line: n, offset: lo}, ok
+}
+
+// chipRow is the transcript row holding a: the last row of its line that
+// starts at or before its byte.
+func chipRow(rows []transcriptRow, a viewAnchor) int {
+	at := -1
+	for i, row := range rows {
+		if row.key == a.key && row.line == a.line && row.offset <= a.offset {
+			at = i
+		}
+	}
+	return at
+}
+
+// openedChipOnScreen is the picture the person opened whose chip line the
+// last frame showed while following the latest, if any: a pane-size change
+// keeps that chip line in view (keepOpenedChip). A picture already scrolled
+// away, or one the chat showed by itself, leaves the conversation in place.
+func (m *Model) openedChipOnScreen() *openedChip {
+	if !m.follow {
+		return nil
+	}
+	for _, p := range m.previews {
+		i := m.indexOf(p.key)
+		if p.auto || i < 0 {
+			continue
+		}
+		a, ok := m.chipAnchor(&m.messages[i], p.chip)
+		if r := chipRow(m.lastTranscript, a); ok && r >= m.scroll && r < m.scroll+m.lastBodyHeight {
+			return m.openedChip(&m.messages[i], p.chip)
+		}
+	}
+	return nil
+}
+
+// openedChip names a picture the person opened, kept in view while the view
+// follows the latest and no newer message has arrived (last is the newest
+// message's key when it was kept).
+type openedChip struct {
+	key, last string
+	chip      int
+}
+
+func (m *Model) openedChip(msg *Message, k int) *openedChip {
+	c := &openedChip{key: messageKey(*msg), chip: k}
+	if n := len(m.messages); n > 0 {
+		c.last = messageKey(m.messages[n-1])
+	}
+	return c
+}
+
+// keepOpenedChip runs on each placed frame: while the view follows the
+// latest and the picture the person opened (at Show, or on screen before a
+// pane-size change) would leave the screen without a newer message, its chip
+// line goes to the top, as if the person had scrolled to it. It lets go once
+// the reader scrolls, a newer message arrives, the channel changes or the
+// picture is hidden.
+func (m *Model) keepOpenedChip(transcript []transcriptRow, bodyHeight int) {
+	c := m.keepChip
+	if c == nil {
+		return
+	}
+	i := m.indexOf(c.key)
+	last := ""
+	if n := len(m.messages); n > 0 {
+		last = messageKey(m.messages[n-1])
+	}
+	if !m.follow || i < 0 || last != c.last || m.previewOf(c.key, c.chip) == nil {
+		m.keepChip = nil
+		return
+	}
+	a, ok := m.chipAnchor(&m.messages[i], c.chip)
+	if r := chipRow(transcript, a); !ok || r < 0 || r >= m.scroll && r < m.scroll+bodyHeight {
+		return
+	}
+	m.keepChip = nil
+	m.follow, m.picked, m.anchor = false, false, &a
+	m.diagrams.moves++
+	m.place(transcript, bodyHeight)
 }
 
 // requestPreview asks the host for chip k of msg at the current width, with

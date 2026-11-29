@@ -122,7 +122,7 @@ view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
 
 1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L41) — `channelView`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
 2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L273) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L578-L1798) — `Update`, `submit`, `slashCommand`.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L581-L1804) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L93) — `channelRail`.
 5. <a id="source-5"></a> [Channel picker](../../internal/chatui/overlay.go#L731) — `channelPickerRows`.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L245-L862) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.

@@ -227,6 +227,7 @@ func (m *Model) View() tea.View {
 	} else {
 		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
 		m.place(transcript, bodyHeight)
+		m.keepOpenedChip(transcript, bodyHeight)
 		m.lastTranscript = transcript
 		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptWidth: tw}
 		scroll = m.scroll

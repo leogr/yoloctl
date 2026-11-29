@@ -488,6 +488,9 @@ type Model struct {
 	// yourCallKept is the last View's complete scan, reused while only
 	// events that change nothing it reads follow (yourCallInert).
 	yourCallKept *yourCallFrame
+	// keepChip is the opened picture whose chip line a pane-size change
+	// keeps in view at the next placed frame (preview_image.go).
+	keepChip *openedChip
 	// peekKey names the running screen (peek.go), peekHandle drives
 	// it, peek is its newest frame.
 	peekRow    string // the row whose preview runs
@@ -655,6 +658,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setWidthMethod(ansi.GraphemeWidth)
 		}
 	case tea.WindowSizeMsg:
+		if m.keepChip == nil {
+			m.keepChip = m.openedChipOnScreen() // judged on the frame before the change
+		}
 		m.captureAnchor()
 		m.width, m.height = max(msg.Width, 0), max(msg.Height, 0)
 		m.hover = hoverKey{} // every target may have moved
