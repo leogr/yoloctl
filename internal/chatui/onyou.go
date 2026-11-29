@@ -375,8 +375,12 @@ func (m *Model) setYourCall(yc YourCallOptions) {
 	same := yc.Scope == m.opts.YourCall.Scope
 	yc.prior = m.opts.YourCall.prior
 	if old := m.opts.YourCall.Room; old != "" && yc.Room != old {
-		// Another room: what was loaded under the earlier one is no
-		// request here, however it reads.
+		// Another room numbers its catalogs from its own start: the
+		// earlier room's generation says nothing about them, and its first
+		// catalog sets the session's generation (CatalogMsg.Session).
+		m.catalogGeneration = 0
+		// What was loaded under the earlier room is no request here,
+		// however it reads.
 		if yc.prior == nil {
 			yc.prior = map[questionKey]bool{}
 		}

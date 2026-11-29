@@ -479,3 +479,95 @@ func TestChatInventoryFollowsTheAcceptedCatalog(t *testing.T) {
 		})
 	}
 }
+
+// A reconnect names its new session in the one message it sends the view
+// (archyFable's S3 r3 test), so the first box read made
+// for that session applies at once; it does not wait for the new
+// connection's first catalog.
+func TestChatReconnectNamesTheSessionOfItsNextBoxRead(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	header := runtimeHeader()
+	header.DiskID = outsideDisk
+	header.SelfAccount = "mhuman"
+	ids, members := chatIdentities(header)
+	s := &chatSession{ctx: t.Context(), header: header, members: members}
+	var requests []chatui.PeekRequest
+	m := chatui.New(chatui.Options{Channel: "#space", Nick: "human", Account: header.SelfAccount, Identities: ids, Session: chatSessionKey(header),
+		Peek: func(p chatui.PeekRequest) chatui.PeekHandle { requests = append(requests, p); return nil }})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.OpenView("on-you")
+	// The room moved on while the view was away: the reconnect's header has
+	// a later generation, so its session is a new one.
+	next := header
+	next.Generation++
+	s2Switch(m, s, next)
+	box := waitingBox(&agentbox.Config{Name: "builder", ID: "box-builder", Agent: "codex"}, "3@t")
+	m.Update(s.loadAgents(func(context.Context) ([]controllerBoxView, error) { return []controllerBoxView{box}, nil }))
+	if len(requests) != 1 || requests[0].Launch.Box != "builder" {
+		t.Fatalf("the first box read after a reconnect was not applied: previews %d", len(requests))
+	}
+}
+
+// A reconnect to a replacement room starts its catalogs afresh: the new
+// room's lower generations are accepted, the next read after a box joins is
+// current, and one queued before is dropped; the old room's late catalog and
+// the new room's older one are ignored (archyAstra's S3 r3 control).
+func TestChatInventoryAfterARoomReplacement(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		deliverOld bool
+		want       int
+	}{
+		{"next inventory is current", false, 1},
+		{"queued previous inventory is stale", true, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("YOLOCTL_HOME", t.TempDir())
+			h := runtimeHeader()
+			h.RoomID = managedchat.NewID()
+			h.DiskID = outsideDisk
+			h.SelfAccount = "mhuman"
+			h.Generation = 12
+			ids, members := chatIdentities(h)
+			session := &chatSession{ctx: t.Context(), header: h, members: members}
+			var requests []chatui.PeekRequest
+			model := chatui.New(chatui.Options{Channel: "#space", Nick: "human", Account: h.SelfAccount, Identities: ids, Session: chatSessionKey(h), YourCall: chatYourCall(session, h),
+				Peek: func(p chatui.PeekRequest) chatui.PeekHandle { requests = append(requests, p); return nil }})
+			model.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+			model.OpenView("on-you")
+			catalog := func(header chatstream.Header, link uint64) {
+				model.Update(chatCatalog(chatstream.Catalog{Header: header, RuntimeApplied: true, Read: chatstream.CatalogRead{Link: link}}))
+			}
+			model.Update(chatui.RefreshLinkMsg{Link: 1})
+			catalog(h, 1)
+			oldRoom := h
+			h.RoomID = managedchat.NewID()
+			h.Generation = 4
+			session.header = h
+			model.Update(session.sessionUpdate(h, ids))
+			model.Update(chatui.RefreshLinkMsg{Link: 2})
+			catalog(h, 2)
+			box := waitingBox(&agentbox.Config{Name: "builder", ID: "box-builder", Agent: "codex"}, "3@t")
+			read := func(context.Context) ([]controllerBoxView, error) { return []controllerBoxView{box}, nil }
+			beforeJoin := h
+			previous := session.loadAgents(read)
+			h.Identities = slices.Clone(h.Identities)
+			h.Generation++
+			h.Identities = append(h.Identities, managedchat.BootstrapIdentity{ID: "m6", Account: "mbuilder", Name: "builder", Nick: "builder", BoxID: "box-builder", Role: "member"})
+			if !session.adoptCatalogFor(nil, h) {
+				t.Fatal("catalog refused by host")
+			}
+			catalog(h, 2)
+			catalog(oldRoom, 1)
+			catalog(beforeJoin, 2)
+			if test.deliverOld {
+				model.Update(previous)
+			} else {
+				model.Update(session.loadAgents(read))
+			}
+			if len(requests) != test.want || (len(requests) == 1 && requests[0].Account != "mbuilder") {
+				t.Fatalf("catalog accepted after builder joined, previews = %+v, want %d as current member", requests, test.want)
+			}
+		})
+	}
+}
