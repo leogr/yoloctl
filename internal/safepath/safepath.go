@@ -132,13 +132,41 @@ func RegularFileExists(root, rel string) (bool, error) {
 	return true, nil
 }
 
+// The writers create a temporary file beside the target and rename it over
+// the target: tempPrefix, 32 lowercase hex digits, tempSuffix.
+const (
+	tempPrefix    = ".yoloctl-"
+	tempSuffix    = ".tmp"
+	tempNonceSize = 16
+)
+
+// IsTempName reports whether name is a temporary file of this package's
+// writers. A writer killed between its create and its rename leaves one
+// beside the target; a directory listing may skip it.
+func IsTempName(name string) bool {
+	hex, ok := strings.CutPrefix(name, tempPrefix)
+	if !ok {
+		return false
+	}
+	hex, ok = strings.CutSuffix(hex, tempSuffix)
+	if !ok || len(hex) != 2*tempNonceSize {
+		return false
+	}
+	for _, c := range hex {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 func createTempAt(parentFD int) (fd int, name string, err error) {
 	for range 10 {
-		var nonce [16]byte
+		var nonce [tempNonceSize]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
 			return -1, "", err
 		}
-		name = fmt.Sprintf(".yoloctl-%x.tmp", nonce)
+		name = fmt.Sprintf(tempPrefix+"%x"+tempSuffix, nonce)
 		fd, err = unix.Openat(parentFD, name,
 			unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC|unix.O_NOFOLLOW,
 			0o600)

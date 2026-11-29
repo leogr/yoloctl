@@ -54,6 +54,12 @@ func (s Receipts) ImageOrphans() ([]ImageOrphan, error) {
 	}
 	var facts []ImageOrphan
 	for _, entry := range entries {
+		if entry.Type().IsRegular() && safepath.IsTempName(entry.Name()) {
+			// A SaveImageOrphan killed before its rename leaves this regular
+			// file; the receipt list skips the same leftovers among the
+			// receipts. Any other entry stays refused.
+			continue
+		}
 		if !strings.HasSuffix(entry.Name(), ".json") {
 			return nil, errors.New("unexpected image orphan entry")
 		}

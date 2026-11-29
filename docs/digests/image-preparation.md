@@ -1,6 +1,6 @@
 # Controller-owned image preparation
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] The VM controller owns jobs capped at
 `max(runtime.NumCPU()-1, 1)` tracked attempts. Copied Dockerfile/context bytes, modes, image digests, platforms and arguments
@@ -77,7 +77,8 @@ preparation, rather than reporting an interrupted build with retry advice.
 [FACT] Startup preserves already-durable image completion and application
 receipts, abandons unfinished qualified private attempts, and frees admission
 without history polling, grace, or acknowledgment. Durable orphan facts survive receipt eviction and appear in operation status
-and logs. Earlier-format unfinished jobs retain a strict residual. The first
+and logs; their listing and startup recovery skip a writer's leftover temporary
+file among them and refuse any other stray entry. Earlier-format unfinished jobs retain a strict residual. The first
 verified boot starts retention; a different verified boot releases the lease and
 marks the exact alias pending the existing protected-reference storage cleanup.
 Only observed alias absence clears that residual; other prepared names do not
@@ -133,7 +134,7 @@ not retry. Lost application replies retain the normal fence contract.
 16. <a id="source-16"></a> [chat_runtime.go](../../cmd/yoloctl/chat_runtime.go#L1) — server/member preflight.
 17. <a id="source-17"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1) — cold attach.
 18. <a id="source-18"></a> [prepared.go](../../internal/agentboximage/prepared.go#L1) — trusted consumption hook.
-19. <a id="source-19"></a> [image_orphans.go](../../internal/controller/image_orphans.go#L1) — independent accounting.
+19. <a id="source-19"></a> [image_orphans.go](../../internal/controller/image_orphans.go#L1) — independent accounting; `ImageOrphans` (L46) skips regular-file `safepath.IsTempName` leftovers; test `image_orphan_temp_test.go`.
 20. <a id="source-20"></a> [recovery.go](../../internal/controller/recovery.go#L1) — recorded proof versions.
 21. <a id="source-21"></a> [images_scope_test.go](../../internal/controller/images_scope_test.go#L1) — mixed-version/overlap tests.
 22. <a id="source-22"></a> [client.go](../../internal/controller/client.go#L1) — typed retry response.
