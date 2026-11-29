@@ -66,3 +66,44 @@ func TestTabCompletionRunsOffTheUpdateLoop(t *testing.T) {
 		t.Fatalf("the answer did not complete its line: %q", line)
 	}
 }
+
+// A Tab answer arriving after the person steered the menu leaves that
+// selection and its Enter-to-pick alone.
+func TestLateTabAnswerKeepsTheMenuSelection(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	m.focusPalette = true
+	m.edit(func() { m.pal.Insert("box l") })
+	m.clearSuggestions()
+	oldComplete, oldAsk := completeCLI, askCompletion
+	t.Cleanup(func() { completeCLI, askCompletion = oldComplete, oldAsk })
+	completeCLI = func(context.Context, []string, string, []string) ([]yoloctlcli.Candidate, yoloctlcli.Directive) {
+		return []yoloctlcli.Candidate{{Value: "list"}, {Value: "logs"}}, 0
+	}
+	var pending []tea.Cmd
+	askCompletion = func(_ *model, request tea.Cmd) { pending = append(pending, request) }
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	var tab tea.Msg
+	for _, req := range pending {
+		switch msg := req().(type) {
+		case suggestionsMsg:
+			m.Update(msg)
+		case tabCompletionMsg:
+			tab = msg
+		}
+	}
+	if tab == nil || len(m.sugg) != 2 {
+		t.Fatal("fixture did not get both replies")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if !m.suggNav || m.sugg[m.selectedSuggestion()].Value != "logs" {
+		t.Fatal("the person did not select logs")
+	}
+	m.Update(tab)
+	if line, _ := m.pal.Line(); line != "box l" || !m.suggNav || m.sugg[m.selectedSuggestion()].Value != "logs" {
+		t.Fatalf("late Tab changed the later selection: line=%q, steering=%v, index=%d", line, m.suggNav, m.suggSel)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if line, _ := m.pal.Line(); line != "box logs " {
+		t.Fatalf("Enter should pick logs; line=%q", line)
+	}
+}

@@ -1131,7 +1131,9 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case tabCompletionMsg:
-		if line, _ := m.pal.Line(); m.focusPalette && msg.Value != "" && line == msg.Line && msg.Generation == m.spaceGeneration && msg.Shown == m.console.Shown() {
+		// A selection steered in the menu since the Tab is the person's
+		// later choice: the late answer never replaces it.
+		if line, _ := m.pal.Line(); m.focusPalette && !m.suggNav && msg.Value != "" && line == msg.Line && msg.Generation == m.spaceGeneration && msg.Shown == m.console.Shown() {
 			m.edit(func() { m.pal.ApplyCompletion(msg.Value) })
 			m.refreshSuggestions(true)
 		}
