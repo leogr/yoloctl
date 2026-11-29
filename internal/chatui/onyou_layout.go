@@ -267,8 +267,28 @@ func (m *Model) onYouList(reqs []onYouRequest, gaps []string, sel, width int) []
 		nameW = max(nameW, wm.StringWidth(q.who.name))
 	}
 	nameW = min(nameW, onYouNameWidth)
+	boxes := 0
+	for _, q := range reqs {
+		if q.row.wait != nil {
+			boxes++
+		}
+	}
+	// A heading for each group that has rows; it cannot be selected.
+	heading := func(name string, n int) transcriptRow {
+		count := " " + strconv.Itoa(n)
+		return transcriptRow{kind: rowDecor, runs: padRuns(wm, []run{deco(" "+name, spaceview.Style{FG: t.Label, Bold: true}), deco(count, spaceview.Style{FG: t.Dim})}, width)}
+	}
 	var out []transcriptRow
 	for i, q := range reqs {
+		switch {
+		case i == 0 && boxes > 0:
+			out = append(out, heading("BOXES", boxes))
+		case i == boxes:
+			if boxes > 0 {
+				out = append(out, transcriptRow{kind: rowSpacer})
+			}
+			out = append(out, heading("QUESTIONS", len(reqs)-boxes))
+		}
 		key := q.row.key.extra()
 		bg := spaceview.Color(0)
 		mark := deco("  ", spaceview.Style{})

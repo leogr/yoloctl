@@ -42,8 +42,20 @@ func yourCallScenario(t *testing.T, width, height int) (*Model, *peekLog) {
 		"msol7": waiting(launchSol7, StateWaitingInput, now.Add(-2*time.Minute)),
 	}, At: now})
 	m.openOnYou()
+	// Boxes come first: start on agy's question, the first question.
+	for range 2 {
+		press(m, tea.KeyDown, 0)
+	}
 	view(m)
 	return m, log
+}
+
+// selectSol5 selects sol5's wait, the first box, from any request.
+func selectSol5(m *Model) {
+	rows, _ := m.onYouRows()
+	for range rows {
+		press(m, tea.KeyUp, 0)
+	}
 }
 
 // screen is the drawn view's lines, without styling.
@@ -64,9 +76,7 @@ func selectedID(m *Model) string { return m.onYou.sel.id }
 func TestYourCallSplitsFrom100Columns(t *testing.T) {
 	for _, w := range []int{100, 120, 200} {
 		m, log := yourCallScenario(t, w, 30)
-		for range 2 {
-			press(m, tea.KeyDown, 0) // sol5's wait
-		}
+		selectSol5(m)
 		m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
 		lines := screen(m)
 		body := lines[m.onYou.top]
@@ -87,9 +97,7 @@ func TestYourCallSplitsFrom100Columns(t *testing.T) {
 		if strings.Contains(out, "│") || strings.Contains(out, " Signed build ") || !strings.Contains(out, "Which build") {
 			t.Fatalf("%d columns: the list alone:\n%s", w, out)
 		}
-		for range 2 {
-			press(m, tea.KeyDown, 0)
-		}
+		selectSol5(m)
 		if len(log.started) != 0 {
 			t.Fatalf("%d columns: no screen is read while the list is alone: %v", w, log.started)
 		}
@@ -103,8 +111,8 @@ func TestYourCallSplitsFrom100Columns(t *testing.T) {
 func TestYourCallSelectionNeverMovesTheList(t *testing.T) {
 	m, log := yourCallScenario(t, 120, 30)
 	before := listPart(m)
-	for range 3 {
-		press(m, tea.KeyDown, 0)
+	for _, k := range []rune{tea.KeyUp, tea.KeyUp, tea.KeyDown, tea.KeyDown, tea.KeyDown} {
+		press(m, k, 0)
 		if len(log.started) > 0 {
 			m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
 		}
@@ -179,9 +187,7 @@ func TestYourCallKeyTable(t *testing.T) {
 	}
 	acting := func(t *testing.T) (*Model, *peekLog) {
 		m, log := yourCallScenario(t, 120, 30)
-		for range 2 {
-			press(m, tea.KeyDown, 0)
-		}
+		selectSol5(m)
 		m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
 		m.onYou.action = 0
 		press(m, tea.KeyEnter, 0) // Act here
@@ -487,9 +493,7 @@ func typeText(m *Model, s string) {
 
 func TestYourCallStaysOpenWhenNarrowedWhileBusy(t *testing.T) {
 	m, log := yourCallScenario(t, 120, 30)
-	for range 2 {
-		press(m, tea.KeyDown, 0)
-	}
+	selectSol5(m)
 	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
 	m.onYou.action = 0
 	press(m, tea.KeyEnter, 0) // Act here
@@ -550,9 +554,7 @@ func TestYourCallAgesAndReportedAt(t *testing.T) {
 		t.Error("an unknown time has no age")
 	}
 	m, log := yourCallScenario(t, 120, 30)
-	for range 2 {
-		press(m, tea.KeyDown, 0)
-	}
+	selectSol5(m)
 	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow?"}, Rows: 1, Cols: 20})
 	out := view(m)
 	if !strings.Contains(out, "sol5 needs permission · reported at ") || !strings.Contains(out, "(6m)") || strings.Contains(out, "since") {
@@ -629,9 +631,7 @@ func TestYourCallEdgeMatrix(t *testing.T) {
 					press(m, tea.KeyEnter, 0)
 				}
 				check("question open", " Signed build ")
-				for range 2 {
-					press(m, tea.KeyDown, 0)
-				}
+				selectSol5(m)
 				if len(log.started) > 0 {
 					m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "  $ git tag -s v0.6.0", "\x1b[7m> 1. Yes\x1b[0m", "  2. No"}, Rows: 12, Cols: 72, CursorRow: 3, CursorVisible: true})
 				}
@@ -708,8 +708,7 @@ func TestYourCallEscFromADraftConflictReturnsToTheList(t *testing.T) {
 
 func TestYourCallAllRequestsEndsActHere(t *testing.T) {
 	m, log := yourCallScenario(t, 80, 30)
-	press(m, tea.KeyDown, 0)
-	press(m, tea.KeyDown, 0)
+	selectSol5(m)
 	press(m, tea.KeyEnter, 0)
 	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?"}, Rows: 12, Cols: 72, CursorVisible: true})
 	press(m, tea.KeyEnter, 0)
@@ -730,8 +729,7 @@ func TestYourCallAllRequestsEndsActHere(t *testing.T) {
 
 func TestYourCallCancelledRowClickKeepsActing(t *testing.T) {
 	m, log := yourCallScenario(t, 120, 30)
-	press(m, tea.KeyDown, 0)
-	press(m, tea.KeyDown, 0)
+	selectSol5(m)
 	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?"}, Rows: 12, Cols: 72, CursorVisible: true})
 	press(m, tea.KeyEnter, 0)
 	if !m.acting {
@@ -756,8 +754,7 @@ func TestYourCallNarrowDetailKeepsTheWholeWait(t *testing.T) {
 	id.Name = "release-engineering-windows-qa"
 	id.Nick = id.Name
 	m.opts.Identities["msol5"] = id
-	press(m, tea.KeyDown, 0)
-	press(m, tea.KeyDown, 0)
+	selectSol5(m)
 	press(m, tea.KeyEnter, 0)
 	drawn := view(m)
 	if !strings.Contains(drawn, id.Name) {
@@ -873,8 +870,7 @@ func TestYourCallBackLinkIsArrowAndWords(t *testing.T) {
 		for _, target := range []string{"‹", "All requests"} {
 			t.Run(fmt.Sprintf("%d/%s", width, target), func(t *testing.T) {
 				m, log := yourCallScenario(t, width, 30)
-				press(m, tea.KeyDown, 0)
-				press(m, tea.KeyDown, 0)
+				selectSol5(m)
 				press(m, tea.KeyEnter, 0)
 				m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?"}, Rows: 12, Cols: 72, CursorVisible: true})
 				press(m, tea.KeyEnter, 0)
@@ -1014,5 +1010,69 @@ func TestYourCallRemembersDismiss(t *testing.T) {
 	u.openOnYou()
 	if strings.Contains(view(u), "not remembered") {
 		t.Fatal("said once")
+	}
+}
+
+// Rule 4.7: boxes first, then questions, each oldest first, under BOXES and
+// QUESTIONS headings shown only for a group that has rows. A heading cannot
+// be selected; ↑↓ cross from one group to the other; a box arriving keeps
+// the selected question.
+func TestYourCallBoxesFirst(t *testing.T) {
+	for _, w := range []int{120, 80} {
+		m, _ := yourCallScenario(t, w, 30)
+		var order []string
+		rows, _ := m.onYouRows()
+		for _, r := range rows {
+			if r.wait != nil {
+				order = append(order, r.wait.account)
+			} else {
+				order = append(order, r.key.id)
+			}
+		}
+		if !slices.Equal(order, []string{"msol5", "msol7", "q1", "q2"}) {
+			t.Fatalf("%d columns: order %v", w, order)
+		}
+		list := strings.Join(listPart(m), "\n")
+		boxes, questions := strings.Index(list, "BOXES 2"), strings.Index(list, "QUESTIONS 2")
+		if boxes < 0 || questions < boxes || strings.Index(list, "sol7") > questions || strings.Index(list, "agy") < questions {
+			t.Fatalf("%d columns: headings:\n%s", w, list)
+		}
+		// A click on a heading selects nothing.
+		x, y, _ := findCell(m, "BOXES")
+		click(m, x, y)
+		if selectedID(m) != "q1" || m.onYou.open {
+			t.Fatalf("%d columns: a heading was selectable", w)
+		}
+		press(m, tea.KeyUp, 0) // q1 → sol7, across the groups
+		if sel := m.onYou.sel; sel != terminalKey("msol7", launchSol7) {
+			t.Fatalf("%d columns: ↑ from the first question: %v", w, sel)
+		}
+		press(m, tea.KeyDown, 0)
+		if selectedID(m) != "q1" {
+			t.Fatalf("%d columns: ↓ from the last box: %q", w, selectedID(m))
+		}
+		// A new box arriving keeps the selected question.
+		now := time.Now()
+		m.opts.Identities["msol9"] = Identity{Name: "sol9", Nick: "sol9", Box: true, Agent: "codex"}
+		m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{
+			"msol5": waiting(launchA, StateWaitingPermission, now.Add(-6*time.Minute)),
+			"msol7": waiting(launchSol7, StateWaitingInput, now.Add(-2*time.Minute)),
+			"msol9": waiting(LaunchIdentity{BoxID: "box-sol9", Generation: 1, Holder: "9@2026-11-28T10:00:00Z"}, StateWaitingDialog, now),
+		}, At: now})
+		if selectedID(m) != "q1" || !strings.Contains(strings.Join(listPart(m), "\n"), "BOXES 3") {
+			t.Fatalf("%d columns: a new box moved the selection to %q", w, selectedID(m))
+		}
+	}
+	// One group alone has its heading only.
+	q, _ := onYouModel(t)
+	arriveIn(q, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
+	q.openOnYou()
+	if list := strings.Join(listPart(q), "\n"); !strings.Contains(list, "QUESTIONS 1") || strings.Contains(list, "BOXES") {
+		t.Fatalf("questions only:\n%s", list)
+	}
+	b, _ := peekModel(t)
+	b.openOnYou()
+	if list := strings.Join(listPart(b), "\n"); !strings.Contains(list, "BOXES 1") || strings.Contains(list, "QUESTIONS") {
+		t.Fatalf("boxes only:\n%s", list)
 	}
 }

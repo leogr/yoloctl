@@ -163,8 +163,8 @@ func (m *Model) observeAnswer(msg Message) {
 	m.onYouAnswered[questionKey{m.name, msg.ReplyTo}] = true
 }
 
-// onYouRows lists the questions waiting on this person in the loaded
-// history of every joined channel, oldest first, and the channels whose
+// onYouRows lists the boxes and questions waiting on this person, in the
+// loaded history of every joined channel (sortOnYou), and the channels whose
 // older history is not loaded. A question is a confirmed message from
 // another authenticated account that ends with a choices block and mentions
 // this account anywhere (mentionsMe). It leaves the list when this
@@ -243,8 +243,18 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 	return rows, gaps
 }
 
+// sortOnYou orders boxes before questions, since a waiting agent stops
+// until someone answers, then each group oldest first. Boxes reported at the
+// same time keep their account order (terminalRows); questions sent at the
+// same time follow the channels' order.
 func sortOnYou(rows []onYouRow, order map[string]int) {
 	slices.SortStableFunc(rows, func(a, b onYouRow) int {
+		if (a.wait != nil) != (b.wait != nil) {
+			if a.wait != nil {
+				return -1
+			}
+			return 1
+		}
 		if c := a.msg.Time.Compare(b.msg.Time); c != 0 {
 			return c
 		}

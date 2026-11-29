@@ -2,17 +2,17 @@
 
 Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes.
 
-[FACT] The view lists the questions waiting on the local account across the
-loaded history of every channel with confirmed membership (or the legacy
-single channel), both lists of each (the shown one and the live list behind
-a history window), oldest first. A question is a
+[FACT] The view lists the boxes and questions waiting on the local account
+(boxes first, each group oldest first) across the loaded history of every
+channel with confirmed membership (or the legacy single channel), both lists
+of each (the shown one and the live list behind a history window). A question is a
 confirmed message from another authenticated account (an empty account never
 counts) whose text is a quick-reply question with an explicit `@name`
 anywhere, as For me counts them (in code and quotes), that the shared
 name resolver binds uniquely to the local account. `@all` and `@here` mention
-no one; an unbound or conflicting name or an FYI without choices makes no row. Its label, "Your
-call", is one constant; its stable ID `on-you`, `/waiting` and
-`OpenView` serve later references, and the code still names the view On you. [1](#source-1) [4](#source-4)
+no one; an unbound or conflicting name or an FYI without choices makes no row. Its label is "Your
+call"; the ID `on-you`, `/waiting` and `OpenView` stay for later
+references, and the code still says On you. [1](#source-1) [4](#source-4)
 
 [FACT] A row leaves the list when this account's confirmed reply to it is
 loaded in the same channel (either list, either order), when a confirmed
@@ -25,8 +25,7 @@ sends nothing and is remembered on this computer per person and room
 
 [FACT] `/waiting` (as the whole draft) and a last row `Your call (N)` in the
 Ctrl+G picker open it over the current channel, whose position, selection,
-focus, filter and draft stay as they were (its layout is not recomputed
-under the view); arrivals under it stay unread until that channel is shown
+focus, filter and draft stay as they were (its layout is kept); arrivals under it stay unread until that channel is shown
 again. Channel navigation leaves it. While it is open it takes every key
 and paste and draws no side panel, channel strip or composer: the footer
 names its keys, and Ctrl+P changes the panel setting with a notice saying
@@ -38,7 +37,7 @@ by side; below that the list is shown alone, and Enter or a click
 opens the selected request at full width under "‹ All requests (N)". Esc or
 that link returns to the list on the same request, withdrawing a draft
 conflict's offer; during Act here Esc goes to the agent and the link ends
-Act here. Selecting or opening never moves the list. A box takes one list row, a question two, each with its age (`now`,
+Act here. Selecting or opening never moves the list. Under BOXES and QUESTIONS headings a box takes one row, a question two, each with its age (`now`,
 `7m`, `3h`, `2d`); a name over 12 cells is cut in its middle. The
 detail wraps its header and shows a question's whole cleaned text without a leading
 mention of this account, its question, the answers as buttons and
@@ -52,8 +51,8 @@ here first. When the selected request leaves the list, the one at its
 place (or before it) is selected with no action focused, also once opened;
 below the split the list returns. Narrowing while
 acting, with a prepared reply or a draft conflict keeps the request open.
-Channels whose older history is not loaded (or whose start was evicted)
-are named at the list's end. [5](#source-5) [6](#source-6)
+Channels whose older history is not loaded or evicted are named at the
+list's end. [5](#source-5) [6](#source-6)
 
 [FACT] A choice prepares the reply in the question's channel without showing
 it, with the quick-reply rules (literal, Enter inert). Typing, a paste or
