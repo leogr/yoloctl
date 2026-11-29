@@ -267,7 +267,7 @@ type Model struct {
 	// detailTop and detailRows are the body rows the last frame covered with
 	// a chip's detail: they are no pointer target.
 	detailTop, detailRows           int
-	hoverY                          int // the body row of the last hover
+	hoverX, hoverY                  int // the body cell of the last hover
 	opening                         bool
 	admissions                      filelink.Admissions
 	linkPrompt                      *browserPrompt
@@ -582,6 +582,9 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			if m.selection != nil && m.view != nil && !sameThrough(m.view.doc.Lines, msg.view.doc.Lines, max(m.selection.anchor.line, m.selection.focus.line)) {
 				m.clearSelection() // a drawing replaced rows at or above it
 			}
+			// A resting pointer keeps its hint while the new view has the
+			// same action under it (an unchanged poll redraws every second).
+			hovered := m.hoverAction != markdownview.Action{}
 			m.hoverAction = markdownview.Action{}
 			m.view = msg.view
 			if !slices.Contains(m.commandChips(), m.chipFocus) {
@@ -607,6 +610,9 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.top = min(m.top, m.maxTop())
 			} else {
 				m.placeAnchor()
+			}
+			if hovered && m.hoverY < m.bodyHeight() {
+				_, m.hoverAction, _ = m.pointAt(m.hoverX, m.hoverY)
 			}
 			m.acceptDiagrams(msg.view.drawn)
 		} else if bodyHeight != m.bodyHeight() {
@@ -1003,12 +1009,20 @@ func (m *Model) pointAt(x, y int) (point, markdownview.Action, bool) {
 	if m.detailRows > 0 && y >= m.detailTop && y < m.detailTop+m.detailRows {
 		return point{}, markdownview.Action{}, false // a chip's detail covers it
 	}
-	index := min(max(m.top+y, 0), len(m.view.rows)-1)
+	// A drag past the body's last row or into the footer selects up to the
+	// last drawn row. Only a drawn document row has an action: never the
+	// empty space below a short document, nor a hidden row under the footer.
+	body := m.bodyHeight()
+	index := min(max(m.top+min(y, body-1), 0), len(m.view.rows)-1)
 	row := m.view.rows[index]
 	line := min(max(row.Line, 0), len(m.view.doc.Lines)-1)
 	lo, hi := markdownview.HitRun(m.method, row.Runs, max(0, x), row.End)
 	_ = hi
-	return point{line: line, offset: min(lo, len(m.view.doc.Lines[line].Text))}, markdownview.ActionAt(m.method, row.Runs, max(0, x)), true
+	var act markdownview.Action
+	if y >= 0 && y < body && m.top+y < len(m.view.rows) {
+		act = markdownview.ActionAt(m.method, row.Runs, max(0, x))
+	}
+	return point{line: line, offset: min(lo, len(m.view.doc.Lines[line].Text))}, act, true
 }
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	mouse := msg.Mouse()
@@ -1021,7 +1035,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			return m.scroll(1)
 		}
 	case tea.MouseClickMsg:
-		if mouse.Button != tea.MouseLeft || mouse.Y < 0 || mouse.Y >= m.height-1 {
+		if mouse.Button != tea.MouseLeft || mouse.Y < 0 || mouse.Y >= m.bodyHeight() {
 			return nil
 		}
 		p, act, ok := m.pointAt(mouse.X, mouse.Y)
@@ -1039,7 +1053,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			m.hoverAction = markdownview.Action{}
 			if mouse.Y >= 0 && mouse.Y < m.bodyHeight() {
 				_, m.hoverAction, _ = m.pointAt(mouse.X, mouse.Y)
-				m.hoverY = mouse.Y
+				m.hoverX, m.hoverY = mouse.X, mouse.Y
 			}
 		}
 		if m.drag && m.selection != nil {
