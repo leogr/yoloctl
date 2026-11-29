@@ -1124,3 +1124,21 @@ func TestYourCallSessionSwitchesTheAccount(t *testing.T) {
 		t.Fatalf("rows after the switch: %v", got)
 	}
 }
+
+// After a change of room, questions loaded under the earlier room are no
+// request: they stay in their channel but leave Your call; the new room's
+// questions are listed. The same room under another account keeps them.
+func TestYourCallEarlierRoomQuestionsLeave(t *testing.T) {
+	m, _ := onYouModel(t)
+	m.opts.YourCall = YourCallOptions{Scope: "A\x00mh", Room: "A"}
+	arriveIn(m, "#space", "old", "sol", "sol", question("human", "From room A?"), t0)
+	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "A\x00mo", Room: "A"}})
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/old"}) {
+		t.Fatalf("the same room keeps its questions: %v", got)
+	}
+	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "B\x00mh", Room: "B"}})
+	arriveIn(m, "#space", "new", "sol", "sol", question("human", "From room B?"), t0.Add(time.Minute))
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/new"}) {
+		t.Fatalf("after the change of room: %v", got)
+	}
+}

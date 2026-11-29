@@ -255,7 +255,7 @@ type chatSession struct {
 	agentsWake chan struct{}
 	// dismissWrites are Your call dismissals still being written; the chat
 	// waits for them when it closes.
-	dismissWrites sync.WaitGroup
+	dismissWrites dismissWrites
 }
 
 var chatLinkSequence atomic.Uint64

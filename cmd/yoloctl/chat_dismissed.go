@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,12 +36,15 @@ const chatDismissedVersion = 1
 func chatYourCall(s *chatSession, header chatstream.Header) chatui.YourCallOptions {
 	room, account := header.RoomID, header.SelfAccount
 	scope := room + "\x00" + account
-	o := chatui.YourCallOptions{Scope: scope, Dismiss: func(channel, id string) tea.Cmd {
+	o := chatui.YourCallOptions{Scope: scope, Room: room, Dismiss: func(channel, id string) tea.Cmd {
 		result := make(chan chatui.DismissSavedMsg, 1)
 		s.dismissWrites.Add(1)
 		go func() {
 			defer s.dismissWrites.Done()
 			list, err := addChatDismissed(room, account, channel, id)
+			if err != nil {
+				s.dismissWrites.failed(err)
+			}
 			result <- chatui.DismissSavedMsg{Scope: scope, Dismissed: list, Err: err}
 		}()
 		return func() tea.Msg { return <-result }
@@ -51,6 +55,21 @@ func chatYourCall(s *chatSession, header chatstream.Header) chatui.YourCallOptio
 	}
 	o.Dismissed = list
 	return o
+}
+
+// dismissWrites are the session's Your call writes: the chat waits for them
+// when it closes and then names each one that failed, since a failure that
+// ends after the view closed reaches no view.
+type dismissWrites struct {
+	sync.WaitGroup
+	mu       sync.Mutex
+	failures []error
+}
+
+func (d *dismissWrites) failed(err error) {
+	d.mu.Lock()
+	d.failures = append(d.failures, err)
+	d.mu.Unlock()
 }
 
 // dismissWriteFailSafe ends the wait for a dismissal still being written
@@ -78,8 +97,15 @@ func (s *chatSession) finishDismissWrites(ctx context.Context, errw io.Writer) {
 	select {
 	case <-done:
 	case <-ctx.Done():
+		return
 	case <-time.After(dismissWriteFailSafe):
 		_, _ = fmt.Fprintln(errw, "yoloctl: a Your call dismissal was not saved: its file stayed locked by another window")
+		return
+	}
+	s.dismissWrites.mu.Lock()
+	defer s.dismissWrites.mu.Unlock()
+	for _, err := range s.dismissWrites.failures {
+		_, _ = fmt.Fprintln(errw, "yoloctl: a Your call dismissal was not saved: "+err.Error())
 	}
 }
 

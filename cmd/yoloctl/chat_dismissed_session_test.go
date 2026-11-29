@@ -282,3 +282,86 @@ func TestChatDismissedWriteFinishesOnClose(t *testing.T) {
 		t.Fatalf("after normal window close during lock contention: remembered=%v err=%v", got, err)
 	}
 }
+
+// The S2 r2 review's controls: after a change of room, a question loaded
+// under the earlier room is no request (so nothing of it is dismissed into
+// the new room), and a write that fails after the window closed is said.
+func TestChatDismissedEarlierRoomQuestionIsNoRequest(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	a := s2Header(managedchat.NewID(), managedchat.NewID(), "alice")
+	b := s2Header(managedchat.NewID(), managedchat.NewID(), "alice")
+	s := &chatSession{header: a}
+	m := s2View(t, s)
+	join := func() {
+		m.Update(chatui.ConnectionMsg{Connected: true})
+		m.Update(chatui.CatalogMsg{Generation: 1, Default: "#space", Channels: []chatui.ChannelInfo{{Name: "#space", ID: managedchat.NewID()}}})
+		m.Update(chatui.MembershipMsg{Channel: "#space", State: "joined"})
+	}
+	join()
+	s2Ask(m, "only-in-A", "alice", "Question only in room A?")
+	if !strings.Contains(s2Draw(m), "Question only in room A?") {
+		t.Fatal("setup: no question shown in room A")
+	}
+	m.Update(chatui.ConnectionMsg{})
+	s2Switch(m, s, b)
+	join()
+	if strings.Contains(s2Draw(m), "Question only in room A?") {
+		m.Update(s2SelectDismiss(t, m)())
+		saved, err := loadChatDismissed(b.RoomID, b.SelfAccount)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(saved) > 0 {
+			t.Errorf("after joining B an old question from A was actionable; B saved %v before receiving any question", saved)
+		}
+	}
+	s2Ask(m, "only-in-B", "alice", "Question only in room B?")
+	if !strings.Contains(s2Draw(m), "Question only in room B?") {
+		t.Error("fresh question from B missing")
+	}
+}
+
+func TestChatDismissedFailureAfterCloseIsSaid(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	h := s2Header(managedchat.NewID(), managedchat.NewID(), "alice")
+	s := &chatSession{header: h}
+	m := s2View(t, s)
+	s2Ask(m, "last", "alice", "Dismiss before closing?")
+	if !strings.Contains(s2Draw(m), "Dismiss before closing?") {
+		t.Fatal("setup: question missing")
+	}
+	path, err := layout.ChatDismissedPath(h.RoomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockChatDismissed(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(unlock)
+	defer release()
+	pending := s2SelectDismiss(t, m)
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	s.program = tea.NewProgram(m, tea.WithInput(nil), tea.WithoutRenderer(), tea.WithOutput(io.Discard), tea.WithoutSignals())
+	go func() {
+		s.program.Send(tea.BatchMsg{pending})
+		s.program.Quit()
+		s.program.Wait()
+		release()
+	}()
+	var diagnostics bytes.Buffer
+	err = s.run(t.Context(), &diagnostics)
+	raw, readErr := os.ReadFile(path)
+	if readErr != nil || string(raw) != "{" {
+		t.Fatalf("setup: expected rejected write to leave original; got %q err=%v", raw, readErr)
+	}
+	if err == nil && diagnostics.Len() == 0 {
+		t.Fatal("Dismiss failed after the window closed; chat returned success and stderr was empty")
+	}
+}

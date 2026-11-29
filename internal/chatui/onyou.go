@@ -30,8 +30,9 @@ type DismissedMessage struct{ Channel, ID string }
 // per person and room on this computer.
 type YourCallOptions struct {
 	// Scope names the room and person the list and Dismiss belong to; a
-	// write's answer for another scope is not applied here.
-	Scope string
+	// write's answer for another scope is not applied here. Room is the
+	// room alone: questions loaded before a change of room are not listed.
+	Scope, Room string
 	// Dismissed are this person's earlier dismissals in this room.
 	Dismissed []DismissedMessage
 	// Unavailable says why they could not be read; shown once.
@@ -39,6 +40,8 @@ type YourCallOptions struct {
 	// Dismiss remembers one more, in Scope, and answers DismissSavedMsg.
 	// Nil remembers nothing past this run.
 	Dismiss func(channel, id string) tea.Cmd
+	// prior are the messages loaded under an earlier room (setYourCall).
+	prior map[questionKey]bool
 }
 
 // DismissSavedMsg answers YourCallOptions.Dismiss: the person's whole list
@@ -218,7 +221,7 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 		for _, list := range v.lists() {
 			for _, msg := range list {
 				k := questionKey{name, msg.ID}
-				if msg.ID == "" || seen[k] || m.onYouAnswered[k] || m.onYouDismissed[k] || !confirmedMessage(msg) {
+				if msg.ID == "" || seen[k] || m.onYouAnswered[k] || m.onYouDismissed[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
 					continue
 				}
 				seen[k] = true
@@ -349,6 +352,23 @@ func (m *Model) onYouRemembered(msg DismissSavedMsg) {
 // list alone, empty when it could not be read, and says why.
 func (m *Model) setYourCall(yc YourCallOptions) {
 	same := yc.Scope == m.opts.YourCall.Scope
+	yc.prior = m.opts.YourCall.prior
+	if old := m.opts.YourCall.Room; old != "" && yc.Room != old {
+		// Another room: what was loaded under the earlier one is no
+		// request here, however it reads.
+		if yc.prior == nil {
+			yc.prior = map[questionKey]bool{}
+		}
+		for _, name := range m.order {
+			for _, list := range m.views[name].lists() {
+				for _, msg := range list {
+					if msg.ID != "" {
+						yc.prior[questionKey{name, msg.ID}] = true
+					}
+				}
+			}
+		}
+	}
 	m.opts.YourCall = yc
 	if !same {
 		m.onYouDismissed, m.onYouAnswered = nil, nil
