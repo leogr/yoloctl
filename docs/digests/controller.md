@@ -1,7 +1,7 @@
 # VM controller, transport and recovery
 
 Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes; re-read cited sources when changing behavior. Exec-preflight re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes.
-Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. A rendered failure's message on `ExitError` at `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
+Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. A drain its caller ends verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. A rendered failure's message on `ExitError` at `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
 Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea8ad3c436d60c048356` and accompanying changes.
 
 Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
@@ -112,7 +112,11 @@ The cache lives outside the OpenShell helper's compiled source inputs.
 [38](#source-38) [39](#source-39) [40](#source-40) [41](#source-41)
 
 [FACT] A drain persists maintenance before waiting for admitted setup and a
-running recovery check; new work is refused except `box stop`, which is admitted
+running recovery check. It waits as long as its client does, with no bound of
+its own: the client sends nothing after the request, so its leaving (Ctrl+C or
+its own budget) ends the wait. A drain that closed admission and ends before
+draining reopens it; the operations it waited for go on. [12](#source-12)
+[14](#source-14) While draining, new work is refused except `box stop`, which is admitted
 and never waits at its gate ([box stop and start](box-stop-start.md)). Host-only resume durably clears
 maintenance after export without restarting workers or clearing receipt failures. Independent session units survive controller
 restart. The guest supervisor terminates old controller workers before a new
@@ -171,9 +175,9 @@ this test seam does not change server authorization. [19](#source-19)
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L180-L256) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
-12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L133) — Drain, admission, recovery refusal, receipts and stream dispatch.
+12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L136) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L100) — authorizedCommand, interrupt, Recover, Begin, retention.
-14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L21) — recovery, framing, stream, drain and publication regressions.
+14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L21) — recovery, framing, stream, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
 16. <a id="source-16"></a> [scripts/smoke/space-archive.sh](../../scripts/smoke/space-archive.sh#L1) — archive runtime smoke; controller-operator sibling covers live operator RPC.
 17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L157) — Call, methodHasInput.
@@ -214,6 +218,6 @@ this test seam does not change server authorization. [19](#source-19)
 42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L360) — `callControllerTerminal`.
 43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L106-L125) — `checkControllerSpace`.
 44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L340-L417) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L176), `drainSource` (L452), `pollableDup` (L515).
-45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L278-L306) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L882–L883), the cancellation before exit in finalization (L927–L932), the exit frame write (L974).
+45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L306-L334) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L915–L916), the cancellation before exit in finalization (L960–L965), the exit frame write (L1007).
 46. <a id="source-46"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 47. <a id="source-47"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.

@@ -130,8 +130,12 @@ type Server struct {
 	recoveryIdle   chan struct{}
 }
 
+// Drain closes admission (persisting maintenance) and waits for active setup
+// and a running recovery check until ctx ends. A drain that closed admission
+// and ends before draining reopens it: the space is as before the drain.
 func (s *Server) Drain(ctx context.Context) error {
 	s.mu.Lock()
+	closed := false
 	if !s.draining {
 		if s.Maintenance != nil {
 			if err := s.Maintenance(); err != nil {
@@ -140,6 +144,7 @@ func (s *Server) Drain(ctx context.Context) error {
 			}
 		}
 		s.draining = true
+		closed = true
 	}
 	if s.backgroundCancel != nil {
 		s.backgroundCancel()
@@ -157,7 +162,7 @@ func (s *Server) Drain(ctx context.Context) error {
 	if checking != nil {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return s.drainEnded(ctx.Err(), closed)
 		case <-checking:
 		}
 	}
@@ -166,10 +171,24 @@ func (s *Server) Drain(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return s.drainEnded(ctx.Err(), closed)
 	case <-idle:
 		return nil
 	}
+}
+
+// drainEnded reopens the admission this drain closed when its caller ended
+// the wait. The operations it waited for were admitted before it and go on.
+func (s *Server) drainEnded(cause error, closed bool) error {
+	if !closed {
+		return cause
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.reopenLocked(); err != nil {
+		return errors.Join(cause, fmt.Errorf("the controller stays in maintenance; start the space to reopen it: %w", err))
+	}
+	return cause
 }
 
 // Resume reopens admission without restarting workers or clearing uncertain
@@ -182,6 +201,15 @@ func (s *Server) Resume() error {
 	}
 	if s.active != 0 || s.nativeStorageFailure != nil {
 		return errors.New("controller cannot resume before active operations finish and native storage is verified")
+	}
+	return s.reopenLocked()
+}
+
+// reopenLocked durably clears maintenance and reopens admission, with s.mu
+// held.
+func (s *Server) reopenLocked() error {
+	if !s.draining {
+		return nil
 	}
 	if s.ResumeAdmission != nil {
 		if err := s.ResumeAdmission(); err != nil {
@@ -370,9 +398,14 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			fail(errors.New("box operator cannot drain a space"))
 			return
 		}
-		drainCtx, stop := context.WithTimeout(connCtx, 2*time.Minute)
-		defer stop()
-		if err := s.Drain(drainCtx); err != nil {
+		// The drain is its caller's wait and has no bound of its own. The
+		// client sends nothing after this request (methodHasInput), so a
+		// frame or EOF here is the client leaving: Ctrl+C or its own budget.
+		go func() {
+			_, _ = wire.Read()
+			cancelConn()
+		}()
+		if err := s.Drain(connCtx); err != nil {
 			fail(err)
 			return
 		}

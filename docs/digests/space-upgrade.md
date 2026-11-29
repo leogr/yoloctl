@@ -2,7 +2,7 @@
 
 Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes.
 Helper drift verified at `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes.
-Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes.
+Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes. A drain without its own bound verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] Host-only `space upgrade [SPACE]` resolves the space like `space start`.
 It selects the invoking build, with the existing VM compatibility, separate VM
@@ -30,7 +30,12 @@ v0.3.0) refuses this build's hello with exit 2 before reading any request; only
 then the host sends that one drain again in protocol 2, with the same bundle,
 space and generation, `MatchHello`'s identity checks and no protocol-3 request
 field. The old controller answers once its drain has finished, so its
-operations end first. Every other request keeps the exact protocol-3
+operations end first. This build's controller drains for as long as the
+upgrade waits, and Ctrl+C leaves the space open. Every released controller
+(v0.1.0 to v0.5.0: `control.drain` in `internal/controller/server.go` at each
+tag) instead ends its own drain after two minutes and stays in maintenance:
+wait for its running operation to end, then run `space start` or the upgrade
+again. Every other request keeps the exact protocol-3
 handshake. [14](#source-14) [15](#source-15)
 
 [FACT] The upgrade combines the controller's box inventory, managed room status

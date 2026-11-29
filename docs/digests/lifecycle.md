@@ -97,7 +97,8 @@ changes no declaration or host directory. Box starts remain explicit afterward.
 session-aware cleanup with up to eight boxes stopping concurrently, then stops
 the selected VM adapter. Per-box holder/port/container/state ordering is preserved and orphan netns
 are reaped once afterward. The two-minute graceful budget reserves 30 seconds
-for VM poweroff after draining/cleanup; failure uses a forced stop under the
+for VM poweroff after draining/cleanup (a drain that this budget ends reopens
+admission until the poweroff, as [controller](controller.md) drains do); failure uses a forced stop under the
 command's own deadline and Ctrl+C; the command adds no fixed bound (the VM
 driver's own stop limits are separate).
 [14](#source-14) Runtime deletion verifies termination
