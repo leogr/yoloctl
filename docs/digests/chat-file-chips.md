@@ -51,7 +51,7 @@ retryable by a click. [5](#source-5)
 [FACT] The newest image chip in view shows by itself, once per file in the
 view (any request counts), and only the newest: once it is shown or asked
 for, no older one is. In view means on the frame about to be drawn while the
-person follows the latest messages, with no window, prompt or On you view
+person follows the latest messages, with no window, prompt or Your call view
 over them. Never a ≡ chip, a refused file or one the person hid; one
 automatic request at a time; at the limit only an automatic preview gives
 way, never the person's. `hidden` and `busy` answers do not count as asked:

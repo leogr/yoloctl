@@ -34,9 +34,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			m.hover = hoverKey{} // the rows moved under the pointer
 			return nil
 		}
-		if m.onYou != nil {
+		if m.yourCall != nil {
 			// The pane under the pointer: the list or the detail.
-			m.onYouWheel(mo.X, mo.Y, mo.Button == tea.MouseWheelUp)
+			m.yourCallWheel(mo.X, mo.Y, mo.Button == tea.MouseWheelUp)
 			return nil
 		}
 		if m.inRoster(mo.X, mo.Y) {
@@ -60,21 +60,21 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.hover = m.hoverAt(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
-		if m.onYou != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inOnYou(mo.X, mo.Y) {
+		if m.yourCall != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inYourCall(mo.X, mo.Y) {
 			m.drag = dragState{}
-			m.onYouPress(mo.X, mo.Y)
+			m.yourCallPress(mo.X, mo.Y)
 			return nil
 		}
 		return m.mouseDown(mo)
 	case tea.MouseMotionMsg:
-		if m.onYou != nil && m.inOnYou(mo.X, mo.Y) {
+		if m.yourCall != nil && m.inYourCall(mo.X, mo.Y) {
 			m.hover = hoverKey{}
 			return nil
 		}
 		return m.mouseMove(mo)
 	case tea.MouseReleaseMsg:
-		if m.onYou != nil && m.overlay == nil && m.onYou.press.Kind != actNone {
-			return m.onYouRelease(mo.X, mo.Y)
+		if m.yourCall != nil && m.overlay == nil && m.yourCall.press.Kind != actNone {
+			return m.yourCallRelease(mo.X, mo.Y)
 		}
 		return m.mouseUp(mo)
 	}

@@ -1,4 +1,4 @@
-# Chat On you view
+# Chat Your call view
 
 Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes.
 
@@ -12,8 +12,8 @@ counts) whose text is a quick-reply question with an explicit `@name`
 anywhere, as For me counts them (in code and quotes), that the shared
 name resolver binds uniquely to the local account. `@all` and `@here` mention
 no one; an unbound or conflicting name or an FYI without choices makes no row. Its label is "Your
-call"; the ID `on-you`, `/waiting` and `OpenView` stay for later
-references, and the code still says On you. [1](#source-1) [4](#source-4)
+call", as in the code; the ID `on-you`, `/waiting` and `OpenView` stay for
+later references. [1](#source-1) [4](#source-4)
 
 [FACT] A row leaves the list when this account's confirmed reply to it is
 loaded in the same channel (either list, either order), when a confirmed
@@ -66,9 +66,9 @@ view's pending action; the prepared reply stays, inert, in its channel. [1](#sou
 
 ## Sources
 
-1. <a id="source-1"></a> [On you](../../internal/chatui/onyou.go#L178) — `onYouRows`, `mentionsMe` (L139), `observeAnswer`, `onYouSelected`, `openExistingDraft`, `onYouPaste`, `onYouPress`/`onYouRelease`, `onYouHints`, `openOnYou`, `onYouKey` (Ctrl+P), `runOnYou`, `prepareFromOnYou`, `OpenView`.
+1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L178) — `yourCallRows`, `mentionsMe` (L139), `observeAnswer`, `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
 2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1792) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L281) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
-4. <a id="source-4"></a> [Regressions](../../internal/chatui/onyou_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
-5. <a id="source-5"></a> [List and detail](../../internal/chatui/onyou_layout.go#L131) — `onYouBody`, `onYouSettle`, `onYouList`, `onYouDetail`, `flowParts`, `shownContext`, `requestAge`, `onYouAt`, `onYouWheel`; `openOnYouRequest` and `onYouBackToList` in onyou.go; the body in `View` (view.go) and the wheel and clicks in mouse.go.
-6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/onyou_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.
+4. <a id="source-4"></a> [Regressions](../../internal/chatui/yourcall_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
+5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L131) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`; `openYourCallRequest` and `yourCallBackToList` in yourcall.go; the body in `View` (view.go) and the wheel and clicks in mouse.go.
+6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/yourcall_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.

@@ -15,7 +15,7 @@ var launchB = LaunchIdentity{BoxID: "box-sol5", Generation: 4, Holder: "77@2026-
 
 func terminalModel(t *testing.T) (*Model, *[]AttachTarget, *[]string) {
 	t.Helper()
-	m, _ := onYouModel(t)
+	m, _ := yourCallModel(t)
 	m.opts.Identities = map[string]Identity{"msol5": {Name: "sol5", Nick: "sol5", Box: true, Agent: "codex"}}
 	var attached []AttachTarget
 	var resolved []string
@@ -37,11 +37,11 @@ func TestTerminalWaitIsListedForItsProvenLaunch(t *testing.T) {
 	m, _, _ := terminalModel(t)
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
-	rows, _ := m.onYouRows()
+	rows, _ := m.yourCallRows()
 	if len(rows) != 1 || rows[0].wait == nil || rows[0].wait.launch != launchA {
 		t.Fatalf("one wait for launch A: %+v", rows)
 	}
-	m.openOnYou()
+	m.openYourCall()
 	if out := view(m); strings.Contains(out, "terminal") || !strings.Contains(out, "⏳ sol5") || !strings.Contains(out, "needs permission") || !strings.Contains(out, "Attach to this session") {
 		t.Fatalf("terminal row:\n%s", out)
 	}
@@ -49,7 +49,7 @@ func TestTerminalWaitIsListedForItsProvenLaunch(t *testing.T) {
 	for _, rt := range []AgentRuntime{waiting(LaunchIdentity{}, StateWaitingPermission, now), waiting(launchA, StateWorking, now),
 		{Launch: launchA, State: RuntimeState{Kind: StateWaitingInput, Source: SourceActivity, At: now}}} {
 		m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": rt}, At: now})
-		if rows, _ := m.onYouRows(); len(rows) != 0 {
+		if rows, _ := m.yourCallRows(); len(rows) != 0 {
 			t.Fatalf("%+v listed", rt)
 		}
 	}
@@ -69,7 +69,7 @@ func TestMissedReadKeepsOnlyTheSameLaunch(t *testing.T) {
 	if rt := m.runtime["msol5"]; rt.State.Kind != "" {
 		t.Fatalf("replacement launch drops A's wait: %+v", rt)
 	}
-	if rows, _ := m.onYouRows(); len(rows) != 0 {
+	if rows, _ := m.yourCallRows(); len(rows) != 0 {
 		t.Fatal("no row for an unreported replacement")
 	}
 }
@@ -78,9 +78,9 @@ func TestTerminalAttachCarriesTheObservedSession(t *testing.T) {
 	m, attached, resolved := terminalModel(t)
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingInput, now)}, At: now})
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
-	cmd := m.runOnYouSelected()
+	cmd := m.runYourCallSelected()
 	for cmd != nil {
 		msg := cmd()
 		_, cmd = m.Update(msg)
@@ -95,7 +95,7 @@ func TestTerminalAttachCarriesTheObservedSession(t *testing.T) {
 	for _, target := range []AttachTarget{{Account: "msol5", Box: "sol5", BoxID: "box-other", State: "running"}, {Account: "msol5", Box: "sol5", BoxID: "box-sol5", State: "stopped"}} {
 		*attached = nil
 		m.opts.ResolveAttach = func(string) tea.Cmd { return func() tea.Msg { return AttachTargetMsg{Target: target} } }
-		cmd := m.runOnYouSelected()
+		cmd := m.runYourCallSelected()
 		for cmd != nil {
 			_, cmd = m.Update(cmd())
 		}
@@ -107,9 +107,9 @@ func TestTerminalAttachCarriesTheObservedSession(t *testing.T) {
 
 // The empty view never offers to discard: Esc closes it.
 func TestEmptyViewHintSaysClose(t *testing.T) {
-	m, _ := onYouModel(t)
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
@@ -128,18 +128,18 @@ func TestUnprovenWaitShowsStatusUnavailable(t *testing.T) {
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
 	m.Update(AgentsMsg{Err: errors.New("inventory unavailable")})
-	m.openOnYou()
+	m.openYourCall()
 	out := view(m)
 	if !strings.Contains(out, "status unavailable") || strings.Contains(out, "Attach to this session") {
 		t.Fatalf("failed read:\n%s", out)
 	}
-	if cmd := m.runOnYouSelected(); cmd != nil || len(*attached) != 0 {
+	if cmd := m.runYourCallSelected(); cmd != nil || len(*attached) != 0 {
 		t.Fatal("no action while the launch is unproven")
 	}
 	m2, _, _ := terminalModel(t)
 	old := time.Now().Add(-10 * time.Minute)
 	m2.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, old)}, At: old})
-	m2.openOnYou()
+	m2.openYourCall()
 	if out := view(m2); !strings.Contains(out, "status unavailable") || strings.Contains(out, "Attach to this session") {
 		t.Fatalf("stale report:\n%s", out)
 	}
@@ -150,9 +150,9 @@ func TestLateLookupForAReplacedLaunchOpensNothing(t *testing.T) {
 	m, attached, _ := terminalModel(t)
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingInput, now)}, At: now})
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
-	lookup := m.runOnYouSelected() // the lookup for A, held
+	lookup := m.runYourCallSelected() // the lookup for A, held
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, Unread: true}}, At: time.Now()})
 	for cmd := lookup; cmd != nil; {
 		_, cmd = m.Update(cmd())
@@ -166,7 +166,7 @@ func TestHintsForARowWithoutAction(t *testing.T) {
 	m, _, _ := terminalModel(t)
 	old := time.Now().Add(-10 * time.Minute)
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, old)}, At: old})
-	m.openOnYou()
+	m.openYourCall()
 	out := view(m)
 	if strings.Contains(out, "Enter run") || !strings.Contains(out, "status unavailable") || !strings.Contains(out, "Esc close") {
 		t.Fatalf("hints:\n%s", out)
@@ -184,8 +184,8 @@ func TestOldWaitAfterAHolderChangeOpensNothing(t *testing.T) {
 	}
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
-	m.openOnYou()
-	m.onYou.action = 0
+	m.openYourCall()
+	m.yourCall.action = 0
 	if cmd := press(m, tea.KeyEnter, 0); cmd != nil {
 		m.Update(cmd())
 	}
@@ -207,15 +207,15 @@ func TestOnlyTheExactActionProvesTheLaunch(t *testing.T) {
 	}
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)}, At: now})
-	m.openOnYou()
-	m.onYou.action = 0
+	m.openYourCall()
+	m.yourCall.action = 0
 	if cmd := press(m, tea.KeyEnter, 0); cmd != nil {
 		m.Update(cmd())
 	}
 	if len(proved) != 1 || len(*resolved) != 0 {
 		t.Fatalf("exact action: proved %v, quick %v", proved, *resolved)
 	}
-	m.closeOnYou()
+	m.closeYourCall()
 	m.attaching = nil
 	m.requestAttach("sol5", "msol5")
 	if len(proved) != 1 || len(*resolved) != 1 {
@@ -234,8 +234,8 @@ func TestExactActionDuringAPendingLookupChangesNothing(t *testing.T) {
 	if pending == nil || m.attaching == nil {
 		t.Fatal("no pending lookup")
 	}
-	m.openOnYou()
-	m.onYou.action = 0
+	m.openYourCall()
+	m.yourCall.action = 0
 	if cmd := press(m, tea.KeyEnter, 0); cmd != nil {
 		t.Fatal("the exact action started a second lookup")
 	}
@@ -263,7 +263,7 @@ func TestEqualTimeWaitsKeepTheirOrder(t *testing.T) {
 	m.Update(AgentsMsg{Runtime: runtime, At: now})
 	want := []string{"magy", "mopus2", "msol5", "msol6"}
 	for range 200 {
-		rows, _ := m.onYouRows()
+		rows, _ := m.yourCallRows()
 		var got []string
 		for _, r := range rows {
 			if r.wait != nil {

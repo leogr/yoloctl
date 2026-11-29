@@ -150,7 +150,7 @@ var helpSections = []struct {
 		{"/participants  /source  /quit", "Toggle the panel · toggle source view · leave"},
 		{"/filter [me | all | NAME …]", "Choose whose messages and mentions to show, or show only yours, everyone's, or those of the participants named"},
 		{"/thread", "Show only the thread of the selected message, or of the latest shown one"},
-		{onYouCommand, "Open " + onYouTitle + ": questions that mention you, and boxes waiting for you; also in Ctrl+G"},
+		{yourCallCommand, "Open " + yourCallTitle + ": questions that mention you, and boxes waiting for you; also in Ctrl+G"},
 		{"", "Only these exact commands are intercepted; other text starting with / is sent as typed."},
 	}},
 	{"Leaving", [][2]string{
@@ -248,7 +248,7 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 		case overlaySettings:
 			o.index = min(o.index+1, len(m.settingRows())-1)
 		case overlayChannels:
-			o.index = min(o.index+1, len(m.order)) // the last row opens On you
+			o.index = min(o.index+1, len(m.order)) // the last row opens Your call
 		case overlayFilter:
 			o.index = min(o.index+1, len(o.choices)-1)
 		default:
@@ -279,11 +279,11 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 	case overlayChannels:
 		m.overlay = nil
 		if o.index == len(m.order) {
-			m.openOnYou()
+			m.openYourCall()
 			return nil
 		}
 		if o.index < len(m.order) {
-			m.onYou = nil
+			m.yourCall = nil
 			return m.chooseChannel(m.order[o.index])
 		}
 	case overlayFilter:
@@ -766,11 +766,11 @@ func (m *Model) channelPickerRows(inner int) []string {
 	if m.overlay.index == len(m.order) {
 		marker = spaceview.StyleText("› ", spaceview.Style{FG: t.Brand, Bold: true})
 	}
-	note := "questions that mention you · " + onYouCommand
-	if m.onYou != nil {
+	note := "questions that mention you · " + yourCallCommand
+	if m.yourCall != nil {
 		note += " · shown"
 	}
-	rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, m.onYouHeading(), 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText(note, spaceview.Style{FG: t.Dim}))
+	rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, m.yourCallHeading(), 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText(note, spaceview.Style{FG: t.Dim}))
 	rows = append(rows, "", spaceview.StyleText("/join NAME follows another channel; /part leaves one, keeping its draft.", spaceview.Style{FG: t.Dim}))
 	if m.catalogUnobserved {
 		rows = append(rows, spaceview.StyleText("Server application not checked; use chat status.", spaceview.Style{FG: t.Dim}))
@@ -871,7 +871,7 @@ type attachLookup struct {
 	nick    string
 	id      Identity
 	seq     uint64
-	// expect is the exact session an On you terminal row observed; nil for
+	// expect is the exact session a Your call terminal row observed; nil for
 	// an ordinary participant attachment.
 	expect *LaunchIdentity
 }
@@ -994,7 +994,7 @@ func (m *Model) attachResolved(msg AttachTargetMsg) tea.Cmd {
 	return nil
 }
 
-// requestExactAttach opens the exact running session an On you terminal row
+// requestExactAttach opens the exact running session a Your call terminal row
 // observed: the host resolves the member again, and the attach carries the
 // launch and holder to final admission. It never starts a session.
 func (m *Model) requestExactAttach(account string, launch LaunchIdentity) tea.Cmd {
@@ -1074,7 +1074,7 @@ func (m *Model) requestOutsideAttach(launch LaunchIdentity) tea.Cmd {
 // the person saw.
 const sessionChangedText = "This session changed. Select its current wait."
 
-// terminalPeekLabel names what On you offers for a waiting terminal.
+// terminalPeekLabel names what Your call offers for a waiting terminal.
 func terminalPeekLabel(mode string) string {
 	if mode == "live" {
 		return "live · Act here"

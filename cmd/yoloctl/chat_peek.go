@@ -42,7 +42,7 @@ type peekScreen struct {
 	} `json:"screen"`
 }
 
-// chatPeeker starts read-only screens for the On you view. Each one is a
+// chatPeeker starts read-only screens for the Your call view. Each one is a
 // `box attach --box-use` child bound to the exact session (the guard flags
 // of an exact chat attachment: existing holder only, never a start): the
 // preview only ever asks it for the screen and waits for changes, so it

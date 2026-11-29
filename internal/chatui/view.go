@@ -146,7 +146,7 @@ func (m *Model) View() tea.View {
 	// Your call covers the channel with its own body: no side panel, channel
 	// strip or composer is drawn, and the channel's layout is left as it
 	// was for when the view closes.
-	yourCall := m.onYou != nil
+	yourCall := m.yourCall != nil
 	panel := 0
 	if m.rosterOpen && !yourCall {
 		panel = panelWidth(w)
@@ -182,7 +182,7 @@ func (m *Model) View() tea.View {
 		blankRows = 0
 	}
 	boxRows := padRows + blankRows
-	if m.replyTo != "" && m.onYou == nil {
+	if m.replyTo != "" && m.yourCall == nil {
 		boxRows++
 	}
 	dividerRows := 1
@@ -206,8 +206,8 @@ func (m *Model) View() tea.View {
 	var scroll int
 	if yourCall {
 		// The whole width and every row above the notice and footer.
-		m.onYou.top = top
-		transcript, tw = m.onYouBody(w, bodyHeight), w
+		m.yourCall.top = top
+		transcript, tw = m.yourCallBody(w, bodyHeight), w
 		m.layout = viewLayout{}
 	} else {
 		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
@@ -218,7 +218,7 @@ func (m *Model) View() tea.View {
 	}
 
 	var hl func(row transcriptRow) func(run) (int, int)
-	if m.sel != nil && m.onYou == nil {
+	if m.sel != nil && m.yourCall == nil {
 		if ia, la, oa, ib, lb, ob, ok := m.ordered(*m.sel); ok {
 			hl = func(row transcriptRow) func(run) (int, int) {
 				lo, hi, ok := m.rowRange(row, ia, la, oa, ib, lb, ob)
@@ -279,17 +279,17 @@ func (m *Model) View() tea.View {
 	}
 	if padRows > 0 {
 		// Visual padding only: it is not a line of the draft.
-		if m.onYou == nil {
+		if m.yourCall == nil {
 			m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
 		}
 		lines = append(lines, m.inputRow(nil, 0, false, w, len(lines)))
 	}
-	if m.replyTo != "" && m.onYou == nil {
+	if m.replyTo != "" && m.yourCall == nil {
 		lines = append(lines, m.replyRow(w, len(lines)))
 	}
 	first := max(cursorRow-inputRows+1, 0)
 	m.layout.inputTop, m.layout.inputRows, m.layout.firstDraftRow, m.layout.draftRows = len(lines), inputRows, first, draft
-	if m.onYou == nil {
+	if m.yourCall == nil {
 		m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), y1: len(lines) + inputRows, area: hitComposer})
 	}
 	for i := range inputRows {
@@ -297,7 +297,7 @@ func (m *Model) View() tea.View {
 	}
 	if blankRows > 0 {
 		// Visual padding below the last visible line, like the row above.
-		if m.onYou == nil {
+		if m.yourCall == nil {
 			m.hits = append(m.hits, hit{x0: 0, x1: w, y: len(lines), area: hitComposer})
 		}
 		lines = append(lines, m.inputRow(nil, 0, false, w, len(lines)))
@@ -352,7 +352,7 @@ func (m *Model) View() tea.View {
 	// All motion, so a buttonless pointer can highlight click targets.
 	v.MouseMode = tea.MouseModeAllMotion
 	v.WindowTitle = windowtitle.Format(m.opts.Space, "chat")
-	if m.focus == focusComposer && m.overlay == nil && !m.prepared && !m.held && m.onYou == nil {
+	if m.focus == focusComposer && m.overlay == nil && !m.prepared && !m.held && m.yourCall == nil {
 		v.Cursor = tea.NewCursor(composerIndent+cursorCol, m.layout.inputTop+cursorRow-first)
 	}
 	// Request repeat metadata where supported so holding Ctrl+O cannot
@@ -483,8 +483,8 @@ func (m *Model) topBar(w int) string {
 	}
 	base := []run{deco(" "+spaceview.ChatIcon+" ", st(t.Room, true)), deco(oneLine(m.opts.Space), st(t.Bright, true)), deco(" ", st(0, false))}
 	channel := part{[]run{deco(m.name, st(t.Room, true))}, "channels"}
-	if m.onYou != nil {
-		channel.runs = []run{deco(m.onYouHeading(), st(t.Brand, true))}
+	if m.yourCall != nil {
+		channel.runs = []run{deco(m.yourCallHeading(), st(t.Brand, true))}
 	}
 	if len(m.order) > 1 {
 		channel.runs = append(channel.runs, deco(" ▾", st(t.Dim, false)))
@@ -860,7 +860,7 @@ func (m *Model) footer(w, y int) string {
 	if m.reopenOffered() {
 		return m.reopenFooter(w, y)
 	}
-	if m.actionsShown() && m.onYou == nil {
+	if m.actionsShown() && m.yourCall == nil {
 		msg := m.selectedMessage()
 		who := m.author(msg)
 		runs := []run{deco(" ", dim), deco(iconSlot(m.widthMethod, who.glyph), spaceview.Style{FG: who.color}), deco(who.name, spaceview.Style{FG: who.color, Bold: true}), deco(" "+msg.Time.Local().Format("15:04")+"  ", dim)}
@@ -897,8 +897,8 @@ func (m *Model) footer(w, y int) string {
 	var hints []hint
 	defaultHints := false
 	switch {
-	case m.onYou != nil:
-		for _, k := range m.onYouHints() {
+	case m.yourCall != nil:
+		for _, k := range m.yourCallHints() {
 			hints = append(hints, hint{k[0], k[1]})
 		}
 	case m.held:

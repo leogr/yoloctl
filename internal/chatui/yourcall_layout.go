@@ -12,37 +12,37 @@ import (
 )
 
 // The Your call view draws a list of requests and the selected request's
-// detail. From onYouSplitWidth columns they sit side by side; below it the
+// detail. From yourCallSplitWidth columns they sit side by side; below it the
 // list is shown alone, and Enter or a click opens the selected request at
 // full width. Opening or selecting a request never moves the list.
 const (
-	onYouSplitWidth = 100
-	onYouListWidth  = 36
-	// onYouNameWidth caps a name's column in the list, as the view did
+	yourCallSplitWidth = 100
+	yourCallListWidth  = 36
+	// yourCallNameWidth caps a name's column in the list, as the view did
 	// before the list and detail; a longer name is cut in its middle.
-	onYouNameWidth = 12
+	yourCallNameWidth = 12
 )
 
-// onYouSplit reports whether the list and the detail sit side by side.
-func (m *Model) onYouSplit() bool { return m.width >= onYouSplitWidth }
+// yourCallSplit reports whether the list and the detail sit side by side.
+func (m *Model) yourCallSplit() bool { return m.width >= yourCallSplitWidth }
 
-// onYouDetailShown reports whether the selected request's detail is drawn:
+// yourCallDetailShown reports whether the selected request's detail is drawn:
 // side by side, or opened below the split.
-func (m *Model) onYouDetailShown() bool {
-	return m.onYou != nil && (m.onYouSplit() || m.onYou.open)
+func (m *Model) yourCallDetailShown() bool {
+	return m.yourCall != nil && (m.yourCallSplit() || m.yourCall.open)
 }
 
-// onYouSettle keeps a request open when the pane narrows below the split
+// yourCallSettle keeps a request open when the pane narrows below the split
 // while something on it is under way: Act here, a reply prepared from the
 // view, or a draft that a choice met. It acts only when the width changed
 // since it last ran, so going back to the list stays a person's own choice.
-func (m *Model) onYouSettle() {
-	o := m.onYou
+func (m *Model) yourCallSettle() {
+	o := m.yourCall
 	if o == nil || o.seenWidth == m.width {
 		return
 	}
 	o.seenWidth = m.width
-	if !m.onYouSplit() && (m.acting || o.prepared != nil || o.conflict != nil) {
+	if !m.yourCallSplit() && (m.acting || o.prepared != nil || o.conflict != nil) {
 		o.open = true
 	}
 }
@@ -95,18 +95,18 @@ func (m *Model) shownContext(context string) string {
 	return strings.TrimLeft(trimmed[end:], " \t,:;")
 }
 
-// onYouRequest is one row drawn: who, where or what, and since when.
-type onYouRequest struct {
-	row         onYouRow
+// yourCallRequest is one row drawn: who, where or what, and since when.
+type yourCallRequest struct {
+	row         yourCallRow
 	who         who
 	where, what string
 	age         string
 }
 
-func (m *Model) onYouRequests(rows []onYouRow, now time.Time) []onYouRequest {
-	out := make([]onYouRequest, 0, len(rows))
+func (m *Model) yourCallRequests(rows []yourCallRow, now time.Time) []yourCallRequest {
+	out := make([]yourCallRequest, 0, len(rows))
 	for _, r := range rows {
-		q := onYouRequest{row: r, age: requestAge(now, r.msg.Time)}
+		q := yourCallRequest{row: r, age: requestAge(now, r.msg.Time)}
 		if r.wait != nil {
 			q.who = m.identify(m.opts.Identities[r.wait.account].Nick, r.wait.account)
 			if r.wait.outside() {
@@ -125,15 +125,15 @@ func (m *Model) onYouRequests(rows []onYouRow, now time.Time) []onYouRequest {
 	return out
 }
 
-// onYouBody lays the view out in the body's width and height: the hold line,
+// yourCallBody lays the view out in the body's width and height: the hold line,
 // then the list and the detail side by side, the list alone, or the opened
 // request. It records what it drew for clicks and the wheel.
-func (m *Model) onYouBody(width, height int) []transcriptRow {
+func (m *Model) yourCallBody(width, height int) []transcriptRow {
 	t := m.theme
-	o := m.onYou
-	rows, gaps := m.onYouRows()
-	sel, ok := m.onYouSelected(rows)
-	reqs := m.onYouRequests(rows, time.Now())
+	o := m.yourCall
+	rows, gaps := m.yourCallRows()
+	sel, ok := m.yourCallSelected(rows)
+	reqs := m.yourCallRequests(rows, time.Now())
 	o.width, o.height, o.listW = width, height, 0
 	o.listRows, o.detailRows = nil, nil
 	o.focusRow = -1
@@ -145,29 +145,29 @@ func (m *Model) onYouBody(width, height int) []transcriptRow {
 		if m.actHoldWarn {
 			st = spaceview.Style{FG: t.Warn, Bold: true}
 		}
-		out = append(out, onYouPlain(m.widthMethod, "Ctrl+] back · "+m.actHold, width, st))
+		out = append(out, yourCallPlain(m.widthMethod, "Ctrl+] back · "+m.actHold, width, st))
 	}
 	o.lead = len(out)
 	room := max(height-len(out), 0)
 	if !ok {
-		o.detailRows = []transcriptRow{onYouPlain(m.widthMethod, "No requests in loaded chat or current agent reports.", width, spaceview.Style{FG: t.Dim})}
-		o.detailRows = append(o.detailRows, m.onYouNotes(gaps, width)...)
+		o.detailRows = []transcriptRow{yourCallPlain(m.widthMethod, "No requests in loaded chat or current agent reports.", width, spaceview.Style{FG: t.Dim})}
+		o.detailRows = append(o.detailRows, m.yourCallNotes(gaps, width)...)
 		return append(out, o.place(o.detailRows, &o.detailScroll, o.detailPinned, -1, -1, room)...)
 	}
 	if o.detailFor != o.sel {
 		o.detailFor, o.detailScroll, o.detailPinned = o.sel, 0, false
 	}
 	switch {
-	case m.onYouSplit():
-		o.listW = onYouListWidth
-		o.listRows = m.onYouList(reqs, gaps, sel, o.listW)
-		o.detailRows = m.onYouDetail(reqs[sel], width-o.listW-1, room)
+	case m.yourCallSplit():
+		o.listW = yourCallListWidth
+		o.listRows = m.yourCallList(reqs, gaps, sel, o.listW)
+		o.detailRows = m.yourCallDetail(reqs[sel], width-o.listW-1, room)
 	case o.open:
 		// The arrow and the words are one link.
-		toList := action{Kind: actOnYou, Value: "list", Extra: o.sel.extra()}
+		toList := action{Kind: actYourCall, Value: "list", Extra: o.sel.extra()}
 		back := []run{{Text: " ‹ ", Style: spaceview.Style{FG: t.Brand, Bold: true}, Act: toList},
 			{Text: "All requests (" + strconv.Itoa(len(rows)) + ")", Style: spaceview.Style{FG: t.Label}, Act: toList}}
-		o.detailRows = append([]transcriptRow{{key: o.sel.extra(), kind: rowDecor, runs: back}, {kind: rowSpacer}}, m.onYouDetail(reqs[sel], width, room)...)
+		o.detailRows = append([]transcriptRow{{key: o.sel.extra(), kind: rowDecor, runs: back}, {kind: rowSpacer}}, m.yourCallDetail(reqs[sel], width, room)...)
 		for i := range o.detailRows {
 			o.detailRows[i].key = o.sel.extra()
 		}
@@ -175,9 +175,9 @@ func (m *Model) onYouBody(width, height int) []transcriptRow {
 			o.focusRow += 2
 		}
 	default:
-		o.listRows = m.onYouList(reqs, gaps, sel, width)
+		o.listRows = m.yourCallList(reqs, gaps, sel, width)
 	}
-	head, tail := m.onYouSelectedSpan(o.listRows)
+	head, tail := m.yourCallSelectedSpan(o.listRows)
 	list := o.place(o.listRows, &o.listScroll, o.listPinned, head, tail, room)
 	detail := o.place(o.detailRows, &o.detailScroll, o.detailPinned, o.focusRow, o.focusRow, room)
 	switch {
@@ -201,9 +201,9 @@ func (m *Model) onYouBody(width, height int) []transcriptRow {
 	return append(out, detail...)
 }
 
-// onYouSelectedSpan is the first and last list row of the selected request.
-func (m *Model) onYouSelectedSpan(rows []transcriptRow) (int, int) {
-	key := m.onYou.sel.extra()
+// yourCallSelectedSpan is the first and last list row of the selected request.
+func (m *Model) yourCallSelectedSpan(rows []transcriptRow) (int, int) {
+	key := m.yourCall.sel.extra()
 	head := slices.IndexFunc(rows, func(r transcriptRow) bool { return r.key == key })
 	if head < 0 {
 		return -1, -1
@@ -218,7 +218,7 @@ func (m *Model) onYouSelectedSpan(rows []transcriptRow) (int, int) {
 // place returns the rows a pane shows in height rows from its scroll: while
 // the wheel has not moved it, rows head through tail stay in view (tail
 // first, then as much from head as fits). The scroll is clamped to the rows.
-func (o *onYouState) place(rows []transcriptRow, scroll *int, pinned bool, head, tail, height int) []transcriptRow {
+func (o *yourCallState) place(rows []transcriptRow, scroll *int, pinned bool, head, tail, height int) []transcriptRow {
 	if !pinned && head >= 0 {
 		if tail >= *scroll+height {
 			*scroll = tail - height + 1
@@ -235,7 +235,7 @@ func (o *onYouState) place(rows []transcriptRow, scroll *int, pinned bool, head,
 	return rows[*scroll:end]
 }
 
-func onYouPlain(wm ansi.Method, text string, width int, st spaceview.Style) transcriptRow {
+func yourCallPlain(wm ansi.Method, text string, width int, st spaceview.Style) transcriptRow {
 	return transcriptRow{kind: rowDecor, runs: []run{deco(" ", spaceview.Style{}), deco(truncate(wm, text, max(width-2, 1), "…"), st)}}
 }
 
@@ -261,15 +261,15 @@ func wrapPlain(wm ansi.Method, text string, width int) []string {
 	return out
 }
 
-// onYouList draws the list: a box on one row, a question on two (who and
+// yourCallList draws the list: a box on one row, a question on two (who and
 // where, then its question), each with its age; then the notes.
-func (m *Model) onYouList(reqs []onYouRequest, gaps []string, sel, width int) []transcriptRow {
+func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width int) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
 	nameW := 4
 	for _, q := range reqs {
 		nameW = max(nameW, wm.StringWidth(q.who.name))
 	}
-	nameW = min(nameW, onYouNameWidth)
+	nameW = min(nameW, yourCallNameWidth)
 	boxes := 0
 	for _, q := range reqs {
 		if q.row.wait != nil {
@@ -331,7 +331,7 @@ func (m *Model) onYouList(reqs []onYouRequest, gaps []string, sel, width int) []
 		sub := []run{deco(lead, spaceview.Style{BG: bg}), deco(truncate(wm, q.what, max(width-len(lead), 1), "…"), spaceview.Style{FG: t.Text, BG: bg})}
 		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: padRunsBG(wm, sub, width, bg)})
 	}
-	return append(out, m.onYouNotes(gaps, width)...)
+	return append(out, m.yourCallNotes(gaps, width)...)
 }
 
 func padRunsBG(wm ansi.Method, runs []run, width int, bg spaceview.Color) []run {
@@ -341,9 +341,9 @@ func padRunsBG(wm ansi.Method, runs []run, width int, bg spaceview.Color) []run 
 	return runs
 }
 
-// onYouNotes are the list's last lines: a failed read of the agent reports,
+// yourCallNotes are the list's last lines: a failed read of the agent reports,
 // and the channels whose older history is not loaded.
-func (m *Model) onYouNotes(gaps []string, width int) []transcriptRow {
+func (m *Model) yourCallNotes(gaps []string, width int) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
 	var out []transcriptRow
 	note := func(text string) {
@@ -361,12 +361,12 @@ func (m *Model) onYouNotes(gaps []string, width int) []transcriptRow {
 	return out
 }
 
-// onYouDetail draws the selected request in width cells: a question's whole
+// yourCallDetail draws the selected request in width cells: a question's whole
 // text as plain text, its question and its actions; a box's wait, its
 // screen and its actions. It records the row of the focused action.
-func (m *Model) onYouDetail(q onYouRequest, width, height int) []transcriptRow {
+func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
-	o := m.onYou
+	o := m.yourCall
 	r := q.row
 	key := r.key.extra()
 	lead := deco(" ", spaceview.Style{})
@@ -418,7 +418,7 @@ func (m *Model) onYouDetail(q onYouRequest, width, height int) []transcriptRow {
 				out = append(out, pr)
 			}
 		}
-		return m.onYouButtons(out, row, actions, inner, 0)
+		return m.yourCallButtons(out, row, actions, inner, 0)
 	}
 	if context := m.shownContext(r.choices.Context); strings.TrimSpace(context) != "" {
 		for _, l := range wrapPlain(wm, context, inner) {
@@ -435,10 +435,10 @@ func (m *Model) onYouDetail(q onYouRequest, width, height int) []transcriptRow {
 	if o.conflict == nil || *o.conflict != r.key {
 		split = len(r.choices.Labels)
 	}
-	out = m.onYouButtons(out, row, actions[:split], inner, 0)
+	out = m.yourCallButtons(out, row, actions[:split], inner, 0)
 	if split < len(actions) {
 		out = append(out, spacer)
-		out = m.onYouLinks(out, row, actions[split:], inner, split)
+		out = m.yourCallLinks(out, row, actions[split:], inner, split)
 	}
 	if o.prepared != nil && *o.prepared == r.key {
 		out = append(out, row(deco("Tab edits, then Enter · Esc discards", spaceview.Style{FG: t.Label})))
@@ -446,26 +446,26 @@ func (m *Model) onYouDetail(q onYouRequest, width, height int) []transcriptRow {
 	return out
 }
 
-// onYouButtons flows actions as buttons over as many rows as width needs;
+// yourCallButtons flows actions as buttons over as many rows as width needs;
 // first is the index of actions[0] among the row's actions.
-func (m *Model) onYouButtons(out []transcriptRow, row func(...run) transcriptRow, actions []onYouAction, width, first int) []transcriptRow {
+func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcriptRow, actions []yourCallAction, width, first int) []transcriptRow {
 	t := m.theme
-	o := m.onYou
+	o := m.yourCall
 	var items []run
 	for n, a := range actions {
 		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, "choice:")}
 		if first+n == o.action {
 			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
 		}
-		items = append(items, run{Text: " " + truncate(m.widthMethod, a.label, max(width-2, 1), "…") + " ", Style: st, Act: action{Kind: actOnYou, Value: a.id, Extra: o.sel.extra()}})
+		items = append(items, run{Text: " " + truncate(m.widthMethod, a.label, max(width-2, 1), "…") + " ", Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}})
 	}
-	return m.onYouFlow(out, row, items, " ", width, first)
+	return m.yourCallFlow(out, row, items, " ", width, first)
 }
 
-// onYouLinks flows actions as links separated by dots.
-func (m *Model) onYouLinks(out []transcriptRow, row func(...run) transcriptRow, actions []onYouAction, width, first int) []transcriptRow {
+// yourCallLinks flows actions as links separated by dots.
+func (m *Model) yourCallLinks(out []transcriptRow, row func(...run) transcriptRow, actions []yourCallAction, width, first int) []transcriptRow {
 	t := m.theme
-	o := m.onYou
+	o := m.yourCall
 	var items []run
 	for n, a := range actions {
 		st := spaceview.Style{FG: t.Label}
@@ -474,16 +474,16 @@ func (m *Model) onYouLinks(out []transcriptRow, row func(...run) transcriptRow, 
 			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
 			text = " " + text + " "
 		}
-		items = append(items, run{Text: truncate(m.widthMethod, text, max(width, 1), "…"), Style: st, Act: action{Kind: actOnYou, Value: a.id, Extra: o.sel.extra()}})
+		items = append(items, run{Text: truncate(m.widthMethod, text, max(width, 1), "…"), Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}})
 	}
-	return m.onYouFlow(out, row, items, " · ", width, first)
+	return m.yourCallFlow(out, row, items, " · ", width, first)
 }
 
-// onYouFlow lays items out with sep between them, starting a new row when
+// yourCallFlow lays items out with sep between them, starting a new row when
 // the next one does not fit, and records the focused action's row.
-func (m *Model) onYouFlow(out []transcriptRow, row func(...run) transcriptRow, items []run, sep string, width, first int) []transcriptRow {
+func (m *Model) yourCallFlow(out []transcriptRow, row func(...run) transcriptRow, items []run, sep string, width, first int) []transcriptRow {
 	wm := m.widthMethod
-	o := m.onYou
+	o := m.yourCall
 	var cur []run
 	used := 0
 	flush := func() {
@@ -511,11 +511,11 @@ func (m *Model) onYouFlow(out []transcriptRow, row func(...run) transcriptRow, i
 	return out
 }
 
-// onYouAt is the request and action under a body cell: on the list, the
+// yourCallAt is the request and action under a body cell: on the list, the
 // row's own selection (a click there selects, or opens below the split);
 // on the detail, the action under the pointer.
-func (m *Model) onYouAt(x, y int) (questionKey, action, bool) {
-	o := m.onYou
+func (m *Model) yourCallAt(x, y int) (questionKey, action, bool) {
+	o := m.yourCall
 	i := y - o.top - o.lead
 	if y < o.top || i >= o.height-o.lead || x < 0 || x >= o.width {
 		return questionKey{}, action{}, false
@@ -530,7 +530,7 @@ func (m *Model) onYouAt(x, y int) (questionKey, action, bool) {
 			return questionKey{}, action{}, false
 		}
 		k := o.listRows[j].key
-		return parseQuestionKey(k), action{Kind: actOnYou, Value: "row", Extra: k}, true
+		return parseQuestionKey(k), action{Kind: actYourCall, Value: "row", Extra: k}, true
 	}
 	if o.listW > 0 {
 		if x == o.listW {
@@ -545,17 +545,17 @@ func (m *Model) onYouAt(x, y int) (questionKey, action, bool) {
 	return parseQuestionKey(o.detailRows[j].key), markdownview.ActionAt(m.widthMethod, o.detailRows[j].runs, x), true
 }
 
-// inOnYou reports whether a cell lies on the view's body as last drawn.
-func (m *Model) inOnYou(x, y int) bool {
-	o := m.onYou
+// inYourCall reports whether a cell lies on the view's body as last drawn.
+func (m *Model) inYourCall(x, y int) bool {
+	o := m.yourCall
 	return o != nil && y >= o.top && y < o.top+o.height && x >= 0 && x < o.width
 }
 
-// onYouWheel scrolls the pane under the pointer by one row: the list, or
+// yourCallWheel scrolls the pane under the pointer by one row: the list, or
 // the detail (a box's screen is part of it).
-func (m *Model) onYouWheel(x, y int, up bool) {
-	o := m.onYou
-	if !m.inOnYou(x, y) {
+func (m *Model) yourCallWheel(x, y int, up bool) {
+	o := m.yourCall
+	if !m.inYourCall(x, y) {
 		return
 	}
 	scroll, pinned := &o.detailScroll, &o.detailPinned

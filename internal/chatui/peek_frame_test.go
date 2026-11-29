@@ -27,7 +27,7 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 					lines[23] = "Review deployments: 👩‍💻👩‍💻   " + label
 					m.Update(PeekFrameMsg{Key: lastPeekKey(t, rec), Styled: styled, Lines: lines, Cols: 80, Rows: 24, CursorRow: 23, CursorCol: 30, CursorVisible: true})
 					if live {
-						m.onYou.action = 0
+						m.yourCall.action = 0
 						press(m, tea.KeyEnter, 0)
 						if !m.acting {
 							t.Fatal("did not activate")
@@ -36,7 +36,7 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 					view(m)
 					out := view(m)
 					w := -1
-					for _, r := range m.peekView(m.width, m.onYou.height-8, " ") {
+					for _, r := range m.peekView(m.width, m.yourCall.height-8, " ") {
 						var label strings.Builder
 						for _, x := range r.runs {
 							label.WriteString(x.Text)
@@ -82,7 +82,7 @@ func TestFittedLineKeepsTheCursorsOption(t *testing.T) {
 		m.setWidthMethod(wm)
 		family := "👨‍👩‍👧‍👦"
 		m.Update(PeekFrameMsg{Key: lastPeekKey(t, rec), Styled: true, Lines: []string{"Confirm action: \x1b[7mDeny\x1b[27m" + strings.Repeat(family, 3) + " note"}, Cols: 80, Rows: 1, CursorRow: 0, CursorCol: 16, CursorVisible: true})
-		m.onYou.action = 0
+		m.yourCall.action = 0
 		press(m, tea.KeyEnter, 0)
 		view(m)
 		s := view(m)

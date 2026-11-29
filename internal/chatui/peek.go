@@ -67,13 +67,13 @@ const peekRows = 10
 func (m *Model) syncPeek() {
 	want := ""
 	var req PeekRequest
-	m.onYouSettle()
-	if o := m.onYou; o != nil && m.opts.Peek != nil {
-		rows, _ := m.onYouRows()
+	m.yourCallSettle()
+	if o := m.yourCall; o != nil && m.opts.Peek != nil {
+		rows, _ := m.yourCallRows()
 		// No preview for a wait whose launch is no longer proven, nor while
 		// the list is shown alone (the screen is read once the request is
 		// open).
-		if i, ok := m.onYouSelected(rows); ok && m.onYouDetailShown() && rows[i].wait != nil && !rows[i].wait.unavailable {
+		if i, ok := m.yourCallSelected(rows); ok && m.yourCallDetailShown() && rows[i].wait != nil && !rows[i].wait.unavailable {
 			w := rows[i].wait
 			want = rows[i].key.extra()
 			req = PeekRequest{Account: w.account, Launch: w.launch}
@@ -183,7 +183,7 @@ func (m *Model) actingKey(k tea.KeyPressMsg, key string) {
 	switch key {
 	case peekBackKey:
 		m.acting = false
-		m.say(levelInfo, "Back to "+onYouTitle+"; the session keeps running")
+		m.say(levelInfo, "Back to "+yourCallTitle+"; the session keeps running")
 		return
 	case "shift+left", "shift+right", "shift+up", "shift+down":
 		m.panPeek(key)
@@ -268,8 +268,8 @@ func (m *Model) waitUnavailable(req PeekRequest) bool {
 // releaseHold leaves the held state, back to the list.
 func (m *Model) releaseHold() {
 	m.actHold, m.actHoldWarn, m.actHoldScreen = "", false, false
-	if m.onYou != nil {
-		m.onYou.action = 0
+	if m.yourCall != nil {
+		m.yourCall.action = 0
 	}
 }
 

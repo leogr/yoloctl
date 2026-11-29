@@ -53,7 +53,7 @@ func TestPeekFollowsTheSelectedTerminalRow(t *testing.T) {
 		t.Fatal("no peek while the view is closed")
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{})) // any update syncs
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	if len(log.started) != 1 || log.started[0].Launch != launchA || log.started[0].Account != "msol5" {
 		t.Fatalf("one peek for launch A: %+v", log.started)
@@ -85,7 +85,7 @@ func TestPeekFollowsTheSelectedTerminalRow(t *testing.T) {
 
 func TestPeekShowsLoadingAndUnavailable(t *testing.T) {
 	m, log := peekModel(t)
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	if !strings.Contains(view(m), "loading") {
 		t.Fatalf("loading:\n%s", view(m))
@@ -98,7 +98,7 @@ func TestPeekShowsLoadingAndUnavailable(t *testing.T) {
 
 func TestNoPreviewForAnUnprovenWait(t *testing.T) {
 	m, log := peekModel(t)
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	m.Update(AgentsMsg{Err: errors.New("inventory unavailable")})
 	if log.stopped != 1 || m.peekKey != "" {
@@ -110,7 +110,7 @@ func TestNoPreviewForAnUnprovenWait(t *testing.T) {
 // tab or C1 control reaches the host terminal; an empty screen says so.
 func TestPeekLinesAreCleaned(t *testing.T) {
 	m, log := peekModel(t)
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	dirty := "a\U0010EEEEb\rc\td\u0085e"
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: []string{dirty}, Rows: 24})
@@ -133,11 +133,11 @@ func TestPeekLinesAreCleaned(t *testing.T) {
 // of the same launch is dropped.
 func TestReopenedWaitIgnoresTheEarlierRun(t *testing.T) {
 	m, log := peekModel(t)
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	first := log.started[0].Key
 	press(m, tea.KeyEscape, 0)
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	if len(log.started) != 2 || log.started[1].Key == first {
 		t.Fatalf("a new run with its own key: %+v", log.started)
@@ -152,7 +152,7 @@ func TestReopenedWaitIgnoresTheEarlierRun(t *testing.T) {
 func TestPeekFitsASmallPane(t *testing.T) {
 	m, log := peekModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
-	m.openOnYou()
+	m.openYourCall()
 	openOrSelect(m)
 	lines := make([]string, 24)
 	lines[23] = "Allow writing?"
@@ -167,7 +167,7 @@ func TestPeekFitsASmallPane(t *testing.T) {
 // A reason is shown as one clean line.
 func TestPeekReasonIsOneCleanLine(t *testing.T) {
 	m, log := peekModel(t)
-	m.openOnYou()
+	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "holder\trefused\r\nthe\U0010EEEEsession\u0085"})
 	out := m.View().Content
@@ -193,7 +193,7 @@ func livePeekModelAt(t *testing.T, width, height int) (*Model, *peekLog) {
 	m, log := peekModel(t)
 	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	m.opts.TerminalPeek = "live"
-	m.openOnYou()
+	m.openYourCall()
 	openOrSelect(m)
 	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow writing?", "> Allow once   Deny"}, Rows: 24, CursorRow: 1, CursorVisible: true})
 	return m, log
@@ -202,7 +202,7 @@ func livePeekModelAt(t *testing.T, width, height int) (*Model, *peekLog) {
 // openOrSelect shows the selected request's detail: Enter opens it below
 // the split; side by side any key syncs the selection.
 func openOrSelect(m *Model) {
-	if m.onYouSplit() {
+	if m.yourCallSplit() {
 		m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
 		return
 	}
@@ -223,7 +223,7 @@ func lastPeekKey(t *testing.T, log *peekLog) string {
 // Shift+arrows pan locally, Ctrl+] comes back.
 func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	if out := view(m); !strings.Contains(out, " Act here ") {
 		t.Fatalf("live mode offers Act here:\n%s", out)
 	}
@@ -258,7 +258,7 @@ func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 	if log.inputs[1].Key.Text != "y" || m.peekPanX != 8 {
 		t.Fatalf("a typed y is a key press with its text; Shift+→ panned: %+v pan %d", log.inputs[1].Key, m.peekPanX)
 	}
-	if !strings.Contains(view(m), "◉ LIVE · keys go to sol5") || m.onYou == nil {
+	if !strings.Contains(view(m), "◉ LIVE · keys go to sol5") || m.yourCall == nil {
 		t.Fatalf("live view:\n%s", view(m))
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl}))
@@ -277,7 +277,7 @@ func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 // reason shows, and no key acts until Ctrl+].
 func TestRefusedInputHoldsTheView(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	screen := m.peek
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, InputErr: "input is not being taken; nothing more was sent"})
@@ -300,7 +300,7 @@ func TestRefusedInputHoldsTheView(t *testing.T) {
 // typed meanwhile, Ctrl+C included, reach nothing and quit nothing.
 func TestRestartWhileActingHolds(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.KeyPressMsg(tea.Key{Code: 'y', Text: "y"}))
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, At: time.Now()}) // the old wait is gone
@@ -321,7 +321,7 @@ func TestRestartWhileActingHolds(t *testing.T) {
 			}
 		}
 	}
-	if len(log.inputs) != 1 || quit || m.onYou == nil {
+	if len(log.inputs) != 1 || quit || m.yourCall == nil {
 		t.Fatalf("only the y before the restart went; nothing quit: %+v quit %v", log.inputs, quit)
 	}
 }
@@ -330,7 +330,7 @@ func TestRestartWhileActingHolds(t *testing.T) {
 // launch. The view says so plainly and holds; one Ctrl+] returns.
 func TestAnsweredPromptHoldsPlainly(t *testing.T) {
 	m, _ := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	now := time.Now()
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchA, State: RuntimeState{Kind: StateWorking, Source: "hook", At: now}}}, At: now})
@@ -349,13 +349,13 @@ func TestLiveScreenPansToTheCursor(t *testing.T) {
 	m, log := peekModel(t)
 	m.opts.TerminalPeek = "live"
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
-	m.openOnYou()
+	m.openYourCall()
 	openOrSelect(m)
 	row := strings.Repeat(" ", 60) + "Allow once" + strings.Repeat(" ", 10) + "\x1b[7mDeny\x1b[27m"
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"", row}, Rows: 2, Cols: 100, CursorRow: 1, CursorCol: 80, CursorVisible: true})
 	view(m)
 	var shown strings.Builder
-	for _, r := range m.peekView(m.width, m.onYou.height-8, " ") {
+	for _, r := range m.peekView(m.width, m.yourCall.height-8, " ") {
 		for _, x := range r.runs {
 			shown.WriteString(x.Text)
 		}
@@ -418,7 +418,7 @@ func TestNoActHereWithoutALiveScreen(t *testing.T) {
 		t.Fatal("no Act here without a screen")
 	}
 	m2, log2 := livePeekModel(t)
-	m2.onYou.action = 0
+	m2.yourCall.action = 0
 	press(m2, tea.KeyEnter, 0) // acting
 	now := time.Now()
 	m2.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchB, StateWaitingPermission, now)}, At: now})
@@ -431,7 +431,7 @@ func TestNoActHereWithoutALiveScreen(t *testing.T) {
 // A live screen that fails ends Act here: later keys reach nothing.
 func TestFailedLiveScreenEndsActing(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0) // Act here
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
 	press(m, tea.KeyEnter, 0)
@@ -444,7 +444,7 @@ func TestFailedLiveScreenEndsActing(t *testing.T) {
 // release stays here, and so does one whose session is gone.
 func TestLiveReleasesFollowTheirPress(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0) // Act here
 	m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyEnter}))
 	press(m, tea.KeyRight, 0)
@@ -463,7 +463,7 @@ func TestLiveReleasesFollowTheirPress(t *testing.T) {
 // The held Enter that chose Act here stays consumed across a pan.
 func TestActivatingEnterStaysConsumedAcrossAPan(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0) // Act here, held
 	press(m, tea.KeyRight, tea.ModShift)
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
@@ -480,7 +480,7 @@ func TestActivatingEnterStaysConsumedAcrossAPan(t *testing.T) {
 // A press the session did not admit sends no release later.
 func TestNoReleaseForANotAdmittedPress(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	log.refuse = true
 	press(m, tea.KeyLeft, 0)
@@ -497,7 +497,7 @@ func TestHoldOwnsKeysOverReconnect(t *testing.T) {
 	m, _ := livePeekModel(t)
 	reconnects := 0
 	m.opts.Reconnect = func() tea.Cmd { reconnects++; return nil }
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	m.endActing("session replaced", true)
 	m.connected, m.connectionEnded = false, true
@@ -512,7 +512,7 @@ func TestHoldOwnsKeysOverReconnect(t *testing.T) {
 // "Keys go to" left behind.
 func TestFailedReadWhileActingSaysUnavailable(t *testing.T) {
 	m, _ := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	m.Update(AgentsMsg{Err: errors.New("inventory unavailable")})
 	out := view(m)
@@ -528,7 +528,7 @@ func TestClickElsewhereLeavesActHere(t *testing.T) {
 	now := time.Now()
 	other := LaunchIdentity{BoxID: "box-sol6", Generation: 1, Holder: "9@2026-11-28T10:00:00Z"}
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now), "msol6": waiting(other, StateWaitingInput, now.Add(time.Second))}, At: now})
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0) // Act here on sol5
 	x, y := screenCell(t, m, "sol6")
 	click(m, x, y)
@@ -541,7 +541,7 @@ func TestClickElsewhereLeavesActHere(t *testing.T) {
 // session; ↓ Enter typed next still reaches it.
 func TestClickOnTheLiveScreenKeepsActing(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	out := view(m)
 	y := -1
@@ -566,7 +566,7 @@ func TestClickOnTheLiveScreenKeepsActing(t *testing.T) {
 // same cell: it opens the exact attach.
 func TestFullSessionClickSurvivesARedraw(t *testing.T) {
 	m, _ := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	out := view(m)
 	x, y := -1, -1
@@ -591,7 +591,7 @@ func TestFullSessionClickSurvivesARedraw(t *testing.T) {
 // launch is listed after. The hold then says the session was replaced.
 func TestScreenEndThenReplacementSaysReplaced(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
 	if m.actHold != "the live screen ended" {
@@ -615,7 +615,7 @@ func TestScreenEndThenReplacementSaysReplaced(t *testing.T) {
 // A screen end on the same launch stays named as it was.
 func TestScreenEndSameLaunchKeepsItsReason(t *testing.T) {
 	m, log := livePeekModel(t)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "the session ended"})
 	now := time.Now()
@@ -633,7 +633,7 @@ func TestScreenIsFramedWithOneBackground(t *testing.T) {
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "\x1b[7m> 1. Yes \x1b[0m", "  2. No"}, Rows: 4, Cols: 40, CursorRow: 2, CursorVisible: true})
 	check := func(acting bool) {
 		t.Helper()
-		rows := m.peekView(m.width, m.onYou.height-8, " ")
+		rows := m.peekView(m.width, m.yourCall.height-8, " ")
 		var widths []int
 		for _, r := range rows {
 			text := ""
@@ -662,7 +662,7 @@ func TestScreenIsFramedWithOneBackground(t *testing.T) {
 		}
 	}
 	check(false)
-	m.onYou.action = 0
+	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0)
 	check(true)
 }

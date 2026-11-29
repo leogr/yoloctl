@@ -206,7 +206,7 @@ is shown, outside the participant overlay) [17](#source-17),
 quick-reply questions (a final `choices` fence shown as chips that prepare an
 editable, literal reply to that message, inert to Enter until edited)
 [62](#source-62),
-an On you view, shown as Your call (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
+a Your call view (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
 account across joined channels' loaded history, each Dismiss remembered per room on this computer [63](#source-63) [69](#source-69), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`)
@@ -555,7 +555,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 60. <a id="source-60"></a> [Terminal core compile cache](../digests/terminal-core-cache.md).
 61. <a id="source-61"></a> [Chat jumps to messages](../digests/chat-jumps.md).
 62. <a id="source-62"></a> [Chat quick replies](../digests/chat-quick-replies.md).
-63. <a id="source-63"></a> [Chat On you view](../digests/chat-on-you.md).
+63. <a id="source-63"></a> [Chat Your call view](../digests/chat-your-call.md).
 64. <a id="source-64"></a> [Exact-session chat attachment](../digests/exact-session-attach.md).
 65. <a id="source-65"></a> [TUI layout restore](../digests/tui-layout-restore.md).
 66. <a id="source-66"></a> [Command cards](../digests/tui-command-chips.md).

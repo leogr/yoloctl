@@ -10,7 +10,7 @@ generation, holder marker identity), also when that read missed the agent's
 reports. A missed read keeps earlier values, with their age, only for the
 same launch; a replacement drops them at once. [1](#source-1) [2](#source-2)
 
-[FACT] The On you view lists a box whose report is a permission, input or
+[FACT] The Your call view lists a box whose report is a permission, input or
 dialog wait (never activity) for a proven launch, keyed by account and
 launch, listed before the questions by the wait's report time; waits with
 the same time are listed by account, the same at every draw. A stale report or a failed latest read keeps the row as "status
@@ -124,8 +124,8 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 ## Sources
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L223) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
-2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L275) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1038).
+2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; yourcall_terminal_test.go.
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/yourcall.go#L275) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1038).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L290) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.

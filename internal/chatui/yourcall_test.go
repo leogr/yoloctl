@@ -13,8 +13,8 @@ func question(to, prompt string) string {
 	return "@" + to + " context for " + prompt + "\n```choices\n" + prompt + "\n- Yes\n- No\n```"
 }
 
-// onYouModel is two joined channels seen by the local account mh (nick human).
-func onYouModel(t *testing.T) (*Model, *[]Outgoing) {
+// yourCallModel is two joined channels seen by the local account mh (nick human).
+func yourCallModel(t *testing.T) (*Model, *[]Outgoing) {
 	t.Helper()
 	m, sends, _ := channelModel(t)
 	m.opts.Account = "mh"
@@ -42,7 +42,7 @@ func arriveIn(m *Model, channel, id, account, nick, text string, at time.Time) {
 }
 
 func rowIDs(m *Model) []string {
-	rows, _ := m.onYouRows()
+	rows, _ := m.yourCallRows()
 	var out []string
 	for _, r := range rows {
 		out = append(out, r.key.channel+"/"+r.key.id)
@@ -52,33 +52,33 @@ func rowIDs(m *Model) []string {
 
 var t0 = time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
 
-func TestOnYouListsAddressedQuestionsAcrossChannelsOldestFirst(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallListsAddressedQuestionsAcrossChannelsOldestFirst(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b1", "sol", "sol", question("human", "Ship it?"), t0.Add(2*time.Minute))
 	arriveIn(m, "#space", "s1", "agy", "agy", question("human", "Which build?"), t0.Add(time.Minute))
 	if got := rowIDs(m); !slices.Equal(got, []string{"#space/s1", "#build/b1"}) {
 		t.Fatalf("rows: %v", got)
 	}
 	unread := m.views["#build"].unread
-	paste(m, onYouCommand)
+	paste(m, yourCallCommand)
 	press(m, tea.KeyEnter, 0)
-	if m.onYou == nil || m.name != "#space" || m.views["#build"].unread != unread {
+	if m.yourCall == nil || m.name != "#space" || m.views["#build"].unread != unread {
 		t.Fatalf("/waiting opens the view over the current channel without reading others")
 	}
 	out := view(m)
-	for _, want := range []string{onYouTitle + " (2)", "Which build?", "Ship it?", " Yes ", " Write a reply ", " Open message ", " Dismiss "} {
+	for _, want := range []string{yourCallTitle + " (2)", "Which build?", "Ship it?", " Yes ", " Write a reply ", " Open message ", " Dismiss "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
 	press(m, tea.KeyEscape, 0)
-	if m.onYou != nil || m.name != "#space" {
+	if m.yourCall != nil || m.name != "#space" {
 		t.Fatal("Esc returns to the channel")
 	}
 }
 
-func TestOnYouLeavesOutWhatIsNotAPersonalQuestion(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallLeavesOutWhatIsNotAPersonalQuestion(t *testing.T) {
+	m, _ := yourCallModel(t)
 	m.Update(MembersMsg{Channel: "#build", Members: []Member{{Nick: "dup", Account: "a1"}}})
 	for i, tc := range []struct{ account, text string }{
 		{"sol", "@human FYI, the notes are ready."},
@@ -94,10 +94,10 @@ func TestOnYouLeavesOutWhatIsNotAPersonalQuestion(t *testing.T) {
 	}
 }
 
-// One resolver for For me and On you: a nickname two accounts used, one in
+// One resolver for For me and Your call: a nickname two accounts used, one in
 // each loaded list, names nobody.
-func TestOnYouAliasConflictAcrossBothLists(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallAliasConflictAcrossBothLists(t *testing.T) {
+	m, _ := yourCallModel(t)
 	v := m.views["#space"]
 	arriveIn(m, "#space", "q", "sol", "sol", question("boss", "Approve?"), t0)
 	arriveIn(m, "#space", "n1", "mh", "boss", "I am boss here", t0)
@@ -111,7 +111,7 @@ func TestOnYouAliasConflictAcrossBothLists(t *testing.T) {
 	}
 }
 
-func TestOnYouClosesOnTheWitnessedAnswerOnly(t *testing.T) {
+func TestYourCallClosesOnTheWitnessedAnswerOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		answer Message
@@ -123,7 +123,7 @@ func TestOnYouClosesOnTheWitnessedAnswerOnly(t *testing.T) {
 		{"other channel", Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "q", Text: "Yes"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, _ := onYouModel(t)
+			m, _ := yourCallModel(t)
 			arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 			m.Update(IncomingMsg{Message: tc.answer})
 			if got := len(rowIDs(m)) == 0; got != tc.closed {
@@ -133,8 +133,8 @@ func TestOnYouClosesOnTheWitnessedAnswerOnly(t *testing.T) {
 	}
 }
 
-func TestOnYouAnswerInEitherListAndOrderClosesOnce(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallAnswerInEitherListAndOrderClosesOnce(t *testing.T) {
+	m, _ := yourCallModel(t)
 	v := m.views["#space"]
 	// The question is in the shown older window; the answer in the live list.
 	v.messages = []Message{{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0}}
@@ -152,15 +152,15 @@ func TestOnYouAnswerInEitherListAndOrderClosesOnce(t *testing.T) {
 	}
 	// Once the question itself is gone, nothing is kept for it.
 	v.messages, v.win = nil, nil
-	m.onYouRows()
-	if len(m.onYouAnswered) != 0 {
-		t.Fatalf("answers of unloaded questions are dropped: %v", m.onYouAnswered)
+	m.yourCallRows()
+	if len(m.yourCallAnswered) != 0 {
+		t.Fatalf("answers of unloaded questions are dropped: %v", m.yourCallAnswered)
 	}
 }
 
-func TestOnYouReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
+func TestYourCallReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
 	for _, state := range []Delivery{Confirmed, Uncertain, Rejected} {
-		m, sends := onYouModel(t)
+		m, sends := yourCallModel(t)
 		arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 		press(m, tea.KeyUp, tea.ModAlt)
 		_ = m.runAction("choice:0")
@@ -180,10 +180,10 @@ func TestOnYouReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
 	}
 }
 
-func TestOnYouDismissIsLocalAndKept(t *testing.T) {
-	m, sends := onYouModel(t)
+func TestYourCallDismissIsLocalAndKept(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	for range 3 { // Yes, No, Write a reply, then Open message, Dismiss
 		press(m, tea.KeyRight, 0)
@@ -196,7 +196,7 @@ func TestOnYouDismissIsLocalAndKept(t *testing.T) {
 	press(m, tea.KeyEscape, 0)
 	alt(m, '2')
 	alt(m, '1')
-	m.openOnYou()
+	m.openYourCall()
 	if len(rowIDs(m)) != 0 {
 		t.Fatal("a dismissal is kept across visits and switches")
 	}
@@ -204,10 +204,10 @@ func TestOnYouDismissIsLocalAndKept(t *testing.T) {
 
 // A reply prepared from the view goes to its channel's composer and waits:
 // Enter does nothing, typing opens that channel with the text, Esc discards.
-func TestOnYouPreparesAnInertReplyInItsChannel(t *testing.T) {
-	m, sends := onYouModel(t)
+func TestYourCallPreparesAnInertReplyInItsChannel(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0) // Yes
 	b := m.views["#build"]
@@ -216,16 +216,16 @@ func TestOnYouPreparesAnInertReplyInItsChannel(t *testing.T) {
 	}
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
-	if len(*sends) != 0 || m.onYou == nil {
+	if len(*sends) != 0 || m.yourCall == nil {
 		t.Fatal("Enter on a prepared reply does nothing")
 	}
 	press(m, tea.KeyEscape, 0)
-	if b.editor.text != "" || b.replyTo != "" || b.prepared || m.onYou == nil {
+	if b.editor.text != "" || b.replyTo != "" || b.prepared || m.yourCall == nil {
 		t.Fatal("Esc discards the prepared reply and stays in the view")
 	}
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.KeyPressMsg(tea.Key{Code: ',', Text: ","}))
-	if m.onYou != nil || m.name != "#build" || m.Draft() != "Yes," || m.prepared || m.replyTo != "q" {
+	if m.yourCall != nil || m.name != "#build" || m.Draft() != "Yes," || m.prepared || m.replyTo != "q" {
 		t.Fatalf("typing edits it in #build: shown %s %q prepared %v", m.name, m.Draft(), m.prepared)
 	}
 	press(m, tea.KeyEnter, 0)
@@ -234,17 +234,17 @@ func TestOnYouPreparesAnInertReplyInItsChannel(t *testing.T) {
 	}
 }
 
-func TestOnYouKeepsAnExistingDraftInTheSourceChannel(t *testing.T) {
-	m, sends := onYouModel(t)
+func TestYourCallKeepsAnExistingDraftInTheSourceChannel(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
 	alt(m, '2')
 	paste(m, "unfinished announcement")
 	alt(m, '1')
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0) // Yes: meets the #build draft
 	press(m, tea.KeyEnter, 0) // Open existing draft
-	if m.onYou != nil || m.name != "#build" || m.Draft() != "unfinished announcement" || !m.held {
+	if m.yourCall != nil || m.name != "#build" || m.Draft() != "unfinished announcement" || !m.held {
 		t.Fatalf("open existing draft: shown %s %q held %v", m.name, m.Draft(), m.held)
 	}
 	press(m, tea.KeyEnter, 0)
@@ -253,28 +253,28 @@ func TestOnYouKeepsAnExistingDraftInTheSourceChannel(t *testing.T) {
 		t.Fatalf("Enter after opening the draft sends nothing: %+v", *sends)
 	}
 	// Back instead leaves everything as it was.
-	m2, _ := onYouModel(t)
+	m2, _ := yourCallModel(t)
 	arriveIn(m2, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
 	alt(m2, '2')
 	paste(m2, "draft")
 	alt(m2, '1')
-	m2.openOnYou()
+	m2.openYourCall()
 	view(m2)
 	press(m2, tea.KeyEnter, 0)
 	press(m2, tea.KeyRight, 0)
 	press(m2, tea.KeyEnter, 0) // Back
-	if m2.onYou == nil || m2.onYou.conflict != nil || m2.name != "#space" || m2.views["#build"].editor.text != "draft" {
+	if m2.yourCall == nil || m2.yourCall.conflict != nil || m2.name != "#space" || m2.views["#build"].editor.text != "draft" {
 		t.Fatal("Back keeps the view and the draft")
 	}
 }
 
 // Pastes, in either form, edit the prepared reply in its own channel.
-func TestOnYouPasteEditsThePreparedReplyOnly(t *testing.T) {
+func TestYourCallPasteEditsThePreparedReplyOnly(t *testing.T) {
 	for _, bracketed := range []bool{false, true} {
-		m, _ := onYouModel(t)
+		m, _ := yourCallModel(t)
 		arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
 		paste(m, "space draft")
-		m.openOnYou()
+		m.openYourCall()
 		view(m)
 		press(m, tea.KeyEnter, 0) // Yes, prepared in #build
 		if bracketed {
@@ -291,8 +291,8 @@ func TestOnYouPasteEditsThePreparedReplyOnly(t *testing.T) {
 		}
 	}
 	// With nothing prepared, a paste edits nothing.
-	m, _ := onYouModel(t)
-	m.openOnYou()
+	m, _ := yourCallModel(t)
+	m.openYourCall()
 	m.Update(tea.PasteMsg{Content: "stray"})
 	m.Update(tea.PasteStartMsg{})
 	m.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
@@ -302,7 +302,7 @@ func TestOnYouPasteEditsThePreparedReplyOnly(t *testing.T) {
 	}
 }
 
-func TestOnYouNeedsConfirmedMembershipAndNeverJoins(t *testing.T) {
+func TestYourCallNeedsConfirmedMembershipAndNeverJoins(t *testing.T) {
 	m, sends, actions := channelModel(t)
 	m.opts.Account = "mh"
 	m.Update(CatalogMsg{Generation: 2, Default: "#space", Channels: []ChannelInfo{{Name: "#space"}, {Name: "#build"}, {Name: "#ops"}}, Applied: true})
@@ -311,7 +311,7 @@ func TestOnYouNeedsConfirmedMembershipAndNeverJoins(t *testing.T) {
 	if got := rowIDs(m); !slices.Equal(got, []string{"#build/q"}) {
 		t.Fatalf("only joined channels count: %v", got)
 	}
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0) // prepared in #build
 	m.Update(MembershipMsg{Channel: "#build", State: "kicked"})
@@ -321,12 +321,12 @@ func TestOnYouNeedsConfirmedMembershipAndNeverJoins(t *testing.T) {
 	}
 }
 
-func TestOnYouKeepsTheChannelSelectionAndCountsHiddenArrivals(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallKeepsTheChannelSelectionAndCountsHiddenArrivals(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#space", "a", "sol", "sol", "hello", t0)
 	press(m, tea.KeyUp, tea.ModAlt)
 	picked, focus := m.picked, m.focus
-	m.openOnYou()
+	m.openYourCall()
 	arriveIn(m, "#space", "b", "agy", "agy", "@human look", t0)
 	if m.unread != 1 || m.unreadMentions != 1 {
 		t.Fatalf("arrivals under the view are unread: %d %d", m.unread, m.unreadMentions)
@@ -337,8 +337,8 @@ func TestOnYouKeepsTheChannelSelectionAndCountsHiddenArrivals(t *testing.T) {
 	}
 }
 
-func TestOnYouRemembersAnswersSeenWhileClosed(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallRemembersAnswersSeenWhileClosed(t *testing.T) {
+	m, _ := yourCallModel(t)
 	v := m.views["#space"]
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 	// My answer from another client arrives while the view is closed, then
@@ -352,35 +352,35 @@ func TestOnYouRemembersAnswersSeenWhileClosed(t *testing.T) {
 	}
 }
 
-func TestOnYouGapAfterEvictingTheStart(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallGapAfterEvictingTheStart(t *testing.T) {
+	m, _ := yourCallModel(t)
 	v := m.views["#space"]
 	v.historyEnd = true
-	_, gaps := m.onYouRows()
+	_, gaps := m.yourCallRows()
 	if slices.Contains(gaps, "#space") {
 		t.Fatal("history start reached: no gap")
 	}
 	v.evictedOldest = true
-	if _, gaps := m.onYouRows(); !slices.Contains(gaps, "#space") {
+	if _, gaps := m.yourCallRows(); !slices.Contains(gaps, "#space") {
 		t.Fatal("the start was evicted since: a gap again")
 	}
 }
 
-func TestOnYouCachesInTheSourceChannel(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallCachesInTheSourceChannel(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	if len(m.views["#space"].choices) != 0 || len(m.views["#build"].choices) != 1 {
 		t.Fatalf("the source channel owns its recognition: space %d build %d", len(m.views["#space"].choices), len(m.views["#build"].choices))
 	}
 }
 
-func TestOnYouFocusedActionStaysVisible(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallFocusedActionStaysVisible(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", "@human line one\nline two\nline three\nline four\n```choices\nGo?\n- Yes\n- No\n```", t0)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
-	m.openOnYou()
+	m.openYourCall()
 	press(m, tea.KeyEnter, 0) // opens the request below the split
 	for range 4 {
 		press(m, tea.KeyRight, 0)
@@ -390,10 +390,10 @@ func TestOnYouFocusedActionStaysVisible(t *testing.T) {
 	}
 }
 
-func TestOnYouClickActsOnRelease(t *testing.T) {
-	m, sends := onYouModel(t)
+func TestYourCallClickActsOnRelease(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	x, y := screenCell(t, m, "Dismiss")
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: 0, Y: 0, Button: tea.MouseLeft})
@@ -406,11 +406,11 @@ func TestOnYouClickActsOnRelease(t *testing.T) {
 	}
 }
 
-func TestOnYouComposerAndFooterDescribeTheView(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallComposerAndFooterDescribeTheView(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 	paste(m, "my draft")
-	m.openOnYou()
+	m.openYourCall()
 	out := view(m)
 	if strings.Contains(out, "my draft") || strings.Contains(out, "Enter send") || !strings.Contains(out, "Enter run") || !strings.Contains(out, "Esc close") {
 		t.Fatalf("the composer and footer describe the view:\n%s", out)
@@ -423,39 +423,39 @@ func TestOnYouComposerAndFooterDescribeTheView(t *testing.T) {
 	}
 }
 
-func TestOnYouOpenMessageAndPickerRow(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallOpenMessageAndPickerRow(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
 	press(m, 'g', tea.ModCtrl)
 	for range len(m.order) {
 		press(m, tea.KeyDown, 0)
 	}
-	if !strings.Contains(view(m), onYouTitle+" (1)") {
+	if !strings.Contains(view(m), yourCallTitle+" (1)") {
 		t.Fatalf("the picker lists the view with its count:\n%s", view(m))
 	}
 	press(m, tea.KeyEnter, 0)
-	if m.onYou == nil || m.name != "#space" {
+	if m.yourCall == nil || m.name != "#space" {
 		t.Fatal("the picker's last row opens the view")
 	}
 	press(m, 'g', tea.ModCtrl)
 	press(m, tea.KeyEnter, 0) // index 0: #space
-	if m.onYou != nil || m.name != "#space" {
+	if m.yourCall != nil || m.name != "#space" {
 		t.Fatal("a channel row still opens its channel and leaves the view")
 	}
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	for range 3 {
 		press(m, tea.KeyRight, 0)
 	}
 	press(m, tea.KeyEnter, 0) // Open message
-	if m.onYou != nil || m.name != "#build" {
+	if m.yourCall != nil || m.name != "#build" {
 		t.Fatalf("Open message goes to the question: %s", m.name)
 	}
 }
 
-func TestOnYouEmptyAndNarrow(t *testing.T) {
-	m, _ := onYouModel(t)
-	m.openOnYou()
+func TestYourCallEmptyAndNarrow(t *testing.T) {
+	m, _ := yourCallModel(t)
+	m.openYourCall()
 	if !strings.Contains(view(m), "No requests in loaded chat or current agent reports.") {
 		t.Fatalf("empty text:\n%s", view(m))
 	}
@@ -476,15 +476,15 @@ func TestOnYouEmptyAndNarrow(t *testing.T) {
 	}
 }
 
-func TestOnYouPaddingRowsAreInert(t *testing.T) {
-	m, sends := onYouModel(t)
+func TestYourCallPaddingRowsAreInert(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	for y := m.layout.inputTop - 2; y <= m.layout.inputTop+2; y++ {
 		click(m, 2, y)
 	}
-	if m.focus == focusComposer && m.onYou == nil || len(*sends) != 0 {
+	if m.focus == focusComposer && m.yourCall == nil || len(*sends) != 0 {
 		t.Fatal("clicks around the hint reach no editor")
 	}
 	if h, ok := m.hitAt(2, m.layout.inputTop+1); ok && h.area == hitComposer {
@@ -494,24 +494,24 @@ func TestOnYouPaddingRowsAreInert(t *testing.T) {
 
 // Moving to another question withdraws the view's prepared action: a paste
 // then edits nothing, and the reply stays prepared, inert, in its channel.
-func TestOnYouPasteFollowsTheVisibleQuestion(t *testing.T) {
-	m, sends := onYouModel(t)
+func TestYourCallPasteFollowsTheVisibleQuestion(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
 	arriveIn(m, "#space", "s", "sol", "sol", question("human", "Space?"), t0.Add(time.Minute))
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0) // Yes for #build
 	press(m, tea.KeyDown, 0)  // the #space question
 	m.Update(tea.PasteMsg{Content: ", Tuesday"})
 	press(m, tea.KeyEnter, 0) // Yes for #space
 	b := m.views["#build"]
-	if b.editor.text != "Yes" || !b.prepared || len(*sends) != 0 || m.onYou == nil {
+	if b.editor.text != "Yes" || !b.prepared || len(*sends) != 0 || m.yourCall == nil {
 		t.Fatalf("#build kept its untouched reply: %q prepared %v sends %v", b.editor.text, b.prepared, *sends)
 	}
 	// The row of a prepared reply disappears (answered elsewhere): withdrawn.
-	m2, _ := onYouModel(t)
+	m2, _ := yourCallModel(t)
 	arriveIn(m2, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	m2.openOnYou()
+	m2.openYourCall()
 	view(m2)
 	press(m2, tea.KeyEnter, 0)
 	m2.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
@@ -521,10 +521,10 @@ func TestOnYouPasteFollowsTheVisibleQuestion(t *testing.T) {
 	}
 }
 
-func TestOnYouUnreadStaysUntilTheChannelIsShown(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallUnreadStaysUntilTheChannelIsShown(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	arriveIn(m, "#space", "x", "agy", "agy", "@human look", t0)
@@ -536,31 +536,31 @@ func TestOnYouUnreadStaysUntilTheChannelIsShown(t *testing.T) {
 
 // Answered elsewhere after a reply was prepared: the view is empty, and Esc
 // closes it, keeping the prepared reply in its channel.
-func TestOnYouEscAfterTheLastRowWasAnsweredKeepsTheReply(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallEscAfterTheLastRowWasAnsweredKeepsTheReply(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
 	view(m)
 	press(m, tea.KeyEscape, 0)
-	if m.onYou != nil || m.views["#build"].editor.text != "Yes" {
-		t.Fatalf("Esc closes and keeps the reply: open %v, #build %q", m.onYou != nil, m.views["#build"].editor.text)
+	if m.yourCall != nil || m.views["#build"].editor.text != "Yes" {
+		t.Fatalf("Esc closes and keeps the reply: open %v, #build %q", m.yourCall != nil, m.views["#build"].editor.text)
 	}
 }
 
 // A reply prepared for a question in the covered channel: showing it reads
 // what arrived meanwhile.
-func TestOnYouShowingTheCoveredChannelReadsIt(t *testing.T) {
-	m, _ := onYouModel(t)
+func TestYourCallShowingTheCoveredChannelReadsIt(t *testing.T) {
+	m, _ := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openOnYou()
+	m.openYourCall()
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	arriveIn(m, "#space", "x", "agy", "agy", "@human look", t0)
 	press(m, tea.KeyTab, 0)
-	if m.onYou != nil || m.name != "#space" || m.unread != 0 || m.unreadMentions != 0 || m.Draft() != "Yes" {
+	if m.yourCall != nil || m.name != "#space" || m.unread != 0 || m.unreadMentions != 0 || m.Draft() != "Yes" {
 		t.Fatalf("shown at the latest: %s unread %d/%d %q", m.name, m.unread, m.unreadMentions, m.Draft())
 	}
 }

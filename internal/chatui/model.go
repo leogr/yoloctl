@@ -286,7 +286,7 @@ type Options struct {
 	Peek func(req PeekRequest) PeekHandle
 	// TerminalPeek is "live" (Act here is offered) or "readonly".
 	TerminalPeek string
-	YourCall     YourCallOptions // Your call's remembered Dismiss (onyou.go)
+	YourCall     YourCallOptions // Your call's remembered Dismiss (yourcall.go)
 	// SaveNick persists a new display nickname and answers NickSavedMsg.
 	SaveNick func(nick string) tea.Cmd
 	// Reconnect restarts the client stream with saved settings. The host
@@ -478,11 +478,11 @@ type Model struct {
 	// last reconciled with (see reconcile).
 	self  string
 	bound nameBindings
-	// onYou is the open On you view (onyou.go), nil while a channel shows.
+	// yourCall is the open Your call view (yourcall.go), nil while a channel shows.
 	// Its answered and dismissed questions outlive it until chat closes.
-	onYou          *onYouState
-	onYouAnswered  map[questionKey]bool
-	onYouDismissed map[questionKey]bool
+	yourCall          *yourCallState
+	yourCallAnswered  map[questionKey]bool
+	yourCallDismissed map[questionKey]bool
 	// peekKey names the running screen (peek.go), peekHandle drives
 	// it, peek is its newest frame.
 	peekRow    string // the row whose preview runs
@@ -657,8 +657,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case tea.PasteStartMsg:
-		if m.onYou != nil && m.onYou.prepared != nil {
-			m.editPreparedFromOnYou("") // the paste edits the prepared reply
+		if m.yourCall != nil && m.yourCall.prepared != nil {
+			m.editPreparedFromYourCall("") // the paste edits the prepared reply
 		}
 		m.pasting = true
 		m.suggest = nil
@@ -675,8 +675,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.linkPrompt != nil || m.overlay != nil {
 			break
 		}
-		if m.onYou != nil {
-			m.onYouPaste(msg.Content)
+		if m.yourCall != nil {
+			m.yourCallPaste(msg.Content)
 			break
 		}
 		m.quitArmed = false
@@ -803,7 +803,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case AgentsMsg:
 		m.agents(msg)
 	case DismissSavedMsg:
-		m.onYouRemembered(msg)
+		m.yourCallRemembered(msg)
 	case TopicMsg:
 		if m.deletedView(msg.Channel) {
 			break
@@ -1035,7 +1035,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.noticeLevel <= levelOK {
 		m.clearNotice()
 	}
-	if m.pasting && m.onYou != nil {
+	if m.pasting && m.yourCall != nil {
 		// No editor takes a paste while the view covers it; the live
 		// screen, while acting, takes it as text.
 		// The whole paste is sent at its end, as one input.
@@ -1069,15 +1069,15 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	// extended committed text above/below always goes to the composer.
 	// Act here and its held state own every key, before any other action
 	// such as Reconnect can take one.
-	if m.onYou != nil && (m.acting || m.actHold != "") {
-		cmd, _ := m.onYouKey(k, strings.ToLower(k.Keystroke()))
+	if m.yourCall != nil && (m.acting || m.actHold != "") {
+		cmd, _ := m.yourCallKey(k, strings.ToLower(k.Keystroke()))
 		return cmd
 	}
 	if cmd, handled := m.reopenKey(k); handled {
 		return cmd
 	}
-	if m.onYou != nil {
-		if cmd, handled := m.onYouKey(k, strings.ToLower(k.Keystroke())); handled {
+	if m.yourCall != nil {
+		if cmd, handled := m.yourCallKey(k, strings.ToLower(k.Keystroke())); handled {
 			return cmd
 		}
 	}
@@ -1743,9 +1743,9 @@ func (m *Model) slashCommand(text string) (tea.Cmd, bool) {
 	case len(fields) == 1 && fields[0] == "/settings":
 		clear()
 		m.openSettings()
-	case len(fields) == 1 && fields[0] == onYouCommand:
+	case len(fields) == 1 && fields[0] == yourCallCommand:
 		clear()
-		m.openOnYou()
+		m.openYourCall()
 	case len(fields) == 1 && fields[0] == "/participants":
 		clear()
 		m.toggleParticipants()
@@ -1815,10 +1815,10 @@ func (m *Model) delivery(d DeliveryMsg) {
 			msg.Error = ""
 			if msg.ReplyTo != "" && d.MessageID != "" {
 				// The receipt alone closes the question it answers.
-				if m.onYouAnswered == nil {
-					m.onYouAnswered = map[questionKey]bool{}
+				if m.yourCallAnswered == nil {
+					m.yourCallAnswered = map[questionKey]bool{}
 				}
-				m.onYouAnswered[questionKey{m.name, msg.ReplyTo}] = true
+				m.yourCallAnswered[questionKey{m.name, msg.ReplyTo}] = true
 			}
 			if m.inflight == d.ID && m.editor.revision == m.sentRevision && m.replyRevision == m.sentReplyRevision && m.editor.text == m.sentDraft {
 				mixed := m.editor.remainder
@@ -1911,7 +1911,7 @@ func (m *Model) incoming(msg Message) {
 	if m.filter != nil && !msg.Replay && !m.arrivalShown(msg) {
 		m.filter.hiddenNew++
 	}
-	if (!m.follow || !m.isCurrent() || m.onYou != nil) && !msg.Replay {
+	if (!m.follow || !m.isCurrent() || m.yourCall != nil) && !msg.Replay {
 		m.unread++
 		if msg.Account != m.opts.Account && mentions(msg.Text, m.selfNames()) {
 			m.unreadMentions++

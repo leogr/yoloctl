@@ -75,7 +75,7 @@ type TUI struct {
 
 // TUIChat is how the chat view behaves.
 type TUIChat struct {
-	// TerminalPeek is what the On you view offers for a waiting terminal:
+	// TerminalPeek is what the Your call view offers for a waiting terminal:
 	// "live" (default) adds Act here, a live view that takes keys after an
 	// explicit choice; "readonly" shows the read-only screen and Attach.
 	TerminalPeek string `yaml:"terminal_peek,omitempty"`

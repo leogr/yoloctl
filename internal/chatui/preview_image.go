@@ -856,7 +856,7 @@ func swapText(dl displayLine, s, e int, text string) displayLine {
 
 // autoPreview shows the newest image chip in view by itself, once per file in
 // this view. In view means on the last frame drawn while the person reads
-// the latest messages (following, no window or On you view over them):
+// the latest messages (following, no window or Your call view over them):
 // someone reading older messages gets no automatic preview and no rows move
 // under them. Never a ≡ chip, a refused file, a file the person hid or one
 // already asked for; one automatic request at a time; and it never takes a
@@ -864,7 +864,7 @@ func swapText(dl displayLine, s, e int, text string) displayLine {
 // The host refuses it from a chat in a background tab.
 func (m *Model) autoPreview() tea.Cmd {
 	if m.opts.PreviewImage == nil || !m.previewCap.Supported || !m.trueColor || m.source ||
-		!m.follow || m.cur.win != nil || m.onYou != nil || m.overlay != nil || m.linkPrompt != nil ||
+		!m.follow || m.cur.win != nil || m.yourCall != nil || m.overlay != nil || m.linkPrompt != nil ||
 		m.autoWaitShown || len(m.lastTranscript) == 0 {
 		// A window, prompt or other view over the messages hides them; a
 		// pane the host said is hidden waits until the host says shown.

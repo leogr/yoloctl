@@ -17,9 +17,9 @@ import (
 // the ID and command stay stable so references to the view survive a
 // rename.
 const (
-	onYouTitle   = "Your call"
-	onYouViewID  = "on-you"
-	onYouCommand = "/waiting"
+	yourCallTitle   = "Your call"
+	yourCallViewID  = "on-you"
+	yourCallCommand = "/waiting"
 )
 
 // DismissedMessage is one request dismissed in Your call: its channel and
@@ -56,8 +56,8 @@ type DismissSavedMsg struct {
 // questionKey names one question: its channel and server message ID.
 type questionKey struct{ channel, id string }
 
-// onYouRow is one request in the view.
-type onYouRow struct {
+// yourCallRow is one request in the view.
+type yourCallRow struct {
 	key     questionKey
 	msg     Message // a terminal wait's row has only Time, its report's time
 	choices markdownview.Choices
@@ -85,10 +85,10 @@ func terminalKey(account string, l LaunchIdentity) questionKey {
 	return questionKey{"", "term:" + account + "\x00" + l.BoxID + "\x00" + strconv.FormatUint(l.Generation, 10) + "\x00" + l.Holder}
 }
 
-// onYouState is the open view. It owns no channel state: opening and
+// yourCallState is the open view. It owns no channel state: opening and
 // closing it leaves every channel's unread counts, reading position,
 // selection, filter and draft as they were.
-type onYouState struct {
+type yourCallState struct {
 	sel questionKey // the selected row, kept by identity
 	// index is the selected row's last position: when the selected request
 	// leaves the list, the one now at that position is selected instead.
@@ -108,7 +108,7 @@ type onYouState struct {
 	// the rows of each pane from its scroll. lead counts the rows above the
 	// panes (the hold line).
 	top, width, height, lead int
-	listW, seenWidth         int // seenWidth: the width onYouSettle last saw
+	listW, seenWidth         int // seenWidth: the width yourCallSettle last saw
 	listRows, detailRows     []transcriptRow
 	listScroll, detailScroll int
 	// The wheel moved a pane: keep its scroll instead of following the
@@ -122,9 +122,9 @@ type onYouState struct {
 	model *Model // for the live screen's state
 }
 
-// actOnYou runs one of a row's actions (value: the action, extra: the row's
+// actYourCall runs one of a row's actions (value: the action, extra: the row's
 // key as channel NUL id).
-const actOnYou actionKind = 18
+const actYourCall actionKind = 18
 
 func (k questionKey) extra() string { return k.channel + "\x00" + k.id }
 
@@ -149,9 +149,9 @@ func (m *Model) mentionsMe(text string, b nameBindings) bool {
 	return found
 }
 
-// onYouChannel reports whether a channel's questions are listed and can be
+// yourCallChannel reports whether a channel's questions are listed and can be
 // answered: one with confirmed membership, or the legacy single channel.
-func (m *Model) onYouChannel(v *channelView) bool {
+func (m *Model) yourCallChannel(v *channelView) bool {
 	return v != nil && !v.deleted && (v.membership == "joined" || v.membership == "" && strings.EqualFold(v.name, m.opts.Channel))
 }
 
@@ -162,27 +162,27 @@ func (m *Model) observeAnswer(msg Message) {
 	if msg.ReplyTo == "" || msg.ID == "" || m.opts.Account == "" || msg.Account != m.opts.Account || !confirmedMessage(msg) {
 		return
 	}
-	if m.onYouAnswered == nil {
-		m.onYouAnswered = map[questionKey]bool{}
+	if m.yourCallAnswered == nil {
+		m.yourCallAnswered = map[questionKey]bool{}
 	}
-	m.onYouAnswered[questionKey{m.name, msg.ReplyTo}] = true
+	m.yourCallAnswered[questionKey{m.name, msg.ReplyTo}] = true
 }
 
-// onYouRows lists the boxes and questions waiting on this person, in the
-// loaded history of every joined channel (sortOnYou), and the channels whose
+// yourCallRows lists the boxes and questions waiting on this person, in the
+// loaded history of every joined channel (sortYourCall), and the channels whose
 // older history is not loaded. A question is a confirmed message from
 // another authenticated account that ends with a choices block and mentions
 // this account anywhere (mentionsMe). It leaves the list when this
 // account's confirmed reply to it is witnessed, on a local Dismiss, or with
 // the channel.
-func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
+func (m *Model) yourCallRows() (rows []yourCallRow, gaps []string) {
 	rows = m.terminalRows(time.Now())
 	if m.opts.Account == "" {
-		sortOnYou(rows, nil)
+		sortYourCall(rows, nil)
 		return rows, nil
 	}
-	if m.onYouAnswered == nil {
-		m.onYouAnswered = map[questionKey]bool{}
+	if m.yourCallAnswered == nil {
+		m.yourCallAnswered = map[questionKey]bool{}
 	}
 	m.seedDismissed()
 	b := m.bindings()
@@ -191,7 +191,7 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 	for i, name := range m.order {
 		order[name] = i
 		v := m.views[name]
-		if !m.onYouChannel(v) {
+		if !m.yourCallChannel(v) {
 			continue
 		}
 		end := (v.historyEnd || v.win != nil && v.win.live.historyEnd) && !v.evictedOldest
@@ -205,28 +205,28 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 				}
 				loaded[questionKey{name, msg.ID}] = true
 				if msg.ReplyTo != "" && msg.Account == m.opts.Account && confirmedMessage(msg) {
-					m.onYouAnswered[questionKey{name, msg.ReplyTo}] = true
+					m.yourCallAnswered[questionKey{name, msg.ReplyTo}] = true
 				}
 			}
 		}
 	}
 	// An answer is remembered while its question is loaded, even if the
 	// answer itself left both lists.
-	for k := range m.onYouAnswered {
+	for k := range m.yourCallAnswered {
 		if !loaded[k] {
-			delete(m.onYouAnswered, k)
+			delete(m.yourCallAnswered, k)
 		}
 	}
 	seen := map[questionKey]bool{}
 	for _, name := range m.order {
 		v := m.views[name]
-		if !m.onYouChannel(v) {
+		if !m.yourCallChannel(v) {
 			continue
 		}
 		for _, list := range v.lists() {
 			for _, msg := range list {
 				k := questionKey{name, msg.ID}
-				if msg.ID == "" || seen[k] || m.onYouAnswered[k] || m.onYouDismissed[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
+				if msg.ID == "" || seen[k] || m.yourCallAnswered[k] || m.yourCallDismissed[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
 					continue
 				}
 				seen[k] = true
@@ -240,20 +240,20 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 				if !m.mentionsMe(msg.Text, b) {
 					continue
 				}
-				rows = append(rows, onYouRow{key: k, msg: msg, choices: c})
+				rows = append(rows, yourCallRow{key: k, msg: msg, choices: c})
 			}
 		}
 	}
-	sortOnYou(rows, order)
+	sortYourCall(rows, order)
 	return rows, gaps
 }
 
-// sortOnYou orders boxes before questions, since a waiting agent stops
+// sortYourCall orders boxes before questions, since a waiting agent stops
 // until someone answers, then each group oldest first. Boxes reported at the
 // same time keep their account order (terminalRows); questions sent at the
 // same time follow the channels' order.
-func sortOnYou(rows []onYouRow, order map[string]int) {
-	slices.SortStableFunc(rows, func(a, b onYouRow) int {
+func sortYourCall(rows []yourCallRow, order map[string]int) {
+	slices.SortStableFunc(rows, func(a, b yourCallRow) int {
 		if (a.wait != nil) != (b.wait != nil) {
 			if a.wait != nil {
 				return -1
@@ -272,8 +272,8 @@ func sortOnYou(rows []onYouRow, order map[string]int) {
 // taken from activity, or an unproven launch lists nothing. They come in
 // account order, so waits reported at the same instant keep their places
 // from one draw to the next.
-func (m *Model) terminalRows(now time.Time) []onYouRow {
-	var rows []onYouRow
+func (m *Model) terminalRows(now time.Time) []yourCallRow {
+	var rows []yourCallRow
 	for _, account := range slices.Sorted(maps.Keys(m.runtime)) {
 		rt := m.runtime[account]
 		id := m.opts.Identities[account]
@@ -291,7 +291,7 @@ func (m *Model) terminalRows(now time.Time) []onYouRow {
 		// A stale report, or a failed latest read, no longer proves the
 		// launch: the wait stays visible without an action.
 		unavailable := runtimeStale(rt, now) || m.runtimeErr != ""
-		rows = append(rows, onYouRow{key: terminalKey(account, rt.Launch), msg: Message{Time: st.At},
+		rows = append(rows, yourCallRow{key: terminalKey(account, rt.Launch), msg: Message{Time: st.At},
 			wait: &terminalWait{account: account, name: w.name, state: st, launch: rt.Launch, unavailable: unavailable}})
 	}
 	// The space's agent boxes outside the room, by name: the same waits and
@@ -304,7 +304,7 @@ func (m *Model) terminalRows(now time.Time) []onYouRow {
 			continue
 		}
 		unavailable := runtimeStale(rt, now) || m.runtimeErr != ""
-		rows = append(rows, onYouRow{key: terminalKey("", rt.Launch), msg: Message{Time: st.At},
+		rows = append(rows, yourCallRow{key: terminalKey("", rt.Launch), msg: Message{Time: st.At},
 			wait: &terminalWait{name: oneLine(name), state: st, launch: rt.Launch, unavailable: unavailable}})
 	}
 	return rows
@@ -317,18 +317,18 @@ func confirmedMessage(msg Message) bool {
 	return msg.Delivery == "" || msg.Delivery == Confirmed
 }
 
-// onYouCount is the number of requests the view lists now.
-func (m *Model) onYouCount() int {
-	rows, _ := m.onYouRows()
+// yourCallCount is the number of requests the view lists now.
+func (m *Model) yourCallCount() int {
+	rows, _ := m.yourCallRows()
 	return len(rows)
 }
 
-// openOnYou shows the view. It is the one entry point, for the picker, the
+// openYourCall shows the view. It is the one entry point, for the picker, the
 // command and any later reference to the view by its ID.
 // The channel's selection and focus stay as they were.
-func (m *Model) openOnYou() {
-	if m.onYou == nil {
-		m.onYou = &onYouState{model: m}
+func (m *Model) openYourCall() {
+	if m.yourCall == nil {
+		m.yourCall = &yourCallState{model: m}
 	}
 	m.overlay = nil
 	m.suggest = nil
@@ -341,20 +341,20 @@ func (m *Model) openOnYou() {
 
 // seedDismissed starts the dismissed list from the remembered one.
 func (m *Model) seedDismissed() {
-	if m.onYouDismissed != nil {
+	if m.yourCallDismissed != nil {
 		return
 	}
-	m.onYouDismissed = map[questionKey]bool{}
+	m.yourCallDismissed = map[questionKey]bool{}
 	for _, d := range m.opts.YourCall.Dismissed {
-		m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+		m.yourCallDismissed[questionKey{d.Channel, d.ID}] = true
 	}
 }
 
-// onYouRemembered takes a write's answer: the whole list (what another
+// yourCallRemembered takes a write's answer: the whole list (what another
 // window dismissed hides here too), or why nothing was remembered. An
 // answer for another room or person (the session changed meanwhile) is not
 // applied.
-func (m *Model) onYouRemembered(msg DismissSavedMsg) {
+func (m *Model) yourCallRemembered(msg DismissSavedMsg) {
 	if msg.Scope != m.opts.YourCall.Scope {
 		return
 	}
@@ -364,7 +364,7 @@ func (m *Model) onYouRemembered(msg DismissSavedMsg) {
 	}
 	m.seedDismissed()
 	for _, d := range msg.Dismissed {
-		m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+		m.yourCallDismissed[questionKey{d.Channel, d.ID}] = true
 	}
 }
 
@@ -396,46 +396,46 @@ func (m *Model) setYourCall(yc YourCallOptions) {
 	}
 	m.opts.YourCall = yc
 	if !same {
-		m.onYouDismissed, m.onYouAnswered = nil, nil
+		m.yourCallDismissed, m.yourCallAnswered = nil, nil
 	}
 	m.seedDismissed()
 	for _, d := range yc.Dismissed {
-		m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+		m.yourCallDismissed[questionKey{d.Channel, d.ID}] = true
 	}
-	if why := yc.Unavailable; why != "" && m.onYou != nil {
+	if why := yc.Unavailable; why != "" && m.yourCall != nil {
 		m.opts.YourCall.Unavailable = "" // said now
 		m.say(levelWarn, "Earlier dismissals are not remembered: "+why)
 	}
 }
 
-// closeOnYou ends the view. Arrivals while it covered the channel stay
-// unread until that channel is shown (leaveOnYou, or a later switch).
-func (m *Model) closeOnYou() {
-	m.onYou = nil
+// closeYourCall ends the view. Arrivals while it covered the channel stay
+// unread until that channel is shown (leaveYourCall, or a later switch).
+func (m *Model) closeYourCall() {
+	m.yourCall = nil
 	m.touch()
 }
 
-// leaveOnYou closes the view onto the channel it covered, now shown again:
+// leaveYourCall closes the view onto the channel it covered, now shown again:
 // at the latest, what arrived meanwhile is read.
-func (m *Model) leaveOnYou() {
-	m.closeOnYou()
+func (m *Model) leaveYourCall() {
+	m.closeYourCall()
 	if m.follow {
 		m.unread, m.unreadMentions = 0, 0
 	}
 }
 
-// onYouSelected returns the selected row and its index, keeping the
+// yourCallSelected returns the selected row and its index, keeping the
 // selection by identity; a selection that left the list moves to the row
 // now at its place.
-func (m *Model) onYouSelected(rows []onYouRow) (int, bool) {
-	o := m.onYou
+func (m *Model) yourCallSelected(rows []yourCallRow) (int, bool) {
+	o := m.yourCall
 	if len(rows) == 0 {
 		// Nothing to act on: a pending action is withdrawn, so Esc closes. A
 		// request arriving later starts with no action focused.
 		o.sel, o.action, o.prepared, o.conflict, o.open = questionKey{}, -1, nil, nil, false
 		return -1, false
 	}
-	i := slices.IndexFunc(rows, func(r onYouRow) bool { return r.key == o.sel })
+	i := slices.IndexFunc(rows, func(r yourCallRow) bool { return r.key == o.sel })
 	switch {
 	case i >= 0:
 	case o.sel == questionKey{}:
@@ -460,7 +460,7 @@ func (m *Model) onYouSelected(rows []onYouRow) (int, bool) {
 // selected one: a reply prepared from here stays prepared, inert, in its
 // channel, but no key, paste or click here reaches it any more.
 func (m *Model) withdrawElsewhere() {
-	o := m.onYou
+	o := m.yourCall
 	if o.prepared != nil && *o.prepared != o.sel {
 		m.say(levelInfo, "The reply stays prepared in "+o.prepared.channel)
 		o.prepared = nil
@@ -473,50 +473,50 @@ func (m *Model) withdrawElsewhere() {
 // preparedShown reports whether the view's prepared reply belongs to the
 // row it shows selected now.
 func (m *Model) preparedShown() bool {
-	rows, _ := m.onYouRows()
-	m.onYouSelected(rows)
+	rows, _ := m.yourCallRows()
+	m.yourCallSelected(rows)
 	if len(rows) == 0 {
-		m.onYou.prepared, m.onYou.conflict = nil, nil
+		m.yourCall.prepared, m.yourCall.conflict = nil, nil
 	}
-	return m.onYou.prepared != nil
+	return m.yourCall.prepared != nil
 }
 
-type onYouAction struct{ id, label string }
+type yourCallAction struct{ id, label string }
 
-// onYouActions are a selected row's actions: its choices, Write a reply,
+// yourCallActions are a selected row's actions: its choices, Write a reply,
 // Open message and Dismiss.
-func (o *onYouState) actions(r onYouRow) []onYouAction {
+func (o *yourCallState) actions(r yourCallRow) []yourCallAction {
 	if r.wait != nil {
 		if r.wait.unavailable {
 			return nil
 		}
 		if o.model != nil && o.model.acting {
-			return []onYouAction{{"back", "Back"}, {"attach", "Full session"}}
+			return []yourCallAction{{"back", "Back"}, {"attach", "Full session"}}
 		}
 		if o.model != nil && o.model.livePeek() {
-			return []onYouAction{{"act", "Act here"}, {"attach", "Attach to this session"}}
+			return []yourCallAction{{"act", "Act here"}, {"attach", "Attach to this session"}}
 		}
-		return []onYouAction{{"attach", "Attach to this session"}}
+		return []yourCallAction{{"attach", "Attach to this session"}}
 	}
 	if o.conflict != nil && *o.conflict == r.key {
-		return []onYouAction{{"open-draft", "Open existing draft"}, {"back", "Back"}}
+		return []yourCallAction{{"open-draft", "Open existing draft"}, {"back", "Back"}}
 	}
-	out := make([]onYouAction, 0, len(r.choices.Labels)+3)
+	out := make([]yourCallAction, 0, len(r.choices.Labels)+3)
 	for _, label := range r.choices.Labels {
-		out = append(out, onYouAction{"choice:" + label, label})
+		out = append(out, yourCallAction{"choice:" + label, label})
 	}
-	return append(out, onYouAction{"write", writeReplyLabel}, onYouAction{"open", "Open message"}, onYouAction{"dismiss", "Dismiss"})
+	return append(out, yourCallAction{"write", writeReplyLabel}, yourCallAction{"open", "Open message"}, yourCallAction{"dismiss", "Dismiss"})
 }
 
-// onYouHeading is the view's name and count, for the top band and picker.
-func (m *Model) onYouHeading() string {
-	return fmt.Sprintf("%s (%d)", onYouTitle, m.onYouCount())
+// yourCallHeading is the view's name and count, for the top band and picker.
+func (m *Model) yourCallHeading() string {
+	return fmt.Sprintf("%s (%d)", yourCallTitle, m.yourCallCount())
 }
 
-// onYouKey routes a key while the view is open. It reports whether the key
+// yourCallKey routes a key while the view is open. It reports whether the key
 // was handled; other keys (global shortcuts) keep working.
-func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
-	o := m.onYou
+func (m *Model) yourCallKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
+	o := m.yourCall
 	if m.actHold != "" {
 		// Keys typed for the session reach it or nothing: none act here
 		// until a deliberate Ctrl+] (or a click).
@@ -529,19 +529,19 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		m.actingKey(k, key) // every key goes to the session but Ctrl+]
 		return nil, true
 	}
-	rows, _ := m.onYouRows()
-	i, ok := m.onYouSelected(rows)
+	rows, _ := m.yourCallRows()
+	i, ok := m.yourCallSelected(rows)
 	// Text while a reply prepared here waits: the person chose to edit it,
 	// in its channel, keeping what they typed.
 	if k.Text != "" && (k.Code == 0 || k.Code == tea.KeyExtended || k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModMeta|tea.ModHyper) == 0) {
 		if o.prepared != nil {
-			return m.editPreparedFromOnYou(k.Text), true
+			return m.editPreparedFromYourCall(k.Text), true
 		}
 		return nil, true
 	}
 	// Below the split with the list alone, a request is only chosen and
 	// opened: its actions are not on screen, so no key runs one.
-	listOnly := !m.onYouDetailShown()
+	listOnly := !m.yourCallDetailShown()
 	switch key {
 	case "up":
 		if ok && i > 0 {
@@ -569,7 +569,7 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		}
 	case "tab":
 		if o.prepared != nil {
-			return m.editPreparedFromOnYou(""), true
+			return m.editPreparedFromYourCall(""), true
 		}
 		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 && !listOnly {
 			o.action = (o.action + 1) % n
@@ -580,22 +580,22 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 			return nil, true // a prepared reply waits for a deliberate edit
 		}
 		if listOnly {
-			m.openOnYouRequest()
+			m.openYourCallRequest()
 			return nil, true
 		}
-		return m.runOnYouSelected(), true
+		return m.runYourCallSelected(), true
 	case "esc":
 		// Only a reply prepared for the row shown now is discarded; with
 		// that row gone (answered elsewhere) Esc closes and keeps it.
 		if m.preparedShown() {
-			m.discardOnYouPrepared()
+			m.discardYourCallPrepared()
 			return nil, true
 		}
-		if o.open && !m.onYouSplit() {
-			m.onYouBackToList() // on the same request
+		if o.open && !m.yourCallSplit() {
+			m.yourCallBackToList() // on the same request
 			return nil, true
 		}
-		m.leaveOnYou()
+		m.leaveYourCall()
 	case "ctrl+p":
 		// The panel is not drawn over the view: its setting changes, and
 		// shows when the view closes.
@@ -605,33 +605,33 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 			shown = m.rosterOverlay
 		}
 		if shown {
-			m.say(levelInfo, "The participants panel shows when "+onYouTitle+" closes")
+			m.say(levelInfo, "The participants panel shows when "+yourCallTitle+" closes")
 		} else {
-			m.say(levelInfo, "The participants panel stays hidden when "+onYouTitle+" closes")
+			m.say(levelInfo, "The participants panel stays hidden when "+yourCallTitle+" closes")
 		}
 	case "ctrl+c", "ctrl+g":
 		return nil, false // quit and the picker work as anywhere
 	case "alt+left", "alt+right", "alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9":
-		m.closeOnYou() // channel navigation leaves the view
+		m.closeYourCall() // channel navigation leaves the view
 		return nil, false
 	}
 	return nil, true
 }
 
-// openOnYouRequest opens the selected request at full width below the
+// openYourCallRequest opens the selected request at full width below the
 // split. Its focus is the selection's: the first action for a request the
 // person chose, none for one that took the place of a request that left,
 // until the person chooses an action.
-func (m *Model) openOnYouRequest() {
-	o := m.onYou
+func (m *Model) openYourCallRequest() {
+	o := m.yourCall
 	o.open, o.detailScroll, o.detailPinned = true, 0, false
 }
 
-// onYouBackToList returns from an open request to the list on the same
+// yourCallBackToList returns from an open request to the list on the same
 // request: keys typed next stay here (Act here ends, as Back does), and a
 // draft a choice met stays in its channel, with the offer withdrawn.
-func (m *Model) onYouBackToList() {
-	o := m.onYou
+func (m *Model) yourCallBackToList() {
+	o := m.yourCall
 	if m.acting || o.conflict != nil {
 		// As Back does: the request's own actions again, the first one
 		// focused.
@@ -641,9 +641,9 @@ func (m *Model) onYouBackToList() {
 	o.open = false
 }
 
-// runOnYou runs one action of a row.
-func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
-	o := m.onYou
+// runYourCall runs one action of a row.
+func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
+	o := m.yourCall
 	switch {
 	case id == "row":
 		// A click on a list row selects it; below the split it opens it.
@@ -657,13 +657,13 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 			o.sel, o.action = r.key, 0
 			m.withdrawElsewhere()
 		}
-		if !m.onYouSplit() && !o.open {
-			m.openOnYouRequest()
+		if !m.yourCallSplit() && !o.open {
+			m.openYourCallRequest()
 		}
 	case id == "list":
-		m.onYouBackToList()
+		m.yourCallBackToList()
 	case id == "open":
-		m.closeOnYou()
+		m.closeYourCall()
 		return m.showMessage(r.key.id)
 	case id == "attach" && r.wait != nil && r.wait.outside():
 		m.acting = false
@@ -687,7 +687,7 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 		o.conflict, o.action = nil, 0
 	case id == "dismiss":
 		m.seedDismissed()
-		m.onYouDismissed[r.key] = true
+		m.yourCallDismissed[r.key] = true
 		o.action = 0
 		if remember := m.opts.YourCall.Dismiss; remember != nil {
 			m.say(levelInfo, "Dismissed; nothing was sent")
@@ -702,19 +702,19 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 			m.say(levelWarn, "That choice is no longer offered")
 			return nil
 		}
-		return m.prepareFromOnYou(r, label)
+		return m.prepareFromYourCall(r, label)
 	}
 	return nil
 }
 
-// prepareFromOnYou prepares a reply in the question's channel without
+// prepareFromYourCall prepares a reply in the question's channel without
 // showing that channel: the view stays as it is, and Enter stays inert
 // until the person edits the reply. A channel already holding a draft or
 // another reply keeps it: the row offers Open existing draft and Back.
-func (m *Model) prepareFromOnYou(r onYouRow, label string) tea.Cmd {
-	o := m.onYou
+func (m *Model) prepareFromYourCall(r yourCallRow, label string) tea.Cmd {
+	o := m.yourCall
 	v := m.views[r.key.channel]
-	if !m.onYouChannel(v) {
+	if !m.yourCallChannel(v) {
 		m.say(levelWarn, "Not in "+r.key.channel+" any more; nothing was prepared")
 		return nil
 	}
@@ -748,31 +748,31 @@ func (m *Model) prepareFromOnYou(r onYouRow, label string) tea.Cmd {
 // Enter until the person returns to that draft deliberately.
 func (m *Model) openExistingDraft(k questionKey) {
 	v := m.views[k.channel]
-	m.onYou.conflict = nil
-	if !m.onYouChannel(v) {
+	m.yourCall.conflict = nil
+	if !m.yourCallChannel(v) {
 		m.say(levelWarn, "Not in "+k.channel+" any more; nothing was opened")
 		return
 	}
-	m.showFromOnYou(k.channel)
+	m.showFromYourCall(k.channel)
 	m.held = true
 	m.say(levelInfo, "Your draft in "+k.channel+": Tab or type to edit it · Esc keeps it")
 }
 
-// editPreparedFromOnYou shows the prepared reply's channel for editing,
+// editPreparedFromYourCall shows the prepared reply's channel for editing,
 // with text typed so far. A channel left meanwhile, or a reply no longer
 // prepared there, is withdrawn: nothing is joined, edited or sent.
-func (m *Model) editPreparedFromOnYou(text string) tea.Cmd {
+func (m *Model) editPreparedFromYourCall(text string) tea.Cmd {
 	if !m.preparedShown() {
 		return nil
 	}
-	k := *m.onYou.prepared
+	k := *m.yourCall.prepared
 	v := m.views[k.channel]
-	if !m.onYouChannel(v) || !v.prepared || v.replyTo != k.id {
-		m.onYou.prepared = nil
+	if !m.yourCallChannel(v) || !v.prepared || v.replyTo != k.id {
+		m.yourCall.prepared = nil
 		m.say(levelWarn, "That prepared reply is gone; nothing was changed")
 		return nil
 	}
-	m.showFromOnYou(k.channel)
+	m.showFromYourCall(k.channel)
 	m.enterEditing()
 	if text != "" {
 		m.edit(m.editor.insert(text))
@@ -781,9 +781,9 @@ func (m *Model) editPreparedFromOnYou(text string) tea.Cmd {
 	return nil
 }
 
-// onYouPaste is a paste while the view is open: it edits a reply prepared
+// yourCallPaste is a paste while the view is open: it edits a reply prepared
 // from here, in its channel, and nothing else.
-func (m *Model) onYouPaste(text string) {
+func (m *Model) yourCallPaste(text string) {
 	if m.actHold != "" {
 		return // held: nothing acts until Ctrl+] or a click
 	}
@@ -795,8 +795,8 @@ func (m *Model) onYouPaste(text string) {
 		m.say(levelInfo, "Nothing to paste into here · Esc returns to "+m.name)
 		return
 	}
-	m.editPreparedFromOnYou("")
-	if m.onYou == nil {
+	m.editPreparedFromYourCall("")
+	if m.yourCall == nil {
 		start := m.editor.cursor
 		if err := m.editor.insert(text); err != nil {
 			m.edit(err)
@@ -807,10 +807,10 @@ func (m *Model) onYouPaste(text string) {
 	}
 }
 
-// discardOnYouPrepared drops a reply prepared from the view and not edited.
-func (m *Model) discardOnYouPrepared() {
-	k := *m.onYou.prepared
-	m.onYou.prepared = nil
+// discardYourCallPrepared drops a reply prepared from the view and not edited.
+func (m *Model) discardYourCallPrepared() {
+	k := *m.yourCall.prepared
+	m.yourCall.prepared = nil
 	m.within(k.channel, func() {
 		if m.prepared && m.replyTo == k.id {
 			m.discardPrepared()
@@ -818,41 +818,41 @@ func (m *Model) discardOnYouPrepared() {
 	})
 }
 
-// onYouPress records the action under a press; nothing runs yet.
-func (m *Model) onYouPress(x, y int) {
-	o := m.onYou
+// yourCallPress records the action under a press; nothing runs yet.
+func (m *Model) yourCallPress(x, y int) {
+	o := m.yourCall
 	if m.actHold != "" {
 		m.releaseHold() // the click returns to the list and does nothing else
 		o.press = action{}
 		return
 	}
-	_, act, ok := m.onYouAt(x, y)
+	_, act, ok := m.yourCallAt(x, y)
 	o.press = action{}
 	// A list row or an action runs on its release over the same target.
 	// While acting, nothing changes before then: a click on the live screen
 	// keeps the keyboard on the session, Back and Full session run on their
-	// release, and a release over another row leaves Act here (runOnYou).
-	if ok && act.Kind == actOnYou {
+	// release, and a release over another row leaves Act here (runYourCall).
+	if ok && act.Kind == actYourCall {
 		o.press = act
 	}
 }
 
-// onYouRelease runs the pressed action when the release is over it.
-func (m *Model) onYouRelease(x, y int) tea.Cmd {
-	o := m.onYou
+// yourCallRelease runs the pressed action when the release is over it.
+func (m *Model) yourCallRelease(x, y int) tea.Cmd {
+	o := m.yourCall
 	pressed := o.press
 	o.press = action{}
-	k, act, ok := m.onYouAt(x, y)
-	if !ok || pressed.Kind != actOnYou || act != pressed || o.prepared != nil {
+	k, act, ok := m.yourCallAt(x, y)
+	if !ok || pressed.Kind != actYourCall || act != pressed || o.prepared != nil {
 		return nil // a prepared reply waits for a deliberate edit
 	}
-	rows, _ := m.onYouRows()
-	j := slices.IndexFunc(rows, func(r onYouRow) bool { return r.key == k })
+	rows, _ := m.yourCallRows()
+	j := slices.IndexFunc(rows, func(r yourCallRow) bool { return r.key == k })
 	if j < 0 {
 		return nil
 	}
 	if act.Value == "row" {
-		return m.runOnYou(rows[j], act.Value)
+		return m.runYourCall(rows[j], act.Value)
 	}
 	o.sel = k
 	for n, a := range o.actions(rows[j]) {
@@ -860,23 +860,23 @@ func (m *Model) onYouRelease(x, y int) tea.Cmd {
 			o.action = n
 		}
 	}
-	return m.runOnYou(rows[j], act.Value)
+	return m.runYourCall(rows[j], act.Value)
 }
 
 // OpenView shows the chat view named by its stable ID, reporting whether
 // the ID names one: the entry point for a later command or reference.
 func (m *Model) OpenView(id string) bool {
-	if id != onYouViewID {
+	if id != yourCallViewID {
 		return false
 	}
-	m.openOnYou()
+	m.openYourCall()
 	return true
 }
 
-// onYouHints are the keys the footer describes while the view covers the
+// yourCallHints are the keys the footer describes while the view covers the
 // channel: the view takes every key, and no draft is edited here.
-func (m *Model) onYouHints() [][2]string {
-	o := m.onYou
+func (m *Model) yourCallHints() [][2]string {
+	o := m.yourCall
 	switch {
 	case m.actHold != "":
 		return [][2]string{{"Ctrl+]", "back"}}
@@ -886,60 +886,60 @@ func (m *Model) onYouHints() [][2]string {
 		return [][2]string{{"Tab/type", "edit"}, {"Esc", "discard"}, {"Ctrl+G", "channels"}}
 	case o.conflict != nil:
 		esc := [2]string{"Esc", "close"}
-		if o.open && !m.onYouSplit() {
+		if o.open && !m.yourCallSplit() {
 			esc = [2]string{"Esc", "list"}
 		}
 		return [][2]string{{"←→", "action"}, {"Enter", "run"}, esc}
 	}
-	rows, _ := m.onYouRows()
-	i, ok := m.onYouSelected(rows)
+	rows, _ := m.yourCallRows()
+	i, ok := m.yourCallSelected(rows)
 	esc := [2]string{"Esc", "close"}
-	if o.open && !m.onYouSplit() {
+	if o.open && !m.yourCallSplit() {
 		esc = [2]string{"Esc", "list"}
 	}
 	switch {
 	case !ok:
 		return [][2]string{{"Esc", "close"}}
-	case !m.onYouDetailShown():
+	case !m.yourCallDetailShown():
 		return [][2]string{{"↑↓", "request"}, {"Enter", "open"}, esc}
 	case len(o.actions(rows[i])) == 0:
 		// Nothing to run on this row: offer only what works.
 		return [][2]string{{"↑↓", "request"}, esc}
-	case o.open && !m.onYouSplit():
+	case o.open && !m.yourCallSplit():
 		return [][2]string{{"←→", "action"}, {"Enter", "run"}, esc}
 	}
 	return [][2]string{{"↑↓", "request"}, {"←→", "action"}, {"Enter", "run"}, esc}
 }
 
-// showFromOnYou closes the view onto channel: the covered channel itself
+// showFromYourCall closes the view onto channel: the covered channel itself
 // is then read at the latest, like Esc; another keeps its unread.
-func (m *Model) showFromOnYou(channel string) {
+func (m *Model) showFromYourCall(channel string) {
 	if channel == m.name {
-		m.leaveOnYou()
+		m.leaveYourCall()
 		return
 	}
-	m.closeOnYou()
+	m.closeYourCall()
 	m.switchTo(channel)
 }
 
-// runOnYouSelected runs the selected row's focused action, as Enter does.
-func (m *Model) runOnYouSelected() tea.Cmd {
-	rows, _ := m.onYouRows()
-	i, ok := m.onYouSelected(rows)
+// runYourCallSelected runs the selected row's focused action, as Enter does.
+func (m *Model) runYourCallSelected() tea.Cmd {
+	rows, _ := m.yourCallRows()
+	i, ok := m.yourCallSelected(rows)
 	if !ok {
 		return nil
 	}
-	actions := m.onYou.actions(rows[i])
-	if len(actions) == 0 || m.onYou.action < 0 {
+	actions := m.yourCall.actions(rows[i])
+	if len(actions) == 0 || m.yourCall.action < 0 {
 		return nil // nothing focused: a new choice comes first
 	}
-	return m.runOnYou(rows[i], actions[min(m.onYou.action, len(actions)-1)].id)
+	return m.runYourCall(rows[i], actions[min(m.yourCall.action, len(actions)-1)].id)
 }
 
 // rowAt is rows[i], or a zero row when i is out of range.
-func rowAt(rows []onYouRow, i int) onYouRow {
+func rowAt(rows []yourCallRow, i int) yourCallRow {
 	if i < 0 || i >= len(rows) {
-		return onYouRow{}
+		return yourCallRow{}
 	}
 	return rows[i]
 }

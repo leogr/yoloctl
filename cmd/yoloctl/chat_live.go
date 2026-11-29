@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The live view is a private frontend of `box attach` for the chat's On you
+// The live view is a private frontend of `box attach` for the chat's Your call
 // view: it keeps its own copy of the session's terminal, draws it styled,
 // and encodes keys and pastes in that terminal's current modes, as a pane
 // does. It never sends a resize or colours, and it runs only with the
@@ -283,7 +283,7 @@ func liveOutcome(ctx context.Context, remoteErr, frontErr error, diagnostic stri
 	return errors.New("the session ended")
 }
 
-// chatLiveViewer starts live views for the On you view, in this process.
+// chatLiveViewer starts live views for the Your call view, in this process.
 func chatLiveViewer(ctx context.Context, space string, resolve func(ctx context.Context, account string) tea.Msg, send func(tea.Msg)) func(chatui.PeekRequest) chatui.PeekHandle {
 	return func(req chatui.PeekRequest) chatui.PeekHandle {
 		ctx, cancel := context.WithCancel(ctx)
