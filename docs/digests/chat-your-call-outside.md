@@ -1,6 +1,6 @@
 # Your call: boxes outside the chat
 
-Verification: `66f269abffe81f7a8622b5b28684b6ec76de2fe9` and accompanying changes (S3 r2).
+Verification: `96d66d644889b56e7aa7a1921696679677f5692e` and accompanying changes (S3 r3).
 
 [FACT] Your call also lists every agent box of the space that is not a
 trusted, non-revoked member of the room (a box that left keeps its
@@ -22,7 +22,8 @@ call writes nothing: no ID, enrolment or declaration. [1](#source-1)
 name now resolves to another disk the read fails, so no box of it is listed
 or shown. Each read names the chat session (room, disk, account, generation)
 it was made for, and the view drops one, success or failure, that arrives
-after a reconnect to another session. [3](#source-3) [7](#source-7)
+after a reconnect to another session; a catalog the view accepts (a box
+joined or left) makes its generation the current one. [3](#source-3) [7](#source-7)
 
 [FACT] Its screen, Act here and Full session name that exact session with
 no member lookup: `box attach NAME --space S --chat-disk-id D
@@ -51,9 +52,9 @@ and receives no key. [2](#source-2)
 ## Sources
 
 1. <a id="source-1"></a> [Outside boxes](../../cmd/yoloctl/chat_participant_runtime.go#L52) — `chatOutsideRuntime`, `outsideLaunch` (`provenLaunch` in chat_attach.go).
-2. <a id="source-2"></a> [Rows](../../internal/chatui/onyou.go#L275) — `terminalRows`, `terminalKey`; `mergeRuntime` in runtime.go; `requestOutsideAttach`, `exactAttachResolved`, `attachName` in overlay.go; `peekRuntime`, `peekName`, `leftTheRoom` in peek.go; `AgentsMsg.Session` and `agents` in model.go and runtime.go; "not in chat" in onyou_layout.go.
+2. <a id="source-2"></a> [Rows](../../internal/chatui/onyou.go#L275) — `terminalRows`, `terminalKey`; `mergeRuntime` in runtime.go; `requestOutsideAttach`, `exactAttachResolved`, `attachName` in overlay.go; `peekRuntime`, `peekName`, `leftTheRoom` in peek.go; `AgentsMsg.Session` and `agents` in model.go and runtime.go; `CatalogMsg.Session` in `catalog` (channels.go); "not in chat" in onyou_layout.go.
 3. <a id="source-3"></a> [Host](../../cmd/yoloctl/chat_view.go#L544) — `readInventory`, `readBox`, `inventoryUnavailable` (`plansUnavailable` in plan_share.go), `loadAgents`, `chatSessionKey`, `resolveOutsideBox`, `chatAttacher`; `chatPeekAttach` in chat_peek.go and its use in chat_live.go.
 4. <a id="source-4"></a> [Admission](../../cmd/yoloctl/chat_attach.go#L253) — `chatAttachOutside`, `validateChatAttachOutside`; `ValidateExactSession` and `ExactSessionArgs` in internal/termio/tabrequest.go; `handleTabRequest` (internal/tui/tab_requests.go) and the view key flags (views.go).
 5. <a id="source-5"></a> [View regressions](../../internal/chatui/onyou_layout_test.go#L1172) — outside rows, a replacement, the evidence, leaving while acting (both orders), a failed lookup, the order at equal times; archyFable's: only a report with a proven session lists a box, an answer for another box, a new session forgets them.
-6. <a id="source-6"></a> [Host regressions](../../cmd/yoloctl/chat_outside_test.go#L1) — which boxes, the disk pin, an engine failure, an earlier session's read, the one-box Full session read, the one-box view, the attacher form, the flags, admission (also through the command's own validation); `TestExactSessionRequest` (termio) and `TestChatTabRequestForABoxOutsideTheRoom` (tui).
+6. <a id="source-6"></a> [Host regressions](../../cmd/yoloctl/chat_outside_test.go#L1) — which boxes, the disk pin, an engine failure, an earlier session's read, a catalog accepted after a box joined (archyAstra's), the one-box Full session read, the one-box view, the attacher form, the flags, admission (also through the command's own validation); `TestExactSessionRequest` (termio) and `TestChatTabRequestForABoxOutsideTheRoom` (tui).
 7. <a id="source-7"></a> [Inventory view](../../cmd/yoloctl/controller_views.go#L305) — `runControllerView` `box.inventory`: one named box (`ResolveOneView`) or the whole space (`ResolveSpaceSummary`).

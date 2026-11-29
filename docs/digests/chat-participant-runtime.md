@@ -53,7 +53,7 @@ refresh ([Codex refresh read](codex-refresh-read.md)), which these reads only
 wake. The times are nominal: admission or failed reads can delay them. Requests coalesce; a read made while the trusted catalog
 moved to another room, disk, account or generation is discarded and repeated,
 and the view also drops a read tagged with another session (one that a
-reconnect overtook). A reply whose engine could not list the boxes (their
+reconnect or an accepted catalog overtook). A reply whose engine could not list the boxes (their
 runtime unavailable) is a failed read.
 A failed read keeps earlier values; a successful one replaces them all except a
 box it marked `Unread`, which keeps its earlier values and their read time. Values are keyed by the trusted catalog's immutable box ID of
@@ -95,7 +95,7 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 6. <a id="source-6"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L487-L682) — `cardRole`, `TestParticipantsShowObservedModelAndEffortOnly`: every line case, banned panel words (context included), stale and failed reads (kept within two minutes), sources and the Context row, effort-only, no-report, unverified and disconnected cards; `TestRuntimeContextText`.
 7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L19-L81) — `currentObservation`, `values`, `TestObservedRuntimeIsCurrentLaunchOnly`.
 8. <a id="source-8"></a> [Claude reporter](claude-reporter.md) — the required status line and hook reporter.
-9. <a id="source-9"></a> [Hover scrolling](../../internal/chatui/marquee.go#L12-L202) — `marqueeHold`/`marqueeStep`/`marqueeEnd`/`marqueeMin`, `hoveredLabel`, `marqueeSteps`, `marqueeWindow`, `roleText`, `settleMarquee`, `marqueeAdvance`; `cardWidth` set in roster.go `participantRows` L168, the footer fallback in hover.go `hoverHint` L210-L213, the update hook in model.go L599-L601 and L683-L684.
+9. <a id="source-9"></a> [Hover scrolling](../../internal/chatui/marquee.go#L12-L202) — `marqueeHold`/`marqueeStep`/`marqueeEnd`/`marqueeMin`, `hoveredLabel`, `marqueeSteps`, `marqueeWindow`, `roleText`, `settleMarquee`, `marqueeAdvance`; `cardWidth` set in roster.go `participantRows` L168, the footer fallback in hover.go `hoverHint` L210-L213, the update hook in model.go L620-L622 and L704-L705.
 10. <a id="source-10"></a> [Hover regressions](../../internal/chatui/marquee_test.go#L88-L319) — injected ticks: fitting, clipped and empty rows, delays, width, true suffix, invalidation and stale ticks, compact/NoMotion/narrow, CJK, combining and ZWJ graphemes.
 11. <a id="source-11"></a> [Version and hint regressions](../../internal/chatui/participant_version_test.go#L1) — card Version row, stale card, hint-only empty card; chat_participant_runtime_test.go `TestParticipantRuntimeCarriesTheReportedVersion`, `TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports`, `TestAgentsLoopReadsEveryIntervalAndStopsOnClose`; `reporterHint` in chat_participant_runtime.go.
 12. <a id="source-12"></a> [Kept values](../../internal/chatui/runtime.go#L226) — `agents`, `runtimeStale`, `AgentRuntime.Unread`; cmd/yoloctl/chat_participant_runtime.go `reportsUnreadNote`; `TestRefreshKeepsLastGoodValues` in runtime_keep_test.go.

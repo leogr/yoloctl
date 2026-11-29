@@ -346,6 +346,9 @@ type CatalogMsg struct {
 	// Identities, when set, replaces the trusted identity map: members
 	// enrolled since the view opened become trusted, revoked ones lose it.
 	Identities map[string]Identity
+	// Session, when set, is the chat session this catalog belongs to
+	// (AgentsMsg.Session): box reads made under it are the current ones.
+	Session string
 }
 
 // identityRefreshGap bounds automatic catalog refreshes triggered by an
@@ -429,6 +432,11 @@ func (m *Model) catalog(msg CatalogMsg) {
 	}
 	m.catalogGeneration, m.catalogApplied = msg.Generation, msg.Applied && !msg.RuntimeUnobserved
 	m.catalogUnobserved = msg.RuntimeUnobserved
+	if msg.Session != "" {
+		// The accepted catalog's generation: reads under it are current,
+		// reads under the one it replaced are not.
+		m.opts.Session = msg.Session
+	}
 	m.refreshAccepted(msg.Read)
 	if msg.Identities != nil {
 		identities := make(map[string]Identity, len(msg.Identities))

@@ -184,7 +184,7 @@ were not run. [28](#source-28)
 27. <a id="source-27"></a> [assets/vm/firecracker/kernel.config](../../assets/vm/firecracker/kernel.config#L718-L725) — effective KVM options.
 28. <a id="source-28"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L245-L296) — `Driver.Start`: `/dev/kvm` open and `setsid` helper.
 29. <a id="source-29"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L158-L165) — `Config.Privileged`; retired-name validation at L586, run by `Save` at L643, `planReconcile` in `reconcile.go` at L122 and `runRebuild` in `cmd/yoloctl/agentbox_reconcile.go` at L169, which composes policy at L180 before its build (`box edit` hint at L759); policy errors as drift with a present runtime in `internal/boxstate/boxstate.go` at L564-L570; chat-server refusal in `chat.go` at L69; feature refusal in `compose.go` at L92-L94.
-30. <a id="source-30"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L657-L662) — `box set --privileged`; create/copy flag in `agentbox.go` at L1131 and copy inheritance in `agentbox_copy.go` at L331-L333.
+30. <a id="source-30"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L657-L662) — `box set --privileged`; create/copy flag in `agentbox.go` at L1132 and copy inheritance in `agentbox_copy.go` at L331-L333.
 31. <a id="source-31"></a> [internal/features/privileged_test.go](../../internal/features/privileged_test.go#L1) — installer wording and its script run against fake package, account and sudo tools.
 32. <a id="source-32"></a> [Live space view](space-view.md) — inventory launch evidence and the privilege pill rule.
 

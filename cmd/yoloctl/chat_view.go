@@ -1134,7 +1134,7 @@ func chatViewEvent(e chatstream.Event) tea.Msg {
 func chatCatalog(c chatstream.Catalog) chatui.CatalogMsg {
 	h := c.Header
 	identities, _ := chatIdentities(h)
-	out := chatui.CatalogMsg{Read: uiCatalogRead(c.Read), Generation: h.Generation, Default: h.DefaultChannel, Applied: c.RuntimeApplied, RuntimeUnobserved: c.RuntimeUnobserved, Identities: identities}
+	out := chatui.CatalogMsg{Read: uiCatalogRead(c.Read), Generation: h.Generation, Default: h.DefaultChannel, Applied: c.RuntimeApplied, RuntimeUnobserved: c.RuntimeUnobserved, Identities: identities, Session: chatSessionKey(h)}
 	if out.Default == "" {
 		out.Default = h.Channel
 	}

@@ -433,3 +433,49 @@ func TestChatAttachOutsideChecksTheSession(t *testing.T) {
 		}
 	}
 }
+
+// A catalog the view accepts moves the session's generation: the next read
+// under it is current, a read queued under the earlier one is not
+// (archyAstra's S3 r2 control: builder joins an open room).
+func TestChatInventoryFollowsTheAcceptedCatalog(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		deliverOld bool
+		want       int
+	}{
+		{"next inventory is current", false, 1},
+		{"queued previous inventory is stale", true, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := runtimeHeader()
+			h.DiskID = outsideDisk
+			h.SelfAccount = "mhuman"
+			ids, members := chatIdentities(h)
+			session := &chatSession{ctx: t.Context(), header: h, members: members}
+			var requests []chatui.PeekRequest
+			model := chatui.New(chatui.Options{Channel: "#space", Nick: "human", Account: h.SelfAccount, Identities: ids, Session: chatSessionKey(h),
+				Peek: func(p chatui.PeekRequest) chatui.PeekHandle { requests = append(requests, p); return nil }})
+			model.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+			model.OpenView("on-you")
+			model.Update(chatCatalog(chatstream.Catalog{Header: h, RuntimeApplied: true}))
+			box := waitingBox(&agentbox.Config{Name: "builder", ID: "box-builder", Agent: "codex"}, "3@t")
+			read := func(context.Context) ([]controllerBoxView, error) { return []controllerBoxView{box}, nil }
+			previous := session.loadAgents(read)
+			h.Identities = slices.Clone(h.Identities)
+			h.Generation++
+			h.Identities = append(h.Identities, managedchat.BootstrapIdentity{ID: "m6", Account: "mbuilder", Name: "builder", Nick: "builder", BoxID: "box-builder", Role: "member"})
+			if !session.adoptCatalogFor(nil, h) {
+				t.Fatal("catalog refused by host")
+			}
+			model.Update(chatCatalog(chatstream.Catalog{Header: h, RuntimeApplied: true}))
+			if test.deliverOld {
+				model.Update(previous)
+			} else {
+				model.Update(session.loadAgents(read))
+			}
+			if len(requests) != test.want || (len(requests) == 1 && requests[0].Account != "mbuilder") {
+				t.Fatalf("catalog accepted after builder joined, previews = %+v, want %d as current member", requests, test.want)
+			}
+		})
+	}
+}
