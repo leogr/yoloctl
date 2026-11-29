@@ -107,3 +107,41 @@ func TestLateTabAnswerKeepsTheMenuSelection(t *testing.T) {
 		t.Fatalf("Enter should pick logs; line=%q", line)
 	}
 }
+
+// The suggestion list arriving first, with no key after it, does not drop
+// the Tab answer: it still completes the line (from archyFable's r2 review).
+func TestLateTabAnswerCompletesWithTheListShown(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	m.focusPalette = true
+	m.pal.Insert("box l")
+	m.clearSuggestions()
+	oldComplete, oldAsk := completeCLI, askCompletion
+	t.Cleanup(func() { completeCLI, askCompletion = oldComplete, oldAsk })
+	completeCLI = func(context.Context, []string, string, []string) ([]yoloctlcli.Candidate, yoloctlcli.Directive) {
+		return []yoloctlcli.Candidate{{Value: "list"}, {Value: "logs"}}, 0
+	}
+	var pending []tea.Cmd
+	askCompletion = func(_ *model, request tea.Cmd) { pending = append(pending, request) }
+	_, _ = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	var tab, list tea.Msg
+	for _, request := range pending {
+		switch msg := request().(type) {
+		case tabCompletionMsg:
+			tab = msg
+		case suggestionsMsg:
+			list = msg
+		}
+	}
+	if tab == nil || list == nil {
+		t.Fatalf("fixture: Tab asked tab=%v list=%v", tab != nil, list != nil)
+	}
+	askCompletion = func(*model, tea.Cmd) {}
+	_, _ = m.Update(list)
+	if len(m.sugg) != 2 || m.suggNav {
+		t.Fatalf("fixture: list %d, steering %v", len(m.sugg), m.suggNav)
+	}
+	_, _ = m.Update(tab)
+	if line, _ := m.pal.Line(); line != "box list " {
+		t.Fatalf("the answer did not complete the line with the list shown: %q", line)
+	}
+}
