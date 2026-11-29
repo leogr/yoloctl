@@ -81,8 +81,8 @@ degradation order and wide titles.
 
 ## Sources
 
-1. <a id="source-1"></a> [Layout geometry](../../internal/tui/panes/layout.go#L223-L558) — `CanSplit`, `Split`, `Resize`, `place`; `Pane.Rect`/`Bar` at L64-L71.
-2. <a id="source-2"></a> [Bar layout](../../internal/tui/panes/layout.go#L700-L828) — `BarPart`, `barButtons`, `barSegs`, `BarAt`.
+1. <a id="source-1"></a> [Layout geometry](../../internal/tui/panes/layout.go#L223-L561) — `CanSplit`, `Split`, `Resize`, `place`; `Pane.Rect`/`Bar` at L64-L71.
+2. <a id="source-2"></a> [Bar layout](../../internal/tui/panes/layout.go#L703-L831) — `BarPart`, `barButtons`, `barSegs`, `BarAt`.
 3. <a id="source-3"></a> [Composer](../../internal/tui/panes/compose.go#L11-L321) — `barColors`, `Compose`, `drawBorders`, `drawBar`.
 4. <a id="source-4"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L221-L365) — `TestCanSplitCountsBars`, `TestBarAndBorderHitTesting`, `TestPreviewClampsAndCommitsOnce`, `TestPreviewKeepsEveryPaneAtSkewedRatios`.
 5. <a id="source-5"></a> [Composer tests](../../internal/tui/panes/compose_test.go#L74-L387) — goldens in panes/testdata.

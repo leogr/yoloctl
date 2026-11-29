@@ -8,7 +8,8 @@ tab as before. Splits are vertical (left | right) or horizontal (top / bottom)
 and nest. Sizes are in cells; yoloctl draws the borders and, once a tab
 holds two panes, each pane's bar ([pane chrome](tui-pane-chrome.md)).
 
-- **Re-flow:** a host resize re-flows splits proportionally.
+- **Re-flow:** a host resize re-flows splits proportionally. A window too
+  small for them squeezes panes to zero cells inside it; the ratios stay.
 - **Minimum:** a pane is at least 20×5 cells of content, bars counted. A split
   that would go below that is refused in a notice toast before any session
   starts. There is no fixed pane count.
@@ -75,7 +76,7 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Layout](../../internal/tui/panes/layout.go#L1-L983) — `Pane`, `Layout`, `CanSplit`, `Split`, `Remove`, `ToggleZoom`, `Equalize`, `Resize`, `MoveFocus`, `FocusNext`, `SwapFocused`, `ResizeFocused`, `At`.
+1. <a id="source-1"></a> [Layout](../../internal/tui/panes/layout.go#L1-L986) — `Pane`, `Layout`, `CanSplit`, `Split`, `Remove`, `ToggleZoom`, `Equalize`, `Resize`, `MoveFocus`, `FocusNext`, `SwapFocused`, `ResizeFocused`, `At`.
 2. <a id="source-2"></a> [Tabs](../../internal/tui/tabs/tabs.go#L1-L249) — `Tab.Layout`, `Focused`, `CloseCurrent`, `ClosePane`, `Owner`, `Select`.
 3. <a id="source-3"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L1) — geometry, refusal, focus, resize, removal, hit-testing.
 4. <a id="source-4"></a> [Per-pane geometry and focus](../../internal/tui/host_geometry.go#L60-L94) — `resizeSurfaces`, `laidOut` (pane rectangles on demand), `layoutTab` (also resizes sessions); `syncFocus` and `eachPane` in frames.go; `closeFocusedPane`, `startPane` in tui.go.

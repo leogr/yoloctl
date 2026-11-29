@@ -539,17 +539,20 @@ func (l *Layout) place(override *node, ratio float64, set func(*node, Rect)) {
 		if n == override {
 			share = ratio
 		}
+		// A window narrower (or shorter) than a split's border plus a cell
+		// each squeezes its panes to zero cells inside their parent, never
+		// past it.
 		if n.vertical {
 			free := r.W - 1
-			aw := min(max(int(math.Round(share*float64(free))), 1), max(free-1, 1))
+			aw := min(max(int(math.Round(share*float64(free))), 1), max(free-1, 1), r.W)
 			walk(n.a, Rect{r.X, r.Y, aw, r.H})
-			walk(n.b, Rect{r.X + aw + 1, r.Y, free - aw, r.H})
+			walk(n.b, Rect{min(r.X+aw+1, r.X+r.W), r.Y, max(free-aw, 0), r.H})
 			return
 		}
 		free := r.H - 1
-		ah := min(max(int(math.Round(share*float64(free))), 1), max(free-1, 1))
+		ah := min(max(int(math.Round(share*float64(free))), 1), max(free-1, 1), r.H)
 		walk(n.a, Rect{r.X, r.Y, r.W, ah})
-		walk(n.b, Rect{r.X, r.Y + ah + 1, r.W, free - ah})
+		walk(n.b, Rect{r.X, min(r.Y+ah+1, r.Y+r.H), r.W, max(free-ah, 0)})
 	}
 	walk(l.root, Rect{0, 0, l.w, max(l.h-1, 0)})
 }
