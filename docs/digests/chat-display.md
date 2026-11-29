@@ -1,10 +1,15 @@
 # Native chat message display
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reused rows at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read affected cited symbols when changing behavior.
 
 [FACT] Chat uses the shared Markdown parser/layout through thin aliases and
 wrappers; identity decoration, loaded previews, caches and host effects remain
 in chat. [1](#source-1)
+
+[FACT] A transcript build keeps each shown message's assembled body rows and
+reuses them at the next build of the same width when that message's wrapped
+rows, mark and inert actions are unchanged, so a new message or a selection
+move reassembles only what changed. A build at another width keeps none. [9](#source-9)
 
 [FACT] Display text renders level-styled headings, quotes, bullets, number-aligned
 ordered items (both kinds wrap under their text), `---` rules, fenced code and tables,
@@ -51,3 +56,4 @@ switch from wcwidth to grapheme widths. [8](#source-8)
 6. <a id="source-6"></a> [Code highlighting](../../internal/markdownview/highlight.go#L182) — `syntaxes`, `syntaxFor`, `tokenStyle`, `highlightLine`; shared body.go owns code-card/copy geometry.
 7. <a id="source-7"></a> [Code-block regressions](../../internal/chatui/codeblock_test.go#L41) — exact copy, clipboard off, empty and narrow cards; shared markdownview/highlight_test.go tests lexer classes/state/fallback/tiling, chat highlight_test.go keeps the view integration.
 8. <a id="source-8"></a> [Width methods and invalidation](chat-width.md).
+9. <a id="source-9"></a> [Reused rows](../../internal/chatui/transcript.go#L426) — `assembleRows`, `assembledBody.reuses`, the `rowCache` use in `transcript`; tests in rowcache_test.go.

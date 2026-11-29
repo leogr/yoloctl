@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/chatimage"
@@ -313,6 +314,16 @@ func (m *Model) transcript(width int) []transcriptRow {
 	for i := range m.messages {
 		m.refreshPreviews(i, textWidth, loaded, elsewhere)
 	}
+	// Rows are kept only for the messages this build assembles.
+	// A build at another width lays every body out again, so nothing it
+	// assembles would be reused: it keeps no rows, and the next build at
+	// its width starts the cache.
+	var rowCache map[string]assembledBody
+	if width == m.rowCacheWidth {
+		rowCache = make(map[string]assembledBody, len(m.messages))
+	}
+	var scratch []transcriptRow
+	defer func() { m.rowCache, m.rowCacheWidth = rowCache, width }()
 	var prev *Message
 	for i := range m.messages {
 		msg := &m.messages[i]
@@ -353,33 +364,18 @@ func (m *Model) transcript(width int) []transcriptRow {
 			n := m.previewRow(msg, body.lines, body.rows, p.chip)
 			previewsAt[n] = append(previewsAt[n], p)
 		}
-		for n, br := range body.rows {
-			row := transcriptRow{key: key, line: br.Line, offset: br.Start, end: br.End, kind: rowBody, frags: br.Frags}
-			if br.Decor {
-				row.kind = rowDecor
-			}
-			row.runs = slices.Concat(indent, br.Runs)
-			for i := range row.runs {
-				if row.runs[i].Act.Kind == markdownview.IntentLocalFile {
-					row.runs[i].Act.Extra = stampFileAction(key, row.runs[i].Act.Extra)
-				}
-			}
-			if !m.canPreview(msg) && !m.previewShown(msg) {
-				// The file chip toggles a preview only where one applies now.
-				for i := range row.runs {
-					if row.runs[i].Act.Kind == actPreview {
-						row.runs[i].Act = action{}
-					}
-				}
-			}
-			if msg.Artifact != nil {
-				// Even in source view an artifact's announcement URL is inert.
-				for i := range row.runs {
-					if row.runs[i].Act.Kind == actLink {
-						row.runs[i].Act = action{}
-					}
-				}
-			}
+		inert, artifact := !m.canPreview(msg) && !m.previewShown(msg), msg.Artifact != nil
+		var assembled []transcriptRow
+		if a, ok := m.rowCache[key]; ok && rowCache != nil && assembleRowCache && a.reuses(body.rows, mark, inert, artifact) {
+			assembled, rowCache[key] = a.rows, a
+		} else if rowCache != nil {
+			assembled = assembleRows(make([]transcriptRow, 0, len(body.rows)), key, body.rows, mark, inert, artifact)
+			rowCache[key] = assembledBody{from: unsafe.SliceData(body.rows), n: len(body.rows), mark: mark, inert: inert, artifact: artifact, rows: assembled}
+		} else {
+			scratch = assembleRows(scratch[:0], key, body.rows, mark, inert, artifact)
+			assembled = scratch
+		}
+		for n, row := range assembled {
 			rows = append(rows, row)
 			for _, p := range previewsAt[n] {
 				rows = append(rows, m.previewRows(msg, key, len(body.lines), indent, p)...)
@@ -402,6 +398,75 @@ func (m *Model) transcript(width int) []transcriptRow {
 	}
 	return rows
 }
+
+// assembledBody is one message's body rows as a transcript build assembled
+// them, with what they were assembled from: the body's wrapped rows (a new
+// slice whenever the body is laid out again, never changed after), the
+// selection or mention mark, and whether file chips and links are inert.
+type assembledBody struct {
+	from            *bodyRow
+	n               int
+	mark            run
+	inert, artifact bool
+	rows            []transcriptRow
+}
+
+// reuses reports whether a, assembled at the last build, is what this build
+// would assemble: the same wrapped body rows (a new slice whenever the body
+// is laid out again, never changed after), mark and inert actions. Rows are
+// never changed after a build (hover copies before it restyles).
+func (a assembledBody) reuses(brs []bodyRow, mark run, inert, artifact bool) bool {
+	return a.from == unsafe.SliceData(brs) && a.n == len(brs) && a.mark == mark && a.inert == inert && a.artifact == artifact
+}
+
+// assembleRows appends to dst the transcript rows of one message's body
+// rows brs: the mark and indent, then each row's runs, with file actions
+// stamped with the message, the preview toggle inert where no preview
+// applies (inert) and an artifact's links inert.
+func assembleRows(dst []transcriptRow, key string, brs []bodyRow, mark run, inert, artifact bool) []transcriptRow {
+	// One backing array holds every row's runs, each row a full slice of
+	// its own part, so a later append to one never reaches the next.
+	total := 0
+	for _, br := range brs {
+		total += 2 + len(br.Runs)
+	}
+	runs := make([]run, 0, total)
+	for _, br := range brs {
+		row := transcriptRow{key: key, line: br.Line, offset: br.Start, end: br.End, kind: rowBody, frags: br.Frags}
+		if br.Decor {
+			row.kind = rowDecor
+		}
+		start := len(runs)
+		runs = append(append(runs, mark, deco("   ", spaceview.Style{})), br.Runs...)
+		row.runs = runs[start:len(runs):len(runs)]
+		for i := range row.runs {
+			if row.runs[i].Act.Kind == markdownview.IntentLocalFile {
+				row.runs[i].Act.Extra = stampFileAction(key, row.runs[i].Act.Extra)
+			}
+		}
+		if inert {
+			// The file chip toggles a preview only where one applies now.
+			for i := range row.runs {
+				if row.runs[i].Act.Kind == actPreview {
+					row.runs[i].Act = action{}
+				}
+			}
+		}
+		if artifact {
+			// Even in source view an artifact's announcement URL is inert.
+			for i := range row.runs {
+				if row.runs[i].Act.Kind == actLink {
+					row.runs[i].Act = action{}
+				}
+			}
+		}
+		dst = append(dst, row)
+	}
+	return dst
+}
+
+// assembleRowCache lets a test assemble every row afresh, as before.
+var assembleRowCache = true
 
 func separator(wm ansi.Method, key string, line int, label string, width int, st spaceview.Style, t spaceview.Theme) transcriptRow {
 	label = " " + label + " "

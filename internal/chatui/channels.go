@@ -51,6 +51,11 @@ type channelView struct {
 	lastBodyHeight int
 	lastTextWidth  int
 	bodyCache      map[string]cachedBody
+	// rowCache holds each shown message's body rows as the last
+	// transcript assembled them (transcript.go assembleRows), at
+	// rowCacheWidth, the width of the last build.
+	rowCache       map[string]assembledBody
+	rowCacheWidth  int
 	tableRows      map[string]map[markdownview.TableRowID]bool
 	members        []Member
 	joinedAt       time.Time

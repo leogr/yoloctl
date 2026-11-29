@@ -101,7 +101,7 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 12. <a id="source-12"></a> [Copy button](../../internal/chatui/model.go#L1479) — `copyCode`, `activate` (`actCopyCode`) in mouse.go, the `hoverHint` case in hover.go; `codeblock_test.go`.
 13. <a id="source-13"></a> [Drag pick](../../internal/chatui/selection_focus_test.go#L1-L168) — `mouseDown` sets `dragState.pick`, `mouseMove` picks at the first motion (mouse.go); six regressions.
 
-14. <a id="source-14"></a> [Human channel selection](../../internal/chatui/channels.go#L261) — `selectChannel` and `cycle`; user routes in model.go, mouse.go and overlay.go; `channel_select_test.go` exercises commands and membership results.
+14. <a id="source-14"></a> [Human channel selection](../../internal/chatui/channels.go#L266) — `selectChannel` and `cycle`; user routes in model.go, mouse.go and overlay.go; `channel_select_test.go` exercises commands and membership results.
 
 15. <a id="source-15"></a> [Reopen action](../../internal/chatui/reopen.go#L13) — `reopenOffered`, `reopen`, `reopenKey`, `reopenFooter`; `key`/`connection` in model.go, `footer` in view.go and `activate` in mouse.go; focused regressions in `reopen_test.go`.
 16. <a id="source-16"></a> [Existing stream owner](../../cmd/yoloctl/chat_view.go#L463) — `reconnect`.
