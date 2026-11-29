@@ -120,6 +120,12 @@ func (m *Model) steadyBodyHeight() int {
 func (m *Model) textWidth() int { return max(m.transcriptWidth()-bodyIndent-1, 1) }
 
 func (m *Model) View() tea.View {
+	if m.yourCall != nil && yourCallShareScan {
+		// The header, body and footer each list the requests; drawing
+		// changes nothing the question scan reads, so they share one.
+		m.yourCallFrame = &yourCallFrame{}
+		defer func() { m.yourCallFrame = nil }()
+	}
 	w, h := m.width, m.height
 	if w == 0 || h == 0 {
 		return tea.NewView("")

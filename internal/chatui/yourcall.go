@@ -176,10 +176,41 @@ func (m *Model) observeAnswer(msg Message) {
 // account's confirmed reply to it is witnessed, on a local Dismiss, or with
 // the channel.
 func (m *Model) yourCallRows() (rows []yourCallRow, gaps []string) {
+	// Waits are read at each call, as the clock decides when one is stale.
 	rows = m.terminalRows(time.Now())
 	if m.opts.Account == "" {
 		sortYourCall(rows, nil)
 		return rows, nil
+	}
+	questions, gaps, order := m.yourCallQuestions()
+	rows = append(rows, questions...)
+	sortYourCall(rows, order)
+	return rows, slices.Clone(gaps)
+}
+
+// yourCallFrame is one View's question scan, made by its first request.
+//
+// The rule that makes this safe: drawing must not change what the scan
+// reads (the loaded messages, the answered and dismissed sets, the
+// identities and bindings, the earlier room's marks, the channel order).
+// Anything a View does between two requests may write only layout and
+// selection. TestYourCallSharedScanDrawsTheSame holds the rule.
+type yourCallFrame struct {
+	done      bool
+	questions []yourCallRow
+	gaps      []string
+	order     map[string]int
+}
+
+// yourCallShareScan lets a test draw without the shared scan.
+var yourCallShareScan = true
+
+// yourCallQuestions is the history scan of yourCallRows: the questions, the
+// channels whose older history is not loaded, and the channels' order.
+// Within one View it is made once (yourCallFrame).
+func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order map[string]int) {
+	if f := m.yourCallFrame; f != nil && f.done {
+		return f.questions, f.gaps, f.order
 	}
 	if m.yourCallAnswered == nil {
 		m.yourCallAnswered = map[questionKey]bool{}
@@ -187,7 +218,7 @@ func (m *Model) yourCallRows() (rows []yourCallRow, gaps []string) {
 	m.seedDismissed()
 	b := m.bindings()
 	loaded := map[questionKey]bool{}
-	order := map[string]int{}
+	order = map[string]int{}
 	for i, name := range m.order {
 		order[name] = i
 		v := m.views[name]
@@ -244,8 +275,10 @@ func (m *Model) yourCallRows() (rows []yourCallRow, gaps []string) {
 			}
 		}
 	}
-	sortYourCall(rows, order)
-	return rows, gaps
+	if f := m.yourCallFrame; f != nil {
+		f.done, f.questions, f.gaps, f.order = true, rows, gaps, order
+	}
+	return rows, gaps, order
 }
 
 // sortYourCall orders boxes before questions, since a waiting agent stops

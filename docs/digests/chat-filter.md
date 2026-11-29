@@ -105,9 +105,9 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 5. <a id="source-5"></a> [Mouse actions](../../internal/chatui/mouse.go#L262-L491) — `clickHit` (`hitFilter`), `activate` (`actFilter`), `showMessage`, `mentionCard`.
 6. <a id="source-6"></a> [Cards and picker](../../internal/chatui/overlay.go#L392-L457) — `cardActions`, `cardAction`; `overlayFilter` in `overlayActivate` and `overlayLines`; `cardRows` shows the saved nick and a connection alias; `savedNick` serves Settings and `saveNick`.
 7. <a id="source-7"></a> [Transcript marks](../../internal/chatui/transcript.go#L133-L404) — `body` keyed by `selfNames`, `transcript`; unread mentions in model.go `incoming`.
-8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L563-L654) — `composerDivider`, `withChip`.
+8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L569-L660) — `composerDivider`, `withChip`.
 9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L68-L70) — `channelView.filter`.
-10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L849-L2132) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
+10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L851-L2134) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
 11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L210-L224) — `presenceRows` keeps transport notices.
 12. <a id="source-12"></a> [Selection](../../internal/chatui/selection.go#L83-L138) — `selectedText` skips hidden messages.
 13. <a id="source-13"></a> [Filter regressions](../../internal/chatui/filter_test.go#L87-L844) — twenty-three focused tests, `TestForMeShowsRepliesUnderMyMessages` through `TestFilterWordingNamesReplies` for replies; `TestOverlayControlsReceiveClicksAndHover` and `TestChatHeaderSharesDashboardStyle` keep card and band behavior.

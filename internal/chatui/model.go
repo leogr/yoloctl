@@ -483,6 +483,8 @@ type Model struct {
 	yourCall          *yourCallState
 	yourCallAnswered  map[questionKey]bool
 	yourCallDismissed map[questionKey]bool
+	// yourCallFrame shares one View's question scan (yourCallQuestions).
+	yourCallFrame *yourCallFrame
 	// peekKey names the running screen (peek.go), peekHandle drives
 	// it, peek is its newest frame.
 	peekRow    string // the row whose preview runs
