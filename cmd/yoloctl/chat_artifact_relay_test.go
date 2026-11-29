@@ -100,8 +100,11 @@ func TestRelayReturnsVerifiedBytesAndCleansUp(t *testing.T) {
 	data := []byte("PNG-ish bytes")
 	// The fake download records the destination the relay gave it, so the
 	// test checks that download's own folder, not every relay's on the host.
+	// The record's path reaches the fake through the environment, so any
+	// character in the temporary folder's name is safe.
 	destination := filepath.Join(t.TempDir(), "destination")
-	script := relayUnderTest(t, fakeDownload(string(data), `printf '%s' "$6" > '`+destination+`'`), "5.0")
+	t.Setenv("YOLOCTL_TEST_RELAY_DESTINATION", destination)
+	script := relayUnderTest(t, fakeDownload(string(data), `printf '%s' "$6" > "$YOLOCTL_TEST_RELAY_DESTINATION"`), "5.0")
 	run := runRelay(t, script, relayArgs(data), -1)
 	if run.code != 0 {
 		t.Fatalf("exit %d: %s", run.code, run.stderr)

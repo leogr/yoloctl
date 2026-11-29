@@ -157,7 +157,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 29. <a id="source-29"></a> [Completion audit regressions](../../cmd/yoloctl/completion_audit_test.go#L37) — host `__complete` for persistent `--space` and backup/observe positionals; tree-wide entity flag and positional wiring.
 
 30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L131) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
-31. <a id="source-31"></a> [Help parity](../../cmd/yoloctl/main_test.go#L36) — client and worker help output, flag state and explicit `--help` execution.
+31. <a id="source-31"></a> [Help parity](../../cmd/yoloctl/main_test.go#L37) — client and worker help output, flag state and explicit `--help` execution.
 32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L13-L98) — user error, retained bundle recovery and VM metadata checks.
 33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.
