@@ -46,6 +46,12 @@ queue; duplicate states and unrequested reports are suppressed. [3](#source-3)
 [4](#source-4) [5](#source-5) [8](#source-8) [13](#source-13)
 [14](#source-14)
 
+[FACT] The emulator counts changes to its core: output, reset, resize and a
+snapshot replacing it. Focus sync and the mouse mode reuse their last core
+reading while that count and the requested focus are unchanged, so an update
+with no new output makes no core call; any new way of changing the core must
+raise the count. [8](#source-8) [19](#source-19) [20](#source-20)
+
 [FACT] Tests establish these bounded contracts, not native graphical parity.
 Host palette inheritance and live bell delivery have separate bounded evidence.
 [18](#source-18) Display snapshots are local rendering state, not persistent
@@ -56,12 +62,12 @@ session screen checkpoints. [6](#source-6) [9](#source-9) [11](#source-11)
 
 1. <a id="source-1"></a> [frame.go](../../internal/terminal/frame.go#L1-L152) — `Frame`, `Scroll`, `historyBase` and native anchor ownership.
 2. <a id="source-2"></a> [frame.go](../../internal/tui/term/frame.go#L1-L102) — frame locking, boundary capture, timer epochs and `EndRenderHold`.
-3. <a id="source-3"></a> [frames.go](../../internal/tui/frames.go#L1-L142) — shared frame helpers, cursor composition and `syncFocus`.
+3. <a id="source-3"></a> [frames.go](../../internal/tui/frames.go#L1-L141) — shared frame helpers, cursor composition and `syncFocus`.
 4. <a id="source-4"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L303-L427) — tracked references, hold release and hyperlink row formatting; native callbacks and defaults precede these exports.
 5. <a id="source-5"></a> [frame_test.go](../../internal/terminal/frame_test.go#L1-L91) — anchor eviction, reflow, reset, alternate screen, trimming and cursor styles.
 6. <a id="source-6"></a> [frame_test.go](../../internal/tui/term/frame_test.go#L1-L148) — hold boundaries, silent timeout, styles/links and concurrent grid/cursor regressions.
 7. <a id="source-7"></a> [session.go](../../internal/tui/term/session.go#L195) — release of a hold on session completion.
-8. <a id="source-8"></a> [modes.go](../../internal/tui/term/modes.go#L20-L44) — `UpdateFocus` and mode gating.
+8. <a id="source-8"></a> [modes.go](../../internal/tui/term/modes.go#L20-L49) — `UpdateFocus` and mode gating.
 9. <a id="source-9"></a> [terminal.go](../../internal/terminal/terminal.go#L51-L83) — event storage.
 10. <a id="source-10"></a> [tui.go](../../internal/tui/tui.go#L1946) — `View`, overlay padding and cursor placement.
 11. <a id="source-11"></a> [frames_test.go](../../internal/tui/frames_test.go#L1-L72) — coherent TUI view and anchored history regressions.
@@ -72,3 +78,5 @@ session screen checkpoints. [6](#source-6) [9](#source-9) [11](#source-11)
 16. <a id="source-16"></a> [Session replay](session-replay.md) — persistent replay boundary.
 17. <a id="source-17"></a> [palette_render_test.go](../../internal/tui/palette_render_test.go#L1-L66) — per-cell background assertions over blank, styled, linked, Unicode and historical output.
 18. <a id="source-18"></a> [Host colors and live terminal bells](terminal-colors-bells.md) — palette inheritance, isolated overrides and event delivery.
+19. <a id="source-19"></a> [Change count](../../internal/tui/term/emulator.go#L57) — `vtGen`, raised where `writeOutput`, `FlushOutputFilters`, `resizeGeometryLocked`, `reset`, `applyView` and `finishView` change the core; `MouseMode` in mouse.go.
+20. <a id="source-20"></a> [Mode reading regressions](../../internal/tui/term/mode_reads_test.go#L18) — random output, resets and resizes against the core's own reading; snapshot, continuation, failure and close.
