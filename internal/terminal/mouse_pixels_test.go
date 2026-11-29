@@ -24,8 +24,10 @@ func TestNativePixelMousePreservesCapturedCoordinates(t *testing.T) {
 	}
 	// Another viewer sent the latest resize with a font half as wide/tall.
 	_ = vt.ResizeGeometry(Geometry{Rows: 47, Cols: 201, CellWidth: 10, CellHeight: 20})
+	// Viewer pixel 39 is the last of viewer cell 1 (20 px): it stays in
+	// session cell 1 (pixels 10-19), not on pixel 20 of cell 2.
 	p, err := vt.EncodeMouse(Mouse{Button: 1, Pixels: &MousePixels{39, 85, 20, 40}})
-	if err != nil || string(p) != "\x1b[<0;20;43M" {
+	if err != nil || string(p) != "\x1b[<0;19;43M" {
 		t.Fatalf("scaled pixels: %q, %v", p, err)
 	}
 	// A pixel report must not change the existing cell-encoded formats.
@@ -48,4 +50,30 @@ func TestPixelMouseNeverInventsUnmeasuredCoordinates(t *testing.T) {
 			t.Fatalf("accepted unmeasured/out-of-range input %+v", pos)
 		}
 	}
+}
+
+// A scaled pixel stays in its viewer cell for any pair of cell sizes, and a
+// viewer with the session's font passes every pixel through unchanged.
+func TestScaledPixelStaysInItsCell(t *testing.T) {
+	for from := 1; from <= 40; from++ {
+		for to := 1; to <= 40; to++ {
+			for v := -2 * from; v < 6*from; v++ {
+				got := int(scalePixel(v, from, to))
+				if cell := floorDiv(v, from); floorDiv(got, to) != cell {
+					t.Fatalf("pixel %d of %d px cells -> %d of %d px cells: cell %d, want %d", v, from, got, to, floorDiv(got, to), cell)
+				}
+				if from == to && got != v {
+					t.Fatalf("same font: pixel %d -> %d", v, got)
+				}
+			}
+		}
+	}
+}
+
+func floorDiv(a, b int) int {
+	q := a / b
+	if a%b != 0 && a < 0 {
+		q--
+	}
+	return q
 }

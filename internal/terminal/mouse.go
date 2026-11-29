@@ -73,9 +73,11 @@ func (t *Terminal) EncodeMouse(m Mouse) ([]byte, error) {
 			return nil, errors.New("pixel mouse reporting needs measured host and session cell dimensions")
 		}
 		// Preserve the position within a cell across different-font viewers.
-		// Native encoding rounds physical positions to the nearest pixel too.
-		px := math.Round(float64(m.Pixels.X) * float64(g.CellWidth) / float64(m.Pixels.CellWidth))
-		py := math.Round(float64(m.Pixels.Y) * float64(g.CellHeight) / float64(m.Pixels.CellHeight))
+		// Native encoding rounds physical positions to the nearest pixel too,
+		// but never into the next cell: the last pixels of a wider viewer's
+		// cell used to round onto the session cell's right or bottom edge.
+		px := scalePixel(m.Pixels.X, m.Pixels.CellWidth, int(g.CellWidth))
+		py := scalePixel(m.Pixels.Y, m.Pixels.CellHeight, int(g.CellHeight))
 		// Native input uses f32; this range retains every integer exactly and
 		// includes the maximum supported grid (4096 cells * 4096 pixels).
 		if px < -1<<24 || px > 1<<24 || py < -1<<24 || py > 1<<24 {
@@ -95,4 +97,12 @@ func (t *Terminal) EncodeMouse(m Mouse) ([]byte, error) {
 		return nil, errors.New("terminal mouse result outside memory")
 	}
 	return p, nil
+}
+
+// scalePixel maps a viewer pixel to the session's cell size: the same cell,
+// and in it the nearest pixel to the same relative position.
+func scalePixel(v, from, to int) float64 {
+	cell := math.Floor(float64(v) / float64(from))
+	in := float64(v) - cell*float64(from)
+	return cell*float64(to) + min(math.Round(in*float64(to)/float64(from)), float64(to-1))
 }

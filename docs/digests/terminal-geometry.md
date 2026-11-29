@@ -38,7 +38,7 @@ that subtraction only after the host acknowledges pixel mode. It uses measured
 cells for chrome/selection hit tests, subtracts the child's displayed pixel
 origin and retains signed coordinates for delivery. The encoder scales the
 position within each cell to the canonical font, rounding to the nearest
-pixel. Missing measurements cause an explicit error; cell centers are never
+pixel inside the same cell. Missing measurements cause an explicit error; cell centers are never
 invented. [8](#source-8) [9](#source-9) [10](#source-10) [17](#source-17) [18](#source-18)
 
 [FACT] The native encoder still filters tracking/actions/modifiers. A narrow
