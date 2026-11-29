@@ -33,4 +33,4 @@ call opens. Without a host store, Dismiss lasts for the run. [4](#source-4)
 2. <a id="source-2"></a> [Path](../../internal/layout/layout.go#L191) — `ChatDismissedPath`.
 3. <a id="source-3"></a> [Store regressions](../../cmd/yoloctl/chat_dismissed_test.go#L1) — restart, per account and room, two windows, concurrent writes, a link, another room, unknown fields, an unwritable directory.
 4. <a id="source-4"></a> [View](../../internal/chatui/onyou.go#L31) — `YourCallOptions`, `DismissSavedMsg`, `DismissedLoadedMsg`, `seedDismissed`, `onYouRemembered`, `openOnYou`, `runOnYou` (Dismiss).
-5. <a id="source-5"></a> [View regressions](../../internal/chatui/onyou_layout_test.go#L964) — `TestYourCallRemembersDismiss`.
+5. <a id="source-5"></a> [View regressions](../../internal/chatui/onyou_layout_test.go#L972) — `TestYourCallRemembersDismiss`.

@@ -947,6 +947,14 @@ func TestYourCallMentionAnywhere(t *testing.T) {
 			t.Errorf("%q: listed %v, want %v", c.text, got, c.listed)
 		}
 	}
+	// @all and @here mention no one, even where a saved name would bind
+	// "all" to this account.
+	n, _ := onYouModel(t)
+	n.opts.Identities = map[string]Identity{"mh": {Name: "all", Nick: "human"}}
+	arriveIn(n, "#space", "q", "sol", "sol", ask("@all Freeze tonight?"), t0)
+	if got := rowIDs(n); len(got) != 0 {
+		t.Fatalf("@all named this account: %v", got)
+	}
 	// Your own message and one from an unknown account are never listed.
 	m, _ := onYouModel(t)
 	m.Update(IncomingMsg{Message: Message{ID: "own", Channel: "#space", Account: "mh", Nick: "human", Text: ask("note to @human"), Time: t0}})

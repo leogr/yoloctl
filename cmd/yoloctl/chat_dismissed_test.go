@@ -106,8 +106,11 @@ func TestChatDismissedRefusesWhatIsNotThisRoomsList(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// The link's target is a valid list of this room: following it would
+	// be accepted.
 	target := filepath.Join(home, "elsewhere.json")
-	if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+	keep := `{"version":1,"room":"` + room + `","entries":[{"account":"mh","channel":"#space","id":"planted"}]}`
+	if err := os.WriteFile(target, []byte(keep), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(target, path); err != nil {
@@ -119,7 +122,7 @@ func TestChatDismissedRefusesWhatIsNotThisRoomsList(t *testing.T) {
 	if _, err := addChatDismissed(room, "mh", "#space", "m1"); err == nil {
 		t.Fatal("a link was written through")
 	}
-	if raw, _ := os.ReadFile(target); string(raw) != "keep" {
+	if raw, _ := os.ReadFile(target); string(raw) != keep {
 		t.Fatalf("the link's target changed: %q", raw)
 	}
 	for _, body := range []string{
