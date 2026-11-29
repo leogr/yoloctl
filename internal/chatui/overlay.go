@@ -150,7 +150,7 @@ var helpSections = []struct {
 		{"/participants  /source  /quit", "Toggle the panel · toggle source view · leave"},
 		{"/filter [me | all | NAME …]", "Choose whose messages and mentions to show, or show only yours, everyone's, or those of the participants named"},
 		{"/thread", "Show only the thread of the selected message, or of the latest shown one"},
-		{onYouCommand, "Open " + onYouTitle + ": questions addressed to you across joined channels; also in Ctrl+G"},
+		{onYouCommand, "Open " + onYouTitle + ": questions that mention you, and boxes waiting for you; also in Ctrl+G"},
 		{"", "Only these exact commands are intercepted; other text starting with / is sent as typed."},
 	}},
 	{"Leaving", [][2]string{
@@ -766,7 +766,7 @@ func (m *Model) channelPickerRows(inner int) []string {
 	if m.overlay.index == len(m.order) {
 		marker = spaceview.StyleText("› ", spaceview.Style{FG: t.Brand, Bold: true})
 	}
-	note := "questions addressed to you · " + onYouCommand
+	note := "questions that mention you · " + onYouCommand
 	if m.onYou != nil {
 		note += " · shown"
 	}

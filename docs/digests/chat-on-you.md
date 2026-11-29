@@ -7,12 +7,11 @@ loaded history of every channel with confirmed membership (or the legacy
 single channel), both lists of each (the shown one and the live list behind
 a history window), oldest first. A question is a
 confirmed message from another authenticated account (an empty account never
-counts) whose text is a quick-reply question and whose first token is
-`@name` alone, resolved by the shared name resolver uniquely to the local
-account. `@all`, `@here`, a later or second mention (after spaces, tabs or
-punctuation), an unbound or
-conflicting name, and an FYI without choices make no row. Its label, "Your
-call", is one constant; its stable ID `on-you`, the `/waiting` command and
+counts) whose text is a quick-reply question with an explicit `@name`
+anywhere, as For me counts them (in code and quotes), that the shared
+name resolver binds uniquely to the local account. `@all` and `@here` mention
+no one; an unbound or conflicting name or an FYI without choices makes no row. Its label, "Your
+call", is one constant; its stable ID `on-you`, `/waiting` and
 `OpenView` serve later references, and the code still names the view On you. [1](#source-1) [4](#source-4)
 
 [FACT] A row leaves the list when this account's confirmed reply to it is
@@ -67,7 +66,7 @@ view's pending action; the prepared reply stays, inert, in its channel. [1](#sou
 
 ## Sources
 
-1. <a id="source-1"></a> [On you](../../internal/chatui/onyou.go#L150) — `onYouRows`, `leadingRecipient` (L103), `observeAnswer`, `onYouSelected`, `openExistingDraft`, `onYouPaste`, `onYouPress`/`onYouRelease`, `onYouHints`, `openOnYou`, `onYouKey` (Ctrl+P), `runOnYou`, `prepareFromOnYou`, `OpenView`.
+1. <a id="source-1"></a> [On you](../../internal/chatui/onyou.go#L142) — `onYouRows`, `mentionsMe` (L103), `observeAnswer`, `onYouSelected`, `openExistingDraft`, `onYouPaste`, `onYouPress`/`onYouRelease`, `onYouHints`, `openOnYou`, `onYouKey` (Ctrl+P), `runOnYou`, `prepareFromOnYou`, `OpenView`.
 2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1756) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L281) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/onyou_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.

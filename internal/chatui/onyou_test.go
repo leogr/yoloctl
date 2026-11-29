@@ -83,9 +83,6 @@ func TestOnYouLeavesOutWhatIsNotAPersonalQuestion(t *testing.T) {
 	for i, tc := range []struct{ account, text string }{
 		{"sol", "@human FYI, the notes are ready."},
 		{"sol", question("all", "Everyone?")},
-		{"sol", "Hi team\n@human later\n```choices\nLater?\n- A\n```"},
-		{"sol", "hello @human\n```choices\nInline?\n- A\n```"},
-		{"sol", "@human @agy\n```choices\nTwo at once?\n- A\n```"},
 		{"mh", question("human", "Mine?")},
 		{"", question("human", "Unknown sender?")},
 		{"sol", question("nobody", "Unbound?")},
@@ -379,12 +376,8 @@ func TestOnYouCachesInTheSourceChannel(t *testing.T) {
 	}
 }
 
-func TestOnYouFocusedActionStaysVisibleAndTabMentions(t *testing.T) {
+func TestOnYouFocusedActionStaysVisible(t *testing.T) {
 	m, _ := onYouModel(t)
-	arriveIn(m, "#space", "x", "sol", "sol", "@human\t@agy\n```choices\nTwo?\n- A\n```", t0)
-	if len(rowIDs(m)) != 0 {
-		t.Fatal("tab-separated mentions address two people")
-	}
 	arriveIn(m, "#space", "q", "sol", "sol", "@human line one\nline two\nline three\nline four\n```choices\nGo?\n- Yes\n- No\n```", t0)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	m.openOnYou()

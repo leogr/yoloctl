@@ -920,3 +920,41 @@ func TestYourCallEveryFocusKeyComesIntoView(t *testing.T) {
 		}
 	}
 }
+
+// Rule 4.1: a question is a message from someone else, with answers, that
+// mentions you anywhere; @all and @here mention no one (plan r2 §4).
+func TestYourCallMentionAnywhere(t *testing.T) {
+	ask := func(text string) string { return text + "\n```choices\nWhich build?\n- Signed\n- Nightly\n```" }
+	for _, c := range []struct {
+		text   string
+		listed bool
+	}{
+		{ask("@human Which build?"), true},
+		{ask("thanks! @human Which build?"), true},
+		{ask("Which build, @human?"), true},
+		{ask("@agy @human Which build?"), true},
+		{ask("@agy and @human Which build?"), true},
+		{ask("@human\t@agy Which build?"), true},
+		{ask("@all @human Freeze tonight?"), true},
+		{ask("the logs are in `@human`'s folder"), true},
+		{ask("> @human said so\nWhich build?"), true},
+		{ask("@agy Which build?"), false},
+		{ask("@all Freeze tonight?"), false},
+		{ask("@here Freeze tonight?"), false},
+		{ask("mail human@example.com, which build?"), false},
+		{"@human FYI, the notes are ready.", false},
+	} {
+		m, _ := onYouModel(t)
+		arriveIn(m, "#space", "q", "sol", "sol", c.text, t0)
+		if got := len(rowIDs(m)) == 1; got != c.listed {
+			t.Errorf("%q: listed %v, want %v", c.text, got, c.listed)
+		}
+	}
+	// Your own message and one from an unknown account are never listed.
+	m, _ := onYouModel(t)
+	m.Update(IncomingMsg{Message: Message{ID: "own", Channel: "#space", Account: "mh", Nick: "human", Text: ask("note to @human"), Time: t0}})
+	m.Update(IncomingMsg{Message: Message{ID: "anon", Channel: "#space", Nick: "sol", Text: ask("@human Which?"), Time: t0}})
+	if got := rowIDs(m); len(got) != 0 {
+		t.Fatalf("listed: %v", got)
+	}
+}

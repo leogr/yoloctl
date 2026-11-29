@@ -33,7 +33,7 @@ var commands = []command{
 	{"/settings", "", "Nickname, panels and host policies"},
 	{"/nick", " NAME", "Change your nickname (saves, then reconnects)"},
 	{"/channels", "", "Switch channel; see unread and membership"},
-	{onYouCommand, "", "Show the questions waiting on you (" + onYouTitle + ")"},
+	{onYouCommand, "", "Show the questions and boxes waiting on you (" + onYouTitle + ")"},
 	{"/join", " NAME", "Follow a channel and switch to it"},
 	{"/part", " [NAME]", "Leave a channel (its draft and history stay)"},
 	{"/topic", " [set TEXT | clear]", "Show, set or clear this channel's topic"},

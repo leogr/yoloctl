@@ -97,28 +97,20 @@ func parseQuestionKey(s string) questionKey {
 	return questionKey{channel, id}
 }
 
-// leadingRecipient is the nickname a message addresses first and alone: the
-// first token of its first nonblank line is @name, and no second @mention
-// follows it directly. A mention anywhere else addresses nobody personally.
-func leadingRecipient(text string) string {
-	for line := range strings.SplitSeq(text, "\n") {
-		line = strings.TrimLeft(line, " \t")
-		if line == "" {
-			continue
+// mentionsMe reports whether text mentions this account by name: an explicit
+// @mention, anywhere in the text, that the name resolver binds uniquely to
+// it, as the For me filter counts mentions. @all and @here mention no one.
+func (m *Model) mentionsMe(text string, b nameBindings) bool {
+	found := false
+	eachMention(text, func(token string) bool {
+		if strings.EqualFold(token, "all") || strings.EqualFold(token, "here") {
+			return true
 		}
-		if !strings.HasPrefix(line, "@") {
-			return ""
-		}
-		end := 1
-		for end < len(line) && nickByte(line[end]) {
-			end++
-		}
-		if end == 1 || strings.HasPrefix(strings.TrimLeft(line[end:], " \t,:;"), "@") {
-			return ""
-		}
-		return line[1:end]
-	}
-	return ""
+		a, state := b.resolve(token)
+		found = state == nameUnique && a == m.opts.Account
+		return !found
+	})
+	return found
 }
 
 // onYouChannel reports whether a channel's questions are listed and can be
@@ -143,8 +135,8 @@ func (m *Model) observeAnswer(msg Message) {
 // onYouRows lists the questions waiting on this person in the loaded
 // history of every joined channel, oldest first, and the channels whose
 // older history is not loaded. A question is a confirmed message from
-// another authenticated account that ends with a choices block and is
-// addressed first and alone to this account. It leaves the list when this
+// another authenticated account that ends with a choices block and mentions
+// this account anywhere (mentionsMe). It leaves the list when this
 // account's confirmed reply to it is witnessed, on a local Dismiss, or with
 // the channel.
 func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
@@ -208,11 +200,7 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 				if !ok {
 					continue
 				}
-				to := leadingRecipient(msg.Text)
-				if to == "" || strings.EqualFold(to, "all") || strings.EqualFold(to, "here") {
-					continue
-				}
-				if a, state := b.resolve(to); state != nameUnique || a != m.opts.Account {
+				if !m.mentionsMe(msg.Text, b) {
 					continue
 				}
 				rows = append(rows, onYouRow{key: k, msg: msg, choices: c})
