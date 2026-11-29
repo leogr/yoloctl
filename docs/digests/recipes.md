@@ -1,6 +1,7 @@
 # Recipes: format, catalog and check
 
-Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. `recipe check` reads
+Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; a `submit` after a key or a
+repeat's earlier round verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. `recipe check` reads
 and checks files; it runs nothing.
 
 [FACT] A recipe is one strict YAML file (`version: 1`): declared `inputs`,
@@ -53,7 +54,8 @@ skips its other branch for X only when the agent is the test's only field. Per a
 it refuses a screen the agent's set lacks, `type` on a screen that is not
 free, Enter by `key` on a prompt screen (Enter on prompt text is `submit`) and
 a `submit` with no `type` before it on a path that reaches it (text typed on
-a path or a repeat body that stops lends nothing); Enter on another screen, such as a
+a path or a repeat body that stops lends nothing, and a `key` after it or an
+earlier round's `submit` leaves none); Enter on another screen, such as a
 question's selected option, is a key. It prints the most keys and commands one run can send
 (a sequence adds, of two branches the larger counts, a repeat multiplies, a
 path that stops counts once and reaches nothing after it; a maximum past

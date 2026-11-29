@@ -820,6 +820,13 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		}
 		n := max(rp.Max, 1)
 		bodyTyped, bf := c.agentSteps(rp.Steps, typed)
+		if n > 1 && bf.contOK && bodyTyped != typed {
+			// A later round starts with what the round before left: walk the
+			// body again for its refusals (a submit whose text an earlier
+			// round's submit took). The body never inverts typed, so a third
+			// round starts as the second did.
+			c.agentSteps(rp.Steps, bodyTyped)
+		}
 		out := flow{cont: newBound(), done: newBound()}
 		// Paths leaving the loop: after some rounds that went on, or at once
 		// (until met before the first round).
@@ -849,7 +856,12 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 			out.cont, out.contOK = after, true
 			return afterTyped, out
 		}
-		elseTyped, ef := c.agentSteps(rp.Else, afterTyped)
+		// The else runs only after a last round that went on, with what that
+		// round left; a body that always stops never reaches it.
+		elseTyped, ef := false, flow{}
+		if bf.contOK {
+			elseTyped, ef = c.agentSteps(rp.Else, bodyTyped)
+		}
 		out.cont, out.contOK = after, true // until met: past the loop
 		if ef.contOK {
 			out.cont = after.add(ef.cont)
@@ -866,6 +878,7 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		}
 		f.cont.Keys[s.Key.Name]++
 		f.cont.keys++
+		typed = false // a run's key ends its draft: the prompt may no longer show the text
 	case s.Type != nil:
 		for j, sc := range c.screenNames(line, s.Type.On) {
 			if sc.Kind != "free" {

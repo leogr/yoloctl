@@ -1,6 +1,7 @@
 # Recipe runs: screen steps
 
-Verification: `22e67f2836b5e31c807bbbcb8676d50afa8a777a` and accompanying changes.
+Verification: `22e67f2836b5e31c807bbbcb8676d50afa8a777a` and accompanying changes; an unmet look before a
+repeat's `until` verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
 

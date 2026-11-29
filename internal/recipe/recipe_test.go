@@ -255,6 +255,15 @@ func TestEnterRules(t *testing.T) {
 		{"  - key: {name: enter, on: prompt_draft}\n", "Enter on the prompt is submit"},
 		{"  - submit: {}\n", "submit with no type before it"},
 		{"  - type: {text: hi, on: prompt_empty}\n  - submit: {}\n  - submit: {}\n", "submit with no type before it"},
+		// A later round starts with what the round before left.
+		{"  - type: {text: hi, on: prompt_empty}\n  - repeat:\n      max: 2\n      steps:\n        - submit: {}\n", "submit with no type before it"},
+		{"  - type: {text: hi, on: prompt_empty}\n  - repeat:\n      max: 1\n      steps:\n        - submit: {}\n", ""},
+		{"  - repeat:\n      max: 3\n      steps:\n        - type: {text: hi, on: prompt_empty}\n        - submit: {}\n", ""},
+		// An else runs only after a round that went on, with what it left.
+		{"  - type: {text: hi, on: prompt_empty}\n  - repeat:\n      max: 1\n      until: {box: {name: elsewhere}}\n      steps: [{submit: {}}]\n      else: [{submit: {}}]\n", "submit with no type before it"},
+		{"  - repeat:\n      max: 1\n      until: {box: {name: elsewhere}}\n      steps: [{stop: {outcome: ok}}]\n      else: [{submit: {}}]\n", ""},
+		// A key ends the run's draft, as the run does.
+		{"  - type: {text: hi, on: prompt_empty}\n  - key: {name: tab, on: prompt_draft}\n  - submit: {}\n", "submit with no type before it"},
 		{"  - type: {text: hi, on: prompt_draft}\n", "type needs a free prompt"},
 		{"  - wait: {for: [nope]}\n", `screen "nope" is not defined for claude`},
 	} {

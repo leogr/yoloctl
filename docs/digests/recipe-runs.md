@@ -1,6 +1,7 @@
 # Recipe runs: commands and box metadata
 
-Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
+Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; an `until` that tests the
+exit verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 Format, catalog and check are in [recipes](recipes.md); screen steps in
 [recipe screen steps](recipe-screens.md).
 
@@ -37,7 +38,8 @@ branched on unproven or retried. The receipt is the requester's own
 
 [FACT] A non-zero exit ends the run as `command_failed` unless the next step
 the run executes (also past the end of a branch) tests `${exec.exit}` (by
-`var` or `match`).
+`var` or `match`): an `if`, or the `until` a repeat tests before each round and
+after its last.
 `--timeout` covers the whole run from the box read on (negative is refused);
 Ctrl+C ends it too; with no terminal on standard input or error and no
 `--timeout`, each command has a two-minute fail-safe. A command cut off that

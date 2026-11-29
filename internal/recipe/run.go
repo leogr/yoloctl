@@ -192,7 +192,9 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 		if run.checkFailedExec(s); run.stopped {
 			return
 		}
-		if run.checkUnmetWait(s, false); run.stopped {
+		// A repeat's until is tested before its first round, so it follows
+		// this step as an if would.
+		if run.checkUnmetWait(s, s.Repeat != nil && s.Repeat.Until != nil); run.stopped {
 			return
 		}
 		switch {
@@ -241,22 +243,43 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 }
 
 // checkFailedExec ends the run at a command that exited non-zero unless next,
-// the next step executed on the run's path (nil at the end), tests its exit.
+// the next step executed on the run's path (nil at the end), tests its exit:
+// an if, or a repeat whose until is tested before its first round.
 func (run *Run) checkFailedExec(next *Step) {
 	failed := run.failedExec
 	if failed == nil || run.stopped {
 		return
 	}
 	run.failedExec = nil
-	if next != nil && next.If != nil {
-		if _, ok := next.If.Var["exec.exit"]; ok {
-			return
-		}
-		if m := next.If.Match; m != nil && m.Var == "exec.exit" {
-			return
-		}
+	if next != nil && (testsExit(next.If) || next.Repeat != nil && testsExit(next.Repeat.Until)) {
+		return
 	}
 	run.end(failed, OutcomeCommandFailed, "the command exited "+run.vars["exec.exit"])
+}
+
+// testsExit reports whether a test reads the last command's exit.
+func testsExit(c *Cond) bool {
+	if c == nil {
+		return false
+	}
+	if _, ok := c.Var["exec.exit"]; ok {
+		return true
+	}
+	return c.Match != nil && c.Match.Var == "exec.exit"
+}
+
+// testUntil tests a repeat's until, the next thing the run executes after the
+// step before it, before each round and after the last one. A failed exit
+// counts as tested only when the until reads it; otherwise the run ends at
+// the command. An unmet wait counts as tested.
+func (run *Run) testUntil(ctx context.Context, s *Step) (ok, done bool) {
+	if testsExit(s.Repeat.Until) {
+		run.failedExec = nil
+	} else if run.checkFailedExec(nil); run.stopped {
+		return false, true
+	}
+	run.checkUnmetWait(nil, true)
+	return run.cond(ctx, s, *s.Repeat.Until)
 }
 
 func (run *Run) exec(ctx context.Context, s *Step) {
@@ -348,8 +371,7 @@ func (run *Run) repeat(ctx context.Context, s *Step) {
 	rp := s.Repeat
 	for round := 0; round < rp.Max; round++ {
 		if rp.Until != nil {
-			run.checkUnmetWait(nil, true)
-			ok, done := run.cond(ctx, s, *rp.Until)
+			ok, done := run.testUntil(ctx, s)
 			if done {
 				return
 			}
@@ -363,8 +385,7 @@ func (run *Run) repeat(ctx context.Context, s *Step) {
 		}
 	}
 	if rp.Until != nil {
-		run.checkUnmetWait(nil, true)
-		ok, done := run.cond(ctx, s, *rp.Until)
+		ok, done := run.testUntil(ctx, s)
 		if done || ok {
 			return
 		}

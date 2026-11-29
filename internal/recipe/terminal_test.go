@@ -617,3 +617,49 @@ steps:
 		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
 	}
 }
+
+// An unmet wait followed by a repeat with until goes on: the until is tested
+// next, as an if would be (recipe-screens.md).
+func TestUnmetWaitBeforeARepeatUntilGoesOn(t *testing.T) {
+	r := customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - wait: {for: [prompt_empty], within: 10ms}
+  - repeat:
+      max: 2
+      until: {screen: prompt_empty}
+      steps:
+        - key: {name: escape, on: other_panel}
+        - wait: {gone: other_panel}
+  - stop: {outcome: ok}
+`)
+	panel := claudeFrame("  Settings  Status  Config  Usage  Stats", "")
+	panel.CursorRow, panel.CursorCol = 0, 0
+	f := newFakeAgent(t, panel)
+	res := runCustom(t, r, "claude", f, nil)
+	if res.Outcome != OutcomeOK || !slices.Equal(f.events, []string{"key escape"}) {
+		t.Fatalf("result %+v sent %q", res, f.events)
+	}
+}
+
+// An unmet wait before a repeat without until is still not tested: the run
+// ends unconfirmed before the loop sends anything.
+func TestUnmetWaitBeforeAPlainRepeatStillEnds(t *testing.T) {
+	r := customRecipe(t, `version: 1
+screens: {claude: claude}
+steps:
+  - wait: {for: [prompt_empty], within: 10ms}
+  - repeat:
+      max: 2
+      steps:
+        - key: {name: escape, on: other_panel}
+  - stop: {outcome: ok}
+`)
+	panel := claudeFrame("  Settings  Status  Config  Usage  Stats", "")
+	panel.CursorRow, panel.CursorCol = 0, 0
+	f := newFakeAgent(t, panel)
+	res := runCustom(t, r, "claude", f, nil)
+	if res.Outcome != OutcomeUnconfirmed || len(f.events) != 0 {
+		t.Fatalf("result %+v sent %q", res, f.events)
+	}
+}

@@ -234,3 +234,64 @@ func TestMatchHandlesExit(t *testing.T) {
 		t.Errorf("%+v", res)
 	}
 }
+
+// A repeat's until that reads ${exec.exit} tests a failed exit, before the
+// next round and after the last one: retry until the command succeeds.
+func TestUntilTestsTheExitOfARetry(t *testing.T) {
+	src := `version: 1
+steps:
+  - repeat:
+      max: 3
+      until: {var: {exec.exit: "0"}}
+      steps:
+        - exec: {run: [test, -e, /tmp/ready]}
+      else:
+        - stop: {outcome: busy, reason: not ready}
+  - stop: {outcome: ok}
+`
+	fx := &fakeExec{results: []ExecResult{{Exit: 1}, {Exit: 0}}}
+	if res := runRecipe(t, parse(t, src), nil, agentless, fx); res.Outcome != OutcomeOK || len(fx.calls) != 2 {
+		t.Errorf("retry that succeeds: %+v after %d calls", res, len(fx.calls))
+	}
+	fx = &fakeExec{results: []ExecResult{{Exit: 1}, {Exit: 1}, {Exit: 1}}}
+	if res := runRecipe(t, parse(t, src), nil, agentless, fx); res.Outcome != "busy" || res.Reason != "not ready" || len(fx.calls) != 3 {
+		t.Errorf("last round failed, tested by the until: %+v after %d calls", res, len(fx.calls))
+	}
+	// A command before the loop is tested by the until too.
+	before := strings.Replace(src, "steps:\n  - repeat:", "steps:\n  - exec: {run: [test, -e, /tmp/ready]}\n  - repeat:", 1)
+	fx = &fakeExec{results: []ExecResult{{Exit: 1}, {Exit: 0}}}
+	if res := runRecipe(t, parse(t, before), nil, agentless, fx); res.Outcome != OutcomeOK || len(fx.calls) != 2 {
+		t.Errorf("command before the loop: %+v after %d calls", res, len(fx.calls))
+	}
+	// An until that does not read the exit tests nothing of it: the failed
+	// command ends the run, as before.
+	other := strings.Replace(src, `until: {var: {exec.exit: "0"}}`, `until: {var: {screen: "x"}}`, 1)
+	fx = &fakeExec{results: []ExecResult{{Exit: 1}}}
+	if res := runRecipe(t, parse(t, other), nil, agentless, fx); res.Outcome != OutcomeCommandFailed || len(fx.calls) != 1 {
+		t.Errorf("an until on another variable: %+v after %d calls", res, len(fx.calls))
+	}
+}
+
+// A failed exit before an until that tests something else ends the run at
+// the command, also after the last round: the until does not test it, and an
+// else after it cannot either.
+func TestFailedExitBeforeAnUntilOnSomethingElse(t *testing.T) {
+	base := `version: 1
+steps:
+  - repeat:
+      max: 1
+      until: {box: {name: somewhere-else}}
+      steps:
+        - exec: {run: [test, -e, ready]}
+`
+	withElse := base + `      else:
+        - if: {var: {exec.exit: "3"}}
+          then: [{stop: {outcome: ok}}]
+`
+	for label, src := range map[string]string{"last round": base, "else testing the exit": withElse} {
+		fx := &fakeExec{results: []ExecResult{{Exit: 3}}}
+		if res := runRecipe(t, parse(t, src), nil, agentless, fx); res.Outcome != OutcomeCommandFailed || res.Reason != "the command exited 3" || len(fx.calls) != 1 {
+			t.Errorf("%s: %+v after %d calls", label, res, len(fx.calls))
+		}
+	}
+}
