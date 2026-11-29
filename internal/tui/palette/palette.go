@@ -6,6 +6,7 @@
 package palette
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -19,7 +20,8 @@ type Model struct {
 
 type history struct {
 	lines []string
-	pos   int // == len(lines) when not browsing
+	pos   int    // == len(lines) when not browsing
+	draft []rune // the line typed before browsing, given back past the newest
 }
 
 // Insert adds text at the cursor, keeping the editor on one display row.
@@ -66,10 +68,14 @@ func (m *Model) Home() { m.cursor = 0 }
 func (m *Model) End()  { m.cursor = len(m.buf) }
 
 // HistPrev / HistNext browse submitted lines (newest-first walk),
-// replacing the buffer. Editing resumes at line end.
+// replacing the buffer; past the newest line, the line typed before
+// browsing comes back, as in a shell. Editing resumes at line end.
 func (m *Model) HistPrev() {
 	if m.hist.pos == 0 || len(m.hist.lines) == 0 {
 		return
+	}
+	if m.hist.pos == len(m.hist.lines) {
+		m.hist.draft = slices.Clone(m.buf)
 	}
 	m.hist.pos--
 	m.set(m.hist.lines[m.hist.pos])
@@ -81,7 +87,7 @@ func (m *Model) HistNext() {
 	}
 	m.hist.pos++
 	if m.hist.pos == len(m.hist.lines) {
-		m.set("")
+		m.set(string(m.hist.draft))
 		return
 	}
 	m.set(m.hist.lines[m.hist.pos])
