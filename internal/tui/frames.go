@@ -32,12 +32,11 @@ func (m *model) eachSession(visit func(*panes.Pane)) {
 	})
 }
 
-// eachPane visits every pane of every tab.
+// eachPane visits every pane of every tab, in tree order, without building
+// a list; visit must not change a layout's tree.
 func (m *model) eachPane(visit func(*tabs.Tab, *panes.Pane)) {
 	for _, t := range m.tabs.Tabs {
-		for _, p := range t.Layout.Panes() {
-			visit(t, p)
-		}
+		t.Layout.EachPane(func(p *panes.Pane) { visit(t, p) })
 	}
 }
 

@@ -172,6 +172,23 @@ func (l *Layout) Panes() []*Pane {
 	return out
 }
 
+// EachPane visits every pane in Panes' order without building the list.
+// visit must not change the layout's tree.
+func (l *Layout) EachPane(visit func(*Pane)) {
+	var walk func(*node)
+	walk = func(n *node) {
+		switch {
+		case n == nil:
+		case n.pane != nil:
+			visit(n.pane)
+		default:
+			walk(n.a)
+			walk(n.b)
+		}
+	}
+	walk(l.root)
+}
+
 // Visible lists the panes on screen: the zoomed pane alone, or all.
 func (l *Layout) Visible() []*Pane {
 	if l.zoomed != nil {
