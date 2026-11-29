@@ -122,7 +122,7 @@ VT replay and snapshots. Passthrough remains terminal-only. [7](#source-7)
 
 [FACT] It also carries one approved browser reply: the view's submission,
 the box's answer in bounded chunks and a cancel. The approval belongs to
-the view that chose Receive and ends with it. [26](#source-26)
+the view that chose Receive and ends with it. [27](#source-27)
 
 [FACT] Runtime stop/recreate must clean holder and session artifacts consistently.
 A TUI tab owns a local CLI subprocess; closing an attach tab detaches, while
@@ -227,3 +227,4 @@ a read showing it stopped (never after a lost or uncertain result).
 24. <a id="source-24"></a> [Pre-native boxes](../digests/pre-native-boxes.md).
 25. <a id="source-25"></a> [Model and effort on resume](../digests/resume-model-effort.md).
 26. <a id="source-26"></a> [Shared plan readings](../digests/plan-sharing.md).
+27. <a id="source-27"></a> [Browser reply relay](../digests/browser-reply.md).

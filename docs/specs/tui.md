@@ -356,7 +356,7 @@ listen on the host port and open the page. It relays the one matching
 request after checking each box connection, and returns the program's
 answer. Local redirects stay in the box. An end after the request was
 written is reported as outcome unknown, never as not delivered, and nothing
-is sent twice; a waiting reply keeps its Cancel. [65](#source-65)
+is sent twice; a waiting reply keeps its Cancel. [69](#source-69)
 
 [DERIVED] A clipboard image failure must be investigated separately from key
 encoding and copy-out. A guest application's clipboard reader cannot receive
