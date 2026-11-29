@@ -2548,6 +2548,11 @@ keep the installed version.
 			if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name); err != nil {
 				return refuseLegacyRun(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr(), err, legacyRestart)
 			}
+			// A box stop beside this restart ends the run preflight read: the
+			// restart then has no further effect on the box.
+			if _, err := c.CheckExpectedRun(cmd.Context(), name, "the restart's stop"); err != nil {
+				return err
+			}
 			if err := stopAgentboxRuntime(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr()); err != nil {
 				if !isContainerGone(err) {
 					return err

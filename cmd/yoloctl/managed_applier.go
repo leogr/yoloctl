@@ -214,6 +214,13 @@ func (a managedApplier) Restart(ctx context.Context, c *agentbox.Config, policy 
 		}
 	}
 
+	// A box stop beside this policy restart ends the run its plan read: the
+	// restart then has no further effect on the box.
+	if a.client != nil {
+		if _, err := a.client.CheckExpectedRun(ctx, c.Name, "the policy restart"); err != nil {
+			return err
+		}
+	}
 	if err := a.endSession(ctx, c, sessionEndedByRestart); err != nil {
 		return err
 	}

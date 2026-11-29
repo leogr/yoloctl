@@ -990,6 +990,9 @@ func restartForMainSession(ctx context.Context, c *container.Client, space, name
 	if err := preflightAgentboxRestart(ctx, c, space, name); err != nil {
 		return refuseLegacyRun(ctx, c, space, name, errw, err, legacyRestart)
 	}
+	if _, err := c.CheckExpectedRun(ctx, name, "the restart's stop"); err != nil {
+		return err
+	}
 	if err := stopAgentboxRuntime(ctx, c, space, name, errw); err != nil && !isContainerGone(err) {
 		return err
 	}
