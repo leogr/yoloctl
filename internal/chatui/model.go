@@ -145,6 +145,10 @@ type AttachTarget struct {
 	// Running is the session the host's lookup proves running now; an exact
 	// action opens only when it is the wait's.
 	Running LaunchIdentity
+	// Disk is set for a box outside the room: the attach names its exact
+	// session (the space's disk, BoxID as its declaration ID, generation and
+	// holder) instead of a membership.
+	Disk string
 }
 
 // AttachTargetMsg answers Options.ResolveAttach.
@@ -177,6 +181,9 @@ type AgentsMsg struct {
 	// At; nil leaves the current values. Err reports a failed read: the
 	// earlier values stay and show as stale.
 	Runtime map[string]AgentRuntime
+	// Outside is the same evidence for the agent boxes of the space that
+	// are not members of this room, by box name.
+	Outside map[string]AgentRuntime
 	At      time.Time
 	Err     error
 }
@@ -257,6 +264,9 @@ type Options struct {
 	// ResolveSession is ResolveAttach that also proves the running launch,
 	// for an exact-session action; nil uses ResolveAttach.
 	ResolveSession func(account string) tea.Cmd
+	// ResolveBox proves the running launch of a box outside the room by
+	// reading it again, and answers AttachTargetMsg; nil offers no attach.
+	ResolveBox func(box string) tea.Cmd
 	// Attach opens a resolved target's session; it reports ActionResultMsg.
 	Attach func(AttachTarget) tea.Cmd
 	// Peek starts a screen of the exact running session a terminal wait
@@ -450,6 +460,7 @@ type Model struct {
 	// runtime is the members' model and effort by account, as last read at
 	// runtimeAt; runtimeErr is the failure of a later read (see runtime.go).
 	runtime    map[string]AgentRuntime
+	outside    map[string]AgentRuntime // the space's boxes outside the room, by name
 	runtimeAt  time.Time
 	runtimeErr string
 	// self is the local user's mention tokens as the last transcript build
@@ -813,7 +824,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshParticipantLabels()
 		// A new session may map accounts differently: nothing read or asked
 		// under the old one applies.
-		m.runtime, m.runtimeAt, m.runtimeErr = nil, time.Time{}, ""
+		m.runtime, m.outside, m.runtimeAt, m.runtimeErr = nil, nil, time.Time{}, ""
 		m.cancelAttach("the chat session changed")
 		m.eachView(func() {
 			m.bodyCache = map[string]cachedBody{}

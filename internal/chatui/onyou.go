@@ -77,6 +77,11 @@ type terminalWait struct {
 // terminalKey names a wait by account and exact launch: a replacement
 // launch is another row, so no action meant for one reaches the other.
 func terminalKey(account string, l LaunchIdentity) questionKey {
+	if l.Box != "" {
+		// A box outside the room: by the space's disk, its name, its
+		// declaration ID and the launch.
+		return questionKey{"", "box:" + l.Disk + "\x00" + l.Box + "\x00" + l.BoxID + "\x00" + strconv.FormatUint(l.Generation, 10) + "\x00" + l.Holder}
+	}
 	return questionKey{"", "term:" + account + "\x00" + l.BoxID + "\x00" + strconv.FormatUint(l.Generation, 10) + "\x00" + l.Holder}
 }
 
@@ -289,8 +294,24 @@ func (m *Model) terminalRows(now time.Time) []onYouRow {
 		rows = append(rows, onYouRow{key: terminalKey(account, rt.Launch), msg: Message{Time: st.At},
 			wait: &terminalWait{account: account, name: w.name, state: st, launch: rt.Launch, unavailable: unavailable}})
 	}
+	// The space's agent boxes outside the room, by name: the same waits and
+	// the same proof, for the exact session the read saw.
+	for _, name := range slices.Sorted(maps.Keys(m.outside)) {
+		rt := m.outside[name]
+		st := rt.State
+		if rt.Launch.Box != name || rt.Launch.Disk == "" || rt.Launch.Holder == "" || st.Source == SourceActivity ||
+			st.Kind != StateWaitingPermission && st.Kind != StateWaitingInput && st.Kind != StateWaitingDialog {
+			continue
+		}
+		unavailable := runtimeStale(rt, now) || m.runtimeErr != ""
+		rows = append(rows, onYouRow{key: terminalKey("", rt.Launch), msg: Message{Time: st.At},
+			wait: &terminalWait{name: oneLine(name), state: st, launch: rt.Launch, unavailable: unavailable}})
+	}
 	return rows
 }
+
+// outside reports a wait of a box outside the room.
+func (w *terminalWait) outside() bool { return w.launch.Box != "" }
 
 func confirmedMessage(msg Message) bool {
 	return msg.Delivery == "" || msg.Delivery == Confirmed
@@ -640,6 +661,9 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 	case id == "open":
 		m.closeOnYou()
 		return m.showMessage(r.key.id)
+	case id == "attach" && r.wait != nil && r.wait.outside():
+		m.acting = false
+		return m.requestOutsideAttach(r.wait.launch)
 	case id == "attach" && r.wait != nil:
 		m.acting = false
 		return m.requestExactAttach(r.wait.account, r.wait.launch)

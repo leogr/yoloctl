@@ -131,28 +131,15 @@ func (p *peekPump) put(frame chatui.PeekFrameMsg) {
 // runChatPeek resolves the member again, refuses anything but the observed
 // running box, and streams the child's screens until ctx ends.
 func runChatPeek(ctx context.Context, space string, resolve func(context.Context, string) tea.Msg, req chatui.PeekRequest, put func(chatui.PeekFrameMsg)) error {
-	msg, ok := resolve(ctx, req.Account).(chatui.AttachTargetMsg)
-	switch {
-	case !ok:
-		return errors.New("the participant lookup gave no answer")
-	case msg.Err != nil:
-		return msg.Err // the lookup's own reason
-	case msg.Target.State != "running":
-		return fmt.Errorf("the box is %s", msg.Target.State)
-	case msg.Target.BoxID != req.Launch.BoxID:
-		return errors.New("this session changed")
-	}
-	t := msg.Target
-	tab := termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatRoomID: t.RoomID, ChatMemberID: t.MemberID, ChatBoxID: t.BoxID,
-		ChatGeneration: req.Launch.Generation, ChatHolder: req.Launch.Holder}
-	if err := tab.ValidateChat(); err != nil {
+	_, attach, err := chatPeekAttach(ctx, space, resolve, req)
+	if err != nil {
 		return err
 	}
 	self, err := peekExecutable()
 	if err != nil {
 		return err
 	}
-	args := append(tab.ChatAttachArgs(), "--box-use", "--no-autoupdate")
+	args := append(attach, "--box-use", "--no-autoupdate")
 	c := exec.CommandContext(ctx, self, args...)
 	c.Env = viewChildEnv()
 	in, err := c.StdinPipe()
@@ -186,6 +173,40 @@ func runChatPeek(ctx context.Context, space string, resolve func(context.Context
 		}
 	}
 	return err
+}
+
+// chatPeekAttach is the guarded `box attach` argv that a screen of req
+// joins, and the box it names: a member's after resolving its membership
+// again (refusing anything but the observed running box), or a box outside
+// the room's by its exact session, with no lookup (its final admission
+// checks the space's disk, declaration ID, generation and holder).
+func chatPeekAttach(ctx context.Context, space string, resolve func(context.Context, string) tea.Msg, req chatui.PeekRequest) (string, []string, error) {
+	if req.Launch.Box != "" {
+		tab := termio.TabRequest{Op: "attach", Space: space, Box: req.Launch.Box, ChatDiskID: req.Launch.Disk, ChatDeclarationID: req.Launch.BoxID,
+			ChatGeneration: req.Launch.Generation, ChatHolder: req.Launch.Holder}
+		if err := tab.ValidateExactSession(); err != nil {
+			return "", nil, err
+		}
+		return tab.Box, tab.ExactSessionArgs(), nil
+	}
+	msg, ok := resolve(ctx, req.Account).(chatui.AttachTargetMsg)
+	switch {
+	case !ok:
+		return "", nil, errors.New("the participant lookup gave no answer")
+	case msg.Err != nil:
+		return "", nil, msg.Err // the lookup's own reason
+	case msg.Target.State != "running":
+		return "", nil, fmt.Errorf("the box is %s", msg.Target.State)
+	case msg.Target.BoxID != req.Launch.BoxID:
+		return "", nil, errors.New("this session changed")
+	}
+	t := msg.Target
+	tab := termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatRoomID: t.RoomID, ChatMemberID: t.MemberID, ChatBoxID: t.BoxID,
+		ChatGeneration: req.Launch.Generation, ChatHolder: req.Launch.Holder}
+	if err := tab.ValidateChat(); err != nil {
+		return "", nil, err
+	}
+	return t.Box, tab.ChatAttachArgs(), nil
 }
 
 // peekExecutable is the yoloctl the preview child runs.

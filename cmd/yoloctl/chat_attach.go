@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/spf13/cobra"
 )
 
@@ -62,7 +63,14 @@ func addChatAttachFlags(cmd *cobra.Command) {
 	cmd.Flags().String("chat-holder", "", "Expected holder identity of an exact running participant session")
 	_ = cmd.Flags().MarkHidden("chat-generation")
 	_ = cmd.Flags().MarkHidden("chat-holder")
+	cmd.Flags().String("chat-disk-id", "", "Expected space disk of an exact running session of a box outside the chat")
+	cmd.Flags().String("chat-declaration-id", "", "Expected declaration identity of that box, when it has one")
+	_ = cmd.Flags().MarkHidden("chat-disk-id")
+	_ = cmd.Flags().MarkHidden("chat-declaration-id")
 }
+
+// chatAttachSessionFlags name a box outside the chat by its exact session.
+var chatAttachSessionFlags = []string{"chat-disk-id", "chat-declaration-id"}
 
 // errChatSessionChanged refuses an exact attachment whose session is no
 // longer the one the person saw.
@@ -112,7 +120,7 @@ func chatAttachNamesRoom(cmd *cobra.Command) bool {
 }
 
 func chatAttachGuardPresent(cmd *cobra.Command) bool {
-	for _, name := range append([]string{"chat-allow-start", "chat-generation", "chat-holder"}, chatAttachIdentityFlags...) {
+	for _, name := range append(append([]string{"chat-allow-start", "chat-generation", "chat-holder"}, chatAttachIdentityFlags...), chatAttachSessionFlags...) {
 		if cmd.Flags().Changed(name) {
 			return true
 		}
@@ -133,11 +141,17 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 			given++
 		}
 	}
+	disk, declaration, outside, err := chatAttachOutside(cmd)
+	if err != nil {
+		return err
+	}
 	if given == 0 {
 		// No chat identity: only the exact running session a caller read
 		// (generation and holder together, never start consent). The room
 		// checks do not apply; the lock, the operator re-check, the effect
-		// checkpoint and the holder's own check still do.
+		// checkpoint and the holder's own check still do. A chat row for a
+		// box outside the chat also names the space's disk and the box's
+		// declaration ID when it has one.
 		allowStart, _ := cmd.Flags().GetBool("chat-allow-start")
 		generation, holder := chatAttachExpected(cmd)
 		if generation == 0 || holder == "" || allowStart {
@@ -147,12 +161,21 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 		if err != nil {
 			return err
 		}
+		if outside {
+			if err := validateChatAttachOutside(b, disk, declaration); err != nil {
+				return err
+			}
+			return validateChatAttachSession([]boxstate.Box{b}, args[0], generation, holder)
+		}
 		if err := validateChatAttachSession([]boxstate.Box{b}, args[0], generation, holder); errors.Is(err, errChatSessionChanged) {
 			return errExactSessionChanged
 		} else if err != nil {
 			return err
 		}
 		return nil
+	}
+	if outside {
+		return errors.New("managed chat attachment names either a room membership or a box's exact session, not both")
 	}
 	ids := make([]string, len(chatAttachIdentityFlags))
 	for i, flag := range chatAttachIdentityFlags {
@@ -220,6 +243,43 @@ func validateChatAttachIdentity(r *managedchat.Room, boxes []boxstate.Box, expec
 	}
 	if current.State != "running" && !allowStart {
 		return errors.New("participant box is no longer running; confirm starting it before attaching")
+	}
+	return nil
+}
+
+// chatAttachOutside reads the guard of a box outside the chat: the space's
+// disk and, when the box has one, its declaration ID. A guard given with an
+// empty or invalid value, or a declaration ID without the disk, is refused.
+func chatAttachOutside(cmd *cobra.Command) (disk, declaration string, outside bool, err error) {
+	if cmd.Flags().Lookup("chat-disk-id") == nil {
+		return "", "", false, nil
+	}
+	disk, _ = cmd.Flags().GetString("chat-disk-id")
+	declaration, _ = cmd.Flags().GetString("chat-declaration-id")
+	diskSet, declarationSet := cmd.Flags().Changed("chat-disk-id"), cmd.Flags().Changed("chat-declaration-id")
+	switch {
+	case !diskSet && !declarationSet:
+		return "", "", false, nil
+	case layout.ValidateIdentity(disk) != nil || declarationSet && layout.ValidateIdentity(declaration) != nil:
+		// Also a declaration ID without the disk: the disk is then empty.
+		return "", "", false, errors.New("an exact-session attach requires valid disk and declaration identities")
+	}
+	return disk, declaration, true, nil
+}
+
+// validateChatAttachOutside requires the space to be on the disk the chat
+// row was read from, and the box to keep the declaration ID it had then
+// (none when it had none is not checked). Anything else is a changed session.
+func validateChatAttachOutside(b boxstate.Box, disk, declaration string) error {
+	c := spaceenv.Current()
+	if c == nil {
+		return errors.New("an exact-session attach requires the native controller")
+	}
+	if c.DiskID != disk {
+		return errChatSessionChanged
+	}
+	if declaration != "" && (b.Config == nil || b.Config.ID != declaration) {
+		return errChatSessionChanged
 	}
 	return nil
 }

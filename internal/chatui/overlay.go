@@ -1023,13 +1023,38 @@ func (m *Model) exactAttachResolved(msg AttachTargetMsg, launch LaunchIdentity) 
 	// The host's lookup names the session running now: an earlier one's wait
 	// opens and focuses nothing, even before the view's next runtime read.
 	if msg.Err != nil || t.State != "running" || t.BoxID != launch.BoxID || t.Running.Generation != launch.Generation || t.Running.Holder != launch.Holder ||
-		m.opts.Attach == nil || !m.waitOffered(t.Account, launch) {
+		t.Running.Box != launch.Box || t.Running.Disk != launch.Disk || m.opts.Attach == nil || !m.waitOffered(t.Account, launch) {
 		m.say(levelWarn, sessionChangedText)
 		return nil
 	}
-	t.Generation, t.Holder = launch.Generation, launch.Holder
+	t.Generation, t.Holder, t.Disk = launch.Generation, launch.Holder, launch.Disk
 	m.say(levelInfo, "Opening "+t.Box+"…")
 	return m.opts.Attach(t)
+}
+
+// requestOutsideAttach opens the exact running session of a box outside the
+// room: the host reads that box again, and the attach carries the space's
+// disk, its declaration ID, generation and holder to final admission. It
+// never starts a session.
+func (m *Model) requestOutsideAttach(launch LaunchIdentity) tea.Cmd {
+	switch {
+	case m.opts.ResolveBox == nil || m.opts.Attach == nil:
+		m.say(levelWarn, "Attaching is unavailable in this view")
+		return nil
+	case m.attaching != nil:
+		m.say(levelInfo, "Still checking "+m.identify(m.attaching.nick, m.attaching.account).name+"; try "+launch.Box+" again when it finishes")
+		return nil
+	}
+	cmd := m.opts.ResolveBox(launch.Box)
+	if cmd == nil {
+		return nil
+	}
+	m.say(levelInfo, "Checking "+launch.Box+" before attaching…")
+	m.attachSeq++
+	seq := m.attachSeq
+	l := launch
+	m.attaching = &attachLookup{nick: launch.Box, seq: seq, expect: &l}
+	return func() tea.Msg { return attachDoneMsg{seq: seq, msg: cmd()} }
 }
 
 // sessionChangedText refuses an action on a session that is not the one

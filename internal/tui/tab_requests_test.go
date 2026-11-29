@@ -106,3 +106,39 @@ func TestChatTabRequestReusesOnlyTheSameGuardedAttach(t *testing.T) {
 		t.Fatal("a plain attach tab would satisfy a guarded request")
 	}
 }
+
+// A chat tab may also ask for a box outside the room by its exact session:
+// only the complete form opens, it reuses only the identical argv, and a
+// saved layout never keeps it.
+func TestChatTabRequestForABoxOutsideTheRoom(t *testing.T) {
+	disk := strings.Repeat("d", 32)
+	r := termio.TabRequest{Op: "attach", Space: "dev", Box: "builder", ChatDiskID: disk, ChatGeneration: 3, ChatHolder: "41@t"}
+	for _, bad := range []termio.TabRequest{
+		{Op: "attach", Space: "dev", Box: "builder", ChatDiskID: disk},
+		{Op: "attach", Space: "dev", Box: "builder", ChatDiskID: disk, ChatGeneration: 3, ChatHolder: "41@t", ChatRoomID: testRoomID},
+	} {
+		m := &model{}
+		m.handleTabRequest(bad, true, nil)
+		if len(m.tabs.Tabs) != 0 || m.noticeText() == "" {
+			t.Errorf("partial or mixed request %+v opened a tab", bad)
+		}
+	}
+	m := &model{focusPalette: true}
+	m.tabs.Add(testTab(nil, "yoloctl chat", false))
+	m.tabs.Add(testTab(nil, "yoloctl "+strings.Join(r.ExactSessionArgs(), " "), false))
+	m.tabs.Select(0)
+	m.handleTabRequest(r, true, nil)
+	if m.tabs.Active != 1 || len(m.tabs.Tabs) != 2 {
+		t.Fatalf("identical exact-session attach was not reused: active=%d tabs=%d", m.tabs.Active, len(m.tabs.Tabs))
+	}
+	other := r
+	other.ChatHolder = "42@t"
+	mine, ok1 := attachViewKey(r.ExactSessionArgs())
+	theirs, ok2 := attachViewKey(other.ExactSessionArgs())
+	if !ok1 || !ok2 || mine.flags == theirs.flags {
+		t.Fatal("another holder is the same view")
+	}
+	if checkOpener(r.ExactSessionArgs(), savedViewOf(openerViewKey(r.ExactSessionArgs())), "dev") == nil {
+		t.Fatal("a saved layout would keep an exact-session attach")
+	}
+}

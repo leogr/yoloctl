@@ -68,7 +68,7 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L16) — activateLink, browserKey, browserView; model.go work/Update/mouse/View.
 5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L38) — InlineMarkdownMap; document.go ParseOptions.Links and body.go parseLines/TableLines; the adapter is described in source 8.
 6. <a id="source-6"></a> [Chat admission](../../internal/chatui/file_links.go#L60) — linkPolicy, settleFileLinks, receiveFileLinks, checkedFile; quote.go quoteSource/rendered and mouse.go mouseUp.
-7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L106) — handleFollowRequest, pinFollowSource, navigationForSource; termio/tabrequest.go strict request decoding and follow context/target validation.
+7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L110) — handleFollowRequest, pinFollowSource, navigationForSource; termio/tabrequest.go strict request decoding and follow context/target validation.
 
 8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — Policy adapts already-admitted targets without coupling transport/path types to Markdown or TUI.
 

@@ -1142,3 +1142,166 @@ func TestYourCallEarlierRoomQuestionsLeave(t *testing.T) {
 		t.Fatalf("after the change of room: %v", got)
 	}
 }
+
+var outsideLaunchA = LaunchIdentity{Generation: 3, Holder: "5@2026-11-29T10:00:00Z", Box: "builder", Disk: strings.Repeat("d", 32)}
+
+// outsideModel has sol5 in the room and builder outside it, both waiting.
+func outsideModel(t *testing.T) (*Model, *peekLog, *[]AttachTarget, *[]string) {
+	t.Helper()
+	m, log := peekModel(t)
+	var attached []AttachTarget
+	var resolved []string
+	m.opts.Attach = func(t AttachTarget) tea.Cmd { attached = append(attached, t); return nil }
+	m.opts.ResolveBox = func(box string) tea.Cmd {
+		resolved = append(resolved, box)
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Box: box, State: "running", Running: outsideLaunchA}}
+		}
+	}
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now)},
+		Outside: map[string]AgentRuntime{"builder": waiting(outsideLaunchA, StateWaitingInput, now.Add(-time.Minute))}, At: now})
+	m.openOnYou()
+	m.Update(tea.KeyPressMsg(tea.Key{})) // any update syncs the screen
+	view(m)
+	return m, log, &attached, &resolved
+}
+
+// Rule 4.4: a box outside the room is listed "not in chat", by its exact
+// session, and its screen, Act here and Full session name that session.
+func TestYourCallListsBoxesOutsideTheRoom(t *testing.T) {
+	m, log, attached, resolved := outsideModel(t)
+	rows, _ := m.onYouRows()
+	if len(rows) != 2 || rows[0].wait == nil || !rows[0].wait.outside() || rows[0].wait.launch != outsideLaunchA {
+		t.Fatalf("rows: %+v", rows)
+	}
+	if list := strings.Join(listPart(m), "\n"); !strings.Contains(list, "builder") || !strings.Contains(list, "not in chat") {
+		t.Fatalf("the list row says not in chat:\n%s", list)
+	}
+	if out := view(m); !strings.Contains(out, "· not in chat") {
+		t.Fatalf("the detail header says not in chat:\n%s", out)
+	}
+	// Its screen names the exact session, not a member.
+	if len(log.started) == 0 || log.started[len(log.started)-1].Launch != outsideLaunchA || log.started[len(log.started)-1].Account != "" {
+		t.Fatalf("peek: %+v", log.started)
+	}
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Name the build?"}, Rows: 1, Cols: 20})
+	if !strings.Contains(view(m), "builder's screen") {
+		t.Fatalf("the screen is builder's:\n%s", view(m))
+	}
+	// Full session: the box is read again, then the exact form opens.
+	m.onYou.action = len(m.onYou.actions(rows[0])) - 1
+	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	for cmd != nil {
+		_, cmd = m.Update(cmd())
+	}
+	if !slices.Equal(*resolved, []string{"builder"}) || len(*attached) != 1 || (*attached)[0].Disk != outsideLaunchA.Disk ||
+		(*attached)[0].Holder != outsideLaunchA.Holder || (*attached)[0].Box != "builder" {
+		t.Fatalf("resolved %v attached %+v", *resolved, *attached)
+	}
+}
+
+// The host's lookup names the session running now: another launch under
+// the same name opens nothing.
+func TestYourCallOutsideReplacementOpensNothing(t *testing.T) {
+	m, _, attached, _ := outsideModel(t)
+	other := outsideLaunchA
+	other.Holder = "6@2026-11-29T11:00:00Z"
+	m.opts.ResolveBox = func(box string) tea.Cmd {
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Box: box, State: "running", Running: other}}
+		}
+	}
+	rows, _ := m.onYouRows()
+	cmd := m.runOnYou(rows[0], "attach")
+	for cmd != nil {
+		_, cmd = m.Update(cmd())
+	}
+	if len(*attached) != 0 || !strings.Contains(view(m), "This session changed") {
+		t.Fatalf("a replacement opened: %+v", *attached)
+	}
+	// The same launch answered from another disk opens nothing either.
+	moved := outsideLaunchA
+	moved.Disk = strings.Repeat("e", 32)
+	m.opts.ResolveBox = func(box string) tea.Cmd {
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Box: box, State: "running", Running: moved}}
+		}
+	}
+	cmd = m.runOnYou(rows[0], "attach")
+	for cmd != nil {
+		_, cmd = m.Update(cmd())
+	}
+	if len(*attached) != 0 {
+		t.Fatalf("another disk opened: %+v", *attached)
+	}
+	// A replacement in the next read is another row; the old one is gone.
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"builder": waiting(other, StateWaitingInput, now)}, At: now})
+	rows, _ = m.onYouRows()
+	if len(rows) != 1 || rows[0].wait.launch != other || rows[0].key == terminalKey("", outsideLaunchA) {
+		t.Fatalf("after the replacement: %+v", rows)
+	}
+}
+
+// The evidence ages as a member's does: a missed report on the same launch
+// keeps the wait and its read time; a working report clears it; a failed
+// read greys it at once.
+func TestYourCallOutsideEvidence(t *testing.T) {
+	m, _, _, _ := outsideModel(t)
+	now := time.Now()
+	missed := AgentRuntime{Launch: outsideLaunchA, Unread: true}
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"builder": missed}, At: now.Add(time.Minute)})
+	if rows, _ := m.onYouRows(); len(rows) != 1 || rows[0].wait.state.Kind != StateWaitingInput || rows[0].wait.unavailable {
+		t.Fatalf("a missed report keeps the wait: %+v", rows)
+	}
+	m.Update(AgentsMsg{Err: errors.New("inventory unavailable")})
+	if rows, _ := m.onYouRows(); len(rows) != 1 || !rows[0].wait.unavailable {
+		t.Fatalf("a failed read greys it at once: %+v", rows)
+	}
+	if out := view(m); !strings.Contains(out, "status unavailable · not in chat") {
+		t.Fatalf("a greyed box still says it is not in the chat:\n%s", out)
+	}
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"builder": waiting(outsideLaunchA, StateWorking, now)}, At: now})
+	if rows, _ := m.onYouRows(); len(rows) != 0 {
+		t.Fatalf("a working report clears it: %+v", rows)
+	}
+}
+
+// A member that leaves the room while acting ends Act here, and the hold
+// says where its row went; nothing switches to that row by itself.
+func TestYourCallLeavingTheRoomWhileActing(t *testing.T) {
+	m, log := livePeekModelAt(t, 120, 30)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0) // Act here on sol5
+	if !m.acting {
+		t.Fatal("setup: not acting")
+	}
+	now := time.Now()
+	left := LaunchIdentity{BoxID: launchA.BoxID, Generation: launchA.Generation, Holder: launchA.Holder, Box: "sol5", Disk: strings.Repeat("d", 32)}
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"sol5": waiting(left, StateWaitingPermission, now)}, At: now})
+	if m.acting || !strings.Contains(m.actHold, "left the chat") || len(log.inputs) != 0 {
+		t.Fatalf("acting %v hold %q", m.acting, m.actHold)
+	}
+}
+
+// Equal times keep a stable order: members by account, then the boxes
+// outside the room by name (two boxes on one account included).
+func TestYourCallOutsideTiesByName(t *testing.T) {
+	m, _ := peekModel(t)
+	at := time.Now().Add(-time.Minute)
+	zeta, alpha := outsideLaunchA, outsideLaunchA
+	zeta.Box, alpha.Box = "zeta", "alpha"
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, at)},
+		Outside: map[string]AgentRuntime{"zeta": waiting(zeta, StateWaitingInput, at), "alpha": waiting(alpha, StateWaitingInput, at)}, At: time.Now()})
+	for range 3 {
+		rows, _ := m.onYouRows()
+		var got []string
+		for _, r := range rows {
+			got = append(got, r.wait.name)
+		}
+		if !slices.Equal(got, []string{"sol5", "alpha", "zeta"}) {
+			t.Fatalf("order: %v", got)
+		}
+	}
+}

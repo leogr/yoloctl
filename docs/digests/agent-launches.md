@@ -61,7 +61,7 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L60) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L266, L429.
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L34-L166) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L54-L56.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L413) — `applySessionStart`, `recordSessionEnded`.
-9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L790) — `startAgentbox`; `recreateAgentbox` at L2720; `removeAgentboxConfig` at L2603.
+9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L791) — `startAgentbox`; `recreateAgentbox` at L2721; `removeAgentboxConfig` at L2604.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L801-L826) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L124-L331) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L577-L598.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L244-L293) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.

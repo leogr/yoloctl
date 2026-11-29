@@ -381,37 +381,23 @@ func (h *liveHandle) Send(in chatui.PeekInput) bool {
 // runChatLive resolves the member again, refuses another or stopped box,
 // and runs the live frontend in this process on the exact session.
 func runChatLive(ctx context.Context, space string, resolve func(context.Context, string) tea.Msg, req chatui.PeekRequest, put func(chatui.PeekFrameMsg), h *liveHandle) error {
-	msg, ok := resolve(ctx, req.Account).(chatui.AttachTargetMsg)
-	switch {
-	case !ok:
-		return errors.New("the participant lookup gave no answer")
-	case msg.Err != nil:
-		return msg.Err
-	case msg.Target.State != "running":
-		return fmt.Errorf("the box is %s", msg.Target.State)
-	case msg.Target.BoxID != req.Launch.BoxID:
-		return errors.New("this session changed")
-	}
-	t := msg.Target
-	tab := termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatRoomID: t.RoomID, ChatMemberID: t.MemberID, ChatBoxID: t.BoxID,
-		ChatGeneration: req.Launch.Generation, ChatHolder: req.Launch.Holder}
-	if err := tab.ValidateChat(); err != nil {
+	box, args, err := chatPeekAttach(ctx, space, resolve, req)
+	if err != nil {
 		return err
 	}
 	replica := &liveReplica{}
 	h.replica.Store(replica)
 	cio := &chatViewIO{frame: put, inputs: h.inputs, replica: replica}
 	root := newClientRootCmd()
-	args := tab.ChatAttachArgs()
 	// box attach BOX … → box attach --chat-view … -- BOX
 	argv := append([]string{"box", "attach", "--" + chatViewFlag, "--no-autoupdate=true"}, args[3:]...)
-	root.SetArgs(append(argv, "--", t.Box))
+	root.SetArgs(append(argv, "--", box))
 	root.SetIn(eofReader{})
 	root.SetOut(io.Discard)
 	var stderr peekStderr
 	root.SetErr(&stderr)
 	root.SilenceErrors, root.SilenceUsage = true, true
-	err := root.ExecuteContext(context.WithValue(ctx, chatViewIOKey{}, cio))
+	err = root.ExecuteContext(context.WithValue(ctx, chatViewIOKey{}, cio))
 	if err == nil && ctx.Err() == nil {
 		if reason := stderr.last(); reason != "" {
 			return errors.New(reason)

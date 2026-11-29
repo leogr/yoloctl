@@ -235,9 +235,10 @@ session or space operation by request ID and never replay input.
 					return err
 				}
 				err := attachToSession(withExpectedHolder(ctx, holder), spaceName, name)
-				if errors.Is(err, errChatSessionChanged) && !chatAttachNamesRoom(cmd) {
+				if errors.Is(err, errChatSessionChanged) && !chatAttachNamesRoom(cmd) && !cmd.Flags().Changed("chat-disk-id") {
 					// The holder went before the dial: an exact attach
-					// without chat identities refuses in its own words.
+					// without chat identities (a recipe's) refuses in its
+					// own words; a chat row keeps the chat's.
 					err = errExactSessionChanged
 				}
 				return finishAttach(err, spaceName, name)

@@ -111,6 +111,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	configureChatBrowser(ctx, &opts, prefs.BrowserPolicy(), hostintegration.OpenURL)
 	defer configureChatDiagrams(&opts, prefs.MermaidEnabled(), mermaid.OnHost())()
 	opts.ResolveAttach, opts.ResolveSession = s.attachResolvers(cmd)
+	opts.ResolveBox = func(box string) tea.Cmd { return func() tea.Msg { return s.resolveOutsideBox(box) } }
 	opts.Attach = chatAttacher(target.Space, requests)
 	opts.TerminalPeek = prefs.TerminalPeekMode()
 	opts.LayoutRestore = prefs.LayoutRestoreMode()
@@ -516,15 +517,32 @@ var agentsRefresh = 10 * time.Second
 // until the view closes.
 func (s *chatSession) agentsLoop() {
 	s.agentsLoopEvery(agentsRefresh, func(ctx context.Context) ([]controllerBoxView, error) {
-		boot, err := checkControllerSpace(ctx, s.target.Space)
-		if err != nil {
-			return nil, err
-		}
-		var view []controllerBoxView
-		tail := &stderrTail{}
-		err = controllerJSON(ctx, boot, "box.inventory", nil, nil, &view, tail)
-		return view, tail.finishSpace(s.target.Space, "chat participants", err)
+		return s.readInventory(ctx)
 	}, func(msg tea.Msg) { s.program.Send(msg) })
+}
+
+// chatInventoryBootstrap is the space's checked bootstrap for an inventory
+// read; a seam for tests.
+var chatInventoryBootstrap = checkControllerSpace
+
+// readInventory is one finite box.inventory read of the chat's space, from
+// the disk the chat's room is on: a space of the same name on another disk
+// is a failed read, so none of its boxes is listed or shown.
+func (s *chatSession) readInventory(ctx context.Context) ([]controllerBoxView, error) {
+	boot, err := chatInventoryBootstrap(ctx, s.target.Space)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	disk := s.header.DiskID
+	s.mu.Unlock()
+	if disk != "" && boot.DiskID != disk {
+		return nil, fmt.Errorf("space %s is now on another disk", s.target.Space)
+	}
+	var view []controllerBoxView
+	tail := &stderrTail{}
+	err = controllerJSON(ctx, boot, "box.inventory", nil, nil, &view, tail)
+	return view, tail.finishSpace(s.target.Space, "chat participants", err)
 }
 
 func (s *chatSession) agentsLoopEvery(every time.Duration, read func(context.Context) ([]controllerBoxView, error), send func(tea.Msg)) {
@@ -576,7 +594,7 @@ func (s *chatSession) loadAgents(read func(context.Context) ([]controllerBoxView
 		}
 		return chatui.AgentsMsg{Err: errors.New("box inventory unavailable: " + err.Error())}
 	}
-	return chatui.AgentsMsg{Agents: chatAgents(header, view), Runtime: chatParticipantRuntime(header, view), At: at}
+	return chatui.AgentsMsg{Agents: chatAgents(header, view), Runtime: chatParticipantRuntime(header, view), Outside: chatOutsideRuntime(header, view), At: at}
 }
 
 func chatAgents(header chatstream.Header, view []controllerBoxView) map[string]string {
@@ -868,6 +886,40 @@ func (s *chatSession) resolveAttachFrom(parent context.Context, account string, 
 	return chatui.AttachTargetMsg{Target: attachTargetView(account, t)}
 }
 
+// resolveOutsideBox reads a box outside the room again, from the chat's
+// disk, for its exact running session: the attach opens only when it is the
+// one the row showed (exactAttachResolved), and its final admission checks
+// again under the native lock.
+func (s *chatSession) resolveOutsideBox(box string) tea.Msg {
+	ctx, cancel := context.WithTimeout(s.ctx, attachLookupTimeout)
+	defer cancel()
+	view, err := s.readInventory(ctx)
+	if err == nil {
+		err = ctx.Err()
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return chatui.AttachTargetMsg{Err: fmt.Errorf("the controller did not answer within %s (busy with a lifecycle operation, or unavailable); try again", attachLookupTimeout)}
+	case err != nil:
+		return chatui.AttachTargetMsg{Err: err}
+	}
+	s.mu.Lock()
+	disk := s.header.DiskID
+	s.mu.Unlock()
+	for _, b := range view {
+		if b.State.Name != box || b.Config == nil {
+			continue
+		}
+		launch := outsideLaunch(b, disk)
+		state := "running"
+		if launch.Holder == "" {
+			state = "stopped"
+		}
+		return chatui.AttachTargetMsg{Target: chatui.AttachTarget{Box: box, BoxID: b.Config.ID, State: state, Running: launch}}
+	}
+	return chatui.AttachTargetMsg{Err: errors.New("box " + box + " is no longer in this space")}
+}
+
 // attachTargetView presents a resolved target to the view. Only a current
 // declaration that still matches the member (Box set) is attachable; one
 // without a running container needs the human's consent to start it, which
@@ -893,7 +945,13 @@ func chatAttacher(space string, requests *os.File) func(chatui.AttachTarget) tea
 	return func(t chatui.AttachTarget) tea.Cmd {
 		req := termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatRoomID: t.RoomID, ChatMemberID: t.MemberID, ChatBoxID: t.BoxID, ChatAllowStart: t.State == "stopped" && t.Holder == "",
 			ChatGeneration: t.Generation, ChatHolder: t.Holder}
-		if err := req.ValidateChat(); err != nil {
+		validate, argv := req.ValidateChat, req.ChatAttachArgs
+		if t.Disk != "" {
+			// A box outside the room: by its exact session.
+			req = termio.TabRequest{Op: "attach", Space: space, Box: t.Box, ChatDiskID: t.Disk, ChatDeclarationID: t.BoxID, ChatGeneration: t.Generation, ChatHolder: t.Holder}
+			validate, argv = req.ValidateExactSession, req.ExactSessionArgs
+		}
+		if err := validate(); err != nil {
 			return func() tea.Msg { return chatui.ActionResultMsg{Err: err} }
 		}
 		if requests != nil {
@@ -910,7 +968,7 @@ func chatAttacher(space string, requests *os.File) func(chatui.AttachTarget) tea
 		if err != nil {
 			return func() tea.Msg { return chatui.ActionResultMsg{Err: err} }
 		}
-		c := exec.Command(self, req.ChatAttachArgs()...)
+		c := exec.Command(self, argv()...)
 		c.Env = viewChildEnv()
 		return tea.ExecProcess(c, func(err error) tea.Msg {
 			if err != nil {

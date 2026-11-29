@@ -72,11 +72,15 @@ func (m *model) handleTabRequest(r termio.TabRequest, chat bool, from *term.Sess
 	var args []string
 	switch {
 	case chat:
-		if r.ValidateChat() != nil {
+		switch {
+		case r.ValidateChat() == nil:
+			args = r.ChatAttachArgs()
+		case r.ValidateExactSession() == nil:
+			args = r.ExactSessionArgs() // a box outside the chat, by its exact session
+		default:
 			m.postTabNotice(home, prettylog.KindWarn, "chat sent an invalid attach request; nothing was opened")
 			return
 		}
-		args = r.ChatAttachArgs()
 	case r.Follow() || r.Chat() || r.NoAutoupdate || r.Passthrough || r.Op != "attach" || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil:
 		m.postTabNotice(home, prettylog.KindWarn, "space view sent an invalid request; nothing was opened")
 		return

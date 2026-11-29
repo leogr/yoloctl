@@ -45,6 +45,41 @@ func chatParticipantRuntime(header chatstream.Header, view []controllerBoxView) 
 	return out
 }
 
+// chatOutsideRuntime maps each agent box of the space that is not a trusted,
+// non-revoked member of the room, by box name, to the evidence a member
+// gets, bound to its exact session (outsideLaunch). A box that left the
+// room keeps its declaration ID; one that never joined has none.
+func chatOutsideRuntime(header chatstream.Header, view []controllerBoxView) map[string]chatui.AgentRuntime {
+	members := map[string]bool{}
+	for _, id := range header.Identities {
+		if !id.Revoked && id.BoxID != "" {
+			members[id.BoxID] = true
+		}
+	}
+	out := map[string]chatui.AgentRuntime{}
+	for _, b := range view {
+		if b.Config == nil || !b.Config.HasAgent() || b.State.Name == "" || b.Config.ID != "" && members[b.Config.ID] {
+			continue
+		}
+		rt := participantRuntime(b)
+		rt.Launch = outsideLaunch(b, header.DiskID)
+		out[b.State.Name] = rt
+	}
+	return out
+}
+
+// outsideLaunch is the running launch the inventory proves for a box
+// outside the room (provenLaunch, which needs no declaration ID), named by
+// the space's disk, the box's name and its declaration ID; zero when none
+// is proven.
+func outsideLaunch(b controllerBoxView, disk string) chatui.LaunchIdentity {
+	generation, holder := provenLaunch(b.State)
+	if holder == "" || b.Config == nil {
+		return chatui.LaunchIdentity{}
+	}
+	return chatui.LaunchIdentity{BoxID: b.Config.ID, Generation: generation, Holder: holder, Box: b.State.Name, Disk: disk}
+}
+
 // participantRuntime is a box's observed values; a missing one stays
 // unknown, with a note saying why.
 func participantRuntime(b controllerBoxView) chatui.AgentRuntime {

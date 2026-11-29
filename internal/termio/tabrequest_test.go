@@ -88,3 +88,48 @@ func TestResumeTargetValidation(t *testing.T) {
 		}
 	}
 }
+
+// A box outside the chat is attached by its exact session: the space's
+// disk, the launch and holder, and its declaration ID when it has one;
+// never with a membership or start consent, and never with a partial guard.
+func TestExactSessionRequest(t *testing.T) {
+	disk, decl := strings.Repeat("d", 32), strings.Repeat("c", 32)
+	ok := TabRequest{Op: "attach", Space: "dev", Box: "builder", ChatDiskID: disk, ChatGeneration: 3, ChatHolder: "41@t"}
+	if err := ok.ValidateExactSession(); err != nil {
+		t.Fatal(err)
+	}
+	if !ok.Chat() || ok.ValidateChat() == nil {
+		t.Fatal("an exact-session request is a chat guard, not a membership attach")
+	}
+	if got := strings.Join(ok.ExactSessionArgs(), " "); got != "box attach builder --space dev --chat-disk-id "+disk+" --chat-generation 3 --chat-holder 41@t" {
+		t.Fatal(got)
+	}
+	withID := ok
+	withID.ChatDeclarationID = decl
+	if err := withID.ValidateExactSession(); err != nil || !strings.Contains(strings.Join(withID.ExactSessionArgs(), " "), "--chat-declaration-id "+decl) {
+		t.Fatal(err, withID.ExactSessionArgs())
+	}
+	for name, change := range map[string]func(*TabRequest){
+		"no disk":          func(r *TabRequest) { r.ChatDiskID = "" },
+		"bad disk":         func(r *TabRequest) { r.ChatDiskID = "x" },
+		"bad declaration":  func(r *TabRequest) { r.ChatDeclarationID = "x" },
+		"no generation":    func(r *TabRequest) { r.ChatGeneration = 0 },
+		"no holder":        func(r *TabRequest) { r.ChatHolder = "" },
+		"start consent":    func(r *TabRequest) { r.ChatAllowStart = true },
+		"with a room":      func(r *TabRequest) { r.ChatRoomID = decl },
+		"with a member":    func(r *TabRequest) { r.ChatMemberID = decl },
+		"with a box id":    func(r *TabRequest) { r.ChatBoxID = decl },
+		"passthrough":      func(r *TabRequest) { r.Passthrough = true },
+		"not an attach op": func(r *TabRequest) { r.Op = "follow" },
+	} {
+		r := ok
+		change(&r)
+		if r.ValidateExactSession() == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	member := TabRequest{Op: "attach", Space: "dev", Box: "coder", ChatRoomID: decl, ChatMemberID: decl, ChatBoxID: decl, ChatDiskID: disk}
+	if member.ValidateChat() == nil {
+		t.Fatal("a membership attach with an exact-session guard accepted")
+	}
+}

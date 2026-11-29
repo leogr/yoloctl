@@ -105,6 +105,8 @@ func attachViewKey(args []string) (viewKey, bool) {
 	// The exact-session guards are part of what the view is.
 	f.Uint64("chat-generation", 0, "")
 	f.String("chat-holder", "", "")
+	f.String("chat-disk-id", "", "")
+	f.String("chat-declaration-id", "", "")
 	if f.Parse(rest) != nil || f.ArgsLenAtDash() >= 0 || len(f.Args()) != 1 {
 		return viewKey{}, false
 	}

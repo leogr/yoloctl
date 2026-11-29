@@ -76,7 +76,7 @@ join and dock drags.
 2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L301-L467) — `Pane.Empty` at L62; `Layout.Empty`, `Replace`, `barButtons` at L730, `barSegs`, `DropAt`, `SetDrop`.
 3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L1946-L2043) — `View`, `hostCursor` (L2159); `handleKey` (L1497), `handleChromeClick` (L1376), paste in `Update` (L1254).
 4. <a id="source-4"></a> [Pane keys](../../internal/tui/pane_prefix.go#L406-L480) — `splitAct`, the `!` and `j` rows of `paneKeys`.
-5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L65-L103) — `handleTabRequest`; `dispatch` in tui.go.
+5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L65-L107) — `handleTabRequest`; `dispatch` in tui.go.
 6. <a id="source-6"></a> [Session paths](../../internal/tui/frames.go#L20-L212) — `eachSession`, `tabFrame`, `scroller`, `syncFocus`; guards in selection, mouse and geometry files.
 7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L333-L400) — `CanGraft`, `Graft`, `graft`, `fits`.
 8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L249) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.

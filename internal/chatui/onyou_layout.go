@@ -109,6 +109,9 @@ func (m *Model) onYouRequests(rows []onYouRow, now time.Time) []onYouRequest {
 		q := onYouRequest{row: r, age: requestAge(now, r.msg.Time)}
 		if r.wait != nil {
 			q.who = m.identify(m.opts.Identities[r.wait.account].Nick, r.wait.account)
+			if r.wait.outside() {
+				q.who = who{name: r.wait.name, color: m.theme.Text, box: true}
+			}
 			q.where = waitText(r.wait.state.Kind)
 			if r.wait.unavailable {
 				q.where = "unavailable"
@@ -316,10 +319,15 @@ func (m *Model) onYouList(reqs []onYouRequest, gaps []string, sel, width int) []
 			head = append(head, deco(strings.Repeat(" ", n), spaceview.Style{BG: bg}))
 		}
 		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: append(head, age)})
-		if q.row.wait != nil {
-			continue // a box: one row
-		}
 		lead := strings.Repeat(" ", 2+wm.StringWidth(icon))
+		if q.row.wait != nil {
+			if q.row.wait.outside() {
+				// A box outside the room says so on a second row, whole.
+				note := []run{deco(lead, spaceview.Style{BG: bg}), deco("not in chat", spaceview.Style{FG: t.Dim, BG: bg})}
+				out = append(out, transcriptRow{key: key, kind: rowDecor, runs: padRunsBG(wm, note, width, bg)})
+			}
+			continue // a box in the room: one row
+		}
 		sub := []run{deco(lead, spaceview.Style{BG: bg}), deco(truncate(wm, q.what, max(width-len(lead), 1), "…"), spaceview.Style{FG: t.Text, BG: bg})}
 		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: padRunsBG(wm, sub, width, bg)})
 	}
@@ -378,6 +386,11 @@ func (m *Model) onYouDetail(q onYouRequest, width, height int) []transcriptRow {
 			parts = append(parts, deco(" · status unavailable", dim))
 		} else {
 			parts = append(parts, deco(" "+waitText(r.wait.state.Kind), spaceview.Style{FG: t.Warn}))
+		}
+		if r.wait.outside() {
+			parts = append(parts, deco(" · not in chat", dim))
+		}
+		if !r.wait.unavailable {
 			if !r.wait.state.At.IsZero() {
 				parts = append(parts, deco(" · reported at "+r.wait.state.At.Local().Format("15:04")+" ("+q.age+")", dim))
 			}

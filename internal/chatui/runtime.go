@@ -62,6 +62,10 @@ type LaunchIdentity struct {
 	BoxID      string
 	Generation uint64
 	Holder     string
+	// Box and Disk are set for a box outside the chat, named by its exact
+	// session instead of a membership: its name and the space's disk; BoxID
+	// is then its declaration ID, empty when it has none.
+	Box, Disk string
 }
 
 // RuntimeState is the agent's reported state (StateWorking … StateFailed),
@@ -260,6 +264,23 @@ func (m *Model) agents(msg AgentsMsg) {
 		next[account] = rt
 	}
 	m.runtime, m.runtimeAt, m.runtimeErr = next, at, ""
+	m.outside = mergeRuntime(m.outside, msg.Outside, at)
+}
+
+// mergeRuntime is a read's values over the previous ones: every value is
+// replaced, so a box that left disappears, except that a box whose reports
+// this read missed keeps its last ones (and their age) for the same launch.
+func mergeRuntime(prev, read map[string]AgentRuntime, at time.Time) map[string]AgentRuntime {
+	next := maps.Clone(read)
+	for key, rt := range next {
+		if old, ok := prev[key]; ok && rt.Unread && !old.Unread && rt.Launch == old.Launch {
+			next[key] = old
+			continue
+		}
+		rt.at = at
+		next[key] = rt
+	}
+	return next
 }
 
 // runtimeStale reports whether a participant's values are no longer current

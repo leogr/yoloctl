@@ -82,7 +82,7 @@ func (m *Model) syncPeek() {
 	// A screen that ended while acting may be a restart: once the box lists
 	// another launch, the hold says the session was replaced.
 	if m.actHoldScreen {
-		if rt, ok := m.runtime[m.actHoldReq.Account]; ok && rt.Launch != (LaunchIdentity{}) && rt.Launch != m.actHoldReq.Launch {
+		if rt, ok := m.peekRuntime(m.actHoldReq); ok && rt.Launch != (LaunchIdentity{}) && rt.Launch != m.actHoldReq.Launch {
 			m.actHold, m.actHoldWarn, m.actHoldScreen = "session replaced", true, false
 		}
 	}
@@ -96,8 +96,12 @@ func (m *Model) syncPeek() {
 		// Answered (the same launch goes on), unknown, or replaced: say which.
 		if m.waitUnavailable(m.peekReq) {
 			m.endActing("status unavailable", true)
-		} else if rt, ok := m.runtime[m.peekReq.Account]; ok && rt.Launch == m.peekReq.Launch {
-			m.endActing(m.identify(m.opts.Identities[m.peekReq.Account].Nick, m.peekReq.Account).name+" went on", false)
+		} else if rt, ok := m.peekRuntime(m.peekReq); ok && rt.Launch == m.peekReq.Launch {
+			m.endActing(m.peekName(m.peekReq)+" went on", false)
+		} else if m.leftTheRoom(m.peekReq) {
+			// The same session, now listed outside the room: the action
+			// ends; its not-in-chat row is the person's to choose.
+			m.endActing("left the chat; pick its not-in-chat row", true)
 		} else {
 			m.endActing("session replaced", true)
 		}
@@ -113,6 +117,39 @@ func (m *Model) syncPeek() {
 		m.peekKey = req.Key
 		m.peekHandle = m.opts.Peek(req)
 	}
+}
+
+// peekRuntime is the latest evidence of the box a peek shows: a member's by
+// account, a box outside the room by name.
+func (m *Model) peekRuntime(req PeekRequest) (AgentRuntime, bool) {
+	if req.Launch.Box != "" {
+		rt, ok := m.outside[req.Launch.Box]
+		return rt, ok
+	}
+	rt, ok := m.runtime[req.Account]
+	return rt, ok
+}
+
+// peekName is the name of the box a peek shows.
+func (m *Model) peekName(req PeekRequest) string {
+	if req.Launch.Box != "" {
+		return oneLine(req.Launch.Box)
+	}
+	return m.identify(m.opts.Identities[req.Account].Nick, req.Account).name
+}
+
+// leftTheRoom reports a member's session that the latest read lists outside
+// the room: the same launch and holder under a box no longer a member.
+func (m *Model) leftTheRoom(req PeekRequest) bool {
+	if req.Launch.Box != "" {
+		return false
+	}
+	for _, rt := range m.outside {
+		if rt.Launch.Holder != "" && rt.Launch.Generation == req.Launch.Generation && rt.Launch.Holder == req.Launch.Holder {
+			return true
+		}
+	}
+	return false
 }
 
 // livePeek reports whether Act here may be offered: live mode and a
@@ -376,7 +413,7 @@ func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShow
 	if pans || shownL > left || shownR < right {
 		pos += fmt.Sprintf(" · cols %d–%d/%d", shownL+1, shownR, w.cols)
 	}
-	name := m.identify(m.opts.Identities[m.peekReq.Account].Nick, m.peekReq.Account).name
+	name := m.peekName(m.peekReq)
 	border := spaceview.Style{FG: t.Frame}
 	title := []run{deco("Read-only · "+name+"'s screen", spaceview.Style{FG: t.Label, Bold: true})}
 	if m.acting {

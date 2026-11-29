@@ -49,8 +49,15 @@ type TabRequest struct {
 	// starts a session. Both or neither.
 	ChatGeneration uint64 `json:"chat_generation,omitempty"`
 	ChatHolder     string `json:"chat_holder,omitempty"`
-	NoAutoupdate   bool   `json:"no_autoupdate,omitempty"`
-	Passthrough    bool   `json:"passthrough,omitempty"`
+	// ChatDiskID and ChatDeclarationID name a box outside the chat by its
+	// exact running session instead of a room membership: the space's disk,
+	// the box's declaration ID when it has one, and the launch generation and
+	// holder above. Never with room, member or box identities, nor start
+	// consent (ValidateExactSession).
+	ChatDiskID        string `json:"chat_disk_id,omitempty"`
+	ChatDeclarationID string `json:"chat_declaration_id,omitempty"`
+	NoAutoupdate      bool   `json:"no_autoupdate,omitempty"`
+	Passthrough       bool   `json:"passthrough,omitempty"`
 }
 
 // ResumeTargetKind is selected by the host from the original command class;
@@ -82,7 +89,8 @@ func (r TabRequest) ValidateResumeTarget(kind ResumeTargetKind) error {
 
 // Chat reports whether the request carries any chat attachment field.
 func (r TabRequest) Chat() bool {
-	return r.ChatRoomID != "" || r.ChatMemberID != "" || r.ChatBoxID != "" || r.ChatAllowStart || r.ChatGeneration != 0 || r.ChatHolder != ""
+	return r.ChatRoomID != "" || r.ChatMemberID != "" || r.ChatBoxID != "" || r.ChatAllowStart || r.ChatGeneration != 0 || r.ChatHolder != "" ||
+		r.ChatDiskID != "" || r.ChatDeclarationID != ""
 }
 
 // ValidateChat accepts only a complete guarded chat attach: valid names and
@@ -95,6 +103,9 @@ func (r TabRequest) ValidateChat() error {
 		if layout.ValidateIdentity(id) != nil {
 			return errors.New("chat attach requires valid room, member and box identities")
 		}
+	}
+	if r.ChatDiskID != "" || r.ChatDeclarationID != "" {
+		return errors.New("chat attach names either a room membership or a box's exact session, not both")
 	}
 	if (r.ChatGeneration == 0) != (r.ChatHolder == "") || r.ChatHolder != "" && (r.ChatAllowStart || !validHolder(r.ChatHolder)) {
 		return errors.New("chat attach to an exact session requires its launch and holder, and never starts one")
@@ -114,6 +125,37 @@ func validHolder(s string) bool {
 		}
 	}
 	return true
+}
+
+// ValidateExactSession accepts only a complete guarded attach to the exact
+// running session of a box outside the chat: valid names, the space's disk,
+// the launch generation and holder, and a valid declaration ID when given.
+// No room, member or box identity and no start consent: a partial or mixed
+// guard is never downgraded to a plain attach.
+func (r TabRequest) ValidateExactSession() error {
+	if r.Op != "attach" || r.Follow() || r.NoAutoupdate || r.Passthrough || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil {
+		return errors.New("invalid exact-session attach target")
+	}
+	if r.ChatRoomID != "" || r.ChatMemberID != "" || r.ChatBoxID != "" || r.ChatAllowStart {
+		return errors.New("an exact-session attach names no chat membership and never starts a session")
+	}
+	if layout.ValidateIdentity(r.ChatDiskID) != nil || r.ChatDeclarationID != "" && layout.ValidateIdentity(r.ChatDeclarationID) != nil {
+		return errors.New("an exact-session attach requires the space's disk identity and a valid declaration identity")
+	}
+	if r.ChatGeneration == 0 || !validHolder(r.ChatHolder) {
+		return errors.New("an exact-session attach requires its launch and holder")
+	}
+	return nil
+}
+
+// ExactSessionArgs is the guarded `box attach` argv for a request that
+// ValidateExactSession accepted.
+func (r TabRequest) ExactSessionArgs() []string {
+	args := []string{"box", "attach", r.Box, "--space", r.Space, "--chat-disk-id", r.ChatDiskID}
+	if r.ChatDeclarationID != "" {
+		args = append(args, "--chat-declaration-id", r.ChatDeclarationID)
+	}
+	return append(args, "--chat-generation", strconv.FormatUint(r.ChatGeneration, 10), "--chat-holder", r.ChatHolder)
 }
 
 // ChatAttachArgs is the guarded `box attach` argv for a validated request.

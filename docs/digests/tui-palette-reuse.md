@@ -62,5 +62,5 @@ extension, comes forward, also after the pane registered its file.
 1. <a id="source-1"></a> [Palette reuse](../../internal/tui/palette_reuse.go#L25) — the switches, `reusableView`, `pinLaunchArgs`, `typedMatchOf`, `reuseTyped`, `relativeVMFollow`, `bringForward`, `reuseStatus`; `dispatch` and `openLive` in tui.go.
 2. <a id="source-2"></a> [Tests](../../internal/tui/palette_reuse_test.go#L52) — `TestPaletteBringsAnOpenAttachForward` and the tests after it.
 3. <a id="source-3"></a> [Opened argv](../../internal/tui/panes/layout.go#L51) — `Pane.Opened`; set in `startPane`, tui.go.
-4. <a id="source-4"></a> [View key](../../internal/tui/views.go#L189) — `shows` compares a follow's `format`, set by `followFormat`.
+4. <a id="source-4"></a> [View key](../../internal/tui/views.go#L191) — `shows` compares a follow's `format`, set by `followFormat`.
 5. <a id="source-5"></a> [Format test](../../internal/tui/palette_reuse_test.go#L334) — `TestPaletteFollowFormatsStaySeparate`.

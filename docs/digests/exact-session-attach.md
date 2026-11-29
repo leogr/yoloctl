@@ -31,6 +31,8 @@ opens nothing. [2](#source-2) [3](#source-3)
 
 [FACT] Without any chat identity, the same pair (and no start consent)
 admits only that exact session, for a recipe run (recipe screen steps). [5](#source-5)
+A Your call row for a box outside the room adds the space's disk and the
+box's declaration ID ([boxes outside the chat](chat-your-call-outside.md)).
 
 [FACT] The typed tab request carries the launch generation and holder (both
 or neither, never with start consent) as hidden `--chat-generation` and
@@ -120,11 +122,11 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 
 ## Sources
 
-1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L188) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
+1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L223) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
 2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L270) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L275) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
-5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L230) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
+5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L290) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.
 7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L266-L269).
 8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L116) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.

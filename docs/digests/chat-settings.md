@@ -109,7 +109,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L20) — `observeManagedChat`.
 5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L22) — `newChatCmd`.
 6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L36) — `RoomHeader`.
-7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L17) — lookup, complete guard validation and action-time checks.
+7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L18) — lookup, complete guard validation and action-time checks.
 8. <a id="source-8"></a> [Settings regressions](../../internal/managedchat/settings_test.go#L17).
 9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
@@ -129,5 +129,5 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 24. <a id="source-24"></a> [Lock-free lookup](../../cmd/yoloctl/chat_attach_observe.go#L22-L71) — `observeChatAttachTarget`, dispatched before the lock in chat_runtime.go `runControllerChatRuntime`.
 25. <a id="source-25"></a> [Lookup regressions](../../cmd/yoloctl/chat_attach_observe_test.go#L82) — held lock, deadline, unavailable inventory, room change, name reuse, revocation.
 26. <a id="source-26"></a> [Stream nickname](../../cmd/yoloctl/chat_stream.go#L47-L63) — `runControllerChatStream` registers `RoomHeader`'s saved human nickname.
-27. <a id="source-27"></a> [Native nickname save](../../cmd/yoloctl/chat_view.go#L153-L166) — `runChatView` wires `SaveNick` to `chat.nickname` and returns `NickSavedMsg`; chatui/model.go `slashCommand`/`nickSaved` and overlay.go `saveNick`/`activateSetting`; nickname_display_test.go `TestNicknameSaveReconnectRefreshesOpenLabels` exercises the component with fake callbacks, not the host/controller stream.
-28. <a id="source-28"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L128-L144) — optional workdir and link-admission setup.
+27. <a id="source-27"></a> [Native nickname save](../../cmd/yoloctl/chat_view.go#L154-L167) — `runChatView` wires `SaveNick` to `chat.nickname` and returns `NickSavedMsg`; chatui/model.go `slashCommand`/`nickSaved` and overlay.go `saveNick`/`activateSetting`; nickname_display_test.go `TestNicknameSaveReconnectRefreshesOpenLabels` exercises the component with fake callbacks, not the host/controller stream.
+28. <a id="source-28"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L129-L145) — optional workdir and link-admission setup.
