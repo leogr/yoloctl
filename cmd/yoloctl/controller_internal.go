@@ -94,6 +94,7 @@ var controllerOperations = map[string]controller.Operation{
 	"box.edit.apply":        {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"box.copy-source":       {BoxAllowed: true},
 	"box.inventory":         {BoxAllowed: true},
+	"box.run-target":        {}, // host-only read for a host TUI's Run chips
 	"box.drift":             {},
 	"box.set":               {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"account.create":        {Mutates: true, EffectGated: true, Footprint: controller.FootprintAccount},
@@ -572,6 +573,9 @@ func runControllerWorker(ctx context.Context) error {
 	if err := controller.Authorize(work.Principal, work.Request, spaceenv.Current().Space, controllerOperations); err != nil {
 		return err
 	}
+	if err := admitPresentedRequest(work.Request, spaceenv.Current().DiskID); err != nil {
+		return err
+	}
 	warnControllerDisk(work.Request)
 	// Reuse the phase writer ALREADY raw-claimed before LoadRuntime. Exact
 	// collector/final-flush behavior is the accepted ae33 replay, not a second claim.
@@ -590,6 +594,7 @@ func runControllerWorker(ctx context.Context) error {
 	ctx = withControllerPrincipal(ctx, work.Principal)
 	ctx = context.WithValue(ctx, controllerSessionKey{}, work.Request.Session)
 	ctx = context.WithValue(ctx, controllerRequestKey{}, work.Request.ID)
+	ctx = withPresentedRequest(ctx, work.Request.Present)
 	released, err := early.TakeCheckpoint()
 	if err != nil {
 		return err
@@ -779,6 +784,9 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 		state.snapshot = digest
 	}
 	if handled, err := runControllerChatState(ctx, work.Request, os.Stdout); handled {
+		return err
+	}
+	if handled, err := runControllerRunTarget(ctx, work.Request, spaceenv.Current().DiskID, os.Stdout); handled {
 		return err
 	}
 	// All build/pull paths, including document edits, invoke this only after

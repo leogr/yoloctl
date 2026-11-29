@@ -50,6 +50,9 @@ type Pane struct {
 	// against either. It is never saved or compared outside that lookup.
 	Opened []string
 	Exited bool // subprocess ended; the pane stays until closed
+	// Presented marks a pane a ```yoloctl chip's ▶ Run started: it runs its
+	// command once, offers no reopen and a saved layout never keeps it.
+	Presented bool
 	// Mark is attention (bell, exit, request) while the pane was not the
 	// focused pane of the current tab; focusing it clears the mark.
 	Mark bool

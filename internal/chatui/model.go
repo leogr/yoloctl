@@ -222,7 +222,15 @@ type Options struct {
 	// Commands gives each ```yoloctl command fence its card (the command as
 	// it would be typed, and a Show chip); nil keeps them as code cards. It
 	// must not block or do I/O.
-	Commands              func(markdownview.CommandFence) (markdownview.CommandCard, bool)
+	Commands func(markdownview.CommandFence) (markdownview.CommandCard, bool)
+	// Run asks the TUI to run a ▶ Run chip's line; CommandsChanged signals
+	// that the cards' chips changed (their targets were read again).
+	Run             func(markdownview.Action) tea.Cmd
+	CommandsChanged <-chan struct{}
+	// CommandsShown is told the command lines of the cards on screen (and
+	// of the footer's Run actions) each time that set changes: only those
+	// cards' targets are read.
+	CommandsShown         func(lines []string)
 	Navigation            *filelink.Navigator
 	LinkActions           bool
 	NavigationUnavailable string
@@ -345,6 +353,14 @@ const (
 
 // Model implements tea.Model. Feed transport messages via the hosting program.
 type Model struct {
+	// commandGen counts redraws of the command cards' chips (their targets
+	// were read again), in every channel; it is part of each body's cache key.
+	commandGen uint64
+	// enterHeld is set by an Enter that showed a file or ran a command, until
+	// the next fresh key press: its repeats do nothing.
+	enterHeld bool
+	// shownCards is the last set of cards on screen told to CommandsShown.
+	shownCards     *string
 	fileLinks      map[linkCacheKey]filelink.Admissions
 	pictureLinks   map[string]map[int]string // each message's admitted picture destinations by reference
 	postedPictures postedPictureState
@@ -582,7 +598,78 @@ func (m *Model) Init() tea.Cmd {
 	if m.opts.NavigationUnavailable != "" {
 		m.say(levelWarn, m.opts.NavigationUnavailable)
 	}
-	return tea.RequestBackgroundColor
+	return tea.Batch(tea.RequestBackgroundColor, m.watchCommands())
+}
+
+// compact reports the window too small to show anything but the channel
+// names and "Resize to at least 20×7".
+func (m *Model) compact() bool { return m.width < 20 || m.height < 7 }
+
+// syncAction keeps the selected action the one the person selected, by its
+// ID, whatever drew the message's actions again since: a Run that appeared
+// never takes another action's place, and a selected action that is gone (a
+// Run whose target changed) leaves the first action selected, so Enter runs
+// no command without a fresh selection.
+func (m *Model) syncAction() {
+	if m.actionID == "" {
+		return
+	}
+	if i := slices.IndexFunc(m.messageActions(), func(a messageAction) bool { return a.id == m.actionID }); i >= 0 {
+		m.actionIndex = i
+		return
+	}
+	m.actionIndex, m.actionID = 0, ""
+}
+
+// commandsChangedMsg redraws the cards after their chips' targets changed.
+type commandsChangedMsg struct{}
+
+// reportShown tells CommandsShown the Watch keys of the command cards on
+// screen, and of the Run actions the footer offers, when that set changed.
+func (m *Model) reportShown(rows []transcriptRow, footer bool) {
+	if m.opts.CommandsShown == nil {
+		return
+	}
+	if m.linkPrompt != nil {
+		rows, footer = nil, false // the browser confirmation covers every card
+	}
+	var shown []string
+	add := func(line string) {
+		if line != "" && !slices.Contains(shown, line) {
+			shown = append(shown, line)
+		}
+	}
+	for _, r := range rows {
+		if b, ok := m.bodyCache[r.key]; ok && r.key != "" && r.line >= 0 && r.line < len(b.lines) {
+			add(b.lines[r.line].Card)
+		}
+	}
+	if footer && m.focus == focusMessages && m.actionsShown() {
+		for _, c := range m.messageChips(m.selectedMessage()) {
+			if c.act.Kind == markdownview.IntentRun {
+				add(c.watch)
+			}
+		}
+	}
+	key := strings.Join(shown, "\x00")
+	if m.shownCards != nil && *m.shownCards == key {
+		return
+	}
+	m.shownCards = &key
+	m.opts.CommandsShown(shown)
+}
+
+func (m *Model) watchCommands() tea.Cmd {
+	if m.opts.CommandsChanged == nil {
+		return nil
+	}
+	changed := m.opts.CommandsChanged
+	return func() tea.Msg {
+		if _, ok := <-changed; !ok {
+			return nil
+		}
+		return commandsChangedMsg{}
+	}
 }
 
 func (m *Model) say(level noticeLevel, text string) {
@@ -675,6 +762,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case commandsChangedMsg:
+		// Every card is drawn again with its chip's new target. A press
+		// in progress stays valid: its release acts only on the same chip.
+		m.commandGen++
+		m.built.rows = nil
+		return m, m.watchCommands()
 	case linkAdmissionMsg:
 		m.receiveFileLinks(msg)
 	case fileOpenedMsg:
@@ -1091,6 +1184,14 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	e := &m.editor
 	k.Mod &^= tea.ModCapsLock | tea.ModNumLock
+	// The repeats of an Enter that showed a file or ran a command are its
+	// own, whatever is selected or focused by then (the action may be gone):
+	// only a fresh press acts again.
+	if !k.IsRepeat {
+		m.enterHeld = false
+	} else if m.enterHeld && strings.ToLower(k.Keystroke()) == "enter" {
+		return nil
+	}
 	if m.linkPrompt != nil {
 		return m.linkPromptKey(k)
 	}
@@ -1247,10 +1348,13 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.runAction("link")
 	}
 	if m.focus == focusMessages {
-		// A held Enter shows a file once: its repeats are consumed.
+		// A held Enter shows a file or runs a command once: its repeats are
+		// consumed. The action is resolved once, by the ID the person
+		// selected, for this check and the dispatch alike.
+		m.syncAction()
 		if key == "enter" && k.IsRepeat {
 			actions := m.messageActions()
-			if m.choiceFocus.Kind == actChoice || m.actionIndex < len(actions) && strings.HasPrefix(actions[m.actionIndex].id, "show:") {
+			if m.choiceFocus.Kind == actChoice || m.actionIndex < len(actions) && (strings.HasPrefix(actions[m.actionIndex].id, "show:") || strings.HasPrefix(actions[m.actionIndex].id, "run:")) {
 				return nil
 			}
 		}
@@ -1343,6 +1447,7 @@ func (m *Model) escape() tea.Cmd {
 		// The pick stays; Enter returns to the first action, Reply.
 		m.sel, m.actionIndex = nil, 0
 		m.choiceFocus = action{}
+		m.actionID = ""
 	case len(m.back) > 0:
 		m.clearNotice()
 		cmd, _ := m.goBack()
@@ -1416,7 +1521,9 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 			return cmd, true
 		}
 		if actions := m.messageActions(); m.actionIndex < len(actions) {
-			return m.runAction(actions[m.actionIndex].id), true
+			id := actions[m.actionIndex].id
+			m.enterHeld = strings.HasPrefix(id, "show:") || strings.HasPrefix(id, "run:")
+			return m.runAction(id), true
 		}
 	case "esc":
 		m.choiceFocus = action{}
@@ -1425,6 +1532,7 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 			m.clearReference()
 		case m.sel != nil && len(m.back) > 0:
 			m.sel, m.actionIndex = nil, 0 // the highlight gets its own Esc before going back
+			m.actionID = ""
 		case len(m.back) > 0:
 			m.clearNotice()
 			cmd, _ := m.goBack()
@@ -1445,6 +1553,16 @@ type messageAction struct{ id, label, keys string }
 type messageChip struct {
 	label string
 	act   action
+	watch string // its card's Watch
+}
+
+// id is the chip's message action: show:FILE, or run:LINE with the target
+// its chip shows, so a press on one target never releases on another.
+func (c messageChip) id() string {
+	if c.act.Kind == markdownview.IntentRun {
+		return "run:" + c.act.Value + "\x1f" + c.act.Extra
+	}
+	return "show:" + c.act.Value
 }
 
 // chipDetail is what a hovered Show chip, or else a focused Show action,
@@ -1457,10 +1575,16 @@ func (m *Model) chipDetail() (full, command string) {
 			return markdownview.ShowDetail(hint)
 		}
 	}
+	if h := m.activeHover(); h.area == hitTranscript && h.act.Kind == markdownview.IntentRun {
+		return markdownview.RunDetail(h.act.Value, h.act.Extra)
+	}
 	if m.focus == focusMessages && m.actionsShown() {
-		if actions := m.messageActions(); m.actionIndex < len(actions) && strings.HasPrefix(actions[m.actionIndex].id, "show:") {
+		if actions := m.messageActions(); m.actionIndex < len(actions) {
 			for _, c := range m.messageChips(m.selectedMessage()) {
-				if "show:"+c.act.Value == actions[m.actionIndex].id {
+				if c.id() == actions[m.actionIndex].id {
+					if c.act.Kind == markdownview.IntentRun {
+						return markdownview.RunDetail(c.act.Value, c.act.Extra)
+					}
 					return markdownview.ShowDetail(c.act.Extra)
 				}
 			}
@@ -1477,8 +1601,8 @@ func (m *Model) messageChips(msg *Message) []messageChip {
 		if !dl.Command || len(dl.Pieces) == 0 {
 			continue
 		}
-		if a := dl.Pieces[0].Act; a.Kind == markdownview.IntentLocalFile && a.Extra != "" {
-			out = append(out, messageChip{label: dl.Text, act: a})
+		if a := dl.Pieces[0].Act; (a.Kind == markdownview.IntentLocalFile || a.Kind == markdownview.IntentRun) && a.Extra != "" {
+			out = append(out, messageChip{label: dl.Text, act: a, watch: dl.Card})
 		}
 	}
 	return out
@@ -1511,7 +1635,7 @@ func (m *Model) messageActions() []messageAction {
 		out = append(out, messageAction{"code", "Copy code", "Alt+C"})
 	}
 	for _, c := range m.messageChips(msg) {
-		out = append(out, messageAction{"show:" + c.act.Value, c.label, ""})
+		out = append(out, messageAction{c.id(), c.label, ""})
 	}
 	// Refused files (no image in their bytes) offer no Show image.
 	if m.previewShown(msg) || m.canPreview(msg) && m.nextPreview(msg) >= 0 {
@@ -1547,6 +1671,15 @@ func (m *Model) messageActions() []messageAction {
 	return out
 }
 
+// runChip asks the TUI to run a ▶ Run chip's line; the TUI decides.
+func (m *Model) runChip(a action) tea.Cmd {
+	if m.opts.Run == nil || m.compact() {
+		return nil // nothing to run from a window showing only "Resize to…"
+	}
+	m.say(levelInfo, "Asked this window to run: "+a.Value)
+	return m.opts.Run(a)
+}
+
 // copyCode copies one fenced block's code, from its copy button, under the
 // same seams.clipboard policy as every other explicit copy.
 func (m *Model) copyCode(code string) tea.Cmd {
@@ -1567,9 +1700,17 @@ func (m *Model) runAction(id string) tea.Cmd {
 		return nil
 	}
 	target := m.messageName(msg)
+	if strings.HasPrefix(id, "run:") {
+		for _, c := range m.messageChips(msg) {
+			if c.id() == id {
+				return m.runChip(c.act)
+			}
+		}
+		return nil
+	}
 	if value, ok := strings.CutPrefix(id, "show:"); ok {
 		for _, c := range m.messageChips(msg) {
-			if c.act.Value == value {
+			if c.act.Kind == markdownview.IntentLocalFile && c.act.Value == value {
 				c.act.Extra = stampFileAction(messageKey(*msg), c.act.Extra)
 				return m.openFileLink(c.act)
 			}
@@ -2224,6 +2365,7 @@ func (m *Model) selectMessage(delta int) {
 	m.selected = shown[min(max(at+delta, 0), len(shown)-1)]
 	m.picked, m.focus, m.actionIndex = true, focusMessages, 0
 	m.choiceFocus = action{}
+	m.actionID = ""
 	m.clearInfo()
 	m.follow = false
 	m.diagrams.moves++
@@ -2238,6 +2380,7 @@ func (m *Model) pick(key string) {
 		m.captureAnchor()
 		m.selected, m.picked, m.focus, m.actionIndex = i, true, focusMessages, 0
 		m.choiceFocus = action{}
+		m.actionID = ""
 		m.suggest = nil
 		m.clearInfo()
 		m.touch()

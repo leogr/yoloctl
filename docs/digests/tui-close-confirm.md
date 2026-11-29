@@ -72,4 +72,4 @@ refreshes after additions or replacements before closing it.
 3. <a id="source-3"></a> [Routing](../../internal/tui/mouse.go#L267-L281) — the popup's press handling in `handleMouse`; keys and paste in tui.go `Update`, focus in frames.go `syncFocus`, `Popup.Selected` in popup.go.
 4. <a id="source-4"></a> [Popup tests](../../internal/tui/confirm_close_test.go#L1-L431) — `TestCloseClassificationWalksEveryLiveRoute`, `TestHolderBackedViewDetachesAtOnce`, `TestFollowClosesAtOnceAndAttachAsks`, `TestConfirmPopupBindsToItsList` and the others.
 
-5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L322) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.
+5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L333) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.

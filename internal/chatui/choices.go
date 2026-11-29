@@ -186,10 +186,10 @@ func (m *Model) moveMessageAction(step int) {
 	m.choiceFocus = action{}
 	if label, ok := strings.CutPrefix(actions[next].id, choiceActionPrefix); ok {
 		m.choiceFocus = action{Kind: actChoice, Value: label, Extra: messageKey(*m.selectedMessage())}
-		m.actionIndex = 0
+		m.actionIndex, m.actionID = 0, ""
 		m.revealFocusedChoice()
 	} else {
-		m.actionIndex = next
+		m.actionIndex, m.actionID = next, actions[next].id
 	}
 }
 

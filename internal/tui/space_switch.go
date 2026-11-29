@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/palette"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
@@ -48,16 +49,26 @@ func (m *model) initSpace() error {
 // TUIs (or an in-flight command) can have different pinned defaults.
 func (m *model) childEnv() []string {
 	base := os.Environ()
-	if m.standalone || m.ctxSpace == "" {
-		return base
-	}
-	env := make([]string, 0, len(base)+1)
+	env := make([]string, 0, len(base)+2)
 	for _, value := range base {
-		if !strings.HasPrefix(value, config.SpaceEnv+"=") {
+		// An outer window's disk never reaches this one's children.
+		if strings.HasPrefix(value, termio.WindowDiskEnv+"=") {
+			continue
+		}
+		if m.standalone || m.ctxSpace == "" || !strings.HasPrefix(value, config.SpaceEnv+"=") {
 			env = append(env, value)
 		}
 	}
-	return append(env, config.SpaceEnv+"="+m.ctxSpace)
+	if m.standalone || m.ctxSpace == "" {
+		return env
+	}
+	env = append(env, config.SpaceEnv+"="+m.ctxSpace)
+	if m.keepsLayout() && m.layoutDisk != "" {
+		// The disk this window entered: a chip's Run is offered only for a
+		// source on it, and checked again here when the click arrives.
+		env = append(env, termio.WindowDiskEnv+"="+m.layoutDisk)
+	}
+	return env
 }
 
 type spacePicker struct {

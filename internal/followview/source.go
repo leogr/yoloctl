@@ -49,6 +49,9 @@ type Snapshot struct {
 	Key           string `json:"key"`
 	Changed       bool   `json:"changed"`
 	Data          []byte `json:"data,omitempty"`
+	// Disk is the space disk the read was routed to ("" for a host file):
+	// a ▶ Run chip in it binds to that disk.
+	Disk string `json:"-"`
 }
 
 type Reader interface {
@@ -159,6 +162,9 @@ type VMReader struct {
 	Path      string
 	Authority Authority
 	Command   Command
+	// Disk, when set, names the disk of the record Authority last read: the
+	// one a read's grants, and so the read, came from.
+	Disk func() string
 }
 type guestRequest struct {
 	Query
@@ -201,6 +207,9 @@ func (r VMReader) Read(ctx context.Context, q Query) (Snapshot, error) {
 		}
 	} else if len(s.Data) != 0 {
 		return Snapshot{}, errors.New("unchanged follow response carried data")
+	}
+	if r.Disk != nil {
+		s.Disk = r.Disk() // the disk of the record this read's grants came from
 	}
 	return s, nil
 }

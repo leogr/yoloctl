@@ -125,7 +125,9 @@ func registerSpaceOperations(root *cobra.Command) {
 				case "cache":
 					mutates = len(words) == 3 && words[2] == "clear"
 				case "exec":
-					mutates = !currentControllerPrincipal(cmd.Context()).Admin()
+					// An operator's exec, and one a person started from a
+					// chip, take the lock so their target is checked under it.
+					mutates = !currentControllerPrincipal(cmd.Context()).Admin() || presentedRequest(cmd.Context()) != nil
 				}
 			}
 		case "attach":
@@ -276,6 +278,13 @@ func registerSpaceOperations(root *cobra.Command) {
 		}
 		if guardedAttach {
 			if err := validateChatAttachCommand(cmd, space, args); err != nil {
+				return err
+			}
+		}
+		if p := presentedRequest(cmd.Context()); p != nil && path == "box exec" {
+			// Held from here through endpoint selection; exec's own start
+			// gate takes its permission and releases the lock.
+			if err := validatePresentedExec(cmd.Context(), space, args[0], p); err != nil {
 				return err
 			}
 		}

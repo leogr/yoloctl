@@ -38,6 +38,10 @@ type DisplayLine struct {
 	// its chip): decoration that wraps at the width instead of being cut,
 	// and keeps its chip's action.
 	Command bool
+	// Card is the Watch of the command card this line belongs to (its fence
+	// rows and its added rows; "" elsewhere): a view reports the cards it
+	// shows by it.
+	Card string
 	// block is a fence opener's code, its source lines as its copy button
 	// copies them ("" for an empty block, which shows no button).
 	Block string
@@ -412,6 +416,9 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 				}
 				if card != nil {
 					out = appendCommandRows(out, srcs, ls.End, *card, theme)
+					for i := opener; i < len(out); i++ {
+						out[i].Card = card.Watch
+					}
 				}
 				continue
 			}

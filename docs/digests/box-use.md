@@ -115,7 +115,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 6. <a id="source-6"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L109) — peer activity and per-source bytes.
 7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.
-9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L368-L373) — frontend routing.
+9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L371-L376) — frontend routing.
 10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L627) — `clientReadLoop` admission, per-attachment bytes and activity.
 11. <a id="source-11"></a> [protocol.go](../../internal/session/protocol.go#L40) — protocol version 6.
 12. <a id="source-12"></a> [state_test.go](../../internal/boxuse/state_test.go#L49) — observations, redraws, holds, waits, acceptance, input and bounds.
@@ -123,7 +123,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 14. <a id="source-14"></a> [box_use_cli.go](../../cmd/yoloctl/box_use_cli.go#L21) — CLI, validation, delegation and completion.
 15. <a id="source-15"></a> [batch.go](../../internal/boxuse/batch.go#L30) — `ReadBatch`, `Batch.Run`, `exchange`.
 16. <a id="source-16"></a> [batch_test.go](../../internal/boxuse/batch_test.go#L16) — bounds, failures, cleanup and local revisions.
-17. <a id="source-17"></a> [tui.go](../../internal/tui/tui.go#L629) — `boxUseReadsStdin`.
+17. <a id="source-17"></a> [tui.go](../../internal/tui/tui.go#L631) — `boxUseReadsStdin`.
 18. <a id="source-18"></a> [input.go](../../internal/boxuse/input.go#L21) — `validateInput`.
 19. <a id="source-19"></a> [box_use_cli_test.go](../../cmd/yoloctl/box_use_cli_test.go#L103) — finite batch frontend, regular-file/pipe and null-device stdin.
 20. <a id="source-20"></a> [request.schema.json](../api/box-use/v1/request.schema.json#L1-L12) — request shape.

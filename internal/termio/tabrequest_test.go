@@ -121,6 +121,7 @@ func TestExactSessionRequest(t *testing.T) {
 		"with a box id":    func(r *TabRequest) { r.ChatBoxID = decl },
 		"passthrough":      func(r *TabRequest) { r.Passthrough = true },
 		"not an attach op": func(r *TabRequest) { r.Op = "follow" },
+		"a present field":  func(r *TabRequest) { r.PresentGesture = 1 },
 	} {
 		r := ok
 		change(&r)

@@ -202,8 +202,10 @@ type model struct {
 
 	// ctxSpace is pinned at launch; global context changes cannot retarget it.
 	// Only the space menu and a followed palette create change it.
-	ctxSpace         string
-	spaceBound       bool
+	ctxSpace   string
+	spaceBound bool
+	// presentGestures is the last ▶ Run activation each view session sent.
+	presentGestures  map[*term.Session]uint64
 	spaceListRequest uint64
 	spaceGeneration  uint64
 	spacePicker      *spacePicker
@@ -895,6 +897,12 @@ func (m *model) openTab(args []string) bool {
 	if p == nil {
 		return false
 	}
+	m.addTab(p)
+	return true
+}
+
+// addTab shows a started pane in a new tab of its own and focuses it.
+func (m *model) addTab(p *panes.Pane) {
 	t := tabs.New(p)
 	m.tabs.Add(t)
 	m.layoutTab(t)
@@ -905,7 +913,6 @@ func (m *model) openTab(args []string) bool {
 		m.console.ClearShown()
 	}
 	m.watchPaneExit(p)
-	return true
 }
 
 // closeFocusedPane closes the current tab's focused pane (a detach for
@@ -924,19 +931,34 @@ var executable = os.Executable
 
 // startPane starts `yoloctl args...` under a PTY of rows×cols for a pane.
 func (m *model) startPane(args []string, rows, cols int, launchFlags ...string) *panes.Pane {
+	return m.startPaneWith(args, rows, cols, nil, false, launchFlags...)
+}
+
+// startPaneWith is startPane with extra environment values for this one
+// child. A presented pane runs a chip's line exactly as shown (already
+// pinned), offers no reopen and is never kept by a saved layout.
+func (m *model) startPaneWith(args []string, rows, cols int, extraEnv []string, presented bool, launchFlags ...string) *panes.Pane {
 	exe, err := executable()
 	if err != nil {
 		m.startNotice(fmt.Errorf("cannot locate yoloctl binary: %w", err))
 		return nil
 	}
-	args = m.pinLaunchArgs(args)
+	if !presented {
+		args = m.pinLaunchArgs(args)
+	}
 	// A pane's requests name it, so an empty pane of its tab can take them;
 	// one arriving before Start returns names no pane.
 	var self atomic.Pointer[term.Session]
 	nav := &atomic.Pointer[filelink.Context]{} // registered once over the pane's private channel
 	resumeKind := termio.ResumeTargetNone
-	if !m.standalone {
+	if !m.standalone && !presented {
 		resumeKind = resumeTargetKind(args)
+	}
+	endHint, onRequest := "", m.tabRequestHandler(args, &self, nav)
+	if presented {
+		onRequest = nil // a Run tab runs one command; it asks for nothing
+	} else {
+		endHint = m.reattachHint(args)
 	}
 	argv := append([]string{exe}, args...)
 	if len(launchFlags) > 0 {
@@ -945,7 +967,7 @@ func (m *model) startPane(args []string, rows, cols int, launchFlags ...string) 
 	}
 	s, err := term.Start(term.Options{
 		TrustedView:      true,
-		Env:              m.childEnv(),
+		Env:              append(m.childEnv(), extraEnv...),
 		Argv:             argv,
 		Rows:             max(rows, 1),
 		Cols:             max(cols, 1),
@@ -956,12 +978,12 @@ func (m *model) startPane(args []string, rows, cols int, launchFlags ...string) 
 		OnOSC52:          m.handleOSC52Output,
 		OnBell:           m.paneBellHandler(&self),
 		OnBrowser:        m.browserHandler(),
-		OnTabRequest:     m.tabRequestHandler(args, &self, nav),
+		OnTabRequest:     onRequest,
 		OnImage:          m.paneImageHandler(args, nav),
 		ImageCopy:        isChatView(args),
 		StepClicks:       true,
 		ResumeTargetKind: resumeKind,
-		EndHint:          m.reattachHint(args),
+		EndHint:          endHint,
 		Foreground:       m.foreground,
 		Background:       m.background,
 		LogPalette:       m.noticePalette(),
@@ -975,7 +997,7 @@ func (m *model) startPane(args []string, rows, cols int, launchFlags ...string) 
 	}
 	self.Store(s)
 	m.lastPaneID++
-	return &panes.Pane{ID: m.lastPaneID, Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args), Opened: slices.Clone(args)}
+	return &panes.Pane{ID: m.lastPaneID, Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args), Opened: slices.Clone(args), Presented: presented}
 }
 
 // watchPaneExit reports a pane's subprocess exit to the event loop.
@@ -1204,9 +1226,12 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			m.pinFollowSource(msg)
 			return m, nil
 		}
-		if msg.req.Op == "follow" {
+		switch msg.req.Op {
+		case "present":
+			m.handlePresentRequest(msg.req, msg.from)
+		case "follow":
 			m.handleFollowRequest(msg.req, msg.navigation, msg.from)
-		} else {
+		default:
 			m.handleTabRequest(msg.req, msg.chat, msg.from)
 		}
 		if modal {
@@ -1223,6 +1248,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case tabExitMsg:
+		delete(m.presentGestures, msg.session) // its view can send nothing more
 		t, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == msg.session })
 		if p == nil {
 			return m, nil // its view was closed first

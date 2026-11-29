@@ -53,8 +53,8 @@ func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Sessi
 			}
 			return
 		}
-		if isFollow && r.Op != "follow" {
-			return
+		if isFollow && r.Op != "follow" && r.Op != "present" || r.Op == "present" && !chat && !isFollow {
+			return // follow cannot attach; space view draws no fences
 		}
 
 		if m.program != nil {
@@ -84,7 +84,7 @@ func (m *model) handleTabRequest(r termio.TabRequest, chat bool, from *term.Sess
 			m.postTabNotice(home, prettylog.KindWarn, "chat sent an invalid attach request; nothing was opened")
 			return
 		}
-	case r.Follow() || r.Chat() || r.NoAutoupdate || r.Passthrough || r.Op != "attach" || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil:
+	case r.Follow() || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough || r.Op != "attach" || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil:
 		m.postTabNotice(home, prettylog.KindWarn, "space view sent an invalid request; nothing was opened")
 		return
 	default:

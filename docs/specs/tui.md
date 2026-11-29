@@ -129,7 +129,9 @@ ask for two kinds of attach, each with its own guards: a participant's,
 guarded by its room, member and box identities, or the exact running
 session of a box outside the chat, guarded by the space's disk, the
 declaration ID when there is one, and the launch generation and holder. The
-channel never carries a command line. Outside the TUI, either
+channel carries no other command line, except one visible
+▶ Run line from native chat or Follow, which the TUI parses and checks itself
+[74](#source-74). Outside the TUI, either
 view hands the terminal to `box attach` and resumes after detach. Eligible
 lifecycle panes use the same framing only for retained-target metadata, never
 an open-tab action. [41](#source-41) [64](#source-64)
@@ -179,7 +181,10 @@ with recorded deviations; source view applies none. [43](#source-43) [53](#sourc
 [FACT] In chat and Markdown Follow a one-line ```` ```yoloctl ```` fence is a
 command card: it shows and copies the command as the palette of that window
 would run it, with the space written in, and offers **Show** for a file view
-it can open; other commands are copied, not run. [66](#source-66)
+it can open. In a host TUI, `box list` and `box exec` on an ordinary
+running box of the pane's space also offer **▶ Run**, bound to the disk and
+box the chip shows; the controller checks both before the first effect. Every
+other command is copied, not run. [66](#source-66) [74](#source-74)
 
 [FACT] `follow PATH` titles its pane with the path relative to its main workdir
 (absolute outside), without a `follow` prefix. The path is not repeated as a
@@ -545,7 +550,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2735-L2799) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2761-L2825) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -608,3 +613,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 71. <a id="source-71"></a> [Markdown pictures of local files](../digests/markdown-images.md).
 72. <a id="source-72"></a> [Markdown references to posted images](../digests/markdown-posted-images.md).
 73. <a id="source-73"></a> [Browser reply relay](../digests/browser-reply.md).
+74. <a id="source-74"></a> [Run chips](../digests/tui-command-run.md).

@@ -93,7 +93,7 @@ mid-drag (Esc, Ctrl+S) ends that gesture without a copy. [10](#source-10) In the
 TUI an ended follow pane offers [Reopen](tui-reattach.md) with its exact launch
 argv (absolute path, `--host`/`--space`, `--format`, original navigation root and actual reader mode); an implicit space is the one pinned
 at launch. Code-copy controls
-use the same policy; Tab, Enter and Esc work [command cards](tui-command-chips.md). Terminal controls are sanitized; relative Markdown file links and HTTP(S) use the explicit bounded
+use the same policy; Tab, Enter and Esc work [command cards](tui-command-chips.md) and their [▶ Run](tui-command-run.md) chips. Terminal controls are sanitized; relative Markdown file links and HTTP(S) use the explicit bounded
 [navigation actions](markdown-navigation.md). There are no chat identities,
 Quote actions or implicit effects. Close
 ends the local follow view. Component tests cover current-grant refusal,
@@ -110,18 +110,18 @@ and light themes. [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L72) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
+1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L74) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
 2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L26) — limits, `HostReader.Read`, `VMReader.Read`, `VMReader.call`, `Within`.
 3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/reader.py#L16) — `open_directory`, `open_selected`, `read`, `listing`.
-4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L118) — `renderFile`, `jobs`, `Model.Update`, `scroll`, `sameTopRow`, `captureAnchor`, `placeAnchor`, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
+4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L165) — `renderFile`, `jobs`, `Model.Update`, `scroll`, `sameTopRow`, `captureAnchor`, `placeAnchor`, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
 5. <a id="source-5"></a> [Source regressions](../../internal/followview/source_test.go#L38) — temporary-file and fixed-reader transport tests; model_test.go covers rendering/input/state and cmd/yoloctl/follow_test.go covers selection/completion.
 6. <a id="source-6"></a> [Shared layout option](../../internal/markdownview/document.go#L1) — `LayoutOptions.UnlimitedRows`; internal/tui/confirm_close.go `closeEffect` and tui.go `opensLiveSurface` own pane routing/closing.
-7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1171) — `View`, body `Paint` fill.
+7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1222) — `View`, body `Paint` fill.
 8. <a id="source-8"></a> [Background regression](../../internal/followview/background_test.go#L18) — `TestBodyRowsKeepTerminalBackground`.
 9. <a id="source-9"></a> [Reopen classification](../../internal/tui/reopen_args.go#L29) — `parseReopenView` `follow` case, `pinReopenArgs`; `viewEndAction` in reattach.go; follow cases in reopen_args_test.go, reopen_test.go and reopen_launch_test.go.
-10. <a id="source-10"></a> [Copy on release](../../internal/followview/model.go#L1051) — `copyText`, `clearSelection`, `mouse`; `TestDragCopiesOnReleaseAndControlsStayInert`, `TestReleaseCopyFollowsChatPolicy`, `TestClearingMidDragEndsTheGesture` in model_test.go; host callback in cmd/yoloctl/follow.go applies `seams.clipboard` and OSC 52 evaluation.
+10. <a id="source-10"></a> [Copy on release](../../internal/followview/model.go#L1102) — `copyText`, `clearSelection`, `mouse`; `TestDragCopiesOnReleaseAndControlsStayInert`, `TestReleaseCopyFollowsChatPolicy`, `TestClearingMidDragEndsTheGesture` in model_test.go; host callback in cmd/yoloctl/follow.go applies `seams.clipboard` and OSC 52 evaluation.
 
 11. <a id="source-11"></a> [Compact follow rows](../../internal/followview/table_compact.go#L1) — `toggleTableRows`, `followKey`; table_compact_test.go.
 
-12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1171) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
-13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L518) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.
+12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1222) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
+13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L567) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.

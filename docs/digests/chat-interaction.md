@@ -46,8 +46,8 @@ pick, despite focus, typing, notices or arrivals; a pick clears info notices,
 eviction ends it. Message focus gives arrows and Enter (from the first action) to them; typing returns
 to the composer. Ctrl+R, Alt+Y, Alt+C and Ctrl+O act on
 the selected (default latest) message or explain why not; Alt+C copies a
-[command card](tui-command-chips.md)'s command as typed, and its Show is
-another action. A drag picks the
+[command card](tui-command-chips.md)'s command as typed, and its Show (or
+[▶ Run](tui-command-run.md)) is another action. A drag picks the
 message where it starts, at its first motion (a header, gutter or separator
 press snaps to it; a room notice row picks none), so Enter quotes a highlight
 made in it at once. [1](#source-1)
@@ -89,7 +89,7 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 
 1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L123) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `statusRow`, `footer`.
 2. <a id="source-2"></a> [Suggestions](../../internal/chatui/suggest.go#L31-L233) — `commands`, `refreshSuggest`, `refreshOpenSuggest`, `acceptSuggestion`.
-3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1082) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1175) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 5. <a id="source-5"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
 6. <a id="source-6"></a> [Host view regressions](../../cmd/yoloctl/chat_view_test.go#L1) — identities, agents, guarded request.
@@ -98,13 +98,13 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 9. <a id="source-9"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.
 10. <a id="source-10"></a> [Lookup regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — bound and recheck.
 11. <a id="source-11"></a> [First-row regression](../../internal/chatui/first_row_test.go#L82) — `TestChatFirstRowIsBlackInEveryState`; `topBar`, `View`, `linkPromptView` (link_prompt.go L43) and spaceview `FirstRow` (theme.go L79-L93).
-12. <a id="source-12"></a> [Copy button](../../internal/chatui/model.go#L1552) — `copyCode`, `activate` (`actCopyCode`) in mouse.go, the `hoverHint` case in hover.go; `codeblock_test.go`.
+12. <a id="source-12"></a> [Copy button](../../internal/chatui/model.go#L1685) — `copyCode`, `activate` (`actCopyCode`) in mouse.go, the `hoverHint` case in hover.go; `codeblock_test.go`.
 13. <a id="source-13"></a> [Drag pick](../../internal/chatui/selection_focus_test.go#L1-L168) — `mouseDown` sets `dragState.pick`, `mouseMove` picks at the first motion (mouse.go); six regressions.
 
-14. <a id="source-14"></a> [Human channel selection](../../internal/chatui/channels.go#L262) — `selectChannel` and `cycle`; user routes in model.go, mouse.go and overlay.go; `channel_select_test.go` exercises commands and membership results.
+14. <a id="source-14"></a> [Human channel selection](../../internal/chatui/channels.go#L264) — `selectChannel` and `cycle`; user routes in model.go, mouse.go and overlay.go; `channel_select_test.go` exercises commands and membership results.
 
 15. <a id="source-15"></a> [Reopen action](../../internal/chatui/reopen.go#L13) — `reopenOffered`, `reopen`, `reopenKey`, `reopenFooter`; `key`/`connection` in model.go, `footer` in view.go and `activate` in mouse.go; focused regressions in `reopen_test.go`.
-16. <a id="source-16"></a> [Existing stream owner](../../cmd/yoloctl/chat_view.go#L469) — `reconnect`.
+16. <a id="source-16"></a> [Existing stream owner](../../cmd/yoloctl/chat_view.go#L497) — `reconnect`.
 
 17. <a id="source-17"></a> [Labelled table actions](../../internal/chatui/table_fallback_test.go#L11) — `TestLabelledTableKeepsChatCopyAndQuote`; shared implementation in markdownview/table_fallback.go `labelledTable`.
 

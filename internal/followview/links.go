@@ -14,6 +14,12 @@ type browserPrompt struct {
 }
 
 func (m *Model) activateLink(a markdownview.Action) tea.Cmd {
+	if a.Kind == markdownview.IntentRun {
+		if m.opts.Run == nil {
+			return nil
+		}
+		return m.opts.Run(a)
+	}
 	if a.Kind == markdownview.IntentURL {
 		if m.opts.OpenLink == nil {
 			m.notice = "Opening links is off (seams.browser)"

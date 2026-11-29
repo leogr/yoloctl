@@ -202,7 +202,13 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	// The key is the text and the rest of what it is drawn with, compared
 	// part by part: the text is the same string as at the last call for an
 	// unchanged message, so no copy of it is built.
-	cacheRest := strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + strconv.FormatBool(pictures) + m.shownPictureMarks(msg) + "\x00" + marks.String() + "\x00" + chipW
+	// A body that can hold a command card is drawn again whenever the cards'
+	// targets are read again; any other keeps its cache.
+	gen := ""
+	if strings.Contains(commandSource, "yoloctl") {
+		gen = strconv.FormatUint(m.commandGen, 10)
+	}
+	cacheRest := gen + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + strconv.FormatBool(pictures) + m.shownPictureMarks(msg) + "\x00" + marks.String() + "\x00" + chipW
 	if strings.Contains(text, markdownview.ArtifactPrefix) {
 		cacheRest += "\x00" + strconv.FormatUint(m.postedPictures.revision, 10)
 	}

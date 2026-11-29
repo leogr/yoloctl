@@ -141,7 +141,8 @@ func (m *Model) View() tea.View {
 	if w == 0 || h == 0 {
 		return tea.NewView("")
 	}
-	if w < 20 || h < 7 {
+	if m.compact() {
+		m.reportShown(nil, false) // no card is on screen
 		m.hits = m.hits[:0]
 		m.layout = viewLayout{}
 		lines := m.compactChannels(w, h, 0)
@@ -182,6 +183,9 @@ func (m *Model) View() tea.View {
 	if !yourCall {
 		m.lastTextWidth = m.textWidth()
 		transcript = m.buildTranscript(tw)
+		// The footer is drawn from the actions as built now (a new width can
+		// rebuild a card): select the one the person selected, by its ID.
+		m.syncAction()
 	}
 	// boxRows are the composer's rows besides the draft: with room, a blank
 	// row above it; the reply being written; and usually a blank row below
@@ -226,11 +230,13 @@ func (m *Model) View() tea.View {
 		m.yourCall.top = top
 		transcript, tw = m.yourCallBody(w, bodyHeight), w
 		m.layout = viewLayout{}
+		m.reportShown(nil, false) // Your call covers the channel's cards
 	} else {
 		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
 		m.place(transcript, bodyHeight)
 		m.keepOpenedChip(transcript, bodyHeight)
 		m.lastTranscript = transcript
+		m.reportShown(transcript[min(m.scroll, len(transcript)):min(m.scroll+bodyHeight, len(transcript))], true)
 		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptWidth: tw}
 		scroll = m.scroll
 	}

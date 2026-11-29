@@ -139,6 +139,9 @@ func routeControllerCommands(root *cobra.Command) {
 		if err != nil {
 			return err
 		}
+		if err := presentRequest(&req, target); err != nil {
+			return err
+		}
 		cmd.Flags().Visit(func(flag *pflag.Flag) {
 			if slice, ok := flag.Value.(pflag.SliceValue); ok {
 				req.Flags[flag.Name] = append([]string{}, slice.GetSlice()...)

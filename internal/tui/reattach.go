@@ -106,7 +106,7 @@ func viewEndAction(args []string) (endedViewAction, bool) {
 }
 
 func viewActionForPane(p *panes.Pane) (endedViewAction, bool) {
-	if p == nil {
+	if p == nil || p.Presented {
 		return endedViewAction{}, false
 	}
 	// A failed implicit-context lookup leaves initial argv untouched so the

@@ -16,11 +16,13 @@ import (
 // last layout. A channel shows its live list, or a window of older history in
 // its place (window.go); each moves with its own state.
 type messageList struct {
-	messages       []Message
-	selected       int
-	picked         bool
-	actionIndex    int
-	choiceFocus    action
+	messages    []Message
+	selected    int
+	picked      bool
+	actionIndex int
+	choiceFocus action
+	// actionID is the selected action's ID, when the person selected one.
+	actionID       string
 	follow         bool
 	scroll         int
 	lastRows       int

@@ -47,9 +47,10 @@ func TestMarkdownFrozenParity(t *testing.T) {
 // mermaidFields are the DisplayLine/LineSource fields added for mermaid
 // drawings after the golden was frozen. The frozen inputs draw no diagram, so
 // they are left out while zero and the rendering stays compared byte for byte.
-// Command marks the rows a ```yoloctl command card adds; the frozen inputs
-// have no card, so it is left out while zero too.
-var mermaidFields = map[string]bool{"Diagram": true, "DiagramFirst": true, "DiagramLast": true, "QuoteDepth": true, "Hidden": true, "Breaks": true, "Command": true}
+// Command marks the rows a ```yoloctl command card adds and Card names the
+// card a row belongs to; the frozen inputs have no card, so both are left
+// out while zero too.
+var mermaidFields = map[string]bool{"Diagram": true, "DiagramFirst": true, "DiagramLast": true, "QuoteDepth": true, "Hidden": true, "Breaks": true, "Command": true, "Card": true}
 
 // Snapshot field spelling is case-insensitive so exporting the same pure data
 // does not count as a rendering change. Numeric enums, nil/empty distinctions,

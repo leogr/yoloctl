@@ -25,6 +25,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/vmapi"
@@ -158,7 +159,34 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if settingsErr == nil {
 		presenter.navigation = &filelink.Context{Mode: "vm", Space: target.Space, Base: workdir, Root: workdir}
 	}
+	// ▶ Run, in a host TUI only: bound to the disk of the room on screen,
+	// which must be the window's disk and the disk that answers.
+	changed := make(chan struct{}, 1)
+	presenter.run = newPresenterRun(ctx, target.Space, requests, func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
 	opts.Commands = presenter.commands()
+	if run := presenter.run; run != nil {
+		opts.Commands = func(f markdownview.CommandFence) (markdownview.CommandCard, bool) {
+			s.mu.Lock()
+			disk := s.header.DiskID
+			s.mu.Unlock()
+			return presenter.commandsAt(disk)(f)
+		}
+		opts.CommandsChanged = changed
+		opts.CommandsShown = run.shown
+		opts.Run = func(chip markdownview.Action) tea.Cmd {
+			return func() tea.Msg {
+				if err := run.activate(chip); err != nil {
+					return chatui.ActionResultMsg{Err: err}
+				}
+				return nil
+			}
+		}
+	}
 
 	opts.SaveNick = func(nick string) tea.Cmd {
 		return func() tea.Msg {

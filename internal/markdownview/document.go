@@ -17,9 +17,12 @@ const (
 	IntentLocalFile        ActionKind = 32
 	IntentImage            ActionKind = 33 // Show the picture at Value (an admitted picture reference)
 	IntentImageUnavailable ActionKind = 34 // a posted image caption with an unavailable note
-	IntentCopyCode         ActionKind = 7
-	IntentToggleTableRow   ActionKind = 8
-	IntentFormatMark       ActionKind = 35 // visible replacement with a hover hint only
+	// IntentRun is a command card's ▶ Run chip: Value is the card's whole
+	// line, Extra its RunExtra. Layout never runs it; the view asks its TUI.
+	IntentRun            ActionKind = 36
+	IntentCopyCode       ActionKind = 7
+	IntentToggleTableRow ActionKind = 8
+	IntentFormatMark     ActionKind = 35 // visible replacement with a hover hint only
 )
 
 // Decorator supplies caller-specific styles and opaque action IDs. It is
@@ -116,6 +119,27 @@ const showSeparator = "\x1f"
 // opens.
 func ShowExtra(line, path string) string { return line + showSeparator + path }
 
+// RunExtra is a Run chip's Extra: the target the chip names ("dev/review ·
+// 4f2a91c0", or the space for a space-wide line), and the disk and box ID
+// it binds a click to.
+func RunExtra(target, disk, box string) string {
+	return target + showSeparator + disk + showSeparator + box
+}
+
+// RunTarget splits a Run chip's Extra.
+func RunTarget(extra string) (target, disk, box string) {
+	target, rest, _ := strings.Cut(extra, showSeparator)
+	disk, box, _ = strings.Cut(rest, showSeparator)
+	return target, disk, box
+}
+
+// RunDetail is what a hovered or focused Run chip shows in full: its whole
+// command and where it runs; command alone is the same without the place.
+func RunDetail(line, extra string) (full, command string) {
+	target, _, _ := RunTarget(extra)
+	return "▶ " + line + " · runs in " + target, "▶ " + line
+}
+
 // ShowDetail is what a hovered or focused Show chip shows in full: its whole
 // command first, then the file it opens; command alone is the same without
 // the file, for when both do not fit.
@@ -181,6 +205,11 @@ type CommandCard struct {
 	Label string
 	Chip  Action
 	Note  string
+	// Watch is the caller's key for what the card shows about its target
+	// ("" for a card that shows nothing live): every row of the card
+	// carries it as DisplayLine.Card, so a view reports the cards on screen
+	// by it.
+	Watch string
 	fence string // the fence's line as decided on the original text
 }
 

@@ -72,6 +72,53 @@ type Options struct {
 	// Wrap, when set, wraps the view's model for the program: an image
 	// host that owns the terminal (standalone) sees every message first.
 	Wrap func(tea.Model) tea.Model
+	// CommandsAt, when set, is Commands for a snapshot read from disk (the
+	// snapshot's Disk): a ▶ Run chip binds to the disk of what is shown.
+	CommandsAt func(disk string) func(markdownview.CommandFence) (markdownview.CommandCard, bool)
+	// Run asks the TUI to run a ▶ Run chip's line; CommandsChanged signals
+	// that the cards' chips changed (their targets were read again).
+	Run             func(markdownview.Action) tea.Cmd
+	CommandsChanged <-chan struct{}
+	// CommandsShown is told the command lines of the cards on screen each
+	// time that set changes: only those cards' targets are read.
+	CommandsShown func(lines []string)
+}
+
+// commandsChangedMsg redraws the cards after their chips' targets changed.
+type commandsChangedMsg struct{}
+
+// reportShown tells CommandsShown the cards on screen when they changed.
+func (m *Model) reportShown(lines []string) {
+	if m.opts.CommandsShown == nil {
+		return
+	}
+	key := strings.Join(lines, "\x00")
+	if m.shownCards != nil && *m.shownCards == key {
+		return
+	}
+	m.shownCards = &key
+	m.opts.CommandsShown(lines)
+}
+
+func (m *Model) watchCommands() tea.Cmd {
+	if m.opts.CommandsChanged == nil {
+		return nil
+	}
+	changed := m.opts.CommandsChanged
+	return func() tea.Msg {
+		if _, ok := <-changed; !ok {
+			return nil
+		}
+		return commandsChangedMsg{}
+	}
+}
+
+// commandsFor is the card function for a snapshot.
+func (m *Model) commandsFor(s Snapshot) func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+	if m.opts.CommandsAt != nil {
+		return m.opts.CommandsAt(s.Disk)
+	}
+	return m.opts.Commands
 }
 
 type rendered struct {
@@ -305,6 +352,8 @@ type Model struct {
 	hoverAction markdownview.Action
 	// chipFocus is the command chip Tab focused; Enter shows it.
 	chipFocus markdownview.Action
+	// shownCards is the last set of cards on screen told to CommandsShown.
+	shownCards *string
 	// detailTop and detailRows are the body rows the last frame covered with
 	// a chip's detail: they are no pointer target.
 	detailTop, detailRows           int
@@ -362,7 +411,7 @@ func New(ctx context.Context, opts Options) *Model {
 	return &Model{opts: opts, jobs: j, dark: true, theme: spaceview.NewTheme(true, nil, nil), following: true, pendingRead: true, query: Query{Tail: true}, now: time.Now}
 }
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tea.RequestBackgroundColor, m.poll(), m.work(false, false))
+	return tea.Batch(tea.RequestBackgroundColor, m.poll(), m.work(false, false), m.watchCommands())
 }
 func (m *Model) Close() { m.closed = true; m.jobs.close() }
 func (m *Model) poll() tea.Cmd {
@@ -427,7 +476,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					clear(admissions)
 					clear(requested)
 				}
-				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, pics, linkview.Policy(admissions, string(result.raw)))
+				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)))
 				if m.opts.Navigation != nil && !source && format == Markdown && !result.snapshot.Large {
 					start := min(top, max(0, len(result.view.rows)-height))
 					if following {
@@ -463,7 +512,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					result.admissions, result.admitting = m.admit(ctx, result.linkBatch, publishAt)
 					if len(result.admissions) > 0 || result.admitting != nil && len(result.view.drawn.attempts) != 0 {
 						maps.Copy(admissions, result.admissions)
-						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, pics, linkview.Policy(admissions, string(result.raw)))
+						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)))
 					}
 				}
 			}
@@ -593,6 +642,8 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.gen++
 			return m, m.work(false, true)
 		}
+	case commandsChangedMsg:
+		return m, tea.Batch(m.work(false, true), m.watchCommands())
 	case pollMsg:
 		return m, tea.Batch(m.poll(), m.work(true, false))
 	case resultMsg:
@@ -924,7 +975,7 @@ func (m *Model) commandChips() []markdownview.Action {
 	var chips []markdownview.Action
 	for _, row := range m.view.rows {
 		for _, run := range row.Runs {
-			if a := run.Act; (a.Kind == markdownview.IntentLocalFile && a.Extra != "" || a.Kind == markdownview.IntentImage) && !slices.Contains(chips, a) {
+			if a := run.Act; (a.Kind == markdownview.IntentLocalFile && a.Extra != "" || a.Kind == markdownview.IntentImage || a.Kind == markdownview.IntentRun && a.Extra != "") && !slices.Contains(chips, a) {
 				chips = append(chips, a)
 			}
 		}
@@ -1152,7 +1203,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			if m.moved {
 				return m.copySelection()
 			}
-			if ok && act == m.pressed && m.pressGen == m.gen && m.pressKey == m.snapshot.Key && m.selection.anchor == p && (act.Kind == markdownview.IntentURL || act.Kind == markdownview.IntentLocalFile) {
+			if ok && act == m.pressed && m.pressGen == m.gen && m.pressKey == m.snapshot.Key && m.selection.anchor == p && (act.Kind == markdownview.IntentURL || act.Kind == markdownview.IntentLocalFile || act.Kind == markdownview.IntentRun) {
 				return m.activateLink(act)
 			}
 			if ok && act.Kind == markdownview.IntentImage && act == m.pressed && m.selection.anchor == p {
@@ -1173,6 +1224,7 @@ func (m *Model) View() tea.View {
 		return tea.NewView("")
 	}
 	if m.linkPrompt != nil {
+		m.reportShown(nil) // the confirmation covers every card
 		return m.browserView()
 	}
 	// The pane/window title names the file; it is not repeated in a body row.
@@ -1185,6 +1237,8 @@ func (m *Model) View() tea.View {
 	title := strings.ReplaceAll(markdownview.Plain(path), "\n", " ")
 	rows := make([]string, 0, m.height)
 	a, b, selected := m.selectedBounds()
+	var shown []string // the command cards on screen
+	defer func() { m.reportShown(shown) }()
 	for y := range m.bodyHeight() {
 		i := m.top + y
 		var runs []markdownview.Run
@@ -1192,6 +1246,11 @@ func (m *Model) View() tea.View {
 		if m.view != nil && i < len(m.view.rows) {
 			runs = m.view.rows[i].Runs
 			line = m.view.rows[i].Line
+			if line >= 0 && line < len(m.view.doc.Lines) {
+				if c := m.view.doc.Lines[line].Card; c != "" && !slices.Contains(shown, c) {
+					shown = append(shown, c)
+				}
+			}
 			if m.chipFocus.Kind != markdownview.IntentNone && slices.ContainsFunc(runs, func(run markdownview.Run) bool { return run.Act == m.chipFocus }) {
 				runs = slices.Clone(runs)
 				for j := range runs {
@@ -1282,6 +1341,13 @@ func (m *Model) View() tea.View {
 			detail, detailCommand = markdownview.ShowDetail(act.Extra)
 			if m.hoverAction.Value == "" {
 				what = "Enter shows · Esc"
+			}
+		}
+		if act.Kind == markdownview.IntentRun {
+			lead, what = "", "click to run"
+			detail, detailCommand = markdownview.RunDetail(act.Value, act.Extra)
+			if m.hoverAction.Value == "" {
+				what = "Enter runs · Esc"
 			}
 		}
 		if act.Kind == markdownview.IntentURL {

@@ -63,6 +63,10 @@ func main() {
 		os.Exit(exitRuntime)
 	}
 	defer closeRequests()
+	if err := claimPresent(); err != nil {
+		renderCLIError(&cobra.Command{}, err)
+		os.Exit(exitUser)
+	}
 	if len(os.Args) > 1 && os.Args[1] == port.ForwardWorkerCommand {
 		err := runOpenShellForwardInternal(ctx, os.Args[2:])
 		if err != nil {
@@ -123,6 +127,10 @@ func main() {
 		root = newClientRootCmd()
 	}
 	describeSpaceFlagHelp(root)
+	if err := checkPresentedCommand(root, os.Args[1:]); err != nil {
+		renderCLIError(&cobra.Command{}, err)
+		os.Exit(classifyError(err))
+	}
 	beginObservationViewBudget(ctx)
 	err = executeRoot(root, func() (*cobra.Command, error) { return root.ExecuteContextC(ctx) })
 	os.Exit(classifyError(err))
@@ -206,6 +214,7 @@ path. An ephemeral workdir uses /workdir directly.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if os.Getenv("YOLOCTL_TUI") != "1" &&
 				term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+				tui.PresentRun = presentRunForTUI
 				return tui.Run(cmd.Context(), readWelcomeStatus, tuiCreatedSpace, lookupStoppedSpace)
 			}
 			return cmd.Help()

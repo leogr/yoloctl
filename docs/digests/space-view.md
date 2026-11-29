@@ -117,7 +117,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L144) — `newSpaceViewCmd`, `runSpaceView`.
 2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L148-L249) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
 3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L29) — host-only registration.
-4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L123-L124) — `space.inventory` and `space.telemetry` registry entries.
+4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L124-L125) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L275) — typed internal views.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L106-L125) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L121-L128) — reads are admitted without active-work accounting.
@@ -133,7 +133,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L611-L721) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L32-L110) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L114) — request channel for a tab child.
-20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L21-L176) — request wire format.
+20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L19-L216) — request wire format.
 21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L68) — popup loading and JSON decoders.
 22. <a id="source-22"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L1) — parser, room and collector tests.
 23. <a id="source-23"></a> [space_telemetry_test.go](../../cmd/yoloctl/space_telemetry_test.go#L1) — stream tests.

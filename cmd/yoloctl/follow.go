@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/hostintegration"
+	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -206,7 +208,34 @@ Fragments open the file only. A failed read marks the last display stale.
 		if err != nil {
 			return err
 		}
-		opts.Commands = followPresenter(cmd.Root(), host, space, workdir, navigation, requests != nil).commands()
+		presenter := followPresenter(cmd.Root(), host, space, workdir, navigation, requests != nil)
+		changed := make(chan struct{}, 1)
+		presenter.run = newPresenterRun(cmd.Context(), presenter.space, requests, func() {
+			select {
+			case changed <- struct{}{}:
+			default:
+			}
+		})
+		opts.Commands = presenter.commands()
+		if presenter.run != nil {
+			run := presenter.run
+			opts.CommandsAt = func(disk string) func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+				if host {
+					disk = run.windowDisk // a host file's commands mean the window's space
+				}
+				return presenter.commandsAt(disk)
+			}
+			opts.CommandsChanged = changed
+			opts.CommandsShown = run.shown
+			opts.Run = func(chip markdownview.Action) tea.Cmd {
+				return func() tea.Msg {
+					if err := run.activate(chip); err != nil {
+						return followview.ActionResultMsg{Err: err}
+					}
+					return nil
+				}
+			}
+		}
 		// Inside the TUI its image channel shows pictures; on its own,
 		// Follow owns the host terminal and is its own image host, as chat
 		// is. A seams.image_previews the TUI refuses turns them off, and
@@ -297,35 +326,53 @@ func absoluteFollowPath(value, base string) (string, error) {
 	}
 	return expandUserPath(value)
 }
-func currentFollowGrants(ctx context.Context, space string) ([]string, error) {
+
+// currentFollowGrants is the space's granted roots and the disk of the
+// same host record, the one each read is routed by.
+func currentFollowGrants(ctx context.Context, space string) ([]string, string, error) {
 	boot, err := loadRequiredSpaceBootstrap(space)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	inst, found, err := vmhost.New().Lookup(ctx, space)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if found && inst.Status == "Stopped" && boot.ImageUpdate == nil {
-		return nil, vmapi.SpaceStoppedError(boot.Name)
+		return nil, "", vmapi.SpaceStoppedError(boot.Name)
 	}
 	if !found {
-		return nil, fmt.Errorf("space %s is not running; start it explicitly", space)
+		return nil, "", fmt.Errorf("space %s is not running; start it explicitly", space)
 	}
 	if inst.Status != "Running" {
-		return nil, fmt.Errorf("space %s is not running", space)
+		return nil, "", fmt.Errorf("space %s is not running", space)
 	}
 	roots := make([]string, 0, len(boot.Mounts))
 	for _, mount := range boot.Mounts {
 		roots = append(roots, mount.Source)
 	}
-	return roots, nil
+	return roots, boot.DiskID, nil
 }
 func followVMReader(space, path string) followview.VMReader {
-	return followview.VMReader{Path: path, Authority: func(ctx context.Context) ([]string, error) { return followGrants(ctx, space) }, Command: func(ctx context.Context, args ...string) *exec.Cmd { return followCommand(ctx, space, args...) }}
+	// The disk of the record each read's grants came from: a Run chip in
+	// what that read shows binds to it.
+	var mu sync.Mutex
+	disk := ""
+	return followview.VMReader{Path: path, Authority: func(ctx context.Context) ([]string, error) {
+		roots, d, err := followGrants(ctx, space)
+		mu.Lock()
+		disk = d
+		mu.Unlock()
+		return roots, err
+	}, Command: func(ctx context.Context, args ...string) *exec.Cmd { return followCommand(ctx, space, args...) },
+		Disk: func() string {
+			mu.Lock()
+			defer mu.Unlock()
+			return disk
+		}}
 }
 
 func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cobra.Completion, cobra.ShellCompDirective) {
@@ -346,7 +393,7 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
 	defer cancel()
-	roots, err := followGrants(ctx, space)
+	roots, _, err := followGrants(ctx, space)
 	if err != nil || len(roots) == 0 {
 		return nil, directive
 	}

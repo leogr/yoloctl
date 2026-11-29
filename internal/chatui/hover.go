@@ -251,6 +251,10 @@ func (m *Model) hoverHint() []run {
 			if m.opts.Copy == nil || m.opts.Clipboard == "off" {
 				what = "the host clipboard is off (seams.clipboard)"
 			}
+		case markdownview.IntentRun:
+			// The whole command and where it runs are shown above the
+			// footer (chipDetail).
+			name, what = "Run", "click to run"
 		case markdownview.IntentLocalFile:
 			name, what = h.act.Value, "click to open a new follow tab"
 			if _, hint := chipHint(h.act); hint != "" {

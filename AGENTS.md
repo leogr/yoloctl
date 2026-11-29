@@ -293,7 +293,18 @@ workdir PNG only after a confined read proves matching bytes; otherwise upload
 through confined SSH. Paste the quoted guest path in input order. Browser requests use one
 live managed view and host-owned policy, never terminal output or replay.
 Do not add guest clipboard-read RPC, arbitrary file/opener commands, automatic
-retries or host admin authority. Preserve passthrough's terminal-only boundary;
+retries or host admin authority. One exception is narrow: native chat and
+Follow in a host TUI may ask their TUI to present one visible line of a ```` ```yoloctl ```` fence.
+The TUI parses and classifies the line itself and runs it once per click as the
+person's ordinary command. One click can run `box list` for the displayed
+space, even when it has no boxes. It can also run `box exec` on an ordinary
+running box, on the disk and with the declaration ID the chip showed, that is
+not the space's chat server. For exec, the card shows the program and
+arguments; that program can change files inside the box. `box destroy`, `box
+recreate` and every other command need the person's confirmation first; in
+this first build their cards offer Copy. The controller checks the command and
+the target before the first effect. A box's TUI, passthrough and terminal
+output never send it. Preserve passthrough's terminal-only boundary;
 see [host integrations](docs/digests/host-integrations.md) for exact limits.
 
 ## Development and documentation workflow

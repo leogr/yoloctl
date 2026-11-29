@@ -24,6 +24,8 @@ type presenterView struct {
 	navigation *filelink.Context
 	workdir    string
 	standalone bool
+	// run offers ▶ Run in a host TUI (nil: Copy only).
+	run *presenterRun
 }
 
 // commands gives a native view the card of each ```yoloctl fence: the
@@ -32,6 +34,17 @@ type presenterView struct {
 // open. It reads the running command tree with Find and flag lookups only,
 // never parsing or running anything, and does no I/O.
 func (v presenterView) commands() func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+	source := ""
+	if v.run != nil {
+		source = v.run.windowDisk
+	}
+	return v.commandsAt(source)
+}
+
+// commandsAt is commands for a view showing what it read from disk source:
+// a ▶ Run chip needs that disk to be its window's and the disk that answers
+// for the chip's target.
+func (v presenterView) commandsAt(source string) func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
 	return func(f markdownview.CommandFence) (markdownview.CommandCard, bool) {
 		argv, ok := pinCommand(v.root, f.Argv, v.space)
 		if !ok {
@@ -43,6 +56,10 @@ func (v presenterView) commands() func(markdownview.CommandFence) (markdownview.
 		} else if ok {
 			card.Label = "▤ Show " + filepath.Base(path)
 			card.Chip = markdownview.Action{Kind: markdownview.IntentLocalFile, Value: destination, Extra: markdownview.ShowExtra(card.Line, path)}
+		} else if v.run != nil {
+			if box, err := runArgv(v.root, argv, v.space); err == nil {
+				v.run.card(&card, v.space, box, source)
+			}
 		}
 		return card, true
 	}

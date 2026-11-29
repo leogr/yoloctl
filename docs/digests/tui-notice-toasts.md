@@ -74,7 +74,7 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 1. <a id="source-1"></a> [Queue and dialog](../../internal/tui/notices.go#L17) — capture, arrival, repeat, geometry, keys, mouse and dismissal.
 2. <a id="source-2"></a> [History popup](../../internal/tui/notice_popup.go#L1) — timer, choice selection, popup focus, `noticeChip` retained count, `headerChipsStyled` emphasis and `noticeBellHit` geometry.
 3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L1) — Init, Update expiry/paste, palette Ctrl+N, header/cursor. `TestNoticeBellCountsRetainedEntriesUntilDismissed` in notice_bell_test.go covers reading, closing, reopening and dismissal.
-4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L90) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.
+4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L101) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.
 5. <a id="source-5"></a> [Input regressions](../../internal/tui/notices_test.go#L1) — notice_dialog_test.go and notice_bell_test.go add focus, expiry, button, gesture, standalone and retained history controls.
 6. <a id="source-6"></a> [Shared dialog frame](../../internal/tui/spaceview/dialog.go#L9) — participant/notice border, background and button faces.
 7. <a id="source-7"></a> [Standalone](../../internal/tui/attach.go#L21-L100) — `RunAttached` result handling and `attachedKey` input ownership.

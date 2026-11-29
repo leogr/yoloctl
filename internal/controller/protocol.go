@@ -47,6 +47,33 @@ type Request struct {
 	// info). The worker filters with it; the host still decides format,
 	// colour and folding.
 	Log string `json:"log,omitempty"`
+	// Present marks a command a person ran from a ```yoloctl chip: it only
+	// adds refusals (see Present).
+	Present *Present `json:"present,omitempty"`
+}
+
+// PresentRun is the one class of B2b-1: a one-click Run.
+const PresentRun = "run"
+
+// Present is what a chip showed when the person clicked it. Whoever sends
+// the request, the controller then admits it only as a box operator of
+// this space could run it, from the fixed one-click list, on the disk and
+// box the chip showed. It carries no authority: a forged or copied value
+// makes a request stricter, never stronger.
+type Present struct {
+	Class  string `json:"class"`
+	DiskID string `json:"disk_id"`
+	BoxID  string `json:"box_id,omitempty"`
+}
+
+func (p *Present) validate() error {
+	if p == nil {
+		return nil
+	}
+	if p.Class != PresentRun || len(p.DiskID) != 32 || len(p.BoxID) > 128 || !utf8.ValidString(p.BoxID) || bytes.ContainsRune([]byte(p.BoxID), 0) {
+		return errors.New("invalid presented command")
+	}
+	return nil
 }
 
 // Holder tuning and terminal identity travel to the VM. Host integration policy
@@ -228,6 +255,25 @@ func (f Footprint) allows(writes []Resource) error {
 	return nil
 }
 
+// operatorScope is what a box operator may ask: an operation open to box
+// operators, on this space only, never every space.
+func operatorScope(op Operation, req Request, space string) error {
+	if !op.BoxAllowed {
+		return errors.New("box operator is not authorized for this operation")
+	}
+	for _, flag := range []string{"space", "from-space"} {
+		for _, value := range req.Flags[flag] {
+			if value != "" && value != space {
+				return errors.New("box operator cannot access another space")
+			}
+		}
+	}
+	if values := req.Flags["all-spaces"]; len(values) > 0 && values[len(values)-1] != "false" {
+		return errors.New("box operator cannot access all spaces")
+	}
+	return nil
+}
+
 func Authorize(p Principal, req Request, space string, operations map[string]Operation) error {
 	if err := req.Validate(); err != nil {
 		return err
@@ -243,18 +289,16 @@ func Authorize(p Principal, req Request, space string, operations map[string]Ope
 		return errors.New("invalid controller effect-gate registration")
 	}
 	if !p.Admin() {
-		if p.Incarnation == "" || !op.BoxAllowed {
+		if p.Incarnation == "" {
 			return errors.New("box operator is not authorized for this operation")
 		}
-		for _, flag := range []string{"space", "from-space"} {
-			for _, value := range req.Flags[flag] {
-				if value != "" && value != space {
-					return errors.New("box operator cannot access another space")
-				}
-			}
-		}
-		if values := req.Flags["all-spaces"]; len(values) > 0 && values[len(values)-1] != "false" {
-			return errors.New("box operator cannot access all spaces")
+		return operatorScope(op, req, space)
+	}
+	// A presented command is admitted as a box operator's would be, whoever
+	// sends it: the operation open to operators, this space only.
+	if req.Present != nil {
+		if err := operatorScope(op, req, space); err != nil {
+			return fmt.Errorf("a chip runs only what a box operator of space %s could run (%w); nothing was run", space, err)
 		}
 	}
 	return nil
@@ -279,6 +323,9 @@ func (r Request) Validate() error {
 		return errors.New("controller request exceeds limits")
 	}
 	if _, err := LogVerbosity(r.Log); err != nil {
+		return err
+	}
+	if err := r.Present.validate(); err != nil {
 		return err
 	}
 	if len(r.Cwd) > 4096 || !utf8.ValidString(r.Cwd) || bytes.ContainsRune([]byte(r.Cwd), 0) ||

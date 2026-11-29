@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -18,11 +19,20 @@ import (
 // TabRequestFDEnv names the private channel a TUI gives only to `space view`
 // and native `chat`/`follow` tabs, or a lifecycle tab recording its resume target.
 // The view uses it to ask for a new attach tab
-// instead of taking over its own tab. Requests are typed: they carry a space
+// instead of taking over its own tab. Requests are typed. They carry a space
 // and box name (plus, from chat, the participant's immutable identities),
-// or a pinned file mode/path/root,
-// never a command line, and the TUI validates them before opening anything.
+// or a pinned file mode/path/root. From native chat and Follow only, they
+// can instead carry one visible yoloctl command line the person activated,
+// with the target its chip showed (`present`). The TUI validates every
+// request before opening anything. It parses and classifies a `present`
+// line itself, never takes the view's verdict, and accepts it only in a
+// host TUI.
 const TabRequestFDEnv = "YOLOCTL_TUI_REQUEST_FD"
+
+// WindowDiskEnv names the disk a host TUI window entered for its space,
+// given to its children beside the space. A chat or Follow view offers a
+// chip's ▶ Run only for a source on that disk; a box's TUI never sets it.
+const WindowDiskEnv = "YOLOCTL_TUI_SPACE_DISK"
 
 // maxTabRequest bounds one request line.
 const maxTabRequest = 1024
@@ -58,10 +68,40 @@ type TabRequest struct {
 	ChatDeclarationID string `json:"chat_declaration_id,omitempty"`
 	NoAutoupdate      bool   `json:"no_autoupdate,omitempty"`
 	Passthrough       bool   `json:"passthrough,omitempty"`
+	// A present request is one ▶ Run activation: the card's pinned line, the
+	// disk and box ID its chip showed, and the view's activation count, which
+	// the TUI consumes once per view session.
+	PresentLine    string `json:"present_line,omitempty"`
+	PresentDisk    string `json:"present_disk,omitempty"`
+	PresentBoxID   string `json:"present_box_id,omitempty"`
+	PresentGesture uint64 `json:"present_gesture,omitempty"`
+}
+
+// PresentRequestFits reports whether a present request fits one frame; a card
+// whose request would not fit offers Copy only, never a Run that vanishes.
+func PresentRequestFits(r TabRequest) bool {
+	raw, err := json.Marshal(r)
+	return err == nil && len(raw) < maxTabRequest
+}
+
+// Present reports whether the request carries any present field.
+func (r TabRequest) Present() bool {
+	return r.PresentLine != "" || r.PresentDisk != "" || r.PresentBoxID != "" || r.PresentGesture != 0
+}
+
+// ValidatePresent accepts only a complete present request and nothing else:
+// a line, a disk, a gesture, an optional box ID, no other field.
+func (r TabRequest) ValidatePresent() error {
+	if r.Op != "present" || r.Space != "" || r.Box != "" || r.Follow() || r.Chat() || r.NoAutoupdate || r.Passthrough ||
+		r.PresentLine == "" || len(r.PresentLine) > maxTabRequest || !utf8.ValidString(r.PresentLine) || strings.ContainsAny(r.PresentLine, "\x00\n\r") ||
+		layout.ValidateIdentity(r.PresentDisk) != nil || r.PresentBoxID != "" && layout.ValidateIdentity(r.PresentBoxID) != nil || r.PresentGesture == 0 {
+		return errors.New("invalid present request")
+	}
+	return nil
 }
 
 // ResumeTargetKind is selected by the host from the original command class;
-// a message can supply names, never select a command or carry argv.
+// a resume message can supply names, never select a command or carry argv.
 type ResumeTargetKind uint8
 
 const (
@@ -71,7 +111,7 @@ const (
 )
 
 func (r TabRequest) ValidateResumeTarget(kind ResumeTargetKind) error {
-	if r.Op != "resume-target" || r.Follow() || r.Chat() || layout.ValidateExistingSpaceName(r.Space) != nil {
+	if r.Op != "resume-target" || r.Follow() || r.Chat() || r.Present() || layout.ValidateExistingSpaceName(r.Space) != nil {
 		return errors.New("invalid resume target")
 	}
 	switch kind {
@@ -96,7 +136,7 @@ func (r TabRequest) Chat() bool {
 // ValidateChat accepts only a complete guarded chat attach: valid names and
 // all three identities. A partial guard is never downgraded to a plain attach.
 func (r TabRequest) ValidateChat() error {
-	if r.Op != "attach" || r.Follow() || r.NoAutoupdate || r.Passthrough || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil {
+	if r.Op != "attach" || r.Follow() || r.Present() || r.NoAutoupdate || r.Passthrough || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil {
 		return errors.New("invalid chat attach target")
 	}
 	for _, id := range []string{r.ChatRoomID, r.ChatMemberID, r.ChatBoxID} {
@@ -133,7 +173,7 @@ func validHolder(s string) bool {
 // No room, member or box identity and no start consent: a partial or mixed
 // guard is never downgraded to a plain attach.
 func (r TabRequest) ValidateExactSession() error {
-	if r.Op != "attach" || r.Follow() || r.NoAutoupdate || r.Passthrough || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil {
+	if r.Op != "attach" || r.Follow() || r.Present() || r.NoAutoupdate || r.Passthrough || layout.ValidateExistingSpaceName(r.Space) != nil || layout.ValidateName("agentbox", r.Box) != nil {
 		return errors.New("invalid exact-session attach target")
 	}
 	if r.ChatRoomID != "" || r.ChatMemberID != "" || r.ChatBoxID != "" || r.ChatAllowStart {
@@ -233,7 +273,7 @@ func (r TabRequest) Follow() bool {
 }
 func (r TabRequest) NavigationContext() (filelink.Context, error) {
 	c := filelink.Context{Mode: r.FollowMode, Space: r.Space, Root: r.FollowRoot, Base: r.FollowBase}
-	if r.Op != "follow-context" || r.FollowBounded && r.FollowPath == "" || r.Box != "" || r.Chat() || r.NoAutoupdate || r.Passthrough {
+	if r.Op != "follow-context" || r.FollowBounded && r.FollowPath == "" || r.Box != "" || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough {
 		return c, errors.New("invalid navigation context")
 	}
 	if r.FollowPath != "" && (!filelink.CleanAbsolute(r.FollowPath) || !filelink.Within(r.FollowPath, c.Root) || filepath.Dir(r.FollowPath) != c.Base) {
@@ -243,7 +283,7 @@ func (r TabRequest) NavigationContext() (filelink.Context, error) {
 }
 func (r TabRequest) FollowTarget() (filelink.Target, error) {
 	t := filelink.Target{Mode: r.FollowMode, Space: r.Space, Root: r.FollowRoot, Path: r.FollowPath}
-	if r.Op != "follow" || r.FollowBounded || r.FollowBase != "" || r.Box != "" || r.Chat() || r.NoAutoupdate || r.Passthrough || !filelink.CleanAbsolute(t.Path) {
+	if r.Op != "follow" || r.FollowBounded || r.FollowBase != "" || r.Box != "" || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough || !filelink.CleanAbsolute(t.Path) {
 		return t, errors.New("invalid follow request")
 	}
 	c := filelink.Context{Mode: t.Mode, Space: t.Space, Root: t.Root, Base: t.Root}

@@ -291,7 +291,7 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 			}
 			// A new highlight returns Enter to the first action: Quote
 			// when it lies in the picked message, whatever the copy does.
-			m.actionIndex = 0
+			m.actionIndex, m.actionID = 0, ""
 			m.choiceFocus = action{}
 			return m.copySelection()
 		}
@@ -380,7 +380,7 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 		}
 		for i, a := range m.messageActions() {
 			if a.id == h.id {
-				m.actionIndex = i
+				m.actionIndex, m.actionID = i, a.id
 				m.choiceFocus = action{}
 			}
 		}
@@ -430,6 +430,8 @@ func (m *Model) activate(act action) tea.Cmd {
 		return m.toggleTableRow(act)
 	case markdownview.IntentLocalFile:
 		return m.openFileLink(act)
+	case markdownview.IntentRun:
+		return m.runChip(act)
 	case actLink:
 		return m.openLink(act.Value)
 	case actAuthor:
@@ -516,6 +518,7 @@ func (m *Model) selectLoaded(id string) bool {
 			}
 			m.selected, m.picked, m.focus, m.actionIndex = i, true, focusMessages, 0
 			m.choiceFocus = action{}
+			m.actionID = ""
 			m.follow = false
 			m.anchor = &viewAnchor{key: messageKey(m.messages[i]), line: lineTop}
 			m.clearInfo()
