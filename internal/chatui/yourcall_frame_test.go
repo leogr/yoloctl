@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -196,6 +197,10 @@ func (g *scanGen) next() scanOp {
 	}
 }
 
+// scanClock is the only text two draws of the same state may differ in:
+// an age (now, 7m, 3h, 2d) or a clock time (08:23) read between them.
+var scanClock = regexp.MustCompile(`\b(now|\d+[smhd]|\d{1,2}:\d{2})\b`)
+
 func scanDraw(a, b *Model) (string, string) {
 	yourCallShareScan = true
 	va := a.View().Content
@@ -226,8 +231,8 @@ func TestYourCallSharedScanDrawsTheSame(t *testing.T) {
 			op.apply(b)
 			events++
 			va, vb := scanDraw(a, b)
-			if va != vb {
-				va, vb = scanDraw(a, b) // the clock may tick between two draws
+			if va != vb && scanClock.ReplaceAllString(va, "") == scanClock.ReplaceAllString(vb, "") {
+				va, vb = scanDraw(a, b) // the clock ticked between the two draws
 			}
 			frames++
 			if a.yourCall != nil {
