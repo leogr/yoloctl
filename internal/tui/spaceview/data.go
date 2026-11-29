@@ -213,6 +213,9 @@ func (d *data) updateCounters(dt float64) {
 		}
 		b.Err = s.Error
 		if s.Error != "" {
+			// An unreadable sample has no rates: every view of them (VM
+			// gauge, list, pipes, ports, CPU order) drops the last ones.
+			b.CPU, b.NetRx, b.NetTx, b.IORead, b.IOWrite, b.Rated = 0, 0, 0, 0, 0, false
 			continue
 		}
 		b.CPULimit, b.Pids = s.CPULimit, s.Pids

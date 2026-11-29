@@ -24,7 +24,8 @@ immediately and then every 5s: grants, defaults, the box resolver at
 `RuntimeSummary` depth (each inventory with its own live-read allowance), each running box's observed container ID, effective
 features and capabilities, the declared `privileged` setting, observed chat rooms, and the plan reading each box and each account's agents share, which every box card shows in a plan row ([shared plan readings](plan-sharing.md)). Account state leaves are refreshed every 30s. Unavailable boxes or
 accounts carry an error and are never shown as empty. Sample frames carry raw
-cumulative counters, and the host derives rates from consecutive samples.
+cumulative counters, and the host derives rates from consecutive samples; a
+box's sample error drops its rates until two good samples follow.
 Recurring inventory gives each holder build lookup a 500 ms attempt under
 its caller. The separate PTY sample budget stays independent. [10](#source-10)
 [9](#source-9) [10](#source-10) [11](#source-11)
