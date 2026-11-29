@@ -105,7 +105,13 @@ func (m *Model) ClosePane(t *Tab, p *panes.Pane) bool {
 	if !t.Layout.Remove(p) && !onlyEmpty(t) {
 		return false
 	}
+	wasActive := i == m.Active
 	m.remove(i)
+	if wasActive && m.Active < len(m.Tabs) {
+		// The tab that took its place is shown: its unseen-output dot
+		// clears, while a notice mark waits for an explicit visit.
+		m.Tabs[m.Active].Badge = false
+	}
 	return true
 }
 
@@ -120,7 +126,8 @@ func onlyEmpty(t *Tab) bool {
 }
 
 // remove takes tab i out of the strip, which renumbers; the active index
-// keeps the active tab, or moves to its left neighbour when i was active.
+// keeps the active tab. When i was active, it stays on the tab that takes
+// its place (its right neighbour), or the left one when i was last.
 func (m *Model) remove(i int) {
 	m.Tabs = append(m.Tabs[:i], m.Tabs[i+1:]...)
 	if m.Active >= len(m.Tabs) && m.Active > 0 || i < m.Active {

@@ -79,7 +79,7 @@ join and dock drags.
 5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L65-L107) — `handleTabRequest`; `dispatch` in tui.go.
 6. <a id="source-6"></a> [Session paths](../../internal/tui/frames.go#L20-L212) — `eachSession`, `tabFrame`, `scroller`, `syncFocus`; guards in selection, mouse and geometry files.
 7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L333-L400) — `CanGraft`, `Graft`, `graft`, `fits`.
-8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L249) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
+8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L256) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
 9. <a id="source-9"></a> [Join picker](../../internal/tui/tab_picker.go#L47-L250) — `openJoinPicker`, `checkPicker`, `pickerOverlay`, `pickTab`; `joinTab`, `canJoin`, `breakPane` in placeholder.go (L105-L175); `popup.Dimmed`.
 10. <a id="source-10"></a> [Dock gesture](../../internal/tui/chrome_gestures.go#L113-L239) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`; the reversed label in `tabStrip`.
 11. <a id="source-11"></a> [Drop drawing](../../internal/tui/panes/compose.go#L43-L158) — `drawDrop`, the orange target border in `Compose`.
