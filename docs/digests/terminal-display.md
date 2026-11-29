@@ -79,4 +79,4 @@ session screen checkpoints. [6](#source-6) [9](#source-9) [11](#source-11)
 17. <a id="source-17"></a> [palette_render_test.go](../../internal/tui/palette_render_test.go#L1-L66) — per-cell background assertions over blank, styled, linked, Unicode and historical output.
 18. <a id="source-18"></a> [Host colors and live terminal bells](terminal-colors-bells.md) — palette inheritance, isolated overrides and event delivery.
 19. <a id="source-19"></a> [Change count](../../internal/tui/term/emulator.go#L57) — `vtGen`, raised where `writeOutput`, `FlushOutputFilters`, `resizeGeometryLocked`, `reset`, `applyView` and `finishView` change the core; `MouseMode` in mouse.go.
-20. <a id="source-20"></a> [Mode reading regressions](../../internal/tui/term/mode_reads_test.go#L18) — random output, resets and resizes against the core's own reading; snapshot, continuation, failure and close.
+20. <a id="source-20"></a> [Mode reading regressions](../../internal/tui/term/mode_reads_test.go#L19) — random output, resets and resizes against the core's own reading; snapshot, continuation, failure and close.
