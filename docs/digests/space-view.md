@@ -119,7 +119,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L122-L123) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L275) — typed internal views.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L106-L125) — `checkControllerSpace`.
-7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L115-L122) — reads are admitted without active-work accounting.
+7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L121-L128) — reads are admitted without active-work accounting.
 8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
 9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L262) — frame types, limits and decoder.
 10. <a id="source-10"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L29-L84) — cadences, telemetry inventory and the holder stats attempt (managed room at L216, launch evidence at L209–L212, shared plans at L185–L199) and `streamTelemetry` (L277-L307); `telemetryBoxes` in plan_share.go starts each inventory's live-read allowance.

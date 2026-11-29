@@ -175,3 +175,136 @@ func TestControlDrainThatCompletesStaysClosed(t *testing.T) {
 		t.Fatalf("after a completed drain: %v, cleared %d", err, *reopened)
 	}
 }
+
+// A caller that leaves while the drain writes its maintenance file (an idle
+// space: nothing to wait for) gets no success, and admission reopens.
+func TestDrainCancelledDuringItsMaintenanceWriteReopens(t *testing.T) {
+	s, closed, reopened := drainServer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	s.Maintenance = func() error {
+		*closed++
+		cancel() // the caller leaves while the write is in progress
+		return nil
+	}
+	if err := s.Drain(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("drain whose caller left during the write: %v", err)
+	}
+	if *closed != 1 || *reopened != 1 {
+		t.Fatalf("maintenance persisted %d, cleared %d", *closed, *reopened)
+	}
+	next, _, err := s.admit(requestN("box.start", 6), Principal{}, true)
+	if err != nil {
+		t.Fatalf("admission after the drain ended: %v", err)
+	}
+	next()
+}
+
+// A drain whose caller already left closes nothing, and an earlier
+// maintenance stays closed.
+func TestDrainWithAGoneCallerChangesNothing(t *testing.T) {
+	s, closed, reopened := drainServer(t)
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.Drain(gone); !errors.Is(err, context.Canceled) || *closed != 0 {
+		t.Fatalf("drain with a gone caller: %v, persisted %d", err, *closed)
+	}
+	if err := s.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drain(gone); !errors.Is(err, context.Canceled) {
+		t.Fatalf("second drain with a gone caller: %v", err)
+	}
+	if _, _, err := s.admit(requestN("box.start", 7), Principal{}, true); !inMaintenance(err) || *closed != 1 || *reopened != 0 {
+		t.Fatalf("earlier maintenance: %v, persisted %d, cleared %d", err, *closed, *reopened)
+	}
+}
+
+// The drain that closed admission leaves while a second drain still waits:
+// admission stays closed, so the second caller is never told the space is
+// drained while new operations are admitted (archyFable's r1 review).
+func TestFirstDrainLeavesWhileASecondWaits(t *testing.T) {
+	s, closed, reopened := drainServer(t)
+	release, _, err := s.admit(request("box.create"), Principal{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx1, cancel1 := context.WithCancel(t.Context())
+	first := make(chan error, 1)
+	go func() { first <- s.Drain(ctx1) }()
+	waitDraining(t, s)
+	second := make(chan error, 1)
+	go func() { second <- s.Drain(t.Context()) }()
+	waitWaiters(t, s, 2)
+	cancel1()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("first drain: %v", err)
+	}
+	if _, _, err := s.admit(requestN("box.start", 8), Principal{}, true); !inMaintenance(err) {
+		t.Fatalf("admission while the second drain waits: %v", err)
+	}
+	// Resume never reopens while an operation still runs.
+	if err := s.Resume(); err == nil {
+		t.Fatal("resume reopened admission while an operation runs")
+	}
+	release()
+	select {
+	case err := <-second:
+		if err != nil {
+			t.Fatalf("second drain: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second drain did not end")
+	}
+	if _, _, err := s.admit(requestN("box.start", 9), Principal{}, true); !inMaintenance(err) || *closed != 1 || *reopened != 0 {
+		t.Fatalf("after the second drain completed: %v, persisted %d, cleared %d", err, *closed, *reopened)
+	}
+}
+
+// When both waiting drains leave, the last one reopens admission.
+func TestLastWaitingDrainToLeaveReopens(t *testing.T) {
+	s, _, reopened := drainServer(t)
+	release, _, err := s.admit(request("box.create"), Principal{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx1, cancel1 := context.WithCancel(t.Context())
+	ctx2, cancel2 := context.WithCancel(t.Context())
+	first, second := make(chan error, 1), make(chan error, 1)
+	go func() { first <- s.Drain(ctx1) }()
+	waitDraining(t, s)
+	go func() { second <- s.Drain(ctx2) }()
+	waitWaiters(t, s, 2)
+	cancel2()
+	<-second
+	if *reopened != 0 {
+		t.Fatal("a drain reopened while another still waits")
+	}
+	cancel1()
+	<-first
+	if *reopened != 1 {
+		t.Fatalf("the last drain to leave cleared maintenance %d times", *reopened)
+	}
+	next, _, err := s.admit(requestN("box.start", 10), Principal{}, true)
+	if err != nil {
+		t.Fatalf("admission after both drains left: %v", err)
+	}
+	next()
+}
+
+func waitWaiters(t *testing.T, s *Server, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.mu.Lock()
+		waiting := s.drainWaiters
+		s.mu.Unlock()
+		if waiting == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d drains waiting, want %d", waiting, n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}

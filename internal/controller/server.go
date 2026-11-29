@@ -109,8 +109,14 @@ type Server struct {
 	historical map[string]Receipt
 	mu         sync.Mutex
 	draining   bool
-	active     int
-	idle       chan struct{}
+	// drainWaiters counts the drains still waiting. drainReopenable is set
+	// while the closed admission belongs to those waiting drains only: a
+	// drain closed it and none has completed since. The last waiting drain
+	// to end early reopens it then.
+	drainWaiters    int
+	drainReopenable bool
+	active          int
+	idle            chan struct{}
 	// A failed receipt flush cannot be cleared by an in-memory acknowledgment.
 	// Restart must inspect the durable records after storage has been repaired.
 	receiptFailure        error
@@ -131,11 +137,17 @@ type Server struct {
 }
 
 // Drain closes admission (persisting maintenance) and waits for active setup
-// and a running recovery check until ctx ends. A drain that closed admission
-// and ends before draining reopens it: the space is as before the drain.
+// and a running recovery check until ctx ends. When the last waiting drain
+// ends before draining and no drain has completed since admission closed,
+// it reopens admission: the space is as before the drains. A completed
+// drain, or maintenance from before (an earlier drain, the controller's
+// start), keeps admission closed.
 func (s *Server) Drain(ctx context.Context) error {
 	s.mu.Lock()
-	closed := false
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return err // the caller left before anything closed
+	}
 	if !s.draining {
 		if s.Maintenance != nil {
 			if err := s.Maintenance(); err != nil {
@@ -144,8 +156,9 @@ func (s *Server) Drain(ctx context.Context) error {
 			}
 		}
 		s.draining = true
-		closed = true
+		s.drainReopenable = true
 	}
+	s.drainWaiters++
 	if s.backgroundCancel != nil {
 		s.backgroundCancel()
 	}
@@ -162,29 +175,39 @@ func (s *Server) Drain(ctx context.Context) error {
 	if checking != nil {
 		select {
 		case <-ctx.Done():
-			return s.drainEnded(ctx.Err(), closed)
+			return s.drainEnded(ctx.Err())
 		case <-checking:
 		}
 	}
-	if !active {
-		return nil
+	if active {
+		select {
+		case <-ctx.Done():
+			return s.drainEnded(ctx.Err())
+		case <-idle:
+		}
 	}
-	select {
-	case <-ctx.Done():
-		return s.drainEnded(ctx.Err(), closed)
-	case <-idle:
-		return nil
-	}
-}
-
-// drainEnded reopens the admission this drain closed when its caller ended
-// the wait. The operations it waited for were admitted before it and go on.
-func (s *Server) drainEnded(cause error, closed bool) error {
-	if !closed {
-		return cause
+	// A caller that left while the maintenance write or a wait finished gets
+	// no success: nobody would go on with the closed space.
+	if err := ctx.Err(); err != nil {
+		return s.drainEnded(err)
 	}
 	s.mu.Lock()
+	s.drainWaiters--
+	s.drainReopenable = false // the closed space is now this caller's
+	s.mu.Unlock()
+	return nil
+}
+
+// drainEnded ends a drain whose caller left before it drained. The last
+// waiting drain reopens admission when only waiting drains closed it; the
+// operations they waited for were admitted before and go on.
+func (s *Server) drainEnded(cause error) error {
+	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.drainWaiters--
+	if s.drainWaiters > 0 || !s.drainReopenable {
+		return cause
+	}
 	if err := s.reopenLocked(); err != nil {
 		return errors.Join(cause, fmt.Errorf("the controller stays in maintenance; start the space to reopen it: %w", err))
 	}
@@ -217,6 +240,7 @@ func (s *Server) reopenLocked() error {
 		}
 	}
 	s.draining = false
+	s.drainReopenable = false
 	_ = s.refreshRecovery()
 	// A check a drain cancelled before it started recorded nothing; its retry
 	// fell inside the drain. Start a pass now so it is not left unclosed.
