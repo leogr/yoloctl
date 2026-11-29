@@ -19,7 +19,7 @@ rebuilds)") with gauge, used/total and free GiB; columns below 90 stack the disk
 `usage unavailable`. Each disk is a hover/click target: hover describes it with
 its numbers, click opens its popup. [5](#source-5) [6](#source-6)
 
-[FACT] The title warning slot names disks needing attention; a tight row keeps the worst percentage. A disk toasts once per worsening level since recovery; recovery is quiet. Events of one frame share one toast, the worst first. The compact layout below 48 columns has no band and relies
+[FACT] The title warning slot names disks needing attention; a tight row keeps the worst percentage. A disk toasts once per worsening level since recovery; recovery is quiet. Events of one frame are toasted in turn, the worst first, each as the one before it expires [25](#source-25). The compact layout below 48 columns has no band and relies
 on the title. [7](#source-7) [8](#source-8)
 
 [FACT] `space.storage` is a registered non-mutating, host-only read (box
@@ -96,3 +96,4 @@ hover and popups with fixtures. No live VM measurement is established by them.
 22. <a id="source-22"></a> [nerdctl v2.4.2 container list](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/cmd/container/list.go) — `ListItem.ID` truncated to 12 characters unless `--no-trunc`.
 23. <a id="source-23"></a> [space_storage_budget_test.go](../../cmd/yoloctl/space_storage_budget_test.go#L1) — starvation, slow key, shared key and actual view-delivery controls.
 24. <a id="source-24"></a> [runSpaceStorageView](../../cmd/yoloctl/space_storage.go#L392) — partial reply and cancellation.
+25. <a id="source-25"></a> [Toasts in turn](../../internal/tui/spaceview/model.go#L363-L400) — `sayEvents`, `sayEvent`, `later` popped on expiry in `Update`; `TestOneFrameEventsToastInTurn` and the rendered `TestOneFrameDiskWarningsReachTheFooter` (80, 120, 200 columns) in sample_error_test.go.

@@ -130,6 +130,9 @@ type Model struct {
 
 	popup *popup
 	toast *toast
+	// later holds one frame's further events, worst first: each is the toast
+	// in turn once the one before it expires.
+	later []event
 	conn  connState
 	last  *frame
 	ctx   context.Context
@@ -357,10 +360,10 @@ func (m *Model) say(text string, bad bool) {
 	m.toast = &toast{text: text, kind: kind, bad: bad, until: m.now.Add(toastFor)}
 }
 
-// sayEvents shows one frame's events in one toast, the worst first: several
-// in one frame (both disks crossing, an OOM kill with a transition) each stay
-// readable instead of the last replacing the others. The toast takes the
-// worst event's kind.
+// sayEvents shows one frame's events worst first, one toast each: several
+// in one frame (both disks crossing, an OOM kill with a transition) each
+// reach the footer in turn instead of the last replacing the others. A newer
+// frame's events come before the ones still waiting.
 func (m *Model) sayEvents(events []event) {
 	if len(events) == 0 {
 		return
@@ -374,28 +377,24 @@ func (m *Model) sayEvents(events []event) {
 		}
 		return 2
 	}
-	texts := make([]string, len(events))
-	order := make([]int, len(events))
-	for i, e := range events {
-		order[i] = i
-		texts[i] = e.text
-		if e.box != "" {
-			texts[i] = e.box + " " + e.text
-		}
-	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		if r := cmp.Compare(rank(events[a]), rank(events[b])); r != 0 {
+	ordered := slices.Clone(events)
+	slices.SortStableFunc(ordered, func(a, b event) int {
+		if r := cmp.Compare(rank(a), rank(b)); r != 0 {
 			return r
 		}
-		return strings.Compare(texts[a], texts[b])
+		return strings.Compare(a.box+" "+a.text, b.box+" "+b.text)
 	})
-	joined := make([]string, len(order))
-	for i, k := range order {
-		joined[i] = texts[k]
+	m.later = append(ordered[1:], m.later...)
+	m.sayEvent(ordered[0])
+}
+
+func (m *Model) sayEvent(e event) {
+	text := e.text
+	if e.box != "" {
+		text = e.box + " " + e.text
 	}
-	worst := events[order[0]]
-	m.say(strings.Join(joined, " · "), worst.bad)
-	if worst.warn {
+	m.say(text, e.bad)
+	if e.warn {
 		m.toast.kind = prettylog.KindWarn
 	}
 }
@@ -414,6 +413,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pulse = int(m.now.UnixMilli() / PulseFrame.Milliseconds())
 		if m.toast != nil && !m.now.Before(m.toast.until) {
 			m.toast = nil
+			if len(m.later) > 0 {
+				next := m.later[0]
+				m.later = m.later[1:]
+				m.sayEvent(next)
+			}
 		}
 		return m, m.tick()
 	case connectingMsg:

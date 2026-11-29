@@ -1,11 +1,13 @@
 package spaceview
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 // A box whose sample turns into an error keeps no rates from before it: its
@@ -32,21 +34,55 @@ func TestSampleErrorDropsTheBoxRates(t *testing.T) {
 	}
 }
 
-// Both disks crossing in one sample: one toast names both, the critical one
-// first, with its kind (the last event used to replace the others, and the
-// replaced disk counted as toasted never showed).
-func TestOneFrameEventsShareOneToast(t *testing.T) {
+// Both disks crossing in one sample: each gets its own toast, the critical
+// one first with its kind, the warning when it expires (the last event used
+// to replace the others, and the replaced disk, counted as toasted, never
+// showed).
+func TestOneFrameEventsToastInTurn(t *testing.T) {
 	m := fixtureModel(t, 140, 60)
 	m.View()
 	s := fixtureSample(41)
 	s.SystemDisk = &spacetelemetry.Usage{Total: gib30, Free: 3 << 30} // warn
 	s.Disk = &spacetelemetry.Usage{Total: 64 << 30, Free: 1 << 30}    // critical
 	m.Update(frameMsg(spacetelemetry.Frame{Kind: spacetelemetry.KindSample, At: fixtureStart.Add(41 * time.Second), Sample: s}))
-	if m.toast == nil || !m.toast.bad {
-		t.Fatalf("toast %+v, want the critical kind", m.toast)
+	if m.toast == nil || !m.toast.bad || !strings.Contains(m.toast.text, "data disk") {
+		t.Fatalf("first toast %+v, want the data disk's critical one", m.toast)
 	}
-	sys, data := strings.Index(m.toast.text, "system disk low"), strings.Index(m.toast.text, "data disk")
-	if sys < 0 || data < 0 || data > sys {
-		t.Fatalf("toast %q, want the data disk's critical text before the system disk's warning", m.toast.text)
+	m.Update(tickMsg(m.toast.until))
+	if m.toast == nil || m.toast.bad || m.toast.kind != prettylog.KindWarn || !strings.Contains(m.toast.text, "system disk low") {
+		t.Fatalf("second toast %+v, want the system disk's warning", m.toast)
+	}
+	m.Update(tickMsg(m.toast.until))
+	if m.toast != nil {
+		t.Fatalf("a third toast %+v", m.toast)
+	}
+}
+
+// Each warning of one sample is readable in the rendered footer at common
+// widths, through expiry (a joined toast was clipped behind the key hints).
+func TestOneFrameDiskWarningsReachTheFooter(t *testing.T) {
+	for _, w := range []int{80, 120, 200} {
+		t.Run(fmt.Sprint(w), func(t *testing.T) {
+			m := fixtureModel(t, w, 30)
+			m.View()
+			s := fixtureSample(41)
+			s.SystemDisk = &spacetelemetry.Usage{Total: gib30, Free: 3 << 30}
+			s.Disk = &spacetelemetry.Usage{Total: 64 << 30, Free: 1 << 30}
+			m.Update(frameMsg(spacetelemetry.Frame{Kind: spacetelemetry.KindSample, At: fixtureStart.Add(41 * time.Second), Sample: s}))
+			start := m.now
+			var footers []string
+			for i := 0; i <= 12; i++ {
+				m.Update(tickMsg(start.Add(time.Duration(i) * time.Second)))
+				m.View()
+				lines := strings.Split(m.last.c.plain(), "\n")
+				footers = append(footers, lines[len(lines)-1])
+			}
+			seen := strings.Join(footers, "\n")
+			for _, name := range []string{"data disk almost full", "system disk low"} {
+				if !strings.Contains(seen, name) {
+					t.Errorf("the footer never shows %q: %q", name, footers)
+				}
+			}
+		})
 	}
 }
