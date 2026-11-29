@@ -3,6 +3,7 @@ package chatui
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -1152,7 +1153,7 @@ func outsideModel(t *testing.T) (*Model, *peekLog, *[]AttachTarget, *[]string) {
 	var attached []AttachTarget
 	var resolved []string
 	m.opts.Attach = func(t AttachTarget) tea.Cmd { attached = append(attached, t); return nil }
-	m.opts.ResolveBox = func(box string) tea.Cmd {
+	m.opts.ResolveBox = func(box, _ string) tea.Cmd {
 		resolved = append(resolved, box)
 		return func() tea.Msg {
 			return AttachTargetMsg{Target: AttachTarget{Box: box, State: "running", Running: outsideLaunchA}}
@@ -1207,7 +1208,7 @@ func TestYourCallOutsideReplacementOpensNothing(t *testing.T) {
 	m, _, attached, _ := outsideModel(t)
 	other := outsideLaunchA
 	other.Holder = "6@2026-11-29T11:00:00Z"
-	m.opts.ResolveBox = func(box string) tea.Cmd {
+	m.opts.ResolveBox = func(box, _ string) tea.Cmd {
 		return func() tea.Msg {
 			return AttachTargetMsg{Target: AttachTarget{Box: box, State: "running", Running: other}}
 		}
@@ -1223,7 +1224,7 @@ func TestYourCallOutsideReplacementOpensNothing(t *testing.T) {
 	// The same launch answered from another disk opens nothing either.
 	moved := outsideLaunchA
 	moved.Disk = strings.Repeat("e", 32)
-	m.opts.ResolveBox = func(box string) tea.Cmd {
+	m.opts.ResolveBox = func(box, _ string) tea.Cmd {
 		return func() tea.Msg {
 			return AttachTargetMsg{Target: AttachTarget{Box: box, State: "running", Running: moved}}
 		}
@@ -1303,5 +1304,100 @@ func TestYourCallOutsideTiesByName(t *testing.T) {
 		if !slices.Equal(got, []string{"sol5", "alpha", "zeta"}) {
 			t.Fatalf("order: %v", got)
 		}
+	}
+}
+
+// The roster may say a member left before the next box read: Act here
+// ends with no key sent, and the hold says it left, in both orders
+// (archyAstra's S3 control).
+func TestYourCallRosterSaysTheMemberLeft(t *testing.T) {
+	m, log := livePeekModelAt(t, 120, 30)
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0)
+	if !m.acting {
+		t.Fatal("setup")
+	}
+	ids := maps.Clone(m.opts.Identities)
+	delete(ids, "msol5")
+	m.Update(CatalogMsg{Generation: m.catalogGeneration + 1, Applied: true, Identities: ids})
+	hold := m.actHold
+	at := time.Now()
+	launch := launchA
+	launch.Box, launch.Disk = "sol5", strings.Repeat("d", 32)
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"sol5": waiting(launch, StateWaitingPermission, at)}, At: at})
+	if m.acting || len(log.inputs) != 0 || !strings.Contains(hold, "left the chat") || !strings.Contains(m.actHold, "left the chat") {
+		t.Fatalf("after the roster %q; after the read %q; acting=%t, inputs=%d", hold, m.actHold, m.acting, len(log.inputs))
+	}
+}
+
+// A Full session lookup that could not check the box says why; nothing
+// opens (archyAstra's S3 control). Its lookup names the row's disk.
+func TestYourCallOutsideLookupFailureIsSaid(t *testing.T) {
+	m, _, opened, _ := outsideModel(t)
+	var disks []string
+	m.opts.ResolveBox = func(_, disk string) tea.Cmd {
+		disks = append(disks, disk)
+		return func() tea.Msg { return AttachTargetMsg{Err: errors.New("box inventory unavailable")} }
+	}
+	rows, _ := m.onYouRows()
+	cmd := m.runOnYou(rows[0], "attach")
+	for cmd != nil {
+		_, cmd = m.Update(cmd())
+	}
+	if len(*opened) != 0 || !strings.Contains(m.notice, "Could not check builder: box inventory unavailable") || strings.Contains(m.notice, "changed") {
+		t.Fatalf("opened=%d notice=%q", len(*opened), m.notice)
+	}
+	if !slices.Equal(disks, []string{outsideLaunchA.Disk}) {
+		t.Fatalf("the lookup's disk: %v", disks)
+	}
+}
+
+// Offered with the S3 review (archyFable): rules for boxes outside the
+// room that were right in the code and held by no test.
+
+// A box outside the room is listed only from its own report and only with a
+// proven running session, as a member is.
+func TestYourCallOutsideListingNeedsAReportAndASession(t *testing.T) {
+	now := time.Now()
+	fromActivity := waiting(outsideLaunchA, StateWaitingInput, now)
+	fromActivity.State.Source = SourceActivity
+	noSession := waiting(LaunchIdentity{Box: "builder", Disk: outsideLaunchA.Disk}, StateWaitingInput, now)
+	for name, rt := range map[string]AgentRuntime{"a wait seen from activity alone": fromActivity, "a wait with no proven session": noSession} {
+		m, _, _, _ := outsideModel(t)
+		m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"builder": rt}, At: now})
+		if rows, _ := m.onYouRows(); len(rows) != 0 {
+			t.Errorf("%s is listed: %+v", name, rows[0].wait)
+		}
+	}
+}
+
+// The host's check must answer for the box the person chose: an answer that
+// names another box, with the same disk, launch and holder, opens nothing.
+func TestYourCallOutsideAnswerForAnotherBoxOpensNothing(t *testing.T) {
+	m, _, attached, _ := outsideModel(t)
+	other := outsideLaunchA
+	other.Box = "builder2"
+	m.opts.ResolveBox = func(string, string) tea.Cmd {
+		return func() tea.Msg {
+			return AttachTargetMsg{Target: AttachTarget{Box: "builder2", State: "running", Running: other}}
+		}
+	}
+	rows, _ := m.onYouRows()
+	cmd := m.runOnYou(rows[0], "attach")
+	for cmd != nil {
+		_, cmd = m.Update(cmd())
+	}
+	if len(*attached) != 0 {
+		t.Fatalf("an answer for another box opened: %+v", *attached)
+	}
+}
+
+// A new chat session forgets the boxes read under the earlier one, in and
+// outside the room.
+func TestYourCallNewSessionForgetsTheBoxesOutside(t *testing.T) {
+	m, _, _, _ := outsideModel(t)
+	m.Update(SessionMsg{Nick: "human"})
+	if rows, _ := m.onYouRows(); len(rows) != 0 || len(m.outside) != 0 {
+		t.Fatalf("after a new session: %d rows, %d boxes outside kept", len(rows), len(m.outside))
 	}
 }

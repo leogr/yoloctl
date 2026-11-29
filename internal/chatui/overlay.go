@@ -934,7 +934,7 @@ func (m *Model) attachDone(done attachDoneMsg) tea.Cmd {
 			msg = AttachTargetMsg{Err: errors.New("the host answered for another participant")}
 		}
 		if expect != nil {
-			return m.exactAttachResolved(msg, *expect)
+			return m.exactAttachResolved(msg, done.account, *expect)
 		}
 		return m.attachResolved(msg)
 	default:
@@ -1016,13 +1016,18 @@ func (m *Model) requestExactAttach(account string, launch LaunchIdentity) tea.Cm
 
 // exactAttachResolved opens the session only if the host still resolves
 // the same running box; anything else is a changed session.
-func (m *Model) exactAttachResolved(msg AttachTargetMsg, launch LaunchIdentity) tea.Cmd {
+func (m *Model) exactAttachResolved(msg AttachTargetMsg, account string, launch LaunchIdentity) tea.Cmd {
 	t := msg.Target
 	// The answer may come after the wait was replaced or its proof lost:
 	// open only a wait the view still offers for that same launch.
 	// The host's lookup names the session running now: an earlier one's wait
 	// opens and focuses nothing, even before the view's next runtime read.
-	if msg.Err != nil || t.State != "running" || t.BoxID != launch.BoxID || t.Running.Generation != launch.Generation || t.Running.Holder != launch.Holder ||
+	if msg.Err != nil {
+		// The session could not be checked: say why, not that it changed.
+		m.say(levelWarn, "Could not check "+m.attachName(account, launch)+": "+oneLine(msg.Err.Error()))
+		return nil
+	}
+	if t.State != "running" || t.BoxID != launch.BoxID || t.Running.Generation != launch.Generation || t.Running.Holder != launch.Holder ||
 		t.Running.Box != launch.Box || t.Running.Disk != launch.Disk || m.opts.Attach == nil || !m.waitOffered(t.Account, launch) {
 		m.say(levelWarn, sessionChangedText)
 		return nil
@@ -1030,6 +1035,14 @@ func (m *Model) exactAttachResolved(msg AttachTargetMsg, launch LaunchIdentity) 
 	t.Generation, t.Holder, t.Disk = launch.Generation, launch.Holder, launch.Disk
 	m.say(levelInfo, "Opening "+t.Box+"…")
 	return m.opts.Attach(t)
+}
+
+// attachName names the box an exact attach checks.
+func (m *Model) attachName(account string, launch LaunchIdentity) string {
+	if launch.Box != "" {
+		return oneLine(launch.Box)
+	}
+	return m.identify(m.opts.Identities[account].Nick, account).name
 }
 
 // requestOutsideAttach opens the exact running session of a box outside the
@@ -1045,7 +1058,7 @@ func (m *Model) requestOutsideAttach(launch LaunchIdentity) tea.Cmd {
 		m.say(levelInfo, "Still checking "+m.identify(m.attaching.nick, m.attaching.account).name+"; try "+launch.Box+" again when it finishes")
 		return nil
 	}
-	cmd := m.opts.ResolveBox(launch.Box)
+	cmd := m.opts.ResolveBox(launch.Box, launch.Disk)
 	if cmd == nil {
 		return nil
 	}

@@ -96,12 +96,13 @@ func (m *Model) syncPeek() {
 		// Answered (the same launch goes on), unknown, or replaced: say which.
 		if m.waitUnavailable(m.peekReq) {
 			m.endActing("status unavailable", true)
+		} else if m.leftTheRoom(m.peekReq) {
+			// The member left (the roster said so, or the latest read lists
+			// its session outside the room): the action ends; its
+			// not-in-chat row is the person's to choose.
+			m.endActing("left the chat; pick its not-in-chat row", true)
 		} else if rt, ok := m.peekRuntime(m.peekReq); ok && rt.Launch == m.peekReq.Launch {
 			m.endActing(m.peekName(m.peekReq)+" went on", false)
-		} else if m.leftTheRoom(m.peekReq) {
-			// The same session, now listed outside the room: the action
-			// ends; its not-in-chat row is the person's to choose.
-			m.endActing("left the chat; pick its not-in-chat row", true)
 		} else {
 			m.endActing("session replaced", true)
 		}
@@ -138,11 +139,16 @@ func (m *Model) peekName(req PeekRequest) string {
 	return m.identify(m.opts.Identities[req.Account].Nick, req.Account).name
 }
 
-// leftTheRoom reports a member's session that the latest read lists outside
-// the room: the same launch and holder under a box no longer a member.
+// leftTheRoom reports a member that left the room: the roster no longer
+// lists it as a trusted box, or the latest read lists its session (the same
+// launch and holder) outside the room. Either may come first.
 func (m *Model) leftTheRoom(req PeekRequest) bool {
 	if req.Launch.Box != "" {
 		return false
+	}
+	id, ok := m.opts.Identities[req.Account]
+	if w := m.identify(id.Nick, req.Account); !ok || !id.Box || id.Human || !w.trusted || !w.box {
+		return true
 	}
 	for _, rt := range m.outside {
 		if rt.Launch.Holder != "" && rt.Launch.Generation == req.Launch.Generation && rt.Launch.Holder == req.Launch.Holder {

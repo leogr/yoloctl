@@ -224,6 +224,9 @@ func runtimeText(v string) string {
 // the last values: they stay shown until they are older than
 // runtimeFreshness, and the details card says the latest read failed.
 func (m *Model) agents(msg AgentsMsg) {
+	if msg.Session != m.opts.Session {
+		return // read for an earlier session: it proves nothing here
+	}
 	if msg.Err != nil {
 		m.runtimeErr = oneLine(msg.Err.Error())
 		return

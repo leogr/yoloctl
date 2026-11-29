@@ -51,7 +51,10 @@ or agy change therefore shows within about 10 s. A Codex in-app change
 without a hook still waits for the controller's minute-throttled daemon
 refresh ([Codex refresh read](codex-refresh-read.md)), which these reads only
 wake. The times are nominal: admission or failed reads can delay them. Requests coalesce; a read made while the trusted catalog
-moved to another room, disk, account or generation is discarded and repeated.
+moved to another room, disk, account or generation is discarded and repeated,
+and the view also drops a read tagged with another session (one that a
+reconnect overtook). A reply whose engine could not list the boxes (their
+runtime unavailable) is a failed read.
 A failed read keeps earlier values; a successful one replaces them all except a
 box it marked `Unread`, which keeps its earlier values and their read time. Values are keyed by the trusted catalog's immutable box ID of
 non-revoked members, so a same-name box with a new ID gets none.
@@ -84,10 +87,10 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 
 ## Sources
 
-1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L14-L434) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L783; Help row in overlay.go L145.
+1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L14-L437) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L783; Help row in overlay.go L145.
 2. <a id="source-2"></a> [Participant detail line](../../internal/chatui/roster.go#L267-L299) — `memberCard`; the line from `roleLine` in marquee.go L66; `agentBox` in runtime.go; model-first truncation and scrolled cards in presence_panel_test.go `TestParticipantAwayDetails` L160.
 3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L14-L197) — `chatParticipantRuntime`, `participantRuntime`, `participantConversation`, `observedRuntime`.
-4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L500-L632) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
+4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L510-L692) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
 5. <a id="source-5"></a> [Host regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L73-L163) — box IDs, observed values with sources and context, launch arguments ignored, superseded and failed reads, and the `Unread` marker in `TestObservedRuntimeIsCurrentLaunchOnly`.
 6. <a id="source-6"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L487-L682) — `cardRole`, `TestParticipantsShowObservedModelAndEffortOnly`: every line case, banned panel words (context included), stale and failed reads (kept within two minutes), sources and the Context row, effort-only, no-report, unverified and disconnected cards; `TestRuntimeContextText`.
 7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L19-L81) — `currentObservation`, `values`, `TestObservedRuntimeIsCurrentLaunchOnly`.

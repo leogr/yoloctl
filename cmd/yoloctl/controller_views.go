@@ -303,9 +303,26 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		}
 		return true, json.NewEncoder(out).Encode(view)
 	case "box.inventory":
-		boxes, err := newBoxStateResolver().ResolveSpaceSummary(ctx, req.Space)
-		if err != nil {
-			return true, err
+		// One named box, or the whole space.
+		var boxes []boxstate.Box
+		switch len(req.Args) {
+		case 0:
+			all, err := newBoxStateResolver().ResolveSpaceSummary(ctx, req.Space)
+			if err != nil {
+				return true, err
+			}
+			boxes = all
+		case 1:
+			if err := validateAgentboxName(req.Args[0]); err != nil {
+				return true, err
+			}
+			box, err := newBoxStateResolver().ResolveOneView(ctx, req.Space, req.Args[0], boxstate.RuntimeSummary)
+			if err != nil {
+				return true, err
+			}
+			boxes = []boxstate.Box{box}
+		default:
+			return true, errors.New("box inventory names at most one box")
 		}
 		return true, json.NewEncoder(out).Encode(boxInventoryView(ctx, boxes))
 	case "image.inventory":

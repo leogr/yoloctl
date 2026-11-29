@@ -186,6 +186,10 @@ type AgentsMsg struct {
 	Outside map[string]AgentRuntime
 	At      time.Time
 	Err     error
+	// Session names the chat session the read was made for
+	// (Options.Session, SessionMsg.Session): a read or failure for another
+	// session has no effect.
+	Session string
 }
 
 // NickHeldMsg reports that the stream refused, before connecting, because
@@ -202,6 +206,9 @@ type SessionMsg struct {
 	// them. Both change together.
 	Account  string
 	YourCall *YourCallOptions
+	// Session names the new session; box reads made for another are
+	// dropped (AgentsMsg.Session).
+	Session string
 }
 
 // Options injects every effect. Callbacks return promptly with a tea.Cmd; send
@@ -265,8 +272,11 @@ type Options struct {
 	// for an exact-session action; nil uses ResolveAttach.
 	ResolveSession func(account string) tea.Cmd
 	// ResolveBox proves the running launch of a box outside the room by
-	// reading it again, and answers AttachTargetMsg; nil offers no attach.
-	ResolveBox func(box string) tea.Cmd
+	// reading that box again on the disk its row was read from, and answers
+	// AttachTargetMsg; nil offers no attach.
+	ResolveBox func(box, disk string) tea.Cmd
+	// Session names the chat session the view starts in (AgentsMsg.Session).
+	Session string
 	// Attach opens a resolved target's session; it reports ActionResultMsg.
 	Attach func(AttachTarget) tea.Cmd
 	// Peek starts a screen of the exact running session a terminal wait
@@ -821,6 +831,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.YourCall != nil {
 			m.setYourCall(*msg.YourCall)
 		}
+		m.opts.Session = msg.Session
 		m.refreshParticipantLabels()
 		// A new session may map accounts differently: nothing read or asked
 		// under the old one applies.

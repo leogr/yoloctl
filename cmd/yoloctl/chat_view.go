@@ -11,12 +11,14 @@ import (
 	"os/exec"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/config"
@@ -81,6 +83,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons()}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
 	opts.YourCall = chatYourCall(s, header)
+	opts.Session = chatSessionKey(header)
 	configureChatImages(s, &opts, prefs.ClipboardEnabled(), hostintegration.ReadImage)
 	// Inside the TUI only its image channel shows previews; chat never probes
 	// the emulated terminal of its tab. On its own, chat owns the host
@@ -111,7 +114,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	configureChatBrowser(ctx, &opts, prefs.BrowserPolicy(), hostintegration.OpenURL)
 	defer configureChatDiagrams(&opts, prefs.MermaidEnabled(), mermaid.OnHost())()
 	opts.ResolveAttach, opts.ResolveSession = s.attachResolvers(cmd)
-	opts.ResolveBox = func(box string) tea.Cmd { return func() tea.Msg { return s.resolveOutsideBox(box) } }
+	opts.ResolveBox = func(box, disk string) tea.Cmd { return func() tea.Msg { return s.resolveOutsideBox(box, disk) } }
 	opts.Attach = chatAttacher(target.Space, requests)
 	opts.TerminalPeek = prefs.TerminalPeekMode()
 	opts.LayoutRestore = prefs.LayoutRestoreMode()
@@ -482,7 +485,14 @@ func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 // dismissals, in one message so they change together.
 func (s *chatSession) sessionUpdate(header chatstream.Header, identities map[string]chatui.Identity) chatui.SessionMsg {
 	yc := chatYourCall(s, header)
-	return chatui.SessionMsg{Nick: header.Nick, Identities: identities, Account: header.SelfAccount, YourCall: &yc}
+	return chatui.SessionMsg{Nick: header.Nick, Identities: identities, Account: header.SelfAccount, YourCall: &yc, Session: chatSessionKey(header)}
+}
+
+// chatSessionKey names one chat session: its room, disk, account and room
+// generation, the values a box read is checked against. A read made under
+// another session is dropped by the view on arrival.
+func chatSessionKey(h chatstream.Header) string {
+	return h.RoomID + "\x00" + h.DiskID + "\x00" + h.SelfAccount + "\x00" + strconv.FormatUint(h.Generation, 10)
 }
 
 // takeOver connects again, replacing this account's other session that holds
@@ -522,8 +532,11 @@ func (s *chatSession) agentsLoop() {
 }
 
 // chatInventoryBootstrap is the space's checked bootstrap for an inventory
-// read; a seam for tests.
-var chatInventoryBootstrap = checkControllerSpace
+// read, and chatInventoryCall its controller call; seams for tests.
+var (
+	chatInventoryBootstrap = checkControllerSpace
+	chatInventoryCall      = controllerJSON
+)
 
 // readInventory is one finite box.inventory read of the chat's space, from
 // the disk the chat's room is on: a space of the same name on another disk
@@ -541,8 +554,47 @@ func (s *chatSession) readInventory(ctx context.Context) ([]controllerBoxView, e
 	}
 	var view []controllerBoxView
 	tail := &stderrTail{}
-	err = controllerJSON(ctx, boot, "box.inventory", nil, nil, &view, tail)
+	err = chatInventoryCall(ctx, boot, "box.inventory", nil, nil, &view, tail)
 	return view, tail.finishSpace(s.target.Space, "chat participants", err)
+}
+
+// readBox is one box.inventory read of a single box, from the disk its row
+// was read from: another disk, or a runtime the engine could not list, is a
+// failed read.
+func (s *chatSession) readBox(ctx context.Context, box, disk string) (controllerBoxView, error) {
+	boot, err := chatInventoryBootstrap(ctx, s.target.Space)
+	if err != nil {
+		return controllerBoxView{}, err
+	}
+	if boot.DiskID != disk {
+		return controllerBoxView{}, fmt.Errorf("space %s is now on another disk", s.target.Space)
+	}
+	var view []controllerBoxView
+	tail := &stderrTail{}
+	err = chatInventoryCall(ctx, boot, "box.inventory", []string{box}, nil, &view, tail)
+	if err = tail.finishSpace(s.target.Space, "box "+box, err); err != nil {
+		return controllerBoxView{}, err
+	}
+	if err := inventoryUnavailable(view); err != nil {
+		return controllerBoxView{}, err
+	}
+	for _, b := range view {
+		if b.State.Name == box && b.Config != nil { // as chatOutsideRuntime lists it
+			return b, nil
+		}
+	}
+	return controllerBoxView{}, errors.New("box " + box + " is no longer in this space")
+}
+
+// inventoryUnavailable is why an inventory that the controller answered
+// cannot show its boxes' runtime: the engine could not list them, so each
+// row is kept without a runtime, which proves nothing about a session.
+func inventoryUnavailable(view []controllerBoxView) error {
+	states := make([]boxstate.Box, len(view))
+	for i, b := range view {
+		states[i] = b.State
+	}
+	return plansUnavailable(states)
 }
 
 func (s *chatSession) agentsLoopEvery(every time.Duration, read func(context.Context) ([]controllerBoxView, error), send func(tea.Msg)) {
@@ -584,17 +636,25 @@ func (s *chatSession) loadAgents(read func(context.Context) ([]controllerBoxView
 	s.mu.Lock()
 	current := s.header
 	s.mu.Unlock()
-	if current.RoomID != header.RoomID || current.DiskID != header.DiskID || current.SelfAccount != header.SelfAccount || current.Generation != header.Generation {
+	if chatSessionKey(current) != chatSessionKey(header) {
 		s.refreshAgents()
 		return nil
 	}
+	if err == nil {
+		// The controller answered but its engine could not list the boxes:
+		// their runtime is unknown, not absent, so this is a failed read.
+		err = inventoryUnavailable(view)
+	}
+	// The view drops a read whose session is no longer its own: a reconnect
+	// can publish a new session after this check and before this result.
+	session := chatSessionKey(header)
 	if err != nil {
 		if s.ctx.Err() != nil {
 			return nil // the view is closing
 		}
-		return chatui.AgentsMsg{Err: errors.New("box inventory unavailable: " + err.Error())}
+		return chatui.AgentsMsg{Err: errors.New("box inventory unavailable: " + err.Error()), Session: session}
 	}
-	return chatui.AgentsMsg{Agents: chatAgents(header, view), Runtime: chatParticipantRuntime(header, view), Outside: chatOutsideRuntime(header, view), At: at}
+	return chatui.AgentsMsg{Agents: chatAgents(header, view), Runtime: chatParticipantRuntime(header, view), Outside: chatOutsideRuntime(header, view), At: at, Session: session}
 }
 
 func chatAgents(header chatstream.Header, view []controllerBoxView) map[string]string {
@@ -886,14 +946,15 @@ func (s *chatSession) resolveAttachFrom(parent context.Context, account string, 
 	return chatui.AttachTargetMsg{Target: attachTargetView(account, t)}
 }
 
-// resolveOutsideBox reads a box outside the room again, from the chat's
-// disk, for its exact running session: the attach opens only when it is the
-// one the row showed (exactAttachResolved), and its final admission checks
-// again under the native lock.
-func (s *chatSession) resolveOutsideBox(box string) tea.Msg {
+// resolveOutsideBox reads a box outside the room again, alone and from the
+// disk its row was read from, for its exact running session: the attach
+// opens only when it is the one the row showed (exactAttachResolved), and
+// its final admission checks again under the native lock. A failed read is
+// reported as such.
+func (s *chatSession) resolveOutsideBox(box, disk string) tea.Msg {
 	ctx, cancel := context.WithTimeout(s.ctx, attachLookupTimeout)
 	defer cancel()
-	view, err := s.readInventory(ctx)
+	b, err := s.readBox(ctx, box, disk)
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -903,21 +964,12 @@ func (s *chatSession) resolveOutsideBox(box string) tea.Msg {
 	case err != nil:
 		return chatui.AttachTargetMsg{Err: err}
 	}
-	s.mu.Lock()
-	disk := s.header.DiskID
-	s.mu.Unlock()
-	for _, b := range view {
-		if b.State.Name != box || b.Config == nil {
-			continue
-		}
-		launch := outsideLaunch(b, disk)
-		state := "running"
-		if launch.Holder == "" {
-			state = "stopped"
-		}
-		return chatui.AttachTargetMsg{Target: chatui.AttachTarget{Box: box, BoxID: b.Config.ID, State: state, Running: launch}}
+	launch := outsideLaunch(b, disk)
+	state := "running"
+	if launch.Holder == "" {
+		state = "stopped"
 	}
-	return chatui.AttachTargetMsg{Err: errors.New("box " + box + " is no longer in this space")}
+	return chatui.AttachTargetMsg{Target: chatui.AttachTarget{Box: box, BoxID: b.Config.ID, State: state, Running: launch}}
 }
 
 // attachTargetView presents a resolved target to the view. Only a current

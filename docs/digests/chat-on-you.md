@@ -67,7 +67,7 @@ view's pending action; the prepared reply stays, inert, in its channel. [1](#sou
 ## Sources
 
 1. <a id="source-1"></a> [On you](../../internal/chatui/onyou.go#L178) — `onYouRows`, `mentionsMe` (L139), `observeAnswer`, `onYouSelected`, `openExistingDraft`, `onYouPaste`, `onYouPress`/`onYouRelease`, `onYouHints`, `openOnYou`, `onYouKey` (Ctrl+P), `runOnYou`, `prepareFromOnYou`, `OpenView`.
-2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1781) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
+2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1792) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L281) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/onyou_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
 5. <a id="source-5"></a> [List and detail](../../internal/chatui/onyou_layout.go#L131) — `onYouBody`, `onYouSettle`, `onYouList`, `onYouDetail`, `flowParts`, `shownContext`, `requestAge`, `onYouAt`, `onYouWheel`; `openOnYouRequest` and `onYouBackToList` in onyou.go; the body in `View` (view.go) and the wheel and clicks in mouse.go.
