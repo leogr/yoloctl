@@ -77,7 +77,7 @@ agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 ## Sources
 
 1. <a id="source-1"></a> [selection.go](../../internal/tui/selection.go#L1-L148) — selection eligibility, autoscroll, key copy and highlighting.
-2. <a id="source-2"></a> [mouse.go](../../internal/tui/mouse.go#L1-L307) — gesture ownership, local selection and application routing.
+2. <a id="source-2"></a> [mouse.go](../../internal/tui/mouse.go#L1-L308) — gesture ownership, local selection and application routing.
 3. <a id="source-3"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L470-L544) — native gesture bridge, bounded plain-text formatter and `yolo_vt_selection_vt` styled export.
 4. <a id="source-4"></a> [selection.go](../../internal/terminal/selection.go#L1-L98) — viewport mapping, validation, clearing, `SelectedText` and `SelectedStyledText`.
 5. <a id="source-5"></a> [selection.go](../../internal/tui/term/selection.go#L1-L65) — terminal locking and synchronized-output handling.

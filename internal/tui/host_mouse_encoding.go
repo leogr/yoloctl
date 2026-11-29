@@ -87,7 +87,7 @@ func (m *model) wantedMousePixels() bool {
 	} else if p := m.tabs.Focused(); p != nil && !p.Exited && !p.Empty() {
 		surface = p.Session
 	}
-	if surface == nil || surface.Frame().Offset != 0 {
+	if surface == nil || surface.ScrollOffset() != 0 {
 		return false
 	}
 	mode := surface.MouseMode()

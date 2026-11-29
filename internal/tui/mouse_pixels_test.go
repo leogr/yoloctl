@@ -164,3 +164,26 @@ func TestUnacknowledgedMouseEncodingCannotMisrouteInput(t *testing.T) {
 		t.Fatalf("unconfirmed units reached application: %q", got)
 	}
 }
+
+// A pane's program owns pixel reports only at its live tail: scrolled back,
+// the pane is yoloctl's view and the host returns to cells.
+func TestPixelMouseOnlyAtTheLiveTail(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	s, _ := mouseCapture(t, m, "\x1b[?1002h\x1b[?1016h")
+	m.hostMouseEncoding.supported = true
+	m.hostGeometry.width, m.hostGeometry.height = 800, 480
+	if !m.wantedMousePixels() {
+		t.Fatal("the live tail of a pixel-mode pane does not want pixels")
+	}
+	_, _ = s.Write([]byte(strings.Repeat("line\r\n", 60)))
+	if s.Scroll(5) == 0 {
+		t.Fatal("the pane did not scroll back")
+	}
+	if m.wantedMousePixels() {
+		t.Fatal("a scrolled-back pane still wants pixels")
+	}
+	s.ScrollToBottom()
+	if !m.wantedMousePixels() {
+		t.Fatal("back at the live tail, the pane does not want pixels")
+	}
+}

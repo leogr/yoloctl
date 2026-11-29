@@ -38,7 +38,7 @@ returns to the live tail. [1](#source-1)
 3. <a id="source-3"></a> [Selection](../../internal/chatui/selection.go#L15) — `selPoint`, `selectedText`, `pointAt`, `copySelection`.
 4. <a id="source-4"></a> [Mouse routing](../../internal/chatui/mouse.go#L105) — `mouseDown`, `mouseMove`, `dragStep`, `mouseUp`.
 5. <a id="source-5"></a> [Shared copy text](../../internal/markdownview/body.go#L127) — `DisplayLine.CopyText`; shared rows.go owns `HitRun`; chat selection.go owns message/gesture routing.
-6. <a id="source-6"></a> [TUI wheel](../../internal/tui/mouse.go#L321-L349).
+6. <a id="source-6"></a> [TUI wheel](../../internal/tui/mouse.go#L322-L350).
 7. <a id="source-7"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
 8. <a id="source-8"></a> [Reading regressions](../../internal/chatui/reading_test.go#L25-L79) — jump control.
 9. <a id="source-9"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.

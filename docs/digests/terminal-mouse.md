@@ -71,7 +71,7 @@ parity in native Ghostty/Kitty. [4](#source-4) [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [mouse.go](../../internal/tui/mouse.go#L1-L316) — target mapping, gesture ownership, delivery and wheel routing.
+1. <a id="source-1"></a> [mouse.go](../../internal/tui/mouse.go#L1-L317) — target mapping, gesture ownership, delivery and wheel routing.
 2. <a id="source-2"></a> [mouse.go](../../internal/terminal/mouse.go#L58) — native encoding, measured pixel scaling and invalid-input rejection.
 3. <a id="source-3"></a> [mouse.go](../../internal/tui/term/mouse.go#L1-L34) — serialization, ordered input and closed-owner handling.
 4. <a id="source-4"></a> [mouse_test.go](../../internal/tui/mouse_test.go#L1-L233) — real PTY gesture and console tests.

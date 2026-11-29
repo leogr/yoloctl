@@ -48,7 +48,7 @@ func (m *model) wantedMouseShift() (capture, explicit bool) {
 	if mode.Tracking == 0 || mode.ShiftCapture == terminal.MouseShiftDefault {
 		return false, false
 	}
-	if surface.Frame().Offset != 0 {
+	if surface.ScrollOffset() != 0 {
 		return false, false
 	}
 	return mode.ShiftCapture == terminal.MouseShiftReport, mode.ShiftCapture != terminal.MouseShiftDefault

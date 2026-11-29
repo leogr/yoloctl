@@ -151,6 +151,10 @@ func (t *Terminal) historyBase() int {
 	return max(int(t.call("yolo_vt_get", t.ptr, 9))-t.visibleHistory, 0)
 }
 
+// Pinned reports whether the viewport is pinned to native text. An unpinned
+// Frame always starts at the live tail: its Offset is zero.
+func (t *Terminal) Pinned() bool { return t.anchor != 0 }
+
 func (t *Terminal) ScrollToBottom() {
 	if t.anchor != 0 {
 		t.call("yolo_vt_anchor_free", t.anchor)

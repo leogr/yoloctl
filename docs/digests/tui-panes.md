@@ -85,7 +85,7 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 8. <a id="source-8"></a> [Model tests](../../internal/tui/panes_view_test.go#L1) — undivided path seam, divided composition, cursor, title, benchmarks.
 9. <a id="source-9"></a> [Pane keys](../../internal/tui/pane_prefix.go#L369-L517) — `paneKeys`, `paneAct`, `returnToPane`; `dispatch` in tui.go.
 10. <a id="source-10"></a> [Input tests](../../internal/tui/pane_input_test.go#L1) — `TestPrefixPaneKeys`, mouse offsets (cell and pixel), D2, owners across focus, resize and close, selection, focus reports, wheel.
-11. <a id="source-11"></a> [Mouse routing](../../internal/tui/mouse.go#L24-L173) — `mouseOwner`, `tabTop`, `paneAt`, `paneOwner`, `focusPaneAt`, `dropPaneOwners`, `mouseTarget`, `deliverMouse`; press, hover and wheel in `handleMouse`.
+11. <a id="source-11"></a> [Mouse routing](../../internal/tui/mouse.go#L25-L174) — `mouseOwner`, `tabTop`, `paneAt`, `paneOwner`, `focusPaneAt`, `dropPaneOwners`, `mouseTarget`, `deliverMouse`; press, hover and wheel in `handleMouse`.
 12. <a id="source-12"></a> [Selection](../../internal/tui/selection.go#L25-L85) — `selectionScrollDirection`, `selectionTarget`, `selectMouse`.
 13. <a id="source-13"></a> [Host mouse mode](../../internal/tui/host_mouse_encoding.go#L56-L96) — `wantedMouseTracking`, `wantedMousePixels` from the focused pane.
 14. <a id="source-14"></a> [Focused pane cursor](../../internal/tui/tui.go#L2177-L2190) — `hostCursor` reads the focused frame and offsets its cursor by the pane rectangle.

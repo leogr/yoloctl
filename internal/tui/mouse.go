@@ -9,6 +9,7 @@ import (
 
 type mouseSurface interface {
 	Frame() terminal.Frame
+	ScrollOffset() int
 	MouseMode() terminal.MouseMode
 	SendMouse(terminal.Mouse) error
 	SendInput([]byte) error
@@ -106,7 +107,7 @@ func (m *model) mouseTarget(mo tea.Mouse) mouseOwner {
 				return mouseOwner{surface: m.console, row0: row0}
 			}
 		}
-	} else if p := m.paneAt(mo); p != nil && !p.Exited && !p.Empty() && p.Session.Frame().Offset == 0 {
+	} else if p := m.paneAt(mo); p != nil && !p.Exited && !p.Empty() && p.Session.ScrollOffset() == 0 {
 		return m.paneOwner(p, false)
 	}
 	return mouseOwner{}

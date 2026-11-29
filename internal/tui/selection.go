@@ -61,7 +61,7 @@ func (m *model) selectionTarget(mo tea.Mouse) mouseOwner {
 		return mouseOwner{}
 	}
 	if p := m.paneAt(mo); p != nil && !p.Empty() {
-		if p.Exited || p.Session.Frame().Offset != 0 || p.Session.MouseMode().Tracking == 0 {
+		if p.Exited || p.Session.ScrollOffset() != 0 || p.Session.MouseMode().Tracking == 0 {
 			return m.paneOwner(p, true)
 		}
 	}

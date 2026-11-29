@@ -61,7 +61,7 @@ session screen checkpoints. [6](#source-6) [9](#source-9) [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [frame.go](../../internal/terminal/frame.go#L1-L152) — `Frame`, `Scroll`, `historyBase` and native anchor ownership.
-2. <a id="source-2"></a> [frame.go](../../internal/tui/term/frame.go#L1-L102) — frame locking, boundary capture, timer epochs and `EndRenderHold`.
+2. <a id="source-2"></a> [frame.go](../../internal/tui/term/frame.go#L1-L116) — frame locking, boundary capture, timer epochs and `EndRenderHold`.
 3. <a id="source-3"></a> [frames.go](../../internal/tui/frames.go#L1-L212) — shared frame helpers, cursor composition and `syncFocus`.
 4. <a id="source-4"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L303-L427) — tracked references, hold release and hyperlink row formatting; native callbacks and defaults precede these exports.
 5. <a id="source-5"></a> [frame_test.go](../../internal/terminal/frame_test.go#L1-L91) — anchor eviction, reflow, reset, alternate screen, trimming and cursor styles.

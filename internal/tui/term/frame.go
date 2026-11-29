@@ -24,6 +24,20 @@ func (e *emulator) Frame() terminal.Frame {
 	return e.frameLocked()
 }
 
+// ScrollOffset is Frame().Offset without capturing the rows: an unpinned
+// viewport is at the live tail, so only a pinned one needs a frame.
+func (e *emulator) ScrollOffset() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.heldFrame != nil {
+		return e.heldFrame.Offset
+	}
+	if e.err != nil || !e.vt.Pinned() {
+		return 0
+	}
+	return e.frameLocked().Offset
+}
+
 func (e *emulator) frameLocked() terminal.Frame {
 	if e.err == nil {
 		var f terminal.Frame

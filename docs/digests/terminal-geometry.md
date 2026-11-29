@@ -71,7 +71,7 @@ behavior or current macOS support. [2](#source-2) [7](#source-7) [10](#source-10
 5. <a id="source-5"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L42) — size callback and restore validation.
 6. <a id="source-6"></a> [geometry.go](../../internal/session/geometry.go#L14-L45) — explicit SSH requests.
 7. <a id="source-7"></a> [geometry_test.go](../../internal/session/geometry_test.go#L12) — SSH and holder replies.
-8. <a id="source-8"></a> [mouse.go](../../internal/tui/mouse.go#L132) — pixel origin/routing.
+8. <a id="source-8"></a> [mouse.go](../../internal/tui/mouse.go#L133) — pixel origin/routing.
 9. <a id="source-9"></a> [mouse.go](../../internal/terminal/mouse.go#L58) — measured input and scaling.
 10. <a id="source-10"></a> [mouse_pixels_test.go](../../internal/tui/mouse_pixels_test.go#L17) — PTY and real-loop negotiation.
 11. <a id="source-11"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L570) — already-routed pixel encoding.
