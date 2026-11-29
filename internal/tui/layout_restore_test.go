@@ -631,3 +631,27 @@ func TestAPublishedBoxIsSaved(t *testing.T) {
 		t.Fatal("the published box was not scheduled for saving")
 	}
 }
+
+// Moving the focus to another pane of a kept tab is a layout change: the
+// signature includes each tab's focused pane, so the save is scheduled.
+func TestAFocusChangeIsSaved(t *testing.T) {
+	m := layoutModel(t, "")
+	tab := keptTab(t, m, logsCoder, attachCoder)
+	m.saveLayout("dev")
+	_ = m.syncLayoutSave()
+	m.layoutSaveDue = false
+	panes := tab.Layout.Panes()
+	if len(panes) < 2 {
+		t.Fatalf("fixture: %d panes", len(panes))
+	}
+	other := panes[0]
+	if tab.Layout.Focus() == other {
+		other = panes[1]
+	}
+	if !tab.Layout.SetFocus(other) {
+		t.Fatal("fixture: the focus did not move")
+	}
+	if m.syncLayoutSave() == nil {
+		t.Fatal("a focus change was not scheduled for saving")
+	}
+}
