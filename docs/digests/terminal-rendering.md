@@ -107,7 +107,7 @@ or native application parity. [12](#source-12)
 1. <a id="source-1"></a> [terminal.go](../../internal/terminal/terminal.go#L1-L369) — imports, memory, ownership, rows, events, cleanup.
 2. <a id="source-2"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L42) — private ABI, defaults, native rows, keyboard encoder.
 3. <a id="source-3"></a> [build-terminal.py](../../scripts/build-terminal.py#L1-L80) — pins, hashes, regeneration, reproduction.
-4. <a id="source-4"></a> [emulator.go](../../internal/tui/term/emulator.go#L1-L280) — synchronization, interception, reset, close.
+4. <a id="source-4"></a> [emulator.go](../../internal/tui/term/emulator.go#L1-L319) — synchronization, interception, reset, close.
 5. <a id="source-5"></a> [handler.go](../../internal/tui/term/handler.go#L10) — `SetColors`; shared query handling in `internal/terminal/colors.go`.
 6. <a id="source-6"></a> [Display frames](../../internal/tui/tui.go#L1946-L1966) — `View` captures the console and visible pane frames and selects the focused frame.
 7. <a id="source-7"></a> [input.go](../../internal/tui/term/input.go#L11) — queue bounds, prepared input, failures, close.

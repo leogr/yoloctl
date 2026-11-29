@@ -47,10 +47,10 @@ queue; duplicate states and unrequested reports are suppressed. [3](#source-3)
 [14](#source-14)
 
 [FACT] The emulator counts changes to its core: output, reset, resize and a
-snapshot replacing it. Focus sync and the mouse mode reuse their last core
-reading while that count and the requested focus are unchanged, so an update
-with no new output makes no core call; any new way of changing the core must
-raise the count. [8](#source-8) [19](#source-19) [20](#source-20)
+snapshot replacing it. A repeated focus-mode or mouse-mode read is skipped
+while that count and the requested focus are unchanged; a focus change still
+reads mode 1004, and frames, scrolling and other mode queries keep their own
+core calls. Any new way of changing the core must raise the count. [8](#source-8) [19](#source-19) [20](#source-20)
 
 [FACT] Tests establish these bounded contracts, not native graphical parity.
 Host palette inheritance and live bell delivery have separate bounded evidence.
@@ -62,7 +62,7 @@ session screen checkpoints. [6](#source-6) [9](#source-9) [11](#source-11)
 
 1. <a id="source-1"></a> [frame.go](../../internal/terminal/frame.go#L1-L152) — `Frame`, `Scroll`, `historyBase` and native anchor ownership.
 2. <a id="source-2"></a> [frame.go](../../internal/tui/term/frame.go#L1-L102) — frame locking, boundary capture, timer epochs and `EndRenderHold`.
-3. <a id="source-3"></a> [frames.go](../../internal/tui/frames.go#L1-L141) — shared frame helpers, cursor composition and `syncFocus`.
+3. <a id="source-3"></a> [frames.go](../../internal/tui/frames.go#L1-L212) — shared frame helpers, cursor composition and `syncFocus`.
 4. <a id="source-4"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L303-L427) — tracked references, hold release and hyperlink row formatting; native callbacks and defaults precede these exports.
 5. <a id="source-5"></a> [frame_test.go](../../internal/terminal/frame_test.go#L1-L91) — anchor eviction, reflow, reset, alternate screen, trimming and cursor styles.
 6. <a id="source-6"></a> [frame_test.go](../../internal/tui/term/frame_test.go#L1-L148) — hold boundaries, silent timeout, styles/links and concurrent grid/cursor regressions.
