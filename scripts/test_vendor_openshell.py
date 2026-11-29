@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import shutil
 import tarfile
 import tempfile
 import unittest
@@ -139,6 +140,7 @@ class CompiledSelectionTests(unittest.TestCase):
 
     def selection_root(self, manifest='""', digest='""', rego='""'):
         root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
         (root / 'assets').mkdir()
         (root / vendor.SELECTION_FILE).write_text(
             'package assets\n\nconst (\n'

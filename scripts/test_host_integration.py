@@ -33,7 +33,8 @@ class HostIntegrationTests(unittest.TestCase):
             self.assertNotIn(b"HOST_READY_", command)
             driver = host.mixed.Driver(sys.executable, "test", "test", root / "out")
             try:
-                view = driver.start("shell", ["bash", "--noprofile", "--norc", "-i"])
+                # HISTFILE: the interactive shell never appends to the person's history.
+                view = driver.start("shell", ["env", "HISTFILE=/dev/null", "bash", "--noprofile", "--norc", "-i"])
                 driver.send(view, command)
                 driver.wait("staged probe", lambda: bool(host.events(audit)), timeout=5)
                 self.assertEqual(host.events(audit)[0]["browser_path"], browser)

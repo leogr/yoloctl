@@ -11,6 +11,7 @@ import (
 )
 
 func TestUnknownCommandGroupSubcommandsFail(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // a private config home, never the developer's
 	for _, args := range [][]string{
 		{"port", "stop", "coder"}, // removed command must not silently succeed
 		{"box", "bogus"},

@@ -191,8 +191,12 @@ func TestBoxEditSavedPermissionRemovalFailure(t *testing.T) {
 				ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { return nil })
 				_, err = runControllerDocument(ctx, controller.Request{Method: "box.edit.apply", Space: "work", Args: []string{"coder"}, Payload: payload}, "")
 			} else {
-				editor := filepath.Join(t.TempDir(), "editor")
-				script := "#!/bin/sh\nsed '/^unconfined_network:/d' \"$1\" > \"$1.out\"\ncat \"$1.out\" > \"$1\"\n"
+				dir := t.TempDir()
+				editor := filepath.Join(dir, "editor")
+				// The edited copy stays in the test's own directory, not beside
+				// the shared temporary file the edit hands the editor.
+				out := filepath.Join(dir, "edited.yaml")
+				script := "#!/bin/sh\nsed '/^unconfined_network:/d' \"$1\" > '" + out + "'\ncat '" + out + "' > \"$1\"\n"
 				if err := os.WriteFile(editor, []byte(script), 0o755); err != nil {
 					t.Fatal(err)
 				}

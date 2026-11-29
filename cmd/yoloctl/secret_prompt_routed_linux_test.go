@@ -50,7 +50,9 @@ func testSecretSetPTY(t *testing.T, mode string) {
 	}
 	defer func() { _ = report.Close() }()
 	child := exec.Command(os.Args[0], "-test.run=^TestSecretSetTerminalRouted$", "-test.timeout=20s")
-	child.Env = append(os.Environ(), "YOLOCTL_TEST_SECRET_PTY="+mode, "YOLOCTL_HOME="+t.TempDir(), "YOLOCTL_TUI=", "TERM=xterm-256color")
+	// A test binary clears YOLOCTL_HOME (layout/testhome.go): the child gets
+	// a private config home through XDG_CONFIG_HOME.
+	child.Env = append(os.Environ(), "YOLOCTL_TEST_SECRET_PTY="+mode, "XDG_CONFIG_HOME="+t.TempDir(), "YOLOCTL_TUI=", "TERM=xterm-256color")
 	child.Stdin, child.Stdout, child.Stderr = slave, slave, slave
 	child.ExtraFiles = []*os.File{childReport}
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}

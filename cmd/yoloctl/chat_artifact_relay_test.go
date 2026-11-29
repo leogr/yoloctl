@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -96,7 +98,10 @@ printf '{"bytes":` + intString(len(data)) + `,"sha256":"` + hex.EncodeToString(s
 
 func TestRelayReturnsVerifiedBytesAndCleansUp(t *testing.T) {
 	data := []byte("PNG-ish bytes")
-	script := relayUnderTest(t, fakeDownload(string(data), ""), "5.0")
+	// The fake download records the destination the relay gave it, so the
+	// test checks that download's own folder, not every relay's on the host.
+	destination := filepath.Join(t.TempDir(), "destination")
+	script := relayUnderTest(t, fakeDownload(string(data), `printf '%s' "$6" > '`+destination+`'`), "5.0")
 	run := runRelay(t, script, relayArgs(data), -1)
 	if run.code != 0 {
 		t.Fatalf("exit %d: %s", run.code, run.stderr)
@@ -104,12 +109,12 @@ func TestRelayReturnsVerifiedBytesAndCleansUp(t *testing.T) {
 	if len(run.stdout) < 4 || binary.BigEndian.Uint32(run.stdout) != uint32(len(data)) || !bytes.Equal(run.stdout[4:], data) {
 		t.Fatalf("frame %q", run.stdout)
 	}
-	if matches, _ := filepath.Glob("/tmp/yolo-artifact-*"); len(matches) > 0 {
-		for _, m := range matches {
-			if fi, err := os.Stat(m); err == nil && time.Since(fi.ModTime()) < time.Minute {
-				t.Fatalf("private download left: %s", m)
-			}
-		}
+	raw, err := os.ReadFile(destination)
+	if err != nil || !strings.HasPrefix(filepath.Base(filepath.Dir(string(raw))), "yolo-artifact-") {
+		t.Fatalf("the relay's download destination was not recorded: %q %v", raw, err)
+	}
+	if _, err := os.Stat(filepath.Dir(string(raw))); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("private download left: %s (%v)", filepath.Dir(string(raw)), err)
 	}
 }
 

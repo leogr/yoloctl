@@ -240,7 +240,8 @@ with open(audit, "w", buffering=1) as output:
             with self.subTest(mode=mode):
                 # One watchdog for a stalled fixture. Each phase advances on its event.
                 deadline = time.monotonic() + 30
-                view = self.driver.start(mode, ["env", f"PS1={prompt.decode('ascii')}", "PROMPT_COMMAND=",
+                # HISTFILE: the interactive shell never appends to the person's history.
+                view = self.driver.start(mode, ["env", f"PS1={prompt.decode('ascii')}", "PROMPT_COMMAND=", "HISTFILE=/dev/null",
                                                 f"MIXED_TEST_RELEASE={release}",
                                                 "bash", "--noprofile", "--norc", "-i"])
                 wait_for(view, "shell prompt", lambda: prompt in view.tail)

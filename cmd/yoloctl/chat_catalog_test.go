@@ -374,6 +374,7 @@ func TestDesiredCatalogProjectsLegacyWithoutWriting(t *testing.T) {
 }
 
 func TestDesiredCatalogFailureHasPrivateDiagnosticsAndNoFallback(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // a private config home, never the developer's
 	calls := 0
 	target := controllerTarget{Space: "work", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
 		calls++

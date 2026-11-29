@@ -11,6 +11,8 @@ import (
 )
 
 func TestAWSMaterialSurvivesNativeAndChatBootstrapWithoutPublicExposure(t *testing.T) {
+	// Account files go to a private config home, never the developer's.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	keys := []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_BEARER_TOKEN_BEDROCK"}
 	for _, agent := range []string{"claude", "codex"} {
 		for _, chat := range []bool{false, true} {
@@ -101,6 +103,8 @@ func TestAWSMaterialSurvivesNativeAndChatBootstrapWithoutPublicExposure(t *testi
 }
 
 func TestAWSMaterialProjectionIsNarrowAndMissingKeysDoNotBlockLaunch(t *testing.T) {
+	// Account files go to a private config home, never the developer's.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, agent := range []string{"claude", "codex", "gemini"} {
 		for _, partial := range []bool{false, true} {
 			t.Run(agent+map[bool]string{false: "/absent", true: "/partial"}[partial], func(t *testing.T) {

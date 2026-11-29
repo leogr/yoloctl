@@ -269,6 +269,8 @@ func TestNativeRuntimeRouteWarnsOnMixedEvidence(t *testing.T) {
 // A box whose agent installs from npm refuses binds over the managed prefix or
 // the maintenance home, including a parent of either; other boxes keep them.
 func TestNativeContainerPlanProtectsTheAgentNpmFolders(t *testing.T) {
+	// Account files go to a private config home, never the developer's.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	// "/opt" itself is already refused for every box: it holds the helper.
 	for _, target := range []string{"/opt/yoloctl/npm", "/opt/yoloctl/npm/bin", "/var/lib/yoloctl-maint", "/var/lib", "/var"} {
 		for _, agent := range []string{"codex", "none"} {

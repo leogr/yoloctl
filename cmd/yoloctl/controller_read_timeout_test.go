@@ -138,7 +138,9 @@ func testControllerReadPTY(t *testing.T, mode string) {
 	defer func() { _ = childRelease.Close(); _ = release.Close() }()
 	var stderr lockedBuffer
 	child := exec.Command(os.Args[0], "-test.run=^TestControllerReadTerminal$", "-test.timeout=10s")
-	child.Env = append(os.Environ(), "YOLOCTL_TEST_CONTROLLER_READ_PTY="+mode, "YOLOCTL_HOME="+t.TempDir(), "YOLOCTL_TUI=", "TERM=xterm-256color")
+	// A test binary clears YOLOCTL_HOME (layout/testhome.go): the child gets
+	// a private config home through XDG_CONFIG_HOME.
+	child.Env = append(os.Environ(), "YOLOCTL_TEST_CONTROLLER_READ_PTY="+mode, "XDG_CONFIG_HOME="+t.TempDir(), "YOLOCTL_TUI=", "TERM=xterm-256color")
 	child.Stdin, child.Stdout, child.Stderr = slave, slave, &stderr
 	child.ExtraFiles = []*os.File{childProgress, childRelease}
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
