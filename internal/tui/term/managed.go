@@ -136,6 +136,7 @@ func (e *emulator) finishView() {
 	e.replicaEnded = true
 	e.sendColors = nil
 	if e.err == nil {
+		e.vtGen++
 		e.err = e.vt.ResizeGeometry(terminal.Geometry{Rows: e.localRows, Cols: e.localCols,
 			CellWidth: e.localCellWidth, CellHeight: e.localCellHeight})
 	}
@@ -162,6 +163,7 @@ func (e *emulator) applyView(ctx context.Context, event session.ViewEvent) error
 		e.releaseHoldLocked()
 		old := e.vt
 		e.vt = vt
+		e.vtGen++
 		e.replica = true
 		e.replicaEnded = false
 		e.err = nil
@@ -197,6 +199,7 @@ func (e *emulator) applyView(ctx context.Context, event session.ViewEvent) error
 	if event.Size.Rows > 0 && event.Size.Cols > 0 {
 		e.mu.Lock()
 		e.releaseHoldLocked()
+		e.vtGen++
 		err := e.vt.ResizeGeometry(event.Size)
 		e.mu.Unlock()
 		if err != nil {

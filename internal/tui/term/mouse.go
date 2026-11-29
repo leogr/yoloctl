@@ -8,7 +8,10 @@ func (e *emulator) MouseMode() terminal.MouseMode {
 	if e.err != nil || e.closed {
 		return terminal.MouseMode{}
 	}
-	return e.vt.MouseMode()
+	if !e.mouseKnown || e.mouseGen != e.vtGen {
+		e.mouseMode, e.mouseGen, e.mouseKnown = e.vt.MouseMode(), e.vtGen, true
+	}
+	return e.mouseMode
 }
 
 // Encoding and enqueueing share the terminal lock with mode changes. The

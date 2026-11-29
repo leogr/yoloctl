@@ -27,7 +27,12 @@ func (e *emulator) UpdateFocus(focused bool) error {
 	if e.err != nil || e.closed {
 		return nil
 	}
+	// Unchanged focus and core: the mode read would decide nothing new.
+	if e.focusKnown && e.focused == focused && e.focusGen == e.vtGen {
+		return nil
+	}
 	enabled := e.vt.Mode(1004)
+	e.focusGen = e.vtGen
 	changed := !e.focusKnown || e.focused != focused || (enabled && !e.focusEnabled)
 	e.focusKnown, e.focused, e.focusEnabled = true, focused, enabled
 	if !enabled || !changed {

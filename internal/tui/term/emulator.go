@@ -49,6 +49,14 @@ type emulator struct {
 	focusKnown                      bool
 	focused                         bool
 	focusEnabled                    bool
+	// vtGen counts changes to the core's state: every write, reset or
+	// resize of e.vt, and its replacement by a snapshot, raises it, and any
+	// new way of changing the core must too. UpdateFocus and MouseMode
+	// reuse their last core reading while it is unchanged; focusGen and
+	// mouseGen are the counts at those readings.
+	vtGen, focusGen, mouseGen uint64
+	mouseMode                 terminal.MouseMode
+	mouseKnown                bool
 }
 
 func newEmulator(rows, cols int, responses io.Writer, maxScrollback int) *emulator {
@@ -97,6 +105,7 @@ func (e *emulator) writeOutput(p []byte, local bool) (int, error) {
 		e.queries.Observe(filtered)
 	}
 	before := e.vt.Bells()
+	e.vtGen++
 	_, e.err = e.vt.Write(filtered)
 	bells := int(e.vt.Bells() - before)
 	handler, err := e.onOSC52, e.err
@@ -138,6 +147,7 @@ func (e *emulator) FlushOutputFilters() {
 	}
 	trailing := e.osc52.Flush()
 	e.queries.Observe(trailing)
+	e.vtGen++
 	_, e.err = e.vt.Write(trailing)
 }
 func (e *emulator) Resize(rows, cols int) {
@@ -165,6 +175,7 @@ func (e *emulator) resizeGeometryLocked(g terminal.Geometry) error {
 	}
 	e.localRows, e.localCols = g.Rows, g.Cols
 	e.localCellWidth, e.localCellHeight = g.CellWidth, g.CellHeight
+	e.vtGen++
 	if e.err == nil && (!e.replica || e.replicaEnded) {
 		e.err = e.vt.ResizeGeometry(g)
 	}
@@ -237,6 +248,7 @@ func (e *emulator) reset(keepHistory bool) {
 	if e.err != nil {
 		return
 	}
+	e.vtGen++
 	e.vt.ScrollToBottom()
 	if keepHistory {
 		e.vt.ResetKeepHistory()
