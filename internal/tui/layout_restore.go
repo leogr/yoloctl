@@ -1,8 +1,8 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,22 +91,32 @@ func layoutFingerprint(l savedLayout) string {
 // changed: a tab, its layout generation or its focus, or the shown tab.
 // It is cheap, so output wakes compare it before anything else.
 func (m *model) layoutSignature() string {
-	var b strings.Builder
+	var buf [256]byte
+	b := buf[:0]
 	for _, t := range m.tabs.Tabs {
 		focus := uint64(0)
 		if f := t.Layout.Focus(); f != nil {
 			focus = f.ID
 		}
-		fmt.Fprintf(&b, "%d:%d:%d;", t.ID, t.Layout.Generation(), focus)
+		b = strconv.AppendUint(b, t.ID, 10)
+		b = append(b, ':')
+		b = strconv.AppendInt(b, int64(t.Layout.Generation()), 10)
+		b = append(b, ':')
+		b = strconv.AppendUint(b, focus, 10)
+		b = append(b, ';')
 		// A pane's opener can change after it starts (Follow learns its full
 		// path, a box start publishes its Re-attach target): its argv and
 		// published target are hashed in memory, with no parsing.
 		for _, p := range t.Layout.Panes() {
-			fmt.Fprintf(&b, "%d=%x;", p.ID, openerHash(p))
+			b = strconv.AppendUint(b, p.ID, 10)
+			b = append(b, '=')
+			b = strconv.AppendUint(b, openerHash(p), 16)
+			b = append(b, ';')
 		}
 	}
-	fmt.Fprintf(&b, "|%d", m.tabs.Active)
-	return b.String()
+	b = append(b, '|')
+	b = strconv.AppendInt(b, int64(m.tabs.Active), 10)
+	return string(b)
 }
 
 // openerHash changes when what decides a pane's opener changes: its argv,
