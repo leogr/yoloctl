@@ -42,6 +42,7 @@ func (m *Model) Backspace() {
 	}
 	m.buf = append(m.buf[:m.cursor-1], m.buf[m.cursor:]...)
 	m.cursor--
+	m.hist.pos = len(m.hist.lines) // an edited recall is the new draft
 }
 
 // Delete removes the rune at the cursor (forward delete); the cursor
@@ -51,6 +52,7 @@ func (m *Model) Delete() {
 		return
 	}
 	m.buf = append(m.buf[:m.cursor], m.buf[m.cursor+1:]...)
+	m.hist.pos = len(m.hist.lines)
 }
 
 // Left / Right / Home / End move the cursor.
@@ -191,4 +193,5 @@ func (m *Model) ApplyCompletion(cand string) {
 		return
 	}
 	m.set(strings.Join(append(words, cand), " "))
+	m.hist.pos = len(m.hist.lines)
 }
