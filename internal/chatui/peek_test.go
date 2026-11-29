@@ -153,13 +153,13 @@ func TestPeekFitsASmallPane(t *testing.T) {
 	m, log := peekModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	m.openOnYou()
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
+	openOrSelect(m)
 	lines := make([]string, 24)
 	lines[23] = "Allow writing?"
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: lines, Rows: 24, CursorRow: 23, CursorVisible: true})
 	view(m)
 	out := view(m)
-	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Read-only · sol5") || !strings.Contains(out, "rows 24–24/24") {
+	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Read-only · sol5") || !strings.Contains(out, "–24/24") {
 		t.Fatalf("40×12:\n%s", out)
 	}
 }
@@ -183,12 +183,39 @@ func TestPeekReasonIsOneCleanLine(t *testing.T) {
 
 func livePeekModel(t *testing.T) (*Model, *peekLog) {
 	t.Helper()
+	return livePeekModelAt(t, 120, 30)
+}
+
+// livePeekModelAt is livePeekModel in a pane of width×height: below the
+// split the request is opened first, since the list alone reads no screen.
+func livePeekModelAt(t *testing.T, width, height int) (*Model, *peekLog) {
+	t.Helper()
 	m, log := peekModel(t)
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	m.opts.TerminalPeek = "live"
 	m.openOnYou()
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
-	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: []string{"Allow writing?", "> Allow once   Deny"}, Rows: 24, CursorRow: 1, CursorVisible: true})
+	openOrSelect(m)
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow writing?", "> Allow once   Deny"}, Rows: 24, CursorRow: 1, CursorVisible: true})
 	return m, log
+}
+
+// openOrSelect shows the selected request's detail: Enter opens it below
+// the split; side by side any key syncs the selection.
+func openOrSelect(m *Model) {
+	if m.onYouSplit() {
+		m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
+		return
+	}
+	press(m, tea.KeyEnter, 0)
+}
+
+// lastPeekKey is the key of the newest peek started.
+func lastPeekKey(t *testing.T, log *peekLog) string {
+	t.Helper()
+	if len(log.started) == 0 {
+		t.Fatal("no peek started")
+	}
+	return log.started[len(log.started)-1].Key
 }
 
 // Act here gives the live screen the keyboard: the choosing Enter and its
@@ -323,18 +350,18 @@ func TestLiveScreenPansToTheCursor(t *testing.T) {
 	m.opts.TerminalPeek = "live"
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	m.openOnYou()
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
+	openOrSelect(m)
 	row := strings.Repeat(" ", 60) + "Allow once" + strings.Repeat(" ", 10) + "\x1b[7mDeny\x1b[27m"
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"", row}, Rows: 2, Cols: 100, CursorRow: 1, CursorCol: 80, CursorVisible: true})
 	view(m)
 	var shown strings.Builder
-	for _, r := range m.peekView(m.transcriptWidth()) {
+	for _, r := range m.peekView(m.width, m.onYou.height-8, " ") {
 		for _, x := range r.runs {
 			shown.WriteString(x.Text)
 		}
 		shown.WriteString("\n")
 	}
-	if out := shown.String(); !strings.Contains(out, "Deny") || !strings.Contains(out, "cols 61–91/100") {
+	if out := shown.String(); !strings.Contains(out, "Deny") || !strings.Contains(out, "cols 59–92/100") {
 		t.Fatalf("cursor column in view:\n%s", out)
 	}
 	before := m.peekPanX
@@ -503,18 +530,8 @@ func TestClickElsewhereLeavesActHere(t *testing.T) {
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, now), "msol6": waiting(other, StateWaitingInput, now.Add(time.Second))}, At: now})
 	m.onYou.action = 0
 	press(m, tea.KeyEnter, 0) // Act here on sol5
-	view(m)
-	y := -1
-	for i, row := range m.onYou.rows {
-		if row.key == terminalKey("msol6", other).extra() {
-			y = m.onYou.top + i - m.onYou.scroll
-			break
-		}
-	}
-	if y < 0 {
-		t.Fatal("no sol6 row")
-	}
-	click(m, 3, y)
+	x, y := screenCell(t, m, "sol6")
+	click(m, x, y)
 	if m.acting || m.actHold != "" || len(log.inputs) != 0 {
 		t.Fatalf("click elsewhere: acting %v hold %q inputs %v", m.acting, m.actHold, log.inputs)
 	}
@@ -616,7 +633,7 @@ func TestScreenIsFramedWithOneBackground(t *testing.T) {
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "\x1b[7m> 1. Yes \x1b[0m", "  2. No"}, Rows: 4, Cols: 40, CursorRow: 2, CursorVisible: true})
 	check := func(acting bool) {
 		t.Helper()
-		rows := m.peekView(m.transcriptWidth())
+		rows := m.peekView(m.width, m.onYou.height-8, " ")
 		var widths []int
 		for _, r := range rows {
 			text := ""

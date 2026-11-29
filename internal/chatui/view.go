@@ -143,22 +143,29 @@ func (m *Model) View() tea.View {
 	if h >= 16 {
 		lines = append(lines, spaceview.StyleText(strings.Repeat("─", w), spaceview.Style{FG: t.Faint}))
 	}
+	// Your call covers the channel with its own body: no side panel, channel
+	// strip or composer is drawn, and the channel's layout is left as it
+	// was for when the view closes.
+	yourCall := m.onYou != nil
 	panel := 0
-	if m.rosterOpen {
+	if m.rosterOpen && !yourCall {
 		panel = panelWidth(w)
 	}
-	if panel == 0 && len(m.order) > 1 {
+	if panel == 0 && len(m.order) > 1 && !yourCall {
 		lines = append(lines, m.channelStrip(w, len(lines)))
 	}
 	top := len(lines)
 	draft, cursorRow, cursorCol := m.layoutDraft()
-	if m.onYou != nil {
+	if yourCall {
 		// The view takes every key: no draft is shown or edited under it.
 		draft, cursorRow, cursorCol = nil, 0, 0
 	}
 	tw := m.transcriptWidth()
-	m.lastTextWidth = m.textWidth()
-	transcript := m.buildTranscript(tw)
+	var transcript []transcriptRow
+	if !yourCall {
+		m.lastTextWidth = m.textWidth()
+		transcript = m.buildTranscript(tw)
+	}
 	// boxRows are the composer's rows besides the draft: with room, a blank
 	// row above it; the reply being written; and usually a blank row below
 	// its last visible line. Status rows keep a notice and any start command
@@ -191,19 +198,23 @@ func (m *Model) View() tea.View {
 		statusRows = len(stoppedRows) + len(commandRows)
 	}
 	inputRows := min(max(len(draft), 1), 8, max(h-top-boxRows-statusRows-4, 1))
+	if yourCall {
+		dividerRows, boxRows, inputRows, padRows, blankRows = 0, 0, 0, 0, 0
+	}
 	bodyHeight := max(h-top-dividerRows-boxRows-statusRows-inputRows-1, 0)
 
-	m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
-	m.place(transcript, bodyHeight)
-	m.lastTranscript = transcript
-	m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptWidth: tw}
-	// On you draws over the channel's body; the channel keeps its layout,
-	// reading position and selection for when the view closes.
-	scroll := m.scroll
-	if m.onYou != nil {
-		transcript = m.onYouTranscript(tw)
-		scroll = m.onYou.place(transcript, bodyHeight)
-		m.onYou.rows, m.onYou.top = transcript, top
+	var scroll int
+	if yourCall {
+		// The whole width and every row above the notice and footer.
+		m.onYou.top = top
+		transcript, tw = m.onYouBody(w, bodyHeight), w
+		m.layout = viewLayout{}
+	} else {
+		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
+		m.place(transcript, bodyHeight)
+		m.lastTranscript = transcript
+		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptWidth: tw}
+		scroll = m.scroll
 	}
 
 	var hl func(row transcriptRow) func(run) (int, int)
@@ -258,7 +269,7 @@ func (m *Model) View() tea.View {
 	if panel > 0 {
 		m.layout.panelX0, m.layout.panelX1 = tw+1, w
 	}
-	if panel == 0 && m.rosterOverlay {
+	if panel == 0 && m.rosterOverlay && !yourCall {
 		m.participantOverlay(members, lines, w, top, bodyHeight)
 	}
 
@@ -301,7 +312,7 @@ func (m *Model) View() tea.View {
 		lines = append(lines, paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{}))
 	}
 	lines = append(lines, m.footer(w, len(lines)))
-	if detail, command := m.chipDetail(); detail != "" && m.overlay == nil {
+	if detail, command := m.chipDetail(); detail != "" && m.overlay == nil && !yourCall {
 		// A Show chip's whole command and file, wrapped over the rows just
 		// above the input (the end of the transcript and the divider),
 		// growing up over the top band when it needs them, never over the
@@ -750,9 +761,6 @@ func (m *Model) inputRow(draft []draftRow, n int, first bool, w, y int) string {
 	}
 	runs := []run{deco("▌ ", accent), deco(prompt, spaceview.Style{FG: accent.FG, BG: bg, Bold: true})}
 	switch {
-	case m.onYou != nil && first:
-		placeholder, _ := m.onYouHints()
-		runs = append(runs, deco(truncate(m.widthMethod, placeholder, max(w-composerIndent-1, 0), "…"), spaceview.Style{FG: t.Dim, BG: bg}))
 	case m.editor.text == "" && first:
 		status := m.composerStatus()
 		hint := status.placeholder
@@ -890,8 +898,7 @@ func (m *Model) footer(w, y int) string {
 	defaultHints := false
 	switch {
 	case m.onYou != nil:
-		_, keys := m.onYouHints()
-		for _, k := range keys {
+		for _, k := range m.onYouHints() {
 			hints = append(hints, hint{k[0], k[1]})
 		}
 	case m.held:

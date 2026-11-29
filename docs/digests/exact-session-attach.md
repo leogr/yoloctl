@@ -71,8 +71,9 @@ is fitted, a Shift+arrow the window cannot take moves the anchor and trims
 the opposite side, so the trimmed columns can still be shown; the columns
 reported are the cursor line's. Each line is filled to the frame's width
 with the chat's own background; inverse cells use the theme's text colour as their bar. One preview runs, for
-the selected, proven row while the view is open; a new selection, launch
-or closing stops it and cancels its member lookup. Each run has its own
+the selected, proven row while the view shows its detail (side by side, or
+opened below 100 columns); a new selection, launch, the list shown alone or
+closing stops it and cancels its member lookup. Each run has its own
 key, so a late frame of an earlier run, also of the same launch, is
 dropped. At most one frame waits for the view, the newest replacing it.
 The one-minute allowance starts at selection. On failure it says "Preview
@@ -121,7 +122,7 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L188) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
 2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L61) — `LaunchIdentity`, `agents`; onyou_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L225) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/onyou.go#L240) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1000–L1033).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L50) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L230) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L230) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L111); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.

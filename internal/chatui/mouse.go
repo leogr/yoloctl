@@ -34,6 +34,11 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			m.hover = hoverKey{} // the rows moved under the pointer
 			return nil
 		}
+		if m.onYou != nil {
+			// The pane under the pointer: the list or the detail.
+			m.onYouWheel(mo.X, mo.Y, mo.Button == tea.MouseWheelUp)
+			return nil
+		}
 		if m.inRoster(mo.X, mo.Y) {
 			// One card per wheel event over the participants panel.
 			switch mo.Button {
@@ -41,17 +46,6 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				m.scrollRoster(-1)
 			case tea.MouseWheelDown:
 				m.scrollRoster(1)
-			}
-			return nil
-		}
-		if m.onYou != nil {
-			switch mo.Button {
-			case tea.MouseWheelUp:
-				m.onYou.scroll = max(m.onYou.scroll-1, 0)
-				m.onYou.pinned = true
-			case tea.MouseWheelDown:
-				m.onYou.scroll++
-				m.onYou.pinned = true
 			}
 			return nil
 		}
@@ -66,14 +60,14 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.hover = m.hoverAt(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
-		if m.onYou != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inTranscript(mo.X, mo.Y) {
+		if m.onYou != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inOnYou(mo.X, mo.Y) {
 			m.drag = dragState{}
 			m.onYouPress(mo.X, mo.Y)
 			return nil
 		}
 		return m.mouseDown(mo)
 	case tea.MouseMotionMsg:
-		if m.onYou != nil && m.inTranscript(mo.X, mo.Y) {
+		if m.onYou != nil && m.inOnYou(mo.X, mo.Y) {
 			m.hover = hoverKey{}
 			return nil
 		}

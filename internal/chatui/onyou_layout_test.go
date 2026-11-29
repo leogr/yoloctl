@@ -1,0 +1,922 @@
+package chatui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+var launchSol7 = LaunchIdentity{BoxID: "box-sol7", Generation: 1, Holder: "88@2026-11-28T10:00:00Z"}
+
+// yourCallScenario is the view in a width×height pane with two questions
+// (agy in #build 25 minutes ago, opus3 in #space 7 minutes ago) and two
+// waiting boxes (sol5 needs permission, 6 minutes; sol7 needs input, 2
+// minutes), with live screens.
+func yourCallScenario(t *testing.T, width, height int) (*Model, *peekLog) {
+	t.Helper()
+	m, _, _ := terminalModel(t)
+	log := &peekLog{}
+	m.opts.Peek = func(req PeekRequest) PeekHandle {
+		log.started = append(log.started, req)
+		return fakePeek{log}
+	}
+	m.opts.TerminalPeek = "live"
+	m.opts.Identities = map[string]Identity{
+		"msol5": {Name: "sol5", Nick: "sol5", Box: true, Agent: "codex"},
+		"msol7": {Name: "sol7", Nick: "sol7", Box: true, Agent: "codex"},
+		"magy":  {Name: "agy", Nick: "agy", Box: true, Agent: "agy"},
+		"mop":   {Name: "opus3", Nick: "opus3", Box: true, Agent: "claude"},
+	}
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	now := time.Now()
+	arriveIn(m, "#build", "q1", "magy", "agy", "@human The arm64 nightly failed twice.\n```choices\nWhich build should I test?\n- Signed build\n- Nightly\n```", now.Add(-25*time.Minute))
+	arriveIn(m, "#space", "q2", "mop", "opus3", "@human The notes are ready.\n```choices\nTag v0.6.0 now?\n- Yes, tag it\n- Not yet\n```", now.Add(-7*time.Minute))
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{
+		"msol5": waiting(launchA, StateWaitingPermission, now.Add(-6*time.Minute)),
+		"msol7": waiting(launchSol7, StateWaitingInput, now.Add(-2*time.Minute)),
+	}, At: now})
+	m.openOnYou()
+	view(m)
+	return m, log
+}
+
+// screen is the drawn view's lines, without styling.
+func screen(m *Model) []string { return strings.Split(view(m), "\n") }
+
+// listPart is the list column of each body line side by side, with the
+// selection's mark removed.
+func listPart(m *Model) []string {
+	var out []string
+	for _, line := range screen(m)[m.onYou.top : m.onYou.top+m.onYou.height] {
+		out = append(out, strings.ReplaceAll(ansi.Cut(line, 0, onYouListWidth), "▌", " "))
+	}
+	return out
+}
+
+func selectedID(m *Model) string { return m.onYou.sel.id }
+
+func TestYourCallSplitsFrom100Columns(t *testing.T) {
+	for _, w := range []int{100, 120, 200} {
+		m, log := yourCallScenario(t, w, 30)
+		for range 2 {
+			press(m, tea.KeyDown, 0) // sol5's wait
+		}
+		m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
+		lines := screen(m)
+		body := lines[m.onYou.top]
+		if c := strings.Index(body, "│"); ansi.StringWidth(body[:c]) != onYouListWidth {
+			t.Fatalf("%d columns: the list is %d wide:\n%s", w, ansi.StringWidth(body[:c]), view(m))
+		}
+		if w-onYouListWidth-1 < 63 {
+			t.Fatalf("%d columns: the detail is narrower than 63", w)
+		}
+		out := view(m)
+		if !strings.Contains(out, " Act here ") || !strings.Contains(out, " Attach to this session ") {
+			t.Fatalf("%d columns: both terminal buttons whole:\n%s", w, out)
+		}
+	}
+	for _, w := range []int{99, 80, 40, 20} {
+		m, log := yourCallScenario(t, w, 30)
+		out := view(m)
+		if strings.Contains(out, "│") || strings.Contains(out, " Signed build ") || !strings.Contains(out, "Which build") {
+			t.Fatalf("%d columns: the list alone:\n%s", w, out)
+		}
+		for range 2 {
+			press(m, tea.KeyDown, 0)
+		}
+		if len(log.started) != 0 {
+			t.Fatalf("%d columns: no screen is read while the list is alone: %v", w, log.started)
+		}
+		press(m, tea.KeyEnter, 0)
+		if len(log.started) != 1 || log.started[0].Account != "msol5" {
+			t.Fatalf("%d columns: the screen is read once the request is open: %v", w, log.started)
+		}
+	}
+}
+
+func TestYourCallSelectionNeverMovesTheList(t *testing.T) {
+	m, log := yourCallScenario(t, 120, 30)
+	before := listPart(m)
+	for range 3 {
+		press(m, tea.KeyDown, 0)
+		if len(log.started) > 0 {
+			m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
+		}
+		if after := listPart(m); !slices.Equal(before, after) {
+			t.Fatalf("the list moved:\n%s\n---\n%s", strings.Join(before, "\n"), strings.Join(after, "\n"))
+		}
+	}
+}
+
+func TestYourCallLeavesTheChannelAsItWas(t *testing.T) {
+	m, _ := onYouModel(t)
+	for i := range 60 {
+		arriveIn(m, "#space", fmt.Sprintf("m%d", i), "sol", "sol", fmt.Sprintf("message %d", i), t0.Add(time.Duration(i)*time.Second))
+	}
+	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0.Add(time.Minute))
+	view(m)
+	press(m, tea.KeyPgUp, 0)
+	paste(m, "my draft")
+	view(m)
+	scroll, follow, draft, height := m.scroll, m.follow, m.Draft(), m.lastBodyHeight
+	m.openOnYou()
+	for _, w := range []int{120, 80, 120} {
+		m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+		view(m)
+	}
+	press(m, tea.KeyEscape, 0)
+	view(m)
+	if m.onYou != nil || m.scroll != scroll || m.follow != follow || m.Draft() != draft || m.lastBodyHeight != height {
+		t.Fatalf("channel changed: scroll %d→%d follow %v→%v draft %q→%q height %d→%d", scroll, m.scroll, follow, m.follow, draft, m.Draft(), height, m.lastBodyHeight)
+	}
+}
+
+func TestYourCallDrawsNoComposer(t *testing.T) {
+	for _, w := range []int{120, 80, 40} {
+		m, _ := yourCallScenario(t, w, 30)
+		if m.onYou.top+m.onYou.height != 30-1 {
+			t.Fatalf("%d columns: the body ends at row %d, not above the footer", w, m.onYou.top+m.onYou.height)
+		}
+		paste(m, "typed text")
+		v := m.View()
+		if v.Cursor != nil || strings.Contains(view(m), "typed text") {
+			t.Fatalf("%d columns: no cursor and no draft", w)
+		}
+		for y := range 30 {
+			if h, ok := m.hitAt(2, y); ok && h.area == hitComposer {
+				t.Fatalf("%d columns: a composer target at row %d", w, y)
+			}
+		}
+	}
+}
+
+// One case per cell of the key table (plan §3).
+func TestYourCallKeyTable(t *testing.T) {
+	type mode struct {
+		name  string
+		setup func(t *testing.T) (*Model, *peekLog)
+	}
+	listAlone := func(t *testing.T) (*Model, *peekLog) { return yourCallScenario(t, 80, 30) }
+	opened := func(t *testing.T) (*Model, *peekLog) {
+		m, log := yourCallScenario(t, 80, 30)
+		press(m, tea.KeyEnter, 0)
+		return m, log
+	}
+	side := func(t *testing.T) (*Model, *peekLog) { return yourCallScenario(t, 120, 30) }
+	prepared := func(t *testing.T) (*Model, *peekLog) {
+		m, log := yourCallScenario(t, 120, 30)
+		press(m, tea.KeyEnter, 0) // Signed build, prepared in #build
+		if m.onYou.prepared == nil {
+			t.Fatal("not prepared")
+		}
+		return m, log
+	}
+	acting := func(t *testing.T) (*Model, *peekLog) {
+		m, log := yourCallScenario(t, 120, 30)
+		for range 2 {
+			press(m, tea.KeyDown, 0)
+		}
+		m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
+		m.onYou.action = 0
+		press(m, tea.KeyEnter, 0) // Act here
+		m.Update(tea.KeyReleaseMsg(tea.Key{Code: tea.KeyEnter}))
+		if !m.acting {
+			t.Fatal("not acting")
+		}
+		return m, log
+	}
+	draftOf := func(m *Model, channel string) string { return m.views[channel].editor.text }
+	key := func(m *Model, code rune) { press(m, code, 0) }
+	cases := []struct {
+		mode  mode
+		press func(m *Model)
+		check func(t *testing.T, m *Model, log *peekLog)
+	}{
+		{mode{"list alone: Enter opens only", listAlone}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if !m.onYou.open || m.onYou.prepared != nil || draftOf(m, "#build") != "" {
+				t.Fatalf("open %v prepared %v", m.onYou.open, m.onYou.prepared)
+			}
+		}},
+		{mode{"list alone: Esc closes", listAlone}, func(m *Model) { key(m, tea.KeyEscape) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou != nil {
+				t.Fatal("still open")
+			}
+		}},
+		{mode{"list alone: down moves", listAlone}, func(m *Model) { key(m, tea.KeyDown) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if selectedID(m) != "q2" || m.onYou.open {
+				t.Fatalf("sel %q open %v", selectedID(m), m.onYou.open)
+			}
+		}},
+		{mode{"list alone: right does nothing", listAlone}, func(m *Model) { key(m, tea.KeyRight); key(m, tea.KeyTab) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou.action != 0 || m.onYou.open {
+				t.Fatalf("action %d open %v", m.onYou.action, m.onYou.open)
+			}
+		}},
+		{mode{"list alone: typing and paste do nothing", listAlone}, func(m *Model) { typeText(m, "x"); paste(m, "y") }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou == nil || draftOf(m, "#build") != "" || draftOf(m, "#space") != "" {
+				t.Fatal("a draft changed")
+			}
+		}},
+		{mode{"list alone: Ctrl+] does nothing", listAlone}, func(m *Model) { press(m, ']', tea.ModCtrl) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou == nil || m.onYou.open {
+				t.Fatal("changed")
+			}
+		}},
+		{mode{"open: Enter runs the focused button", opened}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou.prepared == nil || draftOf(m, "#build") != "Signed build" {
+				t.Fatalf("draft %q", draftOf(m, "#build"))
+			}
+		}},
+		{mode{"open: Esc goes back to the list on the same row", opened}, func(m *Model) { key(m, tea.KeyEscape) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou == nil || m.onYou.open || selectedID(m) != "q1" {
+				t.Fatal("not back on the list")
+			}
+		}},
+		{mode{"open: down is the next request", opened}, func(m *Model) { key(m, tea.KeyDown) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if selectedID(m) != "q2" || !m.onYou.open {
+				t.Fatalf("sel %q open %v", selectedID(m), m.onYou.open)
+			}
+		}},
+		{mode{"open: right moves the focus", opened}, func(m *Model) { key(m, tea.KeyRight) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou.action != 1 {
+				t.Fatalf("action %d", m.onYou.action)
+			}
+		}},
+		{mode{"open: typing does nothing", opened}, func(m *Model) { typeText(m, "x"); paste(m, "y") }, func(t *testing.T, m *Model, _ *peekLog) {
+			if draftOf(m, "#build") != "" {
+				t.Fatal("a draft changed")
+			}
+		}},
+		{mode{"side by side: Enter runs the focused button", side}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if draftOf(m, "#build") != "Signed build" {
+				t.Fatalf("draft %q", draftOf(m, "#build"))
+			}
+		}},
+		{mode{"side by side: Esc closes", side}, func(m *Model) { key(m, tea.KeyEscape) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou != nil {
+				t.Fatal("still open")
+			}
+		}},
+		{mode{"side by side: down is the next request", side}, func(m *Model) { key(m, tea.KeyDown) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if selectedID(m) != "q2" {
+				t.Fatalf("sel %q", selectedID(m))
+			}
+		}},
+		{mode{"side by side: Tab moves the focus", side}, func(m *Model) { key(m, tea.KeyTab) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou.action != 1 {
+				t.Fatalf("action %d", m.onYou.action)
+			}
+		}},
+		{mode{"acting: keys go to the agent", acting}, func(m *Model) {
+			for _, k := range []rune{tea.KeyEnter, tea.KeyEscape, tea.KeyDown, tea.KeyRight, tea.KeyTab} {
+				press(m, k, 0)
+			}
+			typeText(m, "x")
+			paste(m, "pasted")
+		}, func(t *testing.T, m *Model, log *peekLog) {
+			if !m.acting || len(log.inputs) != 7 || m.onYou == nil {
+				t.Fatalf("acting %v inputs %d", m.acting, len(log.inputs))
+			}
+		}},
+		{mode{"acting: Ctrl+] gives the keys back, the screen stays", acting}, func(m *Model) { press(m, ']', tea.ModCtrl) }, func(t *testing.T, m *Model, log *peekLog) {
+			if m.acting || m.peekHandle == nil || len(log.inputs) != 0 {
+				t.Fatalf("acting %v handle %v inputs %d", m.acting, m.peekHandle != nil, len(log.inputs))
+			}
+		}},
+		{mode{"prepared: Enter does nothing", prepared}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou == nil || m.onYou.prepared == nil || draftOf(m, "#build") != "Signed build" {
+				t.Fatal("changed")
+			}
+		}},
+		{mode{"prepared: Esc discards", prepared}, func(m *Model) { key(m, tea.KeyEscape) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou == nil || m.onYou.prepared != nil || draftOf(m, "#build") != "" {
+				t.Fatalf("draft %q", draftOf(m, "#build"))
+			}
+		}},
+		{mode{"prepared: typing edits it in its channel", prepared}, func(m *Model) { typeText(m, "!") }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou != nil || m.name != "#build" || m.Draft() != "Signed build!" {
+				t.Fatalf("name %s draft %q", m.name, m.Draft())
+			}
+		}},
+		{mode{"prepared: Tab edits it in its channel", prepared}, func(m *Model) { key(m, tea.KeyTab) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.onYou != nil || m.name != "#build" || m.Draft() != "Signed build" {
+				t.Fatalf("name %s draft %q", m.name, m.Draft())
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.mode.name, func(t *testing.T) {
+			m, log := c.mode.setup(t)
+			inputs := len(log.inputs)
+			log.inputs = nil
+			_ = inputs
+			c.press(m)
+			if m.onYou != nil {
+				view(m)
+			}
+			c.check(t, m, log)
+		})
+	}
+}
+
+// The mouse table (plan §3), with real events at cells found on the drawn
+// screen, at every size of the edge matrix.
+func TestYourCallMouseTable(t *testing.T) {
+	for _, w := range edgeWidths {
+		for _, h := range edgeHeights {
+			t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+				m, _ := yourCallScenario(t, w, h)
+				if h < 7 || w < 20 {
+					return // the compact view: no Your call body
+				}
+				x, y, ok := findCell(m, "opus3")
+				if !ok {
+					return // too small to show the second request
+				}
+				// Motion and a press alone change nothing.
+				m.Update(tea.MouseMotionMsg{X: x, Y: y})
+				m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				if selectedID(m) != "q1" {
+					t.Fatal("a press alone selected")
+				}
+				m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+				if selectedID(m) != "q2" || m.onYou.open == m.onYouSplit() {
+					t.Fatalf("click on a row: sel %q open %v", selectedID(m), m.onYou.open)
+				}
+				if !m.onYouSplit() {
+					// The way back is the first row of the open request; a
+					// short pane keeps the focused answer in view first.
+					if bx, by, ok := findCell(m, "All requests"); ok {
+						click(m, bx, by)
+						if m.onYou.open {
+							t.Fatal("‹ All requests goes back")
+						}
+						click(m, x, y)
+					}
+				}
+				// A button runs on release over it, not elsewhere.
+				bx, by, ok := findCell(m, " Yes, tag it ")
+				if !ok {
+					return // the button is below the pane's edge
+				}
+				m.Update(tea.MouseClickMsg{X: bx + 1, Y: by, Button: tea.MouseLeft})
+				m.Update(tea.MouseReleaseMsg{X: 0, Y: 0, Button: tea.MouseLeft})
+				if m.onYou.prepared != nil {
+					t.Fatal("a release elsewhere ran the button")
+				}
+				click(m, bx+1, by)
+				if m.onYou.prepared == nil || m.views["#space"].editor.text != "Yes, tag it" {
+					t.Fatalf("click on the button: %q", m.views["#space"].editor.text)
+				}
+			})
+		}
+	}
+}
+
+func TestYourCallWheelScrollsThePaneUnderThePointer(t *testing.T) {
+	m := twelveRequests(t, 120, 12)
+	press(m, tea.KeyDown, 0)
+	view(m)
+	m.Update(tea.MouseWheelMsg{X: 5, Y: m.onYou.top + 1, Button: tea.MouseWheelDown})
+	view(m)
+	if m.onYou.listScroll != 1 || m.onYou.detailScroll != 0 {
+		t.Fatalf("over the list: list %d detail %d", m.onYou.listScroll, m.onYou.detailScroll)
+	}
+	m.Update(tea.MouseWheelMsg{X: 60, Y: m.onYou.top + 1, Button: tea.MouseWheelDown})
+	view(m)
+	if m.onYou.listScroll != 1 || m.onYou.detailScroll != 1 {
+		t.Fatalf("over the detail: list %d detail %d", m.onYou.listScroll, m.onYou.detailScroll)
+	}
+	// A drag selects nothing.
+	m.Update(tea.MouseClickMsg{X: 40, Y: m.onYou.top, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: 70, Y: m.onYou.top + 2, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: 70, Y: m.onYou.top + 2, Button: tea.MouseLeft})
+	if m.sel != nil {
+		t.Fatal("a drag selected text")
+	}
+}
+
+// twelveRequests is a view with twelve questions, each with a long text.
+func twelveRequests(t *testing.T, width, height int) *Model {
+	t.Helper()
+	m, _ := onYouModel(t)
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	for i := range 12 {
+		arriveIn(m, "#space", fmt.Sprintf("q%02d", i), "sol", "sol", "@human line one\nline two\nline three\nline four\nline five\n```choices\nQuestion "+fmt.Sprint(i)+"?\n- Yes\n- No\n```", t0.Add(time.Duration(i)*time.Minute))
+	}
+	m.openOnYou()
+	view(m)
+	return m
+}
+
+// findCell is the cell where text first appears on the drawn screen.
+func findCell(m *Model, text string) (int, int, bool) {
+	for y, line := range screen(m) {
+		if c := strings.Index(line, text); c >= 0 {
+			return m.widthMethod.StringWidth(line[:c]), y, true
+		}
+	}
+	return -1, -1, false
+}
+
+// A selected request that leaves the list is replaced by the one at its
+// place, with no action focused: the next Enter prepares nothing, a press
+// before the change releases into nothing, and below the split the list is
+// shown again (archyAstra's run: today Enter answered another question).
+func TestYourCallSelectedRequestLeaving(t *testing.T) {
+	for _, w := range []int{120, 80} {
+		for _, gone := range []int{0, 1, 2} {
+			t.Run(fmt.Sprintf("%d columns, request %d of 3", w, gone+1), func(t *testing.T) {
+				m, _ := onYouModel(t)
+				m.Update(tea.WindowSizeMsg{Width: w, Height: 30})
+				for i, ch := range []string{"#space", "#build", "#space"} {
+					arriveIn(m, ch, fmt.Sprintf("q%d", i), "sol", "sol", question("human", fmt.Sprintf("Q%d?", i)), t0.Add(time.Duration(i)*time.Minute))
+				}
+				m.openOnYou()
+				view(m)
+				for range gone {
+					press(m, tea.KeyDown, 0)
+				}
+				if !m.onYouSplit() {
+					press(m, tea.KeyEnter, 0) // open it
+				}
+				// A press on its first answer, then its answer arrives from
+				// another window.
+				x, y, ok := findCell(m, " Yes ")
+				if !ok {
+					t.Fatalf("no answer on screen:\n%s", view(m))
+				}
+				m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
+				ch := []string{"#space", "#build", "#space"}[gone]
+				m.Update(IncomingMsg{Message: Message{ID: "a", Channel: ch, Account: "mh", Nick: "human", ReplyTo: fmt.Sprintf("q%d", gone), Text: "Yes"}})
+				view(m)
+				m.Update(tea.MouseReleaseMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
+				if !m.onYouSplit() && (m.onYou.open || !strings.Contains(view(m), "Enter open")) {
+					t.Fatalf("below the split the list is shown:\n%s", view(m))
+				}
+				press(m, tea.KeyEnter, 0)
+				for _, name := range []string{"#space", "#build"} {
+					if v := m.views[name]; v.prepared || v.editor.text != "" {
+						t.Fatalf("%s got %q", name, v.editor.text)
+					}
+				}
+				want := fmt.Sprintf("q%d", min(gone+1, 2))
+				if gone == 2 {
+					want = "q1"
+				}
+				if selectedID(m) != want {
+					t.Fatalf("successor %q, want %q", selectedID(m), want)
+				}
+			})
+		}
+	}
+}
+
+// typeText is typed text, as a terminal reports it.
+func typeText(m *Model, s string) {
+	for _, r := range s {
+		m.Update(tea.KeyPressMsg(tea.Key{Code: r, Text: string(r)}))
+	}
+}
+
+func TestYourCallStaysOpenWhenNarrowedWhileBusy(t *testing.T) {
+	m, log := yourCallScenario(t, 120, 30)
+	for range 2 {
+		press(m, tea.KeyDown, 0)
+	}
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?", "> 1. Yes"}, Rows: 12, Cols: 72, CursorRow: 1, CursorVisible: true})
+	m.onYou.action = 0
+	press(m, tea.KeyEnter, 0) // Act here
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	if !m.acting || !m.onYou.open || !strings.Contains(view(m), "◉ LIVE") {
+		t.Fatalf("narrowing while acting: acting %v open %v\n%s", m.acting, m.onYou.open, view(m))
+	}
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	if !m.acting || !strings.Contains(view(m), "│") {
+		t.Fatal("widening shows it side by side")
+	}
+
+	m, _ = yourCallScenario(t, 120, 30)
+	press(m, tea.KeyEnter, 0) // prepared
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	if !m.onYou.open || !strings.Contains(view(m), "Tab edits, then Enter") {
+		t.Fatalf("narrowing with a prepared answer keeps it open:\n%s", view(m))
+	}
+}
+
+func TestYourCallDetailShowsTheWholeCleanText(t *testing.T) {
+	m, _ := onYouModel(t)
+	text := "@human first line\nsecond \x1b[31mred\x1b[0m line\nthird\nfourth\nfifth line\nsixth and last\n```choices\nGo?\n- Yes\n- No\n```"
+	arriveIn(m, "#space", "q", "sol", "sol", text, t0)
+	m.openOnYou()
+	out := view(m)
+	for _, want := range []string{"first line", "fourth", "sixth and last", "Go?"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "@human first") {
+		t.Fatalf("the mention of you is not repeated:\n%s", out)
+	}
+	for _, r := range m.onYou.detailRows {
+		for _, x := range r.runs {
+			if strings.ContainsAny(x.Text, "\x1b\x07") {
+				t.Fatalf("a control character reached the detail: %q", x.Text)
+			}
+			if x.Act.Kind != actNone && x.Act.Kind != actOnYou {
+				t.Fatalf("a live action in the detail: %+v", x.Act)
+			}
+		}
+	}
+}
+
+func TestYourCallAgesAndReportedAt(t *testing.T) {
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		ago  time.Duration
+		want string
+	}{{-time.Minute, "now"}, {30 * time.Second, "now"}, {7 * time.Minute, "7m"}, {59 * time.Minute, "59m"}, {3 * time.Hour, "3h"}, {50 * time.Hour, "2d"}} {
+		if got := requestAge(now, now.Add(-c.ago)); got != c.want {
+			t.Errorf("%v ago: %q, want %q", c.ago, got, c.want)
+		}
+	}
+	if requestAge(now, time.Time{}) != "" {
+		t.Error("an unknown time has no age")
+	}
+	m, log := yourCallScenario(t, 120, 30)
+	for range 2 {
+		press(m, tea.KeyDown, 0)
+	}
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow?"}, Rows: 1, Cols: 20})
+	out := view(m)
+	if !strings.Contains(out, "sol5 needs permission · reported at ") || !strings.Contains(out, "(6m)") || strings.Contains(out, "since") {
+		t.Fatalf("reported at:\n%s", out)
+	}
+	if !strings.Contains(out, "25m") || !strings.Contains(out, "7m") || !strings.Contains(out, "2m") {
+		t.Fatalf("an age on every row:\n%s", out)
+	}
+}
+
+func TestYourCallLongNamesStayApart(t *testing.T) {
+	m, _ := onYouModel(t)
+	m.opts.Identities = map[string]Identity{
+		"mfe": {Name: "review-frontend", Nick: "review-frontend", Box: true, Agent: "codex"},
+		"mbe": {Name: "review-backend", Nick: "review-backend", Box: true, Agent: "codex"},
+	}
+	now := time.Now()
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{
+		"mfe": waiting(LaunchIdentity{BoxID: "box-fe", Generation: 1, Holder: "1@2026-11-28T10:00:00Z"}, StateWaitingPermission, now.Add(-3*time.Minute)),
+		"mbe": waiting(LaunchIdentity{BoxID: "box-be", Generation: 1, Holder: "2@2026-11-28T10:00:00Z"}, StateWaitingPermission, now.Add(-2*time.Minute)),
+	}, At: now})
+	m.openOnYou()
+	list := strings.Join(listPart(m), "\n")
+	fe, be := middleCut(m.widthMethod, "review-frontend", onYouNameWidth), middleCut(m.widthMethod, "review-backend", onYouNameWidth)
+	if fe == be || !strings.Contains(list, fe) || !strings.Contains(list, be) || !strings.HasSuffix(fe, "end") {
+		t.Fatalf("two long names stay apart (%q, %q):\n%s", fe, be, list)
+	}
+}
+
+func TestYourCallCtrlPSaysWhereThePanelGoes(t *testing.T) {
+	m, _ := yourCallScenario(t, 120, 30)
+	open := m.rosterOpen
+	press(m, 'p', tea.ModCtrl)
+	if m.onYou == nil || m.rosterOpen == open || strings.Contains(screen(m)[m.onYou.top], "│ ◇") {
+		t.Fatal("Ctrl+P toggles the setting and draws no panel")
+	}
+	want := "stays hidden"
+	if m.rosterOpen {
+		want = "shows when"
+	}
+	if !strings.Contains(view(m), want) {
+		t.Fatalf("the notice says %q:\n%s", want, view(m))
+	}
+}
+
+var edgeWidths = []int{20, 39, 40, 59, 60, 79, 80, 99, 100, 120, 200}
+var edgeHeights = []int{7, 15, 16, 30, 60}
+
+// Every size of the edge matrix, with a question, a box's screen and Act
+// here: the view fills the pane exactly, no line is wider than it, and the
+// focused button is on screen when the detail is.
+func TestYourCallEdgeMatrix(t *testing.T) {
+	for _, w := range edgeWidths {
+		for _, h := range edgeHeights {
+			t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+				m, log := yourCallScenario(t, w, h)
+				check := func(state string, focused string) {
+					t.Helper()
+					lines := screen(m)
+					if len(lines) != h {
+						t.Fatalf("%s: %d lines in %d rows", state, len(lines), h)
+					}
+					for i, l := range strings.Split(m.View().Content, "\n") {
+						if n := ansi.StringWidth(l); n > w {
+							t.Fatalf("%s: line %d is %d wide:\n%s", state, i, n, view(m))
+						}
+					}
+					if focused != "" && m.onYouDetailShown() && m.onYou.height >= 12 && !strings.Contains(view(m), focused) {
+						t.Fatalf("%s: focused %q not on screen:\n%s", state, focused, view(m))
+					}
+				}
+				check("question", "")
+				if !m.onYouSplit() {
+					press(m, tea.KeyEnter, 0)
+				}
+				check("question open", " Signed build ")
+				for range 2 {
+					press(m, tea.KeyDown, 0)
+				}
+				if len(log.started) > 0 {
+					m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "  $ git tag -s v0.6.0", "\x1b[7m> 1. Yes\x1b[0m", "  2. No"}, Rows: 12, Cols: 72, CursorRow: 3, CursorVisible: true})
+				}
+				m.onYou.action = 0
+				check("box", " Act here ")
+				press(m, tea.KeyEnter, 0)
+				check("acting", "")
+				press(m, ']', tea.ModCtrl)
+				for range 3 {
+					press(m, tea.KeyRight, 0)
+				}
+				check("after acting", "")
+			})
+		}
+	}
+}
+
+// The controls of the S1 review: a successor opened by Enter stays
+// unfocused; keyboard focus scrolls into view; explicit back navigation
+// returns to the list and gives up live input; a row click leaves Act here
+// only when it completes; a narrow detail keeps the whole wait.
+func TestYourCallSuccessorStaysUnfocusedWhenOpened(t *testing.T) {
+	m, _ := yourCallScenario(t, 80, 30)
+	press(m, tea.KeyEnter, 0)
+	m.Update(IncomingMsg{Message: Message{ID: "done", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "q1", Text: "Signed build"}})
+	view(m)
+	if selectedID(m) != "q2" || m.onYou.open || m.onYou.action != -1 {
+		t.Fatalf("setup: successor=%s open=%v action=%d", selectedID(m), m.onYou.open, m.onYou.action)
+	}
+	press(m, tea.KeyEnter, 0)
+	view(m)
+	press(m, tea.KeyEnter, 0)
+	if v := m.views["#space"]; v.prepared {
+		t.Fatalf("Enter twice after replacement prepared %q for %s; no choice made", v.editor.text, v.replyTo)
+	}
+}
+
+func TestYourCallKeyboardFocusComesIntoView(t *testing.T) {
+	m, _ := onYouModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 12})
+	arriveIn(m, "#space", "q", "sol", "sol", "@human "+strings.Repeat("Context line\n", 28)+"\n```choices\nAct?\n- First choice\n- Second choice\n```", t0)
+	m.openOnYou()
+	if _, _, found := findCell(m, " First choice "); !found {
+		t.Fatalf("setup: first button missing: %s", view(m))
+	}
+	for range 36 {
+		m.Update(tea.MouseWheelMsg{X: 80, Y: m.onYou.top + 1, Button: tea.MouseWheelUp})
+	}
+	if _, _, found := findCell(m, " Second choice "); found {
+		t.Fatal("setup: scroll did not leave the answers")
+	}
+	press(m, tea.KeyTab, 0)
+	if _, _, found := findCell(m, " Second choice "); !found {
+		o := m.onYou
+		press(m, tea.KeyEnter, 0)
+		t.Fatalf("Tab focus row %d, first visible row %d, height %d; Enter prepared %q", o.focusRow, o.detailScroll, o.height, m.views["#space"].editor.text)
+	}
+}
+
+func TestYourCallEscFromADraftConflictReturnsToTheList(t *testing.T) {
+	m, _ := yourCallScenario(t, 80, 30)
+	m.within("#build", func() { m.edit(m.editor.insert("keep my draft")) })
+	press(m, tea.KeyEnter, 0)
+	press(m, tea.KeyEnter, 0)
+	if m.onYou.conflict == nil {
+		t.Fatal("setup: expected existing-draft choice")
+	}
+	press(m, tea.KeyEsc, 0)
+	view(m)
+	if m.onYou == nil || m.onYou.open || m.onYou.conflict != nil || m.views["#build"].editor.text != "keep my draft" {
+		t.Fatalf("Esc: detail open=%v, conflict=%v; existing draft=%q", m.onYou != nil && m.onYou.open, m.onYou != nil && m.onYou.conflict != nil, m.views["#build"].editor.text)
+	}
+}
+
+func TestYourCallAllRequestsEndsActHere(t *testing.T) {
+	m, log := yourCallScenario(t, 80, 30)
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyEnter, 0)
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?"}, Rows: 12, Cols: 72, CursorVisible: true})
+	press(m, tea.KeyEnter, 0)
+	if !m.acting {
+		t.Fatal("setup: expected Act here")
+	}
+	x, y, ok := findCell(m, "All requests")
+	if !ok {
+		t.Fatalf("setup: back link missing: %s", view(m))
+	}
+	click(m, x, y)
+	view(m)
+	typeText(m, "x")
+	if m.onYou.open || m.acting || m.actHold != "" || len(log.inputs) > 0 {
+		t.Fatalf("after clicking All requests: detail=%v, acting=%v, hold=%q, forwarded inputs=%d", m.onYou.open, m.acting, m.actHold, len(log.inputs))
+	}
+}
+
+func TestYourCallCancelledRowClickKeepsActing(t *testing.T) {
+	m, log := yourCallScenario(t, 120, 30)
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyDown, 0)
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?"}, Rows: 12, Cols: 72, CursorVisible: true})
+	press(m, tea.KeyEnter, 0)
+	if !m.acting {
+		t.Fatal("setup: expected Act here")
+	}
+	x, y, found := findCell(m, "Which build should I test?")
+	if !found {
+		t.Fatal("setup: other row missing")
+	}
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: 38, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: 38, Y: y, Button: tea.MouseLeft})
+	typeText(m, "x")
+	if !m.acting || len(log.inputs) != 1 {
+		t.Fatalf("drag away from other row: acting=%v, forwarded inputs=%d, same selected box=%v", m.acting, len(log.inputs), m.onYou.sel == terminalKey("msol5", launchA))
+	}
+}
+
+func TestYourCallNarrowDetailKeepsTheWholeWait(t *testing.T) {
+	m, _ := yourCallScenario(t, 40, 30)
+	id := m.opts.Identities["msol5"]
+	id.Name = "release-engineering-windows-qa"
+	id.Nick = id.Name
+	m.opts.Identities["msol5"] = id
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyEnter, 0)
+	drawn := view(m)
+	if !strings.Contains(drawn, id.Name) {
+		t.Fatalf("setup: expected the full box name:\n%s", drawn)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(drawn), " "), "needs permission") {
+		t.Errorf("40-column detail loses the wait description:\n%s", drawn)
+	}
+}
+
+// A button is exactly its drawn cells: its first and last cell run it, the
+// cell before and the cell after do not. Side by side and opened below 100.
+func TestYourCallButtonIsExactlyItsCells(t *testing.T) {
+	for _, w := range []int{120, 80} {
+		for _, c := range []struct {
+			name string
+			dx   func(width int) int
+			runs bool
+		}{
+			{"the cell before", func(int) int { return -1 }, false},
+			{"its first cell", func(int) int { return 0 }, true},
+			{"its last cell", func(n int) int { return n - 1 }, true},
+			{"the cell after", func(n int) int { return n }, false},
+		} {
+			m, _ := yourCallScenario(t, w, 30)
+			if !m.onYouSplit() {
+				press(m, tea.KeyEnter, 0)
+			}
+			const label = " Nightly "
+			x, y, ok := findCell(m, label)
+			if !ok {
+				t.Fatalf("%d: no button", w)
+			}
+			at := x + c.dx(m.widthMethod.StringWidth(label))
+			m.Update(tea.MouseClickMsg{X: at, Y: y, Button: tea.MouseLeft})
+			m.Update(tea.MouseReleaseMsg{X: at, Y: y, Button: tea.MouseLeft})
+			if got := m.onYou.prepared != nil; got != c.runs {
+				t.Errorf("%d columns, click on %s of %q: ran %v, want %v", w, c.name, label, got, c.runs)
+			}
+		}
+	}
+}
+
+// A held Enter (key repeat) never opens a request and never runs a button:
+// the Enter that opened the view may still be down.
+func TestYourCallHeldEnterDoesNothing(t *testing.T) {
+	held := tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true})
+	// Side by side: the first answer is focused; repeats prepare nothing.
+	m, _ := yourCallScenario(t, 120, 30)
+	m.Update(held)
+	m.Update(held)
+	if m.onYou.prepared != nil || m.views["#build"].editor.text != "" {
+		t.Fatalf("side by side: a held Enter prepared %q", m.views["#build"].editor.text)
+	}
+	// The list alone: repeats do not open; after one real Enter opened the
+	// request, repeats do not run its first button.
+	m, _ = yourCallScenario(t, 80, 30)
+	m.Update(held)
+	if m.onYou.open {
+		t.Fatal("list alone: a held Enter opened the request")
+	}
+	press(m, tea.KeyEnter, 0)
+	m.Update(held)
+	m.Update(held)
+	if !m.onYou.open || m.onYou.prepared != nil {
+		t.Fatalf("opened: open %v, a held Enter prepared %v", m.onYou.open, m.onYou.prepared != nil)
+	}
+}
+
+// Selecting another request shows its detail from the top, whatever the
+// wheel did to the detail before.
+func TestYourCallDetailStartsAtTheTop(t *testing.T) {
+	m := twelveRequests(t, 120, 11) // the detail is taller than the pane, its top shows
+	x, y, ok := findCell(m, "line one")
+	if !ok {
+		t.Fatalf("no detail text:\n%s", view(m))
+	}
+	for range 4 {
+		m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
+	}
+	if strings.Contains(view(m), "line one") {
+		t.Fatalf("the wheel did not scroll the detail:\n%s", view(m))
+	}
+	press(m, tea.KeyDown, 0)
+	if out := view(m); !strings.Contains(out, "line one") {
+		t.Fatalf("the next request's detail does not start at its top:\n%s", out)
+	}
+}
+
+// The wheel over the list can take the selected request out of view: the
+// list follows the selection again only after the next key selects.
+func TestYourCallWheelLeavesTheSelection(t *testing.T) {
+	m := twelveRequests(t, 120, 12)
+	if !strings.Contains(strings.Join(listPart(m), "\n"), "Question 0?") {
+		t.Fatalf("the selected request is not in the list:\n%s", view(m))
+	}
+	for range 10 {
+		m.Update(tea.MouseWheelMsg{X: 5, Y: m.onYou.top + 1, Button: tea.MouseWheelDown})
+	}
+	if list := strings.Join(listPart(m), "\n"); strings.Contains(list, "Question 0?") {
+		t.Fatalf("ten wheel steps down left the selected request in view:\n%s", list)
+	}
+	press(m, tea.KeyDown, 0)
+	if list := strings.Join(listPart(m), "\n"); !strings.Contains(list, "Question 1?") {
+		t.Fatalf("after a key the list does not follow the selection:\n%s", list)
+	}
+}
+
+// Every cell of "‹ All requests" is the link: during Act here a click on the
+// arrow or the words returns to the list and keeps typed keys here.
+func TestYourCallBackLinkIsArrowAndWords(t *testing.T) {
+	for _, width := range []int{40, 80} {
+		for _, target := range []string{"‹", "All requests"} {
+			t.Run(fmt.Sprintf("%d/%s", width, target), func(t *testing.T) {
+				m, log := yourCallScenario(t, width, 30)
+				press(m, tea.KeyDown, 0)
+				press(m, tea.KeyDown, 0)
+				press(m, tea.KeyEnter, 0)
+				m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Allow command?"}, Rows: 12, Cols: 72, CursorVisible: true})
+				press(m, tea.KeyEnter, 0)
+				if !m.acting {
+					t.Fatal("setup: Act here is not active")
+				}
+				x, y, ok := findCell(m, target)
+				if !ok {
+					t.Fatalf("missing %q in the rendered view", target)
+				}
+				click(m, x, y)
+				view(m)
+				typeText(m, "x")
+				if m.onYou.open || m.acting || len(log.inputs) > 0 {
+					t.Fatalf("clicked %q at (%d,%d): detail=%v acting=%v session received %d keystrokes", target, x, y, m.onYou.open, m.acting, len(log.inputs))
+				}
+			})
+		}
+	}
+}
+
+// After the wheel moved the detail away from the buttons, each key that moves
+// the focus (→, ←, Shift+Tab, Tab) brings the focused button back into view.
+func TestYourCallEveryFocusKeyComesIntoView(t *testing.T) {
+	for _, k := range []struct {
+		name string
+		code rune
+		mod  tea.KeyMod
+	}{{"Right", tea.KeyRight, 0}, {"Left", tea.KeyLeft, 0}, {"Shift+Tab", tea.KeyTab, tea.ModShift}, {"Tab", tea.KeyTab, 0}} {
+		m := twelveRequests(t, 120, 11)
+		x, y, ok := findCell(m, "line two")
+		if !ok {
+			t.Fatalf("no detail text:\n%s", view(m))
+		}
+		for range 6 {
+			m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelUp})
+		}
+		if out := view(m); strings.Contains(out, " Yes ") {
+			t.Fatalf("fixture: the wheel did not move the buttons out of view:\n%s", out)
+		}
+		press(m, k.code, k.mod)
+		if out := view(m); !strings.Contains(out, " Yes ") && !strings.Contains(out, " No ") {
+			t.Errorf("%s: the focused button is not on screen after the key:\n%s", k.name, out)
+		}
+	}
+}

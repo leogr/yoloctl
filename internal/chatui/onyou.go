@@ -11,7 +11,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
-	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // The view of requests waiting on this person. Its label may change;
@@ -54,17 +53,33 @@ func terminalKey(account string, l LaunchIdentity) questionKey {
 // closing it leaves every channel's unread counts, reading position,
 // selection, filter and draft as they were.
 type onYouState struct {
-	sel      questionKey // the selected row, kept by identity
-	action   int         // the focused action of the selected row
-	scroll   int
+	sel questionKey // the selected row, kept by identity
+	// index is the selected row's last position: when the selected request
+	// leaves the list, the one now at that position is selected instead.
+	index int
+	// action is the focused action of the selected row; -1 focuses none,
+	// so Enter runs nothing until the person chooses one.
+	action   int
 	prepared *questionKey // a reply prepared from here, not yet edited
 	// conflict is a row whose choice met an existing draft in its channel:
 	// it offers Open existing draft and Back instead of its choices.
 	conflict *questionKey
-	rows     []transcriptRow
-	top      int
-	pinned   bool // the wheel moved the view: keep its scroll
-	focusRow int  // the row holding the focused action, kept in view
+	// open: below the split, the selected request is shown at full width
+	// instead of the list.
+	open bool
+	// What the last draw laid out, for clicks and the wheel: the body's
+	// place and size, the list's width when the panes sit side by side, and
+	// the rows of each pane from its scroll. lead counts the rows above the
+	// panes (the hold line).
+	top, width, height, lead int
+	listW, seenWidth         int // seenWidth: the width onYouSettle last saw
+	listRows, detailRows     []transcriptRow
+	listScroll, detailScroll int
+	// The wheel moved a pane: keep its scroll instead of following the
+	// selection or the focused action.
+	listPinned, detailPinned bool
+	detailFor                questionKey // the request the detail's scroll belongs to
+	focusRow                 int         // the detail row holding the focused action
 	// press is the action under the last mouse press: a click acts on its
 	// release over the same action, as everywhere else.
 	press action
@@ -247,17 +262,6 @@ func (m *Model) terminalRows(now time.Time) []onYouRow {
 	return rows
 }
 
-// waitLabel is a terminal wait's short reason.
-func waitLabel(kind string) string {
-	switch kind {
-	case StateWaitingPermission:
-		return "Permission"
-	case StateWaitingInput:
-		return "Input"
-	}
-	return "Dialog"
-}
-
 func confirmedMessage(msg Message) bool {
 	return msg.Delivery == "" || msg.Delivery == Confirmed
 }
@@ -302,14 +306,28 @@ func (m *Model) leaveOnYou() {
 func (m *Model) onYouSelected(rows []onYouRow) (int, bool) {
 	o := m.onYou
 	if len(rows) == 0 {
-		// Nothing to act on: a pending action is withdrawn, so Esc closes.
-		o.sel, o.action, o.prepared, o.conflict = questionKey{}, 0, nil, nil
+		// Nothing to act on: a pending action is withdrawn, so Esc closes. A
+		// request arriving later starts with no action focused.
+		o.sel, o.action, o.prepared, o.conflict, o.open = questionKey{}, -1, nil, nil, false
 		return -1, false
 	}
 	i := slices.IndexFunc(rows, func(r onYouRow) bool { return r.key == o.sel })
-	if i < 0 {
-		i, o.sel, o.action = 0, rows[0].key, 0
+	switch {
+	case i >= 0:
+	case o.sel == questionKey{}:
+		// The view's first draw keeps its first action focused; after the
+		// list was empty, none is.
+		i, o.sel = 0, rows[0].key
+	default:
+		// The selected request left (answered elsewhere, or the box went
+		// on): the one now at its place, or the one before it when it was
+		// last, with no action focused. Below the split the list is shown
+		// again. A press on the old request never runs on the new one: a
+		// release runs only the same action of the same request.
+		i = min(o.index, len(rows)-1)
+		o.sel, o.action, o.open = rows[i].key, -1, false
 	}
+	o.index = i
 	m.withdrawElsewhere()
 	return i, true
 }
@@ -366,114 +384,6 @@ func (o *onYouState) actions(r onYouRow) []onYouAction {
 	return append(out, onYouAction{"write", writeReplyLabel}, onYouAction{"open", "Open message"}, onYouAction{"dismiss", "Dismiss"})
 }
 
-// onYouTranscript lays out the view's rows for width: one line per request,
-// the selected one followed by its context, prompt and actions.
-func (m *Model) onYouTranscript(width int) []transcriptRow {
-	t := m.theme
-	o := m.onYou
-	rows, gaps := m.onYouRows()
-	selected, _ := m.onYouSelected(rows)
-	o.focusRow = -1
-	var out []transcriptRow
-	plain := func(text string, st spaceview.Style) transcriptRow {
-		return transcriptRow{kind: rowDecor, runs: []run{deco("  ", spaceview.Style{}), deco(truncate(m.widthMethod, text, max(width-3, 1), "…"), st)}}
-	}
-	if m.actHold != "" {
-		// Held after Act here ended by itself: Ctrl+] first, so a narrow
-		// pane still shows the way back.
-		st := spaceview.Style{FG: t.Label}
-		if m.actHoldWarn {
-			st = spaceview.Style{FG: t.Warn, Bold: true}
-		}
-		out = append(out, plain("Ctrl+] back · "+m.actHold, st))
-	}
-	if len(rows) == 0 {
-		out = append(out, plain("No requests in loaded chat or current agent reports.", spaceview.Style{FG: t.Dim}))
-	}
-	for i, r := range rows {
-		mark := deco("  ", spaceview.Style{})
-		if i == selected {
-			mark = deco("▌ ", spaceview.Style{FG: t.Brand})
-		}
-		var w who
-		where, what := r.key.channel, r.choices.Prompt
-		if r.wait != nil {
-			w = m.identify(m.opts.Identities[r.wait.account].Nick, r.wait.account)
-			where, what = "terminal", waitLabel(r.wait.state.Kind)
-		} else {
-			w = m.author(&r.msg)
-		}
-		head := []run{mark,
-			deco(fitPlain(m.widthMethod, w.name, 12), spaceview.Style{FG: w.color, Bold: true}), deco(" ", spaceview.Style{}),
-			deco(fitPlain(m.widthMethod, where, 12), spaceview.Style{FG: t.Room}), deco(" ", spaceview.Style{}),
-		}
-		head = append(head, deco(truncate(m.widthMethod, what, max(width-runsWidth(m.widthMethod, head)-1, 1), "…"), spaceview.Style{FG: t.Text}))
-		out = append(out, transcriptRow{key: r.key.extra(), kind: rowDecor, runs: head})
-		if i != selected {
-			continue
-		}
-		if r.wait != nil && r.wait.unavailable {
-			out = append(out, plain("    "+w.name+" · status unavailable", spaceview.Style{FG: t.Dim}))
-		} else if r.wait != nil {
-			out = append(out, plain("    "+w.name+" is "+stateText(r.wait.state), spaceview.Style{FG: t.Text, Bold: true}))
-			for _, row := range m.peekView(width) { // the selected row's own preview
-				row.key = r.key.extra()
-				out = append(out, row)
-			}
-		}
-		if context := r.choices.Context; context != "" {
-			for n, line := range strings.Split(context, "\n") {
-				if n == 3 {
-					out = append(out, plain("    …", spaceview.Style{FG: t.Dim}))
-					break
-				}
-				out = append(out, plain("    "+line, spaceview.Style{FG: t.Dim}))
-			}
-		}
-		if r.wait == nil {
-			out = append(out, plain("    "+r.choices.Prompt, spaceview.Style{FG: t.Text, Bold: true}))
-		}
-		var cur []run
-		used := 4
-		flush := func() {
-			if len(cur) > 0 {
-				out = append(out, transcriptRow{key: r.key.extra(), kind: rowDecor, runs: append([]run{deco("    ", spaceview.Style{})}, cur...)})
-				cur, used = nil, 4
-			}
-		}
-		for n, a := range o.actions(r) {
-			text := " " + truncate(m.widthMethod, a.label, max(width-8, 1), "…") + " "
-			cw := m.widthMethod.StringWidth(text)
-			if used > 4 && used+1+cw > width {
-				flush()
-			}
-			if used > 4 {
-				cur = append(cur, deco(" ", spaceview.Style{}))
-				used++
-			}
-			st := spaceview.Style{FG: t.Text, BG: t.Surface, Bold: strings.HasPrefix(a.id, "choice:")}
-			if n == o.action {
-				st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
-				o.focusRow = len(out) // flush appends cur as this row
-			}
-			cur = append(cur, run{Text: text, Style: st, Act: action{Kind: actOnYou, Value: a.id, Extra: r.key.extra()}})
-			used += cw
-		}
-		flush()
-		if o.prepared != nil && *o.prepared == r.key {
-			out = append(out, plain("Tab edits, then Enter · Esc discards", spaceview.Style{FG: t.Label}))
-		}
-		out = append(out, transcriptRow{kind: rowSpacer})
-	}
-	if m.runtimeErr != "" {
-		out = append(out, plain("Agent reports unavailable: "+m.runtimeErr, spaceview.Style{FG: t.Faint}))
-	}
-	if len(gaps) > 0 {
-		out = append(out, transcriptRow{kind: rowSpacer}, plain("Loaded history only: older messages in "+strings.Join(gaps, ", ")+" are not loaded", spaceview.Style{FG: t.Faint}))
-	}
-	return out
-}
-
 // onYouHeading is the view's name and count, for the top band and picker.
 func (m *Model) onYouHeading() string {
 	return fmt.Sprintf("%s (%d)", onYouTitle, m.onYouCount())
@@ -505,37 +415,49 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	// Below the split with the list alone, a request is only chosen and
+	// opened: its actions are not on screen, so no key runs one.
+	listOnly := !m.onYouDetailShown()
 	switch key {
 	case "up":
 		if ok && i > 0 {
-			o.sel, o.action, o.pinned = rows[i-1].key, 0, false
+			o.sel, o.action, o.listPinned = rows[i-1].key, 0, false
 			m.withdrawElsewhere()
 		}
 	case "down":
 		if ok && i < len(rows)-1 {
-			o.sel, o.action, o.pinned = rows[i+1].key, 0, false
+			o.sel, o.action, o.listPinned = rows[i+1].key, 0, false
 			m.withdrawElsewhere()
 		}
 	case "left", "shift+tab":
-		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
+		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 && !listOnly {
 			o.action = (max(o.action, 0) + n - 1) % n
+			o.detailPinned = false // the focused action comes into view
 		}
 	case "right":
-		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
+		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 && !listOnly {
 			o.action = (o.action + 1) % n
+			o.detailPinned = false
 		}
 	case "shift+left", "shift+right", "shift+up", "shift+down":
-		m.panPeek(key) // the preview's window, locally
+		if !listOnly {
+			m.panPeek(key) // the preview's window, locally
+		}
 	case "tab":
 		if o.prepared != nil {
 			return m.editPreparedFromOnYou(""), true
 		}
-		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 {
+		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 && !listOnly {
 			o.action = (o.action + 1) % n
+			o.detailPinned = false
 		}
 	case "enter", "space":
 		if o.prepared != nil || !ok || k.IsRepeat {
 			return nil, true // a prepared reply waits for a deliberate edit
+		}
+		if listOnly {
+			m.openOnYouRequest()
+			return nil, true
 		}
 		return m.runOnYouSelected(), true
 	case "esc":
@@ -545,9 +467,26 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 			m.discardOnYouPrepared()
 			return nil, true
 		}
+		if o.open && !m.onYouSplit() {
+			m.onYouBackToList() // on the same request
+			return nil, true
+		}
 		m.leaveOnYou()
-	case "ctrl+c", "ctrl+g", "ctrl+p":
-		return nil, false // quit, the picker and the panel work as anywhere
+	case "ctrl+p":
+		// The panel is not drawn over the view: its setting changes, and
+		// shows when the view closes.
+		m.toggleParticipants()
+		shown := m.rosterOpen
+		if panelWidth(m.width) == 0 {
+			shown = m.rosterOverlay
+		}
+		if shown {
+			m.say(levelInfo, "The participants panel shows when "+onYouTitle+" closes")
+		} else {
+			m.say(levelInfo, "The participants panel stays hidden when "+onYouTitle+" closes")
+		}
+	case "ctrl+c", "ctrl+g":
+		return nil, false // quit and the picker work as anywhere
 	case "alt+left", "alt+right", "alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9":
 		m.closeOnYou() // channel navigation leaves the view
 		return nil, false
@@ -555,10 +494,50 @@ func (m *Model) onYouKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 	return nil, true
 }
 
+// openOnYouRequest opens the selected request at full width below the
+// split. Its focus is the selection's: the first action for a request the
+// person chose, none for one that took the place of a request that left,
+// until the person chooses an action.
+func (m *Model) openOnYouRequest() {
+	o := m.onYou
+	o.open, o.detailScroll, o.detailPinned = true, 0, false
+}
+
+// onYouBackToList returns from an open request to the list on the same
+// request: keys typed next stay here (Act here ends, as Back does), and a
+// draft a choice met stays in its channel, with the offer withdrawn.
+func (m *Model) onYouBackToList() {
+	o := m.onYou
+	if m.acting || o.conflict != nil {
+		// As Back does: the request's own actions again, the first one
+		// focused.
+		m.acting, o.conflict, o.action = false, nil, 0
+		m.clearNotice()
+	}
+	o.open = false
+}
+
 // runOnYou runs one action of a row.
 func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 	o := m.onYou
 	switch {
+	case id == "row":
+		// A click on a list row selects it; below the split it opens it.
+		// A completed click on another row while acting is the person's
+		// own way out of Act here (it leaves, with no hold).
+		if o.sel != r.key {
+			if m.acting {
+				m.acting = false
+				m.clearNotice()
+			}
+			o.sel, o.action = r.key, 0
+			m.withdrawElsewhere()
+		}
+		if !m.onYouSplit() && !o.open {
+			m.openOnYouRequest()
+		}
+	case id == "list":
+		m.onYouBackToList()
 	case id == "open":
 		m.closeOnYou()
 		return m.showMessage(r.key.id)
@@ -710,16 +689,6 @@ func (m *Model) discardOnYouPrepared() {
 	})
 }
 
-// onYouAt is the row and action under a body cell.
-func (m *Model) onYouAt(x, y int) (questionKey, action, bool) {
-	o := m.onYou
-	i := o.scroll + y - o.top
-	if i < 0 || i >= len(o.rows) || o.rows[i].key == "" {
-		return questionKey{}, action{}, false
-	}
-	return parseQuestionKey(o.rows[i].key), markdownview.ActionAt(m.widthMethod, o.rows[i].runs, x), true
-}
-
 // onYouPress records the action under a press; nothing runs yet.
 func (m *Model) onYouPress(x, y int) {
 	o := m.onYou
@@ -728,31 +697,14 @@ func (m *Model) onYouPress(x, y int) {
 		o.press = action{}
 		return
 	}
-	k, act, ok := m.onYouAt(x, y)
+	_, act, ok := m.onYouAt(x, y)
 	o.press = action{}
-	if m.acting {
-		// A click on the live screen, or anywhere outside the rows, keeps
-		// the keyboard on the session. Back and Full session stay as they
-		// are from press to release, which runs them; a click on another
-		// row is the person's own way out (it leaves, with no hold).
-		if !ok || k == o.sel {
-			if ok && act.Kind == actOnYou {
-				o.press = act
-			}
-			return
-		}
-		m.acting = false
-		m.clearNotice()
-	}
-	if !ok {
-		return
-	}
-	if act.Kind == actOnYou {
+	// A list row or an action runs on its release over the same target.
+	// While acting, nothing changes before then: a click on the live screen
+	// keeps the keyboard on the session, Back and Full session run on their
+	// release, and a release over another row leaves Act here (runOnYou).
+	if ok && act.Kind == actOnYou {
 		o.press = act
-		return
-	}
-	if o.prepared == nil {
-		o.sel, o.action, o.pinned = k, 0, false
 	}
 }
 
@@ -770,6 +722,9 @@ func (m *Model) onYouRelease(x, y int) tea.Cmd {
 	if j < 0 {
 		return nil
 	}
+	if act.Value == "row" {
+		return m.runOnYou(rows[j], act.Value)
+	}
 	o.sel = k
 	for n, a := range o.actions(rows[j]) {
 		if a.id == act.Value {
@@ -777,25 +732,6 @@ func (m *Model) onYouRelease(x, y int) tea.Cmd {
 		}
 	}
 	return m.runOnYou(rows[j], act.Value)
-}
-
-// place keeps the selected request in view, unless the wheel moved the
-// view since, and clamps the scroll to the rows.
-func (o *onYouState) place(rows []transcriptRow, height int) int {
-	if !o.pinned && o.sel.id != "" {
-		head := slices.IndexFunc(rows, func(r transcriptRow) bool { return r.key == o.sel.extra() })
-		if head >= 0 {
-			// The focused action first, then as much of its request above it.
-			if f := o.focusRow; f >= head && f < len(rows) && f >= o.scroll+height {
-				o.scroll = f - height + 1
-			}
-			if head < o.scroll && o.focusRow-head < height {
-				o.scroll = head
-			}
-		}
-	}
-	o.scroll = max(min(o.scroll, len(rows)-height), 0)
-	return o.scroll
 }
 
 // OpenView shows the chat view named by its stable ID, reporting whether
@@ -808,34 +744,42 @@ func (m *Model) OpenView(id string) bool {
 	return true
 }
 
-// onYouHints are the keys the composer and footer describe while the view
-// covers the channel: the view takes every key, and no draft is edited here.
-func (m *Model) onYouHints() (placeholder string, keys [][2]string) {
+// onYouHints are the keys the footer describes while the view covers the
+// channel: the view takes every key, and no draft is edited here.
+func (m *Model) onYouHints() [][2]string {
 	o := m.onYou
 	switch {
 	case m.actHold != "":
-		return "Ctrl+] back · " + m.actHold, [][2]string{{"Ctrl+]", "back"}}
+		return [][2]string{{"Ctrl+]", "back"}}
 	case m.acting:
-		return "Keys go to the session · Ctrl+] back", [][2]string{{"Ctrl+]", "back"}}
+		return [][2]string{{"Ctrl+]", "back"}}
 	case o.prepared != nil:
-		return "Prepared · Tab edit · Esc discard",
-			[][2]string{{"Tab/type", "edit"}, {"Esc", "discard"}, {"Ctrl+G", "channels"}}
+		return [][2]string{{"Tab/type", "edit"}, {"Esc", "discard"}, {"Ctrl+G", "channels"}}
 	case o.conflict != nil:
-		return o.conflict.channel + " has a draft · Open it or go Back",
-			[][2]string{{"←→", "action"}, {"Enter", "run"}, {"Esc", "close"}}
+		esc := [2]string{"Esc", "close"}
+		if o.open && !m.onYouSplit() {
+			esc = [2]string{"Esc", "list"}
+		}
+		return [][2]string{{"←→", "action"}, {"Enter", "run"}, esc}
 	}
 	rows, _ := m.onYouRows()
 	i, ok := m.onYouSelected(rows)
+	esc := [2]string{"Esc", "close"}
+	if o.open && !m.onYouSplit() {
+		esc = [2]string{"Esc", "list"}
+	}
 	switch {
 	case !ok:
-		return onYouTitle + " · no requests", [][2]string{{"Esc", "close"}}
+		return [][2]string{{"Esc", "close"}}
+	case !m.onYouDetailShown():
+		return [][2]string{{"↑↓", "request"}, {"Enter", "open"}, esc}
 	case len(o.actions(rows[i])) == 0:
 		// Nothing to run on this row: offer only what works.
-		return onYouTitle + " · no action for this request",
-			[][2]string{{"↑↓", "request"}, {"Esc", "close"}}
+		return [][2]string{{"↑↓", "request"}, esc}
+	case o.open && !m.onYouSplit():
+		return [][2]string{{"←→", "action"}, {"Enter", "run"}, esc}
 	}
-	return onYouTitle + " · Enter runs the focused action",
-		[][2]string{{"↑↓", "request"}, {"←→", "action"}, {"Enter", "run"}, {"Esc", "close"}}
+	return [][2]string{{"↑↓", "request"}, {"←→", "action"}, {"Enter", "run"}, esc}
 }
 
 // showFromOnYou closes the view onto channel: the covered channel itself

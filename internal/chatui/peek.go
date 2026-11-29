@@ -67,10 +67,13 @@ const peekRows = 10
 func (m *Model) syncPeek() {
 	want := ""
 	var req PeekRequest
+	m.onYouSettle()
 	if o := m.onYou; o != nil && m.opts.Peek != nil {
 		rows, _ := m.onYouRows()
-		// No preview for a wait whose launch is no longer proven.
-		if i, ok := m.onYouSelected(rows); ok && rows[i].wait != nil && !rows[i].wait.unavailable {
+		// No preview for a wait whose launch is no longer proven, nor while
+		// the list is shown alone (the screen is read once the request is
+		// open).
+		if i, ok := m.onYouSelected(rows); ok && m.onYouDetailShown() && rows[i].wait != nil && !rows[i].wait.unavailable {
 			w := rows[i].wait
 			want = rows[i].key.extra()
 			req = PeekRequest{Account: w.account, Launch: w.launch}
@@ -247,11 +250,13 @@ func (m *Model) peekFrame(msg PeekFrameMsg) {
 	}
 }
 
-// peekView draws the read-only screen of the selected terminal row.
-func (m *Model) peekView(width int) []transcriptRow {
+// peekView draws the read-only screen of the selected terminal row in width
+// cells after indent, showing at most maxRows of its rows.
+func (m *Model) peekView(width, maxRows int, indent string) []transcriptRow {
 	t := m.theme
+	in := m.widthMethod.StringWidth(indent)
 	plain := func(text string, st spaceview.Style) transcriptRow {
-		return transcriptRow{kind: rowDecor, runs: []run{deco("    ", spaceview.Style{}), deco(truncate(m.widthMethod, text, max(width-5, 1), "…"), st)}}
+		return transcriptRow{kind: rowDecor, runs: []run{deco(indent, spaceview.Style{}), deco(truncate(m.widthMethod, text, max(width-in-1, 1), "…"), st)}}
 	}
 	p := m.peek
 	switch {
@@ -270,8 +275,8 @@ func (m *Model) peekView(width int) []transcriptRow {
 	// for and as many columns as fit; Shift+arrows move it locally.
 	// The frame: four cells of indent, a border and one cell of padding on
 	// each side.
-	avail := max(width-9, 1)
-	rows := max(min(peekRows, m.lastBodyHeight-8), 1)
+	avail := max(width-in-5, 1)
+	rows := max(min(peekRows, maxRows), 1)
 	end := len(p.Lines)
 	if p.CursorVisible {
 		end = min(max(p.CursorRow-p.StartRow+1+rows/4, rows), len(p.Lines))
@@ -317,7 +322,7 @@ func (m *Model) peekView(width int) []transcriptRow {
 		cursorLine = p.CursorRow - p.StartRow - start
 	}
 	rowsShown := fmt.Sprintf("rows %d–%d/%d", p.StartRow+start+1, p.StartRow+end, p.Rows)
-	out := m.framedScreen(p.Lines[start:end], screenWindow{left: left, right: right, cols: cols, anchor: anchor + shift, shift: shift, cursorLine: cursorLine}, avail, rowsShown)
+	out := m.framedScreen(p.Lines[start:end], screenWindow{left: left, right: right, cols: cols, anchor: anchor + shift, shift: shift, cursorLine: cursorLine}, avail, rowsShown, indent)
 	if m.acting {
 		out = append(out, plain("Another viewer can also type · Ctrl+] back", spaceview.Style{FG: t.Dim}))
 	}
@@ -338,7 +343,7 @@ type screenWindow struct {
 // header's green LIVE while keys go to the session), the window's position
 // on the right of it, and the pan hint in the bottom border. Every line is
 // filled to the frame's width with the chat's own background.
-func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShown string) []transcriptRow {
+func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShown, indentText string) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
 	left, right := w.left, w.right
 	// Fit each line to the host's display width: a grapheme the host draws
@@ -382,7 +387,7 @@ func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShow
 	// the pane allows.
 	inner := max(right-left, min(avail, runsWidth(wm, title)+2))
 	frameW := inner + 4
-	indent := deco("    ", spaceview.Style{})
+	indent := deco(indentText, spaceview.Style{})
 	row := func(runs ...run) transcriptRow {
 		return transcriptRow{kind: rowDecor, runs: append([]run{indent}, runs...)}
 	}

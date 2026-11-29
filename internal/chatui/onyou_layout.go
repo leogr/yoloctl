@@ -1,0 +1,573 @@
+package chatui
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
+)
+
+// The Your call view draws a list of requests and the selected request's
+// detail. From onYouSplitWidth columns they sit side by side; below it the
+// list is shown alone, and Enter or a click opens the selected request at
+// full width. Opening or selecting a request never moves the list.
+const (
+	onYouSplitWidth = 100
+	onYouListWidth  = 36
+	// onYouNameWidth caps a name's column in the list, as the view did
+	// before the list and detail; a longer name is cut in its middle.
+	onYouNameWidth = 12
+)
+
+// onYouSplit reports whether the list and the detail sit side by side.
+func (m *Model) onYouSplit() bool { return m.width >= onYouSplitWidth }
+
+// onYouDetailShown reports whether the selected request's detail is drawn:
+// side by side, or opened below the split.
+func (m *Model) onYouDetailShown() bool {
+	return m.onYou != nil && (m.onYouSplit() || m.onYou.open)
+}
+
+// onYouSettle keeps a request open when the pane narrows below the split
+// while something on it is under way: Act here, a reply prepared from the
+// view, or a draft that a choice met. It acts only when the width changed
+// since it last ran, so going back to the list stays a person's own choice.
+func (m *Model) onYouSettle() {
+	o := m.onYou
+	if o == nil || o.seenWidth == m.width {
+		return
+	}
+	o.seenWidth = m.width
+	if !m.onYouSplit() && (m.acting || o.prepared != nil || o.conflict != nil) {
+		o.open = true
+	}
+}
+
+// requestAge is how long ago at was, in the list's short form.
+func requestAge(now, at time.Time) string {
+	d := now.Sub(at)
+	switch {
+	case at.IsZero():
+		return ""
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	}
+	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+}
+
+// waitText is what a waiting box needs, in the list and the detail.
+func waitText(kind string) string {
+	switch kind {
+	case StateWaitingPermission:
+		return "needs permission"
+	case StateWaitingInput:
+		return "needs input"
+	}
+	return "shows a dialog"
+}
+
+// shownContext is a question's text before its choices, as the detail shows
+// it: the text the parser cleaned of controls, without a leading @mention of
+// this person, which the view itself already says.
+func (m *Model) shownContext(context string) string {
+	trimmed := strings.TrimLeft(context, " \t\n")
+	if !strings.HasPrefix(trimmed, "@") {
+		return context
+	}
+	end := 1
+	for end < len(trimmed) && nickByte(trimmed[end]) {
+		end++
+	}
+	if end == 1 || m.opts.Account == "" {
+		return context
+	}
+	if a, state := m.bindings().resolve(trimmed[1:end]); state != nameUnique || a != m.opts.Account {
+		return context
+	}
+	return strings.TrimLeft(trimmed[end:], " \t,:;")
+}
+
+// onYouRequest is one row drawn: who, where or what, and since when.
+type onYouRequest struct {
+	row         onYouRow
+	who         who
+	where, what string
+	age         string
+}
+
+func (m *Model) onYouRequests(rows []onYouRow, now time.Time) []onYouRequest {
+	out := make([]onYouRequest, 0, len(rows))
+	for _, r := range rows {
+		q := onYouRequest{row: r, age: requestAge(now, r.msg.Time)}
+		if r.wait != nil {
+			q.who = m.identify(m.opts.Identities[r.wait.account].Nick, r.wait.account)
+			q.where = waitText(r.wait.state.Kind)
+			if r.wait.unavailable {
+				q.where = "unavailable"
+			}
+		} else {
+			q.who = m.author(&r.msg)
+			q.where, q.what = r.key.channel, r.choices.Prompt
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+// onYouBody lays the view out in the body's width and height: the hold line,
+// then the list and the detail side by side, the list alone, or the opened
+// request. It records what it drew for clicks and the wheel.
+func (m *Model) onYouBody(width, height int) []transcriptRow {
+	t := m.theme
+	o := m.onYou
+	rows, gaps := m.onYouRows()
+	sel, ok := m.onYouSelected(rows)
+	reqs := m.onYouRequests(rows, time.Now())
+	o.width, o.height, o.listW = width, height, 0
+	o.listRows, o.detailRows = nil, nil
+	o.focusRow = -1
+	var out []transcriptRow
+	if m.actHold != "" {
+		// Held after Act here ended by itself: Ctrl+] first, so a narrow
+		// pane still shows the way back.
+		st := spaceview.Style{FG: t.Label}
+		if m.actHoldWarn {
+			st = spaceview.Style{FG: t.Warn, Bold: true}
+		}
+		out = append(out, onYouPlain(m.widthMethod, "Ctrl+] back · "+m.actHold, width, st))
+	}
+	o.lead = len(out)
+	room := max(height-len(out), 0)
+	if !ok {
+		o.detailRows = []transcriptRow{onYouPlain(m.widthMethod, "No requests in loaded chat or current agent reports.", width, spaceview.Style{FG: t.Dim})}
+		o.detailRows = append(o.detailRows, m.onYouNotes(gaps, width)...)
+		return append(out, o.place(o.detailRows, &o.detailScroll, o.detailPinned, -1, -1, room)...)
+	}
+	if o.detailFor != o.sel {
+		o.detailFor, o.detailScroll, o.detailPinned = o.sel, 0, false
+	}
+	switch {
+	case m.onYouSplit():
+		o.listW = onYouListWidth
+		o.listRows = m.onYouList(reqs, gaps, sel, o.listW)
+		o.detailRows = m.onYouDetail(reqs[sel], width-o.listW-1, room)
+	case o.open:
+		// The arrow and the words are one link.
+		toList := action{Kind: actOnYou, Value: "list", Extra: o.sel.extra()}
+		back := []run{{Text: " ‹ ", Style: spaceview.Style{FG: t.Brand, Bold: true}, Act: toList},
+			{Text: "All requests (" + strconv.Itoa(len(rows)) + ")", Style: spaceview.Style{FG: t.Label}, Act: toList}}
+		o.detailRows = append([]transcriptRow{{key: o.sel.extra(), kind: rowDecor, runs: back}, {kind: rowSpacer}}, m.onYouDetail(reqs[sel], width, room)...)
+		for i := range o.detailRows {
+			o.detailRows[i].key = o.sel.extra()
+		}
+		if o.focusRow >= 0 {
+			o.focusRow += 2
+		}
+	default:
+		o.listRows = m.onYouList(reqs, gaps, sel, width)
+	}
+	head, tail := m.onYouSelectedSpan(o.listRows)
+	list := o.place(o.listRows, &o.listScroll, o.listPinned, head, tail, room)
+	detail := o.place(o.detailRows, &o.detailScroll, o.detailPinned, o.focusRow, o.focusRow, room)
+	switch {
+	case o.listW > 0:
+		for i := range room {
+			var runs []run
+			if i < len(list) {
+				runs = list[i].runs
+			}
+			runs = padRuns(m.widthMethod, fitRuns(m.widthMethod, runs, o.listW), o.listW)
+			runs = append(runs, deco("│", spaceview.Style{FG: t.Faint}))
+			if i < len(detail) {
+				runs = append(runs, detail[i].runs...)
+			}
+			out = append(out, transcriptRow{kind: rowDecor, runs: runs})
+		}
+		return out
+	case o.listRows != nil:
+		return append(out, list...)
+	}
+	return append(out, detail...)
+}
+
+// onYouSelectedSpan is the first and last list row of the selected request.
+func (m *Model) onYouSelectedSpan(rows []transcriptRow) (int, int) {
+	key := m.onYou.sel.extra()
+	head := slices.IndexFunc(rows, func(r transcriptRow) bool { return r.key == key })
+	if head < 0 {
+		return -1, -1
+	}
+	tail := head
+	for tail+1 < len(rows) && rows[tail+1].key == key {
+		tail++
+	}
+	return head, tail
+}
+
+// place returns the rows a pane shows in height rows from its scroll: while
+// the wheel has not moved it, rows head through tail stay in view (tail
+// first, then as much from head as fits). The scroll is clamped to the rows.
+func (o *onYouState) place(rows []transcriptRow, scroll *int, pinned bool, head, tail, height int) []transcriptRow {
+	if !pinned && head >= 0 {
+		if tail >= *scroll+height {
+			*scroll = tail - height + 1
+		}
+		if head < *scroll && tail-head < height {
+			*scroll = head
+		}
+	}
+	*scroll = max(min(*scroll, len(rows)-height), 0)
+	end := min(*scroll+height, len(rows))
+	if *scroll >= end {
+		return nil
+	}
+	return rows[*scroll:end]
+}
+
+func onYouPlain(wm ansi.Method, text string, width int, st spaceview.Style) transcriptRow {
+	return transcriptRow{kind: rowDecor, runs: []run{deco(" ", spaceview.Style{}), deco(truncate(wm, text, max(width-2, 1), "…"), st)}}
+}
+
+func padRuns(wm ansi.Method, runs []run, width int) []run {
+	if n := width - runsWidth(wm, runs); n > 0 {
+		runs = append(runs, deco(strings.Repeat(" ", n), spaceview.Style{}))
+	}
+	return runs
+}
+
+// wrapPlain wraps plain text to width cells, keeping its line breaks.
+func wrapPlain(wm ansi.Method, text string, width int) []string {
+	var out []string
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			out = append(out, "")
+			continue
+		}
+		for _, r := range wrapRanges(wm, line, max(width, 1), true) {
+			out = append(out, strings.TrimRight(line[r[0]:r[1]], " "))
+		}
+	}
+	return out
+}
+
+// onYouList draws the list: a box on one row, a question on two (who and
+// where, then its question), each with its age; then the notes.
+func (m *Model) onYouList(reqs []onYouRequest, gaps []string, sel, width int) []transcriptRow {
+	t, wm := m.theme, m.widthMethod
+	nameW := 4
+	for _, q := range reqs {
+		nameW = max(nameW, wm.StringWidth(q.who.name))
+	}
+	nameW = min(nameW, onYouNameWidth)
+	var out []transcriptRow
+	for i, q := range reqs {
+		key := q.row.key.extra()
+		bg := spaceview.Color(0)
+		mark := deco("  ", spaceview.Style{})
+		if i == sel {
+			bg = t.Surface
+			mark = deco("▌ ", spaceview.Style{FG: t.Brand, BG: bg})
+		}
+		icon, iconStyle := iconSlot(wm, "?"), spaceview.Style{FG: t.Label, Bold: true, BG: bg}
+		nameStyle := spaceview.Style{FG: q.who.color, Bold: true, BG: bg}
+		whereStyle := spaceview.Style{FG: t.Room, BG: bg}
+		if q.row.wait != nil {
+			icon, iconStyle = iconSlot(wm, "⏳"), spaceview.Style{FG: t.Warn, BG: bg}
+			whereStyle.FG = t.Warn
+			if q.row.wait.unavailable {
+				iconStyle.FG, nameStyle.FG, whereStyle.FG = t.Faint, t.Faint, t.Faint
+			}
+		}
+		name := middleCut(wm, q.who.name, nameW)
+		age := deco(" "+q.age, spaceview.Style{FG: t.Dim, BG: bg})
+		head := []run{mark, deco(icon, iconStyle), deco(name+strings.Repeat(" ", nameW-wm.StringWidth(name)), nameStyle), deco(" ", spaceview.Style{BG: bg}),
+			deco(q.where, whereStyle)}
+		room := max(width-runsWidth(wm, []run{age}), 1)
+		head = fitRuns(wm, head, room)
+		if n := room - runsWidth(wm, head); n > 0 {
+			head = append(head, deco(strings.Repeat(" ", n), spaceview.Style{BG: bg}))
+		}
+		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: append(head, age)})
+		if q.row.wait != nil {
+			continue // a box: one row
+		}
+		lead := strings.Repeat(" ", 2+wm.StringWidth(icon))
+		sub := []run{deco(lead, spaceview.Style{BG: bg}), deco(truncate(wm, q.what, max(width-len(lead), 1), "…"), spaceview.Style{FG: t.Text, BG: bg})}
+		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: padRunsBG(wm, sub, width, bg)})
+	}
+	return append(out, m.onYouNotes(gaps, width)...)
+}
+
+func padRunsBG(wm ansi.Method, runs []run, width int, bg spaceview.Color) []run {
+	if n := width - runsWidth(wm, runs); n > 0 {
+		runs = append(runs, deco(strings.Repeat(" ", n), spaceview.Style{BG: bg}))
+	}
+	return runs
+}
+
+// onYouNotes are the list's last lines: a failed read of the agent reports,
+// and the channels whose older history is not loaded.
+func (m *Model) onYouNotes(gaps []string, width int) []transcriptRow {
+	t, wm := m.theme, m.widthMethod
+	var out []transcriptRow
+	note := func(text string) {
+		out = append(out, transcriptRow{kind: rowSpacer})
+		for _, l := range wrapPlain(wm, text, width-2) {
+			out = append(out, transcriptRow{kind: rowDecor, runs: []run{deco(" ", spaceview.Style{}), deco(l, spaceview.Style{FG: t.Faint})}})
+		}
+	}
+	if m.runtimeErr != "" {
+		note("Agent reports unavailable: " + m.runtimeErr)
+	}
+	if len(gaps) > 0 {
+		note("Older history not loaded in " + strings.Join(gaps, ", "))
+	}
+	return out
+}
+
+// onYouDetail draws the selected request in width cells: a question's whole
+// text as plain text, its question and its actions; a box's wait, its
+// screen and its actions. It records the row of the focused action.
+func (m *Model) onYouDetail(q onYouRequest, width, height int) []transcriptRow {
+	t, wm := m.theme, m.widthMethod
+	o := m.onYou
+	r := q.row
+	key := r.key.extra()
+	lead := deco(" ", spaceview.Style{})
+	row := func(runs ...run) transcriptRow {
+		return transcriptRow{key: key, kind: rowDecor, runs: append([]run{lead}, runs...)}
+	}
+	spacer := transcriptRow{key: key, kind: rowSpacer}
+	var out []transcriptRow
+	// The header: who, then where or what, then when, each part whole. A
+	// part that does not fit the row starts the next one, and a part wider
+	// than a row wraps, so nothing of it is cut.
+	dim := spaceview.Style{FG: t.Dim}
+	var parts []run
+	if r.wait != nil {
+		parts = []run{deco(iconSlot(wm, "⏳")+q.who.name, spaceview.Style{FG: q.who.color, Bold: true})}
+		if r.wait.unavailable {
+			parts = append(parts, deco(" · status unavailable", dim))
+		} else {
+			parts = append(parts, deco(" "+waitText(r.wait.state.Kind), spaceview.Style{FG: t.Warn}))
+			if !r.wait.state.At.IsZero() {
+				parts = append(parts, deco(" · reported at "+r.wait.state.At.Local().Format("15:04")+" ("+q.age+")", dim))
+			}
+		}
+	} else {
+		parts = []run{deco(q.who.name, spaceview.Style{FG: q.who.color, Bold: true}), deco(" · "+r.key.channel, spaceview.Style{FG: t.Room})}
+		switch q.age {
+		case "":
+		case "now":
+			parts = append(parts, deco(" · just now", dim))
+		default:
+			parts = append(parts, deco(" · "+q.age+" ago", dim))
+		}
+	}
+	inner := max(width-1, 1)
+	for _, line := range flowParts(wm, parts, inner) {
+		out = append(out, row(line...))
+	}
+	out = append(out, spacer)
+	actions := o.actions(r)
+	if r.wait != nil {
+		if !r.wait.unavailable {
+			for _, pr := range m.peekView(width, height-8, " ") {
+				pr.key = key
+				out = append(out, pr)
+			}
+		}
+		return m.onYouButtons(out, row, actions, inner, 0)
+	}
+	if context := m.shownContext(r.choices.Context); strings.TrimSpace(context) != "" {
+		for _, l := range wrapPlain(wm, context, inner) {
+			out = append(out, row(deco(l, spaceview.Style{FG: t.Text})))
+		}
+		out = append(out, spacer)
+	}
+	for _, l := range wrapPlain(wm, r.choices.Prompt, inner) {
+		out = append(out, row(deco(l, spaceview.Style{FG: t.Bright, Bold: true})))
+	}
+	// Answers are buttons; Write a reply, Open message and Dismiss are links
+	// after them. A conflict offers its two actions as buttons.
+	split := len(actions)
+	if o.conflict == nil || *o.conflict != r.key {
+		split = len(r.choices.Labels)
+	}
+	out = m.onYouButtons(out, row, actions[:split], inner, 0)
+	if split < len(actions) {
+		out = append(out, spacer)
+		out = m.onYouLinks(out, row, actions[split:], inner, split)
+	}
+	if o.prepared != nil && *o.prepared == r.key {
+		out = append(out, row(deco("Tab edits, then Enter · Esc discards", spaceview.Style{FG: t.Label})))
+	}
+	return out
+}
+
+// onYouButtons flows actions as buttons over as many rows as width needs;
+// first is the index of actions[0] among the row's actions.
+func (m *Model) onYouButtons(out []transcriptRow, row func(...run) transcriptRow, actions []onYouAction, width, first int) []transcriptRow {
+	t := m.theme
+	o := m.onYou
+	var items []run
+	for n, a := range actions {
+		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, "choice:")}
+		if first+n == o.action {
+			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
+		}
+		items = append(items, run{Text: " " + truncate(m.widthMethod, a.label, max(width-2, 1), "…") + " ", Style: st, Act: action{Kind: actOnYou, Value: a.id, Extra: o.sel.extra()}})
+	}
+	return m.onYouFlow(out, row, items, " ", width, first)
+}
+
+// onYouLinks flows actions as links separated by dots.
+func (m *Model) onYouLinks(out []transcriptRow, row func(...run) transcriptRow, actions []onYouAction, width, first int) []transcriptRow {
+	t := m.theme
+	o := m.onYou
+	var items []run
+	for n, a := range actions {
+		st := spaceview.Style{FG: t.Label}
+		text := a.label
+		if first+n == o.action {
+			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
+			text = " " + text + " "
+		}
+		items = append(items, run{Text: truncate(m.widthMethod, text, max(width, 1), "…"), Style: st, Act: action{Kind: actOnYou, Value: a.id, Extra: o.sel.extra()}})
+	}
+	return m.onYouFlow(out, row, items, " · ", width, first)
+}
+
+// onYouFlow lays items out with sep between them, starting a new row when
+// the next one does not fit, and records the focused action's row.
+func (m *Model) onYouFlow(out []transcriptRow, row func(...run) transcriptRow, items []run, sep string, width, first int) []transcriptRow {
+	wm := m.widthMethod
+	o := m.onYou
+	var cur []run
+	used := 0
+	flush := func() {
+		if len(cur) > 0 {
+			out = append(out, row(cur...))
+			cur, used = nil, 0
+		}
+	}
+	for n, it := range items {
+		w := wm.StringWidth(it.Text)
+		if used > 0 && used+wm.StringWidth(sep)+w > width {
+			flush()
+		}
+		if used > 0 {
+			cur = append(cur, deco(sep, spaceview.Style{FG: m.theme.Faint}))
+			used += wm.StringWidth(sep)
+		}
+		if first+n == o.action {
+			o.focusRow = len(out)
+		}
+		cur = append(cur, it)
+		used += w
+	}
+	flush()
+	return out
+}
+
+// onYouAt is the request and action under a body cell: on the list, the
+// row's own selection (a click there selects, or opens below the split);
+// on the detail, the action under the pointer.
+func (m *Model) onYouAt(x, y int) (questionKey, action, bool) {
+	o := m.onYou
+	i := y - o.top - o.lead
+	if y < o.top || i >= o.height-o.lead || x < 0 || x >= o.width {
+		return questionKey{}, action{}, false
+	}
+	if i < 0 {
+		return questionKey{}, action{}, false // the hold line
+	}
+	list := o.listRows != nil && (o.listW == 0 || x < o.listW)
+	if list {
+		j := o.listScroll + i
+		if j >= len(o.listRows) || o.listRows[j].key == "" {
+			return questionKey{}, action{}, false
+		}
+		k := o.listRows[j].key
+		return parseQuestionKey(k), action{Kind: actOnYou, Value: "row", Extra: k}, true
+	}
+	if o.listW > 0 {
+		if x == o.listW {
+			return questionKey{}, action{}, false // the separator
+		}
+		x -= o.listW + 1
+	}
+	j := o.detailScroll + i
+	if j >= len(o.detailRows) || o.detailRows[j].key == "" {
+		return questionKey{}, action{}, false
+	}
+	return parseQuestionKey(o.detailRows[j].key), markdownview.ActionAt(m.widthMethod, o.detailRows[j].runs, x), true
+}
+
+// inOnYou reports whether a cell lies on the view's body as last drawn.
+func (m *Model) inOnYou(x, y int) bool {
+	o := m.onYou
+	return o != nil && y >= o.top && y < o.top+o.height && x >= 0 && x < o.width
+}
+
+// onYouWheel scrolls the pane under the pointer by one row: the list, or
+// the detail (a box's screen is part of it).
+func (m *Model) onYouWheel(x, y int, up bool) {
+	o := m.onYou
+	if !m.inOnYou(x, y) {
+		return
+	}
+	scroll, pinned := &o.detailScroll, &o.detailPinned
+	if o.listRows != nil && (o.listW == 0 || x < o.listW) {
+		scroll, pinned = &o.listScroll, &o.listPinned
+	}
+	if up {
+		*scroll = max(*scroll-1, 0)
+	} else {
+		*scroll++
+	}
+	*pinned = true
+}
+
+// flowParts lays parts out on rows of width cells: a part that does not fit
+// after the others starts a new row without its leading separator, and a
+// part wider than a row is wrapped.
+func flowParts(wm ansi.Method, parts []run, width int) [][]run {
+	var rows [][]run
+	var cur []run
+	used := 0
+	for i, p := range parts {
+		w := wm.StringWidth(p.Text)
+		if i > 0 && used+w > width {
+			rows, cur, used = append(rows, cur), nil, 0
+		}
+		if used == 0 && i > 0 {
+			p.Text = strings.TrimLeft(p.Text, " ·")
+			w = wm.StringWidth(p.Text)
+		}
+		if w <= width-used {
+			cur, used = append(cur, p), used+w
+			continue
+		}
+		for n, l := range wrapPlain(wm, p.Text, width) {
+			if n > 0 {
+				rows, cur = append(rows, cur), nil
+			}
+			piece := p
+			piece.Text = l
+			cur, used = append(cur, piece), wm.StringWidth(l)
+		}
+	}
+	if len(cur) > 0 {
+		rows = append(rows, cur)
+	}
+	return rows
+}

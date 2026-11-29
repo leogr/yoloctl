@@ -42,7 +42,7 @@ func TestTerminalWaitIsListedForItsProvenLaunch(t *testing.T) {
 		t.Fatalf("one wait for launch A: %+v", rows)
 	}
 	m.openOnYou()
-	if out := view(m); !strings.Contains(out, "terminal") || !strings.Contains(out, "Permission") || !strings.Contains(out, "Attach to this session") {
+	if out := view(m); strings.Contains(out, "terminal") || !strings.Contains(out, "⏳ sol5") || !strings.Contains(out, "needs permission") || !strings.Contains(out, "Attach to this session") {
 		t.Fatalf("terminal row:\n%s", out)
 	}
 	// Unproven launch, activity or a non-wait state list nothing.
@@ -113,8 +113,12 @@ func TestEmptyViewHintSaysClose(t *testing.T) {
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
-	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "no requests") {
+	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "No requests in loaded chat") {
 		t.Fatalf("empty view hint:\n%s", out)
+	}
+	press(m, tea.KeyUp, 0) // a key clears the notice from the footer
+	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "Esc close") {
+		t.Fatalf("empty view footer:\n%s", out)
 	}
 }
 
@@ -164,7 +168,7 @@ func TestHintsForARowWithoutAction(t *testing.T) {
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, old)}, At: old})
 	m.openOnYou()
 	out := view(m)
-	if strings.Contains(out, "Enter run") || !strings.Contains(out, "no action for this request") || !strings.Contains(out, "Esc close") {
+	if strings.Contains(out, "Enter run") || !strings.Contains(out, "status unavailable") || !strings.Contains(out, "Esc close") {
 		t.Fatalf("hints:\n%s", out)
 	}
 }

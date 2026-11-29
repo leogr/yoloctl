@@ -1,6 +1,6 @@
 # Chat On you view
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes.
 
 [FACT] The view lists the questions waiting on the local account across the
 loaded history of every channel with confirmed membership (or the legacy
@@ -26,16 +26,35 @@ closes. [1](#source-1) [2](#source-2) [4](#source-4)
 
 [FACT] `/waiting` (as the whole draft) and a last row `Your call (N)` in the
 Ctrl+G picker open it over the current channel, whose position, selection,
-focus, filter and draft stay as they were; arrivals under it stay unread
-until that channel is shown again. Esc closes it and channel navigation leaves it. While it is open it
-takes every key and paste: the composer and footer describe its keys, no
-draft is shown or edited under it, and a click acts on release over the
-same action. The selected row shows its context, prompt
-and actions: each label, Write a reply, Open message and Dismiss (arrows,
-Tab, Enter or a click), keeping the focused action on screen. The top band
-shows the view's name and count; an empty list says so, and channels whose
-older history is not loaded (or whose start was evicted) are named on their
-own line. [1](#source-1) [3](#source-3) [4](#source-4)
+focus, filter and draft stay as they were (its layout is not recomputed
+under the view); arrivals under it stay unread until that channel is shown
+again. Channel navigation leaves it. While it is open it takes every key
+and paste and draws no side panel, channel strip or composer: the footer
+names its keys, and Ctrl+P changes the panel setting with a notice saying
+whether the panel shows when the view closes. The top band shows the
+view's name and count. [1](#source-1) [3](#source-3) [4](#source-4)
+
+[FACT] From 100 columns a 36-column list and the selected request sit side
+by side; below that the list is shown alone, and Enter or a click
+opens the selected request at full width under "‹ All requests (N)". Esc or
+that link returns to the list on the same request, withdrawing a draft
+conflict's offer; during Act here Esc goes to the agent and the link ends
+Act here. Selecting or opening never moves the list. A box takes one list row, a question two, each with its age (`now`,
+`7m`, `3h`, `2d`); a name over 12 cells is cut in its middle. The
+detail wraps its header and shows a question's whole cleaned text without a leading
+mention of this account, its question, the answers as buttons and
+the other actions as links; a box shows its wait, "reported at" its report's
+time, its screen and its actions. The wheel scrolls the pane under the
+pointer; a key that moves the focus brings it
+back into view. A click acts on release over the same action: a list row
+selects (opens below the split), leaving Act here only then; no text is
+selected. Enter in the list alone only opens; Esc discards a reply prepared
+here first. When the selected request leaves the list, the one at its
+place (or before it) is selected with no action focused, also once opened;
+below the split the list returns. Narrowing while
+acting, with a prepared reply or a draft conflict keeps the request open.
+Channels whose older history is not loaded (or whose start was evicted)
+are named at the list's end. [5](#source-5) [6](#source-6)
 
 [FACT] A choice prepares the reply in the question's channel without showing
 it, with the quick-reply rules (literal, Enter inert). Typing, a paste or
@@ -48,7 +67,9 @@ view's pending action; the prepared reply stays, inert, in its channel. [1](#sou
 
 ## Sources
 
-1. <a id="source-1"></a> [On you](../../internal/chatui/onyou.go#L135) — `onYouRows`, `leadingRecipient` (L88), `observeAnswer`, `openExistingDraft`, `onYouPaste`, `onYouPress`/`onYouRelease`, `onYouHints`, `openOnYou`, `onYouTranscript`, `onYouKey`, `runOnYou`, `prepareFromOnYou`, `onYouClick`, `OpenView`.
+1. <a id="source-1"></a> [On you](../../internal/chatui/onyou.go#L150) — `onYouRows`, `leadingRecipient` (L103), `observeAnswer`, `onYouSelected`, `openExistingDraft`, `onYouPaste`, `onYouPress`/`onYouRelease`, `onYouHints`, `openOnYou`, `onYouKey` (Ctrl+P), `runOnYou`, `prepareFromOnYou`, `OpenView`.
 2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1756) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L281) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/onyou_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
+5. <a id="source-5"></a> [List and detail](../../internal/chatui/onyou_layout.go#L128) — `onYouBody`, `onYouSettle`, `onYouList`, `onYouDetail`, `flowParts`, `shownContext`, `requestAge`, `onYouAt`, `onYouWheel`; `openOnYouRequest` and `onYouBackToList` in onyou.go; the body in `View` (view.go) and the wheel and clicks in mouse.go.
+6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/onyou_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.

@@ -17,8 +17,7 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 		for _, styled := range []bool{false, true} {
 			for _, live := range []bool{false, true} {
 				t.Run(fmt.Sprintf("method%d_styled%t_acting%t", method, styled, live), func(t *testing.T) {
-					m, rec := livePeekModel(t)
-					m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+					m, rec := livePeekModelAt(t, 40, 12)
 					m.setWidthMethod(method)
 					lines := make([]string, 24)
 					label := "Deny"
@@ -26,7 +25,7 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 						label = "\x1b[7mDeny\x1b[27m"
 					}
 					lines[23] = "Review deployments: 👩‍💻👩‍💻   " + label
-					m.Update(PeekFrameMsg{Key: rec.started[0].Key, Styled: styled, Lines: lines, Cols: 80, Rows: 24, CursorRow: 23, CursorCol: 30, CursorVisible: true})
+					m.Update(PeekFrameMsg{Key: lastPeekKey(t, rec), Styled: styled, Lines: lines, Cols: 80, Rows: 24, CursorRow: 23, CursorCol: 30, CursorVisible: true})
 					if live {
 						m.onYou.action = 0
 						press(m, tea.KeyEnter, 0)
@@ -37,7 +36,7 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 					view(m)
 					out := view(m)
 					w := -1
-					for _, r := range m.peekView(m.transcriptWidth()) {
+					for _, r := range m.peekView(m.width, m.onYou.height-8, " ") {
 						var label strings.Builder
 						for _, x := range r.runs {
 							label.WriteString(x.Text)
@@ -67,9 +66,8 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 
 // At 32 columns the window's position stays readable in a short form.
 func TestNarrowFrameShowsAShortPosition(t *testing.T) {
-	m, rec := livePeekModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 32, Height: 12})
-	m.Update(PeekFrameMsg{Key: rec.started[0].Key, Lines: []string{"Allow?", "> Yes   No"}, Cols: 120, Rows: 24, StartRow: 0, CursorRow: 1, CursorVisible: true})
+	m, rec := livePeekModelAt(t, 32, 12)
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, rec), Lines: []string{"Allow?", "> Yes   No"}, Cols: 120, Rows: 24, StartRow: 0, CursorRow: 1, CursorVisible: true})
 	view(m)
 	if out := view(m); !strings.Contains(out, "/24 · 1–") || !strings.Contains(out, "/120") {
 		t.Fatalf("short position:\n%s", out)
@@ -80,11 +78,10 @@ func TestNarrowFrameShowsAShortPosition(t *testing.T) {
 // trimmed, in either width mode.
 func TestFittedLineKeepsTheCursorsOption(t *testing.T) {
 	for _, wm := range []ansi.Method{ansi.WcWidth, ansi.GraphemeWidth} {
-		m, rec := livePeekModel(t)
-		m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+		m, rec := livePeekModelAt(t, 40, 12)
 		m.setWidthMethod(wm)
 		family := "👨‍👩‍👧‍👦"
-		m.Update(PeekFrameMsg{Key: rec.started[0].Key, Styled: true, Lines: []string{"Confirm action: \x1b[7mDeny\x1b[27m" + strings.Repeat(family, 3) + " note"}, Cols: 80, Rows: 1, CursorRow: 0, CursorCol: 16, CursorVisible: true})
+		m.Update(PeekFrameMsg{Key: lastPeekKey(t, rec), Styled: true, Lines: []string{"Confirm action: \x1b[7mDeny\x1b[27m" + strings.Repeat(family, 3) + " note"}, Cols: 80, Rows: 1, CursorRow: 0, CursorCol: 16, CursorVisible: true})
 		m.onYou.action = 0
 		press(m, tea.KeyEnter, 0)
 		view(m)
@@ -98,10 +95,9 @@ func TestFittedLineKeepsTheCursorsOption(t *testing.T) {
 // A fitted line can still be panned: Shift+Left reveals column 1 of a
 // session narrower than the pane, without input.
 func TestPanRevealsATrimmedSide(t *testing.T) {
-	m, rec := livePeekModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	m, rec := livePeekModelAt(t, 40, 12)
 	m.setWidthMethod(ansi.WcWidth)
-	m.Update(PeekFrameMsg{Key: rec.started[0].Key, Styled: true, Lines: []string{"Review deployments: 👩‍💻👩‍💻   \x1b[7mDeny\x1b[27m"}, Cols: 31, Rows: 1, CursorCol: 30, CursorVisible: true})
+	m.Update(PeekFrameMsg{Key: lastPeekKey(t, rec), Styled: true, Lines: []string{"Review deployments: 👩‍💻👩‍💻   \x1b[7mDeny\x1b[27m"}, Cols: 31, Rows: 1, CursorCol: 30, CursorVisible: true})
 	view(m)
 	_ = view(m)
 	for range 3 {

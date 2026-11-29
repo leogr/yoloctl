@@ -18,7 +18,23 @@ func onYouModel(t *testing.T) (*Model, *[]Outgoing) {
 	t.Helper()
 	m, sends, _ := channelModel(t)
 	m.opts.Account = "mh"
+	// Wide enough for the list and the detail side by side.
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	return m, sends
+}
+
+// screenCell is the screen cell where text first appears in the drawn view, as
+// a person would aim at it: its column in cells and its row.
+func screenCell(t *testing.T, m *Model, text string) (int, int) {
+	t.Helper()
+	out := view(m)
+	for y, line := range strings.Split(out, "\n") {
+		if c := strings.Index(line, text); c >= 0 {
+			return m.widthMethod.StringWidth(line[:c]), y
+		}
+	}
+	t.Fatalf("%q is not on screen:\n%s", text, out)
+	return -1, -1
 }
 
 func arriveIn(m *Model, channel, id, account, nick, text string, at time.Time) {
@@ -372,6 +388,7 @@ func TestOnYouFocusedActionStaysVisibleAndTabMentions(t *testing.T) {
 	arriveIn(m, "#space", "q", "sol", "sol", "@human line one\nline two\nline three\nline four\n```choices\nGo?\n- Yes\n- No\n```", t0)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	m.openOnYou()
+	press(m, tea.KeyEnter, 0) // opens the request below the split
 	for range 4 {
 		press(m, tea.KeyRight, 0)
 	}
@@ -384,17 +401,7 @@ func TestOnYouClickActsOnRelease(t *testing.T) {
 	m, sends := onYouModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 	m.openOnYou()
-	view(m)
-	x, y := -1, -1
-	for i, row := range m.onYou.rows {
-		col := 0
-		for _, r := range row.runs {
-			if r.Act.Kind == actOnYou && strings.TrimSpace(r.Text) == "Dismiss" {
-				x, y = col+1, m.onYou.top+i-m.onYou.scroll
-			}
-			col += m.widthMethod.StringWidth(r.Text)
-		}
-	}
+	x, y := screenCell(t, m, "Dismiss")
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: 0, Y: 0, Button: tea.MouseLeft})
 	if len(rowIDs(m)) != 1 || len(*sends) != 0 {
@@ -412,7 +419,7 @@ func TestOnYouComposerAndFooterDescribeTheView(t *testing.T) {
 	paste(m, "my draft")
 	m.openOnYou()
 	out := view(m)
-	if strings.Contains(out, "my draft") || strings.Contains(out, "Enter send") || !strings.Contains(out, "Enter runs the focused action") || !strings.Contains(out, "Esc close") {
+	if strings.Contains(out, "my draft") || strings.Contains(out, "Enter send") || !strings.Contains(out, "Enter run") || !strings.Contains(out, "Esc close") {
 		t.Fatalf("the composer and footer describe the view:\n%s", out)
 	}
 	m.views["#space"].editor = editor{limit: m.editor.limit}
@@ -461,23 +468,16 @@ func TestOnYouEmptyAndNarrow(t *testing.T) {
 	}
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
-	if out := view(m); !strings.Contains(out, "Go?") || !strings.Contains(out, " Yes ") {
-		t.Fatalf("narrow:\n%s", out)
+	if out := view(m); !strings.Contains(out, "Go?") || strings.Contains(out, " Yes ") {
+		t.Fatalf("narrow: the list alone, its question but no answers:\n%s", out)
 	}
-	x, y := -1, -1
-	for i, row := range m.onYou.rows {
-		col := 0
-		for _, r := range row.runs {
-			if r.Act.Kind == actOnYou && strings.TrimSpace(r.Text) == "No" {
-				x, y = col+1, m.onYou.top+i-m.onYou.scroll
-			}
-			col += m.widthMethod.StringWidth(r.Text)
-		}
+	gx, gy := screenCell(t, m, "Go?")
+	click(m, gx, gy)
+	if out := view(m); !strings.Contains(out, "All requests (1)") || !strings.Contains(out, " Yes ") {
+		t.Fatalf("a click on the row opens it:\n%s", out)
 	}
-	if x < 0 {
-		t.Fatal("no No chip")
-	}
-	click(m, x, y)
+	x, y := screenCell(t, m, " No ")
+	click(m, x+1, y)
 	if v := m.views["#space"]; v.editor.text != "No" || !v.prepared {
 		t.Fatalf("a click prepares the reply: %q", v.editor.text)
 	}
