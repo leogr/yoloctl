@@ -8,6 +8,7 @@
 package spaceview
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"image/color"
@@ -356,6 +357,49 @@ func (m *Model) say(text string, bad bool) {
 	m.toast = &toast{text: text, kind: kind, bad: bad, until: m.now.Add(toastFor)}
 }
 
+// sayEvents shows one frame's events in one toast, the worst first: several
+// in one frame (both disks crossing, an OOM kill with a transition) each stay
+// readable instead of the last replacing the others. The toast takes the
+// worst event's kind.
+func (m *Model) sayEvents(events []event) {
+	if len(events) == 0 {
+		return
+	}
+	rank := func(e event) int {
+		switch {
+		case e.bad:
+			return 0
+		case e.warn:
+			return 1
+		}
+		return 2
+	}
+	texts := make([]string, len(events))
+	order := make([]int, len(events))
+	for i, e := range events {
+		order[i] = i
+		texts[i] = e.text
+		if e.box != "" {
+			texts[i] = e.box + " " + e.text
+		}
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		if r := cmp.Compare(rank(events[a]), rank(events[b])); r != 0 {
+			return r
+		}
+		return strings.Compare(texts[a], texts[b])
+	})
+	joined := make([]string, len(order))
+	for i, k := range order {
+		joined[i] = texts[k]
+	}
+	worst := events[order[0]]
+	m.say(strings.Join(joined, " · "), worst.bad)
+	if worst.warn {
+		m.toast.kind = prettylog.KindWarn
+	}
+}
+
 // ---- update ---------------------------------------------------------------------------------
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -403,16 +447,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sampleSeen = m.now
 			events = m.d.applySample(f.At, f.Sample)
 		}
-		for _, e := range events {
-			text := e.text
-			if e.box != "" {
-				text = e.box + " " + e.text
-			}
-			m.say(text, e.bad)
-			if e.warn {
-				m.toast.kind = prettylog.KindWarn
-			}
-		}
+		m.sayEvents(events)
 	case popupLoadedMsg:
 		if m.popup != nil && m.popup.id == msg.id {
 			m.popup.load(m, msg)

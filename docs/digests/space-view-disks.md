@@ -19,7 +19,7 @@ rebuilds)") with gauge, used/total and free GiB; columns below 90 stack the disk
 `usage unavailable`. Each disk is a hover/click target: hover describes it with
 its numbers, click opens its popup. [5](#source-5) [6](#source-6)
 
-[FACT] The title warning slot names disks needing attention; a tight row keeps the worst percentage. A disk toasts once per worsening level since recovery; recovery is quiet. The compact layout below 48 columns has no band and relies
+[FACT] The title warning slot names disks needing attention; a tight row keeps the worst percentage. A disk toasts once per worsening level since recovery; recovery is quiet. Events of one frame share one toast, the worst first. The compact layout below 48 columns has no band and relies
 on the title. [7](#source-7) [8](#source-8)
 
 [FACT] `space.storage` is a registered non-mutating, host-only read (box
