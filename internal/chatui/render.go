@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
@@ -130,9 +131,11 @@ func messageKey(msg Message) string {
 }
 
 // oneLine neutralizes text for single-row chrome: names, notices, labels.
+// An image cell in it (a topic or nick set by a participant) becomes one
+// space, as in message bodies: chrome never shows a preview.
 func oneLine(s string) string {
 	oneLineOnce.Do(func() { oneLineSpaces = strings.NewReplacer("\n", " ", "\t", " ") })
-	return oneLineSpaces.Replace(plain(s))
+	return oneLineSpaces.Replace(chatimage.NeutralizeText(plain(s)))
 }
 
 // oneLineSpaces is built once, at first use, so a command that shows no

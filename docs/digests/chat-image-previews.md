@@ -1,6 +1,6 @@
 # Chat image previews (host boundary)
 
-Verification: `e1f1d5e998638a327cbce30e2a9bca11ea9ee387` and accompanying changes; image channel on `09260f88375983bd8b64cdeb08e88e1e2709415f` and accompanying changes; host probe on `9db70c2a200005f0afdd9156e802f65974a56e72` and accompanying changes; broker on `39eb0a8673de8270a8b0a91d90b3400937549f2a` and accompanying changes; broker conditions and channel identity on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes; fetch on `b3b2cf92659f79545ec4cc8d405d5f1b0a3c122e` and accompanying changes; images seam on `0c095e355ee1cd3de4aeb62b9c2d1d9373230d3f` and accompanying changes; per-pane writers on `e82157be32474cbcb252aaf143c81494edb67c04` and accompanying changes.
+Verification: `e1f1d5e998638a327cbce30e2a9bca11ea9ee387` and accompanying changes; image channel on `09260f88375983bd8b64cdeb08e88e1e2709415f` and accompanying changes; host probe on `9db70c2a200005f0afdd9156e802f65974a56e72` and accompanying changes; broker on `39eb0a8673de8270a8b0a91d90b3400937549f2a` and accompanying changes; broker conditions and channel identity on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes; fetch on `b3b2cf92659f79545ec4cc8d405d5f1b0a3c122e` and accompanying changes; images seam on `0c095e355ee1cd3de4aeb62b9c2d1d9373230d3f` and accompanying changes; per-pane writers on `e82157be32474cbcb252aaf143c81494edb67c04` and accompanying changes; chat one-line chrome re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] Previews use Kitty Unicode placeholder cells: U+10EEEE with a row and a
 column diacritic, drawn in a 24-bit foreground colour that is the image ID.
@@ -18,8 +18,8 @@ session, and every placeholder in the palette console, becomes one space, so
 row width is kept. Well-formed escape sequences and other text are kept byte
 for byte; the scanner is strict, so a bare ESC, an unfinished CSI or an
 unterminated OSC never hides a cell. Rows without placeholders are not copied.
-Workload-controlled chrome text, a session's title wherever it is drawn and a
-link prompt's URL, passes `NeutralizeText`, which also turns each placeholder
+Workload-controlled chrome text, a session's title wherever it is drawn, a
+link prompt's URL and chat's one-line chrome (topic, nicks, notices), passes `NeutralizeText`, which also turns each placeholder
 cell into a space. [1](#source-1) [2](#source-2)
 [3](#source-3)
 
@@ -72,7 +72,7 @@ characters (copy maps them to chips, see the terminal selection digest).
 
 ## Sources
 
-1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L279) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText`; tests in filter_test.go.
+1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L279) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
 2. <a id="source-2"></a> [frames.go](../../internal/tui/frames.go#L53-L122) — `consoleDisplayFrame`, `sessionFrame`, `filterImages`; `View` captures in tui.go.
 3. <a id="source-3"></a> [image_filter_test.go](../../internal/tui/image_filter_test.go#L1) — owner, forging pane, console, composed view, release and a placeholder title; `emulator.Title` and the browser popup URL use `NeutralizeText`.
 4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L331) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.

@@ -69,6 +69,11 @@ func (m *Model) syncPeek() {
 	var req PeekRequest
 	m.yourCallSettle()
 	if o := m.yourCall; o != nil && m.opts.Peek != nil {
+		if m.yourCallKept != nil {
+			// Only inert events since the last View: its scan still holds.
+			m.yourCallFrame = m.yourCallKept
+			defer func() { m.yourCallFrame = nil }()
+		}
 		rows, _ := m.yourCallRows()
 		// No preview for a wait whose launch is no longer proven, nor while
 		// the list is shown alone (the screen is read once the request is

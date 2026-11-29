@@ -123,8 +123,17 @@ func (m *Model) View() tea.View {
 	if m.yourCall != nil && yourCallShareScan {
 		// The header, body and footer each list the requests; drawing
 		// changes nothing the question scan reads, so they share one.
-		m.yourCallFrame = &yourCallFrame{}
-		defer func() { m.yourCallFrame = nil }()
+		// The last View's scan holds while only inert events came since.
+		m.yourCallFrame = m.yourCallKept
+		if m.yourCallFrame == nil {
+			m.yourCallFrame = &yourCallFrame{}
+		}
+		defer func() {
+			if f := m.yourCallFrame; f.done {
+				m.yourCallKept = f
+			}
+			m.yourCallFrame = nil
+		}()
 	}
 	w, h := m.width, m.height
 	if w == 0 || h == 0 {

@@ -205,6 +205,19 @@ type yourCallFrame struct {
 // yourCallShareScan lets a test draw without the shared scan.
 var yourCallShareScan = true
 
+// yourCallInert reports whether msg changes nothing the question scan
+// reads, so the last View's scan still holds after it (yourCallKept): a
+// pointer motion changes only hover and a drag's selection, a frame of the
+// read-only screen only that screen and Act here. Every other message
+// drops the kept scan before it is handled.
+func yourCallInert(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.MouseMotionMsg, PeekFrameMsg:
+		return true
+	}
+	return false
+}
+
 // yourCallQuestions is the history scan of yourCallRows: the questions, the
 // channels whose older history is not loaded, and the channels' order.
 // Within one View it is made once (yourCallFrame).
@@ -360,6 +373,7 @@ func (m *Model) yourCallCount() int {
 // command and any later reference to the view by its ID.
 // The channel's selection and focus stay as they were.
 func (m *Model) openYourCall() {
+	m.yourCallKept = nil // OpenView reaches here outside Update
 	if m.yourCall == nil {
 		m.yourCall = &yourCallState{model: m}
 	}
@@ -444,7 +458,7 @@ func (m *Model) setYourCall(yc YourCallOptions) {
 // closeYourCall ends the view. Arrivals while it covered the channel stay
 // unread until that channel is shown (leaveYourCall, or a later switch).
 func (m *Model) closeYourCall() {
-	m.yourCall = nil
+	m.yourCall, m.yourCallKept = nil, nil
 	m.touch()
 }
 
@@ -694,6 +708,13 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 			m.openYourCallRequest()
 		}
 	case id == "list":
+		// The link lets go of a reply prepared here, as choosing another
+		// request does: it stays prepared, inert, in its channel, and the
+		// list is an ordinary list again.
+		if o.prepared != nil {
+			m.say(levelInfo, "The reply stays prepared in "+o.prepared.channel)
+			o.prepared = nil
+		}
 		m.yourCallBackToList()
 	case id == "open":
 		m.closeYourCall()
@@ -876,8 +897,11 @@ func (m *Model) yourCallRelease(x, y int) tea.Cmd {
 	pressed := o.press
 	o.press = action{}
 	k, act, ok := m.yourCallAt(x, y)
-	if !ok || pressed.Kind != actYourCall || act != pressed || o.prepared != nil {
-		return nil // a prepared reply waits for a deliberate edit
+	if !ok || pressed.Kind != actYourCall || act != pressed || o.prepared != nil && act.Value != "row" && act.Value != "list" {
+		// A prepared reply waits for a deliberate edit; a list row and the
+		// link back to the list (below the split) still work, leaving that
+		// reply inert in its channel.
+		return nil
 	}
 	rows, _ := m.yourCallRows()
 	j := slices.IndexFunc(rows, func(r yourCallRow) bool { return r.key == k })
@@ -938,10 +962,17 @@ func (m *Model) yourCallHints() [][2]string {
 	case len(o.actions(rows[i])) == 0:
 		// Nothing to run on this row: offer only what works.
 		return [][2]string{{"↑↓", "request"}, esc}
-	case o.open && !m.yourCallSplit():
-		return [][2]string{{"←→", "action"}, {"Enter", "run"}, esc}
 	}
-	return [][2]string{{"↑↓", "request"}, {"←→", "action"}, {"Enter", "run"}, esc}
+	act := [][2]string{{"←→", "action"}, {"Enter", "run"}}
+	if o.action < 0 {
+		// No action focused (this request took the place of one that
+		// left): Enter runs nothing until an action is chosen.
+		act = act[:1]
+	}
+	if o.open && !m.yourCallSplit() {
+		return append(act, esc)
+	}
+	return append(append([][2]string{{"↑↓", "request"}}, act...), esc)
 }
 
 // showFromYourCall closes the view onto channel: the covered channel itself

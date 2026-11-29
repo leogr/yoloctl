@@ -485,6 +485,9 @@ type Model struct {
 	yourCallDismissed map[questionKey]bool
 	// yourCallFrame shares one View's question scan (yourCallQuestions).
 	yourCallFrame *yourCallFrame
+	// yourCallKept is the last View's complete scan, reused while only
+	// events that change nothing it reads follow (yourCallInert).
+	yourCallKept *yourCallFrame
 	// peekKey names the running screen (peek.go), peekHandle drives
 	// it, peek is its newest frame.
 	peekRow    string // the row whose preview runs
@@ -573,6 +576,9 @@ func (m *Model) say(level noticeLevel, text string) {
 func (m *Model) touch() { m.generation++ }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if !yourCallInert(msg) {
+		m.yourCallKept = nil // anything else may change what the scan reads
+	}
 	previewCmd, handled := m.previewUpdate(msg)
 	if handled {
 		cmd := tea.Batch(previewCmd, m.resizePreview())

@@ -285,12 +285,14 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 	ctx, cancel := context.WithTimeout(img.ctx, chatViewRequestTimeout)
 	job := &standaloneJob{req: req, frame: msg.frame, generation: img.generation, cellW: img.cellW, cellH: img.cellH, cancel: cancel}
 	img.job = job
-	read, space, send := img.read, img.space, img.send
+	// The read gets its own copy of the frame: a follower that joins it
+	// marks job.frame a person's on this goroutine meanwhile.
+	read, space, send, frame := img.read, img.space, img.send, job.frame
 	go func() {
 		defer cancel()
-		data, err := read(ctx, space, job.frame)
+		data, err := read(ctx, space, frame)
 		if err == nil {
-			job.prepared, err = chatimage.Prepare(data, job.cellW, job.cellH, job.frame.MaxCols, job.frame.MaxRows)
+			job.prepared, err = chatimage.Prepare(data, job.cellW, job.cellH, frame.MaxCols, frame.MaxRows)
 		}
 		if err == nil {
 			err = ctx.Err()

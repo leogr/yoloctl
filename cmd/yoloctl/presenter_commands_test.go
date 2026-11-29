@@ -107,6 +107,10 @@ func TestShowNamesTheFileTheCommandOpens(t *testing.T) {
 		{"follow --space dev -- /project/docs/steps.md", "/project/docs/steps.md", "steps.md"},
 		{"follow --space dev -- a%20b.md", "/project/a%20b.md", "../a%2520b.md"},
 		{"follow --space=dev notes.md", "/project/notes.md", "../notes.md"},
+		// Pinned after a bare path: the copied line is "follow PATH --space dev".
+		{"follow notes.md", "/project/notes.md", "../notes.md"},
+		{"follow /project/docs/steps.md", "/project/docs/steps.md", "steps.md"},
+		{"follow notes.md --space dev", "/project/notes.md", "../notes.md"},
 	} {
 		got := card(t, v, c.line)
 		if got.Chip.Kind != markdownview.IntentLocalFile || got.Chip.Value != c.dest || got.Label != "▤ Show "+filepath.Base(c.path) || !strings.Contains(got.Chip.Extra, c.path) {
@@ -139,6 +143,10 @@ func TestShowIsOfferedOnlyForTheSameFile(t *testing.T) {
 		{unknown, "follow --space dev -- notes.md"},       // default workdir not known
 		{vm, "follow --space dev -- ~/notes.md"},          // the CLI's home
 		{vm, "follow --space dev -- ~"},                   // the home itself
+		{vm, "follow notes.md other.md"},                  // two paths
+		{vm, "follow notes.md -- other.md"},               // a path before --
+		{vm, "follow notes.md --space prod"},              // another space, after the path
+		{vm, "follow notes.md --format text"},             // a format, after the path
 		{outside, "follow --space dev -- /project/a.md"},  // no request channel
 	} {
 		if got := card(t, c.v, c.line); got.Chip.Kind != markdownview.IntentNone || got.Label != "" {

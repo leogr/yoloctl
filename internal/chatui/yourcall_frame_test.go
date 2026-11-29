@@ -22,6 +22,10 @@ import (
 
 type scanHandle struct{}
 
+// scanPeeks records every screen a model asks for, so two views can be
+// compared on the previews they start, not only on what they draw.
+var scanPeeks = map[*Model][]string{}
+
 func (scanHandle) Stop()               {}
 func (scanHandle) Send(PeekInput) bool { return true }
 func (scanHandle) Activate()           {}
@@ -66,7 +70,10 @@ func scanModel() *Model {
 	}
 	m.opts.Account = "mh"
 	m.opts.TerminalPeek = "live"
-	m.opts.Peek = func(PeekRequest) PeekHandle { return scanHandle{} }
+	m.opts.Peek = func(r PeekRequest) PeekHandle {
+		scanPeeks[m] = append(scanPeeks[m], r.Key)
+		return scanHandle{}
+	}
 	m.opts.Identities = scanIdentities(0)
 	m.opts.YourCall = YourCallOptions{Scope: "room-a\x00mh", Room: "room-a"}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
@@ -172,11 +179,26 @@ func (g *scanGen) next() scanOp {
 			d = append(d, DismissedMessage{Channel: channel, ID: l[r.Intn(len(l))]})
 		}
 		return scanOp{"remembered dismissals", func(m *Model) { m.Update(DismissSavedMsg{Scope: m.opts.YourCall.Scope, Dismissed: d}) }}
-	case k < 96:
+	case k < 94:
 		x, y := r.Intn(160), r.Intn(40)
 		return scanOp{fmt.Sprintf("click %d,%d", x, y), func(m *Model) {
 			m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 			m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+		}}
+	case k < 96:
+		// Pointer motion, alone or as a drag: the kept scan's inert path
+		// (yourCallInert), each motion drawn by the caller.
+		x, y, drag := r.Intn(160), r.Intn(40), r.Intn(2) == 0
+		return scanOp{fmt.Sprintf("motion %d,%d drag %v", x, y, drag), func(m *Model) {
+			if drag {
+				m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+			}
+			m.Update(tea.MouseMotionMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
+			m.View()
+			m.Update(tea.MouseMotionMsg{X: x + 2, Y: y + 1})
+			if drag {
+				m.Update(tea.MouseReleaseMsg{X: x + 2, Y: y + 1, Button: tea.MouseLeft})
+			}
 		}}
 	case k < 98:
 		var burst []scanOp
@@ -225,10 +247,14 @@ func TestYourCallSharedScanDrawsTheSame(t *testing.T) {
 	for seed := 1; seed <= seeds; seed++ {
 		g := scanNewGen(int64(seed))
 		a, b := scanModel(), scanModel()
+		defer delete(scanPeeks, a)
+		defer delete(scanPeeks, b)
 		for step := 1; step <= steps; step++ {
 			op := g.next()
 			op.apply(a)
+			yourCallShareScan = false // b never shares, also inside an op
 			op.apply(b)
+			yourCallShareScan = true
 			events++
 			va, vb := scanDraw(a, b)
 			if va != vb && scanClock.ReplaceAllString(va, "") == scanClock.ReplaceAllString(vb, "") {
@@ -264,7 +290,8 @@ func TestYourCallSharedScanDrawsTheSame(t *testing.T) {
 				t.Fatalf("seed %d step %d (%s): screens differ in length %d vs %d", seed, step, op.name, len(la), len(lb))
 			}
 			if !reflect.DeepEqual(a.yourCallAnswered, b.yourCallAnswered) || !reflect.DeepEqual(a.yourCallDismissed, b.yourCallDismissed) ||
-				!reflect.DeepEqual(scanKeys(a), scanKeys(b)) || (a.yourCall == nil) != (b.yourCall == nil) || a.yourCallFrame != nil || b.yourCallFrame != nil {
+				!reflect.DeepEqual(scanKeys(a), scanKeys(b)) || (a.yourCall == nil) != (b.yourCall == nil) || a.yourCallFrame != nil || b.yourCallFrame != nil ||
+				!reflect.DeepEqual(scanPeeks[a], scanPeeks[b]) || a.peekRow != b.peekRow || a.acting != b.acting {
 				t.Fatalf("seed %d step %d (%s): Your call state differs", seed, step, op.name)
 			}
 		}

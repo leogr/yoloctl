@@ -69,10 +69,12 @@ func (v presenterView) followTarget(argv []string) (destination, path string, ok
 			i++
 		case strings.HasPrefix(a, "--space=") && mode == "":
 			mode, space = "vm", strings.TrimPrefix(a, "--space=")
-		case a == "--" && i+2 == len(argv):
+		case a == "--" && i+2 == len(argv) && target == "":
 			target = argv[i+1]
 			i++
-		case !strings.HasPrefix(a, "-") && i+1 == len(argv):
+		case !strings.HasPrefix(a, "-") && target == "":
+			// The one path, before or after the flags: pinning writes
+			// --space after a bare path, and the CLI reads both orders.
 			target = a
 		default:
 			return "", "", false // any other flag or word: Copy only

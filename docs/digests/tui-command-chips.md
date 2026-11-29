@@ -1,6 +1,6 @@
 # Command cards for ```yoloctl fences
 
-Verification: `6c45cda6cf6e68be9f714daaed9c99b4fedb0453` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `6c45cda6cf6e68be9f714daaed9c99b4fedb0453` and accompanying changes; Show with the path before the flags re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read cited symbols when changing behavior.
 
 [FACT] Chat and Markdown Follow read a closed, top-level fence whose info
 string is exactly `yoloctl` and whose body is one nonblank line as one palette
@@ -32,7 +32,8 @@ chat's Copy code copy that line. When it differs from the fence, the line is
 shown under the card on rows that wrap at the width and are never copied as
 message text. [2](#source-2) [3](#source-3) [4](#source-4) [5](#source-5)
 
-[FACT] A `follow [--space S | --host] [--] PATH` command with no other flag
+[FACT] A `follow [--space S | --host] [--] PATH` command (the path also before
+the flags, as pinning writes it) with no other flag
 gets **▤ Show** when the view can open the same file: same mode and space as
 the view's navigation, and an absolute path, or a relative one with `--space`
 in a VM Follow whose default workdir is known (resolved there, as the CLI
@@ -74,5 +75,5 @@ this key field, so its files are unchanged. [9](#source-9)
 5. <a id="source-5"></a> [Chat's view](../../cmd/yoloctl/chat_view.go#L151) — the chat's `presenterView`.
 6. <a id="source-6"></a> [Raw check in Follow](../../internal/followview/model.go#L102) — `renderFileTables`.
 7. <a id="source-7"></a> [Follow keys](../../internal/followview/model.go#L850) — `commandChips`, `focusChip`, the footer hint; tests in command_test.go.
-8. <a id="source-8"></a> [Chat actions](../../internal/chatui/model.go#L1403) — `messageChips`, the Show action, Copy code; `stampFileAction`, `chipHint` in file_links.go; tests in command_test.go.
+8. <a id="source-8"></a> [Chat actions](../../internal/chatui/model.go#L1409) — `messageChips`, the Show action, Copy code; `stampFileAction`, `chipHint` in file_links.go; tests in command_test.go.
 9. <a id="source-9"></a> [View key](../../internal/tui/views.go#L74) — `followFormat`, `viewKey.shows`; tests in views_format_test.go.
