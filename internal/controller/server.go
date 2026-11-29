@@ -948,9 +948,6 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	}
 	if imagePublicationError != nil {
 		runErr = errors.Join(runErr, imagePublicationError)
-		if receipt != nil {
-			receipt.Completion = nil
-		}
 	}
 	if runErr != nil && status == 0 {
 		status = 2
@@ -977,6 +974,11 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		// The execution outcome decides; a departed client alone never does.
 		var interrupted *WorkerInterrupted
 		var uncertain *EffectsUncertain
+		if imagePublicationError != nil {
+			// A lost publication reply makes any recorded completion uncertain.
+			// The live receipt is read under s.mu, so it is cleared under it.
+			receipt.Completion = nil
+		}
 		if errors.Is(runErr, errUncertainAfterCompletion) {
 			// A contradicted checkpoint proves nothing.
 			receipt.Completion = nil
