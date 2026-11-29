@@ -87,18 +87,23 @@ func validateOSC52Payload(payload string) error {
 // preserves every non-52 byte exactly.
 type OSC52Scanner struct {
 	pending []byte
+	// scanned is where a pending OSC's terminator search resumes: the first
+	// offset whose reading depends on bytes not yet written. Each byte of a
+	// long OSC is then scanned once, not again on every write.
+	scanned int
 }
 
 // Feed consumes p and returns output safe to pass to a terminal emulator plus
 // the complete OSC 52 events removed from it.
 func (s *OSC52Scanner) Feed(p []byte) (output []byte, events []OSC52) {
 	// With nothing pending, read p in place: output, events and the carried
-	// suffix below are all copied out of input.
-	input := p
+	// suffix below are all copied out of input. With a pending sequence,
+	// input is the scanner's own buffer, grown in place.
+	input, resume, owned := p, 0, false
 	if len(s.pending) > 0 {
-		input = append(s.pending, p...)
+		input, resume, owned = append(s.pending, p...), s.scanned, true
 	}
-	s.pending = nil
+	s.pending, s.scanned = nil, 0
 
 	for len(input) > 0 {
 		start, introLen, incompleteAt := findOSC(input)
@@ -117,15 +122,20 @@ func (s *OSC52Scanner) Feed(p []byte) (output []byte, events []OSC52) {
 		output = append(output, input[:start]...)
 		input = input[start:]
 
-		end, termLen := findOSCTerminator(input, introLen)
+		// A pending OSC starts input; its search resumes where it stopped.
+		end, termLen, next := findOSCTerminator(input, max(introLen, resume))
+		resume = 0
 		if end < 0 {
-			if len(input) > maxBufferedOSCBytes {
+			switch {
+			case len(input) > maxBufferedOSCBytes:
 				// Do not retain attacker-controlled output without a bound.
 				// Passing an overlong, incomplete sequence to the emulator is
 				// safe: it is not forwarded to the host clipboard.
 				output = append(output, input...)
-			} else {
-				s.pending = append(s.pending, input...)
+			case owned:
+				s.pending, s.scanned = input, next
+			default:
+				s.pending, s.scanned = append([]byte(nil), input...), next
 			}
 			break
 		}
@@ -197,15 +207,21 @@ func findOSC(p []byte) (start, introLen, incompleteAt int) {
 }
 
 // findOSCTerminator returns the terminator's starting offset and byte length.
-func findOSCTerminator(p []byte, start int) (int, int) {
+// Without one, next is the first offset whose reading can change once more
+// bytes follow (an ESC ending p, or an incomplete rune): a later search from
+// next reads the longer input exactly as one from start does.
+func findOSCTerminator(p []byte, start int) (end, termLen, next int) {
+	next = -1
 	for i := start; i < len(p); {
 		b := p[i]
 		if b < utf8.RuneSelf {
 			switch {
 			case b == '\a':
-				return i, 1
+				return i, 1, 0
 			case b == '\x1b' && i+1 < len(p) && p[i+1] == '\\':
-				return i, 2
+				return i, 2, 0
+			case b == '\x1b' && i+1 == len(p) && next < 0:
+				next = i // the last byte: the next write may hold its '\\'
 			}
 			i++
 			continue
@@ -213,18 +229,25 @@ func findOSCTerminator(p []byte, start int) (int, int) {
 
 		// OSC strings may contain UTF-8 (for example a window title). Skip
 		// valid runes so a 9C continuation byte is not mistaken for raw C1 ST.
-		if utf8.RuneStart(b) && utf8.FullRune(p[i:]) {
-			if _, size := utf8.DecodeRune(p[i:]); size > 1 {
-				i += size
-				continue
+		if utf8.RuneStart(b) {
+			if utf8.FullRune(p[i:]) {
+				if _, size := utf8.DecodeRune(p[i:]); size > 1 {
+					i += size
+					continue
+				}
+			} else if next < 0 {
+				next = i
 			}
 		}
 		if b == '\x9c' { // standalone 8-bit ST
-			return i, 1
+			return i, 1, 0
 		}
 		i++
 	}
-	return -1, 0
+	if next < 0 {
+		next = len(p)
+	}
+	return -1, 0, next
 }
 
 func parseOSC52(raw []byte, introLen, terminatorStart int) (OSC52, bool) {
