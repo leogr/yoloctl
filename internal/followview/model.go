@@ -586,6 +586,10 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			// same action under it (an unchanged poll redraws every second).
 			hovered := m.hoverAction != markdownview.Action{}
 			m.hoverAction = markdownview.Action{}
+			// The refusal notice is news only when the refused rows change:
+			// a refresh must not bring back a notice that was cleared or
+			// replaced (a copy's), as an unchanged poll redraws every second.
+			sameRefused := m.view != nil && slices.Equal(m.view.refused, msg.view.refused)
 			m.view = msg.view
 			if !slices.Contains(m.commandChips(), m.chipFocus) {
 				m.chipFocus = markdownview.Action{} // its fence changed or left
@@ -602,7 +606,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				}
 				m.openTables = retained
-				if len(m.view.refused) > 0 {
+				if len(m.view.refused) > 0 && !sameRefused {
 					m.notice = "Table row exceeds display limits; kept closed"
 				}
 			}

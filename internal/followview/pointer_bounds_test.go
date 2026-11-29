@@ -91,3 +91,33 @@ func TestFollowClickBelowTheLastRowOpensNothing(t *testing.T) {
 		t.Fatalf("a click on empty row 6 of a one-row document opened the link %d time(s)", opened)
 	}
 }
+
+// The refusal notice comes with a change of the refused rows, not with every
+// refresh: an unchanged poll leaves a cleared or replaced notice alone.
+func TestFollowRefusalNoticeOnlyWhenRefusedRowsChange(t *testing.T) {
+	source := "|Name|Stage|Owner|Updated|Note|\n|---|---|---|---|---|\n"
+	for i := 0; i < 12; i++ {
+		source += fmt.Sprintf("|row-%02d-abcdefghijkl|abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ|abcdefghijklmnop|abcdefghijklmnop|%s|\n", i, strings.Repeat("long note words ", 4000))
+	}
+	m, _ := fileModel(t, source, Markdown)
+	m.opts.Navigation = &filelink.Navigator{Context: filelink.Context{Mode: "host", Base: "/p", Root: "/p"}}
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 100, Height: 60})
+	applyWork(t, m, cmd)
+	applyWork(t, m, key(m, 'w', 0))
+	if len(m.view.refused) == 0 || !strings.Contains(m.notice, "kept closed") {
+		t.Fatalf("fixture needs a refusal: refused=%d notice=%q", len(m.view.refused), m.notice)
+	}
+	m.notice = "Copied 3 lines"
+	_, cmd = m.Update(pollMsg{})
+	for _, work := range cmd().(tea.BatchMsg)[1:] {
+		applyWork(t, m, work)
+	}
+	if m.notice != "Copied 3 lines" {
+		t.Fatalf("an unchanged poll replaced the notice with %q", m.notice)
+	}
+	applyWork(t, m, key(m, 'w', 0)) // collapse: nothing refused
+	applyWork(t, m, key(m, 'w', 0)) // expand again: refused again, which is news
+	if !strings.Contains(m.notice, "kept closed") {
+		t.Fatalf("a new refusal shows no notice: %q", m.notice)
+	}
+}
