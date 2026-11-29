@@ -326,3 +326,32 @@ func TestPaletteDefaultsAreLeogrsAnswers(t *testing.T) {
 		t.Fatalf("Q1 a: a shell opens anew: %d tabs", len(m.tabs.Tabs))
 	}
 }
+
+// B2a's view key holds follow's format: a typed --format text line opens
+// anew beside the Markdown view of the same file, and the other way round;
+// the same format, explicit or by the extension, brings the view forward,
+// also after the pane registered its resolved file with the flag.
+func TestPaletteFollowFormatsStaySeparate(t *testing.T) {
+	text := []string{"follow", "--navigation-root", "/p", "--space", "dev", "--format", "text", "--", "/p/notes.md"}
+	for _, c := range []struct {
+		open, typed string
+		registered  []string
+		reuse       bool
+	}{
+		{"follow /p/notes.md", "follow --format text /p/notes.md", nil, false},
+		{"follow /p/notes.md", "follow --format markdown /p/notes.md", nil, true},
+		{"follow /p/notes.md", "follow --format text /p/notes.md", followArgs("/p", "/p/notes.md"), false},
+		{"follow --format text /p/notes.md", "follow /p/notes.md", nil, false},
+		{"follow --format text /p/notes.md", "follow --format text /p/notes.md", nil, true},
+		{"follow --format text /p/notes.md", "follow /p/notes.md", text, false},
+		{"follow --format text /p/notes.md", "follow --format text /p/notes.md", text, true},
+	} {
+		m := reuseModel(t)
+		openPane(t, m, []string{"space", "view"})
+		tab, _ := openPane(t, m, strings.Fields(c.open), c.registered...)
+		typed(m, c.typed)
+		if reused := len(m.tabs.Tabs) == 2 && m.tabs.Current() == tab; reused != c.reuse {
+			t.Fatalf("%q with %q open (registered %v): reused %v, want %v (tabs %d)", c.typed, c.open, c.registered, reused, c.reuse, len(m.tabs.Tabs))
+		}
+	}
+}

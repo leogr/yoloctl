@@ -48,14 +48,19 @@ that view was in front.
 [FACT] Tests cover the attach forms, other space, flags, an ended view, a
 shell, every-command reuse, chat, space view and a followed log, the empty
 pane both ways, the focused copy, a zoom, prefix `c` and a palette command,
-a relative follow line before and after its pane registered, and the header
-status at 120 and 80 columns with its fade. [2](#source-2)
+a relative follow line before and after its pane registered, follow formats
+and the header status at 120 and 80 columns with its fade. [2](#source-2)
 
-[FACT] This lookup does not compare an explicit follow `--format`; it takes
-slice A's view key as it is. [1](#source-1)
+[FACT] The lookup uses slice A's view key as it is, which holds a follow's
+resolved format: `follow --format text notes.md` opens anew beside the
+Markdown view of that file, and the same format, explicit or by the
+extension, comes forward, also after the pane registered its file.
+[4](#source-4) [5](#source-5)
 
 ## Sources
 
 1. <a id="source-1"></a> [Palette reuse](../../internal/tui/palette_reuse.go#L25) — the switches, `reusableView`, `pinLaunchArgs`, `typedMatchOf`, `reuseTyped`, `relativeVMFollow`, `bringForward`, `reuseStatus`; `dispatch` and `openLive` in tui.go.
 2. <a id="source-2"></a> [Tests](../../internal/tui/palette_reuse_test.go#L52) — `TestPaletteBringsAnOpenAttachForward` and the tests after it.
 3. <a id="source-3"></a> [Opened argv](../../internal/tui/panes/layout.go#L51) — `Pane.Opened`; set in `startPane`, tui.go.
+4. <a id="source-4"></a> [View key](../../internal/tui/views.go#L189) — `shows` compares a follow's `format`, set by `followFormat`.
+5. <a id="source-5"></a> [Format test](../../internal/tui/palette_reuse_test.go#L334) — `TestPaletteFollowFormatsStaySeparate`.
