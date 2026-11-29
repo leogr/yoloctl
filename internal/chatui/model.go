@@ -190,6 +190,11 @@ type NickHeldMsg struct{}
 type SessionMsg struct {
 	Nick       string
 	Identities map[string]Identity
+	// Account is the session's authenticated local account; empty keeps it.
+	// YourCall is that room and account's remembered dismissals; nil keeps
+	// them. Both change together.
+	Account  string
+	YourCall *YourCallOptions
 }
 
 // Options injects every effect. Callbacks return promptly with a tea.Cmd; send
@@ -776,7 +781,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.nickSaved(msg)
 	case AgentsMsg:
 		m.agents(msg)
-	case DismissSavedMsg, DismissedLoadedMsg:
+	case DismissSavedMsg:
 		m.onYouRemembered(msg)
 	case TopicMsg:
 		if m.deletedView(msg.Channel) {
@@ -798,6 +803,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.opts.Nick = msg.Nick
 		if msg.Identities != nil {
 			m.opts.Identities = msg.Identities
+		}
+		if msg.Account != "" {
+			m.opts.Account = msg.Account
+		}
+		if msg.YourCall != nil {
+			m.setYourCall(*msg.YourCall)
 		}
 		m.refreshParticipantLabels()
 		// A new session may map accounts differently: nothing read or asked

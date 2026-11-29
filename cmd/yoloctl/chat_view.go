@@ -204,7 +204,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		case <-programDone:
 		}
 	}()
-	_, err = s.program.Run()
+	err = s.run(cmd.Context(), cmd.ErrOrStderr())
 	if standalone != nil {
 		standalone.close(cmd.OutOrStdout()) // free this view's image on the host terminal
 	}
@@ -253,6 +253,9 @@ type chatSession struct {
 	refreshSequence uint64 // guarded by mu; spans all links of this view
 	// agentsWake asks agentsLoop for one more read; requests coalesce.
 	agentsWake chan struct{}
+	// dismissWrites are Your call dismissals still being written; the chat
+	// waits for them when it closes.
+	dismissWrites sync.WaitGroup
 }
 
 var chatLinkSequence atomic.Uint64
@@ -465,14 +468,20 @@ func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 		s.mu.Unlock()
 		return nil
 	}
-	old := s.header
 	s.members, s.header = members, header
 	s.mu.Unlock()
-	s.program.Send(chatui.SessionMsg{Nick: header.Nick, Identities: identities})
-	reloadChatDismissed(s.program.Send, old, header)
+	s.program.Send(s.sessionUpdate(header, identities))
 	s.start(false)
 	s.refreshAgents()
 	return nil
+}
+
+// sessionUpdate tells the view about a new session: its nick, identities
+// and authenticated account, with that room and account's remembered
+// dismissals, in one message so they change together.
+func (s *chatSession) sessionUpdate(header chatstream.Header, identities map[string]chatui.Identity) chatui.SessionMsg {
+	yc := chatYourCall(s, header)
+	return chatui.SessionMsg{Nick: header.Nick, Identities: identities, Account: header.SelfAccount, YourCall: &yc}
 }
 
 // takeOver connects again, replacing this account's other session that holds

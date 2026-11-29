@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/atomicfile"
@@ -25,20 +27,25 @@ import (
 
 const chatDismissedVersion = 1
 
-// chatYourCall gives the view the session's remembered dismissals and a
-// Dismiss that remembers, for the room and account the session is on when
-// the person dismisses. The file is read and written off the view's loop.
+// chatYourCall gives the view the remembered dismissals of the room and
+// account in header, and a Dismiss bound to that same room and account, so a
+// click on a request shown before a reconnect is never written for the next
+// person or room. The write starts at once, off the view's loop, and the
+// session waits for it when the chat closes (finishDismissWrites).
 func chatYourCall(s *chatSession, header chatstream.Header) chatui.YourCallOptions {
-	o := chatui.YourCallOptions{Dismiss: func(channel, id string) tea.Cmd {
-		s.mu.Lock()
-		h := s.header
-		s.mu.Unlock()
-		return func() tea.Msg {
-			list, err := addChatDismissed(h.RoomID, h.SelfAccount, channel, id)
-			return chatui.DismissSavedMsg{Dismissed: list, Err: err}
-		}
+	room, account := header.RoomID, header.SelfAccount
+	scope := room + "\x00" + account
+	o := chatui.YourCallOptions{Scope: scope, Dismiss: func(channel, id string) tea.Cmd {
+		result := make(chan chatui.DismissSavedMsg, 1)
+		s.dismissWrites.Add(1)
+		go func() {
+			defer s.dismissWrites.Done()
+			list, err := addChatDismissed(room, account, channel, id)
+			result <- chatui.DismissSavedMsg{Scope: scope, Dismissed: list, Err: err}
+		}()
+		return func() tea.Msg { return <-result }
 	}}
-	list, err := loadChatDismissed(header.RoomID, header.SelfAccount)
+	list, err := loadChatDismissed(room, account)
 	if err != nil {
 		o.Unavailable = err.Error()
 	}
@@ -46,14 +53,34 @@ func chatYourCall(s *chatSession, header chatstream.Header) chatui.YourCallOptio
 	return o
 }
 
-// reloadChatDismissed sends the list for a reconnect that named another
-// room or account; the same room keeps the view's list.
-func reloadChatDismissed(send func(tea.Msg), old, header chatstream.Header) {
-	if old.RoomID == header.RoomID && old.SelfAccount == header.SelfAccount {
-		return
+// dismissWriteFailSafe ends the wait for a dismissal still being written
+// when the chat closes, where nothing else can end it (another window holds
+// the file's lock and never lets go).
+const dismissWriteFailSafe = 2 * time.Minute
+
+// run runs the view until it closes, then lets the dismissals it accepted
+// reach their file.
+func (s *chatSession) run(ctx context.Context, errw io.Writer) error {
+	_, err := s.program.Run()
+	s.finishDismissWrites(ctx, errw)
+	return err
+}
+
+// finishDismissWrites lets a dismissal accepted before the chat closed
+// reach its file. Ctrl+C ends the wait, and so does the fail-safe, which
+// says the dismissal was not saved.
+func (s *chatSession) finishDismissWrites(ctx context.Context, errw io.Writer) {
+	done := make(chan struct{})
+	go func() {
+		s.dismissWrites.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-time.After(dismissWriteFailSafe):
+		_, _ = fmt.Fprintln(errw, "yoloctl: a Your call dismissal was not saved: its file stayed locked by another window")
 	}
-	list, err := loadChatDismissed(header.RoomID, header.SelfAccount)
-	send(chatui.DismissedLoadedMsg{Dismissed: list, Err: err})
 }
 
 type chatDismissedFile struct {
@@ -143,6 +170,11 @@ func readChatDismissed(path, room string) (chatDismissedFile, error) {
 	d.DisallowUnknownFields()
 	if err := d.Decode(&f); err != nil {
 		return empty, fmt.Errorf("%s: %w", path, err)
+	}
+	if d.Decode(new(any)) != io.EOF {
+		// One document only: anything after it, valid or damaged, is not
+		// read, and the file is left as it is.
+		return empty, fmt.Errorf("%s: text after the list", path)
 	}
 	if f.Version != chatDismissedVersion || f.Room != room {
 		return empty, fmt.Errorf("%s: not a version %d list of this room", path, chatDismissedVersion)

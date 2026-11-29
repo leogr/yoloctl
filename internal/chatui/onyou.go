@@ -29,26 +29,23 @@ type DismissedMessage struct{ Channel, ID string }
 // YourCallOptions remember Dismiss past this run: the host keeps one list
 // per person and room on this computer.
 type YourCallOptions struct {
+	// Scope names the room and person the list and Dismiss belong to; a
+	// write's answer for another scope is not applied here.
+	Scope string
 	// Dismissed are this person's earlier dismissals in this room.
 	Dismissed []DismissedMessage
 	// Unavailable says why they could not be read; shown once.
 	Unavailable string
-	// Dismiss remembers one more and answers DismissSavedMsg. Nil remembers
-	// nothing past this run.
+	// Dismiss remembers one more, in Scope, and answers DismissSavedMsg.
+	// Nil remembers nothing past this run.
 	Dismiss func(channel, id string) tea.Cmd
 }
 
 // DismissSavedMsg answers YourCallOptions.Dismiss: the person's whole list
-// after the write, with what other windows added, or why it was not
-// remembered.
+// in Scope after the write, with what other windows added, or why it was
+// not remembered.
 type DismissSavedMsg struct {
-	Dismissed []DismissedMessage
-	Err       error
-}
-
-// DismissedLoadedMsg replaces the remembered list, after a reconnect named
-// another room or account.
-type DismissedLoadedMsg struct {
+	Scope     string
 	Dismissed []DismissedMessage
 	Err       error
 }
@@ -329,27 +326,40 @@ func (m *Model) seedDismissed() {
 	}
 }
 
-// onYouRemembered takes the host's answer about remembered dismissals: a
-// write's whole list (what another window dismissed hides here too), a list
-// for the room after a reconnect, or why nothing was remembered.
-func (m *Model) onYouRemembered(msg tea.Msg) {
-	switch msg := msg.(type) {
-	case DismissSavedMsg:
-		if msg.Err != nil {
-			m.say(levelWarn, "Dismissed here; not remembered: "+oneLine(msg.Err.Error()))
-			return
-		}
-		m.seedDismissed()
-		for _, d := range msg.Dismissed {
-			m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
-		}
-	case DismissedLoadedMsg:
-		if msg.Err != nil {
-			m.say(levelWarn, "Earlier dismissals are not remembered: "+oneLine(msg.Err.Error()))
-			return
-		}
-		m.opts.YourCall.Dismissed, m.onYouDismissed = msg.Dismissed, nil
-		m.seedDismissed()
+// onYouRemembered takes a write's answer: the whole list (what another
+// window dismissed hides here too), or why nothing was remembered. An
+// answer for another room or person (the session changed meanwhile) is not
+// applied.
+func (m *Model) onYouRemembered(msg DismissSavedMsg) {
+	if msg.Scope != m.opts.YourCall.Scope {
+		return
+	}
+	if msg.Err != nil {
+		m.say(levelWarn, "Dismissed here; not remembered: "+oneLine(msg.Err.Error()))
+		return
+	}
+	m.seedDismissed()
+	for _, d := range msg.Dismissed {
+		m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+	}
+}
+
+// setYourCall installs a new session's remembered dismissals. The same room
+// and person keep what this run dismissed too; another starts from its own
+// list alone, empty when it could not be read, and says why.
+func (m *Model) setYourCall(yc YourCallOptions) {
+	same := yc.Scope == m.opts.YourCall.Scope
+	m.opts.YourCall = yc
+	if !same {
+		m.onYouDismissed, m.onYouAnswered = nil, nil
+	}
+	m.seedDismissed()
+	for _, d := range yc.Dismissed {
+		m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+	}
+	if why := yc.Unavailable; why != "" && m.onYou != nil {
+		m.opts.YourCall.Unavailable = "" // said now
+		m.say(levelWarn, "Earlier dismissals are not remembered: "+why)
 	}
 }
 

@@ -1003,9 +1003,36 @@ func TestYourCallRemembersDismiss(t *testing.T) {
 	if !strings.Contains(view(m), "Dismissed here; not remembered: read-only file system") {
 		t.Fatalf("a failed write says so:\n%s", view(m))
 	}
-	m.Update(DismissedLoadedMsg{Dismissed: []DismissedMessage{{"#space", "q1"}}})
+	// A new session for the same room and person keeps this run's list and
+	// takes in what another window dismissed meanwhile.
+	k, _ := onYouModel(t)
+	k.opts.YourCall = YourCallOptions{Scope: "r\x00mh"}
+	arriveIn(k, "#space", "k1", "sol", "sol", question("human", "Kept?"), t0)
+	arriveIn(k, "#space", "k2", "sol", "sol", question("human", "Elsewhere?"), t0.Add(time.Minute))
+	k.openOnYou()
+	view(k)
+	for range 4 {
+		press(k, tea.KeyRight, 0)
+	}
+	press(k, tea.KeyEnter, 0) // dismiss k1 here
+	k.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "r\x00mh", Dismissed: []DismissedMessage{{"#space", "k2"}}}})
+	if got := rowIDs(k); len(got) != 0 {
+		t.Fatalf("the same scope after a reconnect: %v", got)
+	}
+	// A new session for another room or person replaces the list, and a
+	// late write's answer for the old one is not applied.
+	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "room2\x00mh", Dismissed: []DismissedMessage{{"#space", "q1"}}}})
 	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
 		t.Fatalf("another room's list replaces this one: %v", got)
+	}
+	m.Update(DismissSavedMsg{Scope: "", Dismissed: []DismissedMessage{{"#space", "q2"}, {"#build", "q3"}}})
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
+		t.Fatalf("a late answer for the old room was applied: %v", got)
+	}
+	// One that cannot be read starts empty and says why.
+	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "room3\x00mh", Unavailable: "unexpected end of JSON input"}})
+	if got := rowIDs(m); len(got) != 3 || !strings.Contains(view(m), "Earlier dismissals are not remembered: unexpected end of JSON input") {
+		t.Fatalf("an unreadable list keeps nothing of the old one: %v\n%s", got, view(m))
 	}
 
 	u, _ := onYouModel(t)
@@ -1082,5 +1109,18 @@ func TestYourCallBoxesFirst(t *testing.T) {
 	b.openOnYou()
 	if list := strings.Join(listPart(b), "\n"); !strings.Contains(list, "BOXES 1") || strings.Contains(list, "QUESTIONS") {
 		t.Fatalf("boxes only:\n%s", list)
+	}
+}
+
+// A new session's account replaces the old one for mentions too: after a
+// reconnect as another person, a question to that person is listed and one
+// to the earlier person no longer is.
+func TestYourCallSessionSwitchesTheAccount(t *testing.T) {
+	m, _ := onYouModel(t)
+	m.Update(SessionMsg{Nick: "bob", Identities: map[string]Identity{"mb": {Name: "bob", Nick: "bob"}}, Account: "mb", YourCall: &YourCallOptions{Scope: "r\x00mb"}})
+	arriveIn(m, "#space", "b", "sol", "sol", question("bob", "For Bob?"), t0)
+	arriveIn(m, "#space", "h", "sol", "sol", question("human", "For the earlier person?"), t0)
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/b"}) {
+		t.Fatalf("rows after the switch: %v", got)
 	}
 }
