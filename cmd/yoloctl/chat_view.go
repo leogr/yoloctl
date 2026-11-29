@@ -80,6 +80,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	opts := chatui.Options{Space: target.Space, Channel: header.Channel, Nick: header.Nick, Account: header.SelfAccount, MaxMessageBytes: chatstream.MaxMessageBytes,
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons()}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
+	opts.YourCall = chatYourCall(s, header)
 	configureChatImages(s, &opts, prefs.ClipboardEnabled(), hostintegration.ReadImage)
 	// Inside the TUI only its image channel shows previews; chat never probes
 	// the emulated terminal of its tab. On its own, chat owns the host
@@ -464,9 +465,11 @@ func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 		s.mu.Unlock()
 		return nil
 	}
+	old := s.header
 	s.members, s.header = members, header
 	s.mu.Unlock()
 	s.program.Send(chatui.SessionMsg{Nick: header.Nick, Identities: identities})
+	reloadChatDismissed(s.program.Send, old, header)
 	s.start(false)
 	s.refreshAgents()
 	return nil

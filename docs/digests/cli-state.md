@@ -150,7 +150,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 22. <a id="source-22"></a> [Chat callbacks](../../cmd/yoloctl/chat_completion.go#L17) — native manifest/declaration completion; registered by `registerCompletions`.
 23. <a id="source-23"></a> [Chat completion regression](../../cmd/yoloctl/chat_completion_test.go#L28) — host/operator routing, identities, prefix, cancellation and offline refusal.
 24. <a id="source-24"></a> [Named resolution](../../internal/boxstate/boxstate.go#L259-L493) — `ResolveOne`, `ResolveNamed`, `resolveSpace`, `incompleteAtDeadline`; `TestResolveNamedIsPartialWhenItsContextEnds` in partial_test.go; `TestResolveNamedLimitsPerBoxWorkToTheNamedBoxes` in boxstate_test.go L245.
-25. <a id="source-25"></a> [Name validator](../../internal/layout/layout.go#L55-L115) — `ValidateName`, patterns and reserved names.
+25. <a id="source-25"></a> [Name validator](../../internal/layout/layout.go#L56-L116) — `ValidateName`, patterns and reserved names.
 26. <a id="source-26"></a> [Copy validation](../../cmd/yoloctl/agentbox_copy.go#L71-L90) — shared Args and native RunE validate destination/source.
 27. <a id="source-27"></a> [Manifest validation](../../internal/agentbox/agentbox.go#L522-L523) — `Config.Validate` uses the shared box rule.
 28. <a id="source-28"></a> [nerdctl v2.4.2 validator](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/identifiers/validate.go#L25-L45) — `AllowedIdentifierPattern`, `ValidateDockerCompat`.

@@ -261,6 +261,7 @@ type Options struct {
 	Peek func(req PeekRequest) PeekHandle
 	// TerminalPeek is "live" (Act here is offered) or "readonly".
 	TerminalPeek string
+	YourCall     YourCallOptions // Your call's remembered Dismiss (onyou.go)
 	// SaveNick persists a new display nickname and answers NickSavedMsg.
 	SaveNick func(nick string) tea.Cmd
 	// Reconnect restarts the client stream with saved settings. The host
@@ -775,6 +776,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.nickSaved(msg)
 	case AgentsMsg:
 		m.agents(msg)
+	case DismissSavedMsg, DismissedLoadedMsg:
+		m.onYouRemembered(msg)
 	case TopicMsg:
 		if m.deletedView(msg.Channel) {
 			break

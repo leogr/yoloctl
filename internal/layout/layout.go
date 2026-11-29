@@ -16,6 +16,7 @@
 //	  agents/<name>.yaml                 # AgentPath  (conceptual; flat)
 //	  features/<name>.yaml               # FeaturesDir       (conceptual; flat)
 //	  capabilities/<name>.yaml           # CapabilityPath    (conceptual; flat)
+//	  chat/dismissed/<room>.json         # ChatDismissedPath (Your call's remembered Dismiss)
 //	  spaces/
 //	    <space>/                         # SpaceBundleDir
 //	      space.yaml                     # SpaceConfigPath
@@ -183,6 +184,16 @@ func ContextPath() (string, error) { return underConfig("context.yaml") }
 
 // TUIPath returns the TUI config (tui.yaml).
 func TUIPath() (string, error) { return underConfig("tui.yaml") }
+
+// ChatDismissedPath returns the file that remembers the requests dismissed
+// in a chat room's Your call view on this computer: one file per room, so a
+// recreated room (a new identity) starts with nothing dismissed.
+func ChatDismissedPath(room string) (string, error) {
+	if err := ValidateIdentity(room); err != nil {
+		return "", err
+	}
+	return underConfig("chat", "dismissed", room+".json")
+}
 
 // --- Conceptual (flat, not space-scoped) registries -----------------------
 

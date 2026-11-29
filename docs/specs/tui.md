@@ -207,7 +207,7 @@ quick-reply questions (a final `choices` fence shown as chips that prepare an
 editable, literal reply to that message, inert to Enter until edited)
 [62](#source-62),
 an On you view, shown as Your call (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
-account across joined channels' loaded history [63](#source-63), and terminal
+account across joined channels' loaded history, each Dismiss remembered per room on this computer [63](#source-63) [69](#source-69), and terminal
 waits whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`)
 [64](#source-64),
@@ -561,3 +561,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 66. <a id="source-66"></a> [Command cards](../digests/tui-command-chips.md).
 67. <a id="source-67"></a> [Account plan comparison](../digests/space-account-plans.md).
 68. <a id="source-68"></a> [TUI palette reuse](../digests/tui-palette-reuse.md).
+69. <a id="source-69"></a> [Your call: remembered Dismiss](../digests/chat-your-call-dismiss.md).

@@ -22,6 +22,37 @@ const (
 	onYouCommand = "/waiting"
 )
 
+// DismissedMessage is one request dismissed in Your call: its channel and
+// server message ID.
+type DismissedMessage struct{ Channel, ID string }
+
+// YourCallOptions remember Dismiss past this run: the host keeps one list
+// per person and room on this computer.
+type YourCallOptions struct {
+	// Dismissed are this person's earlier dismissals in this room.
+	Dismissed []DismissedMessage
+	// Unavailable says why they could not be read; shown once.
+	Unavailable string
+	// Dismiss remembers one more and answers DismissSavedMsg. Nil remembers
+	// nothing past this run.
+	Dismiss func(channel, id string) tea.Cmd
+}
+
+// DismissSavedMsg answers YourCallOptions.Dismiss: the person's whole list
+// after the write, with what other windows added, or why it was not
+// remembered.
+type DismissSavedMsg struct {
+	Dismissed []DismissedMessage
+	Err       error
+}
+
+// DismissedLoadedMsg replaces the remembered list, after a reconnect named
+// another room or account.
+type DismissedLoadedMsg struct {
+	Dismissed []DismissedMessage
+	Err       error
+}
+
 // questionKey names one question: its channel and server message ID.
 type questionKey struct{ channel, id string }
 
@@ -148,6 +179,7 @@ func (m *Model) onYouRows() (rows []onYouRow, gaps []string) {
 	if m.onYouAnswered == nil {
 		m.onYouAnswered = map[questionKey]bool{}
 	}
+	m.seedDismissed()
 	b := m.bindings()
 	loaded := map[questionKey]bool{}
 	order := map[string]int{}
@@ -270,6 +302,45 @@ func (m *Model) openOnYou() {
 	m.overlay = nil
 	m.suggest = nil
 	m.clearNotice()
+	if why := m.opts.YourCall.Unavailable; why != "" {
+		m.opts.YourCall.Unavailable = "" // said once
+		m.say(levelWarn, "Earlier dismissals are not remembered: "+why)
+	}
+}
+
+// seedDismissed starts the dismissed list from the remembered one.
+func (m *Model) seedDismissed() {
+	if m.onYouDismissed != nil {
+		return
+	}
+	m.onYouDismissed = map[questionKey]bool{}
+	for _, d := range m.opts.YourCall.Dismissed {
+		m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+	}
+}
+
+// onYouRemembered takes the host's answer about remembered dismissals: a
+// write's whole list (what another window dismissed hides here too), a list
+// for the room after a reconnect, or why nothing was remembered.
+func (m *Model) onYouRemembered(msg tea.Msg) {
+	switch msg := msg.(type) {
+	case DismissSavedMsg:
+		if msg.Err != nil {
+			m.say(levelWarn, "Dismissed here; not remembered: "+oneLine(msg.Err.Error()))
+			return
+		}
+		m.seedDismissed()
+		for _, d := range msg.Dismissed {
+			m.onYouDismissed[questionKey{d.Channel, d.ID}] = true
+		}
+	case DismissedLoadedMsg:
+		if msg.Err != nil {
+			m.say(levelWarn, "Earlier dismissals are not remembered: "+oneLine(msg.Err.Error()))
+			return
+		}
+		m.opts.YourCall.Dismissed, m.onYouDismissed = msg.Dismissed, nil
+		m.seedDismissed()
+	}
 }
 
 // closeOnYou ends the view. Arrivals while it covered the channel stay
@@ -547,11 +618,13 @@ func (m *Model) runOnYou(r onYouRow, id string) tea.Cmd {
 	case id == "back":
 		o.conflict, o.action = nil, 0
 	case id == "dismiss":
-		if m.onYouDismissed == nil {
-			m.onYouDismissed = map[questionKey]bool{}
-		}
+		m.seedDismissed()
 		m.onYouDismissed[r.key] = true
 		o.action = 0
+		if remember := m.opts.YourCall.Dismiss; remember != nil {
+			m.say(levelInfo, "Dismissed; nothing was sent")
+			return remember(r.key.channel, r.key.id)
+		}
 		m.say(levelInfo, "Dismissed here; nothing was sent")
 	case id == "write" || strings.HasPrefix(id, "choice:"):
 		label := strings.TrimPrefix(id, "choice:")

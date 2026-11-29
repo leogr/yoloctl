@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -956,5 +957,62 @@ func TestYourCallMentionAnywhere(t *testing.T) {
 	m.Update(IncomingMsg{Message: Message{ID: "anon", Channel: "#space", Nick: "sol", Text: ask("@human Which?"), Time: t0}})
 	if got := rowIDs(m); len(got) != 0 {
 		t.Fatalf("listed: %v", got)
+	}
+}
+
+// Rule 4.6: Dismiss is remembered. A restart (a new model with the host's
+// list) keeps it; Dismiss hands one more to the host; another window's
+// Dismiss in a write's answer hides here too; a failed write says so and the
+// request stays hidden for this run; a reconnect to another room replaces
+// the list; a list that could not be read is said once.
+func TestYourCallRemembersDismiss(t *testing.T) {
+	m, _ := onYouModel(t)
+	var saved []string
+	m.opts.YourCall = YourCallOptions{
+		Dismissed: []DismissedMessage{{"#space", "q1"}},
+		Dismiss: func(channel, id string) tea.Cmd {
+			saved = append(saved, channel+"/"+id)
+			return nil
+		},
+		Unavailable: "",
+	}
+	arriveIn(m, "#space", "q1", "sol", "sol", question("human", "Dismissed before?"), t0)
+	arriveIn(m, "#space", "q2", "sol", "sol", question("human", "Still open?"), t0.Add(time.Minute))
+	arriveIn(m, "#build", "q3", "sol", "sol", question("human", "Third?"), t0.Add(2*time.Minute))
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
+		t.Fatalf("after a restart: %v", got)
+	}
+	m.openOnYou()
+	view(m)
+	for range 4 {
+		press(m, tea.KeyRight, 0) // Yes, No, Write a reply, Open message, Dismiss
+	}
+	press(m, tea.KeyEnter, 0)
+	if !slices.Equal(saved, []string{"#space/q2"}) || slices.Contains(rowIDs(m), "#space/q2") {
+		t.Fatalf("Dismiss is handed to the host: %v, rows %v", saved, rowIDs(m))
+	}
+	m.Update(DismissSavedMsg{Dismissed: []DismissedMessage{{"#space", "q1"}, {"#space", "q2"}, {"#build", "q3"}}})
+	if got := rowIDs(m); len(got) != 0 {
+		t.Fatalf("another window's Dismiss hides here too: %v", got)
+	}
+	m.Update(DismissSavedMsg{Err: errors.New("read-only file system")})
+	if !strings.Contains(view(m), "Dismissed here; not remembered: read-only file system") {
+		t.Fatalf("a failed write says so:\n%s", view(m))
+	}
+	m.Update(DismissedLoadedMsg{Dismissed: []DismissedMessage{{"#space", "q1"}}})
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
+		t.Fatalf("another room's list replaces this one: %v", got)
+	}
+
+	u, _ := onYouModel(t)
+	u.opts.YourCall = YourCallOptions{Unavailable: "permission denied"}
+	u.openOnYou()
+	if !strings.Contains(view(u), "Earlier dismissals are not remembered: permission denied") {
+		t.Fatalf("said on opening:\n%s", view(u))
+	}
+	press(u, tea.KeyEscape, 0)
+	u.openOnYou()
+	if strings.Contains(view(u), "not remembered") {
+		t.Fatal("said once")
 	}
 }

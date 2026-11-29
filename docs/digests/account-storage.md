@@ -65,7 +65,7 @@ account disk's preservation contract does not cover it. [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L417-L466) — `AccountStateRoot` through `AccountDiskDir`.
+1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L428-L477) — `AccountStateRoot` through `AccountDiskDir`.
 2. <a id="source-2"></a> [internal/accountstate/guest.py](../../internal/accountstate/guest.py#L1-L415) — `directory`, `regular`, `write`, `run`.
 3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L92) — ExecuteForDisk, verified disk-scoped native operations.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L367-L378) — pending identity publication before allocation.
