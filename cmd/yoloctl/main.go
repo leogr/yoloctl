@@ -115,10 +115,12 @@ func main() {
 			os.Exit(exitRuntime)
 		}
 	}
-	root := newClientRootCmd()
+	var root *cobra.Command
 	if spaceenv.Native() {
 		// Independent holders and their SSH proxy children execute locally.
 		root = newRootCmd()
+	} else {
+		root = newClientRootCmd()
 	}
 	describeSpaceFlagHelp(root)
 	beginObservationViewBudget(ctx)

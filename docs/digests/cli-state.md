@@ -132,8 +132,8 @@ adding a new command. [3](#source-3) [11](#source-11)
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
 5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1676) — runtime list JSON.
 6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L316) — box state JSON.
-7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L151) — remote/user/runtime exit classification.
-8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L180) — shared root definitions and TUI.
+7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L153) — remote/user/runtime exit classification.
+8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L182) — shared root definitions and TUI.
 9. <a id="source-9"></a> [internal/tui/yoloctlcli/complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and completion result parsing.
 10. <a id="source-10"></a> [internal/tui/palette/palette.go](../../internal/tui/palette/palette.go#L95-L129) — `Submit` through `CompletionInput`.
 11. <a id="source-11"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard.
@@ -156,7 +156,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 28. <a id="source-28"></a> [nerdctl v2.4.2 validator](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/identifiers/validate.go#L25-L45) — `AllowedIdentifierPattern`, `ValidateDockerCompat`.
 29. <a id="source-29"></a> [Completion audit regressions](../../cmd/yoloctl/completion_audit_test.go#L37) — host `__complete` for persistent `--space` and backup/observe positionals; tree-wide entity flag and positional wiring.
 
-30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L129) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
+30. <a id="source-30"></a> [Space help initialization](../../cmd/yoloctl/main.go#L131) — `describeSpaceFlagHelp` and the pinned Cobra flag behavior.
 31. <a id="source-31"></a> [Help parity](../../cmd/yoloctl/main_test.go#L36) — client and worker help output, flag state and explicit `--help` execution.
 32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L13-L98) — user error, retained bundle recovery and VM metadata checks.
 33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
