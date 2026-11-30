@@ -145,3 +145,12 @@ func TestConfirmPopupScrollsAtTwentyByTwelve(t *testing.T) {
 		t.Fatal("scrolling ran or closed it")
 	}
 }
+
+// The popup has words for start's and the chat server's lifecycle losses.
+func TestPresentLossesNameLifecycleTokens(t *testing.T) {
+	for _, w := range []string{"privileged-start", "chat-server-lifecycle"} {
+		if presentLosses[w] == "" {
+			t.Errorf("%s has no popup words", w)
+		}
+	}
+}

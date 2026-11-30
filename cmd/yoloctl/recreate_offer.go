@@ -32,9 +32,10 @@ const (
 )
 
 // recreateOfferInteractive is true only when a person can answer at the
-// terminal; tests replace it.
+// terminal, and never in a tab a chip opened: a recreate the chip did not
+// show is a separate decision (its own chip or command); tests replace it.
 var recreateOfferInteractive = func(cmd *cobra.Command) bool {
-	return stdinIsTerminal(cmd.InOrStdin()) && term.IsTerminal(int(os.Stdout.Fd()))
+	return presented == nil && stdinIsTerminal(cmd.InOrStdin()) && term.IsTerminal(int(os.Stdout.Fd()))
 }
 
 const recreateOfferInspectTimeout = 30 * time.Second

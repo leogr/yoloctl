@@ -281,6 +281,14 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 			// destroy, recreate, cache clear: always asked, stopped or not
 			// (each command keeps its own refusals).
 			warning = presentWarning(line.method, line.flags, t)
+		case lifecycleLines[line.method] && launches(line.method) && t.Unverified:
+			card.Note = where + "'s runtime cannot be verified as confined"
+			return
+		case lifecycleLines[line.method]:
+			// start, stop, restart: stopped or running; asked first only
+			// for the chat server or a privileged box's launch. Each
+			// command keeps its own refusals and remedies.
+			warning = presentWarning(line.method, line.flags, t)
 		case t.Reason == "":
 		case t.Reason == runStopped:
 			card.Note = where + " is not running"

@@ -123,6 +123,28 @@ var runLines = map[string]runLine{
 		flags: map[string]bool{"space": true},
 		args:  oneBox, box: true, confirm: true,
 	},
+	// start, stop and restart are Run on a box an operator could manage,
+	// and Confirm where presentWarning names something (lifecycleLines).
+	"box.start":   {flags: map[string]bool{"space": true}, args: oneBox, box: true},
+	"box.stop":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
+	"box.restart": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
+}
+
+// lifecycleLines are the lines whose class comes from presentWarning on
+// any target, stopped or running: one click when it names nothing.
+var lifecycleLines = map[string]bool{"box.start": true, "box.stop": true, "box.restart": true}
+
+// launches reports whether method may launch the box's container, which
+// then runs as it was created: a runtime that cannot be verified is no
+// chip target for it (stop only ends one).
+func launches(method string) bool { return method == "box.start" || method == "box.restart" }
+
+// confirmTokens are the warnings a line that is Run on an ordinary target
+// may name when it asks first instead.
+var confirmTokens = map[string]map[string]bool{
+	"box.exec":    {warnServer: true, warnPrivileged: true},
+	"box.start":   {warnServerLifecycle: true, warnPrivilegedStart: true},
+	"box.restart": {warnServerLifecycle: true, warnPrivilegedStart: true},
 }
 
 // The losses a Confirm popup names, as tokens: presentWarning makes them
@@ -136,10 +158,16 @@ const (
 	warnContainerFiles = "container-files"   // recreate: files outside the binds, and running sessions
 	warnPrivileged     = "privileged"        // exec: a privileged box, access to root in the space VM
 	warnServer         = "chat-server"       // exec: the space's chat server
+	// start, restart: a stopped privileged box is launched, which only the
+	// host does (AGENTS.md); a running one is restarted as an operator may.
+	warnPrivilegedStart = "privileged-start"
+	// start, restart: the space's chat server box, which the tab may then
+	// attach to.
+	warnServerLifecycle = "chat-server-lifecycle"
 )
 
 var knownWarnings = map[string]bool{warnContainer: true, warnDeclaration: true, warnCache: true, warnEphemeral: true,
-	warnContainerFiles: true, warnPrivileged: true, warnServer: true}
+	warnContainerFiles: true, warnPrivileged: true, warnServer: true, warnPrivilegedStart: true, warnServerLifecycle: true}
 
 // validWarning reports whether tokens fit class: none for a Run, at least
 // one known token for a Confirm, each once.
@@ -198,6 +226,15 @@ func presentWarning(method string, flags map[string][]string, t runTarget) []str
 		}
 	case "box.cache.clear":
 		out = append(out, warnCache)
+	case "box.start", "box.restart":
+		// A stop ends a run, as an operator may, the chat server's too;
+		// a start or restart may also attach the tab to it.
+		if t.Server {
+			out = append(out, warnServerLifecycle)
+		}
+		if t.Privileged && !t.Running {
+			out = append(out, warnPrivilegedStart)
+		}
 	}
 	return out
 }
@@ -325,9 +362,9 @@ func classFits(method, class string, warning []string) bool {
 		return false
 	case line.confirm:
 		return class == controller.PresentConfirm
-	case method == "box.exec" && class == controller.PresentConfirm:
+	case class == controller.PresentConfirm:
 		for _, w := range warning {
-			if w != warnServer && w != warnPrivileged {
+			if !confirmTokens[method][w] {
 				return false
 			}
 		}
@@ -454,6 +491,9 @@ type runTarget struct {
 	Unverified bool `json:"unverified,omitempty"`
 	Server     bool `json:"server,omitempty"`
 	Ephemeral  bool `json:"ephemeral,omitempty"`
+	// container is the inspected container's ID ("" when there is none),
+	// for the worker's own checks; never sent to a view.
+	container string
 }
 
 // Reasons a box is not a one-click exec target. The chip shows each in its
@@ -481,9 +521,12 @@ func verdictRunTarget(box boxstate.Box, room *managedchat.Room, details *contain
 	t.Server = protectedManagedServerTarget(room, box.Name, details)
 	t.Privileged = box.Config.Privileged
 	t.Ephemeral = !box.Config.Workdir.IsHost()
-	if t.Running {
+	if details != nil {
+		t.container = details.ID
 		// Verification is its own fact, straight from the classifier: a
-		// privileged signal never stands in for a known mode.
+		// privileged signal never stands in for a known mode. A stopped
+		// container is classified too: starting it launches what it was
+		// created as, whatever the declaration says now.
 		evidence := classifyRuntimeFn(details)
 		t.Privileged = t.Privileged || evidence.AnyPrivileged
 		t.Unverified = evidence.Mode == agentbox.RuntimeModeUnknown
@@ -548,25 +591,51 @@ func observeRunTargets(ctx context.Context, space string, names []string) ([]run
 // with the command's own flags, else nothing happens and the person decides
 // again.
 func validatePresentedBox(cmd *cobra.Command, space, name string, p *controller.Present) error {
+	_, err := checkPresentedBox(cmd, space, name, p)
+	return err
+}
+
+// checkPresentedBox is validatePresentedBox, also returning the verdict it
+// read.
+func checkPresentedBox(cmd *cobra.Command, space, name string, p *controller.Present) (runTarget, error) {
 	method := commandMethod(cmd)
 	targets, err := observeRunTargetsFn(cmd.Context(), space, []string{name})
 	if err != nil {
-		return err
+		return runTarget{}, err
 	}
 	if len(targets) != 1 {
-		return errors.New("the box's verdict is unavailable; nothing was run")
+		return runTarget{}, errors.New("the box's verdict is unavailable; nothing was run")
 	}
 	t := targets[0]
-	if p.Class == controller.PresentRun {
-		return asUserError(presentedExecRefusal(space, t, p.BoxID))
-	}
 	flags := map[string][]string{}
 	for flag := range runLines[method].flags {
 		if f := cmd.Flags().Lookup(flag); f != nil && f.Changed {
 			flags[flag] = []string{f.Value.String()}
 		}
 	}
-	return asUserError(presentedConfirmRefusal(space, method, flags, t, p))
+	switch {
+	case p.Class == controller.PresentRun && method == "box.exec":
+		return t, asUserError(presentedExecRefusal(space, t, p.BoxID))
+	case p.Class == controller.PresentRun:
+		return t, asUserError(presentedRunRefusal(space, method, flags, t, p.BoxID))
+	}
+	return t, asUserError(presentedConfirmRefusal(space, method, flags, t, p))
+}
+
+// presentedBesideSteps binds a presented stop beside a running operation,
+// which holds no lock, to the container its check read: the stop's own
+// read of the box must find that container (or none), never a replacement
+// made in between.
+func presentedBesideSteps(steps besideSteps, space, name, container string) besideSteps {
+	read := steps.read
+	steps.read = func(ctx context.Context) (boxTarget, error) {
+		got, err := read(ctx)
+		if err == nil && !got.Absent && got.ID != container {
+			return boxTarget{}, asUserError(fmt.Errorf("%s/%s's container changed since the chip's box was checked. Nothing was stopped", space, name))
+		}
+		return got, err
+	}
+	return steps
 }
 
 // presentedConfirmRefusal is why a confirmed line does not run on t, or
@@ -583,11 +652,35 @@ func presentedConfirmRefusal(space, method string, flags map[string][]string, t 
 		return fmt.Errorf("%s is not the box the chip showed (%s; now %s). Nothing was run", where, shortBoxID(p.BoxID), shortBoxID(t.ID))
 	case method == "box.exec" && !t.Running:
 		return fmt.Errorf("%s is not running. Nothing was run", where)
-	case method == "box.exec" && t.Unverified:
+	case (method == "box.exec" || launches(method)) && t.Unverified:
 		return fmt.Errorf("%s's runtime cannot be verified now. Nothing was run", where)
 	}
 	if now := presentWarning(method, flags, t); !slices.Equal(now, p.Warning) {
 		return fmt.Errorf("%s changed since you confirmed: %s. Nothing was run or removed; click the chip again to decide on what it would do now", where, warningChange(p.Warning, now))
+	}
+	return nil
+}
+
+// presentedRunRefusal is why a one-click start, stop or restart does not
+// run on t, or nil: another box, or one that now asks first.
+func presentedRunRefusal(space, method string, flags map[string][]string, t runTarget, shown string) error {
+	where := space + "/" + t.Name
+	switch {
+	case t.Reason == runMissing:
+		return fmt.Errorf("%s no longer exists. Nothing was run", where)
+	case t.ID == "":
+		return fmt.Errorf("%s has no declaration ID now, so it is not the box the chip showed (%s). Nothing was run", where, shortBoxID(shown))
+	case t.ID != shown:
+		return fmt.Errorf("%s is not the box the chip showed (%s; now %s). Nothing was run", where, shortBoxID(shown), shortBoxID(t.ID))
+	case launches(method) && t.Unverified:
+		return fmt.Errorf("%s's runtime cannot be verified now. Nothing was run", where)
+	}
+	if now := presentWarning(method, flags, t); len(now) > 0 {
+		words := make([]string, len(now))
+		for i, w := range now {
+			words[i] = warningWords[w]
+		}
+		return fmt.Errorf("%s now needs your confirmation first (%s). Nothing was run; click the chip again", where, strings.Join(words, ", "))
 	}
 	return nil
 }
@@ -597,6 +690,7 @@ var warningWords = map[string]string{
 	warnContainer: "its container", warnDeclaration: "its declaration and chat membership", warnCache: "its separate cache",
 	warnEphemeral: "its VM-local /workdir (no host copy)", warnContainerFiles: "files inside the container and running sessions",
 	warnPrivileged: "a privileged box", warnServer: "the chat server",
+	warnPrivilegedStart: "starting a privileged box", warnServerLifecycle: "the chat server",
 }
 
 // warningChange says how the losses changed, in plain words.

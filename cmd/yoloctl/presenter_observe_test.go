@@ -60,7 +60,7 @@ func TestRunChipShowsTheBoxItRunsOn(t *testing.T) {
 	if list.Label != "▶ Run · dev" || list.Chip.Value != "box list --space dev" {
 		t.Fatalf("an empty space's box list: %+v", list)
 	}
-	if typed := runCard(t, answeredRun(ok, nil), "box stop review", testDisk); typed.Chip.Kind != markdownview.IntentNone || typed.Note != "" {
+	if typed := runCard(t, answeredRun(ok, nil), "box copy review other", testDisk); typed.Chip.Kind != markdownview.IntentNone || typed.Note != "" {
 		t.Fatalf("a command off the list: %+v", typed)
 	}
 }

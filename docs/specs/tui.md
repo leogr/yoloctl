@@ -186,11 +186,13 @@ with recorded deviations; source view applies none. [43](#source-43) [53](#sourc
 [FACT] In chat and Markdown Follow a one-line ```` ```yoloctl ```` fence is a
 command card: it shows and copies the command as the palette of that window
 would run it, with the space written in, and offers **Show** for a file view
-it can open. In a host TUI, `box list` and `box exec` on an ordinary
-running box of the pane's space also offer **▶ Run**, bound to the disk and
-box the chip shows; the controller checks both before the first effect.
-`box destroy`, `box recreate`, `box cache clear` and `box exec` on a privileged
-box or the chat server offer **⚠ Confirm**: a popup names what will be lost,
+it can open. In a host TUI, `box list`, `box exec` on an ordinary running
+box, and `box start`, `box stop` and `box restart` of an ordinary box of the
+pane's space also offer **▶ Run**, bound to the disk and box the chip shows;
+the controller checks both before the first effect. `box destroy`, `box
+recreate`, `box cache clear`, `box exec` on a privileged box or the chat
+server, a start or restart that launches a stopped privileged box, and the
+chat server's start or restart offer **⚠ Confirm**: a popup names what will be lost,
 Cancel has focus, and only Run as me runs it once, bound the same way and to
 those losses. Every other command is copied, not run. [66](#source-66)
 [74](#source-74) [75](#source-75)

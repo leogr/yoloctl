@@ -53,4 +53,4 @@ out of logs.
 12. <a id="source-12"></a> [Child startup](../../internal/tui/term/chat_start.go#L19-L43) — a new pane waits for closing children before receiving permission to start and keeps the socket until close or exit.
 13. <a id="source-13"></a> [Host pane launch](../../internal/tui/tui.go#L940-L1014) — `startPaneWith` uses the parsed route and effective target for the draft drain.
 14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L25-L169) — PTY regressions cover close before command entry, during the status read and at an unanswered recreation prompt.
-15. <a id="source-15"></a> [Chat repair prompt](../../cmd/yoloctl/recreate_offer.go#L117-L147) — `promptRecreate` cancels a chat-server prompt's terminal read, and joins cancellation before releasing the reader.
+15. <a id="source-15"></a> [Chat repair prompt](../../cmd/yoloctl/recreate_offer.go#L118-L148) — `promptRecreate` cancels a chat-server prompt's terminal read, and joins cancellation before releasing the reader.

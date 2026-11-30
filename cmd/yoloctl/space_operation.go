@@ -246,7 +246,19 @@ func registerSpaceOperations(root *cobra.Command) {
 				// completion; any other lock failure fails the command.
 				unlock, err := trySpaceOperationLockFn(cmd.Context(), name)
 				if errors.Is(err, spacelock.ErrBusy) {
-					gated, busyErr := stopBoxBesideFn(cmd, args[0], liveBesideSteps(container.New(name), name, args[0]))
+					steps := liveBesideSteps(container.New(name), name, args[0])
+					if p := presentedRequest(cmd.Context()); p != nil {
+						// Beside a running operation there is no lock to
+						// hold, as for any stop: the box is checked against
+						// the chip, and the stop takes only the container
+						// that check read.
+						t, err := checkPresentedBox(cmd, name, args[0], p)
+						if err != nil {
+							return err
+						}
+						steps = presentedBesideSteps(steps, name, args[0], t.container)
+					}
+					gated, busyErr := stopBoxBesideFn(cmd, args[0], steps)
 					if recordsCompletion && gated {
 						recordWorkerCompletion(cmd.Context(), busyErr)
 					}

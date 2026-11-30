@@ -162,7 +162,7 @@ func TestPresentedRequestAdmission(t *testing.T) {
 		want string
 	}{
 		"a Confirm line sent as a Run":    {func(r *controller.Request) { r.Method, r.Dash, r.Args = "box.destroy", -1, []string{"review"} }, testDisk, "class does not fit"},
-		"operator-allowed but not listed": {func(r *controller.Request) { r.Method, r.Dash, r.Args = "box.stop", -1, []string{"review"} }, testDisk, "not on the one-click list"},
+		"operator-allowed but not listed": {func(r *controller.Request) { r.Method, r.Dash, r.Args = "box.copy", -1, []string{"review", "other"} }, testDisk, "not on the one-click list"},
 		"host-only":                       {func(r *controller.Request) { r.Method, r.Dash, r.Args = "account.list", -1, nil }, testDisk, "box operator of space dev"},
 		"all spaces": {func(r *controller.Request) {
 			r.Method, r.Dash, r.Args, r.Flags = "box.list", -1, nil, map[string][]string{"all-spaces": {"true"}}
