@@ -120,6 +120,9 @@ func runControllerChatParticipation(ctx context.Context, req controller.Request,
 	if err != nil {
 		return true, err
 	}
+	if err := agentbox.CheckChatMigration(store, r); err != nil {
+		return true, err
+	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
 	if err != nil {
 		return true, err

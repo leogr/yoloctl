@@ -154,8 +154,11 @@ controller update and holder-bound restarts with a full box drift plan, includin
 earlier-build OpenShell helpers. Before box changes, named default-No
 questions cover each replacement and each running policy restart. A replacement
 drops container-only state, keeping the workdir, account state and separate
-cache. The selected chat server is handled last and its restored room must
-report ready. Stopped boxes with known drift stay stopped and get a follow-up
+cache. On a qualified Firecracker VM, an existing box-backed chat moves to the
+VM service before box planning and keeps its room and credentials. Other chat
+server boxes are handled last and the restored room must report ready. See
+[Firecracker chat service](../digests/chat-service.md) for backup and recovery.
+Stopped boxes with known drift stay stopped and get a follow-up
 command. Declined changes are warnings and preserve success when no other work
 is unresolved or fails. Unavailable actions, unanswered prompts and other
 unresolved actions remain outstanding. [29](#source-29)

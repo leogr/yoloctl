@@ -32,6 +32,12 @@ that could not be decided or completed return a nonzero exit.
 
 An earlier-build OpenShell helper is a reason to offer recreation.
 
+On supported Firecracker images, upgrade moves an existing managed chat room
+from its chat box to the VM service before reviewing boxes. The room keeps
+its identity, credentials and data. A room backup is saved on the native disk
+before the backend changes. Keep a portable space export before upgrading if
+you may need to restore the box-backed room into a separate space.
+
 First, upgrade checks whether the space's VM matches this build: on
 Firecracker, whether it uses this build's default VM image; on Lima, whether
 its container stack uses this build's pins. Other Lima template changes are
@@ -100,6 +106,13 @@ func finishRepairedSpaceUpgrade(cmd *cobra.Command, space string) error {
 }
 
 func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spaceUpgradeVMResult) error {
+	var migrated bool
+	if err := controllerJSON(cmd.Context(), boot, chatMigrateMethod, nil, nil, &migrated, cmd.ErrOrStderr()); err != nil {
+		return fmt.Errorf("controller selected, but managed chat migration failed: %w", err)
+	}
+	if migrated {
+		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
+	}
 	cliNotice(logging.Host, "Space %s has selected controller build %s. Checking its boxes.", boot.Name, boot.Bundle)
 	offer := hostSessionRestartOffer(cmd, boot)
 	offer.drift = func(ctx context.Context, names []string) ([]boxDriftView, error) {

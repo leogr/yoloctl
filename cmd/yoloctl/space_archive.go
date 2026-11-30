@@ -51,7 +51,8 @@ func newSpaceImportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "import SPACE ARCHIVE.tar.gz", Short: "Restore a backup into a new space", Long: `Validate a space archive, allocate a fresh native disk and restore declarations
 and account files. Managed chat data and desired membership are retained with
 new room identities and credentials; runtime application remains pending.
-Backups of Firecracker service rooms cannot yet be imported.
+A Firecracker service room restores as a service on Firecracker or a
+confined chat box on Lima. Open the room explicitly to start its server.
 Selected audit rule source/order/selection is retained, with auditing disabled;
 tools/logs are excluded and explicit audit enable revalidates the restored rules.
 SPACE must not exist and its name must use 1–16 ASCII characters.
@@ -439,7 +440,7 @@ func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manife
 		}
 		seed.Boxes[key] = raw
 	}
-	if err := seed.ReidentifyImportedChat(boot.DiskID); err != nil {
+	if err := seed.ReidentifyImportedChat(boot.DiskID, boot.VM.Backend); err != nil {
 		return nil, err
 	}
 	boot.Bundle, err = controller.ExecutableIdentity()
@@ -458,6 +459,7 @@ func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manife
 type restoreRequest struct {
 	Context spaceenv.Context        `json:"context"`
 	State   spaceconfig.ImportState `json:"state"`
+	Backend string                  `json:"backend"`
 }
 
 func restoreControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, c spaceenv.Context, errw io.Writer) error {
@@ -472,7 +474,7 @@ func restoreControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, c 
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	raw, err := json.Marshal(restoreRequest{Context: c, State: *boot.Import})
+	raw, err := json.Marshal(restoreRequest{Context: c, State: *boot.Import, Backend: boot.VM.Backend})
 	if err != nil {
 		return err
 	}

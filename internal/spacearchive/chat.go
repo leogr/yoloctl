@@ -4,12 +4,14 @@ import (
 	"archive/tar"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/atomicfile"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
@@ -99,7 +101,7 @@ func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig
 	if err != nil {
 		return err
 	}
-	room, err := original.Reidentify(boot.DiskID)
+	room, err := controller.ImportedChatRoom(original, boot.DiskID, boot.VM.Backend)
 	if err != nil {
 		return err
 	}
@@ -147,4 +149,24 @@ func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig
 	// an interrupted restore verifies/reuses them instead of rotating again.
 	store := managedchat.Store{Disk: disk, DiskID: boot.DiskID, UID: boot.UID, GID: boot.GID}
 	return store.Prepare(room)
+}
+
+// WriteChatBackup writes the prepared room declaration and server data after
+// the controller has proved the room writer stopped. The caller publishes the
+// completed private snapshot durably while still holding native admission.
+func WriteChatBackup(ctx context.Context, out io.Writer, disk string, boot *spaceconfig.Bootstrap) (result error) {
+	store := managedchat.Store{Disk: disk, DiskID: boot.DiskID, UID: boot.UID, GID: boot.GID}
+	raw, err := store.VerifiedManifest()
+	if err != nil {
+		return err
+	}
+	tw := tar.NewWriter(out)
+	defer func() { result = errors.Join(result, tw.Close()) }()
+	if err := tw.WriteHeader(&tar.Header{Name: "chat.json", Typeflag: tar.TypeReg, Mode: 0600, Size: int64(len(raw))}); err != nil {
+		return err
+	}
+	if _, err := tw.Write(raw); err != nil {
+		return err
+	}
+	return writeChatState(ctx, tw, disk, boot, raw)
 }

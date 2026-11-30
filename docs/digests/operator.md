@@ -148,8 +148,8 @@ continues to come from the controller grant. [17](#source-17)
 
 25. <a id="source-25"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
-26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L144) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
+26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L145) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
 28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L222) — local recipe allowlist.
-30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L88-L96) — inventory, exec and attach.
+30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L89-L97) — inventory, exec and attach.

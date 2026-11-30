@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -96,6 +97,13 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 		}
 	}
 	result := managedchat.Status{Room: room}
+	if err := agentbox.CheckChatMigration(store, room); err != nil {
+		if !errors.Is(err, agentbox.ErrMigrationPending) {
+			return managedchat.Status{}, err
+		}
+		result.Pending = []string{err.Error()}
+		return result, nil
+	}
 	if room.Prepared && room.RuntimeEnabled {
 		// Missing/substituted private state is an error, not a runtime absence
 		// that could authorize automatic recovery while opening a view.

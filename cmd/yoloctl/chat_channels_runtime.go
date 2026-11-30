@@ -180,6 +180,9 @@ func applyChatChannelChange(ctx context.Context, space, method string, input cha
 	if err != nil {
 		return err
 	}
+	if err := agentbox.CheckChatMigration(store, r); err != nil {
+		return err
+	}
 	if r.ID != input.RoomID || r.Generation != input.Generation || !r.RuntimeEnabled || !r.Prepared {
 		return errors.New("channel room/generation changed or runtime is not prepared; inspect before retrying")
 	}

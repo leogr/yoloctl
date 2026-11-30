@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -83,6 +84,7 @@ func restoreNativeSpace(ctx context.Context, input io.Reader) error {
 	}
 	defer release()
 	boot := &spaceconfig.Bootstrap{Name: c.Space, DiskID: c.DiskID, DiskUUID: c.DiskUUID, UID: c.UID, GID: c.GID}
+	boot.VM.Backend = req.Backend
 	return spacearchive.RestoreState(ctx, reader, c.DiskMount, boot, req.State.SHA256, req.State.Size)
 }
 
@@ -109,6 +111,11 @@ func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) err
 	room, err := store.Load()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if room != nil {
+		if err := agentbox.CheckChatMigration(store, room); err != nil {
+			return err
+		}
 	}
 	if room != nil && room.Backend == managedchat.ServerBackendFirecracker {
 		if err := store.Verify(room); err != nil {

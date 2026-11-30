@@ -27,7 +27,7 @@ func NativeChatStore() (managedchat.Store, error) {
 // a new store. Secrets are generated inside the destination VM by Prepare, never
 // placed in the host seed, argv or receipts. Existing archive account behavior
 // is unchanged. Call only for a fresh disk before saving the recovery seed.
-func (b *StoreBundle) ReidentifyImportedChat(diskID string) error {
+func (b *StoreBundle) ReidentifyImportedChat(diskID, vmBackend string) error {
 	if len(b.Chat) == 0 {
 		return nil
 	}
@@ -35,7 +35,7 @@ func (b *StoreBundle) ReidentifyImportedChat(diskID string) error {
 	if err != nil {
 		return err
 	}
-	next, err := room.Reidentify(diskID)
+	next, err := ImportedChatRoom(room, diskID, vmBackend)
 	if err != nil {
 		return err
 	}
@@ -54,4 +54,26 @@ func (b *StoreBundle) ReidentifyImportedChat(diskID string) error {
 	}
 	b.Chat, err = next.Marshal()
 	return err
+}
+
+// ImportedChatRoom is shared by the host seed and the native payload restore.
+// A service archive keeps its backend on Firecracker. A Lima destination can
+// serve the independent copy through the confined box path.
+func ImportedChatRoom(room *managedchat.Room, diskID, vmBackend string) (*managedchat.Room, error) {
+	if room.Backend == "" {
+		return room.Reidentify(diskID)
+	}
+	if vmBackend != "firecracker" && vmBackend != "lima" {
+		return nil, errors.New("service-backed chat import requires a selected VM backend")
+	}
+	source := *room
+	source.Backend = ""
+	next, err := source.Reidentify(diskID)
+	if err != nil {
+		return nil, err
+	}
+	if vmBackend == "firecracker" {
+		next.Backend = room.Backend
+	}
+	return next, next.Validate()
 }

@@ -122,7 +122,7 @@ func TestChatArchiveIndependentIdentityAndInterruptedRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bundle.ReidentifyImportedChat(newBoot.DiskID); err != nil {
+	if err := bundle.ReidentifyImportedChat(newBoot.DiskID, newBoot.VM.Backend); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := controller.PublishStore(dest, &newBoot, *bundle); err != nil {
@@ -219,6 +219,83 @@ func TestChatExportRejectsSymlinksAndUnownedState(t *testing.T) {
 			}
 			if err := WriteState(t.Context(), io.Discard, disk, boot); err == nil {
 				t.Fatal("unsafe managed chat state exported")
+			}
+		})
+	}
+}
+
+func TestServiceChatArchiveRestoresChosenBackend(t *testing.T) {
+	disk, sourceBoot, room := chatFixture(t)
+	room.Channels = room.ChannelCatalog()
+	room.Schema = 2
+	room.Backend = managedchat.ServerBackendFirecracker
+	room.RuntimeEnabled = true
+	raw, err := room.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safepath.WriteFile(disk, layout.ChatManifest, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sourceToken := token(t, disk, room, room.Human.ID)
+	state := stateFile(t)
+	if err := WriteState(t.Context(), state, disk, sourceBoot); err != nil {
+		t.Fatal(err)
+	}
+	sum, size, err := StateDigest(t.Context(), state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, backend := range []string{"firecracker", "lima"} {
+		t.Run(backend, func(t *testing.T) {
+			boot := *sourceBoot
+			boot.DiskID = managedchat.NewID()
+			boot.DiskUUID = "destination-uuid"
+			boot.VM.Backend = backend
+			seed, err := readDeclarations(disk, sourceBoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := seed.ReidentifyImportedChat(boot.DiskID, backend); err != nil {
+				t.Fatal(err)
+			}
+			expected, err := managedchat.Parse(seed.Chat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := managedchat.ServerBackend("")
+			if backend == "firecracker" {
+				want = managedchat.ServerBackendFirecracker
+			}
+			if expected.Backend != want || expected.ID == room.ID || expected.Human.ID == room.Human.ID {
+				t.Fatalf("unexpected restored identity or backend %q", expected.Backend)
+			}
+			dest := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dest, "account-state"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := state.Seek(0, io.SeekStart); err != nil {
+				t.Fatal(err)
+			}
+			if err := RestoreState(t.Context(), state, dest, &boot, sum, size); err != nil {
+				t.Fatal(err)
+			}
+			store := managedchat.Store{Disk: dest, DiskID: boot.DiskID, UID: boot.UID, GID: boot.GID}
+			if err := store.Verify(expected); err != nil {
+				t.Fatalf("native restore disagrees with host seed: %v", err)
+			}
+			if bytes.Equal(sourceToken, token(t, dest, expected, expected.Human.ID)) {
+				t.Fatal("import reused source credentials")
+			}
+			base, _ := layout.ChatRoomRelative(expected.ID)
+			for relative, want := range map[string]string{
+				"history.sqlite": "synthetic durable history",
+				"artifacts/blob": "artifact bytes",
+			} {
+				got, err := os.ReadFile(filepath.Join(dest, base, "server/data", relative))
+				if err != nil || string(got) != want {
+					t.Fatalf("restored %s: %q, %v", relative, got, err)
+				}
 			}
 		})
 	}

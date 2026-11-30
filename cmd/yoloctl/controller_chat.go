@@ -99,6 +99,13 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 		}
 		defer release()
 		defer completeBeforeUnlock(ctx, &result, nil)
+		if current, err := store.Load(); err == nil {
+			if err := agentbox.CheckChatMigration(store, current); err != nil {
+				return true, err
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return true, err
+		}
 		boxes, inventoryErr := newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
 		if inventoryErr != nil {
 			return true, inventoryErr

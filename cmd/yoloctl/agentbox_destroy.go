@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/port"
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/spf13/cobra"
 )
 
@@ -65,6 +66,15 @@ are preserved.`,
 			if ephemeralData && !force {
 				return asUserError(fmt.Errorf("refusing to destroy %s: its /workdir is VM-local (ephemeral, at %s) and will be wiped without a host copy. Pass --force to proceed, or copy state out first; use --workdir PATH next time to keep work on the host",
 					name, sandbox.AgentboxDirHost(name)))
+			}
+			boxID := ""
+			if resolved.Config != nil {
+				boxID = resolved.Config.ID
+			}
+			if spaceenv.Native() {
+				if err := checkChatDestroyMigration(name, boxID, keepManifest); err != nil {
+					return err
+				}
 			}
 			live := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
 			var prepared *agentbox.NativeContainerRemoval
@@ -159,10 +169,6 @@ are preserved.`,
 				}
 				// The name's chat membership would otherwise refuse a later
 				// box with the same name. It only warns: the box is gone.
-				boxID := ""
-				if resolved.Config != nil {
-					boxID = resolved.Config.ID
-				}
 				revokeDestroyedChat(cmd.Context(), spaceName, name, boxID, cmd.ErrOrStderr())
 				// The controller schedules image GC after releasing this mutation.
 			}

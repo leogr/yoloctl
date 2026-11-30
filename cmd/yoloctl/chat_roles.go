@@ -215,6 +215,9 @@ func syncNativeChatRoles(ctx context.Context, space string) error {
 	if err != nil || !r.RuntimeEnabled || !r.Prepared {
 		return err
 	}
+	if err := agentbox.CheckChatMigration(store, r); err != nil {
+		return err
+	}
 	wait, stop := chatRoleWaitContext(ctx)
 	boxes, err := newBoxStateResolver().ResolveSpace(wait, space, boxstate.RuntimeInventory)
 	stop()

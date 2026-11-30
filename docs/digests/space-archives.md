@@ -72,7 +72,9 @@ generated config, credentials and endpoints. Import remaps room/member/box IDs
 within the fresh disk scope and generates new native credentials. Only private
 regular files/directories are accepted for chat data; links and missing roots
 fail. Differing partial data is retained for inspection. The state foundation
-does not apply live membership or start a server. [15](#source-15) [16](#source-16)
+does not apply live membership or start a server. A service room restores as
+a service on Firecracker or a chat box on Lima. [15](#source-15) [16](#source-16)
+[19](#source-19)
 
 [FACT] A private host initialization seed and checked `import-state.tar` remain
 until native restore and controller activation complete. Import publishes the
@@ -113,7 +115,9 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 12. <a id="source-12"></a> [Native export regressions](../../internal/spacearchive/native_export_test.go#L63) — Codex and custom-profile round trips, original bytes/links retained and unsafe targets rejected by name.
 13. <a id="source-13"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L43) — `state_archive_excludes` identifies disposable process state.
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L529) — `Profile.Validate` rejects unsafe exclusion paths.
-15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L20) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
+15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L22) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L91-L93) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L92-L94) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
+
+19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L62) — `ImportedChatRoom`.

@@ -78,7 +78,7 @@ func TestChannelArchivePreservesAccessRelationshipsWithFreshAuthority(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bundle.ReidentifyImportedChat(newBoot.DiskID); err != nil {
+	if err := bundle.ReidentifyImportedChat(newBoot.DiskID, newBoot.VM.Backend); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := controller.PublishStore(dest, &newBoot, *bundle); err != nil {

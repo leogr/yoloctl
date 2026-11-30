@@ -124,6 +124,13 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, err
 	}
 	defer release()
+	if room, err := store.Load(); err == nil {
+		if err := agentbox.CheckChatMigration(store, room); err != nil {
+			return true, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return true, err
+	}
 	// A failed role or membership publication after a save withholds the
 	// completion checkpoint, at every site below.
 	publicationFailed := false

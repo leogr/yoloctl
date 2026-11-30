@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -70,6 +71,10 @@ func revokeDestroyedChatMember(ctx context.Context, space, name, boxID string, n
 		warn("(member %s) is still active because managed chat is not applied; run yoloctl chat ensure, then %s", member.ID, retry)
 		return
 	}
+	if err := agentbox.CheckChatMigration(store, r); err != nil {
+		warn("(member %s) was kept (%v); %s", member.ID, err, retry)
+		return
+	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeInventory)
 	if err != nil {
 		warn("(member %s) is still active (%v); %s", member.ID, err, retry)
@@ -94,4 +99,28 @@ func revokeDestroyedChatMember(ctx context.Context, space, name, boxID string, n
 		return
 	}
 	cliNotice(logging.Chat, "revoked box %s's chat membership (member %s); the name can be enrolled again", name, member.ID)
+}
+
+// Called under the native space lock before any stop, removal or declaration
+// change. A pending cutover owns the old server and any membership it pinned.
+func checkChatDestroyMigration(name, boxID string, keepManifest bool) error {
+	store, err := nativeChatStoreFn()
+	if err != nil {
+		return err
+	}
+	room, err := store.Load()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if name == room.Server.Name {
+		return agentbox.CheckChatMigration(store, room)
+	}
+	member, active := activeChatMember(room, name)
+	if !keepManifest && active && member.BoxID == boxID {
+		return agentbox.CheckChatMigration(store, room)
+	}
+	return nil
 }
