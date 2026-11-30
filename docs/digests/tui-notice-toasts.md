@@ -65,7 +65,7 @@ has auto-popup/click/expiry but no top-bar bell, palette shortcut or history
 reopen route. A waiting browser reply's notice is the exception: it offers
 Cancel in place of Dismiss and stays on screen until the reply ends, since
 expiry, Esc and another notice's close return to it; while it is not focused,
-an outside press and its release reach their usual target. [10](#source-10) Startup error/exit results remain independent of popup closure.
+an outside press and its release reach their usual target. [11](#source-11) Startup error/exit results remain independent of popup closure.
 Source/PTy controls are not native graphical/macOS parity evidence.
 [1](#source-1) [3](#source-3) [5](#source-5) [7](#source-7) [10](#source-10)
 
@@ -81,3 +81,4 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 8. <a id="source-8"></a> [Header dropdown anchor](../../internal/tui/popup.go#L9) — shared headerPopupOrigin for notice and space switch.
 9. <a id="source-9"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — the notice yields to the palette shortcuts after earlier input owners.
 10. <a id="source-10"></a> [Visit on tab removal](../../internal/tui/tabs/tabs.go#L92-L116) — `ClosePane` selects the new active tab and acknowledges attention through `Select`.
+11. <a id="source-11"></a> [Waiting browser reply](../../internal/tui/notice_popup.go#L122) — `closeToast` returns to it, `allToastChoices` offers Cancel, notices.go `toastMouse` passes outside presses; `TestStandaloneWaitingReplyKeepsCancelOnScreen` and `TestWaitingReplyNoticeLetsOutsideClicksThrough` in browser_reply_test.go.
