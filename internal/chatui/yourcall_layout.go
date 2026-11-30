@@ -76,7 +76,7 @@ func waitText(kind string) string {
 // shownContext is a question's text before its choices, as the detail shows
 // it: the text the parser cleaned of controls, without a leading @mention of
 // this person, which the view itself already says.
-func (m *Model) shownContext(context string) string {
+func shownContext(context, self string) string {
 	trimmed := strings.TrimLeft(context, " \t\n")
 	if !strings.HasPrefix(trimmed, "@") {
 		return context
@@ -85,10 +85,7 @@ func (m *Model) shownContext(context string) string {
 	for end < len(trimmed) && nickByte(trimmed[end]) {
 		end++
 	}
-	if end == 1 || m.opts.Account == "" {
-		return context
-	}
-	if a, state := m.bindings().resolve(trimmed[1:end]); state != nameUnique || a != m.opts.Account {
+	if end == 1 || !selfMention(self, trimmed[1:end]) {
 		return context
 	}
 	return strings.TrimLeft(trimmed[end:], " \t,:;")
@@ -364,7 +361,7 @@ func (m *Model) yourCallNotes(gaps []string, width int) []transcriptRow {
 }
 
 // yourCallDetail draws the selected request in width cells: a question's whole
-// text as plain text, its question and its actions; a box's wait, its
+// Markdown context, its question and its actions; a box's wait, its
 // screen and its actions. It records the row of the focused action.
 func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
@@ -426,10 +423,14 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 		}
 		return append(out, buttons...)
 	}
-	if context := m.shownContext(r.choices.Context); strings.TrimSpace(context) != "" {
-		for _, l := range m.markedMessageRows(context, spaceview.Style{FG: t.Text}, inner) {
-			out = append(out, row(l...))
-		}
+	var self string
+	if frame := m.yourCallFrame; frame != nil && frame.done {
+		self = frame.self
+	} else {
+		self = m.selfNames()
+	}
+	if context := shownContext(r.choices.Context, self); strings.TrimSpace(context) != "" {
+		out = m.appendYourCallMarkdown(out, r, context, self, inner, lead)
 		out = append(out, spacer)
 	}
 	for _, l := range m.markedMessageRows(r.choices.Prompt, spaceview.Style{FG: t.Bright, Bold: true}, inner) {
@@ -446,6 +447,31 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 		out = append(out, spacer)
 		out = m.yourCallLinks(out, row, actions[split:], inner, split)
 	}
+	return out
+}
+
+// appendYourCallMarkdown uses the source channel's transcript renderer, which
+// holds the message's link admissions and table layout state.
+func (m *Model) appendYourCallMarkdown(out []transcriptRow, r yourCallRow, context, self string, width int, lead run) []transcriptRow {
+	m.within(r.key.channel, func() {
+		previousSelf := m.self
+		m.self = self
+		body := m.messageBody(&r.msg, width, &context)
+		m.self = previousSelf
+		indent := []run{lead}
+		assembled := make([]transcriptRow, 0, len(body.rows))
+		for _, line := range body.rows {
+			assembled = append(assembled, transcriptRow{kind: rowDecor, runs: append(slicesCloneRuns(indent), line.Runs...)})
+		}
+		images := slices.DeleteFunc(m.shownPreviews(messageKey(r.msg)), func(image *imagePreview) bool {
+			return image.cols+frameCols > width
+		})
+		first := len(out)
+		out = m.appendBodyRows(out, &r.msg, body, assembled, indent, images)
+		for i := first; i < len(out); i++ {
+			out[i].key = r.key.extra()
+		}
+	})
 	return out
 }
 

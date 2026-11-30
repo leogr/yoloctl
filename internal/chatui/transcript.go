@@ -133,20 +133,36 @@ func dayLabel(t time.Time) string {
 
 // body returns the message's display lines and rows for width, cached.
 func (m *Model) body(msg *Message, width int) cachedBody {
+	return m.messageBody(msg, width, nil)
+}
+
+// messageBody lays out a transcript message or the context shown in a
+// question's detail. The detail always uses rendered Markdown.
+func (m *Model) messageBody(msg *Message, width int, questionContext *string) cachedBody {
 	key := messageKey(*msg)
+	sourceMode := m.source && questionContext == nil
 	// A server artifact shows as a file chip; its announcement URL is never
 	// a link. Images published with a message show as chips where their
 	// markers are; a typed look-alike marker stays text. Source view and
 	// Alt+Y keep the original text.
 	text, tokens, chips := msg.Text, []rune(nil), []string(nil)
-	if !m.source {
+	if !sourceMode {
 		text, tokens, chips = chipText(msg)
 	}
 	// Command fences are decided on the original bytes after the attachment
 	// chips' substitution, before the image characters become spaces and
 	// before any cleaning; their places are found through the same steps.
 	commandSource := text
-	if !m.source {
+	commandDisplay := chatimage.NeutralizeText
+	if questionContext != nil {
+		text = *questionContext
+		self := m.self
+		commandDisplay = func(prefix string) string {
+			// Map the fence through the same prefix removal that produced
+			// the detail text. Admission still sees the original fence.
+			return chatimage.NeutralizeText(shownContext(plain(prefix), self))
+		}
+	} else if !sourceMode {
 		// A quick-reply question shows its context here and its prompt and
 		// choices as rows after it (choiceRows); copies keep the Markdown.
 		if c, ok := m.messageChoices(msg); ok && len(tokens) == 0 {
@@ -192,19 +208,19 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	}
 	body, ok := m.bodyCache[key]
 	changed := false
-	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
+	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
 		changed = true
-		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: m.source, me: m.self, width: -1, commandSource: commandSource}
+		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
 		// map for exactly the lines it returns) when chat draws diagrams.
 		// source is the text command fences are decided on for this parse:
 		// the parsed text before its image characters became spaces.
 		parse := func(text, source string) []displayLine {
 			next.commandSource = source
-			if m.opts.Mermaid != nil && !m.source {
-				return m.parseDiagrams(key, text, width, &next) // drawings are for this width
+			if m.opts.Mermaid != nil && !sourceMode {
+				return m.parseDiagrams(key, text, width, &next, commandDisplay)
 			}
-			return displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, nil, nil, m.opts.Commands, source, chatimage.NeutralizeText, m.imagePolicy(msg, msg.Text, pictures), m.linkPolicy(key, msg.Text))
+			return displayLinesMap(m.widthMethod, text, sourceMode, m.theme, m.self, nil, nil, m.opts.Commands, source, commandDisplay, next.images, next.links)
 		}
 		base := parse(text, commandSource)
 		if len(tokens) > 0 {
@@ -241,11 +257,11 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 		}
 		next.base, next.keys, next.lines, next.proposed = base, keys, lines, proposed
 		next.refs = hasRefs(base)
-		if ok && m.anchor != nil && m.anchor.key == key && body.fenceAt != nil && next.fenceAt != nil {
+		if questionContext == nil && ok && m.anchor != nil && m.anchor.key == key && body.fenceAt != nil && next.fenceAt != nil {
 			m.anchor.line, m.anchor.offset = carryLine(body, next, m.anchor.line, m.anchor.offset)
 		}
 		body = next
-		if !m.source && len(m.tableRows[key]) > 0 {
+		if !sourceMode && questionContext == nil && len(m.tableRows[key]) > 0 {
 			valid := map[markdownview.TableRowID]bool{}
 			for _, record := range markdownview.TableRecords(markdownview.Document{Lines: lines}) {
 				valid[record.ID] = true
@@ -280,7 +296,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 			}
 		}
 	}
-	if changed {
+	if changed && questionContext == nil {
 		m.bodyCache[key] = body // an unchanged entry is not written again
 	}
 	return body
@@ -372,12 +388,6 @@ func (m *Model) transcript(width int) []transcriptRow {
 				runs: append(slicesCloneRuns(indent), m.clipMarked(label, textWidth)...)})
 		}
 		body := m.body(msg, textWidth)
-		// Each shown image follows the displayed row holding its chip.
-		previewsAt := map[int][]*imagePreview{}
-		for _, p := range m.shownPreviews(key) {
-			n := m.previewRow(msg, body.lines, body.rows, p.chip)
-			previewsAt[n] = append(previewsAt[n], p)
-		}
 		inert, artifact := !m.canPreview(msg) && !m.previewShown(msg), msg.Artifact != nil
 		var assembled []transcriptRow
 		if a, ok := m.rowCache[key]; ok && rowCache != nil && assembleRowCache && a.reuses(body.rows, mark, inert, artifact) {
@@ -389,15 +399,7 @@ func (m *Model) transcript(width int) []transcriptRow {
 			scratch = assembleRows(scratch[:0], key, body.rows, mark, inert, artifact)
 			assembled = scratch
 		}
-		for n, row := range assembled {
-			rows = append(rows, row)
-			for _, p := range previewsAt[n] {
-				rows = append(rows, m.previewRows(msg, key, len(body.lines), indent, p)...)
-			}
-		}
-		for _, p := range previewsAt[-1] { // no displayed row: after the text
-			rows = append(rows, m.previewRows(msg, key, len(body.lines), indent, p)...)
-		}
+		rows = m.appendBodyRows(rows, msg, body, assembled, indent, m.shownPreviews(key))
 		if c, ok := m.messageChoices(msg); ok && !m.source {
 			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
 		}
@@ -412,6 +414,29 @@ func (m *Model) transcript(width int) []transcriptRow {
 		prev = msg
 	}
 	return rows
+}
+
+// appendBodyRows puts each shown image below the row holding its chip.
+func (m *Model) appendBodyRows(dst []transcriptRow, msg *Message, body cachedBody, rows []transcriptRow, indent []run, images []*imagePreview) []transcriptRow {
+	if len(images) == 0 {
+		return append(dst, rows...)
+	}
+	key := messageKey(*msg)
+	at := make(map[int][]*imagePreview)
+	for _, image := range images {
+		n := m.previewRow(msg, body.lines, body.rows, image.chip)
+		at[n] = append(at[n], image)
+	}
+	for n, row := range rows {
+		dst = append(dst, row)
+		for _, p := range at[n] {
+			dst = append(dst, m.previewRows(msg, key, len(body.lines), indent, p)...)
+		}
+	}
+	for _, p := range at[-1] { // no displayed row: after the text
+		dst = append(dst, m.previewRows(msg, key, len(body.lines), indent, p)...)
+	}
+	return dst
 }
 
 // assembledBody is one message's body rows as a transcript build assembled

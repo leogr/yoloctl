@@ -199,6 +199,7 @@ type yourCallFrame struct {
 	questions []yourCallRow
 	gaps      []string
 	order     map[string]int
+	self      string
 }
 
 // yourCallShareScan lets a test draw without the shared scan.
@@ -289,6 +290,7 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 	}
 	if f := m.yourCallFrame; f != nil {
 		f.done, f.questions, f.gaps, f.order = true, rows, gaps, order
+		f.self = b.namesFor(m.opts.Account)
 	}
 	return rows, gaps, order
 }

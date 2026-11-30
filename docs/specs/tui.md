@@ -218,7 +218,8 @@ an answer sends a literal reply immediately and Write a reply opens the composer
 [62](#source-62),
 a Your call view (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
 account across joined channels' loaded history (with answers sent from the view,
-Write a reply opening the question's composer, and each Dismiss remembered per
+the question's context rendered like the transcript, Write a reply opening
+the question's composer, and each Dismiss remembered per
 room on this computer [63](#source-63) [69](#source-69)), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`),

@@ -121,17 +121,18 @@ func (b nameBindings) resolve(token string) (string, nameState) {
 // local user: every token that names the local account, or, while that
 // account is unknown, the live nick. Cached bodies are keyed by it.
 func (m *Model) selfNames() string {
-	names := map[string]bool{}
-	if m.opts.Account == "" && m.opts.Nick != "" {
-		names[strings.ToLower(m.opts.Nick)] = true
+	if m.opts.Account == "" {
+		return strings.ToLower(m.opts.Nick)
 	}
-	if m.opts.Account != "" {
-		b := m.bindings()
-		for _, table := range []map[string]string{b.catalog, b.observed} {
-			for token := range table {
-				if a, state := b.resolve(token); state == nameUnique && a == m.opts.Account {
-					names[token] = true
-				}
+	return m.bindings().namesFor(m.opts.Account)
+}
+
+func (b nameBindings) namesFor(account string) string {
+	names := map[string]bool{}
+	for _, table := range []map[string]string{b.catalog, b.observed} {
+		for token := range table {
+			if a, state := b.resolve(token); state == nameUnique && a == account {
+				names[token] = true
 			}
 		}
 	}

@@ -34,9 +34,9 @@ type CommandFence struct {
 // the same line.
 func CommandFences(raw string) []CommandFence { return commandFences(raw, nil) }
 
-// commandFences is CommandFences for a parsed text that is display(raw)
-// cleaned (display keeps line breaks, as chat's image-character spaces do):
-// each fence is still decided on raw, and At is where it starts in the
+// commandFences finds commands in raw text before cleaning. The display
+// transform maps each original prefix to its visible form, which may omit
+// a leading mention. At is where the original fence starts in the
 // cleaned display text.
 func commandFences(raw string, display func(string) string) []CommandFence {
 	if !strings.Contains(raw, CommandInfo) || !utf8.ValidString(raw) {
