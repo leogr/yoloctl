@@ -58,45 +58,75 @@ func (d Driver) List(ctx context.Context) ([]vmapi.Instance, error) {
 		if e != nil {
 			return nil, e
 		}
-		c, e := ReadConfig(dir)
+		row, e := d.readInstance(ctx, item.Name(), dir)
 		if e != nil {
 			return nil, e
 		}
-		if c.Name != item.Name() {
-			return nil, errors.New("VM identity mismatch")
-		}
-		live, e := running(dir)
-		if e != nil {
-			return nil, e
-		}
-		status := "Stopped"
-		detail := ""
-		if live {
-			status = "Running"
-			s, err := readState(dir)
-			if err != nil {
-				return nil, err
-			}
-			if err := checkHostStoragePause(ctx, s); err != nil {
-				if !errors.Is(err, vmapi.ErrHostStoragePaused) {
-					return nil, err
-				}
-				status, detail = "Paused", err.Error()
-			}
-		}
-		mem, e := Bytes(c.Spec.Memory)
-		if e != nil {
-			return nil, e
-		}
-		disk, e := Bytes(c.Spec.Disk)
-		if e != nil {
-			return nil, e
-		}
-		rows = append(rows, vmapi.Instance{Name: c.Name, Status: status, StatusDetail: detail, VMType: d.Kind(), Arch: "x86_64", CPUs: c.Spec.CPUs, Memory: mem, Disk: disk, Dir: dir})
+		rows = append(rows, row)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	return rows, nil
 }
+
+// Lookup reads just this instance. Missing metadata inside an existing
+// directory is an error for the requested VM.
+func (d Driver) Lookup(ctx context.Context, name string) (vmapi.Instance, bool, error) {
+	dir, err := d.InstanceDir(name)
+	if err != nil {
+		return vmapi.Instance{}, false, err
+	}
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return vmapi.Instance{}, false, nil
+	}
+	if err != nil {
+		return vmapi.Instance{}, false, err
+	}
+	if !info.IsDir() {
+		return vmapi.Instance{}, false, errors.New("invalid Firecracker instance directory")
+	}
+	inst, err := d.readInstance(ctx, name, dir)
+	return inst, err == nil, err
+}
+
+func (d Driver) readInstance(ctx context.Context, name, dir string) (vmapi.Instance, error) {
+	c, e := ReadConfig(dir)
+	if e != nil {
+		return vmapi.Instance{}, e
+	}
+	if c.Name != name {
+		return vmapi.Instance{}, errors.New("VM identity mismatch")
+	}
+	live, e := running(dir)
+	if e != nil {
+		return vmapi.Instance{}, e
+	}
+	status := "Stopped"
+	detail := ""
+	if live {
+		status = "Running"
+		s, err := readState(dir)
+		if err != nil {
+			return vmapi.Instance{}, err
+		}
+		if err := checkHostStoragePause(ctx, s); err != nil {
+			if !errors.Is(err, vmapi.ErrHostStoragePaused) {
+				return vmapi.Instance{}, err
+			}
+			status, detail = "Paused", err.Error()
+		}
+	}
+	mem, e := Bytes(c.Spec.Memory)
+	if e != nil {
+		return vmapi.Instance{}, e
+	}
+	disk, e := Bytes(c.Spec.Disk)
+	if e != nil {
+		return vmapi.Instance{}, e
+	}
+	return vmapi.Instance{Name: c.Name, Status: status, StatusDetail: detail, VMType: d.Kind(), Arch: "x86_64", CPUs: c.Spec.CPUs, Memory: mem, Disk: disk, Dir: dir}, nil
+}
+
 func (d Driver) Create(ctx context.Context, name string, spec vmapi.Spec) error {
 	image, files, e := cachedImage(spec.Image)
 	if e != nil {

@@ -12,8 +12,11 @@ transport, process termination proof and the fixed controller service from
 controller operations. `internal/vm` selects the persisted bootstrap backend.
 Empty/legacy selection means Lima; Firecracker is registered only on Linux
 amd64. Reads never boot VMs. Host lookup uses only the selected adapter,
-rejecting conflicting foreign metadata; guest lookup reports only its own space. [1](#source-1)
-[2](#source-2) [3](#source-3)
+rejecting conflicting foreign metadata. A targeted Firecracker lookup reads
+only the named instance. Unreadable metadata for that target still causes an
+error, as it does in the whole-adapter inventory. Guest lookup reports only
+its own space. [1](#source-1)
+[2](#source-2) [3](#source-3) [14](#source-14)
 
 [FACT] New Linux amd64 spaces default to Firecracker; other builds default to
 Lima. Empty persisted backends remain Lima. Before a Firecracker create or
@@ -66,3 +69,4 @@ observations. [5](#source-5)
 11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L183) — `startControllerSpaceImpl` before compatibility/disk work.
 12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L87) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.
+14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L73) — `Lookup` and the shared inventory reader.

@@ -446,6 +446,11 @@ func lookup(ctx context.Context, name string, d vmapi.Driver) (Instance, bool, e
 				return Instance{}, false, err
 			}
 		}
+		if target, ok := d.(interface {
+			Lookup(context.Context, string) (vmapi.Instance, bool, error)
+		}); ok {
+			return target.Lookup(ctx, name)
+		}
 	}
 	rows, err := list(ctx)
 	if err != nil {
