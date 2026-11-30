@@ -28,6 +28,7 @@ type referenceLookup struct {
 	// back is set instead when the fetch returns to a back entry.
 	origin backEntry
 	back   *backEntry
+	pinned bool
 }
 
 const (
@@ -38,12 +39,19 @@ const (
 // clearReference cancels the fetch in progress, if any, and its line.
 func (m *Model) clearReference() {
 	if m.reference != nil {
+		if m.reference.pinned {
+			m.pins.list = nil
+		}
 		m.clearInfo()
 	}
 	m.reference = nil
 }
 
 func (m *Model) lookupReference(target string) tea.Cmd {
+	return m.lookupReferenceFor(target, false)
+}
+
+func (m *Model) lookupReferenceFor(target string, pinned bool) tea.Cmd {
 	switch {
 	case m.reference != nil:
 		m.say(levelInfo, "Still opening the previous message")
@@ -58,7 +66,11 @@ func (m *Model) lookupReference(target string) tea.Cmd {
 		m.say(levelInfo, "Can't open that message until you join a channel")
 		return nil
 	}
-	r := &referenceLookup{id: rand.Text(), target: target, channels: m.joinedReferenceChannels(), origin: m.snapshot()}
+	channels := []string{m.name}
+	if !pinned {
+		channels = m.joinedReferenceChannels()
+	}
+	r := &referenceLookup{id: rand.Text(), target: target, channels: channels, origin: m.snapshot(), pinned: pinned}
 	m.reference = r
 	m.say(levelInfo, noticeOpening)
 	return m.nextReference()
@@ -77,8 +89,7 @@ func (m *Model) joinedReferenceChannels() []string {
 func (m *Model) nextReference() tea.Cmd {
 	r := m.reference
 	if len(r.channels) == 0 {
-		m.reference = nil
-		m.say(levelInfo, noticeMissing)
+		m.referenceMissing(r)
 		return nil
 	}
 	channel := r.channels[0]
@@ -101,11 +112,11 @@ func (m *Model) referenceResult(msg ReferenceLookupMsg) tea.Cmd {
 	}
 	switch {
 	case msg.Err != nil:
-		m.reference = nil
+		m.clearReference()
 		m.say(levelWarn, "Couldn't open that message in "+msg.Channel+": "+oneLine(msg.Err.Error()))
 		return nil
 	case msg.Message.ID != r.target || msg.Message.Channel != msg.Channel:
-		m.reference = nil
+		m.clearReference()
 		m.say(levelWarn, "Couldn't open that message: "+msg.Channel+" returned a different record")
 		return nil
 	}
@@ -123,10 +134,12 @@ func (m *Model) requestPage(r *referenceLookup, channel string) tea.Cmd {
 func (m *Model) windowPage(msg WindowPageMsg) {
 	if r := m.reference; r != nil && r.page != "" && msg.ID == r.page && strings.EqualFold(msg.Channel, r.pageChannel) {
 		m.openPage(r, msg)
+		m.pinHistoryWindow(msg)
 		return
 	}
 	if v := m.views[strings.ToLower(msg.Channel)]; v != nil && v.win != nil && v.win.edge != nil && v.win.edge.id == msg.ID {
 		m.within(v.name, func() { m.edgePage(msg) })
+		m.pinHistoryWindow(msg)
 	}
 }
 
@@ -145,13 +158,16 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 		return
 	}
 	if !slices.ContainsFunc(msg.Messages, func(x Message) bool { return x.ID == r.target }) {
-		m.say(levelInfo, noticeMissing)
+		m.referenceMissing(r)
 		return
 	}
 	v := m.views[strings.ToLower(msg.Channel)]
 	if v == nil || v.deleted || v.membership != "joined" {
 		m.say(levelWarn, "Couldn't open that message: "+msg.Channel+" is no longer joined")
 		return
+	}
+	if r.pinned {
+		m.pins.list = nil
 	}
 	if v != m.cur {
 		m.switchTo(v.name)
@@ -180,4 +196,15 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 		m.boundWindow()
 	}
 	m.trimAggregate()
+}
+
+func (m *Model) referenceMissing(r *referenceLookup) {
+	m.reference = nil
+	if r.pinned && m.pinsAvailable(m.cur) && m.pins.list != nil {
+		m.resetPinList(m.pins.list)
+		m.openOverlay(overlayState{kind: overlayPinned})
+		m.say(levelInfo, "Message unavailable")
+		return
+	}
+	m.say(levelInfo, noticeMissing)
 }

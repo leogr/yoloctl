@@ -52,10 +52,17 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		// already apply their scroll multiplier and send high-resolution
 		// trackpad gestures as many events, so more rows would jump.
 		if m.overlay != nil {
+			m.overlay.followSelection = false
 			switch mo.Button {
 			case tea.MouseWheelUp:
+				if m.overlay.kind == overlayPinned {
+					m.overlay.index = max(m.overlay.index-1, 0)
+				}
 				m.overlay.scroll = max(m.overlay.scroll-1, 0)
 			case tea.MouseWheelDown:
+				if m.overlay.kind == overlayPinned {
+					m.overlay.index = min(m.overlay.index+1, max(m.pinRows()-1, 0))
+				}
 				m.overlay.scroll++
 			}
 			m.hover = hoverKey{} // the rows moved under the pointer
@@ -411,6 +418,12 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			}
 		}
 	case hitOverlayRow:
+		if m.overlay != nil && m.overlay.kind == overlayPinned {
+			if h.id != "" && h.id == m.pinRowID(h.item) {
+				return m.activatePinned(h.item)
+			}
+			return nil
+		}
 		if m.overlay != nil && m.overlay.kind == overlayFilter {
 			m.overlay.index = h.item
 			m.toggleFilterChoice()

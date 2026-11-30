@@ -44,6 +44,7 @@ type channelDriver struct {
 	channels       map[string]*channelState
 	emit           func(Event)
 	control        *pendingChannelAction
+	pins           *pendingPins
 	history        *channelHistory
 	queue          []*channelHistory
 	batchOwner     map[string]string
@@ -116,6 +117,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	}
 	stopInitial()
 	d.wire.epoch = ready.Epoch
+	d.wire.channelPins = ready.ChannelPins
 	d.origin = h.Generation
 	d.wire.allowedChannel = func(channel string) bool { return d.channels[channel] != nil && !d.channels[channel].deleted }
 	for _, channel := range h.Channels {
@@ -126,7 +128,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	d.channels[h.Channel].membership = "unknown"
 	d.channels[h.Channel].until = deadlineAfter(d.wire.replyTimeout)
 	limits.MaxBytes = min(limits.MaxBytes, MaxMessageBytes)
-	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.wire.header.Attachments})
+	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins})
 	d.availabilityKnown = true
 	d.emitAvailability()
 	// The header establishes identity, not whether the server applied the
@@ -179,7 +181,7 @@ func (d *channelDriver) addChannel(name, membership string) {
 	h := d.wire.header
 	h.Channel = name
 	state := &channelState{membership: membership, bootstrap: "unknown"}
-	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange}
+	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange, channelPins: d.wire.channelPins}
 	state.adapter.emit = func(event Event) {
 		event.Channel = name
 		if event.Kind == "members" {
@@ -280,6 +282,7 @@ func (d *channelDriver) send(send Send) error {
 }
 
 func (d *channelDriver) endPending(err error) {
+	d.cancelPins("", err)
 	for name, channel := range d.channels {
 		if pending := channel.adapter.pending; pending != nil {
 			d.emit(Event{Kind: "delivery", Channel: name, ID: pending.ID, State: "uncertain", Err: err})
@@ -312,6 +315,9 @@ func (d *channelDriver) controlDeadline() time.Time {
 
 func (d *channelDriver) deadlines() error {
 	now := time.Now()
+	if d.pins != nil && !d.pins.until.IsZero() && now.After(d.pins.until) {
+		d.cancelPins("", errors.New("pin response timed out; inspect current pins before retrying"))
+	}
 	if d.control != nil && !d.control.until.IsZero() && now.After(d.control.until) {
 		return errors.New("channel action acknowledgment timed out; outcome uncertain")
 	}
@@ -335,6 +341,10 @@ func (d *channelDriver) deadlines() error {
 }
 
 func (d *channelDriver) gap() {
+	d.cancelPins("", errors.New("pin reply lost in an AIRC event gap; inspect current pins before retrying"))
+	if d.wire.channelPins {
+		d.emit(Event{Kind: "pins", Pins: &PinEvent{Kind: "gap"}})
+	}
 	d.availabilityKnown = false
 	d.emitAvailability()
 	d.historyGap(errors.New("AIRC event buffer has a gap; missing history is not proof of failed delivery"))

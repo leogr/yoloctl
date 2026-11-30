@@ -251,6 +251,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	opts.Control = func(a chatui.Action) tea.Cmd {
 		return s.control(a, s.readCatalog)
 	}
+	opts.Pins = s.pinControl
 	opts.RefreshChannels = func() tea.Cmd {
 		return func() tea.Msg { return s.refreshCatalog() }
 	}
@@ -514,11 +515,39 @@ func (l *chatLink) unread() []tea.Msg {
 		case s := <-l.outgoing:
 			out = append(out, chatui.DeliveryMsg{ID: s.ID, Channel: s.Channel, State: chatui.Rejected, Err: errors.New("the connection ended before this message was sent; draft retained")})
 		case a := <-l.actions:
-			out = append(out, chatui.ControlMsg{ID: a.ID, Channel: a.Channel, Kind: a.Kind, State: "refused", Err: errors.New("the connection ended before this action was sent")})
+			err := errors.New("the connection ended before this action was sent")
+			if a.Pins != nil {
+				out = append(out, pinRefused(l.id, a, err))
+			} else {
+				out = append(out, chatui.ControlMsg{ID: a.ID, Channel: a.Channel, Kind: a.Kind, State: "refused", Err: err})
+			}
 		case r := <-l.older:
 			out = append(out, chatHistoryUnsent(r, errors.New("the connection ended before this history request was sent")))
 		default:
 			return out
+		}
+	}
+}
+
+func pinRefused(link uint64, a chatstream.Action, err error) chatui.PinResultMsg {
+	return chatui.PinResultMsg{Link: link, Event: chatstream.Event{Kind: "pins", ID: a.ID, Channel: a.Channel,
+		Action: a.Kind, State: "refused", Err: err, Pins: &chatstream.PinEvent{Kind: "error"}}}
+}
+
+func (s *chatSession) pinControl(r chatui.PinRequest) tea.Cmd {
+	return func() tea.Msg {
+		l := s.current()
+		if l == nil || l.id != r.Link || l.ctx.Err() != nil {
+			return pinRefused(r.Link, r.Action, errors.New("the chat connection changed before the pin request"))
+		}
+		queued, closed := admit(l, l.actions, r.Action)
+		switch {
+		case queued:
+			return nil
+		case closed:
+			return pinRefused(r.Link, r.Action, errors.New("the connection ended before the pin request was queued"))
+		default:
+			return pinRefused(r.Link, r.Action, errors.New("another channel action is queued"))
 		}
 	}
 }
@@ -1132,10 +1161,31 @@ func (s *chatSession) viewEvent(link *chatLink, e chatstream.Event) tea.Msg {
 	s.mu.Lock()
 	current, header := s.link, s.header
 	s.mu.Unlock()
-	if (e.Kind == "availability" || e.Kind == "history-lookup") && current != link {
+	if (e.Kind == "availability" || e.Kind == "history-lookup" || e.Kind == "pins" || e.Kind == "connection") && current != link {
 		return nil
 	}
-	return chatViewEventFor(e, header)
+	if e.Kind == "pins" {
+		return chatui.PinResultMsg{Link: link.id, Event: e}
+	}
+	switch msg := chatViewEventFor(e, header).(type) {
+	case chatui.ConnectionMsg:
+		msg.PinLink = link.id
+		return msg
+	case chatui.IncomingMsg:
+		if msg.Message.Pin != nil {
+			msg.Message.Pin.Link = link.id
+		}
+		return msg
+	case chatui.WindowPageMsg:
+		for i := range msg.Messages {
+			if msg.Messages[i].Pin != nil {
+				msg.Messages[i].Pin.Link = link.id
+			}
+		}
+		return msg
+	default:
+		return msg
+	}
 }
 
 func chatViewEvent(e chatstream.Event) tea.Msg { return chatViewEventFor(e, chatstream.Header{}) }
@@ -1147,7 +1197,7 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		if err != nil && strings.Contains(err.Error(), "IRC registration failed (433)") {
 			err = errChatNickTaken
 		}
-		return chatui.ConnectionMsg{Connected: e.Connected, MaxBytes: e.Limits.MaxBytes, MaxLines: e.Limits.MaxLines, Attachments: e.Attachments, Err: err}
+		return chatui.ConnectionMsg{Connected: e.Connected, MaxBytes: e.Limits.MaxBytes, MaxLines: e.Limits.MaxLines, Attachments: e.Attachments, ChannelPins: e.ChannelPins, Err: err}
 	case "catalog":
 		if e.Catalog == nil {
 			if e.Err != nil {
@@ -1256,5 +1306,9 @@ func chatViewMessage(m chatstream.Message, channel string, header chatstream.Hea
 			channelID = scope.ChannelID
 		}
 	}
-	return chatui.Message{ID: m.ID, ClientID: m.ClientID, Channel: channel, RoomID: header.RoomID, ChannelID: channelID, Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo, Time: m.Time, Replay: m.Replay, Older: m.Older, Delivery: chatui.Confirmed, Artifact: artifact, Attachments: attachments}
+	row := chatui.Message{ID: m.ID, ClientID: m.ClientID, Channel: channel, RoomID: header.RoomID, ChannelID: channelID, Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo, Time: m.Time, Replay: m.Replay, Older: m.Older, Delivery: chatui.Confirmed, Artifact: artifact, Attachments: attachments}
+	if m.Pin != nil {
+		row.Pin = &chatui.PinSnapshot{Mark: *m.Pin}
+	}
+	return row
 }

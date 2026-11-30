@@ -68,6 +68,7 @@ type channelView struct {
 	// membership is joining, joined, left, kicked, deleted or unknown as the
 	// stream reports it; "" means never reported (the legacy single channel).
 	membership string
+	pins       channelPins
 	// deleted: the channel was deleted while this chat was open. The view
 	// keeps its history and draft read-only until chat closes, also across
 	// an in-view reconnect; a later channel with the name is another one.
@@ -438,6 +439,9 @@ func (m *Model) catalog(msg CatalogMsg) {
 		return
 	}
 	if msg.RoomID != "" {
+		if m.opts.RoomID != "" && m.opts.RoomID != msg.RoomID {
+			m.clearPins()
+		}
 		m.opts.RoomID = msg.RoomID
 	}
 	m.catalogGeneration, m.catalogApplied = msg.Generation, msg.Applied && !msg.RuntimeUnobserved
@@ -556,6 +560,7 @@ func (m *Model) membershipChanged(msg MembershipMsg) {
 			m.addPresence(presenceSelf, "Membership in "+m.name+" is unknown after a gap")
 		}
 	})
+	m.pinMembership(msg)
 	if join && msg.State == "joined" {
 		m.showJoined(msg.Channel)
 	}

@@ -173,5 +173,6 @@ func (d *channelDriver) markDeleted(deleted []managedchat.DeletedChannel) {
 		channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
 		d.cancelChannelHistory(record.Name)
 		d.emit(Event{Kind: "membership", Channel: record.Name, State: "deleted", Err: errChannelDeleted})
+		d.cancelPins(record.Name, errChannelDeleted)
 	}
 }

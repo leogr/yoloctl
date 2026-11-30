@@ -32,6 +32,8 @@ type Message struct {
 	Artifact *Artifact
 	// Attachments are the staged artifacts this message published.
 	Attachments []Attachment
+	// Pin is a snapshot from this stream's authorized history replay.
+	Pin *PinMark
 }
 
 // Limits are the server's negotiated multiline bounds for one logical message.
@@ -69,6 +71,8 @@ type Event struct {
 	// Attachments reports, on connection, that this stream may send staged
 	// attachments (the confined client has the AIRC feature).
 	Attachments bool
+	ChannelPins bool      // negotiated on this JSONL v2 connection
+	Pins        *PinEvent // whole reply, live update or invalidation
 	Connected   bool
 	Limits      Limits
 	Members     []Member
@@ -92,6 +96,7 @@ type envelope struct {
 	Version              int             `json:"version"`
 	Epoch, Nick, Account string
 	Multiline            json.RawMessage `json:"multiline"`
+	ChannelPins          bool            `json:"channel_pins"`
 	// ServerError is a closed event's AIRC ERROR reason, if any.
 	ServerError string `json:"server_error"`
 }
@@ -107,6 +112,8 @@ type record struct {
 	Params  []string          `json:"params"`
 	Prefix  string            `json:"prefix"`
 	Tags    map[string]string `json:"tags"`
+	Pin     *pinSnapshot      `json:"pin"`
+	pinFrame
 }
 type pendingSend struct {
 	Send
@@ -148,6 +155,7 @@ type driver struct {
 	// channel-local message/roster parsing to this existing adapter.
 	exchangeFn      func(Request) (envelope, error)
 	allowedChannel  func(string) bool
+	channelPins     bool
 	replyTimeout    time.Duration
 	controlDeadline func() time.Time
 	// closedFor records why this side closed the stream (a reply deadline or
@@ -667,6 +675,9 @@ func (d *driver) rosterEvent(r record) bool {
 }
 
 func (d *driver) record(r record) error {
+	if r.Event == "pins" {
+		return nil // the finite single-channel reader does not consume shared pins
+	}
 	if r.Event == "receipt" {
 		p := d.pending
 		if p == nil || r.Receipt != p.Receipt {
@@ -748,6 +759,9 @@ func (d *driver) record(r record) error {
 			return nil
 		}
 		m := Message{ID: id, Account: r.Tags["account"], Nick: strings.SplitN(r.Prefix, "!", 2)[0], Text: r.Params[1], ReplyTo: r.Tags["+reply"], Replay: batch != nil, Older: batch != nil && batch.older}
+		if d.channelPins && m.Replay && r.Pin != nil && r.Pin.Revision != nil && r.Pin.Pinned != nil {
+			m.Pin = &PinMark{Revision: *r.Pin.Revision, Pinned: *r.Pin.Pinned}
+		}
 		if r.Command == "PRIVMSG" && m.Account != "" {
 			m.Artifact = artifactFromTags(r.Tags)
 			m.Attachments = attachmentsFromTags(r.Tags, m.Text)

@@ -57,6 +57,7 @@ type Message struct {
 	Attachments []AttachmentRef
 	// Publication scope is assigned by the verified stream, never by the text.
 	RoomID, ChannelID string
+	Pin               *PinSnapshot
 }
 
 // Identity is a trusted room mapping for one authenticated account.
@@ -117,6 +118,8 @@ type ConnectionMsg struct {
 	MaxBytes, MaxLines int
 	// Attachments: this connection can send text and images as one message.
 	Attachments bool
+	ChannelPins bool
+	PinLink     uint64
 	Err         error
 }
 
@@ -280,6 +283,7 @@ type Options struct {
 	// Control runs one channel or connection-availability action and answers with
 	// ControlMsg; membership and topic changes arrive as their own messages.
 	Control func(Action) tea.Cmd
+	Pins    func(PinRequest) tea.Cmd
 	// RefreshChannels asks the host for its trusted catalog (CatalogMsg).
 	RefreshChannels func() tea.Cmd
 	// ResolveAttach checks, at action time, which box an authenticated
@@ -361,6 +365,7 @@ const (
 
 // Model implements tea.Model. Feed transport messages via the hosting program.
 type Model struct {
+	pins pinView
 	// commandGen counts redraws of the command cards' chips (their targets
 	// were read again), in every channel; it is part of each body's cache key.
 	commandGen uint64
@@ -700,8 +705,12 @@ func (m *Model) say(level noticeLevel, text string) {
 func (m *Model) touch() { m.generation++ }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.cur
 	cmd := m.updateView(msg)
-	return m, tea.Batch(cmd, m.settleReferencePreviews())
+	if before != m.cur {
+		m.pinChannelSelected()
+	}
+	return m, tea.Batch(cmd, m.settleReferencePreviews(), m.settlePins())
 }
 
 func (m *Model) updateView(msg tea.Msg) tea.Cmd {
@@ -894,6 +903,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.within(msg.Channel, func() {
 			m.observeMembers(slices.Clone(msg.Members))
+			m.channelView.pins.roster = m.channelView.pins.joined
 			m.touch()
 		})
 		m.refreshSuggest()
@@ -923,6 +933,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.captureAnchor()
 				m.incoming(msg.Message)
 				m.published(msg.Message)
+				m.pinHistory(msg.Message)
 			})
 			if m.win != nil && !msg.Message.Replay {
 				m.win.end = false // something newer exists again
@@ -946,7 +957,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case ConnectionMsg:
-		return m, m.connection(msg)
+		cmd := m.connection(msg)
+		m.pinConnection(msg)
+		return m, cmd
+	case PinResultMsg:
+		m.pinResult(msg)
 	case stoppedSpaceMsg:
 		if msg.probe == m.stopProbe && m.reopenOffered() {
 			m.stoppedSpace = msg.space
@@ -965,6 +980,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.controlDone(msg)
 	case RefreshLinkMsg:
 		m.refreshLink(msg.Link)
+		m.pinNewLink(msg.Link)
 	case RefreshResultMsg:
 		m.refreshResult(msg)
 	case ActionResultMsg:
@@ -1004,6 +1020,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case SessionMsg:
+		m.clearPins()
 		m.clearReference()
 		m.dropBack()
 		m.opts.Nick = msg.Nick
@@ -1564,7 +1581,7 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 		}
 		if actions := m.messageActions(); m.actionIndex < len(actions) {
 			id := actions[m.actionIndex].id
-			m.enterHeld = strings.HasPrefix(id, "show:") || strings.HasPrefix(id, "run:")
+			m.enterHeld = strings.HasPrefix(id, "show:") || strings.HasPrefix(id, "run:") || pinActionID(id)
 			return m.runAction(id), true
 		}
 	case "esc":
@@ -1666,6 +1683,9 @@ func (m *Model) messageActions() []messageAction {
 	}
 	if msg.ID != "" {
 		out = append(out, messageAction{"reply", "↩ Reply", "Ctrl+R"})
+	}
+	if pin, ok := m.pinAction(msg); ok {
+		out = append(out, pin)
 	}
 	out = append(out, messageAction{"copy", "Copy", "Alt+Y"})
 	if messageID(msg.ID) {
@@ -1790,6 +1810,9 @@ func (m *Model) runAction(id string) tea.Cmd {
 	if msg == nil {
 		m.say(levelWarn, "No message selected: Alt+↑ or click one")
 		return nil
+	}
+	if pinActionID(id) {
+		return m.changePin(msg, id)
 	}
 	target := m.messageName(msg)
 	if strings.HasPrefix(id, "run:") {
@@ -2361,7 +2384,8 @@ func (m *Model) append(msg Message) {
 // keeps olderAt counting only this page's inserted messages, so overflow never
 // evicts a newer one. A selection touching it is dropped with it.
 func (m *Model) evict(i int) {
-	evicted := messageKey(m.messages[i])
+	msg := m.messages[i]
+	evicted := messageKey(msg)
 	m.touch()
 	if i == 0 {
 		m.evictedOldest = true // the start of retained history is gone
@@ -2369,6 +2393,7 @@ func (m *Model) evict(i int) {
 	m.messages = slices.Delete(m.messages, i, i+1)
 	if !m.heldBeside(evicted) {
 		// A copy in the other list (window or live) still shows it.
+		delete(m.channelView.pins.marks, msg.ID)
 		delete(m.bodyCache, evicted)
 		delete(m.tableRows, evicted)
 		delete(m.choices, evicted)

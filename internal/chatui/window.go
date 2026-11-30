@@ -162,6 +162,7 @@ func (m *Model) release(gone []Message) {
 	}
 	for _, msg := range gone {
 		if key := messageKey(msg); !held[key] {
+			delete(m.channelView.pins.marks, msg.ID)
 			delete(m.bodyCache, key)
 			delete(m.tableRows, key)
 			delete(m.choices, key)

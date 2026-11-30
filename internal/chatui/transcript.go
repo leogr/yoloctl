@@ -559,6 +559,9 @@ func (m *Model) header(msg *Message, key string, w who, mark run, width int, sel
 	case w.human:
 		label("human", spaceview.Style{FG: t.Dim})
 	}
+	if m.pinnedMark(msg) {
+		label("▴ Pinned", spaceview.Style{FG: t.Brand})
+	}
 	label(msg.Time.Local().Format("15:04"), spaceview.Style{FG: t.Dim})
 	switch msg.Delivery {
 	case Pending:

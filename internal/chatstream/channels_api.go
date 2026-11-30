@@ -23,6 +23,8 @@ type Action struct {
 	// independent background catalog delivery cannot race a new-channel join.
 	// It is never supplied by the UI or forwarded to the IRC wire.
 	Catalog *Catalog
+	// Pins carries the operation-specific arguments of a typed pins action.
+	Pins *PinQuery
 }
 
 // CatalogRead correlates one host refresh locally. It is never wire authority.

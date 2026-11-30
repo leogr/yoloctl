@@ -229,6 +229,8 @@ explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 replay; see [chat presence](../digests/chat-presence.md)),
 channel navigation retained at narrow widths (a one-row strip when no side panel
 is shown, outside the participant overlay) [17](#source-17),
+shared message pins in the Channels picker, with a marker on pinned messages and
+Pin or Unpin actions for channel operators on a capable AIRC session [78](#source-78),
 quick-reply questions (a final `choices` fence drawn as transcript chips, where
 an answer sends a literal reply immediately and Write a reply opens the composer)
 [62](#source-62),
@@ -629,3 +631,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 75. <a id="source-75"></a> [Confirm chips](../digests/tui-command-confirm.md).
 76. <a id="source-76"></a> [Chat remembered unsent drafts](../digests/chat-drafts.md).
 77. <a id="source-77"></a> [Dialog frames and controls](../digests/tui-dialog-style.md).
+78. <a id="source-78"></a> [Shared message pins](../digests/chat-pins.md).

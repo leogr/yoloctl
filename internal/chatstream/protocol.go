@@ -79,6 +79,9 @@ type Request struct {
 	Reason    *string  `json:"reason,omitempty"`
 	Topic     *string  `json:"-"` // topic missing queries; pointer to empty clears
 	Attach    []Attach `json:"attach,omitempty"`
+	Cursor    string   `json:"cursor,omitempty"` // continuation for pins_list
+	MsgID     string   `json:"msgid,omitempty"`  // pins_add or pins_remove
+	MsgIDs    []string `json:"msgids,omitempty"` // pins_state
 }
 
 func (r Request) MarshalJSON() ([]byte, error) {
@@ -177,6 +180,12 @@ func decodeChannelRequest(line []byte, allowedChannel func(string) bool, attachm
 		}
 	case "back":
 	case "quit":
+	case PinsList, PinsState, PinsAdd, PinsRemove:
+		fields, valid := pinRequestFields(r)
+		if !allowedTarget(r.Channel) || !valid {
+			return r, bad
+		}
+		allowed += fields
 	default:
 		return r, bad
 	}

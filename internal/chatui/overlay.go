@@ -23,6 +23,7 @@ const (
 	overlayChannels
 	overlayFilter
 	overlayTakeOver
+	overlayPinned
 )
 
 // overlayState is the one modal panel drawn over the transcript. While it
@@ -31,6 +32,8 @@ type overlayState struct {
 	kind   overlayKind
 	scroll int
 	index  int
+	// Channels follows the selected row while navigating with the keyboard.
+	followSelection bool
 	// settings: the nickname field while editing it, and its feedback
 	nick    *editor
 	saving  bool
@@ -51,6 +54,7 @@ func (m *Model) openOverlay(o overlayState) {
 		m.clearReference()
 		m.say(levelInfo, "Stopped opening that message")
 	}
+	o.followSelection = o.kind == overlayChannels
 	m.overlay = &o
 	m.suggest = nil
 }
@@ -215,6 +219,12 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 	if k.Text != "" && k.Mod&(tea.ModCtrl|tea.ModAlt) == 0 && key != "space" {
 		return nil // text never acts inside a panel
 	}
+	if o.kind == overlayChannels {
+		switch key {
+		case "up", "down", "pgup", "pgdown":
+			o.followSelection = true
+		}
+	}
 	if o.kind == overlayFilter {
 		switch key {
 		case "alt+f":
@@ -232,7 +242,7 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.closeOverlay()
 	case "up":
 		switch o.kind {
-		case overlaySettings, overlayChannels, overlayFilter:
+		case overlaySettings, overlayChannels, overlayFilter, overlayPinned:
 			o.index = max(o.index-1, 0)
 		default:
 			o.scroll = max(o.scroll-1, 0)
@@ -242,7 +252,9 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 		case overlaySettings:
 			o.index = min(o.index+1, len(m.settingRows())-1)
 		case overlayChannels:
-			o.index = min(o.index+1, len(m.order)) // the last row opens Your call
+			o.index = min(o.index+1, m.channelPickerLast())
+		case overlayPinned:
+			o.index = min(o.index+1, max(m.pinRows()-1, 0))
 		case overlayFilter:
 			o.index = min(o.index+1, len(o.choices)-1)
 		default:
@@ -253,10 +265,29 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 			m.overlay = nil
 		}
 	case "pgup":
+		if o.kind == overlayPinned || o.kind == overlayChannels {
+			o.index = max(o.index-max(m.layout.bodyHeight-4, 1), 0)
+			break
+		}
 		o.scroll = max(o.scroll-max(m.layout.bodyHeight-2, 1), 0)
 	case "pgdown":
-		o.scroll += max(m.layout.bodyHeight-2, 1)
+		switch o.kind {
+		case overlayChannels:
+			o.index = min(o.index+max(m.layout.bodyHeight-4, 1), m.channelPickerLast())
+		case overlayPinned:
+			o.index = min(o.index+max(m.layout.bodyHeight-4, 1), max(m.pinRows()-1, 0))
+		default:
+			o.scroll += max(m.layout.bodyHeight-2, 1)
+		}
 	case "enter", "space":
+		if o.kind == overlayPinned {
+			if k.IsRepeat {
+				return nil
+			}
+			if key == "enter" {
+				m.enterHeld = true
+			}
+		}
 		return m.overlayActivate(-1)
 	}
 	return nil
@@ -272,6 +303,9 @@ func (m *Model) closeOverlay() tea.Cmd {
 		return m.overlayActivate(1)
 	}
 	m.overlay = nil
+	if o.kind == overlayPinned {
+		m.pins.list = nil
+	}
 	if o.kind == overlayConfirm {
 		m.say(levelInfo, "Attach canceled")
 	}
@@ -291,10 +325,16 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 			m.openYourCall()
 			return nil
 		}
+		if o.index == len(m.order)+1 {
+			m.openPinned()
+			return nil
+		}
 		if o.index < len(m.order) {
 			m.yourCall = nil
 			return m.chooseChannel(m.order[o.index])
 		}
+	case overlayPinned:
+		return m.activatePinned(o.index)
 	case overlayFilter:
 		m.overlay = nil
 		m.applyFilterChoices(o)
@@ -532,7 +572,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		rows = m.channelPickerRows(inner, marked)
 		for i := range rows {
 			item := -1
-			if i <= len(m.order) {
+			if i <= m.channelPickerLast() {
 				item = i
 			}
 			rowItems = append(rowItems, item)
@@ -549,6 +589,13 @@ func (m *Model) overlayLines(base []string, width int) []string {
 			rowItems = append(rowItems, item)
 		}
 		hint = "↑↓ move · Space select · Enter apply"
+	case overlayPinned:
+		title = "Pinned in " + m.name
+		rows, rowItems = m.pinnedRows(inner, marked)
+		hint = "Enter · Open message"
+		if strings.HasPrefix(m.pinRowID(o.index), "more:") {
+			hint = "Enter · More pins"
+		}
 	case overlayTakeOver:
 		title = "@" + m.opts.Nick + " is in use"
 		rows = wrapText(m.widthMethod, "Another chat session of your account is connected as @"+m.opts.Nick+". Take over disconnects that session; anything it was still sending becomes uncertain. Cancel closes this view.", inner, spaceview.Style{FG: t.Text})
@@ -573,6 +620,10 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		visible = height - 6
 	}
 	visible = max(visible, 0)
+	if (o.kind == overlayPinned || o.followSelection) && visible > 0 {
+		o.scroll = min(o.scroll, o.index)
+		o.scroll = max(o.scroll, o.index-visible+1)
+	}
 	o.scroll = min(o.scroll, max(len(rows)-visible, 0))
 	boxW := inner + 4
 	x := max((width-boxW)/2, 0)
@@ -620,7 +671,11 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	}
 	for n, item := range rowItems {
 		if row := 2 + n - o.scroll; item >= 0 && row >= 2 && row < 2+visible {
-			m.hits = append(m.hits, hit{x0: x, x1: x + boxW, y: y + row, area: hitOverlayRow, item: item})
+			var id string
+			if o.kind == overlayPinned {
+				id = m.pinRowID(item)
+			}
+			m.hits = append(m.hits, hit{x0: x, x1: x + boxW, y: y + row, area: hitOverlayRow, item: item, id: id})
 		}
 	}
 	for i := range visible {
@@ -821,6 +876,13 @@ func (m *Model) channelPickerRows(inner int, marked map[int]overlayFormatRow) []
 		note += " · shown"
 	}
 	rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, m.yourCallHeading(), 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText(note, spaceview.Style{FG: t.Dim}))
+	if m.pinsAvailable(m.cur) {
+		marker := "  "
+		if m.overlay.index == len(m.order)+1 {
+			marker = spaceview.StyleText("› ", spaceview.Style{FG: t.Brand, Bold: true})
+		}
+		rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, "Pinned", 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText("shared pins in "+m.name, spaceview.Style{FG: t.Dim}))
+	}
 	rows = append(rows, "", spaceview.StyleText("/join NAME follows another channel; /part leaves one, keeping its draft.", spaceview.Style{FG: t.Dim}))
 	if m.catalogUnobserved {
 		rows = append(rows, spaceview.StyleText("Server application not checked; use chat status.", spaceview.Style{FG: t.Dim}))
@@ -1132,4 +1194,59 @@ func terminalPeekLabel(mode string) string {
 		return "live · Act here"
 	}
 	return "read-only screen"
+}
+
+func (m *Model) channelPickerLast() int {
+	n := len(m.order)
+	if m.pinsAvailable(m.cur) {
+		n++
+	}
+	return n
+}
+
+func (m *Model) pinnedRows(width int, marked map[int]overlayFormatRow) ([]string, []int) {
+	list := m.pins.list
+	if list == nil {
+		return nil, nil
+	}
+	dim := spaceview.Style{FG: m.theme.Dim}
+	var rows []string
+	var rowItems []int
+	for index, item := range list.items {
+		marker := "  "
+		if index == m.overlay.index {
+			marker = "› "
+		}
+		runs := []run{deco(marker+item.Time.Local().Format("15:04")+"  ", dim)}
+		sender := m.markedRuns(deco(oneLine(item.Sender), dim), true)
+		runs = append(runs, m.clipMarked(sender, max(width/3, 1))...)
+		runs = append(runs, deco("  ", dim))
+		if left := width - runsWidth(m.widthMethod, runs); left > 0 {
+			snippet := m.markedRuns(deco(oneLine(item.Snippet), spaceview.Style{FG: m.theme.Text}), true)
+			runs = append(runs, m.clipMarked(snippet, left)...)
+		}
+		marked[len(rows)] = overlayFormatRow{runs: runs}
+		rows = append(rows, paint(m.widthMethod, runs, runsWidth(m.widthMethod, runs), 0, nil, spaceview.Style{}))
+		rowItems = append(rowItems, index)
+	}
+	if list.next != "" {
+		marker := "  "
+		if len(list.items) == m.overlay.index {
+			marker = "› "
+		}
+		rows = append(rows, spaceview.StyleText(marker+"More pins", spaceview.Style{FG: m.theme.Brand}))
+		rowItems = append(rowItems, len(list.items))
+	}
+	switch {
+	case list.error != "":
+		rows = append(rows, m.overlayText(marked, len(rows), "", deco(list.error, spaceview.Style{FG: m.theme.Bad}), width))
+	case !list.loaded:
+		rows = append(rows, spaceview.StyleText("Loading pins…", dim))
+	case len(list.items) == 0:
+		rows = append(rows, spaceview.StyleText("No pinned messages", dim))
+	}
+	if m.notice == "Message unavailable" {
+		rows = append(rows, spaceview.StyleText(m.notice, spaceview.Style{FG: m.theme.Warn}))
+	}
+	return rows, rowItems
 }

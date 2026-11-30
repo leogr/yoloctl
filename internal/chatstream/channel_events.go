@@ -28,11 +28,18 @@ func (d *channelDriver) finishControlCode(state, code string, err error) {
 }
 
 func (d *channelDriver) action(action Action) error {
+	switch action.Kind {
+	case PinsList, PinsState, PinsAdd, PinsRemove:
+		return d.pinsAction(action)
+	}
 	refuseCode := func(code, message string) error {
 		d.emit(Event{Kind: "control", Channel: action.Channel, ID: action.ID, Action: action.Kind, State: "refused", Code: code, Err: errors.New(message)})
 		return nil
 	}
 	refuse := func(message string) error { return refuseCode("", message) }
+	if action.Pins != nil {
+		return refuse("unexpected pin request")
+	}
 	if action.Kind == "away" || action.Kind == "back" {
 		return d.availabilityAction(action)
 	}
@@ -147,6 +154,10 @@ func numeric(command string) bool {
 }
 
 func (d *channelDriver) record(r record) error {
+	if r.Event == "pins" {
+		d.pinRecord(r)
+		return nil
+	}
 	if r.Event == "receipt" {
 		for name, channel := range d.channels {
 			if p := channel.adapter.pending; p != nil && p.Receipt == r.Receipt {
@@ -310,6 +321,9 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 		id = d.control.ID
 	}
 	d.emit(Event{Kind: "membership", Channel: name, ID: id, State: state})
+	if state != "joined" {
+		d.cancelPins(name, errors.New("channel access ended before the pin reply"))
+	}
 	if matching {
 		d.finishControl("confirmed", nil)
 	} else if state == "kicked" && d.control != nil && d.control.Channel == name {
