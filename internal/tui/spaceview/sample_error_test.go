@@ -86,3 +86,37 @@ func TestOneFrameDiskWarningsReachTheFooter(t *testing.T) {
 		})
 	}
 }
+
+// Severity, not text, orders one frame's toasts; a newer frame's events
+// replace those still waiting instead of queueing behind them.
+func TestToastsInTurnFollowSeverityAndTheNewestFrame(t *testing.T) {
+	m := fixtureModel(t, 140, 60)
+	m.View()
+	m.sayEvents([]event{
+		{text: "a notice"},
+		{text: "b warning", warn: true},
+		{text: "z critical", bad: true},
+	})
+	var shown []string
+	for m.toast != nil {
+		shown = append(shown, m.toast.text)
+		if len(shown) == 1 {
+			// A newer frame before the first expires: it replaces what waits.
+			m.sayEvents([]event{{box: "coder", text: "stopped"}})
+			shown = append(shown, m.toast.text)
+		}
+		m.Update(tickMsg(m.toast.until))
+	}
+	if want := []string{"z critical", "coder stopped"}; fmt.Sprint(shown) != fmt.Sprint(want) {
+		t.Fatalf("toasts %q, want %q", shown, want)
+	}
+	m.sayEvents([]event{{text: "a notice"}, {text: "b warning", warn: true}, {text: "z critical", bad: true}})
+	var order []string
+	for m.toast != nil {
+		order = append(order, m.toast.text)
+		m.Update(tickMsg(m.toast.until))
+	}
+	if want := []string{"z critical", "b warning", "a notice"}; fmt.Sprint(order) != fmt.Sprint(want) {
+		t.Fatalf("order %q, want %q", order, want)
+	}
+}

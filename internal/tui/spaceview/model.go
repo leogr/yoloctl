@@ -363,7 +363,7 @@ func (m *Model) say(text string, bad bool) {
 // sayEvents shows one frame's events worst first, one toast each: several
 // in one frame (both disks crossing, an OOM kill with a transition) each
 // reach the footer in turn instead of the last replacing the others. A newer
-// frame's events come before the ones still waiting.
+// frame's events replace the ones still waiting, so the footer stays current.
 func (m *Model) sayEvents(events []event) {
 	if len(events) == 0 {
 		return
@@ -384,7 +384,7 @@ func (m *Model) sayEvents(events []event) {
 		}
 		return strings.Compare(a.box+" "+a.text, b.box+" "+b.text)
 	})
-	m.later = append(ordered[1:], m.later...)
+	m.later = ordered[1:]
 	m.sayEvent(ordered[0])
 }
 
