@@ -89,8 +89,8 @@ degradation order and wide titles.
 3. <a id="source-3"></a> [Composer](../../internal/tui/panes/compose.go#L11-L321) — `barColors`, `Compose`, `drawBorders`, `drawBar`.
 4. <a id="source-4"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L221-L365) — `TestCanSplitCountsBars`, `TestBarAndBorderHitTesting`, `TestPreviewClampsAndCommitsOnce`, `TestPreviewKeepsEveryPaneAtSkewedRatios`.
 5. <a id="source-5"></a> [Composer tests](../../internal/tui/panes/compose_test.go#L74-L387) — goldens in panes/testdata.
-6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2653-L2839) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
+6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2668-L2854) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
 7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L308) — `chromeAt`, `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
-8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L399-L458) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
+8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L408-L467) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
 9. <a id="source-9"></a> [Gesture tests](../../internal/tui/chrome_gestures_test.go#L1-L599) — `TestStripCloseAndReleaseActivation`, `TestResizeDragPreviewsThenCommitsOnce`, `TestSeparatorBarIsASplitHandle` and the others.
 10. <a id="source-10"></a> [Tab removal](../../internal/tui/tabs/tabs.go#L92-L129) — `ClosePane`, `remove`, and `Select`; `remove_test.go` covers selection and acknowledgement.

@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -17,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -27,12 +30,14 @@ import (
 const presentEnv = "YOLOCTL_PRESENT"
 
 // presentClaim is what the chip showed: the class, the space of the view
-// that drew it, that space's disk and, for a box, its declaration ID.
+// that drew it, that space's disk, for a box its declaration ID and, for a
+// Confirm, the losses the popup named.
 type presentClaim struct {
-	Class  string `json:"class"`
-	Space  string `json:"space"`
-	DiskID string `json:"disk_id"`
-	BoxID  string `json:"box_id,omitempty"`
+	Class   string   `json:"class"`
+	Space   string   `json:"space"`
+	DiskID  string   `json:"disk_id"`
+	BoxID   string   `json:"box_id,omitempty"`
+	Warning []string `json:"warning,omitempty"`
 }
 
 // presented is this process's claim, read and removed at start.
@@ -59,9 +64,9 @@ func decodePresent(value string) (presentClaim, error) {
 	var c presentClaim
 	d := json.NewDecoder(strings.NewReader(value))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&c); err != nil || d.More() || c.Class != controller.PresentRun ||
+	if err := d.Decode(&c); err != nil || d.More() ||
 		layout.ValidateExistingSpaceName(c.Space) != nil || layout.ValidateIdentity(c.DiskID) != nil ||
-		c.BoxID != "" && layout.ValidateIdentity(c.BoxID) != nil {
+		c.BoxID != "" && layout.ValidateIdentity(c.BoxID) != nil || !validWarning(c.Class, c.Warning) {
 		return presentClaim{}, errors.New("this tab's chip value is not valid; nothing was run")
 	}
 	return c, nil
@@ -72,18 +77,28 @@ func (c presentClaim) encode() string {
 	return string(raw)
 }
 
-// runLine is one line of the fixed one-click list: the flags it accepts and
-// the shape of its arguments. Anything else is not one click.
+// runLine is one line of the presented list: the flags it accepts, the
+// shape of its arguments and its class. Anything else is not a chip.
 type runLine struct {
 	flags map[string]bool
 	args  func(args []string, dash int) bool
 	box   bool // the first argument is a box the chip must show
+	// confirm: the line always asks first (⚠ Confirm). box exec is Run on
+	// an ordinary box and Confirm where its warning is not empty.
+	confirm bool
 }
 
-// runLines is the fixed one-click list of B2b-1: commands a box operator of
-// the space could run that remove or replace nothing (box destroy and box
-// recreate are operator commands too, and always ask first). The view, the
-// TUI and the controller all check this one table.
+// oneBox is the argument shape of a line that names one box and nothing
+// else.
+func oneBox(args []string, dash int) bool {
+	return len(args) == 1 && dash < 0 && layout.ValidateName("agentbox", args[0]) == nil
+}
+
+// runLines is the presented list. Run: commands a box operator of the
+// space could run that remove or replace nothing. Confirm: box destroy, box
+// recreate and box cache clear, and box exec on a privileged box or the
+// chat server, which the person approves in the TUI's popup first. The
+// view, the TUI and the controller all check this one table.
 var runLines = map[string]runLine{
 	"box.list": {
 		flags: map[string]bool{"space": true, "json": true, "running": true, "runtime": true, "state": true, "workdir": true},
@@ -96,6 +111,95 @@ var runLines = map[string]runLine{
 		},
 		box: true,
 	},
+	"box.destroy": {
+		flags: map[string]bool{"space": true, "force": true, "keep-manifest": true},
+		args:  oneBox, box: true, confirm: true,
+	},
+	"box.recreate": {
+		flags: map[string]bool{"space": true, "force": true, "clear-cache": true, "no-attach": true},
+		args:  oneBox, box: true, confirm: true,
+	},
+	"box.cache.clear": {
+		flags: map[string]bool{"space": true},
+		args:  oneBox, box: true, confirm: true,
+	},
+}
+
+// The losses a Confirm popup names, as tokens: presentWarning makes them
+// from what the controller reads about the box, the TUI draws them, and the
+// worker makes them again under the lock and refuses when they differ.
+const (
+	warnContainer      = "container"         // destroy: the container and its VM-local runtime
+	warnDeclaration    = "declaration"       // destroy: the declaration and the box's chat membership
+	warnCache          = "cache"             // destroy, recreate --clear-cache, cache clear: the separate cache
+	warnEphemeral      = "ephemeral-workdir" // destroy --force: a VM-local /workdir
+	warnContainerFiles = "container-files"   // recreate: files outside the binds, and running sessions
+	warnPrivileged     = "privileged"        // exec: a privileged box, access to root in the space VM
+	warnServer         = "chat-server"       // exec: the space's chat server
+)
+
+var knownWarnings = map[string]bool{warnContainer: true, warnDeclaration: true, warnCache: true, warnEphemeral: true,
+	warnContainerFiles: true, warnPrivileged: true, warnServer: true}
+
+// validWarning reports whether tokens fit class: none for a Run, at least
+// one known token for a Confirm, each once.
+func validWarning(class string, tokens []string) bool {
+	switch class {
+	case controller.PresentRun:
+		return len(tokens) == 0
+	case controller.PresentConfirm:
+		seen := map[string]bool{}
+		for _, w := range tokens {
+			if !knownWarnings[w] || seen[w] {
+				return false
+			}
+			seen[w] = true
+		}
+		return len(tokens) > 0
+	}
+	return false
+}
+
+// flagOn is a boolean flag's last value as the CLI reads it.
+func flagOn(flags map[string][]string, name string) bool {
+	values := flags[name]
+	if len(values) == 0 {
+		return false
+	}
+	on, err := strconv.ParseBool(values[len(values)-1])
+	return err == nil && on
+}
+
+// presentWarning is what a presented line of method would lose on target t,
+// in a fixed order; empty for a Run. It is the one rule the chip, the popup
+// and the worker's check under the lock share.
+func presentWarning(method string, flags map[string][]string, t runTarget) []string {
+	var out []string
+	switch method {
+	case "box.exec":
+		if t.Server {
+			out = append(out, warnServer)
+		}
+		if t.Privileged {
+			out = append(out, warnPrivileged)
+		}
+	case "box.destroy":
+		out = append(out, warnContainer, warnCache)
+		if !flagOn(flags, "keep-manifest") {
+			out = append(out, warnDeclaration)
+		}
+		if flagOn(flags, "force") && t.Ephemeral {
+			out = append(out, warnEphemeral)
+		}
+	case "box.recreate":
+		out = append(out, warnContainerFiles)
+		if flagOn(flags, "clear-cache") {
+			out = append(out, warnCache)
+		}
+	case "box.cache.clear":
+		out = append(out, warnCache)
+	}
+	return out
 }
 
 // checkRunLine reports why a parsed command is not a line of the fixed
@@ -167,48 +271,99 @@ func parseRunLine(root *cobra.Command, argv []string) (method string, flags map[
 	return commandMethod(c), flags, args, dash, true
 }
 
-// runArgv is the fixed-list line a pinned argv is, with its box ("" for a
-// space-wide line), or why it is not one. sourceSpace is the space of the
-// view the card is in: an operator of that space has no authority in
-// another.
-func runArgv(root *cobra.Command, argv []string, sourceSpace string) (box string, err error) {
-	method, flags, args, dash, ok := parseRunLine(root, argv)
-	if !ok {
-		return "", errors.New("not a command a chip can run")
-	}
-	if err := checkRunLine(method, flags, args, dash); err != nil {
-		return "", err
-	}
-	if spaces := flags["space"]; sourceSpace == "" || len(spaces) == 0 || spaces[len(spaces)-1] != sourceSpace {
-		return "", errors.New("a chip runs commands of its own space only")
-	}
-	if runLines[method].box {
-		box = args[0]
-	}
-	return box, nil
+// presentedLine is a pinned argv as a line of the presented list.
+type presentedLine struct {
+	method string
+	flags  map[string][]string
+	box    string // "" for a space-wide line
+	line   runLine
 }
 
-// presentRunForTUI is the host TUI's own decision on a ▶ Run activation:
+// presentArgv is the presented-list line a pinned argv is, Run or Confirm,
+// or why it is not one. sourceSpace is the space of the view the card is
+// in: a chip runs commands of that space only.
+func presentArgv(root *cobra.Command, argv []string, sourceSpace string) (presentedLine, error) {
+	method, flags, args, dash, ok := parseRunLine(root, argv)
+	if !ok {
+		return presentedLine{}, errors.New("not a command a chip can run")
+	}
+	if err := checkRunLine(method, flags, args, dash); err != nil {
+		return presentedLine{}, err
+	}
+	if spaces := flags["space"]; sourceSpace == "" || len(spaces) == 0 || spaces[len(spaces)-1] != sourceSpace {
+		return presentedLine{}, errors.New("a chip runs commands of its own space only")
+	}
+	p := presentedLine{method: method, flags: flags, line: runLines[method]}
+	if p.line.box {
+		p.box = args[0]
+	}
+	return p, nil
+}
+
+// runArgv is the Run line a pinned argv is, with its box ("" for a
+// space-wide line), or why it is not one: a line that always asks first is
+// never one click.
+func runArgv(root *cobra.Command, argv []string, sourceSpace string) (box string, err error) {
+	p, err := presentArgv(root, argv, sourceSpace)
+	if err != nil {
+		return "", err
+	}
+	if p.line.confirm {
+		return "", fmt.Errorf("%s always asks first", strings.ReplaceAll(p.method, ".", " "))
+	}
+	return p.box, nil
+}
+
+// classFits reports whether class (with its warning) is one a line of
+// method can have: box list is Run, box exec Run or a Confirm warning about
+// the chat server or a privileged box, the others Confirm. The exact
+// warning is checked against the box under the lock.
+func classFits(method, class string, warning []string) bool {
+	line, ok := runLines[method]
+	switch {
+	case !ok || !validWarning(class, warning):
+		return false
+	case line.confirm:
+		return class == controller.PresentConfirm
+	case method == "box.exec" && class == controller.PresentConfirm:
+		for _, w := range warning {
+			if w != warnServer && w != warnPrivileged {
+				return false
+			}
+		}
+		return true
+	}
+	return class == controller.PresentRun
+}
+
+// presentRunForTUI is the host TUI's own decision on a chip's activation:
 // the line parsed again with the fence parser's refusals, a line of the
-// fixed list for space, a box ID exactly when the line names a box. It
-// returns the argv and the value binding the run to what the chip showed.
-func presentRunForTUI(line, space, disk, boxID string) ([]string, string, error) {
+// presented list for space whose class (and warning) fits it, a box ID
+// exactly when the line names a box. It returns the argv and the value
+// binding the run to what the chip showed.
+func presentRunForTUI(line, space, disk, boxID, class string, warning []string) (tui.PresentDecision, error) {
 	argv, ok := markdownview.CommandArgv(line)
 	if !ok {
-		return nil, "", errors.New("the line holds characters a chip never runs")
+		return tui.PresentDecision{}, errors.New("the line holds characters a chip never runs")
 	}
-	box, err := runArgv(newClientRootCmd(), argv, space)
+	p, err := presentArgv(newClientRootCmd(), argv, space)
 	if err != nil {
-		return nil, "", err
+		return tui.PresentDecision{}, err
 	}
-	if (box != "") != (boxID != "") {
-		return nil, "", errors.New("the chip showed no box ID")
+	if !classFits(p.method, class, warning) {
+		return tui.PresentDecision{}, errors.New("the chip's class does not fit its command")
 	}
-	claim := presentClaim{Class: controller.PresentRun, Space: space, DiskID: disk, BoxID: boxID}
+	if (p.box != "") != (boxID != "") {
+		return tui.PresentDecision{}, errors.New("the chip showed no box ID")
+	}
+	claim := presentClaim{Class: class, Space: space, DiskID: disk, BoxID: boxID, Warning: warning}
 	if _, err := decodePresent(claim.encode()); err != nil {
-		return nil, "", err
+		return tui.PresentDecision{}, err
 	}
-	return argv, presentEnv + "=" + claim.encode(), nil
+	// The flag as the CLI reads it: -f --force=false is unforced, --force=1
+	// forced.
+	asks := p.method == "box.recreate" && !flagOn(p.flags, "force")
+	return tui.PresentDecision{Argv: argv, Env: presentEnv + "=" + claim.encode(), Box: p.box, AsksAgain: asks}, nil
 }
 
 // checkPresentedCommand refuses, before anything is sent, a chip-started
@@ -217,7 +372,11 @@ func checkPresentedCommand(root *cobra.Command, argv []string) error {
 	if presented == nil {
 		return nil
 	}
-	if _, err := runArgv(root, argv, presented.Space); err != nil {
+	p, err := presentArgv(root, argv, presented.Space)
+	if err == nil && !classFits(p.method, presented.Class, presented.Warning) {
+		err = errors.New("the chip's class does not fit its command")
+	}
+	if err != nil {
 		return asUserError(fmt.Errorf("%w; nothing was run", err))
 	}
 	return nil
@@ -237,7 +396,7 @@ func presentRequest(req *controller.Request, target controllerTarget) error {
 	case target.DiskID != presented.DiskID:
 		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed; nothing was run", target.Space))
 	}
-	req.Present = &controller.Present{Class: presented.Class, DiskID: presented.DiskID, BoxID: presented.BoxID}
+	req.Present = &controller.Present{Class: presented.Class, DiskID: presented.DiskID, BoxID: presented.BoxID, Warning: presented.Warning}
 	return nil
 }
 
@@ -251,6 +410,9 @@ func admitPresentedRequest(req controller.Request, disk string) error {
 	}
 	if err := checkRunLine(req.Method, req.Flags, req.Args, req.Dash); err != nil {
 		return asUserError(fmt.Errorf("%w; nothing was run", err))
+	}
+	if !classFits(req.Method, p.Class, p.Warning) {
+		return asUserError(errors.New("the chip's class does not fit its command; nothing was run"))
 	}
 	if p.DiskID != disk {
 		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed; nothing was run", req.Space))
@@ -276,12 +438,22 @@ func presentedRequest(ctx context.Context) *controller.Present {
 	return p
 }
 
-// runTarget is the controller's verdict on one box for a Run chip: its
-// declaration ID and why exec there is not one click ("" when it is).
+// runTarget is the controller's verdict on one box for a chip: its
+// declaration ID, why exec there is not one click ("" when it is), and the
+// facts a Confirm's warning is made of (presentWarning).
 type runTarget struct {
 	Name   string `json:"name"`
 	ID     string `json:"id,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Running: the container runs. Privileged: declared privileged or a
+	// running privileged runtime. Unverified: a running runtime that is
+	// not positively confined. Server: the space's chat server.
+	// Ephemeral: its /workdir is VM-local.
+	Running    bool `json:"running,omitempty"`
+	Privileged bool `json:"privileged,omitempty"`
+	Unverified bool `json:"unverified,omitempty"`
+	Server     bool `json:"server,omitempty"`
+	Ephemeral  bool `json:"ephemeral,omitempty"`
 }
 
 // Reasons a box is not a one-click exec target. The chip shows each in its
@@ -305,25 +477,36 @@ func verdictRunTarget(box boxstate.Box, room *managedchat.Room, details *contain
 		return t
 	}
 	t.ID = box.Config.ID
+	t.Running = details != nil && details.Running
+	t.Server = protectedManagedServerTarget(room, box.Name, details)
+	t.Privileged = box.Config.Privileged
+	t.Ephemeral = !box.Config.Workdir.IsHost()
+	if t.Running {
+		// Verification is its own fact, straight from the classifier: a
+		// privileged signal never stands in for a known mode.
+		evidence := classifyRuntimeFn(details)
+		t.Privileged = t.Privileged || evidence.AnyPrivileged
+		t.Unverified = evidence.Mode == agentbox.RuntimeModeUnknown
+	}
+	// Liveness first, then verification: a stopped box or an unverified
+	// runtime is no exec target of either class.
 	switch {
 	case t.ID == "":
 		t.Reason = runNoID
-	case protectedManagedServerTarget(room, box.Name, details):
-		t.Reason = runServer
-	case box.Config.Privileged:
-		t.Reason = runPrivileged
-	case details == nil || !details.Running:
+	case !t.Running:
 		t.Reason = runStopped
-	default:
-		evidence := agentbox.ClassifyRuntime(details)
-		if evidence.AnyPrivileged {
-			t.Reason = runPrivileged
-		} else if evidence.Mode == agentbox.RuntimeModeUnknown {
-			t.Reason = runUnverified
-		}
+	case t.Unverified:
+		t.Reason = runUnverified
+	case t.Server:
+		t.Reason = runServer
+	case t.Privileged:
+		t.Reason = runPrivileged
 	}
 	return t
 }
+
+// classifyRuntimeFn is agentbox.ClassifyRuntime; tests replace it.
+var classifyRuntimeFn = agentbox.ClassifyRuntime
 
 // observeRunTargetsFn reads the verdicts of names in space, in order; tests
 // replace it.
@@ -358,17 +541,85 @@ func observeRunTargets(ctx context.Context, space string, names []string) ([]run
 	return out, nil
 }
 
-// validatePresentedExec runs under the native lock, before the endpoint is
-// chosen: the box is the one the chip showed and still a one-click target.
-func validatePresentedExec(ctx context.Context, space, name string, p *controller.Present) error {
-	targets, err := observeRunTargetsFn(ctx, space, []string{name})
+// validatePresentedBox runs under the native lock, before exec chooses its
+// endpoint or any other line's first effect: the box is the one the chip
+// showed. A Run exec must still be a one-click target; a Confirm must lose
+// exactly what the person confirmed, made again from what is read here
+// with the command's own flags, else nothing happens and the person decides
+// again.
+func validatePresentedBox(cmd *cobra.Command, space, name string, p *controller.Present) error {
+	method := commandMethod(cmd)
+	targets, err := observeRunTargetsFn(cmd.Context(), space, []string{name})
 	if err != nil {
 		return err
 	}
 	if len(targets) != 1 {
 		return errors.New("the box's verdict is unavailable; nothing was run")
 	}
-	return asUserError(presentedExecRefusal(space, targets[0], p.BoxID))
+	t := targets[0]
+	if p.Class == controller.PresentRun {
+		return asUserError(presentedExecRefusal(space, t, p.BoxID))
+	}
+	flags := map[string][]string{}
+	for flag := range runLines[method].flags {
+		if f := cmd.Flags().Lookup(flag); f != nil && f.Changed {
+			flags[flag] = []string{f.Value.String()}
+		}
+	}
+	return asUserError(presentedConfirmRefusal(space, method, flags, t, p))
+}
+
+// presentedConfirmRefusal is why a confirmed line does not run on t, or
+// nil: another box, a stopped or unverified exec target, or losses that are
+// no longer the ones the popup named.
+func presentedConfirmRefusal(space, method string, flags map[string][]string, t runTarget, p *controller.Present) error {
+	where := space + "/" + t.Name
+	switch {
+	case t.Reason == runMissing:
+		return fmt.Errorf("%s no longer exists. Nothing was run", where)
+	case t.ID == "":
+		return fmt.Errorf("%s has no declaration ID now, so it is not the box the chip showed (%s). Nothing was run", where, shortBoxID(p.BoxID))
+	case t.ID != p.BoxID:
+		return fmt.Errorf("%s is not the box the chip showed (%s; now %s). Nothing was run", where, shortBoxID(p.BoxID), shortBoxID(t.ID))
+	case method == "box.exec" && !t.Running:
+		return fmt.Errorf("%s is not running. Nothing was run", where)
+	case method == "box.exec" && t.Unverified:
+		return fmt.Errorf("%s's runtime cannot be verified now. Nothing was run", where)
+	}
+	if now := presentWarning(method, flags, t); !slices.Equal(now, p.Warning) {
+		return fmt.Errorf("%s changed since you confirmed: %s. Nothing was run or removed; click the chip again to decide on what it would do now", where, warningChange(p.Warning, now))
+	}
+	return nil
+}
+
+// warningWords names each loss token in a refusal.
+var warningWords = map[string]string{
+	warnContainer: "its container", warnDeclaration: "its declaration and chat membership", warnCache: "its separate cache",
+	warnEphemeral: "its VM-local /workdir (no host copy)", warnContainerFiles: "files inside the container and running sessions",
+	warnPrivileged: "a privileged box", warnServer: "the chat server",
+}
+
+// warningChange says how the losses changed, in plain words.
+func warningChange(was, now []string) string {
+	var added, gone []string
+	for _, w := range now {
+		if !slices.Contains(was, w) {
+			added = append(added, warningWords[w])
+		}
+	}
+	for _, w := range was {
+		if !slices.Contains(now, w) {
+			gone = append(gone, warningWords[w])
+		}
+	}
+	var parts []string
+	if len(added) > 0 {
+		parts = append(parts, "now also "+strings.Join(added, ", "))
+	}
+	if len(gone) > 0 {
+		parts = append(parts, "no longer "+strings.Join(gone, ", "))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // presentedExecRefusal is the refusal for a box that is not the one the

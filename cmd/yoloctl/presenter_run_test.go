@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func TestPresentValueIsReadOnceAndRemoved(t *testing.T) {
 	t.Cleanup(func() { presented = nil })
 	good := presentClaim{Class: controller.PresentRun, Space: "dev", DiskID: testDisk, BoxID: testBoxID}
 	t.Setenv(presentEnv, good.encode())
-	if err := claimPresent(); err != nil || presented == nil || *presented != good {
+	if err := claimPresent(); err != nil || presented == nil || !reflect.DeepEqual(*presented, good) {
 		t.Fatal("claim", err, presented)
 	}
 	if _, set := os.LookupEnv(presentEnv); set {
@@ -128,7 +129,7 @@ func TestPresentRequestCarriesTheChipAndChecksTheHost(t *testing.T) {
 	}
 	var req controller.Request
 	if err := presentRequest(&req, controllerTarget{Space: "dev", DiskID: testDisk}); err != nil || req.Present == nil ||
-		*req.Present != (controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: testBoxID}) {
+		!reflect.DeepEqual(*req.Present, controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: testBoxID}) {
 		t.Fatal(err, req.Present)
 	}
 	presented = nil
@@ -160,7 +161,8 @@ func TestPresentedRequestAdmission(t *testing.T) {
 		disk string
 		want string
 	}{
-		"operator-allowed but not listed": {func(r *controller.Request) { r.Method, r.Dash, r.Args = "box.destroy", -1, []string{"review"} }, testDisk, "not on the one-click list"},
+		"a Confirm line sent as a Run":    {func(r *controller.Request) { r.Method, r.Dash, r.Args = "box.destroy", -1, []string{"review"} }, testDisk, "class does not fit"},
+		"operator-allowed but not listed": {func(r *controller.Request) { r.Method, r.Dash, r.Args = "box.stop", -1, []string{"review"} }, testDisk, "not on the one-click list"},
 		"host-only":                       {func(r *controller.Request) { r.Method, r.Dash, r.Args = "account.list", -1, nil }, testDisk, "box operator of space dev"},
 		"all spaces": {func(r *controller.Request) {
 			r.Method, r.Dash, r.Args, r.Flags = "box.list", -1, nil, map[string][]string{"all-spaces": {"true"}}
@@ -215,17 +217,17 @@ func TestRunTargetVerdict(t *testing.T) {
 		details *container.Details
 		want    string
 	}{
-		"ordinary running":                           {declared(testBoxID, false), nil, confinedDetails(), ""},
-		"declared privileged":                        {declared(testBoxID, true), nil, confinedDetails(), runPrivileged},
-		"edited to ordinary, privileged one running": {declared(testBoxID, false), nil, privileged, runPrivileged},
-		"runtime does not say":                       {declared(testBoxID, false), nil, unknown, runUnverified},
-		"stopped":                                    {declared(testBoxID, false), nil, stopped, runStopped},
-		"no container":                               {declared(testBoxID, false), nil, nil, runStopped},
-		"no ID":                                      {declared("", false), nil, confinedDetails(), runNoID},
-		"not declared":                               {boxstate.Box{Name: "review", Declaration: boxstate.DeclarationMissing}, nil, nil, runMissing},
-		"server by its room reservation":             {declared(testBoxID, false), &managedchat.Room{Server: managedchat.Box{Name: "review"}}, confinedDetails(), runServer},
-		"server by its mounts":                       {declared(testBoxID, false), nil, server, runServer},
-		"another box is the server":                  {declared(testBoxID, false), &managedchat.Room{Server: managedchat.Box{Name: "chat"}}, confinedDetails(), ""},
+		"ordinary running":                          {declared(testBoxID, false), nil, confinedDetails(), ""},
+		"declared privileged":                       {declared(testBoxID, true), nil, confinedDetails(), runPrivileged},
+		"edited to ordinary, unverified privileged": {declared(testBoxID, false), nil, privileged, runUnverified},
+		"runtime does not say":                      {declared(testBoxID, false), nil, unknown, runUnverified},
+		"stopped":                                   {declared(testBoxID, false), nil, stopped, runStopped},
+		"no container":                              {declared(testBoxID, false), nil, nil, runStopped},
+		"no ID":                                     {declared("", false), nil, confinedDetails(), runNoID},
+		"not declared":                              {boxstate.Box{Name: "review", Declaration: boxstate.DeclarationMissing}, nil, nil, runMissing},
+		"server by its room reservation":            {declared(testBoxID, false), &managedchat.Room{Server: managedchat.Box{Name: "review"}}, confinedDetails(), runServer},
+		"server by its mounts":                      {declared(testBoxID, false), nil, server, runServer},
+		"another box is the server":                 {declared(testBoxID, false), &managedchat.Room{Server: managedchat.Box{Name: "chat"}}, confinedDetails(), ""},
 	} {
 		if got := verdictRunTarget(tc.box, tc.room, tc.details); got.Reason != tc.want {
 			t.Errorf("%s: %q, want %q", name, got.Reason, tc.want)

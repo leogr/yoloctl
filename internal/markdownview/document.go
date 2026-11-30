@@ -126,17 +126,38 @@ func RunExtra(target, disk, box string) string {
 	return target + showSeparator + disk + showSeparator + box
 }
 
-// RunTarget splits a Run chip's Extra.
+// ConfirmExtra is a ⚠ Confirm chip's Extra: RunExtra's fields, then the
+// losses it names (tokens joined by commas) that the TUI's popup shows.
+func ConfirmExtra(target, disk, box, warning string) string {
+	return RunExtra(target, disk, box) + showSeparator + warning
+}
+
+// RunTarget splits a Run or Confirm chip's Extra.
 func RunTarget(extra string) (target, disk, box string) {
 	target, rest, _ := strings.Cut(extra, showSeparator)
-	disk, box, _ = strings.Cut(rest, showSeparator)
+	disk, rest, _ = strings.Cut(rest, showSeparator)
+	box, _, _ = strings.Cut(rest, showSeparator)
 	return target, disk, box
 }
 
-// RunDetail is what a hovered or focused Run chip shows in full: its whole
-// command and where it runs; command alone is the same without the place.
+// RunConfirm reports whether a chip's Extra is a Confirm's, with its
+// losses (tokens joined by commas).
+func RunConfirm(extra string) (warning string, confirm bool) {
+	parts := strings.Split(extra, showSeparator)
+	if len(parts) < 4 {
+		return "", false
+	}
+	return parts[3], true
+}
+
+// RunDetail is what a hovered or focused Run or Confirm chip shows in full:
+// its whole command and where it runs; command alone is the same without
+// the place.
 func RunDetail(line, extra string) (full, command string) {
 	target, _, _ := RunTarget(extra)
+	if _, confirm := RunConfirm(extra); confirm {
+		return "⚠ " + line + " · asks first, on " + target, "⚠ " + line
+	}
 	return "▶ " + line + " · runs in " + target, "▶ " + line
 }
 

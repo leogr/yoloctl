@@ -173,7 +173,7 @@ this test seam does not change server authorization. [19](#source-19)
 4. <a id="source-4"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings.
 5. <a id="source-5"></a> [internal/manifestio/io.go](../../internal/manifestio/io.go#L26) — Read, Write, Remove.
 6. <a id="source-6"></a> [internal/safepath/safepath.go](../../internal/safepath/safepath.go#L159) — WriteFile, ReadFileInfo, RemoveFile.
-7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L180) — framing, MatchHello, Authorize, Request.Validate.
+7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L198) — framing, MatchHello, Authorize, Request.Validate.
 8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L51) — RunWorker process/PTY lifecycle.
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L180-L256) — revision checks and editor apply.

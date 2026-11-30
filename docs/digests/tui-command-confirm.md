@@ -1,0 +1,68 @@
+# ⚠ Confirm chips for ```yoloctl command cards
+
+Verification: `699563179cbcd37615f2702b94282abbe4a3a39a` and accompanying changes; re-read cited symbols when changing behavior.
+
+[FACT] Beside ▶ Run (the Run chips digest), a card offers
+**⚠ Confirm** for `box destroy BOX` (flags `--space`, `--force`/`-f`,
+`--keep-manifest`), `box recreate BOX` (`--space`, `--force`/`-f`,
+`--clear-cache`, `--no-attach`), `box cache clear BOX` (`--space`), and
+`box exec` on a running privileged box or the space's chat server. The flags
+are kept as written. A stopped or unverified exec target stays Copy: liveness
+first, then the classifier's own mode, whatever privileged or server signals. The line must name the card's pane's space, and the box needs a
+declaration ID. [1](#source-1)
+
+[FACT] The chip reads `⚠ Confirm · dev/review · 4f2a91c0`. It carries the
+losses the popup names, made from the box's facts in `box.run-target`:
+- destroy: the container and its runtime, always the separate cache, the
+  declaration and chat membership unless `--keep-manifest`, and a VM-local
+  /workdir with `--force`;
+- recreate: the files outside the binds and the running sessions, and the
+  cache with `--clear-cache`;
+- cache clear: the cache;
+- exec: privileged (access to root in the space VM) and the chat server, each
+  kept apart.
+
+[1](#source-1) [2](#source-2)
+
+[FACT] A click asks the host TUI, which decides the line and class again and
+opens a popup in the browser prompt's place. That area may grow to its
+75% ceiling whatever `palette_max_height` says. The popup shows the whole
+command, the box and each loss, wrapped at spaces. Cancel has focus; Esc, Enter
+on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn and the wheel scroll a
+clipped body, which ends in "↓ more". The buttons stay whole, on one row or
+two. Where the body or a whole button cannot show, the popup says to make the
+window larger and Run as me cannot be chosen. **Run as me** opens the tab once
+with the person's own host authority, if the view that asked is still open. An
+unforced recreate (the CLI's reading of `--force`) still asks its question.
+The popup closes, so the person decides again:
+- when the view session ends;
+- on a withdrawal from that session for that click's count.
+
+The view numbers a click when it accepts it and keeps every Confirm click
+until it withdraws it. It binds the withdrawal to that click, and one writer
+sends them in claim order. When two clicks reach the host before its first
+popup, the host keeps the first and refuses the second; the first is still
+withdrawn by its own count. Chat withdraws when the clicked card (message,
+display line, chip) changes. Follow withdraws on any change to the file's
+bytes (its read's hash, line endings included) or to the card's target; a
+reflow of the same bytes keeps the popup, and the person clicks again after an
+edit.
+[3](#source-3) [4](#source-4)
+
+[FACT] The controller caps only a Run to the box operator rules; an operator
+stays under them whatever it sends. For a Confirm it refuses another line or
+class at admission. Under the native lock, before the first effect, it reads
+the box again and needs the same declaration ID, and for exec a running,
+verified runtime. The losses made again from the command's own flags must
+equal the confirmed ones. Otherwise nothing is run or removed, and the
+refusal says what changed, for example a /workdir now VM-local.
+[5](#source-5) [6](#source-6)
+
+## Sources
+
+1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L102) — `runLines`, `presentWarning` (L176), `classFits` (L321); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
+2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L444) — `runTarget`, `verdictRunTarget`.
+3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L162) — `openPresentConfirm`, `presentLosses`, `presentKey`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go and present_confirm_review*_test.go.
+4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1715) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
+5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L72) — `Present`, `PresentConfirm`, `Authorize`.
+6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L550) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

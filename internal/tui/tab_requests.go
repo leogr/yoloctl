@@ -53,7 +53,8 @@ func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Sessi
 			}
 			return
 		}
-		if isFollow && r.Op != "follow" && r.Op != "present" || r.Op == "present" && !chat && !isFollow {
+		present := r.Op == "present" || r.Op == "present-withdraw"
+		if isFollow && r.Op != "follow" && !present || present && !chat && !isFollow {
 			return // follow cannot attach; space view draws no fences
 		}
 

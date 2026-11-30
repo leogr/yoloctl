@@ -179,12 +179,17 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		opts.CommandsChanged = changed
 		opts.CommandsShown = run.shown
 		opts.Run = func(chip markdownview.Action) tea.Cmd {
+			wait := run.claim(chip) // numbered now, written in claim order
 			return func() tea.Msg {
-				if err := run.activate(chip); err != nil {
+				if err := wait(); err != nil {
 					return chatui.ActionResultMsg{Err: err}
 				}
 				return nil
 			}
+		}
+		opts.Withdraw = func(n int) tea.Cmd {
+			wait := run.claimWithdraw(n) // bound to its click now
+			return func() tea.Msg { _ = wait(); return nil }
 		}
 	}
 

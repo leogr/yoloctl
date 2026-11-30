@@ -225,7 +225,11 @@ type Options struct {
 	Commands func(markdownview.CommandFence) (markdownview.CommandCard, bool)
 	// Run asks the TUI to run a ▶ Run chip's line; CommandsChanged signals
 	// that the cards' chips changed (their targets were read again).
-	Run             func(markdownview.Action) tea.Cmd
+	Run func(markdownview.Action) tea.Cmd
+	// Withdraw closes the TUI's popup for the nth ⚠ Confirm chip activated
+	// here (counting from 1), when its card changed (edited, removed or
+	// another target). The host counts Confirm activations the same way.
+	Withdraw        func(n int) tea.Cmd
 	CommandsChanged <-chan struct{}
 	// CommandsShown is told the command lines of the cards on screen (and
 	// of the footer's Run actions) each time that set changes: only those
@@ -520,6 +524,11 @@ type Model struct {
 	// yourCallKept is the last View's complete scan, reused while only
 	// events that change nothing it reads follow (yourCallInert).
 	yourCallKept *yourCallFrame
+	// confirmChips are the ⚠ Confirm chips activated here whose popup may
+	// still be open, each with its count, kept until withdrawn (syncConfirm);
+	// confirmCount counts every Confirm activation.
+	confirmChips []clickedChip
+	confirmCount int
 	// keepChip is the opened picture whose chip line a pane-size change
 	// keeps in view at the next placed frame (preview_image.go).
 	keepChip *openedChip
@@ -712,6 +721,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.cancelStalePostedLookup()
 
 	m.syncPeek()
+	cmd = tea.Batch(cmd, m.syncConfirm())
 	cmd = tea.Batch(previewCmd, cmd)
 	if v := m.cur; v.win == nil && v.follow {
 		// The reader is at the latest messages again, by whatever means:
@@ -1554,6 +1564,7 @@ type messageChip struct {
 	label string
 	act   action
 	watch string // its card's Watch
+	line  int    // its display line in the message's body
 }
 
 // id is the chip's message action: show:FILE, or run:LINE with the target
@@ -1597,12 +1608,12 @@ func (m *Model) chipDetail() (full, command string) {
 // what its Show actions offer from the keyboard.
 func (m *Model) messageChips(msg *Message) []messageChip {
 	var out []messageChip
-	for _, dl := range m.body(msg, max(m.lastTextWidth, 1)).lines {
+	for n, dl := range m.body(msg, max(m.lastTextWidth, 1)).lines {
 		if !dl.Command || len(dl.Pieces) == 0 {
 			continue
 		}
 		if a := dl.Pieces[0].Act; (a.Kind == markdownview.IntentLocalFile || a.Kind == markdownview.IntentRun) && a.Extra != "" {
-			out = append(out, messageChip{label: dl.Text, act: a, watch: dl.Card})
+			out = append(out, messageChip{label: dl.Text, act: a, watch: dl.Card, line: n})
 		}
 	}
 	return out
@@ -1671,13 +1682,62 @@ func (m *Model) messageActions() []messageAction {
 	return out
 }
 
-// runChip asks the TUI to run a ▶ Run chip's line; the TUI decides.
-func (m *Model) runChip(a action) tea.Cmd {
+// runChipIn asks the TUI to run a chip's line (the TUI decides), the chip
+// on display line of the message with key. A ⚠ Confirm is remembered there,
+// so the TUI's popup is withdrawn when that card changes.
+func (m *Model) runChipIn(a action, key string, line int) tea.Cmd {
 	if m.opts.Run == nil || m.compact() {
 		return nil // nothing to run from a window showing only "Resize to…"
 	}
-	m.say(levelInfo, "Asked this window to run: "+a.Value)
+	if _, confirm := markdownview.RunConfirm(a.Extra); confirm {
+		m.confirmCount++
+		m.confirmChips = append(m.confirmChips, clickedChip{n: m.confirmCount, channel: m.name, key: key, line: line, act: a})
+		m.say(levelInfo, "Asked this window to confirm: "+a.Value)
+	} else {
+		m.say(levelInfo, "Asked this window to run: "+a.Value)
+	}
 	return m.opts.Run(a)
+}
+
+// clickedChip is the ⚠ Confirm chip activated here: its channel, message,
+// display line and action, its card's identity.
+type clickedChip struct {
+	n            int // its count among this view's Confirm activations
+	channel, key string
+	line         int
+	act          action
+}
+
+// syncConfirm withdraws the TUI's popup once the clicked ⚠ Confirm card
+// is not the same any more: its message gone or edited so that line holds
+// another chip, or its target read again differently. Identical cards
+// elsewhere do not keep it.
+func (m *Model) syncConfirm() tea.Cmd {
+	var cmds []tea.Cmd
+	kept := m.confirmChips[:0]
+	for _, c := range m.confirmChips {
+		if c.channel != m.name || m.sameChip(c) {
+			kept = append(kept, c)
+			continue
+		}
+		if m.opts.Withdraw != nil {
+			cmds = append(cmds, m.opts.Withdraw(c.n))
+		}
+	}
+	m.confirmChips = kept
+	return tea.Batch(cmds...)
+}
+
+// sameChip reports whether c's card is still on its message's line.
+func (m *Model) sameChip(c clickedChip) bool {
+	if i := m.indexOf(c.key); i >= 0 {
+		for _, chip := range m.messageChips(&m.messages[i]) {
+			if chip.line == c.line && chip.act == c.act {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // copyCode copies one fenced block's code, from its copy button, under the
@@ -1703,7 +1763,7 @@ func (m *Model) runAction(id string) tea.Cmd {
 	if strings.HasPrefix(id, "run:") {
 		for _, c := range m.messageChips(msg) {
 			if c.id() == id {
-				return m.runChip(c.act)
+				return m.runChipIn(c.act, messageKey(*msg), c.line)
 			}
 		}
 		return nil

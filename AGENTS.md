@@ -301,10 +301,9 @@ space, even when it has no boxes. It can also run `box exec` on an ordinary
 running box, on the disk and with the declaration ID the chip showed, that is
 not the space's chat server. For exec, the card shows the program and
 arguments; that program can change files inside the box. `box destroy`, `box
-recreate` and every other command need the person's confirmation first; in
-this first build their cards offer Copy. The controller checks the command and
-the target before the first effect. A box's TUI, passthrough and terminal
-output never send it. Preserve passthrough's terminal-only boundary;
+recreate` and every other command need the person's confirmation first. The
+controller checks the command and the target before the first effect. A box's
+TUI, passthrough and terminal output never send it. Preserve passthrough's terminal-only boundary;
 see [host integrations](docs/digests/host-integrations.md) for exact limits.
 
 ## Development and documentation workflow

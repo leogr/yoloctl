@@ -76,7 +76,7 @@ retry occurs. [1](#source-1) [6](#source-6)
 7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L32-L218) — `openHostDirectory`, `newStage`, `moveEntry`, `cleanupStage`; platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
 8. <a id="source-8"></a> [Host-only registry](../../cmd/yoloctl/controller_internal.go#L43-L129) — `controllerOperations`;
    `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L824-L825).
-9. <a id="source-9"></a> [Server authorization](../../internal/controller/protocol.go#L277-L310) — `Authorize`, `BoxAllowed`.
+9. <a id="source-9"></a> [Server authorization](../../internal/controller/protocol.go#L295-L330) — `Authorize`, `BoxAllowed`.
 10. <a id="source-10"></a> [Export-only record decoder](../../internal/openshell/export_record_linux.go#L10-L49) — `DecodeExportRecord`.
 11. <a id="source-11"></a> [nerdctl v2.4.2 source resolution](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/containerutil/cp_resolve_linux.go) — relative-root, source-link and mount mapping.
 12. <a id="source-12"></a> [Linux exclusive move](../../internal/boxexport/rename_linux.go#L9-L15) — `renameExclusive` diagnoses `EINVAL` while preserving the errno.

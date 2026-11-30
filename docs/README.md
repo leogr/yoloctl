@@ -32,6 +32,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How do I complete a workdir-relative path and follow a granted VM file or an explicit host file? | [CLI](specs/cli.md), [TUI](specs/tui.md) | [Live file view](digests/follow-view.md) |
 | How does a ```` ```yoloctl ```` fence in chat or Follow become a command card, which space does it name, and when can it show a file? | [TUI](specs/tui.md) | [Command cards](digests/tui-command-chips.md) |
 | Which command cards can run on one click, and how is the click bound to the box it showed? | [TUI](specs/tui.md) | [Run chips](digests/tui-command-run.md) |
+| Which command cards ask first, what does the popup bind, and when must the person decide again? | [TUI](specs/tui.md) | [Confirm chips](digests/tui-command-confirm.md) |
 | How do image builds share work, stream logs to every requester, publish immutable results and release cancelled attempts? | [Controller](specs/controller.md), [Lifecycle](specs/lifecycle.md) | [Image preparation](digests/image-preparation.md), [build progress](digests/image-progress.md) |
 | How are unused images/cache collected, and why can cleanup or a low-disk build stop? | [Lifecycle](specs/lifecycle.md) | [Storage cleanup](digests/storage-gc.md), [disk reserve notices](digests/disk-reserve-warning.md), [per-box caches](digests/box-caches.md) |
 | Why can a Firecracker VM pause while its guest disk still has space? | [Lifecycle](specs/lifecycle.md) | [Host backing storage](digests/host-storage.md) |

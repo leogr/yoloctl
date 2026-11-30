@@ -196,7 +196,24 @@ type presenterRun struct {
 	obs                     *runObservation
 	requests                io.Writer
 	gestures                atomic.Uint64
-	mu                      sync.Mutex // one request written at a time
+	mu                      sync.Mutex // guards confirmGesture and the queue
+	// confirmGestures maps the nth ⚠ Confirm activation (as the view counts
+	// them) to its count on the wire, kept until withdrawn: the host may
+	// still show the oldest. confirmCount counts.
+	confirmGestures map[int]uint64
+	confirmCount    int
+	// queue holds requests claimed by the view, in the order it claimed
+	// them, for the one writer (writeLoop): an activation and its
+	// withdrawal reach the TUI in that order whenever their callbacks run.
+	queue  []presentWrite
+	signal chan struct{}
+	start  sync.Once
+}
+
+// presentWrite is one claimed request and where its outcome goes.
+type presentWrite struct {
+	req  termio.TabRequest
+	done chan error
 }
 
 // newPresenterRun is nil unless this view can offer Run: a request channel
@@ -222,7 +239,8 @@ func newPresenterRun(ctx context.Context, space string, requests *os.File, notif
 // is a line of the fixed list for box ("" for a space-wide line). source is
 // the disk of what the view shows: Run needs it to be the disk that
 // answered, and, for the window's own space, the disk the window entered.
-func (r *presenterRun) card(card *markdownview.CommandCard, space, box, source string) {
+func (r *presenterRun) card(card *markdownview.CommandCard, space string, line presentedLine, source string) {
+	box := line.box
 	where := space
 	if box != "" {
 		where = space + "/" + box
@@ -250,37 +268,52 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space, box, source s
 		return
 	}
 	target := space
+	var warning []string
 	if box != "" {
-		switch t.Reason {
-		case "":
-		case runNoID:
-			card.Note = where + " has no ID; a box gets one when it first joins the space's chat"
-			return
-		case runMissing:
+		switch {
+		case t.Reason == runMissing:
 			card.Note = where + " is not declared"
 			return
-		case runStopped:
+		case t.Reason == runNoID:
+			card.Note = where + " has no ID; a box gets one when it first joins the space's chat"
+			return
+		case line.line.confirm:
+			// destroy, recreate, cache clear: always asked, stopped or not
+			// (each command keeps its own refusals).
+			warning = presentWarning(line.method, line.flags, t)
+		case t.Reason == "":
+		case t.Reason == runStopped:
 			card.Note = where + " is not running"
 			return
-		case runPrivileged:
-			card.Note = where + " is privileged; a chip does not run exec there"
-			return
-		case runServer:
-			card.Note = where + " is the space's chat server"
-			return
-		default:
+		case t.Reason == runUnverified:
 			card.Note = where + "'s runtime cannot be verified as confined"
 			return
+		default:
+			// exec in a privileged box or the chat server: asked first. A
+			// verdict whose facts name no loss is never one click.
+			if warning = presentWarning(line.method, line.flags, t); len(warning) == 0 {
+				card.Note = where + " is privileged or the chat server; a chip does not run exec there"
+				return
+			}
 		}
 		target = where + " · " + shortBoxID(t.ID)
 	}
-	extra := markdownview.RunExtra(target, disk, t.ID)
+	extra, class := markdownview.RunExtra(target, disk, t.ID), termio.PresentRun
+	if len(warning) > 0 {
+		extra, class = markdownview.ConfirmExtra(target, disk, t.ID, strings.Join(warning, ",")), termio.PresentConfirm
+	}
 	request := termio.TabRequest{Op: "present", PresentLine: card.Line, PresentDisk: disk, PresentBoxID: t.ID, PresentGesture: 1 << 62}
+	if class == termio.PresentConfirm {
+		request.PresentClass, request.PresentWarning = class, strings.Join(warning, ",")
+	}
 	if !termio.PresentRequestFits(request) {
 		card.Note = "too long to run from here; copy it to run it yourself"
 		return
 	}
 	card.Label = "▶ Run · " + target
+	if class == termio.PresentConfirm {
+		card.Label = "⚠ Confirm · " + target
+	}
 	card.Chip = markdownview.Action{Kind: markdownview.IntentRun, Value: card.Line, Extra: extra}
 }
 
@@ -301,10 +334,78 @@ func (r *presenterRun) shown(watches []string) {
 }
 
 // activate sends one ▶ Run activation of chip to the TUI, which decides.
-func (r *presenterRun) activate(chip markdownview.Action) error {
+func (r *presenterRun) activate(chip markdownview.Action) error { return r.claim(chip)() }
+
+// claim numbers one activation now, when the view accepts the click, and
+// queues its request; the returned wait reports the write. A ⚠ Confirm's
+// count is the one a later withdrawal names.
+func (r *presenterRun) claim(chip markdownview.Action) func() error {
 	_, disk, box := markdownview.RunTarget(chip.Extra)
 	req := termio.TabRequest{Op: "present", PresentLine: chip.Value, PresentDisk: disk, PresentBoxID: box, PresentGesture: r.gestures.Add(1)}
+	if warning, confirm := markdownview.RunConfirm(chip.Extra); confirm {
+		req.PresentClass, req.PresentWarning = termio.PresentConfirm, warning
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return termio.WriteTabRequest(r.requests, req)
+	if req.PresentClass == termio.PresentConfirm {
+		// The popup a withdrawal of this nth Confirm closes.
+		r.confirmCount++
+		if r.confirmGestures == nil {
+			r.confirmGestures = map[int]uint64{}
+		}
+		r.confirmGestures[r.confirmCount] = req.PresentGesture
+	}
+	return r.enqueueLocked(req)
+}
+
+// claimWithdraw closes the TUI's popup for this view's nth ⚠ Confirm
+// activation (its card was edited or removed, or its target changed),
+// binding the withdrawal to that activation now and queueing it after it.
+// The TUI matches the view session and the count, so a stale one does
+// nothing.
+func (r *presenterRun) claimWithdraw(n int) func() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	g := r.confirmGestures[n]
+	delete(r.confirmGestures, n)
+	if g == 0 {
+		return func() error { return nil }
+	}
+	return r.enqueueLocked(termio.TabRequest{Op: "present-withdraw", PresentGesture: g})
+}
+
+func (r *presenterRun) enqueueLocked(req termio.TabRequest) func() error {
+	r.start.Do(func() {
+		r.signal = make(chan struct{}, 1)
+		go r.writeLoop()
+	})
+	w := presentWrite{req: req, done: make(chan error, 1)}
+	r.queue = append(r.queue, w)
+	select {
+	case r.signal <- struct{}{}:
+	default:
+	}
+	var once sync.Once
+	var err error
+	return func() error {
+		once.Do(func() { err = <-w.done })
+		return err
+	}
+}
+
+// writeLoop writes the queued requests one at a time, in queue order.
+func (r *presenterRun) writeLoop() {
+	for range r.signal {
+		for {
+			r.mu.Lock()
+			if len(r.queue) == 0 {
+				r.mu.Unlock()
+				break
+			}
+			w := r.queue[0]
+			r.queue = r.queue[1:]
+			r.mu.Unlock()
+			w.done <- termio.WriteTabRequest(r.requests, w.req)
+		}
+	}
 }

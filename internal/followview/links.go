@@ -2,6 +2,7 @@ package followview
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,103 @@ import (
 type browserPrompt struct {
 	url    string
 	scroll int
+}
+
+// activateChipAt activates a, a chip or link on display line: a ⚠ Confirm
+// chip is remembered there, so the TUI's popup is withdrawn when that card
+// changes.
+func (m *Model) activateChipAt(a markdownview.Action, line int) tea.Cmd {
+	if a.Kind == markdownview.IntentRun && m.opts.Run != nil {
+		if _, confirm := markdownview.RunConfirm(a.Extra); confirm {
+			m.confirmCount++
+			if c := m.confirmChipAt(a, line); c != nil {
+				c.n = m.confirmCount
+				m.confirmChips = append(m.confirmChips, *c)
+			}
+		}
+	}
+	return m.activateLink(a)
+}
+
+// fileIdentity names the file shown, not its content: its path and inode,
+// so an edit elsewhere in it keeps a clicked card's identity (Snapshot.Key
+// also hashes the content).
+func (m *Model) fileIdentity() string {
+	return fmt.Sprintf("%s\x00%d:%d", m.opts.Path, m.snapshot.Device, m.snapshot.Inode)
+}
+
+// followChip is the ⚠ Confirm chip activated here: the file shown, its
+// raw bytes then, the chip's display line and its action. Any change to the
+// file's content withdraws the popup (the person clicks again if they still
+// want it); a reflow, the same bytes, keeps it.
+type followChip struct {
+	n    int // its count among this view's Confirm activations
+	key  string
+	snap string // the snapshot key: the raw bytes' hash and read window
+	line int
+	act  markdownview.Action
+}
+
+// confirmChipAt is the identity of chip a on display line.
+func (m *Model) confirmChipAt(a markdownview.Action, line int) *followChip {
+	if m.view == nil {
+		return nil
+	}
+	return &followChip{key: m.fileIdentity(), snap: m.snapshot.Key, line: m.view.sourceLine(line), act: a}
+}
+
+// chipLine is the display line of chip a's first row (-1 for none): the
+// one a focused chip's Enter activates.
+func (m *Model) chipLine(a markdownview.Action) int {
+	if m.view != nil {
+		for _, row := range m.view.rows {
+			for _, run := range row.Runs {
+				if run.Act == a {
+					return row.Line
+				}
+			}
+		}
+	}
+	return -1
+}
+
+// syncConfirm withdraws the TUI's popup of each clicked ⚠ Confirm card that
+// is not the same any more: another file, any change to its content, or its
+// target read again differently. A reflow keeps it.
+func (m *Model) syncConfirm() tea.Cmd {
+	var cmds []tea.Cmd
+	kept := m.confirmChips[:0]
+	for _, c := range m.confirmChips {
+		if m.sameChip(c) {
+			kept = append(kept, c)
+			continue
+		}
+		if m.opts.Withdraw != nil {
+			cmds = append(cmds, m.opts.Withdraw(c.n))
+		}
+	}
+	m.confirmChips = kept
+	return tea.Batch(cmds...)
+}
+
+// sameChip reports whether c's card is unchanged: the same file with the
+// same content, and the same chip (its target read the same way) on its
+// line.
+func (m *Model) sameChip(c followChip) bool {
+	if m.fileIdentity() != c.key || m.view == nil || m.snapshot.Key != c.snap {
+		return false
+	}
+	for _, row := range m.view.rows {
+		if m.view.sourceLine(row.Line) != c.line {
+			continue
+		}
+		for _, run := range row.Runs {
+			if run.Act == c.act {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (m *Model) activateLink(a markdownview.Action) tea.Cmd {

@@ -50,6 +50,10 @@ type browserDialog struct {
 	// receiveShown is whether the frame on screen offered Ctrl+O for a
 	// browser reply: only a frame that shows the whole prompt does.
 	receiveShown bool
+	// present is a chip's ⚠ Confirm (present.go) held in the same slot, so
+	// every place that keeps input from the panes under a prompt does so
+	// for it too. surface is then the view session that asked.
+	present *presentConfirm
 }
 
 type browserRequestMsg browserPrompt
@@ -204,6 +208,9 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 	if m.browserDialog == nil {
 		return nil, false
 	}
+	if m.browserDialog.present != nil {
+		return m.presentKey(k), true
+	}
 	prompt := m.currentBrowserPrompt()
 	if prompt == nil || k.IsRepeat {
 		return nil, true
@@ -233,6 +240,9 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 }
 
 func (m *model) browserPopup(rows int) []string {
+	if d := m.browserDialog; d != nil && d.present != nil {
+		return m.presentPopup(rows)
+	}
 	prompt := m.currentBrowserPrompt()
 	if prompt == nil || rows <= 0 {
 		return nil

@@ -301,6 +301,9 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		}
 		act := m.visibleReplyActionAt(m.transcriptAction(row, mo.X), mo.X, mo.Y)
 		if act.Kind != actNone && act == d.act && d.generation == m.generation {
+			if act.Kind == markdownview.IntentRun {
+				return m.runChipIn(act, row.key, row.line)
+			}
 			before := m.inflight
 			cmd := m.activate(act)
 			if act.Kind == actChoice && act.Value != "" {
@@ -431,7 +434,7 @@ func (m *Model) activate(act action) tea.Cmd {
 	case markdownview.IntentLocalFile:
 		return m.openFileLink(act)
 	case markdownview.IntentRun:
-		return m.runChip(act)
+		return nil // run with its card's identity (runChipIn), never from here
 	case actLink:
 		return m.openLink(act.Value)
 	case actAuthor:

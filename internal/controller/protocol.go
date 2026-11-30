@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
@@ -52,26 +53,43 @@ type Request struct {
 	Present *Present `json:"present,omitempty"`
 }
 
-// PresentRun is the one class of B2b-1: a one-click Run.
-const PresentRun = "run"
+// The classes of a presented command: a one-click Run, capped to what a
+// box operator of the space could run, and a Confirm the person approved in
+// the TUI's popup, which runs with their own host authority.
+const (
+	PresentRun     = "run"
+	PresentConfirm = "confirm"
+)
 
-// Present is what a chip showed when the person clicked it. Whoever sends
-// the request, the controller then admits it only as a box operator of
-// this space could run it, from the fixed one-click list, on the disk and
-// box the chip showed. It carries no authority: a forged or copied value
-// makes a request stricter, never stronger.
+// Present is what a chip showed when the person clicked it: the class, the
+// disk, the box and, for a Confirm, the losses the popup named (Warning,
+// short tokens). Whoever sends the request, the controller admits a Run
+// only as a box operator of this space could run it, from the fixed list,
+// and a Confirm only as one of the confirmed lines, on the disk and box the
+// chip showed and with the same losses under the lock. It carries no
+// authority: a forged or copied value makes a request stricter, never
+// stronger.
 type Present struct {
-	Class  string `json:"class"`
-	DiskID string `json:"disk_id"`
-	BoxID  string `json:"box_id,omitempty"`
+	Class   string   `json:"class"`
+	DiskID  string   `json:"disk_id"`
+	BoxID   string   `json:"box_id,omitempty"`
+	Warning []string `json:"warning,omitempty"`
 }
 
 func (p *Present) validate() error {
 	if p == nil {
 		return nil
 	}
-	if p.Class != PresentRun || len(p.DiskID) != 32 || len(p.BoxID) > 128 || !utf8.ValidString(p.BoxID) || bytes.ContainsRune([]byte(p.BoxID), 0) {
+	if p.Class != PresentRun && p.Class != PresentConfirm || len(p.DiskID) != 32 || len(p.BoxID) > 128 || !utf8.ValidString(p.BoxID) || bytes.ContainsRune([]byte(p.BoxID), 0) {
 		return errors.New("invalid presented command")
+	}
+	if p.Class == PresentRun && len(p.Warning) > 0 || len(p.Warning) > 8 {
+		return errors.New("invalid presented command")
+	}
+	for _, w := range p.Warning {
+		if len(w) == 0 || len(w) > 32 || strings.TrimFunc(w, func(r rune) bool { return r >= 'a' && r <= 'z' || r == '-' }) != "" {
+			return errors.New("invalid presented command")
+		}
 	}
 	return nil
 }
@@ -294,9 +312,11 @@ func Authorize(p Principal, req Request, space string, operations map[string]Ope
 		}
 		return operatorScope(op, req, space)
 	}
-	// A presented command is admitted as a box operator's would be, whoever
-	// sends it: the operation open to operators, this space only.
-	if req.Present != nil {
+	// A presented Run is admitted as a box operator's would be, whoever
+	// sends it: the operation open to operators, this space only. A Confirm
+	// keeps the host's own authority; its line, disk, box and losses are
+	// checked by the worker.
+	if req.Present != nil && req.Present.Class == PresentRun {
 		if err := operatorScope(op, req, space); err != nil {
 			return fmt.Errorf("a chip runs only what a box operator of space %s could run (%w); nothing was run", space, err)
 		}

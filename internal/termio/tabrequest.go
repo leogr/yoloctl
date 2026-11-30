@@ -68,14 +68,28 @@ type TabRequest struct {
 	ChatDeclarationID string `json:"chat_declaration_id,omitempty"`
 	NoAutoupdate      bool   `json:"no_autoupdate,omitempty"`
 	Passthrough       bool   `json:"passthrough,omitempty"`
-	// A present request is one ▶ Run activation: the card's pinned line, the
+	// A present request is one chip activation: the card's pinned line, the
 	// disk and box ID its chip showed, and the view's activation count, which
-	// the TUI consumes once per view session.
+	// the TUI consumes once per view session. A ⚠ Confirm chip adds its
+	// class and the losses it names (short tokens); the TUI asks first. A
+	// present-withdraw carries only the count of a Confirm activation whose
+	// card changed: the TUI closes that popup.
 	PresentLine    string `json:"present_line,omitempty"`
 	PresentDisk    string `json:"present_disk,omitempty"`
 	PresentBoxID   string `json:"present_box_id,omitempty"`
 	PresentGesture uint64 `json:"present_gesture,omitempty"`
+	PresentClass   string `json:"present_class,omitempty"`
+	// PresentWarning is the tokens joined by commas (the request stays a
+	// comparable value).
+	PresentWarning string `json:"present_warning,omitempty"`
 }
+
+// The classes a present request names: "" or PresentRun for ▶ Run, and
+// PresentConfirm for ⚠ Confirm.
+const (
+	PresentRun     = "run"
+	PresentConfirm = "confirm"
+)
 
 // PresentRequestFits reports whether a present request fits one frame; a card
 // whose request would not fit offers Copy only, never a Run that vanishes.
@@ -86,7 +100,25 @@ func PresentRequestFits(r TabRequest) bool {
 
 // Present reports whether the request carries any present field.
 func (r TabRequest) Present() bool {
-	return r.PresentLine != "" || r.PresentDisk != "" || r.PresentBoxID != "" || r.PresentGesture != 0
+	return r.PresentLine != "" || r.PresentDisk != "" || r.PresentBoxID != "" || r.PresentGesture != 0 || r.PresentClass != "" || r.PresentWarning != ""
+}
+
+// Warning is the tokens of a Confirm's PresentWarning, nil for none.
+func (r TabRequest) Warning() []string {
+	if r.PresentWarning == "" {
+		return nil
+	}
+	return strings.Split(r.PresentWarning, ",")
+}
+
+// ValidateWithdraw accepts only a present-withdraw: a count and nothing else.
+func (r TabRequest) ValidateWithdraw() error {
+	w := r
+	w.Op, w.PresentGesture = "", 0
+	if r.Op != "present-withdraw" || r.PresentGesture == 0 || w != (TabRequest{}) {
+		return errors.New("invalid present withdrawal")
+	}
+	return nil
 }
 
 // ValidatePresent accepts only a complete present request and nothing else:
@@ -95,6 +127,24 @@ func (r TabRequest) ValidatePresent() error {
 	if r.Op != "present" || r.Space != "" || r.Box != "" || r.Follow() || r.Chat() || r.NoAutoupdate || r.Passthrough ||
 		r.PresentLine == "" || len(r.PresentLine) > maxTabRequest || !utf8.ValidString(r.PresentLine) || strings.ContainsAny(r.PresentLine, "\x00\n\r") ||
 		layout.ValidateIdentity(r.PresentDisk) != nil || r.PresentBoxID != "" && layout.ValidateIdentity(r.PresentBoxID) != nil || r.PresentGesture == 0 {
+		return errors.New("invalid present request")
+	}
+	switch r.PresentClass {
+	case "", PresentRun:
+		if r.PresentWarning != "" {
+			return errors.New("invalid present request")
+		}
+	case PresentConfirm:
+		tokens := r.Warning()
+		if len(tokens) == 0 || len(tokens) > 8 {
+			return errors.New("invalid present request")
+		}
+		for _, w := range tokens {
+			if w == "" || len(w) > 32 || strings.TrimFunc(w, func(c rune) bool { return c >= 'a' && c <= 'z' || c == '-' }) != "" {
+				return errors.New("invalid present request")
+			}
+		}
+	default:
 		return errors.New("invalid present request")
 	}
 	return nil

@@ -77,7 +77,11 @@ type Options struct {
 	CommandsAt func(disk string) func(markdownview.CommandFence) (markdownview.CommandCard, bool)
 	// Run asks the TUI to run a ▶ Run chip's line; CommandsChanged signals
 	// that the cards' chips changed (their targets were read again).
-	Run             func(markdownview.Action) tea.Cmd
+	Run func(markdownview.Action) tea.Cmd
+	// Withdraw closes the TUI's popup for the nth ⚠ Confirm chip activated
+	// here (counting from 1), when its card changed (edited, removed or
+	// another target). The host counts Confirm activations the same way.
+	Withdraw        func(n int) tea.Cmd
 	CommandsChanged <-chan struct{}
 	// CommandsShown is told the command lines of the cards on screen each
 	// time that set changes: only those cards' targets are read.
@@ -345,11 +349,15 @@ type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
 
 type Model struct {
-	pics        pictures // pictures.go
-	observed    map[string]bool
-	checking    map[string]bool
-	linkEpoch   uint64
-	hoverAction markdownview.Action
+	pics pictures // pictures.go
+	// confirmChips are the ⚠ Confirm chips activated here whose popup may
+	// still be open (syncConfirm); confirmCount counts every activation.
+	confirmChips []followChip
+	confirmCount int
+	observed     map[string]bool
+	checking     map[string]bool
+	linkEpoch    uint64
+	hoverAction  markdownview.Action
 	// chipFocus is the command chip Tab focused; Enter shows it.
 	chipFocus markdownview.Action
 	// shownCards is the last set of cards on screen told to CommandsShown.
@@ -589,6 +597,14 @@ func (m *Model) acceptLinkBatch(msg resultMsg) tea.Cmd {
 }
 
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := m.update(message)
+	if c := m.syncConfirm(); c != nil {
+		cmd = tea.Batch(cmd, c)
+	}
+	return model, cmd
+}
+
+func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.closed {
 		return m, nil
 	}
@@ -816,7 +832,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				if m.chipFocus.Kind == markdownview.IntentImage {
 					return m, m.togglePicture(m.chipFocus)
 				}
-				return m, m.activateLink(m.chipFocus)
+				return m, m.activateChipAt(m.chipFocus, m.chipLine(m.chipFocus))
 			}
 		case "esc":
 			if m.chipFocus.Kind != markdownview.IntentNone {
@@ -1204,7 +1220,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				return m.copySelection()
 			}
 			if ok && act == m.pressed && m.pressGen == m.gen && m.pressKey == m.snapshot.Key && m.selection.anchor == p && (act.Kind == markdownview.IntentURL || act.Kind == markdownview.IntentLocalFile || act.Kind == markdownview.IntentRun) {
-				return m.activateLink(act)
+				return m.activateChipAt(act, p.line)
 			}
 			if ok && act.Kind == markdownview.IntentImage && act == m.pressed && m.selection.anchor == p {
 				return m.togglePicture(act)

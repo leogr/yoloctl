@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/term"
+	"github.com/spf13/pflag"
 )
 
 const (
@@ -40,12 +41,18 @@ func newPresentFixture(t *testing.T, view string) *presentFixture {
 		t.Fatal(err)
 	}
 	executable = func() (string, error) { return script, nil }
-	PresentRun = func(line, space, disk, box string) ([]string, string, error) {
+	PresentRun = func(line, space, disk, box, class string, warning []string) (PresentDecision, error) {
 		f.calls = append(f.calls, []string{line, space, disk, box})
-		if strings.Contains(line, "destroy") {
-			return nil, "", errors.New("box destroy is not on the one-click list")
+		if strings.Contains(line, "destroy") && class != "confirm" {
+			return PresentDecision{}, errors.New("box destroy always asks first")
 		}
-		return strings.Fields(line), "YOLOCTL_PRESENT=" + space + "/" + disk + "/" + box, nil
+		// The flag as pflag reads it, as cmd/yoloctl decides AsksAgain.
+		flags := pflag.NewFlagSet("line", pflag.ContinueOnError)
+		flags.ParseErrorsAllowlist.UnknownFlags = true
+		forced := flags.BoolP("force", "f", false, "")
+		_ = flags.Parse(strings.Fields(line))
+		return PresentDecision{Argv: strings.Fields(line), Env: "YOLOCTL_PRESENT=" + space + "/" + disk + "/" + box, Box: "review",
+			AsksAgain: strings.Contains(line, "recreate") && !*forced}, nil
 	}
 	f.m = newTestModel(t, 100, 26)
 	f.m.cfg = &config.TUI{}
@@ -147,7 +154,7 @@ func TestRunRefusals(t *testing.T) {
 		{name: "window not on a disk", view: "yoloctl chat --space dev", edit: func(f *presentFixture) { f.m.layoutDisk = "" }, notice: "not on the disk the chip showed"},
 		{name: "another disk", view: "yoloctl chat --space dev", edit: func(f *presentFixture) { f.m.layoutDisk = strings.Repeat("e", 32) }, notice: "not on the disk the chip showed"},
 		{name: "another space's chat, its disk unknown", view: "yoloctl chat --space prod", notice: "space prod is not on the disk the chip showed"},
-		{name: "not on the list", view: "yoloctl chat --space dev", req: func(r *termio.TabRequest) { r.PresentLine = "box destroy review --space dev" }, notice: "not on the one-click list"},
+		{name: "a Confirm line sent as a Run", view: "yoloctl chat --space dev", req: func(r *termio.TabRequest) { r.PresentLine = "box destroy review --space dev" }, notice: "always asks first"},
 		{name: "a field of another kind", view: "yoloctl chat --space dev", req: func(r *termio.TabRequest) { r.Box = "review" }, notice: "invalid request"},
 		{name: "a newline in the line", view: "yoloctl chat --space dev", req: func(r *termio.TabRequest) { r.PresentLine += "\nbox destroy review" }, notice: "invalid request"},
 		{name: "space view", view: "yoloctl space view dev"},

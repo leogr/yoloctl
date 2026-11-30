@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -59,7 +60,7 @@ func TestRunChipShowsTheBoxItRunsOn(t *testing.T) {
 	if list.Label != "▶ Run · dev" || list.Chip.Value != "box list --space dev" {
 		t.Fatalf("an empty space's box list: %+v", list)
 	}
-	if typed := runCard(t, answeredRun(ok, nil), "box destroy review", testDisk); typed.Chip.Kind != markdownview.IntentNone || typed.Note != "" {
+	if typed := runCard(t, answeredRun(ok, nil), "box stop review", testDisk); typed.Chip.Kind != markdownview.IntentNone || typed.Note != "" {
 		t.Fatalf("a command off the list: %+v", typed)
 	}
 }
@@ -87,8 +88,8 @@ func TestRunChipNotes(t *testing.T) {
 		"no ID":                  {answeredRun(verdict(runNoID), nil), exec, testDisk, "has no ID; a box gets one when it first joins the space's chat"},
 		"not declared":           {answeredRun(verdict(runMissing), nil), exec, testDisk, "dev/review is not declared"},
 		"stopped":                {answeredRun(verdict(runStopped), nil), exec, testDisk, "dev/review is not running"},
-		"privileged":             {answeredRun(verdict(runPrivileged), nil), exec, testDisk, "dev/review is privileged"},
-		"chat server":            {answeredRun(verdict(runServer), nil), exec, testDisk, "dev/review is the space's chat server"},
+		"privileged, no facts":   {answeredRun(verdict(runPrivileged), nil), exec, testDisk, "dev/review is privileged or the chat server"},
+		"chat server, no facts":  {answeredRun(verdict(runServer), nil), exec, testDisk, "dev/review is privileged or the chat server"},
 		"runtime unverified":     {answeredRun(verdict(runUnverified), nil), exec, testDisk, "cannot be verified as confined"},
 		"too long":               {answeredRun(verdict(""), nil), "box exec review -- echo " + strings.Repeat("x", 900), testDisk, "too long to run from here"},
 	} {
@@ -228,12 +229,13 @@ func TestRunActivationSendsOneRequestPerClick(t *testing.T) {
 }
 
 func TestPresentRunForTUIParsesAgain(t *testing.T) {
-	argv, env, err := presentRunForTUI("box exec review --space dev -- git status", "dev", testDisk, testBoxID)
+	d, err := presentRunForTUI("box exec review --space dev -- git status", "dev", testDisk, testBoxID, "run", nil)
+	argv, env := d.Argv, d.Env
 	if err != nil || strings.Join(argv, " ") != "box exec review --space dev -- git status" {
 		t.Fatal(argv, err)
 	}
 	claim, err := decodePresent(strings.TrimPrefix(env, presentEnv+"="))
-	if err != nil || claim != (presentClaim{Class: "run", Space: "dev", DiskID: testDisk, BoxID: testBoxID}) {
+	if err != nil || !reflect.DeepEqual(claim, presentClaim{Class: "run", Space: "dev", DiskID: testDisk, BoxID: testBoxID}) {
 		t.Fatal(env, err)
 	}
 	for _, tc := range []struct{ line, box string }{
@@ -244,7 +246,7 @@ func TestPresentRunForTUIParsesAgain(t *testing.T) {
 		{"box destroy review --space dev", testBoxID},
 		{"box exec review --space prod -- ls", testBoxID},
 	} {
-		if _, _, err := presentRunForTUI(tc.line, "dev", testDisk, tc.box); err == nil {
+		if _, err := presentRunForTUI(tc.line, "dev", testDisk, tc.box, "run", nil); err == nil {
 			t.Errorf("%q with box %q was accepted", tc.line, tc.box)
 		}
 	}

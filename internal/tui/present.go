@@ -1,6 +1,12 @@
 package tui
 
 import (
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/term"
@@ -12,7 +18,16 @@ import (
 // fixed one-click list for space, then returns the argv to run and the value
 // that binds the run to the disk and box the chip showed. cmd/yoloctl sets
 // it; without it no chip runs.
-var PresentRun func(line, space, disk, boxID string) (argv []string, env string, err error)
+var PresentRun func(line, space, disk, boxID, class string, warning []string) (PresentDecision, error)
+
+// PresentDecision is what PresentRun decided: the argv the tab runs, the
+// value binding it, the box it names ("" for a space-wide line) and whether
+// the command will ask its own question in the tab (an unforced recreate).
+type PresentDecision struct {
+	Argv      []string
+	Env, Box  string
+	AsksAgain bool
+}
 
 // presentNotice is shown in the source tab when a Run cannot start here.
 func (m *model) refusePresent(home *panes.Pane, why string) {
@@ -73,11 +88,30 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 		m.refusePresent(p, "space "+space+" is not on the disk the chip showed")
 		return
 	}
-	argv, env, err := PresentRun(r.PresentLine, space, r.PresentDisk, r.PresentBoxID)
+	class := r.PresentClass
+	if class == "" {
+		class = termio.PresentRun
+	}
+	d, err := PresentRun(r.PresentLine, space, r.PresentDisk, r.PresentBoxID, class, r.Warning())
+	argv, env := d.Argv, d.Env
 	if err != nil {
 		m.refusePresent(p, err.Error())
 		return
 	}
+	if class == termio.PresentConfirm {
+		if m.browserDialog != nil {
+			m.refusePresent(p, "another prompt is open")
+			return
+		}
+		m.openPresentConfirm(from, r, d, space)
+		return
+	}
+	m.runPresented(argv, env)
+}
+
+// runPresented opens the tab a chip's line runs in, once: it offers no
+// Reopen and a saved layout never keeps it.
+func (m *model) runPresented(argv []string, env string) {
 	pane := m.startPaneWith(argv, m.viewRows(), max(m.width, 20), []string{env}, true)
 	if pane == nil {
 		return
@@ -96,4 +130,221 @@ func (m *model) presentSourceSpace(p *panes.Pane) string {
 		return m.ctxSpace
 	}
 	return v.space
+}
+
+// presentConfirm is a ⚠ Confirm chip's popup: the command it runs, the
+// target it is bound to and what it loses. Cancel has focus; only Run as
+// me opens the tab, once.
+type presentConfirm struct {
+	gesture uint64
+	argv    []string
+	env     string
+	lines   []string // the body: command, target, losses
+	scroll  int
+	run     bool // Run as me has focus
+	// ready: the last drawn popup showed the body (scrollable) and both
+	// buttons whole, so the person can read it and see which one is
+	// selected. Until then Run as me cannot be chosen.
+	ready bool
+}
+
+// presentLosses are the popup's words for the tokens a Confirm names.
+var presentLosses = map[string]string{
+	"container":         "Removes the box's container and its VM-local runtime.",
+	"declaration":       "Removes its declaration and its chat membership.",
+	"cache":             "Empties its separate cache directory.",
+	"ephemeral-workdir": "Wipes its VM-local /workdir: there is no host copy.",
+	"container-files":   "Loses files written inside the container outside its binds (notably /tmp and /home/sandbox) and its running sessions.",
+	"privileged":        "This command runs in a privileged box with access to root in the space VM.",
+	"chat-server":       "This command runs inside the space's chat server.",
+}
+
+func (m *model) openPresentConfirm(from *term.Session, r termio.TabRequest, d PresentDecision, space string) {
+	argv, env := d.Argv, d.Env
+	target := space
+	if d.Box != "" {
+		target = space + "/" + d.Box
+	}
+	if r.PresentBoxID != "" {
+		target += " · " + r.PresentBoxID[:min(8, len(r.PresentBoxID))]
+	}
+	lines := []string{"yoloctl " + strings.Join(argv, " "), "", "On " + target + ":"}
+	for _, w := range r.Warning() {
+		lines = append(lines, "• "+presentLosses[w])
+	}
+	if d.AsksAgain {
+		lines = append(lines, "", "Without --force the command asks again in its tab.")
+	}
+	m.cancelConfirm()
+	m.closeSpacePicker()
+	m.closePicker()
+	m.disarmPrefix()
+	m.browserDialog = &browserDialog{surface: from, returnPalette: m.focusPalette, present: &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, lines: lines}}
+	m.focusPalette = true
+}
+
+// closePresent closes the Confirm popup and shows a waiting browser prompt.
+func (m *model) closePresent() {
+	if d := m.browserDialog; d != nil && d.present != nil {
+		m.focusPalette = d.returnPalette
+		m.browserDialog = nil
+		m.showBrowserDialog()
+	}
+}
+
+// closePresentFrom closes the popup a view session asked for: the session
+// ended, so the card it was for is gone.
+func (m *model) closePresentFrom(s *term.Session) {
+	if d := m.browserDialog; d != nil && d.present != nil && d.surface == s {
+		m.closePresent()
+	}
+}
+
+// withdrawPresent closes the popup of one activation whose card changed
+// (edited, removed or its target now different): the same view session and
+// the same count only, so a late withdrawal or another pane's leaves the
+// current popup alone.
+func (m *model) withdrawPresent(r termio.TabRequest, from *term.Session) {
+	d := m.browserDialog
+	if r.ValidateWithdraw() != nil || from == nil || d == nil || d.present == nil || d.surface != from || d.present.gesture != r.PresentGesture {
+		return
+	}
+	home, _ := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == from })
+	m.closePresent()
+	m.postTabNotice(home, prettylog.KindNotice, "The command's card changed; nothing was run. Click it again to decide.")
+}
+
+// presentKey answers keys while the popup is open: Tab and the arrows move
+// between Cancel and Run as me, Enter takes the focused one, Esc cancels,
+// ↑/↓ and PgUp/PgDn scroll the body. Nothing else reaches the panes, and
+// a held key does nothing.
+func (m *model) presentKey(k tea.Key) tea.Cmd {
+	c := m.browserDialog.present
+	if k.IsRepeat {
+		return nil
+	}
+	mods := k.Mod & ^(tea.ModCapsLock | tea.ModNumLock)
+	switch {
+	case k.Code == tea.KeyEscape && mods == 0:
+		m.closePresent()
+	case (k.Code == tea.KeyTab || k.Code == tea.KeyLeft || k.Code == tea.KeyRight) && mods&^tea.ModShift == 0:
+		c.run = c.ready && !c.run
+	case k.Code == tea.KeyEnter && mods == 0:
+		source := m.browserDialog.surface
+		run := c.run && c.ready
+		argv, env := c.argv, c.env
+		m.closePresent()
+		if !run {
+			return nil
+		}
+		// The view that asked must still be there: its exit may be
+		// queued behind this key.
+		home, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == source })
+		select {
+		case <-source.Done():
+			p = nil
+		default:
+		}
+		if p == nil || p.Exited {
+			m.postTabNotice(home, prettylog.KindNotice, "The view that asked has closed; nothing was run.")
+			return nil
+		}
+		m.runPresented(argv, env)
+	case k.Code == tea.KeyUp:
+		c.scroll = max(c.scroll-1, 0)
+	case k.Code == tea.KeyDown:
+		c.scroll++
+	case k.Code == tea.KeyPgUp:
+		c.scroll = max(c.scroll-5, 0)
+	case k.Code == tea.KeyPgDown:
+		c.scroll += 5
+	}
+	return nil
+}
+
+// presentScroll moves the popup's body by delta rows (the wheel).
+func (m *model) presentScroll(delta int) {
+	if d := m.browserDialog; d != nil && d.present != nil {
+		d.present.scroll = max(d.present.scroll+delta, 0)
+	}
+}
+
+// presentPopup draws the popup in rows: the body wrapped at its width from
+// the scrolled row, "↓ more" while rows are below, and the two buttons.
+func (m *model) presentPopup(rows int) []string {
+	c := m.browserDialog.present
+	cancel, run := "[ Cancel ]", "[ Run as me ]"
+	inner, _, _ := popup{}.layout(m.width, rows)
+	// The buttons on one row when they fit, else one per row; each always
+	// whole, so the selected one is visibly selected.
+	footer := cancel + "  " + run
+	if hint := footer + "   ↑↓ scroll · Esc"; ansi.StringWidth(hint) <= inner {
+		footer = hint
+	} else if ansi.StringWidth(footer) > inner {
+		footer = cancel + "\n" + run
+	}
+	p := popup{Title: "Run this command?", Footer: footer}
+	if c.run {
+		p.Selected = run
+	} else {
+		p.Selected = cancel
+	}
+	_, _, capacity := p.layout(m.width, rows)
+	room := capacity - 1 // the blank row above the footer
+	c.ready = room >= 2 && ansi.StringWidth(run) <= inner
+	if !c.ready {
+		c.run = false
+		p.Footer, p.Selected = "Esc", ""
+		p.Lines = wrapWords("Make the window larger to decide. Esc cancels; nothing was run.", max(inner, 1))
+		return p.render(m.width, rows, m.surfaceBg())
+	}
+	var body []string
+	for _, l := range c.lines {
+		// Whole words where they fit, so an argument reads as one; a word
+		// longer than the line still breaks.
+		body = append(body, wrapWords(chatimage.NeutralizeText(l), max(inner, 1))...)
+	}
+	c.scroll = min(c.scroll, max(len(body)-room, 0))
+	end := min(c.scroll+room, len(body))
+	shown := slices.Clone(body[c.scroll:end])
+	if end < len(body) {
+		// The last visible row says more is below: the body moves one
+		// row per ↓ and the mark never hides the only row shown.
+		c.scroll = min(c.scroll, max(len(body)-room+1, 0))
+		end = min(c.scroll+room-1, len(body))
+		shown = append(slices.Clone(body[c.scroll:end]), "↓ more")
+	}
+	p.Lines = shown
+	return p.render(m.width, rows, m.surfaceBg())
+}
+
+// wrapWords wraps s at spaces only, so a flag like --keep-manifest reads as
+// one word; a word wider than width breaks.
+func wrapWords(s string, width int) []string {
+	if s == "" {
+		return []string{""}
+	}
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(s) {
+		for ansi.StringWidth(word) > width {
+			if line != "" {
+				out, line = append(out, line), ""
+			}
+			cut := ansi.Truncate(word, width, "")
+			out, word = append(out, cut), word[len(cut):]
+		}
+		switch {
+		case line == "":
+			line = word
+		case ansi.StringWidth(line)+1+ansi.StringWidth(word) <= width:
+			line += " " + word
+		default:
+			out, line = append(out, line), word
+		}
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
 }

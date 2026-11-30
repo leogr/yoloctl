@@ -281,10 +281,11 @@ func registerSpaceOperations(root *cobra.Command) {
 				return err
 			}
 		}
-		if p := presentedRequest(cmd.Context()); p != nil && path == "box exec" {
-			// Held from here through endpoint selection; exec's own start
-			// gate takes its permission and releases the lock.
-			if err := validatePresentedExec(cmd.Context(), space, args[0], p); err != nil {
+		if p := presentedRequest(cmd.Context()); p != nil && runLines[commandMethod(cmd)].box {
+			// Held from here through endpoint selection (exec) or the first
+			// effect (destroy, recreate, cache clear): the box is the one the
+			// chip showed and, for a Confirm, loses what the person confirmed.
+			if err := validatePresentedBox(cmd, space, args[0], p); err != nil {
 				return err
 			}
 		}

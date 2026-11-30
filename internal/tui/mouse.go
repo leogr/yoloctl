@@ -180,8 +180,17 @@ func (m *model) deliverMouse(owner mouseOwner, mo tea.Mouse, action terminal.Mou
 
 func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.browserDialog != nil {
-		switch msg.(type) {
-		case tea.MouseClickMsg, tea.MouseWheelMsg:
+		switch msg := msg.(type) {
+		case tea.MouseWheelMsg:
+			// A ⚠ Confirm popup's body scrolls; nothing reaches the panes.
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				m.presentScroll(-1)
+			case tea.MouseWheelDown:
+				m.presentScroll(1)
+			}
+			return m, nil
+		case tea.MouseClickMsg:
 			return m, nil
 		}
 		// Finish gestures which began before the dialog opened at their

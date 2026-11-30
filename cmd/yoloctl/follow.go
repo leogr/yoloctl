@@ -228,12 +228,17 @@ Fragments open the file only. A failed read marks the last display stale.
 			opts.CommandsChanged = changed
 			opts.CommandsShown = run.shown
 			opts.Run = func(chip markdownview.Action) tea.Cmd {
+				wait := run.claim(chip) // numbered now, written in claim order
 				return func() tea.Msg {
-					if err := run.activate(chip); err != nil {
+					if err := wait(); err != nil {
 						return followview.ActionResultMsg{Err: err}
 					}
 					return nil
 				}
+			}
+			opts.Withdraw = func(n int) tea.Cmd {
+				wait := run.claimWithdraw(n) // bound to its click now
+				return func() tea.Msg { _ = wait(); return nil }
 			}
 		}
 		// Inside the TUI its image channel shows pictures; on its own,

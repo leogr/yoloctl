@@ -57,8 +57,8 @@ func (v presenterView) commandsAt(source string) func(markdownview.CommandFence)
 			card.Label = "▤ Show " + filepath.Base(path)
 			card.Chip = markdownview.Action{Kind: markdownview.IntentLocalFile, Value: destination, Extra: markdownview.ShowExtra(card.Line, path)}
 		} else if v.run != nil {
-			if box, err := runArgv(v.root, argv, v.space); err == nil {
-				v.run.card(&card, v.space, box, source)
+			if line, err := presentArgv(v.root, argv, v.space); err == nil {
+				v.run.card(&card, v.space, line, source)
 			}
 		}
 		return card, true

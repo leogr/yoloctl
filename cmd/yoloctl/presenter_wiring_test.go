@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestChipHostRequestCarriesTheChip(t *testing.T) {
 				continue
 			}
 			found = true
-			if req.Present == nil || *req.Present != (controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: tc.box}) {
+			if req.Present == nil || !reflect.DeepEqual(*req.Present, controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: tc.box}) {
 				t.Fatalf("%s: the request left the host without the chip's claim: %+v", tc.line, req.Present)
 			}
 			if err := controller.Authorize(controller.Principal{}, req, "dev", controllerOperations); err != nil {

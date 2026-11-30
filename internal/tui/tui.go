@@ -399,7 +399,19 @@ func (m *model) tabStripRow() int {
 // so the overlay grows and shrinks as its content changes.
 func (m *model) overlayContentRows() int {
 	minC, maxC := m.overlayBounds()
-	return min(max(m.desiredOverlayContent(), minC), maxC)
+	return min(max(m.desiredOverlayContent(), minC), m.modalMaxContent(maxC))
+}
+
+// modalMaxContent is the palette area's content rows for a modal: maxC, or
+// for a ⚠ Confirm up to the area's hard ceiling (75% of the terminal, one
+// tab row below), whatever palette_max_height says, so the person can read
+// the command and what it loses before deciding. The console grid keeps
+// its own size (overlayMaxContentRows).
+func (m *model) modalMaxContent(maxC int) int {
+	if d := m.browserDialog; d != nil && d.present != nil {
+		return max(min(max(m.height*75/100, 1)-1, m.viewRows()-1), maxC)
+	}
+	return maxC
 }
 
 // overlayPage is the PgUp/PgDown scroll step: the visible overlay height
@@ -415,7 +427,7 @@ func (m *model) overlayPage() int {
 // nothing to show it returns 0, so the overlay collapses to just the input
 // line.
 func (m *model) desiredOverlayContent() int {
-	if prompt := m.modalPopup(1 + m.overlayMaxContentRows()); len(prompt) > 0 {
+	if prompt := m.modalPopup(1 + m.modalMaxContent(m.overlayMaxContentRows())); len(prompt) > 0 {
 		return len(prompt) - 1 // top border occupies the usual input row
 	}
 	var body int
@@ -1229,6 +1241,8 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		switch msg.req.Op {
 		case "present":
 			m.handlePresentRequest(msg.req, msg.from)
+		case "present-withdraw":
+			m.withdrawPresent(msg.req, msg.from)
 		case "follow":
 			m.handleFollowRequest(msg.req, msg.navigation, msg.from)
 		default:
@@ -1249,6 +1263,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 
 	case tabExitMsg:
 		delete(m.presentGestures, msg.session) // its view can send nothing more
+		m.closePresentFrom(msg.session)        // its popup asks for nothing now
 		t, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == msg.session })
 		if p == nil {
 			return m, nil // its view was closed first
@@ -2455,7 +2470,7 @@ func stampEdges(text string, col int, hidLeft, hidRight bool) string {
 const newTabPlaceholder = "new tab: type a command · Esc cancels"
 
 func (m *model) inputLine() string {
-	if prompt := m.modalPopup(1 + m.overlayMaxContentRows()); len(prompt) > 0 {
+	if prompt := m.modalPopup(1 + m.modalMaxContent(m.overlayMaxContentRows())); len(prompt) > 0 {
 		return prompt[0]
 	}
 	line, cursor := m.pal.Line()

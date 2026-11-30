@@ -183,8 +183,12 @@ command card: it shows and copies the command as the palette of that window
 would run it, with the space written in, and offers **Show** for a file view
 it can open. In a host TUI, `box list` and `box exec` on an ordinary
 running box of the pane's space also offer **▶ Run**, bound to the disk and
-box the chip shows; the controller checks both before the first effect. Every
-other command is copied, not run. [66](#source-66) [74](#source-74)
+box the chip shows; the controller checks both before the first effect.
+`box destroy`, `box recreate`, `box cache clear` and `box exec` on a privileged
+box or the chat server offer **⚠ Confirm**: a popup names what will be lost,
+Cancel has focus, and only Run as me runs it once, bound the same way and to
+those losses. Every other command is copied, not run. [66](#source-66)
+[74](#source-74) [75](#source-75)
 
 [FACT] `follow PATH` titles its pane with the path relative to its main workdir
 (absolute outside), without a `follow` prefix. The path is not repeated as a
@@ -550,7 +554,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2761-L2825) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2776-L2840) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -614,3 +618,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 72. <a id="source-72"></a> [Markdown references to posted images](../digests/markdown-posted-images.md).
 73. <a id="source-73"></a> [Browser reply relay](../digests/browser-reply.md).
 74. <a id="source-74"></a> [Run chips](../digests/tui-command-run.md).
+75. <a id="source-75"></a> [Confirm chips](../digests/tui-command-confirm.md).

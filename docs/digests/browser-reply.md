@@ -71,7 +71,7 @@ acceptance. [12](#source-12) [13](#source-13)
 ## Sources
 
 1. <a id="source-1"></a> [callback.go](../../internal/hostintegration/callback.go#L41) — `ParseCallbackIntent`, `MatchCallback`, `CallbackResponseHeader`.
-2. <a id="source-2"></a> [host_actions.go](../../internal/tui/host_actions.go#L66) — `browserRequest`, `browserKey`, `browserPopup`.
+2. <a id="source-2"></a> [host_actions.go](../../internal/tui/host_actions.go#L70) — `browserRequest`, `browserKey`, `browserPopup`.
 3. <a id="source-3"></a> [browser_reply.go](../../internal/tui/browser_reply.go#L70) — `verifyBrowserReply` and its notices.
 4. <a id="source-4"></a> [holder.go](../../internal/session/holder.go#L155) — run tick read at holder start.
 5. <a id="source-5"></a> [callback_owner_linux.go](../../internal/session/callback_owner_linux.go#L218) — `runTick`, `find`, `checkListener`, `checkConnection`, `tcpTable`.

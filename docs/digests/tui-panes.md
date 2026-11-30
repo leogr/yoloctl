@@ -80,7 +80,7 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 2. <a id="source-2"></a> [Tabs](../../internal/tui/tabs/tabs.go#L1-L256) — `Tab.Layout`, `Focused`, `CloseCurrent`, `ClosePane`, `Owner`, `Select`.
 3. <a id="source-3"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L1) — geometry, refusal, focus, resize, removal, hit-testing.
 4. <a id="source-4"></a> [Per-pane geometry and focus](../../internal/tui/host_geometry.go#L60-L94) — `resizeSurfaces`, `laidOut` (pane rectangles on demand), `layoutTab` (also resizes sessions); `syncFocus` and `eachPane` in frames.go; `closeFocusedPane`, `startPane` in tui.go.
-5. <a id="source-5"></a> [Pane composition](../../internal/tui/tui.go#L2038-L2089) — `composePanes` and the divided and undivided rendering paths in `View`.
+5. <a id="source-5"></a> [Pane composition](../../internal/tui/tui.go#L2053-L2104) — `composePanes` and the divided and undivided rendering paths in `View`.
 6. <a id="source-6"></a> [Composer](../../internal/tui/panes/compose.go#L1-L349) — `Compose`, `placeRow`, `drawBorders`, `renderRow`; goldens in panes/testdata via compose_test.go.
 7. <a id="source-7"></a> [Selection rows](../../internal/tui/selection.go#L124) — `selectionLines` per pane frame.
 8. <a id="source-8"></a> [Model tests](../../internal/tui/panes_view_test.go#L1) — undivided path seam, divided composition, cursor, title, benchmarks.
@@ -89,5 +89,5 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 11. <a id="source-11"></a> [Mouse routing](../../internal/tui/mouse.go#L25-L179) — `mouseOwner`, `tabTop`, `paneAt`, `paneOwner`, `focusPaneAt`, `dropPaneOwners`, `mouseTarget`, `deliverMouse`; press, hover and wheel in `handleMouse`.
 12. <a id="source-12"></a> [Selection](../../internal/tui/selection.go#L25-L85) — `selectionScrollDirection`, `selectionTarget`, `selectMouse`.
 13. <a id="source-13"></a> [Host mouse mode](../../internal/tui/host_mouse_encoding.go#L56-L96) — `wantedMouseTracking`, `wantedMousePixels` from the focused pane.
-14. <a id="source-14"></a> [Focused pane cursor](../../internal/tui/tui.go#L2271-L2284) — `hostCursor` reads the focused frame and offsets its cursor by the pane rectangle.
-15. <a id="source-15"></a> [Window title inputs](../../internal/tui/tui.go#L2123-L2131) — `View` forms the window title from the space and active tab’s title.
+14. <a id="source-14"></a> [Focused pane cursor](../../internal/tui/tui.go#L2286-L2299) — `hostCursor` reads the focused frame and offsets its cursor by the pane rectangle.
+15. <a id="source-15"></a> [Window title inputs](../../internal/tui/tui.go#L2138-L2146) — `View` forms the window title from the space and active tab’s title.
