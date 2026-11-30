@@ -67,7 +67,7 @@ checks that `AFTER` and `BEFORE` exclude their anchor. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Click search](../../internal/chatui/mouse.go#L465-L538) — `showMessage`, `selectHeld`, `selectLoaded`, `channelHolding`; channels.go `showJoined` and `joinSwitch.back` (L560–L577).
+1. <a id="source-1"></a> [Click search](../../internal/chatui/mouse.go#L466-L539) — `showMessage`, `selectHeld`, `selectLoaded`, `channelHolding`; channels.go `showJoined` and `joinSwitch.back` (L560–L577).
 2. <a id="source-2"></a> [Jump fetch](../../internal/chatui/reference_lookup.go#L22-L176) — `referenceLookup`, `lookupReference`, `nextReference`, `referenceResult`, `requestPage`, `windowPage`, `openPage`; the cancels in model.go `jumpToLatest` and `sendDraft`, staging.go `sendStaged`.
 3. <a id="source-3"></a> [Window](../../internal/chatui/window.go#L22-L525) — `window`, `onLive`, `lists`, `holds`, `showWindow`, `endWindow`, `liveJoin`, `mergeable`, `mergeWindow`, `switchAtShared`, `scrollDown`, `windowEdge`, `edgePage`, `windowEvictOne`, `boundWindow`, `release`, `closeWindow`, `heldBeside`, `carryRows`; `showsList` in model.go `evict`; `moveScroll` in render.go L301; `addPresence` and `presenceRows` in presence.go L135–L265; live routing, the disconnect outcome and `scrollUp` in model.go.
 4. <a id="source-4"></a> [Back list](../../internal/chatui/back.go#L13-L100) — `backEntry`, `snapshot`, `pushBack`, `dropBack`, `goBack`, `restore`; Esc in model.go `escape` (L1338–L1362) and message focus (L1421-L1438); the drop at the latest in `Update` (L629–L633); `chooseChannel` in channels.go L254.

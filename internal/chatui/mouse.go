@@ -58,8 +58,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		if m.yourCall != nil {
-			// The pane under the pointer: the list or the detail.
-			m.yourCallWheel(mo.X, mo.Y, mo.Button == tea.MouseWheelUp)
+			if mo.Button == tea.MouseWheelUp || mo.Button == tea.MouseWheelDown {
+				m.yourCallWheel(mo.X, mo.Y, mo.Button == tea.MouseWheelUp)
+			}
 			return nil
 		}
 		if m.inRoster(mo.X, mo.Y) {

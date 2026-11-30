@@ -61,7 +61,7 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 ## Sources
 
 1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L15-L265) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `hoverRow`, `hoverHint`.
-2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L33-L241) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
+2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L33-L242) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
 3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L123-L1008) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
 4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L413-L547) — `overlayLines`, `settingsView`.
 5. <a id="source-5"></a> [Folds in the editor](../../internal/chatui/editor.go#L23-L452) — `fold`, `stops`, `widen`, `shifted`, `replace`, `lineStart`, `word`, `wordStart`, `kill`, `restore`, `expandFold`, `foldPaste`.

@@ -166,12 +166,13 @@ func (m *Model) yourCallBody(width, height int) []transcriptRow {
 		toList := action{Kind: actYourCall, Value: "list", Extra: o.sel.extra()}
 		back := []run{{Text: " ‹ ", Style: spaceview.Style{FG: t.Brand, Bold: true}, Act: toList},
 			{Text: "All requests (" + strconv.Itoa(len(rows)) + ")", Style: spaceview.Style{FG: t.Label}, Act: toList}}
-		o.detailRows = append([]transcriptRow{{key: o.sel.extra(), kind: rowDecor, runs: back}, {kind: rowSpacer}}, m.yourCallDetail(reqs[sel], width, room)...)
+		backRows := []transcriptRow{{key: o.sel.extra(), kind: rowDecor, runs: back}, {kind: rowSpacer}}
+		o.detailRows = append(backRows, m.yourCallDetail(reqs[sel], width, room-len(backRows))...)
 		for i := range o.detailRows {
 			o.detailRows[i].key = o.sel.extra()
 		}
 		if o.focusRow >= 0 {
-			o.focusRow += 2
+			o.focusRow += len(backRows)
 		}
 	default:
 		o.listRows = m.yourCallList(reqs, gaps, sel, width)
@@ -413,13 +414,17 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 	out = append(out, spacer)
 	actions := o.actions(r)
 	if r.wait != nil {
+		buttons := m.yourCallButtons(nil, row, actions, inner, 0)
 		if !r.wait.unavailable {
-			for _, pr := range m.peekView(width, height-8, " ") {
+			for _, pr := range m.peekView(width, height-len(out)-len(buttons), " ") {
 				pr.key = key
 				out = append(out, pr)
 			}
 		}
-		return m.yourCallButtons(out, row, actions, inner, 0)
+		if o.focusRow >= 0 {
+			o.focusRow += len(out)
+		}
+		return append(out, buttons...)
 	}
 	if context := m.shownContext(r.choices.Context); strings.TrimSpace(context) != "" {
 		for _, l := range m.markedMessageRows(context, spaceview.Style{FG: t.Text}, inner) {
@@ -559,23 +564,41 @@ func (m *Model) inYourCall(x, y int) bool {
 	return o != nil && y >= o.top && y < o.top+o.height && x >= 0 && x < o.width
 }
 
-// yourCallWheel scrolls the pane under the pointer by one row: the list, or
-// the detail (a box's screen is part of it).
+// yourCallWheel scrolls the terminal frame, list or detail under the pointer.
+// A wheel over the frame only pans the displayed screen, even in LIVE mode.
 func (m *Model) yourCallWheel(x, y int, up bool) {
 	o := m.yourCall
 	if !m.inYourCall(x, y) {
 		return
 	}
+	delta := 1
+	if up {
+		delta = -1
+	}
 	scroll, pinned := &o.detailScroll, &o.detailPinned
 	if o.listRows != nil && (o.listW == 0 || x < o.listW) {
 		scroll, pinned = &o.listScroll, &o.listPinned
+	} else if m.yourCallPeekAt(x, y) {
+		m.peekPanY += delta
+		return
 	}
-	if up {
-		*scroll = max(*scroll-1, 0)
-	} else {
-		*scroll++
-	}
+	*scroll = max(*scroll+delta, 0)
 	*pinned = true
+}
+
+func (m *Model) yourCallPeekAt(x, y int) bool {
+	o := m.yourCall
+	if o.listW > 0 {
+		x -= o.listW + 1
+	}
+	i := y - o.top - o.lead
+	j := o.detailScroll + i
+	if i < 0 || j >= len(o.detailRows) {
+		return false
+	}
+	row := o.detailRows[j]
+	return row.kind == rowPeek && x >= m.widthMethod.StringWidth(row.runs[0].Text) &&
+		x < runsWidth(m.widthMethod, row.runs)
 }
 
 // flowParts lays parts out on rows of width cells: a part that does not fit

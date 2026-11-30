@@ -28,6 +28,7 @@ const (
 	// keyed to the preceding message only to anchor the reading position:
 	// it never shows that message's marks, and clicking it selects nothing.
 	rowEvent
+	rowPeek // a border or body row of the Your call terminal frame
 )
 
 // transcriptRow is one display row. key/line/offset anchor the reading

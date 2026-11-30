@@ -58,8 +58,10 @@ other frame byte for byte; a direct attach sends it itself. [7](#source-7)
 session: the host resolves the member again, refuses another or a stopped
 box, and runs a `box attach --box-use` child with the same exact-session
 guard flags. The preview sends only screen and wait requests, so no input
-and no resize. It shows the rows around the cursor at the session's own
-width, only as many as the pane leaves room for, cleaned as message text
+and no resize. It shows the whole screen when the detail has room, or a
+window around the cursor at the session's own width. The mouse wheel over
+the frame moves that window one row at a time, including during Act here.
+Screen text is cleaned as message text
 is (tabs become spaces; CR, C1 controls and image placeholder cells never
 reach the host terminal); an empty screen says so. The window is drawn in
 a rounded frame, as the space view draws its boxes: "Read-only · NAME's
@@ -133,6 +135,6 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 7. <a id="source-7"></a> [Admission](../../internal/session/holder_view.go#L255) — `admitView`; holder identity at marker write in holder.go (L277-L280).
 8. <a id="source-8"></a> [Relay](../../internal/session/view.go#L116) — `RelayExpect`, `expectSubscription`, `subscription.Expect`, `AttachIO.Expect`; expect_test.go.
 9. <a id="source-9"></a> [Preview host](../../cmd/yoloctl/chat_peek.go#L50) — `chatPeeker`, `peekPump`, `runChatPeek`, `peekLoop`; chat_peek_test.go.
-10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L67) — `syncPeek`, `peekFrame`, `peekView`; peek_test.go.
+10. <a id="source-10"></a> [Preview view](../../internal/chatui/peek.go#L63) — `syncPeek`, `peekFrame`, `peekView`; `yourCallWheel` in yourcall_layout.go; rendered checks in peek_frame_test.go.
 11. <a id="source-11"></a> [Live view](../../cmd/yoloctl/chat_live.go#L142) — `callControllerChatView`, `liveReplica`, `chatLiveViewer`, `liveHandle.Send`, `runChatLive`; `ChildKeyBytes`/`PasteBytes` in internal/tui/terminal_keys.go; `actingKey`, `panPeek`, `endActing`, `peekView` in chatui/peek.go and `styledRuns` in peek_style.go; chat_live_test.go, peek_test.go.
 12. <a id="source-12"></a> [Setting](../../internal/config/tui.go#L86) — `TUIChat.TerminalPeek`, `TerminalPeekMode`, the default tui.yaml; `TestTerminalPeekMode`.

@@ -221,7 +221,8 @@ account across joined channels' loaded history (with answers sent from the view,
 Write a reply opening the question's composer, and each Dismiss remembered per
 room on this computer [63](#source-63) [69](#source-69)), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
-screen and, by default, Act here for answering in place (`chat.terminal_peek`)
+screen and, by default, Act here for answering in place (`chat.terminal_peek`),
+with wheel panning over the screen frame in preview and during Act here
 [64](#source-64),
 explicit human channel selection that requests JOIN when needed (with drafts
 kept and fresh catalog/server ACL admission), while background updates and

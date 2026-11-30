@@ -57,10 +57,6 @@ type PeekFrameMsg struct {
 	InputErr string
 }
 
-// peekRows is how many screen rows the view shows: those around the
-// cursor, so a prompt at the bottom of a tall screen is visible.
-const peekRows = 10
-
 // syncPeek keeps exactly one peek running: for the selected terminal row
 // while the view is open, none otherwise. A new selection or launch stops
 // the old one first.
@@ -298,9 +294,9 @@ func (m *Model) peekFrame(msg PeekFrameMsg) {
 	}
 }
 
-// peekView draws the read-only screen of the selected terminal row in width
-// cells after indent, showing at most maxRows of its rows.
-func (m *Model) peekView(width, maxRows int, indent string) []transcriptRow {
+// peekView draws the screen of the selected terminal row in the available
+// space, including the frame and live input reminder.
+func (m *Model) peekView(width, height int, indent string) []transcriptRow {
 	t := m.theme
 	in := m.widthMethod.StringWidth(indent)
 	plain := func(text string, st spaceview.Style) transcriptRow {
@@ -320,11 +316,16 @@ func (m *Model) peekView(width, maxRows int, indent string) []transcriptRow {
 	}
 	// The window around the cursor, at the session's own size: the view
 	// never resizes the session. Only as many rows as the pane leaves room
-	// for and as many columns as fit; Shift+arrows move it locally.
+	// for and as many columns as fit. The wheel and Shift+arrows move it
+	// locally.
 	// The frame: four cells of indent, a border and one cell of padding on
 	// each side.
 	avail := max(width-in-5, 1)
-	rows := max(min(peekRows, maxRows), 1)
+	height -= 2 // top and bottom borders
+	if m.acting {
+		height-- // live input reminder
+	}
+	rows := max(height, 1)
 	end := len(p.Lines)
 	if p.CursorVisible {
 		end = min(max(p.CursorRow-p.StartRow+1+rows/4, rows), len(p.Lines))
@@ -437,7 +438,7 @@ func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShow
 	frameW := inner + 4
 	indent := deco(indentText, spaceview.Style{})
 	row := func(runs ...run) transcriptRow {
-		return transcriptRow{kind: rowDecor, runs: append([]run{indent}, runs...)}
+		return transcriptRow{kind: rowPeek, runs: append([]run{indent}, runs...)}
 	}
 	line := func(n int) string { return strings.Repeat("─", max(n, 0)) }
 	// Top: "╭─ title ──── position ─╮"; a narrow frame keeps its title.
