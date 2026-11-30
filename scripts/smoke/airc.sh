@@ -40,7 +40,7 @@ in_box airc --version
 in_box aircd --version
 # The image must carry the pinned source revision, not merely some AIRC build.
 pinned="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["revision"])' \
-    "$(dirname "${BASH_SOURCE[0]}")/../../internal/features/airc-source/manifest.json")"
+    "$(dirname "${BASH_SOURCE[0]}")/../../internal/aircrelease/manifest.json")"
 installed="$(in_box cat /usr/local/share/airc/revision)"
 [[ "$pinned" =~ ^[0-9a-f]{40}$ && "$installed" == "$pinned" ]] ||
     smoke_fail "installed AIRC revision '$installed' does not match the pinned '$pinned'"

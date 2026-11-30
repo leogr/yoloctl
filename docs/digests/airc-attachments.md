@@ -50,7 +50,7 @@ artifact that count retention removed. [6](#source-6)
 ## Sources
 
 1. <a id="source-1"></a> [lib.rs](https://github.com/leogr/airc/blob/7da41509514601ec60d4b7a97ec3dedf5ad090db/src/lib.rs#L37) — `message-attachments` in the feature table.
-2. <a id="source-2"></a> [Source pin](../../internal/features/airc-source/manifest.json#L1) — release source commit and archive checksums.
+2. <a id="source-2"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — release source commit and archive checksums.
 3. <a id="source-3"></a> [protocol.md](https://github.com/leogr/airc/blob/7da41509514601ec60d4b7a97ec3dedf5ad090db/docs/protocol.md#L220-L233) — staging route, refusal marker, quotas and expiry.
 4. <a id="source-4"></a> [attachments.rs](https://github.com/leogr/airc/blob/7da41509514601ec60d4b7a97ec3dedf5ad090db/src/attachments.rs#L13-L27) — limits; route in `server/http.rs` L37, `refused` L99.
 5. <a id="source-5"></a> [protocol.md](https://github.com/leogr/airc/blob/7da41509514601ec60d4b7a97ec3dedf5ad090db/docs/protocol.md#L64-L82) — publication, reserved tag and refusals.

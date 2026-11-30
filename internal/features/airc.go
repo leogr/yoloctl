@@ -1,20 +1,13 @@
 package features
 
 import (
-	"bytes"
-	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
-)
 
-// AIRC remains a separate public project. Image builds fetch its published
-// static release archive for the build architecture and verify the pinned
-// SHA-256 before extraction; nothing is compiled and no source is embedded.
-//
-//go:embed airc-source/manifest.json
-var aircManifest []byte
+	"github.com/leogr/yoloctl/internal/aircrelease"
+)
 
 // Claude Code loads the upstream delivery plugin through an image-level
 // managed-settings drop-in, never through the shared account leaf. Its monitor
@@ -35,42 +28,8 @@ func aircClaudeSettingsJSON() string {
 	return string(settings)
 }
 
-type aircAsset struct {
-	URL    string `json:"url"`
-	SHA256 string `json:"sha256"`
-}
-
-type aircRelease struct {
-	Repository string               `json:"repository"`
-	Release    string               `json:"release"`
-	Revision   string               `json:"revision"`
-	Assets     map[string]aircAsset `json:"assets"`
-}
-
-func aircReleaseManifest() aircRelease {
-	var manifest aircRelease
-	decoder := json.NewDecoder(bytes.NewReader(aircManifest))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&manifest); err != nil {
-		panic(err)
-	}
-	for _, arch := range []string{"amd64", "arm64"} {
-		if a := manifest.Assets[arch]; a.URL == "" || a.SHA256 == "" {
-			panic("AIRC release manifest lacks the " + arch + " asset")
-		}
-	}
-	return manifest
-}
-
-// PinnedAIRCAsset supplies the same published archive used by the box feature
-// to the Firecracker image assembler.
-func PinnedAIRCAsset(arch string) (url, sha256 string) {
-	asset := aircReleaseManifest().Assets[arch]
-	return asset.URL, asset.SHA256
-}
-
 func aircInstallDockerfile() string {
-	manifest := aircReleaseManifest()
+	manifest := aircrelease.Pinned()
 	amd64, arm64 := manifest.Assets["amd64"], manifest.Assets["arm64"]
 	// The archive holds static bin/{airc,aircd,airc-codex}, LICENSE,
 	// skills/airc and integrations/claude-plugin. The shebang makes BuildKit

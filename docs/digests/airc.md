@@ -88,9 +88,9 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L72) — `aircInstallDockerfile` and source download.
+1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L31) — `aircInstallDockerfile` and source download.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L89) — feature registry; `Lookup` and `removedFeatures` at L285–L317.
-3. <a id="source-3"></a> [Source pin](../../internal/features/airc-source/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
+3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
 5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L109) — `SessionCommand`; `Config.Validate` at L510.
 6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L336) — `ensureAgentSession`; `resolveSessionArgv` at L700.
@@ -100,7 +100,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
 11. <a id="source-11"></a> [scripts/smoke/airc.sh](../../scripts/smoke/airc.sh#L1) — isolated deployment.
 12. <a id="source-12"></a> [internal/agentbox/session_command_test.go](../../internal/agentbox/session_command_test.go#L10) — argv validation boundaries.
-13. <a id="source-13"></a> [internal/features/airc_test.go](../../internal/features/airc_test.go#L14) — source pin, installation contract, removed names and multiline recipe regressions.
+13. <a id="source-13"></a> [internal/features/airc_test.go](../../internal/features/airc_test.go#L15) — source pin, installation contract, removed names and multiline recipe regressions.
 14. <a id="source-14"></a> [scripts/smoke/airc-attach.py](../../scripts/smoke/airc-attach.py#L14) — managed `aircd` session driver.
 
 15. <a id="source-15"></a> [scripts/smoke/airc-cross-box.py](../../scripts/smoke/airc-cross-box.py#L37) — bounded event waits, membership readiness and isolated cross-box collaboration driver.

@@ -11,15 +11,15 @@ import (
 	"path"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/aircrelease"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 const aircImageArchive = "airc-linux-amd64.tgz"
 
 func aircImagePin() imagePin {
-	url, sum := features.PinnedAIRCAsset("amd64")
-	return imagePin{URL: url, SHA256: sum}
+	asset := aircrelease.Pinned().Assets["amd64"]
+	return imagePin{URL: asset.URL, SHA256: asset.SHA256}
 }
 
 func (t imageTree) installAIRC(ctx context.Context, archive, stage string) error {

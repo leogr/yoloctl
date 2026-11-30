@@ -540,7 +540,7 @@ and HTTPS for artifacts, including the intended trust behavior.
 Image builds download the published AIRC release archive for the build
 architecture (`airc-linux-amd64.tar.gz` or `airc-linux-arm64.tar.gz`) from
 GitHub, verify the SHA-256 recorded in
-`internal/features/airc-source/manifest.json` before extraction, and install
+`internal/aircrelease/manifest.json` before extraction, and install
 its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.

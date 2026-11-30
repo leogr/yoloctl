@@ -48,7 +48,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L13) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L150) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
-6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L65) — upstream client, server and skill.
+6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L31) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes the quick-reply guide in `assets/team/yolo-team/references/chat.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L696) — wake, fallback and prompt composition.

@@ -8,11 +8,25 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/guestbinary"
 )
+
+func TestVMInitDoesNotDependOnFeatures(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "./cmd/yoloctl-vm-guest")
+	cmd.Dir = "../.."
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH=amd64", "GOFLAGS=")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("list VM init dependencies: %v\n%s", err, out)
+	}
+	if slices.Contains(strings.Fields(string(out)), "github.com/leogr/yoloctl/internal/features") {
+		t.Fatal("Firecracker VM init must not depend on internal/features")
+	}
+}
 
 // The VM init links the assets package, so its build reads box-only files such
 // as the agentbox Dockerfile although the program never uses them. Editing one

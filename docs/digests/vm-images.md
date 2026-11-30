@@ -3,6 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; OpenShell retirement `1d265df3` and accompanying changes; grow capability `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; audit kernel `580ea0471331b097af890ea5d69502b9d1468f03` and accompanying changes; init build ID `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes; re-read cited sources when changing behavior. OpenShell probe drainage re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; downloads following the caller verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes
 
 Guest kernel and container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
+and accompanying changes. Init dependency boundary verified on `9932541254f4cde3b3e82b0d5537f28cba179ce7`
 and accompanying changes.
 
 [FACT] Firecracker create/import and explicit image updates resolve immutable
@@ -37,8 +38,10 @@ per-space SSH identity or deployed controller.
 [4](#source-4) [5](#source-5) [24](#source-24)
 
 [FACT] The local Go assembler selects the pinned amd64 AIRC daemon, client
-and license from the same release manifest the box feature uses.
-[36](#source-36)
+and license from the same release manifest the box feature uses. The manifest
+lives in a shared package, separate from the feature registry. The dependency
+test fails if the registry re-enters the Linux amd64 init build.
+[36](#source-36) [37](#source-37)
 
 [FACT] Image metadata records schema, architecture, guest protocol and hashes of
 kernel, rootfs and Firecracker. Four regular no-follow files are verified and
@@ -190,4 +193,5 @@ earlier. [32](#source-32)
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
 34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L698) — remaps the archive without `bin/buildg`.
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.
-36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared pin and selected guest files.
+36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared `internal/aircrelease` pin and selected guest files.
+37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
