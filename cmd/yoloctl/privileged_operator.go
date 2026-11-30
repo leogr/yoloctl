@@ -195,7 +195,8 @@ func savedDeclarationError(ctx context.Context, cfg *agentbox.Config, err error)
 		return nil
 	}
 	var secretChange *agentbox.SecretInjectionChange
-	if errors.As(err, &secretChange) {
+	var skillChange *agentbox.SkillMountChange
+	if errors.As(err, &secretChange) || errors.As(err, &skillChange) {
 		message := fmt.Errorf("box %s declaration is saved and its container is unchanged: %w", cfg.Name, err)
 		if removedDeclarationPermissions(ctx, cfg) {
 			message = fmt.Errorf("%w; the previous container may still run with the removed permission(s) until recreated or stopped", message)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/strictyaml"
@@ -49,6 +50,8 @@ func ComposePolicy(c *Config) ([]byte, error) {
 	if plan, ok := featurePlanLenient(c); ok {
 		grants = featureGrants(plan, eff, c.Mounts)
 	}
+	// The skill and prompt mounts are read-only and already covered by the
+	// baseline /usr read grant.
 	return compilePolicy(eff, c.Mounts, grants...)
 }
 
@@ -148,7 +151,7 @@ func effectiveFeaturesWithProfile(c *Config) ([]string, *agentprofile.Profile, e
 	seen := make(map[string]struct{}, len(c.Features))
 	out := make([]string, 0, len(c.Features))
 	add := func(f string) {
-		if f == "" {
+		if f == "" || c.NoTeamSkill && f == boxskills.TeamFeature {
 			return
 		}
 		if _, dup := seen[f]; dup {
@@ -168,6 +171,7 @@ func effectiveFeaturesWithProfile(c *Config) ([]string, *agentprofile.Profile, e
 		if err != nil {
 			return out, nil, fmt.Errorf("resolve agent %q profile for effective features: %w", c.Agent, err)
 		}
+		add(boxskills.TeamFeature)
 		for _, f := range p.RequiresFeatures {
 			add(f)
 		}

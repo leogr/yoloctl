@@ -71,6 +71,10 @@ type ActualState struct {
 	// CacheMounts are controller-derived leaves; their absence in an older
 	// container never creates declaration drift.
 	CacheMounts []Mount
+	// Skill mounts are compared by source, target and mode. Page content is
+	// replaced inside those mounts and has no container identity cost.
+	SkillMountsKnown bool
+	SkillMounts      []Mount
 
 	// Env is the container's full environment (KEY=VALUE), including
 	// image-baked entries. Diff compares only the yoloctl-managed keys
@@ -133,6 +137,10 @@ type DiffPlan struct {
 	// SecretInjectionChanged requires explicit replacement during reconcile,
 	// while an ordinary start or restart can still use the recorded environment.
 	SecretInjectionChanged bool
+
+	// SkillMountsChanged requires explicit replacement even when the plan
+	// displays another reason first, such as a change to the image recipe.
+	SkillMountsChanged bool
 
 	NeedsCreate   bool
 	NeedsRecreate bool
@@ -208,13 +216,18 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 	}
 
 	secretInjectionChanged := !starting && c.secretInjectionChanged(actual.Labels)
+	skillsChanged := skillMountsChanged(c, actual)
 	reason := recreateReason(c, actual, desiredImage)
+	if reason == "" && skillsChanged {
+		reason = skillMountRecreateReason
+	}
 	if reason == "" && secretInjectionChanged {
 		reason = secretInjectionRecreateReason
 	}
 	if reason != "" {
 		return DiffPlan{
 			SecretInjectionChanged: secretInjectionChanged,
+			SkillMountsChanged:     skillsChanged,
 			NeedsRecreate:          true,
 			ImageRecreateReason:    imageRecreateReason(actual, desiredImage),
 			RecreateReason:         reason,

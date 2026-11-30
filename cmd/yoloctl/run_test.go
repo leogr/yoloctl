@@ -30,6 +30,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			Image:              "yoloctl/agentbox:ubuntu-24.04",
 			Command:            "claude",
 			DefaultArgs:        []string{"--dangerously-skip-permissions"},
+			DefaultPrompt:      &agentprofile.DefaultPromptSpec{Args: []string{"--append-system-prompt-file", "{{prompt_file}}"}},
 			NpmPackage:         "@anthropic-ai/claude-code",
 			StateContainerPath: "/home/sandbox/.claude",
 			LaunchEnv: map[string]string{

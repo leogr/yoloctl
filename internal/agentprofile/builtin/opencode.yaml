@@ -1,5 +1,8 @@
 # OpenCode's npm distribution installs a native executable. OpenShell confines it.
 name: opencode
+default_prompt:
+  json_env: OPENCODE_CONFIG_CONTENT
+  json_list_key: instructions
 image: yoloctl/agentbox:ubuntu-24.04
 command: opencode
 default_args:

@@ -1,5 +1,7 @@
 # Antigravity CLI's native executable is agy. OpenShell supplies confinement.
 name: agy
+default_prompt:
+  args: [--add-dir, "{{prompt_dir}}"]
 image: yoloctl/agentbox:ubuntu-24.04
 command: agy
 default_args:

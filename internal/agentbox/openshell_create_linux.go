@@ -47,6 +47,9 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if err != nil {
 		return err
 	}
+	if err := addBoxSkillMounts(c, operatorEnabled, &options); err != nil {
+		return err
+	}
 	if err := addCacheRunOptions(c, &options); err != nil {
 		return err
 	}
@@ -187,10 +190,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 				options.Labels[operator.IncarnationLabel] = endpoint.Incarnation
 				options.Mounts = append(options.Mounts,
 					container.Mount{Source: endpoint.Directory(), Destination: operator.Mount, ReadOnly: true},
-					container.Mount{Source: operator.HelperMount, Destination: operator.HelperMount, ReadOnly: true},
-					container.Mount{Source: operator.HelperMount + "/skill", Destination: operator.CodexSkill, ReadOnly: true},
-					container.Mount{Source: operator.HelperMount + "/skill", Destination: operator.ClaudeSkill, ReadOnly: true},
-					container.Mount{Source: operator.HelperMount + "/skill", Destination: operator.GeminiSkill, ReadOnly: true})
+					container.Mount{Source: operator.HelperMount, Destination: operator.HelperMount, ReadOnly: true})
 			}
 			return nil
 		},

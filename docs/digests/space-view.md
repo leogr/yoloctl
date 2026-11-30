@@ -117,7 +117,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L144) — `newSpaceViewCmd`, `runSpaceView`.
 2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L148-L249) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
 3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L29) — host-only registration.
-4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L122-L123) — `space.inventory` and `space.telemetry` registry entries.
+4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L123-L124) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L275) — typed internal views.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L106-L125) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L121-L128) — reads are admitted without active-work accounting.
@@ -147,7 +147,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L587) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L228; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
-33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L87-L122) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
+33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L96-L131) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
 34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1410-L1435) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L186; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.

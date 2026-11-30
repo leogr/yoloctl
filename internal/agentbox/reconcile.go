@@ -155,6 +155,9 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 			return result, err
 		}
 	}
+	if plan.SkillMountsChanged && !ChatRecreateAllowed(ctx) {
+		return result, &SkillMountChange{Box: c.Name, Space: c.Space}
+	}
 	switch {
 	case plan.NeedsCreate:
 		if err := applier.Create(ctx, c, desiredPolicy); err != nil {

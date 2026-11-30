@@ -20,6 +20,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/atomicfile"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/catalogsnapshot"
 	"github.com/leogr/yoloctl/internal/container"
@@ -496,6 +497,9 @@ func serveController(ctx context.Context) (result error) {
 	go server.RunRecovery(ctx)
 	if err := installOperatorHelper(); err != nil {
 		return err
+	}
+	if err := publishBoxSkills(boxskills.Root); err != nil {
+		return fmt.Errorf("publish box skills: %w", err)
 	}
 	if err := restoreOperatorEndpoints(ctx); err != nil {
 		return err

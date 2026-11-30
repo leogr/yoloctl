@@ -72,15 +72,15 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L144-L151) — `Profile.Session`, `SessionSpec`, `ObserveSpec`; `validateSession`.
-2. <a id="source-2"></a> [claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L56) — the Claude block.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L147-L154) — `Profile.Session`, `SessionSpec`, `ObserveSpec`; `validateSession`.
+2. <a id="source-2"></a> [claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L58) — the Claude block.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L53) — `EffectivePolicy`, `ReservedArg`, `Argv`.
-4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L100-L181) — `AgentSession`, `ResumePolicy`; validation at L539-L548; cmd checks in `requireResolvableManifest`.
+4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L103-L184) — `AgentSession`, `ResumePolicy`; validation at L542-L551; cmd checks in `requireResolvableManifest`.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L370) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L87) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in `removeAgentboxConfig`.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L171) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
-9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L391) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
+9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L395) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L123-L162) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L21) — `Status` and its view types, `Describe`, `Line`.
 12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L144-L207) — `Box.Conversation`, resolver hook; projected at L451–L453 after inventory.

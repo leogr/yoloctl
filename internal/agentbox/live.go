@@ -123,6 +123,7 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 	state.Account = ls.Account
 	state.UnconfinedNetwork = ls.UnconfinedNetwork
 	state.Runtime = ClassifyRuntime(details)
+	state.SkillMountsKnown = true
 	_, newRuntime := openShellRuntimeEvidence(details)
 	newRuntime = newRuntime && state.Runtime.Mode == RuntimeModeConfined
 	workdirMount, err := liveWorkdirMount(details)
@@ -156,6 +157,8 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			state.ObservationEnabled = true
 		case m.Destination == operator.HelperMount, m.Destination == operator.CodexSkill,
 			m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill:
+		case isBoxSkillMount(m):
+			state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case !c.Privileged && m.Destination == boxcache.Target:
 			state.CacheMounts = append(state.CacheMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case managedchat.IsProjectionTarget(m.Destination):
@@ -366,6 +369,9 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err != nil {
 		return err
 	}
+	if err := addBoxSkillMounts(c, enabled, &runOpts); err != nil {
+		return err
+	}
 	var endpoint operator.Endpoint
 	if enabled {
 		endpoint, err = operator.Provision(ctx, c.Name)
@@ -376,9 +382,6 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		runOpts.Mounts = append(runOpts.Mounts,
 			container.Mount{Source: endpoint.Directory(), Destination: operator.Mount, ReadOnly: true},
 			container.Mount{Source: operator.HelperMount, Destination: operator.HelperMount, ReadOnly: true},
-			container.Mount{Source: operator.HelperMount + "/skill", Destination: operator.CodexSkill, ReadOnly: true},
-			container.Mount{Source: operator.HelperMount + "/skill", Destination: operator.ClaudeSkill, ReadOnly: true},
-			container.Mount{Source: operator.HelperMount + "/skill", Destination: operator.GeminiSkill, ReadOnly: true},
 		)
 	}
 	if err := a.Client.Run(ctx, runOpts); err != nil {

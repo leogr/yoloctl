@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/operator"
 )
@@ -96,6 +97,11 @@ var registry = map[string]Feature{
 		Description: "AIRC agent JSONL client, server binary and collaboration skill; endpoint access requires explicit policy",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: aircInstallDockerfile()},
 	},
+	boxskills.TeamFeature: {
+		Name:        boxskills.TeamFeature,
+		Description: "Links the controller's read-only yolo-team skill into the agent skill folders",
+		Install:     &Install{Kind: InstallDockerfile, Dockerfile: boxSkillLinks(boxskills.TeamName)},
+	},
 	"yolo.agent.observe": {
 		Name:        "yolo.agent.observe",
 		Description: "Claude Code status line and async hooks reporting session, model, effort, context and version to the launch's observation directory, then running the user's own status line; agent-reported, inert without a controller launch generation; needs Python 3.8+ (installed with apt when the base lacks it)",
@@ -112,12 +118,9 @@ var registry = map[string]Feature{
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveAgyInstallDockerfile()},
 	},
 	operator.Capability: {
-		Name:        operator.Capability,
-		Description: "yoloctl space operator: full box authority in the current space, including other accounts and delegation",
-		// Pre-create the user skill parents before the read-only skill bind.
-		// The entrypoint only re-owns the home when the sandbox UID changes.
-		Install: &Install{Kind: InstallDockerfile, Dockerfile: `RUN ln -sf /opt/yoloctl/helper/yoloctl /usr/local/bin/yoloctl
-RUN install -d -o sandbox -g sandbox /home/sandbox/.agents /home/sandbox/.agents/skills`},
+		Name:                 operator.Capability,
+		Description:          "yoloctl space operator: full box authority in the current space, including other accounts and delegation",
+		Install:              &Install{Kind: InstallDockerfile, Dockerfile: "RUN ln -sf /opt/yoloctl/helper/yoloctl /usr/local/bin/yoloctl\n" + boxSkillLinks(boxskills.OperatorName)},
 		RequiresCapabilities: []string{operator.Capability},
 	},
 	"go": {

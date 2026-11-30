@@ -27,7 +27,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"env", "AGY_CLI_DISABLE_AUTO_UPDATE=true", "agy", "--dangerously-skip-permissions", "--sandbox=false", "--model", "test-model"}
+	want := []string{"env", "AGY_CLI_DISABLE_AUTO_UPDATE=true", "agy", "--dangerously-skip-permissions", "--sandbox=false", "--add-dir", "/usr/local/share/yoloctl/prompt", "--model", "test-model"}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("managed launch = %v, want %v", argv, want)
 	}
@@ -46,7 +46,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(effective, []string{"agy", "github", "yolo.agent.observe-agy"}) {
+	if !slices.Equal(effective, []string{"yolo.team.skill", "agy", "github", "yolo.agent.observe-agy"}) {
 		t.Fatalf("effective features = %v", effective)
 	}
 	_, recipe, installed, err := agentboximage.ComposedImageRef(cfg.Image, effective)

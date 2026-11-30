@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 
 	"github.com/leogr/yoloctl/internal/boxendpoint"
@@ -35,6 +36,14 @@ func RuntimeFeatures(c *Config) ([]string, error) {
 	names, profile, err := effectiveFeaturesWithProfile(c)
 	if err != nil {
 		return names, err
+	}
+	// A capability may grant operator authority without the named feature.
+	// Select the same image setup for those boxes. The actual capability is
+	// still derived entirely from the declaration and its effective features.
+	if !slices.Contains(names, operator.Capability) {
+		if enabled, err := OperatorEnabled(c); err == nil && enabled {
+			names = append(names, operator.Capability)
+		}
 	}
 	if profile != nil {
 		if pkg := profileNpmPackage(profile); pkg != "" {

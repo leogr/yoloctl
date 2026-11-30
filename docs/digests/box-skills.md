@@ -1,0 +1,62 @@
+# Built-in box skills and startup prompt
+
+Verification: `08f48ee0594d1f1543434d89bf948e4b28078d0a` and accompanying box skill delivery changes.
+
+[FACT] On controller startup, including a controller upgrade, yoloctl writes
+its embedded skill and prompt pages under `/opt/yoloctl/box-skills`. Four
+skill directories contain the empty, team, operator and combined sets. A
+refresh replaces individual files in those directories, so a box bound to a
+directory can read the updated text. [1](#source-1) [2](#source-2)
+
+[FACT] Real agent boxes default to `yolo.team.skill`. Use
+`--no-team-skill` on create, copy or set to omit it. Every agent box binds
+its selected set read-only at `/usr/local/share/yoloctl/skills`, including
+the empty set when it has neither skill. An operator shell gets the operator
+set even if its authority comes from an explicit capability. Both confined
+and privileged launch paths use the same selection. The box gets the
+operator skill only when it has the operator grant. [3](#source-3)
+[4](#source-4) [5](#source-5) [13](#source-13) [14](#source-14)
+
+[FACT] Features install discovery links in Codex’s and Claude’s system
+skill folders and at `~/.agents/skills`. The runtime recipe includes the
+operator links when the operator grant comes from a capability alone.
+The account’s normal native state
+mount remains independent. AIRC continues to ship its own skill through
+`yolo.chat.skill`, and the team skill’s chat reference explains quick
+replies. [5](#source-5) [6](#source-6) [7](#source-7) [15](#source-15)
+
+[FACT] An agent box also mounts the controller prompt directory read-only
+at `/usr/local/share/yoloctl/prompt`. On a managed start, including resume,
+a profile’s `default_prompt` passes the mounted file or directory by
+argument, or appends the file to a list in one of its JSON launch settings.
+`--no-default-prompt` leaves skill links available and skips this launch
+addition. A profile with no route warns on creation and managed start.
+[3](#source-3) [8](#source-8) [9](#source-9) [10](#source-10)
+
+[FACT] Both paths are already readable under the confinement policy’s
+`/usr` grant. Inspection identifies controller mounts by their reserved
+source and destination. Declared mounts at the same targets keep their own
+identity. Reconcile requires explicit recreation to update skill mounts,
+including when image drift is also present. A text-only update keeps the
+same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
+[17](#source-17)
+
+## Sources
+
+1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L501) — publishes before serving.
+2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
+3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L13) — exact selection and read-only mount targets.
+4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L150) — effective feature union and opt-out.
+5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
+6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L65) — upstream client, server and skill.
+7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes the quick-reply guide in `assets/team/yolo-team/references/chat.md`.
+8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L696) — wake, fallback and prompt composition.
+10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L346) — managed starts and resumes.
+11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L446) — read-only `/usr`.
+12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L29-L50) — classifies and compares inspected skill mounts.
+13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L52) — resolved mounts on the confined container.
+14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L372-L374) — the same resolved mounts.
+15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
+16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L158-L160) — protects the existing container before applying effects.
+17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L218-L233) — records the mount difference independently of the displayed reason.

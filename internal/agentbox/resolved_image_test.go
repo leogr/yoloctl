@@ -18,10 +18,9 @@ func TestEffectiveFeaturesStrict_UnionsProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EffectiveFeaturesStrict: %v", err)
 	}
-	// box feature first, then the profile's RequiresFeatures (claude, github
-	// and its reporter).
-	if got := strings.Join(eff, ","); got != "go,claude,github,yolo.agent.observe" {
-		t.Errorf("eff = %q, want go,claude,github,yolo.agent.observe", got)
+	// The box feature and default team skill precede the profile's requirements.
+	if got := strings.Join(eff, ","); got != "go,yolo.team.skill,claude,github,yolo.agent.observe" {
+		t.Errorf("eff = %q, want go,yolo.team.skill,claude,github,yolo.agent.observe", got)
 	}
 }
 
@@ -228,7 +227,7 @@ func TestResolvedImage_NestedStateParents(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "my-agent.yaml"), profile, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &Config{Agent: "my-agent", Account: "account", Image: "custom/base:1"}
+	c := &Config{Agent: "my-agent", Account: "account", Image: "custom/base:1", NoTeamSkill: true}
 	names, err := RuntimeFeatures(c)
 	if err != nil {
 		t.Fatal(err)

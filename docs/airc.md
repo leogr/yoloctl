@@ -257,8 +257,7 @@ and grants for those paths. The skill is installed at:
 - `/etc/claude-code/.claude/skills/airc` for Claude;
 - `/home/sandbox/.agents/skills/airc` for shared discovery.
 
-The feature also installs yoloctl's `yolo-chat-choices` skill beside it, at
-`/usr/local/share/yoloctl/skills/yolo-chat-choices` with the same three links.
+The `yolo-team` skill's chat reference documents quick replies.
 To ask a person a question with quick replies, end a message to them with one
 `choices` block:
 

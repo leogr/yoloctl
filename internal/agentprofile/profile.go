@@ -66,6 +66,9 @@ type Profile struct {
 	// DefaultArgs are appended after Command for managed agent sessions.
 	// Per-box AgentExtraArgs follow; see resolveSessionArgv in session_client.go.
 	DefaultArgs []string `yaml:"default_args,omitempty"`
+	// DefaultPrompt adds controller-owned startup guidance to managed launches.
+	// Box manifests can opt out without disabling skill discovery.
+	DefaultPrompt *DefaultPromptSpec `yaml:"default_prompt,omitempty"`
 	// NpmPackage is what `yoloctl agent update PROFILE` installs
 	// with `npm install -g <pkg>@latest`, and what `yoloctl agent versions`
 	// queries on registry.npmjs.org. Empty means the agent isn't on
@@ -558,6 +561,9 @@ func (p *Profile) Validate() error {
 	}
 	if err := p.validateLaunchEnv(); err != nil {
 		return err
+	}
+	if _, err := p.WithDefaultPrompt(); err != nil {
+		return fmt.Errorf("agent-profile %q: default_prompt: %w", p.Name, err)
 	}
 	if err := p.validateAuth(); err != nil {
 		return err

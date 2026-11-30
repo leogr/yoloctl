@@ -116,12 +116,12 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 2. <a id="source-2"></a> [Contract constants](../../internal/agentsession/observe/observe.go#L1-L61) — `ContainerDir`, `EnvGeneration`, byte/inode caps, `ErrUnavailable`.
 3. <a id="source-3"></a> [Root mount](../../internal/agentsession/observe/root.go#L19-L137) — `rootOptions`, `EnsureRoot`, `RemoveRoot`, `openRoot`, `mounted`; the Linux mount and filesystem check in root_linux.go, host stubs in root_other.go.
 4. <a id="source-4"></a> [Box binding](../../internal/agentbox/observe.go#L1-L90) — `addObservationRunOptions`, `ObservationBound`, `PrepareObservationRuntime`, `RemoveObservationRuntime`.
-5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L127-L130) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
-6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2263-L2265) — `startExistingAgentboxContainer` remounts; destroy calls `RemoveObservationRuntime` after the container's VM state.
+5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L128-L131) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
+6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2274-L2276) — `startExistingAgentboxContainer` remounts; destroy calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L173) — status line, async hooks, interpreter resolution, wrappers and drop-in.
 9. <a id="source-9"></a> [Writer](../../internal/features/agent-observe.py#L1-L1072) — `record`, `statusline_record`, `codex_record`, `lock`, `append`, `write`, `main`.
-10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L99-L103) — `yolo.agent.observe`.
+10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L105-L109) — `yolo.agent.observe`.
 11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L552) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1029) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1104) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.

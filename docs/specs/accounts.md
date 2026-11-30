@@ -73,6 +73,10 @@ home for bare exec and persists its managed-session XDG config, cache and state
 alongside `auth.json` in the account leaf. It supports declared provider secrets,
 whole-file native import and headless ChatGPT device login. [6](#source-6)
 
+[FACT] yoloctl's skill and prompt binds sit outside the selected account
+leaf. The profile may add a startup prompt to the managed session without
+writing it into account state. [11](#source-11)
+
 ## Sources
 
 1. <a id="source-1"></a> [Native disk, recovery, and regression evidence](../digests/account-storage.md).
@@ -91,3 +95,5 @@ whole-file native import and headless ChatGPT device login. [6](#source-6)
 9. <a id="source-9"></a> [Claude/Codex native credential handling](../digests/claude-auth.md).
 
 10. <a id="source-10"></a> [AWS secrets, CLI and user-owned Bedrock setup](../digests/bedrock.md).
+
+11. <a id="source-11"></a> [Box skills and startup prompt](../digests/box-skills.md).

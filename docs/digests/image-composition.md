@@ -92,7 +92,7 @@ composed image. [23](#source-23) [24](#source-24)
 3. <a id="source-3"></a> [assets/entrypoint_test.go](../../assets/entrypoint_test.go#L11) — prepared-identity no-op, group collisions and rejection before mutation.
 4. <a id="source-4"></a> [Image identity regressions](../../internal/agentboximage/composed_test.go#L50-L78) — identity cache separation. `TestComposedImageRef_UsesSpaceOwner` on line 127 checks native worker build and plan agreement.
 5. <a id="source-5"></a> [BuildKit v0.31.2 bridge](https://github.com/moby/buildkit/blob/v0.31.2/solver/llbsolver/bridge.go#L137-L150) — cache mount reset before an uncached solve.
-6. <a id="source-6"></a> [npm installation](../../internal/features/features.go#L542) — shared `npmPackageInstallDockerfile`.
+6. <a id="source-6"></a> [npm installation](../../internal/features/features.go#L545) — shared `npmPackageInstallDockerfile`.
 7. <a id="source-7"></a> [Dockerfile reference](https://docs.docker.com/reference/dockerfile/#arg) — cache mounts/GC, inherited ARGs and cache invalidation.
 8. <a id="source-8"></a> [Base Dockerfile](../../assets/containers/agentbox/Dockerfile#L28) — apt cache, retries and strict index refresh.
 9. <a id="source-9"></a> [Base recipe regression](../../assets/base_image_test.go#L11) — repository/index/install failure propagation.
@@ -111,8 +111,8 @@ composed image. [23](#source-23) [24](#source-24)
 22. <a id="source-22"></a> [AWS feature](../../internal/features/aws.go#L9-L26) — embedded installer/key recipe; configuration is described in `bedrock.md`.
 23. <a id="source-23"></a> [GitHub CLI feature](../../internal/features/github-install.sh#L1-L36) — key check, keyring, origin pin, install; recipe `github.go`.
 24. <a id="source-24"></a> [GitHub CLI Linux install](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) — published fingerprints and keyring checksums, checked 2026-11-20.
-25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L30-L55) — selects setup for managed state.
+25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L31-L64) — selects setup for managed state.
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
-27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L463-L498) — `InstallPlan`; `lookup` at line 286 resolves OCI and privileged setup before custom Features.
+27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L466-L501) — `InstallPlan`; `lookup` at line 286 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
 29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.

@@ -1,0 +1,84 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/leogr/yoloctl/assets"
+	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/safepath"
+	"golang.org/x/sys/unix"
+)
+
+// publishBoxSkills updates files inside the existing mount sources. Replacing
+// a source directory would leave running boxes looking at the old directory.
+func publishBoxSkills(root string) error {
+	if err := ensureBoxSkillDirectory(root); err != nil {
+		return err
+	}
+	team, err := fs.Sub(assets.BoxTeamSkill, "team/"+boxskills.TeamName)
+	if err != nil {
+		return err
+	}
+	for _, set := range []struct{ team, operator bool }{
+		{}, {team: true}, {operator: true}, {team: true, operator: true},
+	} {
+		folder := filepath.Join(root, boxskills.Set(set.team, set.operator))
+		if err := ensureBoxSkillDirectory(folder); err != nil {
+			return err
+		}
+		if set.team {
+			dest := filepath.Join(folder, boxskills.TeamName)
+			if err := fs.WalkDir(team, ".", func(rel string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				if d.IsDir() {
+					return ensureBoxSkillDirectory(filepath.Join(dest, rel))
+				}
+				body, err := fs.ReadFile(team, rel)
+				if err != nil {
+					return err
+				}
+				return safepath.WriteFile(dest, rel, body, 0o644)
+			}); err != nil {
+				return err
+			}
+		}
+		if set.operator {
+			dest := filepath.Join(folder, boxskills.OperatorName)
+			if err := ensureBoxSkillDirectory(dest); err != nil {
+				return err
+			}
+			if err := safepath.WriteFile(dest, "SKILL.md", []byte(assets.BoxOperatorSkill), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	prompt, err := assets.BoxTeamSkill.ReadFile("team/default-prompt/AGENTS.md")
+	if err != nil {
+		return err
+	}
+	dest := filepath.Join(root, "prompt")
+	if err := ensureBoxSkillDirectory(dest); err != nil {
+		return err
+	}
+	return safepath.WriteFile(dest, "AGENTS.md", prompt, 0o644)
+}
+
+func ensureBoxSkillDirectory(path string) error {
+	if err := os.Mkdir(path, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(path, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != uint32(os.Geteuid()) || st.Mode&0o022 != 0 {
+		return fmt.Errorf("unsafe box skills directory: %s", path)
+	}
+	return nil
+}

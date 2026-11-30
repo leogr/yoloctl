@@ -133,7 +133,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 12. <a id="source-12"></a> [Preservation regression](../../cmd/yoloctl/space_recreate_test.go#L94) — `TestSpaceRecreatePreservesAccountDiskAndManifests`.
 13. <a id="source-13"></a> [nerdctl v2.2.2 creation](https://github.com/containerd/nerdctl/blob/v2.2.2/pkg/cmd/container/create.go) — no privileged-label write.
 14. <a id="source-14"></a> [nerdctl v2.4.2 inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L690) — label-derived boolean.
-15. <a id="source-15"></a> [Classifier](../../internal/agentbox/privileged.go#L88) — `ClassifyRuntime` agreement.
+15. <a id="source-15"></a> [Classifier](../../internal/agentbox/privileged.go#L97) — `ClassifyRuntime` agreement.
 16. <a id="source-16"></a> [Agreement regression](../../internal/agentbox/privileged_test.go#L286) — `TestClassifyRuntimeRequiresAgreeingEvidence`.
 17. <a id="source-17"></a> [Parsing regression](../../internal/container/runtime_state_test.go#L9) — `TestInspectDoesNotInferUnreportedPrivilege`.
 18. <a id="source-18"></a> [Host runner](../../scripts/smoke/lima_stack.py#L1) — owned fixture, cache wrapper, deadlines, cleanup and observation; `group_alive`/`settle_command` L183-L222 and `cleanup` at L594 retain verified cancellation before destruction.
@@ -143,7 +143,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 
 22. <a id="source-22"></a> [Boot resource application](../../cmd/yoloctl/space_nested_virtualization.go#L1) — `applySpaceBootResources`, verified with accompanying changes on fc48bca3.
 
-23. <a id="source-23"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L304) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`; internal/controller/service.go:`ServiceUnit`.
+23. <a id="source-23"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L305) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`; internal/controller/service.go:`ServiceUnit`.
 24. <a id="source-24"></a> [Lima boot order](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.sh#L64-L180) — distribution boot files run before system provisioning.
 25. <a id="source-25"></a> [Archive qualification](../../assets/lima/yoloctl.yaml.tmpl#L136) — selected archive digest, verified removal and per-boot readiness result.
 26. <a id="source-26"></a> [Lima cidata](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.go#L126) — `templateArgs` gives the selected archive a generic name.

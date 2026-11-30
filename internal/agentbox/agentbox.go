@@ -98,6 +98,9 @@ type Config struct {
 	// Non-secret only: argv is visible in process listings.
 	AgentExtraArgs []string `yaml:"agent_extra_args,omitempty"`
 
+	NoTeamSkill     bool `yaml:"no_team_skill,omitempty"`
+	NoDefaultPrompt bool `yaml:"no_default_prompt,omitempty"`
+
 	// AgentSession selects how yoloctl owns the agent's conversation identity
 	// when its profile declares a session block. Nil leaves the policy unset:
 	// manual when AgentExtraArgs carry an identity argument, otherwise last.

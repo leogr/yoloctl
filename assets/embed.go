@@ -18,6 +18,11 @@ var VMImageRecipe embed.FS
 //go:embed operator/yolo-box-operator/SKILL.md
 var BoxOperatorSkill string
 
+// BoxTeamSkill ships the controller's skill pages and startup prompt.
+//
+//go:embed team
+var BoxTeamSkill embed.FS
+
 // AgentboxContexts ships the Dockerfile build context(s) for yoloctl's
 // agentbox image(s) so the binary can build them on demand inside a space VM
 // when nerdctl reports one missing. Today this is just the base `agentbox`

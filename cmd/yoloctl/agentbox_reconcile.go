@@ -479,6 +479,8 @@ func newAgentboxSetCmd() *cobra.Command {
 		privileged        bool
 		sessionCommand    []string
 		agentExtraArgs    []string
+		noTeamSkill       bool
+		noDefaultPrompt   bool
 		sessionResume     string
 		featureNames      []string
 		extraFeatures     []string
@@ -539,6 +541,8 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 				UnconfinedNetwork: boolFlag(cmd, "unconfined-network", unconfinedNetwork),
 				Privileged:        boolFlag(cmd, "privileged", privileged),
 				AgentExtraArgs:    stringSliceFlag(cmd, "agent-extra-args", agentExtraArgs),
+				NoTeamSkill:       boolFlag(cmd, "no-team-skill", noTeamSkill),
+				NoDefaultPrompt:   boolFlag(cmd, "no-default-prompt", noDefaultPrompt),
 				SessionResume:     stringFlag(cmd, "agent-session-resume", sessionResume),
 				SessionCommand:    stringSliceFlag(cmd, "session-command", sessionCommand),
 				Features:          selectedFeatureFlag(cmd, featureNames, extraFeatures),
@@ -557,6 +561,8 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" box set saves the setting; apply it with box recreate.")
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")
 	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
+	cmd.Flags().BoolVar(&noTeamSkill, "no-team-skill", false, "Toggle the team's skill for this box. A skill mount change requires a recreate.")
+	cmd.Flags().BoolVar(&noDefaultPrompt, "no-default-prompt", false, "Toggle skipping the yoloctl prompt at the next managed agent start.")
 	cmd.Flags().StringVar(&sessionResume, "agent-session-resume", "", "Set the conversation policy: last, never or manual (--agent-session-resume= unsets it). Applied on the next session start.")
 	cmd.Flags().StringArrayVar(&extraFeatures, "feature", nil, "Replace explicit features with these names or OCI references (repeatable)")
 	cmd.Flags().StringArrayVar(&featureOptions, "feature-option", nil, "Set OCI Feature option FEATURE.OPTION=VALUE (repeatable; non-secret)")
@@ -578,6 +584,8 @@ type setOptions struct {
 	UnconfinedNetwork *bool
 	Privileged        *bool
 	AgentExtraArgs    *[]string
+	NoTeamSkill       *bool
+	NoDefaultPrompt   *bool
 	SessionResume     *string
 	SessionCommand    *[]string
 	Features          *[]string
@@ -590,6 +598,7 @@ type setOptions struct {
 func (o setOptions) empty() bool {
 	return o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
 		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionResume == nil && o.SessionCommand == nil && o.Features == nil &&
+		o.NoTeamSkill == nil && o.NoDefaultPrompt == nil &&
 		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0
 }
 
@@ -721,6 +730,14 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 	}
 	if opts.AgentExtraArgs != nil && !slices.Equal(cfg.AgentExtraArgs, *opts.AgentExtraArgs) {
 		cfg.AgentExtraArgs = append([]string(nil), (*opts.AgentExtraArgs)...)
+		mutated = true
+	}
+	if opts.NoTeamSkill != nil && cfg.NoTeamSkill != *opts.NoTeamSkill {
+		cfg.NoTeamSkill = *opts.NoTeamSkill
+		mutated = true
+	}
+	if opts.NoDefaultPrompt != nil && cfg.NoDefaultPrompt != *opts.NoDefaultPrompt {
+		cfg.NoDefaultPrompt = *opts.NoDefaultPrompt
 		mutated = true
 	}
 	if opts.SessionResume != nil && cfg.ResumePolicy() != *opts.SessionResume {

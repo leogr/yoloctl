@@ -343,12 +343,16 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err := l.save(); err != nil {
 		return err
 	}
-	argv, err := agentsession.Argv(l.profile, kind, l.conversation(), cfg.AgentExtraArgs)
+	profile, err := agentPromptProfile(cfg, l.profile)
+	if err != nil {
+		return err
+	}
+	argv, err := agentsession.Argv(profile, kind, l.conversation(), cfg.AgentExtraArgs)
 	if err != nil {
 		return err
 	}
 	argv = append(argv, agentsession.CarryArgs(l.profile, carried)...)
-	argv = applyLaunchEnv(l.profile, argv)
+	argv = applyLaunchEnv(profile, argv)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
 	}

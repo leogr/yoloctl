@@ -108,13 +108,18 @@ unsafe archives, authority rejection, dependency cycles, option drift, persisten
 and completion. These do not establish live installer compatibility for every
 upstream Feature or either CPU architecture. [8](#source-8) [9](#source-9) [15](#source-15)
 
+[FACT] The built-in team skill feature supplies image discovery links.
+The controller delivers the skill and startup prompt through protected
+read-only directories. An OCI Feature cannot acquire a grant to replace
+the yoloctl skill paths. [20](#source-20)
+
 ## Sources
 
-1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1133-L1134) — create/copy flags.
+1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1135-L1136) — create/copy flags.
 2. <a id="source-2"></a> [Plan](../../internal/ocifeature/plan.go#L75) — `Definition`, `Compatible`, `RuntimeRequests`, `Values`, `ApplyOptions`, `Resolve`, `Dockerfile`.
 3. <a id="source-3"></a> [Persistence](../../internal/agentbox/oci_features.go#L16) — `ResolveFeatures`, `FeaturePlan`.
 4. <a id="source-4"></a> [Registry](../../internal/ocifeature/registry.go#L85) — `Parse`, `get`, `Resolve`, `Files`, `unpack`.
-5. <a id="source-5"></a> [Capability composition](../../internal/agentbox/compose.go#L55) — `EffectiveCapabilities`.
+5. <a id="source-5"></a> [Capability composition](../../internal/agentbox/compose.go#L58) — `EffectiveCapabilities`.
 6. <a id="source-6"></a> [Completion](../../cmd/yoloctl/completion_features.go#L15-L42) — selected declarations and metadata options.
 7. <a id="source-7"></a> [Advisory cache](../../internal/ocifeature/completion.go#L30) — `remember`, `MetadataForCompletion`, `CachedReferences`.
 8. <a id="source-8"></a> [Resolver tests](../../internal/ocifeature/oci_test.go#L66) — registry, archive, options and dependencies.
@@ -122,10 +127,11 @@ upstream Feature or either CPU architecture. [8](#source-8) [9](#source-9) [15](
 10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L449) — replacement and option updates.
 11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L360-L417) — Feature-aware build context.
 12. <a id="source-12"></a> [Image composition](../../internal/agentboximage/composed.go#L45) — recipe identity and archive context.
-13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L286) — no implicit capability requirements.
+13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L289) — no implicit capability requirements.
 14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L272) — feature and option completion.
 15. <a id="source-15"></a> [Completion tests](../../cmd/yoloctl/completion_features_test.go#L14) — CLI routes and metadata values.
 16. <a id="source-16"></a> [Runtime notice](../../cmd/yoloctl/feature_runtime_notice.go#L14) — `noticeIgnoredRuntime`; tests `internal/ocifeature/runtime_test.go`, `cmd/yoloctl/feature_runtime_notice_test.go`.
 17. <a id="source-17"></a> [Feature runtime](../../internal/agentbox/feature_runtime.go#L59) — `FeatureRuntimeOf`, `featureGrants`, `FeatureEnvironment`, `workloadLiterals`; `compilePolicy`; `ChildEnvironmentWithFeatures`; tests `feature_runtime_test.go`, golden `oci_go_rust.yaml`.
 18. <a id="source-18"></a> [Expansion and folders](../../internal/ocifeature/runtime_env.go#L79) — `Environment`, `PathCandidates`, `ProtectedPath`, `linkGuard`; tests `runtime_env_test.go`.
 19. <a id="source-19"></a> [Catalog binaries and parity](../../internal/capabilities/capabilities.go#L451-L461) — `CatalogNetworkBinaries`; differential cases in `internal/agentbox/catalog_snapshot_test.go`.
+20. <a id="source-20"></a> [Box skills](box-skills.md) — built-in composition and delivery.

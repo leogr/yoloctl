@@ -123,6 +123,8 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 		"FORCE_AUTOUPDATE_PLUGINS=1",
 		"claude",
 		"--dangerously-skip-permissions",
+		"--append-system-prompt-file",
+		"/usr/local/share/yoloctl/prompt/AGENTS.md",
 		"--model",
 		"opus",
 	}

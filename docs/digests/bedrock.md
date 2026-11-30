@@ -105,7 +105,7 @@ fixtures. No AWS account was available for live provider testing.
 
 ## Sources
 
-1. <a id="source-1"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L1-L151) — explicit optional AWS and existing Anthropic-key declarations.
+1. <a id="source-1"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L1-L153) — explicit optional AWS and existing Anthropic-key declarations.
 2. <a id="source-2"></a> [Private projection](../../internal/agentbox/secret_injection.go#L1-L186) — profile narrowing and create-time account reload; native/chat regression in `aws_environment_linux_test.go`.
 3. <a id="source-3"></a> [Auth status](../../cmd/yoloctl/account_auth.go#L1-L430) — value-free summary through `awsSecretsPresent` and retained native errors.
 4. <a id="source-4"></a> [Verified installer](../../internal/features/aws-install.sh#L1-L36) — signing-key fingerprint, architecture selection and verification before execution.
@@ -116,4 +116,4 @@ fixtures. No AWS account was available for live provider testing.
 9. <a id="source-9"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L1-L120) — four-key AWS declarations; OpenAI auth remains native.
 10. <a id="source-10"></a> [Claude Bedrock guidance](https://code.claude.com/docs/en/amazon-bedrock) — documented provider/region configuration, checked 2026-11-06.
 11. <a id="source-11"></a> [AWS installation reference](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) — official architectures, runtime requirements and signing key, checked 2026-11-06.
-12. <a id="source-12"></a> [Host wildcard rule](../../internal/agentbox/compose.go#L373-L393) — `lintHostPattern`.
+12. <a id="source-12"></a> [Host wildcard rule](../../internal/agentbox/compose.go#L377-L397) — `lintHostPattern`.

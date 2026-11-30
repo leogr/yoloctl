@@ -96,7 +96,7 @@ separate checks. [8](#source-8) [20](#source-20)
 11. <a id="source-11"></a> [Upstream XDG paths](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/global.ts#L10) — persistent and temporary directories.
 12. <a id="source-12"></a> [Upstream auth storage](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/auth/index.ts#L10) — credential file.
 13. <a id="source-13"></a> [Import implementation](../../cmd/yoloctl/account_auth.go#L169) — defaultHostAuthPaths and import.
-14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L814) — validateAuth.
+14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L820) — validateAuth.
 15. <a id="source-15"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15) — declared keys and argv/label isolation.
 16. <a id="source-16"></a> [Confined exec](../../cmd/yoloctl/run.go#L101) — explicit argv through OpenShell SSH.
 17. <a id="source-17"></a> [Upstream catalog](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/models-dev.ts#L217) — snapshot and fetch control.
@@ -108,7 +108,7 @@ separate checks. [8](#source-8) [20](#source-20)
 23. <a id="source-23"></a> [Upstream database path](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/database/database.ts#L53) — SQLite under data.
 24. <a id="source-24"></a> [Upstream dependency bootstrap](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/config/config.ts#L452) — background plugin-SDK installation.
 25. <a id="source-25"></a> [Upstream npm service](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm.ts#L80) — Arborist, script suppression, package resolution and dependency installation.
-26. <a id="source-26"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L462) — REST configuration and encoded slash permission.
+26. <a id="source-26"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L466) — REST configuration and encoded slash permission.
 27. <a id="source-27"></a> [Upstream npm configuration](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm-config.ts#L13) — environment and npm settings.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).

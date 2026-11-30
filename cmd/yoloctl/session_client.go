@@ -708,6 +708,10 @@ func resolveSessionArgv(_ string, cfg *agentbox.Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	profile, err = agentPromptProfile(cfg, profile)
+	if err != nil {
+		return nil, err
+	}
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
 	return applyLaunchEnv(profile, argv), nil

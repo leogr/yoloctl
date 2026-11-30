@@ -2,8 +2,6 @@ package features
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"os/exec"
@@ -174,45 +172,12 @@ func TestAIRCDockerfileScripts(t *testing.T) {
 	}
 }
 
-// The quick-reply skill is yoloctl's own file: it is written on every build,
-// after and outside the AIRC revision guard, and linked where agents find
-// AIRC's skill.
-func TestChatChoicesSkillShipsOutsideTheAIRCGuard(t *testing.T) {
+func TestAIRCFeatureInstallsOnlyItsOwnSkill(t *testing.T) {
 	recipe, err := GenerateDockerfile("base", []string{"yolo.chat.skill"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	guardEnd := strings.Index(recipe, "\nAIRC_INSTALL\n")
-	_, rest, ok := strings.Cut(recipe, "RUN <<'CHAT_CHOICES_INSTALL'\n")
-	if !ok || guardEnd < 0 || strings.Index(recipe, "RUN <<'CHAT_CHOICES_INSTALL'") < guardEnd {
-		t.Fatal("the skill step must be its own RUN after the AIRC install")
-	}
-	script, _, ok := strings.Cut(rest, "\nCHAT_CHOICES_INSTALL")
-	if !ok || !strings.HasPrefix(script, "#!/bin/sh\n") || strings.Contains(script, "revision") {
-		t.Fatalf("the skill step is an unguarded script:\n%s", script)
-	}
-	cmd := exec.Command("sh", "-n")
-	cmd.Stdin = strings.NewReader(script)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("invalid skill script: %v\n%s", err, out)
-	}
-	_, payload, _ := strings.Cut(script, "<<'CHAT_CHOICES_SKILL'\n")
-	payload, _, _ = strings.Cut(payload, "CHAT_CHOICES_SKILL")
-	decoded, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(payload, "\n", ""))
-	if err != nil || !bytes.Equal(decoded, chatChoicesSkill) {
-		t.Fatalf("the skill payload must be the embedded file: %v", err)
-	}
-	for _, link := range []string{
-		"ln -sfn /usr/local/share/yoloctl/skills/yolo-chat-choices /etc/codex/skills/yolo-chat-choices",
-		"ln -sfn /usr/local/share/yoloctl/skills/yolo-chat-choices /etc/claude-code/.claude/skills/yolo-chat-choices",
-		"ln -sfn /usr/local/share/yoloctl/skills/yolo-chat-choices /home/sandbox/.agents/skills/yolo-chat-choices",
-	} {
-		if !strings.Contains(script, link) {
-			t.Fatalf("missing link %q", link)
-		}
-	}
-	skill := string(chatChoicesSkill)
-	if !strings.HasPrefix(skill, "---\nname: yolo-chat-choices\ndescription: ") || !strings.Contains(skill, "```choices\nWhich build should I test?\n- Signed build\n- Nightly\n```") {
-		t.Fatal("the skill names itself and carries the example")
+	if !strings.Contains(recipe, "/skills/airc") || strings.Contains(recipe, "yolo-chat-choices") || strings.Contains(recipe, "yolo-team") {
+		t.Fatal("chat feature must only install the AIRC skill")
 	}
 }

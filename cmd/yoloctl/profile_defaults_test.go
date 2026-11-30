@@ -138,7 +138,7 @@ func TestApplyAgentProfileDefaultsIgnoresLegacyBuiltinFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(effective, ","); got != "go,github,claude,yolo.agent.observe" {
-		t.Fatalf("effective features = %q, want go,github,claude,yolo.agent.observe", got)
+	if got := strings.Join(effective, ","); got != "go,github,yolo.team.skill,claude,yolo.agent.observe" {
+		t.Fatalf("effective features = %q, want go,github,yolo.team.skill,claude,yolo.agent.observe", got)
 	}
 }

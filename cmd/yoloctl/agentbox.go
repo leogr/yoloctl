@@ -1123,6 +1123,8 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.Agent, "agent", "", fmt.Sprintf("Agent this box will host (%v). Pre-fills --image (the agent definition's plain base image) and --features (the agent's requires_features, which install the agent CLI); those features pull in their required capabilities. Required for 'yoloctl agent update AGENT' to find this box. Omit (or pass 'none') for a generic-shell box.", agentProfileNames()))
 	cmd.Flags().StringVar(&opts.Account, "account", "", "Account this box selects (a plain name, e.g. default or personal). Defaults to the space's initial account for a real --agent; the selected account must exist in that space ('yoloctl account create --space SPACE'). Generic-shell boxes use 'none'.")
 	cmd.Flags().StringSliceVar(&opts.AgentExtraArgs, "agent-extra-args", nil, "Extra args appended after the agent definition's default_args when yoloctl starts a managed agent session. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Persisted as agent_extra_args in the box manifest. Repeatable / comma-separated. Non-secret only.")
+	cmd.Flags().BoolVar(&opts.NoTeamSkill, "no-team-skill", false, "Omit the default yolo-team skill from this box")
+	cmd.Flags().BoolVar(&opts.NoDefaultPrompt, "no-default-prompt", false, "Skip the yoloctl startup prompt for this box's managed agent sessions")
 	cmd.Flags().StringVar(&opts.AgentSessionResume, "agent-session-resume", "", "Conversation policy for agents that declare one (Claude): last resumes the box's own conversation on every start, never starts a new one each time, manual leaves identity to agent_extra_args. Unset means manual when agent_extra_args carry an identity flag (such as --resume), otherwise last.")
 	cmd.Flags().StringArrayVar(&opts.SessionCommand, "session-command", nil, "Persist one argv element for an agentless managed session (repeat for each argument; no shell expansion). Applied on the next session start. Non-secret only.")
 	cmd.Flags().StringVar(&opts.CPUs, "cpus", "", "CPU time cap in CPUs, e.g. 2 or 0.5 (omit to share all VM CPUs without a box cap)")
@@ -1169,7 +1171,9 @@ type agentboxCreateOptions struct {
 	// AgentExtraArgs are persistent per-box args appended after the selected
 	// agent definition's default_args whenever yoloctl starts the managed
 	// session. Non-secret: argv is observable.
-	AgentExtraArgs []string
+	AgentExtraArgs  []string
+	NoTeamSkill     bool
+	NoDefaultPrompt bool
 	// AgentSessionResume is the declared conversation policy (last, never,
 	// manual); empty leaves it unset.
 	AgentSessionResume string
@@ -1566,6 +1570,11 @@ func persistBoxManifestWithAccount(cfg *agentbox.Config) (result error) {
 	defer func() {
 		if result == nil {
 			warnBoxAuthority(cfg)
+			if cfg.HasAgent() && !cfg.NoDefaultPrompt {
+				if p, err := lookupAgentProfile(cfg.Agent); err == nil && p.DefaultPrompt == nil {
+					warnMissingAgentPrompt(p)
+				}
+			}
 		}
 	}()
 	if cfg.HasRealAccount() {
@@ -1729,6 +1738,8 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		Account:         opts.Account,
 		Image:           opts.Image,
 		AgentExtraArgs:  append([]string(nil), opts.AgentExtraArgs...),
+		NoTeamSkill:     opts.NoTeamSkill,
+		NoDefaultPrompt: opts.NoDefaultPrompt,
 		SessionCommand:  append([]string(nil), opts.SessionCommand...),
 		Workdir:         opts.workdir,
 		Resources:       agentbox.Resources{CPUs: opts.CPUs, Memory: opts.Memory},

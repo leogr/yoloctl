@@ -49,6 +49,6 @@ terminal or live VM run is implied. [2](#source-2) [7](#source-7) [8](#source-8)
 3. <a id="source-3"></a> [Vocabulary and presentation](../../internal/logging/logging.go#L58-L176) — `Label`, `ParseLabel`, `CutTool`, `Presentation`, `BeginCommand`, `NameSpace`, `HideNamedSpace`.
 4. <a id="source-4"></a> [Sinks](../../cmd/yoloctl/stepview.go#L33) — `installStepView`; controller_client.go, audit.go, audit_rules.go, internal/controller client.go and log_transport.go `plainLogSink`.
 5. <a id="source-5"></a> [Plain readers](../../cmd/yoloctl/space_log_render.go#L109) — `spaceLogRecord`; unit_log_render.go `ownedRecordFrame`.
-6. <a id="source-6"></a> [Space line](../../cmd/yoloctl/cli_logging.go#L83) — `cliUsingSpace`, `cliOperation`; controller_client.go routed RunE (L115-L132); logflags.go outer-command reset; agentbox.go workdir notice (L1427).
+6. <a id="source-6"></a> [Space line](../../cmd/yoloctl/cli_logging.go#L83) — `cliUsingSpace`, `cliOperation`; controller_client.go routed RunE (L115-L132); logflags.go outer-command reset; agentbox.go workdir notice (L1431).
 7. <a id="source-7"></a> [Space line regressions](../../cmd/yoloctl/using_space_test.go#L1) — once per outer command, nested execution, completion; cli_logging_test.go `TestCLIControllerRoutingKeepsDataAndRawBytes`.
 8. <a id="source-8"></a> [Parse regressions](../../internal/logging/place_test.go#L1) — mapping, both forms, `CutTool`, `HideNamedSpace`; space_log_render_test.go new-form rows.

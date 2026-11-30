@@ -254,6 +254,14 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 	}
 
 	opts.AgentExtraArgs = slices.Clone(src.AgentExtraArgs)
+	opts.NoTeamSkill = src.NoTeamSkill
+	if changed("no-team-skill") {
+		opts.NoTeamSkill = flags.NoTeamSkill
+	}
+	opts.NoDefaultPrompt = src.NoDefaultPrompt
+	if changed("no-default-prompt") {
+		opts.NoDefaultPrompt = flags.NoDefaultPrompt
+	}
 	if changed("agent-extra-args") {
 		opts.AgentExtraArgs = dropEmptySpecs(flags.AgentExtraArgs)
 	} else if !hasRealAgent(opts.Agent) && len(opts.AgentExtraArgs) > 0 {

@@ -46,7 +46,7 @@ func TestGeminiManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(effective, []string{"gemini", "github"}) {
+	if !slices.Equal(effective, []string{"yolo.team.skill", "gemini", "github"}) {
 		t.Fatalf("effective features = %v", effective)
 	}
 	runtime, err := agentbox.RuntimeFeatures(cfg)

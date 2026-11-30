@@ -44,10 +44,9 @@ rejection or uncertainty. A second press at the same cell in a double-click
 cannot send another answer after a fast echo. See [Your call](chat-your-call.md)
 for the request list. [2](#source-2) [4](#source-4) [6](#source-6) [8](#source-8)
 
-[FACT] `yolo.chat.skill` also installs yoloctl's `yolo-chat-choices` skill
-with the format and an example, written on every build after the AIRC release
-step and linked beside AIRC's skill for Codex, Claude and shared discovery. An
-existing box gets it with its next image, after `box recreate`. [7](#source-7)
+[FACT] The controller-delivered `yolo-team` skill carries the format and an
+example in its chat reference. The chat feature installs AIRC's own skill.
+[7](#source-7)
 
 ## Sources
 
@@ -57,7 +56,7 @@ existing box gets it with its next image, after `box recreate`. [7](#source-7)
 4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L1082) — `key`, `escape`, `slashCommand`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
 5. <a id="source-5"></a> [Recognition regressions](../../internal/markdownview/choices_test.go#L9) — `TestParseChoicesRecognizesOnlyTheFinalTopLevelBlock`.
 6. <a id="source-6"></a> [Chat regressions](../../internal/chatui/choices_test.go#L1) — rendering and copy, immediate threaded sends, the message actions bar, typing and paste, literal `/part` through switches, a cancelled reply, conflicting and oversized choices, Quote in the context, the cache, pending then confirmed questions, narrow views.
-7. <a id="source-7"></a> [Skill packaging](../../internal/features/airc.go#L19) — `chatChoicesSkill`, `chatChoicesInstall`; chat-choices-skill/SKILL.md; `TestChatChoicesSkillShipsOutsideTheAIRCGuard`.
+7. <a id="source-7"></a> [Skill packaging](box-skills.md) — team skill and AIRC delivery.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L14) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
 9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L233) — `recordReplyButtons`, `coverReplyButtons`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.

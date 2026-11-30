@@ -72,16 +72,15 @@ protected roots and live grants. Operators cannot copy across spaces; the host
 can transfer a source declaration snapshot between running controllers.
 [4](#source-4) [8](#source-8)
 
-[FACT] The embedded guidance is mounted read-only in Codex's administrator skill
-location, Claude Code's managed skill location, and Gemini's user agent-skill
-alias at `/home/sandbox/.agents/skills/yolo-box-operator`. The operator feature
-creates sandbox-owned `.agents` and `.agents/skills` parents at build time,
-so user skills remain writable even without entrypoint UID remapping.
+[FACT] The embedded guidance lives in the read-only yoloctl skill set of every
+box with the operator grant. Discovery links are installed in Codex's
+administrator skill location, Claude Code's managed skill location and
+`/home/sandbox/.agents/skills/yolo-box-operator`.
 [1](#source-1) These locations follow the cited upstream documentation;
 the live smoke checks directory writes and read-only guidance, not that
 every future agent release discovers or follows the skill. Guidance is advice;
 server authorization is independent of it. [6](#source-6) [9](#source-9)
-[10](#source-10) [11](#source-11) [14](#source-14)
+[10](#source-10) [11](#source-11) [14](#source-14) [28](#source-28)
 
 [FACT] The guidance includes structured `--box-use` interaction with shared
 agent sessions and the existing PTY/passthrough procedure. Peer activity is
@@ -111,12 +110,12 @@ continues to come from the controller grant. [17](#source-17)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L114) — built-in operator installation recipe.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L120) — built-in operator installation recipe.
 2. <a id="source-2"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L146) — operator filesystem grant.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.
 5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L311) — `ServeConn`: trusted principal, request admission and execution cancellation.
-6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L365-L382) — operator mounts and incarnation labels.
+6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L368-L385) — operator mounts and incarnation labels.
 7. <a id="source-7"></a> [internal/operator/endpoint.go](../../internal/operator/endpoint.go#L58) — registration lifecycle and endpoint provisioning.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L95) — shared frontend routing and cross-space copy.
 9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L19) — embedded BoxOperatorSkill.
@@ -142,5 +141,6 @@ continues to come from the controller grant. [17](#source-17)
 
 25. <a id="source-25"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
-26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L142) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
+26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L143) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
+28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.

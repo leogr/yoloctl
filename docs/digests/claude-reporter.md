@@ -106,7 +106,7 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 
 ## Sources
 
-1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L164-L233) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L674-L687; `requires_features` and `session.observe` in builtin/claude.yaml L45-L70.
+1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L236) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L680-L693; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L244-L273) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L12-L173) — `agentObserveEvents`, `agentObserveSettingsJSON`, `agentObservePython`, `agentObserveInstallDockerfile`; async-only regression in agent_observe_test.go `TestAgentObserveSettingsRegisterOnlyTheContractHooks`.
 4. <a id="source-4"></a> [Writer fields](../../internal/features/agent-observe.py#L75-L336) — `NOTIFICATION_STATES`, `EFFORTS`, `record`, `statusline_record`; `write` at L826, `user_command` L851, `stage` L916, `statusline` L1027, `main` L1062.

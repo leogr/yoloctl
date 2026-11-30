@@ -63,6 +63,10 @@ share correctness. The workdir path is still a distinct host-share path; the
 account disk's preservation contract does not cover it. [9](#source-9)
 [10](#source-10) [11](#source-11)
 
+[FACT] Skill pages and the default startup prompt are mounted outside native
+agent state. The operator skill’s existing agy account link remains supported
+through the operator helper mount. [16](#source-16)
+
 ## Sources
 
 1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L428-L477) — `AccountStateRoot` through `AccountDiskDir`.
@@ -83,3 +87,4 @@ account disk's preservation contract does not cover it. [9](#source-9)
 14. <a id="source-14"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L19) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`; `runControllerInternal` selects preparation only for `serve` at its shared loader; deployController and restoreNativeSpace retain their explicit preparation paths. Runtime and guest helper tests cover sequencing, absent/present binds and refused identities.
 
 15. <a id="source-15"></a> [Claude profile relocation](claude-auth.md) — launch paths, native helper, import and manual-exec boundary.
+16. <a id="source-16"></a> [Box skills](box-skills.md) — discovery links and separate mount sources.

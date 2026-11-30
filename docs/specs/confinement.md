@@ -175,6 +175,11 @@ it keeps existing relays alive until the attachment-ended marker or an overall
 still distinguishes stopped children from unproved cleanup; this mechanism
 does not establish delivery of final SSH output. [17](#source-17)
 
+[FACT] Agent boxes get a read-only yoloctl skill set and prompt mount.
+Operator guidance is included only for boxes with the operator grant.
+The team skill and startup prompt have independent opt-outs.
+[21](#source-21)
+
 ## Sources
 
 1. <a id="source-1"></a> [Policy boundaries](../digests/policy-images.md).
@@ -205,3 +210,4 @@ does not establish delivery of final SSH output. [17](#source-17)
 18. <a id="source-18"></a> [Image composition](../digests/image-composition.md).
 19. <a id="source-19"></a> [Agent maintenance](../digests/agent-maintenance.md).
 20. <a id="source-20"></a> [Policy DNS](../digests/policy-dns.md) — synthetic mappings, expiry and patch 9 refresh on connect.
+21. <a id="source-21"></a> [Box skills and startup prompt](../digests/box-skills.md).

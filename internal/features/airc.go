@@ -16,15 +16,6 @@ import (
 //go:embed airc-source/manifest.json
 var aircManifest []byte
 
-// The quick-reply convention is yoloctl's own guidance beside AIRC's skill:
-// an agent with yolo.chat.skill and no yoloctl checkout learns the format of
-// a question the chat view shows with choices.
-//
-//go:embed chat-choices-skill/SKILL.md
-var chatChoicesSkill []byte
-
-const chatChoicesSkillDir = "/usr/local/share/yoloctl/skills/yolo-chat-choices"
-
 // Claude Code loads the upstream delivery plugin through an image-level
 // managed-settings drop-in, never through the shared account leaf. Its monitor
 // stays idle until the managed `space` client is connected.
@@ -116,26 +107,7 @@ fi
 AIRC_INSTALL`, manifest.Revision, amd64.URL, amd64.SHA256, arm64.URL, arm64.SHA256,
 		aircClaudePlugin, aircClaudePlugin, aircClaudePlugin, aircClaudeSettingsJSON(), aircClaudeSettings,
 		manifest.Revision)
-	return install + "\n" + chatChoicesInstall()
-}
-
-// chatChoicesInstall writes the quick-reply skill and links it where AIRC's
-// skill is linked. It runs on every build, outside the AIRC revision guard,
-// so an image that already has the pinned release still gets it.
-func chatChoicesInstall() string {
-	links := ""
-	for _, dir := range []string{"/etc/codex/skills", "/etc/claude-code/.claude/skills", "/home/sandbox/.agents/skills"} {
-		links += fmt.Sprintf("ln -sfn %s %s/yolo-chat-choices\n", chatChoicesSkillDir, dir)
-	}
-	return fmt.Sprintf(`RUN <<'CHAT_CHOICES_INSTALL'
-#!/bin/sh
-set -eu
-install -d %s /etc/codex/skills /etc/claude-code/.claude/skills
-install -d -o sandbox -g sandbox /home/sandbox/.agents /home/sandbox/.agents/skills
-base64 -d > %s/SKILL.md <<'CHAT_CHOICES_SKILL'
-%sCHAT_CHOICES_SKILL
-chmod 0644 %s/SKILL.md
-%sCHAT_CHOICES_INSTALL`, chatChoicesSkillDir, chatChoicesSkillDir, aircBase64Lines(chatChoicesSkill), chatChoicesSkillDir, links)
+	return install
 }
 
 // aircBase64Lines wraps embedded file bytes for a Dockerfile heredoc.

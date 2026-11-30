@@ -242,6 +242,7 @@ var protectedTrees = []string{
 	"/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
 	"/opt/openshell", "/opt/yoloctl",
 	"/usr/local/bin", "/usr/local/sbin", "/usr/local/lib/yoloctl", "/usr/local/libexec/yoloctl", "/usr/local/share/airc",
+	"/usr/local/share/yoloctl",
 }
 
 // protectedExact are broad roots whose Feature-owned children stay eligible.

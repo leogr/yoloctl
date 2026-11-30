@@ -156,24 +156,24 @@ were not run. [28](#source-28)
 ## Sources
 
 1. <a id="source-1"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L132-L140) — `RetiredPrivilegedCapability`, `ErrRetiredPrivileged`; `Lookup` at L375 (refusal at L384); custom-name refusals in `user.go` at L192 and L334.
-2. <a id="source-2"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L22-L53) — `PrivilegedAuthority`, `PrivilegedOperatorAccess` and `RuntimeFeatures`.
+2. <a id="source-2"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L23-L62) — `PrivilegedAuthority`, `PrivilegedOperatorAccess` and `RuntimeFeatures`.
 3. <a id="source-3"></a> [internal/features/privileged.go](../../internal/features/privileged.go#L5-L61) — internal installer and its identity note.
-4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L438-L489) — privileged launch; creation check at L263.
+4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L441-L492) — privileged launch; creation check at L266.
 5. <a id="source-5"></a> [internal/container/container.go](../../internal/container/container.go#L90-L130) — run option; inspected record at L695-L699.
 6. <a id="source-6"></a> [nerdctl v2.4.2 run_security_linux.go](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/cmd/container/run_security_linux.go#L43-L48) — spec options; `dockercompat.go#L690` and `create.go#L999` record it and reserve its label.
-7. <a id="source-7"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L149-L200) — binary verification.
-8. <a id="source-8"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L1910-L1916) — runtime preflight.
+7. <a id="source-7"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L158-L209) — binary verification.
+8. <a id="source-8"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L1921-L1927) — runtime preflight.
 9. <a id="source-9"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L36-L40) — early dispatch.
 10. <a id="source-10"></a> [internal/boxendpoint/server_linux.go](../../internal/boxendpoint/server_linux.go#L93-L1178) — server, children, reaper, PID 1 and socket.
 11. <a id="source-11"></a> [internal/boxendpoint/boxendpoint.go](../../internal/boxendpoint/boxendpoint.go#L24-L251) — main-session request, limits, argv and environment.
-12. <a id="source-12"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L55-L147) — `ClassifyRuntime`.
-13. <a id="source-13"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L217-L270) — policy note and `runtimeModeReason`.
-14. <a id="source-14"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L204-L232) — explicit-recreate mode gate.
+12. <a id="source-12"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L64-L156) — `ClassifyRuntime`.
+13. <a id="source-13"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L239-L290) — policy note and `runtimeModeReason`.
+14. <a id="source-14"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L213-L241) — explicit-recreate mode gate.
 15. <a id="source-15"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L37-L87) — launch guards before teardown and the shared recreate gate.
 16. <a id="source-16"></a> [internal/port/port.go](../../internal/port/port.go#L40-L48) — direct routing; teardown at L190-L223.
-17. <a id="source-17"></a> [cmd/yoloctl/privileged_operator.go](../../cmd/yoloctl/privileged_operator.go#L17-L220) — flag help, `guardPrivilegedLaunch`, `privilegedLaunchReason`, continuation, `authorizePrivilegedRestart`, create refusal, `savedDeclarationError` and `warnBoxAuthority`.
-18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2263-L2265) — `startExistingAgentboxContainer` guard; explicit restart's start-leg context at L2542-L2570.
-19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L1846-L1861) — manifest-only notice and create/copy refusal; saved-declaration reports in `agentbox_reconcile.go` at L790 and L876.
+17. <a id="source-17"></a> [cmd/yoloctl/privileged_operator.go](../../cmd/yoloctl/privileged_operator.go#L17-L221) — flag help, `guardPrivilegedLaunch`, `privilegedLaunchReason`, continuation, `authorizePrivilegedRestart`, create refusal, `savedDeclarationError` and `warnBoxAuthority`.
+18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2274-L2276) — `startExistingAgentboxContainer` guard; explicit restart's start-leg context at L2553-L2581.
+19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L1857-L1872) — manifest-only notice and create/copy refusal; saved-declaration reports in `agentbox_reconcile.go` at L807 and L893.
 20. <a id="source-20"></a> [internal/boxendpoint/server_linux_test.go](../../internal/boxendpoint/server_linux_test.go#L1) — protocol tests.
 21. <a id="source-21"></a> [internal/session/holder_endpoint_linux_test.go](../../internal/session/holder_endpoint_linux_test.go#L1) — holder against the endpoint.
 22. <a id="source-22"></a> [internal/agentbox/privileged_test.go](../../internal/agentbox/privileged_test.go#L1) — setting-only resolution, retired-grant refusal without rewrite, setting round trip, installer contract, evidence and drift.
@@ -183,8 +183,8 @@ were not run. [28](#source-28)
 26. <a id="source-26"></a> [assets/vm/firecracker/inputs.py](../../assets/vm/firecracker/inputs.py#L24-L35) — required built-in options.
 27. <a id="source-27"></a> [assets/vm/firecracker/kernel.config](../../assets/vm/firecracker/kernel.config#L718-L725) — effective KVM options.
 28. <a id="source-28"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L275-L326) — `Driver.Start`: `/dev/kvm` open and `setsid` helper.
-29. <a id="source-29"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L158-L165) — `Config.Privileged`; retired-name validation at L586, run by `Save` at L643, `planReconcile` in `reconcile.go` at L122 and `runRebuild` in `cmd/yoloctl/agentbox_reconcile.go` at L169, which composes policy at L180 before its build (`box edit` hint at L759); policy errors as drift with a present runtime in `internal/boxstate/boxstate.go` at L564-L570; chat-server refusal in `chat.go` at L69; feature refusal in `compose.go` at L92-L94.
-30. <a id="source-30"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L657-L662) — `box set --privileged`; create/copy flag in `agentbox.go` at L1132 and copy inheritance in `agentbox_copy.go` at L331-L333.
+29. <a id="source-29"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L161-L168) — `Config.Privileged`; retired-name validation at L589, run by `Save` at L646, `planReconcile` in `reconcile.go` at L122 and `runRebuild` in `cmd/yoloctl/agentbox_reconcile.go` at L169, which composes policy at L180 before its build (`box edit` hint at L776); policy errors as drift with a present runtime in `internal/boxstate/boxstate.go` at L564-L570; chat-server refusal in `chat.go` at L69; feature refusal in `compose.go` at L95-L97.
+30. <a id="source-30"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L666-L671) — `box set --privileged`; create/copy flag in `agentbox.go` at L1134 and copy inheritance in `agentbox_copy.go` at L339-L341.
 31. <a id="source-31"></a> [internal/features/privileged_test.go](../../internal/features/privileged_test.go#L1) — installer wording and its script run against fake package, account and sudo tools.
 32. <a id="source-32"></a> [Live space view](space-view.md) — inventory launch evidence and the privilege pill rule.
 
