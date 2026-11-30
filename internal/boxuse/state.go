@@ -143,9 +143,15 @@ func (s *state) apply(ctx context.Context, e session.ViewEvent) error {
 			s.accepted = e.Input.Bytes
 		}
 		next.Input.Sequence = e.Input.Sequence
-		if e.Input.Source != "" && e.Input.Source != s.client {
-			next.Input.PeerRevision = e.Input.Sequence
-			next.Input.LastPeer = e.Input.Source
+		activity := e.Input
+		if activity.FocusOnly {
+			// Live focus events have no earlier input attached and keep the
+			// peer already seen. A new snapshot can seed that peer here.
+			activity = e.LastNonFocus
+		}
+		if activity != nil && activity.Source != "" && activity.Source != s.client {
+			next.Input.PeerRevision = activity.Sequence
+			next.Input.LastPeer = activity.Source
 		}
 	}
 	next.Holding = s.vt.Holding()

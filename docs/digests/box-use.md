@@ -1,6 +1,7 @@
 # Collaborative structured terminal frontend
 
 Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
+Focus-only input verified on `aeea636b71a6d8b46a832f401110621367f5b523` and accompanying changes.
 
 [FACT] `box attach --box-use` (also root `attach --box-use`) selects a frontend
 mutually exclusive with `--passthrough`. It reuses controller-authorized attach,
@@ -78,10 +79,15 @@ bytes, without key contents. Every attachment remains
 interactive. Managed observers receive activity from managed and passthrough
 participants; compatibility viewers receive only their terminal stream. The
 frontend reports the latest sequence and most recent peer revision/source,
-without ownership locks, priorities or inferred intent. Query replies are not
-participant input. Exact bundle/core/protocol checks require replacing holders
-from other builds. [5](#source-5) [6](#source-6)
-[10](#source-10) [11](#source-11)
+without ownership locks, priorities or inferred intent.
+A packet made entirely of complete terminal focus reports advances the
+sequence only. An initial snapshot after one of these packets also carries
+the latest non-focus input, if any, so the first screen can report its source
+and revision alongside the latest sequence. All input bytes still reach
+the session in order. The holder's own terminal query replies generate no
+activity. Exact bundle/core/protocol checks require replacing holders from
+other builds. [5](#source-5) [6](#source-6)
+[10](#source-10) [11](#source-11) [25](#source-25) [26](#source-26)
 
 [FACT] Deliberate detach signals only the controller worker, drains private
 output to obtain its final receipt and leaves the holder alive. `exit` includes a
@@ -111,12 +117,12 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L67) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
 3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L18) — request/response types, `parseRequest`, `Run` input acceptance, history.
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.
-5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L59) — `InputActivity` framing and decoder.
+5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L59-L67) — `InputActivity` attachment counters and focus-only marker.
 6. <a id="source-6"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L109) — peer activity and per-source bytes.
 7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.
 9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L371-L376) — frontend routing.
-10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L627) — `clientReadLoop` admission, per-attachment bytes and activity.
+10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L628) — `clientReadLoop` admission, per-attachment bytes and activity.
 11. <a id="source-11"></a> [protocol.go](../../internal/session/protocol.go#L40) — protocol version 6.
 12. <a id="source-12"></a> [state_test.go](../../internal/boxuse/state_test.go#L49) — observations, redraws, holds, waits, acceptance, input and bounds.
 13. <a id="source-13"></a> [test_box_use.py](../../scripts/test_box_use.py#L18) — local driver framing and failure checks.
@@ -131,3 +137,5 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 22. <a id="source-22"></a> [box-use-schema](../../scripts/box-use-schema/main.go#L28-L81) — local schema loading and strict checks in the test tool.
 23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L157-L184) — controller receipt and empty-handshake error precedence.
 24. <a id="source-24"></a> [Failed dial regression](../../cmd/yoloctl/box_use_cli_test.go#L474) — both public routes preserve the dial error and exit class.
+25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L136-L156) — the latest input sequence and the source and revision of the latest non-focus input.
+26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L284-L293) — the initial metadata includes the last non-focus packet when a focus packet followed it.

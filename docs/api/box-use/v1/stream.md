@@ -64,7 +64,11 @@ row coordinates in changed entries and the cursor are zero-based screen
 coordinates. The first returned full row has index `start_row`. `holding`
 indicates that synchronized output is being held. `input.sequence`,
 `input.peer_revision` and optional `input.last_peer` report advisory
-input activity, including when no text changes.
+input activity, including when no text changes. A packet containing only
+complete terminal focus reports advances `input.sequence` alone. The first
+screen also retains the revision and source of the last real input. A packet
+with other bytes, or an incomplete focus sequence, still counts as peer input
+when it comes from another attachment.
 
 A full observation keeps at most the last 200 screen rows and may also trim
 text to 32 KiB. The text budget counts decoded UTF-8 bytes after trimming

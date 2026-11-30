@@ -102,13 +102,17 @@ func TestHoldAndPeerActivityAreAdvisory(t *testing.T) {
 	if err := s.apply(context.Background(), session.ViewEvent{EndHold: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []session.InputActivity{{Sequence: 1, Source: "peer", Bytes: 4}, {Sequence: 2, Source: "self", Bytes: 1}} {
+	for _, a := range []session.InputActivity{
+		{Sequence: 1, Source: "peer", Bytes: 4},
+		{Sequence: 2, Source: "self", Bytes: 1},
+		{Sequence: 3, Source: "focus-view", Bytes: 3, FocusOnly: true},
+	} {
 		if err := s.apply(context.Background(), session.ViewEvent{Input: &a}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	after, _ := s.observe(0, observation{})
-	if after.Holding || after.Lines[0] != "after" || after.Input.Sequence != 2 || after.Input.PeerRevision != 1 || after.Input.LastPeer != "peer" {
+	if after.Holding || after.Lines[0] != "after" || after.Input.Sequence != 3 || after.Input.PeerRevision != 1 || after.Input.LastPeer != "peer" {
 		t.Fatalf("observation: %+v", after)
 	}
 	if _, err := s.encode(request{Op: "text", Text: "still interactive"}); err != nil {

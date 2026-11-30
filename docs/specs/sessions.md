@@ -90,7 +90,8 @@ exit statuses and distinguish genuine holder-stream loss.
 [FACT] `box attach --box-use` adds a structured managed frontend alongside
 interactive and passthrough viewers. Agents request bounded text observations,
 wait for changes and send text/keys into the same session. Advisory peer-input
-activity supports collaboration without ownership locks or priorities. This
+activity supports collaboration without ownership locks or priorities.
+Complete focus reports in a focus-only packet do not count as peer input. This
 view follows canonical geometry and exposes no desktop integrations.
 [8](#source-8)
 

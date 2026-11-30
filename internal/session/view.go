@@ -47,38 +47,38 @@ func IsSessionChanged(err error) bool {
 }
 
 type viewState struct {
-	Bundle, Core, Session string
-	Client                string
-	Input                 InputActivity
-	Sequence              uint64
-	SnapshotBytes         int
-	Colors                terminal.Colors
-	ImagePaste            bool
+	Bundle, Core, Session, Client string
+	Input                         InputActivity
+	LastNonFocus                  *InputActivity `json:",omitempty"`
+	Sequence                      uint64
+	SnapshotBytes                 int
+	Colors                        terminal.Colors
+	ImagePaste                    bool
 }
 
-// InputActivity reports accepted input, not application completion or identity
-// authority. Sequence counts input packets; Source is an ephemeral attachment ID.
-// Bytes is Source's cumulative payload accepted into the holder input queue.
-// Terminal query replies are not participant input. No key contents are exposed.
+// InputActivity reports queued input per ephemeral attachment.
+// FocusOnly marks packets made entirely of complete terminal focus reports.
+// The holder's own query replies produce no activity. Key bytes stay private.
 type InputActivity struct {
-	Sequence uint64 `json:"sequence"`
-	Source   string `json:"source"`
-	Bytes    uint64 `json:"bytes"`
+	Sequence  uint64 `json:"sequence"` // accepted input packet count across attachments
+	Source    string `json:"source"`   // ephemeral attachment ID
+	Bytes     uint64 `json:"bytes"`    // cumulative payload queued from Source
+	FocusOnly bool   `json:"focus_only,omitempty"`
 }
 
 // ViewEvent is delivered only over trusted infrastructure descriptors, never
 // decoded from a command's stdout. Snapshot replaces state quietly; subsequent
 // events are ordered exactly as at the holder, including canonical resizes.
 type ViewEvent struct {
-	SessionID string
-	ClientID  string
-	Input     *InputActivity
-	Snapshot  []byte
-	Data      []byte
-	Size      terminal.Geometry
-	Colors    *terminal.Colors
-	Clipboard *termio.OSC52
-	EndHold   bool
+	SessionID, ClientID string
+	Input               *InputActivity
+	LastNonFocus        *InputActivity // Most recent real input when a snapshot ends with focus reports.
+	Snapshot            []byte
+	Data                []byte
+	Size                terminal.Geometry
+	Colors              *terminal.Colors
+	Clipboard           *termio.OSC52
+	EndHold             bool
 }
 
 func decodeJSON(p []byte, value any) error {
@@ -368,7 +368,10 @@ func attachView(ctx context.Context, transport io.ReadWriteCloser, aio AttachIO)
 				if aio.Host != nil {
 					aio.Host.begin(ctx, send, func() { _ = transport.Close() }, state.ImagePaste)
 				}
-				if err := aio.OnEvent(ViewEvent{Snapshot: snapshot, Colors: &state.Colors, SessionID: state.Session, ClientID: state.Client, Input: &state.Input}); err != nil {
+				if err := aio.OnEvent(ViewEvent{
+					Snapshot: snapshot, Colors: &state.Colors, SessionID: state.Session, ClientID: state.Client,
+					Input: &state.Input, LastNonFocus: state.LastNonFocus,
+				}); err != nil {
 					return err
 				}
 				snapshot = nil
@@ -487,4 +490,20 @@ func expectSubscription(payload []byte, expect string) ([]byte, error) {
 	}
 	fields["expect"] = value
 	return json.Marshal(fields)
+}
+
+// Only complete focus reports can be distinguished from participant input on
+// the shared byte stream. An Escape or a packet containing any other bytes
+// remains participant input. This classifies the packet without changing it.
+func onlyFocusReports(p []byte) bool {
+	if len(p) == 0 || len(p)%3 != 0 {
+		return false
+	}
+	for len(p) != 0 {
+		if p[0] != '\x1b' || p[1] != '[' || p[2] != 'I' && p[2] != 'O' {
+			return false
+		}
+		p = p[3:]
+	}
+	return true
 }

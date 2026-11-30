@@ -283,6 +283,9 @@ func (h *holder) admitView(ctx context.Context, conn net.Conn) {
 	}
 	state := viewState{Bundle: h.bundle, Core: terminal.CoreIdentity(), Session: h.incarnation, Sequence: h.sequence, SnapshotBytes: len(snapshot)}
 	state.Client, state.Input = c.id, h.lastInput
+	if state.Input.FocusOnly && h.lastNonFocus.Sequence != 0 {
+		state.LastNonFocus = &h.lastNonFocus
+	}
 	state.ImagePaste = h.upload != nil
 	if h.colors != nil {
 		state.Colors = h.colors.Known

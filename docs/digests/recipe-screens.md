@@ -38,12 +38,14 @@ holds its output. The frame's screen is the first match in order (`${screen}`),
 and each guard is tested on it: those without `while` always, `while: key`
 before a key, `while: wait` during waits; the first that holds ends the run
 with its stop. `peer_input` is yes once the session's peer revision moves
-from the run's first frame. A `wait` loops on box use waits (each at most 30
+from the run's first frame. A redraw, the run's own input and a peer packet
+containing only complete focus reports leave that revision unchanged.
+A `wait` loops on box use waits (each at most 30
 s) until a named screen shows, within `within` (counted from before its
 first look, a held frame included) or the caller's deadline; an unmet look
 ends the run `unconfirmed` unless an `if` or `until` follows, and an unmet
 `gone` always does. A step's deadline leaves the attachment usable: a late
-reply is skipped by its request ID. [6](#source-6)
+reply is skipped by its request ID. [6](#source-6) [10](#source-10)
 
 [FACT] `key` and `type` need their `on` screen (else `unexpected_screen`);
 Enter on a prompt or free screen is only `submit`. `type` needs a `free`
@@ -85,3 +87,4 @@ screens, each Codex field on its own row; a `/status` reply without a
 7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L404) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L20) — guard table, refusal, precheck; recipe_terminal_test.go.
+10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.

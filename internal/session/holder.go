@@ -485,6 +485,7 @@ type holder struct {
 	browserPending map[string]browserPending
 	activity       uint64
 	lastInput      InputActivity
+	lastNonFocus   InputActivity
 	imageBytes     int
 	upload         func(context.Context, []byte) (string, error)
 	reuse          func(context.Context, imageProbe) (string, error)
@@ -644,7 +645,10 @@ func (h *holder) clientReadLoop(c *holderClient) {
 					h.inputBytes += uint64(len(f.Payload))
 					c.activity = h.activity
 					c.accepted += uint64(len(f.Payload))
-					h.lastInput = InputActivity{Sequence: h.activity, Source: c.id, Bytes: c.accepted}
+					h.lastInput = InputActivity{Sequence: h.activity, Source: c.id, Bytes: c.accepted, FocusOnly: onlyFocusReports(f.Payload)}
+					if !h.lastInput.FocusOnly {
+						h.lastNonFocus = h.lastInput
+					}
 					p, _ := json.Marshal(h.lastInput)
 					dropped = h.emitLocked(frameActivity, p)
 				}
