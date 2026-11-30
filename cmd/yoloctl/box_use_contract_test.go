@@ -49,7 +49,16 @@ func buildBoxUseSchemaChecker(t *testing.T) boxUseSchemaChecker {
 	// `go build` per test was most of these tests' time, and under load it
 	// took the package past go test's limit.
 	boxUseCheckerBuild.once.Do(func() {
-		binary := filepath.Join(boxUseCheckerBuild.dir, "box-use-schema")
+		// Only the process that builds makes the directory: the binary's
+		// re-executed children that exit inside a test never reach
+		// TestMain's removal.
+		dir, err := os.MkdirTemp("", "box-use-schema-")
+		if err != nil {
+			boxUseCheckerBuild.err = err
+			return
+		}
+		boxUseCheckerBuild.dir = dir
+		binary := filepath.Join(dir, "box-use-schema")
 		cmd := exec.CommandContext(t.Context(), "go", "-C", boxUseCheckerDir, "build", "-mod=readonly", "-o", binary, ".")
 		cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -64,8 +73,8 @@ func buildBoxUseSchemaChecker(t *testing.T) boxUseSchemaChecker {
 	return boxUseSchemaChecker{executable: boxUseCheckerBuild.binary}
 }
 
-// boxUseCheckerBuild is the schema checker built once per test binary, in a
-// directory TestMain creates and removes.
+// boxUseCheckerBuild is the schema checker built once per test binary; TestMain
+// removes its directory after the tests.
 var boxUseCheckerBuild struct {
 	once   sync.Once
 	dir    string
