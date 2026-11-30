@@ -259,7 +259,9 @@ func downloadImage(ctx context.Context, stage, location, checksum string) error 
 	if err != nil {
 		return err
 	}
-	resp, err := imageDownloadClient(ctx, "VM image").Do(req)
+	client := imageDownloadClient(ctx, "VM image")
+	defer client.CloseIdleConnections()
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}

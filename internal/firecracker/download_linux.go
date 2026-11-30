@@ -17,13 +17,15 @@ var (
 	imageDownloadTLS  *tls.Config
 )
 
-// imageDownloadClient fetches one pinned HTTPS file under ctx, the request's
-// context. Its dial and TLS setup follow the caller (callerhttp): a slow
-// handshake waits for the caller's deadline or Ctrl+C, never a fixed limit.
-// Only HTTPS redirects are followed, at most ten; the whole request keeps
-// its 15-minute bound.
+// imageDownloadClient fetches the pinned HTTPS files of one preparation under
+// ctx, its context. Its dial and TLS setup follow the caller (callerhttp): a
+// slow handshake waits for the caller's deadline or Ctrl+C, never a fixed
+// limit. Its requests reuse an idle connection to the same host (a slow
+// handshake is paid once per preparation); the caller closes the idle ones
+// when it is done. Only HTTPS redirects are followed, at most ten; each
+// request keeps its 15-minute bound.
 func imageDownloadClient(ctx context.Context, what string) *http.Client {
-	transport := callerhttp.Transport(ctx, imageDownloadDial)
+	transport := callerhttp.Shared(ctx, imageDownloadDial)
 	if imageDownloadTLS != nil {
 		transport.TLSClientConfig = imageDownloadTLS.Clone()
 		transport.Proxy = nil

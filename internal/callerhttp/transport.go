@@ -14,13 +14,22 @@ import (
 // Transport serves one request (keep-alives off) under ctx, the request's
 // context. dial opens each connection and receives ctx itself.
 func Transport(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error)) *http.Transport {
+	transport := Shared(ctx, dial)
+	transport.DisableKeepAlives = true
+	return transport
+}
+
+// Shared serves the requests of one operation under ctx, the operation's
+// context: an idle connection is reused by its next request to the same
+// host, and every connection closes when ctx ends. dial opens each
+// connection and receives ctx itself.
+func Shared(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error)) *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSHandshakeTimeout = 0
-	transport.DisableKeepAlives = true
 	transport.DialContext = func(_ context.Context, network, address string) (net.Conn, error) {
-		// net/http normally detaches speculative setup from the request. This
-		// transport serves one request, so the original context owns the dial
-		// and the connection during TLS or proxy negotiation.
+		// net/http normally detaches speculative setup from the request. The
+		// connections of this transport belong to one caller, so its context
+		// owns the dial and the connection during TLS or proxy negotiation.
 		conn, err := dial(ctx, network, address)
 		if err != nil {
 			return nil, err

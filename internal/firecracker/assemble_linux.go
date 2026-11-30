@@ -479,7 +479,7 @@ func (t imageTree) writeNames(ctx context.Context, f *os.File, size int64, names
 	return errors.Join(filesystem.Close(), f.Sync())
 }
 
-func fetchImageInput(ctx context.Context, cache string, pin imagePin) (string, error) {
+func fetchImageInput(ctx context.Context, client *http.Client, cache string, pin imagePin) (string, error) {
 	if len(pin.SHA256) != 64 || !strings.HasPrefix(pin.URL, "https://") {
 		return "", errors.New("invalid input pin")
 	}
@@ -509,7 +509,7 @@ func fetchImageInput(ctx context.Context, cache string, pin imagePin) (string, e
 	if err != nil {
 		return "", err
 	}
-	resp, err := imageDownloadClient(ctx, "input").Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -657,9 +657,11 @@ func assembleLocalImage(ctx context.Context, out, cache string, init guestbinary
 	}
 	slices.Sort(names)
 	inputs := map[string]string{}
+	client := imageDownloadClient(ctx, "input") // one per preparation: inputs share connections
+	defer client.CloseIdleConnections()
 	for _, name := range names {
 		log(fmt.Sprintf("Preparing pinned %s", name))
-		p, err := fetchImageInput(ctx, filepath.Join(cache, "downloads"), pins[name])
+		p, err := fetchImageInput(ctx, client, filepath.Join(cache, "downloads"), pins[name])
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}

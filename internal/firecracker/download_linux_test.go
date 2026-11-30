@@ -13,9 +13,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/callerhttp"
 )
 
 // A pinned input's download follows its caller: a TLS handshake answered
@@ -72,7 +75,7 @@ func TestImageInputDownloadFollowsTheCaller(t *testing.T) {
 						cancel()
 					}()
 				}
-				path, err := fetchImageInput(ctx, t.TempDir(), pin)
+				path, err := fetchImageInput(ctx, imageDownloadClient(ctx, "input"), t.TempDir(), pin)
 				if scenario == "cancel handshake" {
 					if !errors.Is(err, context.Canceled) || time.Since(start) != 2*time.Second {
 						t.Fatal("the download ignored the caller's cancellation", time.Since(start), err)
@@ -100,5 +103,36 @@ func TestImageInputDownloadFollowsTheCaller(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// The inputs of one preparation share a connection to the same host: a slow
+// handshake (21 s per handshake to launchpad.net in a live run) is paid once
+// per preparation, not once per input.
+func TestImageInputsShareAConnection(t *testing.T) {
+	bodies := map[string][]byte{"/a.deb": []byte("first input"), "/b.deb": []byte("second input")}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(bodies[r.URL.Path])
+	}))
+	t.Cleanup(server.Close)
+	oldDial, oldTLS := imageDownloadDial, imageDownloadTLS
+	t.Cleanup(func() { imageDownloadDial, imageDownloadTLS = oldDial, oldTLS })
+	imageDownloadTLS = server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	var dials atomic.Int32
+	imageDownloadDial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		dials.Add(1)
+		return callerhttp.Dial(ctx, network, address)
+	}
+	client := imageDownloadClient(t.Context(), "input")
+	defer client.CloseIdleConnections()
+	cache := t.TempDir()
+	for _, name := range []string{"/a.deb", "/b.deb"} {
+		sum := sha256.Sum256(bodies[name])
+		if _, err := fetchImageInput(t.Context(), client, cache, imagePin{URL: server.URL + name, SHA256: hex.EncodeToString(sum[:])}); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if n := dials.Load(); n != 1 {
+		t.Fatalf("two inputs opened %d connections, want 1", n)
 	}
 }
