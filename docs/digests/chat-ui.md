@@ -49,6 +49,7 @@ after a read gap, paging stays off and late history is discarded.
 participants panel, arrivals and eviction; in a wrapped table the row holding
 the anchor's cell byte wins, else the row showing the next cell text.
 Disconnects flag an uncertain last send and offer explicit Reopen when the caller supplies the reconnect callback. Otherwise they advise rerunning `yoloctl chat`.
+The Reopen notice says drafts stay in this view and uncertain sends stay marked, and the nickname-in-use prompt explains that Cancel closes the view. [11](#source-11) [14](#source-14)
 Host chat shows Disconnected immediately, then checks the pinned adapter with
 backoff until it confirms a stop or the link is replaced. The stopped notice
 and start command appear together above Reopen. Both wrap at the pane width. A late
@@ -82,3 +83,5 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 12. <a id="source-12"></a> [Stopped-space observation](../../cmd/yoloctl/view_space_status.go#L41) — checks the pinned space, disk, selected build and adapter.
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L104) — rechecks after link loss and fences the result.
+
+14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L542-L546) — Cancel wording.

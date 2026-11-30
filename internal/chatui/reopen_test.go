@@ -334,3 +334,27 @@ func TestChatStoppedSpaceWrapsTheFullStatusAt40Columns(t *testing.T) {
 		}
 	}
 }
+
+func TestChatReopenNoticeScopesDraftToThisView(t *testing.T) {
+	m, _, _ := disconnectedReopen(t)
+	paste(m, "unsent draft")
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
+	press(m, tea.KeyTab, tea.ModShift)
+	if cmd := press(m, tea.KeyEnter, 0); cmd == nil {
+		t.Fatal("Reopen did not start reconnecting")
+	}
+	if frame := view(m); !strings.Contains(frame, "Drafts stay in this view.") {
+		t.Fatalf("Reopen did not show where drafts stay:\n%s", frame)
+	}
+
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if frame := view(m); !strings.Contains(frame, "Uncertain sends stay marked.") {
+		t.Fatalf("Reopen did not explain uncertain sends:\n%s", frame)
+	}
+
+	m.opts.TakeOver = func() tea.Cmd { return nil }
+	m.Update(NickHeldMsg{})
+	if frame := view(m); !strings.Contains(frame, "Cancel closes this view.") {
+		t.Fatalf("nickname prompt did not explain Cancel:\n%s", frame)
+	}
+}

@@ -25,7 +25,7 @@ func (m *Model) reopen() tea.Cmd {
 	m.endStopProbe()
 	m.reconnecting = true
 	m.focus = focusComposer
-	m.say(levelInfo, "Reconnecting… drafts and uncertain deliveries are kept")
+	m.say(levelInfo, "Reopening… Drafts stay in this view. Uncertain sends stay marked.")
 	return m.opts.Reconnect()
 }
 
