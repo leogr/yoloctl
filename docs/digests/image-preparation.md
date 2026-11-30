@@ -134,7 +134,7 @@ not retry. Lost application replies retain the normal fence contract.
 16. <a id="source-16"></a> [chat_runtime.go](../../cmd/yoloctl/chat_runtime.go#L1) — server/member preflight.
 17. <a id="source-17"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1) — cold attach.
 18. <a id="source-18"></a> [prepared.go](../../internal/agentboximage/prepared.go#L1) — trusted consumption hook.
-19. <a id="source-19"></a> [image_orphans.go](../../internal/controller/image_orphans.go#L1) — independent accounting; `ImageOrphans` (L46) skips regular-file `safepath.IsTempName` leftovers; test `image_orphan_temp_test.go`.
+19. <a id="source-19"></a> [image_orphans.go](../../internal/controller/image_orphans.go#L1) — independent accounting; `ImageOrphans` (L54) skips a regular file named like the writer's temporary file (`writerTempName`, the format pinned in safepath_test.go); test `image_orphan_temp_test.go`.
 20. <a id="source-20"></a> [recovery.go](../../internal/controller/recovery.go#L1) — recorded proof versions.
 21. <a id="source-21"></a> [images_scope_test.go](../../internal/controller/images_scope_test.go#L1) — mixed-version/overlap tests.
 22. <a id="source-22"></a> [client.go](../../internal/controller/client.go#L1) — typed retry response.

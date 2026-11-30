@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/layout"
@@ -22,6 +23,13 @@ type ImageOrphan struct {
 }
 
 var writeImageOrphan = safepath.WriteFile
+
+// writerTempName is the temporary file safepath's writers create beside a
+// target before renaming it: ".yoloctl-", 32 lowercase hex digits, ".tmp"
+// (internal/safepath/safepath_test.go pins that format). It is matched here
+// so that the writer itself, which the OpenShell helper and the VM start
+// program link, stays unchanged.
+var writerTempName = regexp.MustCompile(`^\.yoloctl-[0-9a-f]{32}\.tmp$`)
 
 func (s Receipts) SaveImageOrphan(r Receipt) error {
 	if r.Image == nil || !r.abandonedImage() || !r.Image.Residual {
@@ -54,7 +62,7 @@ func (s Receipts) ImageOrphans() ([]ImageOrphan, error) {
 	}
 	var facts []ImageOrphan
 	for _, entry := range entries {
-		if entry.Type().IsRegular() && safepath.IsTempName(entry.Name()) {
+		if entry.Type().IsRegular() && writerTempName.MatchString(entry.Name()) {
 			// A SaveImageOrphan killed before its rename leaves this regular
 			// file; the receipt list skips the same leftovers among the
 			// receipts. Any other entry stays refused.

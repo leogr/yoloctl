@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -116,34 +117,26 @@ func TestCreateFileDoesNotReplaceExistingEntries(t *testing.T) {
 	}
 }
 
-// IsTempName names exactly the temporary files the writers create, so a
-// listing may skip a writer's leftover and still refuse anything else.
-func TestIsTempNameMatchesTheWritersTempFiles(t *testing.T) {
+// The writers' temporary files are ".yoloctl-" + 32 lowercase hex digits +
+// ".tmp". internal/controller (image_orphans.go writerTempName) skips such a
+// leftover among the orphan records by this exact format; change both
+// together.
+func TestWriterTempFileNameFormat(t *testing.T) {
 	dir := t.TempDir()
 	parent, err := unix.Open(dir, directoryFlags, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = unix.Close(parent) }()
+	format := regexp.MustCompile(`^\.yoloctl-[0-9a-f]{32}\.tmp$`)
 	for range 3 {
 		fd, name, err := createTempAt(parent)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = unix.Close(fd)
-		if !IsTempName(name) {
-			t.Fatalf("the writer's temp file %q is not a temp name", name)
-		}
-	}
-	for _, name := range []string{
-		"receipt.json", ".yoloctl-.tmp", ".yoloctl-0011.tmp",
-		".yoloctl-00112233445566778899AABBCCDDEEFF.tmp",
-		".yoloctl-00112233445566778899aabbccddeeff.tmp.json",
-		"x.yoloctl-00112233445566778899aabbccddeeff.tmp",
-		".yoloctl-00112233445566778899aabbccddeefg.tmp",
-	} {
-		if IsTempName(name) {
-			t.Errorf("%q is not a writer's temp file", name)
+		if !format.MatchString(name) {
+			t.Fatalf("the writer's temp file %q left its documented format", name)
 		}
 	}
 }
