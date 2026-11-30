@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/leogr/yoloctl/internal/chatimage"
@@ -101,7 +103,14 @@ func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chat
 	if err != nil {
 		return chatimage.Frame{}, err
 	}
-	return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request,
+	source := ""
+	if posted := req.Posted; posted != nil {
+		if posted.Room != id.RoomID || posted.Channel != id.ChannelID || posted.Message != req.MessageID || posted.Artifact != req.Artifact.ID {
+			return chatimage.Frame{}, errors.New("posted image no longer names the verified publication")
+		}
+		source = chatimage.SourcePosted
+	}
+	return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request, Source: source,
 		RoomID: id.RoomID, DiskID: id.DiskID, HumanID: id.HumanID, ChannelID: id.ChannelID, Channel: req.Channel,
 		MessageID: req.MessageID, Artifact: req.Artifact.ID, Bytes: req.Artifact.Bytes, SHA256: req.Artifact.SHA256,
 		Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Auto: req.Auto}, nil

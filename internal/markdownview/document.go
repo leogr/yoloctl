@@ -12,12 +12,13 @@ import (
 // Action kinds other than the two shared intents are opaque caller IDs. The
 // payload strings are also opaque to layout; no action is executed here.
 const (
-	IntentNone           ActionKind = 0
-	IntentURL            ActionKind = 1
-	IntentLocalFile      ActionKind = 32
-	IntentImage          ActionKind = 33 // Show the picture at Value (an admitted picture reference)
-	IntentCopyCode       ActionKind = 7
-	IntentToggleTableRow ActionKind = 8
+	IntentNone             ActionKind = 0
+	IntentURL              ActionKind = 1
+	IntentLocalFile        ActionKind = 32
+	IntentImage            ActionKind = 33 // Show the picture at Value (an admitted picture reference)
+	IntentImageUnavailable ActionKind = 34 // a posted image caption with an unavailable note
+	IntentCopyCode         ActionKind = 7
+	IntentToggleTableRow   ActionKind = 8
 )
 
 // Decorator supplies caller-specific styles and opaque action IDs. It is

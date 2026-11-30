@@ -76,7 +76,8 @@ snapshot. Rewrites and manual refresh discard the previous checks.
 [FACT] Markdown parsing/layout/copy geometry comes from `markdownview`, with
 unlimited document rows for this caller; chat retains its default row bound.
 Admitted `mermaid` fences are drawn as described in [Mermaid views](mermaid-views.md),
-and linked pictures as in [Markdown pictures](markdown-images.md).
+and linked local pictures as in [Markdown pictures](markdown-images.md).
+[References to posted images](markdown-posted-images.md) show their caption.
 Ctrl+S toggles source below the size threshold. Wide tables use the shared
 [counted fallback ladder](markdown-renderer.md): labelled rows when even compact columns cannot fit, or an explicit limit notice with bounded text.
 Columns that hold their longest unbreakable runs wrap open without a gutter or controls. Otherwise clipped rows start closed: ▸ toggles one, `w` toggles all. Refresh retains

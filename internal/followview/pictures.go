@@ -157,6 +157,9 @@ func (v picturesView) ambiguous(totals map[string]int) []string {
 func imagePolicy(pics picturesView, links markdownview.LinkPolicy, totals map[string]int) markdownview.ImagePolicy {
 	return func(p markdownview.Picture) (markdownview.Action, bool) {
 		dest := p.Destination
+		if _, ok := markdownview.ParseArtifactLocator(dest); ok {
+			return markdownview.Action{}, true
+		}
 		if strings.Contains(dest, "://") {
 			return markdownview.Action{}, false
 		}

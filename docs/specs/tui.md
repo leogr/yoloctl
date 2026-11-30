@@ -413,6 +413,12 @@ message, refitted and stepped through as posted images are. Standalone
 `yoloctl follow` is its own image host as chat is. A web address stays a link.
 [71](#source-71)
 
+[FACT] **Copy Markdown image** on a confirmed image chip copies a
+`yoloctl://artifact/…` reference through the clipboard policy. Chat's Show
+reads a verified publication in a channel this connection has joined,
+using exact message lookup if the publication left the display. Follow
+shows the caption. [72](#source-72)
+
 [DERIVED] Passing these tests cannot establish native terminal equivalence.
 Claims must name the tested terminal versions/configurations and distinguish
 core scenarios from selection, frame rendering, reflow, replay and real agent
@@ -577,3 +583,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 69. <a id="source-69"></a> [Your call: remembered Dismiss](../digests/chat-your-call-dismiss.md).
 70. <a id="source-70"></a> [Your call: boxes outside the chat](../digests/chat-your-call-outside.md).
 71. <a id="source-71"></a> [Markdown pictures of local files](../digests/markdown-images.md).
+72. <a id="source-72"></a> [Markdown references to posted images](../digests/markdown-posted-images.md).

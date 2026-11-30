@@ -340,6 +340,7 @@ func (m *Model) otherUnread() (int, int) {
 type CatalogMsg struct {
 	Read       CatalogRead // local accepted-refresh correlation, never native authority
 	Generation uint64
+	RoomID     string
 	Default    string
 	Channels   []ChannelInfo
 	// Deleted lists the identities of channels deleted from the room.
@@ -434,6 +435,9 @@ func (m *Model) catalog(msg CatalogMsg) {
 			m.say(levelWarn, "Ignored an older channel catalog")
 		}
 		return
+	}
+	if msg.RoomID != "" {
+		m.opts.RoomID = msg.RoomID
 	}
 	m.catalogGeneration, m.catalogApplied = msg.Generation, msg.Applied && !msg.RuntimeUnobserved
 	m.catalogUnobserved = msg.RuntimeUnobserved

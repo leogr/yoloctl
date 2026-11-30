@@ -64,8 +64,9 @@ job, and the TUI deletes every image it still owns when it exits.
 
 [FACT] Each prepared PNG is kept in an in-memory LRU (`chatimage.Cache`, one
 per image host) of at most 8 entries and 16 MiB, keyed by the artifact ID and hash, the room, disk, human and channel
-IDs, the cell size and the requested area; a [linked picture](markdown-images.md)
-is never kept. A later request with the same key, still current and
+IDs, the cell size and the requested area. [Local pictures](markdown-images.md)
+and [Markdown references to posted images](markdown-posted-images.md) are
+read afresh and kept out of this cache. A later request with the same key, still current and
 supported, is transmitted again from the cache under a new ID and token without
 another read, even while a job runs. The end of any chat pane with an image
 channel and every new capability generation empty it; it lives only as long as

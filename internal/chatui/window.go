@@ -165,6 +165,8 @@ func (m *Model) release(gone []Message) {
 			delete(m.bodyCache, key)
 			delete(m.tableRows, key)
 			delete(m.choices, key)
+			delete(m.pictureLinks, key)
+			delete(m.postedPictures.failed, key)
 		}
 	}
 }

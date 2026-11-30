@@ -254,20 +254,23 @@ func (m *model) answerPreview(msg imageMsg) tea.Cmd {
 		code = "stale"
 	case !a.supported || !m.imagesSupported():
 		code = "unsupported"
-	case msg.frame.Auto && !m.paneShown(msg.session):
+	case (msg.frame.Auto || msg.frame.Source == chatimage.SourcePosted) && !m.paneShown(msg.session):
 		// A chat in a background tab costs nothing by itself: no read. It
 		// is told when it is shown (syncImages), to ask again then.
 		code = "hidden"
-		if b.hidden == nil {
-			b.hidden = map[*term.Session]bool{}
+		if msg.frame.Auto {
+			if b.hidden == nil {
+				b.hidden = map[*term.Session]bool{}
+			}
+			b.hidden[msg.session] = true
 		}
-		b.hidden[msg.session] = true
 	}
 	// Before the cache: a person's request, even one the cache answers,
 	// ends an automatic read, so its late result never replaces theirs.
 	if j := b.job; code == "" && j != nil && ReadChatArtifact != nil {
 		switch {
-		case chatimage.CacheKey(j.msg.frame, j.cellW, j.cellH) == key && j.cellW == m.hostGeometry.width && j.cellH == m.hostGeometry.height:
+		case msg.frame.Source == "" && j.msg.frame.Source == "" &&
+			chatimage.CacheKey(j.msg.frame, j.cellW, j.cellH) == key && j.cellW == m.hostGeometry.width && j.cellH == m.hostGeometry.height:
 			// The same file at the same size is being read: this request
 			// gets its own placement from that one read, which a person's
 			// request makes theirs (no longer ended by another).
@@ -288,7 +291,7 @@ func (m *model) answerPreview(msg imageMsg) tea.Cmd {
 			}
 		}
 	}
-	if code == "" {
+	if code == "" && msg.frame.Source == "" {
 		// A preview shown before, at this cell size and under the same
 		// identities, is shown again without another read.
 		if p, ok := b.cache.Get(key); ok {
@@ -363,9 +366,9 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 		reply("failed")
 		return nil
 	}
-	if f.Source != chatimage.SourceFile {
-		// A linked picture is read afresh at every Show: its file can
-		// change at the same path, so it is never answered from the cache.
+	if f.Source == "" {
+		// Only ordinary file chips use the cache. A reference asks for a
+		// fresh read, including an explicit Show of a posted publication.
 		b.cache.Put(chatimage.CacheKey(f, job.cellW, job.cellH), job.prepared)
 	}
 	var cmds []tea.Cmd

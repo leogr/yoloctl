@@ -272,7 +272,8 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 	var superseded []tea.Cmd
 	if j := img.job; j != nil {
 		switch {
-		case j.frame.Source != chatimage.SourceFile && chatimage.CacheKey(j.frame, j.cellW, j.cellH) == chatimage.CacheKey(msg.frame, img.cellW, img.cellH):
+		case j.frame.Source == "" && msg.frame.Source == "" &&
+			chatimage.CacheKey(j.frame, j.cellW, j.cellH) == chatimage.CacheKey(msg.frame, img.cellW, img.cellH):
 			// The same file at the same size: its own placement from that read.
 			j.followers = append(j.followers, msg)
 			if !msg.frame.Auto {
@@ -284,8 +285,10 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 			superseded = img.endJob(j)
 		}
 	}
-	if p, ok := img.cache.Get(chatimage.CacheKey(msg.frame, img.cellW, img.cellH)); ok {
-		return tea.Batch(append(superseded, img.show(req, p))...)
+	if msg.frame.Source == "" {
+		if p, ok := img.cache.Get(chatimage.CacheKey(msg.frame, img.cellW, img.cellH)); ok {
+			return tea.Batch(append(superseded, img.show(req, p))...)
+		}
 	}
 	if img.job != nil {
 		return previewError(req, "busy") // another file is being read
@@ -379,7 +382,7 @@ func (img *standaloneImages) finish(job *standaloneJob) tea.Cmd {
 	case job.err != nil:
 		return each("failed")
 	}
-	if job.frame.Source != chatimage.SourceFile {
+	if job.frame.Source == "" {
 		// A linked picture is read afresh at each Show.
 		img.cache.Put(chatimage.CacheKey(job.frame, job.cellW, job.cellH), job.prepared)
 	}

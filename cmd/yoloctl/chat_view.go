@@ -79,7 +79,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		clipboard = "on"
 	}
 	identities, members := chatIdentities(header)
-	opts := chatui.Options{Space: target.Space, Channel: header.Channel, Nick: header.Nick, Account: header.SelfAccount, MaxMessageBytes: chatstream.MaxMessageBytes,
+	opts := chatui.Options{Space: target.Space, RoomID: header.RoomID, Channel: header.Channel, Nick: header.Nick, Account: header.SelfAccount, MaxMessageBytes: chatstream.MaxMessageBytes,
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons()}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
 	opts.YourCall = chatYourCall(s, header)
@@ -490,7 +490,7 @@ func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 // dismissals, in one message so they change together.
 func (s *chatSession) sessionUpdate(header chatstream.Header, identities map[string]chatui.Identity) chatui.SessionMsg {
 	yc := chatYourCall(s, header)
-	return chatui.SessionMsg{Nick: header.Nick, Identities: identities, Account: header.SelfAccount, YourCall: &yc, Session: chatSessionKey(header)}
+	return chatui.SessionMsg{Nick: header.Nick, RoomID: header.RoomID, Identities: identities, Account: header.SelfAccount, YourCall: &yc, Session: chatSessionKey(header)}
 }
 
 // chatSessionKey names one chat session: its room, disk, account and room
@@ -1059,13 +1059,18 @@ func configureChatBrowser(ctx context.Context, opts *chatui.Options, policy stri
 // viewEvent fences connection-scoped availability independently of channel
 // catalogs; a delayed ended-link observation cannot update its replacement.
 func (s *chatSession) viewEvent(link *chatLink, e chatstream.Event) tea.Msg {
-	if (e.Kind == "availability" || e.Kind == "history-lookup") && s.current() != link {
+	s.mu.Lock()
+	current, header := s.link, s.header
+	s.mu.Unlock()
+	if (e.Kind == "availability" || e.Kind == "history-lookup") && current != link {
 		return nil
 	}
-	return chatViewEvent(e)
+	return chatViewEventFor(e, header)
 }
 
-func chatViewEvent(e chatstream.Event) tea.Msg {
+func chatViewEvent(e chatstream.Event) tea.Msg { return chatViewEventFor(e, chatstream.Header{}) }
+
+func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 	switch e.Kind {
 	case "connection":
 		err := e.Err
@@ -1099,10 +1104,7 @@ func chatViewEvent(e chatstream.Event) tea.Msg {
 	case "history-page":
 		return chatui.HistoryPageMsg{Channel: e.Channel, ID: e.ID, Count: e.Count}
 	case "history-lookup":
-		m := e.Message
-		return chatui.ReferenceLookupMsg{Channel: e.Channel, ID: e.ID, Err: e.Err, Message: chatui.Message{
-			ID: m.ID, Channel: m.Channel, Account: m.Account, Nick: m.Nick, Text: m.Text, Time: m.Time,
-		}}
+		return chatui.ReferenceLookupMsg{Channel: e.Channel, ID: e.ID, Err: e.Err, Message: chatViewMessage(e.Message, e.Message.Channel, header)}
 	case "delivery":
 		d := chatui.DeliveryMsg{ID: e.ID, MessageID: e.MessageID, Channel: e.Channel, State: chatui.Delivery(e.State), Err: e.Err}
 		if r := e.Refusal; r != nil {
@@ -1112,7 +1114,7 @@ func chatViewEvent(e chatstream.Event) tea.Msg {
 	case "history-window":
 		page := make([]chatui.Message, 0, len(e.Messages))
 		for _, m := range e.Messages {
-			page = append(page, chatViewMessage(m, e.Channel))
+			page = append(page, chatViewMessage(m, e.Channel, header))
 		}
 		return chatui.WindowPageMsg{Channel: e.Channel, ID: e.ID, Messages: page, Err: e.Err}
 	case "message":
@@ -1120,7 +1122,7 @@ func chatViewEvent(e chatstream.Event) tea.Msg {
 		if channel == "" {
 			channel = e.Message.Channel
 		}
-		return chatui.IncomingMsg{Message: chatViewMessage(e.Message, channel)}
+		return chatui.IncomingMsg{Message: chatViewMessage(e.Message, channel, header)}
 	case "topic":
 		return chatui.TopicMsg{Channel: e.Channel, Text: e.Topic, By: e.TopicBy, Live: e.TopicLive, Unknown: e.State == "unknown"}
 	case "gap":
@@ -1139,7 +1141,7 @@ func chatViewEvent(e chatstream.Event) tea.Msg {
 func chatCatalog(c chatstream.Catalog) chatui.CatalogMsg {
 	h := c.Header
 	identities, _ := chatIdentities(h)
-	out := chatui.CatalogMsg{Read: uiCatalogRead(c.Read), Generation: h.Generation, Default: h.DefaultChannel, Applied: c.RuntimeApplied, RuntimeUnobserved: c.RuntimeUnobserved, Identities: identities, Session: chatSessionKey(h)}
+	out := chatui.CatalogMsg{Read: uiCatalogRead(c.Read), Generation: h.Generation, RoomID: h.RoomID, Default: h.DefaultChannel, Applied: c.RuntimeApplied, RuntimeUnobserved: c.RuntimeUnobserved, Identities: identities, Session: chatSessionKey(h)}
 	if out.Default == "" {
 		out.Default = h.Channel
 	}
@@ -1150,7 +1152,7 @@ func chatCatalog(c chatstream.Catalog) chatui.CatalogMsg {
 		out.Deleted = append(out.Deleted, deleted.ID)
 	}
 	if len(out.Channels) == 0 && out.Default != "" {
-		out.Channels = []chatui.ChannelInfo{{Name: out.Default}}
+		out.Channels = []chatui.ChannelInfo{{Name: out.Default, ID: managedchat.LegacyChannelID(h.RoomID)}}
 	}
 	return out
 }
@@ -1169,7 +1171,7 @@ func configureChatDiagrams(opts *chatui.Options, enabled, onHost bool) func() {
 
 // chatViewMessage is a stream message as the view shows it: live rows and
 // window pages alike, with replies, the artifact and attachments.
-func chatViewMessage(m chatstream.Message, channel string) chatui.Message {
+func chatViewMessage(m chatstream.Message, channel string, header chatstream.Header) chatui.Message {
 	var artifact *chatui.ArtifactRef
 	if a := m.Artifact; a != nil { // only from validated reserved tags
 		artifact = &chatui.ArtifactRef{ID: a.ID, Name: a.Name, SHA256: a.SHA256, Bytes: a.Bytes}
@@ -1178,5 +1180,11 @@ func chatViewMessage(m chatstream.Message, channel string) chatui.Message {
 	for _, a := range m.Attachments { // only from validated reserved tags
 		attachments = append(attachments, chatui.AttachmentRef{ArtifactRef: chatui.ArtifactRef{ID: a.ID, Name: a.Name, SHA256: a.SHA256, Bytes: a.Bytes}, At: a.At})
 	}
-	return chatui.Message{ID: m.ID, ClientID: m.ClientID, Channel: channel, Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo, Time: m.Time, Replay: m.Replay, Older: m.Older, Delivery: chatui.Confirmed, Artifact: artifact, Attachments: attachments}
+	var channelID string
+	if artifact != nil || len(attachments) > 0 {
+		if scope, err := chatImageIdentity(header, channel); err == nil {
+			channelID = scope.ChannelID
+		}
+	}
+	return chatui.Message{ID: m.ID, ClientID: m.ClientID, Channel: channel, RoomID: header.RoomID, ChannelID: channelID, Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo, Time: m.Time, Replay: m.Replay, Older: m.Older, Delivery: chatui.Confirmed, Artifact: artifact, Attachments: attachments}
 }

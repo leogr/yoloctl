@@ -80,6 +80,9 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	emitPicture := func(i, end int, url, alt string, act Action, st spaceview.Style) {
 		if strings.TrimSpace(alt) == "" {
 			alt = pictureCaption
+			if strings.HasPrefix(url, ArtifactPrefix) {
+				alt = "Posted image"
+			}
 		}
 		caption := Action{}
 		switch {
@@ -89,9 +92,23 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 			caption = act // shown: the caption hides it
 		}
 		emitSpan("▣ "+alt, Span{Style: st, Link: url, Act: caption, Classified: true}, i, end)
-		if act.Kind == IntentLocalFile {
+		switch act.Kind {
+		case IntentLocalFile:
 			emitSpan(" [Show]", Span{Style: link, Link: url, Act: Action{Kind: IntentImage, Value: act.Value, Extra: act.Extra}, Classified: true}, i, end)
+		case IntentImageUnavailable:
+			emitSpan(" · posted image unavailable", Span{Style: dim, Classified: true}, i, end)
 		}
+	}
+	// classify keeps reserved URI spellings inert unless a view recognizes a
+	// canonical locator. In particular, malformed ones do not become links.
+	classify := func(p Picture) (act Action, picture, literal bool) {
+		if scheme, _, ok := strings.Cut(p.Destination, "://"); ok && strings.EqualFold(scheme, "yoloctl") {
+			if _, ok := ParseArtifactLocator(p.Destination); !ok {
+				return Action{}, false, true
+			}
+		}
+		act, picture = images(p)
+		return act, picture, false
 	}
 	// emitRun writes line[from:to] in st with the picture references in it,
 	// for emphasis, whose other markup stays literal.
@@ -102,10 +119,12 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 				continue
 			}
 			if end, url, alt, ok := pictureAt(line, j, to); ok {
-				if act, picture := images(Picture{Destination: url, Alt: alt}); picture {
+				if act, picture, literal := classify(Picture{Destination: url, Alt: alt}); picture {
 					emit(at, j, st)
 					emitPicture(j, end, url, alt, act, st)
 					at, j = end, end-1
+				} else if literal {
+					j = end - 1
 				}
 			}
 		}
@@ -179,11 +198,15 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		case c == '!' && images != nil:
 			// A picture reference from the original Markdown.
 			if end, url, alt, ok := pictureAt(line, i, len(line)); ok {
-				if act, picture := images(Picture{Destination: url, Alt: alt}); picture {
+				act, picture, literal := classify(Picture{Destination: url, Alt: alt})
+				if picture {
 					flush(i)
 					emitPicture(i, end, url, alt, act, base)
+					i, plain = end, end
+					continue
+				}
+				if literal {
 					i = end
-					plain = i
 					continue
 				}
 			}

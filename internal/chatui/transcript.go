@@ -187,6 +187,9 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	// part by part: the text is the same string as at the last call for an
 	// unchanged message, so no copy of it is built.
 	cacheRest := strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + strconv.FormatBool(pictures) + m.shownPictureMarks(msg) + "\x00" + marks.String() + "\x00" + chipW
+	if strings.Contains(text, markdownview.ArtifactPrefix) {
+		cacheRest += "\x00" + strconv.FormatUint(m.postedPictures.revision, 10)
+	}
 	body, ok := m.bodyCache[key]
 	changed := false
 	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
@@ -203,7 +206,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 			}
 			return displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, nil, nil, m.opts.Commands, source, chatimage.NeutralizeText, m.imagePolicy(msg, msg.Text, pictures), m.linkPolicy(key, msg.Text))
 		}
-		base := m.localPictureChips(parse(text, commandSource), msg, key)
+		base := parse(text, commandSource)
 		if len(tokens) > 0 {
 			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, states, m.theme, m.widthMethod, width)
 			switch {
@@ -229,6 +232,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 				}
 			}
 		}
+		base = m.linkedPictureChips(base, msg, key)
 		lines, keys, proposed := base, body.keys, body.proposed
 		if len(keys) > 0 && len(keys) == len(m.previewKeys(-1, base, nil, nil)) {
 			lines = substitute(base, keys, m.theme) // the same previews, restyled

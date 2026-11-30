@@ -55,6 +55,8 @@ type Message struct {
 	// Attachments are the images this one message published, each at its
 	// marker's byte offset in Text, from validated reserved tags only.
 	Attachments []AttachmentRef
+	// Publication scope is assigned by the verified stream, never by the text.
+	RoomID, ChannelID string
 }
 
 // Identity is a trusted room mapping for one authenticated account.
@@ -200,6 +202,7 @@ type NickHeldMsg struct{}
 // SessionMsg updates the local identity after an explicit reconnect.
 type SessionMsg struct {
 	Nick       string
+	RoomID     string
 	Identities map[string]Identity
 	// Account is the session's authenticated local account; empty keeps it.
 	// YourCall is that room and account's remembered dismissals; nil keeps
@@ -225,6 +228,7 @@ type Options struct {
 	NavigationUnavailable string
 	OpenFile              func(filelink.Target) tea.Cmd
 	Space, Channel, Nick  string
+	RoomID                string
 	// Account is the local human's authenticated account.
 	Account         string
 	MaxMessageBytes int
@@ -339,14 +343,15 @@ const (
 
 // Model implements tea.Model. Feed transport messages via the hosting program.
 type Model struct {
-	fileLinks     map[linkCacheKey]filelink.Admissions
-	localPictures map[string]map[int]string // each message's admitted picture destinations by reference (pictures.go)
-	linkJobs      *linkJobs
-	linksBusy     bool
-	linksOpening  bool
-	linksObserved map[linkCacheKey]map[string]bool
-	linkEpoch     uint64
-	diagramActive *diagramJob
+	fileLinks      map[linkCacheKey]filelink.Admissions
+	pictureLinks   map[string]map[int]string // each message's admitted picture destinations by reference
+	postedPictures postedPictureState
+	linkJobs       *linkJobs
+	linksBusy      bool
+	linksOpening   bool
+	linksObserved  map[linkCacheKey]map[string]bool
+	linkEpoch      uint64
+	diagramActive  *diagramJob
 	// channelView is the visible channel; within embeds another one while
 	// applying its events. Per-channel state lives there.
 	*channelView
@@ -385,6 +390,8 @@ type Model struct {
 	// image it decodes: they offer no preview again in this view.
 	notImage   map[string]bool
 	previewSeq uint64
+	// A refit owns the read until the host replies, even if the user hides it.
+	previewRefit uint64
 	// trueColor says the pane's colour profile keeps 24-bit colours, which a
 	// placeholder's image ID needs.
 	trueColor     bool
@@ -594,7 +601,21 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	}
+	room, account, link := m.opts.RoomID, m.opts.Account, m.refresh.link
 	_, cmd := m.update(msg)
+	resetPosted := room != m.opts.RoomID || account != m.opts.Account || link != m.refresh.link
+	switch msg := msg.(type) {
+	case ConnectionMsg:
+		resetPosted = resetPosted || !msg.Connected
+	case MembershipMsg:
+		m.observePostedMembership(msg)
+	}
+	switch msg.(type) {
+	case CatalogMsg, ConnectionMsg, MembershipMsg, SessionMsg, RefreshLinkMsg:
+		cmd = tea.Batch(cmd, m.syncPostedPictures(resetPosted))
+	}
+	m.cancelStalePostedLookup()
+
 	m.syncPeek()
 	cmd = tea.Batch(previewCmd, cmd)
 	if v := m.cur; v.win == nil && v.follow {
@@ -616,7 +637,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Previews belong to the channel on screen: another channel's are
 	// released, so a switch leaves no image registered.
 	if next := m.releaseWhere(func(p *imagePreview) bool {
-		return m.cur == nil || !strings.EqualFold(p.channel, m.cur.name)
+		return m.cur == nil || !strings.EqualFold(p.channel, m.cur.name) ||
+			p.posted != nil && (m.source || m.indexOf(p.key) < 0)
 	}); next != nil {
 		cmd = tea.Batch(cmd, next)
 	}
@@ -741,6 +763,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case HistoryPageMsg:
 		m.within(msg.Channel, func() { m.onLive(func() { m.historyPage(msg) }) })
 	case ReferenceLookupMsg:
+		if cmd, handled := m.postedPictureResult(msg); handled {
+			return m, cmd
+		}
 		return m, m.referenceResult(msg)
 	case WindowPageMsg:
 		m.windowPage(msg)
@@ -837,6 +862,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clearReference()
 		m.dropBack()
 		m.opts.Nick = msg.Nick
+		if msg.RoomID != "" {
+			m.opts.RoomID = msg.RoomID
+		}
 		if msg.Identities != nil {
 			m.opts.Identities = msg.Identities
 		}
@@ -1468,6 +1496,15 @@ func (m *Model) messageActions() []messageAction {
 	case len(msg.Attachments) > 1:
 		out = append(out, messageAction{"artifact", "Copy file ids", ""})
 	}
+	for _, art := range previewArtifacts(msg) {
+		if _, ok := m.postedMarkdown(msg, art.ID); ok {
+			label := "Copy Markdown image"
+			if len(msg.Attachments) > 1 {
+				label += " · " + oneLine(art.Name)
+			}
+			out = append(out, messageAction{"copy-markdown-image:" + art.ID, label, ""})
+		}
+	}
 	if msg.Artifact == nil && firstLink(msg.Text) != "" && m.opts.OpenLink != nil {
 		out = append(out, messageAction{"link", "↗ Open link", "Ctrl+O"})
 	}
@@ -1513,6 +1550,9 @@ func (m *Model) runAction(id string) tea.Cmd {
 			}
 		}
 		return nil
+	}
+	if artifact, ok := strings.CutPrefix(id, "copy-markdown-image:"); ok {
+		return m.copyPostedMarkdown(msg, artifact)
 	}
 	switch id {
 	case "image":
@@ -1878,6 +1918,12 @@ func (m *Model) incoming(msg Message) {
 				m.say(levelWarn, "Conflicting text for an existing message ID; original retained")
 			} else if old.ClientID != "" {
 				m.messages[i].Account, m.messages[i].Nick = msg.Account, msg.Nick
+				// A delivery receipt may have given the optimistic row this
+				// ID before the authenticated echo supplies the publication.
+				if msg.ClientID == old.ClientID && msg.RoomID != "" && msg.ChannelID != "" {
+					m.messages[i].RoomID, m.messages[i].ChannelID = msg.RoomID, msg.ChannelID
+					m.messages[i].Artifact, m.messages[i].Attachments = msg.Artifact, msg.Attachments
+				}
 			}
 			return // history/live replay overlap must not duplicate or wake unread
 		}
@@ -2056,6 +2102,8 @@ func (m *Model) evict(i int) {
 		delete(m.bodyCache, evicted)
 		delete(m.tableRows, evicted)
 		delete(m.choices, evicted)
+		delete(m.pictureLinks, evicted)
+		delete(m.postedPictures.failed, evicted)
 	}
 	if i < m.olderAt {
 		m.olderAt--

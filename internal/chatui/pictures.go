@@ -10,16 +10,9 @@ import (
 	"github.com/leogr/yoloctl/internal/markdownview"
 )
 
-// Pictures a message links to, ![alt](docs/img/flow.png), in the space's
-// workdir as chat links are: an admitted one reads "▣ alt [Show]" and its
-// Show is one more preview chip of the message, after its posted files, so
-// it is placed, limited, resized and released as a posted image is. A
-// picture's chip is its reference's place among the message's picture
-// references (markdownview.Picture.N), whatever is admitted, so a later
-// admission never renumbers a shown one. While shown, the caption stays
-// (it hides the picture) and Show goes, as a posted image's chip does. The
-// host reads it inside this pane's navigation context, afresh at each Show.
-// It is never shown by itself.
+// A linked picture gets a preview chip after the message's posted files.
+// Its ordinal counts all references, keeping later admissions from moving
+// a shown picture. Each Show is an explicit read of its own source.
 
 // canShowPictures reports whether this pane can show previews at all: the
 // host supports them, the profile is truecolor, and the pane is connected
@@ -28,21 +21,24 @@ func (m *Model) canShowPictures() bool {
 	return m.opts.PreviewImage != nil && m.previewCap.Supported && m.trueColor && m.connected && m.canSend()
 }
 
-// imagePolicy classifies msg's picture references: a web address stays a
-// link, a shown picture keeps its caption, an admitted local file offers
-// Show where previews apply (show), one not yet checked is admitted as a
-// link would be, and any other is the caption alone. Without local
-// navigation pictures stay links.
+// imagePolicy classifies posted locators by the joined source, and local
+// paths by the same admission as a file link. Web addresses stay links.
 func (m *Model) imagePolicy(msg *Message, text string, show bool) markdownview.ImagePolicy {
 	key := messageKey(*msg)
 	links := m.linkPolicy(key, text)
-	if links == nil {
+	if links == nil && m.opts.RoomID == "" && !strings.Contains(text, markdownview.ArtifactPrefix) {
 		return nil
 	}
 	base := len(previewArtifacts(msg))
 	return func(p markdownview.Picture) (markdownview.Action, bool) {
 		dest := p.Destination
-		if strings.Contains(dest, "://") {
+		if a, ok := markdownview.ParseArtifactLocator(dest); ok {
+			if links != nil && links(dest).Value == "" {
+				return markdownview.Action{}, true
+			}
+			return m.postedPictureAction(a, key, base, p.N, p.InTable, show), true
+		}
+		if links == nil || strings.Contains(dest, "://") {
 			return markdownview.Action{}, false
 		}
 		if p.InTable {
@@ -76,10 +72,9 @@ func (m *Model) shownPictureMarks(msg *Message) string {
 	return b.String()
 }
 
-// localPictureChips makes each picture action of msg (its Show, or the
-// caption of a shown one) its preview chip after the posted files, numbered
-// by its reference, and records the admitted destinations.
-func (m *Model) localPictureChips(lines []displayLine, msg *Message, key string) []displayLine {
+// linkedPictureChips gives each Show or shown caption a chip action and
+// records its destination for click and keyboard dispatch.
+func (m *Model) linkedPictureChips(lines []displayLine, msg *Message, key string) []displayLine {
 	base := len(previewArtifacts(msg))
 	dests := map[int]string{}
 	for i := range lines {
@@ -95,21 +90,25 @@ func (m *Model) localPictureChips(lines []displayLine, msg *Message, key string)
 		}
 	}
 	if len(dests) == 0 {
-		delete(m.localPictures, key)
+		delete(m.pictureLinks, key)
 		return lines
 	}
-	if m.localPictures == nil {
-		m.localPictures = map[string]map[int]string{}
+	if m.pictureLinks == nil {
+		m.pictureLinks = map[string]map[int]string{}
 	}
-	m.localPictures[key] = dests
+	m.pictureLinks[key] = dests
 	return lines
+}
+
+func (m *Model) pictureDestination(msg *Message, k int) string {
+	return m.pictureLinks[messageKey(*msg)][k-len(previewArtifacts(msg))]
 }
 
 // localPicture is the admitted file of msg's picture chip k, when k is one.
 func (m *Model) localPicture(msg *Message, k int) (file, caption string, ok bool) {
 	key := messageKey(*msg)
-	dest, ok := m.localPictures[key][k-len(previewArtifacts(msg))]
-	if !ok {
+	dest := m.pictureDestination(msg, k)
+	if dest == "" {
 		return "", "", false
 	}
 	t, admitted := m.fileLinks[linkCacheKey{m.name, key, msg.Text}][dest]
@@ -127,7 +126,7 @@ func (m *Model) previewChips(msg *Message) []int {
 	for k := range n {
 		out = append(out, k)
 	}
-	for _, j := range slices.Sorted(maps.Keys(m.localPictures[messageKey(*msg)])) {
+	for _, j := range slices.Sorted(maps.Keys(m.pictureLinks[messageKey(*msg)])) {
 		out = append(out, n+j)
 	}
 	return out

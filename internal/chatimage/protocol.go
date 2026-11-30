@@ -40,6 +40,9 @@ const (
 // SourceFile names a preview of a picture a document links to.
 const SourceFile = "file"
 
+// SourcePosted names a linked publication. Each Show reads it afresh.
+const SourcePosted = "posted"
+
 // Operations. Host → child: capability, ready, error, shown. Child → host:
 // preview, release.
 const (
@@ -86,9 +89,9 @@ type Frame struct {
 	SHA256    string `json:"sha256,omitempty"`
 	// Chip is the attachment chip text the pane shows, recorded for copy.
 	Chip string `json:"chip,omitempty"`
-	// Source is SourceFile for a picture a document links to, read from
-	// Path inside the pane's registered navigation context; empty is the
-	// artifact tuple above.
+	// SourceFile reads Path under the pane's navigation context.
+	// SourcePosted reads the artifact tuple afresh. Empty uses the ordinary
+	// posted chip preview and its cache.
 	Source string `json:"source,omitempty"`
 	Path   string `json:"path,omitempty"`
 
@@ -147,8 +150,10 @@ func (f Frame) Validate() error {
 			}
 			break
 		}
-		if f.Source != "" {
-			return fmt.Errorf("image preview source %q", f.Source)
+		if f.Source == SourcePosted && !f.Auto {
+			allowed["Source"] = true
+		} else if f.Source != "" {
+			return fmt.Errorf("invalid source for image preview %q", f.Source)
 		}
 		for _, id := range []string{f.RoomID, f.DiskID, f.HumanID, f.ChannelID} {
 			if layout.ValidateIdentity(id) != nil {

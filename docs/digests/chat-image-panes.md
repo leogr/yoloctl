@@ -13,8 +13,9 @@ its own. Asking captures the room, disk, human and channel identities at
 that moment and sends one preview request with the artifact tuple, the
 `[file NAME · SIZE]` chip text and the area the host fits the image in
 without enlarging it: the text width and the transcript's steady height (a
-one-line draft, no reply or notice, from the pane's size, so a resize asks at
-once) less the chip row, each at most 256. [1](#source-1) [2](#source-2)
+one-line draft, no reply or notice), less the chip row, each at most 256.
+On resize, the pane refits one preview at a time, checking the current
+dimensions again after the pending result. [1](#source-1) [2](#source-2)
 
 [FACT] A pane keeps up to `seams.image_previews` previews (default 1);
 showing one more first releases the oldest. On a ready reply for its own request and generation the pane
@@ -56,7 +57,9 @@ copy keep the original text. [1](#source-1) [3](#source-3)
 image channel, `YOLOCTL_TUI` is not `1` and `seams.images` is on; inside a TUI
 without a channel it shows chips and never probes its tab's emulated terminal.
 Standalone `yoloctl follow` uses the same host for its
-[linked pictures](markdown-images.md).
+[linked local pictures](markdown-images.md). A chat reference to a
+[posted image](markdown-posted-images.md) uses the source channel for both
+the read and membership-loss cleanup.
 At start it sends the same version, non-storing graphics and CSI 16t queries
 (again on focus) and advertises the outcome as generation 1. It answers
 requests like the TUI broker: stale, unsupported, a cache hit, busy while its

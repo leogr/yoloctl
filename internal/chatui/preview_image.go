@@ -57,7 +57,8 @@ type PreviewRequest struct {
 	Request, Generation uint64
 	Channel, MessageID  string
 	Artifact            ArtifactRef
-	Path                string // a picture the message links to, admitted in the pane's context, instead of Artifact
+	Path                string                        // a picture the message links to, admitted in the pane's context, instead of Artifact
+	Posted              *markdownview.ArtifactLocator // scope of an explicit posted-picture reference
 	Chip                string
 	// Cols×Rows is the area the pane can show the preview in, in cells:
 	// the host fits the image inside it, keeping its aspect ratio, and
@@ -81,10 +82,11 @@ type imagePreview struct {
 	token      string // empty while pending
 	id         uint32
 	cols, rows int
-	format     string // what the host decoded; "gif" is its first frame
-	animated   bool   // a GIF with more frames than the one shown
-	auto       bool   // asked for by the chat itself, not a person
-	file       string // notImageKey of its artifact
+	format     string         // what the host decoded; "gif" is its first frame
+	animated   bool           // a GIF with more frames than the one shown
+	auto       bool           // asked for by the chat itself, not a person
+	file       string         // notImageKey of its artifact
+	posted     *postedPicture // authenticated source of a linked posted image
 }
 
 // previewArtifacts are the files a message may preview, in chip order: a
@@ -283,6 +285,9 @@ func (m *Model) togglePreview(msg *Message, k int) tea.Cmd {
 }
 
 func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
+	if a, ok := markdownview.ParseArtifactLocator(m.pictureDestination(msg, k)); ok && !auto {
+		return m.showPostedPicture(msg, k, a)
+	}
 	arts := previewArtifacts(msg)
 	if file, caption, ok := m.localPicture(msg, k); ok && !auto {
 		if !m.canPreview(msg) {
@@ -403,8 +408,17 @@ func (m *Model) keepOpenedChip(transcript []transcriptRow, bodyHeight int) {
 	if n := len(m.messages); n > 0 {
 		last = messageKey(m.messages[n-1])
 	}
-	if !m.follow || i < 0 || last != c.last || m.previewOf(c.key, c.chip) == nil {
+	if !m.follow || i < 0 || last != c.last {
 		m.keepChip = nil
+		return
+	}
+	if m.previewOf(c.key, c.chip) == nil {
+		// A posted picture may still be resolving the publication from
+		// the original click. Keep its anchor without moving the view.
+		p := m.postedPictures.lookup
+		if p == nil || p.origin != m.name || p.key != c.key || p.chip != c.chip {
+			m.keepChip = nil
+		}
 		return
 	}
 	a, ok := m.chipAnchor(&m.messages[i], c.chip)
@@ -428,17 +442,25 @@ func (m *Model) requestPreview(msg *Message, k int, gif, auto bool) tea.Cmd {
 		}
 		return nil
 	}
-	art := arts[k]
+	return m.requestArtifactPreview(msg, k, arts[k], auto, nil)
+}
+
+// requestArtifactPreview places the image under msg, while a linked image's
+// read names the verified publication in its original channel.
+func (m *Model) requestArtifactPreview(msg *Message, k int, art ArtifactRef, auto bool, posted *postedPicture) tea.Cmd {
 	m.previewSeq++
 	p := &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
-		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), auto: auto, file: notImageKey(art)}
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), auto: auto, file: notImageKey(art), posted: posted}
 	m.previews = append(m.previews, p)
-	m.markAutoTried(p.file) // once per file: never shown by itself again here
 	m.touch()
-	return m.opts.PreviewImage(PreviewRequest{
-		Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
-		MessageID: msg.ID, Artifact: art, Chip: artifactLabel(&art), Cols: p.want, Rows: p.wantRows, Auto: auto,
-	})
+	req := PreviewRequest{Request: p.request, Generation: p.generation, Channel: msg.Channel, MessageID: msg.ID,
+		Artifact: art, Chip: artifactLabel(&art), Cols: p.want, Rows: p.wantRows, Auto: auto}
+	if posted != nil {
+		req.Channel, req.MessageID, req.Posted = posted.channel, posted.locator.Message, &posted.locator
+	} else {
+		m.markAutoTried(p.file) // once per file: never shown by itself again here
+	}
+	return m.opts.PreviewImage(req)
 }
 
 // requestLocalPreview asks the host for picture chip k of msg, the admitted
@@ -453,19 +475,14 @@ func (m *Model) requestLocalPreview(msg *Message, k int, file, caption string) t
 		MessageID: msg.ID, Path: file, Chip: caption, Cols: p.want, Rows: p.wantRows})
 }
 
-// resizePreview asks again for each shown preview the pane's current area
-// would place differently: it no longer fits, or an area bound that held it
-// smaller has changed. A pending request is left to finish; its answer is
-// checked here in turn.
+// resizePreview refits one shown preview at a time. The hosts share one
+// reader, so a pending request finishes before the next fit check starts.
 func (m *Model) resizePreview() tea.Cmd {
-	if m.opts.PreviewImage == nil {
+	if m.opts.PreviewImage == nil || m.previewRefit != 0 ||
+		slices.ContainsFunc(m.previews, func(p *imagePreview) bool { return p.token == "" }) {
 		return nil
 	}
-	var cmds []tea.Cmd
-	for _, p := range slices.Clone(m.previews) {
-		if p.token == "" {
-			continue
-		}
+	for _, p := range m.previews {
 		i := m.indexOf(p.key)
 		if i < 0 || !m.canPreview(&m.messages[i]) {
 			continue
@@ -473,9 +490,20 @@ func (m *Model) resizePreview() tea.Cmd {
 		if p.fits(m.previewWidth(), m.imageRowsFor(&m.messages[i], p.chip)) {
 			continue
 		}
-		cmds = append(cmds, m.releaseOne(p), m.requestPreview(&m.messages[i], p.chip, p.isGIF(), p.auto))
+		release := m.releaseOne(p)
+		before := m.previewSeq
+		var request tea.Cmd
+		if p.posted != nil {
+			request = m.requestArtifactPreview(&m.messages[i], p.chip, p.posted.artifact, false, p.posted)
+		} else {
+			request = m.requestPreview(&m.messages[i], p.chip, p.isGIF(), p.auto)
+		}
+		if m.previewSeq != before {
+			m.previewRefit = m.previewSeq
+		}
+		return tea.Sequence(release, request)
 	}
-	return tea.Batch(cmds...)
+	return nil
 }
 
 // releaseOne collapses preview p and tells the host to free its image. Its
@@ -574,6 +602,9 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case PreviewReadyMsg:
+		if msg.Request == m.previewRefit {
+			m.previewRefit = 0
+		}
 		p := m.previewByRequest(msg.Request)
 		if p == nil || p.token != "" || msg.Generation != p.generation {
 			// A stale or unknown result: free it at once.
@@ -589,8 +620,22 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		// another name, or a PNG named .gif).
 		return nil, true
 	case PreviewErrorMsg:
+		if msg.Request == m.previewRefit {
+			m.previewRefit = 0
+		}
 		p := m.previewByRequest(msg.Request)
 		if p == nil || p.token != "" {
+			return nil, true
+		}
+		if p.posted != nil {
+			m.previews = slices.DeleteFunc(m.previews, func(q *imagePreview) bool { return q == p })
+			switch msg.Code {
+			case "busy", "hidden", "stale", "unsupported":
+				m.touch()
+				m.say(levelWarn, "Image preview unavailable: "+previewReason(msg.Code))
+			default:
+				m.failPostedPicture(p.key, p.chip, p.posted.locator)
+			}
 			return nil, true
 		}
 		if msg.Code == "not_png" {

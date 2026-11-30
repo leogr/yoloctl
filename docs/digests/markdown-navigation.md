@@ -54,7 +54,9 @@ calls the opener. Esc cancels. Paste, committed text and repeat events cannot
 approve, and browser policy does not govern local file opening. Follow lays a
 view out again for links only when the visible-destination probe admits a new
 target; that relayout reuses the current Mermaid drawing outcome. Picture
-references use the same admission ([Markdown pictures](markdown-images.md)).
+references to local files use the same admission ([Markdown pictures](markdown-images.md)).
+[Posted-image locators](markdown-posted-images.md) are resolved through chat's
+joined channels.
 Clipboard behavior is unchanged. [2](#source-2) [4](#source-4) [6](#source-6)
 
 [FACT] The bare URL scanner searches for the first ASCII space or TAB in
@@ -75,4 +77,4 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 
 9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — UnsafeDestinations reuses the raw block/inline grammar and retains denial before Plain sanitization; linkview.Policy applies it to original native-view source.
 
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L281) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L282) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.
