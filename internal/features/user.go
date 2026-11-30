@@ -11,8 +11,6 @@ import (
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/catalogsnapshot"
 	"github.com/leogr/yoloctl/internal/layout"
-	"gopkg.in/yaml.v3"
-
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
@@ -25,9 +23,7 @@ import (
 // Validation:
 //   - filename ↔ name mismatch is an error (otherwise users would
 //     get surprised by which name to pass on the CLI).
-//   - network_policy.name is required when network_policy is set
-//     (the composer keys network_policies by this; an empty key
-//     would collide silently with other features).
+//   - unknown fields and trailing YAML documents are rejected.
 //
 // Errors include the offending file path so users see what to fix.
 //
@@ -71,7 +67,7 @@ func loadUserFeatures(skipEmptyMap bool) (map[string]Feature, error) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		var f Feature
-		if err := yaml.Unmarshal(raw, &f); err != nil {
+		if err := strictyaml.Decode(raw, &f); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
 		if f.Name == "" {

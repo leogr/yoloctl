@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/capabilities"
@@ -223,5 +224,43 @@ func TestEffectiveCapabilitiesAgentNpmRead(t *testing.T) {
 				t.Fatalf("origins = %v", e.Origins)
 			}
 		}
+	}
+}
+
+func TestComposeCustomFeatureRejectsMalformedCatalog(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+		bad  string
+	}{
+		{"valid", "name: sample\nrequires_capabilities: [network.pypi]\n", ""},
+		{"misspelled-grant", "name: sample\nrequires_capabilites: [network.pypi]\n", "requires_capabilites"}, //nolint:misspell // This case supplies the invalid YAML field verbatim.
+		{"trailing-document", "name: sample\n---\nrequires_capabilities: [network.pypi]\n", "trailing YAML document"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("YOLOCTL_HOME", t.TempDir())
+			dir, err := layout.FeaturesDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "sample.yaml"), []byte(tc.body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := &Config{Name: "box", Space: "fixture", Features: []string{"sample"}}
+			if tc.bad == "" {
+				policy := roundTripCompose(t, cfg)
+				if _, ok := policy.NetworkPolicies["pypi"]; !ok {
+					t.Fatal("valid Feature did not grant PyPI egress")
+				}
+				return
+			}
+			raw, err := ComposePolicy(cfg)
+			if err == nil || !strings.Contains(err.Error(), tc.bad) {
+				t.Errorf("ComposePolicy returned %d policy bytes and error %v, want catalog error for %s", len(raw), err, tc.bad)
+			}
+		})
 	}
 }

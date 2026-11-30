@@ -17,7 +17,9 @@ only. Custom bases retain normal runtime handling. [1](#source-1) [2](#source-2)
 
 [FACT] Install planning loads the private custom Feature catalog at the first
 ordinary lookup and reuses that load for the worker's snapshot. OCI references
-and internal setup features bypass the ordinary catalog. [27](#source-27) [28](#source-28)
+and internal setup features bypass the ordinary catalog. Each custom Feature file
+must contain one YAML document. Unknown fields are rejected, including
+misspelled capability declarations. [29](#source-29) [27](#source-27) [28](#source-28)
 
 [FACT] A nested managed bind below `/home/sandbox` adds its parent directories
 to the image recipe. When this is the sole install, only new parents receive
@@ -113,3 +115,4 @@ composed image. [23](#source-23) [24](#source-24)
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
 27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L463-L498) — `InstallPlan`; `lookup` at line 286 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
+29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
