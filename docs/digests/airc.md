@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Release v0.1.3 (source `9a7953bb5e417974ae3a9300bda3853666d341c8`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `eddfb42a` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Release v0.2.0 (source `7554c061154ae475d7847feb813bd9add1b6a2a8`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `aeea636b` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -15,7 +15,7 @@ removed. After custom-feature lookup, either feature name fails with managed-roo
 `yolo.chat.skill` guidance, not an alias; custom features may reuse those names.
 [2](#source-2) [13](#source-13)
 
-[FACT] AIRC remains standalone: recipes fetch the published v0.1.3 release
+[FACT] AIRC remains standalone: recipes fetch the published v0.2.0 release
 archive for the build architecture (`uname -m`), verified by its pinned SHA-256
 before extraction, not embedded source. A shebang heredoc bounds installer
 Dockerfile lines and shell arguments.
@@ -65,11 +65,14 @@ positional run argv overrides once.
 [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] The server advertises `CHANMODES=b,,,mnt`; joined members get 367/368
-for `MODE #channel b`, only operators change masks. Persistent bans upgrade
-transactionally from schemas 1–3 to 4 without data loss. Masks match
-`nick!account@airc`, blocking joins/unprivileged speaking/uploads, not configured
-reads: 100 masks/channel, 200 ASCII bytes/expanded mask. Schema 3 marks multiline
-text; schema 4 adds staged attachments. Older servers refuse newer schemas. [16](#source-16) [22](#source-22)
+for `MODE #channel b`, only operators change masks. Masks match
+`nick!account@airc` and block joins, unprivileged speaking and uploads. Configured
+reads stay available. Limits are 100 masks/channel and 200 ASCII bytes per
+expanded mask. [16](#source-16)
+
+[FACT] The server upgrades its database in a transaction. Schema 3 marks
+multiline text, schema 4 adds staged attachments, and schema 5 adds shared
+pins. Older servers refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
 
 [FACT] Tests cover declarations, pins, recipes and removed names. The in-box
 `aircd` driver uses agent/human clients for steering, readiness/read replay,
@@ -118,3 +121,5 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 25. <a id="source-25"></a> [Claude hooks reference](https://code.claude.com/docs/en/hooks#hook-lifecycle) — event catalog checked 2026-10-28; no local-dialog lifecycle hook.
 
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
+
+27. <a id="source-27"></a> [AIRC v0.2.0 store](https://github.com/leogr/airc/blob/7554c061154ae475d7847feb813bd9add1b6a2a8/src/store.rs#L78-L116) — schema 5 migration and newer-schema refusal.

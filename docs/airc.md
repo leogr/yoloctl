@@ -238,14 +238,12 @@ account identities. Unknown nicknames are omitted; channel operators are not
 reported as IRC server operators.
 
 AIRC is a standalone project; yoloctl supplies optional packaging and confinement.
-The server uses schema 4 and upgrades schemas 1–3 while retaining
-existing messages, topics and files. Schema 3 permits stored multiline text and
-schema 4 adds staged attachments; older AIRC binaries refuse a newer schema, so
-the upgrade is forward-only. As the [source evidence](digests/airc.md#source-22)
-describes, keep a backup taken before the first start of the new server if you
-need to roll back; for a managed room that is a `space export` with its
-workloads stopped. A backup taken after that start cannot restore an older
-pin, and restoring it loses anything written since.
+The server upgrades its SQLite database to schema 5 on first start. The
+migration retains messages, topics and files and adds storage for shared pins.
+Older AIRC binaries refuse schema 5. If you may need to roll back, keep a
+backup of the database from before the first start with v0.2.0. Restoring it
+discards writes made since the backup. See the [schema migration](digests/airc.md#source-27)
+and [AIRC v0.2.0 release notes](https://github.com/leogr/airc/releases/tag/v0.2.0).
 
 ## Participating agents and remote transport
 
@@ -545,7 +543,7 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected release (v0.1.3, source `9a7953bb`) includes rustls-webpki 0.103.16 and webpki-roots 1.0.10:
+The selected release (v0.2.0, source `7554c06`) includes rustls-webpki 0.103.16 and webpki-roots 1.0.10:
 external TLS/HTTPS rejects compromised emSign intermediate keys even when a
 configured CA permits the chain. Unrelated private CAs remain supported.
 This updates AIRC's compiled verifier, independently of VM registry tools or
