@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,13 +45,32 @@ func buildBoxUseSchemaChecker(t *testing.T) boxUseSchemaChecker {
 			t.Fatal(err)
 		}
 	}
-	binary := filepath.Join(t.TempDir(), "box-use-schema")
-	cmd := exec.CommandContext(t.Context(), "go", "-C", boxUseCheckerDir, "build", "-mod=readonly", "-o", binary, ".")
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build schema checker: %v\n%s", err, out)
+	// One build serves every test of this binary: a separate module's
+	// `go build` per test was most of these tests' time, and under load it
+	// took the package past go test's limit.
+	boxUseCheckerBuild.once.Do(func() {
+		binary := filepath.Join(boxUseCheckerBuild.dir, "box-use-schema")
+		cmd := exec.CommandContext(t.Context(), "go", "-C", boxUseCheckerDir, "build", "-mod=readonly", "-o", binary, ".")
+		cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			boxUseCheckerBuild.err = fmt.Errorf("build schema checker: %v\n%s", err, out)
+			return
+		}
+		boxUseCheckerBuild.binary = binary
+	})
+	if boxUseCheckerBuild.err != nil {
+		t.Fatal(boxUseCheckerBuild.err)
 	}
-	return boxUseSchemaChecker{executable: binary}
+	return boxUseSchemaChecker{executable: boxUseCheckerBuild.binary}
+}
+
+// boxUseCheckerBuild is the schema checker built once per test binary, in a
+// directory TestMain creates and removes.
+var boxUseCheckerBuild struct {
+	once   sync.Once
+	dir    string
+	binary string
+	err    error
 }
 
 type boxUseSchema struct {

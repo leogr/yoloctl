@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"testing"
 
@@ -22,5 +23,13 @@ func TestMain(m *testing.M) {
 	// Ordinary tests and their re-exec children use host routing by default.
 	// Tests that exercise operator routing install their own client.
 	loadOperatorClient = func() (*controller.OperatorClient, error) { return nil, nil }
-	os.Exit(m.Run())
+	dir, err := os.MkdirTemp("", "box-use-schema-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	boxUseCheckerBuild.dir = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
 }
