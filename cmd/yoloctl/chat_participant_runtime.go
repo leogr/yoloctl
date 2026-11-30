@@ -113,7 +113,7 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 		}
 	}
 	if s := o.State; s != nil {
-		rt.State = chatui.RuntimeState{Kind: s.Kind, Source: s.Source, At: s.At}
+		rt.State = chatui.RuntimeState{Kind: s.Kind, Source: s.Source, At: s.At, Category: s.Category}
 	}
 	if s := o.Session; s != nil {
 		rt.Session = &chatui.RuntimeSession{CostUSD: s.CostUSD, CostEstimate: s.CostEstimate, LinesAdded: s.LinesAdded,

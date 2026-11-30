@@ -53,7 +53,20 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 				ResumeArgv:   []string{"{{command}}", "--resume", "{{session_id}}"},
 				ResumeFile:   "projects/*/{{session_id}}.jsonl",
 				ReservedArgs: []string{"--session-id", "--resume", "-r", "--continue", "-c", "--fork-session", "--bg"},
-				Observe:      &agentprofile.ObserveSpec{Push: "yolo.agent.observe", Selection: agentprofile.SelectionReported},
+				Observe: &agentprofile.ObserveSpec{
+					Push:      "yolo.agent.observe",
+					Selection: agentprofile.SelectionReported,
+					Errors: &agentprofile.ErrorObservation{
+						Source: agentprofile.StopFailureSource,
+						Codes: map[string]agentprofile.FailureRule{
+							"rate_limit":             {Category: "rate_limit"},
+							"authentication_failed":  {Category: "authentication"},
+							"oauth_org_not_allowed":  {Category: "access"},
+							"cloud_credential_error": {Category: "cloud_credentials"},
+							"server_error":           {Category: "server_error", MinVersion: "2.1.267"},
+						},
+					},
+				},
 				ResumeCarry: &agentprofile.ResumeCarry{
 					Effort: &agentprofile.CarryArgs{Args: []string{"--effort", "{{effort}}"}, Values: []string{"low", "medium", "high", "xhigh", "max"}},
 					Model:  &agentprofile.CarryArgs{Args: []string{"--model", "{{model}}"}},

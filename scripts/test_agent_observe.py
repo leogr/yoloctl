@@ -314,6 +314,44 @@ class WriterTests(WriterBase):
                        'context_window': {'context_window_size': 200000, 'used_percentage': 10}})
         self.assertEqual(set(self.lines()[-1]), {'v', 'event', 'pid', 'ts', 'dur_ms', 'state'})
 
+    def test_claude_final_failure_records_only_code_and_prompt_identity(self):
+        prompt = 'ea17b26b-0777-4318-9c22-0fd629cfac00'
+        scope = {'session_id': SID, 'prompt_id': prompt}
+        self.run_claude_hook(dict(scope, hook_event_name='UserPromptSubmit',
+                                  prompt='private prompt'))
+        self.assertEqual(self.lines()[-1]['prompt_id'], prompt)
+        self.assertNotIn('prompt', self.lines()[-1])
+        for code in ('rate_limit', 'authentication_failed', 'oauth_org_not_allowed',
+                     'cloud_credential_error', 'server_error'):
+            self.run_claude_hook(dict(scope, hook_event_name='StopFailure', error=code,
+                                      error_details='private details', last_assistant_message='private text'))
+            row = self.lines()[-1]
+            self.assertEqual(row['state'], 'failed')
+            self.assertEqual(row['prompt_id'], prompt)
+            self.assertEqual(row['error_code'], code)
+            self.assertNotIn('private', json.dumps(row))
+        for code in ('unknown', 'PRIVATE_TOKEN_abc123', {'error': 'private'}):
+            self.run_claude_hook(dict(scope, hook_event_name='StopFailure', error=code))
+            row = self.lines()[-1]
+            self.assertEqual(row['state'], 'failed')
+            self.assertEqual(row['prompt_id'], prompt)
+            self.assertNotIn('error_code', row)
+        for invalid in ({'agent_id': 'child'}, {'prompt_id': 'not a UUID'}):
+            self.run_claude_hook(dict(dict(scope, hook_event_name='StopFailure',
+                                           error='rate_limit'), **invalid))
+            self.assertNotIn('prompt_id', self.lines()[-1])
+            self.assertNotIn('error_code', self.lines()[-1])
+        self.run_claude_hook(dict(scope, hook_event_name='Stop'))
+        self.assertEqual(self.lines()[-1]['prompt_id'], prompt)
+        self.assertEqual(self.lines()[-1]['state'], 'idle')
+        self.run_claude_hook(dict(scope, hook_event_name='Notification',
+                                  notification_type='permission_prompt', message='private reminder'))
+        row = self.lines()[-1]
+        self.assertEqual(row['prompt_id'], prompt)
+        self.assertEqual(row['state'], 'waiting_permission')
+        self.assertNotIn('error_code', row)
+        self.assertNotIn('private', json.dumps(row))
+
     def test_unrecognized_notifications_write_nothing(self):
         for kind in (None, '', 'auth_success', 'elicitation_complete', 'agent_completed', 'unknown', [], {}):
             self.run_hook({'hook_event_name': 'Notification', 'notification_type': kind})

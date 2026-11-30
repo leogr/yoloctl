@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
@@ -169,15 +170,22 @@ type ContextView struct {
 // StateView is the agent's reported state: working, idle,
 // waiting_permission, waiting_input, waiting_dialog or failed.
 type StateView struct {
-	Kind   string    `json:"kind"`
-	Source string    `json:"source,omitempty"`
-	At     time.Time `json:"at"`
-	ReadAt time.Time `json:"read_at"`
+	Category agentfailure.Category `json:"category,omitempty"`
+	Kind     string                `json:"kind"`
+	Source   string                `json:"source,omitempty"`
+	At       time.Time             `json:"at"`
+	ReadAt   time.Time             `json:"read_at"`
 }
 
 // Text is the state as text views print it, such as "waiting for
 // permission".
-func (s *StateView) Text() string { return StateText(s.Kind) }
+func (s *StateView) Text() string {
+	if s.Kind == observe.StateFailed {
+		labels, _ := s.Category.Labels()
+		return labels.Detail
+	}
+	return StateText(s.Kind)
+}
 
 // StateText names a state for people.
 func StateText(kind string) string {
@@ -188,8 +196,6 @@ func StateText(kind string) string {
 		return "waiting for input"
 	case observe.StateWaitingDialog:
 		return "waiting for a dialog"
-	case observe.StateFailed:
-		return "API error"
 	}
 	return kind
 }
@@ -311,9 +317,7 @@ func observedView(o *Observed) *ObservedView {
 		view.Context = &cv
 	}
 	if s := o.State; s != nil {
-		// A conversion, as for values.
-		sv := StateView(*s)
-		view.State = &sv
+		view.State = &StateView{Category: s.Category, Kind: s.Kind, Source: s.Source, At: s.At, ReadAt: s.ReadAt}
 	}
 	if d := o.Diverged; d != nil {
 		view.Diverged = &DivergenceView{ID: d.ID, Source: d.Source, At: d.At, ReadAt: d.ReadAt}
@@ -529,7 +533,7 @@ func (o *ObservedView) Lines() []string {
 	if c := o.Context; c != nil {
 		lines = append(lines, fmt.Sprintf("context %s (%s, read %s)", c.text(), reported(c.Source, c.At), at(c.ReadAt)))
 	}
-	if st := o.State; st != nil {
+	if st := o.State; st != nil && st.Text() != "" {
 		lines = append(lines, fmt.Sprintf("state %s (%s, read %s)", st.Text(), reported(st.Source, st.At), at(st.ReadAt)))
 	}
 	if o.Live == "current" {
@@ -586,7 +590,7 @@ func (s *Status) Line() string {
 		case c != nil && c.Used != nil:
 			values = append(values, fmt.Sprintf("context %d tokens used", *c.Used))
 		}
-		if o.State != nil {
+		if o.State != nil && o.State.Text() != "" {
 			values = append(values, "state "+o.State.Text())
 		}
 		if len(values) > 0 {

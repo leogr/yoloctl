@@ -105,7 +105,7 @@ fixtures. No AWS account was available for live provider testing.
 
 ## Sources
 
-1. <a id="source-1"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L1-L153) — explicit optional AWS and existing Anthropic-key declarations.
+1. <a id="source-1"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L1-L161) — explicit optional AWS and existing Anthropic-key declarations.
 2. <a id="source-2"></a> [Private projection](../../internal/agentbox/secret_injection.go#L1-L186) — profile narrowing and create-time account reload; native/chat regression in `aws_environment_linux_test.go`.
 3. <a id="source-3"></a> [Auth status](../../cmd/yoloctl/account_auth.go#L1-L430) — value-free summary through `awsSecretsPresent` and retained native errors.
 4. <a id="source-4"></a> [Verified installer](../../internal/features/aws-install.sh#L1-L36) — signing-key fingerprint, architecture selection and verification before execution.

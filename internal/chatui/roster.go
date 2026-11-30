@@ -283,8 +283,9 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	if w.me {
 		name = append(name, deco(" · you", spaceview.Style{FG: t.Dim, BG: bg}))
 	}
-	if tag, ok := m.stateTag(w, time.Now()); ok {
-		name = append(name, m.stateTagRun(tag, bg))
+	now := time.Now()
+	if tag, ok := m.stateTag(w, now); ok {
+		name = append(name, deco(" "+tag, spaceview.Style{FG: t.Capability, BG: bg, Bold: true}))
 	}
 	dot := m.presenceDot(presence, active, bg)
 	dot.Text += " "
@@ -293,6 +294,9 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	}
 	name = append(name, deco(strings.Repeat(" ", max(width-runsWidth(m.widthMethod, name)-2, 0)), spaceview.Style{BG: bg}), dot)
 
+	if label := m.rosterFailure(w, width, now); label != "" {
+		return name, []run{deco("       "+label, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
+	}
 	text := m.roleLine(w, presence)
 	role := []run{deco("       "+m.roleText(mem, text, roleCells(width)), spaceview.Style{FG: t.Dim, BG: bg})}
 	return name, role
@@ -331,13 +335,12 @@ func presenceLabel(p spacetelemetry.Presence) string {
 	return p.Detail
 }
 
-// stateTagRun draws a state tag beside a name: a wait in the warning tone,
-// an API error in the error tone.
-func (m *Model) stateTagRun(tag string, bg spaceview.Color) run {
-	t := m.theme
-	fg := t.Capability
-	if strings.HasPrefix(tag, "⚠") {
-		fg = t.Bad
+// rosterFailure returns the complete short label only when it fits the row.
+func (m *Model) rosterFailure(w who, width int, now time.Time) string {
+	if state, ok := m.stateOf(w, now); ok && state.Kind == StateFailed {
+		if labels, known := state.Category.Labels(); known && m.widthMethod.StringWidth(labels.Short) <= roleCells(width) {
+			return labels.Short
+		}
 	}
-	return deco(" "+tag, spaceview.Style{FG: fg, BG: bg, Bold: true})
+	return ""
 }

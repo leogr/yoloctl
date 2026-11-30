@@ -65,14 +65,16 @@ agent last reported and a silent nonzero resume exit is settled as `failed`
   order): a later line without plan fields keeps the plan and the agent time
   it was observed at. A used percent over 100 is kept; an optional time a
   record cannot store (year 10000 or later) is left out alone. [10](#source-10)
-- The latest reported state wins; a `statusline` or `query` line without one
+- The latest accepted state wins. A `statusline` or `query` line without one
   resolves a wait to `working` ([agent state](agent-state.md)).
   Claude reports `working` on UserPromptSubmit, `idle` on Stop unless tasks or
   crons remain, `failed` on StopFailure, and permission/input/dialog waits or
   idle from Notification. Its notifications are state-only; unknown and
   subagent-tagged notifications are omitted. A `permission_prompt` paired
   with an AskUserQuestion request reports `waiting_input`. The default
-  for that notification is `waiting_permission`. [9](#source-9)
+  for that notification is `waiting_permission`. The Claude adapter adds main
+  prompt identity and a symbolic final failure code. The fold classifies the
+  current prompt through its profile. [9](#source-9)
 - Health is the worst read of the generation and never changes an outcome.
 [4](#source-4) [5](#source-5)
 
@@ -132,11 +134,11 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L201) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
 2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L284-L364) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the never retirement and the never and --new-session retirement in `plan` at L171-L217.
 3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L667-L670) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L350–351 and L459–460).
-4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L284) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
-5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L742) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
+4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L369) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
+5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L744) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
 6. <a id="source-6"></a> [Profile requirement](../../internal/agentprofile/profile.go#L170-L236) — `ObserveSpec`, `SelectionReport`, `PushFeature`; builtin/claude.yaml `requires_features` and `session.observe`.
 7. <a id="source-7"></a> [Wiring regressions](../../cmd/yoloctl/session_observe_test.go#L1-L822) — bound and unobservable launches, previousGone, folded mismatch, the required reporter, resuming the reported conversation, failed resumes, never's fresh start, fail-closed root and bind, views without writes, other generations, live joins and the held ensure entry, box session text, slow live reads.
-8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L88-L319) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
+8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L89-L323) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 9. <a id="source-9"></a> [Claude state reporter](claude-reporter.md) — hook state mapping, Notification allowlist and subagent exclusion.
-10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L163) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L239-L303, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestReadKeepsPlanReadingsAndPartialGroups`; writer embed internal/features/agent_observe.go L10.
-11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L490-L491) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; writer `//go:embed` in internal/features/agent_observe.go L10 and the recreate rule in docs/digests/claude-reporter.md.
+10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L163) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L245-L309, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestReadKeepsPlanReadingsAndPartialGroups`; writer embed internal/features/agent_observe.go L10.
+11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L498-L499) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; writer `//go:embed` in internal/features/agent_observe.go L10 and the recreate rule in docs/digests/claude-reporter.md.

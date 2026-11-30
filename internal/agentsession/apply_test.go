@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentfailure"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
@@ -952,5 +954,87 @@ func TestApplyClearsACodexFailureOnlyOnACompletedRequest(t *testing.T) {
 		line(3, 40, observe.Query, start(convA, ""))))
 	if kind(claude) != observe.StateFailed {
 		t.Fatalf("Claude StopFailure was recovered: %q", kind(claude))
+	}
+}
+
+func TestClassifiedStopFailureFollowsCurrentPrompt(t *testing.T) {
+	profile, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := FoldFor(profile)
+	r := resuming()
+	const promptA = "ea17b26b-0777-4318-9c22-0fd629cfac00"
+	const promptB = "ea17b26b-0777-4318-9c22-0fd629cfac01"
+	state := func(prompt, kind, code string) func(*observe.Observation) {
+		return func(o *observe.Observation) {
+			o.SessionID, o.PromptID, o.State, o.ErrorCode = convA, prompt, kind, code
+		}
+	}
+	r.Apply(result(3, observe.HealthOK,
+		line(3, 10, "SessionStart", start(convA, "resume")),
+		line(3, 20, "UserPromptSubmit", state(promptA, observe.StateWorking, "")),
+		line(3, 30, "UserPromptSubmit", state(promptB, observe.StateWorking, "")),
+		line(3, 40, "StopFailure", state(promptB, observe.StateFailed, "rate_limit")),
+	), rule)
+	current := r.Observed.State
+	if current == nil || current.Category != "rate_limit" {
+		t.Fatalf("current failure = %+v", current)
+	}
+	otherTurn := line(3, 50, "StopFailure", state(promptA, observe.StateFailed, "authentication_failed"))
+	otherSession := line(3, 60, "StopFailure", state(promptB, observe.StateFailed, "authentication_failed"))
+	otherSession.SessionID = convB
+	subagent := line(3, 70, "StopFailure", state(promptB, observe.StateFailed, "authentication_failed"))
+	subagent.Subagent = true
+	unidentified := line(3, 80, "StopFailure", state("", observe.StateFailed, ""))
+	oldGeneration := line(2, 90, "StopFailure", state(promptB, observe.StateFailed, "authentication_failed"))
+	delayed := line(3, 100, "StopFailure", state(promptB, observe.StateFailed, "authentication_failed"))
+	delayed.AgentTS = current.At.Add(-time.Second)
+	otherSuccess := line(3, 110, "Stop", state(promptA, observe.StateIdle, ""))
+	for _, ob := range []observe.Observation{otherTurn, otherSession, subagent, unidentified, oldGeneration, delayed, otherSuccess} {
+		r.Apply(result(3, observe.HealthOK, ob), rule)
+		if got := r.Observed.State; got != current {
+			t.Fatalf("%s/%s at %d replaced the current failure: %+v", ob.Event, ob.PromptID, ob.Offset, got)
+		}
+	}
+
+	r.Apply(result(3, observe.HealthOK, line(3, 120, "StopFailure", state(promptB, observe.StateFailed, "unknown"))), rule)
+	if got := r.Observed.State; got.Kind != observe.StateFailed || got.Category != "" || got.At.Equal(current.At) {
+		t.Fatalf("current final unknown left the prior category: %+v", got)
+	}
+	r.Apply(result(3, observe.HealthOK, line(3, 130, "Stop", state(promptB, observe.StateIdle, ""))), rule)
+	if got := r.Observed.State; got.Kind != observe.StateIdle || got.Category != "" {
+		t.Fatalf("current success did not clear failure: %+v", got)
+	}
+}
+
+func TestClaudeFailureMappingUsesReportedVersion(t *testing.T) {
+	p, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapping := FoldFor(p).Errors
+	for _, c := range []struct {
+		code, version string
+		want          agentfailure.Category
+	}{
+		{"rate_limit", "", "rate_limit"},
+		{"authentication_failed", "", "authentication"},
+		{"oauth_org_not_allowed", "", "access"},
+		{"cloud_credential_error", "", "cloud_credentials"},
+		{"server_error", "", ""},
+		{"server_error", "2.1.266", ""},
+		{"server_error", "2.1.267-beta.1", ""},
+		{"server_error", "2.1.267", "server_error"},
+		{"server_error", "2.1.311", "server_error"},
+		{"server_error", "unreadable", ""},
+		{"unknown", "2.1.311", ""},
+	} {
+		if got := mapping.Category(agentprofile.StopFailureSource, c.code, c.version); got != c.want {
+			t.Errorf("%s on %q = %q, want %q", c.code, c.version, got, c.want)
+		}
+	}
+	if got := mapping.Category("other", "rate_limit", "2.1.311"); got != "" {
+		t.Fatalf("wrong source classified as %q", got)
 	}
 }

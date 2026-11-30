@@ -1,4 +1,4 @@
-"""Correlate Claude's permission notices with the tool named by its hook."""
+"""Record Claude's permission notices and typed final failures."""
 from contextlib import ExitStack
 import hashlib
 import importlib.util
@@ -12,6 +12,10 @@ import time
 QUESTION = 'AskUserQuestion'
 QUESTION_END = ('PermissionDenied', 'PostToolUse', 'PostToolUseFailure')
 TURN_END = ('Stop', 'StopFailure', 'SessionEnd')
+PROMPT_EVENTS = ('UserPromptSubmit', 'Stop', 'StopFailure', 'Notification')
+# Only these documented symbolic codes are needed by the failure profile.
+FAILURE_CODES = ('rate_limit', 'authentication_failed', 'oauth_org_not_allowed',
+                 'cloud_credential_error', 'server_error')
 LAUNCHER = '/usr/local/libexec/yoloctl/agent-observe'
 SETTINGS = '/etc/claude-code/managed-settings.d/40-yoloctl-agent.json'
 
@@ -93,7 +97,21 @@ def write_correlated(writer, gen, started, key, payload, out):
                 writer.append(directory, line)
 
 
+def record_prompt(writer, payload, out):
+    if out is None or out.get('subagent') or out.get('event') not in PROMPT_EVENTS:
+        return
+    prompt, session = payload.get('prompt_id'), out.get('session_id')
+    if not all(isinstance(value, str) and writer.UUID.fullmatch(value) for value in (prompt, session)):
+        return
+    out['prompt_id'] = prompt
+    code = payload.get('error')
+    if out['event'] == 'StopFailure' and code in FAILURE_CODES:
+        out['error_code'] = code
+
+
 def hook(writer, started):
+    seconds, nanos = divmod(time.time_ns(), 10 ** 9)
+    stamp = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(seconds)) + f'.{nanos:09d}Z'
     gen = writer.generation()
     if gen is None:
         return 0
@@ -101,7 +119,8 @@ def hook(writer, started):
         payload = json.loads(sys.stdin.buffer.read(writer.PAYLOAD_BYTES + 1)[:writer.PAYLOAD_BYTES])
     except (ValueError, OSError):
         return 0
-    out = writer.record(payload, time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z', os.getppid())
+    out = writer.record(payload, stamp, os.getppid())
+    record_prompt(writer, payload, out)
     key = prompt_key(writer, payload, out)
     if key is not None:
         try:

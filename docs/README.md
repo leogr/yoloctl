@@ -92,7 +92,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How does chat Quote turn a highlight into quoted original Markdown or table cell text, and when does it refuse? | [TUI](specs/tui.md) | [Chat Quote](digests/chat-quote.md) |
 | How does the chat For me/participant filter choose messages and replies, and whom does an `@name` mean across live aliases? | [TUI](specs/tui.md) | [Message filter and mention identities](digests/chat-filter.md) |
 | How does the chat Thread view pick a whole reply tree, and what happens when its start is not loaded? | [TUI](specs/tui.md) | [Chat thread view](digests/chat-thread-filter.md) |
-| What model, effort, context and state do chat participants show, and where do the values come from? | [TUI](specs/tui.md) | [Participant model and effort](digests/chat-participant-runtime.md), [agent state](digests/agent-state.md) |
+| What model, effort, context, state and failure reasons do chat participants show? | [TUI](specs/tui.md) | [Participant model and effort](digests/chat-participant-runtime.md), [agent state](digests/agent-state.md) |
 | How can optional AIRC delivery reach a busy Codex turn, and what prevents uncertain replay? | [Sessions](specs/sessions.md) | [AIRC packaging](digests/airc.md), [upstream delivery contracts](digests/airc-upstream.md) |
 | How do shared `m:` and `msgid:` references preview unloaded messages, and why is an `@N` number plain text? | [TUI](specs/tui.md) | [Chat message references](digests/chat-references.md) |
 | What does a click on a message reference show when the message is older than the chat holds, and where does Esc return? | [TUI](specs/tui.md) | [Chat jumps to messages](digests/chat-jumps.md) |

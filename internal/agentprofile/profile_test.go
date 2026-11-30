@@ -128,7 +128,20 @@ func TestBuiltinShape(t *testing.T) {
 		ResumeArgv:   []string{"{{command}}", "--resume", "{{session_id}}"},
 		ResumeFile:   "projects/*/{{session_id}}.jsonl",
 		ReservedArgs: []string{"--session-id", "--resume", "-r", "--continue", "-c", "--fork-session", "--bg"},
-		Observe:      &ObserveSpec{Push: "yolo.agent.observe", Selection: SelectionReported},
+		Observe: &ObserveSpec{
+			Push:      "yolo.agent.observe",
+			Selection: SelectionReported,
+			Errors: &ErrorObservation{
+				Source: StopFailureSource,
+				Codes: map[string]FailureRule{
+					"rate_limit":             {Category: "rate_limit"},
+					"authentication_failed":  {Category: "authentication"},
+					"oauth_org_not_allowed":  {Category: "access"},
+					"cloud_credential_error": {Category: "cloud_credentials"},
+					"server_error":           {Category: "server_error", MinVersion: "2.1.267"},
+				},
+			},
+		},
 		ResumeCarry: &ResumeCarry{
 			Effort: &CarryArgs{
 				Args:   []string{"--effort", "{{effort}}"},

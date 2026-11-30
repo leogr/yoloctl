@@ -254,8 +254,9 @@ boxes' observed model and effort and leave out unknown or stale values; the
 details card adds the reported context window and, when certain, the running
 launch's conversation (fresh, resumed, learned or switched) [23](#source-23).
 The card's State row shows the agent's reported state, or the box's activity
-when it reported none; the panel tags a name only for a wait or an API error
-(`⏳ needs permission`, `⚠ API error`) [31](#source-31). Copy reference puts a message's shared `m:`
+when it reported none. A wait is tagged beside the name. A known failure
+shows a short label on the Participants card and the reason in Details. An
+unknown cause leaves the label blank [31](#source-31). Copy reference puts a message's shared `m:`
 reference on the clipboard; a click on one, or on `msgid:` and the full ID,
 goes to its message in its channel and highlights it, also when the message is
 older than the ones shown: it is fetched from the joined channels' history and

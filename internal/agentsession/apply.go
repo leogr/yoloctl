@@ -32,14 +32,19 @@ type Fold struct {
 	// statusline). It never verifies a resume; another conversation is a
 	// mismatch.
 	StatusLineIdentity bool
+	Errors             *agentprofile.ErrorObservation
 }
 
 // FoldFor is profile's fold rule.
 func FoldFor(profile *agentprofile.Profile) Fold {
-	if profile == nil {
+	if profile == nil || profile.Session == nil {
 		return Fold{}
 	}
-	return Fold{StatusLineIdentity: profile.Session.StatusLineIdentity()}
+	rule := Fold{StatusLineIdentity: profile.Session.StatusLineIdentity()}
+	if o := profile.Session.Observe; o != nil {
+		rule.Errors = o.Errors
+	}
+	return rule
 }
 
 // viewFold is what a read-time fold adds to a view.
@@ -243,6 +248,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	value := func(v string) *ObservedValue {
 		return &ObservedValue{Value: v, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
 	}
+	previousConversation := r.currentConversation()
 	switch ob.Event {
 	case "SessionStart":
 		if ob.SessionID != "" {
@@ -305,6 +311,12 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			o.Version, changed = value(ob.Version), true
 		}
 	}
+	if rule.Errors != nil && previousConversation != r.currentConversation() {
+		o.resetPrompt()
+		if o.State != nil && (o.State.Category != "" || o.State.ErrorCode != "") {
+			o.State = nil
+		}
+	}
 	// Each group is replaced whole, only by a report that carries it and was
 	// observed no earlier than the stored one (a delayed older report never
 	// replaces a newer reading; equal times follow the file order): a report
@@ -347,13 +359,13 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			o.State, changed = &ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
 		}
 	case ob.State != "":
-		o.State, changed = &ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
+		changed = r.applyReportedState(o, ob, rule, source) || changed
 	case (ob.Event == observe.StatusLine || ob.Event == observe.Query) && o.State != nil && observe.Waiting(o.State.Kind):
 		// The agent is running again: Claude's status line hides while a
 		// prompt is open and runs on the next assistant message.
 		o.State, changed = &ObservedState{Kind: observe.StateWorking, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
 	}
-	return changed
+	return o.classifyPromptFailure(rule.Errors) || changed
 }
 
 // statusLineIdentity applies a main-session status line naming conversation

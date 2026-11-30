@@ -239,6 +239,8 @@ type ObserveSpec struct {
 	// conversation. A status line proves which conversation the agent
 	// shows, never that a resume restored it.
 	Identity string `yaml:"identity,omitempty"`
+	// Errors classifies a supported source of final-turn outcomes.
+	Errors *ErrorObservation `yaml:"errors,omitempty"`
 }
 
 // AccountStatusLine is a status line reporter set in the account's native
@@ -696,6 +698,11 @@ func (p *Profile) validateSession() error {
 		case "", IdentityStart, IdentityStatusLine:
 		default:
 			return fmt.Errorf("agent-profile %q: session.observe.identity %q must be %s or %s", p.Name, o.Identity, IdentityStart, IdentityStatusLine)
+		}
+		if o.Errors != nil {
+			if err := o.Errors.validate(); err != nil {
+				return fmt.Errorf("agent-profile %q: session.observe.errors: %w", p.Name, err)
+			}
 		}
 		if a := o.AccountStatusLine; a != nil {
 			if err := validateRelativeAuthFile(p.Name, "session.observe.account_status_line.settings", a.Settings); err != nil {

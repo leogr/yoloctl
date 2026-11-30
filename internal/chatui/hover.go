@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/markdownview"
 
@@ -209,6 +210,11 @@ func (m *Model) hoverHint() []run {
 	case hitPanel:
 		account, nick, _ := strings.Cut(h.id, "\x00")
 		name, what = m.participantHint(account, nick)
+		if state, ok := m.stateOf(m.identify(nick, account), time.Now()); ok && state.Kind == StateFailed {
+			if detail := stateText(state); detail != "" {
+				what = detail + " · " + what
+			}
+		}
 		if label, ok := m.hoveredLabel(); ok && (m.opts.NoMotion || marqueeSteps(m.widthMethod, label) == 0) {
 			// A clipped row that does not scroll is named here in full.
 			what = label.text + " · " + what

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 )
@@ -71,6 +72,7 @@ type LaunchIdentity struct {
 // RuntimeState is the agent's reported state (StateWorking … StateFailed),
 // the report that carried it and the agent's time of that report.
 type RuntimeState struct {
+	Category     agentfailure.Category
 	Kind, Source string
 	At           time.Time
 }
@@ -405,7 +407,9 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 		}
 	}
 	if s, ok := m.stateOf(w, now); ok {
-		rows = append(rows, [2]string{"State", stateText(s) + " (" + reportedBy(s.Source) + ")"})
+		if text := stateText(s); text != "" {
+			rows = append(rows, [2]string{"State", text + " (" + reportedBy(s.Source) + ")"})
+		}
 	}
 	if rt.Conversation != "" {
 		rows = append(rows, [2]string{"Conversation", runtimeText(rt.Conversation)})
@@ -477,16 +481,20 @@ func stateText(s RuntimeState) string {
 	case StateWaitingDialog:
 		return "waiting for a dialog" + since
 	case StateFailed:
-		if !s.At.IsZero() {
-			return "API error at " + s.At.Local().Format("15:04")
+		labels, ok := s.Category.Labels()
+		if !ok {
+			return ""
 		}
-		return "API error"
+		if !s.At.IsZero() {
+			return labels.Detail + " · reported at " + s.At.Local().Format("15:04")
+		}
+		return labels.Detail
 	}
 	return runtimeText(s.Kind)
 }
 
 // stateTag is the Participants panel's tag beside a box's name: only for a
-// reported wait or failure; working and idle get no words.
+// reported wait; known failures use the model row instead.
 func (m *Model) stateTag(w who, now time.Time) (string, bool) {
 	s, ok := m.stateOf(w, now)
 	if !ok {
@@ -499,8 +507,6 @@ func (m *Model) stateTag(w who, now time.Time) (string, bool) {
 		return "⏳ needs input", true
 	case StateWaitingDialog:
 		return "⏳ dialog", true
-	case StateFailed:
-		return "⚠ API error", true
 	}
 	return "", false
 }

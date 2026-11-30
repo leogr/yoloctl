@@ -287,6 +287,22 @@ func TestParticipantRuntimeCarriesTheReportedVersion(t *testing.T) {
 	}
 }
 
+func TestParticipantRuntimeCarriesOnlyCurrentFailure(t *testing.T) {
+	cfg := &agentbox.Config{Name: "opus", ID: "box-opus", Agent: "claude"}
+	b := currentObservation(cfg, "claude-opus-5-5", "max")
+	now := time.Now()
+	b.State.Conversation.Observed.State = &agentsession.StateView{
+		Kind: chatui.StateFailed, Source: agentsession.SourceHook, At: now, Category: "rate_limit",
+	}
+	if state := participantRuntime(b).State; state.Category != "rate_limit" || !state.At.Equal(now) {
+		t.Fatalf("current failure: %+v", state)
+	}
+	b.State.Conversation.Observed.Generation--
+	if state := participantRuntime(b).State; state != (chatui.RuntimeState{}) {
+		t.Fatalf("previous launch projected a failure: %+v", state)
+	}
+}
+
 // D0: a running agy launch whose reports are all empty (no-report) gets the
 // tentative next step, naming the account, every box using it and the one
 // command; other agents keep their plain note, and other reasons get none.

@@ -90,7 +90,11 @@ func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 		return marqueeTarget{}, false
 	}
 	presence, _ := m.memberPresence(mem)
-	text := m.roleLine(m.identify(mem.Nick, mem.Account), presence)
+	w := m.identify(mem.Nick, mem.Account)
+	if m.rosterFailure(w, l.cardWidth, time.Now()) != "" {
+		return marqueeTarget{}, false
+	}
+	text := m.roleLine(w, presence)
 	cells := roleCells(l.cardWidth)
 	if m.widthMethod.StringWidth(text) <= cells {
 		return marqueeTarget{}, false

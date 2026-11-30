@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/manifestio"
@@ -177,6 +178,11 @@ type Observed struct {
 	Context *ObservedContext `yaml:"context,omitempty"`
 	// State is the agent's reported state in this launch (see Apply).
 	State *ObservedState `yaml:"state,omitempty"`
+	// PromptID names the latest main prompt started in the current conversation.
+	PromptID        string                         `yaml:"prompt_id,omitempty"`
+	PromptStartedAt time.Time                      `yaml:"prompt_started_at,omitempty"`
+	PromptFinalAt   time.Time                      `yaml:"prompt_final_at,omitempty"`
+	DeferredPrompts map[string]deferredPromptState `yaml:"deferred_prompts,omitempty"`
 	// Plan and Session are the latest plan and session reports of this
 	// launch, each replaced whole only by a report that carries it.
 	Plan    *ObservedPlan    `yaml:"plan,omitempty"`
@@ -328,10 +334,25 @@ func (c *ObservedContext) context() observe.Context {
 // ObservedState is the agent's reported state: one of the observe
 // package's states, with the report that set it.
 type ObservedState struct {
-	Kind   string    `yaml:"kind"`
-	Source string    `yaml:"source,omitempty"`
-	At     time.Time `yaml:"at"`
-	ReadAt time.Time `yaml:"read_at"`
+	// ErrorCode is the private symbolic code of a scoped final failure.
+	// It is kept for the launch's version guard, and the view projects Category.
+	ErrorCode string                `yaml:"error_code,omitempty"`
+	Category  agentfailure.Category `yaml:"category,omitempty"`
+	Kind      string                `yaml:"kind"`
+	Source    string                `yaml:"source,omitempty"`
+	At        time.Time             `yaml:"at"`
+	ReadAt    time.Time             `yaml:"read_at"`
+}
+
+func (s ObservedState) valid() bool {
+	if !observe.ValidState(s.Kind) || s.Source == "" || !validSource(s.Source) {
+		return false
+	}
+	if s.ErrorCode != "" && (s.Kind != observe.StateFailed || s.Source != SourceHook || !agentfailure.ValidCode(s.ErrorCode)) {
+		return false
+	}
+	_, known := s.Category.Labels()
+	return s.Category == "" || (s.Kind == observe.StateFailed && known)
 }
 
 func validSource(s string) bool {
@@ -426,8 +447,11 @@ func (r *Record) Validate() error {
 		if o.Context != nil && !validSource(o.Context.Source) {
 			return fmt.Errorf("session record has an invalid observation source %q", o.Context.Source)
 		}
-		if s := o.State; s != nil && (!observe.ValidState(s.Kind) || s.Source == "" || !validSource(s.Source)) {
+		if o.State != nil && !o.State.valid() {
 			return errors.New("session record has an invalid observed state")
+		}
+		if !o.validPromptState() {
+			return errors.New("session record has invalid prompt evidence")
 		}
 		if o.Diverged != nil && !ValidID(o.Diverged.ID) {
 			return errors.New("session record has an invalid diverged conversation id")

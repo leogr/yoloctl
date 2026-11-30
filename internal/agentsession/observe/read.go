@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"golang.org/x/sys/unix"
 )
@@ -185,6 +186,10 @@ type Observation struct {
 	Context *Context
 	// State is the agent's state as this report gives it, or empty.
 	State string
+	// PromptID correlates a main prompt with its notifications and final hook. ErrorCode is a
+	// symbolic code from the failure hook. Neither carries prompt contents.
+	PromptID  string
+	ErrorCode string
 	// Plan and Session come from status line and query reports (plan.go).
 	Plan    *Plan
 	Session *Session
@@ -417,6 +422,8 @@ type wireEvent struct {
 	Wrapped   *bool    `json:"wrapped"`
 	Handover  string   `json:"handover"`
 	State     string   `json:"state"`
+	PromptID  string   `json:"prompt_id"`
+	ErrorCode string   `json:"error_code"`
 	// Optional plan and session groups (plan.go).
 	Plan         []wirePlanWindow `json:"plan"`
 	PlanName     string           `json:"plan_name"`
@@ -464,6 +471,7 @@ func (w wireEvent) context() (c *Context, ok bool) {
 
 var (
 	// Claude conversation IDs are canonical lowercase UUIDs (profile id_format).
+	promptEvents     = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification"}
 	sessionIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	events           = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query, PlanLine,
 		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest"}
@@ -531,12 +539,17 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case w.State != "" && (!ValidState(w.State) || !slices.Contains(stateEvents, w.Event) || w.Subagent):
 		return Observation{}, false
+	case w.PromptID != "" && (w.Subagent || w.SessionID == "" || !sessionIDPattern.MatchString(w.PromptID) || !slices.Contains(promptEvents, w.Event)):
+		return Observation{}, false
+	case w.ErrorCode != "" && (w.Event != "StopFailure" || w.State != StateFailed || w.PromptID == "" || !agentfailure.ValidCode(w.ErrorCode)):
+		return Observation{}, false
 	case slices.Contains(stateOnlyEvents, w.Event) && (w.State == "" || w.Model != "" || w.Effort != "" || w.Source != ""):
 		return Observation{}, false
 	}
 	return Observation{
 		Generation: gen, K: k, Offset: end, Event: w.Event, SessionID: w.SessionID, Source: w.Source,
 		Model: w.Model, Effort: w.Effort, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
+		PromptID: w.PromptID, ErrorCode: w.ErrorCode,
 		Subagent: w.Subagent || w.Event == "SubagentStop" || w.Event == "SubagentStart", AgentTS: ts, ReadAt: readAt,
 	}, true
 }

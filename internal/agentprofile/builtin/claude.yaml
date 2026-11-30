@@ -77,6 +77,14 @@ session:
   observe:
     push: yolo.agent.observe
     selection: reported
+    errors:
+      source: claude_stop_failure
+      codes:
+        rate_limit:             {category: rate_limit}
+        authentication_failed:  {category: authentication}
+        oauth_org_not_allowed:  {category: access}
+        cloud_credential_error: {category: cloud_credentials}
+        server_error:           {category: server_error, min_version: "2.1.267"}
   # A resume keeps the effort and model last reported for the same
   # conversation (a /model change), after the box's own args so they win over
   # the box's --effort/--model (Claude takes the last). A new conversation,

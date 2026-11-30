@@ -48,7 +48,7 @@ windows), `total_lines_added`/`removed`, and `prompt_cache` `warm` and
 `expires_at`. A reset or expiry a box record cannot store (year 10000 or
 later) is left out alone. Before a line would pass 4096 bytes the session
 group is left out, then the plan, so they never cost the fields above.
-Session name, prompt ID, paths and the other cache details are never kept.
+The status-line records omit session name, prompt ID, paths and other cache details.
 [12](#source-12)
 
 [FACT] Main hooks map UserPromptSubmit to `working`, StopFailure to `failed`,
@@ -58,7 +58,9 @@ is a non-empty array. An unpaired `permission_prompt` Notification maps to
 `elicitation_dialog` and `elicitation_url_dialog` to `waiting_dialog`, and
 `idle_prompt` to `idle`. Other notification types write nothing. Subagent-tagged
 hooks carry no state; their notifications are omitted. Prompts, messages, tool
-input, error text, task/cron contents and paths are never recorded.
+input, error text, task/cron contents and paths are never recorded. The Claude
+image layer carries the prompt UUID on the main submit, notifications and
+final hooks when present, plus a recognized symbolic failure code. [14](#source-14)
 [4](#source-4) [9](#source-9)
 
 [FACT] An AskUserQuestion PermissionRequest saves a digest of its session and
@@ -116,19 +118,19 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 
 ## Sources
 
-1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L236) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L680-L693; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
+1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L236) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L682-L695; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L244-L273) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L12-L173) — `agentObserveEvents`, `agentObserveSettingsJSON`, `agentObservePython`, `agentObserveInstallDockerfile`; async-only regression in agent_observe_test.go `TestAgentObserveSettingsRegisterOnlyTheContractHooks`.
 4. <a id="source-4"></a> [Writer fields](../../internal/features/agent-observe.py#L75-L336) — `NOTIFICATION_STATES`, `EFFORTS`, `record`, `statusline_record`; `write` at L826, `user_command` L851, `stage` L916, `statusline` L1027, `main` L1062.
-5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L194-L449) — vectors, status line allowlist/context and real `/tmp` staging.
-6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L451-L551) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
+5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L194-L487) — vectors, status line allowlist/context and real `/tmp` staging.
+6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L489-L589) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
 7. <a id="source-7"></a> [S0 vectors](../../internal/agentsession/observe/testdata/claude-2.1.311/expected.jsonl#L1-L6) — payloads beside it, copied from the S0 capture (`.yolo-team/tasks/feat-runtime-metadata/S0/runE-final/payloads`, devOpUs, 2026-10-27).
 8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L706-L871) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L973.
-9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L140) — per-case capture provenance and synthetic boundaries; `test_claude_state_vectors`, privacy, unknown-notification, subagent and task-array regressions in scripts/test_agent_observe.py L206-L342.
+9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L140) — per-case capture provenance and synthetic boundaries; `test_claude_state_vectors`, privacy, unknown-notification, subagent and task-array regressions in scripts/test_agent_observe.py L206-L380.
 10. <a id="source-10"></a> [Official hooks reference](https://code.claude.com/docs/en/hooks#notification) — Notification timing/types, `stop-input` arrays and `stopfailure-input`, checked 2026-10-28.
 
 11. <a id="source-11"></a> [Capture limits](../../internal/agentsession/observe/testdata/claude-2.1.312-state/SOURCE.txt#L1-L17) — raw hashes, normalization, exec scope and remaining synthetic cases.
 12. <a id="source-12"></a> [Plan and session groups](../../internal/features/agent-observe.py#L124-L222) — `PLAN_KEYS`, `SESSION_KEYS`, `encode`, `used_percent`, `epoch`, `claude_plan_session`; scripts/test_agent_observe.py `test_statusline_plan_and_session_values`, `test_new_groups_are_left_out_before_a_line_is_too_long`.
 13. <a id="source-13"></a> [Claude-only image layer](../../internal/agentboximage/claude_observe.go#L18-L72) — `claudeObserveFragment`, `imageRenderer`, `GenerateDockerfile`, `EffectiveFeature`.
-14. <a id="source-14"></a> [Claude hook](../../internal/agentboximage/claude-observe.py#L19-L126) — `configure`, `prompt_key`, `correlate`, `write_correlated`, `hook`.
+14. <a id="source-14"></a> [Claude hook](../../internal/agentboximage/claude-observe.py#L23-L145) — `configure`, `prompt_key`, `correlate`, `write_correlated`, `record_prompt`, `hook`.
 15. <a id="source-15"></a> [Renderer decoration](../../internal/features/features.go#L552-L573) — `ImageRenderer.DecorateFeature` applies to a resolved feature before the Dockerfile is rendered.
