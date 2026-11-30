@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -22,7 +23,7 @@ import (
 
 func TestCatalogRetriesOnlyConcurrentChange(t *testing.T) {
 	for _, kind := range []string{"once", "twice", "status", "runtime", "cancelled", "deadline", "identity-human", "identity-room", "identity-disk", "regression", "between-identity-human", "between-identity-room", "between-identity-disk", "between-regression", "strict-store", "cancel-during", "revoke", "between-missing"} {
-		t.Run(kind, func(t *testing.T) {
+		run := func(t *testing.T) {
 			store, inventory, room, cfg := attachObserveFixture(t)
 			original := chatObservationSnapshot
 			t.Cleanup(func() { chatObservationSnapshot = original })
@@ -93,6 +94,10 @@ func TestCatalogRetriesOnlyConcurrentChange(t *testing.T) {
 					t.Fatal("retry renewed its deadline")
 				}
 				if kind == "deadline" {
+					callerDeadline, _ := ctx.Deadline()
+					if d != callerDeadline {
+						t.Fatalf("runtime deadline = %v, want caller deadline %v", d, callerDeadline)
+					}
 					<-c.Done()
 				}
 				switch kind {
@@ -158,7 +163,11 @@ func TestCatalogRetriesOnlyConcurrentChange(t *testing.T) {
 				if err != nil || got.Room == nil || got.Room.Generation != room.Generation {
 					t.Fatal(got, err)
 				}
-			case "cancelled", "deadline", "cancel-during":
+			case "deadline":
+				if !errors.Is(err, context.DeadlineExceeded) || got.Room != nil {
+					t.Fatalf("expired caller published catalog: %+v %v", got, err)
+				}
+			case "cancelled", "cancel-during":
 				if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatal(err)
 				}
@@ -182,6 +191,15 @@ func TestCatalogRetriesOnlyConcurrentChange(t *testing.T) {
 					t.Fatal("identity or regression was retryable", err)
 				}
 			}
+		}
+		t.Run(kind, func(t *testing.T) {
+			if kind == "deadline" {
+				// The caller's timer advances only when the first inventory
+				// attempt waits for it, regardless of work before that wait.
+				synctest.Test(t, run)
+				return
+			}
+			run(t)
 		})
 	}
 }
