@@ -40,6 +40,15 @@ func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
+	return inlineMarkdownMap(line, base, theme, src, policy, nil)
+}
+
+// pictureCaption is a picture reference without alt text.
+const pictureCaption = "Image"
+
+// inlineMarkdownMap is InlineMarkdownMap that also shows picture references,
+// ![alt](dest), as a caption when images classifies dest as a picture.
+func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme, src *SourceMap, policy LinkPolicy, images ImagePolicy) (string, []Span) {
 	var out strings.Builder
 	var spans []Span
 	// emitSpan writes text, shown in place of line[from:to].
@@ -64,6 +73,43 @@ func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	plain := 0 // start of pending literal text
 	flush := func(i int) {
 		emit(plain, i, base)
+	}
+	// emitPicture writes the picture reference line[i:end] as its caption
+	// in st: the caption stands for the whole reference, so copy and Quote
+	// give it back.
+	emitPicture := func(i, end int, url, alt string, act Action, st spaceview.Style) {
+		if strings.TrimSpace(alt) == "" {
+			alt = pictureCaption
+		}
+		caption := Action{}
+		switch {
+		case act.Kind == IntentNone && act.Value != "":
+			caption = act // admitted as a link would be
+		case act.Kind == IntentImage:
+			caption = act // shown: the caption hides it
+		}
+		emitSpan("▣ "+alt, Span{Style: st, Link: url, Act: caption, Classified: true}, i, end)
+		if act.Kind == IntentLocalFile {
+			emitSpan(" [Show]", Span{Style: link, Link: url, Act: Action{Kind: IntentImage, Value: act.Value, Extra: act.Extra}, Classified: true}, i, end)
+		}
+	}
+	// emitRun writes line[from:to] in st with the picture references in it,
+	// for emphasis, whose other markup stays literal.
+	emitRun := func(from, to int, st spaceview.Style) {
+		at := from
+		for j := from; images != nil && j < to; j++ {
+			if line[j] != '!' {
+				continue
+			}
+			if end, url, alt, ok := pictureAt(line, j, to); ok {
+				if act, picture := images(Picture{Destination: url, Alt: alt}); picture {
+					emit(at, j, st)
+					emitPicture(j, end, url, alt, act, st)
+					at, j = end, end-1
+				}
+			}
+		}
+		emit(at, to, st)
 	}
 	noLinkDelimiter := false
 	for i := 0; i < len(line); {
@@ -99,7 +145,7 @@ func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		case (c == '*' || c == '_') && countRun(line[i:], c) == 3 && opens(line, i, 3) && closing(line, i+3, strings.Repeat(string(c), 3)) >= 0:
 			end := closing(line, i+3, strings.Repeat(string(c), 3))
 			flush(i)
-			emit(i+3, end, both)
+			emitRun(i+3, end, both)
 			i = end + 3
 			plain = i
 			continue
@@ -110,9 +156,9 @@ func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 				if end := closing(line, i+run, marker); end >= 0 {
 					flush(i)
 					if run == 2 {
-						emit(i+run, end, strong)
+						emitRun(i+run, end, strong)
 					} else {
-						emit(i+run, end, emph)
+						emitRun(i+run, end, emph)
 					}
 					i = end + run
 					plain = i
@@ -129,6 +175,17 @@ func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 				i = end + 1
 				plain = i
 				continue
+			}
+		case c == '!' && images != nil:
+			// A picture reference from the original Markdown.
+			if end, url, alt, ok := pictureAt(line, i, len(line)); ok {
+				if act, picture := images(Picture{Destination: url, Alt: alt}); picture {
+					flush(i)
+					emitPicture(i, end, url, alt, act, base)
+					i = end
+					plain = i
+					continue
+				}
 			}
 		case c == '[' && !noLinkDelimiter:
 			if close := strings.Index(line[i:], "]("); close < 0 {
@@ -166,6 +223,33 @@ func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	}
 	flush(len(line))
 	return out.String(), spans
+}
+
+// pictureAt reads the picture reference at line[i], a '!' not escaped by a
+// backslash, ending by limit: ![alt](dest). Its alt text ends at its own
+// first ']', which the destination must follow at once, so an unfinished
+// ![draft] never borrows a later link's destination.
+func pictureAt(line string, i, limit int) (end int, url, alt string, ok bool) {
+	if i+1 >= limit || line[i+1] != '[' || i > 0 && line[i-1] == '\\' {
+		return 0, "", "", false
+	}
+	textEnd := strings.IndexByte(line[i+2:limit], ']')
+	if textEnd < 0 {
+		return 0, "", "", false
+	}
+	textEnd += i + 2
+	if textEnd+1 >= limit || line[textEnd+1] != '(' {
+		return 0, "", "", false
+	}
+	urlEnd := strings.IndexByte(line[textEnd+2:limit], ')')
+	if urlEnd <= 0 {
+		return 0, "", "", false
+	}
+	url = line[textEnd+2 : textEnd+2+urlEnd]
+	if strings.ContainsAny(url, " \t") {
+		return 0, "", "", false
+	}
+	return textEnd + 2 + urlEnd + 1, url, line[i+2 : textEnd], true
 }
 
 // autolinkEnd returns the index of the '>' that closes an angle autolink at

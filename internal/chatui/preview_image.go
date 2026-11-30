@@ -57,6 +57,7 @@ type PreviewRequest struct {
 	Request, Generation uint64
 	Channel, MessageID  string
 	Artifact            ArtifactRef
+	Path                string // a picture the message links to, admitted in the pane's context, instead of Artifact
 	Chip                string
 	// Cols×Rows is the area the pane can show the preview in, in cells:
 	// the host fits the image inside it, keeping its aspect ratio, and
@@ -188,8 +189,7 @@ func (p *imagePreview) fits(cols, rows int) bool {
 // connected with sending access to the channel, so a preview the host has
 // cached is never offered where a new read would be refused.
 func (m *Model) canPreview(msg *Message) bool {
-	return m.opts.PreviewImage != nil && m.previewCap.Supported && m.trueColor &&
-		m.connected && m.canSend() && len(previewArtifacts(msg)) > 0
+	return m.canShowPictures() && len(m.previewChips(msg)) > 0
 }
 
 // previewShown reports whether one of msg's previews is requested or shown.
@@ -231,8 +231,9 @@ func (m *Model) nextPreview(msg *Message) int {
 			from = max(from, p.chip+1)
 		}
 	}
-	for k := from; k < len(arts) && m.canPreview(msg); k++ {
-		if !m.isNotImage(arts[k]) {
+	// After the posted files come the pictures the message links to.
+	for _, k := range m.previewChips(msg) {
+		if k >= from && m.canPreview(msg) && (k >= len(arts) || !m.isNotImage(arts[k])) {
 			return k
 		}
 	}
@@ -240,7 +241,7 @@ func (m *Model) nextPreview(msg *Message) int {
 }
 
 // gifCaption is an animated GIF's caption.
-const gifCaption = "GIF · first frame"
+const gifCaption = chatimage.GIFCaption
 
 // notImageKey names a file by its artifact ID and digest.
 func notImageKey(a ArtifactRef) string { return a.ID + "/" + a.SHA256 }
@@ -252,12 +253,13 @@ func (p *imagePreview) isGIF() bool { return p.format == chatimage.FormatGIF }
 
 // imageActionLabel names what the footer action does for msg.
 func (m *Model) imageActionLabel(msg *Message) string {
-	k, n := m.nextPreview(msg), len(previewArtifacts(msg))
+	chips := m.previewChips(msg)
+	k, n := m.nextPreview(msg), len(chips)
 	switch {
 	case k < 0:
 		return "Hide image"
 	case n > 1:
-		return fmt.Sprintf("Show image %d of %d", k+1, n)
+		return fmt.Sprintf("Show image %d of %d", slices.Index(chips, k)+1, n)
 	}
 	return "Show image"
 }
@@ -282,6 +284,19 @@ func (m *Model) togglePreview(msg *Message, k int) tea.Cmd {
 
 func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 	arts := previewArtifacts(msg)
+	if file, caption, ok := m.localPicture(msg, k); ok && !auto {
+		if !m.canPreview(msg) {
+			m.say(levelInfo, "Image previews are not available in this terminal")
+			return nil
+		}
+		var cmds []tea.Cmd
+		for len(m.previews) >= m.previewLimit() {
+			cmds = append(cmds, m.releaseOne(m.previews[0]))
+		}
+		cmds = append(cmds, m.requestLocalPreview(msg, k, file, caption))
+		m.keepChip = m.openedChip(msg, k)
+		return tea.Batch(cmds...)
+	}
 	if k < 0 || k >= len(arts) || !m.canPreview(msg) {
 		if !auto {
 			m.say(levelInfo, "Image previews are not available in this terminal")
@@ -311,7 +326,15 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 
 // chipAnchor is where chip k of msg starts: its display line and byte.
 func (m *Model) chipAnchor(msg *Message, k int) (viewAnchor, bool) {
-	n, lo, _, ok := chipSpan(msg, m.body(msg, m.textWidth()).lines, k)
+	lines := m.body(msg, m.textWidth()).lines
+	n, lo, _, ok := chipSpan(msg, lines, k)
+	if !ok && k >= len(previewArtifacts(msg)) {
+		// A Markdown caption has no attachment copy range. Its preview
+		// follows the caption's last row, which is the row to keep.
+		var end int
+		n, end, ok = m.previewChip(msg, lines, k)
+		lo = max(end-1, 0)
+	}
 	return viewAnchor{key: messageKey(*msg), line: n, offset: lo}, ok
 }
 
@@ -397,7 +420,15 @@ func (m *Model) keepOpenedChip(transcript []transcriptRow, bodyHeight int) {
 // requestPreview asks the host for chip k of msg at the current width, with
 // room for the frame (and a GIF's caption in its border).
 func (m *Model) requestPreview(msg *Message, k int, gif, auto bool) tea.Cmd {
-	art := previewArtifacts(msg)[k]
+	arts := previewArtifacts(msg)
+	if k >= len(arts) {
+		// A picture chip (pictures.go), asked again by a resize.
+		if file, caption, ok := m.localPicture(msg, k); ok && !auto {
+			return m.requestLocalPreview(msg, k, file, caption)
+		}
+		return nil
+	}
+	art := arts[k]
 	m.previewSeq++
 	p := &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
 		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), auto: auto, file: notImageKey(art)}
@@ -408,6 +439,18 @@ func (m *Model) requestPreview(msg *Message, k int, gif, auto bool) tea.Cmd {
 		Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
 		MessageID: msg.ID, Artifact: art, Chip: artifactLabel(&art), Cols: p.want, Rows: p.wantRows, Auto: auto,
 	})
+}
+
+// requestLocalPreview asks the host for picture chip k of msg, the admitted
+// file at path.
+func (m *Model) requestLocalPreview(msg *Message, k int, file, caption string) tea.Cmd {
+	m.previewSeq++
+	p := &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), file: "file:" + file}
+	m.previews = append(m.previews, p)
+	m.touch()
+	return m.opts.PreviewImage(PreviewRequest{Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
+		MessageID: msg.ID, Path: file, Chip: caption, Cols: p.want, Rows: p.wantRows})
 }
 
 // resizePreview asks again for each shown preview the pane's current area
@@ -424,7 +467,7 @@ func (m *Model) resizePreview() tea.Cmd {
 			continue
 		}
 		i := m.indexOf(p.key)
-		if i < 0 || !m.canPreview(&m.messages[i]) || p.chip >= len(previewArtifacts(&m.messages[i])) {
+		if i < 0 || !m.canPreview(&m.messages[i]) {
 			continue
 		}
 		if p.fits(m.previewWidth(), m.imageRowsFor(&m.messages[i], p.chip)) {
@@ -604,23 +647,7 @@ func chipFailure(code string) string {
 	return "no preview"
 }
 
-func previewReason(code string) string {
-	switch code {
-	case "unsupported":
-		return "this terminal cannot show images"
-	case "busy":
-		return "another image is loading; try again"
-	case "not_png":
-		return "the file is not a PNG, JPEG or GIF image"
-	case "too_large":
-		return "the image is too large"
-	case "denied":
-		return "you cannot read this file"
-	case "stale":
-		return "the display changed; try again"
-	}
-	return "the image could not be read"
-}
+func previewReason(code string) string { return chatimage.Reason(code) }
 
 // previewChip is where the chip of msg's shown preview ends: its display
 // line and the byte offset after its label in that line. ok is false when no
@@ -694,7 +721,6 @@ func (m *Model) drawFramedPreview(msg *Message, key string, base int, indent []r
 	t, wm := m.theme, m.widthMethod
 	border := spaceview.Style{FG: t.Frame}
 	act := chipAction(msg.ID, p.chip) // ✕ and the picture hide it
-	inner := max(p.cols, 3)
 	caption := ""
 	if p.isGIF() {
 		// An animated GIF shows its first frame and says so, widening the
@@ -704,33 +730,26 @@ func (m *Model) drawFramedPreview(msg *Message, key string, base int, indent []r
 		if p.animated && wm.StringWidth(gifCaption)+2+frameCols <= m.textWidth() {
 			caption = gifCaption
 		}
-		inner = max(inner, wm.StringWidth(caption)+2)
 	}
-	row := func(n int, runs ...run) transcriptRow {
-		return transcriptRow{key: key, line: base + n, kind: rowDecor, runs: append(slicesCloneRuns(indent), runs...)}
-	}
-	line := func(n int) string { return strings.Repeat("─", max(n, 0)) }
-	// ╭───── ✕ ─╮
-	rows := []transcriptRow{row(0, deco("╭"+line(inner-2)+" ", border),
-		run{Text: "✕", Style: spaceview.Style{FG: t.Label, Bold: true}, Act: act}, deco(" ─╮", border))}
-	style := spaceview.Style{FG: spaceview.RGB(uint8(p.id>>16), uint8(p.id>>8), uint8(p.id))}
-	for r := 0; r < p.rows; r++ {
-		var cells strings.Builder
-		for c := 0; c < p.cols; c++ {
-			cells.WriteRune(kitty.Placeholder)
-			cells.WriteRune(kitty.Diacritic(r))
-			cells.WriteRune(kitty.Diacritic(c))
+	cells := spaceview.Style{FG: spaceview.RGB(uint8(p.id>>16), uint8(p.id>>8), uint8(p.id))}
+	var rows []transcriptRow
+	for n, segments := range chatimage.FramedRows(p.cols, p.rows, caption, wm.StringWidth(caption)) {
+		runs := slicesCloneRuns(indent)
+		for _, seg := range segments {
+			switch seg.Kind {
+			case chatimage.SegmentClose:
+				runs = append(runs, run{Text: seg.Text, Style: spaceview.Style{FG: t.Label, Bold: true}, Act: act})
+			case chatimage.SegmentCells:
+				runs = append(runs, run{Text: seg.Text, Style: cells, Act: act})
+			case chatimage.SegmentCaption:
+				runs = append(runs, deco(seg.Text, spaceview.Style{FG: t.Dim}))
+			default:
+				runs = append(runs, deco(seg.Text, border))
+			}
 		}
-		rows = append(rows, row(1+r, deco("│ ", border), run{Text: cells.String(), Style: style, Act: act},
-			deco(strings.Repeat(" ", inner-p.cols)+" │", border)))
+		rows = append(rows, transcriptRow{key: key, line: base + n, kind: rowDecor, runs: runs})
 	}
-	// ╰──── GIF · first frame ─╯
-	bottom := []run{deco("╰"+line(inner+2)+"╯", border)}
-	if caption != "" {
-		bottom = []run{deco("╰"+line(inner+2-wm.StringWidth(caption)-3)+" ", border),
-			deco(caption, spaceview.Style{FG: t.Dim}), deco(" ─╯", border)}
-	}
-	return append(rows, row(1+p.rows, bottom...))
+	return rows
 }
 
 // File chips are placed after Markdown parsing, so a file name shows

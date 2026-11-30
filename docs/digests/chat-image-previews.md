@@ -1,6 +1,6 @@
 # Chat image previews (host boundary)
 
-Verification: `e1f1d5e998638a327cbce30e2a9bca11ea9ee387` and accompanying changes; image channel on `09260f88375983bd8b64cdeb08e88e1e2709415f` and accompanying changes; host probe on `9db70c2a200005f0afdd9156e802f65974a56e72` and accompanying changes; broker on `39eb0a8673de8270a8b0a91d90b3400937549f2a` and accompanying changes; broker conditions and channel identity on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes; fetch on `b3b2cf92659f79545ec4cc8d405d5f1b0a3c122e` and accompanying changes; images seam on `0c095e355ee1cd3de4aeb62b9c2d1d9373230d3f` and accompanying changes; per-pane writers on `e82157be32474cbcb252aaf143c81494edb67c04` and accompanying changes; chat one-line chrome re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Verification: `e1f1d5e998638a327cbce30e2a9bca11ea9ee387` and accompanying changes; image channel on `09260f88375983bd8b64cdeb08e88e1e2709415f` and accompanying changes; host probe on `9db70c2a200005f0afdd9156e802f65974a56e72` and accompanying changes; broker on `39eb0a8673de8270a8b0a91d90b3400937549f2a` and accompanying changes; broker conditions and channel identity on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes; fetch on `b3b2cf92659f79545ec4cc8d405d5f1b0a3c122e` and accompanying changes; images seam on `0c095e355ee1cd3de4aeb62b9c2d1d9373230d3f` and accompanying changes; per-pane writers on `e82157be32474cbcb252aaf143c81494edb67c04` and accompanying changes; chat one-line chrome re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; Follow panes on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
 
 [FACT] Previews use Kitty Unicode placeholder cells: U+10EEEE with a row and a
 column diacritic, drawn in a 24-bit foreground colour that is the image ID.
@@ -48,7 +48,8 @@ withdrawn while the measurement is missing. A refusal, another terminal
 counts, and a cell measurement re-checks the probe as soon as it arrives.
 [6](#source-6) [7](#source-7) [8](#source-8)
 
-[FACT] The TUI gives the channel only to native chat panes, and only while
+[FACT] The TUI gives the channel only to native chat panes and Follow panes
+(their [linked pictures](markdown-images.md)), and only while
 `seams.images` (default on, read when the TUI starts) allows previews;
 `seams.image_previews` (default 1, below 1 refused) is how many a pane shows. Their frames
 wait in a 16-frame inbox until the event loop drains it; frames to a pane
@@ -57,7 +58,7 @@ with a 2-minute fail-safe per write, so a pane that stops reading (a chat
 stopped with Ctrl+Z, say) holds only itself and keeps its previews when it
 reads again; overflow is dropped and the pane keeps its chip, and a failed
 write closes that pane's channel. The
-first chat pane starts the probe; each live pane is sent the capability once
+first pane with the channel starts the probe; each live pane is sent the capability once
 per generation (counted only when the frame was queued), which changes when support changes. Preview requests wait
 (at most 8) for the probe, then get `stale` for an old generation,
 `unsupported`, or are fetched (see the chat image fetch digest). A release
@@ -75,9 +76,9 @@ characters (copy maps them to chips, see the terminal selection digest).
 1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L279) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
 2. <a id="source-2"></a> [frames.go](../../internal/tui/frames.go#L53-L122) — `consoleDisplayFrame`, `sessionFrame`, `filterImages`; `View` captures in tui.go.
 3. <a id="source-3"></a> [image_filter_test.go](../../internal/tui/image_filter_test.go#L1) — owner, forging pane, console, composed view, release and a placeholder title; `emulator.Title` and the browser popup URL use `NeutralizeText`.
-4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L331) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
+4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L356) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
 5. <a id="source-5"></a> [session.go](../../internal/tui/term/session.go#L638-L670) — `Options.OnImage`, channel setup in `Start`, reader, close in `pump`, `SendImage`, `QueueImage` and the per-pane writer; image_channel_test.go with a real child.
 6. <a id="source-6"></a> [detect.go](../../internal/chatimage/detect.go#L1) — `ParseTerminalVersion`, `Terminal.Supported`, `Probe`; ids.go `IDs`; detect_test.go.
 7. <a id="source-7"></a> [image_probe.go](../../internal/tui/image_probe.go#L1) — `startImageProbe`, `imageProbeMsg`, `checkImageProbe`, `imagesSupported`; image_probe_test.go.
 8. <a id="source-8"></a> [host_geometry.go](../../internal/tui/host_geometry.go#L40) — `acceptHostCellSize` re-checks the probe.
-9. <a id="source-9"></a> [image_broker.go](../../internal/tui/image_broker.go#L1) — `chatImageHandler` (config/tui.go `ImagesEnabled`), `imageHandler`, `sendImage`, `syncImages`, `answerPreview`, `chatImageHandler`; `Registry.ReleaseToken`; `Session.SendImage` deadline; chat_view.go claim; image_broker_test.go.
+9. <a id="source-9"></a> [image_broker.go](../../internal/tui/image_broker.go#L1) — `paneImageHandler` (config/tui.go `ImagesEnabled`), `imageHandler`, `sendImage`, `syncImages`, `answerPreview`; `Registry.ReleaseToken`; `Session.SendImage` deadline; chat_view.go claim; image_broker_test.go.

@@ -56,6 +56,22 @@ type Options struct {
 	// as it would be typed, and a Show chip); nil keeps them as code cards.
 	// It must not block or do I/O.
 	Commands func(markdownview.CommandFence) (markdownview.CommandCard, bool)
+	// PreviewImage asks the host for a picture a document links to, and
+	// ReleasePreview hides a shown one; nil offers no pictures (pictures.go).
+	PreviewImage   func(PictureRequest) tea.Cmd
+	ReleasePreview func(token string) tea.Cmd
+	// PictureLimit is how many pictures show at once (seams.image_previews,
+	// at least one): Show releases the oldest beyond it, as chat does.
+	PictureLimit int
+	// PicturesRefused, when set, is why a setting turned pictures off,
+	// said once when the host supports them.
+	PicturesRefused string
+	// Relay, when set, starts delivering the host's picture messages with
+	// the program's send once the program exists.
+	Relay func(send func(tea.Msg))
+	// Wrap, when set, wraps the view's model for the program: an image
+	// host that owns the terminal (standalone) sees every message first.
+	Wrap func(tea.Model) tea.Model
 }
 
 type rendered struct {
@@ -73,6 +89,9 @@ type rendered struct {
 	// when mermaid drawings or notes changed the line count; nil when they
 	// are the same lines.
 	lines []int
+	// pictureTotals counts the picture references of each group
+	// (pictures.go) in this render.
+	pictureTotals map[string]int
 }
 
 // sourceLine is the source line display line d shows (or comes from).
@@ -97,9 +116,9 @@ func (v *rendered) displayLine(line int) int {
 }
 
 func renderFile(raw []byte, large, source bool, format Format, width int, method ansi.Method, theme spaceview.Theme, draw drawing) *rendered {
-	return renderFileTables(raw, large, source, format, width, method, theme, draw, nil, nil)
+	return renderFileTables(raw, large, source, format, width, method, theme, draw, nil, nil, picturesView{})
 }
-func renderFileTables(raw []byte, large, source bool, format Format, width int, method ansi.Method, theme spaceview.Theme, draw drawing, opened map[followTableKey]bool, commands func(markdownview.CommandFence) (markdownview.CommandCard, bool), policies ...markdownview.LinkPolicy) *rendered {
+func renderFileTables(raw []byte, large, source bool, format Format, width int, method ansi.Method, theme spaceview.Theme, draw drawing, opened map[followTableKey]bool, commands func(markdownview.CommandFence) (markdownview.CommandCard, bool), pics picturesView, policies ...markdownview.LinkPolicy) *rendered {
 	text := markdownview.Plain(string(raw))
 	isMarkdown := format == Markdown && !large
 	options := markdownview.ParseOptions{Method: method, Theme: theme, Source: source || !isMarkdown}
@@ -117,6 +136,16 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 	if len(policies) > 0 {
 		options.Links = policies[0]
 	}
+	// Each parse counts the picture references afresh, so an occurrence
+	// keeps its key between the parses of a drawn document.
+	totals := map[string]int{}
+	pictureParse := func() {
+		if isMarkdown && !options.Source {
+			clear(totals)
+			options.Images = imagePolicy(pics, options.Links, totals)
+		}
+	}
+	pictureParse()
 	var mermaidSources []string
 	if draw.renderer != nil && !options.Source {
 		// The parse collects the closed mermaid fences; only a document
@@ -127,6 +156,15 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 		}
 	}
 	doc := markdownview.Parse(text, options)
+	if gone := pics.ambiguous(totals); len(gone) > 0 {
+		// An edit changed how many references share a shown picture's
+		// destination and caption: which one was opened is unknown, so it
+		// collapses (keepDrawnPictures releases it) and offers Show again.
+		pics = pics.without(gone)
+		mermaidSources = nil
+		pictureParse()
+		doc = markdownview.Parse(text, options)
+	}
 	var result drawResult
 	if len(mermaidSources) > 0 {
 		result = draw.draw(mermaidSources, max(1, width), method)
@@ -141,6 +179,7 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 			return result.diagrams[next-1], true
 		}
 		options.MapSource = true
+		pictureParse()
 		doc = markdownview.Parse(text, options)
 	}
 	records := markdownview.TableRecords(doc)
@@ -150,6 +189,7 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 			open[record.ID] = true
 		}
 	}
+	doc = pictureFailureNotes(doc, pics.failed, theme)
 	layout := markdownview.Layout(doc, max(1, width), markdownview.LayoutOptions{Method: method, Theme: theme, UnlimitedRows: true, CompactTables: true, OpenTableRows: open})
 	compact := map[int]bool{}
 	controls := map[markdownview.TableRowID]bool{}
@@ -172,7 +212,7 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 			starts = append(starts, i+1)
 		}
 	}
-	view := &rendered{drawn: result, doc: doc, rows: layout.Rows, starts: starts, text: text, markdown: isMarkdown, records: records, refused: layout.RefusedTableRows, compact: compact, controls: controls}
+	view := &rendered{drawn: result, doc: doc, rows: placePictures(layout.Rows, doc, pics, theme, max(1, width), method), pictureTotals: maps.Clone(totals), starts: starts, text: text, markdown: isMarkdown, records: records, refused: layout.RefusedTableRows, compact: compact, controls: controls}
 	if doc.Sources != nil {
 		view.lines = make([]int, len(doc.Sources))
 		for d, ls := range doc.Sources {
@@ -258,6 +298,7 @@ type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
 
 type Model struct {
+	pics        pictures // pictures.go
 	observed    map[string]bool
 	checking    map[string]bool
 	linkEpoch   uint64
@@ -356,6 +397,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	for key, value := range m.openTables {
 		opened[key] = value
 	}
+	pics := m.pics.view()
 	return func() tea.Msg {
 		return m.jobs.run(func(ctx context.Context) tea.Msg {
 			result := resultMsg{gen: gen, read: read, snapshot: snapshot, raw: raw, linkEpoch: epoch}
@@ -385,7 +427,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					clear(admissions)
 					clear(requested)
 				}
-				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, linkview.Policy(admissions, string(result.raw)))
+				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, pics, linkview.Policy(admissions, string(result.raw)))
 				if m.opts.Navigation != nil && !source && format == Markdown && !result.snapshot.Large {
 					start := min(top, max(0, len(result.view.rows)-height))
 					if following {
@@ -421,7 +463,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					result.admissions, result.admitting = m.admit(ctx, result.linkBatch, publishAt)
 					if len(result.admissions) > 0 || result.admitting != nil && len(result.view.drawn.attempts) != 0 {
 						maps.Copy(admissions, result.admissions)
-						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, linkview.Policy(admissions, string(result.raw)))
+						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.opts.Commands, pics, linkview.Policy(admissions, string(result.raw)))
 					}
 				}
 			}
@@ -501,6 +543,9 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.closed {
 		return m, nil
 	}
+	if cmd, ok := m.picturesUpdate(message); ok {
+		return m, cmd
+	}
 	switch msg := message.(type) {
 	case localCheckMsg:
 		m.opening = false
@@ -533,7 +578,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.width, m.height = max(0, msg.Width), max(0, msg.Height)
 		m.gen++
-		return m, m.work(false, true)
+		return m, tea.Batch(m.work(false, true), m.refitPictures())
 	case tea.BackgroundColorMsg:
 		m.dark, m.bg = msg.IsDark(), msg.Color
 		m.theme = spaceview.NewTheme(m.dark, m.bg, nil)
@@ -627,7 +672,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.top = m.maxTop()
 			}
 		}
-		return m, tea.Batch(m.acceptLinkBatch(msg), m.diagramCommands())
+		return m, tea.Batch(m.acceptLinkBatch(msg), m.diagramCommands(), m.keepDrawnPictures())
 	case diagramDoneMsg:
 		if msg.job != m.diagramActive {
 			return m, nil
@@ -717,10 +762,18 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			// A fresh Enter only: not a repeat, not inside a paste, not in the
 			// source view.
 			if m.chipFocus.Kind != markdownview.IntentNone && !msg.IsRepeat && !m.pasting && !m.source {
+				if m.chipFocus.Kind == markdownview.IntentImage {
+					return m, m.togglePicture(m.chipFocus)
+				}
 				return m, m.activateLink(m.chipFocus)
 			}
 		case "esc":
 			if m.chipFocus.Kind != markdownview.IntentNone {
+				// A picture still being read is abandoned: its late reply is
+				// released when it comes.
+				if m.chipFocus.Kind == markdownview.IntentImage {
+					m.cancelPicture(m.chipFocus.Extra)
+				}
 				m.chipFocus = markdownview.Action{}
 				break
 			}
@@ -782,6 +835,21 @@ func (m *Model) sameTopRow(next *rendered, start int64) bool {
 		})
 }
 
+// anchorOffset measures the display line before failure notes were inserted.
+// Layout and hit tests still use the original (decorated) row offsets.
+func (v *rendered) anchorOffset(line, offset int) int {
+	original := offset
+	for _, sub := range v.doc.Lines[line].Subs {
+		if sub.Start >= offset {
+			break
+		}
+		if sub.Copy == "" {
+			original -= min(offset, sub.End) - sub.Start
+		}
+	}
+	return original
+}
+
 func (m *Model) captureAnchor() {
 	if m.view == nil || len(m.view.rows) == 0 {
 		return
@@ -790,7 +858,7 @@ func (m *Model) captureAnchor() {
 	r := v.rows[min(m.top, len(v.rows)-1)]
 	line := v.sourceLine(r.Line)
 	if r.Line >= 0 && line < len(v.starts) {
-		offset := r.Start
+		offset := v.anchorOffset(r.Line, r.Start)
 		if v.lines != nil {
 			if v.doc.Lines[r.Line].Diagram > 0 || v.doc.Lines[r.Line].Decor {
 				offset = 0 // a drawing or note row: its fence's line
@@ -827,7 +895,8 @@ func (m *Model) placeAnchor() {
 			continue
 		}
 		if exact {
-			end := int64(v.starts[line] + row.End)
+			offset := v.anchorOffset(row.Line, row.End)
+			end := int64(v.starts[line] + offset)
 			if end < relative {
 				continue
 			}
@@ -835,7 +904,7 @@ func (m *Model) placeAnchor() {
 			// boundary the byte belongs to the next row, not this row's end.
 			if end == relative && row.Start < row.End && i+1 < len(v.rows) {
 				next := v.rows[i+1]
-				if next.Line == display && next.Start == row.End && next.Start < next.End {
+				if next.Line == display && next.Start < next.End && v.anchorOffset(next.Line, next.Start) == offset {
 					continue
 				}
 			}
@@ -845,8 +914,9 @@ func (m *Model) placeAnchor() {
 	m.top = min(target, m.maxTop())
 }
 
-// commandChips are the view's command chips in document order: Show chips
-// carry their hint in Extra, which links never do.
+// commandChips are the view's command chips and picture Shows in document
+// order: Show chips carry their hint in Extra, which links never do, and a
+// picture's Show, ✕ and cells are one action named by its occurrence.
 func (m *Model) commandChips() []markdownview.Action {
 	if m.view == nil || m.source {
 		return nil
@@ -854,7 +924,7 @@ func (m *Model) commandChips() []markdownview.Action {
 	var chips []markdownview.Action
 	for _, row := range m.view.rows {
 		for _, run := range row.Runs {
-			if a := run.Act; a.Kind == markdownview.IntentLocalFile && a.Extra != "" && !slices.Contains(chips, a) {
+			if a := run.Act; (a.Kind == markdownview.IntentLocalFile && a.Extra != "" || a.Kind == markdownview.IntentImage) && !slices.Contains(chips, a) {
 				chips = append(chips, a)
 			}
 		}
@@ -1085,6 +1155,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			if ok && act == m.pressed && m.pressGen == m.gen && m.pressKey == m.snapshot.Key && m.selection.anchor == p && (act.Kind == markdownview.IntentURL || act.Kind == markdownview.IntentLocalFile) {
 				return m.activateLink(act)
 			}
+			if ok && act.Kind == markdownview.IntentImage && act == m.pressed && m.selection.anchor == p {
+				return m.togglePicture(act)
+			}
 			if ok && act.Kind == markdownview.IntentToggleTableRow && act == m.pressed && m.selection.anchor == p {
 				return m.toggleTableRows(act.Value, false)
 			}
@@ -1184,6 +1257,26 @@ func (m *Model) View() tea.View {
 			what = "click to open a new follow tab"
 		}
 		lead := act.Value
+		if act.Kind == markdownview.IntentImage {
+			lead = act.Value
+			switch m.pictureState(act.Extra) {
+			case "hide":
+				what = "click hides the picture"
+				if m.hoverAction.Value == "" {
+					what = "Enter hides the picture · Esc"
+				}
+			case "cancel":
+				what = "reading the picture · click stops"
+				if m.hoverAction.Value == "" {
+					what = "reading the picture · Enter or Esc stops"
+				}
+			default:
+				what = "click shows the picture"
+				if m.hoverAction.Value == "" {
+					what = "Enter shows the picture · Esc"
+				}
+			}
+		}
 		if act.Kind == markdownview.IntentLocalFile && act.Extra != "" {
 			lead, what = "", "click to show"
 			detail, detailCommand = markdownview.ShowDetail(act.Extra)
@@ -1275,7 +1368,14 @@ func (m *Model) View() tea.View {
 func Run(ctx context.Context, opts Options) error {
 	m := New(ctx, opts)
 	defer m.Close()
-	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithoutSignalHandler())
+	var model tea.Model = m
+	if opts.Wrap != nil {
+		model = opts.Wrap(m)
+	}
+	p := tea.NewProgram(model, tea.WithContext(ctx), tea.WithoutSignalHandler())
+	if opts.Relay != nil {
+		opts.Relay(p.Send)
+	}
 	_, err := p.Run()
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return nil

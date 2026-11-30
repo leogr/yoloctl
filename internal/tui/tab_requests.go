@@ -29,7 +29,7 @@ type tabRequestMsg struct {
 // context registration is immutable and launch-bound. Participant attaches
 // remain guarded for chat, plain for space view; follow cannot send attaches.
 // Lifecycle resume metadata is handled separately by Session.
-func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Session]) func(termio.TabRequest) {
+func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Session], nav *atomic.Pointer[filelink.Context]) func(termio.TabRequest) {
 	chat := isChatView(args)
 	view, isFollow := parseReopenView(args)
 	isFollow = isFollow && view.kind == "follow"
@@ -45,6 +45,9 @@ func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Sessi
 				return
 			}
 			navigation = &c
+			if nav != nil {
+				nav.Store(navigation) // the pane's linked pictures read inside it
+			}
 			if m.program != nil {
 				m.program.Send(tabRequestMsg{req: r, from: self.Load(), generation: generation, navigation: navigation, source: self})
 			}

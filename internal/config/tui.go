@@ -141,10 +141,11 @@ type TUISeams struct {
 	Clipboard *bool `yaml:"clipboard,omitempty"`
 	// Browser is on (default), ask, or off, independent of clipboard policy.
 	Browser string `yaml:"browser,omitempty"`
-	// Images controls chat image previews, defaulting on, independently of
-	// the clipboard policy.
+	// Images controls images in chat and follow (chat's posted images and
+	// the pictures Markdown links to), defaulting on, independently of the
+	// clipboard policy.
 	Images *bool `yaml:"images,omitempty"`
-	// ImagePreviews is how many image previews a chat pane shows at once,
+	// ImagePreviews is how many images a chat or follow view shows at once,
 	// default 1; showing one more closes the oldest.
 	ImagePreviews *int `yaml:"image_previews,omitempty"`
 	// Legacy opt-outs remain deny-only to avoid silently enabling clipboard
@@ -286,9 +287,10 @@ func (t *TUI) ClipboardEnabled() bool {
 	return true
 }
 
-// ImagesEnabled reports whether chat image previews may run: off means the
-// TUI gives chat panes no image channel, so nothing is probed, downloaded
-// or drawn. It applies when the TUI starts.
+// ImagesEnabled reports whether images may show in chat and follow (posted
+// images and linked pictures): off means the TUI gives chat and follow
+// panes no image channel, and standalone views are no image host, so
+// nothing is probed, read or drawn. It applies when the view starts.
 func (t *TUI) ImagesEnabled() bool {
 	return t == nil || t.Seams.Images == nil || *t.Seams.Images
 }
@@ -316,7 +318,8 @@ func (t *TUI) LayoutRestoreMode() string {
 // turned off in one way only, seams.images: false.
 var ErrImagePreviews = errors.New("seams.image_previews must be at least 1; to turn image previews off, set seams.images: false")
 
-// ImagePreviews is how many previews a chat pane shows at once (default 1).
+// ImagePreviews is how many images a chat or follow view shows at once
+// (default 1).
 // A value below 1 is refused with ErrImagePreviews: callers then show no
 // previews and say why, as if images were off.
 func (t *TUI) ImagePreviews() (int, error) {
@@ -424,12 +427,14 @@ seams:
   # Open a box's HTTP(S) links on this host: on (default) | ask | off.
   # "ask" opens a prompt with the destination; Ctrl+O opens, Esc cancels.
   browser: "on"
-  # Chat image previews in Kitty and Ghostty (on by default). Off never
-  # downloads an image or sends graphics to your terminal; chats keep their
-  # file chips. Applies when the TUI starts.
+  # Images in Kitty and Ghostty (on by default): previews of images posted
+  # in chat, and the pictures a Markdown file or message links to, in chat
+  # and follow. Off never reads an image or sends graphics to your terminal;
+  # chats keep their file chips and pictures their captions. Applies when
+  # the TUI starts.
   images: true
-  # How many image previews a chat shows at once (at least 1); showing one
-  # more closes the oldest. To turn previews off use images: false.
+  # How many images a chat or follow view shows at once (at least 1);
+  # showing one more closes the oldest. To turn them off use images: false.
   image_previews: 1
 
 markdown:

@@ -123,6 +123,10 @@ Fragments open the file only. A failed read marks the last display stale.
 			return err
 		}
 		defer runtime.KeepAlive(view)
+		// The image channel too, before anything can start a helper that
+		// would inherit it.
+		pictures := claimFollowPictures()
+		defer pictures.close()
 		// Inside the TUI a followed file's links ask for follow tabs on the
 		// channel main claimed at start, as chat and space view do.
 		requests := tabRequests(cmd.Context())
@@ -203,6 +207,22 @@ Fragments open the file only. A failed read marks the last display stale.
 			return err
 		}
 		opts.Commands = followPresenter(cmd.Root(), host, space, workdir, navigation, requests != nil).commands()
+		// Inside the TUI its image channel shows pictures; on its own,
+		// Follow owns the host terminal and is its own image host, as chat
+		// is. A seams.image_previews the TUI refuses turns them off, and
+		// Follow says why once, as chat does.
+		var standalone *standaloneImages
+		limit, limitErr := prefs.ImagePreviews()
+		if ownsTerminalImages(&chatPreviews{conn: pictures.conn}, os.Getenv("YOLOCTL_TUI"), prefs.ImagesEnabled()) {
+			standalone = newFollowImages(cmd.Context(), nav.Context, limit)
+			standalone.configureFollow(&opts)
+		} else {
+			pictures.configure(&opts)
+		}
+		opts.PictureLimit = limit
+		if limitErr != nil {
+			opts.PreviewImage, opts.PicturesRefused = nil, limitErr.Error()
+		}
 		opts.Navigation = nav
 		opts.OpenFile = func(t filelink.Target) tea.Cmd {
 			return func() tea.Msg { return followview.ActionResultMsg{Err: open(t), Text: "Opened file in follow"} }
@@ -236,7 +256,11 @@ Fragments open the file only. A failed read marks the last display stale.
 			defer client.Close()
 			opts.Mermaid = client
 		}
-		return followRun(cmd.Context(), opts)
+		err = followRun(cmd.Context(), opts)
+		if standalone != nil {
+			standalone.close(os.Stdout) // free this view's pictures on the host terminal
+		}
+		return err
 	}}
 	cmd.Flags().String("space", "", "Space whose grants and VM contain the file")
 	cmd.Flags().BoolVar(&host, "host", false, "Read an explicitly selected host file instead of the VM")

@@ -129,7 +129,7 @@ func markdownParityBytes(t *testing.T) []byte {
 			}{{"wc", ansi.WcWidth}, {"grapheme", ansi.GraphemeWidth}} {
 				for _, source := range []bool{false, true} {
 					var srcs []lineSrc
-					lines := displayLinesMap(method.wm, in.text, source, theme, "me", &srcs, nil, nil, "", nil)
+					lines := displayLinesMap(method.wm, in.text, source, theme, "me", &srcs, nil, nil, "", nil, nil)
 					if in.name == "preview" && !source {
 						// One key per reference; the table cell's stays the token.
 						lines = substitute(lines, []string{"↗ author: a loaded message", ""}, theme)

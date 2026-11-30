@@ -163,8 +163,9 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	if len(tokens) > 0 && len(previewArtifacts(msg)) > 0 {
 		previewID = msg.ID
 	}
-	// A chip's Show button exists only while a preview can be shown.
 	show := m.canPreview(msg) || m.previewShown(msg)
+	// A linked chip needs a server ID. Confirmation changes the picture cache key.
+	pictures := msg.ID != "" && (m.canShowPictures() || m.previewShown(msg))
 	refs := chipRefs(msg)
 	states := make([]chipState, len(refs))
 	var marks strings.Builder
@@ -185,12 +186,12 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 	// The key is the text and the rest of what it is drawn with, compared
 	// part by part: the text is the same string as at the last call for an
 	// unchanged message, so no copy of it is built.
-	cacheRest := strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + marks.String() + "\x00" + chipW
+	cacheRest := strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + strconv.FormatBool(pictures) + m.shownPictureMarks(msg) + "\x00" + marks.String() + "\x00" + chipW
 	body, ok := m.bodyCache[key]
 	changed := false
 	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
 		changed = true
-		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: text, rest: cacheRest, source: m.source, me: m.self, width: -1, commandSource: commandSource}
+		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: m.source, me: m.self, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
 		// map for exactly the lines it returns) when chat draws diagrams.
 		// source is the text command fences are decided on for this parse:
@@ -200,9 +201,9 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 			if m.opts.Mermaid != nil && !m.source {
 				return m.parseDiagrams(key, text, width, &next) // drawings are for this width
 			}
-			return displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, nil, nil, m.opts.Commands, source, chatimage.NeutralizeText, m.linkPolicy(key, msg.Text))
+			return displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, nil, nil, m.opts.Commands, source, chatimage.NeutralizeText, m.imagePolicy(msg, msg.Text, pictures), m.linkPolicy(key, msg.Text))
 		}
-		base := parse(text, commandSource)
+		base := m.localPictureChips(parse(text, commandSource), msg, key)
 		if len(tokens) > 0 {
 			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, states, m.theme, m.widthMethod, width)
 			switch {

@@ -317,9 +317,9 @@ a privileged box without the operator grant uses its own config root.
 image reads. Host-terminal copy/paste remains independent; native clipboard
 reads inside a box are unsupported. [3](#source-3) [13](#source-13)
 `seams.images` (default on, read at TUI start) independently allows chat image
-previews; off gives chat panes no image channel. `seams.image_previews`
-(default 1) is how many a chat shows at once; below 1 is refused and points to
-`seams.images: false`. [47](#source-47)
+previews and linked pictures; off gives chat and Follow panes no image channel.
+`seams.image_previews` (default 1) is how many a chat or Follow view shows at
+once; below 1 is refused and points to `seams.images: false`. [47](#source-47) [71](#source-71)
 
 [FACT] OSC 52 writes are validated at the outer host boundary; OSC 52 reads
 are denied and writes excluded from replay. Managed views separately handle
@@ -402,6 +402,16 @@ re-shows one without another read; a chat pane's end or a capability change
 empties that cache. Standalone `yoloctl chat` outside a TUI is its own image
 host with the same probe, bounds, cache and placeholder filter.
 [7](#source-7) [47](#source-47) [49](#source-49) [50](#source-50)
+
+[FACT] A Markdown picture of a local file (a link with `!` before it) reads "▣ alt"
+and, once its file is admitted as a link would be and the view can show
+pictures, offers Show. In Follow and chat, Show reads the file afresh (at most
+4 MiB, never from the cache) inside the view's navigation context and draws it
+under its line; while it is shown the caption stays without Show, and a
+table cell shows the caption alone. In chat it is one more preview of its
+message, refitted and stepped through as posted images are. Standalone
+`yoloctl follow` is its own image host as chat is. A web address stays a link.
+[71](#source-71)
 
 [DERIVED] Passing these tests cannot establish native terminal equivalence.
 Claims must name the tested terminal versions/configurations and distinguish
@@ -506,7 +516,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2694-L2758) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2696-L2760) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -566,3 +576,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 68. <a id="source-68"></a> [TUI palette reuse](../digests/tui-palette-reuse.md).
 69. <a id="source-69"></a> [Your call: remembered Dismiss](../digests/chat-your-call-dismiss.md).
 70. <a id="source-70"></a> [Your call: boxes outside the chat](../digests/chat-your-call-outside.md).
+71. <a id="source-71"></a> [Markdown pictures of local files](../digests/markdown-images.md).

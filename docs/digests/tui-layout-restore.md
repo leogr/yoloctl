@@ -58,7 +58,7 @@ read-only. [2](#source-2) [6](#source-6) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L305) — `LayoutRestoreMode`, `TUI.LayoutRestore`, the template entry.
+1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L307) — `LayoutRestoreMode`, `TUI.LayoutRestore`, the template entry.
 2. <a id="source-2"></a> [Save and restore](../../internal/tui/layout_restore.go#L37) — `snapshotLayout`, `saveLayout`, `syncLayoutSave`, `restoreLayout`, `keptPane`, `reopenAll`, `reopenAllButton`; tests in layout_restore_test.go.
 3. <a id="source-3"></a> [Layout file](../../internal/tui/layout_file.go#L75) — `layoutFilePath`, `writeLayoutFile`, `readLayoutFile`, `checkOpener`.
 4. <a id="source-4"></a> [Closed view](../../internal/tui/term/kept.go#L24) — `Kept`, `Session.Kept`.

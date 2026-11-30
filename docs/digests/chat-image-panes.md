@@ -1,6 +1,6 @@
 # Chat image panes
 
-Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area and hover on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area and hover on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; standalone Follow on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
 
 [FACT] A native chat pane claims the TUI's image channel first thing. Its
 bridge relays the host's capability, ready and error frames to the chat model
@@ -55,6 +55,8 @@ copy keep the original text. [1](#source-1) [3](#source-3)
 [FACT] Standalone `yoloctl chat` is its own image host when it has no TUI
 image channel, `YOLOCTL_TUI` is not `1` and `seams.images` is on; inside a TUI
 without a channel it shows chips and never probes its tab's emulated terminal.
+Standalone `yoloctl follow` uses the same host for its
+[linked pictures](markdown-images.md).
 At start it sends the same version, non-storing graphics and CSI 16t queries
 (again on focus) and advertises the outcome as generation 1. It answers
 requests like the TUI broker: stale, unsupported, a cache hit, busy while its

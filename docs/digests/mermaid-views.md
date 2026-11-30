@@ -71,7 +71,7 @@ a current slow one begins can still wait for it. [4](#source-4) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Parse options](../../internal/markdownview/document.go#L39) — `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`, `IsMermaid`.
+1. <a id="source-1"></a> [Parse options](../../internal/markdownview/document.go#L92) — `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`, `IsMermaid`.
 2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L73) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
 3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L117-L229) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
 4. <a id="source-4"></a> [Follow drawing](../../internal/followview/mermaid.go#L22) — `drawBudget`, eligibility, attempt lifetimes, fallback timer and queue.
@@ -81,4 +81,4 @@ a current slow one begins can still wait for it. [4](#source-4) [9](#source-9)
 8. <a id="source-8"></a> [Chat wiring](../../cmd/yoloctl/chat_view.go#L1) — `configureChatDiagrams`; `TestChatDiagramsFollowPreferenceAndHost` in chat_browser_test.go; `Client.Lookup`, `OnHost` in internal/mermaid/client.go.
 9. <a id="source-9"></a> [Chat drawing](../../internal/chatui/mermaid.go#L1) — `diagramFor`, `parseDiagrams`, `fenceLines`, `settleDiagrams`, `visibleFences`, `rebuildDiagramBodies`, `holdReadingPosition`, `carryLine`, `requestDiagram`, `diagramResult`; `body` in transcript.go, `buildTranscript` in view.go, Quote lookups in quote.go.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling across the boundary and inside a message, partly visible fence, tall drawings settle, resize while rendering, transient answer and height-only retry, reading position across drawings, no renderer; `FuzzCarryLine`.
-11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L330) — `work`, link admissions and result updates.
+11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L371) — `work`, link admissions and result updates.

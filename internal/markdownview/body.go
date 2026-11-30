@@ -159,8 +159,9 @@ const MaxBodyRows = 16384
 
 // parseLines optionally records where each display line comes from in
 // Plain(text), one LineSource per display line. Display is identical either way.
-func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, cards map[int]CommandCard, preserveControls ...bool) []DisplayLine {
+func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, images ImagePolicy, cards map[int]CommandCard, preserveControls ...bool) []DisplayLine {
 	var out []DisplayLine
+	images = numberPictures(images)
 	fence, fences := "", 0
 	openerAt := 0   // the open fence's opener line offset in Plain(text)
 	openerSrcs := 0 // len(*srcs) right after the open fence's opener
@@ -209,7 +210,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		// A rejected table's lines are text: scan them once, as the main
 		// loop does.
-		table, n := TableLines(wm, lines[k:], theme, decorate, links)
+		table, n := tableLines(wm, lines[k:], theme, decorate, links, images)
 		if table == nil && n > 0 {
 			noTable = k + n
 		}
@@ -306,7 +307,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		tableLimit := false
 		// A fence opener always wins over a table, even with pipes in it.
 		if !source && fence == "" && idx >= literal && FenceMarker(strings.TrimLeft(line, " ")) == "" {
-			table, n := TableLines(wm, lines[idx:], theme, decorate, links)
+			table, n := tableLines(wm, lines[idx:], theme, decorate, links, images)
 			if table != nil {
 				// A blank or whitespace-only neighbour already separates the
 				// table; the message's own edges need nothing.
@@ -485,7 +486,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 			if srcs != nil || strip.tags {
 				inline = &SourceMap{Hi: len(dl.Text)}
 			}
-			dl.Text, spans = InlineMarkdownMap(dl.Text, st, theme, inline, links)
+			dl.Text, spans = inlineMarkdownMap(dl.Text, st, theme, inline, links, images)
 			for _, sp := range spans {
 				p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto}
 				if sp.Classified {
@@ -618,7 +619,7 @@ func quoteDepth(line string) int {
 
 // tableCell renders one table cell's text: inline Markdown and the inline
 // tags of C1, a <br> shown as one space recorded as a forced break.
-func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links LinkPolicy) struct {
+func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links LinkPolicy, images ImagePolicy) struct {
 	text   string
 	pieces []Piece
 	breaks []int
@@ -644,7 +645,7 @@ func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links Lin
 		text = b.String()
 		m = &SourceMap{Hi: len(text)}
 	}
-	shown, spans := InlineMarkdownMap(text, st, theme, m, links)
+	shown, spans := inlineMarkdownMap(text, st, theme, m, links, images)
 	out.text = shown
 	for _, sp := range spans {
 		p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto}
@@ -1319,6 +1320,13 @@ func TableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 	if len(policies) > 0 {
 		links = policies[0]
 	}
+	return tableLines(wm, lines, theme, decorate, links, nil)
+}
+
+// tableLines is TableLines whose cells show picture references as images
+// classifies them, caption only (cellPictures).
+func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy) (out []DisplayLine, n int) {
+	images = cellPictures(images)
 	if len(lines) < 2 {
 		return nil, 0
 	}
@@ -1352,7 +1360,7 @@ func TableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 	for r, cells := range rows {
 		st := spaceview.Style{FG: theme.Text, Bold: r == 0}
 		for c, raw := range cells {
-			cl := tableCell(ExpandTabs(wm, raw), st, theme, links)
+			cl := tableCell(ExpandTabs(wm, raw), st, theme, links, images)
 			shown[r] = append(shown[r], cell{cl.text, cl.pieces, cl.breaks})
 			breaks = breaks || len(cl.breaks) > 0
 			for _, seg := range segments(cl.text, cl.breaks) {

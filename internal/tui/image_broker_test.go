@@ -368,19 +368,21 @@ func TestBrokerCancelsAnEndedPanesJob(t *testing.T) {
 	}
 }
 
-// seams.images off gives chat panes no image channel at all.
+// seams.images off gives chat and Follow panes no image channel at all;
+// other panes never get one.
 func TestImagesSeamOffGivesChatNoChannel(t *testing.T) {
 	m := newTestModel(t, 80, 8)
-	if m.chatImageHandler([]string{"chat"}) == nil {
-		t.Fatal("chat pane has no image channel with previews on")
+	follow := []string{"follow", "--space", "dev", "--", "/workdir/README.md"}
+	if m.paneImageHandler([]string{"chat"}, nil) == nil || m.paneImageHandler(follow, nil) == nil {
+		t.Fatal("a chat or Follow pane has no image channel with previews on")
+	}
+	if m.paneImageHandler([]string{"space", "view"}, nil) != nil {
+		t.Fatal("a space view has an image channel")
 	}
 	off := false
 	m.cfg.Seams.Images = &off
-	if m.chatImageHandler([]string{"chat"}) != nil {
-		t.Fatal("chat pane has an image channel with seams.images off")
-	}
-	if m.chatImageHandler([]string{"space", "view"}) != nil {
-		t.Fatal("a non-chat pane has an image channel")
+	if m.paneImageHandler([]string{"chat"}, nil) != nil || m.paneImageHandler(follow, nil) != nil {
+		t.Fatal("a pane has an image channel with seams.images off")
 	}
 }
 

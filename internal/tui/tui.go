@@ -31,6 +31,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/config"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/logging/logtheme"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/terminal"
@@ -905,6 +906,7 @@ func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
 	// A pane's requests name it, so an empty pane of its tab can take them;
 	// one arriving before Start returns names no pane.
 	var self atomic.Pointer[term.Session]
+	nav := &atomic.Pointer[filelink.Context]{} // registered once over the pane's private channel
 	resumeKind := termio.ResumeTargetNone
 	if !m.standalone {
 		resumeKind = resumeTargetKind(args)
@@ -922,8 +924,8 @@ func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
 		OnOSC52:          m.handleOSC52Output,
 		OnBell:           m.paneBellHandler(&self),
 		OnBrowser:        m.browserHandler(),
-		OnTabRequest:     m.tabRequestHandler(args, &self),
-		OnImage:          m.chatImageHandler(args),
+		OnTabRequest:     m.tabRequestHandler(args, &self, nav),
+		OnImage:          m.paneImageHandler(args, nav),
 		ImageCopy:        isChatView(args),
 		StepClicks:       true,
 		ResumeTargetKind: resumeKind,

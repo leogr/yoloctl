@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/termio"
@@ -35,6 +36,9 @@ const (
 	MaxArtifactBytes = 4 << 20
 	maxTokenBytes    = 64
 )
+
+// SourceFile names a preview of a picture a document links to.
+const SourceFile = "file"
 
 // Operations. Host → child: capability, ready, error, shown. Child → host:
 // preview, release.
@@ -82,6 +86,11 @@ type Frame struct {
 	SHA256    string `json:"sha256,omitempty"`
 	// Chip is the attachment chip text the pane shows, recorded for copy.
 	Chip string `json:"chip,omitempty"`
+	// Source is SourceFile for a picture a document links to, read from
+	// Path inside the pane's registered navigation context; empty is the
+	// artifact tuple above.
+	Source string `json:"source,omitempty"`
+	Path   string `json:"path,omitempty"`
 
 	// ready / release
 	Token string `json:"token,omitempty"`
@@ -125,6 +134,21 @@ func (f Frame) Validate() error {
 		}
 		if f.MaxCols < 1 || f.MaxCols > MaxPreviewCells || f.MaxRows < 1 || f.MaxRows > MaxPreviewCells {
 			return errors.New("image preview needs a width and a height of 1 to 256 cells")
+		}
+		if f.Source == SourceFile {
+			// A linked picture: a clean absolute path and its caption;
+			// the host decides whether the pane may read it.
+			allowed = set("Generation", "Request", "Source", "Path", "Chip", "MaxCols", "MaxRows")
+			if !filelink.CleanAbsolute(f.Path) {
+				return errors.New("image preview needs a clean absolute path")
+			}
+			if !validChip(f.Chip) {
+				return errors.New("image preview needs a printable caption of at most 512 bytes")
+			}
+			break
+		}
+		if f.Source != "" {
+			return fmt.Errorf("image preview source %q", f.Source)
 		}
 		for _, id := range []string{f.RoomID, f.DiskID, f.HumanID, f.ChannelID} {
 			if layout.ValidateIdentity(id) != nil {
@@ -187,6 +211,7 @@ func (f Frame) present() map[string]bool {
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",
 		"Token": f.Token != "", "ID": f.ID != 0, "Cols": f.Cols != 0, "Rows": f.Rows != 0,
 		"Code": f.Code != "", "Format": f.Format != "", "Animated": f.Animated, "Auto": f.Auto,
+		"Source": f.Source != "", "Path": f.Path != "",
 	}
 }
 

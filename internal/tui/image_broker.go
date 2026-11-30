@@ -7,9 +7,11 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatimage"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/term"
 )
@@ -30,10 +32,35 @@ const (
 // unavailable. It must accept only the frame's exact size and hash.
 var ReadChatArtifact func(ctx context.Context, space string, f chatimage.Frame) ([]byte, error)
 
+// ReadLinkedImage reads one picture a document links to, at path inside the
+// pane's registered navigation context, through that context's boundary
+// (the host's bounded open, or the VM reader with the space's grants
+// checked again). cmd/yoloctl sets it; nil means such pictures are
+// unavailable.
+var ReadLinkedImage func(ctx context.Context, c filelink.Context, path string) ([]byte, error)
+
 type imageMsg struct {
 	session *term.Session
 	frame   chatimage.Frame
 	space   string // the pane's space ("" = default), fixed at its launch
+	// follow marks a Follow pane: it may ask only for linked pictures.
+	follow bool
+	// nav is the navigation context the pane registered, nil until then.
+	nav *atomic.Pointer[filelink.Context]
+}
+
+// linkedImage is a file request's pane context, or false when the pane may
+// not read that path: no context yet, or a path its context does not admit.
+func (msg imageMsg) linkedImage() (filelink.Context, bool) {
+	if msg.nav == nil {
+		return filelink.Context{}, false
+	}
+	c := msg.nav.Load()
+	if c == nil {
+		return filelink.Context{}, false
+	}
+	t := filelink.Target{Mode: c.Mode, Space: c.Space, Root: c.Root, Path: msg.frame.Path}
+	return *c, c.Accept(t)
 }
 
 // imageJob is the one fetch/decode in flight for the whole TUI.
@@ -77,15 +104,15 @@ type imageBroker struct {
 // imageHandler is OnImage for native chat panes: it only queues the frame
 // and wakes the event loop; it never blocks.
 func (m *model) imageHandler() func(*term.Session, chatimage.Frame) {
-	return m.imageHandlerFor("")
+	return m.imageHandlerFor("", false, nil)
 }
 
-func (m *model) imageHandlerFor(space string) func(*term.Session, chatimage.Frame) {
+func (m *model) imageHandlerFor(space string, follow bool, nav *atomic.Pointer[filelink.Context]) func(*term.Session, chatimage.Frame) {
 	return func(s *term.Session, f chatimage.Frame) {
 		b := &m.images
 		b.mu.Lock()
 		if len(b.inbox) < imageInboxCap {
-			b.inbox = append(b.inbox, imageMsg{s, f, space})
+			b.inbox = append(b.inbox, imageMsg{session: s, frame: f, space: space, follow: follow, nav: nav})
 		}
 		b.mu.Unlock()
 		m.wake()
@@ -215,6 +242,9 @@ func (m *model) flushImageDeletes() tea.Cmd {
 // answerPreview replies to one preview request: stale, unsupported or busy
 // at once, otherwise it starts the single fetch/decode job.
 func (m *model) answerPreview(msg imageMsg) tea.Cmd {
+	if msg.frame.Source == chatimage.SourceFile || msg.follow {
+		return m.answerLinkedImage(msg)
+	}
 	b := &m.images
 	a := b.advertised
 	key := chatimage.CacheKey(msg.frame, m.hostGeometry.width, m.hostGeometry.height)
@@ -333,7 +363,11 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 		reply("failed")
 		return nil
 	}
-	b.cache.Put(chatimage.CacheKey(f, job.cellW, job.cellH), job.prepared)
+	if f.Source != chatimage.SourceFile {
+		// A linked picture is read afresh at every Show: its file can
+		// change at the same path, so it is never answered from the cache.
+		b.cache.Put(chatimage.CacheKey(f, job.cellW, job.cellH), job.prepared)
+	}
 	var cmds []tea.Cmd
 	if live[s] {
 		cmds = append(cmds, m.showPrepared(s, f, job.generation, job.prepared))
@@ -442,12 +476,20 @@ func (m *model) deleteOwnedImages(w io.Writer) {
 	}
 }
 
-// chatImageHandler gives only native chat panes the image channel.
-func (m *model) chatImageHandler(args []string) func(*term.Session, chatimage.Frame) {
-	if !isChatView(args) || !m.cfg.ImagesEnabled() {
+// paneImageHandler gives native chat and Follow panes the image channel. A
+// chat pane may ask for posted files and linked pictures, a Follow pane for
+// linked pictures only; nav is the navigation context the pane registers.
+func (m *model) paneImageHandler(args []string, nav *atomic.Pointer[filelink.Context]) func(*term.Session, chatimage.Frame) {
+	if !m.cfg.ImagesEnabled() {
 		return nil // seams.images off: no channel, so no probe, download or graphics
 	}
-	return m.imageHandlerFor(chatPaneSpace(args, m.ctxSpace))
+	if isChatView(args) {
+		return m.imageHandlerFor(chatPaneSpace(args, m.ctxSpace), false, nav)
+	}
+	if v, ok := parseReopenView(args); ok && v.kind == "follow" {
+		return m.imageHandlerFor(v.space, true, nav)
+	}
+	return nil
 }
 
 // chatPaneSpace is the space a chat pane was launched for: its --space flag,
@@ -462,4 +504,59 @@ func chatPaneSpace(args []string, pinned string) string {
 		}
 	}
 	return pinned
+}
+
+// answerLinkedImage answers a request for a picture a document links to,
+// and any request from a Follow pane: a Follow pane may ask for nothing
+// else. The picture is read afresh through the pane's own navigation
+// context, never answered from the cache and never joined to another read,
+// and a person's request ends an automatic read as for posted files.
+func (m *model) answerLinkedImage(msg imageMsg) tea.Cmd {
+	b := &m.images
+	a := b.advertised
+	c, admitted := msg.linkedImage()
+	code := ""
+	switch {
+	case msg.frame.Source != chatimage.SourceFile || !admitted:
+		code = "denied"
+	case msg.frame.Generation != a.generation:
+		code = "stale"
+	case !a.supported || !m.imagesSupported():
+		code = "unsupported"
+	case ReadLinkedImage == nil:
+		code = "unavailable"
+	}
+	if j := b.job; code == "" && j != nil {
+		if j.msg.frame.Auto {
+			j.cancel()
+			b.job = nil
+			m.sendImage(j.msg.session, chatimage.Frame{Op: chatimage.OpError, Generation: a.generation, Request: j.msg.frame.Request, Code: "busy"})
+			for _, f := range j.followers {
+				m.sendImage(f.session, chatimage.Frame{Op: chatimage.OpError, Generation: a.generation, Request: f.frame.Request, Code: "busy"})
+			}
+		} else {
+			code = "busy"
+		}
+	}
+	if code != "" {
+		m.sendImage(msg.session, chatimage.Frame{Op: chatimage.OpError, Generation: a.generation, Request: msg.frame.Request, Code: code})
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), hostFailSafe)
+	job := &imageJob{msg: msg, generation: a.generation, cellW: m.hostGeometry.width, cellH: m.hostGeometry.height, cancel: cancel}
+	b.job = job
+	read, path := ReadLinkedImage, msg.frame.Path
+	go func() {
+		defer cancel()
+		data, err := read(ctx, c, path)
+		var prepared chatimage.Prepared
+		if err == nil {
+			prepared, err = chatimage.Prepare(data, job.cellW, job.cellH, msg.frame.MaxCols, msg.frame.MaxRows)
+		}
+		b.mu.Lock()
+		job.prepared, job.err, job.done = prepared, err, true
+		b.mu.Unlock()
+		m.wake()
+	}()
+	return nil
 }

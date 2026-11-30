@@ -1,6 +1,6 @@
 # Chat image fetch
 
-Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
 
 [FACT] A fixed, embedded Python relay reads one artifact inside the confined
 chat runtime: it runs only `airc artifact download --config CONFIG UUID PATH`
@@ -64,7 +64,8 @@ job, and the TUI deletes every image it still owns when it exits.
 
 [FACT] Each prepared PNG is kept in an in-memory LRU (`chatimage.Cache`, one
 per image host) of at most 8 entries and 16 MiB, keyed by the artifact ID and hash, the room, disk, human and channel
-IDs, the cell size and the requested area. A later request with the same key, still current and
+IDs, the cell size and the requested area; a [linked picture](markdown-images.md)
+is never kept. A later request with the same key, still current and
 supported, is transmitted again from the cache under a new ID and token without
 another read, even while a job runs. The end of any chat pane with an image
 channel and every new capability generation empty it; it lives only as long as

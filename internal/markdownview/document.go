@@ -15,6 +15,7 @@ const (
 	IntentNone           ActionKind = 0
 	IntentURL            ActionKind = 1
 	IntentLocalFile      ActionKind = 32
+	IntentImage          ActionKind = 33 // Show the picture at Value (an admitted picture reference)
 	IntentCopyCode       ActionKind = 7
 	IntentToggleTableRow ActionKind = 8
 )
@@ -25,9 +26,61 @@ type Decorator func(text string, pieces []Piece, theme spaceview.Theme, prose bo
 
 type LinkPolicy func(destination string) Action
 
+// Picture is one picture reference, ![alt](dest), as an ImagePolicy sees
+// it. N is its place among the parse's references outside tables, counted
+// whether or not the policy calls it a picture, so it names the occurrence
+// whatever is admitted. A table cell's reference has InTable set, shows its
+// caption alone, and is not counted.
+type Picture struct {
+	Destination, Alt string
+	N                int
+	InTable          bool
+}
+
+// ImagePolicy classifies a picture reference. picture false means the view
+// shows no picture from it: the reference stays the link it was. Otherwise
+// the reference shows as a caption, and the action says what it offers:
+// IntentLocalFile is a picture the view can show now (the caption gets Show,
+// an IntentImage with the same Value and Extra), IntentImage is one shown
+// now (the caption carries the action, which hides it, and gets no Show),
+// IntentNone with the destination asks for its admission as a link would,
+// and anything else is the caption alone.
+type ImagePolicy func(Picture) (act Action, picture bool)
+
+// numberPictures numbers the references of one parse for images.
+func numberPictures(images ImagePolicy) ImagePolicy {
+	if images == nil {
+		return nil
+	}
+	n := 0
+	return func(p Picture) (Action, bool) {
+		if !p.InTable {
+			p.N = n
+			n++
+		}
+		return images(p)
+	}
+}
+
+// cellPictures is a table cell's policy: a picture shows its caption alone,
+// with no Show and no link, and what the view calls no picture stays a link.
+func cellPictures(images ImagePolicy) ImagePolicy {
+	if images == nil {
+		return nil
+	}
+	return func(p Picture) (Action, bool) {
+		p.InTable = true
+		if _, picture := images(p); !picture {
+			return Action{}, false
+		}
+		return Action{}, true
+	}
+}
+
 type ParseOptions struct {
 	// Links classifies explicit Markdown destinations from caller admission data.
 	Links     LinkPolicy
+	Images    ImagePolicy // classifies picture references; nil leaves them links
 	Method    ansi.Method
 	Theme     spaceview.Theme
 	Source    bool
@@ -189,7 +242,7 @@ func Parse(text string, options ParseOptions) Document {
 		var unused []LineSource
 		sources = &unused
 	}
-	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links, cards)
+	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links, options.Images, cards)
 	return doc
 }
 

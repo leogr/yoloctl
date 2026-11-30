@@ -15,13 +15,16 @@ import (
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/filelink"
 )
 
 // Standalone human chat owns its host terminal, so it is its own image host:
 // it probes the terminal once, reads, prepares and draws previews itself and
 // filters every frame so that only its one preview's placeholder cells
 // display, as the outer TUI does for a chat pane. It shares the TUI's probe,
-// preparation, ID, cache and filter code (internal/chatimage).
+// preparation, ID, cache and filter code (internal/chatimage). Standalone
+// yoloctl follow uses the same host for the pictures its document links to
+// (follow_image_standalone.go).
 
 const (
 	standaloneUnknown = iota
@@ -35,6 +38,10 @@ type standaloneImages struct {
 	space string
 	read  func(context.Context, string, chatimage.Frame) ([]byte, error)
 	send  func(tea.Msg) // the program's Send, for finished jobs
+	// nav is the view's pinned navigation context, which a linked picture
+	// (the file source) is read inside; nil serves none. readFile reads it.
+	nav      *filelink.Context
+	readFile func(context.Context, filelink.Context, string) ([]byte, error)
 
 	state        int
 	probe        *chatimage.Probe
@@ -83,7 +90,7 @@ func ownsTerminalImages(previews *chatPreviews, yoloctlTUI string, enabled bool)
 func newStandaloneImages(ctx context.Context, space string, read func(context.Context, string, chatimage.Frame) ([]byte, error)) *standaloneImages {
 	var seed [4]byte
 	_, _ = rand.Read(seed[:])
-	return &standaloneImages{ctx: ctx, space: space, read: read, ids: chatimage.NewIDs(binary.BigEndian.Uint32(seed[:])), limit: 1}
+	return &standaloneImages{ctx: ctx, space: space, read: read, readFile: readLinkedImage, ids: chatimage.NewIDs(binary.BigEndian.Uint32(seed[:])), limit: 1}
 }
 
 // configure installs the preview callbacks. Identities are captured when the
@@ -105,11 +112,13 @@ func standalonePreviewRequest(header chatstream.Header, req chatui.PreviewReques
 	return standalonePreviewMsg{req: req, frame: frame, err: err}
 }
 
-// standaloneChat wraps the chat model: image messages stay here, everything
-// else reaches chat, and its frames are filtered.
+// standaloneChat wraps the view's model: image messages stay here,
+// everything else reaches the view, and its frames are filtered. translate,
+// when set, turns the host's replies into the view's own messages.
 type standaloneChat struct {
-	inner tea.Model
-	img   *standaloneImages
+	inner     tea.Model
+	img       *standaloneImages
+	translate func(tea.Msg) tea.Msg
 }
 
 func (img *standaloneImages) wrap(inner tea.Model) tea.Model {
@@ -128,6 +137,9 @@ func (c *standaloneChat) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	imgCmd, handled := c.img.update(msg)
 	if handled {
 		return c, imgCmd
+	}
+	if c.translate != nil {
+		msg = c.translate(msg)
 	}
 	var cmd tea.Cmd
 	c.inner, cmd = c.inner.Update(msg)
@@ -250,13 +262,17 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 		return previewError(req, "stale")
 	case !img.supported():
 		return previewError(req, "unsupported")
+	case msg.frame.Source == chatimage.SourceFile:
+		return img.answerFile(msg)
+	case img.read == nil:
+		return previewError(req, "unavailable") // a view without posted files: no reader call
 	}
 	// Before the cache: a person's request, even one the cache answers,
 	// ends an automatic read, so its late result never replaces theirs.
 	var superseded []tea.Cmd
 	if j := img.job; j != nil {
 		switch {
-		case chatimage.CacheKey(j.frame, j.cellW, j.cellH) == chatimage.CacheKey(msg.frame, img.cellW, img.cellH):
+		case j.frame.Source != chatimage.SourceFile && chatimage.CacheKey(j.frame, j.cellW, j.cellH) == chatimage.CacheKey(msg.frame, img.cellW, img.cellH):
 			// The same file at the same size: its own placement from that read.
 			j.followers = append(j.followers, msg)
 			if !msg.frame.Auto {
@@ -265,32 +281,62 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 			return nil
 		case j.frame.Auto && !msg.frame.Auto:
 			// A person's request never waits for an automatic one.
-			j.cancel()
-			img.job = nil
-			superseded = append(superseded, previewError(j.req, "busy"))
-			for _, f := range j.followers {
-				superseded = append(superseded, previewError(f.req, "busy"))
-			}
+			superseded = img.endJob(j)
 		}
 	}
 	if p, ok := img.cache.Get(chatimage.CacheKey(msg.frame, img.cellW, img.cellH)); ok {
 		return tea.Batch(append(superseded, img.show(req, p))...)
 	}
-	if img.read == nil {
-		return previewError(req, "unavailable")
-	}
 	if img.job != nil {
 		return previewError(req, "busy") // another file is being read
 	}
+	// The read captures msg.frame by value. Followers can change job.frame.Auto.
+	read, space := img.read, img.space
+	img.startJob(req, msg.frame, func(ctx context.Context) ([]byte, error) { return read(ctx, space, msg.frame) })
+	return tea.Batch(superseded...)
+}
+
+// answerFile answers a picture a document links to: always a fresh read
+// inside the view's pinned navigation context, never from the cache and
+// never joined with another read. It ends an automatic read as a person's
+// request does.
+func (img *standaloneImages) answerFile(msg standalonePreviewMsg) tea.Cmd {
+	if img.nav == nil || img.readFile == nil {
+		return previewError(msg.req, "unavailable")
+	}
+	var superseded []tea.Cmd
+	if j := img.job; j != nil {
+		if !j.frame.Auto || msg.frame.Auto {
+			return previewError(msg.req, "busy") // another file is being read
+		}
+		superseded = img.endJob(j)
+	}
+	nav, readFile, path := *img.nav, img.readFile, msg.frame.Path
+	img.startJob(msg.req, msg.frame, func(ctx context.Context) ([]byte, error) { return readFile(ctx, nav, path) })
+	return tea.Batch(superseded...)
+}
+
+// endJob cancels job j, answering it and its followers busy.
+func (img *standaloneImages) endJob(j *standaloneJob) []tea.Cmd {
+	j.cancel()
+	img.job = nil
+	out := []tea.Cmd{previewError(j.req, "busy")}
+	for _, f := range j.followers {
+		out = append(out, previewError(f.req, "busy"))
+	}
+	return out
+}
+
+// startJob starts this process's single read/decode job: read, then
+// prepare, and the program learns when it is done.
+func (img *standaloneImages) startJob(req chatui.PreviewRequest, frame chatimage.Frame, read func(context.Context) ([]byte, error)) {
 	ctx, cancel := context.WithTimeout(img.ctx, chatViewRequestTimeout)
-	job := &standaloneJob{req: req, frame: msg.frame, generation: img.generation, cellW: img.cellW, cellH: img.cellH, cancel: cancel}
+	job := &standaloneJob{req: req, frame: frame, generation: img.generation, cellW: img.cellW, cellH: img.cellH, cancel: cancel}
 	img.job = job
-	// The read gets its own copy of the frame: a follower that joins it
-	// marks job.frame a person's on this goroutine meanwhile.
-	read, space, send, frame := img.read, img.space, img.send, job.frame
+	send := img.send
 	go func() {
 		defer cancel()
-		data, err := read(ctx, space, frame)
+		data, err := read(ctx)
 		if err == nil {
 			job.prepared, err = chatimage.Prepare(data, job.cellW, job.cellH, frame.MaxCols, frame.MaxRows)
 		}
@@ -302,7 +348,6 @@ func (img *standaloneImages) answer(msg standalonePreviewMsg) tea.Cmd {
 			send(standaloneJobDone{job: job})
 		}
 	}()
-	return tea.Batch(superseded...)
 }
 
 // finish consumes the finished job: a result for an older generation, a
@@ -334,7 +379,10 @@ func (img *standaloneImages) finish(job *standaloneJob) tea.Cmd {
 	case job.err != nil:
 		return each("failed")
 	}
-	img.cache.Put(chatimage.CacheKey(job.frame, job.cellW, job.cellH), job.prepared)
+	if job.frame.Source != chatimage.SourceFile {
+		// A linked picture is read afresh at each Show.
+		img.cache.Put(chatimage.CacheKey(job.frame, job.cellW, job.cellH), job.prepared)
+	}
 	cmds := make([]tea.Cmd, 0, len(reqs))
 	for _, r := range reqs {
 		cmds = append(cmds, img.show(r, job.prepared))

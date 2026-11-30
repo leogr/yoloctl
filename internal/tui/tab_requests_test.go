@@ -12,12 +12,12 @@ import (
 func TestOnlySpaceViewAndChatTabsGetRequestChannel(t *testing.T) {
 	m := &model{}
 	for _, args := range [][]string{{"space", "view"}, {"sp", "view", "dev"}, {"chat"}, {"chat", "--space", "dev"}} {
-		if m.tabRequestHandler(args, new(atomic.Pointer[term.Session])) == nil {
+		if m.tabRequestHandler(args, new(atomic.Pointer[term.Session]), nil) == nil {
 			t.Errorf("%v has no request channel", args)
 		}
 	}
 	for _, args := range [][]string{{"box", "attach", "x"}, {"space", "ssh"}, {"space"}, {"box", "view"}, {"chat", "status"}, {"chat", "--help"}} {
-		if m.tabRequestHandler(args, new(atomic.Pointer[term.Session])) != nil {
+		if m.tabRequestHandler(args, new(atomic.Pointer[term.Session]), nil) != nil {
 			t.Errorf("%v was offered a request channel", args)
 		}
 	}

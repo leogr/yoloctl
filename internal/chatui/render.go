@@ -85,7 +85,8 @@ type viewAnchor struct {
 // cachedBody keeps a message's display lines (dependent on the width method) and
 // their rows at the last width.
 type cachedBody struct {
-	links markdownview.LinkPolicy
+	links  markdownview.LinkPolicy
+	images markdownview.ImagePolicy
 	// text and rest are the cache key: the drawn text, and the chips,
 	// preview ID, Show, chip states and chip width it was drawn with.
 	text, rest, me string

@@ -340,6 +340,7 @@ const (
 // Model implements tea.Model. Feed transport messages via the hosting program.
 type Model struct {
 	fileLinks     map[linkCacheKey]filelink.Admissions
+	localPictures map[string]map[int]string // each message's admitted picture destinations by reference (pictures.go)
 	linkJobs      *linkJobs
 	linksBusy     bool
 	linksOpening  bool

@@ -171,6 +171,7 @@ type guestRequest struct {
 }
 type guestResponse struct {
 	Snapshot
+	Image   string            `json:"image,omitempty"` // read-image: the picture's bytes, base64
 	Entries []string          `json:"entries"`
 	Probes  map[string]string `json:"probes,omitempty"`
 	Error   string            `json:"error"`
@@ -220,6 +221,11 @@ func (r VMReader) List(ctx context.Context, path, prefix string) ([]string, erro
 	return result.Entries, nil
 }
 func (r VMReader) call(ctx context.Context, req guestRequest) (guestResponse, error) {
+	return r.callLimit(ctx, req, 3<<20)
+}
+
+// callLimit is call with its own bound on the reply.
+func (r VMReader) callLimit(ctx context.Context, req guestRequest, limit int) (guestResponse, error) {
 	var result guestResponse
 	roots, err := r.Authority(ctx)
 	if err != nil {
@@ -274,7 +280,7 @@ func (r VMReader) call(ctx context.Context, req guestRequest) (guestResponse, er
 		}
 		return err
 	}
-	output := &boundedBuffer{limit: 3 << 20}
+	output := &boundedBuffer{limit: limit}
 	diagnostic := &boundedBuffer{limit: 4096}
 	err = runVMReaderCommand(ctx, cmd, input, output, diagnostic, vmReaderDrainFailSafe)
 	if ctx.Err() != nil {

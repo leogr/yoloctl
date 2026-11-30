@@ -137,6 +137,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if settingsErr == nil {
 		var open func(filelink.Target) error
 		opts.Navigation, open, settingsErr = fileNavigation(ctx, filelink.Context{Mode: "vm", Space: target.Space, Base: workdir, Root: workdir}, requests)
+		if settingsErr == nil && standalone != nil {
+			// The pictures messages link to are read inside the same context.
+			nav := opts.Navigation.Context
+			standalone.nav = &nav
+		}
 		if settingsErr == nil {
 			opts.OpenFile = func(t filelink.Target) tea.Cmd {
 				return func() tea.Msg { return chatui.ActionResultMsg{Err: open(t), Text: "Opened file in follow"} }

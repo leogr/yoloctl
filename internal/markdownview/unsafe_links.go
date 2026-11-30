@@ -23,6 +23,6 @@ func UnsafeDestinations(text string) map[string]bool {
 			denied[Plain(destination)] = true
 		}
 		return Action{}
-	}, nil, true)
+	}, nil, nil, true)
 	return denied
 }

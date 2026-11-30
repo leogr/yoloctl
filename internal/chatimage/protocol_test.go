@@ -147,3 +147,29 @@ func TestInheritedChannelClaimsAndClearsTheVariable(t *testing.T) {
 		t.Fatalf("absent channel: %v %v", f, err)
 	}
 }
+
+// A linked picture's preview names a clean absolute path and its caption,
+// and nothing of an artifact; any other source is refused.
+func TestFilePreviewFrames(t *testing.T) {
+	ok := Frame{V: ProtocolVersion, Op: OpPreview, Generation: 1, Request: 2, Source: SourceFile, Path: "/workdir/img/flow.png", Chip: "▣ Build flow", MaxCols: 60, MaxRows: 30}
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Frame){
+		"relative path":   func(f *Frame) { f.Path = "img/flow.png" },
+		"unclean path":    func(f *Frame) { f.Path = "/workdir/../etc/x.png" },
+		"no caption":      func(f *Frame) { f.Chip = "" },
+		"an artifact too": func(f *Frame) { f.Artifact = "01234567-89ab-cdef-0123-456789abcdef" },
+		"a room too":      func(f *Frame) { f.RoomID = "0123456789abcdef0123456789abcdef" },
+		"another source":  func(f *Frame) { f.Source = "web" },
+		"no size":         func(f *Frame) { f.MaxCols = 0 },
+		// A linked picture is shown only when a person asks for it.
+		"marked automatic": func(f *Frame) { f.Auto = true },
+	} {
+		f := ok
+		change(&f)
+		if f.Validate() == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

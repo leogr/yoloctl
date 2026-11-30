@@ -10,6 +10,7 @@ import time
 
 WHOLE = 2 << 20
 WINDOW = 1 << 20
+IMAGE = 4 << 20  # a picture's bytes, as chat's previews allow
 
 
 def open_directory(path):
@@ -107,6 +108,26 @@ def read(request):
         os.close(fd)
 
 
+def read_image(request):
+    # One picture a document shows: a regular file of at most IMAGE bytes,
+    # read whole. Its size is checked again on the bytes actually read.
+    fd = open_selected(request)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError('select a readable regular file')
+        data = b''
+        while len(data) <= IMAGE:
+            chunk = os.read(fd, IMAGE + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+        if len(data) > IMAGE:
+            raise ValueError('the picture is larger than 4 MiB')
+        return dict(image=base64.b64encode(data).decode('ascii'), size=len(data), hash=hashlib.sha256(data).hexdigest())
+    finally:
+        os.close(fd)
+
+
 def listing(request):
     fd = open_selected(request, directory=True)
     try:
@@ -158,6 +179,11 @@ try:
         result = dict(probes=probes)
     elif request['op'] == 'list':
         result = listing(request)
+    elif request['op'] == 'read-image':
+        # A person asked for this picture: its read gets the preview job's
+        # two-minute fail-safe, not the poll's short one.
+        signal.alarm(120)
+        result = read_image(request)
     else:
         raise ValueError('unknown follow operation')
 except Exception as error:

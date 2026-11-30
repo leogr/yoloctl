@@ -1,6 +1,6 @@
 # Markdown file and browser navigation
 
-Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes; follow link relayout re-read at `ff82fb098295a0c75de64d0e778ecc6b6b239afa` and accompanying changes.
+Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes; follow link relayout re-read at `ff82fb098295a0c75de64d0e778ecc6b6b239afa` and accompanying changes; pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
 
 [FACT] Native chat and follow classify only explicit Markdown file destinations.
 Chat pins the selected space's controller-owned default workdir as base/root.
@@ -53,8 +53,9 @@ the URL and requires deliberate Ctrl+O with a visible destination; off never
 calls the opener. Esc cancels. Paste, committed text and repeat events cannot
 approve, and browser policy does not govern local file opening. Follow lays a
 view out again for links only when the visible-destination probe admits a new
-target; that relayout reuses the current Mermaid drawing outcome. Clipboard
-behavior is unchanged. [2](#source-2) [4](#source-4) [6](#source-6)
+target; that relayout reuses the current Mermaid drawing outcome. Picture
+references use the same admission ([Markdown pictures](markdown-images.md)).
+Clipboard behavior is unchanged. [2](#source-2) [4](#source-4) [6](#source-6)
 
 [FACT] The bare URL scanner searches for the first ASCII space or TAB in
 the original line suffix and uses the line end on a miss. Trailing punctuation
@@ -68,10 +69,10 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L16) — activateLink, browserKey, browserView; model.go work/Update/mouse/View.
 5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L38) — InlineMarkdownMap; document.go ParseOptions.Links and body.go parseLines/TableLines; the adapter is described in source 8.
 6. <a id="source-6"></a> [Chat admission](../../internal/chatui/file_links.go#L60) — linkPolicy, settleFileLinks, receiveFileLinks, checkedFile; quote.go quoteSource/rendered and mouse.go mouseUp.
-7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L110) — handleFollowRequest, pinFollowSource, navigationForSource; termio/tabrequest.go strict request decoding and follow context/target validation.
+7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L113) — handleFollowRequest, pinFollowSource, navigationForSource; termio/tabrequest.go strict request decoding and follow context/target validation.
 
 8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — Policy adapts already-admitted targets without coupling transport/path types to Markdown or TUI.
 
 9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — UnsafeDestinations reuses the raw block/inline grammar and retains denial before Plain sanitization; linkview.Policy applies it to original native-view source.
 
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L228) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L281) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.

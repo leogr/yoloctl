@@ -131,7 +131,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1341) — `yoloRow`; `chatRows` at L1016.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
 17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L601-L711) — `mouse`, `activateBox`, `attach`.
-18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L32-L107) — request handler and validation.
+18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L32-L110) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L114) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L21-L176) — request wire format.
 21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L66) — popup loading and JSON decoders.

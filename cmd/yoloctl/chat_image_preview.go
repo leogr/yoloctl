@@ -91,6 +91,12 @@ func (c *chatPreviews) relay(send func(tea.Msg)) {
 // chatPreviewFrame is the preview request for req with the room, disk, human
 // and channel identities of header at the moment the person asked.
 func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chatimage.Frame, error) {
+	if req.Path != "" {
+		// A picture the message links to: the host reads it inside this
+		// pane's navigation context (the space's workdir).
+		return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request, Source: chatimage.SourceFile,
+			Path: req.Path, Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows}, nil
+	}
 	id, err := chatImageIdentity(header, req.Channel)
 	if err != nil {
 		return chatimage.Frame{}, err
