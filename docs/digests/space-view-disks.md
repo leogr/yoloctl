@@ -44,8 +44,10 @@ with null bytes. An unmeasured box also has null bytes, never zero. [11](#source
 prints by unique prefix [22](#source-22)) is its box; `sha256:` ChainID names are image layers;
 any other snapshot is BuildKit cache, since its containerd worker uses the
 same namespace. Image blobs (`io.containerd.content.v1.content`) and
-`/var/lib/buildkit` are walked without following symlinks or crossing
-filesystems, each inode once. The remainder is "guest OS and other". A box's
+`/var/lib/buildkit` are walked without following symlinks or crossing mounts,
+each inode once. The same walk measures each separate box cache. Mount IDs
+keep files counted on the guest root overlay when their device IDs differ
+from the cache directory's. The remainder is "guest OS and other". A box's
 home, `/tmp` and `/var/tmp` are in its writable layer; an ephemeral workdir is
 a VM-local bind, so it falls in the remainder; host workdirs are not on this
 disk. [21](#source-21) A part
@@ -84,7 +86,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L400) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L48.
 11. <a id="source-11"></a> [collectSpaceStorage](../../cmd/yoloctl/space_storage.go#L149) — measurement budget and partial results.
 12. <a id="source-12"></a> [storage.go](../../internal/container/storage.go#L129-L245) — keyed/global snapshot measurements and strict parsers.
-13. <a id="source-13"></a> [storage_usage_linux.go](../../cmd/yoloctl/storage_usage_linux.go#L15-L70) — `diskUsage`.
+13. <a id="source-13"></a> [storage_usage_linux.go](../../cmd/yoloctl/storage_usage_linux.go#L16-L89) — `diskUsage` allocated-byte walk using mount IDs.
 14. <a id="source-14"></a> [containerd v2.3.3 ctr snapshots](https://github.com/containerd/containerd/blob/v2.3.3/cmd/ctr/commands/snapshots/snapshots.go) — `usageCommand`.
 15. <a id="source-15"></a> [containerd v2.3.3 overlay snapshotter](https://github.com/containerd/containerd/blob/v2.3.3/plugins/snapshots/overlay/overlay.go) — `Usage`.
 16. <a id="source-16"></a> [disks.go](../../internal/tui/spaceview/disks.go#L280-L387) — `storageReport`, `storageLines`.

@@ -419,9 +419,9 @@ Cleanup still starts below 20%, and its failures/cancellation still refuse
 the build. This is not a quota and does not limit writes inside boxes.
 
 Each box's writable layer is measured by containerd, stopped boxes included.
-Its caches row measures the separate /home/sandbox/.cache bind once, outside
-that layer. Older boxes without the bind say "in the layer"; failed cache
-reads say "not measured" and leave the remainder unavailable.
+Its caches row measures the whole VM-local directory bound at
+/home/sandbox/.cache, on its mount. Older boxes say "in the layer" without
+the bind. Failed reads say "not measured" and leave the remainder unavailable.
 Boxes are measured before global image/cache totals, each within its share of
 the time budget. Completed measurements remain visible if another walk is slow;
 unmeasured boxes say unavailable, and shared layers are counted once.

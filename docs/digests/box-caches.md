@@ -49,13 +49,14 @@ Default recreation does not perform the cache-clear observation or removal.
 [14](#source-14) [15](#source-15)
 
 [FACT] `space storage` reports each observed declared box's cache separately
-from its writable layer. An exact controller-derived bind is measured at its
-VM-local source; an unbound older box says "in the layer". Failed inspection or
+from its writable layer. An exact controller-derived bind is measured over its
+whole VM-local leaf on the same mount, including nested tool cache files.
+An unbound older box says "in the layer". Failed inspection or
 cache traversal says "not measured" and withholds the remainder. Known separate
 cache bytes are subtracted once from "guest OS and other". Cache observations
 share the remaining collector budget before global walks, retaining completed
 layer/cache measurements when a later read fails.
-[16](#source-16) [17](#source-17)
+[16](#source-16) [17](#source-17) [22](#source-22)
 
 [FACT] A catalog feature may declare relative `cache_directories`; invalid
 absolute/dot/parent paths are refused. Generic cache setup creates the selected
@@ -107,3 +108,4 @@ a process can still write outside `.cache`.
 19. <a id="source-19"></a> [directories.go](../../internal/boxcache/directories.go#L1) — descriptor-relative, no-follow component preparation and strict owner/mode checks.
 20. <a id="source-20"></a> [cache_directories.go](../../internal/agentbox/cache_directories.go#L1) — effective feature selection and clear restoration.
 21. <a id="source-21"></a> [features.go](../../internal/features/features.go#L1) — Go installation defaults and Cargo image targets/symlinks/catalog paths.
+22. <a id="source-22"></a> [Cache walk](../../cmd/yoloctl/storage_usage_linux.go#L23-L89) — mount identity for traversal and device plus inode for deduplication.
