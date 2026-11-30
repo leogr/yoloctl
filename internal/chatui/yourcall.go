@@ -95,8 +95,7 @@ type yourCallState struct {
 	index int
 	// action is the focused action of the selected row; -1 focuses none,
 	// so Enter runs nothing until the person chooses one.
-	action   int
-	prepared *questionKey // a reply prepared from here, not yet edited
+	action int
 	// conflict is a row whose choice met an existing draft in its channel:
 	// it offers Open existing draft and Back instead of its choices.
 	conflict *questionKey
@@ -479,7 +478,7 @@ func (m *Model) yourCallSelected(rows []yourCallRow) (int, bool) {
 	if len(rows) == 0 {
 		// Nothing to act on: a pending action is withdrawn, so Esc closes. A
 		// request arriving later starts with no action focused.
-		o.sel, o.action, o.prepared, o.conflict, o.open = questionKey{}, -1, nil, nil, false
+		o.sel, o.action, o.conflict, o.open = questionKey{}, -1, nil, false
 		return -1, false
 	}
 	i := slices.IndexFunc(rows, func(r yourCallRow) bool { return r.key == o.sel })
@@ -503,29 +502,12 @@ func (m *Model) yourCallSelected(rows []yourCallRow) (int, bool) {
 	return i, true
 }
 
-// withdrawElsewhere drops the view's pending action for any row but the
-// selected one: a reply prepared from here stays prepared, inert, in its
-// channel, but no key, paste or click here reaches it any more.
+// withdrawElsewhere clears a draft-conflict offer for an unselected row.
 func (m *Model) withdrawElsewhere() {
 	o := m.yourCall
-	if o.prepared != nil && *o.prepared != o.sel {
-		m.say(levelInfo, "The reply stays prepared in "+o.prepared.channel)
-		o.prepared = nil
-	}
 	if o.conflict != nil && *o.conflict != o.sel {
 		o.conflict = nil
 	}
-}
-
-// preparedShown reports whether the view's prepared reply belongs to the
-// row it shows selected now.
-func (m *Model) preparedShown() bool {
-	rows, _ := m.yourCallRows()
-	m.yourCallSelected(rows)
-	if len(rows) == 0 {
-		m.yourCall.prepared, m.yourCall.conflict = nil, nil
-	}
-	return m.yourCall.prepared != nil
 }
 
 type yourCallAction struct{ id, label string }
@@ -550,7 +532,7 @@ func (o *yourCallState) actions(r yourCallRow) []yourCallAction {
 	}
 	out := make([]yourCallAction, 0, len(r.choices.Labels)+3)
 	for _, label := range r.choices.Labels {
-		out = append(out, yourCallAction{"choice:" + label, label})
+		out = append(out, yourCallAction{choiceActionPrefix + label, label})
 	}
 	return append(out, yourCallAction{"write", writeReplyLabel}, yourCallAction{"open", "Open message"}, yourCallAction{"dismiss", "Dismiss"})
 }
@@ -578,12 +560,7 @@ func (m *Model) yourCallKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 	}
 	rows, _ := m.yourCallRows()
 	i, ok := m.yourCallSelected(rows)
-	// Text while a reply prepared here waits: the person chose to edit it,
-	// in its channel, keeping what they typed.
 	if k.Text != "" && (k.Code == 0 || k.Code == tea.KeyExtended || k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModMeta|tea.ModHyper) == 0) {
-		if o.prepared != nil {
-			return m.editPreparedFromYourCall(k.Text), true
-		}
 		return nil, true
 	}
 	// Below the split with the list alone, a request is only chosen and
@@ -615,16 +592,13 @@ func (m *Model) yourCallKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 			m.panPeek(key) // the preview's window, locally
 		}
 	case "tab":
-		if o.prepared != nil {
-			return m.editPreparedFromYourCall(""), true
-		}
 		if n := len(o.actions(rowAt(rows, i))); ok && n > 0 && !listOnly {
 			o.action = (o.action + 1) % n
 			o.detailPinned = false
 		}
 	case "enter", "space":
-		if o.prepared != nil || !ok || k.IsRepeat {
-			return nil, true // a prepared reply waits for a deliberate edit
+		if !ok || k.IsRepeat {
+			return nil, true
 		}
 		if listOnly {
 			m.openYourCallRequest()
@@ -632,12 +606,6 @@ func (m *Model) yourCallKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		}
 		return m.runYourCallSelected(), true
 	case "esc":
-		// Only a reply prepared for the row shown now is discarded; with
-		// that row gone (answered elsewhere) Esc closes and keeps it.
-		if m.preparedShown() {
-			m.discardYourCallPrepared()
-			return nil, true
-		}
 		if o.open && !m.yourCallSplit() {
 			m.yourCallBackToList() // on the same request
 			return nil, true
@@ -708,13 +676,6 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 			m.openYourCallRequest()
 		}
 	case id == "list":
-		// The link lets go of a reply prepared here, as choosing another
-		// request does: it stays prepared, inert, in its channel, and the
-		// list is an ordinary list again.
-		if o.prepared != nil {
-			m.say(levelInfo, "The reply stays prepared in "+o.prepared.channel)
-			o.prepared = nil
-		}
 		m.yourCallBackToList()
 	case id == "open":
 		m.closeYourCall()
@@ -748,54 +709,74 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 			return remember(r.key.channel, r.key.id)
 		}
 		m.say(levelInfo, "Dismissed here; nothing was sent")
-	case id == "write" || strings.HasPrefix(id, "choice:"):
-		label := strings.TrimPrefix(id, "choice:")
+	case id == "write" || strings.HasPrefix(id, choiceActionPrefix):
+		if !m.replyButtonDrawn(action{Kind: actYourCall, Value: id, Extra: r.key.extra()}) {
+			return nil
+		}
+		label := strings.TrimPrefix(id, choiceActionPrefix)
 		if id == "write" {
 			label = ""
 		} else if !slices.Contains(r.choices.Labels, label) {
 			m.say(levelWarn, "That choice is no longer offered")
 			return nil
 		}
-		return m.prepareFromYourCall(r, label)
+		return m.replyFromYourCall(r, label)
 	}
 	return nil
 }
 
-// prepareFromYourCall prepares a reply in the question's channel without
-// showing that channel: the view stays as it is, and Enter stays inert
-// until the person edits the reply. A channel already holding a draft or
-// another reply keeps it: the row offers Open existing draft and Back.
-func (m *Model) prepareFromYourCall(r yourCallRow, label string) tea.Cmd {
+// replyFromYourCall sends a chosen answer in place or opens an empty reply in
+// the question's channel. An existing draft keeps its text and reply target.
+func (m *Model) replyFromYourCall(r yourCallRow, label string) tea.Cmd {
 	o := m.yourCall
 	v := m.views[r.key.channel]
 	if !m.yourCallChannel(v) {
-		m.say(levelWarn, "Not in "+r.key.channel+" any more; nothing was prepared")
-		return nil
-	}
-	if v.editor.text != "" || len(v.editor.folds) > 0 || v.replyTo != "" && v.replyTo != r.key.id {
-		k := r.key
-		o.conflict, o.action = &k, 0
-		m.say(levelWarn, r.key.channel+" has a draft; kept")
+		m.say(levelWarn, "Not in "+r.key.channel+" any more; nothing was sent")
 		return nil
 	}
 	ok := false
+	var conflict bool
+	var blocked string
+	var cmd tea.Cmd
 	m.within(r.key.channel, func() {
+		if label != "" {
+			blocked = m.draftSendBlock()
+			if blocked != "" {
+				return
+			}
+		}
+		if v.hasChoiceDraft(r.key.id) {
+			conflict = true
+			return
+		}
 		for _, list := range v.lists() {
 			for i := range list {
 				if list[i].ID == r.key.id {
 					msg := list[i]
 					ok = m.prepareReply(&msg, label)
+					if ok && label != "" {
+						cmd = m.sendDraftWithHistory(true)
+					}
 					return
 				}
 			}
 		}
 	})
-	if ok {
-		k := r.key
-		o.prepared = &k
-		m.say(levelInfo, "Reply prepared in "+r.key.channel)
+	if blocked != "" {
+		m.say(levelWarn, blocked)
 	}
-	return nil
+	if conflict {
+		k := r.key
+		o.conflict, o.action = &k, 0
+		m.say(levelWarn, r.key.channel+" has a draft; kept")
+	}
+	if ok && label == "" {
+		m.showFromYourCall(r.key.channel)
+		m.selectHeld(r.key.id)
+		m.focus = focusComposer
+		m.say(levelInfo, "Editing the reply · Enter sends")
+	}
+	return cmd
 }
 
 // openExistingDraft shows the channel whose draft a choice met, holding
@@ -812,31 +793,7 @@ func (m *Model) openExistingDraft(k questionKey) {
 	m.say(levelInfo, "Your draft in "+k.channel+": Tab or type to edit it · Esc keeps it")
 }
 
-// editPreparedFromYourCall shows the prepared reply's channel for editing,
-// with text typed so far. A channel left meanwhile, or a reply no longer
-// prepared there, is withdrawn: nothing is joined, edited or sent.
-func (m *Model) editPreparedFromYourCall(text string) tea.Cmd {
-	if !m.preparedShown() {
-		return nil
-	}
-	k := *m.yourCall.prepared
-	v := m.views[k.channel]
-	if !m.yourCallChannel(v) || !v.prepared || v.replyTo != k.id {
-		m.yourCall.prepared = nil
-		m.say(levelWarn, "That prepared reply is gone; nothing was changed")
-		return nil
-	}
-	m.showFromYourCall(k.channel)
-	m.enterEditing()
-	if text != "" {
-		m.edit(m.editor.insert(text))
-		m.refreshSuggest()
-	}
-	return nil
-}
-
-// yourCallPaste is a paste while the view is open: it edits a reply prepared
-// from here, in its channel, and nothing else.
+// yourCallPaste forwards paste only during Act here.
 func (m *Model) yourCallPaste(text string) {
 	if m.actHold != "" {
 		return // held: nothing acts until Ctrl+] or a click
@@ -845,31 +802,7 @@ func (m *Model) yourCallPaste(text string) {
 		m.peekHandle.Send(PeekInput{Paste: text})
 		return
 	}
-	if !m.preparedShown() {
-		m.say(levelInfo, "Nothing to paste into here · Esc returns to "+m.name)
-		return
-	}
-	m.editPreparedFromYourCall("")
-	if m.yourCall == nil {
-		start := m.editor.cursor
-		if err := m.editor.insert(text); err != nil {
-			m.edit(err)
-		} else {
-			m.editor.foldPaste(start)
-		}
-		m.refreshSuggest()
-	}
-}
-
-// discardYourCallPrepared drops a reply prepared from the view and not edited.
-func (m *Model) discardYourCallPrepared() {
-	k := *m.yourCall.prepared
-	m.yourCall.prepared = nil
-	m.within(k.channel, func() {
-		if m.prepared && m.replyTo == k.id {
-			m.discardPrepared()
-		}
-	})
+	m.say(levelInfo, "Nothing to paste into here · Esc returns to "+m.name)
 }
 
 // yourCallPress records the action under a press; nothing runs yet.
@@ -882,6 +815,9 @@ func (m *Model) yourCallPress(x, y int) {
 	}
 	_, act, ok := m.yourCallAt(x, y)
 	o.press = action{}
+	if m.sameAnswerClick(x, y) && (act.Value == "write" || strings.HasPrefix(act.Value, choiceActionPrefix)) {
+		return
+	}
 	// A list row or an action runs on its release over the same target.
 	// While acting, nothing changes before then: a click on the live screen
 	// keeps the keyboard on the session, Back and Full session run on their
@@ -897,7 +833,7 @@ func (m *Model) yourCallRelease(x, y int) tea.Cmd {
 	pressed := o.press
 	o.press = action{}
 	k, act, ok := m.yourCallAt(x, y)
-	if !ok || pressed.Kind != actYourCall || act != pressed || o.prepared != nil && act.Value != "row" && act.Value != "list" {
+	if !ok || pressed.Kind != actYourCall || act != pressed {
 		// A prepared reply waits for a deliberate edit; a list row and the
 		// link back to the list (below the split) still work, leaving that
 		// reply inert in its channel.
@@ -939,8 +875,6 @@ func (m *Model) yourCallHints() [][2]string {
 		return [][2]string{{"Ctrl+]", "back"}}
 	case m.acting:
 		return [][2]string{{"Ctrl+]", "back"}}
-	case o.prepared != nil:
-		return [][2]string{{"Tab/type", "edit"}, {"Esc", "discard"}, {"Ctrl+G", "channels"}}
 	case o.conflict != nil:
 		esc := [2]string{"Esc", "close"}
 		if o.open && !m.yourCallSplit() {

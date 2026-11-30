@@ -2,18 +2,19 @@ package chatui
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-// actChoice prepares a reply to a quick-reply question (value: the chosen
+// actChoice answers a quick-reply question (value: the chosen
 // label, "" for Write a reply; extra: the message key).
 const actChoice actionKind = 17
+const choiceActionPrefix = "choice:"
 
-// writeReplyLabel is the choice that prepares an empty reply.
+// writeReplyLabel is the chip that opens an empty reply.
 const writeReplyLabel = "Write a reply"
 
 // lineChoices numbers the question's rows after its body lines.
@@ -74,17 +75,8 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	rows := []transcriptRow{{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent),
 		m.clipMarked(m.markedRuns(deco(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}), false), width)...)}}
 	confirmed := msg.ID != ""
-	var cur []run
-	used := 0
-	flush := func() {
-		if len(cur) > 0 {
-			line++
-			rows = append(rows, transcriptRow{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent), cur...)})
-			cur, used = nil, 0
-		}
-	}
-	labels := append(slices.Clone(c.Labels), "")
-	for _, label := range labels {
+	var buttons []run
+	for _, label := range append(slices.Clone(c.Labels), "") {
 		shown := label
 		if label == "" {
 			shown = writeReplyLabel
@@ -92,57 +84,223 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 		style := spaceview.Style{FG: t.Text, BG: t.Surface, Bold: label != ""}
 		act := action{Kind: actChoice, Value: label, Extra: key}
 		if !confirmed {
+			// A send not yet echoed has no reference to reply to.
 			style, act = spaceview.Style{FG: t.Faint, BG: t.Surface}, action{}
 		}
-		labelRuns := m.clipMarked(m.markedRuns(run{Text: shown, Style: style, Act: act}, false), max(width-2, 1))
-		labelRuns = buttonRuns(labelRuns, style, act)
-		w := runsWidth(m.widthMethod, labelRuns)
-		if used > 0 && used+1+w > width {
-			flush()
-		}
-		if used > 0 {
-			cur = append(cur, deco(" ", spaceview.Style{}))
-			used++
-		}
-		cur = append(cur, labelRuns...)
-		used += w
+		buttons = append(buttons, run{Text: shown, Style: style, Act: act})
 	}
-	flush()
+	for _, row := range m.wrapButtons(buttons, width) {
+		line++
+		rows = append(rows, transcriptRow{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent), row...)})
+	}
 	return rows
 }
 
-// choiceActions are the footer actions of a selected question: one per
-// label, then Write a reply.
-func (m *Model) choiceActions(msg *Message) []messageAction {
-	c, ok := m.messageChoices(msg)
-	if !ok || msg.ID == "" {
-		return nil
+// wrapButtons keeps each button whole where it fits. A long button takes
+// its own rows, with each row retaining the full, original action.
+func (m *Model) wrapButtons(buttons []run, width int) [][]run {
+	var rows [][]run
+	var row []run
+	var used int
+	pad := " "
+	if width <= 2 {
+		pad = ""
 	}
-	out := make([]messageAction, 0, len(c.Labels)+1)
-	for i, label := range c.Labels {
-		out = append(out, messageAction{"choice:" + strconv.Itoa(i), "› " + label, ""})
+	content := width - 2*len(pad)
+	for _, button := range buttons {
+		parts := m.markedRuns(button, button.Act.Kind == actYourCall && !strings.HasPrefix(button.Act.Value, choiceActionPrefix))
+		cells := runsWidth(m.widthMethod, parts)
+		if cells > content {
+			if len(row) > 0 {
+				rows = append(rows, row)
+				row, used = nil, 0
+			}
+			var wrapped [][]run
+			if len(parts) == 1 && parts[0].Act == button.Act {
+				for _, text := range wrapPlain(m.widthMethod, button.Text, content) {
+					part := button
+					part.Text = text
+					wrapped = append(wrapped, []run{part})
+				}
+			} else {
+				wrapped = flowParts(m.widthMethod, parts, content)
+			}
+			for _, line := range wrapped {
+				rows = append(rows, padChoiceButton(line, button, pad))
+			}
+			continue
+		}
+		cells += 2 * len(pad)
+		if used > 0 && used+1+cells > width {
+			rows = append(rows, row)
+			row, used = nil, 0
+		}
+		if used > 0 {
+			row = append(row, deco(" ", spaceview.Style{}))
+			used++
+		}
+		row = append(row, padChoiceButton(parts, button, pad)...)
+		used += cells
 	}
-	return append(out, messageAction{"choice:-1", "› " + writeReplyLabel, ""})
+	if len(row) > 0 {
+		rows = append(rows, row)
+	}
+	return rows
 }
 
-// runChoice prepares the reply a footer choice names.
-func (m *Model) runChoice(msg *Message, id string) {
-	c, ok := m.messageChoices(msg)
-	n, err := strconv.Atoi(strings.TrimPrefix(id, "choice:"))
-	if !ok || err != nil || n >= len(c.Labels) || n < -1 {
-		m.say(levelWarn, "That choice is no longer offered")
+func padChoiceButton(parts []run, button run, pad string) []run {
+	if pad == "" {
+		return parts
+	}
+	return buttonRuns(parts, button.Style, button.Act)
+}
+
+// messageFocusActions extends the footer's actions with the on-message
+// buttons. The footer still shows only its ordinary message actions.
+func (m *Model) messageFocusActions() []messageAction {
+	actions := m.messageActions()
+	msg := m.selectedMessage()
+	if msg == nil || msg.ID == "" || m.source {
+		return actions
+	}
+	if c, ok := m.messageChoices(msg); ok {
+		for _, label := range c.Labels {
+			actions = append(actions, messageAction{id: choiceActionPrefix + label, label: label})
+		}
+		actions = append(actions, messageAction{id: choiceActionPrefix, label: writeReplyLabel})
+	}
+	return actions
+}
+
+func (m *Model) moveMessageAction(step int) {
+	actions := m.messageFocusActions()
+	if len(actions) == 0 {
 		return
 	}
-	label := ""
-	if n >= 0 {
-		label = c.Labels[n]
+	i := m.actionIndex
+	if focused := m.focusedChoice(); focused.Kind == actChoice {
+		wanted := choiceActionPrefix + focused.Value
+		i = slices.IndexFunc(actions, func(a messageAction) bool { return a.id == wanted })
 	}
-	m.prepareReply(msg, label)
+	next := (i + len(actions) + step) % len(actions)
+	m.choiceFocus = action{}
+	if label, ok := strings.CutPrefix(actions[next].id, choiceActionPrefix); ok {
+		m.choiceFocus = action{Kind: actChoice, Value: label, Extra: messageKey(*m.selectedMessage())}
+		m.actionIndex = 0
+		m.revealFocusedChoice()
+	} else {
+		m.actionIndex = next
+	}
 }
 
-// activateChoice prepares the reply a clicked chip names, after checking
-// the message still offers it.
-func (m *Model) activateChoice(act action) {
+func (m *Model) focusedChoice() action {
+	focused := m.choiceFocus
+	if focused.Kind != actChoice || m.yourCall != nil || m.focus != focusMessages || !m.picked || m.source {
+		return action{}
+	}
+	msg := m.selectedMessage()
+	if msg == nil || messageKey(*msg) != focused.Extra {
+		return action{}
+	}
+	if c, ok := m.messageChoices(msg); ok && (focused.Value == "" || slices.Contains(c.Labels, focused.Value)) {
+		return focused
+	}
+	return action{}
+}
+
+func (m *Model) revealFocusedChoice() {
+	act := m.focusedChoice()
+	if act.Kind != actChoice || m.lastBodyHeight < 1 {
+		return
+	}
+	head, tail := -1, -1
+	for i, row := range m.lastTranscript {
+		if row.key == act.Extra && slices.ContainsFunc(row.runs, func(r run) bool { return r.Act == act }) {
+			if head == -1 {
+				head = i
+			}
+			tail = i
+		}
+	}
+	if head == -1 || head >= m.scroll && tail < m.scroll+m.lastBodyHeight {
+		return
+	}
+	row := m.lastTranscript[head]
+	m.follow = false
+	m.anchor = &viewAnchor{key: row.key, line: row.line, offset: row.offset}
+}
+
+type replyButtonSpan struct {
+	act       action
+	y, x0, x1 int
+	covered   bool
+}
+
+func isReplyButton(act action) bool {
+	return act.Kind == actChoice ||
+		act.Kind == actYourCall && (act.Value == "write" || strings.HasPrefix(act.Value, choiceActionPrefix))
+}
+
+// Record the cells painted for each button fragment. Later layers mark any
+// fragments they overwrite before either input path can use this frame.
+func (m *Model) recordReplyButtons(runs []run, y, width int) {
+	first := slices.IndexFunc(runs, func(r run) bool { return isReplyButton(r.Act) })
+	if first < 0 {
+		return
+	}
+	x := runsWidth(m.widthMethod, runs[:first])
+	for _, r := range runs[first:] {
+		if x >= width {
+			break
+		}
+		end := x + m.widthMethod.StringWidth(r.Text)
+		if end > x && isReplyButton(r.Act) {
+			m.replyButtons = append(m.replyButtons, replyButtonSpan{
+				act: r.Act, y: y, x0: x, x1: min(end, width), covered: end > width,
+			})
+		}
+		x = end
+	}
+}
+
+func (m *Model) coverReplyButtons(y, x0, x1 int) {
+	for i := range m.replyButtons {
+		span := &m.replyButtons[i]
+		if span.y == y && span.x0 < x1 && x0 < span.x1 {
+			span.covered = true
+		}
+	}
+}
+
+func (m *Model) replyButtonDrawn(act action) bool {
+	shown := false
+	for _, span := range m.replyButtons {
+		if span.act == act {
+			// The remainder of an obscured label may not identify the choice.
+			if span.covered {
+				return false
+			}
+			shown = true
+		}
+	}
+	return shown
+}
+
+func (m *Model) visibleReplyActionAt(act action, x, y int) action {
+	if !isReplyButton(act) {
+		return act
+	}
+	for _, span := range m.replyButtons {
+		if span.act == act && span.y == y && span.x0 <= x && x < span.x1 && !span.covered {
+			return act
+		}
+	}
+	return action{}
+}
+
+// activateChoice rechecks the clicked question, then sends its answer or
+// opens the composer for Write a reply.
+func (m *Model) activateChoice(act action) tea.Cmd {
 	for i := range m.messages {
 		msg := &m.messages[i]
 		if messageKey(*msg) != act.Extra {
@@ -152,27 +310,41 @@ func (m *Model) activateChoice(act action) {
 		if !ok || act.Value != "" && !slices.Contains(c.Labels, act.Value) {
 			break
 		}
-		m.prepareReply(msg, act.Value)
-		return
+		if !m.replyButtonDrawn(act) {
+			return nil
+		}
+		if act.Value != "" {
+			if why := m.draftSendBlock(); why != "" {
+				m.say(levelWarn, why)
+				return nil
+			}
+		}
+		if !m.prepareReply(msg, act.Value) {
+			return nil
+		}
+		if act.Value != "" {
+			return m.sendDraftWithHistory(true)
+		}
+		m.say(levelInfo, "Editing the reply · Enter sends")
+		return nil
 	}
 	m.say(levelWarn, "That choice is no longer offered")
+	return nil
 }
 
-// prepareReply puts text in this channel's composer as a reply to msg,
-// without sending it. Focus stays on the prepared draft: Enter does nothing
-// until Tab, a click in the editor or typed text enters editing, so a
-// repeated or doubled Enter cannot publish an answer nobody looked at. The
-// draft is literal: an answer such as "/part" is a message, never a
-// command. An existing draft, image or other reply target is kept as it is,
-// and so is focus: a second Enter repeats the choice, never sends the draft.
-// It reports whether the reply was prepared.
+func (v *channelView) hasChoiceDraft(id string) bool {
+	return v.editor.text != "" || len(v.editor.folds) > 0 || v.replyTo != "" && v.replyTo != id
+}
+
+// prepareReply sets up a literal reply to the confirmed question. If the
+// channel already holds a draft, retain it and hold Enter on that draft.
 func (m *Model) prepareReply(msg *Message, text string) bool {
 	if msg.ID == "" {
 		m.say(levelWarn, "Not confirmed yet; you can reply once the room echoes it")
 		return false
 	}
 	e := &m.editor
-	if e.text != "" || len(e.folds) > 0 || m.replyTo != "" && m.replyTo != msg.ID {
+	if m.hasChoiceDraft(msg.ID) {
 		// Enter waits until the person returns to that draft deliberately.
 		m.held = true
 		// Info, so the next key leaves the footer saying what works.
@@ -190,66 +362,35 @@ func (m *Model) prepareReply(msg *Message, text string) bool {
 	e.cursor = len(e.text)
 	m.replyTo, m.literalFor = msg.ID, msg.ID
 	m.replyRevision++
-	m.prepared = true
+	m.enterEditing()
 	m.focus, m.picked = focusComposer, false
 	m.suggest = nil
 	m.touch()
-	m.say(levelInfo, "Reply prepared: Tab or type to edit it, then Enter sends · Esc discards")
 	return true
 }
 
-// literalDraft reports whether the draft is a reply prepared from a choice:
+// literalDraft reports whether the draft is a reply started from a choice:
 // literal for as long as it still replies to that question, however it is
 // edited. Cancelling the reply in any way ends it.
 func (m *Model) literalDraft() bool {
 	return m.literalFor != "" && m.replyTo == m.literalFor
 }
 
-// enterEditing ends the prepared or held state: the person chose to edit the
-// draft.
-func (m *Model) enterEditing() {
-	m.prepared, m.held = false, false
-}
+// enterEditing ends the hold on a draft when the person chooses to edit it.
+func (m *Model) enterEditing() { m.held = false }
 
-// discardPrepared drops a prepared draft nobody edited: the composer was
-// empty before it, so nothing else is lost.
-func (m *Model) discardPrepared() {
-	e := &m.editor
-	m.edit(e.replace(0, len(e.text), ""))
-	e.undo, e.redo = nil, nil
-	m.prepared = false
-	m.replyTo, m.literalFor = "", ""
-	m.replyRevision++
-	m.say(levelInfo, "Prepared reply discarded")
-}
-
-// preparedKey routes a physical key while a prepared draft has focus:
-// Tab, Backspace and Delete enter editing; Esc discards; everything else,
-// Enter included, does nothing.
-func (m *Model) preparedKey(key string) (handled bool) {
+// heldDraftKey keeps Enter inert while a draft protected by a conflict has focus.
+func (m *Model) heldDraftKey(key string) (handled bool) {
 	switch key {
 	case "tab":
 		m.enterEditing()
-		m.say(levelInfo, "Editing the reply · Enter sends")
-		return true
+		m.say(levelInfo, "Editing the draft · Enter sends")
 	case "backspace", "delete", "ctrl+h":
 		m.enterEditing()
 		return false
 	case "esc":
-		switch {
-		case m.held:
-			// A refused choice: release the hold first; a kept prepared
-			// reply stays prepared and inert.
-			m.held = false
-			if m.prepared {
-				m.say(levelInfo, "Kept the prepared reply · Tab or type to edit it · Esc discards")
-			} else {
-				m.say(levelInfo, "Back to the draft · Enter sends it")
-			}
-		default:
-			m.discardPrepared()
-		}
-		return true
+		m.enterEditing()
+		m.say(levelInfo, "Back to the draft · Enter sends it")
 	}
 	return true
 }

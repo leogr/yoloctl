@@ -4,10 +4,32 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
 )
+
+// The terminal reports presses and releases, without a click count. A
+// second press at the same cell within this interval belongs to the first
+// gesture, even if an echo moved a different question under the pointer.
+const answerDoubleClick = 500 * time.Millisecond
+
+type answerClick struct {
+	at   time.Time
+	x, y int
+}
+
+func (m *Model) sameAnswerClick(x, y int) bool {
+	return !m.answerClick.at.IsZero() && m.answerClick.x == x && m.answerClick.y == y &&
+		time.Since(m.answerClick.at) < answerDoubleClick
+}
+
+func (m *Model) recordAnswerClick(x, y int, before string) {
+	if m.inflight != "" && m.inflight != before {
+		m.answerClick = answerClick{at: time.Now(), x: x, y: y}
+	}
+}
 
 // mouse routes one event of the last frame. A click is a press and release
 // on the same target without moving; a drag in the transcript selects text
@@ -21,6 +43,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
+		m.answerClick = answerClick{}
 		// One row per wheel event, like the TUI's own scrollback: hosts
 		// already apply their scroll multiplier and send high-resolution
 		// trackpad gestures as many events, so more rows would jump.
@@ -60,6 +83,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.hover = m.hoverAt(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
+		if mo.Button != tea.MouseLeft || m.answerClick.x != mo.X || m.answerClick.y != mo.Y {
+			m.answerClick = answerClick{}
+		}
 		if h, ok := m.hitAt(mo.X, mo.Y); ok && h.area == hitFormatMark {
 			row, body := m.rowAt(mo.Y)
 			if m.yourCall != nil || m.overlay != nil || mo.Button != tea.MouseLeft || !m.inTranscript(mo.X, mo.Y) || !body || row.kind != rowBody {
@@ -75,6 +101,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		return m.mouseDown(mo)
 	case tea.MouseMotionMsg:
+		if m.answerClick.x != mo.X || m.answerClick.y != mo.Y {
+			m.answerClick = answerClick{}
+		}
 		if m.yourCall != nil && m.inYourCall(mo.X, mo.Y) {
 			m.hover = m.hoverAt(mo.X, mo.Y)
 			if m.hover.area != hitFormatMark {
@@ -85,7 +114,12 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return m.mouseMove(mo)
 	case tea.MouseReleaseMsg:
 		if m.yourCall != nil && m.overlay == nil && m.yourCall.press.Kind != actNone {
-			return m.yourCallRelease(mo.X, mo.Y)
+			before, pressed := m.inflight, m.yourCall.press
+			cmd := m.yourCallRelease(mo.X, mo.Y)
+			if strings.HasPrefix(pressed.Value, choiceActionPrefix) {
+				m.recordAnswerClick(mo.X, mo.Y, before)
+			}
+			return cmd
 		}
 		return m.mouseUp(mo)
 	}
@@ -149,7 +183,10 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	}
 	row, _ := m.rowAt(mo.Y)
 	p, ok := m.pointAt(mo.X, mo.Y)
-	act := m.transcriptAction(row, mo.X)
+	act := m.visibleReplyActionAt(m.transcriptAction(row, mo.X), mo.X, mo.Y)
+	if act.Kind == actChoice && m.sameAnswerClick(mo.X, mo.Y) {
+		return nil
+	}
 	// An unloaded reference click keeps the previous highlight. A drag
 	// or navigation to a loaded message still replaces or clears it.
 	if act.Kind != actRef && act.Kind != actReply && act.Kind != markdownview.IntentFormatMark {
@@ -254,14 +291,21 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 			// A new highlight returns Enter to the first action: Quote
 			// when it lies in the picked message, whatever the copy does.
 			m.actionIndex = 0
+			m.choiceFocus = action{}
 			return m.copySelection()
 		}
 		row, _ := m.rowAt(mo.Y)
 		if d.act.Kind == markdownview.IntentFormatMark {
 			return nil
 		}
-		if act := m.transcriptAction(row, mo.X); act.Kind != actNone && act == d.act && d.generation == m.generation {
-			return m.activate(act)
+		act := m.visibleReplyActionAt(m.transcriptAction(row, mo.X), mo.X, mo.Y)
+		if act.Kind != actNone && act == d.act && d.generation == m.generation {
+			before := m.inflight
+			cmd := m.activate(act)
+			if act.Kind == actChoice && act.Value != "" {
+				m.recordAnswerClick(mo.X, mo.Y, before)
+			}
+			return cmd
 		}
 		m.sel = nil
 		if row.key != "" && row.key == d.key && row.kind != rowEvent {
@@ -336,14 +380,11 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 		for i, a := range m.messageActions() {
 			if a.id == h.id {
 				m.actionIndex = i
+				m.choiceFocus = action{}
 			}
 		}
 		return m.runAction(h.id)
 	case hitReplyCancel:
-		if m.prepared {
-			m.discardPrepared()
-			break
-		}
 		m.replyRevision++
 		m.replyTo = ""
 	case hitComposer:
@@ -412,7 +453,7 @@ func (m *Model) activate(act action) tea.Cmd {
 	case actCopyCode:
 		return m.copyCode(act.Value)
 	case actChoice:
-		m.activateChoice(act)
+		return m.activateChoice(act)
 	}
 	return nil
 }
@@ -473,6 +514,7 @@ func (m *Model) selectLoaded(id string) bool {
 				m.setFilter("", "")
 			}
 			m.selected, m.picked, m.focus, m.actionIndex = i, true, focusMessages, 0
+			m.choiceFocus = action{}
 			m.follow = false
 			m.anchor = &viewAnchor{key: messageKey(m.messages[i]), line: lineTop}
 			m.clearInfo()

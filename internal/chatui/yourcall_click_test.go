@@ -8,73 +8,20 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// A click on another list row while a reply prepared here waits selects that
-// row, as ↑/↓ do: the reply stays prepared, inert, in its channel. A click on
-// the prepared request's own actions stays inert, as Enter does.
-func TestYourCallClickAnotherRowWhilePrepared(t *testing.T) {
-	m, _ := yourCallModel(t)
-	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	arriveIn(m, "#space", "s", "sol", "sol", question("human", "Space?"), t0.Add(time.Minute))
-	m.openYourCall()
-	view(m)
-	press(m, tea.KeyEnter, 0) // prepares Yes for Build?
-	if m.yourCall.prepared == nil || m.yourCall.sel.id != "b" {
-		t.Fatalf("nothing prepared: %+v", m.yourCall)
-	}
-	x, y := screenCell(t, m, "Dismiss")
-	click(m, x, y)
-	if m.yourCall.prepared == nil || len(rowIDs(m)) != 2 {
-		t.Fatalf("a click on the prepared request's Dismiss acted: %v %v", m.yourCall.prepared, rowIDs(m))
-	}
-	x, y = screenCell(t, m, "Space?")
-	click(m, x, y)
-	if m.yourCall.sel.id != "s" || m.yourCall.prepared != nil {
-		t.Fatalf("the click did not select the other row: sel %v prepared %v", m.yourCall.sel, m.yourCall.prepared)
-	}
-	if v := m.views["#build"]; !v.prepared || v.editor.text != "Yes" {
-		t.Fatalf("the prepared reply left its channel: %v %q", v.prepared, v.editor.text)
-	}
-	if !strings.Contains(m.notice, "stays prepared in #build") {
-		t.Fatalf("notice %q", m.notice)
-	}
-}
-
-// Below the split the other request is not on screen beside the prepared
-// one: the link back to the list works while the reply waits, then a click
-// selects the other request. Nothing is sent and the reply stays prepared.
-func TestYourCallPreparedBackToListBelowTheSplit(t *testing.T) {
+func TestYourCallClickAnotherRowWhileAnswerIsPending(t *testing.T) {
 	m, sends := yourCallModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
 	arriveIn(m, "#space", "s", "sol", "sol", question("human", "Space?"), t0.Add(time.Minute))
 	m.openYourCall()
-	x, y := screenCell(t, m, "Build?")
-	click(m, x, y)
-	x, y = screenCell(t, m, "Yes")
-	click(m, x, y)
-	if m.yourCall.prepared == nil || !m.yourCall.open {
-		t.Fatal("Build? is not prepared and open")
-	}
-	x, y = screenCell(t, m, "All requests")
-	click(m, x, y)
-	if m.yourCall.open || m.yourCall.prepared != nil || !strings.Contains(m.notice, "stays prepared in #build") {
-		t.Fatalf("the link: open %v, prepared %v, notice %q", m.yourCall.open, m.yourCall.prepared, m.notice)
-	}
-	// An ordinary list: Enter opens the selected request, and a letter does
-	// nothing to the reply.
-	press(m, tea.KeyEnter, 0)
-	if !m.yourCall.open {
-		t.Fatal("Enter in the list did not open the request")
-	}
-	press(m, tea.KeyEscape, 0)
-	m.Update(tea.KeyPressMsg(tea.Key{Code: 'x', Text: "x"}))
-	if v := m.views["#build"]; m.yourCall == nil || v.editor.text != "Yes" {
-		t.Fatalf("a letter reached the reply: %q", v.editor.text)
-	}
+	x, y := screenCell(t, m, " Yes ")
+	click(m, x+1, y)
 	x, y = screenCell(t, m, "Space?")
 	click(m, x, y)
-	if v := m.views["#build"]; m.yourCall.sel.id != "s" || !v.prepared || v.editor.text != "Yes" || len(*sends) != 0 {
-		t.Fatalf("selection %s, reply %v %q, sends %d", m.yourCall.sel.id, v.prepared, v.editor.text, len(*sends))
+	x, y = screenCell(t, m, " Yes ")
+	click(m, x+1, y)
+	if m.yourCall.sel.id != "s" || len(*sends) != 1 || m.views["#space"].editor.text != "" ||
+		!strings.Contains(m.notice, "unresolved") {
+		t.Fatalf("selection or pending send changed: selection %s, sends %+v, notice %q", m.yourCall.sel.id, *sends, m.notice)
 	}
 }
 

@@ -20,6 +20,7 @@ type messageList struct {
 	selected       int
 	picked         bool
 	actionIndex    int
+	choiceFocus    action
 	follow         bool
 	scroll         int
 	lastRows       int
@@ -75,12 +76,7 @@ type channelView struct {
 	// filter shows only one account's messages and mentions (filter.go);
 	// each channel keeps its own across switches.
 	filter *messageFilter
-	// prepared: the draft is a reply prepared from a choice that nobody has
-	// edited yet. Enter does nothing until Tab, a click in the editor or
-	// typed text enters editing; it survives channel switches, so an Enter
-	// that selected this channel cannot send it (choices.go).
-	prepared bool
-	// literalFor is the question a prepared reply answers: while the draft
+	// literalFor is the question a quick reply answers: while the draft
 	// still replies to it, the draft is a message whatever it is edited
 	// into, so an answer such as "/part" never runs or suggests a command.
 	literalFor string

@@ -449,7 +449,10 @@ type Model struct {
 	// by an earlier gesture is ignored rather than doubling auto-scroll.
 	gesture uint64
 	// hover is the click target under a buttonless pointer (see hover.go).
-	hover hoverKey
+	hover           hoverKey
+	answerClick     answerClick
+	replyButtons    []replyButtonSpan // reply button cells in the latest frame
+	answerEnterHeld bool              // consume repeats even after sending moves focus to the composer
 	// marquee scrolls the hovered participant's clipped row (marquee.go).
 	marquee marquee
 	// joinSwitch is the explicit join whose confirmation shows its channel.
@@ -684,11 +687,16 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setWidthMethod(ansi.GraphemeWidth)
 		}
 	case tea.WindowSizeMsg:
+		width, height := max(msg.Width, 0), max(msg.Height, 0)
+		if width == m.width && height == m.height {
+			break
+		}
+		m.replyButtons = m.replyButtons[:0]
 		if m.keepChip == nil {
 			m.keepChip = m.openedChipOnScreen() // judged on the frame before the change
 		}
 		m.captureAnchor()
-		m.width, m.height = max(msg.Width, 0), max(msg.Height, 0)
+		m.width, m.height = width, height
 		m.hover = hoverKey{} // every target may have moved
 	case tea.BackgroundColorMsg:
 		m.theme = spaceview.NewTheme(msg.IsDark(), msg.Color, m.opts.Icons)
@@ -697,9 +705,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case tea.PasteStartMsg:
-		if m.yourCall != nil && m.yourCall.prepared != nil {
-			m.editPreparedFromYourCall("") // the paste edits the prepared reply
-		}
 		m.pasting = true
 		m.suggest = nil
 	case tea.PasteEndMsg:
@@ -730,6 +735,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.refreshSuggest()
 	case tea.KeyReleaseMsg:
+		if msg.Code == tea.KeyEnter {
+			m.answerEnterHeld = false
+		}
 		m.liveRelease(msg)
 	case tea.KeyPressMsg:
 		return m, m.runPending(m.key(msg))
@@ -1070,6 +1078,15 @@ func (m *Model) edit(err error) {
 }
 
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
+	m.answerClick = answerClick{}
+	if k.Code == tea.KeyEnter {
+		if k.IsRepeat && m.answerEnterHeld {
+			return nil
+		}
+		if !k.IsRepeat {
+			m.answerEnterHeld = false
+		}
+	}
 	e := &m.editor
 	k.Mod &^= tea.ModCapsLock | tea.ModNumLock
 	if m.linkPrompt != nil {
@@ -1229,15 +1246,18 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.focus == focusMessages {
 		// A held Enter shows a file once: its repeats are consumed.
-		if actions := m.messageActions(); key == "enter" && k.IsRepeat && m.actionIndex < len(actions) && strings.HasPrefix(actions[m.actionIndex].id, "show:") {
-			return nil
+		if key == "enter" && k.IsRepeat {
+			actions := m.messageActions()
+			if m.choiceFocus.Kind == actChoice || m.actionIndex < len(actions) && strings.HasPrefix(actions[m.actionIndex].id, "show:") {
+				return nil
+			}
 		}
 		if cmd, handled := m.messageFocusKey(key); handled {
 			return cmd
 		}
 		m.focus = focusComposer
 	}
-	if (m.prepared || m.held) && m.preparedKey(key) {
+	if m.held && m.heldDraftKey(key) {
 		return nil
 	}
 	if m.suggest != nil {
@@ -1320,14 +1340,13 @@ func (m *Model) escape() tea.Cmd {
 	case m.sel != nil:
 		// The pick stays; Enter returns to the first action, Reply.
 		m.sel, m.actionIndex = nil, 0
+		m.choiceFocus = action{}
 	case len(m.back) > 0:
 		m.clearNotice()
 		cmd, _ := m.goBack()
 		return cmd
 	case m.behindLatest():
 		m.jumpToLatest()
-	case m.prepared:
-		m.discardPrepared()
 		return nil
 	case m.replyTo != "":
 		m.replyRevision++
@@ -1370,7 +1389,6 @@ func (m *Model) suggestKey(key string) bool {
 
 // messageFocusKey handles keys while a message is selected for actions.
 func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
-	actions := m.messageActions()
 	switch key {
 	case "up":
 		m.selectMessage(-1)
@@ -1381,18 +1399,25 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 	case "end":
 		m.selectMessage(len(m.messages))
 	case "left", "shift+tab":
-		if len(actions) > 0 {
-			m.actionIndex = (m.actionIndex + len(actions) - 1) % len(actions)
-		}
+		m.moveMessageAction(-1)
 	case "right", "tab":
-		if len(actions) > 0 {
-			m.actionIndex = (m.actionIndex + 1) % len(actions)
-		}
+		m.moveMessageAction(1)
 	case "enter":
-		if m.actionIndex < len(actions) {
+		if m.choiceFocus.Kind == actChoice {
+			focused := m.focusedChoice()
+			if focused.Kind != actChoice {
+				return nil, true
+			}
+			before := m.inflight
+			cmd := m.activateChoice(focused)
+			m.answerEnterHeld = m.inflight != "" && m.inflight != before
+			return cmd, true
+		}
+		if actions := m.messageActions(); m.actionIndex < len(actions) {
 			return m.runAction(actions[m.actionIndex].id), true
 		}
 	case "esc":
+		m.choiceFocus = action{}
 		switch {
 		case m.reference != nil:
 			m.clearReference()
@@ -1470,7 +1495,6 @@ func (m *Model) messageActions() []messageAction {
 	if i, _, why := m.quoteTarget(); why == "" && &m.messages[i] == msg {
 		out = append(out, messageAction{"quote", quoteLabel, "Alt+Q"})
 	}
-	out = append(out, m.choiceActions(msg)...)
 	if msg.ID != "" {
 		out = append(out, messageAction{"reply", "↩ Reply", "Ctrl+R"})
 	}
@@ -1541,10 +1565,6 @@ func (m *Model) runAction(id string) tea.Cmd {
 		return nil
 	}
 	target := m.messageName(msg)
-	if strings.HasPrefix(id, "choice:") {
-		m.runChoice(msg, id)
-		return nil
-	}
 	if value, ok := strings.CutPrefix(id, "show:"); ok {
 		for _, c := range m.messageChips(msg) {
 			if c.act.Value == value {
@@ -1694,6 +1714,9 @@ func (m *Model) openLink(link string) tea.Cmd {
 func (m *Model) page() int { return max(m.lastBodyHeight-2, 1) }
 
 func (m *Model) toggleParticipants() {
+	if m.yourCall == nil {
+		m.replyButtons = m.replyButtons[:0]
+	}
 	// A side panel narrows the transcript; keep the reading position.
 	m.captureAnchor()
 	if panelWidth(m.width) == 0 {
@@ -1733,24 +1756,12 @@ func (m *Model) submit() tea.Cmd {
 // the draft and reply did not change meanwhile. A refused or uncertain part
 // stops there, keeping the rest as the draft.
 func (m *Model) sendDraft() tea.Cmd {
+	return m.sendDraftWithHistory(false)
+}
+
+func (m *Model) sendDraftWithHistory(keepHistory bool) tea.Cmd {
 	e := &m.editor
-	if !m.connected || m.opts.Send == nil {
-		m.say(levelWarn, "Chat is disconnected; draft retained")
-		return nil
-	}
-	if !m.canSend() {
-		if m.deleted {
-			m.say(levelWarn, m.name+" was deleted; this view is read-only. Draft retained")
-			return nil
-		}
-		m.say(levelWarn, "You are not in "+m.name+"; /join "+m.name+" to write here. Draft retained")
-		return nil
-	}
-	if m.inflight != "" || m.pending != nil {
-		m.say(levelWarn, "A send or channel action is unresolved; inspect it before sending again")
-		return nil
-	}
-	if why := m.imageUnresolved(); why != "" {
+	if why := m.draftSendBlock(); why != "" {
 		m.say(levelWarn, why)
 		return nil
 	}
@@ -1776,11 +1787,33 @@ func (m *Model) sendDraft() tea.Cmd {
 	m.inflight, m.inflightChannel, m.sentText, m.sentRevision = out.ID, m.name, out.Text, e.revision
 	m.sentDraft, m.sentEnd, m.sentReplyRevision = e.text, end, m.replyRevision
 	m.clearReference() // nor may a jump still being fetched take it away again
-	m.endWindow()      // a sent message shows at the latest, in the live list
-	m.follow, m.anchor, m.picked = true, nil, false
-	m.append(Message{ClientID: out.ID, Channel: m.name, Nick: m.opts.Nick, Text: out.Text, ReplyTo: out.ReplyTo, Time: time.Now(), Delivery: Pending})
+	pending := Message{ClientID: out.ID, Channel: m.name, Nick: m.opts.Nick, Text: out.Text, ReplyTo: out.ReplyTo, Time: time.Now(), Delivery: Pending}
+	if keepHistory && m.win != nil {
+		// Receipts arrive on the live list. Keep the older window, which may
+		// be the only place that holds the question, while the answer resolves.
+		m.onLive(func() { m.append(pending) })
+	} else {
+		m.endWindow()
+		m.follow, m.anchor, m.picked = true, nil, false
+		m.append(pending)
+	}
 	m.clearNotice()
 	return m.opts.Send(out)
+}
+
+func (m *Model) draftSendBlock() string {
+	switch {
+	case !m.connected || m.opts.Send == nil:
+		return "Chat is disconnected; draft retained"
+	case !m.canSend():
+		if m.deleted {
+			return m.name + " was deleted; this view is read-only. Draft retained"
+		}
+		return "You are not in " + m.name + "; /join " + m.name + " to write here. Draft retained"
+	case m.inflight != "" || m.pending != nil:
+		return "A send or channel action is unresolved; inspect it before sending again"
+	}
+	return m.imageUnresolved()
 }
 
 // slashCommand runs an exact known command typed as the whole draft. Any
@@ -1886,7 +1919,6 @@ func (m *Model) delivery(d DeliveryMsg) {
 					m.resume = m.name // the rest of the unchanged draft follows
 				} else {
 					m.edit(m.editor.replace(0, len(m.editor.text), ""))
-					m.prepared = false
 				}
 				if mixed || m.editor.remainder {
 					// A part of a draft with images was published: no undo
@@ -2189,6 +2221,7 @@ func (m *Model) selectMessage(delta int) {
 	}
 	m.selected = shown[min(max(at+delta, 0), len(shown)-1)]
 	m.picked, m.focus, m.actionIndex = true, focusMessages, 0
+	m.choiceFocus = action{}
 	m.clearInfo()
 	m.follow = false
 	m.diagrams.moves++
@@ -2202,6 +2235,7 @@ func (m *Model) pick(key string) {
 	if i := m.indexOf(key); i >= 0 {
 		m.captureAnchor()
 		m.selected, m.picked, m.focus, m.actionIndex = i, true, focusMessages, 0
+		m.choiceFocus = action{}
 		m.suggest = nil
 		m.clearInfo()
 		m.touch()

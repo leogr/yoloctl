@@ -178,14 +178,6 @@ func TestYourCallKeyTable(t *testing.T) {
 		return m, log
 	}
 	side := func(t *testing.T) (*Model, *peekLog) { return yourCallScenario(t, 120, 30) }
-	prepared := func(t *testing.T) (*Model, *peekLog) {
-		m, log := yourCallScenario(t, 120, 30)
-		press(m, tea.KeyEnter, 0) // Signed build, prepared in #build
-		if m.yourCall.prepared == nil {
-			t.Fatal("not prepared")
-		}
-		return m, log
-	}
 	acting := func(t *testing.T) (*Model, *peekLog) {
 		m, log := yourCallScenario(t, 120, 30)
 		selectSol5(m)
@@ -206,8 +198,8 @@ func TestYourCallKeyTable(t *testing.T) {
 		check func(t *testing.T, m *Model, log *peekLog)
 	}{
 		{mode{"list alone: Enter opens only", listAlone}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if !m.yourCall.open || m.yourCall.prepared != nil || draftOf(m, "#build") != "" {
-				t.Fatalf("open %v prepared %v", m.yourCall.open, m.yourCall.prepared)
+			if !m.yourCall.open || m.inflight != "" || draftOf(m, "#build") != "" {
+				t.Fatalf("open %v inflight %q", m.yourCall.open, m.inflight)
 			}
 		}},
 		{mode{"list alone: Esc closes", listAlone}, func(m *Model) { key(m, tea.KeyEscape) }, func(t *testing.T, m *Model, _ *peekLog) {
@@ -235,8 +227,8 @@ func TestYourCallKeyTable(t *testing.T) {
 				t.Fatal("changed")
 			}
 		}},
-		{mode{"open: Enter runs the focused button", opened}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if m.yourCall.prepared == nil || draftOf(m, "#build") != "Signed build" {
+		{mode{"open: Enter runs the focused button", opened}, func(m *Model) { view(m); key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
+			if m.inflight == "" || draftOf(m, "#build") != "Signed build" {
 				t.Fatalf("draft %q", draftOf(m, "#build"))
 			}
 		}},
@@ -294,26 +286,6 @@ func TestYourCallKeyTable(t *testing.T) {
 		{mode{"acting: Ctrl+] gives the keys back, the screen stays", acting}, func(m *Model) { press(m, ']', tea.ModCtrl) }, func(t *testing.T, m *Model, log *peekLog) {
 			if m.acting || m.peekHandle == nil || len(log.inputs) != 0 {
 				t.Fatalf("acting %v handle %v inputs %d", m.acting, m.peekHandle != nil, len(log.inputs))
-			}
-		}},
-		{mode{"prepared: Enter does nothing", prepared}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if m.yourCall == nil || m.yourCall.prepared == nil || draftOf(m, "#build") != "Signed build" {
-				t.Fatal("changed")
-			}
-		}},
-		{mode{"prepared: Esc discards", prepared}, func(m *Model) { key(m, tea.KeyEscape) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if m.yourCall == nil || m.yourCall.prepared != nil || draftOf(m, "#build") != "" {
-				t.Fatalf("draft %q", draftOf(m, "#build"))
-			}
-		}},
-		{mode{"prepared: typing edits it in its channel", prepared}, func(m *Model) { typeText(m, "!") }, func(t *testing.T, m *Model, _ *peekLog) {
-			if m.yourCall != nil || m.name != "#build" || m.Draft() != "Signed build!" {
-				t.Fatalf("name %s draft %q", m.name, m.Draft())
-			}
-		}},
-		{mode{"prepared: Tab edits it in its channel", prepared}, func(m *Model) { key(m, tea.KeyTab) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if m.yourCall != nil || m.name != "#build" || m.Draft() != "Signed build" {
-				t.Fatalf("name %s draft %q", m.name, m.Draft())
 			}
 		}},
 	}
@@ -374,11 +346,11 @@ func TestYourCallMouseTable(t *testing.T) {
 				}
 				m.Update(tea.MouseClickMsg{X: bx + 1, Y: by, Button: tea.MouseLeft})
 				m.Update(tea.MouseReleaseMsg{X: 0, Y: 0, Button: tea.MouseLeft})
-				if m.yourCall.prepared != nil {
+				if m.inflight != "" {
 					t.Fatal("a release elsewhere ran the button")
 				}
 				click(m, bx+1, by)
-				if m.yourCall.prepared == nil || m.views["#space"].editor.text != "Yes, tag it" {
+				if m.inflight == "" || m.views["#space"].editor.text != "Yes, tag it" {
 					t.Fatalf("click on the button: %q", m.views["#space"].editor.text)
 				}
 			})
@@ -469,7 +441,7 @@ func TestYourCallSelectedRequestLeaving(t *testing.T) {
 				}
 				press(m, tea.KeyEnter, 0)
 				for _, name := range []string{"#space", "#build"} {
-					if v := m.views[name]; v.prepared || v.editor.text != "" {
+					if v := m.views[name]; v.replyTo != "" || v.editor.text != "" {
 						t.Fatalf("%s got %q", name, v.editor.text)
 					}
 				}
@@ -507,12 +479,6 @@ func TestYourCallStaysOpenWhenNarrowedWhileBusy(t *testing.T) {
 		t.Fatal("widening shows it side by side")
 	}
 
-	m, _ = yourCallScenario(t, 120, 30)
-	press(m, tea.KeyEnter, 0) // prepared
-	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
-	if !m.yourCall.open || !strings.Contains(view(m), "Tab edits, then Enter") {
-		t.Fatalf("narrowing with a prepared answer keeps it open:\n%s", view(m))
-	}
 }
 
 func TestYourCallDetailShowsTheWholeCleanText(t *testing.T) {
@@ -665,7 +631,7 @@ func TestYourCallSuccessorStaysUnfocusedWhenOpened(t *testing.T) {
 	press(m, tea.KeyEnter, 0)
 	view(m)
 	press(m, tea.KeyEnter, 0)
-	if v := m.views["#space"]; v.prepared {
+	if v := m.views["#space"]; v.replyTo != "" {
 		t.Fatalf("Enter twice after replacement prepared %q for %s; no choice made", v.editor.text, v.replyTo)
 	}
 }
@@ -684,6 +650,10 @@ func TestYourCallKeyboardFocusComesIntoView(t *testing.T) {
 	if _, _, found := findCell(m, " Second choice "); found {
 		t.Fatal("setup: scroll did not leave the answers")
 	}
+	press(m, tea.KeyEnter, 0)
+	if m.inflight != "" {
+		t.Fatal("an answer scrolled out of view was sent")
+	}
 	press(m, tea.KeyTab, 0)
 	if _, _, found := findCell(m, " Second choice "); !found {
 		o := m.yourCall
@@ -696,6 +666,7 @@ func TestYourCallEscFromADraftConflictReturnsToTheList(t *testing.T) {
 	m, _ := yourCallScenario(t, 80, 30)
 	m.within("#build", func() { m.edit(m.editor.insert("keep my draft")) })
 	press(m, tea.KeyEnter, 0)
+	view(m)
 	press(m, tea.KeyEnter, 0)
 	if m.yourCall.conflict == nil {
 		t.Fatal("setup: expected existing-draft choice")
@@ -792,7 +763,7 @@ func TestYourCallButtonIsExactlyItsCells(t *testing.T) {
 			at := x + c.dx(m.widthMethod.StringWidth(label))
 			m.Update(tea.MouseClickMsg{X: at, Y: y, Button: tea.MouseLeft})
 			m.Update(tea.MouseReleaseMsg{X: at, Y: y, Button: tea.MouseLeft})
-			if got := m.yourCall.prepared != nil; got != c.runs {
+			if got := m.inflight != ""; got != c.runs {
 				t.Errorf("%d columns, click on %s of %q: ran %v, want %v", w, c.name, label, got, c.runs)
 			}
 		}
@@ -807,7 +778,7 @@ func TestYourCallHeldEnterDoesNothing(t *testing.T) {
 	m, _ := yourCallScenario(t, 120, 30)
 	m.Update(held)
 	m.Update(held)
-	if m.yourCall.prepared != nil || m.views["#build"].editor.text != "" {
+	if m.inflight != "" || m.views["#build"].editor.text != "" {
 		t.Fatalf("side by side: a held Enter prepared %q", m.views["#build"].editor.text)
 	}
 	// The list alone: repeats do not open; after one real Enter opened the
@@ -820,8 +791,8 @@ func TestYourCallHeldEnterDoesNothing(t *testing.T) {
 	press(m, tea.KeyEnter, 0)
 	m.Update(held)
 	m.Update(held)
-	if !m.yourCall.open || m.yourCall.prepared != nil {
-		t.Fatalf("opened: open %v, a held Enter prepared %v", m.yourCall.open, m.yourCall.prepared != nil)
+	if !m.yourCall.open || m.inflight != "" {
+		t.Fatalf("opened: open %v, a held Enter prepared %v", m.yourCall.open, m.inflight != "")
 	}
 }
 

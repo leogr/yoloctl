@@ -1,6 +1,6 @@
 # Chat Your call view
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes; kept scan, prepared-reply clicks and the no-action footer re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes; kept scan and the no-action footer re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60`; reply actions re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes.
 
 [FACT] The view lists the boxes (also [outside the room](chat-your-call-outside.md))
 and questions waiting on the local account
@@ -43,41 +43,42 @@ view's name and count. [1](#source-1) [3](#source-3) [4](#source-4)
 [FACT] From 100 columns a 36-column list and the selected request sit side
 by side; below that the list is shown alone, and Enter or a click
 opens the selected request at full width under "‹ All requests (N)". Esc or
-that link returns to the list on the same request, withdrawing a draft
-conflict's offer (the link also lets go of a reply prepared here, which
-stays in its channel); during Act here Esc goes to the agent and the link ends
+that link returns to the list on the same request and withdraws a draft
+conflict's offer. During Act here Esc goes to the agent and the link ends
 Act here. Selecting or opening never moves the list. Under BOXES and QUESTIONS headings a box takes one row, a question two, each with its age (`now`,
 `7m`, `3h`, `2d`); a name over 12 cells is cut in its middle. The
 detail wraps its header and shows a question's whole cleaned text without a leading
-mention of this account, its question, the answers as buttons and
-the other actions as links; a box shows its wait, "reported at" its report's
-time, its screen and its actions. The wheel scrolls the pane under the
-pointer; a key that moves the focus brings it
-back into view. A click acts on release over the same action: a list row
-selects (opens below the split), also beside a prepared reply, leaving Act
-here only then; no text is selected. Enter in the list alone only opens; Esc discards a reply prepared
-here first. When the selected request leaves the list, the one at its
+mention of this account, its question, and buttons for the answers followed
+by `Write a reply`. Long labels wrap within their buttons. `Open message` and
+`Dismiss` are links. A box shows its wait,
+its report time under "reported at", its screen and its actions. The wheel
+scrolls the pane under the pointer. A focus move by key brings the action into view.
+A click acts on release over the same action. A list row selects or opens below
+the split and leaves Act here. Enter in the list opens the request.
+When the selected request leaves the list, the one at its
 place (or before it) is selected with no action focused (the footer offers ←→, not Enter run),
 also once opened; below the split the list returns. Narrowing while
-acting, with a prepared reply or a draft conflict keeps the request open.
+acting or during a draft conflict keeps the request open.
 Channels whose older history is not loaded or evicted are named at the
 list's end. [5](#source-5) [6](#source-6)
 
-[FACT] A choice prepares the reply in the question's channel without showing
-it, with the quick-reply rules (literal, Enter inert). Typing, a paste or
-Tab then shows that channel with the text, Esc discards, and Enter does
-nothing. A channel that already has a draft or another reply keeps it: the
-row offers Open existing draft (shown with Enter held) or Back. Membership
-is checked again before each step; a channel left meanwhile is never
-joined. Selecting another row, or the row's disappearing, withdraws the
-view's pending action; the prepared reply stays, inert, in its channel. [1](#source-1) [4](#source-4)
+[FACT] An answer button sends its label as a literal reply to the question
+and keeps Your call open. The question stays in its history window while
+delivery is pending, rejected or uncertain. Confirmation removes it from
+the request list. Enter and click act only on reply buttons in the latest
+frame. A double-click cannot send a second answer on a redraw.
+Write a reply opens the question's channel with the cursor in an empty
+reply to that message. A channel that already holds a draft or another reply keeps it
+and the row offers Open existing draft (shown with Enter held) or Back.
+Membership is checked again before acting. [1](#source-1) [4](#source-4) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L178) — `yourCallRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L139), `observeAnswer`, `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
-2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1850) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
+1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L177) — `yourCallRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L140), `observeAnswer`, `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
+2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L1883) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L282) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/yourcall_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
-5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L131) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`; `openYourCallRequest` and `yourCallBackToList` in yourcall.go; the body in `View` (view.go) and the wheel and clicks in mouse.go.
+5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L130) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`; `openYourCallRequest` and `yourCallBackToList` in yourcall.go; the body in `View` (view.go) and the wheel and clicks in mouse.go.
 6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/yourcall_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.
 7. <a id="source-7"></a> [Frame regressions](../../internal/chatui/yourcall_frame_test.go#L1) — `TestYourCallSharedScanDrawsTheSame` (random events, with and without sharing), `TestYourCallSharedScanEndsWithItsView`; yourcall_click_test.go.
+8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L1762) — `sendDraftWithHistory`, `onLive` in window.go; regressions in choice_review_test.go.

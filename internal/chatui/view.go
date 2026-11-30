@@ -121,6 +121,7 @@ func (m *Model) steadyBodyHeight() int {
 func (m *Model) textWidth() int { return max(m.transcriptWidth()-bodyIndent-1, 1) }
 
 func (m *Model) View() tea.View {
+	m.replyButtons = m.replyButtons[:0]
 	if m.yourCall != nil && yourCallShareScan {
 		// The header, body and footer each list the requests; drawing
 		// changes nothing the question scan reads, so they share one.
@@ -255,6 +256,7 @@ func (m *Model) View() tea.View {
 		side = append(rail, m.participantRows(members, panel, bodyHeight-len(rail), 0, true)...)
 	}
 	selStyle := m.selectionStyle()
+	focused := m.focusedChoice()
 	for i := range bodyHeight {
 		line := strings.Repeat(" ", tw)
 		if j := scroll + i; j < len(transcript) {
@@ -265,6 +267,17 @@ func (m *Model) View() tea.View {
 			}
 			runs := m.hoverRow(row)
 			m.trackFormatMarks(runs, 0, top+i, tw)
+			if row.kind == rowDecor {
+				m.recordReplyButtons(runs, top+i, tw)
+			}
+			if focused.Kind == actChoice && row.key == focused.Extra && slices.ContainsFunc(runs, func(r run) bool { return r.Act == focused }) {
+				runs = slices.Clone(runs)
+				for j := range runs {
+					if runs[j].Act == focused {
+						runs[j].Style = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
+					}
+				}
+			}
 			line = paint(m.widthMethod, runs, tw, row.fill, f, selStyle)
 		}
 		if panel > 0 {
@@ -363,6 +376,7 @@ func (m *Model) View() tea.View {
 			if i == n-1 && n < len(ranges) {
 				text = truncate(m.widthMethod, text+"…", w, "…") // longer than the room: visibly cut
 			}
+			m.coverReplyButtons(at+i, 0, w)
 			lines[at+i] = paint(m.widthMethod, []run{deco(text, spaceview.Style{FG: t.Bright, BG: t.Raised})}, w, t.Raised, nil, spaceview.Style{})
 		}
 		m.hits = append(m.hits, hit{x0: 0, x1: w, y: at, y1: at + n, area: hitDetail})
@@ -379,13 +393,14 @@ func (m *Model) View() tea.View {
 	// All motion, so a buttonless pointer can highlight click targets.
 	v.MouseMode = tea.MouseModeAllMotion
 	v.WindowTitle = windowtitle.Format(m.opts.Space, "chat")
-	if m.focus == focusComposer && m.overlay == nil && !m.prepared && !m.held && m.yourCall == nil {
+	if m.focus == focusComposer && m.overlay == nil && !m.held && m.yourCall == nil {
 		v.Cursor = tea.NewCursor(composerIndent+cursorCol, m.layout.inputTop+cursorRow-first)
 	}
 	// Request repeat metadata where supported so holding Ctrl+O cannot
 	// confirm the browser prompt that the first press just opened.
 	v.KeyboardEnhancements.ReportEventTypes = true
 	if m.linkPrompt != nil {
+		m.replyButtons = m.replyButtons[:0]
 		v.Content = m.linkPromptView()
 		v.Cursor = nil
 	}
@@ -701,10 +716,6 @@ func (m *Model) replyRow(w, y int) string {
 		deco(" ↳ Replying to ", spaceview.Style{FG: t.Label, BG: t.Raised, Bold: true}),
 	}
 	runs = append(runs, m.clipMarked(label, max(w-24, 1))...)
-	if m.prepared {
-		// Prepared from a choice: Enter waits for a deliberate edit.
-		runs = append(runs, deco(truncate(m.widthMethod, " · prepared: Tab or type to edit, then Enter", max(w-runsWidth(m.widthMethod, runs)-5, 0), "…"), spaceview.Style{FG: t.Label, BG: t.Raised}))
-	}
 	pad := w - runsWidth(m.widthMethod, runs) - m.widthMethod.StringWidth(cancel) - 1
 	runs = append(runs, deco(strings.Repeat(" ", max(pad, 0)), bg))
 	runs = append(runs, hoverRuns([]run{deco(cancel, spaceview.Style{FG: t.Text, BG: t.Surface, Bold: true})}, m.hovered(hitReplyCancel, 0, ""))...)
@@ -907,7 +918,7 @@ func (m *Model) footer(w, y int) string {
 		x := runsWidth(m.widthMethod, runs)
 		for i, a := range m.messageActions() {
 			st := spaceview.Style{FG: t.Text, BG: t.Raised}
-			if i == m.actionIndex && m.focus == focusMessages {
+			if i == m.actionIndex && m.focus == focusMessages && m.choiceFocus.Kind != actChoice {
 				st = spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true}
 			}
 			chip := m.markedRuns(deco(" "+a.label+" ", st), !strings.HasPrefix(a.id, "choice:"))
@@ -951,8 +962,6 @@ func (m *Model) footer(w, y int) string {
 		// Enter is held: say what works instead of "Enter send". A refused
 		// choice is checked first, as the keys are: its Esc keeps the draft.
 		hints = []hint{{"Tab", "edits, then Enter"}, {"Esc", "keeps it"}}
-	case m.prepared:
-		hints = []hint{{"Tab", "edits, then Enter"}, {"Esc", "discards"}}
 	case m.suggest != nil:
 		hints = []hint{{"↑↓", "choose"}, {"Tab/Enter", "insert"}, {"Esc", "close"}}
 	case m.sel != nil && chip != nil:
@@ -1026,7 +1035,7 @@ func (m *Model) suggestPopup(lines []string, w, composerTop int) {
 		_, _, col = draftLayout(m.widthMethod, m.editor.text, m.editor.folds, s.start, m.composerWidth())
 	}
 	x := min(max(composerIndent+col-2, 0), w-boxW)
-	lines[y] = overlayLine(m.widthMethod, lines[y], x, paint(m.widthMethod, head, boxW, t.Popup, nil, spaceview.Style{}), w)
+	m.paintOverlayRow(lines, x, y, paint(m.widthMethod, head, boxW, t.Popup, nil, spaceview.Style{}), w)
 	for i, it := range s.items {
 		bg := t.Popup
 		marker := deco("  ", spaceview.Style{BG: bg})
@@ -1048,7 +1057,7 @@ func (m *Model) suggestPopup(lines []string, w, composerTop int) {
 		}
 		runs = append(runs, m.hoverRun(deco(it.label, labelStyle), m.hovered(hitSuggest, i, "")), deco("  "+it.detail, spaceview.Style{FG: t.Dim, BG: bg}))
 		row := y + 1 + i
-		lines[row] = overlayLine(m.widthMethod, lines[row], x, paint(m.widthMethod, runs, boxW, bg, nil, spaceview.Style{}), w)
+		m.paintOverlayRow(lines, x, row, paint(m.widthMethod, runs, boxW, bg, nil, spaceview.Style{}), w)
 		m.hits = append(m.hits, hit{x0: x, x1: x + boxW, y: row, area: hitSuggest, item: i})
 	}
 }
@@ -1070,7 +1079,7 @@ func (m *Model) participantOverlay(members []Member, lines []string, w, top, hei
 		}
 		runs = m.markLabels(runs)
 		m.trackFormatMarks(runs, x, top+i, pw)
-		lines[top+i] = overlayLine(m.widthMethod, lines[top+i], x, paint(m.widthMethod, runs, pw, m.theme.Popup, nil, spaceview.Style{}), w)
+		m.paintOverlayRow(lines, x, top+i, paint(m.widthMethod, runs, pw, m.theme.Popup, nil, spaceview.Style{}), w)
 	}
 }
 

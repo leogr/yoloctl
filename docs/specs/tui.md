@@ -208,11 +208,13 @@ explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 replay; see [chat presence](../digests/chat-presence.md)),
 channel navigation retained at narrow widths (a one-row strip when no side panel
 is shown, outside the participant overlay) [17](#source-17),
-quick-reply questions (a final `choices` fence shown as chips that prepare an
-editable, literal reply to that message, inert to Enter until edited)
+quick-reply questions (a final `choices` fence drawn as transcript chips, where
+an answer sends a literal reply immediately and Write a reply opens the composer)
 [62](#source-62),
 a Your call view (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
-account across joined channels' loaded history, each Dismiss remembered per room on this computer [63](#source-63) [69](#source-69), and terminal
+account across joined channels' loaded history (with answers sent from the view,
+Write a reply opening the question's composer, and each Dismiss remembered per
+room on this computer [63](#source-63) [69](#source-69)), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`)
 [64](#source-64),

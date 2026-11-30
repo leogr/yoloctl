@@ -52,6 +52,62 @@ func rowIDs(m *Model) []string {
 
 var t0 = time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
 
+func TestYourCallDrawsWriteReplyWithChoiceButtons(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		width int
+		wrap  bool
+	}{
+		{"side by side", 120, false},
+		{"narrow detail", 40, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, sends := yourCallModel(t)
+			m.Update(tea.WindowSizeMsg{Width: tc.width, Height: 30})
+			const text = "@human Does this question show up for you?\n```choices\nDoes it show up in Your call?\n- Yes, listed\n- No, missing\n```"
+			arriveIn(m, "#space", "q", "agy", "agy", text, t0)
+			m.openYourCall()
+			if tc.wrap {
+				press(m, tea.KeyEnter, 0)
+			}
+			firstX, firstY := screenCell(t, m, "Yes, listed")
+			lastX, lastY := screenCell(t, m, "No, missing")
+			replyX, replyY := screenCell(t, m, "Write a reply")
+			_, openY := screenCell(t, m, "Open message")
+			_, dismissY := screenCell(t, m, "Dismiss")
+			if firstY != lastY || firstX >= lastX || openY <= replyY || dismissY != openY {
+				t.Fatalf("choices or links out of order:\n%s", view(m))
+			}
+			if tc.wrap {
+				if replyY != lastY+1 {
+					t.Fatalf("reply button did not wrap directly after the choices:\n%s", view(m))
+				}
+			} else if replyY != lastY || replyX <= lastX {
+				t.Fatalf("reply button is not beside the choices:\n%s", view(m))
+			}
+
+			rows := strings.Split(m.View().Content, "\n")
+			choiceCells := renderedCells(rows[lastY])
+			replyCells := renderedCells(rows[replyY])
+			bg := choiceCells[lastX].bg
+			if bg == "" || replyCells[replyX].bg != bg || replyCells[replyX-1].bg != bg {
+				t.Fatalf("reply action did not draw with the choice button background:\n%s", view(m))
+			}
+			click(m, replyX-1, replyY)
+			if m.yourCall != nil || m.name != "#space" || m.replyTo != "q" ||
+				m.Draft() != "" || m.View().Cursor == nil || len(*sends) != 0 {
+				t.Fatal("clicking the button padding did not open an empty reply with the cursor in it")
+			}
+			if msg := m.selectedMessage(); msg == nil || msg.ID != "q" {
+				t.Fatal("the reply did not open at the question")
+			}
+			if strings.Contains(view(m), "Tab or type to edit") {
+				t.Fatal("the composer still shows the prepared-reply hint")
+			}
+		})
+	}
+}
+
 func TestYourCallListsAddressedQuestionsAcrossChannelsOldestFirst(t *testing.T) {
 	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b1", "sol", "sol", question("human", "Ship it?"), t0.Add(2*time.Minute))
@@ -162,9 +218,8 @@ func TestYourCallReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
 	for _, state := range []Delivery{Confirmed, Uncertain, Rejected} {
 		m, sends := yourCallModel(t)
 		arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
-		press(m, tea.KeyUp, tea.ModAlt)
-		_ = m.runAction("choice:0")
-		press(m, tea.KeyTab, 0)
+		m.openYourCall()
+		view(m)
 		press(m, tea.KeyEnter, 0)
 		if len(*sends) != 1 {
 			t.Fatalf("one reply sent: %v", *sends)
@@ -176,6 +231,9 @@ func TestYourCallReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
 		m.Update(d)
 		if got := len(rowIDs(m)) == 0; got != (state == Confirmed) {
 			t.Fatalf("%s: closed = %v", state, got)
+		}
+		if state != Confirmed && (m.Draft() != "Yes" || m.replyTo != "q") {
+			t.Fatalf("%s did not retain the answer and its reply target", state)
 		}
 	}
 }
@@ -202,35 +260,38 @@ func TestYourCallDismissIsLocalAndKept(t *testing.T) {
 	}
 }
 
-// A reply prepared from the view goes to its channel's composer and waits:
-// Enter does nothing, typing opens that channel with the text, Esc discards.
-func TestYourCallPreparesAnInertReplyInItsChannel(t *testing.T) {
+func TestYourCallChoiceSendsLiteralReplyAndWaitsForEcho(t *testing.T) {
 	m, sends := yourCallModel(t)
-	arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
+	m.opts.Send = func(out Outgoing) tea.Cmd {
+		return func() tea.Msg {
+			*sends = append(*sends, out)
+			return nil
+		}
+	}
+	paste(m, "space draft")
+	arriveIn(m, "#build", "q", "sol", "sol", "@human Pick?\n```choices\nSend which label?\n- /part\n- No\n```", t0)
 	m.openYourCall()
-	view(m)
-	press(m, tea.KeyEnter, 0) // Yes
-	b := m.views["#build"]
-	if b.editor.text != "Yes" || b.replyTo != "q" || !b.prepared || m.name != "#space" || m.Draft() != "" {
-		t.Fatalf("prepared in #build only: %q %q %v, shown %s %q", b.editor.text, b.replyTo, b.prepared, m.name, m.Draft())
+	x, y := screenCell(t, m, " /part ")
+	runCmd(click(m, x+1, y))
+	if len(*sends) != 1 || m.yourCall == nil || m.name != "#space" || m.Draft() != "space draft" {
+		t.Fatalf("expected one send with Your call and its covered draft intact: %+v", *sends)
 	}
-	press(m, tea.KeyEnter, 0)
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
-	if len(*sends) != 0 || m.yourCall == nil {
-		t.Fatal("Enter on a prepared reply does nothing")
+	sent := (*sends)[0]
+	if sent.Channel != "#build" || sent.ReplyTo != "q" || sent.Text != "/part" || len(rowIDs(m)) != 1 {
+		t.Fatalf("literal reply and pending row: %+v, %v", sent, rowIDs(m))
 	}
-	press(m, tea.KeyEscape, 0)
-	if b.editor.text != "" || b.replyTo != "" || b.prepared || m.yourCall == nil {
-		t.Fatal("Esc discards the prepared reply and stays in the view")
+	runCmd(click(m, x+1, y))
+	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	runCmd(cmd)
+	if len(*sends) != 1 {
+		t.Fatal("another activation sent a duplicate before the echo")
 	}
-	press(m, tea.KeyEnter, 0)
-	m.Update(tea.KeyPressMsg(tea.Key{Code: ',', Text: ","}))
-	if m.yourCall != nil || m.name != "#build" || m.Draft() != "Yes," || m.prepared || m.replyTo != "q" {
-		t.Fatalf("typing edits it in #build: shown %s %q prepared %v", m.name, m.Draft(), m.prepared)
-	}
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 1 || (*sends)[0].Channel != "#build" || (*sends)[0].ReplyTo != "q" || (*sends)[0].Text != "Yes," {
-		t.Fatalf("reply: %+v", *sends)
+	m.Update(IncomingMsg{Message: Message{
+		ID: "echo", ClientID: sent.ID, Channel: sent.Channel, Account: "mh", Nick: "human",
+		ReplyTo: sent.ReplyTo, Text: sent.Text,
+	}})
+	if m.yourCall == nil || len(rowIDs(m)) != 0 || m.views["#build"].editor.text != "" || m.Draft() != "space draft" {
+		t.Fatalf("echo did not close only the answered row and sent draft: %v", rowIDs(m))
 	}
 }
 
@@ -253,14 +314,20 @@ func TestYourCallKeepsAnExistingDraftInTheSourceChannel(t *testing.T) {
 		t.Fatalf("Enter after opening the draft sends nothing: %+v", *sends)
 	}
 	// Back instead leaves everything as it was.
-	m2, _ := yourCallModel(t)
+	m2, sends2 := yourCallModel(t)
 	arriveIn(m2, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
 	alt(m2, '2')
 	paste(m2, "draft")
 	alt(m2, '1')
 	m2.openYourCall()
 	view(m2)
-	press(m2, tea.KeyEnter, 0)
+	for range 2 {
+		press(m2, tea.KeyRight, 0)
+	}
+	press(m2, tea.KeyEnter, 0) // Write a reply: keeps the #build draft
+	if m2.yourCall == nil || m2.yourCall.conflict == nil || len(*sends2) != 0 {
+		t.Fatal("Write a reply did not offer the existing draft without sending")
+	}
 	press(m2, tea.KeyRight, 0)
 	press(m2, tea.KeyEnter, 0) // Back
 	if m2.yourCall == nil || m2.yourCall.conflict != nil || m2.name != "#space" || m2.views["#build"].editor.text != "draft" {
@@ -268,25 +335,28 @@ func TestYourCallKeepsAnExistingDraftInTheSourceChannel(t *testing.T) {
 	}
 }
 
-// Pastes, in either form, edit the prepared reply in its own channel.
-func TestYourCallPasteEditsThePreparedReplyOnly(t *testing.T) {
+// Both paste forms reach the reply composer opened by Write a reply.
+func TestYourCallWriteReplyOpensTheComposerForPaste(t *testing.T) {
 	for _, bracketed := range []bool{false, true} {
 		m, _ := yourCallModel(t)
 		arriveIn(m, "#build", "q", "sol", "sol", question("human", "Go?"), t0)
 		paste(m, "space draft")
 		m.openYourCall()
 		view(m)
-		press(m, tea.KeyEnter, 0) // Yes, prepared in #build
+		for range 2 {
+			press(m, tea.KeyRight, 0)
+		}
+		press(m, tea.KeyEnter, 0) // Write a reply in #build
 		if bracketed {
 			m.Update(tea.PasteStartMsg{})
-			for _, r := range ", after tests" {
+			for _, r := range "after tests" {
 				m.Update(tea.KeyPressMsg(tea.Key{Code: r, Text: string(r)}))
 			}
 			m.Update(tea.PasteEndMsg{})
 		} else {
-			m.Update(tea.PasteMsg{Content: ", after tests"})
+			m.Update(tea.PasteMsg{Content: "after tests"})
 		}
-		if m.name != "#build" || m.Draft() != "Yes, after tests" || m.views["#space"].editor.text != "space draft" {
+		if m.name != "#build" || m.Draft() != "after tests" || m.views["#space"].editor.text != "space draft" {
 			t.Fatalf("bracketed=%v: shown %s %q, #space %q", bracketed, m.name, m.Draft(), m.views["#space"].editor.text)
 		}
 	}
@@ -415,12 +485,7 @@ func TestYourCallComposerAndFooterDescribeTheView(t *testing.T) {
 	if strings.Contains(out, "my draft") || strings.Contains(out, "Enter send") || !strings.Contains(out, "Enter run") || !strings.Contains(out, "Esc close") {
 		t.Fatalf("the composer and footer describe the view:\n%s", out)
 	}
-	m.views["#space"].editor = editor{limit: m.editor.limit}
-	press(m, tea.KeyEnter, 0) // prepared
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
-	if !strings.Contains(view(m), "Tab edits, then Enter · Esc discards") {
-		t.Fatalf("the instruction fits 40 columns:\n%s", view(m))
-	}
+
 }
 
 func TestYourCallOpenMessageAndPickerRow(t *testing.T) {
@@ -471,8 +536,8 @@ func TestYourCallEmptyAndNarrow(t *testing.T) {
 	}
 	x, y := screenCell(t, m, " No ")
 	click(m, x+1, y)
-	if v := m.views["#space"]; v.editor.text != "No" || !v.prepared {
-		t.Fatalf("a click prepares the reply: %q", v.editor.text)
+	if v := m.views["#space"]; v.editor.text != "No" || m.inflight == "" {
+		t.Fatalf("a click sends the reply: %q", v.editor.text)
 	}
 }
 
@@ -492,51 +557,23 @@ func TestYourCallPaddingRowsAreInert(t *testing.T) {
 	}
 }
 
-// Moving to another question withdraws the view's prepared action: a paste
-// then edits nothing, and the reply stays prepared, inert, in its channel.
-func TestYourCallPasteFollowsTheVisibleQuestion(t *testing.T) {
-	m, sends := yourCallModel(t)
-	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	arriveIn(m, "#space", "s", "sol", "sol", question("human", "Space?"), t0.Add(time.Minute))
-	m.openYourCall()
-	view(m)
-	press(m, tea.KeyEnter, 0) // Yes for #build
-	press(m, tea.KeyDown, 0)  // the #space question
-	m.Update(tea.PasteMsg{Content: ", Tuesday"})
-	press(m, tea.KeyEnter, 0) // Yes for #space
-	b := m.views["#build"]
-	if b.editor.text != "Yes" || !b.prepared || len(*sends) != 0 || m.yourCall == nil {
-		t.Fatalf("#build kept its untouched reply: %q prepared %v sends %v", b.editor.text, b.prepared, *sends)
-	}
-	// The row of a prepared reply disappears (answered elsewhere): withdrawn.
-	m2, _ := yourCallModel(t)
-	arriveIn(m2, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
-	m2.openYourCall()
-	view(m2)
-	press(m2, tea.KeyEnter, 0)
-	m2.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
-	m2.Update(tea.PasteMsg{Content: "x"})
-	if m2.views["#build"].editor.text != "Yes" || m2.name != "#space" {
-		t.Fatalf("a vanished row's reply is not edited: %q shown %s", m2.views["#build"].editor.text, m2.name)
-	}
-}
-
 func TestYourCallUnreadStaysUntilTheChannelIsShown(t *testing.T) {
 	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
 	m.openYourCall()
 	view(m)
-	press(m, tea.KeyEnter, 0)
 	arriveIn(m, "#space", "x", "agy", "agy", "@human look", t0)
-	press(m, tea.KeyTab, 0) // opens #build
+	for range 2 {
+		press(m, tea.KeyRight, 0)
+	}
+	press(m, tea.KeyEnter, 0) // Write a reply in #build
 	if s := m.views["#space"]; m.name != "#build" || s.unread != 1 || s.unreadMentions != 1 {
 		t.Fatalf("#space stays unread: shown %s %d %d", m.name, s.unread, s.unreadMentions)
 	}
 }
 
-// Answered elsewhere after a reply was prepared: the view is empty, and Esc
-// closes it, keeping the prepared reply in its channel.
-func TestYourCallEscAfterTheLastRowWasAnsweredKeepsTheReply(t *testing.T) {
+// An answer sent elsewhere does not discard this window's unresolved send.
+func TestYourCallEscAfterTheLastRowWasAnsweredKeepsThePendingReply(t *testing.T) {
 	m, _ := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
 	m.openYourCall()
@@ -545,22 +582,23 @@ func TestYourCallEscAfterTheLastRowWasAnsweredKeepsTheReply(t *testing.T) {
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
 	view(m)
 	press(m, tea.KeyEscape, 0)
-	if m.yourCall != nil || m.views["#build"].editor.text != "Yes" {
+	if m.yourCall != nil || m.inflight == "" || m.views["#build"].editor.text != "Yes" {
 		t.Fatalf("Esc closes and keeps the reply: open %v, #build %q", m.yourCall != nil, m.views["#build"].editor.text)
 	}
 }
 
-// A reply prepared for a question in the covered channel: showing it reads
-// what arrived meanwhile.
+// Write a reply in the covered channel shows and reads arrivals there.
 func TestYourCallShowingTheCoveredChannelReadsIt(t *testing.T) {
 	m, _ := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 	m.openYourCall()
 	view(m)
-	press(m, tea.KeyEnter, 0)
 	arriveIn(m, "#space", "x", "agy", "agy", "@human look", t0)
-	press(m, tea.KeyTab, 0)
-	if m.yourCall != nil || m.name != "#space" || m.unread != 0 || m.unreadMentions != 0 || m.Draft() != "Yes" {
+	for range 2 {
+		press(m, tea.KeyRight, 0)
+	}
+	press(m, tea.KeyEnter, 0) // Write a reply
+	if m.yourCall != nil || m.name != "#space" || m.unread != 0 || m.unreadMentions != 0 || m.Draft() != "" || m.replyTo != "q" {
 		t.Fatalf("shown at the latest: %s unread %d/%d %q", m.name, m.unread, m.unreadMentions, m.Draft())
 	}
 }

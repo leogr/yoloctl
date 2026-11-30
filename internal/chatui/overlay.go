@@ -625,7 +625,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	out := slicesClone(base)
 	for i, s := range box {
 		if r := y + i; r >= 0 && r < len(out) {
-			out[r] = overlayLine(m.widthMethod, out[r], x, s, width)
+			m.paintOverlayRow(out, x, r, s, width)
 		}
 	}
 	return out
@@ -650,6 +650,12 @@ func (m *Model) overlayText(marked map[int]overlayFormatRow, n int, prefix strin
 }
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
+
+// paintOverlayRow paints a layer and covers any older reply buttons in the same cells.
+func (m *Model) paintOverlayRow(lines []string, x, y int, box string, width int) {
+	m.coverReplyButtons(y, x, x+m.widthMethod.StringWidth(box))
+	lines[y] = overlayLine(m.widthMethod, lines[y], x, box, width)
+}
 
 // overlayLine draws box over base starting at cell x. A wide grapheme cut
 // by either edge is replaced with spaces, so the row keeps its width.

@@ -31,7 +31,7 @@ func chipAt(t *testing.T, m *Model, label string) (x, y int) {
 func clickChip(t *testing.T, m *Model, label string) {
 	t.Helper()
 	x, y := chipAt(t, m, label)
-	click(m, x, y)
+	runCmd(click(m, x, y))
 }
 
 func questionModel(t *testing.T) (*Model, *[]Outgoing) {
@@ -73,117 +73,91 @@ func TestChoicesRenderTheContextThenPromptAndChips(t *testing.T) {
 	}
 }
 
-func TestChoiceClickPreparesAnInertReplyUntilEditing(t *testing.T) {
+func TestChoiceClickSendsAThreadedReplyImmediately(t *testing.T) {
 	m, sends := questionModel(t)
+	m.opts.Send = func(out Outgoing) tea.Cmd {
+		return func() tea.Msg {
+			*sends = append(*sends, out)
+			return nil
+		}
+	}
 	clickChip(t, m, "Nightly")
-	if m.Draft() != "Nightly" || m.replyTo != "q1" || !m.prepared || len(*sends) != 0 {
-		t.Fatalf("prepared draft %q reply %q prepared %v sends %v", m.Draft(), m.replyTo, m.prepared, *sends)
-	}
-	if !strings.Contains(view(m), "prepared: Tab or type to edit") {
-		t.Fatalf("the strip names the prepared state:\n%s", view(m))
-	}
-	// Two ordinary Enters and a repeat do nothing.
-	press(m, tea.KeyEnter, 0)
-	press(m, tea.KeyEnter, 0)
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true}))
-	if len(*sends) != 0 || m.Draft() != "Nightly" {
-		t.Fatalf("Enter on a prepared reply sent: %v %q", *sends, m.Draft())
-	}
-	press(m, tea.KeyTab, 0)
-	if m.prepared || m.Draft() != "Nightly" {
-		t.Fatalf("Tab enters editing without changing the draft: %q", m.Draft())
-	}
-	press(m, tea.KeyEnter, 0)
 	if len(*sends) != 1 || (*sends)[0].Text != "Nightly" || (*sends)[0].ReplyTo != "q1" {
-		t.Fatalf("one threaded send after editing: %+v", *sends)
+		t.Fatalf("one threaded send on click: %+v", *sends)
+	}
+	if strings.Contains(view(m), "Tab or type to edit") {
+		t.Fatal("the strip still asks to edit a prepared reply")
+	}
+	clickChip(t, m, "Nightly")
+	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	runCmd(cmd)
+	if len(*sends) != 1 {
+		t.Fatalf("an unresolved send was duplicated: %+v", *sends)
 	}
 	m.Update(DeliveryMsg{ID: (*sends)[0].ID, MessageID: "a1", State: Confirmed})
-	if m.Draft() != "" || m.literalDraft() || m.prepared || m.replyTo != "" {
-		t.Fatalf("a confirmed send clears the prepared state: %q literal=%v", m.Draft(), m.literalDraft())
+	if m.Draft() != "" || m.literalDraft() || m.replyTo != "" {
+		t.Fatalf("a confirmed send clears the reply: %q literal=%v", m.Draft(), m.literalDraft())
 	}
 }
 
-func TestTypedTextEntersEditingAndIsKept(t *testing.T) {
-	m, sends := questionModel(t)
-	clickChip(t, m, "Nightly")
-	m.Update(tea.KeyPressMsg(tea.Key{Code: ',', Text: ","}))
-	if m.prepared || m.Draft() != "Nightly," {
-		t.Fatalf("typed text enters editing and is kept: %q", m.Draft())
-	}
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 1 || (*sends)[0].Text != "Nightly," || (*sends)[0].ReplyTo != "q1" {
-		t.Fatalf("send: %+v", *sends)
-	}
-}
-
-func TestKeyboardChoicesAndWriteAReply(t *testing.T) {
-	m, sends := questionModel(t)
+func TestQuestionMessageActionsOmitTheReplyChips(t *testing.T) {
+	m, _ := readyModel()
+	m.Update(IncomingMsg{Message: Message{
+		ID: "e021742b-2cc3-4dde-bba8-abaa5a1df1dd", Account: "sol", Nick: "sol", Text: nightlyQuestion,
+	}})
 	press(m, tea.KeyUp, tea.ModAlt)
-	labels := []string{}
+	var labels []string
 	for _, a := range m.messageActions() {
 		labels = append(labels, a.label)
 	}
-	if got := strings.Join(labels, "|"); !strings.HasPrefix(got, "› Signed build|› Nightly|› /part|› Write a reply|↩ Reply") {
-		t.Fatalf("footer actions: %s", got)
+	if got := strings.Join(labels, "|"); !strings.HasPrefix(got, "↩ Reply|Copy|Copy reference|Thread") ||
+		strings.Contains(got, "Write a reply") || strings.Contains(got, "Signed build") ||
+		strings.Contains(got, "Nightly") || strings.Contains(got, "/part") {
+		t.Fatalf("message actions: %s", got)
 	}
-	press(m, tea.KeyRight, 0)
-	press(m, tea.KeyEnter, 0)
-	if m.Draft() != "Nightly" || !m.prepared || m.replyTo != "q1" {
-		t.Fatalf("keyboard choice: %q", m.Draft())
-	}
-	press(m, tea.KeyEscape, 0)
-	if m.Draft() != "" || m.prepared || m.replyTo != "" || m.literalDraft() {
-		t.Fatal("Esc discards the untouched prepared reply")
-	}
-	clickChip(t, m, "Write a reply")
-	if m.Draft() != "" || !m.prepared || m.replyTo != "q1" || !m.literalDraft() {
-		t.Fatalf("Write a reply starts an empty literal reply: %q", m.Draft())
-	}
-	for _, r := range "/part" {
-		m.Update(tea.KeyPressMsg(tea.Key{Code: r, Text: string(r)}))
-	}
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 1 || (*sends)[0].Text != "/part" || (*sends)[0].ReplyTo != "q1" {
-		t.Fatalf("a literal reply is a message, never a command: %+v", *sends)
+	out := view(m)
+	lines := strings.Split(out, "\n")
+	if footer := lines[len(lines)-1]; strings.Contains(footer, "Write a reply") || strings.Contains(footer, "Nightly") {
+		t.Fatalf("rendered message actions still duplicate the choices: %s", footer)
 	}
 }
 
-// An option such as /part stays text through edits that empty the draft,
-// command suggestions and channel switches; Enter after switching back stays
-// inert until the person edits again.
+func TestWriteReplyOpensAnEmptyLiteralComposer(t *testing.T) {
+	m, sends := questionModel(t)
+	clickChip(t, m, "Write a reply")
+	if m.Draft() != "" || m.replyTo != "q1" || !m.literalDraft() ||
+		m.View().Cursor == nil || len(*sends) != 0 {
+		t.Fatal("Write a reply did not open an empty reply with the cursor")
+	}
+	typeText(m, "/part")
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 1 || (*sends)[0].Text != "/part" || (*sends)[0].ReplyTo != "q1" {
+		t.Fatalf("a literal reply is a message: %+v", *sends)
+	}
+}
+
+// A freeform reply stays literal through channel switches and edits that empty it.
 func TestLiteralChoiceSurvivesEditsAndSwitches(t *testing.T) {
 	m, sends, actions := channelModel(t)
 	m.Update(IncomingMsg{Message: Message{ID: "q1", Channel: "#space", Account: "sol", Nick: "sol", Text: nightlyQuestion}})
-	clickChip(t, m, "/part")
-	if m.Draft() != "/part" || m.suggest != nil {
-		t.Fatalf("prepared /part: %q suggest=%v", m.Draft(), m.suggest)
-	}
-	// Leave and come back: still prepared, Enter (also the one that may have
-	// selected the channel) sends nothing.
+	clickChip(t, m, "Write a reply")
+	typeText(m, "first")
 	alt(m, '2')
 	alt(m, '1')
-	press(m, tea.KeyEnter, 0)
-	press(m, tea.KeyEnter, 0)
-	if len(*sends)+len(*actions) != 0 || !m.prepared {
-		t.Fatalf("returning keeps Enter inert: sends %v actions %v", *sends, *actions)
+	if m.Draft() != "first" || len(*sends)+len(*actions) != 0 {
+		t.Fatalf("switching channels changed the reply or sent it: %q", m.Draft())
 	}
-	// Delete the whole label and type the command again.
-	press(m, tea.KeyTab, 0)
-	for range "/part" {
+	for range "first" {
 		press(m, tea.KeyBackspace, 0)
 	}
 	if m.Draft() != "" || !m.literalDraft() {
 		t.Fatalf("emptying keeps the reply literal: %q %v", m.Draft(), m.literalDraft())
 	}
-	for _, r := range "/pa" {
-		m.Update(tea.KeyPressMsg(tea.Key{Code: r, Text: string(r)}))
-	}
+	typeText(m, "/pa")
 	if m.suggest != nil {
 		t.Fatal("a literal reply offers no command suggestions")
 	}
-	for _, r := range "rt" {
-		m.Update(tea.KeyPressMsg(tea.Key{Code: r, Text: string(r)}))
-	}
+	typeText(m, "rt")
 	press(m, tea.KeyEnter, 0)
 	if len(*actions) != 0 || len(*sends) != 1 || (*sends)[0].Text != "/part" || (*sends)[0].ReplyTo != "q1" {
 		t.Fatalf("literal /part is a reply: sends %+v actions %+v", *sends, *actions)
@@ -195,13 +169,13 @@ func TestChoiceKeepsAnExistingDraftAndReply(t *testing.T) {
 	m.Update(IncomingMsg{Message: Message{ID: "other", Account: "agy", Nick: "agy", Text: "FYI"}})
 	paste(m, "half written")
 	clickChip(t, m, "Nightly")
-	if m.Draft() != "half written" || m.replyTo != "" || m.prepared || !strings.Contains(m.notice, "already has a draft") {
+	if m.Draft() != "half written" || m.replyTo != "" || !strings.Contains(m.notice, "already has a draft") {
 		t.Fatalf("existing draft kept: %q reply %q notice %q", m.Draft(), m.replyTo, m.notice)
 	}
 	_ = m.SetDraft("")
 	m.replyTo = "other" // replying to the FYI
 	clickChip(t, m, "Nightly")
-	if m.replyTo != "other" || m.Draft() != "" || m.prepared {
+	if m.replyTo != "other" || m.Draft() != "" {
 		t.Fatalf("a different reply target is kept: %q %q", m.replyTo, m.Draft())
 	}
 	if len(*sends) != 0 {
@@ -247,11 +221,7 @@ func TestUnconfirmedOrEditedQuestionOffersNothing(t *testing.T) {
 // literal state belongs to the reply it was prepared for.
 func TestCancelledReplyEndsTheLiteralDraft(t *testing.T) {
 	m, sends := questionModel(t)
-	clickChip(t, m, "Nightly")
-	press(m, tea.KeyTab, 0)
-	for range "Nightly" {
-		press(m, tea.KeyBackspace, 0)
-	}
+	clickChip(t, m, "Write a reply")
 	press(m, tea.KeyEscape, 0) // cancels the reply
 	if m.replyTo != "" || m.literalDraft() {
 		t.Fatalf("Esc cancelled the reply: %q literal=%v", m.replyTo, m.literalDraft())
@@ -263,30 +233,12 @@ func TestCancelledReplyEndsTheLiteralDraft(t *testing.T) {
 	}
 }
 
-// A choice that conflicts with an unfinished draft keeps the draft and the
-// focus on the choice: Enter twice sends nothing.
-func TestConflictingChoiceNeverSendsTheDraft(t *testing.T) {
+func TestPasteWritesIntoTheReplyComposer(t *testing.T) {
 	m, sends := questionModel(t)
-	paste(m, "private unfinished text")
-	press(m, tea.KeyUp, tea.ModAlt)
-	press(m, tea.KeyRight, 0) // Nightly
+	clickChip(t, m, "Write a reply")
+	paste(m, "on Linux")
 	press(m, tea.KeyEnter, 0)
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 0 || m.Draft() != "private unfinished text" || m.replyTo != "" || m.prepared {
-		t.Fatalf("conflict: sends %v draft %q reply %q", *sends, m.Draft(), m.replyTo)
-	}
-}
-
-// A paste is a deliberate edit: Enter then sends, and Esc no longer erases.
-func TestPasteEntersEditing(t *testing.T) {
-	m, sends := questionModel(t)
-	clickChip(t, m, "Nightly")
-	paste(m, ", on Linux")
-	if m.prepared || m.Draft() != "Nightly, on Linux" {
-		t.Fatalf("paste: prepared=%v %q", m.prepared, m.Draft())
-	}
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 1 || (*sends)[0].Text != "Nightly, on Linux" || (*sends)[0].ReplyTo != "q1" {
+	if len(*sends) != 1 || (*sends)[0].Text != "on Linux" || (*sends)[0].ReplyTo != "q1" {
 		t.Fatalf("send after paste: %+v", *sends)
 	}
 }
@@ -296,8 +248,8 @@ func TestOversizedChoiceKeepsTheComposer(t *testing.T) {
 	m.editor.limit = 4
 	m.Update(IncomingMsg{Message: Message{ID: "q1", Account: "sol", Nick: "sol", Text: nightlyQuestion}})
 	clickChip(t, m, "Nightly")
-	if m.Draft() != "" || m.replyTo != "" || m.prepared || m.literalDraft() || !strings.Contains(m.notice, "limit") {
-		t.Fatalf("oversized: %q reply %q prepared %v notice %q", m.Draft(), m.replyTo, m.prepared, m.notice)
+	if m.Draft() != "" || m.replyTo != "" || m.literalDraft() || !strings.Contains(m.notice, "limit") {
+		t.Fatalf("oversized: %q reply %q notice %q", m.Draft(), m.replyTo, m.notice)
 	}
 }
 
@@ -360,35 +312,12 @@ func TestChoicesCacheIsFreedOnEviction(t *testing.T) {
 	}
 }
 
-// Esc after a refused second choice releases the hold and keeps the first
-// prepared reply, still inert; a second Esc discards it.
-func TestEscAfterARefusedSecondChoiceKeepsTheFirst(t *testing.T) {
-	m, sends := questionModel(t)
-	clickChip(t, m, "Nightly")
-	clickChip(t, m, "Signed build")
-	if !m.held || m.Draft() != "Nightly" {
-		t.Fatalf("second choice refused: held %v %q", m.held, m.Draft())
-	}
-	press(m, tea.KeyEscape, 0)
-	if m.held || !m.prepared || m.Draft() != "Nightly" || m.replyTo != "q1" {
-		t.Fatalf("Esc releases the hold only: held %v prepared %v %q %q", m.held, m.prepared, m.Draft(), m.replyTo)
-	}
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 0 {
-		t.Fatal("the kept prepared reply is still inert")
-	}
-	press(m, tea.KeyEscape, 0)
-	if m.prepared || m.Draft() != "" || m.replyTo != "" {
-		t.Fatal("a second Esc discards it")
-	}
-}
-
 // Reply on the question a literal reply answers keeps it literal.
 func TestReplyToTheSameQuestionKeepsTheReplyLiteral(t *testing.T) {
 	m, sends, actions := channelModel(t)
 	m.Update(IncomingMsg{Message: Message{ID: "q1", Channel: "#space", Account: "sol", Nick: "sol", Text: nightlyQuestion}})
-	clickChip(t, m, "/part")
-	press(m, tea.KeyTab, 0)
+	clickChip(t, m, "Write a reply")
+	typeText(m, "/part")
 	press(m, tea.KeyUp, tea.ModAlt)
 	press(m, 'r', tea.ModCtrl)
 	press(m, tea.KeyEnter, 0)
@@ -426,15 +355,16 @@ func TestClickedConflictHoldsEnter(t *testing.T) {
 	}
 }
 
-// A successful Quote edits the prepared reply: Esc no longer discards it.
-func TestQuoteIntoAPreparedReplyIsAnEdit(t *testing.T) {
+// Quote can add to a typed reply opened by Write a reply.
+func TestQuoteIntoAFreeformReply(t *testing.T) {
 	m := quoteModel(t, nightlyQuestion)
 	m.opts.Clipboard, m.copyOnSelect = "off", false
-	clickChip(t, m, "Nightly")
+	clickChip(t, m, "Write a reply")
+	typeText(m, "Nightly")
 	highlightText(t, m, "q", 0, "nightly")
 	press(m, 'q', tea.ModAlt)
-	if m.prepared || !strings.Contains(m.Draft(), "> nightly") {
-		t.Fatalf("quote edits the reply: prepared %v %q", m.prepared, m.Draft())
+	if !strings.Contains(m.Draft(), "> nightly") {
+		t.Fatalf("quote edits the reply: %q", m.Draft())
 	}
 	press(m, tea.KeyEscape, 0)
 	if !strings.Contains(m.Draft(), "Nightly") || !strings.Contains(m.Draft(), "> nightly") {
@@ -446,9 +376,6 @@ func TestChoicesAtNarrowWidthWrapAndStillWork(t *testing.T) {
 	m, sends := questionModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
 	clickChip(t, m, "Signed build")
-	press(m, tea.KeyEnter, 0)
-	press(m, tea.KeyTab, 0)
-	press(m, tea.KeyEnter, 0)
 	if len(*sends) != 1 || (*sends)[0].Text != "Signed build" || (*sends)[0].ReplyTo != "q1" {
 		t.Fatalf("narrow: %+v", *sends)
 	}
@@ -456,13 +383,6 @@ func TestChoicesAtNarrowWidthWrapAndStillWork(t *testing.T) {
 
 // While Enter is held, the footer says what works instead of "Enter send".
 func TestHeldEnterFooterSaysWhatWorks(t *testing.T) {
-	m, _ := questionModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
-	clickChip(t, m, "Nightly")
-	press(m, tea.KeyEnter, 0) // clears the notice; Enter does nothing
-	if out := view(m); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab edits, then Enter · Esc discards") {
-		t.Fatalf("prepared footer:\n%s", out)
-	}
 	m2, _ := questionModel(t)
 	m2.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
 	paste(m2, "draft")
@@ -470,28 +390,5 @@ func TestHeldEnterFooterSaysWhatWorks(t *testing.T) {
 	press(m2, tea.KeyEnter, 0)
 	if out := view(m2); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab edits, then Enter · Esc keeps it") {
 		t.Fatalf("held footer:\n%s", out)
-	}
-}
-
-// A refused second choice over a prepared reply: Esc keeps it, and the
-// footer says so.
-func TestRefusedSecondChoiceFooterSaysEscKeeps(t *testing.T) {
-	m, _ := questionModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
-	clickChip(t, m, "Nightly")
-	clickChip(t, m, "Signed build")
-	press(m, tea.KeyEnter, 0)
-	if out := view(m); !strings.Contains(out, "Esc keeps it") || strings.Contains(out, "Esc discards") {
-		t.Fatalf("footer:\n%s", out)
-	}
-}
-
-func TestHeldFooterFitsNarrowPanes(t *testing.T) {
-	m, _ := questionModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
-	clickChip(t, m, "Nightly")
-	press(m, tea.KeyEnter, 0)
-	if !strings.Contains(view(m), "Tab edits, then Enter · Esc discards") {
-		t.Fatalf("40 columns:\n%s", view(m))
 	}
 }

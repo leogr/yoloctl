@@ -33,8 +33,7 @@ func (m *Model) yourCallDetailShown() bool {
 }
 
 // yourCallSettle keeps a request open when the pane narrows below the split
-// while something on it is under way: Act here, a reply prepared from the
-// view, or a draft that a choice met. It acts only when the width changed
+// during Act here or a draft conflict. It acts only when the width changed
 // since it last ran, so going back to the list stays a person's own choice.
 func (m *Model) yourCallSettle() {
 	o := m.yourCall
@@ -42,7 +41,7 @@ func (m *Model) yourCallSettle() {
 		return
 	}
 	o.seenWidth = m.width
-	if !m.yourCallSplit() && (m.acting || o.prepared != nil || o.conflict != nil) {
+	if !m.yourCallSplit() && (m.acting || o.conflict != nil) {
 		o.open = true
 	}
 }
@@ -431,19 +430,16 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 	for _, l := range m.markedMessageRows(r.choices.Prompt, spaceview.Style{FG: t.Bright, Bold: true}, inner) {
 		out = append(out, row(l...))
 	}
-	// Answers are buttons; Write a reply, Open message and Dismiss are links
-	// after them. A conflict offers its two actions as buttons.
+	// Write a reply follows the answer buttons. Open message and Dismiss are
+	// links below them. A conflict offers its two actions as buttons.
 	split := len(actions)
 	if o.conflict == nil || *o.conflict != r.key {
-		split = len(r.choices.Labels)
+		split = len(r.choices.Labels) + 1
 	}
 	out = m.yourCallButtons(out, row, actions[:split], inner, 0)
 	if split < len(actions) {
 		out = append(out, spacer)
 		out = m.yourCallLinks(out, row, actions[split:], inner, split)
-	}
-	if o.prepared != nil && *o.prepared == r.key {
-		out = append(out, row(deco("Tab edits, then Enter · Esc discards", spaceview.Style{FG: t.Label})))
 	}
 	return out
 }
@@ -453,17 +449,23 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcriptRow, actions []yourCallAction, width, first int) []transcriptRow {
 	t := m.theme
 	o := m.yourCall
-	var items [][]run
+	var items []run
 	for n, a := range actions {
-		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, "choice:")}
+		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, choiceActionPrefix)}
 		if first+n == o.action {
 			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
 		}
-		act := action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}
-		label := m.clipMarked(m.markedRuns(run{Text: a.label, Style: st, Act: act}, !strings.HasPrefix(a.id, "choice:")), max(width-2, 1))
-		items = append(items, buttonRuns(label, st, act))
+		items = append(items, run{Text: a.label, Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}})
 	}
-	return m.yourCallFlow(out, row, items, " ", width, first)
+	for _, runs := range m.wrapButtons(items, width) {
+		for _, r := range runs {
+			if o.focusRow < 0 && o.action >= first && o.action-first < len(items) && r.Act == items[o.action-first].Act {
+				o.focusRow = len(out)
+			}
+		}
+		out = append(out, row(runs...))
+	}
+	return out
 }
 
 // yourCallLinks flows actions as links separated by dots.
@@ -536,6 +538,7 @@ func (m *Model) yourCallAt(x, y int) (questionKey, action, bool) {
 		k := o.listRows[j].key
 		return parseQuestionKey(k), action{Kind: actYourCall, Value: "row", Extra: k}, true
 	}
+	col := x
 	if o.listW > 0 {
 		if x == o.listW {
 			return questionKey{}, action{}, false // the separator
@@ -546,7 +549,8 @@ func (m *Model) yourCallAt(x, y int) (questionKey, action, bool) {
 	if j >= len(o.detailRows) || o.detailRows[j].key == "" {
 		return questionKey{}, action{}, false
 	}
-	return parseQuestionKey(o.detailRows[j].key), markdownview.ActionAt(m.widthMethod, o.detailRows[j].runs, x), true
+	act := markdownview.ActionAt(m.widthMethod, o.detailRows[j].runs, x)
+	return parseQuestionKey(o.detailRows[j].key), m.visibleReplyActionAt(act, col, y), true
 }
 
 // inYourCall reports whether a cell lies on the view's body as last drawn.

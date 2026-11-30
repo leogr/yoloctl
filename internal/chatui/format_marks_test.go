@@ -139,13 +139,13 @@ func TestFormatQuickReplyPreservesActionBytes(t *testing.T) {
 				x, y := screenCell(t, m, "ship⟐now")
 				mark := x + m.widthMethod.StringWidth("ship")
 				assertFormatHover(t, m, mark, y, "U+202E")
-				click(m, mark, y)
-				if m.Draft() != "" || m.prepared {
-					t.Fatalf("marker prepared %q", m.Draft())
+				runCmd(click(m, mark, y))
+				if m.Draft() != "" || len(*sends) != 0 {
+					t.Fatalf("marker changed draft %q or sent %+v", m.Draft(), *sends)
 				}
-				click(m, x, y)
-				if m.Draft() != answer || len(*sends) != 0 {
-					t.Fatalf("answer %q, sends %+v, want %q in draft once", m.Draft(), *sends, answer)
+				runCmd(click(m, x, y))
+				if len(*sends) != 1 || (*sends)[0].Text != answer || (*sends)[0].ReplyTo != "q1" {
+					t.Fatalf("answer lost its bytes or reply target: %+v", *sends)
 				}
 				formatFrame(t, m, "ship⟐now")
 			})
