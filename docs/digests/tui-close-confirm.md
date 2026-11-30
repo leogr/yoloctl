@@ -67,9 +67,9 @@ refreshes after additions or replacements before closing it.
 
 ## Sources
 
-1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L311) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
+1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L368) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
 2. <a id="source-2"></a> [Holder-backed view](../../internal/tui/term/session.go#L565-L565) — `Session.HolderView`.
-3. <a id="source-3"></a> [Routing](../../internal/tui/mouse.go#L256-L271) — the popup's press handling in `handleMouse`; keys and paste in tui.go `Update`, focus in frames.go `syncFocus`, `Popup.Selected` in popup.go.
+3. <a id="source-3"></a> [Routing](../../internal/tui/mouse.go#L267-L281) — the popup's press handling in `handleMouse`; keys and paste in tui.go `Update`, focus in frames.go `syncFocus`, `Popup.Selected` in popup.go.
 4. <a id="source-4"></a> [Popup tests](../../internal/tui/confirm_close_test.go#L1-L431) — `TestCloseClassificationWalksEveryLiveRoute`, `TestHolderBackedViewDetachesAtOnce`, `TestFollowClosesAtOnceAndAttachAsks`, `TestConfirmPopupBindsToItsList` and the others.
 
 5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L322) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.

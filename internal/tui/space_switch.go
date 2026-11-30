@@ -350,6 +350,8 @@ func (m *model) acceptSpaceSwitch() {
 // draft (and a new-tab draft), an armed prefix, focus and the console view.
 func (m *model) switchSpace(target string, follow bool) {
 	m.spaceGeneration++
+	m.cancelReopenCheck()
+	m.reopenStart = nil
 	m.spaceListRequest++
 	m.ctxSpace = target
 	m.created = nil

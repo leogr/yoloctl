@@ -1,6 +1,6 @@
 # TUI layout restore
 
-Verification: `22e67f2836b5e31c807bbbcb8676d50afa8a777a` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes.
 
 [FACT] The host TUI keeps each space's tabs and splits. `layout_restore` in
 `tui.yaml` selects what happens: `autosave_closed` (the default, also for an
@@ -46,8 +46,13 @@ keeps the strip's last cells at every width, `[Reopen all]` from 12 columns
 and `↻` below, and its cells come before any tab under them. A saved split in a smaller window is squeezed as today's
 splits are when the window shrinks. Automatic `reopen_all` opens chat only
 when its room is ready. Otherwise the pane offers Reopen chat. The individual
-button and the person's Reopen all send the ordinary interactive open.
-[2](#source-2) [4](#source-4) [5](#source-5)
+button and the person's Reopen all use the ordinary interactive open.
+Reopen all first checks the VM for the saved layout's space. A confirmed stop
+offers one Start/Cancel popup before any pane runs. Start runs `space start
+SPACE` in the palette and the panes reopen in place after that command
+succeeds and the saved disk still matches. Cancel or a failed start leaves
+the saved panes closed. A new input action during the status read discards
+the pending request. [2](#source-2) [4](#source-4) [5](#source-5) [8](#source-8) [9](#source-9)
 
 [FACT] A space switch saves the layout before its tabs close and restores
 the new space's; teardown never saves, so it cannot replace a good layout
@@ -66,5 +71,7 @@ read-only. [2](#source-2) [6](#source-6) [7](#source-7)
 3. <a id="source-3"></a> [Layout file](../../internal/tui/layout_file.go#L75) — `layoutFilePath`, `writeLayoutFile`, `readLayoutFile`, `checkOpener`.
 4. <a id="source-4"></a> [Closed view](../../internal/tui/term/kept.go#L24) — `Kept`, `Session.Kept`.
 5. <a id="source-5"></a> [Split shape](../../internal/tui/panes/shape.go#L1) — `Shape`, `Layout.Shape`, `FromShape`.
-6. <a id="source-6"></a> [Switch dialog](../../internal/tui/space_switch.go#L376) — `switchSummary`, the save in `acceptSpaceSwitch`, the restore in `switchSpace`; `confirmCloseLabel` in confirm_close.go.
+6. <a id="source-6"></a> [Switch dialog](../../internal/tui/space_switch.go#L378) — `switchSummary`, the save in `acceptSpaceSwitch`, the restore in `switchSpace`; `confirmCloseLabel` in confirm_close.go.
 7. <a id="source-7"></a> [Settings row](../../internal/chatui/overlay.go#L169) — `settingRows`: Layout restore.
+8. <a id="source-8"></a> [Explicit Reopen all](../../internal/tui/reopen_all.go#L34) — `requestReopenAll`, `receiveReopenAll`, `startSpaceAndReopen` and `syncReopenStart`.
+9. <a id="source-9"></a> [Confirmed stopped VM](../../cmd/yoloctl/view_space_status.go#L52-L64) — `lookupStoppedSpace` verifies the selected VM status and data disk.

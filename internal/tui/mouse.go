@@ -203,6 +203,17 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 		pixels = &terminal.MousePixels{X: mo.X + 1, Y: mo.Y + 1, CellWidth: cw, CellHeight: ch}
 		mo.X, mo.Y = floorCell(pixels.X, cw), floorCell(pixels.Y, ch)
 	}
+	if m.reopenCheck != nil {
+		switch msg.(type) {
+		case tea.MouseClickMsg:
+			hit := m.mouseHit(mo)
+			if mo.Button != tea.MouseLeft || hit.Y != m.tabStripRow() || !m.reopenAllCell(hit.X) {
+				m.cancelReopenCheck()
+			}
+		case tea.MouseWheelMsg:
+			m.cancelReopenCheck()
+		}
+	}
 	copyWelcome, owned := m.continueWelcomeDrag(msg, m.mouseHit(mo))
 	if owned {
 		return m, copyWelcome
@@ -262,8 +273,7 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.mouseOwners = make(map[tea.MouseButton]mouseOwner)
 			}
 			m.mouseOwners[mo.Button] = mouseOwner{}
-			m.confirmClick(m.mouseHit(mo))
-			return m, nil
+			return m, m.confirmClick(m.mouseHit(mo))
 		case tea.MouseWheelMsg:
 			return m, nil
 		}
@@ -329,10 +339,11 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 				owner = local
 			}
 		}
+		var chromeCmd tea.Cmd
 		if owner.surface == nil || !owner.selection && owner.surface.MouseMode().Tracking == 0 {
 			owner = mouseOwner{}
 			if mo.Button == tea.MouseLeft {
-				m.handleChromeClick(mo)
+				chromeCmd = m.handleChromeClick(mo)
 			}
 		}
 		if owner.surface != nil && !owner.selection {
@@ -353,7 +364,7 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.deliverMouse(owner, mo, terminal.MousePress, pixels) {
 			m.mouseOwners[mo.Button] = mouseOwner{}
 		}
-		return m, nil
+		return m, chromeCmd
 	case tea.MouseWheelMsg:
 		owner := m.mouseTarget(mo)
 		if owner.surface != nil {

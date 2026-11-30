@@ -42,6 +42,7 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/term"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
 	"github.com/leogr/yoloctl/internal/tui/yoloctlcli"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/mattn/go-runewidth"
 )
@@ -115,16 +116,20 @@ type model struct {
 	lastPaneID    uint64 // the last view instance ID given to a pane
 	// layoutSaved is the space's layout as last saved or restored (its
 	// fingerprint); layoutSaveDue an autosave is scheduled.
-	layoutSaved    string
-	layoutDisk     string // the disk this window entered its space on; "" saves nothing
-	layoutUnbound  string // with no disk: the layout the window started with
-	layoutSig      string // cheap change signature, compared on every update
-	layoutSaveDue  bool
-	layoutRestored bool          // the start's restore ran (it needs the window size)
-	console        *term.Console // the palette overlay's backing buffer
-	pal            palette.Model
-	program        *tea.Program // for wake/exit sends from session goroutines
-	pending        *atomic.Bool // coalesces onData wakes
+	layoutSaved      string
+	layoutDisk       string // the disk this window entered its space on; "" saves nothing
+	layoutUnbound    string // with no disk: the layout the window started with
+	layoutSig        string // cheap change signature, compared on every update
+	layoutSaveDue    bool
+	layoutRestored   bool // the start's restore ran (it needs the window size)
+	reopenContext    context.Context
+	readStoppedSpace func(context.Context, string, string) vmapi.SpaceStoppedError
+	reopenCheck      *reopenAllCheck
+	reopenStart      *reopenAllStart
+	console          *term.Console // the palette overlay's backing buffer
+	pal              palette.Model
+	program          *tea.Program // for wake/exit sends from session goroutines
+	pending          *atomic.Bool // coalesces onData wakes
 	// imageLedger maps native chat preview image IDs to attachment chips
 	// for local copy; bounded, host-wide (IDs are allocated per host).
 	imageLedger *chatimage.Ledger
@@ -236,9 +241,9 @@ type model struct {
 // Run starts the TUI and blocks until the user quits. ctx cancellation
 // (SIGINT/SIGTERM) also stops it; tab subprocesses are killed on the
 // way out — agents themselves keep running because clients detach.
-// readWelcome and createdSpace come from the CLI: the idle-screen reader and
-// the space a palette argv creates (both run off the event loop).
-func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeStatus, createdSpace func([]string) string) error {
+// The CLI supplies the off-loop readers for welcome, palette creates and
+// the stopped-space check for Reopen all.
+func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeStatus, createdSpace func([]string) string, readStoppedSpace func(context.Context, string, string) vmapi.SpaceStoppedError) error {
 	cfg, err := config.LoadTUI()
 	if err != nil {
 		return err
@@ -268,6 +273,9 @@ func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeS
 	}
 	if !m.spaceBound {
 		m.createdSpace = createdSpace
+		reopenCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		m.reopenContext, m.readStoppedSpace = reopenCtx, readStoppedSpace
 	}
 	err = runProgram(ctx, p)
 	m.deleteOwnedImages(os.Stdout) // free this TUI's images on the host terminal
@@ -829,23 +837,41 @@ func (m *model) dispatch(args []string) tea.Cmd {
 		m.openLive(args)
 		return nil
 	}
+	cmd, _ := m.runConsoleCommand(args)
+	return cmd
+}
+
+func (m *model) runConsoleCommand(args []string) (tea.Cmd, bool) {
+	if m.reopenStart != nil {
+		// Consume the start's exit before a later palette command can replace
+		// it. A still-running start owns the console until its result arrives.
+		palette := m.focusPalette
+		m.syncReopenStart()
+		if m.reopenStart != nil {
+			m.postNotice(prettylog.KindWarn, "a palette command is still running — wait for it")
+			return nil, false
+		}
+		if palette {
+			m.enterPalette()
+		}
+	}
 	self, err := executable()
 	if err != nil {
 		m.startNotice(fmt.Errorf("cannot locate yoloctl binary: %w", err))
-		return nil
+		return nil, false
 	}
 	started, err := m.console.Run(m.childEnv(), promptLine(args), append([]string{self}, args...)...)
 	if !started {
 		m.postNotice(prettylog.KindWarn, "a palette command is still running — wait for it")
-		return nil
+		return nil, false
 	}
 	m.recordConsoleRun(args, err == nil)
 	m.showConsoleCommand() // a new command shows alone, also when Run echoed an error
 	if err != nil {
-		return nil // Run echoed the error; nothing is running to spin for
+		return nil, false // Run echoed the error; nothing is running to spin for
 	}
 	m.scrollToLive()
-	return m.startSpinner()
+	return m.startSpinner(), true
 }
 
 // openLive opens a live command as a new copy: the current tab's empty pane
@@ -1031,6 +1057,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 	case tea.BlurMsg:
+		m.cancelReopenCheck()
 		m.hostBlurred = true
 		m.cancelChrome() // host focus loss cancels a chrome drag
 		m.disarmPrefix() // and disarms the prefix; an open picker stays
@@ -1040,12 +1067,16 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			m.welcome.tip = msg.tip
 		}
 		return m, nil
+	case reopenAllStatus:
+		m.receiveReopenAll(msg)
+		return m, nil
 	case createdSpaceMsg:
 		m.followCreated(msg)
 		return m, m.syncLayoutSave()
 	case wakeMsg:
 		m.pending.Store(false)
 		m.reportInputErrors()
+		m.syncReopenStart()
 		return m, nil
 
 	case headerStatusExpireMsg:
@@ -1067,6 +1098,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			return m, spinnerCmd()
 		}
 		m.spinning = false
+		m.syncReopenStart()
 		return m, nil
 
 	case osc52NoticeMsg:
@@ -1227,6 +1259,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, m.measureHostGeometry()
 
 	case tea.KeyPressMsg:
+		m.cancelReopenCheck()
 		key := normalizeHostKey(msg.Key(), m.hostKitty)
 		if !key.IsRepeat {
 			if m.toastKeys[keyIdentity(key)] {
@@ -1244,8 +1277,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			return m, nil
 		}
 		if m.confirm != nil {
-			m.confirmKey(normalizeHostKey(msg.Key(), m.hostKitty)) // modal: every key is its
-			return m, nil
+			return m, m.confirmKey(key) // modal: every key is its
 		}
 		if k := msg.Key(); m.chrome != nil && k.Code == tea.KeyEscape {
 			m.cancelChrome() // Esc cancels a chrome drag and is consumed
@@ -1286,6 +1318,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
+		m.cancelReopenCheck()
 		noticeOwnsInput := m.toastInputFocused()
 		m.disarmPrefix()
 		if noticeOwnsInput {
@@ -1400,24 +1433,18 @@ func alternateScrollKey(button tea.MouseButton, applicationCursor bool) []byte {
 	}
 }
 
-// handleChromeClick routes a left-button PRESS that landed on yoloctl's own
-// chrome — the palette row / overlay, the tab strip, or (only while the
-// palette is focused) the view body — to focus/tab activation. Returns true
-// when it consumed the click, so handleMouse neither forwards it to the child
-// nor scrolls, and retains ownership of the entire gesture. stripRow is read up front, so
-// the hit-test reflects the screen at click time even though the actions move
-// focus (which would move the strip on the next render).
-func (m *model) handleChromeClick(mo tea.Mouse) bool {
+// handleChromeClick handles a left press outside child mouse routing.
+func (m *model) handleChromeClick(mo tea.Mouse) tea.Cmd {
 	if m.standalone {
-		return false
+		return nil
 	}
 	if m.noticeBellHit(mo) {
 		m.toggleToast()
-		return true
+		return nil
 	}
 	if mo.Y == 0 && mo.X >= m.width-1-runewidth.StringWidth(m.contextChip()) && m.contextChip() != "" {
 		m.openSpacePicker()
-		return true
+		return nil
 	}
 	stripRow := m.tabStripRow()
 	switch {
@@ -1425,19 +1452,18 @@ func (m *model) handleChromeClick(mo tea.Mouse) bool {
 		// Row 0 (the input line) and, while focused, the overlay rows above
 		// the strip — "the palette area". A click focuses it.
 		m.enterPalette()
-		return true
+		return nil
 	case mo.Y == stripRow:
 		// The tab strip: a click on a tab activates and focuses it; a click on
 		// the margin / arrows / trailing pad does nothing. Either way the
 		// chrome row never reaches a child.
-		if label := m.reopenAllLabel(); label != "" && mo.X >= m.width-ansi.StringWidth(label) {
-			m.reopenAll(false)
-			return true
+		if m.reopenAllCell(mo.X) {
+			return m.requestReopenAll()
 		}
 		if i := m.tabAt(mo.X); i >= 0 {
 			m.activateTab(i)
 		}
-		return true
+		return nil
 	default:
 		// The view body. While the palette is focused, a click returns focus
 		// to the view. While a tab is focused, fall through so
@@ -1448,7 +1474,7 @@ func (m *model) handleChromeClick(mo tea.Mouse) bool {
 			// opens the palette.
 			t.Layout.SetFocus(p)
 			m.enterPalette()
-			return true
+			return nil
 		}
 		if m.focusPalette {
 			// The click's pane, if any, takes focus with the view.
@@ -1456,9 +1482,9 @@ func (m *model) handleChromeClick(mo tea.Mouse) bool {
 			if t := m.tabs.Current(); p != nil && t != nil {
 				t.Layout.SetFocus(p)
 			}
-			return true
+			return nil
 		}
-		return false
+		return nil
 	}
 }
 

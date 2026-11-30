@@ -2,7 +2,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -52,7 +51,7 @@ func (m *model) chromeAt(mo tea.Mouse) (chromeGesture, bool) {
 	cur := m.tabs.Current()
 	g := chromeGesture{current: cur, x: mo.X, y: mo.Y}
 	if mo.Y == m.tabStripRow() {
-		if label := m.reopenAllLabel(); label != "" && mo.X >= m.width-ansi.StringWidth(label) {
+		if m.reopenAllCell(mo.X) {
 			return g, false // Reopen all's cells come before any tab under them
 		}
 		if i := m.tabCloseAt(mo.X); i >= 0 {

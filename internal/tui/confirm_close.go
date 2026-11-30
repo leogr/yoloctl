@@ -63,11 +63,12 @@ func asking(ps []*panes.Pane) []*panes.Pane {
 	return out
 }
 
-// closeConfirm is the open popup: bound to the pane or tab being closed and
-// to the running commands it listed. It never proceeds on its own.
+// closeConfirm is the open popup for closing panes, switching spaces, or
+// starting a stopped space to reopen its saved panes.
 type closeConfirm struct {
-	space         string // nonempty: close all tabs and change this TUI default
-	created       bool   // the switch follows this TUI's own create of space
+	reopen        *reopenAllTarget // starting the current space before reopening its saved panes
+	space         string           // nonempty: close all tabs and change this TUI default
+	created       bool             // the switch follows this TUI's own create of space
 	all           []switchPane
 	tab           *tabs.Tab
 	pane          *panes.Pane // nil when the whole tab closes
@@ -126,11 +127,14 @@ func (m *model) cancelConfirm() {
 // acceptConfirm closes what the popup was opened for, after revalidating
 // it: a running command added, moved in or replaced since it opened
 // refreshes the list instead of closing anything unlisted.
-func (m *model) acceptConfirm() {
+func (m *model) acceptConfirm() tea.Cmd {
 	c := m.confirm
+	if c.reopen != nil {
+		return m.startSpaceAndReopen(*c.reopen)
+	}
 	if c.space != "" {
 		m.acceptSpaceSwitch()
-		return
+		return nil
 	}
 	var now []*panes.Pane
 	if c.pane != nil {
@@ -142,7 +146,7 @@ func (m *model) acceptConfirm() {
 		if !slices.Contains(c.listed, p) {
 			c.listed, c.close, c.scroll = now, false, 0
 			m.paneNotice("the running commands changed: review the list again")
-			return
+			return nil
 		}
 	}
 	clearPalette := c.clearPalette
@@ -156,6 +160,7 @@ func (m *model) acceptConfirm() {
 	if clearPalette && !m.focusPalette {
 		m.paletteClosed()
 	}
+	return nil
 }
 
 // checkConfirm cancels the popup when its object is gone or the tab
@@ -163,6 +168,12 @@ func (m *model) acceptConfirm() {
 func (m *model) checkConfirm() {
 	c := m.confirm
 	if c == nil {
+		return
+	}
+	if c.reopen != nil {
+		if !m.reopenAllCurrent(*c.reopen) || !m.reopenAllShown() {
+			m.cancelConfirm()
+		}
 		return
 	}
 	if c.space == "" && (m.tabs.Index(c.tab) < 0 || m.tabs.Current() != c.current || c.pane != nil && !hasPane(c.tab, c.pane)) {
@@ -179,15 +190,15 @@ func (m *model) checkConfirm() {
 
 // confirmKey handles every key while the popup is open; none reaches a
 // child, the palette or a tab shortcut.
-func (m *model) confirmKey(k tea.Key) {
+func (m *model) confirmKey(k tea.Key) tea.Cmd {
 	c := m.confirm
 	if k.IsRepeat && k.Code != tea.KeyUp && k.Code != tea.KeyDown {
-		return
+		return nil
 	}
 	switch mod := k.Mod & ^(tea.ModCapsLock | tea.ModNumLock); {
 	case k.Code == tea.KeyEnter && mod == 0:
 		if c.close {
-			m.acceptConfirm()
+			return m.acceptConfirm()
 		} else {
 			m.cancelConfirm()
 		}
@@ -200,10 +211,11 @@ func (m *model) confirmKey(k tea.Key) {
 		_, _, visible := o.frame.layout(o.w, o.h)
 		c.scroll = min(c.scroll+1, max(len(m.confirmBody(o.inner()))-visible, 0))
 	case k.Text == "y":
-		m.acceptConfirm()
+		return m.acceptConfirm()
 	case k.Text == "n", k.Code == tea.KeyEscape && mod == 0:
 		m.cancelConfirm()
 	}
+	return nil
 }
 
 const (
@@ -216,6 +228,9 @@ const (
 // ends.
 func (m *model) confirmEntries() []string {
 	var entries []string
+	if m.confirm.reopen != nil {
+		return []string{"The space is stopped. Its saved panes reopen after it starts."}
+	}
 	if m.confirm.space != "" {
 		entries = m.switchSummary()
 	}
@@ -253,7 +268,9 @@ func (m *model) confirmOverlay() *overlay {
 	if c.pane == nil {
 		title = "Close tab?"
 	}
-	if c.space != "" {
+	if c.reopen != nil {
+		title = "Start space " + c.reopen.space + "?"
+	} else if c.space != "" {
 		title = "Switch from " + m.ctxSpace + " to " + c.space + " and close all tabs?"
 		if m.keepsLayout() {
 			title = "Switch from " + m.ctxSpace + " to " + c.space + "?"
@@ -262,11 +279,12 @@ func (m *model) confirmOverlay() *overlay {
 			title = "Switch this TUI from " + m.ctxSpace + " to " + c.space + "?"
 		}
 	}
-	selected := confirmKeep
+	cancel := m.confirmCancelLabel()
+	selected := cancel
 	if c.close {
 		selected = m.confirmCloseLabel()
 	}
-	footer := confirmKeep + "   " + m.confirmCloseLabel()
+	footer, buttons := m.confirmButtons()
 	if n := liveNotice(c.notice, c.noticeUntil); n != "" {
 		footer = m.noticeLine(prettylog.KindWarn, n) + "\n" + footer
 	}
@@ -275,7 +293,6 @@ func (m *model) confirmOverlay() *overlay {
 		frame.FooterStyle = m.noticeFooter(prettylog.KindWarn)
 	}
 	entries := m.confirmEntries()
-	buttons := ansi.StringWidth(confirmKeep + "   " + m.confirmCloseLabel())
 	want := max(buttons, ansi.StringWidth(title)+2)
 	for _, e := range entries {
 		want = max(want, ansi.StringWidth(e))
@@ -308,35 +325,59 @@ func (m *model) modalPopup(rows int) []string {
 // confirmClick takes a press while the popup is open: a press on a button
 // activates it; any other press keeps. Either way it is chrome-owned
 // through its release.
-func (m *model) confirmClick(mo tea.Mouse) {
+func (m *model) confirmClick(mo tea.Mouse) tea.Cmd {
 	if mo.Button != tea.MouseLeft {
-		return
+		return nil
 	}
 	// Only the buttons' own row is a hitbox: the list above it shows
 	// commands, whose text never acts.
 	o := m.confirmOverlay()
 	rows := o.frame.render(o.w, o.h, "")
 	mx, my := m.overlayPoint(o, mo)
-	if footer := len(rows) - 2; len(rows) >= 3 && my == footer {
-		line := ansi.Strip(rows[footer])
-		for _, b := range []string{confirmKeep, m.confirmCloseLabel()} {
+	buttons, _ := m.confirmButtons()
+	if last := len(rows) - 2; len(rows) >= 3 && my <= last && my >= last-strings.Count(buttons, "\n") {
+		line := ansi.Strip(rows[my])
+		for _, b := range []string{m.confirmCancelLabel(), m.confirmCloseLabel()} {
 			if i := strings.Index(line, b); i >= 0 {
 				x := ansi.StringWidth(line[:i])
 				if mx >= x && mx < x+len(b) {
 					if b == m.confirmCloseLabel() {
-						m.acceptConfirm()
+						return m.acceptConfirm()
 					} else {
 						m.cancelConfirm()
 					}
-					return
+					return nil
 				}
 			}
 		}
 	}
 	m.cancelConfirm()
+	return nil
+}
+
+// confirmButtons stacks the start prompt's actions when the full frame
+// cannot fit them next to each other. The click handler uses the same rows.
+func (m *model) confirmButtons() (string, int) {
+	cancel, accept := m.confirmCancelLabel(), m.confirmCloseLabel()
+	inline := cancel + "   " + accept
+	width := ansi.StringWidth(inline)
+	if m.confirm.reopen != nil && m.width < width+4 {
+		return cancel + "\n" + accept, max(ansi.StringWidth(cancel), ansi.StringWidth(accept))
+	}
+	return inline, width
+}
+
+func (m *model) confirmCancelLabel() string {
+	if m.confirm.reopen != nil {
+		return "[ Cancel ]"
+	}
+	return confirmKeep
 }
 
 func (m *model) confirmCloseLabel() string {
+	if m.confirm.reopen != nil {
+		return "[ Start ]"
+	}
 	if m.confirm.space != "" {
 		if len(m.confirm.all) == 0 {
 			return "[ Switch ]" // nothing to close
