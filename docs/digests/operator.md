@@ -1,6 +1,6 @@
 # Opt-in space operator authority
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes. Per-box secret selection verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Admission-only authorization re-read at `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes. Per-box secret selection verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Admission-only authorization re-read at `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes. Recipe access verified on `51e53844b4b6ed04cdb543040b2430f0f811fe99` and accompanying changes.
 
 [FACT] Feature `yolo.space.operator` installs a `yoloctl` PATH symlink and requires the
 same-name positive capability. That grant provides helper read access and the
@@ -32,6 +32,13 @@ are not granted by a prefix wildcard. [3](#source-3) [4](#source-4)
 use a running one, gaining its space-VM root, but never launch one: only the host
 creates or starts a privileged container, and an operator may only restart or
 recreate one the same request proved running. [23](#source-23)
+
+[FACT] Operators can run recipes for running boxes in their current space.
+A run uses registered box inventory, exec and exact-session attach operations
+through the operator endpoint. The stream and commands get the usual request
+and pre-effect checks. `recipe ls`, `show` and `check` read the caller's local
+catalog and files. Catalog editing requires the host CLI. [29](#source-29)
+[30](#source-30) [4](#source-4) [5](#source-5)
 
 [FACT] The standard box commands let an authorized operator request a key
 from any existing account in its space. The value can reach a box it creates
@@ -144,3 +151,5 @@ continues to come from the controller grant. [17](#source-17)
 26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L144) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
 28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
+29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L222) — local recipe allowlist.
+30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L88-L96) — inventory, exec and attach.

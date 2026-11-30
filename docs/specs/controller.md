@@ -122,8 +122,9 @@ existing accounts, stronger capabilities and delegation. Per-incarnation socket
 access and live server checks enforce scope at request and pre-effect admission.
 In-flight commands are not periodically re-authorized; stream, controller and
 lifecycle cancellation still applies. CLI help and skills do not enforce security.
-Binary copies and shared account state do not transfer authority.
-[4](#source-4)
+Binary copies and shared account state do not transfer authority. Operator
+recipe runs use the same registered inventory, exec and attach operations as
+their ordinary box commands. [4](#source-4)
 
 [FACT] A privileged box (`privileged: true`) limits that authority only at
 launch: operators may declare, manage, stop and destroy privileged boxes and

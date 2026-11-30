@@ -1,7 +1,7 @@
 # Recipe runs: commands and box metadata
 
 Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; an `until` that tests the
-exit verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+exit verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Operator access verified on `51e53844b4b6ed04cdb543040b2430f0f811fe99` and accompanying changes.
 Format, catalog and check are in [recipes](recipes.md); screen steps in
 [recipe screen steps](recipe-screens.md).
 
@@ -9,7 +9,10 @@ Format, catalog and check are in [recipes](recipes.md); screen steps in
 [--timeout D] [--json]` runs on the caller's side with the caller's own
 controller route (host, or an operator box in its own space). Inputs are
 checked first: an undeclared or missing required input is an error before the
-box is read; declared defaults apply. [1](#source-1) [2](#source-2)
+box is read; declared defaults apply. The calling CLI reads its local catalog
+or explicit file. Operators use their current-space endpoint and normal
+request and pre-effect checks for inventory, exec and exact-session attach
+through box use. [1](#source-1) [2](#source-2) [10](#source-10) [11](#source-11)
 
 [FACT] The box's metadata comes from the read-only `box.inventory` reply:
 `${box.name}`, `space`, `agent` (`none` for an agentless box), `account`,
@@ -65,10 +68,12 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L30) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
 2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L127) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
-3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L240) — `recipeBoxFields`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L329) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeCommandFailSafe`.
+3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L243) — `recipeBoxFields`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L332) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeCommandFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L34) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17) — `visibleReceipt`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L40) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
 8. <a id="source-8"></a> [CLI tests](../../cmd/yoloctl/recipe_run_test.go#L105) — `TestRecipeRunExecProof` and the runtime, timeout and input cases.
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L179) — `ExecExitStatusKey`, `recordExecExit`.
+10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L84) — `selectControllerTarget`.
+11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L86-L128) — `startBoxUseTerminal`.

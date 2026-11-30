@@ -202,11 +202,16 @@ func guardOperatorCommands(root *cobra.Command) {
 			method := commandMethod(cmd)
 			allowed := len(cmd.Commands()) > 0 && len(args) == 0 || method == "version" ||
 				method == "box" || len(method) >= 4 && method[:4] == "box." || operatorChatMethod(method)
-			if method == "chat" {
+			switch method {
+			case "recipe.run", "recipe.ls", "recipe.show", "recipe.check":
+				// Recipe files stay on the caller's side. The run uses the
+				// registered box operations through the same endpoint.
+				allowed = true
+			case "chat":
 				return asUserError(errors.New("the chat view uses the human identity; operators use chat ensure/status/enroll/revoke/connect/disconnect and their own enrolled AIRC client"))
 			}
 			if !allowed {
-				return asUserError(errors.New("this box operator grants only yoloctl box commands and explicit managed chat administration in its current space"))
+				return asUserError(errors.New("this box operator grants only yoloctl box commands, recipe run/ls/show/check, and explicit managed chat administration in its current space"))
 			}
 			if cmd == cmd.Root() {
 				return cmd.Help()

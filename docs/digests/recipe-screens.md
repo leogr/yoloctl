@@ -78,7 +78,7 @@ screens, each Codex field on its own row; a `/status` reply without a
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L164) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L167) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
 2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L586) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L134) — `validateChatAttachCommand`, `errExactSessionChanged`, `ExactSessionRefusalKey`, `chatAttachNamesRoom`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L677) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.

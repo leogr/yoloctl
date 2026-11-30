@@ -178,7 +178,8 @@ one box) and their screen sets like the feature catalog: built-ins plus custom
 files, a built-in name never reused. `recipe check NAME|--file PATH [--frames
 FILE]` validates a recipe and prints, per agent, the most keys it can send,
 every command line, its guards and whether it answers questions; it runs
-nothing. [44](#source-44)
+nothing. Operators can run `recipe ls`, `show` and `check` against their local
+catalog and files. Catalog editing requires the host CLI. [44](#source-44)
 
 [FACT] `recipe run NAME|--file PATH BOX` runs a recipe against a running box
 from the caller's side, with the box's metadata as `${box.*}` and commands as
@@ -187,7 +188,9 @@ outcome first and only declared outputs, and uses a command's exit only when
 its receipt proves the command started. [45](#source-45) A run that reaches a
 screen step attaches first, through box use, to exactly the running launch
 the inventory proves, never starting one, and types only on an empty prompt
-what it then sees whole; Enter goes once, on that text. [46](#source-46)
+what it then sees whole; Enter goes once, on that text. Operators run recipes
+in their current space through the same controller checks as box use.
+[45](#source-45) [46](#source-46)
 
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last

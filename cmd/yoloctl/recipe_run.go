@@ -25,8 +25,8 @@ import (
 // newRecipeRunCmd runs a recipe against one running box from the caller's
 // side: it reads the box's metadata (box.inventory) and runs commands through
 // the ordinary box.exec request, with the caller's own authority (host, or an
-// operator box). It never starts, stops or changes a box. Screen steps come in
-// a later slice; a recipe that needs them reports unsupported.
+// operator box). A screen recipe attaches to the exact running session
+// through box use. The run never starts a box or a session.
 func newRecipeRunCmd() *cobra.Command {
 	var file, space, stdinInput string
 	var inputs []string
@@ -39,6 +39,9 @@ func newRecipeRunCmd() *cobra.Command {
 outputs as key=value lines (--json for one JSON object). The box's metadata
 comes in as ${box.name}, ${box.agent}, ${box.account}, ${box.state},
 ${box.session}, ${box.workdir} and ${box.agent_version}.
+
+Operators run recipes in their current space, using the same controller checks
+as box use. The caller reads recipe names and --file paths locally.
 
 A recipe never starts a box: a box that is not running gets the command to
 start it. It may run commands in the box (box exec) with your authority,

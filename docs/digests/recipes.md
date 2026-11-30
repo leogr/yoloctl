@@ -2,7 +2,8 @@
 
 Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; a `submit` after a key or a
 repeat's earlier round verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. `recipe check` reads
-and checks files; it runs nothing.
+and checks files; it runs nothing. Operators can list, show and check the
+same local catalog. Explicit file paths are resolved by the caller.
 
 [FACT] A recipe is one strict YAML file (`version: 1`): declared `inputs`,
 `outputs`, per-agent `screens` (a screen-set name per agent) and
