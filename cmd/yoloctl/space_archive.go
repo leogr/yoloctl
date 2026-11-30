@@ -251,18 +251,8 @@ func importSpace(cmd *cobra.Command, args []string) error {
 	if _, err := state.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	pending, err := os.OpenFile(filepath.Join(dir, "import-state.tar"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, copyErr := io.Copy(pending, state)
-	syncErr := pending.Sync()
-	closeErr := pending.Close()
-	if err := errors.Join(copyErr, syncErr, closeErr); err != nil {
-		return err
-	}
-	if err := atomicfile.SyncDir(dir); err != nil {
-		return err
+	if err := publishImportState(dir, state); err != nil {
+		return fmt.Errorf("stage import state: %w", err)
 	}
 	if err := boot.Save(); err != nil {
 		return err
@@ -283,6 +273,56 @@ func importSpace(cmd *cobra.Command, args []string) error {
 	}
 	cliInfo(logging.Host, "imported space %s using %s; accounts and declarations restored; start boxes explicitly", name, boot.VM.Backend)
 	return nil
+}
+
+// Before bootstrap publication the host lifecycle lock excludes another
+// importer. A previous interruption may have left the private payload behind.
+func publishImportState(dir string, state io.Reader) error {
+	const payload, staging = "import-state.tar", ".import-state-staging"
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	for _, name := range []string{payload, staging} {
+		info, err := root.Lstat(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+			return fmt.Errorf("previous import file %s is not a private regular file", name)
+		}
+		if name == staging {
+			if err := root.Remove(staging); err != nil {
+				return err
+			}
+		}
+	}
+	pending, err := root.OpenFile(staging, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Remove(staging) }()
+	_, copyErr := io.Copy(pending, state)
+	var syncErr error
+	if copyErr == nil {
+		syncErr = pending.Sync()
+	}
+	if err := errors.Join(copyErr, syncErr, pending.Close()); err != nil {
+		return err
+	}
+	if err := root.Rename(staging, payload); err != nil {
+		return err
+	}
+	bundle, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = bundle.Close() }()
+	return bundle.Sync()
 }
 
 func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manifest, seed *controller.StoreBundle) (*spaceconfig.Bootstrap, error) {

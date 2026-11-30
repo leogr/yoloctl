@@ -104,7 +104,7 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 12. <a id="source-12"></a> [Atomic writes](../../internal/safepath/safepath.go#L166) — `WriteFileOwned`.
 13. <a id="source-13"></a> [Copy options](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
 14. <a id="source-14"></a> [Native archive](../../internal/spacearchive/state.go#L31) — `readDeclarations`, `WriteState`, `inspectState`, `RestoreState`.
-15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L288) — `prepareImportedSpace`.
+15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L328) — `prepareImportedSpace`.
 16. <a id="source-16"></a> [Archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore, unsafe inventories.
 17. <a id="source-17"></a> [Identity regressions](../../internal/agentbox/identity_test.go#L1) — ordinary saves, immutability, name reuse.
 18. <a id="source-18"></a> [Controller/copy regressions](../../cmd/yoloctl/controller_chat_test.go#L1) — authorization, inventory, copy boundary.

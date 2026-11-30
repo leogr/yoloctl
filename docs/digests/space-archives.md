@@ -74,7 +74,10 @@ fail. Differing partial data is retained for inspection. The state foundation
 does not apply live membership or start a server. [15](#source-15) [16](#source-16)
 
 [FACT] A private host initialization seed and checked `import-state.tar` remain
-until native restore and controller activation complete. A native completion
+until native restore and controller activation complete. Import publishes the
+complete payload before the bootstrap. Before a bootstrap exists, retrying
+import can replace a prior private regular payload and clear a partial
+staging file. A native completion
 marker identifies the payload. Explicit retry accepts identical previously
 published directories; differing partial state fails closed. Completed restore
 never overwrites later account changes. No existing disk is reformatted and no
