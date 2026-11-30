@@ -38,8 +38,11 @@ that subtraction only after the host acknowledges pixel mode. It uses measured
 cells for chrome/selection hit tests, subtracts the child's displayed pixel
 origin and retains signed coordinates for delivery. The encoder scales the
 position within each cell to the canonical font, rounding to the nearest
-pixel inside the same cell. Missing measurements cause an explicit error; cell centers are never
-invented. [8](#source-8) [9](#source-9) [10](#source-10) [17](#source-17) [18](#source-18)
+pixel inside the same cell. When the host reports only cells for a pixel-mode
+pane, the TUI sends the measured cell centre in both single and split tabs.
+Without a cell measurement the TUI skips that event silently. Motion and
+release for a skipped press stay consumed if measurement arrives meanwhile.
+[8](#source-8) [9](#source-9) [10](#source-10) [17](#source-17) [18](#source-18)
 
 [FACT] The native encoder still filters tracking/actions/modifiers. A narrow
 option bypasses physical-window admission for already-routed pixel reports:
@@ -73,7 +76,7 @@ behavior or current macOS support. [2](#source-2) [7](#source-7) [10](#source-10
 7. <a id="source-7"></a> [geometry_test.go](../../internal/session/geometry_test.go#L12) — SSH and holder replies.
 8. <a id="source-8"></a> [mouse.go](../../internal/tui/mouse.go#L133) — pixel origin/routing.
 9. <a id="source-9"></a> [mouse.go](../../internal/terminal/mouse.go#L58) — measured input and scaling.
-10. <a id="source-10"></a> [mouse_pixels_test.go](../../internal/tui/mouse_pixels_test.go#L17) — PTY and real-loop negotiation.
+10. <a id="source-10"></a> [mouse_pixels_test.go](../../internal/tui/mouse_pixels_test.go#L17-L162) — PTY, single and split pane fallback, and real-loop negotiation.
 11. <a id="source-11"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L570) — already-routed pixel encoding.
 12. <a id="source-12"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L147) — cell-only compatibility resize.
 13. <a id="source-13"></a> [geometry.go](../../internal/terminal/geometry.go#L8) — bounds and native resize.

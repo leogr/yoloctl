@@ -18,7 +18,7 @@ type Tab struct {
 	ID              uint64
 	Layout          *panes.Layout
 	NoticeID        uint64 // assigned by the outer model, never a session reference
-	NoticeAttention bool   // a tab-owned notice; cleared by an explicit visit only
+	NoticeAttention bool   // attention for a tab-owned notice, cleared on selection
 	Badge           bool   // attention: bell/OSC 9/exit/request while unfocused
 }
 
@@ -107,10 +107,10 @@ func (m *Model) ClosePane(t *Tab, p *panes.Pane) bool {
 	}
 	wasActive := i == m.Active
 	m.remove(i)
-	if wasActive && m.Active < len(m.Tabs) {
-		// The tab that took its place is shown: its unseen-output dot
-		// clears, while a notice mark waits for an explicit visit.
-		m.Tabs[m.Active].Badge = false
+	if wasActive {
+		// Showing the neighbour acknowledges its attention the same way
+		// as selecting it from the strip.
+		m.Select(m.Active)
 	}
 	return true
 }
@@ -125,9 +125,9 @@ func onlyEmpty(t *Tab) bool {
 	return true
 }
 
-// remove takes tab i out of the strip, which renumbers; the active index
-// keeps the active tab. When i was active, it stays on the tab that takes
-// its place (its right neighbour), or the left one when i was last.
+// remove renumbers the strip without changing an unaffected active tab.
+// When the active tab closes, its right neighbour takes its place.
+// Closing the last active tab selects the left neighbour.
 func (m *Model) remove(i int) {
 	m.Tabs = append(m.Tabs[:i], m.Tabs[i+1:]...)
 	if m.Active >= len(m.Tabs) && m.Active > 0 || i < m.Active {

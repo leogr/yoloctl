@@ -6,20 +6,18 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/panes"
 )
 
-// Closing the active tab's last pane shows the tab that takes its place:
-// its unseen-output dot clears, its notice mark and its focused pane's mark
-// stay until an explicit visit. Closing an inactive tab clears nothing.
-func TestClosingTheActiveTabClearsOnlyTheShownTabsDot(t *testing.T) {
+func TestClosingTheActiveTabSelectsItsNeighbour(t *testing.T) {
 	for _, c := range []struct {
 		name               string
 		active, close, now int
+		shown              int
 		cleared            bool
 	}{
-		{"middle", 1, 1, 1, true},
-		{"last", 2, 2, 1, true},
-		{"first", 0, 0, 0, true},
-		{"inactive before", 2, 0, 1, false},
-		{"inactive after", 0, 2, 0, false},
+		{"middle", 1, 1, 1, 2, true},
+		{"last", 2, 2, 1, 1, true},
+		{"first", 0, 0, 0, 1, true},
+		{"inactive before", 2, 0, 1, 2, false},
+		{"inactive after", 0, 2, 0, 0, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var m Model
@@ -28,6 +26,7 @@ func TestClosingTheActiveTabClearsOnlyTheShownTabsDot(t *testing.T) {
 				m.Tabs = append(m.Tabs, &Tab{Layout: panes.New(p), Badge: true, NoticeAttention: true})
 			}
 			m.Active = c.active
+			want := m.Tabs[c.shown]
 			closing := m.Tabs[c.close]
 			if !m.ClosePane(closing, closing.Focused()) {
 				t.Fatal("the tab was not removed")
@@ -36,11 +35,11 @@ func TestClosingTheActiveTabClearsOnlyTheShownTabsDot(t *testing.T) {
 				t.Fatalf("active %d, want %d", m.Active, c.now)
 			}
 			shown := m.Tabs[m.Active]
-			if shown.Badge == c.cleared {
-				t.Fatalf("dot %v, want cleared=%v", shown.Badge, c.cleared)
+			if shown != want {
+				t.Fatalf("tab %d from the original strip should be shown", c.shown)
 			}
-			if !shown.NoticeAttention || !shown.Focused().Mark {
-				t.Fatal("the notice mark or the pane mark was acknowledged without a visit")
+			if shown.Badge == c.cleared || shown.NoticeAttention == c.cleared || shown.Focused().Mark == c.cleared {
+				t.Fatalf("dot %v, notice %v, pane mark %v, want cleared=%v", shown.Badge, shown.NoticeAttention, shown.Focused().Mark, c.cleared)
 			}
 		})
 	}

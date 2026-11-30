@@ -43,7 +43,10 @@ the bottom bar), not in 11. [1](#source-1) [4](#source-4)
 [FACT] Every tab label in the strip ends in ` ✕`: dim with the strip's blue
 underline on an inactive tab, orange on the active one. The ✕ is drawn after
 the (possibly clamped) label, so an oversized tab keeps its number and ✕;
-windowing counts its two columns. [6](#source-6)
+windowing counts its two columns. Closing the active tab selects its right
+neighbour, or its left neighbour if it was last. The newly selected tab clears
+its attention indicators as on a strip click. Closing an inactive tab keeps
+the current tab and its indicators. [6](#source-6) [10](#source-10)
 
 [FACT] A left press on the strip, a bar or a vertical border (its bar-row
 cell included) is a **chrome gesture**: a consumed owner no child receives,
@@ -88,5 +91,6 @@ degradation order and wide titles.
 5. <a id="source-5"></a> [Composer tests](../../internal/tui/panes/compose_test.go#L74-L387) — goldens in panes/testdata.
 6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2593-L2779) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
 7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L309) — `chromeAt`, `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
-8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L381-L440) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
+8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L388-L447) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
 9. <a id="source-9"></a> [Gesture tests](../../internal/tui/chrome_gestures_test.go#L1-L599) — `TestStripCloseAndReleaseActivation`, `TestResizeDragPreviewsThenCommitsOnce`, `TestSeparatorBarIsASplitHandle` and the others.
+10. <a id="source-10"></a> [Tab removal](../../internal/tui/tabs/tabs.go#L92-L129) — `ClosePane`, `remove`, and `Select`; `remove_test.go` covers selection and acknowledgement.

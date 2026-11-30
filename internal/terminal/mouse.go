@@ -5,9 +5,9 @@ import (
 	"math"
 )
 
-// MousePixels is an actual host report relative to the child text grid. Cell
-// dimensions identify the reporting viewer's font, which may differ from the
-// latest resizer's canonical font. Never synthesize this from cell centers.
+// MousePixels is a position relative to the child text grid using the
+// viewer's measured cell size. The TUI uses the cell centre when a pixel-mode
+// pane receives a cell report.
 type MousePixels struct {
 	X, Y                  int
 	CellWidth, CellHeight int

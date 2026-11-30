@@ -133,9 +133,11 @@ func mouseEvent(mo tea.Mouse, row0, col0 int, action terminal.MouseAction) (term
 	return terminal.Mouse{X: mo.X - col0, Y: mo.Y - row0, Button: button, Mods: mods, Action: action}, true
 }
 
-func (m *model) deliverMouse(owner mouseOwner, mo tea.Mouse, action terminal.MouseAction, pixels *terminal.MousePixels) {
+// deliverMouse reports whether the event reached its owner. A skipped press
+// must consume the rest of its gesture without forwarding it to a pane.
+func (m *model) deliverMouse(owner mouseOwner, mo tea.Mouse, action terminal.MouseAction, pixels *terminal.MousePixels) bool {
 	if owner.surface == nil {
-		return
+		return false
 	}
 	// A visible console can move its grid within the trimmed overlay while
 	// output arrives. Retain the owner, but use its current displayed origin.
@@ -146,16 +148,16 @@ func (m *model) deliverMouse(owner mouseOwner, mo tea.Mouse, action terminal.Mou
 	}
 	if owner.selection {
 		m.selectMouse(owner, mo, action)
-		return
+		return true
 	}
-	if pixels == nil && owner.pane != nil && m.tabs.Current() != nil && m.tabs.Current().Layout.Divided() &&
-		owner.surface.MouseMode().Format == 4 {
-		// A pixel-mouse child in a pane the host is not reporting pixels for
-		// (it was not focused) gets the cell's centre in measured pixels;
-		// with no measured cell size the event is not deliverable.
+	if pixels == nil && owner.pane != nil && owner.surface.MouseMode().Format == 4 {
+		// A pixel-mode pane receiving cell reports gets the centre of the
+		// measured cell, including when it still owns a gesture after a
+		// focus change. Without a cell measurement, skip the event.
+		// Actual host pixel reports already carry their own position.
 		cw, ch := m.hostGeometry.width, m.hostGeometry.height
 		if cw <= 0 || ch <= 0 {
-			return
+			return false
 		}
 		pixels = &terminal.MousePixels{X: mo.X*cw + cw/2, Y: mo.Y*ch + ch/2, CellWidth: cw, CellHeight: ch}
 	}
@@ -169,8 +171,11 @@ func (m *model) deliverMouse(owner mouseOwner, mo tea.Mouse, action terminal.Mou
 		}
 		if err := owner.surface.SendMouse(event); err != nil {
 			m.postSurfaceNotice(owner.surface, prettylog.KindError, err.Error())
+			return false
 		}
+		return true
 	}
+	return false
 }
 
 func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -345,7 +350,9 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 			owner.press = &press
 		}
 		m.mouseOwners[mo.Button] = owner
-		m.deliverMouse(owner, mo, terminal.MousePress, pixels)
+		if !m.deliverMouse(owner, mo, terminal.MousePress, pixels) {
+			m.mouseOwners[mo.Button] = mouseOwner{}
+		}
 		return m, nil
 	case tea.MouseWheelMsg:
 		owner := m.mouseTarget(mo)

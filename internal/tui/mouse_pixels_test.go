@@ -11,6 +11,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/terminal"
+	"github.com/leogr/yoloctl/internal/tui/panes"
 )
 
 func TestPixelMouseRoutesOffsetsOwnersAndDifferentFonts(t *testing.T) {
@@ -33,6 +34,56 @@ func TestPixelMouseRoutesOffsetsOwnersAndDifferentFonts(t *testing.T) {
 	}
 	if got := second(); got != "" {
 		t.Fatalf("release leaked to current tab: %q", got)
+	}
+}
+
+func TestCellMouseUsesMeasuredCellCentresForPixelPanes(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		split              bool
+		measured           bool
+		measureDuringPress bool
+	}{
+		{name: "one pane", measured: true},
+		{name: "split pane", split: true, measured: true},
+		{name: "one pane without geometry"},
+		{name: "split pane without geometry", split: true},
+		{name: "one pane measures during press", measureDuringPress: true},
+		{name: "split pane measures during press", split: true, measureDuringPress: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newTestModel(t, 80, 24)
+			_, capture := mouseCapture(t, m, "\x1b[?1002h\x1b[?1016h")
+			tab := m.tabs.Current()
+			pane := tab.Focused()
+			if tc.split {
+				m.layoutTab(tab)
+				if err := tab.Layout.Split(true, &panes.Pane{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := ""
+			if tc.measured {
+				m.acceptHostCellSize(10, 20)
+			}
+			x, y := pane.Rect().X+4, m.tabTop()+pane.Rect().Y+2
+			_, _ = m.Update(click(x, y))
+			if tc.measureDuringPress {
+				m.acceptHostCellSize(10, 20)
+				_, _ = m.Update(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x + 1, Y: y})
+			}
+			_, _ = m.Update(releaseAt(x, y))
+			if tc.measureDuringPress {
+				_, _ = m.Update(click(x, y))
+				_, _ = m.Update(releaseAt(x, y))
+			}
+			if tc.measured || tc.measureDuringPress {
+				want = "\x1b[<0;45;50M\x1b[<0;45;50m"
+			}
+			if got, notice := capture(), m.noticeText(); got != want || notice != "" {
+				t.Fatalf("child received %q, want %q, notice %q", got, want, notice)
+			}
+		})
 	}
 }
 

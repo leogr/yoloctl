@@ -69,7 +69,9 @@ and detach buttons. A bar above
 another pane is the horizontal border. Vertical borders are blue, orange
 beside the focused pane; where one crosses a bar row it stays off the band,
 as a half block leaning toward the focused bar or a `│`.
-Every tab label ends in ✕, which detaches the tab. Strip, bar and border presses
+Every tab label ends in ✕, which detaches the tab. Closing the active tab
+selects its right neighbour, or its left neighbour if it was last, and clears
+the newly selected tab's attention indicators. Strip, bar and border presses
 are chrome gestures: a tab activates on release, a button acts only on a release
 over itself, and a border or separator-bar drag previews and resizes the
 sessions once on release. [34](#source-34) Closing ends a pane's local client: an established

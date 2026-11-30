@@ -59,11 +59,12 @@ standalone retains its centered layout. Unknown pixel geometry remains refused.
 [1](#source-1) [6](#source-6) [8](#source-8)
 
 [FACT] Tab-owned notices retain separate `!` attention. Visiting clears the
-badge, while removing a notice does not pretend the tab was visited. Standalone
+badge, including when closing the active tab selects a neighbour. Removing a
+notice leaves the tab's attention alone. Standalone
 has auto-popup/click/expiry but no top-bar bell, palette shortcut or history
 reopen route. Startup error/exit results remain independent of popup closure.
 Source/PTy controls are not native graphical/macOS parity evidence.
-[1](#source-1) [3](#source-3) [5](#source-5) [7](#source-7)
+[1](#source-1) [3](#source-3) [5](#source-5) [7](#source-7) [10](#source-10)
 
 ## Sources
 
@@ -76,3 +77,4 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 7. <a id="source-7"></a> [Standalone](../../internal/tui/attach.go#L21-L100) — `RunAttached` result handling and `attachedKey` input ownership.
 8. <a id="source-8"></a> [Header dropdown anchor](../../internal/tui/popup.go#L9) — shared headerPopupOrigin for notice and space switch.
 9. <a id="source-9"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — the notice yields to the palette shortcuts after earlier input owners.
+10. <a id="source-10"></a> [Visit on tab removal](../../internal/tui/tabs/tabs.go#L92-L116) — `ClosePane` selects the new active tab and acknowledges attention through `Select`.
