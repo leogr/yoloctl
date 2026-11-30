@@ -397,6 +397,25 @@ func (c *Client) LookupBackend(ctx context.Context, name, backend string) (Insta
 	if err != nil {
 		return Instance{}, false, err
 	}
+	if d.Kind() == "firecracker" && !spaceenv.Native() {
+		// The target has no bootstrap yet. A surviving Lima VM may be
+		// anywhere in the known homes, even with limactl unavailable.
+		homes, err := spaceconfig.LimaHomesStrict()
+		if err != nil {
+			return Instance{}, false, err
+		}
+		for _, home := range homes {
+			dir, err := layout.LimaInstanceDir(home, name)
+			if err != nil {
+				return Instance{}, false, err
+			}
+			if _, err := os.Lstat(dir); err == nil {
+				return Instance{}, false, fmt.Errorf("space %q has conflicting lima VM metadata", name)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return Instance{}, false, err
+			}
+		}
+	}
 	return lookup(ctx, name, d)
 }
 

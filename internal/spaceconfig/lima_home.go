@@ -77,14 +77,18 @@ func LimaHomeForDisk(id string) (string, error) {
 
 // LimaHomes inventories legacy, new and explicitly recorded Lima roots. This
 // serves both runtime listing and new host-grant exclusions; it creates nothing.
-func LimaHomes() ([]string, error) { return limaHomes(true) }
+func LimaHomes() ([]string, error) { return limaHomes(true, List) }
+
+// LimaHomesStrict inventories the same roots for admission of a new VM,
+// where an unreadable peer bundle could hide an existing instance.
+func LimaHomesStrict() ([]string, error) { return limaHomes(true, ListStrict) }
 
 // RecordedLimaHomes is the legacy root plus the roots existing bootstraps
 // record: the storage that exists now. Revalidating an existing grant uses it,
 // so the unused new-space root never stops an older space from starting.
-func RecordedLimaHomes() ([]string, error) { return limaHomes(false) }
+func RecordedLimaHomes() ([]string, error) { return limaHomes(false, List) }
 
-func limaHomes(withNew bool) ([]string, error) {
+func limaHomes(withNew bool, listSpaces func() ([]string, error)) ([]string, error) {
 	legacy, err := layout.LimaHome()
 	if err != nil {
 		return nil, err
@@ -97,7 +101,7 @@ func limaHomes(withNew bool) ([]string, error) {
 		}
 		homes[next] = true
 	}
-	names, err := List()
+	names, err := listSpaces()
 	if err != nil {
 		return nil, err
 	}

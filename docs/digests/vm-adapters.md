@@ -16,7 +16,13 @@ rejecting conflicting foreign metadata; guest lookup reports only its own space.
 [2](#source-2) [3](#source-3)
 
 [FACT] New Linux amd64 spaces default to Firecracker; other builds default to
-Lima. Empty persisted backends remain Lima. Image preparation, verification and cache ownership are documented separately.
+Lima. Empty persisted backends remain Lima. Before a Firecracker create or
+import publishes a new space, lookup checks the requested Lima instance name
+in legacy, new-space and recorded Lima homes. A retained same-name directory
+blocks admission even without `limactl`. If the host cannot inspect a peer
+bundle to find its recorded home, admission returns that inspection error.
+[2](#source-2)
+Image preparation, verification and cache ownership are documented separately.
 [2](#source-2) [4](#source-4)
 
 [FACT] Lima boot preflight resolves the selected home (including existing-home
