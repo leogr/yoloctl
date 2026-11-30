@@ -57,9 +57,11 @@ func TestLiveChatAttachTargetAnswersWhileSpaceLockIsHeld(t *testing.T) {
 	if space == "" || member == "" || holderBox == "" || yoloctl == "" {
 		t.Skip("set YOLOCTL, YOLOCTL_TEST_LIVE_CHAT_SPACE, _MEMBER (an enrolled participant whose box runs) and _HOLDER (another box) for a disposable space")
 	}
-	if os.Getenv("XDG_CONFIG_HOME") == "" || member == holderBox {
+	if liveChatConfigHome == "" || member == holderBox {
 		t.Fatal("use an isolated XDG_CONFIG_HOME and a holder box other than the member")
 	}
+	t.Setenv("XDG_CONFIG_HOME", liveChatConfigHome)
+	t.Setenv("XDG_CACHE_HOME", liveChatCacheHome)
 	// Never the space hosting this session: an operator client would select
 	// its own space's endpoint.
 	if operator, err := controller.LoadOperatorClient(); err != nil || operator != nil {

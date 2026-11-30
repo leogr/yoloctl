@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/testhome"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/term"
 	"github.com/leogr/yoloctl/internal/tui/yoloctlcli"
@@ -34,7 +35,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	testhome.Run(m)
 }
 
 func selectSpaceForTest(m *model, name string) {

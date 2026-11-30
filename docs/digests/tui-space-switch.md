@@ -94,7 +94,7 @@ proof.
 6. <a id="source-6"></a> [Pane bindings](../../internal/tui/pane_prefix.go#L434) — `paneKeys`.
 7. <a id="source-7"></a> [Close confirmation](../../internal/tui/confirm_close.go#L63-L174) — aggregate confirmation, `closeEffect`, `checkConfirm`, labels.
 8. <a id="source-8"></a> [Private requests](../../internal/tui/tab_requests.go#L19) — captured generation; `Update` validates generation and source membership.
-9. <a id="source-9"></a> [UI regressions](../../internal/tui/space_switch_test.go#L25) — `TestSpace*`.
+9. <a id="source-9"></a> [UI regressions](../../internal/tui/space_switch_test.go#L26) — `TestSpace*`.
 10. <a id="source-10"></a> [CLI regressions](../../cmd/yoloctl/space_pin_test.go#L17) — host/native/operator selection.
 11. <a id="source-11"></a> [Space use](../../cmd/yoloctl/space.go#L1574) — global write and resolved-source display.
 12. <a id="source-12"></a> [Standalone attachment](../../internal/tui/attach.go#L21-L32) — `RunAttached` creates the standalone model.

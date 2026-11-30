@@ -52,6 +52,7 @@ func TestRoots(t *testing.T) {
 // the path that, before the fix, silently no-opped on macOS because
 // os.UserConfigDir ignores $XDG_CONFIG_HOME there.
 func TestRootsFallbackWhenXDGUnset(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("YOLOCTL_HOME", "")
 	must := pather(t)
 	t.Setenv("XDG_CONFIG_HOME", "") // IsAbs("") == false → fall back

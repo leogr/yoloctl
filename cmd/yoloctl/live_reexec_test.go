@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/testhome"
 )
 
 // liveReexecEnv marks the children of an opt-in live test. Its real VM
@@ -14,6 +15,9 @@ import (
 // test sets it, and no ordinary test run passes `vm-internal`.
 const liveReexecEnv = "YOLOCTL_TEST_LIVE_REEXEC"
 
+// The opt-in live test alone restores its explicitly supplied fixture homes.
+var liveChatConfigHome, liveChatCacheHome string
+
 func TestMain(m *testing.M) {
 	if os.Getenv(liveReexecEnv) == "1" && len(os.Args) > 1 && os.Args[1] == "vm-internal" {
 		main() // exits with the private command's status
@@ -22,9 +26,10 @@ func TestMain(m *testing.M) {
 	// Ordinary tests and their re-exec children use host routing by default.
 	// Tests that exercise operator routing install their own client.
 	loadOperatorClient = func() (*controller.OperatorClient, error) { return nil, nil }
-	code := m.Run()
+	liveChatConfigHome = os.Getenv("XDG_CONFIG_HOME")
+	liveChatCacheHome = os.Getenv("XDG_CACHE_HOME")
+	testhome.Run(m)
 	if dir := boxUseCheckerBuild.dir; dir != "" {
 		_ = os.RemoveAll(dir)
 	}
-	os.Exit(code)
 }

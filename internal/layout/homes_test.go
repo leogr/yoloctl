@@ -12,6 +12,7 @@ import (
 )
 
 func TestHomeMatrix(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	old := buildinfo.Version
 	t.Cleanup(func() { buildinfo.Version = old })
 	for _, stamp := range []string{"dev", "v1.2.3", "invalid"} {
