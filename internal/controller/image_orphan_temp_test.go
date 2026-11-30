@@ -51,7 +51,8 @@ func TestImageOrphansSkipTheWritersLeftoverTempFile(t *testing.T) {
 	for _, stray := range []struct{ name, refusal string }{
 		{"notes.txt", "unexpected image orphan entry"},
 		{".yoloctl-0011.tmp", "unexpected image orphan entry"},
-		{".yoloctl-00112233445566778899AABBCCDDEEFF.tmp", "unexpected image orphan entry"},
+		// Distinct from leftover even on a case-insensitive filesystem.
+		{".yoloctl-10112233445566778899AABBCCDDEEFF.tmp", "unexpected image orphan entry"},
 		{"0123.json", "EOF"}, // an empty published record stays refused
 	} {
 		path := filepath.Join(dir, stray.name)

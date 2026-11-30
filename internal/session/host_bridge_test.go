@@ -59,6 +59,9 @@ func browserTestCommand(t *testing.T, directory string) *exec.Cmd {
 
 func startTestBrowserBridge(t *testing.T, directory string) *browserBridgeTest {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("the guest browser bridge uses Linux /proc and SO_PEERCRED")
+	}
 	b := &browserBridgeTest{cmd: browserTestCommand(t, directory)}
 	var err error
 	b.in, err = b.cmd.StdinPipe()
