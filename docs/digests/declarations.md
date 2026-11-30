@@ -68,6 +68,10 @@ Host selection happens before dispatch/default-account lookup; operator callers
 are fixed to their own space. Host paths expand on the caller; operator-relative
 paths translate through actual container binds. [7](#source-7) [8](#source-8)
 
+[FACT] Host space creation rejects empty or whitespace-only `--workdir` before
+creating a project or allocating VM storage. An explicit `.` selects the
+current directory. [3](#source-3)
+
 [FACT] Host workdirs canonicalize existing ancestors, including symlinks, even
 when the final path does not exist. Container destinations mirror the canonical
 host path under `/workdir`. Ephemeral workdirs are disposable VM-local storage
@@ -104,7 +108,7 @@ rejected. This does not delete native state or change credential import.
 
 1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
 2. <a id="source-2"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L119) — native/host path construction.
-3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L363-L370) — initial account and private initialization seed.
+3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L276) — required default workdir, initial account and private initialization seed.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L27-L55) — host grants and narrow read-only catalog mounts.
 5. <a id="source-5"></a> [internal/lima/template.go](../../internal/lima/template.go#L31) — template boot settings, Lima-selected backend/architecture.
 6. <a id="source-6"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L55) — box schema and validation.

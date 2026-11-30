@@ -155,7 +155,7 @@ earlier. [32](#source-32)
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L31) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L20) — `recreateSpaceImage`, `replaceSpaceImage`.
-9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L27) — flags, host lock, dispatch.
+9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L28) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
 12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L26) — publication/teardown/boot boundaries, recovery and admission.

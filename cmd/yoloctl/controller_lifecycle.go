@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -285,6 +286,9 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	acct, _ := cmd.Flags().GetString("account")
 	if err := account.ValidateName(acct); err != nil {
 		return asUserError(err)
+	}
+	if strings.TrimSpace(workdir) == "" {
+		return asUserError(errors.New("a default workdir is required: pass --workdir PATH"))
 	}
 	canonical, exists, err := canonicalizeMountArg(workdir)
 	if err != nil {
