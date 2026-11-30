@@ -446,6 +446,10 @@ make build
 make check   # Docs, script tests, vet, Darwin cross-vet, Go tests, lint and native helper reproducibility.
 ```
 
+`make test` and `make test-terminal-fidelity` allow 30 minutes per Go test
+package. The same default applies to the Go tests in `make check`, scoped
+`PKG` runs and race runs with `GOFLAGS=-race`.
+
 `make build` produces the host CLI and Linux companions under `bin/`; install
 the complete matching bundle together. Linux is the reference host, with KVM
 required for Firecracker; other supported platforms use Lima. See the

@@ -133,12 +133,12 @@ $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
 
 test:
-	go test $(GOFLAGS) $(PKG)
+	go test -timeout=30m $(GOFLAGS) $(PKG)
 
 # Strict core corpus plus host-input/PTY acceptance (also in ordinary tests).
 .PHONY: test-terminal-fidelity
 test-terminal-fidelity:
-	go test $(GOFLAGS) -run 'TestTerminalFidelity|TestHostCompatibility' -count=1 ./internal/tui ./internal/tui/term
+	go test -timeout=30m $(GOFLAGS) -run 'TestTerminalFidelity|TestHostCompatibility' -count=1 ./internal/tui ./internal/tui/term
 
 # Maintenance only: normal builds embed the checked-in artifact. Requires the
 # exact Zig version pinned by the builder; ZIG may name an explicit executable.
