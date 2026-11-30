@@ -14,15 +14,18 @@ import (
 )
 
 // Every live route is classified from its launch argv: an editor loses
-// unsaved changes, a follow ends, a stdin command's input ends, and every
-// other route (including one this table does not name) asks with an unknown
-// remote outcome. Only space view and chat close at once among running
-// panes; a holder-backed view is instant once established (below).
+// unsaved changes, a stdin command's input ends, and every other route
+// (including one this table does not name) asks with an unknown remote
+// outcome. Read-only views (space view, follow, followed logs, audit) and
+// chat close at once; a holder-backed view is instant once established (below).
 func TestCloseClassificationWalksEveryLiveRoute(t *testing.T) {
 	s := paneSession(t, 5, 40, "sleep", "30")
 	for _, c := range []struct{ line, want string }{
 		{"chat", ""}, {"chat --space dev", ""},
 		{"space view", ""}, {"sp view --space dev", ""},
+		{"follow notes.md", ""}, {"follow --host /tmp/log", ""},
+		{"box logs coder -f", ""}, {"space logs --follow", ""}, {"sp logs -f", ""},
+		{"audit", ""}, {"audit logs --follow", ""},
 		{"attach coder", unknownOutcome}, // not yet a holder-backed view
 		{"box attach coder", unknownOutcome},
 		{"box create coder --agent claude", unknownOutcome},
@@ -33,8 +36,6 @@ func TestCloseClassificationWalksEveryLiveRoute(t *testing.T) {
 		{"box edit coder", "unsaved changes are lost"}, {"space edit", "unsaved changes are lost"},
 		{"account edit work", "unsaved changes are lost"}, {"agent edit claude", "unsaved changes are lost"},
 		{"feature edit go", "unsaved changes are lost"}, {"capability edit net", "unsaved changes are lost"},
-		{"follow notes.md", "the follow ends"}, {"follow --host /tmp/log", "the follow ends"},
-		{"box logs coder -f", "the follow ends"}, {"space logs --follow", "the follow ends"},
 		{"box use coder --stdin", "the input ends"}, {"account secret set work TOKEN", "the input ends"},
 	} {
 		args := strings.Fields(c.line)
@@ -70,6 +71,100 @@ func TestHolderBackedViewDetachesAtOnce(t *testing.T) {
 	if m.confirm != nil || len(m.tabs.Tabs) != 0 {
 		t.Fatal("a holder-backed view detaches without asking")
 	}
+}
+
+// Closing a Follow or followed-log tab/pane closes at once with no popup in
+// the rendered view; closing an unestablished attach still renders the close
+// confirmation popup and waits for explicit confirmation.
+func TestFollowClosesAtOnceAndAttachAsks(t *testing.T) {
+	for _, cmd := range []string{
+		"follow notes.md --space dev",
+		"follow --host /tmp/log",
+		"box logs coder -f --space dev",
+		"space logs dev --follow",
+	} {
+		t.Run("pane_"+cmd, func(t *testing.T) {
+			m := newTestModel(t, 100, 26)
+			s := paneSession(t, 20, 80, "sleep", "30")
+			m.tabs.Add(testTab(s, cmd, false))
+			m.layoutTab(m.tabs.Current())
+			m.focusPalette = true
+			_, _ = m.Update(key('w', tea.ModCtrl, ""))
+			view := ansi.Strip(m.View().Content)
+			if m.confirm != nil || len(m.tabs.Tabs) != 0 || strings.Contains(view, "Close pane?") || strings.Contains(view, "Close tab?") {
+				t.Fatalf("%q should close at once without popup (tabs=%d confirm=%v):\n%s", cmd, len(m.tabs.Tabs), m.confirm != nil, view)
+			}
+			select {
+			case <-s.Done():
+			default:
+				t.Fatalf("%q: session should have ended on close", cmd)
+			}
+		})
+		t.Run("tab_"+cmd, func(t *testing.T) {
+			m := newTestModel(t, 100, 26)
+			s := paneSession(t, 20, 80, "sleep", "30")
+			tab := testTab(s, cmd, false)
+			m.tabs.Add(tab)
+			m.layoutTab(tab)
+			m.requestDetachTab(tab)
+			view := ansi.Strip(m.View().Content)
+			if m.confirm != nil || len(m.tabs.Tabs) != 0 || strings.Contains(view, "Close tab?") {
+				t.Fatalf("tab %q should close at once without popup (tabs=%d confirm=%v):\n%s", cmd, len(m.tabs.Tabs), m.confirm != nil, view)
+			}
+		})
+	}
+
+	// Mixed tab: Follow beside an unestablished attach. Closing the Follow pane
+	// closes it at once; closing the tab asks only about the attach pane.
+	t.Run("mixed_follow_and_attach", func(t *testing.T) {
+		m := newTestModel(t, 100, 26)
+		tab := splitTab(t, m, paneSession(t, 20, 80, "sleep", "30"), paneSession(t, 20, 80, "sleep", "30"))
+		ps := tab.Layout.Panes()
+		followPane, attachPane := ps[0], ps[1]
+		followPane.Command = "yoloctl follow notes.md --space dev"
+		attachPane.Command = "yoloctl box attach coder --space dev"
+		m.focusPalette = true
+
+		// Closing the whole tab asks only about the attach pane, never Follow.
+		m.requestDetachTab(tab)
+		view := ansi.Strip(m.View().Content)
+		popupText := overlayText(m)
+		if m.confirm == nil || len(m.confirm.listed) != 1 || m.confirm.listed[0] != attachPane {
+			t.Fatalf("tab close should list only attach pane, got %v", m.confirm)
+		}
+		if !strings.Contains(view, "╭─ Close tab?") || !strings.Contains(popupText, "box attach coder --space dev") || strings.Contains(popupText, "follow notes.md") || !strings.Contains(popupText, "[ Keep ]   [ Close ]") {
+			t.Fatalf("rendered tab popup should mention only attach:\n%s", popupText)
+		}
+		_, _ = m.Update(key(tea.KeyEscape, 0, ""))
+		if m.confirm != nil || len(tab.Layout.Panes()) != 2 {
+			t.Fatal("Esc keeps both panes")
+		}
+
+		// Closing the Follow pane itself closes it immediately with no popup.
+		tab.Layout.SetFocus(followPane)
+		_, _ = m.Update(key('w', tea.ModCtrl, ""))
+		view = ansi.Strip(m.View().Content)
+		if m.confirm != nil || len(tab.Layout.Panes()) != 1 || tab.Layout.Panes()[0] != attachPane || strings.Contains(view, "Close pane?") {
+			t.Fatalf("Follow pane should close immediately leaving attach:\n%s", view)
+		}
+
+		// Closing the remaining attach pane renders the Close pane? popup and
+		// waits for confirmation.
+		_, _ = m.Update(key('w', tea.ModCtrl, ""))
+		view = ansi.Strip(m.View().Content)
+		if m.confirm == nil || m.confirm.pane != attachPane || !strings.Contains(view, "╭─ Close pane?") || !strings.Contains(view, "box attach coder --space dev") || !strings.Contains(view, "[ Keep ]   [ Close ]") {
+			t.Fatalf("attach pane should render Close pane? popup:\n%s", view)
+		}
+		_, _ = m.Update(key(tea.KeyEnter, 0, ""))
+		if m.confirm != nil || len(m.tabs.Tabs) != 1 {
+			t.Fatal("Enter on default Keep leaves attach open")
+		}
+		_, _ = m.Update(key('w', tea.ModCtrl, ""))
+		_, _ = m.Update(key('y', 0, "y"))
+		if m.confirm != nil || len(m.tabs.Tabs) != 0 {
+			t.Fatal("y closes attach pane")
+		}
+	})
 }
 
 func confirmModel(t *testing.T) (*model, *tabs.Tab, *panes.Pane, *panes.Pane) {

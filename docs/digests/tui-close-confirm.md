@@ -10,14 +10,18 @@ outcome is not known. A confirmed close authorizes ending the local client; it
 never claims that the remote process stopped. [1](#source-1) [2](#source-2)
 
 [FACT] What closes at once and what asks (`closeEffect`):
-- **At once:** an established holder-backed view, `space view`, `chat`, an
-  exited pane, and a pane without a session.
-- **Asks:** every other live route, classified from the pane's launch argv and
-  never from its title, aliases included. An editor (`box`/`space`/`account`/
-  catalog `edit`) says `unsaved changes are lost`; a follow (`follow PATH` or `box`/`space logs
-  -f`) says `the follow ends`; `box use --stdin` and `account secret set` say
-  `the input ends`. Everything else, including any live route the classifier
-  does not name, says `its client ends; the remote side's outcome is unknown`.
+- **At once:** an established holder-backed view, read-only views (`space view`,
+  `follow`, followed logs `box`/`space`/`sp logs -f`, `audit` and `audit logs
+  --follow`), `chat` (even if its composer holds an unsent draft), an exited
+  pane, and a pane without a session.
+- **Asks:** every other live route (views where closing may lose work or leave
+  an unknown remote outcome), classified from the pane's launch argv and never
+  from its title, aliases included. An editor (`box`/`space`/`account`/catalog
+  `edit`) says `unsaved changes are lost`; `box use --stdin` and `account
+  secret set` say `the input ends`. Everything else, including an unestablished
+  `attach`/`box attach`, `box exec`, `space shell`/`sp ssh`, and any live route
+  the classifier does not name, says `its client ends; the remote side's
+  outcome is unknown`.
 [1](#source-1)
 
 [FACT] The **popup** opens for a pane's close (`Ctrl+W`, prefix `x`, a bar's ✕) or a tab's
@@ -63,9 +67,9 @@ refreshes after additions or replacements before closing it.
 
 ## Sources
 
-1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L307) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
+1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L311) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
 2. <a id="source-2"></a> [Holder-backed view](../../internal/tui/term/session.go#L565-L565) — `Session.HolderView`.
 3. <a id="source-3"></a> [Routing](../../internal/tui/mouse.go#L208-L242) — the popup's press handling in `handleMouse`; keys and paste in tui.go `Update`, focus in frames.go `syncFocus`, `Popup.Selected` in popup.go.
-4. <a id="source-4"></a> [Popup tests](../../internal/tui/confirm_close_test.go#L1-L336) — `TestCloseClassificationWalksEveryLiveRoute`, `TestHolderBackedViewDetachesAtOnce`, `TestConfirmPopupBindsToItsList` and the others.
+4. <a id="source-4"></a> [Popup tests](../../internal/tui/confirm_close_test.go#L1-L431) — `TestCloseClassificationWalksEveryLiveRoute`, `TestHolderBackedViewDetachesAtOnce`, `TestFollowClosesAtOnceAndAttachAsks`, `TestConfirmPopupBindsToItsList` and the others.
 
 5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L322) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.

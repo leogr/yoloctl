@@ -72,8 +72,10 @@ Every tab label ends in ✕, which detaches the tab. Strip, bar and border press
 are chrome gestures: a tab activates on release, a button acts only on a release
 over itself, and a border or separator-bar drag previews and resizes the
 sessions once on release. [34](#source-34) Closing ends a pane's local client: an established
-holder-backed view keeps its session running and closes at once, while any
-other live command asks first in a popup bound to the commands it lists.
+holder-backed view keeps its session running and closes at once, read-only
+views (`space view`, `follow`, followed logs, `audit`) and `chat` also close at
+once, while any other live command asks first in a popup bound to the commands
+it lists.
 [35](#source-35)
 
 [FACT] Enter and `[ Close ]` dismiss an ended tab or pane. An ended

@@ -12,11 +12,14 @@ import (
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
-// Closing a pane or tab ends its local client. Only an established
-// holder-backed view (box attach, root attach, or a lifecycle command once
-// its managed-view handshake is established) is known to leave its session
-// running; `space view` and `chat` have nothing else to lose. Every other
-// live command's view may end its command, so closing it asks first.
+// Closing a pane or tab ends its local client. Ask only when closing may end
+// something the person could lose: an established holder-backed view (box
+// attach, root attach, or a lifecycle command once its managed-view handshake
+// is established) keeps its session running, read-only views (`space view`,
+// `follow`, followed logs, `audit`) lose nothing, and `chat` keeps its
+// existing instant-close behavior (its composer can still hold an unsent
+// draft). Every other live command's view may end work or unsaved input, so
+// closing it asks first.
 
 // closeEffect is what closing a running pane may end, or "" when closing it
 // is instant. It reads the pane's launch argv and its managed-view
@@ -30,14 +33,16 @@ func closeEffect(p *panes.Pane) string {
 		return unknownOutcome
 	}
 	switch {
-	case isSpaceView(args), args[0] == "chat" && chatOpensLiveSurface(args[1:]):
+	case isSpaceView(args),
+		args[0] == "chat" && chatOpensLiveSurface(args[1:]),
+		args[0] == "follow" && !hasHelp(args[1:]),
+		followedLog(args),
+		args[0] == "audit" && auditOpensLiveSurface(args[1:]):
 		return ""
 	case len(args) > 1 && (args[0] == "box" && args[1] == "edit" || args[0] == "account" && args[1] == "edit"),
 		len(args) > 1 && (args[0] == "space" || args[0] == "sp") && args[1] == "edit",
 		(args[0] == "agent" || args[0] == "feature" || args[0] == "capability") && catalogOpensLiveSurface(args[1:]):
 		return "unsaved changes are lost"
-	case args[0] == "follow", len(args) > 1 && args[1] == "logs" && hasFollow(args[2:]):
-		return "the follow ends"
 	case len(args) > 1 && args[0] == "box" && args[1] == "use",
 		len(args) > 1 && args[0] == "account" && args[1] == "secret":
 		return "the input ends"
