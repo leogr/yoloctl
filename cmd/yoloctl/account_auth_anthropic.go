@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -75,7 +76,7 @@ func validateAnthropicFiles(target accountAuthTarget, files []authImportFile) ([
 		Type        string `json:"type"`
 		AccessToken string `json:"access_token"`
 	}
-	if json.Unmarshal(config, &cfg) != nil || json.Unmarshal(credentials, &cred) != nil || cfg.Authentication.Type != "user_oauth" || cred.Type != "oauth_token" || strings.TrimSpace(cred.AccessToken) == "" {
+	if jsonv2.Unmarshal(config, &cfg) != nil || jsonv2.Unmarshal(credentials, &cred) != nil || cfg.Authentication.Type != "user_oauth" || cred.Type != "oauth_token" || strings.TrimSpace(cred.AccessToken) == "" {
 		return nil, errors.New("anthropic import requires a supported user_oauth config and nonempty oauth_token credential; external auth is not imported")
 	}
 	// Publish the selector last. Individual files retain the native helper's

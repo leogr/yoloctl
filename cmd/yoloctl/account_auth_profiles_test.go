@@ -193,3 +193,34 @@ func TestCredentialStatusPrintsClassificationsOnly(t *testing.T) {
 		t.Fatalf("dishonest status: %s %v", out, err)
 	}
 }
+
+func TestAnthropicImportRejectsAmbiguousJSON(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		path string
+		body string
+	}{
+		{"duplicate-credential-key", "credentials/work.json", `{"type":"oauth_token","access_token":"fixture","metadata":1,"metadata":2}`},
+		{"case-mismatched-config", "configs/work.json", `{"Authentication":{"type":"user_oauth"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("YOLOCTL_HOME", t.TempDir())
+			native := fakeNativeAccounts(t)
+			mustCreate(t, "personal")
+			src := anthropicHostFixture(t)
+			if err := os.WriteFile(filepath.Join(src, tc.path), []byte(tc.body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			out, stderr, err := execAccount(t, newAccountAuthImportCmd(), "", "personal", "claude", "--anthropic-dir", src)
+			if strings.Contains(out+stderr, "fixture") {
+				t.Fatal("import exposed synthetic credential")
+			}
+			if err == nil {
+				t.Error("import succeeded for a document its native status parser cannot recognize as valid credentials")
+			}
+			if _, err := os.Stat(native("personal", "claude")); !os.IsNotExist(err) {
+				t.Error("invalid import created native state")
+			}
+		})
+	}
+}

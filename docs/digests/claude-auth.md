@@ -42,7 +42,9 @@ Neither expiry nor provider acceptance is checked. [1](#source-1)
 [FACT] `account auth import ACCOUNT claude --anthropic-dir DIR` copies only the
 selected profile's config, credential and active selection into native state.
 The caller reads bounded files; the worker rechecks the profile digest,
-relationship and fixed destinations before effects. Both source layouts present
+relationship and fixed destinations before effects. Config and credential JSON
+must use unique field names and the exact authentication keys the native
+status reader expects. Both source layouts present
 require explicit `--file` or `--anthropic-dir`. Legacy file/API-key import remains
 supported. Import refuses active consumers and uses the existing account lock
 and native atomic-file writes, creating profile directories for the account
@@ -69,5 +71,5 @@ surviving recreation. [4](#source-4) [8](#source-8) [9](#source-9)
 5. <a id="source-5"></a> [Launch regressions](../../cmd/yoloctl/launchenv_test.go#L1-L132) — managed/explicit selection fixture and bare-exec limit; tracked resume coverage in `session_identity_test.go`.
 6. <a id="source-6"></a> [Native helper](../../internal/accountstate/guest.py#L1-L415) — auth_read/auth_status, account ownership and atomic no-follow writes.
 7. <a id="source-7"></a> [Native regressions](../../internal/accountstate/testdata/test_guest.py#L1-L448) — formats, bounds, links, private classifications and imported-directory ownership.
-8. <a id="source-8"></a> [Import shape](../../cmd/yoloctl/account_auth_anthropic.go#L1-L206) — bounded source reads, selection and destination validation.
+8. <a id="source-8"></a> [Import shape](../../cmd/yoloctl/account_auth_anthropic.go#L1-L207) — bounded source reads, selection and destination validation.
 9. <a id="source-9"></a> [Controller import](../../cmd/yoloctl/controller_documents.go#L288) — applyControllerAuthImport, digest, scope and consumers; CLI help in `account_auth.go` states preservation order.
