@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/recipe"
@@ -17,11 +19,12 @@ import (
 // would: answer(op) gives the reply's type and fields.
 func fakeBoxUse(t *testing.T, answer func(req map[string]any) map[string]any) (*boxUseTerminal, *[]map[string]any) {
 	t.Helper()
-	in, send := io.Pipe()
+	in, send := net.Pipe()
 	term := &boxUseTerminal{send: send, replies: make(chan json.RawMessage, 16), done: make(chan error, 1), refused: &refusalRecords{}}
 	var seen []map[string]any
 	go func() {
 		defer close(term.replies)
+		defer func() { _ = in.Close() }()
 		sc := bufio.NewScanner(in)
 		for sc.Scan() {
 			var req map[string]any
@@ -108,7 +111,7 @@ func TestBoxUseTerminalLostReplyIsUnknown(t *testing.T) {
 	if err := term.Key(t.Context(), "enter"); !errors.Is(err, recipe.ErrInputUnknown) {
 		t.Fatalf("lost reply: %v", err)
 	}
-	if err := term.Text(t.Context(), "again"); !errors.Is(err, recipe.ErrInputUnknown) || len(*seen) != 1 {
+	if err := term.Text(t.Context(), "again"); err == nil || errors.Is(err, recipe.ErrInputUnknown) || len(*seen) != 1 {
 		t.Fatalf("after the end: %v, %d requests", err, len(*seen))
 	}
 }
@@ -135,4 +138,83 @@ func TestBoxUseTerminalSurvivesAStepDeadline(t *testing.T) {
 	if err != nil || f.Revision != 5 {
 		t.Fatalf("look after the deadline: %+v %v", f, err)
 	}
+}
+
+func TestBoxUseTerminalBlockedWriteFollowsDeadline(t *testing.T) {
+	for _, op := range []string{"screen", "enter"} {
+		t.Run(op, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				in, send := net.Pipe()
+				defer func() { _ = in.Close(); _ = send.Close() }()
+				term := &boxUseTerminal{send: send, replies: make(chan json.RawMessage, 1)}
+				step, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				var err error
+				if op == "screen" {
+					_, err = term.Look(step)
+				} else {
+					err = term.Key(step, "enter")
+				}
+				if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, recipe.ErrInputUnknown) {
+					t.Fatalf("%s during backpressure: %v", op, err)
+				}
+				read := make(chan string, 1)
+				go func() {
+					line, _ := bufio.NewReader(in).ReadString('\n')
+					read <- line
+					term.replies <- json.RawMessage(`{"id":"r2","type":"screen","screen":{"revision":5,"rows":1,"cols":80,"full":true,"lines":["test"]}}`)
+				}()
+				f, err := term.Look(t.Context())
+				if err != nil || f.Revision != 5 {
+					t.Fatalf("look after deadline: %+v %v", f, err)
+				}
+				if line := <-read; line != "{\"id\":\"r2\",\"op\":\"screen\"}\n" {
+					t.Fatalf("next request %q", line)
+				}
+			})
+		})
+	}
+}
+
+func TestBoxUseTerminalPartialWriteClosesStream(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		peer, send := net.Pipe()
+		defer func() { _ = peer.Close(); _ = send.Close() }()
+		term := &boxUseTerminal{send: send}
+		first := make(chan string, 1)
+		go func() {
+			var b [1]byte
+			n, _ := io.ReadFull(peer, b[:])
+			first <- string(b[:n])
+		}()
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := term.Key(ctx, "escape"); !errors.Is(err, recipe.ErrInputUnknown) {
+			t.Fatalf("partly written key: %v", err)
+		}
+		if got := <-first; got != "{" {
+			t.Fatalf("first byte = %q", got)
+		}
+		if _, err := term.Look(t.Context()); err == nil {
+			t.Fatal("accepted another request")
+		}
+		if tail, err := io.ReadAll(peer); err != nil || len(tail) != 0 {
+			t.Fatalf("stream tail = %q, err = %v", tail, err)
+		}
+	})
+}
+
+func TestBoxUseTerminalDetachFollowsDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, send := net.Pipe()
+		defer func() { _ = in.Close() }()
+		attachment, stop := context.WithCancel(t.Context())
+		term := &boxUseTerminal{send: send, done: make(chan error, 1), cancel: stop}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		// The attachment has stopped reading and does not send its receipt.
+		if err := term.close(ctx); !errors.Is(err, context.DeadlineExceeded) || attachment.Err() == nil {
+			t.Fatalf("close: %v, attachment context: %v", err, attachment.Err())
+		}
+	})
 }

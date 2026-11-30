@@ -32,7 +32,7 @@ type Terminal interface {
 	Wait(ctx context.Context, since uint64, timeout time.Duration) (Frame, error)
 	// Key and Text return once the session accepted the input; an
 	// ErrInputUnknown (wrapped) means it may or may not have, and any other
-	// error is the session's refusal before anything was written.
+	// error means no input was sent.
 	Key(ctx context.Context, name string) error
 	Text(ctx context.Context, text string) error
 }
@@ -43,6 +43,16 @@ var ErrInputUnknown = errors.New("the input may have reached the session")
 // waitSlice is one try of a longer wait: the session's own wait is bounded
 // (box use allows at most a minute), and the loop rechecks its deadline.
 const waitSlice = 30 * time.Second
+
+var errScreenWaitFailSafe = errors.New("the screen wait reached its fail-safe")
+
+// ScreenWaitContext adds a fail-safe to one wait if it has no deadline.
+func ScreenWaitContext(ctx context.Context, failSafe time.Duration) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok || failSafe == 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeoutCause(ctx, failSafe, errScreenWaitFailSafe)
+}
 
 // draft is the text this run typed and saw, not yet submitted.
 type draft struct {
@@ -100,6 +110,8 @@ func (run *Run) screenSession(s *Step) (*session, bool) {
 // classifies it and applies the guards that hold at phase ("key" before a
 // key, "wait" during a wait, "" otherwise). ok is false when the run ended.
 func (run *Run) look(ctx context.Context, s *Step, phase string) bool {
+	ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
+	defer cancel()
 	ss, ok := run.screenSession(s)
 	if !ok {
 		return false
@@ -267,6 +279,10 @@ func isScreenCond(c Cond) bool {
 // sessionError ends the run on a terminal failure: the caller's own stop,
 // or the session ending under it.
 func (run *Run) sessionError(ctx context.Context, s *Step, err error) {
+	if errors.Is(context.Cause(ctx), errScreenWaitFailSafe) {
+		run.end(s, OutcomeUnconfirmed, errScreenWaitFailSafe.Error())
+		return
+	}
 	if ctx.Err() != nil {
 		run.end(s, OutcomeUnconfirmed, "the caller stopped the run")
 		return
@@ -291,6 +307,11 @@ func (run *Run) expectOn(s *Step, on Names) bool {
 // the caller's deadline.
 func (run *Run) wait(ctx context.Context, s *Step) {
 	w := s.Wait
+	if w.Within == "" {
+		var cancel context.CancelFunc
+		ctx, cancel = ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
+		defer cancel()
+	}
 	wctx := ctx
 	if w.Within != "" {
 		d, _ := time.ParseDuration(w.Within) // checked by Check
@@ -336,7 +357,7 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 	}
 	run.vars["seen"] = "no"
 	if ctx.Err() != nil {
-		run.end(s, OutcomeUnconfirmed, "the caller stopped the run")
+		run.sessionError(ctx, s, ctx.Err())
 		return
 	}
 	if w.Gone != "" {
@@ -383,21 +404,20 @@ func (run *Run) key(ctx context.Context, s *Step) {
 
 // inputError ends the run on input whose delivery failed or is unknown.
 func (run *Run) inputError(ctx context.Context, s *Step, what string, err error) {
-	run.result.Sent = append(run.term.sent, what+" (unknown)")
-	refused := !errors.Is(err, ErrInputUnknown) // the session's own reply: nothing written
 	switch {
-	case !refused:
+	case errors.Is(err, ErrInputUnknown):
+		run.result.Sent = append(run.term.sent, what+" (unknown)")
 		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box; nothing is sent again")
 	case what == "enter":
-		// Refused before it was written: the text stays queued.
+		// The text stays queued when Enter was not sent.
 		run.result.Sent = append(run.term.sent, "enter not sent")
-		run.end(s, OutcomePartial, "text=queued enter=not_sent: the session refused Enter before sending it ("+err.Error()+")")
+		run.end(s, OutcomePartial, "text=queued enter=not_sent: "+err.Error())
 	case what == "text":
 		run.result.Sent = run.term.sent
-		run.end(s, OutcomeUnsupported, "the session refused the text before sending it ("+err.Error()+"); nothing was typed")
+		run.end(s, OutcomeUnsupported, "text was not sent: "+err.Error())
 	default:
 		run.result.Sent = run.term.sent
-		run.end(s, OutcomeUnsupported, "the session refused the "+what+" before sending it ("+err.Error()+"); it was not sent")
+		run.end(s, OutcomeUnsupported, what+" was not sent: "+err.Error())
 	}
 }
 
@@ -441,6 +461,8 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	ss.sent = append(ss.sent, "text")
 	// Wait until the prompt shows exactly this text, under the caller's
 	// deadline; guards still apply to every frame.
+	ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
+	defer cancel()
 	for {
 		g := ss.frame
 		if g.PeerRevision != f.PeerRevision {
@@ -514,6 +536,8 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 		// The reply comes after Enter: wait for it on fresh frames, under
 		// the caller's deadline; the guards apply to each before its reply
 		// is taken.
+		ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
+		defer cancel()
 		since := ss.frame.Revision
 		for {
 			block, ok, err := NewReply(*ss.before, ss.frame, *nb)

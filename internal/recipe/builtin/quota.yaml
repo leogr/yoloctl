@@ -12,7 +12,7 @@ guards:
 steps:
   - if: {box: {agent: claude}}
     then:
-      - wait: {for: [usage_panel, other_panel, working, prompt_empty], within: 3s}
+      - wait: {for: [usage_panel, other_panel, working, prompt_empty]}
       - if: {screen: usage_panel}                    # already open: read it, zero keys, leave it open
         then:
           - read:
@@ -44,7 +44,7 @@ steps:
       - stop: {outcome: ok}
   - if: {box: {agent: codex}}
     then:
-      - wait: {for: [prompt_empty, prompt_while_working], within: 3s}
+      - wait: {for: [prompt_empty, prompt_while_working]}
       - if: {screen_in: [prompt_empty, prompt_while_working]}   # /status also works while Codex works
         else:
           - stop: {outcome: needs_human, reason: "the prompt is not free: ${screen}"}

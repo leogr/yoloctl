@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Engine outcomes, beside the ones a recipe's own stop may give.
@@ -76,6 +77,10 @@ type Run struct {
 	Name   string // the file name used in step references
 	Inputs map[string]string
 	Box    Box
+
+	// ScreenWaitFailSafe applies to each screen wait without a caller or
+	// recipe deadline. Zero leaves those waits under caller cancellation alone.
+	ScreenWaitFailSafe time.Duration
 
 	vars    map[string]string
 	stdout  []string

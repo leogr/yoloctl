@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -25,15 +26,20 @@ func recorded(t *testing.T, name string) []Frame {
 
 func runQuota(t *testing.T, agent string, term Terminal) Result {
 	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	return newQuotaRun(t, agent, term).Execute(ctx)
+}
+
+func newQuotaRun(t *testing.T, agent string, term Terminal) *Run {
+	t.Helper()
 	r := builtinRecipe(t, "quota")
 	in, err := r.ResolveInputs(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	return (&Run{Recipe: r, Name: "quota", Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
+	return &Run{Recipe: r, Name: "quota", Inputs: in, Box: Box{Fields: fields, Terminal: term}}
 }
 
 // typedOn is f with text typed at its cursor (the prompt row).
@@ -67,6 +73,92 @@ func TestQuotaOnClaudeRecordedScreens(t *testing.T) {
 	if !slices.Equal(f.events, []string{"text /usage", "key enter", "key escape"}) {
 		t.Fatalf("sent %q", f.events)
 	}
+}
+
+func TestQuotaOnClaudeWeeklyOnlyPanel(t *testing.T) {
+	frames := recorded(t, "claude-usage-weekly-only.jsonl")
+	prompt, panel := frames[0], frames[1]
+	for _, tc := range []struct {
+		name, readFrom, cleanup string
+		start                   Frame
+		sent                    []string
+	}{
+		{"opened here", "opened_here", "closed", prompt, []string{"text /usage", "key enter", "key escape"}},
+		{"open on entry", "open_on_entry", "left_open", panel, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeAgent(t, tc.start)
+				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
+				term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": prompt}}
+				res := runQuota(t, "claude", term)
+				if res.Outcome != OutcomeOK || !slices.Equal(f.events, tc.sent) {
+					t.Fatalf("result %+v, sent %q", res, f.events)
+				}
+				want := map[string]string{"session_used": Unavailable, "session_resets": Unavailable,
+					"week_used": "93", "week_resets": "Dec 1, 8am (UTC)", "read_from": tc.readFrom, "cleanup": tc.cleanup}
+				for k, v := range want {
+					if res.Outputs[k] != v {
+						t.Errorf("%s = %q, want %q", k, res.Outputs[k], v)
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestQuotaClaudeWaitsFollowCaller(t *testing.T) {
+	frames := recorded(t, "claude-usage-weekly-only.jsonl")
+	prompt, panel := frames[0], frames[1]
+	for _, tc := range []struct {
+		name, reason, step string
+		callerDeadline     time.Duration
+		after              map[string]Frame
+		sent               []string
+	}{
+		{"opening", "the caller stopped the run", "quota.yaml:39", 4 * time.Minute, nil, []string{"text /usage", "key enter"}},
+		{"closing", "the caller stopped the run", "quota.yaml:42", time.Second, map[string]Frame{"enter": panel}, []string{"text /usage", "key enter", "key escape"}},
+		{"unattended", "the screen wait reached its fail-safe", "quota.yaml:39", 0, nil, []string{"text /usage", "key enter"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeAgent(t, prompt)
+				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
+				run := newQuotaRun(t, "claude", &scripted{fakeAgent: f, after: tc.after})
+				run.ScreenWaitFailSafe = 2 * time.Minute
+				ctx := t.Context()
+				wantElapsed := run.ScreenWaitFailSafe
+				if tc.callerDeadline > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.callerDeadline)
+					defer cancel()
+					wantElapsed = tc.callerDeadline
+				}
+				start := time.Now()
+				res := run.Execute(ctx)
+				if res.Outcome != OutcomeUnconfirmed || res.Reason != tc.reason || res.Step != tc.step ||
+					!slices.Equal(f.events, tc.sent) || time.Since(start) != wantElapsed {
+					t.Fatalf("result %+v, sent %q, elapsed %s (wanted %s)", res, f.events, time.Since(start), wantElapsed)
+				}
+			})
+		})
+	}
+}
+
+func TestQuotaClaudeWaitsForInitialHeldScreen(t *testing.T) {
+	frames := recorded(t, "claude-usage-weekly-only.jsonl")
+	synctest.Test(t, func(t *testing.T) {
+		panel := frames[1]
+		panel.Holding = true
+		f := newFakeAgent(t, panel)
+		f.releaseAt = time.Now().Add(4 * time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		res := newQuotaRun(t, "claude", f).Execute(ctx)
+		if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "93" || len(f.events) != 0 {
+			t.Fatalf("result %+v, sent %q", res, f.events)
+		}
+	})
 }
 
 // With the usage panel already open, it reads it, sends nothing and leaves it

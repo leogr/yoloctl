@@ -49,9 +49,10 @@ exactly as yoloctl box exec would, so a command can change the box's files;
 recipe check lists every command it can run. A command's output is never printed, only the outputs
 the recipe declares. The exit status is 0 only for outcome=ok.
 
-A command ends by its own exit, at --timeout (for the whole run) or at Ctrl+C;
-with neither a terminal on standard input or error nor --timeout, each
-command has the two-minute fail-safe. A command cut off this way may still be running in the box: the run
+Commands and screen waits follow --timeout (for the whole run) and Ctrl+C.
+With neither a terminal on standard input or error nor a caller deadline,
+each command and each screen wait without a recipe deadline gets a two-minute
+fail-safe. A command cut off this way may still be running in the box: the run
 says so (outcome=unconfirmed) and never runs it again.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -122,9 +123,12 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				}
 				return printRecipeResult(cmd, it, recipe.Result{Outcome: "unconfirmed", Reason: reason}, r.Outputs, asJSON)
 			}
-			// Nobody can press Ctrl+C without a terminal: with no deadline of
-			// its own, each command gets the two-minute fail-safe.
-			failSafe := timeout == 0 && !hasTerminal(cmd)
+			// Give each unattended wait its own fail-safe if the caller has
+			// no deadline. Interactive runs can be ended with Ctrl+C.
+			var failSafe time.Duration
+			if _, ok := ctx.Deadline(); !ok && !hasTerminal(cmd) {
+				failSafe = recipeWaitFailSafe
+			}
 			var term recipe.Terminal
 			if recipe.NeedsScreen(r, fields["agent"]) {
 				// Before the first step: attach to exactly the launch read, or
@@ -132,21 +136,22 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime); !ok {
 					return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 				}
-				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch)
+				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe)
 				if err != nil {
 					return printRecipeResult(cmd, it, recipeAttachResult(ctx, err), r.Outputs, asJSON)
 				}
-				defer func() { _ = t.close() }()
+				defer func() { _ = t.close(ctx) }()
 				term = t
 			}
-			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: recipe.Box{Fields: fields, Terminal: term, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
-				if failSafe {
+			boxContext := recipe.Box{Fields: fields, Terminal: term, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
+				if failSafe > 0 {
 					var cancel context.CancelFunc
-					ctx, cancel = context.WithTimeout(ctx, recipeCommandFailSafe)
+					ctx, cancel = context.WithTimeout(ctx, failSafe)
 					defer cancel()
 				}
 				return recipeExec(ctx, target, box, argv)
-			}}}
+			}}
+			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: boxContext, ScreenWaitFailSafe: failSafe}
 			return printRecipeResult(cmd, it, run.Execute(ctx), r.Outputs, asJSON)
 		},
 	}
@@ -155,7 +160,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 	cmd.Flags().StringArrayVar(&inputs, "input", nil, "A recipe input as NAME=VALUE (repeatable)")
 	cmd.Flags().StringVar(&stdinInput, "stdin", "", "Read the input NAME from standard input")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print one JSON object instead of key=value lines")
-	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Deadline for the whole run (default: none; without a terminal each command gets a two-minute fail-safe)")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Deadline for the whole run (default: none; unattended waits get a two-minute fail-safe)")
 	return cmd
 }
 
@@ -198,9 +203,8 @@ func recipeAttachResult(ctx context.Context, err error) recipe.Result {
 	return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: "could not attach to the session: " + err.Error() + "; nothing was sent"}
 }
 
-// recipeCommandFailSafe ends one command's wait when no caller can (no
-// terminal, no --timeout): the team's single-wait fail-safe.
-const recipeCommandFailSafe = 2 * time.Minute
+// recipeWaitFailSafe ends one unattended wait with no caller deadline.
+const recipeWaitFailSafe = 2 * time.Minute
 
 func parseRecipeInputs(cmd *cobra.Command, pairs []string, stdinName string) (map[string]string, error) {
 	out := map[string]string{}

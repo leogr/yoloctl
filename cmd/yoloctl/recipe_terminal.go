@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"strconv"
 	"sync"
@@ -37,13 +38,15 @@ var errRecipeSessionChanged = errors.New("the box's session changed after this r
 // box.attach path a person's `box attach --box-use` takes, naming the exact
 // session (never starting one). Its frames stay private to the run.
 type boxUseTerminal struct {
-	send    *io.PipeWriter
-	replies chan json.RawMessage
-	done    chan error
-	refused *refusalRecords
-	mu      sync.Mutex
-	next    int
-	ended   error
+	send     net.Conn
+	replies  chan json.RawMessage
+	done     chan error
+	refused  *refusalRecords
+	cancel   context.CancelFunc
+	failSafe time.Duration
+	mu       sync.Mutex
+	next     int
+	ended    error
 }
 
 // refusalRecords notices the worker's outcome record that marks an exact
@@ -83,16 +86,19 @@ func boxUseLogSink(ctx context.Context) controller.LogSink {
 
 // startBoxUseTerminal attaches and waits for the ready reply. Every refusal
 // keeps its own reason; only a changed session is errRecipeSessionChanged.
-func startBoxUseTerminal(ctx context.Context, target controllerTarget, box string, launch recipeLaunch) (*boxUseTerminal, error) {
+func startBoxUseTerminal(ctx context.Context, target controllerTarget, box string, launch recipeLaunch, failSafe time.Duration) (*boxUseTerminal, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = "/"
 	}
-	in, send := io.Pipe()
+	attachCtx, cancel := context.WithCancel(ctx)
+	in, send := net.Pipe()
 	out, write := io.Pipe()
-	t := &boxUseTerminal{send: send, replies: make(chan json.RawMessage, 16), done: make(chan error, 1), refused: &refusalRecords{}}
+	t := &boxUseTerminal{send: send, replies: make(chan json.RawMessage, 16), done: make(chan error, 1),
+		refused: &refusalRecords{}, cancel: cancel, failSafe: failSafe}
+	stop := context.AfterFunc(attachCtx, func() { _ = in.Close(); _ = out.Close() })
 	cmd := &cobra.Command{}
-	cmd.SetContext(context.WithValue(ctx, boxUseLogKey{}, controller.LogSink(t.refused)))
+	cmd.SetContext(context.WithValue(attachCtx, boxUseLogKey{}, controller.LogSink(t.refused)))
 	cmd.SetIn(in)
 	cmd.SetOut(write)
 	var diag bytes.Buffer
@@ -111,19 +117,27 @@ func startBoxUseTerminal(ctx context.Context, target controllerTarget, box strin
 	}()
 	go func() {
 		defer close(t.replies)
+		defer func() {
+			stop()
+			_ = out.Close()
+			_ = in.Close() // fail requests once the attachment ends
+		}()
 		sc := bufio.NewScanner(out)
 		sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 		for sc.Scan() {
-			t.replies <- append(json.RawMessage(nil), sc.Bytes()...)
+			select {
+			case t.replies <- append(json.RawMessage(nil), sc.Bytes()...):
+			case <-attachCtx.Done():
+				return
+			}
 		}
-		_ = out.Close()
-		// Nobody reads requests once the attachment ended: fail any write.
-		_ = in.CloseWithError(errors.New("the box use attachment ended"))
 	}()
 	var hello struct {
 		Type string `json:"type"`
 	}
-	raw, err := t.reply(ctx)
+	readyCtx, finishReady := recipe.ScreenWaitContext(ctx, failSafe)
+	defer finishReady()
+	raw, err := t.reply(readyCtx)
 	if err == nil {
 		err = json.Unmarshal(raw, &hello)
 	}
@@ -131,8 +145,10 @@ func startBoxUseTerminal(ctx context.Context, target controllerTarget, box strin
 		err = fmt.Errorf("box use began with %q, not ready", hello.Type)
 	}
 	if err != nil {
-		cause := t.close()
+		cause := t.close(readyCtx)
 		switch {
+		case readyCtx.Err() != nil:
+			return nil, context.Cause(readyCtx)
 		case t.refused.sessionChanged() || session.IsSessionChanged(cause) || errors.Is(cause, errExactSessionChanged):
 			return nil, errRecipeSessionChanged
 		case cause != nil:
@@ -152,7 +168,7 @@ func (t *boxUseTerminal) reply(ctx context.Context) (json.RawMessage, error) {
 		}
 		return raw, nil
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, context.Cause(ctx)
 	}
 }
 
@@ -163,23 +179,29 @@ type boxUseReply struct {
 	TimedOut bool   `json:"timed_out"`
 }
 
+// boxUseUnsent marks a request that put no bytes on the stream.
+type boxUseUnsent struct{ error }
+
+func (e boxUseUnsent) Unwrap() error { return e.error }
+
 // call sends one request and returns its reply (replies come in order).
 func (t *boxUseTerminal) call(ctx context.Context, fields map[string]any) (json.RawMessage, boxUseReply, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.ended != nil {
-		return nil, boxUseReply{}, t.ended
+		return nil, boxUseReply{}, boxUseUnsent{t.ended}
 	}
 	t.next++
 	id := "r" + strconv.Itoa(t.next)
 	fields["id"] = id
 	line, err := json.Marshal(fields)
 	if err != nil {
-		return nil, boxUseReply{}, err
+		return nil, boxUseReply{}, boxUseUnsent{err}
 	}
-	if _, err := t.send.Write(append(line, '\n')); err != nil {
-		t.ended = fmt.Errorf("the box use attachment ended: %w", err)
-		return nil, boxUseReply{}, t.ended
+	ctx, cancel := recipe.ScreenWaitContext(ctx, t.failSafe)
+	defer cancel()
+	if err := t.writeRequest(ctx, append(line, '\n')); err != nil {
+		return nil, boxUseReply{}, err
 	}
 	for {
 		raw, err := t.reply(ctx)
@@ -205,6 +227,36 @@ func (t *boxUseTerminal) call(ctx context.Context, fields map[string]any) (json.
 		}
 		return raw, r, nil
 	}
+}
+
+// A deadline before any byte is written leaves the stream usable. If only
+// part of a request was written, close the stream before another can follow.
+func (t *boxUseTerminal) writeRequest(ctx context.Context, line []byte) error {
+	if ctx.Err() != nil {
+		return boxUseUnsent{context.Cause(ctx)}
+	}
+	interrupted := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = t.send.SetWriteDeadline(time.Now())
+		close(interrupted)
+	})
+	n, err := t.send.Write(line)
+	if !stop() {
+		<-interrupted
+		_ = t.send.SetWriteDeadline(time.Time{})
+	}
+	if err == nil {
+		return nil
+	}
+	if n == 0 && ctx.Err() != nil {
+		return boxUseUnsent{context.Cause(ctx)}
+	}
+	_ = t.send.Close()
+	t.ended = fmt.Errorf("the box use attachment ended: %w", err)
+	if n == 0 {
+		return boxUseUnsent{t.ended}
+	}
+	return t.ended
 }
 
 func (t *boxUseTerminal) screen(ctx context.Context) (recipe.Frame, error) {
@@ -243,11 +295,14 @@ func (t *boxUseTerminal) Wait(ctx context.Context, since uint64, timeout time.Du
 	return t.screen(ctx)
 }
 
-// input sends text or a key; anything but the holder's acceptance after
-// the request was written is an unknown delivery, never resent.
+// input sends text or a key. An unacknowledged written request has unknown
+// delivery. Only a proven unsent request or an explicit refusal is definite.
 func (t *boxUseTerminal) input(ctx context.Context, fields map[string]any) error {
 	_, r, err := t.call(ctx, fields)
+	var unsent boxUseUnsent
 	switch {
+	case errors.As(err, &unsent):
+		return unsent.error
 	case err != nil:
 		return fmt.Errorf("%w: %v", recipe.ErrInputUnknown, err)
 	case r.Type == "sent":
@@ -268,13 +323,21 @@ func (t *boxUseTerminal) Text(ctx context.Context, text string) error {
 
 // close detaches (the end of its requests detaches box use after them) and
 // returns how the attachment ended.
-func (t *boxUseTerminal) close() error {
-	t.mu.Lock()
+func (t *boxUseTerminal) close(ctx context.Context) error {
+	defer t.cancel()
+	ctx, cancel := recipe.ScreenWaitContext(ctx, t.failSafe)
+	defer cancel()
 	_ = t.send.Close()
-	t.mu.Unlock()
-	go func() {
-		for range t.replies {
+	for replies := t.replies; ; {
+		select {
+		case err := <-t.done:
+			return err
+		case _, ok := <-replies:
+			if !ok {
+				replies = nil
+			}
+		case <-ctx.Done():
+			return context.Cause(ctx)
 		}
-	}()
-	return <-t.done
+	}
 }

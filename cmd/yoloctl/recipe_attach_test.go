@@ -98,7 +98,7 @@ func TestRecipeAttachRefusalIsToldApartByItsField(t *testing.T) {
 		<-done
 		return err
 	}
-	_, err := startBoxUseTerminal(t.Context(), controllerTarget{Operator: true, Space: "dev", Call: call}, "qa", recipeLaunch{Generation: 3, Holder: "old-holder"})
+	_, err := startBoxUseTerminal(t.Context(), controllerTarget{Operator: true, Space: "dev", Call: call}, "qa", recipeLaunch{Generation: 3, Holder: "old-holder"}, 0)
 	if !errors.Is(err, errRecipeSessionChanged) {
 		t.Fatalf("refusal: %v", err)
 	}

@@ -2,6 +2,8 @@
 
 Verification: `22e67f2836b5e31c807bbbcb8676d50afa8a777a` and accompanying changes; an unmet look before a
 repeat's `until` verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Claude weekly-only panels and attachment deadlines verified on `467dcc9ed312e890e479753feb6a4430952f3105`
+and accompanying changes.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
 
@@ -41,11 +43,13 @@ with its stop. `peer_input` is yes once the session's peer revision moves
 from the run's first frame. A redraw, the run's own input and a peer packet
 containing only complete focus reports leave that revision unchanged.
 A `wait` loops on box use waits (each at most 30
-s) until a named screen shows, within `within` (counted from before its
-first look, a held frame included) or the caller's deadline; an unmet look
-ends the run `unconfirmed` unless an `if` or `until` follows, and an unmet
-`gone` always does. A step's deadline leaves the attachment usable: a late
-reply is skipped by its request ID. [6](#source-6) [10](#source-10)
+s) until a named screen shows. `within` includes its first look and any
+held frame. The caller's deadline or cancellation also governs attachment,
+request writes, replies and detach. Unattended screen waits without a deadline
+get a two-minute fail-safe per wait. An unmet look ends the run `unconfirmed`
+unless an `if` or `until` follows; an unmet `gone` always does. Late replies to
+an expired step are skipped by request ID. A partly written request ends the
+attachment. [5](#source-5) [6](#source-6) [10](#source-10)
 
 [FACT] `key` and `type` need their `on` screen (else `unexpected_screen`);
 Enter on a prompt or free screen is only `submit`. `type` needs a `free`
@@ -62,29 +66,33 @@ no one else has typed since, a `person` prompt screen counts as `own_draft`,
 also for its echo while it is being typed. `submit` sends Enter once, only
 then; the prompt still showing exactly that text is the run's own until a frame no longer shows it. A `new_block` read waits on fresh frames, under the
 caller's deadline, for the reply the submit added (`unconfirmed`, "the reply
-to /status was not seen", if none comes). A lost reply to any input is `delivery_unknown`, never resent; input
-the session refuses before writing it was not sent (text: `unsupported`,
-nothing typed; Enter: `partial`), also when the caller stops at the same moment; text with a control character is refused before typing. `sent` lists what went, an uncertain entry
-marked. [6](#source-6) [7](#source-7)
+to /status was not seen", if none comes). A lost reply after writing the request is `delivery_unknown` and is never
+resent. A zero-byte request or explicit refusal means no input was sent
+(text: `unsupported`, Enter: `partial` with the text still queued). Text
+with a control character is refused before typing. `sent` lists what went
+and marks uncertain entries. [6](#source-6) [7](#source-7)
 
 [FACT] Tests cover the guard rule table, the marked refusal through a real
 controller server and client, the session precheck, the stream client's
 replies, and each rule above on a scripted Claude and Codex prompt, also
 in recipes without guards; the scripted terminal sends rows as box use does.
-The built-in `quota` runs on the recorded Claude `/usage` and Codex `/status`
-screens, each Codex field on its own row; a `/status` reply without a
-`Weekly limit:` row (its end) is waited for until the deadline.
-[8](#source-8) [9](#source-9)
+The built-in `quota` reads Claude's `/usage` with a session or all-model
+weekly section. Missing fields are `unavailable`. It leaves an already-open
+usage panel in place and presses Escape once for a panel it opened. It waits
+for Codex's `/status` reply through its `Weekly limit:` row. Tests replay
+both agents' recorded screens, including Claude 2.1.332 with only weekly
+usage. [8](#source-8) [9](#source-9) [11](#source-11)
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L167) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L586) — `NeedsScreen`.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L172) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L610) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L134) — `validateChatAttachCommand`, `errExactSessionChanged`, `ExactSessionRefusalKey`, `chatAttachNamesRoom`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L677) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
-5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L86) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
-6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L102) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
-7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L404) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
+5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L89) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
+6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L112) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
+7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L424) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L20) — guard table, refusal, precheck; recipe_terminal_test.go.
 10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.
+11. <a id="source-11"></a> [Claude screen definitions](../../internal/recipe/builtin/screens/claude.yaml#L3-L9) — read and close steps in `internal/recipe/builtin/quota.yaml`; recorded panel test `TestQuotaOnClaudeWeeklyOnlyPanel`.
