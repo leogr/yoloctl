@@ -163,7 +163,7 @@ func live(p *panes.Pane) bool {
 // empty pane of tab, in place of slot when it is an ended view of tab (the
 // same instance, keeping its ID), else in a new tab. It reports whether the
 // view started; a failed start leaves everything as it was.
-func (m *model) openView(args []string, tab *tabs.Tab, slot *panes.Pane) bool {
+func (m *model) openView(args []string, tab *tabs.Tab, slot *panes.Pane, launchFlags ...string) bool {
 	switch {
 	case tab == nil || slot == nil:
 		return m.openTab(args)
@@ -172,7 +172,7 @@ func (m *model) openView(args []string, tab *tabs.Tab, slot *panes.Pane) bool {
 	}
 	m.laidOut(tab)
 	r := slot.Rect()
-	p := m.startPane(args, max(r.H, 1), max(r.W, 1))
+	p := m.startPane(args, max(r.H, 1), max(r.W, 1), launchFlags...)
 	if p == nil {
 		return false // startPane set the status; the ended view is kept
 	}

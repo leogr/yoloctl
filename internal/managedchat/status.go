@@ -8,10 +8,11 @@ type Status struct {
 	ServerReady    bool  `json:"server_ready"`
 	// SetupRequired is proven absent/stopped/unprepared runtime, not a failed
 	// observation. A host opener must not turn ambiguous reads into recovery.
-	SetupRequired bool           `json:"setup_required,omitempty"`
-	Server        *ServerStatus  `json:"server,omitempty"`
-	Members       []MemberStatus `json:"members,omitempty"`
-	Pending       []string       `json:"pending,omitempty"`
+	SetupRequired   bool           `json:"setup_required,omitempty"`
+	VMImageRequired bool           `json:"vm_image_required,omitempty"`
+	Server          *ServerStatus  `json:"server,omitempty"`
+	Members         []MemberStatus `json:"members,omitempty"`
+	Pending         []string       `json:"pending,omitempty"`
 }
 
 type ServerStatus struct {

@@ -132,6 +132,17 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	if err != nil {
 		return fmt.Errorf("channel roles saved; publication pending: %w", err)
 	}
+	if next.Backend == managedchat.ServerBackendFirecracker {
+		err := reloadChatService(ctx, space, next, proof)
+		if errors.Is(err, errChatServiceStopped) {
+			cliInfo(logging.Chat, "Channel roles saved and published; managed chat service is stopped. Run chat ensure to apply the pending generation.")
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("channel roles saved; runtime application pending (inspect chat status, then explicitly chat ensure): %w", err)
+		}
+		return nil
+	}
 	for _, box := range boxes {
 		if box.Name == next.Server.Name && box.Runtime == boxstate.RuntimeRunning {
 			if err := applyChangedChatRoles(ctx, next, proof, box.Config); err != nil {

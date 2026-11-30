@@ -52,7 +52,11 @@ func TestReopenViewArgs(t *testing.T) {
 			if !ok {
 				return
 			}
-			if action.label != "[ Reopen ]" || action.hint != "r to reopen" || !slices.Equal(action.args, launch) {
+			label, hint := "[ Reopen ]", "r to reopen"
+			if launch[0] == "chat" {
+				label, hint = "[ Reopen chat ]", "r to reopen chat"
+			}
+			if action.label != label || action.hint != hint || !slices.Equal(action.args, launch) {
 				t.Fatalf("action=%+v", action)
 			}
 			action.args[0] = "changed"
@@ -85,12 +89,16 @@ func TestEndedViewsReopenInPlace(t *testing.T) {
 				m.layoutTab(tab)
 				rect := ended.Rect()
 				slots := m.endedButtonSlots()
-				if len(slots) != 2 || slots[0].label != endedCloseButton || slots[1].label != "[ Reopen ]" {
+				label := "[ Reopen ]"
+				if args[0] == "chat" {
+					label = "[ Reopen chat ]"
+				}
+				if len(slots) != 2 || slots[0].label != endedCloseButton || slots[1].label != label {
 					t.Fatalf("slots=%+v", slots)
 				}
 				base := make([]string, m.viewRows())
 				m.applyEndedButtons(base)
-				if !strings.Contains(ansi.Strip(base[slots[0].y]), "[ Reopen ]") {
+				if !strings.Contains(ansi.Strip(base[slots[0].y]), label) {
 					t.Fatal("button absent")
 				}
 				if failed {

@@ -122,10 +122,10 @@ view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
 
 1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L42) — `channelView`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
 2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L273) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L595-L1881) — `Update`, `submit`, `slashCommand`.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L597-L1883) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L93) — `channelRail`.
 5. <a id="source-5"></a> [Channel picker](../../internal/chatui/overlay.go#L765) — `channelPickerRows`.
-6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L250-L867) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
+6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L251-L868) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L133-L196) — catalog identities/members and channel events.
 8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
 9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L30) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.

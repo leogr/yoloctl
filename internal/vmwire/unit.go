@@ -29,9 +29,10 @@ type UnitRequest struct {
 // UnitProcess is a current supervisor observation, never a durable operation
 // receipt or authority to adopt a process after replacement.
 type UnitProcess struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
-	PID   int    `json:"pid"`
+	Name     string `json:"name"`
+	State    string `json:"state"`
+	PID      int    `json:"pid"`
+	LaunchID string `json:"launch_id,omitempty"`
 }
 type ControlRequest struct {
 	Action string       `json:"action"`

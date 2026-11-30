@@ -553,7 +553,7 @@ func chatOpensLiveSurface(args []string) bool {
 			}
 			continue
 		}
-		if strings.HasPrefix(a, "--space=") || strings.HasPrefix(a, "--box=") || strings.HasPrefix(a, "--human=") {
+		if a == "--"+termio.PassiveChatRestoreFlag || strings.HasPrefix(a, "--space=") || strings.HasPrefix(a, "--box=") || strings.HasPrefix(a, "--human=") {
 			continue
 		}
 		// Subcommands are finite controller operations. Unknown arguments are
@@ -896,7 +896,7 @@ func (m *model) closeFocusedPane() {
 var executable = os.Executable
 
 // startPane starts `yoloctl args...` under a PTY of rows×cols for a pane.
-func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
+func (m *model) startPane(args []string, rows, cols int, launchFlags ...string) *panes.Pane {
 	exe, err := executable()
 	if err != nil {
 		m.startNotice(fmt.Errorf("cannot locate yoloctl binary: %w", err))
@@ -911,10 +911,15 @@ func (m *model) startPane(args []string, rows, cols int) *panes.Pane {
 	if !m.standalone {
 		resumeKind = resumeTargetKind(args)
 	}
+	argv := append([]string{exe}, args...)
+	if len(launchFlags) > 0 {
+		// Launch-only intent must stay out of saved args and precede any --.
+		argv = slices.Insert(argv, 2, launchFlags...)
+	}
 	s, err := term.Start(term.Options{
 		TrustedView:      true,
 		Env:              m.childEnv(),
-		Argv:             append([]string{exe}, args...),
+		Argv:             argv,
 		Rows:             max(rows, 1),
 		Cols:             max(cols, 1),
 		CellWidth:        m.hostGeometry.width,
@@ -1418,7 +1423,7 @@ func (m *model) handleChromeClick(mo tea.Mouse) bool {
 		// the margin / arrows / trailing pad does nothing. Either way the
 		// chrome row never reaches a child.
 		if label := m.reopenAllLabel(); label != "" && mo.X >= m.width-ansi.StringWidth(label) {
-			m.reopenAll()
+			m.reopenAll(false)
 			return true
 		}
 		if i := m.tabAt(mo.X); i >= 0 {

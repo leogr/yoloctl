@@ -21,6 +21,19 @@ const MaxMembers = 1024
 const DefaultBox = "chat"
 const DefaultChannel = "#space"
 
+type ServerBackend string
+
+const ServerBackendFirecracker ServerBackend = "firecracker-service"
+
+func (b *ServerBackend) UnmarshalJSON(raw []byte) error {
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil || value != string(ServerBackendFirecracker) {
+		return errors.New("unknown managed chat server backend")
+	}
+	*b = ServerBackendFirecracker
+	return nil
+}
+
 type Box struct {
 	Name string `json:"name"`
 	ID   string `json:"id"`
@@ -50,6 +63,7 @@ type Room struct {
 	DeletedChannels []DeletedChannel `json:"deleted_channels,omitempty"`
 	Generation      uint64           `json:"generation"`
 	Prepared        bool             `json:"prepared"`
+	Backend         ServerBackend    `json:"backend,omitempty"`
 	// RuntimeEnabled opts into controller-derived binds. It is desired state,
 	// never proof that a workload or ACL generation is applied.
 	RuntimeEnabled bool     `json:"runtime_enabled,omitempty"`
@@ -78,6 +92,9 @@ func (r *Room) Validate() error {
 		if err := layout.ValidateIdentity(id); err != nil {
 			return err
 		}
+	}
+	if r.Backend != "" && (r.Schema != 2 || r.Backend != ServerBackendFirecracker) {
+		return errors.New("unknown managed chat server backend")
 	}
 	if err := r.Server.Validate(); err != nil {
 		return err
@@ -139,6 +156,9 @@ func Parse(raw []byte) (*Room, error) {
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			return nil, errors.New("invalid managed chat declaration")
 		}
+		if _, present := fields["backend"]; present {
+			return nil, errors.New("managed chat schema 1 cannot select a server backend")
+		}
 		for _, field := range []string{"channels", "deleted_channels"} {
 			if _, present := fields[field]; present {
 				return nil, errors.New("managed chat schema 1 cannot contain a channel catalog")
@@ -170,6 +190,9 @@ func ImportedID(disk, old string) string {
 func (r *Room) Reidentify(disk string) (*Room, error) {
 	if err := r.Validate(); err != nil {
 		return nil, err
+	}
+	if r.Backend != "" {
+		return nil, errors.New("import of a VM service-backed chat room is unsupported")
 	}
 	if err := layout.ValidateIdentity(disk); err != nil {
 		return nil, err

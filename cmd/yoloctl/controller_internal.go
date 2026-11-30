@@ -208,8 +208,8 @@ func runControllerInternal(ctx context.Context, args []string) error {
 	switch args[0] {
 	case "image-preflight":
 		return imagePreflightWorker(ctx)
-	case "export-store":
-		return exportNativeSpace(ctx, os.Stdout)
+	case "export-store", "export-store-stop-chat":
+		return exportNativeSpace(ctx, os.Stdout, args[0] == "export-store-stop-chat")
 	case "store-state":
 		state, err := controller.InspectStore(spaceenv.Current().DiskMount)
 		if err != nil {

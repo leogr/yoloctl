@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/sshtransport"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -30,6 +31,8 @@ type managedChatConnection struct {
 	live                     map[string]managedchat.Connections // last verified status, per AIRC account
 	stop                     func() bool
 	ops                      managedChatConnectionOps
+	service                  *vmwire.UnitProcess
+	space                    string
 }
 
 type managedChatConnectionOps struct {
@@ -49,6 +52,9 @@ func openManagedChatConnectionWith(ctx context.Context, space string, store mana
 	room, err := store.ReadManifestSnapshot()
 	if err != nil {
 		return nil, err
+	}
+	if room.Backend == managedchat.ServerBackendFirecracker {
+		return openChatServiceConnection(ctx, space, store, room)
 	}
 	cfg, err := ops.load(space, room.Server.Name)
 	if err != nil {
@@ -116,6 +122,9 @@ func (c *managedChatConnection) Verify(ctx context.Context) error {
 	if !reflect.DeepEqual(c.Room, room) {
 		return errors.New("managed chat identity or desired generation changed during setup")
 	}
+	if c.service != nil {
+		return c.verifyChatServiceConnection(ctx, room)
+	}
 	cfg, err := c.ops.load(c.Config.Space, c.Config.Name)
 	if err != nil {
 		return err
@@ -167,6 +176,9 @@ func (c *managedChatConnection) Connected(account string) bool {
 }
 
 func (c *managedChatConnection) Run(ctx context.Context, argv []string, in *os.File, out, notice io.Writer) error {
+	if c.service != nil {
+		return c.runChatServiceClient(ctx, argv, in, out, notice)
+	}
 	if in == nil {
 		var err error
 		in, err = os.Open(os.DevNull)
@@ -181,6 +193,9 @@ func (c *managedChatConnection) Run(ctx context.Context, argv []string, in *os.F
 func (c *managedChatConnection) Close() error {
 	if c.stop != nil {
 		c.stop()
+	}
+	if c.client == nil {
+		return nil
 	}
 	return c.client.Close()
 }

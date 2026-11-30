@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/spf13/cobra"
 )
@@ -194,6 +195,17 @@ func requireChatParticipationServer(ctx context.Context, store managedchat.Store
 	proof, err := store.Expected(r)
 	if err != nil {
 		return err
+	}
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		control, err := chatServiceControl(ctx, spaceenv.Current().Space, r)
+		if err != nil {
+			return err
+		}
+		applied, err := control.Call(ctx, "status")
+		if err != nil {
+			return err
+		}
+		return applied.Matches(proof)
 	}
 	for _, box := range boxes {
 		if box.Name != r.Server.Name {

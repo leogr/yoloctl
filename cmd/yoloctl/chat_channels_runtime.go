@@ -195,6 +195,14 @@ func applyChatChannelChange(ctx context.Context, space, method string, input cha
 			return errors.New("configured channel roles changed; explicitly chat ensure, then inspect the new catalog before changing access")
 		}
 	}
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		control, err := chatServiceControl(ctx, space, r)
+		if err != nil {
+			return err
+		}
+		_, err = mutateChatChannels(ctx, method, input, store, inventory, r, control)
+		return err
+	}
 	var cfg *agentbox.Config
 	for _, box := range boxes {
 		if box.Name == r.Server.Name {

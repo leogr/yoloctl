@@ -72,8 +72,8 @@ this key field, so its files are unchanged. [9](#source-9)
 2. <a id="source-2"></a> [Card rows](../../internal/markdownview/body.go#L1251) — `appendCommandRows`, the `dl.Command` layout case; `CommandCard`, `localChip` in document.go.
 3. <a id="source-3"></a> [Pinning and Show](../../cmd/yoloctl/presenter_commands.go#L34) — `presenterView.commands`, `followTarget`, `pinCommand`; tests in presenter_commands_test.go.
 4. <a id="source-4"></a> [Follow's view](../../cmd/yoloctl/follow.go#L410) — `followPresenter`.
-5. <a id="source-5"></a> [Chat's view](../../cmd/yoloctl/chat_view.go#L156) — the chat's `presenterView`.
+5. <a id="source-5"></a> [Chat's view](../../cmd/yoloctl/chat_view.go#L157) — the chat's `presenterView`.
 6. <a id="source-6"></a> [Raw check in Follow](../../internal/followview/model.go#L121) — `renderFileTables`.
 7. <a id="source-7"></a> [Follow keys](../../internal/followview/model.go#L920) — `commandChips`, `focusChip`, the footer hint; tests in command_test.go.
-8. <a id="source-8"></a> [Chat actions](../../internal/chatui/model.go#L1472) — `messageChips`, the Show action, Copy code; `stampFileAction`, `chipHint` in file_links.go; tests in command_test.go.
+8. <a id="source-8"></a> [Chat actions](../../internal/chatui/model.go#L1474) — `messageChips`, the Show action, Copy code; `stampFileAction`, `chipHint` in file_links.go; tests in command_test.go.
 9. <a id="source-9"></a> [View key](../../internal/tui/views.go#L74) — `followFormat`, `viewKey.shows`; tests in views_format_test.go.

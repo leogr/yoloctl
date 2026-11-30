@@ -1,0 +1,121 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"reflect"
+	"slices"
+	"strconv"
+
+	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/internal/vmwire"
+)
+
+func openChatServiceConnection(ctx context.Context, space string, store managedchat.Store, room *managedchat.Room) (*managedChatConnection, error) {
+	native := spaceenv.Current()
+	if native == nil || native.DiskID != room.DiskID || native.Space != space {
+		return nil, errors.New("chat service requires the selected native controller")
+	}
+	observed, err := observeChatServiceUnit(ctx, container.New(space), room)
+	if err != nil {
+		return nil, err
+	}
+	c := &managedChatConnection{Room: room, store: store, service: &observed, space: space}
+	if err := c.Verify(ctx); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *managedChatConnection) verifyChatServiceConnection(ctx context.Context, room *managedchat.Room) error {
+	native := spaceenv.Current()
+	if native == nil || native.DiskID != room.DiskID || native.Space != c.space {
+		return errors.New("chat service requires the selected native controller")
+	}
+	observed, err := vmservice.Process(ctx, container.New(c.space), c.service.Name)
+	if err != nil {
+		return err
+	}
+	if observed != *c.service {
+		return errors.New("managed chat service changed during verification")
+	}
+	control, err := chatServiceControlForProcess(native, room, observed)
+	if err != nil {
+		return err
+	}
+	if err := layout.ValidateIdentity(observed.LaunchID); err != nil {
+		return errors.New("guest supervisor cannot pin the chat client to a service launch")
+	}
+	proof, err := c.store.Expected(room)
+	if err != nil {
+		return err
+	}
+	applied, err := control.Call(ctx, "status")
+	if err != nil {
+		return err
+	}
+	if c.applied.Incarnation == "" {
+		err = applied.Matches(proof)
+	} else {
+		err = applied.MatchesIncarnation(proof, c.applied)
+	}
+	if err != nil {
+		return err
+	}
+	latest, err := c.store.ReadManifestSnapshot()
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(room, latest) {
+		return errors.New("managed chat changed during service verification")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.applied, c.live = applied, applied.Accounts
+	return nil
+}
+
+// The legacy box path already uses these fixed arguments. Translate its
+// four operations at this boundary, without carrying argv into the guest.
+func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error) {
+	const client = "/usr/local/bin/airc"
+	const config = managedchat.HumanMount + "/client.toml"
+	if slices.Equal(argv, []string{client, "features"}) {
+		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}, nil
+	}
+	if len(argv) == 8 {
+		nick, takeOver := argv[6], argv[7] == "take-over"
+		if slices.Equal(argv, chatstream.ClientArgv(managedChatPython, client, config, nick, takeOver)) {
+			return vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: nick, TakeOver: takeOver}, nil
+		}
+	}
+	if len(argv) == 7 && slices.Equal(argv[:4], []string{"python3", "-c", chatArtifactRelay, config}) {
+		size, err := strconv.ParseInt(argv[5], 10, 64)
+		if err != nil {
+			return vmwire.ChatClientRequest{}, errors.New("invalid chat artifact size")
+		}
+		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: argv[4], Bytes: size, SHA256: argv[6]}, nil
+	}
+	if (len(argv) == 10 || len(argv) == 11 && argv[10] == "--stage") &&
+		slices.Equal(argv[:6], []string{client, "artifact", "upload", "--config", config, "--channel"}) && argv[7] == "--name" && argv[9] == "--stdin" {
+		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: argv[6], Name: argv[8], Stage: len(argv) == 11}, nil
+	}
+	return vmwire.ChatClientRequest{}, errors.New("unsupported managed chat client operation")
+}
+
+func (c *managedChatConnection) runChatServiceClient(ctx context.Context, argv []string, in *os.File, out, notice io.Writer) error {
+	req, err := chatServiceClientOperation(argv)
+	if err != nil {
+		return err
+	}
+	req.DiskID, req.RoomID, req.LaunchID = c.Room.DiskID, c.Room.ID, c.service.LaunchID
+	return vmservice.RunChatClient(ctx, req, in, out, notice)
+}

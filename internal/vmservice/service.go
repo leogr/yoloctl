@@ -37,15 +37,18 @@ func LogHint(c *container.Client, name string) string {
 // controller's unit, which has a journal only in a Lima guest: a microVM's
 // controller writes to the VM log.
 func LogCommand(c *container.Client, name string, lines int, follow bool) ([]string, error) {
-	if !vmwire.ManagedUnitName(name) && name != vmwire.ControllerUnitName || strings.ContainsFunc(name, func(r rune) bool {
+	if !vmwire.ManagedUnitName(name) && name != vmwire.ControllerUnitName && !vmwire.ChatServiceUnitName(name) || strings.ContainsFunc(name, func(r rune) bool {
 		plain := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._@-", r)
 		return !plain
 	}) {
-		return nil, fmt.Errorf("%q is not a yoloctl service: expected %s, yoloctl-audit or a yoloctl-session-, yoloctl-port- or yoloctl-openshell-port- unit ending in .service", name, vmwire.ControllerUnitName)
+		return nil, fmt.Errorf("%q is not a yoloctl service: expected %s, yoloctl-audit or a managed yoloctl-chat-, yoloctl-session-, yoloctl-port- or yoloctl-openshell-port- unit ending in .service", name, vmwire.ControllerUnitName)
 	}
 	native, e := microvm(c)
 	if e != nil {
 		return nil, e
+	}
+	if !native && vmwire.ChatServiceUnitName(name) {
+		return nil, ErrChatServiceUnsupported
 	}
 	return logArgv(native, name, lines, follow)
 }
@@ -104,6 +107,14 @@ func Start(ctx context.Context, c *container.Client, u Unit) error {
 	native, e := microvm(c)
 	if e != nil {
 		return e
+	}
+	if vmwire.ChatServiceUnitName(u.Name) {
+		if !native {
+			return ErrChatServiceUnsupported
+		}
+		if _, _, err := vmwire.ChatServiceBinding(u); err != nil {
+			return err
+		}
 	}
 	if native {
 		_, e = request(ctx, c, vmwire.UnitRequest{Action: "start", Unit: u})
@@ -220,6 +231,10 @@ func unitRequestError(action string, err error, stderr string) error {
 		case "microVM: invalid managed service identity", "microVM: unknown guest service action " + strconv.Quote(vmwire.AuditCapabilityAction):
 			return fmt.Errorf("%w: %w: %s", ErrAuditUnsupported, err, diagnostic)
 		}
+	}
+	if action == vmwire.ChatServiceCapabilityAction && errors.As(err, &exit) && exit.ExitCode() == 1 &&
+		strings.TrimSpace(stderr) == "microVM: invalid managed service identity" {
+		return ErrChatServiceUnsupported
 	}
 	return fmt.Errorf("guest service: %w: %s", err, stderr)
 }

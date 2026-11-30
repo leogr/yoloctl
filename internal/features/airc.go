@@ -71,6 +71,13 @@ func aircReleaseManifest() aircRelease {
 	return manifest
 }
 
+// PinnedAIRCAsset supplies the same published archive used by the box feature
+// to the Firecracker image assembler.
+func PinnedAIRCAsset(arch string) (url, sha256 string) {
+	asset := aircReleaseManifest().Assets[arch]
+	return asset.URL, asset.SHA256
+}
+
 func aircInstallDockerfile() string {
 	manifest := aircReleaseManifest()
 	amd64, arm64 := manifest.Assets["amd64"], manifest.Assets["arm64"]

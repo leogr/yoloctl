@@ -67,6 +67,9 @@ func (m *Model) reopenKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 func (m *Model) reopenFooter(w, y int) string {
 	t := m.theme
 	label := "[ Reopen ]"
+	if m.opts.PassiveRestore {
+		label = "[ Reopen chat ]"
+	}
 	style := spaceview.Style{FG: t.Text, BG: t.Raised, Bold: true}
 	hint := " Shift+Tab to focus"
 	if m.focus == focusReopen {

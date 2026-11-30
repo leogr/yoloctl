@@ -1,0 +1,162 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/internal/vmwire"
+)
+
+var errChatServiceStopped = errors.New("managed chat service is stopped; run chat ensure explicitly")
+
+// The controller selects this backend only on an explicit human open and
+// only when the running Firecracker image supports the complete service.
+var newChatServiceRoomsEnabled = true
+
+var chatServiceSupported = vmservice.ChatSupported
+
+func selectChatRoomBackend(ctx context.Context, space string, store managedchat.Store, explicitOpen bool) (managedchat.ServerBackend, error) {
+	room, err := store.Load()
+	persisted := err == nil
+	if persisted {
+		if room.Backend == "" {
+			return "", nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	} else if !newChatServiceRoomsEnabled || !explicitOpen {
+		return "", nil
+	}
+	err = chatServiceSupported(ctx, container.New(space))
+	if errors.Is(err, vmservice.ErrChatServiceUnsupported) && !persisted {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return managedchat.ServerBackendFirecracker, nil
+}
+
+func observeChatServiceUnit(ctx context.Context, c *container.Client, r *managedchat.Room) (vmwire.UnitProcess, error) {
+	if err := vmservice.ChatSupported(ctx, c); err != nil {
+		return vmwire.UnitProcess{}, err
+	}
+	unit, err := vmwire.ChatServiceUnit(r.DiskID, r.ID)
+	if err != nil {
+		return vmwire.UnitProcess{}, err
+	}
+	return vmservice.Process(ctx, c, unit.Name)
+}
+
+func chatServiceControl(ctx context.Context, space string, r *managedchat.Room) (managedchat.Control, error) {
+	native := spaceenv.Current()
+	if native == nil || native.DiskID != r.DiskID || native.Space != space {
+		return managedchat.Control{}, errors.New("chat service requires the selected native controller")
+	}
+	c := container.New(space)
+	observed, err := observeChatServiceUnit(ctx, c, r)
+	if err != nil {
+		return managedchat.Control{}, err
+	}
+	return chatServiceControlForProcess(native, r, observed)
+}
+
+func chatServiceControlForProcess(native *spaceenv.Context, r *managedchat.Room, observed vmwire.UnitProcess) (managedchat.Control, error) {
+	switch observed.State {
+	case "active":
+	case "inactive":
+		return managedchat.Control{}, errChatServiceStopped
+	default:
+		return managedchat.Control{}, fmt.Errorf("managed chat service state is %s; inspect it or run chat ensure explicitly", observed.State)
+	}
+	dir, err := layout.ChatControlDir(r.ID)
+	if err != nil {
+		return managedchat.Control{}, err
+	}
+	return managedchat.Control{
+		Socket: filepath.Join(dir, "control.sock"),
+		VerifyPeer: func(conn *net.UnixConn) error {
+			return verifyChatServicePeer(conn, observed.PID, native.UID, native.GID, vmwire.GuestAIRCServer)
+		},
+	}, nil
+}
+
+func ensureManagedChatService(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box) error {
+	for _, box := range boxes {
+		if box.Name == r.Server.Name {
+			return errors.New("managed chat service reservation conflicts with a box; inspect the native declarations")
+		}
+	}
+	c := container.New(space)
+	observed, err := observeChatServiceUnit(ctx, c, r)
+	if err != nil {
+		return err
+	}
+	var control managedchat.Control
+	var before managedchat.Applied
+	switch observed.State {
+	case "inactive", "failed":
+	case "active":
+		control, err = chatServiceControl(ctx, space, r)
+		if err != nil {
+			return err
+		}
+		before, err = waitManagedServer(ctx, control)
+		if err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("managed chat service state is %s; inspect it before retrying", observed.State)
+	}
+	proof, err := store.Render(r)
+	if err != nil {
+		return err
+	}
+	if observed.State == "active" {
+		if before.Matches(proof) == nil {
+			return nil
+		}
+		return applyChatChannelProof(ctx, control, before, proof)
+	}
+	if err := managedchat.PrepareEndpoints(spaceenv.RunRoot, &managedchat.Projection{RoomID: r.ID}, store.UID, store.GID); err != nil {
+		return err
+	}
+	unit, err := vmwire.ChatServiceUnit(r.DiskID, r.ID)
+	if err != nil {
+		return err
+	}
+	if err := vmservice.Start(ctx, c, unit); err != nil {
+		return err
+	}
+	control, err = chatServiceControl(ctx, space, r)
+	if err != nil {
+		return err
+	}
+	applied, err := waitManagedServer(ctx, control)
+	if err != nil {
+		return err
+	}
+	return applied.Matches(proof)
+}
+
+func reloadChatService(ctx context.Context, space string, r *managedchat.Room, want managedchat.Rendered) error {
+	control, err := chatServiceControl(ctx, space, r)
+	if err != nil {
+		return err
+	}
+	before, err := waitManagedServer(ctx, control)
+	if err != nil {
+		return err
+	}
+	return applyChatChannelProof(ctx, control, before, want)
+}

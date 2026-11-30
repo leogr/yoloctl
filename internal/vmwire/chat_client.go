@@ -1,0 +1,86 @@
+package vmwire
+
+import (
+	"encoding/hex"
+	"errors"
+	"path"
+	"strings"
+
+	"github.com/leogr/yoloctl/internal/layout"
+)
+
+const (
+	GuestChatClientControl = "/run/yoloctl-vm/chat-client.sock"
+	ChatClientAction       = "chat-client"
+	ChatClientFeatures     = "features"
+	ChatClientStream       = "stream"
+	ChatClientUpload       = "upload"
+	ChatClientDownload     = "download"
+	ChatArtifactLimit      = 4 << 20
+)
+
+// ChatClientRequest is data for a fixed AIRC operation. The controller cannot
+// select an executable, file path, credential or arbitrary arguments.
+type ChatClientRequest struct {
+	DiskID    string `json:"disk_id"`
+	RoomID    string `json:"room_id"`
+	LaunchID  string `json:"launch_id"`
+	Operation string `json:"operation"`
+	Nick      string `json:"nick,omitempty"`
+	TakeOver  bool   `json:"take_over,omitempty"`
+	Channel   string `json:"channel,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Stage     bool   `json:"stage,omitempty"`
+	Artifact  string `json:"artifact,omitempty"`
+	Bytes     int64  `json:"bytes,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+}
+
+func lowerHex(s string, size int) bool {
+	_, err := hex.DecodeString(s)
+	return len(s) == size && err == nil && s == strings.ToLower(s)
+}
+
+func (r ChatClientRequest) Validate() error {
+	if layout.ValidateIdentity(r.DiskID) != nil || layout.ValidateIdentity(r.RoomID) != nil || layout.ValidateIdentity(r.LaunchID) != nil {
+		return errors.New("chat client requires exact disk, room and service launch identities")
+	}
+	want := ChatClientRequest{DiskID: r.DiskID, RoomID: r.RoomID, LaunchID: r.LaunchID, Operation: r.Operation}
+	switch r.Operation {
+	case ChatClientFeatures:
+	case ChatClientStream:
+		if r.Nick == "" || len(r.Nick) > 24 {
+			return errors.New("invalid chat client nickname")
+		}
+		for i, c := range r.Nick {
+			letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+			suffix := i > 0 && (c >= '0' && c <= '9' || c == '-')
+			if !letter && c != '_' && !suffix {
+				return errors.New("invalid chat client nickname")
+			}
+		}
+		want.Nick, want.TakeOver = r.Nick, r.TakeOver
+	case ChatClientUpload:
+		if len(r.Channel) < 2 || len(r.Channel) > 64 || r.Channel[0] != '#' || !safeChatArgument(r.Channel) ||
+			r.Name == "" || len(r.Name) > 128 || path.Base(r.Name) != r.Name || r.Name == "." || r.Name == ".." || !safeChatArgument(r.Name) {
+			return errors.New("invalid chat artifact upload")
+		}
+		want.Channel, want.Name, want.Stage = r.Channel, r.Name, r.Stage
+	case ChatClientDownload:
+		if len(r.Artifact) != 36 || r.Artifact[8] != '-' || r.Artifact[13] != '-' || r.Artifact[18] != '-' || r.Artifact[23] != '-' ||
+			!lowerHex(strings.ReplaceAll(r.Artifact, "-", ""), 32) || r.Bytes <= 0 || r.Bytes > ChatArtifactLimit || !lowerHex(r.SHA256, 64) {
+			return errors.New("invalid chat artifact download")
+		}
+		want.Artifact, want.Bytes, want.SHA256 = r.Artifact, r.Bytes, r.SHA256
+	default:
+		return errors.New("unknown chat client operation")
+	}
+	if want != r {
+		return errors.New("unexpected fields for chat client operation")
+	}
+	return nil
+}
+
+func safeChatArgument(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r > '~' || r == '\\' })
+}

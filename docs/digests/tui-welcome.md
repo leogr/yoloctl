@@ -52,7 +52,7 @@ token, the filled command uses `.` in the same directory. [2](#source-2)
 
 1. <a id="source-1"></a> [TUI lifecycle](../../internal/tui/tui.go#L239-L285) — `Run`.
 2. <a id="source-2"></a> [Welcome model](../../internal/tui/welcome.go#L63) — `syncWelcome`, `makeWelcomeTip`, `welcomeRows`.
-3. <a id="source-3"></a> [TUI update](../../internal/tui/tui.go#L957-L1033) — scheduling and reply handling.
+3. <a id="source-3"></a> [TUI update](../../internal/tui/tui.go#L962-L1038) — scheduling and reply handling.
 4. <a id="source-4"></a> [Welcome observation](../../cmd/yoloctl/tui_welcome.go#L24-L66) — host bootstrap and read paths.
 5. <a id="source-5"></a> [Version ordering](../../cmd/yoloctl/tui_welcome.go#L102-L117) — `olderWelcomeRelease`.
 6. <a id="source-6"></a> [Box and chat observation](../../cmd/yoloctl/tui_welcome.go#L119) — `welcomeBoxStatus`.

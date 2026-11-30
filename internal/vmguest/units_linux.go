@@ -4,6 +4,8 @@ package vmguest
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,15 +26,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const chatServiceChild = "chat-service-child"
+
 type managedUnit struct {
-	mu       sync.Mutex
-	spec     vmwire.Unit
-	cmd      *exec.Cmd
-	logDone  <-chan struct{}
-	stop     chan struct{}
-	done     chan struct{}
-	stopping bool
-	failed   error
+	boot      vmwire.Boot
+	closeRoot func()
+	mu        sync.Mutex
+	spec      vmwire.Unit
+	cmd       *exec.Cmd
+	logDone   <-chan struct{}
+	stop      chan struct{}
+	done      chan struct{}
+	stopping  bool
+	retiring  bool
+	launchID  string
+	failed    error
 }
 
 type unitName struct {
@@ -43,6 +51,7 @@ type unitName struct {
 
 type unitRegistry struct {
 	sync.Mutex
+	boot   vmwire.Boot
 	units  map[string]*managedUnit
 	names  map[string]*unitName
 	launch func(*managedUnit) error
@@ -102,6 +111,16 @@ func validateUnit(u vmwire.Unit, start bool) error {
 		expected := vmwire.AuditUnit()
 		if start && (u.Restart || !slices.Equal(u.Args, expected.Args) || !slices.Equal(u.Env, expected.Env)) {
 			return errors.New("audit must use its fixed launcher and environment without restart")
+		}
+		return nil
+	}
+	if vmwire.ChatServiceUnitName(u.Name) {
+		if start {
+			_, _, err := vmwire.ChatServiceBinding(u)
+			return err
+		}
+		if len(u.Args) != 0 || len(u.Env) != 0 || u.Restart || u.Description != "" {
+			return errors.New("invalid chat service observation or stop descriptor")
 		}
 		return nil
 	}
@@ -211,6 +230,29 @@ func cleanGroupContext(ctx context.Context, path string) error {
 	}
 }
 func (u *managedUnit) start() error {
+	var cmd *exec.Cmd
+	var closeRoot func()
+	if vmwire.ChatServiceUnitName(u.spec.Name) {
+		var closeMounts func()
+		var err error
+		cmd, closeMounts, closeRoot, err = prepareChatService(u.boot, u.spec)
+		if err != nil {
+			return err
+		}
+		defer closeMounts()
+		defer func() {
+			if u.closeRoot == nil {
+				closeRoot()
+			}
+		}()
+	} else {
+		cmd = exec.Command(u.spec.Args[0], u.spec.Args[1:]...)
+		cmd.Env = append(os.Environ(), u.spec.Env...)
+		if strings.HasPrefix(u.spec.Name, port.OpenShellUnitPrefix) || u.spec.Name == vmwire.AuditUnitName {
+			cmd.Env = append([]string{"PATH=" + vmwire.GuestSystemPath}, u.spec.Env...)
+		}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	}
 	group := unitGroup(u.spec.Name)
 	if e := prepareGroup(context.Background(), group); e != nil {
 		return e
@@ -241,27 +283,28 @@ func (u *managedUnit) start() error {
 	// The supervisor closes only its own write descriptor after Start. The
 	// relay owns the sink until the final inherited writer closes it.
 	defer func() { _ = output.Close() }()
-	cmd := exec.Command(u.spec.Args[0], u.spec.Args[1:]...)
-	cmd.Env = append(os.Environ(), u.spec.Env...)
-	if strings.HasPrefix(u.spec.Name, port.OpenShellUnitPrefix) || u.spec.Name == vmwire.AuditUnitName {
-		cmd.Env = append([]string{"PATH=" + vmwire.GuestSystemPath}, u.spec.Env...)
-	}
 	cmd.Stdout, cmd.Stderr = output, output
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, UseCgroupFD: true, CgroupFD: fd}
+	cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = true, fd
 	if e = startOwned(cmd); e != nil {
 		return e
 	}
-	u.cmd, u.logDone = cmd, drained
+	u.cmd, u.logDone, u.closeRoot = cmd, drained, closeRoot
 	return nil
 }
 func (m *unitRegistry) watch(u *managedUnit) {
 	defer close(u.done)
+	if u.closeRoot != nil {
+		defer u.closeRoot()
+	}
 	for {
 		u.mu.Lock()
 		cmd, drained := u.cmd, u.logDone
 		u.mu.Unlock()
 		e := cmd.Wait()
 		ownedChildren.Delete(cmd.Process.Pid)
+		u.mu.Lock()
+		u.retiring = true
+		u.mu.Unlock()
 		cleanup := m.clean(unitGroup(u.spec.Name))
 		// A successful cgroup cleanup has retired the inherited writers: join
 		// the consumer before publishing final state. If cleanup failed, retain
@@ -287,6 +330,7 @@ func (m *unitRegistry) watch(u *managedUnit) {
 			u.mu.Unlock()
 			return
 		}
+		u.retiring = false
 		e = m.launch(u)
 		u.failed = e
 		u.mu.Unlock()
@@ -343,7 +387,14 @@ func (m *unitRegistry) start(spec vmwire.Unit) error {
 			return errors.New("managed service already exists")
 		}
 	}
-	u := &managedUnit{spec: spec, stop: make(chan struct{}), done: make(chan struct{})}
+	u := &managedUnit{boot: m.boot, spec: spec, stop: make(chan struct{}), done: make(chan struct{})}
+	if vmwire.ChatServiceUnitName(spec.Name) {
+		var id [16]byte
+		if _, err := rand.Read(id[:]); err != nil {
+			return err
+		}
+		u.launchID = hex.EncodeToString(id[:])
+	}
 	m.Lock()
 	entry.starting = true
 	m.Unlock()
@@ -386,7 +437,14 @@ func (m *unitRegistry) stop(name string) error {
 		unlock()
 		return nil
 	}
+	u.requestStop()
+	unlock()
+	return m.waitStopped(u)
+}
+
+func (u *managedUnit) requestStop() {
 	u.mu.Lock()
+	defer u.mu.Unlock()
 	if !u.stopping {
 		u.stopping = true
 		close(u.stop)
@@ -394,8 +452,9 @@ func (m *unitRegistry) stop(name string) error {
 			_ = u.cmd.Process.Signal(syscall.SIGTERM)
 		}
 	}
-	u.mu.Unlock()
-	unlock()
+}
+
+func (m *unitRegistry) waitStopped(u *managedUnit) error {
 	select {
 	case <-u.done:
 	case <-time.After(10 * time.Second):
@@ -412,6 +471,21 @@ func (m *unitRegistry) stop(name string) error {
 }
 
 func (m *unitRegistry) manage(r vmwire.UnitRequest) (string, error) {
+	if r.Action == vmwire.ChatServiceCapabilityAction {
+		if r.Unit.Name != "" || len(r.Unit.Args) != 0 || len(r.Unit.Env) != 0 || r.Unit.Restart || r.Unit.Description != "" {
+			return "", errors.New("invalid chat service capability query")
+		}
+		if err := chatServiceAvailable(); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return vmwire.ChatServiceUnavailable, nil
+			}
+			return "", err
+		}
+		return vmwire.ChatServiceCapability, nil
+	}
+	if r.Action == vmwire.ChatArchiveCheckAction || r.Action == vmwire.ChatArchiveStopAction {
+		return "", m.quiesceChatForArchive(r.Unit, r.Action == vmwire.ChatArchiveStopAction)
+	}
 	if r.Action == vmwire.AuditCapabilityAction {
 		if r.Unit.Name != vmwire.AuditUnitName || len(r.Unit.Args) != 0 || len(r.Unit.Env) != 0 || r.Unit.Restart {
 			return "", errors.New("invalid audit capability query")
@@ -438,7 +512,12 @@ func (m *unitRegistry) manage(r vmwire.UnitRequest) (string, error) {
 		if u != nil {
 			u.mu.Lock()
 			if u.cmd != nil && !u.stopping {
-				observation.State, observation.PID = "active", u.cmd.Process.Pid
+				// A daemon which exited before cgroup cleanup is not a live
+				// peer. Signal uses the handle owned by the supervisor.
+				observation.State = "activating"
+				if !vmwire.ChatServiceUnitName(r.Unit.Name) || !u.retiring && u.cmd.Process.Signal(syscall.Signal(0)) == nil {
+					observation.State, observation.PID, observation.LaunchID = "active", u.cmd.Process.Pid, u.launchID
+				}
 			} else if u.stopping {
 				observation.State = "deactivating"
 				if u.cmd != nil {

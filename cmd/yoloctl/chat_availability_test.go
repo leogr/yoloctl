@@ -138,7 +138,7 @@ func TestChatOpenOnlyEnsuresProvenSetupNeed(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var calls []string
-			header, err := inspectOrEnsureChat(t.Context(), test.input, func(_ context.Context, method string, _ chatRuntimeRequest) (managedchat.Status, error) {
+			header, err := inspectOrEnsureChat(t.Context(), test.input, false, func(_ context.Context, method string, _ chatRuntimeRequest) (managedchat.Status, error) {
 				calls = append(calls, method)
 				if method == "chat.status" {
 					return test.status, test.readErr
@@ -322,7 +322,7 @@ func TestChatReconnectEnsureUsesViewLifetime(t *testing.T) {
 			return nil
 		}
 	}}
-	header, err := openChatHeader(view, cmd, &target)
+	header, err := openChatHeader(view, cmd, &target, false)
 	if err != nil || header.RoomID != room.ID || !reflect.DeepEqual(requests, []string{"chat.status", "chat.ensure"}) {
 		t.Fatalf("reconnect requests: %v %v %v", requests, header, err)
 	}

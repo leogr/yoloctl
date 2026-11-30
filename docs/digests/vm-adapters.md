@@ -65,7 +65,7 @@ observations. [5](#source-5)
 7. <a id="source-7"></a> [Lima v2.2.1 filenames](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/limatype/filenames/filenames.go#L97-L105) — `LongestSock` includes OpenSSH's temporary suffix.
 8. <a id="source-8"></a> [Lima v2.2.1 creation](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/instance/create.go#L33-L43) — strict `UnixPathMax` bound.
 9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L72) — `hostControllerLifecycle`, `createControllerSpace`.
-10. <a id="source-10"></a> [Import](../../cmd/yoloctl/space_archive.go#L183) — `importSpace` preflight before staging/publication.
+10. <a id="source-10"></a> [Import](../../cmd/yoloctl/space_archive.go#L188) — `importSpace` preflight before staging/publication.
 11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L183) — `startControllerSpaceImpl` before compatibility/disk work.
 12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L87) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.

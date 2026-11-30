@@ -1,0 +1,48 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
+)
+
+func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
+	const client = "/usr/local/bin/airc"
+	const config = managedchat.HumanMount + "/client.toml"
+	const artifact = "11111111-1111-1111-1111-111111111111"
+	sha := strings.Repeat("a", 64)
+	stream := chatstream.ClientArgv(managedChatPython, client, config, "person", true)
+	upload := []string{client, "artifact", "upload", "--config", config, "--channel", "#space", "--name", "paste-1.png", "--stdin", "--stage"}
+	download := []string{"python3", "-c", chatArtifactRelay, config, artifact, "6", sha}
+	for _, tc := range []struct {
+		argv []string
+		want vmwire.ChatClientRequest
+	}{
+		{[]string{client, "features"}, vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}},
+		{stream, vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", TakeOver: true}},
+		{upload, vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: "#space", Name: "paste-1.png", Stage: true}},
+		{download, vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: artifact, Bytes: 6, SHA256: sha}},
+	} {
+		got, err := chatServiceClientOperation(tc.argv)
+		if err != nil || got != tc.want {
+			t.Fatalf("operation %s not preserved: %+v %v", tc.want.Operation, got, err)
+		}
+		got.DiskID, got.RoomID, got.LaunchID = strings.Repeat("1", 32), strings.Repeat("2", 32), strings.Repeat("3", 32)
+		if err := got.Validate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := slices.Clone(stream)
+	other[3] = "print(1)"
+	upload[10] = "--other"
+	download[3] = "/tmp/credentials"
+	for _, args := range [][]string{{client, "features", "--other"}, other, upload, download, {"sh", "-c", "echo"}} {
+		if _, err := chatServiceClientOperation(args); err == nil {
+			t.Fatal("noncanonical argv gained a guest operation")
+		}
+	}
+}

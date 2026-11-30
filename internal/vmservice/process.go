@@ -21,6 +21,9 @@ func Process(ctx context.Context, c *container.Client, name string) (vmwire.Unit
 	if err != nil {
 		return vmwire.UnitProcess{}, err
 	}
+	if !native && vmwire.ChatServiceUnitName(name) {
+		return vmwire.UnitProcess{}, ErrChatServiceUnsupported
+	}
 	if native {
 		raw, err := request(ctx, c, vmwire.UnitRequest{Action: "process", Unit: Unit{Name: name}})
 		if err != nil {
@@ -44,6 +47,9 @@ func Process(ctx context.Context, c *container.Client, name string) (vmwire.Unit
 }
 
 func validProcessUnit(name string) bool {
+	if vmwire.ChatServiceUnitName(name) {
+		return true
+	}
 	return len(name) <= 180 && strings.HasSuffix(name, ".service") && !strings.ContainsAny(name, "/\\\x00\r\n\t ") &&
 		(strings.HasPrefix(name, "yoloctl-session-") || strings.HasPrefix(name, "yoloctl-port-") || strings.HasPrefix(name, "yoloctl-openshell-port-"))
 }

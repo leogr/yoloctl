@@ -6,12 +6,15 @@ import (
 
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmservice"
 	"github.com/spf13/cobra"
 )
 
+var errChatRestoreNotReady = errors.New("chat is not ready; choose Reopen chat to connect")
+
 // inspectOrEnsureChat preserves explicit first setup while opening a healthy
 // server without repeating a mutation. Pending participant binds are independent.
-func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, call func(context.Context, string, chatRuntimeRequest) (managedchat.Status, error)) (chatstream.Header, error) {
+func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, passive bool, call func(context.Context, string, chatRuntimeRequest) (managedchat.Status, error)) (chatstream.Header, error) {
 	if err := ctx.Err(); err != nil {
 		return chatstream.Header{}, err
 	}
@@ -29,6 +32,12 @@ func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, call fun
 		}
 	}
 	if !status.ServerReady {
+		if status.VMImageRequired {
+			return chatstream.Header{}, vmservice.ErrChatServiceUnsupported
+		}
+		if passive {
+			return chatstream.Header{}, errChatRestoreNotReady
+		}
 		if status.Room != nil && status.Room.Prepared && status.Room.RuntimeEnabled && !status.SetupRequired {
 			return chatstream.Header{}, errors.New("managed chat readiness is unconfirmed; inspect chat status before explicit ensure")
 		}
@@ -46,9 +55,10 @@ func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, call fun
 	return chatstream.RoomHeader(status.Room)
 }
 
-func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *controllerTarget) (chatstream.Header, error) {
+func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *controllerTarget, passive bool) (chatstream.Header, error) {
 	var last managedchat.Status
-	return inspectOrEnsureChat(ctx, chatEnsureInput(cmd), func(ctx context.Context, method string, input chatRuntimeRequest) (managedchat.Status, error) {
+	input := chatEnsureInput(cmd)
+	return inspectOrEnsureChat(ctx, input, passive, func(ctx context.Context, method string, input chatRuntimeRequest) (managedchat.Status, error) {
 		if err := ctx.Err(); err != nil {
 			return managedchat.Status{}, err
 		}
@@ -65,8 +75,12 @@ func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *control
 		}
 		var status managedchat.Status
 		var err error
+		var payload any = input
+		if method == "chat.ensure" && newChatServiceRoomsEnabled {
+			payload = chatEnsurePayload{chatRuntimeRequest: input, ExplicitOpen: true}
+		}
 		if viewTarget == nil {
-			err = callChatViewControllerInto(ctx, cmd, method, input, &status)
+			err = callChatViewControllerInto(ctx, cmd, method, payload, &status)
 		} else if method == "chat.status" {
 			wait, stop := context.WithTimeout(ctx, chatViewRequestTimeout)
 			defer stop()
@@ -78,7 +92,7 @@ func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *control
 				err = wait.Err()
 			}
 		} else if err = ctx.Err(); err == nil {
-			err = callChatViewTargetInto(ctx, *viewTarget, method, input, &status)
+			err = callChatViewTargetInto(ctx, *viewTarget, method, payload, &status)
 		}
 		if method == "chat.status" {
 			last = status
@@ -104,7 +118,7 @@ func offerChatServerRecreate(cmd *cobra.Command, status managedchat.Status, inpu
 
 func chatServerRecreateOffered(cmd *cobra.Command, status managedchat.Status, input chatRuntimeRequest) bool {
 	r := status.Room
-	return r != nil && r.Server.Name != "" && recreateOfferInteractive(cmd) &&
+	return r != nil && r.Backend == "" && r.Server.Name != "" && recreateOfferInteractive(cmd) &&
 		(input.ServerBox == "" || input.ServerBox == r.Server.Name) &&
 		(input.Human == "" || input.Human == r.Human.Name)
 }

@@ -146,13 +146,13 @@ Separate opt-in tests against real AIRC binaries are summarized in
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L70) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering/conflicts, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L830-L867) — `control` reads and queues JOIN on the captured link.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L831-L868) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
 24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L58-L65) — the confined-client feature probe sets attachment support independently of room metadata.
 25. <a id="source-25"></a> [Refresh send regression](../../internal/chatstream/catalog_attachment_send_test.go#L15) — image send, filter and echo through the real exchange after a newer catalog.
 
-26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L28-L139) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.
+26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L28-L140) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.
 27. <a id="source-27"></a> [Retry tests](../../cmd/yoloctl/chat_catalog_retry_test.go#L23) — churn, revocation, runtime-only change, budgets, identity and authority.
 
 28. <a id="source-28"></a> [Desired catalog](../../cmd/yoloctl/chat_catalog.go#L29) — `readDesiredChatCatalog`, pure DTO projection, mode validation and captured diagnostics.

@@ -22,7 +22,8 @@ import (
 const imageRecipeVersion = 4
 
 func defaultRecipe() (string, error) {
-	inputs := map[string]string{}
+	pin := aircImagePin()
+	inputs := map[string]string{aircImageArchive: pin.URL + "\n" + pin.SHA256}
 	for _, name := range []string{"pins.json", "runtime-pins.json"} {
 		raw, err := assets.VMImageRecipe.ReadFile("vm/firecracker/" + name)
 		if err != nil {

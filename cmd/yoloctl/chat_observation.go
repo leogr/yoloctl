@@ -39,14 +39,15 @@ var errChatObservationChanged = errors.New("managed chat changed during observat
 type chatObservationBinding struct {
 	room, disk, human, humanName, server, serverName string
 	generation                                       uint64
+	backend                                          managedchat.ServerBackend
 }
 
 func (b *chatObservationBinding) check(r *managedchat.Room) error {
 	if b.room == "" {
-		*b = chatObservationBinding{r.ID, r.DiskID, r.Human.ID, r.Human.Name, r.Server.ID, r.Server.Name, r.Generation}
+		*b = chatObservationBinding{r.ID, r.DiskID, r.Human.ID, r.Human.Name, r.Server.ID, r.Server.Name, r.Generation, r.Backend}
 		return nil
 	}
-	if b.room != r.ID || b.disk != r.DiskID || b.human != r.Human.ID || b.humanName != r.Human.Name || b.server != r.Server.ID || b.serverName != r.Server.Name {
+	if b.room != r.ID || b.disk != r.DiskID || b.human != r.Human.ID || b.humanName != r.Human.Name || b.server != r.Server.ID || b.serverName != r.Server.Name || b.backend != r.Backend {
 		return errors.New("managed chat identity changed during observation; reconnect explicitly")
 	}
 	if r.Generation < b.generation {

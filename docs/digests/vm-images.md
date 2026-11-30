@@ -8,7 +8,7 @@ and accompanying changes.
 [FACT] Firecracker create/import and explicit image updates resolve immutable
 media under config-root `vm-images/firecracker`. Automatic selection hashes the
 recipe version, guest protocol, linked init SHA256, kernel metadata/config,
-package/runtime pins and optional release URL/checksum. A valid matching cache
+package/runtime pins, the AIRC archive URL and checksum, and optional release URL/checksum. A valid matching cache
 entry needs no build tools or network. Otherwise native Go assembly prepares it
 locally. Explicit `--vm-image DIR` verifies/installs that image without replacing
 the recipe default. Existing spaces retain their recorded image path.
@@ -35,6 +35,10 @@ transport tools, with root ownership and sudo's setuid mode, plus a CA store
 regenerated from a pinned package. It contains no account/project data,
 per-space SSH identity or deployed controller.
 [4](#source-4) [5](#source-5) [24](#source-24)
+
+[FACT] The local Go assembler selects the pinned amd64 AIRC daemon, client
+and license from the same release manifest the box feature uses.
+[36](#source-36)
 
 [FACT] Image metadata records schema, architecture, guest protocol and hashes of
 kernel, rootfs and Firecracker. Four regular no-follow files are verified and
@@ -184,5 +188,6 @@ earlier. [32](#source-32)
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
-34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L697) — remaps the archive without `bin/buildg`.
+34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L698) — remaps the archive without `bin/buildg`.
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.
+36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared pin and selected guest files.

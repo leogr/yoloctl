@@ -37,6 +37,15 @@ func Run(args []string) error {
 		return errors.New("guest supervisor requires root")
 	}
 	if len(args) > 0 {
+		if args[0] == chatClientChild {
+			return runChatClientChild(args[1:])
+		}
+		if args[0] == vmwire.ChatClientAction {
+			return relayChatClient(args[1:])
+		}
+		if args[0] == chatServiceChild {
+			return runChatServiceChild(args[1:])
+		}
 		if len(args) == 1 && args[0] == "unit" {
 			var req vmwire.UnitRequest
 			dec := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20))
@@ -318,6 +327,7 @@ func boot() error {
 		return e
 	}
 	captureControllerBootSource()
+	unitManager.boot = b
 	if e = listenControl(); e != nil {
 		return e
 	}
@@ -469,6 +479,9 @@ func sendControl(req vmwire.ControlRequest) error {
 	return nil
 }
 func listenControl() error {
+	if e := listenChatClients(); e != nil {
+		return e
+	}
 	ln, e := net.Listen("unix", vmwire.GuestControl)
 	if e != nil {
 		return e

@@ -296,6 +296,8 @@ type Options struct {
 	// Reconnect restarts the client stream with saved settings. The host
 	// sends ConnectionMsg updates and a SessionMsg; nothing is resent.
 	Reconnect func() tea.Cmd
+	// PassiveRestore identifies a chat opened from a saved layout.
+	PassiveRestore bool
 	// ObserveStopped checks the pinned host space during a disconnect.
 	// An empty result keeps the transport's notice and retries with backoff.
 	ObserveStopped func(context.Context) vmapi.SpaceStoppedError

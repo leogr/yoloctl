@@ -166,6 +166,12 @@ func (i Inventory) Validate() error {
 // a box or claims a server is running. Publication of the reservation precedes
 // preparation, so an interrupted call retains its identities and can be inspected.
 func (s Store) Ensure(server, human string, inventory Inventory) (*Room, error) {
+	return s.EnsureBackend(server, human, inventory, "")
+}
+
+// EnsureBackend reserves the controller-selected backend in the first
+// manifest write. An existing room's backend cannot be changed here.
+func (s Store) EnsureBackend(server, human string, inventory Inventory, backend ServerBackend) (*Room, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
@@ -184,7 +190,11 @@ func (s Store) Ensure(server, human string, inventory Inventory) (*Room, error) 
 			return nil, errors.New("managed chat server name conflicts with an existing box")
 		}
 		r = &Room{Schema: 1, ID: NewID(), DiskID: s.DiskID, Server: Box{server, NewID()}, Channel: DefaultChannel,
-			Generation: 1, Human: Member{ID: NewID(), Name: human}}
+			Generation: 1, Human: Member{ID: NewID(), Name: human}, Backend: backend}
+		if backend == ServerBackendFirecracker {
+			r.Channels = r.ChannelCatalog()
+			r.Schema = 2
+		}
 		if err := s.save(r); err != nil {
 			return nil, err
 		}
@@ -193,6 +203,9 @@ func (s Store) Ensure(server, human string, inventory Inventory) (*Room, error) 
 	}
 	if r.Server.Name != server || r.Human.Name != human {
 		return nil, errors.New("managed chat already has a different owner configuration")
+	}
+	if r.Backend != backend {
+		return nil, errors.New("managed chat already has a different server backend")
 	}
 	if id, exists := inventory.Declarations[server]; exists && id != r.Server.ID {
 		return nil, errors.New("managed chat server declaration identity conflicts with its reservation")

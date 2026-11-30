@@ -11,10 +11,12 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/vmservice"
 )
 
 // statusServerControlFn is managedServerControl, a seam for status tests.
 var statusServerControlFn = managedServerControl
+var statusServiceControlFn = chatServiceControl
 var statusInspectFn = (*container.Client).Inspect
 
 func observeManagedChat(ctx context.Context, store managedchat.Store, boxes []boxstate.Box) (managedchat.Status, error) {
@@ -63,7 +65,25 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 	if ctx.Err() != nil {
 		return result, nil
 	}
-	if !exists || server.Config == nil || server.Container == nil {
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		control, err := statusServiceControlFn(ctx, space, r)
+		if err == nil {
+			var applied managedchat.Applied
+			applied, err = control.Call(ctx, "status")
+			if err == nil {
+				err = applied.Matches(proof)
+			}
+			if err == nil {
+				result.Server = &managedchat.ServerStatus{ProcessIncarnation: applied.Incarnation, AppliedGeneration: applied.Generation, ConfigSHA256: applied.ConfigSHA256}
+				result.ServerReady = true
+			}
+		}
+		if err != nil {
+			result.SetupRequired = errors.Is(err, errChatServiceStopped)
+			result.VMImageRequired = errors.Is(err, vmservice.ErrChatServiceUnsupported)
+			result.Pending = append(result.Pending, err.Error())
+		}
+	} else if !exists || server.Config == nil || server.Container == nil {
 		result.SetupRequired = server.ConfigError == ""
 		result.Pending = append(result.Pending, "managed server runtime is absent")
 	} else {

@@ -37,6 +37,14 @@ type chatRuntimeRequest struct {
 	Generation   uint64 `json:"generation,omitempty"`
 	Recreate     bool   `json:"recreate,omitempty"`
 	Nickname     string `json:"nickname,omitempty"`
+
+	backend managedchat.ServerBackend // selected by the worker under its native space lock
+}
+
+// chatEnsurePayload alone carries authority for an explicit human open.
+type chatEnsurePayload struct {
+	chatRuntimeRequest
+	ExplicitOpen bool `json:"explicit_open,omitempty"`
 }
 
 // chatAttachTargetRequest is chat.attach-target's own payload: the shared
@@ -56,22 +64,30 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, errors.New("managed chat runtime accepts only a typed payload")
 	}
 	var input chatRuntimeRequest
-	var launch bool
+	var launch, explicitOpen bool
 	if len(req.Payload) > 0 {
 		var err error
-		if req.Method == "chat.attach-target" {
+		switch req.Method {
+		case "chat.ensure":
+			var ensure chatEnsurePayload
+			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &ensure, 4096)
+			input, explicitOpen = ensure.chatRuntimeRequest, ensure.ExplicitOpen
+		case "chat.attach-target":
 			var target chatAttachTargetRequest
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &target, 4096)
 			input, launch = target.chatRuntimeRequest, target.Launch
-		} else {
+		default:
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &input, 4096)
 		}
 		if err != nil {
 			return true, errors.New("invalid managed chat request")
 		}
 	}
-	if input.ExpectedRoom != "" && (req.Method != "chat.ensure" || input != (chatRuntimeRequest{ExpectedRoom: input.ExpectedRoom}) || layout.ValidateIdentity(input.ExpectedRoom) != nil || !currentControllerPrincipal(ctx).Admin()) {
+	if input.ExpectedRoom != "" && (explicitOpen || req.Method != "chat.ensure" || input != (chatRuntimeRequest{ExpectedRoom: input.ExpectedRoom}) || layout.ValidateIdentity(input.ExpectedRoom) != nil || !currentControllerPrincipal(ctx).Admin()) {
 		return true, errors.New("invalid host chat restore binding")
+	}
+	if explicitOpen && !currentControllerPrincipal(ctx).Admin() {
+		return true, errors.New("explicit managed chat open requires the human host endpoint")
 	}
 	if req.Method == "chat.status" && input != (chatRuntimeRequest{}) {
 		return true, errors.New("chat status takes no mutation fields")
@@ -137,14 +153,20 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err != nil {
 		return true, err
 	}
+	if req.Method == "chat.ensure" {
+		if input.Box != "" || input.MemberID != "" || input.Recreate || input.Generation != 0 {
+			return true, errors.New("invalid chat ensure fields")
+		}
+		input.backend, err = selectChatRoomBackend(ctx, req.Space, store, explicitOpen)
+		if err != nil {
+			return true, err
+		}
+	}
 	intent, err := chatRuntimeIntent(ctx, req.Space, req.Method, input, store)
 	if err != nil {
 		return true, err
 	}
-	if req.Method == "chat.ensure" && ctx.Value(warmKey{}) != nil {
-		if input.Box != "" || input.MemberID != "" || input.Recreate || input.Generation != 0 {
-			return true, errors.New("invalid chat ensure fields")
-		}
+	if req.Method == "chat.ensure" && input.backend == "" && ctx.Value(warmKey{}) != nil {
 		if err := warmChatServer(ctx, req.Space, store, input, boxes, inventory); err != nil {
 			return true, err
 		}
@@ -191,9 +213,6 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, err
 	}
 	if req.Method == "chat.ensure" {
-		if input.Box != "" || input.MemberID != "" || input.Recreate || input.Generation != 0 {
-			return true, errors.New("invalid chat ensure fields")
-		}
 		if _, err := ensureManagedRoom(store, input, inventory); err != nil {
 			return true, err
 		}
@@ -313,7 +332,9 @@ func chatRuntimeIntent(ctx context.Context, space, method string, input chatRunt
 	case "chat.ensure":
 		// A newly declared managed server is explicitly agentless; it never
 		// selects the space's default account.
-		boxLifecycleFootprint(ctx, space, server, boxRequest{account: account.None}, &f)
+		if input.backend == "" {
+			boxLifecycleFootprint(ctx, space, server, boxRequest{account: account.None}, &f)
+		}
 	case "chat.enroll":
 		if validateAgentboxName(input.Box) != nil {
 			return globalIntent, nil
@@ -366,7 +387,7 @@ func ensureManagedRoom(store managedchat.Store, input chatRuntimeRequest, invent
 		return nil, errors.New("first room creation needs --human NAME")
 	}
 	if r == nil || !r.Prepared {
-		r, err = store.Ensure(server, human, inventory)
+		r, err = store.EnsureBackend(server, human, inventory, input.backend)
 		if err != nil {
 			return nil, err
 		}
@@ -394,6 +415,9 @@ func validateManagedServer(cfg *agentbox.Config, r *managedchat.Room) error {
 }
 
 func ensureManagedServer(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box, notice io.Writer) error {
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		return ensureManagedChatService(ctx, space, store, r, boxes)
+	}
 	// The server run this operation creates, starts or reads is the one its
 	// execs, session start and reload assume (container.ExpectedRuns): the
 	// record exists before any creation, so a created run is its own start.
@@ -634,6 +658,9 @@ func managedServerPlanError(plan agentbox.DiffPlan, name, space string) error {
 }
 
 func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbox.Config) (managedchat.Control, *container.Details, error) {
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		return managedchat.Control{}, nil, errors.New("this chat operation requires a box-backed server")
+	}
 	var control managedchat.Control
 	if err := validateManagedServer(cfg, r); err != nil {
 		return control, nil, err
@@ -655,6 +682,9 @@ func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbo
 }
 
 func applyManagedMembership(ctx context.Context, r *managedchat.Room, want managedchat.Rendered, boxes []boxstate.Box) error {
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		return reloadChatService(ctx, spaceenv.Current().Space, r, want)
+	}
 	for _, box := range boxes {
 		if box.Name == r.Server.Name {
 			control, _, err := managedServerControl(ctx, r, box.Config)

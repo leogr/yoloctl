@@ -154,7 +154,7 @@ ends the remaining advice walk. [9](#source-9)
    [overlap regressions](../../internal/installer/paths_test.go#L1-L193).
 9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L1-L351), `installSpaceAdvice`, `printSpaceAdvice`, `installLimaAdvice`, `firecrackerImageState`, `readLimaStackState` (shared with `space upgrade`);
    [inventory](../../cmd/yoloctl/install_inventory.go#L1-L45), `consentSnapshot`, `readInstallConsent`;
-   [default metadata](../../internal/firecracker/recipe_linux.go#L60-L88), `ReadDefaultImage`.
+   [default metadata](../../internal/firecracker/recipe_linux.go#L61-L89), `ReadDefaultImage`.
 10. <a id="source-10"></a> [Install shell setup](install-shell-setup.md).
 
 11. <a id="source-11"></a> [Checked main publication](../../scripts/push-main-checked.sh#L157-L182) — required jobs and per-job checkout/tree verification; fixtures in scripts/test_push_main_checked.py.

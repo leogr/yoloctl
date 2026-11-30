@@ -37,20 +37,21 @@ container contents, ephemeral workdirs and sessions are excluded.
 Native sockets and profile-declared process artifacts are omitted; saved agent
 history and settings remain. Absolute links within an agent's native state
 become relative archive links. Other external links fail with their entry name.
-Boxes must be stopped, or pass --stop to stop them. Boxes stay stopped. A stopped
-VM is temporarily started for a verified export and stopped again afterward.
+Boxes and any managed chat service must be stopped, or pass --stop to stop
+them. They stay stopped. A stopped VM is temporarily started for a verified export and stopped again afterward.
 The archive contains credentials in plaintext (gzip is not encryption). Existing
 output files are never overwritten. A leading ~/ in the archive path expands
 to your home directory.`, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		return cliOperation(cmd, "Exporting space "+args[0], "Exported space "+args[0], args[0], func() error { return exportSpace(cmd, args) })
 	}}
-	cmd.Flags().Bool("stop", false, "Stop running boxes before taking the consistent backup")
+	cmd.Flags().Bool("stop", false, "Stop running boxes and managed chat before taking the consistent backup")
 	return cmd
 }
 func newSpaceImportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "import SPACE ARCHIVE.tar.gz", Short: "Restore a backup into a new space", Long: `Validate a space archive, allocate a fresh native disk and restore declarations
 and account files. Managed chat data and desired membership are retained with
 new room identities and credentials; runtime application remains pending.
+Backups of Firecracker service rooms cannot yet be imported.
 Selected audit rule source/order/selection is retained, with auditing disabled;
 tools/logs are excluded and explicit audit enable revalidates the restored rules.
 SPACE must not exist and its name must use 1–16 ASCII characters.
@@ -142,7 +143,11 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 		return err
 	}
 	defer func() { _ = state.Close() }()
-	if err := nativeInfrastructure(cmd.Context(), name, "export-store", nil, state, cmd.ErrOrStderr()); err != nil {
+	action := "export-store"
+	if stopBoxes {
+		action = "export-store-stop-chat"
+	}
+	if err := nativeInfrastructure(cmd.Context(), name, action, nil, state, cmd.ErrOrStderr()); err != nil {
 		return err
 	}
 	if err := writeExclusiveArchive(target, func(w io.Writer) error { return spacearchive.Write(cmd.Context(), w, *boot, state) }); err != nil {

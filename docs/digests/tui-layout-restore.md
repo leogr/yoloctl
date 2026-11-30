@@ -44,7 +44,10 @@ ends the tab strip while such panes remain and reopens each in its place,
 as the same view instance, keeping the shown tab and each split's focus; it
 keeps the strip's last cells at every width, `[Reopen all]` from 12 columns
 and `↻` below, and its cells come before any tab under them. A saved split in a smaller window is squeezed as today's
-splits are when the window shrinks. [2](#source-2) [4](#source-4) [5](#source-5)
+splits are when the window shrinks. Automatic `reopen_all` opens chat only
+when its room is ready. Otherwise the pane offers Reopen chat. The individual
+button and the person's Reopen all send the ordinary interactive open.
+[2](#source-2) [4](#source-4) [5](#source-5)
 
 [FACT] A space switch saves the layout before its tabs close and restores
 the new space's; teardown never saves, so it cannot replace a good layout
@@ -59,7 +62,7 @@ read-only. [2](#source-2) [6](#source-6) [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L307) — `LayoutRestoreMode`, `TUI.LayoutRestore`, the template entry.
-2. <a id="source-2"></a> [Save and restore](../../internal/tui/layout_restore.go#L37) — `snapshotLayout`, `saveLayout`, `syncLayoutSave`, `restoreLayout`, `keptPane`, `reopenAll`, `reopenAllButton`; tests in layout_restore_test.go.
+2. <a id="source-2"></a> [Save and restore](../../internal/tui/layout_restore.go#L38) — `snapshotLayout`, `saveLayout`, `syncLayoutSave`, `restoreLayout`, `keptPane`, `reopenAll`, `reopenAllButton`; tests in layout_restore_test.go.
 3. <a id="source-3"></a> [Layout file](../../internal/tui/layout_file.go#L75) — `layoutFilePath`, `writeLayoutFile`, `readLayoutFile`, `checkOpener`.
 4. <a id="source-4"></a> [Closed view](../../internal/tui/term/kept.go#L24) — `Kept`, `Session.Kept`.
 5. <a id="source-5"></a> [Split shape](../../internal/tui/panes/shape.go#L1) — `Shape`, `Layout.Shape`, `FromShape`.

@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/spf13/cobra"
 )
 
@@ -24,6 +25,8 @@ func newChatCmd() *cobra.Command {
 	cmd.PersistentFlags().String("space", defaultSpaceName, "Space hosting the managed room")
 	chatIdentityFlags(cmd)
 	cmd.Flags().String("catalog-read", "single", "Catalog read mode: single (desired manifest) or observed (includes runtime status)")
+	cmd.Flags().Bool(termio.PassiveChatRestoreFlag, false, "Open a restored chat only when its room is ready")
+	_ = cmd.Flags().MarkHidden(termio.PassiveChatRestoreFlag)
 	cmd.RunE = runChatView
 	ensure := &cobra.Command{Use: "ensure", Short: "Create or start the owned chat server and apply membership", Args: cobra.NoArgs}
 	chatIdentityFlags(ensure)

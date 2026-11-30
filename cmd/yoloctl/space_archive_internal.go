@@ -12,12 +12,15 @@ import (
 	"path/filepath"
 
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spacearchive"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
+	"github.com/leogr/yoloctl/internal/vmservice"
 	"golang.org/x/sys/unix"
 )
 
@@ -83,7 +86,7 @@ func restoreNativeSpace(ctx context.Context, input io.Reader) error {
 	return spacearchive.RestoreState(ctx, reader, c.DiskMount, boot, req.State.SHA256, req.State.Size)
 }
 
-func exportNativeSpace(ctx context.Context, output io.Writer) error {
+func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) error {
 	c := spaceenv.Current()
 	release, err := spacelock.Acquire(ctx, c.Space, true)
 	if err != nil {
@@ -101,6 +104,19 @@ func exportNativeSpace(ctx context.Context, output io.Writer) error {
 	}
 	if err := controller.VerifyStoreDirectories(c.DiskMount); err != nil {
 		return err
+	}
+	store := managedchat.Store{Disk: c.DiskMount, DiskID: c.DiskID, UID: c.UID, GID: c.GID}
+	room, err := store.Load()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if room != nil && room.Backend == managedchat.ServerBackendFirecracker {
+		if err := store.Verify(room); err != nil {
+			return err
+		}
+		if err := vmservice.QuiesceChatForArchive(ctx, container.New(c.Space), room.DiskID, room.ID, stopChat); err != nil {
+			return err
+		}
 	}
 	boot := &spaceconfig.Bootstrap{Name: c.Space, DiskID: c.DiskID, DiskUUID: c.DiskUUID, UID: c.UID, GID: c.GID}
 	for _, m := range c.Mounts {

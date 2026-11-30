@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/internal/tui/term"
@@ -286,7 +287,7 @@ func (m *model) restoreLayout(space string) {
 	m.layoutSaved = layoutFingerprint(m.snapshotLayout(space, disk))
 	m.layoutSig = m.layoutSignature()
 	if m.layoutMode() == config.LayoutReopenAll {
-		m.reopenAll()
+		m.reopenAll(true)
 	}
 }
 
@@ -395,7 +396,7 @@ func (m *model) reopenAllLabel() string {
 
 // reopenAll reopens every closed pane a restore left, each in its place,
 // keeping the shown tab and each split's focus.
-func (m *model) reopenAll() {
+func (m *model) reopenAll(fromLayout bool) {
 	shown := uint64(0)
 	if t := m.tabs.Current(); t != nil {
 		shown = t.ID
@@ -409,7 +410,11 @@ func (m *model) reopenAll() {
 	for _, k := range m.keptPanes() {
 		if m.reattachable(k.tab, k.pane) {
 			action, _ := viewActionForPane(k.pane)
-			m.openView(action.args, k.tab, k.pane)
+			var launchFlags []string
+			if fromLayout && len(action.args) > 0 && action.args[0] == "chat" {
+				launchFlags = []string{"--" + termio.PassiveChatRestoreFlag}
+			}
+			m.openView(action.args, k.tab, k.pane, launchFlags...)
 		}
 	}
 	for i, t := range m.tabs.Tabs {

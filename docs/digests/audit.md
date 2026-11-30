@@ -122,7 +122,7 @@ health is bound to the selected generation. [24](#source-24)
 6. <a id="source-6"></a> [Archive selection](../../internal/spacearchive/state.go#L77) — `WriteState` includes selected rule sources, excluding infrastructure/enablement.
 7. <a id="source-7"></a> [Pinned artifacts](../../internal/audit/artifacts.go#L1) — `Pinned`, `Fetch`, `Install`, `VerifyInstalled`.
 8. <a id="source-8"></a> [Falco 0.45.2 release](https://github.com/falcosecurity/falco/releases/tag/0.45.2) — official architecture tarballs.
-9. <a id="source-9"></a> [Guest service adapter](../../internal/vmservice/service.go#L103) — `Start`, `StopAcknowledged`.
+9. <a id="source-9"></a> [Guest service adapter](../../internal/vmservice/service.go#L106) — `Start`, `StopAcknowledged`.
 10. <a id="source-10"></a> [Collector](../../internal/audit/collector_linux.go#L1) — modern-eBPF qualification, owned child and health.
 11. <a id="source-11"></a> [Audit holds](../../internal/controller/holds.go#L1) — `CheckAuditReconcile`, independent resource conflicts.
 12. <a id="source-12"></a> [Pinned config/rule](../../internal/audit/config.go#L1) — `Configuration`, `Rules`, `ServiceConfig`.
@@ -135,8 +135,8 @@ health is bound to the selected generation. [24](#source-24)
 
 18. <a id="source-18"></a> [Metadata extraction](audit-metadata.md) — C ABI, generation/freshness/identity bounds, packaging and limits.
 
-19. <a id="source-19"></a> [Fixed PID-1 audit unit](../../internal/vmguest/units_linux.go#L100) — `validateUnit`, `manageUnit`; closed launch/query regressions in audit_unit_linux_test.go.
-20. <a id="source-20"></a> [Firecracker support query](../../internal/vmservice/service.go#L211-L253) — `AuditSupported`; old-image pre-effect regression in cmd/yoloctl/audit_image_linux_test.go.
+19. <a id="source-19"></a> [Fixed PID-1 audit unit](../../internal/vmguest/units_linux.go#L109) — `validateUnit`, `manageUnit`; closed launch/query regressions in audit_unit_linux_test.go.
+20. <a id="source-20"></a> [Firecracker support query](../../internal/vmservice/service.go#L222-L268) — `AuditSupported`; old-image pre-effect regression in cmd/yoloctl/audit_image_linux_test.go.
 21. <a id="source-21"></a> [Kernel recipe](../../assets/vm/firecracker/inputs.py#L38) — `KERNEL_EXTRAS`, `publish_kernel`; cross-host ELF/config regression in assets/audit_kernel_test.go.
 
 22. <a id="source-22"></a> [Selected rendering](../../internal/audit/output.go#L1) — `SelectedFields`, `RenderOutput`.

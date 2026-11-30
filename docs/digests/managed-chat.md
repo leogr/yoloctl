@@ -22,6 +22,12 @@ failure. Prepared storage with missing credentials or an inconsistent owner
 marker fails closed instead of minting a replacement identity.
 [3](#source-3) [4](#source-4) [10](#source-10)
 
+[FACT] An omitted backend denotes a legacy server box. The schema-2
+`firecracker-service` backend is persisted with the initial reservation
+when the controller selects it. The room's disk, identity and reserved
+server name stay bound across retries. Independent import refuses that
+backend. [22](#source-22)
+
 [FACT] Native paths are `chat-state/<room-id>/owner.json`,
 `server/config`, `server/data` and `members/<member-id>/token`. Controller parents
 are private to root; projected leaves are private to the space UID/GID, with
@@ -99,15 +105,16 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L20) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L12) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.
-10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L40) — `Room`, `Validate`, `Reidentify`.
+10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L53) — `Room`, `Validate`, `Reidentify`.
 11. <a id="source-11"></a> [No-follow directories](../../internal/safepath/directory.go#L14) — `VerifyPrivateDirectory`, `PrivateDirectory`.
 12. <a id="source-12"></a> [Atomic writes](../../internal/safepath/safepath.go#L166) — `WriteFileOwned`.
 13. <a id="source-13"></a> [Copy options](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
 14. <a id="source-14"></a> [Native archive](../../internal/spacearchive/state.go#L31) — `readDeclarations`, `WriteState`, `inspectState`, `RestoreState`.
-15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L328) — `prepareImportedSpace`.
+15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L333) — `prepareImportedSpace`.
 16. <a id="source-16"></a> [Archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore, unsafe inventories.
 17. <a id="source-17"></a> [Identity regressions](../../internal/agentbox/identity_test.go#L1) — ordinary saves, immutability, name reuse.
 18. <a id="source-18"></a> [Controller/copy regressions](../../cmd/yoloctl/controller_chat_test.go#L1) — authorization, inventory, copy boundary.
 19. <a id="source-19"></a> [Destroy revocation](../../cmd/yoloctl/agentbox_destroy_chat.go#L1) — `revokeDestroyedChatMember`, `activeChatMember`; caller in agentbox_destroy.go; `chatMemberServer` and the `box destroy` case of `spaceOperationIntent` in operation_scope.go.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
+22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L174) — `EnsureBackend`. The backend decoder and import check are in model.go.

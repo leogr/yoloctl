@@ -45,7 +45,8 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if !stdinIsTerminal(cmd.InOrStdin()) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return errors.New("chat needs an interactive terminal; use chat ensure/status for scripts")
 	}
-	header, err := openChatHeader(cmd.Context(), cmd, nil)
+	passive, _ := cmd.Flags().GetBool(termio.PassiveChatRestoreFlag)
+	header, err := openChatHeader(cmd.Context(), cmd, nil, passive)
 	if err != nil {
 		return err
 	}
@@ -80,7 +81,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	}
 	identities, members := chatIdentities(header)
 	opts := chatui.Options{Space: target.Space, RoomID: header.RoomID, Channel: header.Channel, Nick: header.Nick, Account: header.SelfAccount, MaxMessageBytes: chatstream.MaxMessageBytes,
-		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons()}
+		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons(), PassiveRestore: passive}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
 	opts.YourCall = chatYourCall(s, header)
 	opts.Session = chatSessionKey(header)
@@ -467,7 +468,7 @@ func (s *chatSession) stop() {
 // for the new header, then connect. Nothing pending is resent.
 func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 	s.stop()
-	header, err := openChatHeader(s.ctx, cmd, &s.target)
+	header, err := openChatHeader(s.ctx, cmd, &s.target, false)
 	if err != nil {
 		return chatui.ConnectionMsg{Err: err}
 	}

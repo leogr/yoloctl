@@ -651,6 +651,7 @@ func assembleLocalImage(ctx context.Context, out, cache string, init guestbinary
 	}
 	delete(pins, "linux-7.3.6.tar.xz")
 	delete(pins, "kernel-6.18.config")
+	pins[aircImageArchive] = aircImagePin()
 	names := make([]string, 0, len(pins))
 	for name := range pins {
 		names = append(names, name)
@@ -729,6 +730,9 @@ func assembleLocalImage(ctx context.Context, out, cache string, init guestbinary
 		if err != nil {
 			return err
 		}
+	}
+	if err := tree.installAIRC(ctx, inputs[aircImageArchive], stage); err != nil {
+		return fmt.Errorf("install pinned AIRC: %w", err)
 	}
 	fc, ok := tree["firecracker"]
 	if !ok {

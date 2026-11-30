@@ -92,10 +92,15 @@ func reattachAction(args []string, box string) endedViewAction {
 	return endedViewAction{args, reattachButton, hint}
 }
 
+const reopenChatButton = "[ Reopen chat ]"
+
 func viewEndAction(args []string) (endedViewAction, bool) {
 	v, ok := parseReopenView(args)
 	if !ok || v.kind == "attach" || !v.spaceExplicit && !v.host {
 		return endedViewAction{}, false
+	}
+	if v.kind == "chat" {
+		return endedViewAction{v.args, reopenChatButton, "r to reopen chat"}, true
 	}
 	return endedViewAction{v.args, "[ Reopen ]", "r to reopen"}, true
 }
@@ -176,10 +181,14 @@ func (m *model) endedButtonSlots() []endedButtonSlot {
 			continue
 		}
 		action, resumable := viewActionForPane(p)
+		closeWidth := len(endedCloseButton)
 		resumeWidth := ansi.StringWidth(action.label)
+		if action.label == reopenChatButton && r.W < closeWidth+1+resumeWidth {
+			action.label = "[ Reopen ]"
+			resumeWidth = len(action.label)
+		}
 		resumeFits := resumable && r.W >= resumeWidth
 		x := r.X
-		closeWidth := len(endedCloseButton)
 		// Keep an existing resume button usable when both buttons cannot fit.
 		if r.W >= closeWidth && (!resumeFits || r.W >= closeWidth+1+resumeWidth) {
 			slots = append(slots, endedButtonSlot{pane: p, x: x, y: y, label: endedCloseButton, gapAfter: resumeFits})

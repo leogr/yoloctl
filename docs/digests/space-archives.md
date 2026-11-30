@@ -18,6 +18,7 @@ literal `~/` in the archive path to the host user's home directory. [1](#source-
 [FACT] Export takes the host lifecycle lock, requires the selected controller
 build, and temporarily starts a stopped VM. It drains admission and requires
 stopped workloads; `--stop` explicitly stops consumers through shared teardown.
+[Firecracker chat writers](chat-service.md) also follow this drain.
 The native exporter takes the VM operation lock and verifies native storage.
 Export refuses while a [data disk grow](data-disk-grow.md) is pending, since
 its temporary start would perform it [17](#source-17).
@@ -114,5 +115,5 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L524) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L20) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L90-L92) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L91-L93) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.

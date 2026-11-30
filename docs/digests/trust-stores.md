@@ -73,7 +73,7 @@ boxes change only through an explicit rebuild/recreate.
 1. <a id="source-1"></a> [Ubuntu changes](https://launchpad.net/ubuntu/+archive/primary/+files/ca-certificates_20260816ubuntu0.24.04.1_source.changes) — noble-security upload, G3 blacklist and Mozilla 2.90.
 2. <a id="source-2"></a> [Runtime pins](../../assets/vm/firecracker/runtime-pins.json#L2-L5) — `ca-certificates.deb` URL and SHA-256.
 3. <a id="source-3"></a> [Trust store](../../internal/firecracker/truststore_linux.go#L54) — `distrustedRoots`, `dropManagedCertificates` at L65, `rebuildTrustStore` at L91, `opensslSubjectHash` at L225.
-4. <a id="source-4"></a> [Assembly order](../../internal/firecracker/assemble_linux.go#L676-L688) — drop before package extraction, regenerate after.
+4. <a id="source-4"></a> [Assembly order](../../internal/firecracker/assemble_linux.go#L677-L689) — drop before package extraction, regenerate after.
 5. <a id="source-5"></a> [Recipe identity](../../internal/firecracker/recipe_linux.go#L22) — `imageRecipeVersion`, `defaultRecipe` and `recipeIdentity` include the version in the hashed cache identity.
 6. <a id="source-6"></a> [Hash and store tests](../../internal/firecracker/truststore_linux_test.go#L29) — `TestOpenSSLSubjectHash`, `TestTrustStoreRegeneration` at L121, `TestTrustStoreRefusals` at L211, `TestRecipePinsPatchedCACertificates` at L263.
 7. <a id="source-7"></a> [Reference builder](../../assets/vm/firecracker/build.py#L215) — `drop_managed_certificates`, `rebuild_trust_store` at L252.
@@ -83,7 +83,7 @@ boxes change only through an explicit rebuild/recreate.
 11. <a id="source-11"></a> [Provisioning tests](../../internal/lima/provision_test.go#L125) — `TestCACertificatesProvisioningUpgrade`.
 12. <a id="source-12"></a> [Lima templates](../../cmd/yoloctl/space.go#L691-L725) — create-time template; a missing instance is created at L775-L784.
 13. <a id="source-13"></a> [nerdctl v2.4.2 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.2) — archive inventory and included tool versions; `go version -m` on the pinned binary members.
-14. <a id="source-14"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L758).
+14. <a id="source-14"></a> [Guest containerd configuration](../../internal/firecracker/assemble_linux.go#L762).
 15. <a id="source-15"></a> [Guest BuildKit configuration](../../internal/vmguest/buildkit_linux.go#L24).
 16. <a id="source-16"></a> [Lima containerd selection](../../assets/lima/yoloctl.yaml.tmpl#L29-L31).
 17. <a id="source-17"></a> [Lima container stack](lima-stack.md) — archive pins and debugger exclusion.
@@ -99,7 +99,7 @@ boxes change only through an explicit rebuild/recreate.
 27. <a id="source-27"></a> [Pinned AIRC verifier](https://github.com/leogr/airc/blob/b76ba355863cc3eb51900a313d7647d9190eedfa/Cargo.lock#L1403-L1412) — rustls-webpki version/checksum.
 28. <a id="source-28"></a> [Pinned AIRC roots](https://github.com/leogr/airc/blob/b76ba355863cc3eb51900a313d7647d9190eedfa/Cargo.lock#L2073-L2080) — webpki-roots version/checksum.
 29. <a id="source-29"></a> [Pinned distrust controls](https://github.com/leogr/airc/blob/b76ba355863cc3eb51900a313d7647d9190eedfa/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.
-30. <a id="source-30"></a> [AIRC installer](../../internal/features/airc.go#L45-L91) — selected manifest, verified archive and locked build.
+30. <a id="source-30"></a> [AIRC installer](../../internal/features/airc.go#L45-L98) — selected manifest, verified archive and locked build.
 31. <a id="source-31"></a> [Composed identity](../../internal/agentboximage/composed.go#L48-L86) — feature Dockerfile hashing and create/recreate selection.
 32. <a id="source-32"></a> [OpenShell CA environment patch](../../third_party/openshell/patches/0008-cargo-ca-bundle.patch#L5-L50) — `CARGO_HTTP_CAINFO` in `TLS_ENVIRONMENT_VARIABLES` and `tls_env_vars`, and the child environment regression.
 33. <a id="source-33"></a> [OpenShell process environment](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/process.rs#L289-L334) — `compose_canonical_process_environment`: `tls_env_vars_for_mode` at L320 (override or fill-missing).
