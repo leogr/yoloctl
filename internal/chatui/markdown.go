@@ -74,7 +74,7 @@ func displayLinesMap(wm ansi.Method, text string, source bool, theme spaceview.T
 	if len(policies) > 0 {
 		links = policies[0]
 	}
-	doc := markdownview.Parse(text, markdownview.ParseOptions{Method: wm, Theme: theme, Source: source, MapSource: srcs != nil, Decorate: chatDecorator(me), Diagrams: diagrams, Links: links, Images: images, Commands: commands, CommandSource: commandSource, CommandDisplay: commandDisplay})
+	doc := markdownview.Parse(text, markdownview.ParseOptions{Method: wm, Theme: theme, Source: source, MapSource: srcs != nil, MarkFormat: true, Decorate: chatDecorator(me), Diagrams: diagrams, Links: links, Images: images, Commands: commands, CommandSource: commandSource, CommandDisplay: commandDisplay})
 	if srcs != nil {
 		if *srcs == nil {
 			*srcs = doc.Sources

@@ -60,6 +60,14 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		m.hover = m.hoverAt(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
+		if h, ok := m.hitAt(mo.X, mo.Y); ok && h.area == hitFormatMark {
+			row, body := m.rowAt(mo.Y)
+			if m.yourCall != nil || m.overlay != nil || mo.Button != tea.MouseLeft || !m.inTranscript(mo.X, mo.Y) || !body || row.kind != rowBody {
+				m.drag = dragState{}
+				m.hover = m.hoverAt(mo.X, mo.Y)
+				return nil
+			}
+		}
 		if m.yourCall != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inYourCall(mo.X, mo.Y) {
 			m.drag = dragState{}
 			m.yourCallPress(mo.X, mo.Y)
@@ -68,7 +76,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return m.mouseDown(mo)
 	case tea.MouseMotionMsg:
 		if m.yourCall != nil && m.inYourCall(mo.X, mo.Y) {
-			m.hover = hoverKey{}
+			m.hover = m.hoverAt(mo.X, mo.Y)
+			if m.hover.area != hitFormatMark {
+				m.hover = hoverKey{}
+			}
 			return nil
 		}
 		return m.mouseMove(mo)
@@ -129,7 +140,7 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	if mo.Button != tea.MouseLeft {
 		return nil
 	}
-	if onTarget {
+	if onTarget && h.area != hitFormatMark {
 		m.drag = dragState{active: true, area: h.area, areaItem: h.item, id: h.id}
 		return nil
 	}
@@ -141,7 +152,7 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	act := actionAt(m.widthMethod, row.runs, mo.X)
 	// An unloaded reference click keeps the previous highlight. A drag
 	// or navigation to a loaded message still replaces or clears it.
-	if act.Kind != actRef && act.Kind != actReply {
+	if act.Kind != actRef && act.Kind != actReply && act.Kind != markdownview.IntentFormatMark {
 		m.sel = nil
 	}
 	m.drag = dragState{active: true, area: hitTranscript, x: mo.X, y: mo.Y, lastX: mo.X, lastY: mo.Y, press: p, pressOK: ok, generation: m.generation, act: act, key: row.key}
@@ -246,6 +257,9 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 			return m.copySelection()
 		}
 		row, _ := m.rowAt(mo.Y)
+		if d.act.Kind == markdownview.IntentFormatMark {
+			return nil
+		}
 		if act := actionAt(m.widthMethod, row.runs, mo.X); act.Kind != actNone && act == d.act && d.generation == m.generation {
 			return m.activate(act)
 		}

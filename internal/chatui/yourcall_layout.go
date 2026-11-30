@@ -314,7 +314,7 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 		head := []run{mark, deco(icon, iconStyle), deco(name+strings.Repeat(" ", nameW-wm.StringWidth(name)), nameStyle), deco(" ", spaceview.Style{BG: bg}),
 			deco(q.where, whereStyle)}
 		room := max(width-runsWidth(wm, []run{age}), 1)
-		head = fitRuns(wm, head, room)
+		head = fitRuns(wm, m.markLabels(head), room)
 		if n := room - runsWidth(wm, head); n > 0 {
 			head = append(head, deco(strings.Repeat(" ", n), spaceview.Style{BG: bg}))
 		}
@@ -328,7 +328,9 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 			}
 			continue // a box in the room: one row
 		}
-		sub := []run{deco(lead, spaceview.Style{BG: bg}), deco(truncate(wm, q.what, max(width-len(lead), 1), "…"), spaceview.Style{FG: t.Text, BG: bg})}
+		sub := []run{deco(lead, spaceview.Style{BG: bg})}
+		prompt := m.markedRuns(deco(q.what, spaceview.Style{FG: t.Text, BG: bg}), false)
+		sub = append(sub, m.clipMarked(prompt, max(width-len(lead), 1))...)
 		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: padRunsBG(wm, sub, width, bg)})
 	}
 	return append(out, m.yourCallNotes(gaps, width)...)
@@ -406,7 +408,7 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 		}
 	}
 	inner := max(width-1, 1)
-	for _, line := range flowParts(wm, parts, inner) {
+	for _, line := range flowParts(wm, m.markLabels(parts), inner) {
 		out = append(out, row(line...))
 	}
 	out = append(out, spacer)
@@ -421,13 +423,13 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 		return m.yourCallButtons(out, row, actions, inner, 0)
 	}
 	if context := m.shownContext(r.choices.Context); strings.TrimSpace(context) != "" {
-		for _, l := range wrapPlain(wm, context, inner) {
-			out = append(out, row(deco(l, spaceview.Style{FG: t.Text})))
+		for _, l := range m.markedMessageRows(context, spaceview.Style{FG: t.Text}, inner) {
+			out = append(out, row(l...))
 		}
 		out = append(out, spacer)
 	}
-	for _, l := range wrapPlain(wm, r.choices.Prompt, inner) {
-		out = append(out, row(deco(l, spaceview.Style{FG: t.Bright, Bold: true})))
+	for _, l := range m.markedMessageRows(r.choices.Prompt, spaceview.Style{FG: t.Bright, Bold: true}, inner) {
+		out = append(out, row(l...))
 	}
 	// Answers are buttons; Write a reply, Open message and Dismiss are links
 	// after them. A conflict offers its two actions as buttons.
@@ -451,13 +453,15 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcriptRow, actions []yourCallAction, width, first int) []transcriptRow {
 	t := m.theme
 	o := m.yourCall
-	var items []run
+	var items [][]run
 	for n, a := range actions {
 		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, "choice:")}
 		if first+n == o.action {
 			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
 		}
-		items = append(items, run{Text: " " + truncate(m.widthMethod, a.label, max(width-2, 1), "…") + " ", Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}})
+		act := action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}
+		label := m.clipMarked(m.markedRuns(run{Text: a.label, Style: st, Act: act}, !strings.HasPrefix(a.id, "choice:")), max(width-2, 1))
+		items = append(items, buttonRuns(label, st, act))
 	}
 	return m.yourCallFlow(out, row, items, " ", width, first)
 }
@@ -466,7 +470,7 @@ func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcript
 func (m *Model) yourCallLinks(out []transcriptRow, row func(...run) transcriptRow, actions []yourCallAction, width, first int) []transcriptRow {
 	t := m.theme
 	o := m.yourCall
-	var items []run
+	var items [][]run
 	for n, a := range actions {
 		st := spaceview.Style{FG: t.Label}
 		text := a.label
@@ -474,14 +478,14 @@ func (m *Model) yourCallLinks(out []transcriptRow, row func(...run) transcriptRo
 			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
 			text = " " + text + " "
 		}
-		items = append(items, run{Text: truncate(m.widthMethod, text, max(width, 1), "…"), Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}})
+		items = append(items, m.clipMarked(m.markedRuns(run{Text: text, Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}}, true), max(width, 1)))
 	}
 	return m.yourCallFlow(out, row, items, " · ", width, first)
 }
 
 // yourCallFlow lays items out with sep between them, starting a new row when
 // the next one does not fit, and records the focused action's row.
-func (m *Model) yourCallFlow(out []transcriptRow, row func(...run) transcriptRow, items []run, sep string, width, first int) []transcriptRow {
+func (m *Model) yourCallFlow(out []transcriptRow, row func(...run) transcriptRow, items [][]run, sep string, width, first int) []transcriptRow {
 	wm := m.widthMethod
 	o := m.yourCall
 	var cur []run
@@ -493,7 +497,7 @@ func (m *Model) yourCallFlow(out []transcriptRow, row func(...run) transcriptRow
 		}
 	}
 	for n, it := range items {
-		w := wm.StringWidth(it.Text)
+		w := runsWidth(wm, it)
 		if used > 0 && used+wm.StringWidth(sep)+w > width {
 			flush()
 		}
@@ -504,7 +508,7 @@ func (m *Model) yourCallFlow(out []transcriptRow, row func(...run) transcriptRow
 		if first+n == o.action {
 			o.focusRow = len(out)
 		}
-		cur = append(cur, it)
+		cur = append(cur, it...)
 		used += w
 	}
 	flush()

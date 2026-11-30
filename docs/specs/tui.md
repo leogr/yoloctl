@@ -195,9 +195,9 @@ chat icon and a dashboard-style header, click-drag selection with copy on releas
 (a human-authorized exception, shared with the follow view, that still honors `seams.clipboard`),
 a Quote action (Alt+Q or a footer chip) that puts the original Markdown of a
 highlight inside one message into the draft as quoted lines and replies to it,
-refusing rather than approximating a part it cannot map exactly, except that a
-rendered table quotes its selected cell text with TAB between cells and one line
-per row, without the clipboard [30](#source-30),
+omitting marked format controls in a partial highlight and refusing a part
+it cannot map exactly (a rendered table contributes selected cell text with
+TAB between cells and one line per row), without the clipboard [30](#source-30),
 renderer-matched Unicode widths for layout and hits (wcwidth until a supported
 mode-2027 report; grapheme widths thereafter),
 older-history paging, per-channel views with typed join/part/topic actions,

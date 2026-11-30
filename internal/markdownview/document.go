@@ -19,6 +19,7 @@ const (
 	IntentImageUnavailable ActionKind = 34 // a posted image caption with an unavailable note
 	IntentCopyCode         ActionKind = 7
 	IntentToggleTableRow   ActionKind = 8
+	IntentFormatMark       ActionKind = 35 // visible replacement with a hover hint only
 )
 
 // Decorator supplies caller-specific styles and opaque action IDs. It is
@@ -80,13 +81,14 @@ func cellPictures(images ImagePolicy) ImagePolicy {
 
 type ParseOptions struct {
 	// Links classifies explicit Markdown destinations from caller admission data.
-	Links     LinkPolicy
-	Images    ImagePolicy // classifies picture references; nil leaves them links
-	Method    ansi.Method
-	Theme     spaceview.Theme
-	Source    bool
-	MapSource bool
-	Decorate  Decorator
+	Links      LinkPolicy
+	Images     ImagePolicy // classifies picture references; nil leaves them links
+	Method     ansi.Method
+	Theme      spaceview.Theme
+	Source     bool
+	MapSource  bool
+	MarkFormat bool // mark reordering controls after parsing
+	Decorate   Decorator
 	// Diagrams looks up a closed ```mermaid fence's drawing by its source
 	// (the opener's Block). It must not block or do I/O: the caller answers
 	// from its cache, for DiagramWidth of the layout width it will use.
@@ -243,7 +245,14 @@ func Parse(text string, options ParseOptions) Document {
 		var unused []LineSource
 		sources = &unused
 	}
-	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links, options.Images, cards)
+	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links, options.Images, cards, options.MarkFormat)
+	if options.MarkFormat {
+		for n, line := range doc.Lines {
+			if line.Table == nil {
+				doc.Lines[n] = MarkFormats(line, options.Theme.Warn)
+			}
+		}
+	}
 	return doc
 }
 

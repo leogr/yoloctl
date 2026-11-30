@@ -50,6 +50,6 @@ They use fake callbacks, not a live room. [7](#source-7)
 2. <a id="source-2"></a> [Action and command](../../internal/chatui/model.go#L1459-L1845) — `messageActions`, `runAction` (`thread`), `messageName`, `slashCommand` (`/thread`).
 3. <a id="source-3"></a> [Arrivals](../../internal/chatui/model.go#L1910-L1981) — `incoming` counts `hiddenNew` through `arrivalShown`.
 4. <a id="source-4"></a> [Setting and surfaces](../../internal/chatui/filter.go#L396-L771) — `setThread`, `applyFilter`, `threadName`, `filterScopeRows`, `filterChip`, `filterChoices`, `toggleFilterChoice`, `applyFilterChoices`, `filterPickerRows`; `hoverHint` in hover.go.
-5. <a id="source-5"></a> [Help and picker state](../../internal/chatui/overlay.go#L40-L129) — `overlayState.stagedThread`, `helpSections`; `overlayActivate` applies the picker.
+5. <a id="source-5"></a> [Help and picker state](../../internal/chatui/overlay.go#L41-L130) — `overlayState.stagedThread`, `helpSections`; `overlayActivate` applies the picker.
 6. <a id="source-6"></a> [Suggestions](../../internal/chatui/suggest.go#L31-L46) — `commands`.
 7. <a id="source-7"></a> [Thread regressions](../../internal/chatui/thread_filter_test.go#L1-L342) — eight tests, `TestThreadViewShowsTheWholeTreeFromAnyMessage` through `TestThreadViewWording`.

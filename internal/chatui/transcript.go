@@ -367,9 +367,9 @@ func (m *Model) transcript(width int) []transcriptRow {
 		rows = append(rows, m.header(msg, key, w, mark, width, key == selected))
 		indent := []run{mark, deco("   ", spaceview.Style{})}
 		if msg.ReplyTo != "" {
-			label := m.replyLabel(msg.ReplyTo, loaded)
-			rows = append(rows, transcriptRow{key: key, line: lineReply, kind: rowDecor, runs: append(slicesCloneRuns(indent),
-				run{Text: truncate(m.widthMethod, label, textWidth, "…"), Style: spaceview.Style{FG: t.Dim}, Act: action{Kind: actReply, Value: msg.ReplyTo}})})
+			label := m.replyRuns(msg.ReplyTo, loaded, "↳ ", spaceview.Style{FG: t.Dim}, action{Kind: actReply, Value: msg.ReplyTo})
+			rows = append(rows, transcriptRow{key: key, line: lineReply, kind: rowDecor,
+				runs: append(slicesCloneRuns(indent), m.clipMarked(label, textWidth)...)})
 		}
 		body := m.body(msg, textWidth)
 		// Each shown image follows the displayed row holding its chip.
@@ -402,8 +402,9 @@ func (m *Model) transcript(width int) []transcriptRow {
 			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
 		}
 		if msg.Error != "" {
+			label := m.markedRuns(deco(prettylog.DefaultGlyphs.Error+" "+oneLine(msg.Error), spaceview.Style{FG: t.Bad}), true)
 			rows = append(rows, transcriptRow{key: key, line: len(body.lines) + lineError, kind: rowDecor,
-				runs: append(slicesCloneRuns(indent), deco(prettylog.DefaultGlyphs.Error+" "+oneLine(msg.Error), spaceview.Style{FG: t.Bad}))})
+				runs: append(slicesCloneRuns(indent), label...)})
 		}
 		// Room events after a message stand apart from it: no selection or
 		// mention mark, and selecting it does not reach them.
@@ -539,7 +540,7 @@ func (m *Model) header(msg *Message, key string, w who, mark run, width int, sel
 	if m.source && msg.Replay {
 		label("history", spaceview.Style{FG: t.Dim})
 	}
-	return transcriptRow{key: key, line: lineHeader, kind: rowHeader, runs: fitRuns(m.widthMethod, runs, width), fill: bg}
+	return transcriptRow{key: key, line: lineHeader, kind: rowHeader, runs: fitRuns(m.widthMethod, m.markLabels(runs), width), fill: bg}
 }
 
 // fitRuns truncates runs to width cells.
@@ -556,12 +557,12 @@ func fitRuns(wm ansi.Method, runs []run, width int) []run {
 	return runs
 }
 
-// replyLabel shows the replied-to author and a short snippet when displayed.
+// replyRuns shows the replied-to author and a short snippet when displayed.
 // A transcript rebuild passes loaded, its index of each loaded ID's first
 // message; with nil the messages are searched.
-func (m *Model) replyLabel(id string, loaded map[string]int) string {
+func (m *Model) replyRuns(id string, loaded map[string]int, prefix string, st spaceview.Style, act action) []run {
 	if m.source {
-		return "reply " + id
+		return m.markedRuns(run{Text: "reply " + id, Style: st, Act: act}, true)
 	}
 	i, ok := loaded[id]
 	if loaded == nil {
@@ -573,14 +574,15 @@ func (m *Model) replyLabel(id string, loaded map[string]int) string {
 		}
 	}
 	if !ok {
-		return "↳ earlier message"
+		return []run{{Text: prefix + "earlier message", Style: st, Act: act}}
 	}
 	msg := &m.messages[i]
 	snippet := strings.Join(strings.Fields(plain(msg.Text)), " ")
 	if len([]rune(snippet)) > 60 {
 		snippet = string([]rune(snippet)[:60]) + "…"
 	}
-	return "↳ " + m.author(msg).name + ": " + snippet
+	runs := m.markedRuns(run{Text: prefix + m.author(msg).name + ": ", Style: st, Act: act}, true)
+	return append(runs, m.markedRuns(run{Text: snippet, Style: st, Act: act}, false)...)
 }
 
 // selectedKey is the message the view marks as selected: only an explicit

@@ -216,7 +216,13 @@ func substitute(base []displayLine, keys []string, theme spaceview.Theme) []disp
 			k = end
 		}
 	}
-	return markdownview.ApplyReplacements(base, replacements)
+	lines := markdownview.ApplyReplacements(base, replacements)
+	for n, r := range replacements {
+		if len(r) > 0 {
+			lines[n] = markdownview.MarkFormats(lines[n], theme.Warn)
+		}
+	}
+	return lines
 }
 
 // refreshPreviews brings message i's previews up to date with what is

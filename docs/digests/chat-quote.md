@@ -21,7 +21,13 @@ source line as `>`; table TAB fields stay), then a blank line. Only after the
 editor accepts it does Quote set the reply target (saying when it replaces
 another), clear the highlight and focus the composer. It never calls the host
 clipboard, so `seams.clipboard` and copy on select do not affect it; a release
-still copies. [1](#source-1) [5](#source-5)
+still copies. Drag-copy and partial Quote omit the controls shown as
+generated format marks, retaining surrounding Markdown in Quote. A full
+non-table highlight keeps the original controls in Quote, even when it
+selects only generated marks. A partial picture quote keeps its Markdown
+syntax and destination while omitting marked controls in the alt text. Rendered table
+Quote keeps its cell and tab form and omits those controls.
+[1](#source-1) [5](#source-5) [6](#source-6) [10](#source-10)
 
 [FACT] Outside a rendered table the source is one contiguous slice of the
 message's plain text. Line builders record, on request, where each display
@@ -83,12 +89,13 @@ They use fake callbacks, not a live room. [7](#source-7) [8](#source-8) [9](#sou
 
 ## Sources
 
-1. <a id="source-1"></a> [Chat Quote](../../internal/chatui/quote.go#L25) — refusal notices, `quoteTarget`, `quoteSource`, `quoteSpans`, `quoteBlock`, `quoteSelection`, `insertQuote`; pure mapping delegates to markdownview.
-2. <a id="source-2"></a> [Footer](../../internal/chatui/view.go#L836-L969) — `noticeRuns`, `quoteChip`, highlight hints.
+1. <a id="source-1"></a> [Chat Quote](../../internal/chatui/quote.go#L26) — refusal notices, `quoteTarget`, `quoteSource`, `quoteSpans`, `quoteBlock`, `quoteSelection`, `insertQuote`; pure mapping delegates to markdownview.
+2. <a id="source-2"></a> [Footer](../../internal/chatui/view.go#L854-L999) — `noticeRuns`, `quoteChip`, highlight hints.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1069-L1666) — `quoteKey`, `messageActions`, `runAction` (`quote`); `clickHit` in mouse.go.
-4. <a id="source-4"></a> [Mouse mode](../../internal/chatui/view.go#L369) — all-motion reporting; `selectionTarget` (internal/tui/selection.go L58-L69) selects locally only when a live tab tracks no mouse.
-5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L107-L122) — Messages and Selecting text rows.
-6. <a id="source-6"></a> [Shared line builders](../../internal/markdownview/body.go#L162) — `parseLines`, `TableLines`, `TableCells`; shared inline.go owns `InlineMarkdownMap`, quote.go owns `SourceMap`, `TableText` and fences, selection.go owns `SourceSelection.Exact`; chat selection.go retains `selectedParts`.
+4. <a id="source-4"></a> [Mouse mode](../../internal/chatui/view.go#L380) — all-motion reporting; `selectionTarget` (internal/tui/selection.go L58-L69) selects locally only when a live tab tracks no mouse.
+5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L108-L123) — Messages and Selecting text rows.
+6. <a id="source-6"></a> [Shared line builders](../../internal/markdownview/body.go#L178) — `parseLines`, `TableLines`, `TableCells`; shared inline.go owns `InlineMarkdownMap`, quote.go owns `SourceMap`, `TableText` and fences, selection.go owns `SourceSelection.Exact`; chat selection.go retains `selectedParts`.
 7. <a id="source-7"></a> [Quote regressions](../../internal/chatui/quote_test.go#L1-L437) — nine tests, `TestQuoteInsertsTheSourceAndReplies` through `TestQuoteEveryHighlightIsExactOrRefused`; `TestTableSpacersCopyNothing` in table_spacing_test.go (L156-L223).
 8. <a id="source-8"></a> [Table Quote regressions](../../internal/chatui/quote_table_test.go#L1-L392) — eight table tests; markdown_improvements_test.go covers list drag/Quote, autolink and rule Quote.
-9. <a id="source-9"></a> [Enter regressions](../../internal/chatui/quote_enter_test.go#L1-L166) — five Enter tests; `escape` (model.go L1313) and `mouseUp` (mouse.go L232) reset the action.
+9. <a id="source-9"></a> [Enter regressions](../../internal/chatui/quote_enter_test.go#L1-L166) — five Enter tests; `escape` (model.go L1313) and `mouseUp` (mouse.go L243) reset the action.
+10. <a id="source-10"></a> [Format-mark copy and Quote](../../internal/chatui/format_marks_test.go#L60) — partial and full highlights, literal diamonds, rendered table cells and whole-message copy.

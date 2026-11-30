@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/chatimage"
@@ -219,6 +220,8 @@ func draftLayout(wm ansi.Method, text string, folds []fold, cursor, width int) (
 		}
 		if g == "\t" {
 			w = 4 - col%4
+		} else if ch, n := utf8.DecodeRuneInString(g); n == len(g) && markdownview.IsReorderingControl(ch) {
+			w = wm.StringWidth(markdownview.FormatMark)
 		}
 		if col+w > width && col > 0 {
 			flush(offset)

@@ -15,12 +15,12 @@ func TestCatalogUnobservedNeverClaimsPendingOrApplied(t *testing.T) {
 		}
 		// Even an inconsistent incoming applied bit cannot retain stale proof.
 		m.Update(CatalogMsg{Generation: generation, Applied: true, RuntimeUnobserved: true})
-		text := strings.Join(m.channelPickerRows(100), "\n")
+		text := strings.Join(m.channelPickerRows(100, nil), "\n")
 		if !m.catalogUnobserved || m.catalogApplied || !strings.Contains(text, "Server application not checked; use chat status") || strings.Contains(text, "has not loaded") {
 			t.Fatal("unobserved became pending/applied", text)
 		}
 		m.Update(CatalogMsg{Generation: generation})
-		text = strings.Join(m.channelPickerRows(100), "\n")
+		text = strings.Join(m.channelPickerRows(100, nil), "\n")
 		if m.catalogUnobserved || !strings.Contains(text, "has not loaded") {
 			t.Fatal("observed pending behavior changed", text)
 		}

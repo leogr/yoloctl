@@ -653,7 +653,7 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	m.overlay = nil
 	// Someone not connected has a presence but no channel role row.
 	m.openCard("gone", "mgone")
-	if card := ansi.Strip(strings.Join(m.cardRows(60), "\n")); !strings.Contains(card, "not connected") || strings.Contains(card, "Channel role") || strings.Contains(card, "—") {
+	if card := ansi.Strip(strings.Join(m.cardRows(60, nil), "\n")); !strings.Contains(card, "not connected") || strings.Contains(card, "Channel role") || strings.Contains(card, "—") {
 		t.Fatalf("disconnected card:\n%s", card)
 	}
 	m.overlay = nil

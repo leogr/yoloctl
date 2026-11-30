@@ -15,6 +15,7 @@ import (
 type hoverKey struct {
 	area hitArea
 	item int
+	x, y int
 	id   string
 	msg  string
 	act  action
@@ -28,6 +29,9 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 		return hoverKey{}
 	}
 	h, ok := m.hitAt(x, y)
+	if ok && h.area == hitFormatMark {
+		return hoverKey{area: h.area, item: h.item, x: x, y: y}
+	}
 	if m.overlay != nil {
 		if ok && (h.area == hitOverlayRow || h.area == hitOverlayButton) {
 			return hoverKey{area: h.area, item: h.item, id: h.id}
@@ -59,7 +63,7 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 // while a drag or a modal prompt owns the pointer.
 func (m *Model) activeHover() hoverKey {
 	h := m.hover
-	modal := h.area == hitOverlayRow || h.area == hitOverlayButton
+	modal := h.area == hitOverlayRow || h.area == hitOverlayButton || h.area == hitFormatMark && m.overlay != nil
 	if m.linkPrompt != nil || m.drag.active || (m.overlay != nil) != modal {
 		return hoverKey{}
 	}

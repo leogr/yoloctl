@@ -46,7 +46,7 @@ func commandFences(raw string, display func(string) string) []CommandFence {
 	// line), so the original and the cleaned text have the same lines.
 	raw = strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n")
 	var srcs []LineSource
-	lines := parseLines(ansi.WcWidth, raw, false, spaceview.Theme{}, nil, &srcs, nil, nil, nil, nil, true)
+	lines := parseLines(ansi.WcWidth, raw, false, spaceview.Theme{}, nil, &srcs, nil, nil, nil, nil, false, true)
 	if len(srcs) != len(lines) {
 		return nil
 	}

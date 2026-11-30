@@ -123,18 +123,34 @@ const (
 )
 
 // copyText returns the copyable bytes of text[lo:hi]: exactly what is
-// shown, except that a preview it covers whole is its reference token.
+// shown with generated format markers omitted. A preview it covers whole
+// is its reference token.
 func (dl DisplayLine) CopyText(lo, hi int) string {
 	var b strings.Builder
+	pieces := dl.Pieces
+	if !strings.Contains(dl.Text[lo:hi], FormatMark) {
+		pieces = nil
+	}
+	write := func(from, to int) {
+		for len(pieces) > 0 && pieces[0].Start < to {
+			p := pieces[0]
+			pieces = pieces[1:]
+			if p.Act.Kind == IntentFormatMark && p.Start >= from && p.End <= to {
+				b.WriteString(dl.Text[from:p.Start])
+				from = p.End
+			}
+		}
+		b.WriteString(dl.Text[from:to])
+	}
 	at := lo
 	for _, s := range dl.Subs {
 		if s.Start >= lo && s.End <= hi {
-			b.WriteString(dl.Text[at:s.Start])
+			write(at, s.Start)
 			b.WriteString(s.Copy)
 			at = s.End
 		}
 	}
-	b.WriteString(dl.Text[at:hi])
+	write(at, hi)
 	return b.String()
 }
 
@@ -159,7 +175,7 @@ const MaxBodyRows = 16384
 
 // parseLines optionally records where each display line comes from in
 // Plain(text), one LineSource per display line. Display is identical either way.
-func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, images ImagePolicy, cards map[int]CommandCard, preserveControls ...bool) []DisplayLine {
+func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, images ImagePolicy, cards map[int]CommandCard, markFormat bool, preserveControls ...bool) []DisplayLine {
 	var out []DisplayLine
 	images = numberPictures(images)
 	fence, fences := "", 0
@@ -210,7 +226,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		// A rejected table's lines are text: scan them once, as the main
 		// loop does.
-		table, n := tableLines(wm, lines[k:], theme, decorate, links, images)
+		table, n := tableLines(wm, lines[k:], theme, decorate, links, images, markFormat)
 		if table == nil && n > 0 {
 			noTable = k + n
 		}
@@ -307,7 +323,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		tableLimit := false
 		// A fence opener always wins over a table, even with pipes in it.
 		if !source && fence == "" && idx >= literal && FenceMarker(strings.TrimLeft(line, " ")) == "" {
-			table, n := tableLines(wm, lines[idx:], theme, decorate, links, images)
+			table, n := tableLines(wm, lines[idx:], theme, decorate, links, images, markFormat)
 			if table != nil {
 				// A blank or whitespace-only neighbour already separates the
 				// table; the message's own edges need nothing.
@@ -1102,7 +1118,7 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 			if dl.Rule {
 				text = strings.Repeat("─", textWidth)
 			}
-			runs := append(CloneRuns(prefix), Deco(text, dl.Pieces[0].Style))
+			runs := append(CloneRuns(prefix), formatLabelRuns(dl, text)...)
 			if button := CopyButtonRuns(wm, dl, textWidth, theme); button != nil {
 				runs = append(CloneRuns(prefix), button...)
 			}
@@ -1274,11 +1290,10 @@ func CopyButtonRuns(wm ansi.Method, dl DisplayLine, textWidth int, theme spacevi
 		label = Truncate(wm, dl.Text, room, "…")
 	}
 	bg := spaceview.Style{BG: CodeCard(theme)}
-	return []Run{
-		Deco(label, dl.Pieces[0].Style),
+	return append(formatLabelRuns(dl, label),
 		Deco(strings.Repeat(" ", textWidth-button-wm.StringWidth(label)), bg),
-		{Text: CopyLabel, Style: spaceview.Style{FG: theme.Label, BG: CodeCard(theme)}, Act: Action{Kind: IntentCopyCode, Value: dl.Block}},
-	}
+		Run{Text: CopyLabel, Style: spaceview.Style{FG: theme.Label, BG: CodeCard(theme)}, Act: Action{Kind: IntentCopyCode, Value: dl.Block}},
+	)
 }
 
 // cardPad is a card's padding on each side: one cell, none on views too
@@ -1320,12 +1335,12 @@ func TableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 	if len(policies) > 0 {
 		links = policies[0]
 	}
-	return tableLines(wm, lines, theme, decorate, links, nil)
+	return tableLines(wm, lines, theme, decorate, links, nil, false)
 }
 
 // tableLines is TableLines whose cells show picture references as images
 // classifies them, caption only (cellPictures).
-func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy) (out []DisplayLine, n int) {
+func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy, markFormat bool) (out []DisplayLine, n int) {
 	images = cellPictures(images)
 	if len(lines) < 2 {
 		return nil, 0
@@ -1350,9 +1365,9 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 		rows, source = append(rows, cells[:len(header)]), source+len(line)+1
 	}
 	type cell struct {
-		text   string
-		pieces []Piece
-		breaks []int // forced line breaks: offsets of their spaces in text
+		text, raw string
+		pieces    []Piece
+		breaks    []int // forced line breaks: offsets of their spaces in text
 	}
 	shown := make([][]cell, len(rows))
 	widths := make([]int, len(header))
@@ -1361,14 +1376,23 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 		st := spaceview.Style{FG: theme.Text, Bold: r == 0}
 		for c, raw := range cells {
 			cl := tableCell(ExpandTabs(wm, raw), st, theme, links, images)
-			shown[r] = append(shown[r], cell{cl.text, cl.pieces, cl.breaks})
+			text := cl.text
+			if markFormat {
+				text = strings.Map(func(r rune) rune {
+					if IsReorderingControl(r) {
+						return '⟐'
+					}
+					return r
+				}, text)
+			}
+			shown[r] = append(shown[r], cell{text, cl.text, cl.pieces, cl.breaks})
 			breaks = breaks || len(cl.breaks) > 0
-			for _, seg := range segments(cl.text, cl.breaks) {
-				widths[c] = max(widths[c], wm.StringWidth(cl.text[seg[0]:seg[1]]))
+			for _, seg := range segments(text, cl.breaks) {
+				widths[c] = max(widths[c], wm.StringWidth(text[seg[0]:seg[1]]))
 			}
 			if len(cl.breaks) > 0 {
 				// Room for the first line and the … of a collapsed row.
-				widths[c] = max(widths[c], wm.StringWidth(cl.text[:cl.breaks[0]])+wm.StringWidth("…"))
+				widths[c] = max(widths[c], wm.StringWidth(text[:cl.breaks[0]])+wm.StringWidth("…"))
 			}
 		}
 	}
@@ -1444,7 +1468,7 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 			}
 			add(strings.Repeat(" ", left), Span{End: left, Style: spaceview.Style{FG: theme.Text}})
 			start := b.Len()
-			b.WriteString(cl.text)
+			b.WriteString(cl.raw)
 			dl.Cells[c] = [2]int{start, b.Len()}
 			for _, p := range cl.pieces {
 				p.Start, p.End = start+p.Start, start+p.End
@@ -1469,6 +1493,9 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 			}
 		}
 		dl.Pieces = decorateTokens(dl.Text, kept, theme, decorate, true)
+		if markFormat {
+			dl = MarkFormats(dl, theme.Warn)
+		}
 		out = append(out, dl)
 		if r == 0 {
 			parts := make([]string, len(widths))

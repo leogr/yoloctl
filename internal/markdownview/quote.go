@@ -230,7 +230,10 @@ func LineEnd(ls LineSource, o int) (bare, wide int, ok bool) {
 // fenced is text[s:e] with the opener of the fence it starts inside and the
 // closer of the one it ends inside, so a quoted code block stays one.
 func Fenced(text string, srcs []LineSource, la, lb, s, e int) string {
-	q := text[s:e]
+	return fenced(text, srcs, la, lb, s, e, text[s:e])
+}
+
+func fenced(text string, srcs []LineSource, la, lb, s, e int, q string) string {
 	if f := srcs[la].Fence; f > 0 {
 		if open := FenceLine(srcs, f, true); open >= 0 && s > srcs[open].Start {
 			q = text[srcs[open].Start:srcs[open].End] + "\n" + q

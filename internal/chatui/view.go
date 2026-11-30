@@ -47,10 +47,11 @@ const (
 	hitOverlayRow
 	hitOverlayButton
 	hitChannel
-	hitFold      // a collapsed paste or image in the composer; id is its number
-	hitFilter    // the divider's For me / filter toggle
-	hitPanelHead // a side panel list's heading; id is "channels" or "participants"
-	hitDetail    // a Show chip's detail above the footer: no action
+	hitFold       // a collapsed paste or image in the composer; id is its number
+	hitFilter     // the divider's For me / filter toggle
+	hitPanelHead  // a side panel list's heading; id is "channels" or "participants"
+	hitDetail     // a Show chip's detail above the footer: no action
+	hitFormatMark // a generated glyph with a hover hint
 )
 
 // hit is one click target of the last frame, covering cells [x0, x1) of
@@ -262,7 +263,9 @@ func (m *Model) View() tea.View {
 			if hl != nil {
 				f = hl(row)
 			}
-			line = paint(m.widthMethod, m.hoverRow(row), tw, row.fill, f, selStyle)
+			runs := m.hoverRow(row)
+			m.trackFormatMarks(runs, 0, top+i, tw)
+			line = paint(m.widthMethod, runs, tw, row.fill, f, selStyle)
 		}
 		if panel > 0 {
 			line += spaceview.StyleText("│", spaceview.Style{FG: t.Faint})
@@ -278,6 +281,8 @@ func (m *Model) View() tea.View {
 					m.hits = append(m.hits, hit{x0: tw + 1, x1: w, y: top + i, area: hitPanel, item: side[i].member, id: memberKey(members[side[i].member])})
 				}
 			}
+			runs = m.markLabels(runs)
+			m.trackFormatMarks(runs, tw+1, top+i, panel)
 			line += paint(m.widthMethod, runs, panel, 0, nil, selStyle)
 		}
 		lines = append(lines, line)
@@ -321,13 +326,19 @@ func (m *Model) View() tea.View {
 	if stopped {
 		lines = append(lines, stoppedRows...)
 	} else if statusRows > 0 {
-		lines = append(lines, m.noticeLine(w))
+		lines = append(lines, m.noticeLine(w, len(lines)))
 	}
 	for _, row := range commandRows {
 		runs := []run{deco(row, spaceview.Style{FG: t.Bright})}
 		lines = append(lines, paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{}))
 	}
 	lines = append(lines, m.footer(w, len(lines)))
+	if m.notice == "" && m.hover.y == len(lines)-1 {
+		if hint := m.formatHint(); hint != nil && composerTop < len(lines)-1 {
+			lines[composerTop] = paint(m.widthMethod, hint, w, 0, nil, spaceview.Style{})
+			m.hits = append(m.hits, hit{x0: 0, x1: w, y: composerTop, area: hitDetail})
+		}
+	}
 	if detail, command := m.chipDetail(); detail != "" && m.overlay == nil && !yourCall {
 		// A Show chip's whole command and file, wrapped over the rows just
 		// above the input (the end of the transcript and the divider),
@@ -540,7 +551,8 @@ func (m *Model) topBar(w int) string {
 		extras = append(extras, part{[]run{deco("  source view", st(t.Capability, true))}, ""})
 	}
 	if m.topic != "" {
-		extras = append(extras, part{[]run{deco("  "+truncate(m.widthMethod, m.topic, 48, "…"), st(t.Text, false))}, ""})
+		topic := m.clipMarked(m.markedRuns(deco(m.topic, st(t.Text, false)), true), 48)
+		extras = append(extras, part{append([]run{deco("  ", st(t.Text, false))}, topic...), ""})
 	}
 	right := []run{deco(state+" ", st(stateFG, true))}
 	budget := max(w-runsWidth(m.widthMethod, right)-1, 0)
@@ -559,6 +571,7 @@ func (m *Model) topBar(w int) string {
 	var left []run
 	x := 0
 	for _, p := range parts {
+		p.runs = m.markLabels(p.runs)
 		pw := runsWidth(m.widthMethod, p.runs)
 		if p.id != "" && x < leftWidth {
 			m.hits = append(m.hits, hit{x0: x, x1: min(x+pw, leftWidth), y: 0, area: hitTop, id: p.id})
@@ -566,6 +579,7 @@ func (m *Model) topBar(w int) string {
 		left = append(left, hoverRuns(p.runs, p.id != "" && m.hovered(hitTop, 0, p.id))...)
 		x += pw
 	}
+	m.trackFormatMarks(left, 0, 0, leftWidth)
 	gap := w - leftWidth - runsWidth(m.widthMethod, right)
 	return paint(m.widthMethod, left, leftWidth, bg, nil, spaceview.Style{}) +
 		spaceview.StyleText(strings.Repeat(" ", max(gap, 0)), spaceview.Style{BG: bg}) +
@@ -679,14 +693,14 @@ func byteCount(n int) string {
 func (m *Model) replyRow(w, y int) string {
 	t := m.theme
 	bg := spaceview.Style{BG: t.Raised}
-	label := strings.TrimPrefix(m.replyLabel(m.replyTo, nil), "↳ ")
+	label := m.replyRuns(m.replyTo, nil, "", spaceview.Style{FG: t.Dim, BG: t.Raised}, action{})
 	cancel := " ✕ "
 	m.hits = append(m.hits, hit{x0: w - 4, x1: w - 1, y: y, area: hitReplyCancel})
 	runs := []run{
 		deco("▌", spaceview.Style{FG: t.Label, BG: t.Raised}),
 		deco(" ↳ Replying to ", spaceview.Style{FG: t.Label, BG: t.Raised, Bold: true}),
-		deco(truncate(m.widthMethod, label, max(w-24, 1), "…"), spaceview.Style{FG: t.Dim, BG: t.Raised}),
 	}
+	runs = append(runs, m.clipMarked(label, max(w-24, 1))...)
 	if m.prepared {
 		// Prepared from a choice: Enter waits for a deliberate edit.
 		runs = append(runs, deco(truncate(m.widthMethod, " · prepared: Tab or type to edit, then Enter", max(w-runsWidth(m.widthMethod, runs)-5, 0), "…"), spaceview.Style{FG: t.Label, BG: t.Raised}))
@@ -694,6 +708,7 @@ func (m *Model) replyRow(w, y int) string {
 	pad := w - runsWidth(m.widthMethod, runs) - m.widthMethod.StringWidth(cancel) - 1
 	runs = append(runs, deco(strings.Repeat(" ", max(pad, 0)), bg))
 	runs = append(runs, hoverRuns([]run{deco(cancel, spaceview.Style{FG: t.Text, BG: t.Surface, Bold: true})}, m.hovered(hitReplyCancel, 0, ""))...)
+	m.trackFormatMarks(runs, 0, y, w)
 	return paint(m.widthMethod, runs, w, t.Raised, nil, spaceview.Style{})
 }
 
@@ -787,7 +802,7 @@ func (m *Model) inputRow(draft []draftRow, n int, first bool, w, y int) string {
 	case n < len(draft):
 		for _, p := range draft[n].parts {
 			if p.fold < 0 {
-				runs = append(runs, deco(p.text, spaceview.Style{FG: t.Bright, BG: bg}))
+				runs = append(runs, m.markedRuns(deco(p.text, spaceview.Style{FG: t.Bright, BG: bg}), false)...)
 				continue
 			}
 			// A collapsed paste: click (or Alt+P beside it) shows its text.
@@ -802,6 +817,7 @@ func (m *Model) inputRow(draft []draftRow, n int, first bool, w, y int) string {
 			runs = append(runs, m.hoverRun(deco(p.text, st), m.hovered(hitFold, p.fold, id)))
 		}
 	}
+	m.trackFormatMarks(runs, 0, y, w)
 	return paint(m.widthMethod, runs, w, bg, nil, spaceview.Style{})
 }
 
@@ -816,8 +832,10 @@ func (m *Model) actionsShown() bool { return m.picked && m.selectedMessage() != 
 func (m *Model) statusRow() bool { return m.notice != "" && (m.actionsShown() || m.reopenOffered()) }
 
 // noticeLine draws the current notice with its level's icon.
-func (m *Model) noticeLine(w int) string {
-	return paint(m.widthMethod, m.noticeRuns(), w, 0, nil, spaceview.Style{})
+func (m *Model) noticeLine(w, y int) string {
+	runs := m.markLabels(m.noticeRuns())
+	m.trackFormatMarks(runs, 0, y, w)
+	return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
 }
 
 func (m *Model) stoppedNoticeLines(w, limit int) []string {
@@ -876,36 +894,48 @@ func (m *Model) footer(w, y int) string {
 	if m.reopenOffered() {
 		return m.reopenFooter(w, y)
 	}
+	if m.notice == "" {
+		if hint := m.formatHint(); hint != nil && m.hover.y != y {
+			return paint(m.widthMethod, hint, w, 0, nil, spaceview.Style{})
+		}
+	}
 	if m.actionsShown() && m.yourCall == nil {
 		msg := m.selectedMessage()
 		who := m.author(msg)
 		runs := []run{deco(" ", dim), deco(iconSlot(m.widthMethod, who.glyph), spaceview.Style{FG: who.color}), deco(who.name, spaceview.Style{FG: who.color, Bold: true}), deco(" "+msg.Time.Local().Format("15:04")+"  ", dim)}
+		runs = m.markLabels(runs)
 		x := runsWidth(m.widthMethod, runs)
 		for i, a := range m.messageActions() {
 			st := spaceview.Style{FG: t.Text, BG: t.Raised}
 			if i == m.actionIndex && m.focus == focusMessages {
 				st = spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true}
 			}
-			chip := " " + a.label + " "
-			if x+m.widthMethod.StringWidth(chip)+1 > w {
+			chip := m.markedRuns(deco(" "+a.label+" ", st), !strings.HasPrefix(a.id, "choice:"))
+			cells := runsWidth(m.widthMethod, chip)
+			if x+cells+1 > w {
 				break
 			}
-			m.hits = append(m.hits, hit{x0: x, x1: x + m.widthMethod.StringWidth(chip), y: y, area: hitFooter, id: a.id})
-			runs = append(runs, hoverRuns([]run{deco(chip, st)}, m.hovered(hitFooter, 0, a.id))...)
+			m.hits = append(m.hits, hit{x0: x, x1: x + cells, y: y, area: hitFooter, id: a.id})
+			runs = append(runs, hoverRuns(chip, m.hovered(hitFooter, 0, a.id))...)
 			runs = append(runs, deco(" ", dim))
-			x += m.widthMethod.StringWidth(chip) + 1
+			x += cells + 1
 		}
 		if m.focus == focusMessages {
 			runs = append(runs, deco(" ←→ Enter · Esc", dim))
 		}
+		m.trackFormatMarks(runs, 0, y, w)
 		return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
 	}
 	chip := m.quoteChip(y)
 	if m.notice != "" {
-		return paint(m.widthMethod, append(chip, m.noticeRuns()...), w, 0, nil, spaceview.Style{})
+		runs := append(chip, m.markLabels(m.noticeRuns())...)
+		m.trackFormatMarks(runs, 0, y, w)
+		return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
 	}
 	if m.suggest == nil && m.sel == nil {
 		if hint := m.hoverHint(); hint != nil {
+			hint = m.markLabels(hint)
+			m.trackFormatMarks(hint, 0, y, w)
 			return paint(m.widthMethod, hint, w, 0, nil, spaceview.Style{})
 		}
 	}
@@ -1038,6 +1068,8 @@ func (m *Model) participantOverlay(members []Member, lines []string, w, top, hei
 				m.hits = append(m.hits, hit{x0: x, x1: w, y: top + i, area: hitPanel, item: rows[i].member, id: memberKey(members[rows[i].member])})
 			}
 		}
+		runs = m.markLabels(runs)
+		m.trackFormatMarks(runs, x, top+i, pw)
 		lines[top+i] = overlayLine(m.widthMethod, lines[top+i], x, paint(m.widthMethod, runs, pw, m.theme.Popup, nil, spaceview.Style{}), w)
 	}
 }

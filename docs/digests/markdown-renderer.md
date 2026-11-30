@@ -136,14 +136,14 @@ component parity, not native terminal, live-room or future file-view behavior.
 4. <a id="source-4"></a> [Sanitization and tabs](../../internal/markdownview/render.go#L10) — `Plain`, `ExpandTabsMap`, fence helpers; width.go owns selected-method clipping.
 5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L38) — `InlineMarkdownMap`; highlight.go holds the existing lexer.
 6. <a id="source-6"></a> [Source mapping](../../internal/markdownview/quote.go#L10) — `SourceMap`, `LineSource`, `TableText`, `LineStart`, `LineEnd`, `Fenced`.
-7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L14) — `SourceSelection.Blank`, `Exact`.
+7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L15) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.
-9. <a id="source-9"></a> [Chat Quote effects](../../internal/chatui/quote.go#L25) — eligibility, source assembly, `quoteSpans`, `quoteSelection`, `insertQuote`; body.go keeps token identity recognition and preview.go keeps preview lookup/cache decisions.
+9. <a id="source-9"></a> [Chat Quote effects](../../internal/chatui/quote.go#L26) — eligibility, source assembly, `quoteSpans`, `quoteSelection`, `insertQuote`; body.go keeps token identity recognition and preview.go keeps preview lookup/cache decisions.
 10. <a id="source-10"></a> [Generic replacements](../../internal/markdownview/replacement.go#L10) — `Replacement`, `ApplyReplacements`; atomic measuring in table_words.go `measuredText`, unbroken wrapping in rows.go `wrapRanges`, quote.go `TableText`.
 11. <a id="source-11"></a> [Replacement geometry](../../internal/markdownview/preview.go#L5) — `TextSub`, `ReplacementBounds`, `ReplacementSourceMap`, `DrawnWhole`, `atomicIn`.
 12. <a id="source-12"></a> [Frozen chat parity](../../internal/chatui/markdown_parity_test.go#L1) — `TestMarkdownFrozenParity`, testdata/markdown-parity.json; no regeneration path.
 13. <a id="source-13"></a> [Plain-consumer regressions](../../internal/markdownview/document_test.go#L15) — generic render/layout, explicit maps, replacement copy/refusal and limit metadata; highlight_test.go retains the lexer corpus.
-14. <a id="source-14"></a> [Subset additions](../../internal/markdownview/improvements_test.go#L64-L320) — list alignment, wrapping, coverage, rules, autolinks, headings and separators against a naive reference. See body.go `parseLines` (L162), `HeadingColor`, `listRanges` (L1174) and `tableSeparators` (L1766), plus inline.go `autolinkEnd`, `listItem` and `alignOrdered`.
+14. <a id="source-14"></a> [Subset additions](../../internal/markdownview/improvements_test.go#L64-L320) — list alignment, wrapping, coverage, rules, autolinks, headings and separators against a naive reference. See body.go `parseLines` (L178), `HeadingColor`, `listRanges` (L1190) and `tableSeparators` (L1793), plus inline.go `autolinkEnd`, `listItem` and `alignOrdered`.
 
 15. <a id="source-15"></a> [Counted table fallbacks](../../internal/markdownview/table_fallback.go#L12) — `TableFitReason`, `labelledTable`, `fitTableInView`; body.go `TableLines`, `FitTableLayout`, `bodyRows`; table_fallback_test.go covers cutoffs, budgets, source/Quote and matched modes; wide_window_test.go covers widening and the widest admitted allocation.
 

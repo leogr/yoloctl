@@ -69,7 +69,7 @@ this key field, so its files are unchanged. [9](#source-9)
 ## Sources
 
 1. <a id="source-1"></a> [Parser](../../internal/markdownview/command.go#L35) — `CommandFences`, `CommandsAllowed`, `CommandArgv`; tests in command_test.go.
-2. <a id="source-2"></a> [Card rows](../../internal/markdownview/body.go#L1235) — `appendCommandRows`, the `dl.Command` layout case; `CommandCard`, `localChip` in document.go.
+2. <a id="source-2"></a> [Card rows](../../internal/markdownview/body.go#L1251) — `appendCommandRows`, the `dl.Command` layout case; `CommandCard`, `localChip` in document.go.
 3. <a id="source-3"></a> [Pinning and Show](../../cmd/yoloctl/presenter_commands.go#L34) — `presenterView.commands`, `followTarget`, `pinCommand`; tests in presenter_commands_test.go.
 4. <a id="source-4"></a> [Follow's view](../../cmd/yoloctl/follow.go#L410) — `followPresenter`.
 5. <a id="source-5"></a> [Chat's view](../../cmd/yoloctl/chat_view.go#L156) — the chat's `presenterView`.

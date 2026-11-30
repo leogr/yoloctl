@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -486,6 +487,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	var rows []string
 	var buttons []string
 	var hint string
+	marked := map[int]overlayFormatRow{}
 	// rowItems maps a row to the clickable item it shows: the channel or
 	// setting index, or -1 for wrapped hints and notes.
 	var rowItems []int
@@ -503,7 +505,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		}
 	case overlayCard:
 		title = o.who.name
-		rows = m.cardRows(inner)
+		rows = m.cardRows(inner, marked)
 		for _, a := range m.cardActions() {
 			switch a {
 			case "attach":
@@ -519,7 +521,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		hint = "Enter runs the first · Esc closes"
 	case overlayChannels:
 		title = "Channels"
-		rows = m.channelPickerRows(inner)
+		rows = m.channelPickerRows(inner, marked)
 		for i := range rows {
 			item := -1
 			if i <= len(m.order) {
@@ -605,12 +607,20 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		}
 		box = append(box, line(b.String()))
 	}
-	box = append(box, dialog.Footer(hint))
 	for n, item := range rowItems {
 		if row := 2 + n - o.scroll; item >= 0 && row >= 2 && row < 2+visible {
 			m.hits = append(m.hits, hit{x0: x, x1: x + boxW, y: y + row, area: hitOverlayRow, item: item})
 		}
 	}
+	for i := range visible {
+		if r, ok := marked[o.scroll+i]; ok {
+			m.trackFormatMarks(r.runs, x+2+r.start, y+2+i, max(inner-r.start, 0))
+		}
+	}
+	if code := m.hoveredFormat(); code != 0 {
+		hint = markdownview.FormatMark + " " + formatHintText(code)
+	}
+	box = append(box, dialog.Footer(hint))
 	m.hits = slices.Insert(m.hits, under, hit{x0: x, x1: x + boxW, y: y, y1: y + len(box), area: hitOverlay})
 	out := slicesClone(base)
 	for i, s := range box {
@@ -619,6 +629,24 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		}
 	}
 	return out
+}
+
+type overlayFormatRow struct {
+	start int
+	runs  []run
+}
+
+// overlayText keeps the mark's runs for hit testing after the panel's
+// horizontal and vertical placement are known.
+func (m *Model) overlayText(marked map[int]overlayFormatRow, n int, prefix string, value run, width int) string {
+	runs := m.markedRuns(value, true)
+	if width > 0 {
+		runs = m.clipMarked(runs, width)
+	}
+	if marked != nil {
+		marked[n] = overlayFormatRow{start: m.widthMethod.StringWidth(prefix), runs: runs}
+	}
+	return prefix + paint(m.widthMethod, runs, runsWidth(m.widthMethod, runs), 0, nil, spaceview.Style{})
 }
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
@@ -730,7 +758,7 @@ func (m *Model) nickField() string {
 
 // channelPickerRows lists the open channels with unread counts, mentions,
 // membership and topic, plus how to join another.
-func (m *Model) channelPickerRows(inner int) []string {
+func (m *Model) channelPickerRows(inner int, marked map[int]overlayFormatRow) []string {
 	t := m.theme
 	var rows []string
 	for i, name := range m.order {
@@ -757,10 +785,15 @@ func (m *Model) channelPickerRows(inner int) []string {
 		if v == m.cur {
 			notes = append(notes, "shown")
 		}
+		dim := spaceview.Style{FG: t.Dim}
+		row += spaceview.StyleText(strings.Join(notes, " · "), dim)
 		if v.topic != "" {
-			notes = append(notes, truncate(m.widthMethod, v.topic, max(inner-40, 8), "…"))
+			if len(notes) > 0 {
+				row += spaceview.StyleText(" · ", dim)
+			}
+			row = m.overlayText(marked, len(rows), row, deco(v.topic, dim), max(inner-40, 8))
 		}
-		rows = append(rows, row+spaceview.StyleText(strings.Join(notes, " · "), spaceview.Style{FG: t.Dim}))
+		rows = append(rows, row)
 	}
 	marker := "  "
 	if m.overlay.index == len(m.order) {
@@ -780,12 +813,14 @@ func (m *Model) channelPickerRows(inner int) []string {
 	return rows
 }
 
-func (m *Model) cardRows(inner int) []string {
+func (m *Model) cardRows(inner int, marked map[int]overlayFormatRow) []string {
 	t := m.theme
 	o := m.overlay
 	w := o.who
+	var rows []string
 	field := func(label, value string, st spaceview.Style) string {
-		return spaceview.StyleText(fitPlain(m.widthMethod, label, 14), spaceview.Style{FG: t.Dim}) + spaceview.StyleText(value, st)
+		prefix := spaceview.StyleText(fitPlain(m.widthMethod, label, 14), spaceview.Style{FG: t.Dim})
+		return m.overlayText(marked, len(rows), prefix, deco(value, st), 0)
 	}
 	role := "agent"
 	if w.human {
@@ -795,11 +830,11 @@ func (m *Model) cardRows(inner int) []string {
 		role += " (you)"
 	}
 	token := m.mentionToken(w.nick, w.account)
-	rows := []string{
+	rows = []string{
 		spaceview.StyleText(iconSlot(m.widthMethod, w.glyph), spaceview.Style{FG: w.color}) + spaceview.StyleText(w.name, spaceview.Style{FG: w.color, Bold: true}),
 		"",
-		field("Nick", "@"+token, spaceview.Style{FG: t.Text}),
 	}
+	rows = append(rows, field("Nick", "@"+token, spaceview.Style{FG: t.Text}))
 	if o.member != nil && !strings.EqualFold(o.member.Nick, token) {
 		// One connection's live alias; mentions use the saved nick.
 		rows = append(rows, field("Connection", "@"+oneLine(o.member.Nick), spaceview.Style{FG: t.Dim}))

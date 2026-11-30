@@ -13,7 +13,7 @@ import (
 func stateRow(m *Model, account string) string {
 	m.openCard(account[1:], account)
 	defer func() { m.overlay = nil }()
-	for _, line := range strings.Split(ansi.Strip(strings.Join(m.cardRows(100), "\n")), "\n") {
+	for _, line := range strings.Split(ansi.Strip(strings.Join(m.cardRows(100, nil), "\n")), "\n") {
 		if strings.Contains(line, "State ") {
 			return strings.TrimSpace(line)
 		}

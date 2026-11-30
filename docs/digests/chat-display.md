@@ -39,8 +39,15 @@ C/C++, Java, C#, Kotlin, Swift, Ruby, PHP, Lua, shells, SQL, Dockerfile, Make,
 JSON, YAML, TOML, diff), carrying block comments and multi-line strings across
 lines; it only styles bytes, and other languages stay plain.
 [2](#source-2) [6](#source-6) [7](#source-7) Bare URLs and `@mentions` are
-click targets; own mentions stand out. Source mode shows the original; incoming
-controls are inert. [2](#source-2) [3](#source-3) [4](#source-4)
+click targets; own mentions stand out. Source mode shows Markdown syntax.
+Incoming terminal controls are inert. [2](#source-2) [3](#source-3) [4](#source-4)
+
+[FACT] In chat message text including source view, the display replaces
+U+202A–U+202E and U+2066–U+2069 with amber `⟐`. Topics, names and
+one-line notices replace Unicode format characters (category Cf). The channel
+picker marks topics, and the participant card marks away reasons. A
+generated mark is inert and hovering it names the original code point.
+Alt+Y and code copy keep the original bytes. [10](#source-10) [11](#source-11)
 
 [FACT] Chat layout uses its renderer-compatible width method throughout wrapping,
 tables, tab expansion, composer geometry and chrome; supported mode-2027 reports
@@ -56,4 +63,6 @@ switch from wcwidth to grapheme widths. [8](#source-8)
 6. <a id="source-6"></a> [Code highlighting](../../internal/markdownview/highlight.go#L182) — `syntaxes`, `syntaxFor`, `tokenStyle`, `highlightLine`; shared body.go owns code-card/copy geometry.
 7. <a id="source-7"></a> [Code-block regressions](../../internal/chatui/codeblock_test.go#L41) — exact copy, clipboard off, empty and narrow cards; shared markdownview/highlight_test.go tests lexer classes/state/fallback/tiling, chat highlight_test.go keeps the view integration.
 8. <a id="source-8"></a> [Width methods and invalidation](chat-width.md).
-9. <a id="source-9"></a> [Reused rows](../../internal/chatui/transcript.go#L440) — `assembleRows`, `assembledBody.reuses`, the `rowCache` use in `transcript`; tests in rowcache_test.go.
+9. <a id="source-9"></a> [Reused rows](../../internal/chatui/transcript.go#L441) — `assembleRows`, `assembledBody.reuses`, the `rowCache` use in `transcript`; tests in rowcache_test.go.
+10. <a id="source-10"></a> [Message marks](../../internal/markdownview/format_marks.go#L10) — `IsReorderingControl` and `MarkFormats`; `DisplayLine.CopyText` in body.go.
+11. <a id="source-11"></a> [Label and hover marks](../../internal/chatui/format_marks.go#L16) — `markedRuns`, `markLabels`, `trackFormatMarks` and `formatHint`; format_marks_test.go.

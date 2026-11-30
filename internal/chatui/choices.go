@@ -72,7 +72,7 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	t := m.theme
 	line := len(m.bodyCache[key].lines) + lineChoices
 	rows := []transcriptRow{{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent),
-		deco(truncate(m.widthMethod, c.Prompt, width, "…"), spaceview.Style{FG: t.Text, Bold: true}))}}
+		m.clipMarked(m.markedRuns(deco(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}), false), width)...)}}
 	confirmed := msg.ID != ""
 	var cur []run
 	used := 0
@@ -89,8 +89,14 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 		if label == "" {
 			shown = writeReplyLabel
 		}
-		text := " " + truncate(m.widthMethod, shown, max(width-2, 1), "…") + " "
-		w := m.widthMethod.StringWidth(text)
+		style := spaceview.Style{FG: t.Text, BG: t.Surface, Bold: label != ""}
+		act := action{Kind: actChoice, Value: label, Extra: key}
+		if !confirmed {
+			style, act = spaceview.Style{FG: t.Faint, BG: t.Surface}, action{}
+		}
+		labelRuns := m.clipMarked(m.markedRuns(run{Text: shown, Style: style, Act: act}, false), max(width-2, 1))
+		labelRuns = buttonRuns(labelRuns, style, act)
+		w := runsWidth(m.widthMethod, labelRuns)
 		if used > 0 && used+1+w > width {
 			flush()
 		}
@@ -98,13 +104,7 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 			cur = append(cur, deco(" ", spaceview.Style{}))
 			used++
 		}
-		style := spaceview.Style{FG: t.Text, BG: t.Surface, Bold: label != ""}
-		act := action{Kind: actChoice, Value: label, Extra: key}
-		if !confirmed {
-			// A send not yet echoed has no reference to reply to.
-			style, act = spaceview.Style{FG: t.Faint, BG: t.Surface}, action{}
-		}
-		cur = append(cur, run{Text: text, Style: style, Act: act})
+		cur = append(cur, labelRuns...)
 		used += w
 	}
 	flush()

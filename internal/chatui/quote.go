@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,7 +29,7 @@ func (m *Model) quoteTarget() (int, string, string) {
 	}
 	parts := m.selectedParts(*m.sel)
 	switch {
-	case len(parts) == 0 || len(parts) == 1 && parts[0].text == "":
+	case len(parts) == 0 || len(parts) == 1 && parts[0].text == "" && !m.wholeMarkedSelection(parts[0].index):
 		return -1, "", quoteNoHighlight
 	case len(parts) > 1:
 		return -1, "", quoteSeveral
@@ -36,6 +37,33 @@ func (m *Model) quoteTarget() (int, string, string) {
 		return -1, "", quoteUnconfirmed
 	}
 	return parts[0].index, parts[0].text, ""
+}
+
+// A full highlight of a message made of marks has original source to
+// quote even if it contributes nothing to the drag clipboard.
+func (m *Model) wholeMarkedSelection(index int) bool {
+	ia, la, oa, ib, lb, ob, ok := m.ordered(*m.sel)
+	if !ok || ia != index || ib != index {
+		return false
+	}
+	lines := m.body(&m.messages[index], max(m.lastTextWidth, 1)).lines
+	return wholeBody(lines, la, oa, lb, ob) && slices.ContainsFunc(lines, func(line displayLine) bool {
+		return slices.ContainsFunc(line.Pieces, func(p piece) bool { return p.Act.Kind == markdownview.IntentFormatMark })
+	})
+}
+
+func wholeBody(lines []displayLine, la, oa, lb, ob int) bool {
+	if len(lines) == 0 || lb < 0 || lb >= len(lines) {
+		return false
+	}
+	first, last := 0, len(lines)-1
+	for first < last && lines[first].Decor {
+		first++
+	}
+	for last > first && lines[last].Decor {
+		last--
+	}
+	return la <= first && oa == 0 && lb >= last && ob == len(lines[lb].Text)
 }
 
 // quotable reports whether Quote would act now, so the chip is offered.
@@ -91,7 +119,9 @@ func (m *Model) quoteSource(i int) ([]quoteLine, bool, string) {
 	for n := la; n <= lb; n++ {
 		tables = tables || lines[n].Table != nil
 	}
+	q.omitFormat = true
 	if !tables {
+		q.omitFormat = !wholeBody(lines, la, oa, lb, ob)
 		src, why := q.exact(la, oa, lb, ob, true, true)
 		if why == "" && src == "" {
 			why = quoteCut
@@ -164,11 +194,12 @@ func sourceLines(src string) []quoteLine {
 
 // quoteSpans is one message's display lines and where they come from.
 type quoteSpans struct {
-	lines []displayLine
-	srcs  []lineSrc
-	text  string // plain(message text)
-	m     *Model
-	body  cachedBody // the message's body: its drawings render quoted fences
+	lines      []displayLine
+	srcs       []lineSrc
+	text       string // plain(message text)
+	m          *Model
+	body       cachedBody // the message's body: its drawings render quoted fences
+	omitFormat bool
 }
 
 // blank reports whether display lines from through to are all blank source
@@ -184,7 +215,7 @@ func (q quoteSpans) blank(from, to int) bool {
 // starts or ends inside line la or lb; any other side takes whole source
 // lines, line breaks and markers included.
 func (q quoteSpans) exact(la, oa, lb, ob int, startEdge, endEdge bool) (string, string) {
-	text, ok := (markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, Render: func(s string) string { return rendered(s, q.m.source, q.m, q.body) }}).Exact(la, oa, lb, ob, startEdge, endEdge)
+	text, ok := (markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, OmitFormat: q.omitFormat, Render: func(s string) string { return rendered(s, q.m.source, q.m, q.body) }}).Exact(la, oa, lb, ob, startEdge, endEdge)
 	if !ok {
 		return "", quoteCut
 	}
@@ -197,7 +228,7 @@ func rendered(text string, source bool, m *Model, body cachedBody) string {
 	// Card rows are decoration, never copied: the copyable text has none.
 	for _, dl := range displayLinesMap(m.widthMethod, text, source, m.theme, m.self, nil, diagramBySource(body), nil, "", nil, body.images, body.links) {
 		if !dl.Decor {
-			out = append(out, dl.Text)
+			out = append(out, dl.CopyText(0, len(dl.Text)))
 		}
 	}
 	return strings.Join(out, "\n")

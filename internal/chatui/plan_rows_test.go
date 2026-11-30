@@ -141,7 +141,7 @@ func TestOpenCardFollowsTheDeclaration(t *testing.T) {
 	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "gemini"}, Runtime: map[string]AgentRuntime{
 		"mastra": {Model: RuntimeValue{"gemini-3", SourceStatusLine}, Plan: plan, PlanOwner: "claude @first"}}})
 	m.openCard("astra", "mastra")
-	card := strings.Join(m.cardRows(100), "\n")
+	card := strings.Join(m.cardRows(100, nil), "\n")
 	if !strings.Contains(card, "gemini") || !strings.Contains(card, "claude @first: 5h 41%") {
 		t.Fatalf("edited card:\n%s", card)
 	}
@@ -150,7 +150,7 @@ func TestOpenCardFollowsTheDeclaration(t *testing.T) {
 	if m.overlay == nil || m.overlay.kind != overlayCard {
 		t.Fatal("the card closed")
 	}
-	card = ansi.Strip(strings.Join(m.cardRows(100), "\n"))
+	card = ansi.Strip(strings.Join(m.cardRows(100, nil), "\n"))
 	if !strings.Contains(card, "Agent         claude") || strings.Contains(card, "gemini") || !strings.Contains(card, "Plan          5h 41%") {
 		t.Fatalf("restored card:\n%s", card)
 	}
