@@ -127,7 +127,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — selection helpers.
-2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L50) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L967, Args/RunE validation at L1008–L1020.
+2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L50) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L967, Args/RunE validation at L1008–L1024.
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L21-L314) — `Depth` through `ResolveSpace`.
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
 5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1676) — runtime list JSON.

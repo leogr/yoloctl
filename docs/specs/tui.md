@@ -187,8 +187,9 @@ with recorded deviations; source view applies none. [43](#source-43) [53](#sourc
 command card: it shows and copies the command as the palette of that window
 would run it, with the space written in, and offers **Show** for a file view
 it can open. In a host TUI, `box list`, `box exec` on an ordinary running
-box, and `box start`, `box stop` and `box restart` of an ordinary box of the
-pane's space also offer **▶ Run**, bound to the disk and box the chip shows;
+box, `box start`, `box stop` and `box restart` of an ordinary box, and
+`box logs` of the pane's
+space also offer **▶ Run**, bound to the disk and box the chip shows [79](#source-79);
 the controller checks both before the first effect. `box destroy`, `box
 recreate`, `box cache clear`, `box exec` on a privileged box or the chat
 server, a start or restart that launches a stopped privileged box, and the
@@ -634,3 +635,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 76. <a id="source-76"></a> [Chat remembered unsent drafts](../digests/chat-drafts.md).
 77. <a id="source-77"></a> [Dialog frames and controls](../digests/tui-dialog-style.md).
 78. <a id="source-78"></a> [Shared message pins](../digests/chat-pins.md).
+79. <a id="source-79"></a> [Box lifecycle and read chips](../digests/tui-command-lifecycle.md).

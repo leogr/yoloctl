@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/spacelock"
@@ -19,7 +20,8 @@ import (
 func TestLifecycleWarning(t *testing.T) {
 	ordinary := runTarget{Name: "review", ID: testBoxID}
 	privileged := runTarget{Name: "review", ID: testBoxID, Privileged: true}
-	running := runTarget{Name: "review", ID: testBoxID, Privileged: true, Running: true}
+	running := runTarget{Name: "review", ID: testBoxID, Privileged: true, Running: true, Continuable: true}
+	older := runTarget{Name: "review", ID: testBoxID, Privileged: true, Running: true} // an older endpoint protocol
 	server := runTarget{Name: "review", ID: testBoxID, Server: true, Running: true}
 	for _, tc := range []struct {
 		name, method string
@@ -32,7 +34,9 @@ func TestLifecycleWarning(t *testing.T) {
 		{"start a stopped privileged box", "box.start", privileged, []string{warnPrivilegedStart}},
 		{"restart a stopped privileged box (it launches it)", "box.restart", privileged, []string{warnPrivilegedStart}},
 		{"restart a running privileged box (an operator may)", "box.restart", running, nil},
+		{"restart a running privileged box on an older protocol (host launch)", "box.restart", older, []string{warnPrivilegedStart}},
 		{"stop a running privileged box", "box.stop", running, nil},
+		{"stop one on an older protocol", "box.stop", older, nil},
 		{"stop a stopped privileged box", "box.stop", privileged, nil},
 		{"start the chat server", "box.start", server, []string{warnServerLifecycle}},
 		{"stop the chat server (an operator may)", "box.stop", server, nil},
@@ -232,5 +236,75 @@ func TestChipTabOffersNoRecreate(t *testing.T) {
 	presented = &presentClaim{Class: controller.PresentRun, Space: "dev", DiskID: testDisk, BoxID: testBoxID}
 	if recreateOfferInteractive(&cobra.Command{}) {
 		t.Fatal("a chip's tab offered a recreate")
+	}
+}
+
+// A one-click chip's launch is held to the operator's rules even when the
+// host runs it; a confirmed one keeps the host's authority.
+func TestOneClickLaunchHasOperatorAuthority(t *testing.T) {
+	host := withControllerPrincipal(t.Context(), controller.Principal{})
+	if !hostLaunchAuthority(host) {
+		t.Fatal("the host's own request")
+	}
+	if hostLaunchAuthority(withPresentedRequest(host, &controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: testBoxID})) {
+		t.Fatal("a one-click chip kept the host's launch authority")
+	}
+	if !hostLaunchAuthority(withPresentedRequest(host, &controller.Present{Class: controller.PresentConfirm, DiskID: testDisk, BoxID: testBoxID, Warning: []string{warnPrivilegedStart}})) {
+		t.Fatal("a confirmed launch lost the host's authority")
+	}
+	err := (&privilegedLaunchError{space: "dev", box: "review", reason: "its existing container is privileged", chip: true}).Error()
+	if !strings.Contains(err, "one-click chip") || !strings.Contains(err, "Nothing was started") {
+		t.Fatal(err)
+	}
+}
+
+// A running privileged container is continuable only as a verified
+// privileged launch on the current endpoint protocol.
+func TestRunTargetContinuable(t *testing.T) {
+	previous := classifyRuntimeFn
+	t.Cleanup(func() { classifyRuntimeFn = previous })
+	for _, tc := range []struct {
+		name     string
+		protocol string
+		want     bool
+	}{{"current protocol", boxendpoint.ProtocolVersion, true}, {"older protocol", "0", false}} {
+		classifyRuntimeFn = func(*container.Details) agentbox.RuntimeEvidence {
+			return agentbox.RuntimeEvidence{Mode: agentbox.RuntimeModePrivileged, AnyPrivileged: true, Protocol: tc.protocol}
+		}
+		if got := verdictRunTarget(declared(testBoxID, true), nil, confinedDetails()); got.Continuable != tc.want {
+			t.Errorf("%s: %+v", tc.name, got)
+		}
+	}
+}
+
+// Beside a busy space the check reads the box twice: a declaration paired
+// with a container that replaced it between the reads stops nothing.
+func TestPresentedBusyStopRefusesAMixedPair(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	previousTry, previousBeside, previousObserve := trySpaceOperationLockFn, stopBoxBesideFn, observeRunTargetsFn
+	t.Cleanup(func() {
+		trySpaceOperationLockFn, stopBoxBesideFn, observeRunTargetsFn = previousTry, previousBeside, previousObserve
+	})
+	trySpaceOperationLockFn = func(context.Context, string) (func(), error) { return nil, spacelock.ErrBusy }
+	reads := []string{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+	n := 0
+	observeRunTargetsFn = func(context.Context, string, []string) ([]runTarget, error) {
+		c := reads[min(n, 1)]
+		n++
+		return []runTarget{{Name: "review", ID: testBoxID, Running: true, container: c}}, nil
+	}
+	stopped := false
+	stopBoxBesideFn = func(*cobra.Command, string, besideSteps) (bool, error) { stopped = true; return true, nil }
+	root := &cobra.Command{Use: "yoloctl", SilenceUsage: true, SilenceErrors: true}
+	box := &cobra.Command{Use: "box"}
+	stop := &cobra.Command{Use: "stop", Args: cobra.ExactArgs(1), RunE: func(*cobra.Command, []string) error { return nil }}
+	stop.Flags().String("space", "work", "")
+	box.AddCommand(stop)
+	root.AddCommand(box)
+	registerSpaceOperations(root)
+	root.SetArgs([]string{"box", "stop", "review", "--space", "work"})
+	err := root.ExecuteContext(withPresentedRequest(t.Context(), &controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: testBoxID}))
+	if stopped || err == nil || !strings.Contains(err.Error(), "changed while it was checked") {
+		t.Fatalf("stopped %v: %v", stopped, err)
 	}
 }

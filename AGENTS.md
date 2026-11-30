@@ -301,10 +301,13 @@ space, even when it has no boxes. It can also run `box exec` on an ordinary
 running box, on the disk and with the declaration ID the chip showed, that is
 not the space's chat server. For exec, the card shows the program and
 arguments; that program can change files inside the box. `box start`, `box
-stop` and `box restart` are one click on such a box, stopped or running, and a
-running privileged box's stop or restart too, as an operator may. `box
-destroy`, `box recreate`, launching a stopped privileged box, the chat server's
-start or restart and every other command need the person's confirmation first. The
+stop` and `box restart` are one click on an ordinary box, stopped or running,
+and so are a privileged box's or the chat server's stop and a running
+privileged launch's restart, as an operator may; so is `box logs` of any
+declared box. A
+one-click line keeps the operator's launch rules. `box destroy`, `box
+recreate`, any other privileged launch, the chat server's start or restart and
+every other command need the person's confirmation first. The
 controller checks the command and the target before the first effect. A box's
 TUI, passthrough and terminal output never send it. Preserve passthrough's terminal-only boundary;
 see [host integrations](docs/digests/host-integrations.md) for exact limits.

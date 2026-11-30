@@ -281,6 +281,8 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 			// destroy, recreate, cache clear: always asked, stopped or not
 			// (each command keeps its own refusals).
 			warning = presentWarning(line.method, line.flags, t)
+		case readLines[line.method]:
+			// the named reads: one click on any declared box with an ID.
 		case lifecycleLines[line.method] && launches(line.method) && t.Unverified:
 			card.Note = where + "'s runtime cannot be verified as confined"
 			return

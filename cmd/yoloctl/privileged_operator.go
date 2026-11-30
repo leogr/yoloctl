@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
@@ -48,9 +49,14 @@ const (
 // that saved a declaration first reports that with savedDeclarationError.
 type privilegedLaunchError struct {
 	space, box, reason string
+	chip               bool // a one-click chip's line, held to the operator's rules
 }
 
 func (e *privilegedLaunchError) Error() string {
+	if e.chip {
+		return fmt.Sprintf("a one-click chip cannot start privileged box %s: %s. Nothing was started; click the chip again to confirm the launch, or start it yourself (yoloctl box start %s --space %s)",
+			e.box, e.reason, e.box, e.space)
+	}
 	return fmt.Sprintf("box operators cannot start privileged box %s: %s; only the host starts it (yoloctl box start %s --space %s), after which operators may use, restart or recreate it while it runs",
 		e.box, e.reason, e.box, e.space)
 }
@@ -63,14 +69,14 @@ func guardPrivilegedLaunch(ctx context.Context, cfg *agentbox.Config, launch pri
 	if why == "" {
 		return nil
 	}
-	if currentControllerPrincipal(ctx).Admin() {
+	if hostLaunchAuthority(ctx) {
 		logging.L().LogAttrs(ctx, slog.LevelWarn, fmt.Sprintf("launching box %s as privileged (%s)", cfg.Name, why), prettylog.Actor(logging.Box), slog.String(prettylog.KeyErr, agentbox.PrivilegedAuthority))
 		return nil
 	}
 	if inspectErr == nil && continuesPrivilegedRuntime(ctx, cfg, launch, details) {
 		return nil
 	}
-	return asUserError(&privilegedLaunchError{space: cfg.Space, box: cfg.Name, reason: why + launchGap(launch, details, inspectErr)})
+	return asUserError(&privilegedLaunchError{space: cfg.Space, box: cfg.Name, reason: why + launchGap(launch, details, inspectErr), chip: presentedOneClick(ctx)})
 }
 
 // launchGap says why a privileged launch continues no host-started runtime.
@@ -156,7 +162,7 @@ type privilegedRestart struct {
 // running privileged launch; the returned context then authorizes starting
 // that same container once, and callers keep it to the start leg.
 func authorizePrivilegedRestart(ctx context.Context, runtime operatorChatRuntime, space, name string) (context.Context, error) {
-	if currentControllerPrincipal(ctx).Admin() {
+	if hostLaunchAuthority(ctx) {
 		return ctx, nil
 	}
 	cfg, err := loadManagedAgentbox(space, name)
@@ -169,9 +175,22 @@ func authorizePrivilegedRestart(ctx context.Context, runtime operatorChatRuntime
 		return ctx, nil
 	}
 	if inspectErr != nil || !runningPrivilegedLaunch(details) {
-		return ctx, asUserError(&privilegedLaunchError{space: space, box: name, reason: why + launchGap(launchRestart, details, inspectErr)})
+		return ctx, asUserError(&privilegedLaunchError{space: space, box: name, reason: why + launchGap(launchRestart, details, inspectErr), chip: presentedOneClick(ctx)})
 	}
 	return context.WithValue(ctx, privilegedRestartKey{}, privilegedRestart{space: space, box: name, id: details.ID}), nil
+}
+
+// hostLaunchAuthority reports whether a launch runs with the host's own
+// authority: a host request, but not a one-click chip's line, which is held
+// to what an operator could do (a confirmed one keeps the host's).
+func hostLaunchAuthority(ctx context.Context) bool {
+	return currentControllerPrincipal(ctx).Admin() && !presentedOneClick(ctx)
+}
+
+// presentedOneClick reports whether this request is a chip's one-click line.
+func presentedOneClick(ctx context.Context) bool {
+	p := presentedRequest(ctx)
+	return p != nil && p.Class == controller.PresentRun
 }
 
 // guardOperatorPrivilegedCreate refuses an operator create or copy that would

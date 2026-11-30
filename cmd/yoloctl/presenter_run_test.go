@@ -52,8 +52,8 @@ func TestRunArgvIsTheFixedList(t *testing.T) {
 		{"box exec review --space dev --bogus -- ls", "", false},
 		{"box destroy review --space dev", "", false},
 		{"box recreate review --space dev", "", false},
-		{"box logs review --space dev", "", false},
-		{"box show review --space dev", "", false},
+		{"box copy review other --space dev", "", false},
+		{"box reconcile review --space dev", "", false},
 		{"space list", "", false},
 		{"follow --space dev -- /p/notes.md", "", false},
 	} {

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -128,7 +129,14 @@ var runLines = map[string]runLine{
 	"box.start":   {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.stop":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.restart": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
+	// The named reads are one click on any declared box with an ID; each
+	// is checked where it reads (runPresentedRead).
+	"box.logs": {flags: map[string]bool{"space": true, "follow": true}, args: oneBox, box: true},
 }
+
+// readLines are the named reads: they take no lock, so a chip's read is
+// checked around the read itself.
+var readLines = map[string]bool{"box.logs": true}
 
 // lifecycleLines are the lines whose class comes from presentWarning on
 // any target, stopped or running: one click when it names nothing.
@@ -232,7 +240,11 @@ func presentWarning(method string, flags map[string][]string, t runTarget) []str
 		if t.Server {
 			out = append(out, warnServerLifecycle)
 		}
-		if t.Privileged && !t.Running {
+		// A restart continues a running privileged launch only as an
+		// operator may: on the current endpoint protocol. Anything else
+		// launches it with the host's authority.
+		continues := method == "box.restart" && t.Continuable || method == "box.start" && t.Running
+		if t.Privileged && !continues {
 			out = append(out, warnPrivilegedStart)
 		}
 	}
@@ -491,6 +503,9 @@ type runTarget struct {
 	Unverified bool `json:"unverified,omitempty"`
 	Server     bool `json:"server,omitempty"`
 	Ephemeral  bool `json:"ephemeral,omitempty"`
+	// Continuable: a running privileged launch on the current endpoint
+	// protocol, which an operator may restart (currentPrivilegedLaunch).
+	Continuable bool `json:"continuable,omitempty"`
 	// container is the inspected container's ID ("" when there is none),
 	// for the worker's own checks; never sent to a view.
 	container string
@@ -530,6 +545,7 @@ func verdictRunTarget(box boxstate.Box, room *managedchat.Room, details *contain
 		evidence := classifyRuntimeFn(details)
 		t.Privileged = t.Privileged || evidence.AnyPrivileged
 		t.Unverified = evidence.Mode == agentbox.RuntimeModeUnknown
+		t.Continuable = t.Running && evidence.Mode == agentbox.RuntimeModePrivileged && evidence.Protocol == boxendpoint.ProtocolVersion
 	}
 	// Liveness first, then verification: a stopped box or an unverified
 	// runtime is no exec target of either class.
@@ -622,14 +638,59 @@ func checkPresentedBox(cmd *cobra.Command, space, name string, p *controller.Pre
 	return t, asUserError(presentedConfirmRefusal(space, method, flags, t, p))
 }
 
+// runPresentedRead runs a named read a chip started: box logs, which
+// takes no lock. The box must be the one the chip showed, read twice to the
+// same declaration and container (checkPresentedSettled); the stream then
+// follows that container by its ID for its lifetime. Reads that answer from
+// several lookups by name (show, inspect, session) stay Copy.
+func runPresentedRead(cmd *cobra.Command, args []string, space string, p *controller.Present, read func(*cobra.Command, []string) error) error {
+	before, err := checkPresentedSettled(cmd, space, args[0], p)
+	if err != nil {
+		return err
+	}
+	if before.container == "" {
+		return asUserError(fmt.Errorf("%s/%s has no container to read logs from. Nothing was read", space, args[0]))
+	}
+	cmd.SetContext(context.WithValue(cmd.Context(), presentedContainerKey{}, before.container))
+	return read(cmd, args)
+}
+
+// checkPresentedSettled is checkPresentedBox where no lock is held: the
+// verdict pairs a declaration with a container inspected by name after it,
+// so a second read must find the same pair before either is trusted.
+func checkPresentedSettled(cmd *cobra.Command, space, name string, p *controller.Present) (runTarget, error) {
+	first, err := checkPresentedBox(cmd, space, name, p)
+	if err != nil {
+		return first, err
+	}
+	second, err := checkPresentedBox(cmd, space, name, p)
+	if err == nil && second.container != first.container {
+		err = asUserError(fmt.Errorf("%s/%s changed while it was checked. Nothing was run; click the chip again", space, name))
+	}
+	return second, err
+}
+
+type presentedContainerKey struct{}
+
+// presentedContainer is the container ID a chip's box logs streams, or "".
+func presentedContainer(ctx context.Context) string {
+	id, _ := ctx.Value(presentedContainerKey{}).(string)
+	return id
+}
+
 // presentedBesideSteps binds a presented stop beside a running operation,
-// which holds no lock, to the container its check read: the stop's own
-// read of the box must find that container (or none), never a replacement
-// made in between.
+// which holds no lock, to the container its check read: the stop's
+// selection of the box must find that container (or none), never a
+// replacement made in between. Only that first read is bound; the stop's
+// final observation reports whatever the box shows then, as for any stop.
 func presentedBesideSteps(steps besideSteps, space, name, container string) besideSteps {
-	read := steps.read
+	read, selected := steps.read, false
 	steps.read = func(ctx context.Context) (boxTarget, error) {
 		got, err := read(ctx)
+		if selected {
+			return got, err
+		}
+		selected = true
 		if err == nil && !got.Absent && got.ID != container {
 			return boxTarget{}, asUserError(fmt.Errorf("%s/%s's container changed since the chip's box was checked. Nothing was stopped", space, name))
 		}
