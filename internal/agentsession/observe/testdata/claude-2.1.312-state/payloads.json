@@ -78,12 +78,25 @@
     }
   },
   {
+    "name": "ask-user-question-request",
+    "evidence": "Captured, Claude Code 2.1.312 A+ (2026-10-28): PermissionRequest-1793210056200256870.json",
+    "raw_sha256": "7bce45087f56cceb1e6fcf0f8dffa216702646ed9eb7fd31f373eb637978a053",
+    "normalization": "session_id and prompt_id replaced with fixture UUIDs; only event and tool_name kept with them",
+    "payload": {
+      "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "prompt_id": "ea17b26b-0777-4318-9c22-0fd629cfac00",
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "AskUserQuestion"
+    }
+  },
+  {
     "name": "permission_prompt-ask-user-question",
     "evidence": "Captured, Claude Code 2.1.312 A+ (2026-10-28): Notification-1793210062200102297.json; AskUserQuestion prompt paired with PermissionRequest-1793210056200256870.json",
     "raw_sha256": "ed7c9f26f486c224276dda75a31474d47b2fa0da8ff4537d8c25a520cf124a42",
-    "normalization": "session_id replaced with the shared fixture UUID; transcript_path, cwd, scratchpad_dir, prompt_id and message stripped",
+    "normalization": "session_id and prompt_id replaced with fixture UUIDs; transcript_path, cwd, scratchpad_dir and message stripped",
     "payload": {
       "session_id": "04255c19-bd66-4b0b-afeb-30636678c393",
+      "prompt_id": "ea17b26b-0777-4318-9c22-0fd629cfac00",
       "hook_event_name": "Notification",
       "notification_type": "permission_prompt"
     }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/spf13/cobra"
@@ -84,6 +85,7 @@ func copyFeature(src, newName string) error {
 	if err != nil {
 		return err
 	}
+	f = agentboximage.EffectiveFeature(f)
 	f.Name = newName
 	return features.SaveUser(f)
 }
@@ -93,6 +95,7 @@ func writeFeatureShow(w io.Writer, name string) error {
 	if err != nil {
 		return err
 	}
+	f = agentboximage.EffectiveFeature(f)
 	source := "custom"
 	if features.IsBuiltin(name) {
 		source = "built-in"
@@ -126,6 +129,7 @@ func writeFeatureShow(w io.Writer, name string) error {
 }
 
 func writeFeatureShowJSON(w io.Writer, f features.Feature, builtin bool) error {
+	f = agentboximage.EffectiveFeature(f)
 	type installJSON struct {
 		Kind       string `json:"kind"`
 		Package    string `json:"package,omitempty"`

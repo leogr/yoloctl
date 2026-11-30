@@ -104,7 +104,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L46-L51) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L115.
 4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L139-L223) — `TestAgentObserveAgyInstall`; `STATES` against the reader in `TestAgentObserveWriterMatchesReaderBounds`.
 5. <a id="source-5"></a> [Writer](../../internal/features/agent-observe.py#L333-L393) — `AGY_STATES`, `agy_percent`, `agy_record`; `read_settings`, `chained_command`, `agy_command` at L870/L888/L898, `statusline` at L1027, `main` at L1062.
-6. <a id="source-6"></a> [Writer regressions](../../scripts/test_agent_observe.py#L477-L636) — `AgyWriterTests`, `AgyHandOverTests`.
+6. <a id="source-6"></a> [Writer regressions](../../scripts/test_agent_observe.py#L557-L716) — `AgyWriterTests`, `AgyHandOverTests`.
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../internal/features/agy-launch.py#L8-L30) — `OBSERVE`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../internal/features/agy_test.go#L8-L48) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.

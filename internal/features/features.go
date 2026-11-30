@@ -364,7 +364,7 @@ func validateOCIPlans(featureNames []string, plans []ocifeature.Plan) error {
 // (no Install) contribute nothing to the image.
 //
 // Output is deterministic for a given input (feature order preserved).
-func GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.Plan) (string, error) {
+func (r ImageRenderer) GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.Plan) (string, error) {
 	if base == "" {
 		return "", fmt.Errorf("base image is required")
 	}
@@ -372,12 +372,12 @@ func GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.
 		return "", err
 	}
 	resolved := make([]Feature, 0, len(featureNames))
-	for _, n := range featureNames {
+	for i, n := range featureNames {
 		f, err := Lookup(n)
 		if err != nil {
 			return "", err
 		}
-		resolved = append(resolved, f)
+		resolved = append(resolved, r.decorate(i, f))
 	}
 
 	dockerfile, _, err := renderDockerfile(base, resolved, plans)
@@ -463,17 +463,17 @@ func renderDockerfile(base string, resolved []Feature, plans []ocifeature.Plan) 
 //
 // The on-demand feature-composed image builder keys a content-addressed image
 // off the returned dockerfile and gates the build on hasInstall.
-func InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (dockerfile string, installing []string, hasInstall bool, err error) {
+func (r ImageRenderer) InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (dockerfile string, installing []string, hasInstall bool, err error) {
 	if err := validateOCIPlans(featureNames, plans); err != nil {
 		return "", nil, false, err
 	}
 	resolved := make([]Feature, 0, len(featureNames))
-	for _, n := range featureNames {
+	for i, n := range featureNames {
 		f, err := lookupRuntime(n, loadSnapshot)
 		if err != nil {
 			return "", nil, false, err
 		}
-		resolved = append(resolved, f)
+		resolved = append(resolved, r.decorate(i, f))
 	}
 	renderBase := base
 	if renderBase == "" {
@@ -547,4 +547,27 @@ func npmPackageInstallDockerfile(pkg, version string) string {
     npm install -g %s@%s --prefix=%s --cache="/var/cache/yoloctl/npm/$(id -u)" --prefer-online \
     && if [ "$(id -u)" = 0 ] && id -u sandbox >/dev/null 2>&1 && getent group sandbox >/dev/null; then \
         find %s -xdev \( ! -user sandbox -o ! -group sandbox \) -exec chown -h sandbox:sandbox {} +; fi`, pkg, version, NPMGlobalPrefix, NPMGlobalPrefix)
+}
+
+// ImageRenderer renders an image recipe with optional per-feature decoration.
+// The decorator receives the resolved feature and its index in the input list.
+type ImageRenderer struct {
+	DecorateFeature func(index int, feature Feature) Feature
+}
+
+func (r ImageRenderer) decorate(index int, feature Feature) Feature {
+	if r.DecorateFeature == nil {
+		return feature
+	}
+	return r.DecorateFeature(index, feature)
+}
+
+// GenerateDockerfile renders a manual image recipe using the catalog installers.
+func GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.Plan) (string, error) {
+	return (ImageRenderer{}).GenerateDockerfile(base, featureNames, plans...)
+}
+
+// InstallPlan resolves a runtime image recipe using the catalog installers.
+func InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (dockerfile string, installing []string, hasInstall bool, err error) {
+	return (ImageRenderer{}).InstallPlan(base, featureNames, plans...)
 }

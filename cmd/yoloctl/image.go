@@ -12,7 +12,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
-	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/imagejob"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/ocifeature"
@@ -399,7 +398,7 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 				return err
 			}
 			noticeIgnoredRuntime(plan.Ignored)
-			dockerfile, err := features.GenerateDockerfile(baseImage, featureNames, plan)
+			dockerfile, err := agentboximage.GenerateDockerfile(baseImage, featureNames, plan)
 			if err != nil {
 				return err
 			}

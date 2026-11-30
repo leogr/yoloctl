@@ -11,6 +11,7 @@ Paired PermissionRequest-1793210056200256870.json, sha256 7bce45087f56cceb1e6fcf
 Notification/PermissionRequest pairs have identical session_id and prompt_id; both Notifications are permission_prompt.
 Capture-hook filename timestamps differ by approximately six seconds per pair; answering an earlier Bash prompt sooner yielded only PermissionRequest (run2).
 These are observations of these runs/version, not a timing guarantee or proof of managed tool-permission prompting.
-Sanitization: Notification paths, prompt_id and message removed; session_id replaced with the shared fixture UUID; event/type unchanged.
+Sanitization: Notification paths and messages removed; session_id replaced with the shared fixture UUID.
+The AskUserQuestion PermissionRequest/Notification pair retains a shared fixture prompt_id and the request's tool_name. Other Notifications omit prompt_id.
 Separate ordinary managed AskUserQuestion run: devops-sd-live/RESULT.md and input/reports-{ask,answer}.txt report waiting_permission, then idle after answer; no raw inputs retained there.
 Remaining cron/input/elicitation/failure vectors are synthetic, from the official hooks reference checked 2026-10-28; no live claims for those types.

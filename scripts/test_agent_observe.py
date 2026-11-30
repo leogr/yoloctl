@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 WRITER = REPO / 'internal/features/agent-observe.py'
+CLAUDE_HOOK = REPO / 'internal/agentboximage/claude-observe.py'
 # Claude Code 2.1.311 payloads from the S0 capture, and the lines the writer
 # must make of them (pid, ts and dur_ms normalized); the Go reader parses the
 # same lines. They are facts of that version, not a contract.
@@ -31,6 +32,9 @@ CODEX_PLAN_VECTORS = REPO / 'internal/agentsession/observe/testdata/codex-0.172-
 spec = importlib.util.spec_from_file_location('agent_observe', WRITER)
 agent_observe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(agent_observe)
+spec = importlib.util.spec_from_file_location('claude_observe', CLAUDE_HOOK)
+claude_observe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(claude_observe)
 
 SID = '0f8fad5b-d9cb-469f-a165-70867728950e'
 
@@ -61,6 +65,11 @@ class WriterBase(unittest.TestCase):
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         with patch('sys.stdin', io.TextIOWrapper(io.BytesIO(raw))):
             self.assertEqual(agent_observe.main(list(args)), 0)
+
+    def run_claude_hook(self, payload):
+        raw = json.dumps(payload).encode()
+        with patch('sys.stdin', io.TextIOWrapper(io.BytesIO(raw))):
+            self.assertEqual(claude_observe.hook(agent_observe, time.monotonic()), 0)
 
     def lines(self, k=0):
         path = self.gen / f'events.{k}.jsonl'
@@ -196,7 +205,7 @@ class WriterTests(WriterBase):
 
     def test_claude_state_vectors(self):
         for case in json.loads((CLAUDE_STATE_VECTORS / 'payloads.json').read_text()):
-            self.run_hook(case['payload'])
+            self.run_claude_hook(case['payload'])
         got = []
         for line in self.lines():
             self.assertGreaterEqual(line.pop('dur_ms'), 0)
@@ -204,6 +213,77 @@ class WriterTests(WriterBase):
             got.append(line)
         want = [json.loads(line) for line in (CLAUDE_STATE_VECTORS / 'expected.jsonl').read_text().splitlines()]
         self.assertEqual(got, want)
+
+    def test_claude_question_for_only_the_matching_pending_prompt(self):
+        prompt = 'ea17b26b-0777-4318-9c22-0fd629cfac00'
+        other = '8b656156-7eb7-4e6c-a555-719125d1965e'
+        scope = {'session_id': SID, 'prompt_id': prompt}
+        question = dict(scope, hook_event_name='PermissionRequest', tool_name='AskUserQuestion',
+                        tool_input={'questions': ['private question']})
+        notify = dict(scope, hook_event_name='Notification', notification_type='permission_prompt',
+                      message='Claude needs your permission')
+        states = []
+
+        def check(payload, state):
+            self.run_claude_hook(payload)
+            states.append(state)
+
+        self.run_claude_hook(question)
+        check(dict(notify, session_id=other), 'waiting_permission')
+        check(dict(notify, prompt_id=other), 'waiting_permission')
+        check(dict(notify, prompt_id=None), 'waiting_permission')
+        check(notify, 'waiting_input')
+        for event in ('PostToolUse', 'PostToolUseFailure', 'PermissionDenied'):
+            self.run_claude_hook(dict(question, hook_event_name=event))
+            check(notify, 'waiting_permission')
+            self.run_claude_hook(question)
+            check(notify, 'waiting_input')
+        self.run_claude_hook(dict(question, tool_name='Bash'))
+        check(notify, 'waiting_permission')
+        self.run_claude_hook(dict(question, agent_id='child'))
+        check(notify, 'waiting_permission')
+        self.assertEqual([line['state'] for line in self.lines()], states)
+        self.run_claude_hook(question)
+        saved = (self.gen / 'events.lock').read_bytes()
+        self.assertTrue(saved)
+        self.assertNotIn(prompt.encode(), saved)
+        self.assertNotIn(SID.encode(), saved)
+        self.assertNotIn('private question', json.dumps(self.lines()))
+
+    def test_claude_question_clears_at_prompt_end(self):
+        scope = {'session_id': SID, 'prompt_id': SID}
+        request = dict(scope, hook_event_name='PermissionRequest', tool_name='AskUserQuestion')
+        notify = dict(scope, hook_event_name='Notification', notification_type='permission_prompt')
+        for event in ('SessionEnd', 'Stop', 'StopFailure'):
+            self.run_claude_hook(request)
+            self.run_claude_hook(notify)
+            self.assertEqual(self.lines()[-1]['state'], 'waiting_input')
+            self.run_claude_hook(dict(scope, hook_event_name=event))
+            self.run_claude_hook(notify)
+            self.assertEqual(self.lines()[-1]['state'], 'waiting_permission')
+
+    def test_claude_configuration_preserves_existing_hooks_and_status_line(self):
+        file = self.root / 'managed-settings.json'
+        command = {'type': 'command', 'command': claude_observe.LAUNCHER, 'async': True}
+        status = {'type': 'command', 'command': '/usr/local/libexec/yoloctl/agent-statusline'}
+        settings = {'statusLine': status, 'hooks': {'Notification': [{'hooks': [command]}]}}
+        file.write_text(json.dumps(settings))
+        claude_observe.configure(file)
+        claude_observe.configure(file)
+        updated = json.loads(file.read_text())
+        self.assertEqual(updated['statusLine'], status)
+        self.assertEqual(updated['hooks']['Notification'], settings['hooks']['Notification'])
+        self.assertEqual(updated['hooks']['PermissionRequest'], [{'hooks': [command]}])
+        for event in ('PostToolUse', 'PostToolUseFailure', 'PermissionDenied'):
+            self.assertEqual(updated['hooks'][event], [{'matcher': '^AskUserQuestion$', 'hooks': [command]}])
+
+    def test_claude_question_marker_never_modifies_a_hardlinked_lock(self):
+        outside = self.root.parent / 'fixture'
+        outside.write_bytes(b'contents outside the generation')
+        os.link(outside, self.gen / 'events.lock')
+        self.run_claude_hook({'hook_event_name': 'PermissionRequest', 'tool_name': 'AskUserQuestion',
+                       'session_id': SID, 'prompt_id': SID})
+        self.assertEqual(outside.read_bytes(), b'contents outside the generation')
 
     def test_claude_never_records_a_model_request(self):
         # The fold reads a completed model request as recovery from a failed

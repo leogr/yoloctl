@@ -177,7 +177,8 @@ features, so every box of that agent composes it and an existing box gains it
 with its next recreate; Claude's is a managed status line, which also runs the
 user's own status line, plus async identity and state hooks. Claude reports
 working/idle, permission/input/dialog waits and API failures through those
-hooks; unknown notifications report nothing. Print-mode Claude sessions
+hooks. A matched AskUserQuestion reports waiting for input. Unknown
+notifications report nothing. Print-mode Claude sessions
 report no model, effort or context [15](#source-15). agy's reporter is the status line in the
 account's own settings; its profile learns the conversation from that line and
 resumes it with `--conversation`, carrying the reported model label. A

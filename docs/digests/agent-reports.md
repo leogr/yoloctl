@@ -70,8 +70,9 @@ agent last reported and a silent nonzero resume exit is settled as `failed`
   Claude reports `working` on UserPromptSubmit, `idle` on Stop unless tasks or
   crons remain, `failed` on StopFailure, and permission/input/dialog waits or
   idle from Notification. Its notifications are state-only; unknown and
-  subagent-tagged notifications are omitted. Captured AskUserQuestion reports
-  `permission_prompt`, so its mapped state is `waiting_permission`. [9](#source-9)
+  subagent-tagged notifications are omitted. A `permission_prompt` paired
+  with an AskUserQuestion request reports `waiting_input`. The default
+  for that notification is `waiting_permission`. [9](#source-9)
 - Health is the worst read of the generation and never changes an outcome.
 [4](#source-4) [5](#source-5)
 

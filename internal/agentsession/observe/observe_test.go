@@ -855,7 +855,7 @@ func TestReadAcceptsTheClaudeStateVectors(t *testing.T) {
 	writeEvents(t, f, 1, 0, string(raw))
 	res := read(t, f, 1, Cursor{})
 	want := []string{StateWorking, StateIdle, StateWorking, StateIdle, StateWorking,
-		StateWaitingPermission, StateWaitingPermission, StateWaitingInput, StateWaitingDialog, StateWaitingDialog, StateFailed}
+		StateWaitingPermission, StateWaitingInput, StateWaitingInput, StateWaitingDialog, StateWaitingDialog, StateFailed}
 	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != len(want) {
 		t.Fatalf("every state vector must be accepted: %+v", res)
 	}

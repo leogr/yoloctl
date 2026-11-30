@@ -51,6 +51,7 @@ The writer:
 - needs `YOLOCTL_AGENT_GEN` and an existing `gen-<N>`, and only ever opens
   directories, never creates them;
 - waits at most 0.5 s for `flock` on `events.lock`, then drops the event;
+  Claude's question reporter also keeps its prompt digest in that file;
 - appends one line of at most 4 KiB per event to `events.<k>.jsonl`;
 - starts the next file instead of exceeding 256 KiB and keeps two files;
 - truncates short writes;
@@ -124,6 +125,6 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L105-L109) — `yolo.agent.observe`.
 11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L552) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1029) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
-13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1104) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
+13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1184) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L73) — optional enrichment after required box inventory.
