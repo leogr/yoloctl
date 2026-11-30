@@ -104,7 +104,20 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 				ResumeArgv:          []string{"{{command}}", "resume", "{{session_id}}"},
 				ResumeOmitValueArgs: []string{"-m", "--model"},
 				ReservedArgs:        []string{"resume"},
-				Observe:             &agentprofile.ObserveSpec{Push: "yolo.agent.observe-codex", Selection: agentprofile.SelectionUnknown},
+				Observe: &agentprofile.ObserveSpec{
+					Push:      "yolo.agent.observe-codex",
+					Selection: agentprofile.SelectionUnknown,
+					Errors: &agentprofile.ErrorObservation{
+						Source: agentprofile.CodexFailedTurnSource,
+						Codes: map[string]agentprofile.FailureRule{
+							"cyberPolicy":           {Category: "policy_refusal"},
+							"rateLimitExceeded":     {Category: "rate_limit"},
+							"usageLimitExceeded":    {Category: "plan_limit"},
+							"unauthorized":          {Category: "authentication"},
+							"contextWindowExceeded": {Category: "context_limit"},
+						},
+					},
+				},
 			},
 		}},
 	}

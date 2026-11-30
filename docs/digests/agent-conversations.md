@@ -90,6 +90,6 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 16. <a id="source-16"></a> [launch_token_test.go](../../internal/session/launch_token_test.go#L1) — legacy decoding, token format; holder round trip in `TestHolderLifecycle`.
 17. <a id="source-17"></a> [session_records_test.go](../../internal/spacearchive/session_records_test.go#L1) — export omission; readDeclarations in state.go L31-L75.
 18. <a id="source-18"></a> [box_session.go](../../cmd/yoloctl/box_session.go#L1) — view, probes and output; tests in box_session_test.go.
-19. <a id="source-19"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L83-L97) — the Codex block; `TestCodexLearnsAndResumesByThread` in internal/agentsession/agentsession_test.go.
+19. <a id="source-19"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L83-L105) — the Codex block; `TestCodexLearnsAndResumesByThread` in internal/agentsession/agentsession_test.go.
 20. <a id="source-20"></a> [session_resume_file.go](../../cmd/yoloctl/session_resume_file.go#L17) — bounded native presence request and explicit outcomes.
 21. <a id="source-21"></a> [session_resume_file_test.go](../../cmd/yoloctl/session_resume_file_test.go#L22) — absent/saved/unknown, Target, replay and persistent status regressions.

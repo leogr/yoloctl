@@ -4,12 +4,12 @@ Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying change
 
 [FACT] A report may carry an enumerated `state`: `working`, `idle`,
 `waiting_permission`, `waiting_input`, `waiting_dialog` or `failed` (an API
-error the agent reported: a Claude turn ended on one, or one Codex model
-request failed). The reader accepts it on SessionStart, SessionEnd,
+error reported for a turn, or an attempt in legacy Codex reports). The reader accepts it on SessionStart, SessionEnd,
 Stop, `statusline`, `query`, UserPromptSubmit, Notification, StopFailure,
-PostModelRequest and PermissionRequest lines, never on subagent evidence.
-Notification and PermissionRequest lines carry only a state: a model, effort,
-source or context rejects them. As with efforts, any other value rejects the
+PostModelRequest, PermissionRequest and `codex_turn_final` lines, never
+on subagent evidence.
+Notification, PermissionRequest and final-turn lines carry state fields.
+A model, effort, source or context rejects them. As with efforts, any other value rejects the
 line; a writer drops values it does not know before writing. Context may come
 from `statusline`, `query` and PostModelRequest lines, and `ctx_used` alone is
 a context of unknown size (`Size` 0, `Percent` -1). [1](#source-1) [2](#source-2)
@@ -18,15 +18,11 @@ a context of unknown size (`Size` 0, `Percent` -1). [1](#source-1) [2](#source-2
 source (`hook`, `statusline` or `query`), the agent's time and the read time.
 One rule resolves a wait: a `statusline` or `query` line without a state turns
 `waiting_*` into `working`, since Claude's status line hides while a prompt is
-open and runs on the next assistant message. A completed Codex model request
-(a PostModelRequest line reporting `working`) only clears `failed`, and only
-when its session is the folded conversation (current, else assigned):
-otherwise it changes no state, so a completion recorded after a Stop or a
-wait leaves it. Only the Codex writer emits model requests. This is a writer contract.
-A Codex Stop still reports `idle` over an unrecovered attempt failure. Nothing else changes a state
-without reporting one; subagent lines are skipped before any value; a new
-launch starts unknown. A stored context of unknown size has no `size` or
-`percent`, and `Validate` requires a known state kind and source.
+open and runs on the next assistant message. Legacy Codex reports allow a
+completed model attempt to clear a failure for the current conversation.
+A legacy Stop reports idle. Subagent lines are skipped before any value;
+a new launch starts unknown. A context of unknown size has no `size` or
+`percent`. `Validate` requires a known state kind and source.
 [3](#source-3) [4](#source-4) [5](#source-5)
 
 [FACT] The Claude-only hook carries a prompt UUID when present on main
@@ -39,6 +35,12 @@ or newer. Private codes let delayed same-launch version reports classify
 existing failures at their original time. The profile maps codes to the
 shared registry's labels and explanations.
 [12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
+
+[FACT] The Codex profile maps five codes on a final failure of the current
+main thread and turn. The code is private. A stray turn or a model attempt
+cannot replace the result. A new prompt starts a new turn; a final with an
+unknown code has no label. Success and interruption give idle.
+[14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
 
 [FACT] The public view adds `observed.state` (`{kind, source, at,
 read_at, category?}`); `context.size` and `context.percent` are omitted when unknown, so
@@ -65,12 +67,12 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 
 ## Sources
 
-1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L478-L486, `wireEvent.context` at L451-L470, `parseLine` at L494-L555.
+1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L481-L489, `wireEvent.context` at L451-L470, `parseLine` at L497-L560.
 2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L985-L1029) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
-3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L230-L369) — `applyLine`: the conversation reset, context and state.
+3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L230-L385) — `applyLine`: the conversation reset, context and state.
 4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L631) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L708-L958) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L170-L202) — `StateView`, `StateText`; `ContextView.text` at L546, `Lines` at L507, `Line` at L559.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L172-L204) — `StateView`, `StateText`; `ContextView.text` at L556, `Lines` at L517, `Line` at L569.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L190) — `statusFixture`, `checkConversationShape` with the state keys.
 8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L35-L93) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L353, `runtimeRows` at L372, `stateOf`, `stateText`, `stateTag` at L449-L512.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L267-L346) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
@@ -79,4 +81,6 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 12. <a id="source-12"></a> [Claude main prompt evidence](../../internal/agentboximage/claude-observe.py#L100-L131) — `record_prompt` and `hook`.
 13. <a id="source-13"></a> [Claude failure mappings](../../internal/agentprofile/builtin/claude.yaml#L77-L87) — `session.observe.errors`.
 14. <a id="source-14"></a> [Category labels](../../internal/agentfailure/category.go#L7-L36) — `Category.Labels`, `ValidCode`.
-15. <a id="source-15"></a> [Prompt state fold](../../internal/agentsession/prompt_state.go#L10-L173) — `applyReportedState`, `startPrompt`, `foldPromptReport`, `deferPromptReport` and `classifyPromptFailure`.
+15. <a id="source-15"></a> [Prompt state fold](../../internal/agentsession/prompt_state.go#L10) — `applyReportedState`, `applyCodexTurn` and `classifyPromptFailure`.
+16. <a id="source-16"></a> [Codex failure mappings](../../internal/agentprofile/builtin/codex.yaml#L93) — `session.observe.errors`.
+17. <a id="source-17"></a> [Codex refresh read](codex-refresh-read.md) — the exact-turn read.

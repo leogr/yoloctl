@@ -348,7 +348,7 @@ func (s ObservedState) valid() bool {
 	if !observe.ValidState(s.Kind) || s.Source == "" || !validSource(s.Source) {
 		return false
 	}
-	if s.ErrorCode != "" && (s.Kind != observe.StateFailed || s.Source != SourceHook || !agentfailure.ValidCode(s.ErrorCode)) {
+	if s.ErrorCode != "" && (s.Kind != observe.StateFailed || (s.Source != SourceHook && s.Source != SourceQuery) || !agentfailure.ValidCode(s.ErrorCode)) {
 		return false
 	}
 	_, known := s.Category.Labels()

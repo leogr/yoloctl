@@ -48,6 +48,8 @@ type Status struct {
 	// liveLaunch reports that the running holder's marker carries the
 	// recorded launch's token. It is not part of the JSON shape.
 	liveLaunch bool
+	// pendingTurn is private input for the exact live App Server read.
+	pendingTurn string
 	// learns reports that the agent names new conversations itself (the
 	// profile has no assign_args). It is not part of the JSON shape.
 	learns bool
@@ -229,6 +231,9 @@ func (s *Status) LiveLaunch() bool { return s != nil && s.liveLaunch }
 // LearnsID reports that the agent names new conversations itself, so a
 // record without one learns it from the agent's first report.
 func (s *Status) LearnsID() bool { return s != nil && s.learns }
+
+// PendingTurnID names a tracked turn that still needs a final result.
+func (s *Status) PendingTurnID() string { return s.pendingTurn }
 
 // PlanReading is the plan reading this view read and the account and agent
 // its record was written for, set only when that record matched the
@@ -415,7 +420,8 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
 		return st
 	}
-	fold := rec.foldForView(ctx, cfg.Name, FoldFor(profile))
+	rule := FoldFor(profile)
+	fold := rec.foldForView(ctx, cfg.Name, rule)
 	if rec.Assigned != nil {
 		st.ID = rec.Assigned.ID
 		at := rec.Assigned.At
@@ -443,6 +449,10 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 		st.plan = st.Observed.Plan
 	}
 	st.liveLaunch = live && rec.Launch != nil && liveToken != "" && liveToken == rec.Launch.Token
+	if st.liveLaunch && rule.Errors != nil && rule.Errors.Source == agentprofile.CodexFailedTurnSource &&
+		rec.Observed != nil && rec.Observed.Generation == rec.Launch.Generation && rec.Observed.PromptFinalAt.IsZero() {
+		st.pendingTurn = rec.Observed.PromptID
+	}
 	if live && !st.liveLaunch {
 		st.Note = Untracked
 	}

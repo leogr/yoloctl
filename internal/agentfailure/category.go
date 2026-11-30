@@ -34,4 +34,4 @@ var categories = map[Category]Labels{
 // ValidCode checks the bounded shape of a reporter's symbolic code.
 func ValidCode(code string) bool { return symbolicCode.MatchString(code) }
 
-var symbolicCode = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var symbolicCode = regexp.MustCompile(`^[a-z][A-Za-z0-9_]{0,31}$`)

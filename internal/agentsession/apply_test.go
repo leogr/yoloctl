@@ -1038,3 +1038,101 @@ func TestClaudeFailureMappingUsesReportedVersion(t *testing.T) {
 		t.Fatalf("wrong source classified as %q", got)
 	}
 }
+
+func TestCodexFinalOnlyLabelsCurrentMainTurn(t *testing.T) {
+	profile, err := agentprofile.Lookup("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := resuming()
+	rule := FoldFor(profile)
+	const a = "b22f54e5-9a7e-41a6-a961-82beae0c4000"
+	const b = "b22f54e5-9a7e-41a6-a961-82beae0c4001"
+	report := func(at int64, event, thread, turn, kind, code string) observe.Observation {
+		return line(3, at, event, func(o *observe.Observation) {
+			o.SessionID, o.PromptID, o.State, o.ErrorCode = thread, turn, kind, code
+		})
+	}
+	apply := func(lines ...observe.Observation) {
+		r.Apply(result(3, observe.HealthOK, lines...), rule)
+	}
+	apply(line(3, 10, "SessionStart", start(convA, "resume")),
+		report(15, "Stop", convA, a, observe.StateIdle, ""))
+	if s := r.Observed.State; s == nil || s.Kind != observe.StateIdle || r.Observed.PromptID != "" {
+		t.Fatalf("Stop without a tracked submit did not preserve legacy state: %+v", s)
+	}
+	apply(report(20, "UserPromptSubmit", convA, a, observe.StateWorking, ""),
+		report(30, "PostModelRequest", convA, "", observe.StateFailed, ""))
+	if s := r.Observed.State; s == nil || s.Kind != observe.StateWorking || s.Category != "" {
+		t.Fatalf("a model attempt supplied a final failure: %+v", s)
+	}
+	apply(report(40, "codex_turn_final", convA, a, observe.StateFailed, "cyberPolicy"))
+	if s := r.Observed.State; s == nil || s.Category != "policy_refusal" {
+		t.Fatalf("the exact final did not classify: %+v", s)
+	}
+	child := report(90, "codex_turn_final", convA, a, observe.StateFailed, "usageLimitExceeded")
+	child.Subagent = true
+	apply(report(50, "Stop", convA, a, observe.StateIdle, ""),
+		report(60, observe.Query, convA, "", observe.StateIdle, ""),
+		report(70, "codex_turn_final", convA, b, observe.StateFailed, "usageLimitExceeded"),
+		report(80, "codex_turn_final", convB, a, observe.StateFailed, "usageLimitExceeded"),
+		child)
+	if s := r.Observed.State; s == nil || s.Category != "policy_refusal" {
+		t.Fatalf("a different report replaced the final label: %+v", s)
+	}
+	apply(report(100, "codex_turn_final", convA, a, observe.StateFailed, "unknown"))
+	if s := r.Observed.State; s == nil || s.Kind != observe.StateFailed || s.Category != "" {
+		t.Fatalf("an unknown current final retained a category: %+v", s)
+	}
+	apply(report(110, "UserPromptSubmit", convA, b, observe.StateWorking, ""),
+		report(120, observe.Query, convA, a, observe.StateIdle, ""),
+		report(130, observe.Query, convA, "", observe.StateIdle, ""))
+	if s := r.Observed.State; s == nil || s.Kind != observe.StateWorking || s.Category != "" {
+		t.Fatalf("an older or unscoped query changed the new turn: %+v", s)
+	}
+	apply(report(140, observe.Query, convA, b, observe.StateWaitingPermission, ""))
+	if s := r.Observed.State; s == nil || s.Kind != observe.StateWaitingPermission {
+		t.Fatalf("a query for the current turn did not update its state: %+v", s)
+	}
+	apply(report(150, "codex_turn_final", convA, b, observe.StateIdle, ""))
+	if s := r.Observed.State; s == nil || s.Kind != observe.StateIdle || s.Category != "" {
+		t.Fatalf("a completed or interrupted turn left a label: %+v", s)
+	}
+}
+
+func TestApplyKeepsNewerMetadataWhenOlderQueryAppendsLast(t *testing.T) {
+	r := resuming()
+	query := func(offset int64, model, effort, version string) observe.Observation {
+		return line(3, offset, observe.Query, func(o *observe.Observation) {
+			o.SessionID, o.Model, o.Effort, o.Version = convA, model, effort, version
+		})
+	}
+	latest := query(2, "model-b", "high", "0.172.1")
+	older := query(3, "model-a", "low", "0.172.0")
+	older.AgentTS = latest.AgentTS.Add(-time.Second)
+	older.ReadAt = latest.ReadAt.Add(time.Second)
+	r.applyDefault(result(3, observe.HealthOK, latest))
+	r.applyDefault(result(3, observe.HealthOK, older))
+	assertMetadata := func(want observe.Observation) {
+		t.Helper()
+		for _, field := range []struct {
+			name string
+			got  *ObservedValue
+			want string
+		}{
+			{"model", r.Observed.Model, want.Model},
+			{"effort", r.Observed.Effort, want.Effort},
+			{"version", r.Observed.Version, want.Version},
+		} {
+			if field.got == nil || field.got.Value != field.want ||
+				!field.got.At.Equal(want.AgentTS) || !field.got.ReadAt.Equal(want.ReadAt) {
+				t.Errorf("%s = %+v, want %s observed at %s and read at %s", field.name, field.got, field.want, want.AgentTS, want.ReadAt)
+			}
+		}
+	}
+	assertMetadata(latest)
+
+	fresh := query(4, "model-c", "medium", "0.172.2")
+	r.applyDefault(result(3, observe.HealthOK, fresh))
+	assertMetadata(fresh)
+}

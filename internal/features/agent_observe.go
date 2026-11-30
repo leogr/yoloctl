@@ -34,7 +34,7 @@ const (
 	agentObserveCodexHook   = "/usr/local/libexec/yoloctl/agent-observe-codex"
 	agentObserveCodexConfig = "/etc/codex/config.toml"
 	// AgentObserveCodexQuery is the controller's refresh read of a Codex box:
-	// `agent-observe-codex-query GEN THREAD`, run through the confined exec.
+	// `agent-observe-codex-query GEN THREAD [TURN]`, run through the confined exec.
 	AgentObserveCodexQuery = "/usr/local/libexec/yoloctl/agent-observe-codex-query"
 )
 

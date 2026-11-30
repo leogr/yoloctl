@@ -238,7 +238,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	switch ob.Event {
 	case observe.StatusLine:
 		source = SourceStatusLine
-	case observe.Query, observe.PlanLine:
+	case observe.Query, observe.PlanLine, observe.CodexTurnFinal:
 		source = SourceQuery
 	}
 	session := ""
@@ -293,9 +293,19 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			o.Effort, changed = value(ob.Effort), true
 		}
 	case observe.Query:
-		o.Model, o.Effort, changed = value(ob.Model), value(ob.Effort), true
-		if ob.Version != "" {
-			o.Version = value(ob.Version)
+		// A refresh can finish its turn-history read after a later report
+		// arrived. Compare each value's observation time within the thread.
+		canReplace := func(previous *ObservedValue) bool {
+			return previous == nil || previous.Session != session || !ob.AgentTS.Before(previous.At)
+		}
+		if canReplace(o.Model) {
+			o.Model, changed = value(ob.Model), true
+		}
+		if canReplace(o.Effort) {
+			o.Effort, changed = value(ob.Effort), true
+		}
+		if ob.Version != "" && canReplace(o.Version) {
+			o.Version, changed = value(ob.Version), true
 		}
 	case observe.StatusLine:
 		if rule.StatusLineIdentity && ValidID(ob.SessionID) {
@@ -350,6 +360,12 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 		changed = true
 	}
 	switch {
+	case rule.Errors != nil && rule.Errors.Source == agentprofile.CodexFailedTurnSource &&
+		ob.State != "" && (o.PromptID != "" || ob.Event == observe.CodexTurnFinal ||
+		ob.Event == "UserPromptSubmit" && ob.PromptID != ""):
+		changed = r.applyCodexTurn(o, ob, source) || changed
+	case ob.Event == observe.CodexTurnFinal || ob.Event == observe.Query && ob.PromptID != "":
+		// Only a profile declaring this source consumes Codex turn state.
 	case ob.Event == "PostModelRequest" && ob.State == observe.StateWorking:
 		// A completed model request only clears a failed one of this
 		// conversation: Codex, the only writer of these lines, retries a

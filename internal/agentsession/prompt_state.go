@@ -19,7 +19,7 @@ type deferredPromptState struct {
 
 func (r *Record) applyReportedState(o *Observed, ob observe.Observation, rule Fold, source string) bool {
 	state := ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}
-	if rule.Errors == nil {
+	if rule.Errors == nil || rule.Errors.Source == agentprofile.CodexFailedTurnSource {
 		o.State = &state
 		return true
 	}
@@ -66,6 +66,41 @@ func (r *Record) applyReportedState(o *Observed, ob observe.Observation, rule Fo
 	return true
 }
 
+// applyCodexTurn folds one state for a tracked turn. A model attempt can
+// update context but cannot settle the turn. Other observations may show
+// live waits until the exact final arrives.
+func (r *Record) applyCodexTurn(o *Observed, ob observe.Observation, source string) bool {
+	state := ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}
+	if ob.SessionID != "" && ob.SessionID != r.currentConversation() || state.At.Before(o.PromptStartedAt) {
+		return false
+	}
+	switch ob.Event {
+	case "UserPromptSubmit":
+		if ob.SessionID == "" {
+			return false
+		}
+		return o.startPrompt(ob.PromptID, state)
+	case observe.CodexTurnFinal:
+		if ob.SessionID == "" || ob.PromptID == "" || ob.PromptID != o.PromptID {
+			return false
+		}
+		state.ErrorCode = ob.ErrorCode
+		return o.foldPromptReport(ob.PromptID, deferredPromptState{State: state, Final: true})
+	case "PostModelRequest":
+		return false
+	case observe.Query:
+		if ob.PromptID != o.PromptID {
+			return false
+		}
+	}
+	if !o.PromptFinalAt.IsZero() || ob.PromptID != "" && ob.PromptID != o.PromptID ||
+		o.State != nil && state.At.Before(o.State.At) {
+		return false
+	}
+	o.State = &state
+	return true
+}
+
 // classifyPromptFailure uses the version evidence available after the report
 // has been folded. Deferred finals keep the code until their submit arrives.
 func (o *Observed) classifyPromptFailure(mapping *agentprofile.ErrorObservation) bool {
@@ -77,7 +112,11 @@ func (o *Observed) classifyPromptFailure(mapping *agentprofile.ErrorObservation)
 	if o.Version != nil {
 		version = o.Version.Value
 	}
-	category := mapping.Category(agentprofile.StopFailureSource, state.ErrorCode, version)
+	source := agentprofile.StopFailureSource
+	if state.Source == SourceQuery {
+		source = agentprofile.CodexFailedTurnSource
+	}
+	category := mapping.Category(source, state.ErrorCode, version)
 	if state.Category == category {
 		return false
 	}

@@ -168,7 +168,18 @@ func TestBuiltinShape(t *testing.T) {
 		ResumeArgv:          []string{"{{command}}", "resume", "{{session_id}}"},
 		ResumeOmitValueArgs: []string{"-m", "--model"},
 		ReservedArgs:        []string{"resume"},
-		Observe:             &ObserveSpec{Push: "yolo.agent.observe-codex", Selection: SelectionUnknown},
+		Observe: &ObserveSpec{Push: "yolo.agent.observe-codex", Selection: SelectionUnknown,
+			Errors: &ErrorObservation{
+				Source: CodexFailedTurnSource,
+				Codes: map[string]FailureRule{
+					"cyberPolicy":           {Category: "policy_refusal"},
+					"rateLimitExceeded":     {Category: "rate_limit"},
+					"usageLimitExceeded":    {Category: "plan_limit"},
+					"unauthorized":          {Category: "authentication"},
+					"contextWindowExceeded": {Category: "context_limit"},
+				},
+			},
+		},
 	}
 	if !reflect.DeepEqual(codex.Session, wantCodex) || !slices.Contains(codex.RequiresFeatures, codex.PushFeature()) {
 		t.Errorf("codex built-in session = %+v (features %v), want %+v", codex.Session, codex.RequiresFeatures, wantCodex)

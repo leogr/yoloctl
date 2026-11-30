@@ -106,7 +106,7 @@ func TestCodexObserveNeverBlocksTheRead(t *testing.T) {
 func TestCodexObserveTargetsTheLiveFoldedConversation(t *testing.T) {
 	const first = "4f9a2c1e-8b3d-4e7a-9c5f-1d2e3f4a5b6c"
 	const second = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
-	for _, scenario := range []string{"fresh-report", "observed-switch", "exited-holder"} {
+	for _, scenario := range []string{"fresh-report", "observed-switch", "exited-holder", "pending-turn", "finished-turn"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newObserveFixture(t)
 			if _, err := f.planObserved(observedBox(), sessionStartOptions{}); err != nil {
@@ -125,6 +125,7 @@ func TestCodexObserveTargetsTheLiveFoldedConversation(t *testing.T) {
 			gen := rec.Launch.Generation
 			f.reports[gen] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: first, Source: "startup", AgentTS: time.Now().UTC()}}
 			want := first
+			wantTurn := ""
 			if scenario != "fresh-report" {
 				foldLiveLaunch(held(t.Context()), "work", "cx")
 				if persisted, _, err := agentsession.Load("work", "cx"); err != nil || persisted.Current == nil || persisted.Current.ID != first {
@@ -135,6 +136,18 @@ func TestCodexObserveTargetsTheLiveFoldedConversation(t *testing.T) {
 			case "observed-switch":
 				f.reports[gen] = append(f.reports[gen], observe.Observation{Offset: 20, Event: "SessionStart", SessionID: second, Source: "resume", AgentTS: time.Now().UTC()})
 				want = second
+			case "pending-turn", "finished-turn":
+				turn := second
+				f.reports[gen] = append(f.reports[gen],
+					observe.Observation{Offset: 20, Event: "UserPromptSubmit", SessionID: first,
+						PromptID: turn, State: observe.StateWorking, AgentTS: time.Now().UTC()})
+				if scenario == "pending-turn" {
+					wantTurn = turn
+				} else {
+					f.reports[gen] = append(f.reports[gen],
+						observe.Observation{Offset: 30, Event: observe.CodexTurnFinal, SessionID: first,
+							PromptID: turn, State: observe.StateFailed, ErrorCode: "unauthorized", AgentTS: time.Now().UTC()})
+				}
 			case "exited-holder":
 				f.exit("cx", 0)
 				want = ""
@@ -149,7 +162,7 @@ func TestCodexObserveTargetsTheLiveFoldedConversation(t *testing.T) {
 				}
 				return
 			}
-			if len(targets) != 1 || targets[0] != (codexObserveTarget{box: "cx", gen: gen, thread: want}) {
+			if len(targets) != 1 || targets[0] != (codexObserveTarget{box: "cx", gen: gen, thread: want, turn: wantTurn}) {
 				t.Fatalf("targets = %+v, want cx at generation %d on %s", targets, gen, want)
 			}
 			// One read per target through the confined exec, with validated argv.
@@ -166,7 +179,11 @@ func TestCodexObserveTargetsTheLiveFoldedConversation(t *testing.T) {
 			if err := readCodexTargets(t.Context(), "work", targets); err != nil {
 				t.Fatal(err)
 			}
-			if len(calls) != 1 || !slices.Equal(calls[0], []string{features.AgentObserveCodexQuery, strconv.FormatUint(gen, 10), want}) {
+			wantArgs := []string{features.AgentObserveCodexQuery, strconv.FormatUint(gen, 10), want}
+			if wantTurn != "" {
+				wantArgs = append(wantArgs, wantTurn)
+			}
+			if len(calls) != 1 || !slices.Equal(calls[0], wantArgs) {
 				t.Fatalf("argv = %v", calls)
 			}
 		})

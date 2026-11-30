@@ -11,6 +11,7 @@ func TestFailureMappingValidation(t *testing.T) {
 		ok     bool
 	}{
 		{"valid", StopFailureSource, "rate_limit", FailureRule{Category: "rate_limit"}, true},
+		{"valid Codex", CodexFailedTurnSource, "cyberPolicy", FailureRule{Category: "policy_refusal"}, true},
 		{"bad source", "free_text", "rate_limit", FailureRule{Category: "rate_limit"}, false},
 		{"bad code", StopFailureSource, "text from user", FailureRule{Category: "rate_limit"}, false},
 		{"bad category", StopFailureSource, "rate_limit", FailureRule{Category: "plugin_label"}, false},
@@ -26,13 +27,13 @@ func TestFailureMappingValidation(t *testing.T) {
 }
 
 func TestOtherStockProfilesHaveNoFailureMapping(t *testing.T) {
-	for _, agent := range []string{"codex", "agy", "gemini", "opencode", "pi"} {
+	for _, agent := range []string{"agy", "gemini", "opencode", "pi"} {
 		p, err := Lookup(agent)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if p.Session != nil && p.Session.Observe != nil && p.Session.Observe.Errors != nil {
-			t.Errorf("%s has a failure source before qualification", agent)
+			t.Errorf("%s has an unexpected failure source", agent)
 		}
 	}
 }

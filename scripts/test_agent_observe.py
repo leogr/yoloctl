@@ -758,7 +758,7 @@ class FakeCodexDaemon:
     """A Unix-socket app-server answering initialize and one thread/read over
     a WebSocket upgrade of /rpc, as Codex 0.164/0.165 does."""
 
-    def __init__(self, path, thread=None, delay=0, reset=False, init=None, limits=None, limits_delay=0):
+    def __init__(self, path, thread=None, delay=0, reset=False, init=None, limits=None, limits_delay=0, turns=None):
         import base64
         import hashlib
         import socket
@@ -768,6 +768,7 @@ class FakeCodexDaemon:
         # The account/rateLimits/read answer: a result, 'error' or 'close'.
         self.limits, self.limits_delay, self.limits_requests = limits, limits_delay, []
         self.reads = []
+        self.turns, self.turn_requests = turns, []
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
         self.server.listen(4)
@@ -823,6 +824,12 @@ class FakeCodexDaemon:
                 # A notification first: the reader must skip it.
                 self.frame(conn, {'method': 'thread/status/changed', 'params': {}})
                 result = {'thread': self.thread}
+            elif msg['method'] == 'thread/turns/list':
+                self.turn_requests.append(msg['params'])
+                if self.turns == 'error':
+                    self.frame(conn, {'id': msg['id'], 'error': {'code': -32601}})
+                    continue
+                result = {'data': self.turns}
             elif msg['method'] == 'account/rateLimits/read':
                 self.limits_requests.append(msg)
                 time.sleep(self.limits_delay)
@@ -897,6 +904,52 @@ class CodexWriterTests(WriterBase):
         self.assertTrue(sub['subagent'])
         self.assertNotIn('session_id', odd)
         self.assertNotIn('source', odd)
+
+    @IN_BOX_DAEMON_READ
+    def test_codex_final_refresh_uses_exact_turn_without_items(self):
+        turn = 'e015d997-8ee1-4ee2-b3d2-602d68c2cedd'
+        d = self.daemon(turns=[{'id': turn, 'status': 'failed', 'error': {
+            'codexErrorInfo': 'cyberPolicy', 'message': 'PRIVATE ERROR', 'additionalDetails': 'PRIVATE DETAILS'}}])
+        self.run_hook({'hook_event_name': 'UserPromptSubmit', 'session_id': SID,
+                       'turn_id': turn, 'prompt': 'PRIVATE PROMPT'}, ['codex'])
+        self.assertEqual(agent_observe.main(['codex-query', '3', SID, turn]), 0)
+        submit, query, final = self.lines()
+        self.assertEqual(submit['prompt_id'], turn)
+        self.assertEqual((query['event'], query['prompt_id']), ('query', turn))
+        self.assertEqual((final['event'], final['session_id'], final['prompt_id'], final['state'], final['error_code']),
+                         ('codex_turn_final', SID, turn, 'failed', 'cyberPolicy'))
+        self.assertEqual(d.turn_requests, [{'threadId': SID, 'limit': 1, 'itemsView': 'notLoaded'}])
+        self.assertEqual(d.limits_requests, [])
+        self.assertNotIn('PRIVATE', json.dumps(self.lines()))
+
+    @IN_BOX_DAEMON_READ
+    def test_codex_final_refresh_does_not_need_model_or_effort(self):
+        turn = 'e015d997-8ee1-4ee2-b3d2-602d68c2cedd'
+        for i, field in enumerate(('model', 'reasoningEffort')):
+            thread = {'id': SID, 'status': {'type': 'idle'}, 'model': 'gpt-5.6-luna',
+                      'reasoningEffort': 'high', field: None}
+            d = self.daemon(name=str(i), thread=thread, turns=[{'id': turn, 'status': 'failed', 'error': {
+                'codexErrorInfo': 'rateLimitExceeded'}}])
+            self.assertEqual(agent_observe.main(['codex-query', '3', SID, turn]), 0)
+            self.assertEqual(len(d.turn_requests), 1)
+            d.server.close()
+        self.assertEqual([(line['event'], line['error_code']) for line in self.lines()],
+                         [('codex_turn_final', 'rateLimitExceeded')] * 2)
+
+    @IN_BOX_DAEMON_READ
+    def test_codex_final_refresh_ignores_wrong_active_or_unavailable_turns(self):
+        turn = 'e015d997-8ee1-4ee2-b3d2-602d68c2cedd'
+        cases = [
+            [{'id': SID, 'status': 'failed', 'error': {'codexErrorInfo': 'cyberPolicy'}}],
+            [{'id': turn, 'status': 'inProgress', 'error': {'codexErrorInfo': 'cyberPolicy'}}],
+            'error',
+        ]
+        for n, turns in enumerate(cases):
+            d = self.daemon(name=str(n), turns=turns)
+            self.assertEqual(agent_observe.main(['codex-query', '3', SID, turn]), 0)
+            self.assertEqual(len(d.turn_requests), 1)
+            d.server.close()
+        self.assertEqual([line['event'] for line in self.lines()], ['query'] * len(cases))
 
     @IN_BOX_DAEMON_READ
     def test_a_stale_socket_of_a_stopped_daemon_is_skipped(self):
@@ -988,7 +1041,8 @@ class CodexWriterTests(WriterBase):
         self.assertLess(query['dur_ms'], 1000, 'the thread values do not wait for the plan')
         self.assertEqual(plan['plan'][0]['pct'], 105)
         self.assertGreater(plan['dur_ms'], 1200)
-        stamp = lambda line: time.mktime(time.strptime(line['ts'], '%Y-%m-%dT%H:%M:%SZ'))
+        from datetime import datetime
+        stamp = lambda line: datetime.fromisoformat(line['ts'].replace('Z', '+00:00')).timestamp()
         self.assertGreaterEqual(stamp(plan) - stamp(query), 1, 'the plan is stamped when it arrived')
 
     @IN_BOX_DAEMON_READ

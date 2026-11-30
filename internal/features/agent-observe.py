@@ -416,7 +416,7 @@ def codex_record(payload, now, pid):
     when it failed (never its error text) and the working state when it
     completed, which the controller uses only to clear a failure. A child
     agent's turn and model requests are not the box's, so they write
-    nothing."""
+    nothing. A main submit or Stop can also identify its turn."""
     if not isinstance(payload, dict) or payload.get('hook_event_name') not in CODEX_EVENTS:
         return None
     event = payload['hook_event_name']
@@ -427,6 +427,9 @@ def codex_record(payload, now, pid):
     session = payload.get('session_id')
     if isinstance(session, str) and UUID.fullmatch(session.lower()) and not (subagent and event == 'PermissionRequest'):
         out['session_id'] = session.lower()
+    turn = payload.get('turn_id')
+    if not subagent and 'session_id' in out and event in ('UserPromptSubmit', 'Stop') and isinstance(turn, str) and UUID.fullmatch(turn):
+        out['prompt_id'] = turn
     if event == 'PermissionRequest':
         # The main turn waits whichever agent asked.
         out['state'] = 'waiting_permission'
@@ -598,16 +601,12 @@ class CodexRead:
             raise QueryStop('peer is not the codex app-server')
         return pid, ident
 
-    def run(self, path, limits=False, on_thread=None):
-        """(model, effort, state, version, plan) when model and effort are
-        current for the thread, else None. state is the thread's working, idle
-        or waiting state from its status and active flags; version is the CLI
-        version the daemon's initialize response names, or None. on_thread,
-        when given, gets those values as soon as they are known, so they are
-        written before any limits read. With limits, the same daemon then gets
-        one account/rateLimits/read (Codex asks OpenAI for it) under its own
-        LIMITS_WAIT; plan is its plan fields, or None when it fails, is
-        refused, is slow, has no usable window or the peer changed."""
+    def run(self, path, limits=False, on_thread=None, turn=None):
+        """Return metadata and an optional final turn, either of which can
+        be absent. on_thread publishes available (model, effort, state,
+        version, plan) metadata before the optional account/rateLimits/read.
+        That limits read uses its own LIMITS_WAIT. An exact idle thread can
+        supply a final turn independently of its model and effort."""
         self.sock = self.socket.socket(self.socket.AF_UNIX, self.socket.SOCK_STREAM)
         try:
             self.sock.settimeout(self.remaining())
@@ -621,10 +620,24 @@ class CodexRead:
             result = self.call('read-1', 'thread/read', {'threadId': self.thread, 'includeTurns': False})
             if peer_identity(pid) != ident:
                 raise QueryStop('peer changed')
-            found = self.thread_values(result, init)
-            plan = None
+            thread = result.get('thread') if isinstance(result, dict) else None
+            if not isinstance(thread, dict) or thread.get('id') != self.thread:
+                return None, None
+            status = thread.get('status')
+            if not isinstance(status, dict) or status.get('type') not in ('idle', 'active'):
+                return None, None
+            found = self.thread_values(thread, status, init)
+            plan, final = None, None
             if found is not None and on_thread is not None:
                 on_thread(found + (None,))
+            if status['type'] == 'idle' and turn is not None:
+                try:
+                    candidate = self.turn_result(turn)
+                    if peer_identity(pid) == ident:
+                        final = candidate
+                except (QueryStop, OSError, ValueError, UnicodeDecodeError):
+                    # An optional history lookup does not discard the metadata.
+                    pass
             if found is not None and limits:
                 self.deadline = time.monotonic() + LIMITS_WAIT
                 try:
@@ -635,16 +648,32 @@ class CodexRead:
                     plan = None
         finally:
             self.sock.close()
-        return None if found is None else found + (plan,)
+        return (None if found is None else found + (plan,)), final
 
-    def thread_values(self, result, init):
-        thread = result.get('thread') if isinstance(result, dict) else None
-        if not isinstance(thread, dict) or thread.get('id') != self.thread:
+    def turn_result(self, turn):
+        """One exact final result, with no message items or error text kept."""
+        result = self.call('turn-1', 'thread/turns/list', {
+            'threadId': self.thread, 'limit': 1, 'itemsView': 'notLoaded'})
+        data = result.get('data') if isinstance(result, dict) else None
+        if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
             return None
-        status = thread.get('status')
+        entry = data[0]
+        if entry.get('id') != turn:
+            return None
+        status = entry.get('status')
+        if status in ('completed', 'interrupted'):
+            return {'state': 'idle'}
+        if status != 'failed':
+            return None
+        out = {'state': 'failed'}
+        error = entry.get('error')
+        code = error.get('codexErrorInfo') if isinstance(error, dict) else None
+        if isinstance(code, str) and re.fullmatch(r'[a-z][A-Za-z0-9_]{0,31}', code):
+            out['error_code'] = code
+        return out
+
+    def thread_values(self, thread, status, init):
         model, effort = thread.get('model'), thread.get('reasoningEffort')
-        if not isinstance(status, dict) or status.get('type') not in ('idle', 'active'):
-            return None
         if not printable(model, 128) or effort not in EFFORTS:
             return None
         flags = status.get('activeFlags') if status.get('type') == 'active' else None
@@ -758,24 +787,23 @@ def daemon_sockets(uid):
         os.close(fd)
 
 
-def codex_query(thread, limits=False, on_thread=None):
-    """The daemon's current (model, effort, state, version, plan) for
-    thread, or None; plan only with limits (see CodexRead.run)."""
+def codex_query(thread, limits=False, on_thread=None, turn=None):
+    """Return the daemon's metadata and exact final turn, when available."""
     deadline = time.monotonic() + QUERY_BUDGET
     try:
         sockets = daemon_sockets(os.getuid())
     except (OSError, ImportError):
-        return None
+        return None, None
     for path in sockets:
         try:
-            found = CodexRead(thread, deadline).run(path, limits, on_thread)
+            found, final = CodexRead(thread, deadline).run(path, limits, on_thread, turn)
         except (QueryStop, OSError, ValueError, UnicodeDecodeError, ImportError):
-            found = None
-        if found is not None:
-            return found
+            found, final = None, None
+        if found is not None or final is not None:
+            return found, final
         if time.monotonic() >= deadline:
-            return None
-    return None
+            break
+    return None, None
 
 
 def lock(directory):
@@ -962,6 +990,11 @@ def hook(started):
     return 0
 
 
+def codex_time():
+    seconds, nanos = divmod(time.time_ns(), 10 ** 9)
+    return time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(seconds)) + '.%06dZ' % (nanos // 1000)
+
+
 def codex_hook(started):
     gen = generation()
     if gen is None:
@@ -970,7 +1003,7 @@ def codex_hook(started):
         payload = json.loads(sys.stdin.buffer.read(PAYLOAD_BYTES + 1)[:PAYLOAD_BYTES])
     except (ValueError, OSError):
         return 0
-    now = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z'
+    now = codex_time()
     out = codex_record(payload, now, os.getppid())
     if out is None:
         return 0
@@ -993,10 +1026,10 @@ def codex_hook(started):
         # for the plan limits (decision 3 c). The thread's values are written
         # first; the plan follows on its own line, stamped when it arrived,
         # so a slow reply never holds or rewrites them.
-        found = codex_query(out['session_id'], limits=out['event'] == 'Stop', on_thread=publish)
+        found, _ = codex_query(out['session_id'], limits=out['event'] == 'Stop', on_thread=publish)
         if found is not None and found[4]:
             line = {'v': 1, 'event': 'plan', 'pid': out['pid'],
-                    'ts': time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z', 'session_id': out['session_id']}
+                    'ts': codex_time(), 'session_id': out['session_id']}
             line.update(found[4])
             write(gen, line, started)
     return 0
@@ -1006,20 +1039,27 @@ GEN_ARG = re.compile(r'[1-9][0-9]{0,19}')
 
 
 def codex_query_mode(args, started):
-    """The controller's refresh read: `codex-query GEN THREAD` asks the box's
-    daemon for exactly that thread and appends a query line to generation GEN,
-    an existing controller-created directory. Invalid arguments are refused
-    (exit 2); everything else, including no daemon, writes nothing and exits 0."""
-    if len(args) != 2 or not GEN_ARG.fullmatch(args[0]) or int(args[0]) >= 1 << 64 or not UUID.fullmatch(args[1]):
+    """Refresh a tracked launch's metadata and, if requested, its final turn."""
+    if len(args) not in (2, 3) or not GEN_ARG.fullmatch(args[0]) or int(args[0]) >= 1 << 64:
         return 2
-    gen, thread = args
-    found = codex_query(thread)
+    gen, thread = args[:2]
+    turn = args[2] if len(args) == 3 else None
+    if not UUID.fullmatch(thread) or turn is not None and not UUID.fullmatch(turn):
+        return 2
+    now = codex_time()
+    found, final = codex_query(thread, turn=turn)
     if found is not None:
-        line = {'v': 1, 'event': 'query', 'pid': os.getpid(),
-                'ts': time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime()) + 'Z', 'session_id': thread,
+        line = {'v': 1, 'event': 'query', 'pid': os.getpid(), 'ts': now, 'session_id': thread,
                 'model': found[0], 'effort': found[1], 'state': found[2]}
+        if turn is not None:
+            line['prompt_id'] = turn
         if found[3] is not None:
             line['version'] = found[3]
+        write(gen, line, started)
+    if final is not None:
+        line = {'v': 1, 'event': 'codex_turn_final', 'pid': os.getpid(), 'ts': codex_time(),
+                'session_id': thread, 'prompt_id': turn}
+        line.update(final)
         write(gen, line, started)
     return 0
 

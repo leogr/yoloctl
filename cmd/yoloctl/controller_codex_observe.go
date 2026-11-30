@@ -109,6 +109,7 @@ type codexObserveTarget struct {
 	box    string
 	gen    uint64
 	thread string
+	turn   string
 }
 
 // collectCodexObservation is the short-lived worker: it reads every target,
@@ -137,7 +138,11 @@ func readCodexTargets(ctx context.Context, space string, targets []codexObserveT
 			return ctx.Err()
 		}
 		boxCtx, cancel := context.WithTimeout(ctx, codexObserveSSHReadBudget)
-		_ = codexObserveExec(boxCtx, space, t.box, []string{features.AgentObserveCodexQuery, strconv.FormatUint(t.gen, 10), t.thread})
+		argv := []string{features.AgentObserveCodexQuery, strconv.FormatUint(t.gen, 10), t.thread}
+		if t.turn != "" {
+			argv = append(argv, t.turn)
+		}
+		_ = codexObserveExec(boxCtx, space, t.box, argv)
 		cancel()
 	}
 	return nil
@@ -196,7 +201,7 @@ func selectCodexTarget(ctx context.Context, c *container.Client, cfg *agentbox.C
 	if !agentsession.ValidID(thread) {
 		return codexObserveTarget{}, false
 	}
-	return codexObserveTarget{box: cfg.Name, gen: st.Launch.Generation, thread: thread}, true
+	return codexObserveTarget{box: cfg.Name, gen: st.Launch.Generation, thread: thread, turn: st.PendingTurnID()}, true
 }
 
 // codexObserveExec runs argv in the box as the sandbox user through the

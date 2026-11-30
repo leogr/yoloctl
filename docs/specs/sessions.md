@@ -184,7 +184,9 @@ leave that failure in place. Unknown notifications report nothing. Print-mode Cl
 report no model, effort or context [15](#source-15). agy's reporter is the status line in the
 account's own settings; its profile learns the conversation from that line and
 resumes it with `--conversation`, carrying the reported model label. A
-reported ID does not verify the resume [17](#source-17) [18](#source-18).
+reported ID does not verify the resume [17](#source-17) [18](#source-18). Codex's
+daemon refresh can classify the exact tracked turn after it fails. An
+attempt or a retry supplies no cause. [28](#source-28)
 
 [FACT] A managed launch reads its box's start mode from the box's record. A
 box created by this version runs a fixed launcher as its supervisor's main
@@ -231,3 +233,4 @@ a read showing it stopped (never after a lost or uncertain result).
 25. <a id="source-25"></a> [Model and effort on resume](../digests/resume-model-effort.md).
 26. <a id="source-26"></a> [Shared plan readings](../digests/plan-sharing.md).
 27. <a id="source-27"></a> [Browser reply relay](../digests/browser-reply.md).
+28. <a id="source-28"></a> [Agent state and failure labels](../digests/agent-state.md).

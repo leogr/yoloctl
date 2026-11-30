@@ -469,21 +469,24 @@ func (w wireEvent) context() (c *Context, ok bool) {
 	return c, c.Valid()
 }
 
+// CodexTurnFinal comes from the same-user App Server history read.
+const CodexTurnFinal = "codex_turn_final"
+
 var (
-	// Claude conversation IDs are canonical lowercase UUIDs (profile id_format).
-	promptEvents     = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification"}
+	// The reporters name conversations and tracked turns with canonical lowercase UUIDs.
+	promptEvents     = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification", Query, CodexTurnFinal}
 	sessionIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	events           = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query, PlanLine,
-		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest"}
+		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal}
 	// stateEvents may carry a state; contextEvents a context.
-	stateEvents   = []string{"SessionStart", "SessionEnd", "Stop", StatusLine, Query, "UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest"}
+	stateEvents   = []string{"SessionStart", "SessionEnd", "Stop", StatusLine, Query, "UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal}
 	contextEvents = []string{StatusLine, Query, "PostModelRequest"}
 	// versionEvents may carry the agent CLI's version: a status line, or a
 	// query of the agent's own server (its initialize response).
 	versionEvents = []string{StatusLine, Query}
 	// stateOnlyEvents carry a state and nothing the agent said: no prompt,
 	// message, tool input, model or context.
-	stateOnlyEvents = []string{"Notification", "PermissionRequest"}
+	stateOnlyEvents = []string{"Notification", "PermissionRequest", CodexTurnFinal}
 	handovers       = []string{"too-large", "unavailable"}
 	sources         = []string{"startup", "resume", "fork", "clear", "compact"}
 	// Claude's levels plus Codex's named ones; a model-defined custom value
@@ -541,7 +544,9 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case w.PromptID != "" && (w.Subagent || w.SessionID == "" || !sessionIDPattern.MatchString(w.PromptID) || !slices.Contains(promptEvents, w.Event)):
 		return Observation{}, false
-	case w.ErrorCode != "" && (w.Event != "StopFailure" || w.State != StateFailed || w.PromptID == "" || !agentfailure.ValidCode(w.ErrorCode)):
+	case w.Event == CodexTurnFinal && (w.PromptID == "" || w.State != StateFailed && w.State != StateIdle):
+		return Observation{}, false
+	case w.ErrorCode != "" && ((w.Event != "StopFailure" && w.Event != CodexTurnFinal) || w.State != StateFailed || w.PromptID == "" || !agentfailure.ValidCode(w.ErrorCode)):
 		return Observation{}, false
 	case slices.Contains(stateOnlyEvents, w.Event) && (w.State == "" || w.Model != "" || w.Effort != "" || w.Source != ""):
 		return Observation{}, false

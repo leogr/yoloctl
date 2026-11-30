@@ -15,6 +15,12 @@ func TestFinalReportReadsOnlyScopedSymbolicError(t *testing.T) {
 		ok   bool
 	}{
 		{"known", nil, true},
+		{"Codex failed turn", map[string]any{"event": CodexTurnFinal, "error_code": "cyberPolicy"}, true},
+		{"Codex completed or interrupted turn", map[string]any{"event": CodexTurnFinal, "state": StateIdle, "error_code": ""}, true},
+		{"Codex turn still in progress", map[string]any{"event": CodexTurnFinal, "state": StateWorking, "error_code": ""}, false},
+		{"Codex final without turn", map[string]any{"event": CodexTurnFinal, "prompt_id": "", "error_code": ""}, false},
+		{"Codex final with child id", map[string]any{"event": CodexTurnFinal, "subagent": true}, false},
+		{"Codex attempt with code", map[string]any{"event": "PostModelRequest", "prompt_id": "", "error_code": "cyberPolicy"}, false},
 		{"unknown symbolic code", map[string]any{"error_code": "future_code"}, true},
 		{"unknown final outcome", map[string]any{"error_code": ""}, true},
 		{"legacy", map[string]any{"prompt_id": "", "error_code": ""}, true},

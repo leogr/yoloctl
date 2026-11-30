@@ -11,6 +11,9 @@ import (
 // StopFailureSource names the typed final-turn hook that reports a prompt ID.
 const StopFailureSource = "claude_stop_failure"
 
+// CodexFailedTurnSource names a verified final result for a tracked turn.
+const CodexFailedTurnSource = "codex_failed_turn"
+
 // ErrorObservation maps a reporter's symbolic results to shared categories.
 // The reporter parses its own protocol. A profile only supplies data.
 type ErrorObservation struct {
@@ -25,7 +28,7 @@ type FailureRule struct {
 }
 
 func (e *ErrorObservation) validate() error {
-	if e.Source != StopFailureSource || len(e.Codes) == 0 {
+	if (e.Source != StopFailureSource && e.Source != CodexFailedTurnSource) || len(e.Codes) == 0 {
 		return fmt.Errorf("expected a supported source and at least one code")
 	}
 	for code, rule := range e.Codes {

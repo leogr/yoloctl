@@ -24,10 +24,10 @@ sets no feature flag, model or approval key, and the account's own
 [FACT] In `codex` mode the writer keeps the hook event, `session_id` lowered
 to a canonical UUID (dropped otherwise), `source` on `SessionStart` from the
 reader's list (startup, resume, fork, clear, compact) and the `model` slug.
-`SubagentStart` lines are marked as subagent evidence. `transcript_path`,
-`cwd`, `permission_mode` and `turn_id` are discarded; unknown events write
-nothing. Synthetic 0.164 vectors pin the lines until a live capture replaces
-them. [4](#source-4) [5](#source-5) [6](#source-6)
+`SubagentStart` lines are marked as subagent evidence. Main
+`UserPromptSubmit` and `Stop` can carry the turn UUID as `prompt_id`.
+`transcript_path`, `cwd` and `permission_mode` are discarded. Unknown events
+write nothing. The older 0.164 vectors have no scoped turns. [4](#source-4) [5](#source-5) [6](#source-6)
 
 [FACT] The hooks also report the state and the tokens used:
 - `UserPromptSubmit` is `working` and a main `Stop` is `idle`.
@@ -36,10 +36,10 @@ them. [4](#source-4) [5](#source-5) [6](#source-6)
   user like the main thread's. The next main line with a state replaces it,
   so a refresh read of the main thread can clear a wait a child still holds.
 - `PostModelRequest` gives `ctx_used` from `token_usage.total_tokens`,
-  `failed` when its status is failed and `working` when it is exactly
-  `completed`; the fold uses that only to clear a failed request of the same
-  conversation, since Codex retries a failed request itself [11](#source-11).
-  Other statuses carry no state. It records neither its model nor its error.
+  `failed` or `working` for a failed or completed attempt. For a tracked
+  turn the fold uses only its context. Older reports without a turn ID
+  keep the legacy attempt state and recovery behavior. Attempt lines
+  carry no error code. [11](#source-11)
 - A child agent's prompt submit or model request writes nothing.
 - Prompts, tool input and error text are never kept.
 
@@ -95,7 +95,8 @@ a daemon can outlive its launch and a later TUI may reuse it ([stop-box](stop-bo
 A stale socket file a killed daemon leaves is refused and skipped. [6](#source-6) [9](#source-9)
 
 [FACT] The controller also reads each box's daemon at refresh time, through
-the writer's `codex-query` mode [10](#source-10).
+the writer's `codex-query` mode, which can read the tracked turn's final
+result [10](#source-10).
 
 ## Sources
 
@@ -109,5 +110,5 @@ the writer's `codex-query` mode [10](#source-10).
 8. <a id="source-8"></a> [Codex 0.165 `--no-daemon`](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/cli.rs#L87) — the explicit switch.
 9. <a id="source-9"></a> [Stop-box start modes](stop-box.md) — the reaper is gone.
 10. <a id="source-10"></a> [Codex refresh read](codex-refresh-read.md) — the controller's scheduler, targets and writer mode.
-11. <a id="source-11"></a> [State fold](../../internal/agentsession/apply.go#L352-L367) — a completed model request clears only a matching failure; any other line with a state replaces the observed one.
+11. <a id="source-11"></a> [State fold](../../internal/agentsession/apply.go#L362-L385) — legacy attempt recovery and the tracked turn dispatch; `applyCodexTurn` in prompt_state.go.
 12. <a id="source-12"></a> [Plan read](../../internal/features/agent-observe.py#L1) — `LIMITS_WAIT`, `CodexRead.run` (limits stage), `window_name`, `codex_plan`, `codex_hook`; scripts/test_agent_observe.py `test_a_main_stop_reads_the_plan_once`, `test_a_start_and_a_refresh_never_read_the_plan`, `test_a_failed_plan_read_keeps_the_thread_values`, `test_the_plan_read_has_its_own_wait`, `test_a_plan_read_past_its_wait_keeps_the_thread_values`, `test_codex_windows_are_named_by_length`; reader `PlanLine`, `TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan`; shared vector testdata/codex-0.172-plan-synthetic (`test_codex_0_172_plan_vectors`, `TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer` at 61 s and 119 s); field names from app-server-protocol `v2/account.rs` `GetAccountRateLimitsResponse` (rust-v0.172.0).
