@@ -182,10 +182,15 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 			chipW = strconv.Itoa(width)
 		}
 	}
-	cacheText := text + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + marks.String() + "\x00" + chipW
+	// The key is the text and the rest of what it is drawn with, compared
+	// part by part: the text is the same string as at the last call for an
+	// unchanged message, so no copy of it is built.
+	cacheRest := strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + "\x00" + marks.String() + "\x00" + chipW
 	body, ok := m.bodyCache[key]
-	if !ok || body.stale || body.text != cacheText || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
-		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: cacheText, source: m.source, me: m.self, width: -1, commandSource: commandSource}
+	changed := false
+	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != m.source || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
+		changed = true
+		next := cachedBody{links: m.linkPolicy(key, msg.Text), text: text, rest: cacheRest, source: m.source, me: m.self, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
 		// map for exactly the lines it returns) when chat draws diagrams.
 		// source is the text command fences are decided on for this parse:
@@ -230,6 +235,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 			keys, proposed = nil, nil
 		}
 		next.base, next.keys, next.lines, next.proposed = base, keys, lines, proposed
+		next.refs = hasRefs(base)
 		if ok && m.anchor != nil && m.anchor.key == key && body.fenceAt != nil && next.fenceAt != nil {
 			m.anchor.line, m.anchor.offset = carryLine(body, next, m.anchor.line, m.anchor.offset)
 		}
@@ -250,6 +256,7 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 		}
 	}
 	if body.width != width {
+		changed = true
 		body.width = width
 		layout := m.chipLayout(msg, body.lines, width, key, states)
 		body.rows = layout.Rows
@@ -268,7 +275,9 @@ func (m *Model) body(msg *Message, width int) cachedBody {
 			}
 		}
 	}
-	m.bodyCache[key] = body
+	if changed {
+		m.bodyCache[key] = body // an unchanged entry is not written again
+	}
 	return body
 }
 

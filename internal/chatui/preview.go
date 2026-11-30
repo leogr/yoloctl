@@ -78,6 +78,19 @@ func (m *Model) otherLoaded() uint64 {
 	return h.Sum64()
 }
 
+// hasRefs reports whether base holds a message reference, the only piece
+// previewKeys reads: without one a body has no previews.
+func hasRefs(base []displayLine) bool {
+	for _, dl := range base {
+		for _, p := range dl.Pieces {
+			if p.Act.Kind == actRef {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // previewKeys lists, for message i's references in its target-independent
 // lines, the preview each would show ("" stays the token): the cache key
 // of its substituted lines. A reference to the message itself and one whose
@@ -222,10 +235,15 @@ func (m *Model) refreshPreviews(i, width int, loaded map[string]int, elsewhere m
 		whole = func(line, lo, hi int) bool { return markdownview.DrawnWhole(rows, line, lo, hi) }
 		at = fmt.Sprint(width, "|", body.baseOpen)
 	}
-	proposed := m.previewKeys(i, body.base, loaded, whole, elsewhere)
+	var proposed []string
+	if body.refs {
+		proposed = m.previewKeys(i, body.base, loaded, whole, elsewhere)
+	}
 	same := slices.Equal(proposed, body.proposed) && (at == body.proposedAt || !slices.ContainsFunc(proposed, func(k string) bool { return k != "" }))
 	if same || len(body.proposed) == 0 && !slices.ContainsFunc(proposed, func(k string) bool { return k != "" }) {
-		m.bodyCache[key] = body // keeps the rows before previews
+		if whole != nil {
+			m.bodyCache[key] = body // keeps the rows before previews
+		}
 		return
 	}
 	keys, lines := proposed, substitute(body.base, proposed, m.theme)
