@@ -58,15 +58,20 @@ func (m *Model) lookupReference(target string) tea.Cmd {
 		m.say(levelInfo, "Can't open that message until you join a channel")
 		return nil
 	}
-	r := &referenceLookup{id: rand.Text(), target: target, channels: []string{m.name}, origin: m.snapshot()}
-	for _, name := range m.order {
-		if v := m.views[name]; v != nil && v != m.cur && v.membership == "joined" && !v.deleted {
-			r.channels = append(r.channels, name)
-		}
-	}
+	r := &referenceLookup{id: rand.Text(), target: target, channels: m.joinedReferenceChannels(), origin: m.snapshot()}
 	m.reference = r
 	m.say(levelInfo, noticeOpening)
 	return m.nextReference()
+}
+
+func (m *Model) joinedReferenceChannels() []string {
+	channels := []string{m.name}
+	for _, name := range m.order {
+		if v := m.views[name]; v != nil && v != m.cur && v.membership == "joined" && !v.deleted {
+			channels = append(channels, name)
+		}
+	}
+	return channels
 }
 
 func (m *Model) nextReference() tea.Cmd {

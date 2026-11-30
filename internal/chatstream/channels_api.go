@@ -8,6 +8,7 @@ type HistoryRequest struct {
 	ID, Channel, Before, Lookup string
 	Around, After               string
 	Window                      bool
+	Preview                     bool // exact lookup in the background
 }
 
 // Action is a bounded human operation, never an arbitrary IRC command. Kind is

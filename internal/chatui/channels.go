@@ -106,6 +106,7 @@ type channelView struct {
 		width      int
 		elsewhere  uint64 // otherLoaded when built: previews of other channels' messages
 		rows       []transcriptRow
+		references []string // candidates only; dispatch checks the painted cells
 	}
 }
 
@@ -422,6 +423,7 @@ type HistoryRequest struct {
 	// Around, after After or before Before.
 	Around, After string
 	Window        bool
+	Preview       bool // background exact lookup; explicit history takes priority
 }
 
 func (m *Model) catalog(msg CatalogMsg) {
@@ -518,6 +520,7 @@ func (m *Model) deletedView(channel string) bool {
 // unless the user moved elsewhere meanwhile, and a refused join (reported
 // as left) is not a departure.
 func (m *Model) membershipChanged(msg MembershipMsg) {
+	m.referencePreviewMembership(msg)
 	if msg.Channel == m.name && msg.State != "joined" {
 		m.clearReference()
 	}

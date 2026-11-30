@@ -102,3 +102,53 @@ func TestChannelLookupDistinguishesMissAndFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestPreviewLookupKeepsExactWireReadBelowExplicitHistory(t *testing.T) {
+	d, _, _ := channelDriverFixture(t)
+	preview := HistoryRequest{ID: "preview", Channel: "#build", Lookup: "target", Preview: true}
+	explicit := HistoryRequest{ID: "page", Channel: "#build", Before: "edge"}
+	d.requestHistory(preview, false)
+	d.requestHistory(explicit, false)
+	if len(d.queue) != 2 || d.queue[0].ID != explicit.ID || d.queue[1].ID != preview.ID {
+		t.Fatalf("the preview blocked the explicit page: %+v", d.queue)
+	}
+	if r := d.queue[1].wireRequest(); r.Op != "history" || r.Direction != "AROUND" ||
+		r.Reference != "msgid=target" || r.Limit != 1 {
+		t.Fatalf("preview used something other than one exact read: %+v", r)
+	}
+	d.history, d.queue = d.queue[1], nil
+	d.requestHistory(explicit, false)
+	if len(d.queue) != 1 || d.queue[0].ID != explicit.ID {
+		t.Fatalf("the in-flight preview refused the explicit page: %+v", d.queue)
+	}
+}
+
+func TestPreviewLookupDrainsWhenItsChannelIsLeft(t *testing.T) {
+	d, events, _ := channelDriverFixture(t)
+	d.requestHistory(HistoryRequest{ID: "preview", Channel: "#build", Lookup: "target", Preview: true}, false)
+	if err := d.advance(); err != nil {
+		t.Fatal(err)
+	}
+	d.cancelChannelHistory("#build")
+	for _, record := range []record{
+		{Command: "BATCH", Prefix: d.serverPrefix(), Params: []string{"+preview", "chathistory", "#build"}},
+		{Command: "PRIVMSG", Prefix: "peer!peer@airc", Params: []string{"#build", "retained"}, Tags: map[string]string{"batch": "preview", "msgid": "target", "account": "peer"}},
+		{Command: "BATCH", Prefix: d.serverPrefix(), Params: []string{"-preview"}},
+	} {
+		if err := d.record(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rejected int
+	for _, event := range *events {
+		if event.Kind == "history-lookup" && event.ID == "preview" && event.Err != nil && event.Message.ID == "" {
+			rejected++
+		}
+		if event.Kind == "gap" || event.Kind == "message" {
+			t.Fatalf("leaving a preview leaked a record or quarantined history: %+v", event)
+		}
+	}
+	if rejected != 1 || d.history != nil || d.historyLost {
+		t.Fatalf("preview was not drained: %+v", *events)
+	}
+}

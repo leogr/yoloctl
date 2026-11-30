@@ -40,40 +40,49 @@ func (m *Model) previewLabelIn(t crossRef) string {
 	return "↗ " + t.channel + " · " + strings.TrimPrefix(m.previewLabel(t.msg), "↗ ")
 }
 
-// loadedElsewhere maps the IDs of messages loaded in the other open
-// channels, except those also loaded here, to their channel and message.
-func (m *Model) loadedElsewhere(here map[string]int) map[string]crossRef {
-	out := map[string]crossRef{}
+// otherPreviewLists includes the live list behind any open history window.
+// The current displayed list is handled by the transcript's own index.
+func (m *Model) otherPreviewLists(yield func(string, []Message) bool) {
 	for _, name := range m.order {
 		v := m.views[name]
-		if v == nil || v == m.cur {
+		if v == nil {
 			continue
 		}
-		for i := range v.messages {
-			id := v.messages[i].ID
+		lists := v.lists()
+		if v == m.cur {
+			name, lists = "", lists[1:]
+		}
+		for _, list := range lists {
+			if len(list) > 0 && !yield(name, list) {
+				return
+			}
+		}
+	}
+}
+
+// loadedElsewhere maps the messages held outside the displayed list.
+func (m *Model) loadedElsewhere(here map[string]int) map[string]crossRef {
+	out := map[string]crossRef{}
+	for channel, messages := range m.otherPreviewLists {
+		for i := range messages {
+			id := messages[i].ID
 			if _, dup := out[id]; id == "" || dup {
 				continue
 			}
 			if _, local := here[id]; !local {
-				out[id] = crossRef{channel: name, msg: &v.messages[i]}
+				out[id] = crossRef{channel: channel, msg: &messages[i]}
 			}
 		}
 	}
 	return out
 }
 
-// otherLoaded fingerprints the other channels' loaded messages, so the
-// visible transcript rebuilds its previews when a referenced message
-// arrives, changes or leaves elsewhere. It reads only counts and the first
-// and last IDs of each channel.
+// otherLoaded fingerprints the other lists so a preview can change when
+// they receive or drop its target. It reads only the counts and edge IDs.
 func (m *Model) otherLoaded() uint64 {
 	h := fnv.New64a()
-	for _, name := range m.order {
-		v := m.views[name]
-		if v == nil || v == m.cur || len(v.messages) == 0 {
-			continue
-		}
-		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%s\x00%s\x00", name, len(v.messages), v.messages[0].ID, v.messages[len(v.messages)-1].ID)
+	for channel, messages := range m.otherPreviewLists {
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00%s\x00%s\x00", channel, len(messages), messages[0].ID, messages[len(messages)-1].ID)
 	}
 	return h.Sum64()
 }
@@ -94,7 +103,7 @@ func hasRefs(base []displayLine) bool {
 // previewKeys lists, for message i's references in its target-independent
 // lines, the preview each would show ("" stays the token): the cache key
 // of its substituted lines. A reference to the message itself and one whose
-// exact ID is not loaded in this view stay tokens. One in a table cell shows
+// exact ID has neither a loaded nor a fetched preview stay tokens. One in a table cell shows
 // a cell preview only where whole reports the token drawn in one piece on
 // one row (whole nil: never), so the table keeps its layout.
 func (m *Model) previewKeys(i int, base []displayLine, loaded map[string]int, whole func(line, lo, hi int) bool, elsewhere ...map[string]crossRef) []string {
@@ -119,6 +128,11 @@ func (m *Model) previewKeys(i int, base []displayLine, loaded map[string]int, wh
 				}
 			} else if len(elsewhere) > 0 {
 				if t, ok := elsewhere[0][p.Act.Value]; ok {
+					target, channel = t.msg, t.channel
+				}
+			}
+			if target == nil && p.Act.Value != m.messages[i].ID {
+				if t := m.fetchedReference(p.Act.Value); t.msg != nil {
 					target, channel = t.msg, t.channel
 				}
 			}
@@ -394,8 +408,8 @@ func tableShapes(wm ansi.Method, lines []displayLine, rows []bodyRow) map[int]st
 	return out
 }
 
-// refAuthor names the author of the loaded message id: in this channel, or
-// in another open channel, which it also names.
+// refAuthor names the author of the loaded or fetched message and, for a
+// cross-channel reference, its channel.
 func (m *Model) refAuthor(id string) (author, channel string, ok bool) {
 	if id == "" {
 		return "", "", false
@@ -403,16 +417,13 @@ func (m *Model) refAuthor(id string) (author, channel string, ok bool) {
 	if i := m.indexOfID(id); i >= 0 {
 		return oneLine(m.author(&m.messages[i]).name), "", true
 	}
-	for _, name := range m.order {
-		v := m.views[name]
-		if v == nil || v == m.cur {
-			continue
+	for channel, messages := range m.otherPreviewLists {
+		if i := slices.IndexFunc(messages, func(msg Message) bool { return msg.ID == id }); i >= 0 {
+			return oneLine(m.author(&messages[i]).name), channel, true
 		}
-		for i := range v.messages {
-			if v.messages[i].ID == id {
-				return oneLine(m.author(&v.messages[i]).name), name, true
-			}
-		}
+	}
+	if t := m.fetchedReference(id); t.msg != nil {
+		return oneLine(m.author(t.msg).name), t.channel, true
 	}
 	return "", "", false
 }

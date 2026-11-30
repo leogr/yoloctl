@@ -230,7 +230,7 @@ func (m *Model) revealFocusedChoice() {
 	m.anchor = &viewAnchor{key: row.key, line: row.line, offset: row.offset}
 }
 
-type replyButtonSpan struct {
+type paintedActionSpan struct {
 	act       action
 	y, x0, x1 int
 	covered   bool
@@ -241,12 +241,12 @@ func isReplyButton(act action) bool {
 		act.Kind == actYourCall && (act.Value == "write" || strings.HasPrefix(act.Value, choiceActionPrefix))
 }
 
-// Record the cells painted for each button fragment. Later layers mark any
-// fragments they overwrite before either input path can use this frame.
-func (m *Model) recordReplyButtons(runs []run, y, width int) {
-	first := slices.IndexFunc(runs, func(r run) bool { return isReplyButton(r.Act) })
+// recordPaintedActions follows the cells in a row as paint draws them.
+// Later layers cover any fragments they overwrite.
+func (m *Model) recordPaintedActions(spans []paintedActionSpan, runs []run, y, width int, match func(action) bool) []paintedActionSpan {
+	first := slices.IndexFunc(runs, func(r run) bool { return match(r.Act) })
 	if first < 0 {
-		return
+		return spans
 	}
 	x := runsWidth(m.widthMethod, runs[:first])
 	for _, r := range runs[first:] {
@@ -254,21 +254,29 @@ func (m *Model) recordReplyButtons(runs []run, y, width int) {
 			break
 		}
 		end := x + m.widthMethod.StringWidth(r.Text)
-		if end > x && isReplyButton(r.Act) {
-			m.replyButtons = append(m.replyButtons, replyButtonSpan{
+		if end > x && match(r.Act) {
+			spans = append(spans, paintedActionSpan{
 				act: r.Act, y: y, x0: x, x1: min(end, width), covered: end > width,
 			})
 		}
 		x = end
 	}
+	return spans
 }
 
-func (m *Model) coverReplyButtons(y, x0, x1 int) {
-	for i := range m.replyButtons {
-		span := &m.replyButtons[i]
+func coverPaintedActions(spans []paintedActionSpan, y, x0, x1 int) {
+	for i := range spans {
+		span := &spans[i]
 		if span.y == y && span.x0 < x1 && x0 < span.x1 {
 			span.covered = true
 		}
+	}
+}
+
+func (m *Model) coverTranscriptActions(y, x0, x1 int) {
+	coverPaintedActions(m.replyButtons, y, x0, x1)
+	if frame := m.referencePreviews.frame; frame != nil {
+		coverPaintedActions(*frame, y, x0, x1)
 	}
 }
 

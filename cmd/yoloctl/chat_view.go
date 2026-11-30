@@ -104,7 +104,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		// Refused, not guessed: no previews, and the chat says why once.
 		opts.PreviewImage, opts.PreviewsRefused = nil, limitErr.Error()
 	}
-	opts.LoadOlder, opts.LookupReference, opts.LoadWindow = s.loadHistory, s.loadHistory, s.loadHistory
+	opts.LoadOlder, opts.LookupReference, opts.LoadWindow, opts.FetchReference = s.loadHistory, s.loadHistory, s.loadHistory, s.loadHistory
 	opts.Send = s.send
 	opts.Copy = func(text string) tea.Cmd {
 		sequence, notice := termio.EvaluateOSC52(termio.OSC52{Selection: "c", Payload: base64.StdEncoding.EncodeToString([]byte(text))}, prefs.ClipboardEnabled())
@@ -812,7 +812,7 @@ func (s *chatSession) refreshLoop() {
 
 func (s *chatSession) loadHistory(r chatui.HistoryRequest) tea.Cmd {
 	l := s.current()
-	request := chatstream.HistoryRequest{ID: r.ID, Channel: r.Channel, Before: r.Before, Lookup: r.Lookup, Around: r.Around, After: r.After, Window: r.Window}
+	request := chatstream.HistoryRequest{ID: r.ID, Channel: r.Channel, Before: r.Before, Lookup: r.Lookup, Around: r.Around, After: r.After, Window: r.Window, Preview: r.Preview}
 	return func() tea.Msg {
 		if l == nil {
 			return chatHistoryUnsent(request, errors.New("no chat connection is available"))

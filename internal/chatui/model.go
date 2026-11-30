@@ -270,6 +270,8 @@ type Options struct {
 	LoadOlder func(HistoryRequest) tea.Cmd
 	// LookupReference asks the same stream for one exact retained record.
 	LookupReference func(HistoryRequest) tea.Cmd
+	// FetchReference looks up one record for a preview without opening a history page.
+	FetchReference func(HistoryRequest) tea.Cmd
 	// LoadWindow asks the same stream for a window page (HistoryRequest
 	// with Window: around a message, or after or before one); the caller
 	// answers with one WindowPageMsg once the page's batch closed.
@@ -386,6 +388,7 @@ type Model struct {
 	catalogInfo       map[string]ChannelInfo
 	pending           *pendingAction
 	reference         *referenceLookup
+	referencePreviews referencePreviews
 	// back is where Esc returns after jumps to messages, newest last;
 	// backSeq numbers its entries.
 	back        []backEntry
@@ -473,8 +476,8 @@ type Model struct {
 	// hover is the click target under a buttonless pointer (see hover.go).
 	hover           hoverKey
 	answerClick     answerClick
-	replyButtons    []replyButtonSpan // reply button cells in the latest frame
-	answerEnterHeld bool              // consume repeats even after sending moves focus to the composer
+	replyButtons    []paintedActionSpan // reply button cells in the latest frame
+	answerEnterHeld bool                // consume repeats even after sending moves focus to the composer
 	// marquee scrolls the hovered participant's clipped row (marquee.go).
 	marquee marquee
 	// joinSwitch is the explicit join whose confirmation shows its channel.
@@ -691,6 +694,11 @@ func (m *Model) say(level noticeLevel, text string) {
 func (m *Model) touch() { m.generation++ }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := m.updateView(msg)
+	return m, tea.Batch(cmd, m.settleReferencePreviews())
+}
+
+func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 	if !yourCallInert(msg) {
 		m.yourCallKept = nil // anything else may change what the scan reads
 	}
@@ -703,7 +711,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// in view may show now.
 			cmd = tea.Batch(cmd, m.autoPreview())
 		}
-		return m, cmd
+		return cmd
 	}
 	room, account, link := m.opts.RoomID, m.opts.Account, m.refresh.link
 	_, cmd := m.update(msg)
@@ -719,6 +727,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.syncPostedPictures(resetPosted))
 	}
 	m.cancelStalePostedLookup()
+	if resetPosted {
+		m.resetReferencePreviews()
+	}
+	switch event := msg.(type) {
+	case GapMsg:
+		if event.Channel == "" {
+			m.resetReferencePreviews()
+		}
+	}
 
 	m.syncPeek()
 	cmd = tea.Batch(cmd, m.syncConfirm())
@@ -767,7 +784,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, next)
 		}
 	}
-	return m, cmd
+	return cmd
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -879,6 +896,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case HistoryPageMsg:
 		m.within(msg.Channel, func() { m.onLive(func() { m.historyPage(msg) }) })
 	case ReferenceLookupMsg:
+		if cmd, handled := m.referencePreviewResult(msg); handled {
+			return m, cmd
+		}
 		if cmd, handled := m.postedPictureResult(msg); handled {
 			return m, cmd
 		}

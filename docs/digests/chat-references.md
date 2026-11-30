@@ -40,16 +40,19 @@ panel cancels it. Switching or leaving the source channel or reconnecting also
 discards its intent. The click preserves highlighted text.
 [11](#source-11) [12](#source-12)
 
-[FACT] A marked reference whose exact ID is loaded in this channel view shows
+[FACT] A marked reference whose exact ID is held in this channel shows
 in its place as one dimmed span, `↗ author: snippet…` (name cut to 16 cells,
 the target's text to 24 runes with whitespace collapsed); one loaded only in
 another open channel shows as `↗ #channel · author: snippet…`. The span is the
-reference's own click target. Every such reference in prose is previewed. The visible
-transcript also rebuilds when another channel's loaded set changes in count or
-at its first/last ID (a cheap fingerprint, not a content hash). An unloaded, evicted
-or unknown target, a reference to the message itself and source view keep the
-token. Hovering a reference whose target is loaded names its author (and the
-other channel): "Reference to NAME · click to show it". [9](#source-9) [13](#source-13)
+reference's own click target. Both channels' held messages include the live
+list behind an older page. Counts and edge IDs of those lists update the
+visible previews. Visible references without a held target can also
+preview one exact AIRC lookup, the same request used by `airc show --channel`.
+The current channel is tried first. After a definite miss, the next joined
+channel is checked only while the current painted frame shows the reference in uncovered cells. The result never
+adds a transcript row or pages history. [15](#source-15) A failed,
+refused or pending lookup, a self-reference and source view keep the token.
+Hover names a preview's author and channel. [9](#source-9) [13](#source-13) [14](#source-14)
 
 [FACT] In a table cell a preview takes exactly the token's display width (24
 cells for `m:`, 42 for `msgid:`), padded with spaces: `↗ name: message`. The
@@ -100,13 +103,15 @@ navigation.
 1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L16) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
 2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L430-L545) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
 3. <a id="source-3"></a> [Hover hints](../../internal/chatui/hover.go#L233-L237) — `actRef`; kinds in rows.go L5–L13.
-4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1624-L1892) — `messageActions`, `runAction`; Help row in overlay.go L123.
+4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1644-L1912) — `messageActions`, `runAction`; Help row in overlay.go L123.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/reference_test.go#L22-L459) — `TestReferencesReachOtherOpenChannels`, `TestCrossChannelReferenceJoinsLeftChannel`, `TestCrossChannelReferenceEndsWithItsJoin`; shared vectors and unused bits, tokens, inert numbers, wrapped and missing targets, reply labels, copy, channels and deletion.
 6. <a id="source-6"></a> [Nickname grammar](../../internal/managedchat/settings.go#L8-L20) — `ValidateNickname`; mirrored by `validNick` in chatui/overlay.go.
 7. <a id="source-7"></a> [Packaged AIRC references](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/skills/airc/SKILL.md#L188-L196) — shared references, refused `@N`, full msgids; codec and saved-record presentation in `src/agent_session/reference.rs` and `state.rs` L319–593.
 8. <a id="source-8"></a> [Shared vectors](../../internal/chatui/testdata/message-references.json#L1-L53) — byte-identical copy of AIRC `tests/data/message-references.json` (SHA-256 `ee5a9cc849c6c3b1a603fdc6aa390500b987876da734f9e79876969e0f47a0ed`); this component checks the canonical entries, AIRC also the opaque ones.
 9. <a id="source-9"></a> [Previews](../../internal/chatui/preview.go#L23) — `previewLabel`, `previewLabelIn`, `loadedElsewhere`, `otherLoaded` (rebuild key in view.go), `previewKeys`, `substitute`, `refreshPreviews`; pure `ApplyReplacements`, `ReplacementBounds`, `ReplacementSourceMap` and `DisplayLine.CopyText` live in markdownview; transcript and selection remain chat-owned.
 10. <a id="source-10"></a> [Preview regressions](../../internal/chatui/preview_test.go#L1-L160) — span, copy, click, Quote, loaded-only, table cell, source view, budget, later targets, rename, wrapped atomic span and hover; spans in `quoteFixtures`.
-11. <a id="source-11"></a> [Unloaded reference search](../../internal/chatui/reference_lookup.go#L46-L109) — `lookupReference`, `nextReference`, `referenceResult`; cross-channel and invalidation tests in reference_lookup_test.go.
-12. <a id="source-12"></a> [History lookup transport](../../internal/chatstream/channel_history.go#L65) — `wireRequest`, `finishHistory`, `historyRecord`; bounded batch controls in channel_lookup_test.go; chat_view.go maps the separate result.
+11. <a id="source-11"></a> [Unloaded reference search](../../internal/chatui/reference_lookup.go#L46-L114) — `lookupReference`, `nextReference`, `referenceResult`; cross-channel and invalidation tests in reference_lookup_test.go.
+12. <a id="source-12"></a> [History lookup transport](../../internal/chatstream/channel_history.go#L85) — `wireRequest`, `finishHistory`, `historyRecord`; bounded batch controls in channel_lookup_test.go; chat_view.go maps the separate result.
 13. <a id="source-13"></a> [Table-cell preview regressions](../../internal/chatui/preview_table_test.go#L1) — widths 30–140 open and closed with identical frames and preview only where the token is whole, the name rule, table Quote, cell ranges across load/evict/reload, the dropping guard, author hover; `previewCell`, `middleCut`, `keepTableShapes`, `baseRows`, `refAuthor` in preview.go.
+14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L212) — visible rows, correlated exact results, fallback and cache.
+15. <a id="source-15"></a> [Exact lookup scheduling](../../internal/chatstream/channel_history.go#L30-L101) — one automatic lookup at a time, behind explicit history, same `AROUND msgid=… 1`.

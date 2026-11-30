@@ -651,9 +651,9 @@ func (m *Model) overlayText(marked map[int]overlayFormatRow, n int, prefix strin
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
 
-// paintOverlayRow paints a layer and covers any older reply buttons in the same cells.
+// paintOverlayRow paints a layer and covers transcript actions in the same cells.
 func (m *Model) paintOverlayRow(lines []string, x, y int, box string, width int) {
-	m.coverReplyButtons(y, x, x+m.widthMethod.StringWidth(box))
+	m.coverTranscriptActions(y, x, x+m.widthMethod.StringWidth(box))
 	lines[y] = overlayLine(m.widthMethod, lines[y], x, box, width)
 }
 

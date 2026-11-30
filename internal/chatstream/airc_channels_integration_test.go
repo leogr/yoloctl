@@ -308,7 +308,7 @@ func TestRealAIRCReferenceHistoryLookup(t *testing.T) {
 	}
 	h.next(t, "original live message", func(e Event) bool { return e.Kind == "message" && e.Message.ID == sent.MessageID })
 	for i, name := range []string{"#build", "#space"} {
-		h.older <- HistoryRequest{ID: fmt.Sprintf("ref-%d", i), Channel: name, Lookup: sent.MessageID}
+		h.older <- HistoryRequest{ID: fmt.Sprintf("ref-%d", i), Channel: name, Lookup: sent.MessageID, Preview: true}
 		e := h.next(t, "lookup result", func(e Event) bool {
 			if e.Kind == "history-page" || (e.Kind == "message" && e.Message.ID == sent.MessageID) {
 				t.Fatal("lookup entered the transcript or page stream")

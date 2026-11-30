@@ -274,7 +274,10 @@ func (m *Model) View() tea.View {
 			runs := m.hoverRow(row)
 			m.trackFormatMarks(runs, 0, top+i, tw)
 			if row.kind == rowDecor {
-				m.recordReplyButtons(runs, top+i, tw)
+				m.replyButtons = m.recordPaintedActions(m.replyButtons, runs, top+i, tw, isReplyButton)
+			}
+			if frame := m.referencePreviews.frame; frame != nil && !yourCall && row.kind == rowBody {
+				*frame = m.recordPaintedActions(*frame, runs, top+i, tw, isReference)
 			}
 			if focused.Kind == actChoice && row.key == focused.Extra && slices.ContainsFunc(runs, func(r run) bool { return r.Act == focused }) {
 				runs = slices.Clone(runs)
@@ -382,7 +385,7 @@ func (m *Model) View() tea.View {
 			if i == n-1 && n < len(ranges) {
 				text = truncate(m.widthMethod, text+"…", w, "…") // longer than the room: visibly cut
 			}
-			m.coverReplyButtons(at+i, 0, w)
+			m.coverTranscriptActions(at+i, 0, w)
 			lines[at+i] = paint(m.widthMethod, []run{deco(text, spaceview.Style{FG: t.Bright, BG: t.Raised})}, w, t.Raised, nil, spaceview.Style{})
 		}
 		m.hits = append(m.hits, hit{x0: 0, x1: w, y: at, y1: at + n, area: hitDetail})
@@ -407,6 +410,9 @@ func (m *Model) View() tea.View {
 	v.KeyboardEnhancements.ReportEventTypes = true
 	if m.linkPrompt != nil {
 		m.replyButtons = m.replyButtons[:0]
+		if frame := m.referencePreviews.frame; frame != nil {
+			*frame = nil
+		}
 		v.Content = m.linkPromptView()
 		v.Cursor = nil
 	}
@@ -418,6 +424,7 @@ func (m *Model) View() tea.View {
 func (m *Model) buildTranscript(tw int) []transcriptRow {
 	if elsewhere := m.otherLoaded(); m.built.rows == nil || m.built.generation != m.generation || m.built.width != tw || m.built.elsewhere != elsewhere {
 		m.built.rows, m.built.generation, m.built.width, m.built.elsewhere = m.transcript(tw), m.generation, tw, elsewhere
+		m.built.references = transcriptReferences(m.built.rows, m.built.references[:0])
 	}
 	return m.built.rows
 }

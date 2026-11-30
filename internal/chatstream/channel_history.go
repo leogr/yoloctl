@@ -3,6 +3,7 @@ package chatstream
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ type channelHistory struct {
 	until  time.Time
 	found  Message
 	wrong  bool
+	left   bool
 	rows   []Message // a window page, collected until its batch closes
 }
 
@@ -27,6 +29,12 @@ func (d *channelDriver) emitLatest(channel, id string, err error) {
 
 func (d *channelDriver) requestHistory(request HistoryRequest, latest bool) {
 	pending := &channelHistory{HistoryRequest: request, latest: latest}
+	last := len(d.queue) - 1
+	queuedPreview := last >= 0 && d.queue[last].Preview
+	normalQueued := len(d.queue)
+	if queuedPreview {
+		normalQueued--
+	}
 	channel := d.channels[request.Channel]
 	refused := func() {
 		d.failHistory(pending, errors.New("history request was not sent: membership, continuity or another page is pending"))
@@ -45,21 +53,33 @@ func (d *channelDriver) requestHistory(request HistoryRequest, latest bool) {
 	if channel == nil || channel.membership != "joined" || d.historyLost || !validReference(request.ID, 80) ||
 		(!latest && !validReference(anchor, 128)) || anchors > 1 ||
 		window && !request.Window || request.Window && request.Lookup != "" ||
-		len(d.queue) >= managedchat.MaxChannels {
+		!request.Preview && normalQueued >= managedchat.MaxChannels {
 		refused()
 		return
 	}
-	if d.history != nil && d.history.Channel == request.Channel {
+	// Explicit reads may queue behind an active preview in the same
+	// channel. Once on the wire its reply must still be drained in order.
+	if d.history != nil && d.history.Preview == request.Preview && d.history.Channel == request.Channel {
 		refused()
 		return
 	}
 	for _, queued := range d.queue {
-		if queued.Channel == request.Channel {
+		if queued.Preview == request.Preview && queued.Channel == request.Channel {
 			refused()
 			return
 		}
 	}
-	d.queue = append(d.queue, pending)
+	if request.Preview && (latest || request.Lookup == "" ||
+		d.history != nil && d.history.Preview || queuedPreview) {
+		refused()
+		return
+	}
+	// Keep the single preview behind explicit reads, including initial pages.
+	if queuedPreview && !request.Preview {
+		d.queue = slices.Insert(d.queue, last, pending)
+	} else {
+		d.queue = append(d.queue, pending)
+	}
 }
 
 func (h *channelHistory) wireRequest() Request {
@@ -164,7 +184,9 @@ func (d *channelDriver) finishHistory(success bool, err error) {
 	case request.latest:
 		d.emitLatest(request.Channel, request.ID, nil)
 	case request.Lookup != "":
-		if request.wrong {
+		if request.left {
+			d.failHistory(request, errors.New("channel left during preview lookup"))
+		} else if request.wrong {
 			d.failHistory(request, errors.New("AIRC returned a different message ID"))
 		} else {
 			d.emit(Event{Kind: "history-lookup", Channel: request.Channel, ID: request.ID, Message: request.found})
@@ -203,10 +225,15 @@ func (d *channelDriver) historyGap(err error) {
 
 func (d *channelDriver) cancelChannelHistory(channel string) {
 	if d.history != nil && d.history.Channel == channel {
-		// Without a labelled cancellation acknowledgment an in-flight batch
-		// could still arrive; quarantine global paging instead of misrouting it.
-		d.historyGap(errors.New("channel left during history; further paging requires explicit reconnect"))
-		return
+		if !d.history.Preview {
+			// Without a labelled cancellation acknowledgment an in-flight batch
+			// could still arrive; quarantine global paging instead of misrouting it.
+			d.historyGap(errors.New("channel left during history; further paging requires explicit reconnect"))
+			return
+		}
+		// Drain the exact preview response in its own slot. It cannot
+		// publish anything after membership is lost.
+		d.history.left = true
 	}
 	kept := d.queue[:0]
 	for _, request := range d.queue {

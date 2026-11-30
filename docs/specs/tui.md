@@ -262,9 +262,10 @@ shown in context in place of the latest ones until the reader returns. Esc goes
 back to where the click was [61](#source-61). An `@N` number is
 plain text [24](#source-24). A reference to a message
 loaded in the same channel shows in its place as `↗ author: text…` (from another
-open channel `↗ #channel · author: text…`); in a table cell, where the
-reference is drawn whole, a shorter preview in exactly its width, so the table
-never moves. Previews are still copied and quoted as the reference, and the
+open channel `↗ #channel · author: text…`). If the target is unloaded,
+an exact AIRC lookup can supply just the preview. No message is added to the
+transcript, and a failed lookup keeps the original link. A table cell draws a
+shorter preview at the reference's original width when the token is whole. Previews are still copied and quoted as the reference, and the
 hover names the author [24](#source-24). Mentions resolve by account: suggestions insert a
 trusted account's saved nick once across its live aliases, and the divider's
 For me toggle beside the channel (Alt+M), the Alt+F picker, `/filter` or a card
