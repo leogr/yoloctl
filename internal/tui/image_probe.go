@@ -56,7 +56,7 @@ func (m *model) startImageProbe() tea.Cmd {
 	}
 	h.generation++
 	h.state = imageProbing
-	h.probe = chatimage.NewProbe(h.generation, id, time.Now())
+	h.probe = chatimage.NewProbe(h.generation, id, probeNow())
 	gen := h.generation
 	return tea.Batch(
 		tea.RequestTerminalVersion,
@@ -64,6 +64,11 @@ func (m *model) startImageProbe() tea.Cmd {
 		tea.Tick(chatimage.ProbeBudget, func(time.Time) tea.Msg { return imageProbeTick(gen) }),
 	)
 }
+
+// probeNow is the probe's clock: its one-second budget counts from the
+// probe's start. A test that answers the probe after starting a child
+// process holds it, so a loaded host cannot spend the budget first.
+var probeNow = time.Now
 
 // imageProbeMsg feeds probe replies and its deadline. It reports whether msg
 // belonged to the probe.
@@ -86,7 +91,7 @@ func (m *model) imageProbeMsg(msg tea.Msg) bool {
 	default:
 		return false
 	}
-	m.checkImageProbe(time.Now())
+	m.checkImageProbe(probeNow())
 	return true
 }
 

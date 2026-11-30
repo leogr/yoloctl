@@ -69,6 +69,8 @@ func pump(t *testing.T, m *model, s *term.Session, done func() bool) {
 }
 
 func TestBrokerProbesOnFirstChatPaneAndAnswersHeldRequests(t *testing.T) {
+	old := probeNow
+	t.Cleanup(func() { probeNow = old })
 	for name, c := range map[string]struct {
 		version, graphics, code string
 		supported               bool
@@ -76,6 +78,10 @@ func TestBrokerProbesOnFirstChatPaneAndAnswersHeldRequests(t *testing.T) {
 		"supported terminal": {"kitty(0.35.2)", "OK", "unavailable", true},
 		"nested libghostty":  {"libghostty", "", "unsupported", false},
 	} {
+		// The child's start must not spend the probe's one-second budget
+		// before the test answers (it did on a loaded host).
+		start := time.Now()
+		probeNow = func() time.Time { return start }
 		m, s := brokerModel(t)
 		pump(t, m, s, func() bool { return m.imageHost.state == imageProbing && len(m.images.pending) == 1 })
 		_, _ = m.Update(tea.TerminalVersionMsg{Name: c.version})
