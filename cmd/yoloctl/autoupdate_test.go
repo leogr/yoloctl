@@ -1,6 +1,11 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -61,4 +66,80 @@ func TestNpmAgentMaintenanceEndsOptionsBeforeThePackage(t *testing.T) {
 	if got := argv[len(argv)-2:]; !slices.Equal(got, []string{"--", "-tool@latest"}) {
 		t.Fatalf("argv tail = %q", got)
 	}
+}
+
+func TestAutoupdatePropagatesCallerCancellation(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	profile := &agentprofile.Profile{NpmPackage: "@vendor/agent"}
+	t.Run("canceled", func(t *testing.T) {
+		c, _ := maintenanceTargetFixture(t, "[]")
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		var updated bool
+		err := updateAgentInRun(ctx, c, id, profile, "1.2.4", &updated)
+		if !errors.Is(err, context.Canceled) || updated {
+			t.Errorf("canceled metadata read: error %v, updated %v, want context.Canceled", err, updated)
+		}
+	})
+	t.Run("cancel-in-flight", func(t *testing.T) {
+		c, _ := maintenanceTargetFixture(t, "[]")
+		socket := filepath.Join(shortSocketDir(t), "read.sock")
+		listener, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		t.Setenv("YOLOCTL_TEST_MAINTENANCE_SOCKET", socket)
+		script := `#!/usr/bin/env python3
+import os, socket, sys
+args = sys.argv[sys.argv.index('--')+1:]
+if len(args) <= 8 or args[8] != 'cat':
+    sys.exit(95)
+with socket.socket(socket.AF_UNIX) as ready:
+    ready.connect(os.environ['YOLOCTL_TEST_MAINTENANCE_SOCKET'])
+    ready.recv(1)
+`
+		file := filepath.Join(os.Getenv("YOLOCTL_TEST_MAINTENANCE_DIR"), "limactl")
+		if err := os.WriteFile(file, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		readStarted := make(chan error, 1)
+		go func() {
+			conn, err := listener.Accept()
+			readStarted <- err
+			if err == nil {
+				defer func() { _ = conn.Close() }()
+				<-ctx.Done()
+			}
+		}()
+		done := make(chan error, 1)
+		var updated bool
+		go func() {
+			done <- updateAgentInRun(ctx, c, id, profile, "1.2.4", &updated)
+		}()
+		select {
+		case err := <-readStarted:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case err := <-done:
+			t.Fatal("update returned before reading installed metadata", err)
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) || updated {
+			t.Errorf("interrupted metadata read: error %v, updated %v, want context.Canceled", err, updated)
+		}
+	})
+	t.Run("unreadable-still-skips", func(t *testing.T) {
+		c, calls := maintenanceTargetFixture(t, "[]")
+		t.Setenv("YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT", "7")
+		var updated bool
+		err := updateAgentInRun(t.Context(), c, id, profile, "1.2.4", &updated)
+		got := calls()
+		if err != nil || updated || len(got) != 1 || got[0][8] != "cat" {
+			t.Errorf("unreadable metadata: calls %v, error %v, updated %v, want one metadata read and soft skip", got, err, updated)
+		}
+	})
 }

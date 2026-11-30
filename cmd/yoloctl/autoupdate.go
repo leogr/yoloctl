@@ -72,6 +72,9 @@ func updateAgentInRun(ctx context.Context, c *container.Client, agentboxName str
 	if err == nil {
 		installed, err = fetchInstalledAgentVersion(ctx, c, id, profile)
 	}
+	if cause := ctx.Err(); cause != nil {
+		return cause
+	}
 	if err != nil {
 		cliNotice(logging.Box, "autoupdate skipped (read installed %s version: %v)", profile.Distribution(), err)
 		return nil
@@ -82,7 +85,11 @@ func updateAgentInRun(ctx context.Context, c *container.Client, agentboxName str
 		return nil
 	}
 	cliInfo(logging.Box, "autoupdate: %s %s → %s", profile.Distribution(), installed, latest)
-	if _, err := c.CheckExpectedRun(ctx, agentboxName, "the agent install"); errors.As(err, &stopped) {
+	_, err = c.CheckExpectedRun(ctx, agentboxName, "the agent install")
+	if cause := ctx.Err(); cause != nil {
+		return cause
+	}
+	if errors.As(err, &stopped) {
 		return err
 	} else if err != nil {
 		cliNotice(logging.Box, "autoupdate skipped (read the box before the install: %v)", err)
