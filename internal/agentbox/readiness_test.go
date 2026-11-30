@@ -101,7 +101,7 @@ func TestSandboxReadinessRejectsStaleSocket(t *testing.T) {
 		_, _ = io.WriteString(conn, "SSH-2.0-test-supervisor\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	if err := WaitForSandboxSocket(context.Background(), "ready", "coder", 3*time.Second); err != nil {
+	if err := WaitForSandboxSocket(context.Background(), "ready", "coder", readinessWait); err != nil {
 		t.Fatalf("replacement listener never became ready: %v", err)
 	}
 }
@@ -129,6 +129,11 @@ func TestSandboxReadinessRequiresSSHGreeting(t *testing.T) {
 	}
 }
 
+// readinessWait is the limit of a wait expected to succeed: it returns as
+// soon as the supervisor answers, so only a broken wait spends it (a short
+// limit failed on a loaded host while the retry was still on its way).
+const readinessWait = 2 * time.Minute
+
 func TestSandboxReadinessRetriesUntilSupervisorAnswers(t *testing.T) {
 	path := readinessSocket(t)
 	var attempts atomic.Int32
@@ -139,7 +144,7 @@ func TestSandboxReadinessRetriesUntilSupervisorAnswers(t *testing.T) {
 		_, _ = io.WriteString(conn, "SSH-2.0-test-supervisor\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	if err := WaitForSandboxSocket(context.Background(), "ready", "coder", 3*time.Second); err != nil {
+	if err := WaitForSandboxSocket(context.Background(), "ready", "coder", readinessWait); err != nil {
 		t.Fatal(err)
 	}
 	if got := attempts.Load(); got < 2 {
@@ -179,7 +184,7 @@ func TestSandboxReadinessAllowsColdTransport(t *testing.T) {
 		_, _ = io.WriteString(conn, "SSH-2.0-test-supervisor\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	if err := WaitForSandboxSocket(t.Context(), "ready", "coder", 5*time.Second); err != nil {
+	if err := WaitForSandboxSocket(t.Context(), "ready", "coder", readinessWait); err != nil {
 		t.Fatal(err)
 	}
 }
