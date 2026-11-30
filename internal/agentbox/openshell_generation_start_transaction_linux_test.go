@@ -310,44 +310,56 @@ func TestNativeGenerationStartCancelledEngineProcessIsLost(t *testing.T) {
 // next step gets a fresh fail-safe. An exit error from a step that was not
 // cut off stays a plain failure with one notice.
 func TestNativeGenerationStartCleanupStepCutOffByFailSafeIsUncertain(t *testing.T) {
-	shortRuntimeStepFailSafe(t, 200*time.Millisecond)
+	// Capture a real process exit before starting either cleanup deadline.
+	workerExit := exec.CommandContext(t.Context(), "false").Run()
+	var exit *exec.ExitError
+	if !errors.As(workerExit, &exit) {
+		t.Fatalf("expected a process exit error: %v", workerExit)
+	}
 	for _, hang := range []bool{true, false} {
 		t.Run(fmt.Sprintf("hang-%t", hang), func(t *testing.T) {
-			var events []string
-			cause := errors.New("readiness failure")
-			actions, _ := generationStartScript(t, "ready", cause, &events)
-			next := false
-			actions.cleanup = func(cleanup *detachedCleanup, _ *nativeStartedGeneration) error {
-				err := cleanup.step(func(step context.Context) error {
-					if hang {
-						return exec.CommandContext(step, "sleep", "10").Run()
+			synctest.Test(t, func(t *testing.T) {
+				var events []string
+				cause := errors.New("readiness failure")
+				actions, _ := generationStartScript(t, "ready", cause, &events)
+				next := false
+				actions.cleanup = func(cleanup *detachedCleanup, _ *nativeStartedGeneration) error {
+					err := cleanup.step(func(step context.Context) error {
+						if hang {
+							select {
+							case <-step.Done():
+							case <-time.After(2 * runtimeStepFailSafe):
+								t.Fatal("cleanup step outlasted its fail-safe")
+							}
+						}
+						return workerExit
+					})
+					if stepErr := cleanup.step(func(step context.Context) error {
+						deadline, ok := step.Deadline()
+						next = ok && step.Err() == nil && time.Until(deadline) == runtimeStepFailSafe
+						return nil
+					}); stepErr != nil {
+						t.Fatal(stepErr)
 					}
-					return exec.CommandContext(step, "false").Run()
-				})
-				if stepErr := cleanup.step(func(step context.Context) error {
-					next = step.Err() == nil
-					return nil
-				}); stepErr != nil {
-					t.Fatal(stepErr)
+					return err
 				}
-				return err
-			}
-			var notices []error
-			old := nativeStartCleanupNotice
-			nativeStartCleanupNotice = func(err error) { notices = append(notices, err) }
-			defer func() { nativeStartCleanupNotice = old }()
-			err := completeNativeGenerationStart(t.Context(), actions)
-			var exit *exec.ExitError
-			var uncertain *NativeEffectsUncertain
-			if hang && (!errors.As(err, &uncertain) || !errors.Is(err, cause) || !errors.As(err, &exit) || len(notices) != 0) {
-				t.Fatal("cut-off cleanup step lost its uncertainty", err, notices)
-			}
-			if !hang && (errors.As(err, &uncertain) || !errors.Is(err, cause) || len(notices) != 1 || !errors.As(notices[0], &exit)) {
-				t.Fatal("plain cleanup failure became uncertain or lost its notice", err, notices)
-			}
-			if !next {
-				t.Fatal("a later cleanup step inherited an earlier step's fail-safe")
-			}
+				var notices []error
+				old := nativeStartCleanupNotice
+				nativeStartCleanupNotice = func(err error) { notices = append(notices, err) }
+				defer func() { nativeStartCleanupNotice = old }()
+
+				err := completeNativeGenerationStart(t.Context(), actions)
+				var uncertain *NativeEffectsUncertain
+				if hang && (!errors.As(err, &uncertain) || !errors.Is(err, cause) || !errors.Is(err, workerExit) || len(notices) != 0) {
+					t.Fatal("cut-off cleanup step lost its uncertainty", err, notices)
+				}
+				if !hang && (errors.As(err, &uncertain) || !errors.Is(err, cause) || len(notices) != 1 || !errors.Is(notices[0], workerExit)) {
+					t.Fatal("plain cleanup failure became uncertain or lost its notice", err, notices)
+				}
+				if !next {
+					t.Fatal("a later cleanup step did not receive a fresh fail-safe")
+				}
+			})
 		})
 	}
 }
