@@ -91,7 +91,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L390-L451) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L150) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
 8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L107-L184) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
-9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L137-L154) — `nativeInstallArgs` uses the shared exec builder.
+9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L113-L130) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L16-L69) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
 11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L68-L206) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
 12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.
@@ -106,7 +106,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 20. <a id="source-20"></a> [OCI alias check](../../internal/ocifeature/runtime_env.go#L316-L337) — `networkToolPrefixes`; regression `TestAliasGuardLeavesTheManagedNpmPrefixToLinkGuard`.
 21. <a id="source-21"></a> [Prepared lookups](../../cmd/yoloctl/autoupdate_prepare.go#L50) — optional npm preparation and fallback.
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
-23. <a id="source-23"></a> [Registry transport](../../cmd/yoloctl/agent_distribution.go#L21-L55) — request ownership and cancellation.
+23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
 24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L108) — soft lookup errors and caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L242).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.

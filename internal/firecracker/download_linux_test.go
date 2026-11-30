@@ -1,0 +1,104 @@
+package firecracker
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+// A pinned input's download follows its caller: a TLS handshake answered
+// after 12 s (past net/http's default 10 s limit) still completes, and the
+// caller's cancellation ends a handshake that never comes, closing the
+// connection. Virtual clock: no real waiting.
+func TestImageInputDownloadFollowsTheCaller(t *testing.T) {
+	certificate := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(certificate.Close)
+	clientTLS := certificate.Client().Transport.(*http.Transport).TLSClientConfig
+	body := []byte("pinned input bytes")
+	sum := sha256.Sum256(body)
+	pin := imagePin{URL: certificate.URL + "/ca-certificates.deb", SHA256: hex.EncodeToString(sum[:])}
+	oldDial, oldTLS := imageDownloadDial, imageDownloadTLS
+	t.Cleanup(func() { imageDownloadDial, imageDownloadTLS = oldDial, oldTLS })
+	imageDownloadTLS = clientTLS.Clone()
+	for _, scenario := range []string{"late handshake", "cancel handshake"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				conn, peer := net.Pipe()
+				defer func() { _ = conn.Close(); _ = peer.Close() }()
+				imageDownloadDial = func(dialCtx context.Context, _, _ string) (net.Conn, error) {
+					if dialCtx != ctx {
+						t.Error("the download's dial lost the caller's context")
+					}
+					return conn, nil
+				}
+				done := make(chan error, 1)
+				go func() {
+					defer func() { _ = peer.Close() }()
+					if scenario == "cancel handshake" {
+						n, err := io.Copy(io.Discard, peer) // never answers the handshake
+						if n == 0 && err == nil {
+							err = errors.New("the peer saw no TLS handshake")
+						}
+						done <- err
+						return
+					}
+					time.Sleep(12 * time.Second)
+					server := tls.Server(peer, certificate.TLS)
+					if _, err := http.ReadRequest(bufio.NewReader(server)); err != nil {
+						done <- err
+						return
+					}
+					_, err := fmt.Fprintf(server, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(body), body)
+					done <- err
+				}()
+				start := time.Now()
+				if scenario == "cancel handshake" {
+					go func() {
+						time.Sleep(2 * time.Second)
+						cancel()
+					}()
+				}
+				path, err := fetchImageInput(ctx, t.TempDir(), pin)
+				if scenario == "cancel handshake" {
+					if !errors.Is(err, context.Canceled) || time.Since(start) != 2*time.Second {
+						t.Fatal("the download ignored the caller's cancellation", time.Since(start), err)
+					}
+					synctest.Wait()
+					select {
+					case err := <-done:
+						if err != nil {
+							t.Fatal(err)
+						}
+					default:
+						t.Fatal("the download kept the TLS connection open after cancellation")
+					}
+					return
+				}
+				if err != nil || time.Since(start) != 12*time.Second {
+					t.Fatal("a late TLS handshake failed the download", time.Since(start), err)
+				}
+				raw, err := os.ReadFile(path)
+				if err != nil || string(raw) != string(body) {
+					t.Fatalf("downloaded %q, %v", raw, err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		})
+	}
+}

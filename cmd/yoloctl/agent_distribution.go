@@ -14,44 +14,20 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/callerhttp"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 )
 
 var doAgentRegistryRequest = func(req *http.Request) (*http.Response, error) {
-	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
-	client := &http.Client{Transport: agentRegistryTransport(req.Context(), dialer.DialContext)}
+	client := &http.Client{Transport: agentRegistryTransport(req.Context(), callerhttp.Dial)}
 	return client.Do(req)
 }
 
+// agentRegistryTransport is the registry request's transport: its dial and
+// TLS setup follow the request's context (callerhttp).
 func agentRegistryTransport(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error)) *http.Transport {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.TLSHandshakeTimeout = 0
-	transport.DisableKeepAlives = true
-	transport.DialContext = func(_ context.Context, network, address string) (net.Conn, error) {
-		// net/http normally detaches speculative setup from the request. This
-		// transport serves one request, so the original context owns the dial
-		// and the connection during TLS or proxy negotiation.
-		conn, err := dial(ctx, network, address)
-		if err != nil {
-			return nil, err
-		}
-		return &agentRegistryConn{
-			Conn: conn,
-			stop: context.AfterFunc(ctx, func() { _ = conn.Close() }),
-		}, nil
-	}
-	return transport
-}
-
-type agentRegistryConn struct {
-	net.Conn
-	stop func() bool
-}
-
-func (c *agentRegistryConn) Close() error {
-	c.stop()
-	return c.Conn.Close()
+	return callerhttp.Transport(ctx, dial)
 }
 
 func fetchAgentLatest(ctx context.Context, p *agentprofile.Profile) (*agentLatestInfo, error) {

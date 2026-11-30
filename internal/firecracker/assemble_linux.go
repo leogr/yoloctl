@@ -22,7 +22,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	backendfile "github.com/diskfs/go-diskfs/backend/file"
 	"github.com/diskfs/go-diskfs/filesystem/ext4"
@@ -510,13 +509,7 @@ func fetchImageInput(ctx context.Context, cache string, pin imagePin) (string, e
 	if err != nil {
 		return "", err
 	}
-	client := &http.Client{Timeout: 15 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" || len(via) >= 10 {
-			return errors.New("invalid input redirect")
-		}
-		return nil
-	}}
-	resp, err := client.Do(req)
+	resp, err := imageDownloadClient(ctx, "input").Do(req)
 	if err != nil {
 		return "", err
 	}

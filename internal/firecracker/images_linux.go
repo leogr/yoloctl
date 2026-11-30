@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -260,13 +259,7 @@ func downloadImage(ctx context.Context, stage, location, checksum string) error 
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 15 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" || len(via) >= 10 {
-			return errors.New("invalid VM image redirect")
-		}
-		return nil
-	}}
-	resp, err := client.Do(req)
+	resp, err := imageDownloadClient(ctx, "VM image").Do(req)
 	if err != nil {
 		return err
 	}

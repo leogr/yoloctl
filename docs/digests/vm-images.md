@@ -1,6 +1,6 @@
 # VM image preparation and replacement
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; OpenShell retirement `1d265df3` and accompanying changes; grow capability `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; audit kernel `580ea0471331b097af890ea5d69502b9d1468f03` and accompanying changes; init build ID `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes; re-read cited sources when changing behavior. OpenShell probe drainage re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; OpenShell retirement `1d265df3` and accompanying changes; grow capability `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; audit kernel `580ea0471331b097af890ea5d69502b9d1468f03` and accompanying changes; init build ID `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes; re-read cited sources when changing behavior. OpenShell probe drainage re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.; downloads following the caller verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes
 
 Guest kernel and container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
 and accompanying changes.
@@ -42,7 +42,9 @@ atomically installed under their manifest identity, preserving sparse regions,
 before publishing an automatic default. Reused verification requires matching
 manifest and file identities/size/timestamps. Stable cancellable locks serialize
 installation and cached downloads; failed preparation cannot select partial
-media. Build inputs/logs live under cache-root `vm-build/firecracker`, separate
+media. Pinned input and VM image release downloads follow their caller: dial
+and TLS setup have no limit of their own, so the command's deadline or Ctrl+C
+ends a slow handshake; each whole download keeps its 15-minute bound. [35](#source-35) Build inputs/logs live under cache-root `vm-build/firecracker`, separate
 from installed media. Existing preparation logs retain a 1 MiB current generation
 and one previous generation; no new stored composed-image log is added. Host grants reject these managed paths.
 [1](#source-1) [4](#source-4) [6](#source-6) [7](#source-7)
@@ -147,11 +149,11 @@ earlier. [32](#source-32)
 
 ## Sources
 
-1. <a id="source-1"></a> [Installer](../../internal/firecracker/images_linux.go#L33) — `ResolveImage`, `resolveImage`, `copyImageFile`, `copySparse`.
+1. <a id="source-1"></a> [Installer](../../internal/firecracker/images_linux.go#L32) — `ResolveImage`, `resolveImage`, `copyImageFile`, `copySparse`.
 2. <a id="source-2"></a> [Recipe identity](../../internal/firecracker/recipe_linux.go#L24) — `defaultRecipe`, inputs/version.
 3. <a id="source-3"></a> [Init verification](../../internal/guestbinary/binary.go#L24) — `ResolveInit`.
 4. <a id="source-4"></a> [Preparation](../../internal/firecracker/prepare_linux.go#L23) — `imageLock`, `prepareLocalImage`.
-5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L640) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
+5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L633) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L31) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L20) — `recreateSpaceImage`, `replaceSpaceImage`.
@@ -180,4 +182,5 @@ earlier. [32](#source-32)
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
-34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L702) — remaps the archive without `bin/buildg`.
+34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L695) — remaps the archive without `bin/buildg`.
+35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Transport`, `Dial`; test `download_linux_test.go`.
