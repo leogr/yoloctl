@@ -76,7 +76,7 @@ breakdown from fixture cgroup files. They use fixtures, not a live VM.
 4. <a id="source-4"></a> [Linux cgroup v2 memory interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) — `memory.current`, `memory.stat`, `memory.events`, `memory_localevents`; docs.kernel.org 7.3.0, read 2026-10-26.
 5. <a id="source-5"></a> [memory.go](../../internal/tui/spaceview/memory.go#L11-L207) — `boxMemory`, `working`, `Model.memory`, `memScale`, `memRow`, details.
 6. <a id="source-6"></a> [model.go](../../internal/tui/spaceview/model.go#L214-L228) — Memory sort; `sampleCurrent` at L298-L301.
-7. <a id="source-7"></a> [layout.go](../../internal/tui/spaceview/layout.go#L882-L902) — VM row; card stats in `metricRows`; compact VM and box rows in `compactBody`.
+7. <a id="source-7"></a> [layout.go](../../internal/tui/spaceview/layout.go#L881-L901) — VM row; card stats in `metricRows`; compact VM and box rows in `compactBody`.
 8. <a id="source-8"></a> [popup.go](../../internal/tui/spaceview/popup.go#L962-L1011) — `vmLines`.
 9. <a id="source-9"></a> [data.go](../../internal/tui/spaceview/data.go#L158-L164) — aggregate OOM toast.
 10. <a id="source-10"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L55-L74) — `TestParseMemStat`; `TestCollectorNamesUnreadMemoryCounters` L341-L372.

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // headerPopupOrigin places header dropdowns directly below the top-right chips.
@@ -21,8 +22,8 @@ type popup struct {
 	// FooterStyle optionally styles each visible footer row after wrapping and
 	// clipping. It must preserve the text and display width.
 	FooterStyle func(line string, row int) string
-	// Selected is the footer text drawn highlighted (reverse video), such as
-	// the default button.
+	// Buttons contains the padded labels painted as pills in the footer.
+	Buttons  []string
 	Selected string
 	// Highlight is the 1-based body line drawn in reverse video, such as a
 	// picker's current row; 0 for none.
@@ -70,7 +71,15 @@ func (p popup) rowsFor(width, body int) int {
 	return rows
 }
 
-func (p popup) render(width, rows int, bg string) []string {
+func (m *model) dialogTheme() spaceview.Theme {
+	return spaceview.NewTheme(!m.bgDetected || m.bgIsDark, m.background, nil)
+}
+
+func (m *model) renderPopup(p popup, width, rows int) []string {
+	return p.render(width, rows, m.surfaceBg(), m.dialogTheme())
+}
+
+func (p popup) render(width, rows int, bg string, theme spaceview.Theme) []string {
 	if width <= 0 || rows <= 0 {
 		return nil
 	}
@@ -110,11 +119,13 @@ func (p popup) render(width, rows int, bg string) []string {
 		body = append(body, "") // separate actions when there is room
 	}
 	var lines []string
+	frameStyle := spaceview.Style{FG: theme.Frame}
+	bodyTheme := theme
+	bodyTheme.Popup = 0
+	frame := spaceview.DialogFrame{Theme: bodyTheme, Method: ansi.GraphemeWidth, Width: width}
 	if framed {
 		title := strings.Join(strings.Fields(ansi.Strip(p.Title)), " ")
-		label := ansi.Truncate(" "+title+" ", width-4, "…")
-		lines = append(lines, paintRow(cDim+"╭─"+cOrange+cBold+label+cReset+cDim+
-			strings.Repeat("─", width-3-ansi.StringWidth(label))+"╮"+cReset, bg))
+		lines = append(lines, paintRow(frame.Header(title), bg))
 	}
 	for i, line := range append(body, footer...) {
 		line = ansi.Truncate(line, inner, "…")
@@ -127,10 +138,11 @@ func (p popup) render(width, rows int, bg string) []string {
 			line = cDim + line + cReset
 		}
 		if i >= len(body) {
-			if p.Selected != "" {
-				line = strings.Replace(line, p.Selected, "\x1b[7m"+p.Selected+"\x1b[27m", 1)
-			}
-			if p.FooterStyle != nil {
+			if len(p.Buttons) != 0 && p.buttonRow(line) {
+				for _, label := range p.Buttons {
+					line = strings.Replace(line, label, spaceview.DialogButton(theme, strings.TrimSpace(label), label == p.Selected, false, false), 1)
+				}
+			} else if p.FooterStyle != nil {
 				line = p.FooterStyle(line, i-len(body))
 			} else {
 				line = cOrange + cBold + line + cReset
@@ -138,12 +150,21 @@ func (p popup) render(width, rows int, bg string) []string {
 		}
 		line += padding
 		if framed {
-			line = cDim + "│" + cReset + " " + line + " " + cDim + "│" + cReset
+			line = spaceview.StyleText("│ ", frameStyle) + line + spaceview.StyleText(" │", frameStyle)
 		}
 		lines = append(lines, paintRow(line, bg))
 	}
 	if framed {
-		lines = append(lines, paintRow(cDim+"╰"+strings.Repeat("─", width-2)+"╯"+cReset, bg))
+		lines = append(lines, paintRow(frame.Footer(""), bg))
 	}
 	return lines
+}
+
+func (p popup) buttonRow(line string) bool {
+	for _, label := range p.Buttons {
+		if strings.HasPrefix(line, label) {
+			return true
+		}
+	}
+	return false
 }

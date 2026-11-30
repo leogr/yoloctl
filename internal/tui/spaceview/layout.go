@@ -340,11 +340,10 @@ func (b *builder) footer(w int, f *frame) line {
 	var left line
 	switch {
 	case m.popup != nil:
-		left = line{{text: " ▸ ", style: on(t.Brand).bold()}, {text: m.popup.title, style: on(t.Bright).bold()},
-			{text: "  esc or a click outside closes", style: bar}}
+		left = line{{text: " ▸ ", style: on(t.Brand).bold()}, {text: m.popup.title, style: on(t.Bright).bold()}}
 	case m.filtering:
 		left = line{{text: " / ", style: on(t.Brand).bold()}, {text: m.filter + "▏", style: on(t.Bright)},
-			{text: "  type to filter boxes · enter keeps · esc clears", style: bar}}
+			{text: " · Type to filter boxes · Enter keep · Esc clear", style: bar}}
 	case m.toast != nil && m.now.Before(m.toast.until):
 		kind := m.toast.kind
 		c := t.LogTone(kind)
@@ -352,18 +351,18 @@ func (b *builder) footer(w int, f *frame) line {
 	default:
 		left = b.hint(bar, on)
 	}
-	keys := "↑↓←→ move  ⏎ attach  i inspect  / filter  s sort  ? keys "
+	keys := "↑↓←→ move · ⏎ attach · i inspect · / filter · s sort · ? keys "
 	switch {
 	case w < 70:
 		keys = "? keys "
-	case w < 120:
-		keys = "⏎ attach  i inspect  ? keys "
+	case w < 125:
+		keys = "⏎ attach · i inspect · ? keys "
 	}
 	switch {
 	case m.popup != nil:
-		keys = "↑↓ scroll  esc close "
+		keys = "↑↓ scroll "
 		if len(m.popup.actions) > 0 && w >= 70 {
-			keys = "⏎ " + m.popup.actions[0].label + "  " + keys
+			keys = "⏎ " + m.popup.actions[0].label + " · " + keys
 		}
 	case f.contentH > f.bodyH:
 		keys += fmt.Sprintf(" ▾ %3d%% ", f.scroll*100/(f.contentH-f.bodyH))

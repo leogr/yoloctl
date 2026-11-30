@@ -27,8 +27,8 @@ losses the popup names, made from the box's facts in `box.run-target`:
 [FACT] A click asks the host TUI, which decides the line and class again and
 opens a popup in the browser prompt's place. That area may grow to its
 75% ceiling whatever `palette_max_height` says. The popup shows the whole
-command, the box and each loss, wrapped at spaces. Cancel has focus; Esc, Enter
-on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn and the wheel scroll a
+command, the box and each loss, wrapped at spaces. Cancel has focus.
+Esc, the header ✕, Enter on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn and the wheel scroll a
 clipped body, which ends in "↓ more". The buttons stay whole, on one row or
 two. Where the body or a whole button cannot show, the popup says to make the
 window larger and Run as me cannot be chosen. **Run as me** opens the tab once
@@ -63,6 +63,6 @@ refusal says what changed, for example a /workdir now VM-local.
 1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L102) — `runLines`, `presentWarning` (L176), `classFits` (L321); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
 2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L444) — `runTarget`, `verdictRunTarget`.
 3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L162) — `openPresentConfirm`, `presentLosses`, `presentKey`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go and present_confirm_review*_test.go.
-4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1744) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
+4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1747) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L72) — `Present`, `PresentConfirm`, `Authorize`.
 6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L550) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

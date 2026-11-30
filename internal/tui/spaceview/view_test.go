@@ -187,7 +187,7 @@ func TestCompactStartConfirmationHeader(t *testing.T) {
 		t.Fatal("click did not open a local confirmation")
 	}
 	x, y = findTarget(t, m, target{tPopupClose, ""})
-	if row := strings.Split(m.last.c.plain(), "\n")[y]; !strings.Contains(row, "production-an… · confirm") || !strings.Contains(row, "esc ✕") {
+	if row := strings.Split(m.last.c.plain(), "\n")[y]; !strings.Contains(row, "… · confirm") || !strings.Contains(row, "✕") {
 		t.Fatalf("header lost the confirmation label or close control: %q", row)
 	}
 	if cmd := click(m, x, y, tea.MouseLeft); cmd != nil || m.popup != nil {
@@ -449,7 +449,7 @@ func TestClickAgentNameShowsAgent(t *testing.T) {
 	}
 }
 
-func TestPopupIsSquareAndEndsAtItsBorder(t *testing.T) {
+func TestPopupIsRoundedAndEndsAtItsBorder(t *testing.T) {
 	m := fixtureModel(t, 132, 50)
 	m.Update(tea.KeyPressMsg{Text: "?", Code: '?'})
 	m.View()
@@ -458,15 +458,20 @@ func TestPopupIsSquareAndEndsAtItsBorder(t *testing.T) {
 	for y := range c.h {
 		for x := range c.w {
 			switch c.cells[y][x].text {
-			case "┌":
-				top, x0 = y, x
-			case "└":
+			case "╭":
+				if c.cells[y][x].style.BG == m.theme.Popup {
+					top, x0 = y, x
+				}
+			case "╰":
+				if c.cells[y][x].style.BG != m.theme.Popup {
+					continue
+				}
 				bottom = y
 			}
 		}
 	}
 	if top < 0 || bottom < 0 || c.cells[top][x0].style.BG != m.theme.Popup {
-		t.Fatalf("no square popup frame:\n%s", c.plain())
+		t.Fatalf("no rounded popup frame:\n%s", c.plain())
 	}
 	if below := c.cells[bottom+1][x0]; below.style.BG == m.theme.Popup {
 		t.Errorf("popup fills a row below its bottom border:\n%s", c.plain())
@@ -495,7 +500,7 @@ func TestDashboardIsInertBehindPopup(t *testing.T) {
 		}
 	}
 	rows := strings.Split(m.last.c.plain(), "\n")
-	if footer := rows[len(rows)-1]; !strings.Contains(footer, "esc or a click outside closes") || strings.Contains(footer, "attach") {
+	if footer := rows[len(rows)-1]; !strings.Contains(footer, "▸ personal") || !strings.Contains(footer, "↑↓ scroll") || strings.Contains(footer, "attach") {
 		t.Errorf("footer describes the dashboard, not the popup: %q", footer)
 	}
 	cx, cy := findTarget(t, m, target{tPopupClose, ""})

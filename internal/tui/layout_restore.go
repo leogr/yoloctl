@@ -376,7 +376,7 @@ func (m *model) keptPanes() (out []struct {
 
 // reopenAllButton ends the tab strip while a restore left closed panes:
 // it reopens them all, each in its place.
-const reopenAllButton = "[ Reopen all ]"
+const reopenAllButton = " Reopen all "
 
 func (m *model) reopenAllShown() bool { return m.keepsLayout() && len(m.keptPanes()) > 0 }
 
@@ -386,10 +386,8 @@ func (m *model) reopenAllLabel() string {
 	switch {
 	case !m.reopenAllShown():
 		return ""
-	case m.width >= 40:
-		return reopenAllButton
 	case m.width >= 12:
-		return "[Reopen all]"
+		return reopenAllButton
 	}
 	return "↻"
 }

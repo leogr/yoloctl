@@ -200,7 +200,7 @@ func TestReopenAllButtonInTheStrip(t *testing.T) {
 		ids = append(ids, p.ID)
 	}
 	m.focusPalette = false
-	if strip := ansi.Strip(m.tabStrip()); !strings.HasSuffix(strings.TrimRight(strip, " "), reopenAllButton) {
+	if strip := ansi.Strip(m.tabStrip()); !strings.HasSuffix(strip, reopenAllButton) {
 		t.Fatalf("strip %q", strip)
 	}
 	_, _ = m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: m.width - 3, Y: m.tabStripRow()})
@@ -486,7 +486,7 @@ func TestEveryButtonCellReopensAll(t *testing.T) {
 				}
 			}
 		}
-		if want := map[bool]string{true: "[Reopen all]", false: "↻"}[width >= 12]; width < 40 && label != want {
+		if want := map[bool]string{true: reopenAllButton, false: "↻"}[width >= 12]; width < 40 && label != want {
 			t.Fatalf("width %d label %q", width, label)
 		}
 	}

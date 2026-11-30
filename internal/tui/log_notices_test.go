@@ -24,7 +24,7 @@ func TestErrorOnlyStillExplainsDirectPaneRefusal(t *testing.T) {
 	withNoticeSettings(t, prettylog.Errors)
 	m := newTestModel(t, 100, 30)
 	m.paneNotice("one pane: nothing to swap")
-	shown := strings.Join(m.noticeOverlay().frame.render(60, 5, ""), "\n")
+	shown := strings.Join(m.renderPopup(m.noticeOverlay().frame, 60, 5), "\n")
 	if !strings.Contains(shown, "! one pane: nothing to swap") {
 		t.Fatalf("refusal hidden at error level: %q", shown)
 	}

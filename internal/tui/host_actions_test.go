@@ -537,7 +537,7 @@ func TestBrowserAskOpensPromptAndRestoresFocus(t *testing.T) {
 	longRequest.request.URL += "?query=" + strings.Repeat("x", 1000)
 	m.browserPrompts[s] = longRequest
 	lines := m.browserPopup(5)
-	if len(lines) != 5 || !strings.Contains(lines[3], "Ctrl+O Open     Esc Cancel") || !strings.HasSuffix(strings.TrimSuffix(ansi.Strip(lines[2]), " │"), "…") {
+	if len(lines) != 5 || !strings.Contains(lines[3], "Ctrl+O Open") || !strings.HasSuffix(strings.TrimSuffix(ansi.Strip(lines[2]), " │"), "…") {
 		t.Fatalf("long URL hid choices or truncation: %q", lines)
 	}
 	m.browserPrompts[s] = browserPrompt(request)
@@ -615,8 +615,8 @@ func TestBrowserDefaultOpensWithoutPrompt(t *testing.T) {
 
 func TestBrowserDialogRestoresDraftOnCancelAndExpiry(t *testing.T) {
 	for _, standalone := range []bool{false, true} {
-		for _, expire := range []bool{false, true} {
-			t.Run(fmt.Sprintf("standalone=%t/expire=%t", standalone, expire), func(t *testing.T) {
+		for _, action := range []string{"escape", "header close", "expire"} {
+			t.Run(fmt.Sprintf("standalone=%t/%s", standalone, action), func(t *testing.T) {
 				m, s, _, requests := hostIntegrationView(t, "browser")
 				m.standalone = standalone
 				m.focusPalette = !standalone
@@ -635,14 +635,36 @@ func TestBrowserDialogRestoresDraftOnCancelAndExpiry(t *testing.T) {
 				} else {
 					assertBrowserPopupSurface(t, m, view.Content)
 				}
-				if expire {
+				switch action {
+				case "expire":
 					_, _ = m.Update(browserFinishedMsg{surface: s, id: request.request.ID})
-				} else {
+				case "escape":
 					cmd, handled := m.browserKey(tea.Key{Code: tea.KeyEscape})
 					if !handled || cmd == nil {
 						t.Fatal("Escape did not cancel")
 					}
 					_ = cmd()
+				case "header close":
+					closeRow := -1
+					for y, row := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+						if strings.Contains(row, "Open link in your browser?") && strings.HasSuffix(row, " ✕ ─╮") {
+							closeRow = y
+							break
+						}
+					}
+					if closeRow < 0 {
+						t.Fatal("no rendered close control")
+					}
+					x := m.width - 4
+					_, cmd := m.Update(click(x, closeRow))
+					m.Update(releaseAt(x, closeRow))
+					if cmd == nil {
+						t.Fatal("header close did not send a decline")
+					}
+					finished := cmd().(browserFinishedMsg)
+					if finished.err == nil || finished.err.Error() != "browser request declined on host" {
+						t.Fatalf("header close answered %v", finished.err)
+					}
 				}
 				if line, _ := m.pal.Line(); line != "box inspect unfinished" || m.focusPalette != !standalone || m.browserDialog != nil {
 					t.Fatalf("dialog did not restore prior view/draft: %q palette=%t", line, m.focusPalette)

@@ -219,8 +219,8 @@ func (m *model) confirmKey(k tea.Key) tea.Cmd {
 }
 
 const (
-	confirmKeep  = "[ Keep ]"
-	confirmClose = "[ Close ]"
+	confirmKeep  = " Keep "
+	confirmClose = " Close "
 )
 
 // confirmEntries are the popup's list: one entry per listed command, its
@@ -257,8 +257,8 @@ func (m *model) confirmBody(width int) []string {
 
 // confirmOverlay is the open popup in the pane overlay, at the pane being
 // closed (the focused pane for a whole tab): the list, scrolled by row,
-// then a refusal while it shows, then the buttons, which stay visible, the
-// highlighted one in reverse video.
+// then any refusal and the buttons. The selected button uses the primary
+// pill face.
 func (m *model) confirmOverlay() *overlay {
 	c := m.confirm
 	if c == nil {
@@ -288,12 +288,12 @@ func (m *model) confirmOverlay() *overlay {
 	if n := liveNotice(c.notice, c.noticeUntil); n != "" {
 		footer = m.noticeLine(prettylog.KindWarn, n) + "\n" + footer
 	}
-	frame := popup{Title: title, Footer: footer, Selected: selected}
+	frame := popup{Title: title, Footer: footer, Buttons: []string{cancel, m.confirmCloseLabel()}, Selected: selected}
 	if liveNotice(c.notice, c.noticeUntil) != "" {
 		frame.FooterStyle = m.noticeFooter(prettylog.KindWarn)
 	}
 	entries := m.confirmEntries()
-	want := max(buttons, ansi.StringWidth(title)+2)
+	want := max(buttons, ansi.StringWidth(title)+5)
 	for _, e := range entries {
 		want = max(want, ansi.StringWidth(e))
 	}
@@ -332,10 +332,11 @@ func (m *model) confirmClick(mo tea.Mouse) tea.Cmd {
 	// Only the buttons' own row is a hitbox: the list above it shows
 	// commands, whose text never acts.
 	o := m.confirmOverlay()
-	rows := o.frame.render(o.w, o.h, "")
+	rows := m.renderPopup(o.frame, o.w, o.h)
 	mx, my := m.overlayPoint(o, mo)
 	buttons, _ := m.confirmButtons()
-	if last := len(rows) - 2; len(rows) >= 3 && my <= last && my >= last-strings.Count(buttons, "\n") {
+	_, top, _ := o.frame.layout(o.w, o.h)
+	if last := len(rows) - 1 - top; my >= top && my <= last && my >= last-strings.Count(buttons, "\n") {
 		line := ansi.Strip(rows[my])
 		for _, b := range []string{m.confirmCancelLabel(), m.confirmCloseLabel()} {
 			if i := strings.Index(line, b); i >= 0 {
@@ -355,13 +356,13 @@ func (m *model) confirmClick(mo tea.Mouse) tea.Cmd {
 	return nil
 }
 
-// confirmButtons stacks the start prompt's actions when the full frame
+// confirmButtons stacks the confirmation actions when the full frame
 // cannot fit them next to each other. The click handler uses the same rows.
 func (m *model) confirmButtons() (string, int) {
 	cancel, accept := m.confirmCancelLabel(), m.confirmCloseLabel()
-	inline := cancel + "   " + accept
+	inline := cancel + " " + accept
 	width := ansi.StringWidth(inline)
-	if m.confirm.reopen != nil && m.width < width+4 {
+	if m.width < width+4 {
 		return cancel + "\n" + accept, max(ansi.StringWidth(cancel), ansi.StringWidth(accept))
 	}
 	return inline, width
@@ -369,27 +370,27 @@ func (m *model) confirmButtons() (string, int) {
 
 func (m *model) confirmCancelLabel() string {
 	if m.confirm.reopen != nil {
-		return "[ Cancel ]"
+		return " Cancel "
 	}
 	return confirmKeep
 }
 
 func (m *model) confirmCloseLabel() string {
 	if m.confirm.reopen != nil {
-		return "[ Start ]"
+		return " Start "
 	}
 	if m.confirm.space != "" {
 		if len(m.confirm.all) == 0 {
-			return "[ Switch ]" // nothing to close
+			return " Switch " // nothing to close
 		}
 		if m.keepsLayout() {
 			for _, p := range m.allPanes() {
 				if _, ok := savedOpener(p, m.ctxSpace); ok {
-					return "[ Switch ]" // the tabs are kept for this space
+					return " Switch " // the tabs are kept for this space
 				}
 			}
 		}
-		return "[ Close tabs & switch ]"
+		return " Close tabs & switch "
 	}
 	return confirmClose
 }

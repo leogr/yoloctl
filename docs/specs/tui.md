@@ -83,9 +83,14 @@ once, while any other live command asks first in a popup bound to the commands
 it lists.
 [35](#source-35)
 
-[FACT] Enter and `[ Close ]` dismiss an ended tab or pane. An ended
+[FACT] Framed dialogs use rounded steel-blue borders and a single header ✕.
+Dialog buttons use raised backgrounds. The header control takes the dialog's
+close or cancel path. Key hints use middle-dot separators, and the visible
+close control replaces the repeated Escape hint. [77](#source-77)
+
+[FACT] Enter and **Close** dismiss an ended tab or pane. An ended
 `attach`/`box attach` view can re-attach in place. Pressing `r` or clicking
-`[ Re-attach ]` runs the same attach again (without `--new-session`) in the
+**Re-attach** runs the same attach again (without `--new-session`) in the
 same pane slot. Nothing re-attaches on its own. Lifecycle auto-attach panes
 also offer ordinary `box attach` for their retained resolved target, including
 after a remote error. This does not prove lifecycle success or replay its
@@ -93,7 +98,7 @@ command. Suppressed and noninteractive lifecycle commands are excluded.
 [41](#source-41)
 
 [FACT] Ended chat, space-view, followed log, `follow` file-view and interactive VM/box-shell panes
-use `[ Reopen ]`/`r` in the same slot. Arbitrary remote commands, shell scripts,
+use **Reopen**/`r` in the same slot. Arbitrary remote commands, shell scripts,
 editors and secret/input prompts are excluded. Implicit spaces are pinned in
 the initial child argv and reused unchanged; changing palette context cannot
 redirect a reopened view. Running space view keeps its own telemetry reconnect.
@@ -557,7 +562,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2776-L2840) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2777-L2845) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -623,3 +628,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 74. <a id="source-74"></a> [Run chips](../digests/tui-command-run.md).
 75. <a id="source-75"></a> [Confirm chips](../digests/tui-command-confirm.md).
 76. <a id="source-76"></a> [Chat remembered unsent drafts](../digests/chat-drafts.md).
+77. <a id="source-77"></a> [Dialog frames and controls](../digests/tui-dialog-style.md).

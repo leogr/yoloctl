@@ -138,7 +138,7 @@ func TestSpaceSwitchEmptySameBusyAndBound(t *testing.T) {
 	if m.confirm == nil {
 		t.Fatal("even zero tabs must confirm")
 	}
-	if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch this TUI from a to b?") || !strings.Contains(text, "[ Switch ]") ||
+	if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch this TUI from a to b?") || !strings.Contains(text, " Switch ") ||
 		strings.Contains(text, "close all tabs") || strings.Contains(text, "Close 0") || strings.Contains(text, "Close tabs") {
 		t.Fatalf("zero-tab confirmation names tabs: %q", text)
 	}
@@ -404,10 +404,10 @@ func TestSpaceSwitchConfirmationMouseAction(t *testing.T) {
 	m.ctxSpace = "a"
 	selectSpaceForTest(m, "b")
 	o := m.confirmOverlay()
-	rows := o.frame.render(o.w, o.h, "")
+	rows := m.renderPopup(o.frame, o.w, o.h)
 	for y, line := range rows {
 		plain := ansi.Strip(line)
-		if x := strings.Index(plain, "[ Close tabs & switch ]"); x >= 0 {
+		if x := strings.Index(plain, " Close tabs & switch "); x >= 0 {
 			_, _ = m.Update(click(o.x+ansi.StringWidth(plain[:x])+2, m.tabTop()+o.y+y))
 			if m.ctxSpace != "b" || len(m.tabs.Tabs) != 0 {
 				t.Fatal("new confirmation action did not switch")
@@ -525,7 +525,7 @@ func TestSpacePickerLabels(t *testing.T) {
 			t.Fatalf("command split at width %d: %q", width, footer)
 		}
 		fmt.Fprintf(&snapshots, "width=%d\n", width)
-		for _, row := range o.frame.render(o.w, o.h, "") {
+		for _, row := range m.renderPopup(o.frame, o.w, o.h) {
 			if ansi.StringWidth(row) > width {
 				t.Fatalf("row exceeds width %d: %q", width, row)
 			}
@@ -564,7 +564,7 @@ func TestSpacePickerFooterStyle(t *testing.T) {
 			theme := spaceview.NewTheme(dark, m.background, nil)
 			expected := uv.NewScreenBuffer(2, 1)
 			uv.NewStyledString(spaceview.StyleText("h", spaceview.Style{FG: theme.Dim})+spaceview.StyleText("c", spaceview.Style{FG: theme.Brand})).Draw(expected, expected.Bounds())
-			rows := o.frame.render(o.w, o.h, m.surfaceBg())
+			rows := m.renderPopup(o.frame, o.w, o.h)
 			count := len(strings.Split(o.frame.Footer, "\n"))
 			start := len(rows) - 1 - count
 			fmt.Fprintf(&snapshots, "dark=%v width=%d\n", dark, width)

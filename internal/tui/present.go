@@ -273,17 +273,17 @@ func (m *model) presentScroll(delta int) {
 // the scrolled row, "↓ more" while rows are below, and the two buttons.
 func (m *model) presentPopup(rows int) []string {
 	c := m.browserDialog.present
-	cancel, run := "[ Cancel ]", "[ Run as me ]"
-	inner, _, _ := popup{}.layout(m.width, rows)
+	cancel, run := " Cancel ", " Run as me "
+	inner, top, _ := popup{}.layout(m.width, rows)
 	// The buttons on one row when they fit, else one per row; each always
 	// whole, so the selected one is visibly selected.
-	footer := cancel + "  " + run
-	if hint := footer + "   ↑↓ scroll · Esc"; ansi.StringWidth(hint) <= inner {
+	footer := cancel + " " + run
+	if hint := footer + " · ↑↓ scroll"; ansi.StringWidth(hint) <= inner {
 		footer = hint
 	} else if ansi.StringWidth(footer) > inner {
 		footer = cancel + "\n" + run
 	}
-	p := popup{Title: "Run this command?", Footer: footer}
+	p := popup{Title: "Run this command?", Footer: footer, Buttons: []string{cancel, run}}
 	if c.run {
 		p.Selected = run
 	} else {
@@ -294,9 +294,12 @@ func (m *model) presentPopup(rows int) []string {
 	c.ready = room >= 2 && ansi.StringWidth(run) <= inner
 	if !c.ready {
 		c.run = false
-		p.Footer, p.Selected = "Esc", ""
-		p.Lines = wrapWords("Make the window larger to decide. Esc cancels; nothing was run.", max(inner, 1))
-		return p.render(m.width, rows, m.surfaceBg())
+		p.Footer = ""
+		if top == 0 {
+			p.Footer = "Esc cancel"
+		}
+		p.Lines = wrapWords("Make the window larger to decide. Nothing was run.", max(inner, 1))
+		return m.renderPopup(p, m.width, rows)
 	}
 	var body []string
 	for _, l := range c.lines {
@@ -315,7 +318,7 @@ func (m *model) presentPopup(rows int) []string {
 		shown = append(slices.Clone(body[c.scroll:end]), "↓ more")
 	}
 	p.Lines = shown
-	return p.render(m.width, rows, m.surfaceBg())
+	return m.renderPopup(p, m.width, rows)
 }
 
 // wrapWords wraps s at spaces only, so a flag like --keep-manifest reads as

@@ -10,7 +10,6 @@ import (
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/markdownview"
-	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // draftRow is one wrapped composer row: its draft bytes [start, end), the
@@ -260,10 +259,6 @@ func draftLayout(wm ansi.Method, text string, folds []fold, cursor, width int) (
 		}
 	}
 	return rows, at, min(atCol, width)
-}
-
-func style(text string, fg spaceview.Color, bold bool) string {
-	return spaceview.StyleText(text, spaceview.Style{FG: fg, Bold: bold})
 }
 
 func firstCode(text string) (string, bool) {

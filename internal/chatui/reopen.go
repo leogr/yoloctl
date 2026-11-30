@@ -66,15 +66,14 @@ func (m *Model) reopenKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 
 func (m *Model) reopenFooter(w, y int) string {
 	t := m.theme
-	label := "[ Reopen ]"
+	label := " Reopen "
 	if m.opts.PassiveRestore {
-		label = "[ Reopen chat ]"
+		label = " Reopen chat "
 	}
-	style := spaceview.Style{FG: t.Text, BG: t.Raised, Bold: true}
-	hint := " Shift+Tab to focus"
+	style := spaceview.DialogButtonStyle(t, m.focus == focusReopen, false)
+	hint := " · Shift+Tab focus"
 	if m.focus == focusReopen {
-		style.FG, style.BG = t.Bright, t.Frame
-		hint = " r/Enter · Tab/Esc draft"
+		hint = " · r/Enter reopen · Tab/Esc draft"
 	}
 	m.hits = append(m.hits, hit{x0: 1, x1: 1 + len(label), y: y, area: hitFooter, id: "reopen"})
 	runs := []run{deco(" ", spaceview.Style{})}

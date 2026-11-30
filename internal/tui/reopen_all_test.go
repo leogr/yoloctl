@@ -86,13 +86,16 @@ fi
 				t.Fatal("the click must schedule one check and keep every pane closed")
 			}
 			m.Update(check())
-			view = ansi.Strip(m.View().Content)
-			if reads != 1 || strings.Count(view, "[ Cancel ]") != 1 || strings.Count(view, "[ Start ]") != 1 {
-				t.Fatalf("expected one visible start confirmation, got %d reads:\n%s", reads, view)
+			o := m.confirmOverlay()
+			_, rows := overlayRows(m)
+			footer, _ := m.confirmButtons()
+			controls := strings.Join(rows[len(rows)-2-strings.Count(footer, "\n"):len(rows)-1], "\n")
+			if reads != 1 || strings.Count(controls, " Cancel ") != 1 || strings.Count(controls, " Start ") != 1 {
+				t.Fatalf("expected one visible start confirmation, got %d reads:\n%s", reads, controls)
 			}
 			if tc.width != 0 {
 				m.Update(key(tea.KeyTab, 0, ""))
-				if !strings.Contains(m.View().Content, "\x1b[7m[ Start ]\x1b[27m") {
+				if !strings.Contains(m.View().Content, "48;5;67mStart") {
 					t.Fatal("Tab did not highlight the whole Start button")
 				}
 			}
@@ -102,11 +105,11 @@ fi
 			if tc.exit == "" && tc.width == 0 {
 				m.Update(key(tea.KeyEnter, 0, "")) // Cancel is the default
 			} else {
-				label := "[ Start ]"
+				label := " Start "
 				if tc.exit == "" {
-					label = "[ Cancel ]"
+					label = " Cancel "
 				}
-				clickReopenAction(t, m, view, label)
+				clickReopenAction(t, m, o, rows, label)
 			}
 			if tc.exit == "" {
 				if m.confirm != nil || len(m.keptPanes()) != len(originalPanes) {
@@ -168,11 +171,13 @@ fi
 	}
 }
 
-func clickReopenAction(t *testing.T, m *model, view, label string) {
+func clickReopenAction(t *testing.T, m *model, o *overlay, rows []string, label string) {
 	t.Helper()
-	for y, row := range strings.Split(view, "\n") {
+	for y := len(rows) - 2; y > 0; y-- {
+		row := rows[y]
 		if col := strings.Index(row, label); col >= 0 {
-			x := ansi.StringWidth(row[:col]) + 2
+			x := o.x + ansi.StringWidth(row[:col]) + 1
+			y := m.tabTop() + o.y + y
 			m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
 			m.Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: x, Y: y})
 			return

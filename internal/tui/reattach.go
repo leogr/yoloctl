@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 )
 
@@ -18,8 +19,8 @@ import (
 // that needs recreating, and reports it in the new view.
 
 const (
-	endedCloseButton = "[ Close ]"
-	reattachButton   = "[ Re-attach ]"
+	endedCloseButton = " Close "
+	reattachButton   = " Re-attach "
 )
 
 // attachValueFlags are the `box attach` flags that take a separate value,
@@ -92,7 +93,7 @@ func reattachAction(args []string, box string) endedViewAction {
 	return endedViewAction{args, reattachButton, hint}
 }
 
-const reopenChatButton = "[ Reopen chat ]"
+const reopenChatButton = " Reopen chat "
 
 func viewEndAction(args []string) (endedViewAction, bool) {
 	v, ok := parseReopenView(args)
@@ -102,7 +103,7 @@ func viewEndAction(args []string) (endedViewAction, bool) {
 	if v.kind == "chat" {
 		return endedViewAction{v.args, reopenChatButton, "r to reopen chat"}, true
 	}
-	return endedViewAction{v.args, "[ Reopen ]", "r to reopen"}, true
+	return endedViewAction{v.args, " Reopen ", "r to reopen"}, true
 }
 
 func viewActionForPane(p *panes.Pane) (endedViewAction, bool) {
@@ -184,7 +185,7 @@ func (m *model) endedButtonSlots() []endedButtonSlot {
 		closeWidth := len(endedCloseButton)
 		resumeWidth := ansi.StringWidth(action.label)
 		if action.label == reopenChatButton && r.W < closeWidth+1+resumeWidth {
-			action.label = "[ Reopen ]"
+			action.label = " Reopen "
 			resumeWidth = len(action.label)
 		}
 		resumeFits := resumable && r.W >= resumeWidth
@@ -205,7 +206,7 @@ func (m *model) endedButtonSlots() []endedButtonSlot {
 func (m *model) applyEndedButtons(base []string) {
 	for _, s := range m.endedButtonSlots() {
 		if s.y < len(base) {
-			label := "\x1b[7m" + s.label + "\x1b[27m"
+			label := spaceview.DialogButton(m.dialogTheme(), strings.TrimSpace(s.label), s.label != endedCloseButton, false, false)
 			if s.gapAfter {
 				label += " "
 			}

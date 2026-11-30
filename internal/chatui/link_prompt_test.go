@@ -75,6 +75,27 @@ func TestLinkConfirmationCancelAndDisconnect(t *testing.T) {
 	}
 }
 
+func TestLinkConfirmationCloseGlyphConsumesClick(t *testing.T) {
+	m, opened := confirmingLinkModel()
+	press(m, 'o', tea.ModCtrl)
+	header := strings.Split(ansi.Strip(m.View().Content), "\n")[0]
+	index := strings.Index(header, "✕")
+	if index < 0 {
+		t.Fatal("browser prompt has no close glyph")
+	}
+	x := ansi.StringWidth(header[:index])
+	m.Update(tea.MouseClickMsg{X: x, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x - 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x, Button: tea.MouseLeft})
+	if m.linkPrompt == nil {
+		t.Fatal("drag dismissed the browser prompt")
+	}
+	click(m, x, 0)
+	if m.linkPrompt != nil || len(*opened) != 0 || m.Draft() != "preserved draft" {
+		t.Fatal("close must cancel the browser prompt and preserve the draft")
+	}
+}
+
 func TestLinkConfirmationRendersBoundedAndRefusesHiddenPrompt(t *testing.T) {
 	for _, size := range [][2]int{{20, 7}, {40, 10}, {80, 24}} {
 		m, opened := confirmingLinkModel()
@@ -93,8 +114,8 @@ func TestLinkConfirmationRendersBoundedAndRefusesHiddenPrompt(t *testing.T) {
 				t.Fatalf("prompt row does not fit: %q", row)
 			}
 		}
-		if !strings.Contains(ansi.Strip(rows[len(rows)-2]), "Esc") {
-			t.Fatal("small prompt hid cancellation footer")
+		if header := ansi.Strip(rows[0]); !strings.HasSuffix(header, " ✕ ─╮") || strings.Count(header, "✕") != 1 {
+			t.Fatalf("small prompt hid the close control: %q", header)
 		}
 		m.Update(tea.WindowSizeMsg{Width: 10, Height: 3})
 		press(m, 'o', tea.ModCtrl)

@@ -7,11 +7,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 type browserPrompt struct {
-	url    string
-	scroll int
+	url        string
+	scroll     int
+	closeWidth int
 }
 
 // activateChipAt activates a, a chip or link on display line: a ⚠ Confirm
@@ -172,22 +174,12 @@ func (m *Model) browserView() tea.View {
 	v.MouseMode = tea.MouseModeAllMotion
 	v.WindowTitle = m.opts.Path
 	if m.width < 20 || m.height < 7 {
-		v.SetContent(markdownview.Truncate(m.method, "Resize to show browser destination · Esc cancels", m.width, "…"))
+		v.SetContent(markdownview.Truncate(m.method, "Resize to show browser destination · Esc cancel", m.width, "…"))
 		return v
 	}
-	w, h := m.width, m.height
-	urlRows := strings.Split(m.method.Hardwrap(m.linkPrompt.url, w-4, true), "\n")
-	count := h - 4
-	m.linkPrompt.scroll = min(m.linkPrompt.scroll, max(0, len(urlRows)-count))
-	rows := []string{"Open host browser?"}
-	for i := range count {
-		line := ""
-		if n := m.linkPrompt.scroll + i; n < len(urlRows) {
-			line = urlRows[n]
-		}
-		rows = append(rows, line)
-	}
-	rows = append(rows, "Ctrl+O Open · Esc Cancel · ↑/↓ scroll")
-	v.SetContent(strings.Join(rows, "\n"))
+	d := spaceview.DialogFrame{Theme: m.theme, Method: m.method, Width: m.width}
+	content, scroll := d.BrowserConfirmation("Open host browser?", m.linkPrompt.url, m.height, m.linkPrompt.scroll)
+	m.linkPrompt.scroll = scroll
+	v.SetContent(content)
 	return v
 }

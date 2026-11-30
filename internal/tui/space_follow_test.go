@@ -111,7 +111,7 @@ func TestFollowCreateAsksFromExistingSpace(t *testing.T) {
 			t.Fatalf("confirm %+v space %q: want the switch dialog with Keep selected", c, m.ctxSpace)
 		}
 		// Nothing to close: it asks only to switch.
-		if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch this TUI from default to lab?") || !strings.Contains(text, "[ Switch ]") ||
+		if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch this TUI from default to lab?") || !strings.Contains(text, " Switch ") ||
 			strings.Contains(text, "close all tabs") || strings.Contains(text, "Close 0") {
 			t.Fatalf("dialog in %q", text)
 		}
@@ -139,7 +139,7 @@ func TestFollowCreateWithTabsUsesTheCloseDialog(t *testing.T) {
 			t.Fatalf("current=%v: tabs must ask first", current)
 		}
 		if text := ansi.Strip(m.View().Content); !strings.Contains(text, "Switch from default to lab?") ||
-			!strings.Contains(text, "Nothing here is kept") || !strings.Contains(text, "[ Close tabs & switch ]") {
+			!strings.Contains(text, "Nothing here is kept") || !strings.Contains(text, " Close tabs & switch ") {
 			t.Fatalf("current=%v: dialog in %q", current, text)
 		}
 		_, _ = m.Update(key('y', 0, "y"))

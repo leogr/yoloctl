@@ -74,7 +74,7 @@ func (m *model) noticeFooterOptions(kind prettylog.Kind, settings logging.Settin
 		// renderer-owned style prefix, from the same resolved palette as the
 		// notice renderer, rather than reinterpreting Color's private encoding.
 		// The empty record is ours, never child PTY output. Preserve already
-		// wrapped text and the popup's own reverse-video button highlighting.
+		// wrapped text.
 		prefix, _, found := strings.Cut(m.noticeLineOptions(kind, "", settings), prettylog.DefaultGlyphs.For(kind))
 		if !found || prefix == "" {
 			return line

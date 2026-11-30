@@ -20,13 +20,13 @@ func TestConfirmReview3ConfirmSizeTransition(t *testing.T) {
 			f.m.View()
 			f.key(tea.KeyTab, false)
 			frame := f.m.View().Content
-			if !strings.Contains(frame, "\x1b[7m[ Run as me ]") {
+			if !strings.Contains(frame, "48;5;67mRun as me") {
 				t.Fatalf("focus not visible before resize: %s", ansi.Strip(frame))
 			}
 			f.m.Update(tea.WindowSizeMsg{Width: 14, Height: 9})
 			if redraw {
 				frame = f.m.View().Content
-				if strings.Contains(frame, "[ Run as me ]") {
+				if strings.Contains(frame, " Run as me ") {
 					t.Fatalf("control still fits, adjust fixture: %s", ansi.Strip(frame))
 				}
 			}

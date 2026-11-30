@@ -9,6 +9,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -25,7 +26,7 @@ import (
 const noticeTime = 3 * time.Second
 
 // menuHint is the menu footer without a notice.
-const menuHint = "press a key or click · Esc closes"
+const menuHint = "press a key or click"
 
 // overlayMin is the smallest overlay a pane holds before the overlay is
 // centered over the tab area instead.
@@ -428,7 +429,7 @@ func (m *model) applyOverlay(base []string) {
 	if o == nil || o.w <= 0 || o.h <= 0 {
 		return
 	}
-	popupRows := o.frame.render(o.w, o.h, m.surfaceBg())
+	popupRows := m.renderPopup(o.frame, o.w, o.h)
 	for i, row := range popupRows {
 		if y := o.y + i; y >= 0 && y < len(base) {
 			base[y] = spliceRow(base[y], row, o.x, o.w, m.width)
@@ -523,8 +524,10 @@ func (m *model) overlayMouse(msg tea.MouseMsg, mo tea.Mouse) (tea.Cmd, bool) {
 			return nil, true
 		}
 		inside, row := m.overlayHit(o, mo)
+		x, y := m.overlayPoint(o, mo)
+		close := mo.Button == tea.MouseLeft && o.h >= 3 && y == 0 && x >= 0 && x == spaceview.DialogCloseColumn(o.w)
 		switch {
-		case !inside:
+		case !inside || close:
 			m.prefix = nil
 		case row != nil && row.bind >= 0 && mo.Button == tea.MouseLeft:
 			b := paneKeys[row.bind]

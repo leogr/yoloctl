@@ -41,7 +41,7 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 	}
 	if ok {
 		switch h.area {
-		case hitComposer, hitOverlay, hitOverlayRow, hitOverlayButton, hitDetail:
+		case hitComposer, hitOverlay, hitOverlayRow, hitOverlayButton, hitOverlayClose, hitDetail:
 			return hoverKey{}
 		case hitTop:
 			if h.id == "" {

@@ -7,18 +7,19 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 func TestPopupWrapAndBounds(t *testing.T) {
 	p := popup{
 		Title:  "A 界e\u0301 title\nwith a second line",
 		Lines:  []string{strings.Repeat("界e\u0301", 100)},
-		Footer: "Ctrl+O Open     Esc Cancel",
+		Footer: "Ctrl+O Open",
 	}
 	for _, width := range []int{0, 1, 4, 5, 8, 24, 80} {
 		for _, rows := range []int{0, 1, 2, 3, 5, 8} {
 			t.Run(fmt.Sprintf("%dx%d", width, rows), func(t *testing.T) {
-				lines := p.render(width, rows, "")
+				lines := p.render(width, rows, "", spaceview.NewTheme(true, nil, nil))
 				if len(lines) > rows || (width == 0 && len(lines) != 0) {
 					t.Fatalf("popup exceeds bounds: %q", lines)
 				}
@@ -30,6 +31,13 @@ func TestPopupWrapAndBounds(t *testing.T) {
 				if width >= 5 && rows >= 3 {
 					buf := uv.NewScreenBuffer(width, len(lines))
 					uv.NewStyledString(strings.Join(lines, "\n")).Draw(buf, buf.Bounds())
+					header := ansi.Strip(lines[0])
+					if col := spaceview.DialogCloseColumn(width); strings.Count(header, "✕") != 1 || buf.CellAt(col, 0).Content != "✕" {
+						t.Fatalf("close glyph does not match its cell: %q", header)
+					}
+					if fg := buf.CellAt(0, 0).Style.Fg; fg != ansi.IndexedColor(67) {
+						t.Fatalf("frame color = %v, want ANSI 67", fg)
+					}
 					for i, line := range lines {
 						plain := ansi.Strip(line)
 						left, right := "│", "│"

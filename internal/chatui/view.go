@@ -46,6 +46,7 @@ const (
 	hitOverlay
 	hitOverlayRow
 	hitOverlayButton
+	hitOverlayClose
 	hitChannel
 	hitFold       // a collapsed paste or image in the composer; id is its number
 	hitFilter     // the divider's For me / filter toggle

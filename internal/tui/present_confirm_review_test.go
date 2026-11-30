@@ -36,7 +36,7 @@ func TestConfirmReviewConfirmInHostView(t *testing.T) {
 			}
 			f.key(tea.KeyTab, false)
 			screen := f.m.View().Content
-			if !strings.Contains(screen, "\x1b[7m[ Run as me ]") {
+			if !strings.Contains(screen, "48;5;67mRun as me") {
 				t.Errorf("focused button not visible as selected:\n%s", ansi.Strip(screen))
 			}
 		})

@@ -52,9 +52,9 @@ func TestReopenViewArgs(t *testing.T) {
 			if !ok {
 				return
 			}
-			label, hint := "[ Reopen ]", "r to reopen"
+			label, hint := " Reopen ", "r to reopen"
 			if launch[0] == "chat" {
-				label, hint = "[ Reopen chat ]", "r to reopen chat"
+				label, hint = " Reopen chat ", "r to reopen chat"
 			}
 			if action.label != label || action.hint != hint || !slices.Equal(action.args, launch) {
 				t.Fatalf("action=%+v", action)
@@ -89,9 +89,9 @@ func TestEndedViewsReopenInPlace(t *testing.T) {
 				m.layoutTab(tab)
 				rect := ended.Rect()
 				slots := m.endedButtonSlots()
-				label := "[ Reopen ]"
+				label := " Reopen "
 				if args[0] == "chat" {
-					label = "[ Reopen chat ]"
+					label = " Reopen chat "
 				}
 				if len(slots) != 2 || slots[0].label != endedCloseButton || slots[1].label != label {
 					t.Fatalf("slots=%+v", slots)
@@ -151,8 +151,8 @@ func TestReopenExcludesLiveAndRetainsFailedStart(t *testing.T) {
 	}{
 		{len(endedCloseButton) - 1, nil},
 		{len(endedCloseButton), []string{endedCloseButton}},
-		{len("[ Reopen ]"), []string{"[ Reopen ]"}},
-		{len(endedCloseButton) + 1 + len("[ Reopen ]"), []string{endedCloseButton, "[ Reopen ]"}},
+		{len(" Reopen "), []string{" Reopen "}},
+		{len(endedCloseButton) + 1 + len(" Reopen "), []string{endedCloseButton, " Reopen "}},
 	} {
 		m.width = tc.width
 		m.layoutTab(tab)

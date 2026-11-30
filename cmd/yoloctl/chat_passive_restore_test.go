@@ -123,7 +123,7 @@ func TestChatPassiveRestoreLosingReadinessOffersReopen(t *testing.T) {
 	// The headless program has no terminal size; paint its final model in
 	// the same geometry as an actual chat pane.
 	m.Update(tea.WindowSizeMsg{Width: 55, Height: 24})
-	if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, "[ Reopen chat ]") {
+	if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, " Reopen chat  · Shift+Tab focus") {
 		t.Fatalf("lost readiness did not offer an explicit reopen:\n%s", frame)
 	}
 	if !slices.Equal(methods, []string{"chat.status", "chat.stream"}) {

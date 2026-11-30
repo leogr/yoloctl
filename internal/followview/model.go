@@ -637,11 +637,15 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.pasting = false
 
 	case tea.WindowSizeMsg:
+		width, height := max(0, msg.Width), max(0, msg.Height)
+		if m.linkPrompt != nil && (width != m.width || height != m.height) {
+			m.linkPrompt.closeWidth = 0
+		}
 		m.captureAnchor()
 		if markdownview.DiagramWidth(max(1, msg.Width)) != markdownview.DiagramWidth(max(1, m.width)) {
 			m.resetDiagrams()
 		}
-		m.width, m.height = max(0, msg.Width), max(0, msg.Height)
+		m.width, m.height = width, height
 		m.gen++
 		return m, tea.Batch(m.work(false, true), m.refitPictures())
 	case tea.BackgroundColorMsg:
@@ -849,6 +853,9 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseMsg:
 		if m.linkPrompt != nil {
+			if m.width >= 20 && m.height >= 7 && spaceview.DialogCloseClick(&m.linkPrompt.closeWidth, m.width, msg) {
+				return m, m.browserKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+			}
 			return m, nil
 		}
 		return m, m.mouse(msg)

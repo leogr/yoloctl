@@ -151,7 +151,7 @@ func (m *model) pickerOverlay() *overlay {
 	}
 	frame := m.pickerFrame()
 	labels, dimmed := m.pickerLabels()
-	want := ansi.StringWidth(frame.Footer)
+	want := max(ansi.StringWidth(frame.Footer), ansi.StringWidth(frame.Title)+5)
 	for _, l := range labels {
 		want = max(want, ansi.StringWidth(l))
 	}
@@ -250,8 +250,8 @@ func (m *model) pickTab(t *tabs.Tab) {
 }
 
 const (
-	pickerFooter = "↑↓ move · Enter or 1-9 0 switch · Esc close"
-	joinFooter   = "↑↓ move · Enter or 1-9 0 bring in · Esc close"
+	pickerFooter = "↑↓ move · Enter or 1-9 0 switch"
+	joinFooter   = "↑↓ move · Enter or 1-9 0 bring in"
 )
 
 // pickerClick takes a press while the list is open: a press on a shown tab

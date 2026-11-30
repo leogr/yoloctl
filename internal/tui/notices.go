@@ -207,10 +207,7 @@ func (m *model) toastLayout() toastRect {
 	}
 	o := toastRect{w: w, x: x, prevX: -1, nextX: -1, closeX: -1}
 	inner := max(w-4, 1)
-	theme := spaceview.NewTheme(!m.bgDetected || m.bgIsDark, m.background, nil)
-	if m.noticeFocused {
-		theme.Frame = theme.Brand
-	}
+	theme := m.dialogTheme()
 	frame := spaceview.DialogFrame{Theme: theme, Method: ansi.GraphemeWidth, Width: w}
 	style := func(s string, c spaceview.Color) string {
 		return spaceview.StyleText(s, spaceview.Style{FG: c, BG: theme.Popup})
@@ -273,7 +270,7 @@ func (m *model) toastLayout() toastRect {
 		o.closeX = o.x
 		o.capacity = max(o.h-1, 0)
 		o.maxScroll = max(len(body)-o.capacity, 0)
-		control, action := "[x]", "dismiss"
+		control, action := spaceview.DialogClose, "dismiss"
 		if m.waitingReply(n) {
 			control, action = "[Cancel]", "cancel-reply"
 		}
@@ -355,7 +352,7 @@ func (m *model) toastLayout() toastRect {
 	for _, row := range buttonRows {
 		o.rows = append(o.rows, frame.Row(row))
 	}
-	o.rows = append(o.rows, frame.Footer("← → Tab select · Enter runs · ‹ › notices · Esc closes"))
+	o.rows = append(o.rows, frame.Footer("← → Tab select · Enter runs · ‹ › notices"))
 	return o
 }
 
@@ -514,6 +511,10 @@ func (m *model) toastMouse(msg tea.Msg, mo tea.Mouse) bool {
 	}
 	m.mouseOwners[mo.Button] = mouseOwner{}
 	if mo.Button != tea.MouseLeft {
+		return true
+	}
+	if o.controlY != o.y && mo.Y == o.y && mo.X == o.x+spaceview.DialogCloseColumn(o.w) {
+		m.closeToast()
 		return true
 	}
 	m.focusToast()

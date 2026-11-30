@@ -229,14 +229,7 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	switch key {
 	case "esc", "ctrl+c":
-		if o.kind == overlayTakeOver {
-			return m.overlayActivate(1)
-		}
-		m.overlay = nil
-		if o.kind == overlayConfirm {
-			m.say(levelInfo, "Attach canceled")
-		}
-		return nil
+		return m.closeOverlay()
 	case "up":
 		switch o.kind {
 		case overlaySettings, overlayChannels, overlayFilter:
@@ -270,6 +263,21 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 // overlayActivate runs the overlay's primary action, or the numbered button.
+func (m *Model) closeOverlay() tea.Cmd {
+	o := m.overlay
+	if o == nil {
+		return nil
+	}
+	if o.kind == overlayTakeOver {
+		return m.overlayActivate(1)
+	}
+	m.overlay = nil
+	if o.kind == overlayConfirm {
+		m.say(levelInfo, "Attach canceled")
+	}
+	return nil
+}
+
 func (m *Model) overlayActivate(button int) tea.Cmd {
 	o := m.overlay
 	switch o.kind {
@@ -495,13 +503,13 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	case overlayHelp:
 		title = "Help"
 		rows = m.helpRows(inner)
-		hint = "↑↓ PgUp PgDn scroll · Esc closes"
+		hint = "↑↓ PgUp PgDn scroll"
 	case overlaySettings:
 		title = "Settings"
 		rows, rowItems = m.settingsView(inner)
-		hint = "↑↓ choose · Enter change · Esc closes"
+		hint = "↑↓ choose · Enter change"
 		if o.nick != nil {
-			hint = "Enter saves and reconnects · Esc cancels"
+			hint = "Enter saves and reconnects"
 		}
 	case overlayCard:
 		title = o.who.name
@@ -518,7 +526,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 				buttons = append(buttons, "Close")
 			}
 		}
-		hint = "Enter runs the first · Esc closes"
+		hint = "Enter runs the first"
 	case overlayChannels:
 		title = "Channels"
 		rows = m.channelPickerRows(inner, marked)
@@ -529,7 +537,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 			}
 			rowItems = append(rowItems, item)
 		}
-		hint = "↑↓ choose · Enter switch · Alt+1…9 · Esc closes"
+		hint = "↑↓ choose · Enter switch · Alt+1…9"
 	case overlayFilter:
 		title = "Filter messages in " + m.name
 		rows = m.filterPickerRows(inner)
@@ -540,12 +548,12 @@ func (m *Model) overlayLines(base []string, width int) []string {
 			}
 			rowItems = append(rowItems, item)
 		}
-		hint = "↑↓ move · Space select · Enter apply · Esc cancel"
+		hint = "↑↓ move · Space select · Enter apply"
 	case overlayTakeOver:
 		title = "@" + m.opts.Nick + " is in use"
 		rows = wrapText(m.widthMethod, "Another chat session of your account is connected as @"+m.opts.Nick+". Take over disconnects that session; anything it was still sending becomes uncertain. Cancel closes this view.", inner, spaceview.Style{FG: t.Text})
 		buttons = []string{"Take over", "Cancel"}
-		hint = "Enter takes over · Esc cancels"
+		hint = "Enter takes over"
 	case overlayConfirm:
 		title = "Start and attach " + o.target.Box + "?"
 		id := o.target.BoxID
@@ -554,7 +562,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		}
 		rows = wrapText(m.widthMethod, "Box "+o.target.Box+" (declaration "+id+") is not running. Attaching starts it and opens its session in a new tab.", inner, spaceview.Style{FG: t.Text})
 		buttons = []string{"Start and attach", "Cancel"}
-		hint = "Enter starts · Esc cancels"
+		hint = "Enter starts"
 	}
 	height := min(len(rows)+4, l.bodyHeight)
 	if len(buttons) > 0 {
@@ -572,6 +580,9 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	bg := spaceview.Style{BG: t.Popup}
 	dialog := spaceview.DialogFrame{Theme: t, Method: m.widthMethod, Width: boxW}
 	box := []string{dialog.Header(oneLine(title))}
+	if col := spaceview.DialogCloseColumn(boxW); col >= 0 {
+		m.hits = append(m.hits, hit{x0: x + col, x1: x + col + 1, y: y, area: hitOverlayClose})
+	}
 	line := dialog.Row
 	box = append(box, line(""))
 	for i := range visible {

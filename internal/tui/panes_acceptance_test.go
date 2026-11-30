@@ -475,7 +475,7 @@ func TestPanesAcceptanceDriver(t *testing.T) {
 	// its tab.
 	chord("x")
 	await("close-popup", "x on a running command opens the close popup", func(s string) bool {
-		return m.confirm != nil && strings.Contains(s, "╭─ Close pane?") && strings.Contains(s, "[ Keep ]   [ Close ]")
+		return m.confirm != nil && strings.Contains(s, "╭─ Close pane?") && strings.Contains(s, " Keep   Close ")
 	})
 	send("y")
 	chord("x")

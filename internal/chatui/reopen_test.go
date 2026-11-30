@@ -40,7 +40,7 @@ func TestDisconnectedChatReopenPreservesUncertainDelivery(t *testing.T) {
 	before := m.Draft()
 	out := view(m)
 	h, ok := hitWith(m, hitFooter, "reopen")
-	if !ok || !strings.Contains(out, "[ Reopen ]") {
+	if !ok || !strings.Contains(out, " Reopen ") {
 		t.Fatal("disconnected live view lacks action")
 	}
 	if cmd := clickAt(m, h.x0, h.y); cmd == nil {
@@ -252,7 +252,7 @@ func TestChatStoppedSpaceNoticeRetainsDeliveryState(t *testing.T) {
 	}
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 	frame := view(m)
-	for _, want := range []string{"Space trial stopped", "\nyoloctl space start trial", "[ Reopen ]", "draft"} {
+	for _, want := range []string{"Space trial stopped", "\nyoloctl space start trial", " Reopen ", "draft"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("40-column frame lacks %q: %s", want, frame)
 		}
@@ -300,7 +300,7 @@ func TestChatStoppedSpaceCommandWrapsAndLeavesWithItsNotice(t *testing.T) {
 	m.Update(stopped)
 	frame := view(m)
 	if !strings.Contains(frame, "Space stopped.") || !strings.Contains(frame, "\nyoloctl space start ") ||
-		!strings.Contains(frame, "\n"+space) || !strings.Contains(frame, "[ Reopen ]") {
+		!strings.Contains(frame, "\n"+space) || !strings.Contains(frame, " Reopen ") {
 		t.Fatalf("incomplete stopped guidance at 30 columns: %s", frame)
 	}
 	m.Update(ActionResultMsg{Text: "Copied 12 characters"})
@@ -328,7 +328,7 @@ func TestChatStoppedSpaceWrapsTheFullStatusAt40Columns(t *testing.T) {
 	_, check := m.Update(ConnectionMsg{Err: errors.New("link lost")})
 	m.Update(check())
 	frame := view(m)
-	for _, want := range []string{"Space " + space + " stopped.", "kept.", "yoloctl space start " + space, "draft still here", "[ Reopen ]"} {
+	for _, want := range []string{"Space " + space + " stopped.", "kept.", "yoloctl space start " + space, "draft still here", " Reopen "} {
 		if !strings.Contains(frame, want) {
 			t.Fatalf("40-column stopped frame lacks %q: %s", want, frame)
 		}

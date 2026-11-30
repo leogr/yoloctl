@@ -172,7 +172,7 @@ func TestReattachButton(t *testing.T) {
 	base := make([]string, m.viewRows())
 	base[slots[0].y] = strings.Repeat("x", m.width)
 	m.applyEndedButtons(base)
-	if row := ansi.Strip(base[slots[0].y]); !strings.HasPrefix(row[r.X:], "[ Close ] [ Re-attach ]") {
+	if row := ansi.Strip(base[slots[0].y]); !strings.HasPrefix(row[r.X:], " Close   Re-attach ") {
 		t.Fatalf("buttons not drawn in order: %q", row)
 	}
 	y := m.tabTop() + slots[0].y

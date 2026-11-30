@@ -179,23 +179,6 @@ func (m *model) deliverMouse(owner mouseOwner, mo tea.Mouse, action terminal.Mou
 }
 
 func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if m.browserDialog != nil {
-		switch msg := msg.(type) {
-		case tea.MouseWheelMsg:
-			// A ⚠ Confirm popup's body scrolls; nothing reaches the panes.
-			switch msg.Button {
-			case tea.MouseWheelUp:
-				m.presentScroll(-1)
-			case tea.MouseWheelDown:
-				m.presentScroll(1)
-			}
-			return m, nil
-		case tea.MouseClickMsg:
-			return m, nil
-		}
-		// Finish gestures which began before the dialog opened at their
-		// original owners; new motion cannot select an obscured surface.
-	}
 	mo := msg.(tea.MouseMsg).Mouse()
 	if m.hostMouseEncoding.failed {
 		return m, nil
@@ -211,6 +194,26 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Mode1016 uses zero-origin pixels, so undo that subtraction exactly.
 		pixels = &terminal.MousePixels{X: mo.X + 1, Y: mo.Y + 1, CellWidth: cw, CellHeight: ch}
 		mo.X, mo.Y = floorCell(pixels.X, cw), floorCell(pixels.Y, ch)
+	}
+	if m.browserDialog != nil {
+		switch msg.(type) {
+		case tea.MouseClickMsg:
+			if m.browserCloseHit(mo) {
+				m.ownPopupPress(mo.Button)
+				cmd, _ := m.browserKey(tea.Key{Code: tea.KeyEscape})
+				return m, cmd
+			}
+			return m, nil
+		case tea.MouseWheelMsg:
+			switch mo.Button {
+			case tea.MouseWheelUp:
+				m.presentScroll(-1)
+			case tea.MouseWheelDown:
+				m.presentScroll(1)
+			}
+			return m, nil
+		}
+		// Gestures that started before the dialog finish at their owners.
 	}
 	if m.reopenCheck != nil {
 		switch msg.(type) {
@@ -269,6 +272,12 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pickerClick(m.mouseHit(mo))
 			return m, nil
 		case tea.MouseWheelMsg:
+			switch mo.Button {
+			case tea.MouseWheelUp:
+				m.presentScroll(-1)
+			case tea.MouseWheelDown:
+				m.presentScroll(1)
+			}
 			return m, nil
 		}
 		// Gestures begun before it opened finish at their owners.
@@ -284,6 +293,12 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.mouseOwners[mo.Button] = mouseOwner{}
 			return m, m.confirmClick(m.mouseHit(mo))
 		case tea.MouseWheelMsg:
+			switch mo.Button {
+			case tea.MouseWheelUp:
+				m.presentScroll(-1)
+			case tea.MouseWheelDown:
+				m.presentScroll(1)
+			}
 			return m, nil
 		}
 		// Gestures begun before the popup opened finish at their owners.

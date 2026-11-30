@@ -10,8 +10,9 @@ import (
 // linkPrompt snapshots the validated destination; selection and incoming
 // history cannot change the host action being confirmed.
 type linkPrompt struct {
-	url    string
-	scroll int
+	url        string
+	scroll     int
+	closeWidth int
 }
 
 func (m *Model) linkPromptKey(k tea.KeyPressMsg) tea.Cmd {
@@ -40,31 +41,8 @@ func (m *Model) linkPromptKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) linkPromptView() string {
-	w, h := m.width, m.height
-	inner, bodyRows := w-4, h-4
-	urlRows := strings.Split(m.widthMethod.Hardwrap(m.linkPrompt.url, inner, true), "\n")
-	m.linkPrompt.scroll = min(m.linkPrompt.scroll, max(len(urlRows)-bodyRows, 0))
-	frame := func(s string) string { return style(s, m.theme.Frame, false) }
-	row := func(s string) string { return frame("│ ") + fit(m.widthMethod, s, inner) + frame(" │") }
-	// The border is the view's first row, so it sits on the same black.
-	top := spaceview.StyleText("╭"+strings.Repeat("─", w-2)+"╮", spaceview.Style{FG: m.theme.FirstRow().Frame, BG: spaceview.FirstRowBG})
-	lines := []string{top, row(style("Open host browser?", m.theme.Brand, true))}
-	for i := range bodyRows {
-		line := ""
-		if n := m.linkPrompt.scroll + i; n < len(urlRows) {
-			line = urlRows[n]
-		}
-		lines = append(lines, row(style(line, m.theme.Text, false)))
-	}
-	footer := "Ctrl+O Open · Esc Cancel"
-	if inner < m.widthMethod.StringWidth(footer) {
-		footer = "^O Open Esc No"
-	}
-	if len(urlRows) > bodyRows {
-		if inner >= m.widthMethod.StringWidth("↑/↓ scroll · "+footer) {
-			footer = "↑/↓ scroll · " + footer
-		}
-	}
-	lines = append(lines, row(style(footer, m.theme.Brand, true)), frame("╰"+strings.Repeat("─", w-2)+"╯"))
-	return strings.Join(lines, "\n")
+	d := spaceview.DialogFrame{Theme: m.theme, Method: m.widthMethod, Width: m.width}
+	content, scroll := d.BrowserConfirmation("Open host browser?", m.linkPrompt.url, m.height, m.linkPrompt.scroll)
+	m.linkPrompt.scroll = scroll
+	return content
 }

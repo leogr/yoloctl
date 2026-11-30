@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/term"
 )
 
@@ -258,7 +259,7 @@ func (m *model) browserPopup(rows int) []string {
 		receive := popup{Title: "Receive the browser's reply?"}
 		inner, _, _ := receive.layout(m.width, rows)
 		wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, max(inner, 1), ""), "\n") }
-		receive.Footer = strings.Join(wrap("Ctrl+O Open and receive one reply   Ctrl+N Open only   Esc Cancel"), "\n")
+		receive.Footer = strings.Join(wrap("Ctrl+O Open and receive one reply · Ctrl+N Open only"), "\n")
 		_, _, capacity := receive.layout(m.width, rows)
 		// The warnings come right under the site. Ctrl+O is offered only in
 		// a frame that shows every line of the prompt whole.
@@ -276,24 +277,39 @@ func (m *model) browserPopup(rows int) []string {
 			m.browserDialog.receiveShown = whole
 		}
 		if !whole {
-			receive.Footer = strings.Join(wrap("Ctrl+N Open only   Esc Cancel   (enlarge the window to receive the reply)"), "\n")
+			receive.Footer = strings.Join(wrap("Ctrl+N Open only · Enlarge the window to receive the reply"), "\n")
 		}
 		receive.Lines = lines
-		return receive.render(m.width, rows, m.surfaceBg())
+		return m.renderPopup(receive, m.width, rows)
 	case prompt.unreceivable != "":
 		cannot := popup{Title: "The browser's reply cannot be received"}
 		inner, _, _ := cannot.layout(m.width, rows)
 		wrap := func(s string) []string { return strings.Split(ansi.Wrap(s, max(inner, 1), ""), "\n") }
-		cannot.Footer = strings.Join(wrap("Ctrl+N Open without receiving a reply   Esc Cancel"), "\n")
+		cannot.Footer = strings.Join(wrap("Ctrl+N Open without receiving a reply"), "\n")
 		lines = append(lines, wrap("Site: "+chatimage.NeutralizeText(siteOrigin(prompt.request.URL)))...)
 		cannot.Lines = append(lines, wrap(chatimage.NeutralizeText(prompt.unreceivable)+", so its reply would land on this computer.")...)
-		return cannot.render(m.width, rows, m.surfaceBg())
+		return m.renderPopup(cannot, m.width, rows)
 	}
 	lines = append(lines, chatimage.NeutralizeText(prompt.request.URL))
-	return (popup{
+	return m.renderPopup(popup{
 		Title: "Open link in your browser?", Lines: lines,
-		Footer: "Ctrl+O Open     Esc Cancel",
-	}).render(m.width, rows, m.surfaceBg())
+		Footer: "Ctrl+O Open",
+	}, m.width, rows)
+}
+
+// browserCloseHit uses the same placement as View: row zero in the
+// palette and a bottom-aligned frame in standalone mode.
+func (m *model) browserCloseHit(mouse tea.Mouse) bool {
+	if mouse.Button != tea.MouseLeft || mouse.X < 0 || mouse.X != spaceview.DialogCloseColumn(m.width) {
+		return false
+	}
+	height := 1 + m.modalMaxContent(m.overlayMaxContentRows())
+	y := 0
+	if m.standalone {
+		height = m.viewRows()
+		y = height - len(m.browserPopup(height))
+	}
+	return height-y >= 3 && mouse.Y == y
 }
 
 // imagePasteKey is a temporary input owner for one Ctrl+V press/release pair.

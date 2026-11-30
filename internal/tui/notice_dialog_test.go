@@ -23,7 +23,7 @@ func TestNoticeDialogApprovedLayout(t *testing.T) {
 	if o.w != 98 || o.x != 140-o.w || o.y != 1 {
 		t.Fatalf("not header-anchored70%%: %+v", o)
 	}
-	for _, part := range []string{"Notice 1 of 1 · ×2", "Detail", "When", "Dismiss", "‹ Previous", "Next ›", "← → Tab select · Enter runs · ‹ › notices · Esc closes"} {
+	for _, part := range []string{"Notice 1 of 1 · ×2", "Detail", "When", "Dismiss", "‹ Previous", "Next ›", "← → Tab select · Enter runs · ‹ › notices"} {
 		if !strings.Contains(text, part) {
 			t.Errorf("missing %q:\n%s", part, text)
 		}
@@ -221,10 +221,11 @@ func TestNoticeDialogClickFocusAndReturn(t *testing.T) {
 	_, capture := mouseCapture(t, m, "\x1b[>11u")
 	m.postNotice(prettylog.KindWarn, "first")
 	o := m.toastLayout()
-	before := o.rows[0]
+	before := o.rows[o.controlY-o.y]
 	_, _ = m.Update(click(o.x+3, o.y+1))
 	_, _ = m.Update(releaseAt(o.x+3, o.y+1))
-	if !m.noticeFocused || len(m.notices) != 1 || m.toastLayout().rows[0] == before {
+	focused := m.toastLayout()
+	if !m.noticeFocused || len(m.notices) != 1 || focused.rows[focused.controlY-focused.y] == before {
 		t.Fatal("click did not focus/highlight without dismissal")
 	}
 	_, _ = m.Update(click(1, m.height-1))
@@ -236,6 +237,13 @@ func TestNoticeDialogClickFocusAndReturn(t *testing.T) {
 	_, _ = m.Update(tea.KeyReleaseMsg{Code: tea.KeyEscape})
 	if len(m.notices) != 1 || capture() == "" {
 		t.Fatal("unfocused Escape did not reach agent")
+	}
+	m.openToast()
+	o = m.toastLayout()
+	_, _ = m.Update(click(o.x+o.w-4, o.y))
+	_, _ = m.Update(releaseAt(o.x+o.w-4, o.y))
+	if m.noticeVisible || len(m.notices) != 1 {
+		t.Fatal("header close must hide the dialog without dismissing the notice")
 	}
 	m.openToast()
 	_, _ = m.Update(key(tea.KeyEscape, 0, ""))

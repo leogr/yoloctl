@@ -826,6 +826,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.captureAnchor()
 		m.width, m.height = width, height
 		m.hover = hoverKey{} // every target may have moved
+		if m.linkPrompt != nil {
+			m.linkPrompt.closeWidth = 0
+		}
 	case tea.BackgroundColorMsg:
 		m.theme = spaceview.NewTheme(msg.IsDark(), msg.Color, m.opts.Icons)
 		m.eachView(func() {

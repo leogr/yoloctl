@@ -44,7 +44,7 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 
 ## Sources
 
-1. <a id="source-1"></a> [Account chip](../../internal/tui/spaceview/layout.go#L641-L673) — `summaryChips` routes to `tDisk`.
+1. <a id="source-1"></a> [Account chip](../../internal/tui/spaceview/layout.go#L640-L672) — `summaryChips` routes to `tDisk`.
 2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L357-L360) — `openDisk`, reached through `tDisk` at L178–L179. `builder.popup` redraws the local content at L1027–L1028.
 3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L156) — width, layout, attribution and errors.
 4. <a id="source-4"></a> [Shared plan readings](plan-sharing.md) — telemetry fold and formatting.
@@ -53,8 +53,8 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 7. <a id="source-7"></a> [Usage key](../../internal/tui/spaceview/model.go#L532-L533) — `u` opens the comparison.
 8. <a id="source-8"></a> [Inventory freshness](../../internal/tui/spaceview/model.go#L428-L454) — connection changes and inventory admission.
 9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, missing and unavailable readings, and reconnect.
-10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1514) — clickable Usage fallback.
-11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1055-L1071) — title, remaining width and close target.
+10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1513) — clickable Usage fallback.
+11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1055-L1074) — title, remaining width and close target.
 12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L6-L45) — optional wording and local catalog snapshot.
 13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L177) — session, week, reset and eligibility.
 14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L122) — limits, inline resets, credits and eligibility.

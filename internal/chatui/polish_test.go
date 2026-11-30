@@ -298,6 +298,46 @@ func TestAttachResolvesByAccountAndConfirmsStarts(t *testing.T) {
 	}
 }
 
+func TestSettingsCloseDiscardsNicknameEditAndKeepsDraft(t *testing.T) {
+	for _, editing := range []bool{false, true} {
+		m, _ := readyModel()
+		m.opts.SaveNick = func(string) tea.Cmd {
+			t.Fatal("closing Settings saved the nickname")
+			return nil
+		}
+		if err := m.SetDraft("unfinished reply"); err != nil {
+			t.Fatal(err)
+		}
+		m.openSettings()
+		if editing {
+			press(m, tea.KeyEnter, 0)
+			if m.overlay.nick == nil {
+				t.Fatal("nickname editor did not open")
+			}
+			m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+		}
+		m.View()
+		closed := false
+		for _, h := range m.hits {
+			if h.area == hitOverlayClose {
+				click(m, h.x0, h.y)
+				closed = true
+				break
+			}
+		}
+		if !closed || m.overlay != nil || m.Draft() != "unfinished reply" {
+			t.Fatalf("Settings close control did not dismiss editing=%v and preserve the draft", editing)
+		}
+		m.openSettings()
+		press(m, tea.KeyEnter, 0)
+		m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+		press(m, tea.KeyEscape, 0)
+		if m.overlay == nil || m.overlay.nick != nil || m.Draft() != "unfinished reply" {
+			t.Fatal("Escape from the nickname editor must return to Settings")
+		}
+	}
+}
+
 func TestSaveAndReconnectKeepsDraftAndNeverHidesAPendingSend(t *testing.T) {
 	m, sends := readyModel()
 	var saved []string

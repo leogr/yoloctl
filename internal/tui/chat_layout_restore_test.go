@@ -60,7 +60,7 @@ func TestRestoredChatChildWaitsForAnExplicitReopen(t *testing.T) {
 	slots := n.endedButtonSlots()
 	frame := make([]string, n.viewRows())
 	n.applyEndedButtons(frame)
-	if len(slots) != 2 || slots[1].label != "[ Reopen chat ]" || !strings.Contains(ansi.Strip(frame[slots[1].y]), "[ Reopen chat ]") {
+	if len(slots) != 2 || slots[1].label != " Reopen chat " || !strings.Contains(ansi.Strip(frame[slots[1].y]), " Reopen chat ") {
 		t.Fatalf("restored tab does not show Reopen chat: %+v", slots)
 	}
 	for _, event := range []tea.Msg{

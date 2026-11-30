@@ -3,12 +3,12 @@
 Verification: `5ab92ee7f49123d5581438727083e6934618565f` and accompanying changes; follow's context channel on `9adb7f8cca6334f45fd0291c4058eb27df226787` and accompanying changes. Ended close buttons checked against `ca5bf102bdbb658d2f41b8ead982c005ed2b2218` and accompanying changes.
 
 [FACT] Ended panes offer explicit actions:
-- `attach`/`box attach`: `[ Re-attach ]`, regardless of exit status.
+- `attach`/`box attach`: **Re-attach**, regardless of exit status.
 - Lifecycle auto-attach: Re-attach when a validated host target was retained.
 - Interactive chat/space view, followed box/space logs, `follow PATH`
   (one nonempty path, a known `--format`, `--host` never with `--space`),
   interactive `space ssh/shell` without a remote command, and `box exec` of
-  plain sh/bash/zsh/fish with interactive/login flags: `[ Reopen ]`.
+  plain sh/bash/zsh/fish with interactive/login flags: **Reopen**.
 - Help, `--box-use`, suppressed lifecycle attachment, finite/remote commands,
   shell scripts/`-c`/stdin modes, editors, secret prompts and standalone views
   cannot resume in place. Running followers are not restarted. [1](#source-1)
@@ -47,10 +47,10 @@ completion. Only metadata readers join Done; ordinary callbacks stay asynchronou
 to avoid pane-close/UI-loop deadlock. Metadata launches nothing; replacements
 have separate Sessions. PTY output is not metadata. [8](#source-8) [9](#source-9)
 
-[FACT] `[ Close ]` on the last row dismisses an ended tab or pane through the
+[FACT] **Close** on the last row dismisses an ended tab or pane through the
 same path as Enter and Ctrl+W. Closing an unfocused pane leaves the focused
-pane in scrollback if it was scrolled up. Close appears before `[ Re-attach ]`
-or `[ Reopen ]`, or alone when there is no resume action. If both buttons
+pane in scrollback if it was scrolled up. Close appears before **Re-attach**
+or **Reopen**, or alone when there is no resume action. If both buttons
 cannot fit, the resume button has priority when it fits. Each button requires
 an on-screen row and its full width. Palette clipping can hide it, popups stay above it, and button presses
 remain chrome-owned through release. Standalone views have no buttons. Pressing
@@ -68,9 +68,9 @@ The end banner says `Press Enter to close` and appends any `EndHint`
 ## Sources
 
 1. <a id="source-1"></a> [Re-attach](../../internal/tui/reattach.go#L1) — `reattachArgs`, `viewEndAction`, `viewActionForPane`, `reattachHint`, `reattachable`, `reattachPane`, `endedButtonSlots`, `applyEndedButtons`, `endedButtonClick`, `closeEndedPane`.
-2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1834) — `handleExitedTabKey`. `startPane` (L932) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
-3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L291-L294) — `handleMouse` calls `endedButtonClick` after popups and before chrome.
-4. <a id="source-4"></a> [Drawing order](../../internal/tui/tui.go#L2106-L2107) — `applyEndedButtons` before `applyOverlay`.
+2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1835) — `handleExitedTabKey`. `startPane` (L933) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
+3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L306-L309) — `handleMouse` calls `endedButtonClick` after popups and before chrome.
+4. <a id="source-4"></a> [Drawing order](../../internal/tui/tui.go#L2107-L2108) — `applyEndedButtons` before `applyOverlay`.
 5. <a id="source-5"></a> [Tests](../../internal/tui/reattach_test.go#L17) — `TestReattachArgs`, `TestEndedAttachReattachesInPlace`, `TestReattachOnlyEndedAttachViews`, `TestReattachButton`, `TestCloseEndedViewButton`, `TestReattachKeyIgnoresLockModifiers`; `reopen_test.go`, `reopen_launch_test.go` and `reopen_args_test.go` cover non-box actions, actual child argv/context changes, exclusions and clipping.
 6. <a id="source-6"></a> [End banner](../../internal/tui/term/session.go#L471) — `writeExitBanner`, `ExitCloseHint`; `TestExitBannerEndHint` in term_test.go; `attachedSetupOutput` in attach.go.
 

@@ -83,5 +83,5 @@ the declaration names another agent or account than the reading's
 8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L521) — real saved records: the three boxes and a reread, keys, declaration edits, the container's current reports, the inventory, telemetry and account replies.
 9. <a id="source-9"></a> [Plan text](../../internal/agentplan/text.go#L1-L172) — `Reports`, `AgentLines`, `Reading.Line`, `Shared.Observed` and `When`; regressions in text_test.go.
 10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L372-L408) — `runtimeRows`, `planText`, `RuntimeSession.text`; filled by cmd/yoloctl/chat_participant_runtime.go; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go.
-11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1239-L1284) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
+11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1238-L1283) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
 12. <a id="source-12"></a> [Account views](../../cmd/yoloctl/account.go#L346-L370) — `writeAccountPlans`; the popup's `accountLines` in internal/tui/spaceview/popup.go; regressions `TestAccountShowTextCarriesPlanUsage`, `TestAccountPopupPlanUsage`.

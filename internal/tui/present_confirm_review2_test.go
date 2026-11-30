@@ -45,7 +45,7 @@ func TestConfirmReview2ConfirmHostFrame(t *testing.T) {
 					t.Errorf("unreachable %q; first frame:\n%s", w, ansi.Strip(first))
 				}
 			}
-			if !focusChanged || !strings.Contains(focus, "\x1b[7m") {
+			if !focusChanged || !strings.Contains(focus, "48;5;67mRun as me") {
 				t.Errorf("Run as me is selected but not visibly highlighted:\n%s", ansi.Strip(focus))
 			}
 		})

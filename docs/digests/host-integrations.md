@@ -99,7 +99,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 
 1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L87) — routing, HostClient lifecycle and bounded imageReceiver.
 2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L108-L130) — private admission/delivery.
-3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L29-L74) — prompts, approval and ordered image key ownership.
+3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L30-L75) — prompts, approval and ordered image key ownership.
 4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L40) — startBrowserBridge and browserLaunch.
 5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L194) — optional integration setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
@@ -119,7 +119,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 20. <a id="source-20"></a> [image_file.go](../../internal/hostintegration/image_file.go#L17) — single-file parsing, canonical reading and shell quoting.
 21. <a id="source-21"></a> [image_reuse.py](../../internal/session/image_reuse.py#L8) — confined read-only content verification.
 22. <a id="source-22"></a> [image_file_test.go](../../internal/hostintegration/image_file_test.go#L19) — file references, aliases, special files and quoting tests.
-23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L14) — shared popup frame, wrapping and palette background.
+23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L15) — shared popup frame, wrapping and palette background.
 24. <a id="source-24"></a> [TUI pane requests](tui-pane-requests.md) — requests matched to panes, attention marks.
 25. <a id="source-25"></a> [host_failsafe_test.go](../../internal/tui/host_failsafe_test.go#L1) — paste cancel and fail-safes; hostintegration failsafe_test.go.
 26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L159) — image transport ownership and endpoint check.

@@ -117,7 +117,7 @@ func TestAltFPicksSeveralPeople(t *testing.T) {
 	paste(m, "pasted")
 	m.Update(tea.KeyPressMsg(tea.Key{Text: "x", Code: 'x'}))
 	press(m, tea.KeySpace, 0) // @qa
-	if m.filter != nil || !strings.Contains(view(m), "Space select · Enter apply · Esc cancel") {
+	if m.filter != nil || !strings.Contains(view(m), "Space select · Enter apply") {
 		t.Fatalf("checking applies nothing before Enter:\n%s", view(m))
 	}
 	press(m, tea.KeyEnter, 0)
@@ -130,6 +130,16 @@ func TestAltFPicksSeveralPeople(t *testing.T) {
 	}
 	for _, cancel := range []func(){
 		func() { press(m, tea.KeyEscape, 0) },
+		func() {
+			m.View()
+			for _, h := range m.hits {
+				if h.area == hitOverlayClose {
+					click(m, h.x0, h.y)
+					return
+				}
+			}
+			t.Fatal("filter has no close hit")
+		},
 		func() { altKey(m, 'f', 0, false) },
 	} {
 		altKey(m, 'f', 0, false)

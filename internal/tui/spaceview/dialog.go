@@ -3,6 +3,7 @@ package spaceview
 import (
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -15,11 +16,39 @@ type DialogFrame struct {
 	Width  int
 }
 
+const DialogClose = "✕"
+
+// DialogCloseColumn is the painted close glyph's column within a framed
+// header, or -1 when the viewport is too narrow to draw it.
+func DialogCloseColumn(width int) int {
+	if width < 5 {
+		return -1
+	}
+	return width - 4
+}
+
 func (d DialogFrame) Header(title string) string {
 	t := d.Theme
 	frame := Style{FG: t.Frame, BG: t.Popup}
-	title = d.Method.Truncate(title, max(d.Width-6, 1), "…")
-	return StyleText("╭─ ", frame) + StyleText(title, Style{FG: t.Brand, BG: t.Popup, Bold: true}) + StyleText(" "+strings.Repeat("─", max(d.Width-d.Method.StringWidth(title)-5, 0))+"╮", frame)
+	if d.Width < 5 {
+		return StyleText(d.Method.Truncate("╭──╮", max(d.Width, 0), ""), frame)
+	}
+	close := StyleText(DialogClose, Style{FG: t.Brand, BG: t.Popup, Bold: true})
+	if d.Width == 5 {
+		return StyleText("╭", frame) + close + StyleText(" ─╮", frame)
+	}
+	prefix := "╭"
+	if d.Width >= 9 {
+		prefix = "╭─ "
+	}
+	room := d.Width - d.Method.StringWidth(prefix) - 5
+	title = d.Method.Truncate(title, max(room-1, 0), "…")
+	label := ""
+	if title != "" {
+		label = StyleText(title, Style{FG: t.Brand, BG: t.Popup, Bold: true}) + StyleText(" ", frame)
+		room -= d.Method.StringWidth(title) + 1
+	}
+	return StyleText(prefix, frame) + label + StyleText(strings.Repeat("─", max(room, 0))+" ", frame) + close + StyleText(" ─╮", frame)
 }
 
 func (d DialogFrame) Row(text string) string {
@@ -33,13 +62,26 @@ func (d DialogFrame) Row(text string) string {
 func (d DialogFrame) Footer(hint string) string {
 	t := d.Theme
 	frame := Style{FG: t.Frame, BG: t.Popup}
-	text := d.Method.Truncate(" "+hint+" ", max(d.Width-2, 0), "")
+	text := ""
+	if hint != "" {
+		text = d.Method.Truncate(" "+hint+" ", max(d.Width-2, 0), "")
+	}
 	return StyleText("╰", frame) + StyleText(text, Style{FG: t.Dim, BG: t.Popup}) + StyleText(strings.Repeat("─", max(d.Width-2-d.Method.StringWidth(text), 0))+"╯", frame)
 }
 
 // DialogButton uses the participant dialog's primary/secondary faces. Its
 // padding stays un-underlined on hover, and padding adds two cells to the rendered label width.
 func DialogButton(t Theme, label string, primary, hovered, disabled bool) string {
+	st := DialogButtonStyle(t, primary, disabled)
+	face := st
+	if hovered && !disabled {
+		face.Underline, face.Bold = true, true
+	}
+	return StyleText(" ", st) + StyleText(label, face) + StyleText(" ", st)
+}
+
+// DialogButtonStyle is the same pill face for views that paint typed cells.
+func DialogButtonStyle(t Theme, primary, disabled bool) Style {
 	st := Style{FG: t.Text, BG: t.Raised}
 	if primary {
 		st = Style{FG: t.Bright, BG: t.Frame, Bold: true}
@@ -47,9 +89,53 @@ func DialogButton(t Theme, label string, primary, hovered, disabled bool) string
 	if disabled {
 		st = Style{FG: t.Dim, BG: t.Raised}
 	}
-	face := st
-	if hovered && !disabled {
-		face.Underline, face.Bold = true, true
+	return st
+}
+
+// DialogCloseClick completes a left-button click on a full-view dialog's
+// header. A resize or drag never turns a different cell into a close.
+func DialogCloseClick(pressWidth *int, width int, msg tea.MouseMsg) bool {
+	mouse := msg.Mouse()
+	atClose := mouse.Y == 0 && mouse.X == DialogCloseColumn(width) && mouse.X >= 0
+	switch msg.(type) {
+	case tea.MouseClickMsg:
+		*pressWidth = 0
+		if atClose && mouse.Button == tea.MouseLeft {
+			*pressWidth = width
+		}
+	case tea.MouseMotionMsg:
+		if !atClose {
+			*pressWidth = 0
+		}
+	case tea.MouseReleaseMsg:
+		pressed := *pressWidth == width
+		*pressWidth = 0
+		return width > 0 && pressed && atClose && mouse.Button == tea.MouseLeft
 	}
-	return StyleText(" ", st) + StyleText(label, face) + StyleText(" ", st)
+	return false
+}
+
+// BrowserConfirmation frames the scrollable destination. The caller owns
+// the validated URL and still requires the explicit open action.
+func (d DialogFrame) BrowserConfirmation(title, url string, height, scroll int) (string, int) {
+	inner, count := max(d.Width-4, 1), max(height-3, 0)
+	urlRows := strings.Split(d.Method.Hardwrap(url, inner, true), "\n")
+	scroll = min(max(scroll, 0), max(len(urlRows)-count, 0))
+	header := d
+	header.Theme = header.Theme.FirstRow()
+	header.Theme.Popup = FirstRowBG
+	rows := []string{header.Header(title)}
+	for i := range count {
+		line := ""
+		if n := scroll + i; n < len(urlRows) {
+			line = urlRows[n]
+		}
+		rows = append(rows, d.Row(StyleText(line, Style{FG: d.Theme.Text})))
+	}
+	hint := "Ctrl+O open"
+	if len(urlRows) > count && d.Method.StringWidth(hint+" · ↑↓ scroll") <= inner {
+		hint += " · ↑↓ scroll"
+	}
+	rows = append(rows, d.Row(StyleText(hint, Style{FG: d.Theme.Brand, Bold: true})), d.Footer(""))
+	return strings.Join(rows, "\n"), scroll
 }

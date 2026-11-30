@@ -28,6 +28,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How do I provide AWS credentials, install the AWS CLI and grant Bedrock egress? | [Accounts](specs/accounts.md), [CLI](specs/cli.md) | [AWS CLI and Bedrock setup](digests/bedrock.md) |
 | Why does an operation recreate, block, or fail to clean up, and how are runtime targets, legacy ports and VM images managed? | [Lifecycle](specs/lifecycle.md) | [Reconcile, teardown and runtime targets](digests/lifecycle.md), [box stop and start results](digests/box-stop-start.md), [expected run](digests/expected-run.md), [space archives](digests/space-archives.md), [VM image replacement](digests/vm-images.md) |
 | What survives export/import, and why can a native link be rejected? | [Lifecycle](specs/lifecycle.md) | [Space archives](digests/space-archives.md) |
+| How are TUI, Space view, Chat and Follow dialogs drawn and dismissed? | [TUI](specs/tui.md) | [Dialog frames and controls](digests/tui-dialog-style.md) |
 | How do relative Markdown file links open follow tabs, and HTTP(S) links open the browser? | [TUI](specs/tui.md) | [Markdown navigation](digests/markdown-navigation.md) |
 | How do I complete a workdir-relative path and follow a granted VM file or an explicit host file? | [CLI](specs/cli.md), [TUI](specs/tui.md) | [Live file view](digests/follow-view.md) |
 | How does a ```` ```yoloctl ```` fence in chat or Follow become a command card, which space does it name, and when can it show a file? | [TUI](specs/tui.md) | [Command cards](digests/tui-command-chips.md) |

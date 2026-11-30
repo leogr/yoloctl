@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // The terminal reports presses and releases, without a click count. A
@@ -39,6 +40,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	mo := msg.Mouse()
 	if m.linkPrompt != nil {
 		m.hover = hoverKey{}
+		if m.width >= 20 && m.height >= 7 && spaceview.DialogCloseClick(&m.linkPrompt.closeWidth, m.width, msg) {
+			return m.linkPromptKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+		}
 		return nil
 	}
 	switch msg.(type) {
@@ -154,15 +158,11 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	m.hover = hoverKey{}
 	h, onTarget := m.hitAt(mo.X, mo.Y)
 	if m.overlay != nil {
-		if !onTarget || h.area != hitOverlay && h.area != hitOverlayRow && h.area != hitOverlayButton {
+		if !onTarget || h.area != hitOverlay && h.area != hitOverlayRow && h.area != hitOverlayButton && h.area != hitOverlayClose {
 			if m.overlay.kind == overlayTakeOver {
 				return nil // the choice is explicit: Take over or Cancel
 			}
-			if m.overlay.kind == overlayConfirm {
-				m.say(levelInfo, "Attach canceled")
-			}
-			m.overlay = nil // a click outside the panel only closes it
-			return nil
+			return m.closeOverlay() // a click outside the panel only closes it
 		}
 		if mo.Button == tea.MouseLeft {
 			m.drag = dragState{active: true, area: h.area, areaItem: h.item, id: h.id}
@@ -420,6 +420,8 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			m.overlay.index = h.item
 			return m.overlayActivate(-1)
 		}
+	case hitOverlayClose:
+		return m.closeOverlay()
 	case hitOverlayButton:
 		return m.overlayActivate(h.item)
 	}

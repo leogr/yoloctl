@@ -140,7 +140,7 @@ func TestUsagePopupFitsTitleAndClose(t *testing.T) {
 			m.Update(tea.KeyPressMsg(tea.Key{Code: 'u', Text: "u"}))
 			rows := strings.Split(usageScreen(m), "\n")
 			for _, row := range rows {
-				if strings.Contains(row, "Usage · dev") && strings.Contains(row, "esc ✕") {
+				if strings.Contains(row, "Usage · dev") && strings.Contains(row, "✕") {
 					x, y := findTarget(t, m, target{tPopupClose, ""})
 					if cmd := click(m, x, y, tea.MouseLeft); cmd != nil || m.popup != nil {
 						t.Fatal("the close control did not close Usage")

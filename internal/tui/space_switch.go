@@ -442,7 +442,7 @@ func (m *model) applySpacePicker(lines []string) {
 		return
 	}
 	o := m.spacePickerOverlay()
-	for i, row := range o.frame.render(o.w, o.h, m.surfaceBg()) {
+	for i, row := range m.renderPopup(o.frame, o.w, o.h) {
 		if y := m.tabTop() + o.y + i; y >= 0 && y < len(lines) {
 			lines[y] = spliceRow(lines[y], row, o.x, o.w, m.width)
 		}

@@ -329,7 +329,11 @@ func TestPaneMenuGolden(t *testing.T) {
 	splitTab(t, m, paneSession(t, 28, 80, "sleep", "30"), paneSession(t, 28, 80, "sleep", "30"))
 	_, _ = m.Update(ctrlQ)
 	rows := strings.Split(ansi.Strip(m.View().Content), "\n")
-	got := strings.Join(rows[m.tabTop():], "\n") + "\n"
+	rows = rows[m.tabTop():]
+	for i := range rows {
+		rows[i] = strings.TrimRight(rows[i], " ")
+	}
+	got := strings.Join(rows, "\n") + "\n"
 	path := filepath.Join("testdata", "pane-menu.golden")
 	if *updateMenu {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
@@ -457,7 +461,7 @@ func overlayText(m *model) string {
 	if o == nil {
 		return ""
 	}
-	return ansi.Strip(strings.Join(o.frame.render(o.w, o.h, ""), "\n"))
+	return ansi.Strip(strings.Join(m.renderPopup(o.frame, o.w, o.h), "\n"))
 }
 
 // overlayBody is the overlay's text without frame or spaces, so wrapped
@@ -472,7 +476,7 @@ func overlayRows(m *model) (raw, plain []string) {
 	if o == nil {
 		return nil, nil
 	}
-	raw = o.frame.render(o.w, o.h, "")
+	raw = m.renderPopup(o.frame, o.w, o.h)
 	for _, r := range raw {
 		plain = append(plain, ansi.Strip(r))
 	}
@@ -616,7 +620,7 @@ func TestNarrowPopupsKeepTheirBody(t *testing.T) {
 	c.paneNotice("the running commands changed: review the list again")
 	body := overlayBody(c)
 	if !strings.Contains(body, "boxexeccoder") || !strings.Contains(body, "therunningcommandschanged:reviewthelistagain") ||
-		!strings.Contains(overlayText(c), "[ Keep ]   [ Close ]") {
+		!strings.Contains(overlayText(c), " Keep   Close ") {
 		t.Fatalf("the list, the whole notice and the buttons show:\n%s", overlayText(c))
 	}
 }

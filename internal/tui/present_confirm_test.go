@@ -34,6 +34,18 @@ func TestConfirmPopupAsksFirst(t *testing.T) {
 		tabs int
 	}{
 		{"Esc", func(f *presentFixture) { f.key(tea.KeyEscape, false) }, 1},
+		{"header close with Run as me focused", func(f *presentFixture) {
+			f.m.View()
+			f.key(tea.KeyTab, false)
+			header := strings.Split(ansi.Strip(f.m.View().Content), "\n")[0]
+			index := strings.Index(header, "✕")
+			if index < 0 {
+				t.Fatalf("no close glyph in %q", header)
+			}
+			x := ansi.StringWidth(header[:index])
+			f.m.Update(click(x, 0))
+			f.m.Update(releaseAt(x, 0))
+		}, 1},
 		{"Enter on Cancel", func(f *presentFixture) { f.key(tea.KeyEnter, false) }, 1},
 		{"a held Enter on Run as me", func(f *presentFixture) { f.key(tea.KeyTab, false); f.key(tea.KeyEnter, true) }, 1},
 		{"Run as me", func(f *presentFixture) { f.key(tea.KeyTab, false); f.key(tea.KeyEnter, false) }, 2},

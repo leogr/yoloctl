@@ -109,7 +109,7 @@ or native application parity. [12](#source-12)
 3. <a id="source-3"></a> [build-terminal.py](../../scripts/build-terminal.py#L1-L80) — pins, hashes, regeneration, reproduction.
 4. <a id="source-4"></a> [emulator.go](../../internal/tui/term/emulator.go#L1-L319) — synchronization, interception, reset, close.
 5. <a id="source-5"></a> [handler.go](../../internal/tui/term/handler.go#L10) — `SetColors`; shared query handling in `internal/terminal/colors.go`.
-6. <a id="source-6"></a> [Display frames](../../internal/tui/tui.go#L2055-L2075) — `View` captures the console and visible pane frames and selects the focused frame.
+6. <a id="source-6"></a> [Display frames](../../internal/tui/tui.go#L2056-L2076) — `View` captures the console and visible pane frames and selects the focused frame.
 7. <a id="source-7"></a> [input.go](../../internal/tui/term/input.go#L11) — queue bounds, prepared input, failures, close.
 8. <a id="source-8"></a> [pty_test.go](../../internal/tui/term/pty_test.go#L1-L52) — PTY close with blocked I/O, retained slave.
 9. <a id="source-9"></a> [session.go](../../internal/tui/term/session.go#L128) — `Start`, pumps, reset/banner, `Wait`, `Close`.
@@ -131,6 +131,6 @@ or native application parity. [12](#source-12)
 25. <a id="source-25"></a> [native.patch](../../internal/terminal/wasm/native.patch#L65-L342) — `resetKeepHistory`, `resetTransient`; bridge `yolo_vt_reset_keep_history`; reset_keep_history_test.go and term handler_test.go `TestClearKeepHistoryKeepsRowsResetsState`.
 26. <a id="source-26"></a> [native.patch](../../internal/terminal/wasm/native.patch#L388-L420) — the embedded Unicode width table uses uucode’s width flag for appended skin-tone modifiers.
 27. <a id="source-27"></a> [core_memory_unix.go](../../internal/terminal/core_memory_unix.go#L1) — wazero experimental allocator, reservation, commit, heap fallback; maintenance in third_party/README.md.
-28. <a id="source-28"></a> [Frame cursors](../../internal/tui/tui.go#L2268-L2316) — `hostCursor` uses the focused tab frame and `runningCursor` uses the console frame.
+28. <a id="source-28"></a> [Frame cursors](../../internal/tui/tui.go#L2269-L2317) — `hostCursor` uses the focused tab frame and `runningCursor` uses the console frame.
 29. <a id="source-29"></a> [terminal_renderer.go](../../third_party/ultraviolet/terminal_renderer.go#L842-L1047) — row classification, guarded repaint, safe gap and corner handling.
 30. <a id="source-30"></a> [styled_grapheme_test.go](../../internal/chatui/styled_grapheme_test.go#L92) — short and sufficient padding, corner writes and captured chat rows in the pinned Ghostty grid.

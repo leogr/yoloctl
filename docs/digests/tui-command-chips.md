@@ -74,6 +74,6 @@ this key field, so its files are unchanged. [9](#source-9)
 4. <a id="source-4"></a> [Follow's view](../../cmd/yoloctl/follow.go#L462) — `followPresenter`.
 5. <a id="source-5"></a> [Chat's view](../../cmd/yoloctl/chat_view.go#L189) — the chat's `presenterView`.
 6. <a id="source-6"></a> [Raw check in Follow](../../internal/followview/model.go#L172) — `renderFileTables`.
-7. <a id="source-7"></a> [Follow keys](../../internal/followview/model.go#L987) — `commandChips`, `focusChip`, the footer hint; tests in command_test.go.
-8. <a id="source-8"></a> [Chat actions](../../internal/chatui/model.go#L1638) — `messageChips`, the Show action, Copy code; `stampFileAction`, `chipHint` in file_links.go; tests in command_test.go.
+7. <a id="source-7"></a> [Follow keys](../../internal/followview/model.go#L994) — `commandChips`, `focusChip`, the footer hint; tests in command_test.go.
+8. <a id="source-8"></a> [Chat actions](../../internal/chatui/model.go#L1641) — `messageChips`, the Show action, Copy code; `stampFileAction`, `chipHint` in file_links.go; tests in command_test.go.
 9. <a id="source-9"></a> [View key](../../internal/tui/views.go#L74) — `followFormat`, `viewKey.shows`; tests in views_format_test.go.

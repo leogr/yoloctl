@@ -38,6 +38,7 @@ import (
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/palette"
 	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/internal/tui/term"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
@@ -2836,7 +2837,11 @@ func (m *model) tabStrip() string {
 	if button == "" {
 		return b.String()
 	}
-	return ansi.Truncate(b.String(), max(room, 0), "") + "\x1b[7m" + button + cReset
+	label := strings.TrimSpace(button)
+	if label != button {
+		button = spaceview.DialogButton(m.dialogTheme(), label, true, false, false)
+	}
+	return ansi.Truncate(b.String(), max(room, 0), "") + button
 }
 
 // tabCloseAt reports the tab whose close button is at a strip column, or

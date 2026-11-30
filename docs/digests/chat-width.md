@@ -61,10 +61,10 @@ plain text-presentation ⏸ remains a separate host-observation boundary.
 ## Sources
 
 1. <a id="source-1"></a> [Model method and reports](../../internal/chatui/model.go#L432) — `widthMethod`; `Update` mode-report branch at L811-L816.
-2. <a id="source-2"></a> [TUI predicate](../../internal/tui/tui.go#L1066-L1073); pins in `go.mod:L12-L15`.
+2. <a id="source-2"></a> [TUI predicate](../../internal/tui/tui.go#L1067-L1074); pins in `go.mod:L12-L15`.
 3. <a id="source-3"></a> [Row geometry](../../internal/markdownview/rows.go#L37) — `Paint`, `RunsWidth`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Shared bodies/tables](../../internal/markdownview/body.go#L182) — `parseLines`, `TableLines`, `FitTable`; shared render.go owns tab mapping; chat render.go and editor.go retain draft geometry.
-5. <a id="source-5"></a> [View](../../internal/chatui/view.go#L78) and helpers in roster.go, preview.go, overlay.go, link_prompt.go and marquee.go.
+5. <a id="source-5"></a> [View](../../internal/chatui/view.go#L79) and helpers in roster.go, preview.go, overlay.go, link_prompt.go and marquee.go.
 6. <a id="source-6"></a> [Transition](../../internal/chatui/width.go#L8) — `setWidthMethod`; mouse.go cancels release of old gestures.
 7. <a id="source-7"></a> [Quote maps](../../internal/chatui/quote.go#L84) — `quoteSource`, `rendered`; preview.go keeps preview eligibility/substitution; markdownview holds pure maps.
 8. <a id="source-8"></a> [Runtime bounds](../../internal/chatui/runtime.go#L220-L222) — `runtimeText`, `runtimeRows` Note; attachments.go `imageUploaded`, staging.go `imageStaged`; boundaries in `internal/chatui/editor.go:L80-L94` — `clusters`.

@@ -16,7 +16,7 @@ runs, pane and tab actions with no tab. [1](#source-1)
 
 [FACT] There is no highlight and no Tab navigation. A key acts exactly as the
 key table dispatches and closes the menu; a dimmed row's key refuses instead;
-plain arrows focus panes; Esc closes; Enter does nothing; `?` keeps it open;
+plain arrows focus panes; Esc and the header ✕ close; Enter does nothing; `?` keeps it open;
 the prefix again goes to the captured surface. A left press on an action row
 runs it like its key; a press on an information row, separator or frame does
 nothing; a press outside closes it. Presses are consumed through release, the
@@ -48,7 +48,7 @@ origin. [1](#source-1) [4](#source-4)
 actions runs (a split below the minimum, `already its own tab`, `no tab N`, a
 busy console for `c`, `nothing takes input here` for a double prefix on an
 exited pane, `no such pane key`), shows in the menu footer for at least 3 s
-and the menu stays open; then the hint `press a key or click · Esc closes`
+and the menu stays open; then the hint `press a key or click`
 returns. Esc, a press outside or a completed action dismiss menu and notice
 together. Host blur, a tab switch or a paste close the menu but move a live
 notice to an **inert notice popup** at the menu's last origin (clamped to the
@@ -70,8 +70,8 @@ golden of the menu over two panes. [5](#source-5)
 
 ## Sources
 
-1. <a id="source-1"></a> [Pane menu](../../internal/tui/pane_menu.go#L1-L546) — `menuRows`, `paneNotice`, `keepNotice`, `bindingWhy`, `runBinding`, `placeOverlay`, `menuOverlay`, `noticeOverlay`, `applyOverlay`, `spliceRow`, `overlayHit`, `overlayMouse`.
+1. <a id="source-1"></a> [Pane menu](../../internal/tui/pane_menu.go#L1-L549) — `menuRows`, `paneNotice`, `keepNotice`, `bindingWhy`, `runBinding`, `placeOverlay`, `menuOverlay`, `noticeOverlay`, `applyOverlay`, `spliceRow`, `overlayHit`, `overlayMouse`.
 2. <a id="source-2"></a> [Prefix dispatch](../../internal/tui/pane_prefix.go#L78-L253) — `prefixRoute`, `prefixedKey`, `disarmPrefix`, `checkPrefix`; `paneKeys` at L434.
-3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L233-L259) — `handleMouse` calls `overlayMouse` before the prefix and chrome routes; `mouseTarget` gives no hover owner while it shows.
-4. <a id="source-4"></a> [View](../../internal/tui/tui.go#L2107-L2147) — `applyOverlay` on the base rows; `hostCursor`.
-5. <a id="source-5"></a> [Menu tests](../../internal/tui/pane_menu_test.go#L1-L622) — `TestPaneMenuOpensAtThePaneTopLeft`, `TestPaneMenuRefusalsStayInTheFooter`, `TestPaneMenuNoticeOutlivesItsMenu`, `TestPaneMenuGolden` and others; golden in internal/tui/testdata.
+3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L236-L262) — `handleMouse` calls `overlayMouse` before the prefix and chrome routes; `mouseTarget` gives no hover owner while it shows.
+4. <a id="source-4"></a> [View](../../internal/tui/tui.go#L2108-L2148) — `applyOverlay` on the base rows; `hostCursor`.
+5. <a id="source-5"></a> [Menu tests](../../internal/tui/pane_menu_test.go#L1-L626) — `TestPaneMenuOpensAtThePaneTopLeft`, `TestPaneMenuRefusalsStayInTheFooter`, `TestPaneMenuNoticeOutlivesItsMenu`, `TestPaneMenuGolden` and others; golden in internal/tui/testdata.

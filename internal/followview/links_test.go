@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -22,6 +23,19 @@ func TestFollowBrowserPromptRequiresDeliberateVisibleApproval(t *testing.T) {
 	if cmd := m.activateLink(markdownview.Action{Kind: markdownview.IntentURL, Value: "https://example.org"}); cmd != nil || m.linkPrompt == nil {
 		t.Fatal("missing prompt")
 	}
+	header := strings.Split(ansi.Strip(m.View().Content), "\n")[0]
+	index := strings.Index(header, "✕")
+	if index < 0 {
+		t.Fatalf("browser prompt has no close glyph: %q", header)
+	}
+	x := ansi.StringWidth(header[:index])
+	m.Update(tea.MouseClickMsg{X: x, Button: tea.MouseLeft})
+	m.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+	m.Update(tea.MouseReleaseMsg{X: x, Button: tea.MouseLeft})
+	if m.linkPrompt != nil || opened != "" {
+		t.Fatal("close must cancel the browser prompt without opening the URL")
+	}
+	m.activateLink(markdownview.Action{Kind: markdownview.IntentURL, Value: "https://example.org"})
 	for _, msg := range []tea.Msg{tea.KeyPressMsg(tea.Key{Code: 'o', Mod: tea.ModCtrl, IsRepeat: true}), tea.KeyPressMsg(tea.Key{Text: "ctrl+o"}), tea.PasteStartMsg{}, tea.KeyPressMsg(tea.Key{Code: 'o', Mod: tea.ModCtrl}), tea.PasteEndMsg{}} {
 		_, c := m.Update(msg)
 		if c != nil || m.linkPrompt == nil || opened != "" {

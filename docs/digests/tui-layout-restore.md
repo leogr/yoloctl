@@ -39,7 +39,7 @@ and never run. [3](#source-3)
 
 [FACT] On return a saved pane is a closed view that runs nothing: it shows
 its command, when it was kept and, for a box, that it reopens that box by
-name, with today's Close and Reopen / Re-attach buttons. `[ Reopen all ]`
+name, with today's Close and Reopen / Re-attach buttons. **Reopen all**
 ends the tab strip while such panes remain and reopens each in its place,
 as the same view instance, keeping the shown tab and each split's focus; it
 keeps the strip's last cells at every width, `[Reopen all]` from 12 columns
@@ -60,7 +60,7 @@ with an empty one, while closing the last tab yourself saves the empty
 layout. The switch dialog says how many tabs and panes are kept, what the
 mode does on return (closed, or reopened with `reopen_all`, which can start
 a stopped box or its agent) and lists what is not; with something kept its
-button reads `[ Switch ]`. Two windows
+button reads **Switch**. Two windows
 on one space: the last successful save wins. Chat Settings shows the value
 read-only. [2](#source-2) [6](#source-6) [7](#source-7)
 

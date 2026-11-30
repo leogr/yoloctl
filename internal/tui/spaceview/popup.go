@@ -1052,18 +1052,21 @@ func (b *builder) popup(f *frame) {
 		}
 		return st
 	}
-	title := line{{text: "┌─ ", style: border, hit: in}, {text: p.icon + " ", style: on(fg(p.iconFG)), hit: in}}
-	closeCtl := line{{text: " esc ", style: on(fg(t.Dim)), hit: b.hit(tPopupClose, "")}, {text: "✕", style: on(fg(t.Brand).bold()), hit: b.hit(tPopupClose, "")}, {text: " ─┐", style: border, hit: in}}
+	title := line{{text: "╭─ ", style: border, hit: in}, {text: p.icon + " ", style: on(fg(p.iconFG)), hit: in}}
+	closeCtl := line{{text: " ", style: border, hit: in}, {text: DialogClose, style: on(fg(t.Brand).bold()), hit: b.hit(tPopupClose, "")}, {text: " ─╮", style: border, hit: in}}
 	var name, kindLabel string
+	available := pw - title.width() - closeCtl.width()
 	if p.fitHeader {
-		available := pw - title.width() - closeCtl.width()
 		name = truncate(p.title, available)
 		if kind := truncate(p.kind, available-textWidth(name)-4); kind != "" {
 			kindLabel = " · " + kind + " "
 		}
 	} else {
-		name = truncate(p.title, pw-24)
-		kindLabel = " · " + p.kind + " "
+		kind := truncate(p.kind, available-5)
+		if kind != "" {
+			kindLabel = " · " + kind + " "
+		}
+		name = truncate(p.title, available-textWidth(kindLabel))
 	}
 	title = append(title, seg{text: name, style: on(fg(p.titleFG).bold()), hit: in},
 		seg{text: kindLabel, style: on(fg(t.Dim)), hit: in})
@@ -1092,12 +1095,17 @@ func (b *builder) popup(f *frame) {
 		if i == 0 {
 			key = "⏎"
 		}
-		actions = append(actions, seg{text: key, style: on(fg(t.Brand).bold()), hit: b.hit(tAction, fmt.Sprint(i))},
-			seg{text: " " + a.label + "   ", style: on(fg(t.Text)), hit: b.hit(tAction, fmt.Sprint(i))})
+		if len(actions) > 1 {
+			actions = append(actions, seg{text: " ", style: border, hit: in})
+		}
+		actions = append(actions, seg{text: " " + key + " " + a.label + " ", style: DialogButtonStyle(t, i == 0, false), hit: b.hit(tAction, fmt.Sprint(i))})
 	}
-	actions = append(actions, seg{text: "esc", style: on(fg(t.Brand).bold()), hit: b.hit(tPopupClose, "")}, seg{text: " close", style: on(fg(t.Dim)), hit: b.hit(tPopupClose, "")})
 	if len(wrapped) > view {
-		actions = append(actions, seg{text: fmt.Sprintf("   ↑↓ %d/%d", p.scroll+view, len(wrapped)), style: on(fg(t.Dim)), hit: in})
+		gap := ""
+		if len(p.actions) > 0 {
+			gap = " · "
+		}
+		actions = append(actions, seg{text: fmt.Sprintf("%s↑↓ %d/%d", gap, p.scroll+view, len(wrapped)), style: on(fg(t.Dim)), hit: in})
 	}
 	actions = actions.fit(pw - 1)
 	for i := range actions {
@@ -1107,5 +1115,5 @@ func (b *builder) popup(f *frame) {
 		}
 	}
 	f.c.put(x0, y0+2+view, append(actions, seg{text: "│", style: border, hit: in}))
-	f.c.put(x0, y0+3+view, line{{text: "└" + strings.Repeat("─", pw-2) + "┘", style: border, hit: in}})
+	f.c.put(x0, y0+3+view, line{{text: "╰" + strings.Repeat("─", pw-2) + "╯", style: border, hit: in}})
 }
