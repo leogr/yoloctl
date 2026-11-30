@@ -9,8 +9,8 @@ amd64, Lima on other platforms). Linux is the reference host.
 
 For yoloctl development, install and use the repository's
 [yolo-dev skill](skills/yolo-dev/SKILL.md), then load only your assigned role's
-reference. This guide remains authoritative for engineering rules; the skill
-adds development operations and team workflow.
+reference. It extends the shared yolo-team guidance with this repository's
+development operations. This guide remains authoritative for engineering rules.
 
 First identify the stable canonical checkout and a supported, writable skill
 discovery directory for the installed agent. Use the coordinator's checkout

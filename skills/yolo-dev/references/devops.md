@@ -1,7 +1,7 @@
 # DevOps
 
-Execute the architect's validation strategy, integrate accepted work and close
-task resources. Use the applicable installed operator/AIRC skills and
+Follow the [shared team workflow](../../../assets/team/yolo-team/references/team.md)
+and the applicable project validation plan. Use the applicable installed operator/AIRC skills and
 [AGENTS.md](../../../AGENTS.md). Verify the actual executor and authorized
 scope; a role, copied CLI or mounted socket alone is not a grant.
 
@@ -105,6 +105,6 @@ another ticket's inputs are not generic scratch. Report kept resources and
 their dependencies. Move the ticket's compact closed outcome through the
 coordinator; never silently erase its evidence or pending state.
 
-Follow the shared [cleanup boundary](../SKILL.md#delegated-helpers-and-cleanup):
+Follow the [shared team cleanup guidance](../../../assets/team/yolo-team/references/team.md):
 no wildcard `rm`, including on your own fixtures or output directories. Use a
 new output folder for each run; retain evidence before exact-path cleanup.

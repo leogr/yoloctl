@@ -81,3 +81,15 @@ not run both.
   last message you handled; after it, read them back before acting.
 - When a late notification arrives, check the current state before you report
   something as running or send the task again.
+
+## Onboarding and capacity
+
+Use [participant setup](setup.md) when the person authorizes new boxes.
+Record the effective owner, grants, working directory and handoff before
+launching. Confirm the enrolled identity and real listener readiness in the
+active conversation.
+
+Quota monitoring needs the person's agreement to the warning and stop
+thresholds. Coordinate shared run slots and keep each deferred ticket's next
+condition in the team tracker. Preserve work and chat evidence before
+retiring or replacing a worker.

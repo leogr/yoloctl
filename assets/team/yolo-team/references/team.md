@@ -95,3 +95,5 @@ one chosen.
 
 A single agent working with one person needs none of this page: do the task
 and report the result.
+
+The [shared terms and priority guide](terms.md) defines acceptance, holds and slots.
