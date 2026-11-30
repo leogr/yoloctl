@@ -85,6 +85,13 @@ func warmBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbo
 	if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
 		return err
 	}
+	return state.warmBoxImageBeforeEffects(ctx, c, cfg, persisted)
+}
+
+// warmBoxImageBeforeEffects continues validation and prepares the image
+// independently of the chat projection. The caller must validate the
+// declaration and either verify its projection or defer it to locked apply.
+func (state *imageWarmState) warmBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
 	if _, _, err := sessionTrackingFor(cfg); err != nil {
 		return err
 	}

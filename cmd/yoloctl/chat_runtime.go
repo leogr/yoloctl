@@ -827,9 +827,23 @@ func warmChatServer(ctx context.Context, space string, store managedchat.Store, 
 					return err
 				}
 			}
+			c := container.New(space)
+			if room != nil && room.RuntimeEnabled && !room.Prepared && !inventory.Runtime[server] {
+				// Import restores the private leaves before ensure publishes
+				// Prepared. With no server container, defer projection and
+				// drift checks until ensureManagedServer runs after that save.
+				if err := store.Verify(room); err != nil {
+					return err
+				}
+				state, _ := ctx.Value(warmKey{}).(*imageWarmState)
+				if state == nil || !state.enabled {
+					return nil
+				}
+				state.box = box.Config.Name
+				return state.warmBoxImageBeforeEffects(defaultCreationContext(ctx, box.Config), c, box.Config, true)
+			}
 			// The server's own refusal (recreate or restart drift), before
 			// any image work: ensure never repairs an existing server.
-			c := container.New(space)
 			if plan, _, err := managedServerPlanFn(ctx, c, box.Config); err != nil {
 				return err
 			} else if err := managedServerPlanError(plan, box.Config.Name, space); err != nil {

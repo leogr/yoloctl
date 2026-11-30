@@ -1,6 +1,6 @@
 # Managed chat membership application
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Import recovery checked on `f7b5ccec` and accompanying changes.
 
 [FACT] Server mounts are config RO, data RW, human leaf RO, endpoint RW and
 control RW. Participants receive their own credential leaf and endpoint RO.
@@ -25,6 +25,11 @@ explicit reconnect/start boundaries. Role synchronization retains published
 changes as pending when the holder is stopped and control is absent/refused,
 even inside a running container; verified live orphans still reload once.
 Explicit ensure owns startup. [4](#source-4)
+
+[FACT] To open an imported legacy room whose server container is absent,
+ensure verifies the restored native storage and retains the server image
+before publishing preparation under the normal effect gate. Launch still
+requires the full projection and runtime checks. [19](#source-19) [20](#source-20)
 
 [FACT] Applied status requires exact generation/SHA256/account count, Unix IRC
 and artifact listeners, no revoked connections, a live holder and verified
@@ -67,3 +72,5 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 16. <a id="source-16"></a> [Request bounds](../../internal/chatstream/protocol_test.go#L10) — foreign authority and partial frame rejection.
 17. <a id="source-17"></a> [Archive independence](../../internal/spacearchive/chat_test.go#L65) — fresh identities/credentials and retained synthetic data.
 18. <a id="source-18"></a> [Real control interoperability](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`; opt-in published server, stubbed local peer verification.
+19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L790) — `warmChatServer` validates the reservation and restored storage before warming.
+20. <a id="source-20"></a> [Imported room regression](../../cmd/yoloctl/chat_import_ensure_test.go#L24) — image retention, effect admission and preservation of imported state.
