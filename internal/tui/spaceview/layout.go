@@ -28,6 +28,7 @@ const (
 	tVMCPU      = "vm-cpu"
 	tVMMem      = "vm-mem"
 	tDisk       = "disk"        // the data disk
+	tUsage      = "usage"       // account usage comparison
 	tSystemDisk = "system-disk" // the VM's root filesystem
 	tGrant      = "grant"
 	tUnconfined = "unconfined"
@@ -434,6 +435,9 @@ func (b *builder) hint(bar Style, on func(Color) Style) line {
 	case tVMCPU, tVMMem:
 		name[1].text = "VM"
 		what = "  click for VM and workload pool details"
+	case tUsage:
+		name[1].text = "Usage"
+		what = "  compare account usage · u"
 	case tDisk, tSystemDisk:
 		d := m.disks()[1]
 		if tg.kind == tSystemDisk {
@@ -652,6 +656,7 @@ func (b *builder) summaryChips(t Theme, short bool) []line {
 	}
 	chips := []line{
 		{b.chip(count("@", len(inv.Accounts), "account", "accounts"), t.Account, tDisk, "")},
+		{b.chip("Usage", t.Account, tUsage, "")},
 		{txt(count("⇡", ports, "port", "ports"), t.Port)},
 		{txt(count("⌂", len(workdirs), "host workdir", "host workdirs"), t.Workdir)},
 		{txt(count("⚑", len(inv.Grants), "grant", "grants"), t.Capability)},
@@ -1511,6 +1516,9 @@ func (b *builder) compactBody(w int, f *frame) []line {
 	var out []line
 	inner := w - 2
 	pad := func(l line) line { return append(line{{text: " "}}, l.fit(inner)...) }
+	if !b.summaryInBar {
+		out = append(out, pad(line{b.chip("Usage", t.Account, tUsage, "")}))
+	}
 	cpuHit, memHit := b.hit(tVMCPU, ""), b.hit(tVMMem, "")
 	vmGauge := func(label string, frac float64, value string, hit int) line {
 		l := line{{text: label, style: fg(t.Label).bold(), hit: hit}}

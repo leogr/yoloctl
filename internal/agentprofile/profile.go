@@ -142,6 +142,8 @@ type Profile struct {
 	// agent_session.resume policy decides. Nil means unsupported: launches
 	// stay command + default_args + agent_extra_args and nothing is recorded.
 	Session *SessionSpec `yaml:"session,omitempty"`
+	// Usage is optional wording for the dedicated account Usage view.
+	Usage *UsagePresentation `yaml:"usage,omitempty"`
 }
 
 // SessionSpec is the optional `session:` block on a Profile. Its templates

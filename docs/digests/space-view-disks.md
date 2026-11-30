@@ -79,8 +79,8 @@ hover and popups with fixtures. No live VM measurement is established by them.
 3. <a id="source-3"></a> [init_linux.go](../../internal/vmguest/init_linux.go#L270-L294) — runtime directories bound from `/run/system`; root overlay at L550-L556.
 4. <a id="source-4"></a> [disk.go](../../internal/spacetelemetry/disk.go#L1-L56) — `DiskLevel`, thresholds, `Used`, `WarnFree`, `CriticalFree`, `Pressure`.
 5. <a id="source-5"></a> [disks.go](../../internal/tui/spaceview/disks.go#L14-L166) — `disks`, `levelGauge`, `diskBlock`, `diskBand`; popups at L234-L278.
-6. <a id="source-6"></a> [layout.go](../../internal/tui/spaceview/layout.go#L437-L447) — Disk hover hints; `tSystemDisk` at L31; click in `popup.go` at L178.
-7. <a id="source-7"></a> [disks.go](../../internal/tui/spaceview/disks.go#L168-L230) — `diskAlerts`, `diskEvents`; title slot in `layout.go` at L256-L271.
+6. <a id="source-6"></a> [layout.go](../../internal/tui/spaceview/layout.go#L441-L451) — Disk hover hints; `tSystemDisk` at L32; click in `popup.go` at L182.
+7. <a id="source-7"></a> [disks.go](../../internal/tui/spaceview/disks.go#L168-L230) — `diskAlerts`, `diskEvents`; title slot in `layout.go` at L257-L272.
 8. <a id="source-8"></a> [data.go](../../internal/tui/spaceview/data.go#L169) — disk events per sample.
 9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L124) — `space.storage` entry; view in `controller_views.go` at L289–L290.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L400) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L48.
@@ -98,4 +98,4 @@ hover and popups with fixtures. No live VM measurement is established by them.
 22. <a id="source-22"></a> [nerdctl v2.4.2 container list](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/cmd/container/list.go) — `ListItem.ID` truncated to 12 characters unless `--no-trunc`.
 23. <a id="source-23"></a> [space_storage_budget_test.go](../../cmd/yoloctl/space_storage_budget_test.go#L1) — starvation, slow key, shared key and actual view-delivery controls.
 24. <a id="source-24"></a> [runSpaceStorageView](../../cmd/yoloctl/space_storage.go#L392) — partial reply and cancellation.
-25. <a id="source-25"></a> [Toasts in turn](../../internal/tui/spaceview/model.go#L363-L400) — `sayEvents`, `sayEvent`, `later` popped on expiry in `Update`; `TestOneFrameEventsToastInTurn`, `TestToastsInTurnFollowSeverityAndTheNewestFrame` and the rendered `TestOneFrameDiskWarningsReachTheFooter` (80, 120, 200 columns) in sample_error_test.go.
+25. <a id="source-25"></a> [Toasts in turn](../../internal/tui/spaceview/model.go#L368-L405) — `sayEvents`, `sayEvent`, `later` popped on expiry in `Update`; `TestOneFrameEventsToastInTurn`, `TestToastsInTurnFollowSeverityAndTheNewestFrame` and the rendered `TestOneFrameDiskWarningsReachTheFooter` (80, 120, 200 columns) in sample_error_test.go.

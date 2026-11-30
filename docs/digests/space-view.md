@@ -114,8 +114,8 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 
 ## Sources
 
-1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L30-L142) — `newSpaceViewCmd`, `runSpaceView`.
-2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L146-L247) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
+1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L144) — `newSpaceViewCmd`, `runSpaceView`.
+2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L148-L249) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
 3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L29) — host-only registration.
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L122-L123) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L275) — typed internal views.
@@ -127,27 +127,27 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 11. <a id="source-11"></a> [data.go](../../internal/tui/spaceview/data.go#L1) — host rates, history and transitions.
 12. <a id="source-12"></a> [runtime_state.go](../../internal/container/runtime_state.go#L31) — `RuntimeStates`; shared `inspectEntry` decoding in `container.go` at L760-L799.
 13. <a id="source-13"></a> [collect.go](../../internal/spacetelemetry/collect.go#L14-L193) — bounded reads, `Sample`, `BoxCgroup`.
-14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L106-L171) — breakpoints and `render`.
-15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1341) — `yoloRow`; `chatRows` at L1016.
+14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L107-L172) — breakpoints and `render`.
+15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1346) — `yoloRow`; `chatRows` at L1021.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
-17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L601-L711) — `mouse`, `activateBox`, `attach`.
+17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L611-L721) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L32-L110) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L114) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L21-L176) — request wire format.
-21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L66) — popup loading and JSON decoders.
+21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L68) — popup loading and JSON decoders.
 22. <a id="source-22"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L1) — parser, room and collector tests.
 23. <a id="source-23"></a> [space_telemetry_test.go](../../cmd/yoloctl/space_telemetry_test.go#L1) — stream tests.
 24. <a id="source-24"></a> [view_test.go](../../internal/tui/spaceview/view_test.go#L1) — layout and interaction tests.
 25. <a id="source-25"></a> [tabrequest_test.go](../../internal/tui/term/tabrequest_test.go#L1) — PTY child request test.
 26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L89) — running-space completion.
-27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L180) — `titleBar`, warnings and row fitting; `summaryChips` L637, `frameTop` L844, `vmLabel` L877, legend in `gauges`.
-28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L241-L250) — `agentIcon` two-column slot.
+27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L181) — `titleBar`, warnings and row fitting; `summaryChips` L641, `frameTop` L849, `vmLabel` L882, legend in `gauges`.
+28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L246-L255) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
-30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L564) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
+30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L587) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L228; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L87-L122) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
-34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1405-L1430) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L182; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
+34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1410-L1435) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L186; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
-35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L122) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
+35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.

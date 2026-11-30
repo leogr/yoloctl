@@ -19,6 +19,13 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 		want  agentprofile.Profile
 	}{
 		{"claude", agentprofile.Profile{
+			Usage: &agentprofile.UsagePresentation{
+				MissingStatus: "Usage data not available",
+				Eligibility:   "5h and weekly limits require an eligible Claude subscription.",
+				WindowLabels:  map[string]string{"5h": "Current session", "week": "Current week (all models)"},
+				PercentLabel:  "used",
+				Reset:         &agentprofile.UsageReset{Clock: "15:04 (MST)", Dated: "Jan 2, 15:04 (MST)", Upcoming: "Resets", Passed: "Reset"},
+			},
 			Name:               "claude",
 			Image:              "yoloctl/agentbox:ubuntu-24.04",
 			Command:            "claude",
@@ -54,6 +61,13 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			SecretInjection: []agentprofile.SecretInjection{{Secret: "ANTHROPIC_API_KEY"}, {Secret: "AWS_ACCESS_KEY_ID"}, {Secret: "AWS_SECRET_ACCESS_KEY"}, {Secret: "AWS_SESSION_TOKEN"}, {Secret: "AWS_BEARER_TOKEN_BEDROCK"}},
 		}},
 		{"codex", agentprofile.Profile{
+			Usage: &agentprofile.UsagePresentation{
+				MissingStatus: "Data not available yet",
+				Eligibility:   "Codex doesn’t report rolling limits with an OpenAI API key.",
+				WindowLabels:  map[string]string{"week": "Weekly limit"},
+				WindowSuffix:  " limit", Remaining: true, PercentLabel: "left", CreditsLabel: "Credits",
+				Reset: &agentprofile.UsageReset{Clock: "15:04", Dated: "15:04 on Jan 2", Upcoming: "resets", Passed: "reset", Inline: true},
+			},
 			Name:               "codex",
 			Image:              "yoloctl/agentbox:ubuntu-24.04",
 			Command:            "codex",

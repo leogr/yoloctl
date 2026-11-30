@@ -34,6 +34,8 @@ type popup struct {
 	actions []popupAction
 	cmd     tea.Cmd
 	cancel  context.CancelFunc // ends the details command when the popup goes
+
+	fitHeader bool // prioritize the title and close control over the kind
 }
 
 type popupAction struct {
@@ -175,6 +177,8 @@ func (m *Model) openTarget(tg target) {
 		m.openBoxMemory(tg.id)
 	case tDisk:
 		m.openDisk()
+	case tUsage:
+		m.openUsage()
 	case tSystemDisk:
 		m.openSystemDisk()
 	case tUnconfined:
@@ -390,6 +394,7 @@ func (m *Model) openHelp() {
 				key("arrows hjkl", "move between boxes"),
 				key("enter", "attach to the selected box"),
 				key("i", "inspect the selected box"),
+				key("u", "compare account usage"),
 				key("/", "filter boxes by name, agent, account, workdir or feature"),
 				key("s", "sort by name, CPU or memory"),
 				key("p", "pause updates"),
@@ -1047,9 +1052,21 @@ func (b *builder) popup(f *frame) {
 		}
 		return st
 	}
-	title := line{{text: "┌─ ", style: border, hit: in}, {text: p.icon + " ", style: on(fg(p.iconFG)), hit: in},
-		{text: truncate(p.title, pw-24), style: on(fg(p.titleFG).bold()), hit: in}, {text: " · " + p.kind + " ", style: on(fg(t.Dim)), hit: in}}
+	title := line{{text: "┌─ ", style: border, hit: in}, {text: p.icon + " ", style: on(fg(p.iconFG)), hit: in}}
 	closeCtl := line{{text: " esc ", style: on(fg(t.Dim)), hit: b.hit(tPopupClose, "")}, {text: "✕", style: on(fg(t.Brand).bold()), hit: b.hit(tPopupClose, "")}, {text: " ─┐", style: border, hit: in}}
+	var name, kindLabel string
+	if p.fitHeader {
+		available := pw - title.width() - closeCtl.width()
+		name = truncate(p.title, available)
+		if kind := truncate(p.kind, available-textWidth(name)-4); kind != "" {
+			kindLabel = " · " + kind + " "
+		}
+	} else {
+		name = truncate(p.title, pw-24)
+		kindLabel = " · " + p.kind + " "
+	}
+	title = append(title, seg{text: name, style: on(fg(p.titleFG).bold()), hit: in},
+		seg{text: kindLabel, style: on(fg(t.Dim)), hit: in})
 	title = append(title, seg{text: strings.Repeat("─", max(pw-title.width()-closeCtl.width(), 0)), style: border, hit: in})
 	f.c.put(x0, y0, append(title, closeCtl...))
 	for i := range view {

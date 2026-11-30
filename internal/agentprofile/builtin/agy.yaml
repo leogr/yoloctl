@@ -55,3 +55,17 @@ session:
     model:
       args: ["--model", "{{model}}"]
       format: label
+
+usage:
+  missing_status: Usage data not available
+  eligibility: Subscription quota is unavailable with a Gemini API key.
+  heading: Models & Quota
+  plan_prefix: 'PLAN: '
+  empty_windows: quota data not available yet
+  remaining: true
+  percent_label: remaining
+  reset:
+    clock: '15:04'
+    dated: '15:04 on Jan 2'
+    passed: reset
+    countdown: Refreshes in

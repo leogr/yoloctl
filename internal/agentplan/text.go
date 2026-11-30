@@ -59,31 +59,59 @@ func (r Reading) Parts(now time.Time, withResets bool) []string {
 		parts = append(parts, r.Name)
 	}
 	for i, w := range r.Windows {
-		s := fmt.Sprintf("%s %d%%", w.Name, w.Used)
-		if withResets && !w.ResetsAt.IsZero() {
-			when := clock(w.ResetsAt, now)
-			switch {
-			case !w.ResetsAt.After(now):
-				// The window has reset since this reading: its percent is
-				// the old one until a new report comes.
-				s += " (reset " + when + " passed)"
-			case i == 0:
-				s += " (resets " + when + ")"
-			default:
-				s += " (" + when + ")"
-			}
+		s := w.UsageText()
+		if withResets {
+			s += w.ResetNote(now, i == 0)
 		}
 		parts = append(parts, s)
 	}
-	if c := r.Credits; c != nil {
-		switch {
-		case c.Unlimited != nil && *c.Unlimited:
-			parts = append(parts, "credits unlimited")
-		case c.Balance != "":
-			parts = append(parts, "credits "+c.Balance)
-		}
+	if credits := r.Credits.UsageText(""); credits != "" {
+		parts = append(parts, credits)
 	}
 	return parts
+}
+
+// UsageText gives the generic usage text for one window.
+func (w Window) UsageText() string {
+	return fmt.Sprintf("%s %d%%", w.Name, w.Used)
+}
+
+// ResetNote adds the generic reset annotation, with an initial space so it
+// can follow either the generic window text or an agent's own wording.
+func (w Window) ResetNote(now time.Time, first bool) string {
+	if w.ResetsAt.IsZero() {
+		return ""
+	}
+	when := clock(w.ResetsAt, now)
+	switch {
+	case !w.ResetsAt.After(now):
+		// The percent is from the last report, even after a reset.
+		return " (reset " + when + " passed)"
+	case first:
+		return " (resets " + when + ")"
+	default:
+		return " (" + when + ")"
+	}
+}
+
+// UsageText formats a known credit balance. An empty label uses the
+// generic reading format.
+func (c *Credits) UsageText(label string) string {
+	if c == nil {
+		return ""
+	}
+	prefix, unlimited := "credits ", "unlimited"
+	if label != "" {
+		prefix, unlimited = label+": ", "Unlimited"
+	}
+	switch {
+	case c.Unlimited != nil && *c.Unlimited:
+		return prefix + unlimited
+	case c.Balance != "":
+		return prefix + c.Balance
+	default:
+		return ""
+	}
 }
 
 // Owner names the agent and account a reading belongs to, "claude

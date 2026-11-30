@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/hostintegration"
@@ -109,12 +110,13 @@ func runSpaceView(cmd *cobra.Command, args []string, interval time.Duration, mot
 	defer runtime.KeepAlive(view)
 	requests := tabRequests(cmd.Context())
 	opts := spaceview.Options{
-		Space:    space,
-		Interval: interval,
-		VM:       spaceview.VMInfo{Backend: backend},
-		Home:     home,
-		Icons:    prefs.GetAgentIcons(),
-		Motion:   motion,
+		Space:         space,
+		Interval:      interval,
+		VM:            spaceview.VMInfo{Backend: backend},
+		Home:          home,
+		Icons:         prefs.GetAgentIcons(),
+		Motion:        motion,
+		UsageProfiles: agentprofile.UsagePresentations,
 		Connect: func(ctx context.Context, send func(spacetelemetry.Frame)) error {
 			return streamSpaceView(ctx, space, interval, send)
 		},

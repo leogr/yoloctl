@@ -11,6 +11,13 @@ import (
 // Short readings also use the stacked layout below this popup body width.
 const diskPlanWideWidth = 72
 
+type accountPlanFormat string
+
+const (
+	diskPlanFormat  accountPlanFormat = "Plan usage"
+	usagePlanFormat accountPlanFormat = "Usage"
+)
+
 func (m *Model) diskLines() []line {
 	t := m.theme
 	width := popupWidth(m.w) - 4
@@ -34,22 +41,34 @@ func (m *Model) diskLines() []line {
 		return out
 	}
 	out = append(out, nil, line{txt("Accounts", t.Label).bold()})
+	return append(out, m.accountPlanLines(inv, width, diskPlanFormat)...)
+}
+
+func (m *Model) accountPlanLines(inv *spacetelemetry.Inventory, width int, format accountPlanFormat) []line {
+	t := m.theme
+	var out []line
+	unavailable := string(format) + " unavailable: "
 	if inv.AccountsError != "" {
-		out = appendDiskText(out, seg{}, txt(inv.AccountsError, t.Bad), width)
+		message := inv.AccountsError
+		if format == usagePlanFormat {
+			message = unavailable + message
+		}
+		out = appendDiskText(out, seg{}, txt(message, t.Bad), width)
 	}
 	if inv.BoxesError != "" {
-		out = appendDiskText(out, seg{}, txt("Plan usage unavailable: "+inv.BoxesError, t.Bad), width)
+		out = appendDiskText(out, seg{}, txt(unavailable+inv.BoxesError, t.Bad), width)
 	}
+	inventoryFailed := inv.BoxesError != "" || (format == usagePlanFormat && inv.AccountsError != "")
 	for i, a := range inv.Accounts {
 		if i > 0 {
 			out = append(out, nil)
 		}
-		out = append(out, m.diskAccountLines(a, inv.DefaultAccount, inv.BoxesError != "", width)...)
+		out = append(out, m.accountReadingLines(a, inv.DefaultAccount, inventoryFailed, width, format)...)
 	}
 	return out
 }
 
-func (m *Model) diskAccountLines(a spacetelemetry.Account, defaultAccount string, boxesUnavailable bool, width int) []line {
+func (m *Model) accountReadingLines(a spacetelemetry.Account, defaultAccount string, inventoryFailed bool, width int, format accountPlanFormat) []line {
 	t := m.theme
 	out := appendDiskText(nil, seg{}, txt("@"+a.Name, t.Account).bold(), width)
 	if a.Name == defaultAccount {
@@ -61,15 +80,15 @@ func (m *Model) diskAccountLines(a spacetelemetry.Account, defaultAccount string
 			out = append(out, line{marker})
 		}
 	}
-	if a.PlansError != "" && !boxesUnavailable {
-		out = appendDiskText(out, txt("  ", t.Bad), txt("Plan usage unavailable: "+a.PlansError, t.Bad), width)
+	if a.PlansError != "" && !inventoryFailed {
+		out = appendDiskText(out, txt("  ", t.Bad), txt(string(format)+" unavailable: "+a.PlansError, t.Bad), width)
 	}
-	unavailable := boxesUnavailable || a.PlansError != ""
+	unavailable := inventoryFailed || a.PlansError != ""
 	if unavailable {
 		a.Plans = nil
 	}
 	agents := agentplan.AgentLines(a.Agents, a.Plans, m.now)
-	if len(agents) == 0 {
+	if len(agents) == 0 && (format == diskPlanFormat || !unavailable) {
 		out = append(out, line{txt("  no native state", t.Dim)})
 	}
 	for _, entry := range agents {
@@ -90,10 +109,22 @@ func (m *Model) diskAccountLines(a spacetelemetry.Account, defaultAccount string
 		}
 		p, ok := planOf(a.Plans, name)
 		if !ok {
+			var eligibility string
+			if format == usagePlanFormat {
+				missing, eligibility = usageMissing(m.usageProfiles[name], missing)
+			}
 			out = appendDiskText(out, prefix, txt(missing, t.Dim), width)
+			if eligibility != "" {
+				out = appendDiskText(out, indent, txt(eligibility, t.Dim), width)
+			}
 			continue
 		}
-		parts := p.Parts(m.now, true)
+		var parts []string
+		if format == usagePlanFormat {
+			parts = usageParts(m.usageProfiles[name], p, m.now)
+		} else {
+			parts = p.Parts(m.now, true)
+		}
 		if combined := strings.Join(parts, " · "); width >= diskPlanWideWidth && len(parts) > 1 && textWidth(prefix.text+combined) <= width {
 			parts = []string{combined}
 		}

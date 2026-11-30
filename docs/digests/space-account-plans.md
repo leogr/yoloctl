@@ -20,10 +20,42 @@ plan usage unavailable for the whole popup. A per-account plan error
 applies to that account. Available account names remain visible.
 [3](#source-3)
 
+[FACT] The `Usage` chip beside the account count and the `u` key open
+`Usage · SPACE`. The popup shares scroll, width and attribution rules with
+the accounts section. In compact panes, the chip stays in the body if the
+summary cannot fit in the header. The popup keeps the title, space name and
+close control together when they fit, including while the rows scroll.
+It draws from the existing inventory without starting a command or another
+stream. [1](#source-1) [3](#source-3) [6](#source-6) [7](#source-7)
+[10](#source-10) [11](#source-11)
+
+[FACT] The popup loads the local agent profiles' optional `usage` presentation
+when it opens. It uses that snapshot for redraws. Observed fields with no
+profile override keep their generic reading text. The embedded profiles label
+Claude's percent used, Codex's percent left and Antigravity's percent remaining. It shows observed reset times or the
+Antigravity countdown, preserves past-reset annotations and displays a
+reported Codex balance, including zero or unlimited. A healthy inventory
+with a missing reading shows the provider's eligibility condition as general
+information. Account-list, box and per-account failures show their own
+reasons. After a disconnect, a new inventory restores the readings. A
+metrics sample alone leaves them unavailable. [3](#source-3)
+[6](#source-6) [8](#source-8) [9](#source-9)
+[12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
+
 ## Sources
 
-1. <a id="source-1"></a> [Account chip](../../internal/tui/spaceview/layout.go#L637-L668) — `summaryChips` routes to `tDisk`.
-2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L353-L356) — `openDisk`, reached through `tDisk` at L176–L177. `builder.popup` redraws the local content at L1022–L1023.
-3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L125) — width, layout, attribution and errors.
+1. <a id="source-1"></a> [Account chip](../../internal/tui/spaceview/layout.go#L641-L673) — `summaryChips` routes to `tDisk`.
+2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L357-L360) — `openDisk`, reached through `tDisk` at L178–L179. `builder.popup` redraws the local content at L1027–L1028.
+3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L156) — width, layout, attribution and errors.
 4. <a id="source-4"></a> [Shared plan readings](plan-sharing.md) — telemetry fold and formatting.
 5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L45-L215) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
+6. <a id="source-6"></a> [Usage popup](../../internal/tui/spaceview/usage.go#L11) — local popup, eligibility text and provider labels.
+7. <a id="source-7"></a> [Usage key](../../internal/tui/spaceview/model.go#L532-L533) — `u` opens the comparison.
+8. <a id="source-8"></a> [Inventory freshness](../../internal/tui/spaceview/model.go#L428-L454) — connection changes and inventory admission.
+9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, missing and unavailable readings, and reconnect.
+10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1514) — clickable Usage fallback.
+11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1055-L1071) — title, remaining width and close target.
+12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L6-L45) — optional wording and local catalog snapshot.
+13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L167) — session, week, reset and eligibility.
+14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L122) — limits, inline resets, credits and eligibility.
+15. <a id="source-15"></a> [Antigravity wording](../../internal/agentprofile/builtin/agy.yaml#L59) — quota, countdown and eligibility.

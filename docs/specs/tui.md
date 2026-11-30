@@ -139,7 +139,9 @@ popup runs `space storage --json` on demand, showing completed measurements
 with unavailable sizes explicitly unknown when a walk exhausts its budget. [28](#source-28)
 The account-count chip opens `data disk & accounts`, where the current space's
 account and agent readings can be compared with their reset times, credits
-and observation times where reported. [67](#source-67)
+and observation times where reported. The `Usage` chip and `u` open a
+dedicated comparison with the agents' own wording from the same inventory.
+[67](#source-67)
 
 [FACT] Space view's VM memory fill uses only its labeled
 `MemTotal − MemAvailable`. Box and pool charges (`memory.current`, file cache

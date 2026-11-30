@@ -163,3 +163,16 @@ secret_injection:
   - secret: AWS_SECRET_ACCESS_KEY
   - secret: AWS_SESSION_TOKEN
   - secret: AWS_BEARER_TOKEN_BEDROCK
+
+usage:
+  missing_status: Usage data not available
+  eligibility: 5h and weekly limits require an eligible Claude subscription.
+  window_labels:
+    5h: Current session
+    week: Current week (all models)
+  percent_label: used
+  reset:
+    clock: '15:04 (MST)'
+    dated: 'Jan 2, 15:04 (MST)'
+    upcoming: Resets
+    passed: Reset

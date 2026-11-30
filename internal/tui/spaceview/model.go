@@ -20,6 +20,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
@@ -54,6 +55,8 @@ type Options struct {
 	OpenTab func(box string) error
 	// OpenURL opens a published port on the host; nil disables it.
 	OpenURL func(ctx context.Context, url string) error
+	// UsageProfiles takes a local snapshot when the Usage popup opens.
+	UsageProfiles func() map[string]*agentprofile.UsagePresentation
 }
 
 type connPhase int
@@ -128,15 +131,17 @@ type Model struct {
 	tweenStart  time.Time
 	shown       map[string]float64 // tweened CPU cores by box; "" is VM busy
 
-	popup *popup
-	toast *toast
+	popup         *popup
+	usageProfiles map[string]*agentprofile.UsagePresentation
+	toast         *toast
 	// later holds one frame's further events, worst first: each is the toast
 	// in turn once the one before it expires.
-	later []event
-	conn  connState
-	last  *frame
-	ctx   context.Context
-	retry func() // skips the reconnect backoff; set by Run
+	later            []event
+	conn             connState
+	inventoryCurrent bool // an inventory has been applied on this connection
+	last             *frame
+	ctx              context.Context
+	retry            func() // skips the reconnect backoff; set by Run
 }
 
 // New builds a model; the caller runs it in a tea.Program.
@@ -421,6 +426,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.tick()
 	case connectingMsg:
+		m.inventoryCurrent = false
 		if m.conn.stopped == "" {
 			m.conn = connState{state: connConnecting}
 		} else {
@@ -429,6 +435,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case lostMsg:
 		m.conn = connState{state: connLost, err: msg.err.Error(), retryAt: msg.retryAt}
 		_ = errors.As(msg.err, &m.conn.stopped)
+		m.inventoryCurrent = false
 		m.sampleSeen = time.Time{}
 		m.d.rebaseline()
 	case frameMsg:
@@ -442,6 +449,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch f.Kind {
 		case spacetelemetry.KindInventory:
 			events = m.d.applyInventory(f.At, f.Inventory)
+			m.inventoryCurrent = true
 			m.keepFocus()
 		case spacetelemetry.KindSample:
 			m.startTween()
@@ -521,6 +529,8 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "?":
 		m.openHelp()
+	case "u":
+		m.openUsage()
 	case "/":
 		m.filtering = true
 	case "s":

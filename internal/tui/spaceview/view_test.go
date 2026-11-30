@@ -172,6 +172,29 @@ func TestEscapeCancelsConfirmation(t *testing.T) {
 	}
 }
 
+func TestCompactStartConfirmationHeader(t *testing.T) {
+	const name = "production-analytics-worker"
+	inv := fixtureInventory()
+	inv.Boxes = []spacetelemetry.Box{{Name: name, State: "stopped", Runtime: "stopped", Agent: "none"}}
+	m := fixtureModelOf(t, 40, 24, inv, fixtureSample)
+	m.opts.OpenTab = func(string) error {
+		t.Fatal("box opened before confirmation")
+		return nil
+	}
+	m.View()
+	x, y := findTarget(t, m, target{tBox, name})
+	if cmd := click(m, x, y, tea.MouseLeft); cmd != nil || m.popup == nil || m.popup.kind != "confirm" {
+		t.Fatal("click did not open a local confirmation")
+	}
+	x, y = findTarget(t, m, target{tPopupClose, ""})
+	if row := strings.Split(m.last.c.plain(), "\n")[y]; !strings.Contains(row, "production-an… · confirm") || !strings.Contains(row, "esc ✕") {
+		t.Fatalf("header lost the confirmation label or close control: %q", row)
+	}
+	if cmd := click(m, x, y, tea.MouseLeft); cmd != nil || m.popup != nil {
+		t.Fatal("the close control did not dismiss the confirmation")
+	}
+}
+
 func mustBox(t *testing.T, m *Model, name string) spacetelemetry.Box {
 	t.Helper()
 	b, ok := m.box(name)
@@ -626,7 +649,7 @@ func TestHeaderMergesTheSummaryWhenItFits(t *testing.T) {
 	}{
 		{200, "3 host workdirs", ""},
 		{160, "⌂3", "host workdirs"},
-		{132, "⌂3", "host workdirs"},
+		{132, "", "⌂3"},
 		{120, "", "⌂3"},
 		{64, "", "⌂3"},
 	} {
@@ -646,6 +669,9 @@ func TestHeaderMergesTheSummaryWhenItFits(t *testing.T) {
 		}
 		if n := strings.Count(all, "host workdir"); n > 1 {
 			t.Errorf("%d: summary repeated %d times", c.w, n)
+		}
+		if !strings.Contains(rows[0]+"\n"+rows[1], "Usage") || strings.Count(all, "Usage") != 1 {
+			t.Errorf("%d: the summary should show exactly one Usage chip", c.w)
 		}
 	}
 }
