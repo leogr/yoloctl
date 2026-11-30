@@ -118,6 +118,11 @@ func actualLegacyRuntimeFirst(ctx context.Context, c *container.Client, space, n
 	if err != nil {
 		return nil
 	}
+	if details.Running {
+		// An operation's first read of a running box binds it to that run, as
+		// LiveInspector's reads do: a stop beside it is seen at the next check.
+		container.ExpectedRunsFrom(ctx).ExpectIfUnset(name, container.RunOf(details))
+	}
 	if native, err := agentbox.NativeRuntimeRoute(details); err != nil || native {
 		return nil
 	}
