@@ -15,9 +15,12 @@ func TestAgyLauncherPreservesSettingsAndExecsNativeCLI(t *testing.T) {
 	program := `import json, os, pathlib, sys, tempfile
 from unittest.mock import patch
 source = pathlib.Path("agy-launch.py").read_text()
+observe = "/usr/local/libexec/yoloctl/agent-statusline-agy"
+real_access = os.access
 with tempfile.TemporaryDirectory() as temp:
     home = pathlib.Path(temp)
-    with patch("pathlib.Path.home", return_value=home), patch("os.execv") as launch, patch.object(sys, "argv", ["agy", "--sandbox=false", "--print", "hello"]):
+    with patch("pathlib.Path.home", return_value=home), patch("os.execv") as launch, patch.object(sys, "argv", ["agy", "--sandbox=false", "--print", "hello"]), \
+            patch("os.access", side_effect=lambda p, m: False if p == observe else real_access(p, m)):
         exec(source, {})
         settings = home / ".gemini/antigravity-cli/settings.json"
         assert json.loads(settings.read_text()) == {"enableTelemetry":False, "enableTerminalSandbox":False}
@@ -28,8 +31,6 @@ with tempfile.TemporaryDirectory() as temp:
         assert not list(settings.parent.glob(".settings-*"))
     # With the observe launcher in the image, a NEW account's settings name
     # it; an existing file is never rewritten.
-    observe = "/usr/local/libexec/yoloctl/agent-statusline-agy"
-    real_access = os.access
     with patch("pathlib.Path.home", return_value=home / "new"), patch("os.execv"), patch.object(sys, "argv", ["agy"]), \
             patch("os.access", side_effect=lambda p, m: p == observe or real_access(p, m)):
         exec(source, {})
