@@ -34,7 +34,7 @@ func closeEffect(p *panes.Pane) string {
 	}
 	switch {
 	case isSpaceView(args),
-		args[0] == "chat" && chatOpensLiveSurface(args[1:]),
+		isChatView(args),
 		args[0] == "follow" && !hasHelp(args[1:]),
 		followedLog(args),
 		args[0] == "audit" && auditOpensLiveSurface(args[1:]):

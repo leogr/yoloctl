@@ -81,6 +81,7 @@ const dismissWriteFailSafe = 2 * time.Minute
 // reach their file.
 func (s *chatSession) run(ctx context.Context, errw io.Writer) error {
 	_, err := s.program.Run()
+	s.finishDraftWrites(ctx, errw)
 	s.finishDismissWrites(ctx, errw)
 	return err
 }

@@ -237,7 +237,8 @@ screen and, by default, Act here for answering in place (`chat.terminal_peek`),
 with wheel panning over the screen frame in preview and during Act here
 [64](#source-64),
 explicit human channel selection that requests JOIN when needed (with drafts
-kept and fresh catalog/server ACL admission), while background updates and
+kept and fresh catalog/server ACL admission), and private per-channel draft
+restoration on reopen [76](#source-76), while background updates and
 explicit part never automatically rejoin [18](#source-18),
 live trusted-identity refresh from one desired controller catalog by default
 (`chat --catalog-read=single`), with captured diagnostics
@@ -620,3 +621,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 73. <a id="source-73"></a> [Browser reply relay](../digests/browser-reply.md).
 74. <a id="source-74"></a> [Run chips](../digests/tui-command-run.md).
 75. <a id="source-75"></a> [Confirm chips](../digests/tui-command-confirm.md).
+76. <a id="source-76"></a> [Chat remembered unsent drafts](../digests/chat-drafts.md).

@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -92,7 +93,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if !launcherRecreateOffered(report.Identity, report.Manifest, report.Drift, kind) {
 			return nil
 		}
-		ok, err := promptYesNo(agentbox.RecreateWarning(box)+".\nRecreate now? [y/N]: ", cmd.InOrStdin(), cmd.ErrOrStderr())
+		ok, err := promptRecreate(ctx, cmd, kind, agentbox.RecreateWarning(box)+".\nRecreate now? [y/N]: ")
 		if err != nil || !ok {
 			return err
 		}
@@ -105,12 +106,45 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	if kind == offerChatServer {
 		extra += "; recreating the chat server restarts the room for every connected chat client"
 	}
-	ok, err := promptYesNo(fmt.Sprintf("box %s requires recreation (%s).\nRecreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ",
-		box, report.Drift.Reason, extra), cmd.InOrStdin(), cmd.ErrOrStderr())
+	ok, err := promptRecreate(ctx, cmd, kind, fmt.Sprintf("box %s requires recreation (%s).\nRecreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ",
+		box, report.Drift.Reason, extra))
 	if err != nil || !ok {
 		return err
 	}
 	return recreate()
+}
+
+func promptRecreate(ctx context.Context, cmd *cobra.Command, kind recreateOfferKind, prompt string) (bool, error) {
+	in := cmd.InOrStdin()
+	file, isFile := in.(*os.File)
+	if kind != offerChatServer || !isFile {
+		return promptYesNo(prompt, in, cmd.ErrOrStderr())
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	reader, err := cancelreader.NewReader(file)
+	if err != nil {
+		return false, err
+	}
+	// Chat may close while the terminal is waiting for an answer. Join any
+	// cancellation before releasing the reader's private descriptors.
+	canceled := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		reader.Cancel()
+		close(canceled)
+	})
+	defer func() {
+		if !stop() {
+			<-canceled
+		}
+		_ = reader.Close()
+	}()
+	yes, err := promptYesNo(prompt, reader, cmd.ErrOrStderr())
+	if canceled := ctx.Err(); canceled != nil {
+		return false, canceled
+	}
+	return yes, err
 }
 
 // boxLegacyRecreateOffer selects a request whose refusal for a pre-native box

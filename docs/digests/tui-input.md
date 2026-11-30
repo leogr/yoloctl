@@ -129,7 +129,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 
 ## Sources
 
-1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L525) — `opensLiveSurface`, dispatch and `openTab`.
+1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L535) — `opensLiveSurface`, dispatch and `openTab`.
 2. <a id="source-2"></a> [palette.go](../../internal/tui/palette/palette.go#L27) — `Insert`, `set`, `singleLine`, `Submit`, `CompletionInput`.
 3. <a id="source-3"></a> [complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and result parsing.
 4. <a id="source-4"></a> [tui.go](../../internal/tui/tui.go#L1583-L1820) — `handleKey`, `handleRunningKey`, tab close.
@@ -161,7 +161,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 28. <a id="source-28"></a> [palette_quit_test.go](../../internal/tui/palette_quit_test.go#L9-L26) — empty/nonempty idle-palette draft quit regression.
 29. <a id="source-29"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — notice precedence before the palette handles modified arrows.
 30. <a id="source-30"></a> [Host arrow regression](../../internal/tui/palette_arrows_test.go#L10) — wire sequences with and without notice focus.
-31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L413-L478) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
+31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L431-L496) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
 32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1417-L1456) — `reportViewErrors` routes private attachment diagnostics.
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L362) — `switchSpace` changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L48) — `TestSpaceSwitchConfirmationAndWarnings`.

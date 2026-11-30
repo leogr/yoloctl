@@ -161,6 +161,7 @@ func (m *Model) view(channel string) *channelView {
 	}
 	m.views[key] = v
 	m.order = append(m.order, key)
+	m.restoreDraft(v)
 	return v
 }
 

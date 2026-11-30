@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,12 +45,52 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if !stdinIsTerminal(cmd.InOrStdin()) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return errors.New("chat needs an interactive terminal; use chat ensure/status for scripts")
 	}
-	passive, _ := cmd.Flags().GetBool(termio.PassiveChatRestoreFlag)
-	header, err := openChatHeader(cmd.Context(), cmd, nil, passive)
+	// The host can withhold startup while a just-closed chat saves its draft.
+	// Claim the private channel before setup could start another helper.
+	view, err := termio.InheritedView()
 	if err != nil {
 		return err
 	}
-	target, err := selectControllerTarget(cmd.Context(), cmd)
+	callerCtx := cmd.Context()
+	ctx, cancel := context.WithCancel(callerCtx)
+	defer cancel()
+	if view != nil {
+		// Startup may be inside a VM lookup or interactive repair offer when
+		// the pane closes. The caller context still owns the draft flush.
+		cmd.SetContext(ctx)
+		closeRequested, stopCloseRequests := chatCloseRequests()
+		defer stopCloseRequests()
+		go func() {
+			select {
+			case <-closeRequested:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		stopWait := context.AfterFunc(ctx, func() { _ = view.Close() })
+		err := termio.WaitChatStart(view)
+		stopWait()
+		defer func() { _ = view.Close() }()
+		if errors.Is(err, io.EOF) || ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("wait for chat pane: %w", err)
+		}
+		// A close that preceded signal registration survives as EOF after
+		// the startup permit. The host sends no further bytes.
+		go func() {
+			var unused [1]byte
+			_, _ = view.Read(unused[:])
+			cancel()
+		}()
+	}
+	passive, _ := cmd.Flags().GetBool(termio.PassiveChatRestoreFlag)
+	header, err := openChatHeader(ctx, cmd, nil, passive)
+	if err != nil {
+		return err
+	}
+	target, err := selectControllerTarget(ctx, cmd)
 	if err != nil {
 		return err
 	}
@@ -62,20 +101,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	// Claim inherited descriptors so they cannot accidentally enter a child;
-	// this component owns its local terminal and needs no VT/session channel.
-	view, err := termio.InheritedView()
-	if err != nil {
-		return err
-	}
-	defer runtime.KeepAlive(view)
 	// Inside the TUI a chat tab may ask for a guarded attach tab.
-	requests := tabRequests(cmd.Context())
+	requests := tabRequests(ctx)
 	if requests != nil {
 		defer func() { _ = requests.Close() }()
 	}
-	ctx, cancel := context.WithCancel(cmd.Context())
-	defer cancel()
 	clipboard := "off"
 	if prefs.ClipboardEnabled() {
 		clipboard = "on"
@@ -85,6 +115,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons(), PassiveRestore: passive}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
 	opts.YourCall = chatYourCall(s, header)
+	opts.Drafts = chatDrafts(s, header)
 	opts.Session = chatSessionKey(header)
 	configureChatImages(s, &opts, prefs.ClipboardEnabled(), hostintegration.ReadImage)
 	// Inside the TUI only its image channel shows previews; chat never probes
@@ -247,14 +278,15 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		case <-programDone:
 		}
 	}()
-	err = s.run(cmd.Context(), cmd.ErrOrStderr())
+	err = s.run(callerCtx, cmd.ErrOrStderr())
 	if standalone != nil {
 		standalone.close(cmd.OutOrStdout()) // free this view's image on the host terminal
 	}
 	close(programDone)
+	closed := ctx.Err() != nil
 	cancel()
 	s.stop()
-	if cmd.Context().Err() != nil {
+	if closed {
 		return nil
 	}
 	return err
@@ -299,6 +331,9 @@ type chatSession struct {
 	// dismissWrites are Your call dismissals still being written; the chat
 	// waits for them when it closes.
 	dismissWrites dismissWrites
+	// draftWrites are unsent chat drafts still being written; serialized off
+	// the UI loop and flushed on close.
+	draftWrites chatDraftWriter
 }
 
 var chatLinkSequence atomic.Uint64
@@ -521,10 +556,11 @@ func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 
 // sessionUpdate tells the view about a new session: its nick, identities
 // and authenticated account, with that room and account's remembered
-// dismissals, in one message so they change together.
+// dismissals and drafts, in one message so they change together.
 func (s *chatSession) sessionUpdate(header chatstream.Header, identities map[string]chatui.Identity) chatui.SessionMsg {
 	yc := chatYourCall(s, header)
-	return chatui.SessionMsg{Nick: header.Nick, RoomID: header.RoomID, Identities: identities, Account: header.SelfAccount, YourCall: &yc, Session: chatSessionKey(header)}
+	dr := chatDrafts(s, header)
+	return chatui.SessionMsg{Nick: header.Nick, RoomID: header.RoomID, Identities: identities, Account: header.SelfAccount, YourCall: &yc, Drafts: &dr, Session: chatSessionKey(header)}
 }
 
 // chatSessionKey names one chat session: its room, disk, account and room

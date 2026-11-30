@@ -209,6 +209,7 @@ type SessionMsg struct {
 	// them. Both change together.
 	Account  string
 	YourCall *YourCallOptions
+	Drafts   *DraftOptions
 	// Session names the new session; box reads made for another are
 	// dropped (AgentsMsg.Session).
 	Session string
@@ -305,6 +306,7 @@ type Options struct {
 	// TerminalPeek is "live" (Act here is offered) or "readonly".
 	TerminalPeek string
 	YourCall     YourCallOptions // Your call's remembered Dismiss (yourcall.go)
+	Drafts       DraftOptions    // per-channel remembered unsent drafts (drafts.go)
 	// SaveNick persists a new display nickname and answers NickSavedMsg.
 	SaveNick func(nick string) tea.Cmd
 	// Reconnect restarts the client stream with saved settings. The host
@@ -382,6 +384,8 @@ type Model struct {
 	cur               *channelView
 	views             map[string]*channelView
 	order             []string
+	savedDrafts       map[string]Draft
+	lastSavedDraft    map[string]Draft
 	catalogGeneration uint64
 	catalogApplied    bool
 	catalogUnobserved bool
@@ -587,8 +591,10 @@ func New(opts Options) *Model {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	v := newChannelView(opts.Channel, opts.MaxMessageBytes)
-	return &Model{fileLinks: map[linkCacheKey]filelink.Admissions{}, linksObserved: map[linkCacheKey]map[string]bool{}, linkJobs: &linkJobs{ctx: ctx, cancel: cancel}, channelView: v, cur: v, views: map[string]*channelView{v.name: v}, order: []string{v.name},
+	m := &Model{fileLinks: map[linkCacheKey]filelink.Admissions{}, linksObserved: map[linkCacheKey]map[string]bool{}, linkJobs: &linkJobs{ctx: ctx, cancel: cancel}, channelView: v, cur: v, views: map[string]*channelView{v.name: v}, order: []string{v.name},
 		opts: opts, rosterOpen: true, copyOnSelect: true, theme: spaceview.NewTheme(true, nil, opts.Icons)}
+	m.seedDrafts(opts.Drafts)
+	return m
 }
 
 // Draft returns unrendered editable text.
@@ -739,7 +745,7 @@ func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 
 	m.syncPeek()
 	cmd = tea.Batch(cmd, m.syncConfirm())
-	cmd = tea.Batch(previewCmd, cmd)
+	cmd = tea.Batch(previewCmd, cmd, m.syncDrafts())
 	if v := m.cur; v.win == nil && v.follow {
 		// The reader is at the latest messages again, by whatever means:
 		// a later Esc must not jump to an old place.
@@ -1009,6 +1015,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.YourCall != nil {
 			m.setYourCall(*msg.YourCall)
+		}
+		if msg.Drafts != nil {
+			m.setDrafts(*msg.Drafts)
 		}
 		m.opts.Session = msg.Session
 		m.refreshParticipantLabels()

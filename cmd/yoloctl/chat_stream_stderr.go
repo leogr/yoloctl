@@ -86,7 +86,7 @@ func (t *stderrTail) annotate(err error) error {
 // Interactive calls never forward launcher/worker stderr to the terminal.
 // Finite CLI helpers retain their explicit output writer.
 func callChatViewControllerInto(ctx context.Context, cmd *cobra.Command, method string, input, result any) error {
-	target, err := selectControllerTarget(ctx, cmd)
+	target, err := controllerTargetForCommand(ctx, cmd)
 	if err != nil {
 		return err
 	}

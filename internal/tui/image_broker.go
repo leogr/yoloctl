@@ -509,25 +509,20 @@ func (m *model) paneImageHandler(args []string, nav *atomic.Pointer[filelink.Con
 	if !m.cfg.ImagesEnabled() {
 		return nil // seams.images off: no channel, so no probe, download or graphics
 	}
-	if isChatView(args) {
-		return m.imageHandlerFor(chatPaneSpace(args, m.ctxSpace), false, nav)
+	v, ok := parseReopenView(args)
+	if ok && v.kind == "chat" {
+		return m.imageHandlerFor(chatPaneSpace(v, m.ctxSpace), false, nav)
 	}
-	if v, ok := parseReopenView(args); ok && v.kind == "follow" {
+	if ok && v.kind == "follow" {
 		return m.imageHandlerFor(v.space, true, nav)
 	}
 	return nil
 }
 
-// chatPaneSpace is the space a chat pane was launched for: its --space flag,
-// else the TUI's pinned space, else "" (the default).
-func chatPaneSpace(args []string, pinned string) string {
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
-		case a == "--space" && i+1 < len(args):
-			return args[i+1]
-		case strings.HasPrefix(a, "--space="):
-			return strings.TrimPrefix(a, "--space=")
-		}
+// chatPaneSpace uses the effective explicit space or the TUI's pinned default.
+func chatPaneSpace(view reopenView, pinned string) string {
+	if view.spaceExplicit {
+		return view.space
 	}
 	return pinned
 }

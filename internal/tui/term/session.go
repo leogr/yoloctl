@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/chatimage"
@@ -69,6 +70,10 @@ type Options struct {
 	// preview image cells back to attachment chips instead of exporting the
 	// placeholder characters. Other sessions copy plain native text.
 	ImageCopy bool
+	// DrainOnClose lets native chat flush accepted local drafts after its pane closes.
+	DrainOnClose bool
+	// ChatStartAfter holds a native chat's startup until its preceding panes finish.
+	ChatStartAfter []<-chan struct{}
 	// EndHint, when set, extends the end banner's close hint with one more
 	// plain-text action (for example how to re-attach). The TUI sets it
 	// only for panes that offer that action.
@@ -88,6 +93,9 @@ type Session struct {
 	onBrowser func(*Session, session.BrowserRequest, <-chan struct{})
 	endHint   string
 	imageCopy bool
+
+	chatClosing chan struct{}
+	closeOnce   sync.Once
 
 	done    chan struct{} // closed when pump finishes (status written)
 	exited  chan struct{} // closed when the direct child has been reaped
@@ -251,6 +259,9 @@ func Start(opts Options) (*Session, error) {
 		stepFile:   stepParent,
 		writeBound: opts.ChannelWriteBound,
 	}
+	if opts.TrustedView && opts.DrainOnClose {
+		s.chatClosing = make(chan struct{})
+	}
 	if s.writeBound <= 0 {
 		s.writeBound = channelWriteFailSafe
 	}
@@ -329,7 +340,14 @@ func Start(opts Options) (*Session, error) {
 	s.SetPalette(opts.Palette)
 	s.SetLogPalette(opts.LogPalette)
 	if viewParent != nil {
-		s.startView(viewParent)
+		if s.chatClosing != nil {
+			if len(opts.ChatStartAfter) != 0 {
+				_, _ = s.writeOutput([]byte("Waiting for the previous chat to save its draft…\r\n"), true)
+			}
+			go s.startChatView(viewParent, opts.ChatStartAfter)
+		} else {
+			s.startView(viewParent)
+		}
 	}
 	go s.waitChild()
 	go s.pump(opts.OnData, opts.InlineHolderClose)
@@ -338,7 +356,7 @@ func Start(opts Options) (*Session, error) {
 
 // waitChild reaps the direct child exactly once (the sole cmd.Wait
 // caller), records its status, and signals exited. Close / Wait only
-// signal the child (Process.Kill) and never call cmd.Wait themselves, so
+// signal the child and never call cmd.Wait themselves, so
 // there's no double-reap.
 func (s *Session) waitChild() {
 	s.waitErr = s.cmd.Wait()
@@ -582,20 +600,30 @@ func (s *Session) Wait(timeout time.Duration) error {
 	return s.waitErr
 }
 
-// Close force-terminates the child and waits for the pump to finish. Tab
-// close in the TUI detaches (the child is `yoloctl box attach`, and
-// the agent outlives it under the session model) — killing the client
-// subprocess is exactly a detach, never an agent stop. The kill makes
-// waitChild's cmd.Wait return, which unblocks the pump.
+// Close releases the pane's terminal. Ordinary subprocesses are force-
+// terminated. Native chat gets one asynchronous drain of its accepted writes
+// before the host kills an unresponsive child.
 func (s *Session) Close() {
-	if s.managed != nil {
-		s.managed.cancel()
-	}
-	if s.cmd != nil && s.cmd.Process != nil { // a kept view has no child
-		_ = s.cmd.Process.Kill()
-	}
-	<-s.done
-	_ = s.emulator.Close()
+	s.closeOnce.Do(func() {
+		if s.managed != nil {
+			s.managed.cancel()
+		}
+		if s.cmd != nil && s.cmd.Process != nil {
+			if s.chatClosing != nil {
+				close(s.chatClosing)
+				if s.cmd.Process.Signal(syscall.SIGUSR1) == nil {
+					go func() {
+						_ = s.Wait(2 * time.Minute)
+						_ = s.emulator.Close()
+					}()
+					return
+				}
+			}
+			_ = s.cmd.Process.Kill()
+		}
+		<-s.done
+		_ = s.emulator.Close()
+	})
 }
 
 // dropEnv returns base without any KEY=... entry for key.

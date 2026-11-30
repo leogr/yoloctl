@@ -108,6 +108,7 @@ type tabCompletionMsg struct {
 var debugTUI = os.Getenv("YOLOCTL_TUI_DEBUG") == "1"
 
 type model struct {
+	chatProcesses chatPanes
 	standalone    bool
 	attachedSpace string // resolved target for the standalone window title
 	initialArgs   []string
@@ -241,8 +242,8 @@ type model struct {
 }
 
 // Run starts the TUI and blocks until the user quits. ctx cancellation
-// (SIGINT/SIGTERM) also stops it; tab subprocesses are killed on the
-// way out — agents themselves keep running because clients detach.
+// (SIGINT/SIGTERM) also stops it. Tabs close on the way out, draining
+// native chat drafts. Agents keep running because their clients detach.
 // The CLI supplies the off-loop readers for welcome, palette creates and
 // the stopped-space check for Reopen all.
 func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeStatus, createdSpace func([]string) string, readStoppedSpace func(context.Context, string, string) vmapi.SpaceStoppedError) error {
@@ -282,6 +283,15 @@ func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeS
 	err = runProgram(ctx, p)
 	m.deleteOwnedImages(os.Stdout) // free this TUI's images on the host terminal
 	m.eachSession(func(p *panes.Pane) { p.Session.Close() })
+	chatDone := make(chan struct{})
+	go func() {
+		m.chatProcesses.Wait()
+		close(chatDone)
+	}()
+	select {
+	case <-chatDone:
+	case <-ctx.Done():
+	}
 	if err != nil && ctx.Err() != nil {
 		return nil // outer signal: normal shutdown
 	}
@@ -543,7 +553,7 @@ func opensLiveSurface(args []string) bool {
 	case "follow":
 		return !hasHelp(args[1:])
 	case "chat":
-		return chatOpensLiveSurface(args[1:])
+		return isChatView(args)
 	case "audit":
 		return auditOpensLiveSurface(args[1:])
 	case "attach": // root alias for `box attach` — joins a live agent session
@@ -561,29 +571,6 @@ func opensLiveSurface(args []string) bool {
 		return catalogOpensLiveSurface(args[1:])
 	}
 	return false
-}
-
-func chatOpensLiveSurface(args []string) bool {
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--help" || a == "-h" || a == "help" {
-			return false
-		}
-		if a == "--space" || a == "--box" || a == "--human" {
-			i++
-			if i >= len(args) {
-				return false
-			}
-			continue
-		}
-		if a == "--"+termio.PassiveChatRestoreFlag || strings.HasPrefix(a, "--space=") || strings.HasPrefix(a, "--box=") || strings.HasPrefix(a, "--human=") {
-			continue
-		}
-		// Subcommands are finite controller operations. Unknown arguments are
-		// also left in the palette to show Cobra's normal diagnostic.
-		return false
-	}
-	return true
 }
 
 // catalogOpensLiveSurface decides placement within a catalog subtree (agent /
@@ -958,6 +945,14 @@ func (m *model) startPaneWith(args []string, rows, cols int, extraEnv []string, 
 	if !presented {
 		args = m.pinLaunchArgs(args)
 	}
+	view, parsed := parseReopenView(args)
+	chat := !presented && parsed && view.kind == "chat"
+	var chatSpace string
+	var waitForDrafts []<-chan struct{}
+	if chat {
+		chatSpace = chatPaneSpace(view, m.ctxSpace)
+		waitForDrafts = m.chatProcesses.draining(chatSpace)
+	}
 	// A pane's requests name it, so an empty pane of its tab can take them;
 	// one arriving before Start returns names no pane.
 	var self atomic.Pointer[term.Session]
@@ -992,7 +987,9 @@ func (m *model) startPaneWith(args []string, rows, cols int, extraEnv []string, 
 		OnBrowser:        m.browserHandler(),
 		OnTabRequest:     onRequest,
 		OnImage:          m.paneImageHandler(args, nav),
-		ImageCopy:        isChatView(args),
+		ImageCopy:        chat,
+		DrainOnClose:     chat,
+		ChatStartAfter:   waitForDrafts,
 		StepClicks:       true,
 		ResumeTargetKind: resumeKind,
 		EndHint:          endHint,
@@ -1008,6 +1005,9 @@ func (m *model) startPaneWith(args []string, rows, cols int, extraEnv []string, 
 		return nil
 	}
 	self.Store(s)
+	if chat {
+		m.chatProcesses.track(s, chatSpace)
+	}
 	m.lastPaneID++
 	return &panes.Pane{ID: m.lastPaneID, Session: s, Command: "yoloctl " + strings.Join(args, " "), Args: slices.Clone(args), Opened: slices.Clone(args), Presented: presented}
 }

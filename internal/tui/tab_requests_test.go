@@ -11,7 +11,7 @@ import (
 
 func TestOnlySpaceViewAndChatTabsGetRequestChannel(t *testing.T) {
 	m := &model{}
-	for _, args := range [][]string{{"space", "view"}, {"sp", "view", "dev"}, {"chat"}, {"chat", "--space", "dev"}} {
+	for _, args := range [][]string{{"space", "view"}, {"sp", "view", "dev"}, {"chat"}, {"chat", "--space", "dev"}, {"chat", "--catalog-read=observed"}} {
 		if m.tabRequestHandler(args, new(atomic.Pointer[term.Session]), nil) == nil {
 			t.Errorf("%v has no request channel", args)
 		}

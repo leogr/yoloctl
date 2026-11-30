@@ -13,7 +13,8 @@ never claims that the remote process stopped. [1](#source-1) [2](#source-2)
 - **At once:** an established holder-backed view, read-only views (`space view`,
   `follow`, followed logs `box`/`space`/`sp logs -f`, `audit` and `audit logs
   --follow`), `chat` (even if its composer holds an unsent draft), an exited
-  pane, and a pane without a session.
+  pane, and a pane without a session. A native chat pane disappears at once
+  while its client finishes accepted draft writes. [6](#source-6)
 - **Asks:** every other live route (views where closing may lose work or leave
   an unknown remote outcome), classified from the pane's launch argv and never
   from its title, aliases included. An editor (`box`/`space`/`account`/catalog
@@ -68,8 +69,9 @@ refreshes after additions or replacements before closing it.
 ## Sources
 
 1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L368) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
-2. <a id="source-2"></a> [Holder-backed view](../../internal/tui/term/session.go#L565-L565) — `Session.HolderView`.
+2. <a id="source-2"></a> [Holder-backed view](../../internal/tui/term/session.go#L583-L583) — `Session.HolderView`.
 3. <a id="source-3"></a> [Routing](../../internal/tui/mouse.go#L276-L290) — the popup's press handling in `handleMouse`; keys and paste in tui.go `Update`, focus in frames.go `syncFocus`, `Popup.Selected` in popup.go.
 4. <a id="source-4"></a> [Popup tests](../../internal/tui/confirm_close_test.go#L1-L431) — `TestCloseClassificationWalksEveryLiveRoute`, `TestHolderBackedViewDetachesAtOnce`, `TestFollowClosesAtOnceAndAttachAsks`, `TestConfirmPopupBindsToItsList` and the others.
 
 5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L333) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.
+6. <a id="source-6"></a> [Native chat local close](../../internal/tui/term/session.go#L606-L627) — dialog-free pane removal with an asynchronous child drain.

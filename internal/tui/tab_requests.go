@@ -30,9 +30,8 @@ type tabRequestMsg struct {
 // remain guarded for chat, plain for space view; follow cannot send attaches.
 // Lifecycle resume metadata is handled separately by Session.
 func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Session], nav *atomic.Pointer[filelink.Context]) func(termio.TabRequest) {
-	chat := isChatView(args)
-	view, isFollow := parseReopenView(args)
-	isFollow = isFollow && view.kind == "follow"
+	view, parsed := parseReopenView(args)
+	chat, isFollow := parsed && view.kind == "chat", parsed && view.kind == "follow"
 	if !isSpaceView(args) && !chat && !isFollow {
 		return nil
 	}
@@ -65,7 +64,11 @@ func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Sessi
 }
 
 func isChatView(args []string) bool {
-	return len(args) > 0 && args[0] == "chat" && chatOpensLiveSurface(args[1:])
+	if len(args) == 0 || args[0] != "chat" {
+		return false
+	}
+	view, ok := parseReopenView(args)
+	return ok && view.kind == "chat"
 }
 
 func (m *model) handleTabRequest(r termio.TabRequest, chat bool, from *term.Session) {

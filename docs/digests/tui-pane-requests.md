@@ -89,7 +89,7 @@ Browser and image requests and real host rendering are not covered.
 
 ## Sources
 
-1. <a id="source-1"></a> [Tab requests](../../internal/tui/tab_requests.go#L1-L111) — `tabRequestMsg.from`, `tabRequestHandler`, `handleTabRequest`.
+1. <a id="source-1"></a> [Tab requests](../../internal/tui/tab_requests.go#L1-L114) — `tabRequestMsg.from`, `tabRequestHandler`, `handleTabRequest`.
 2. <a id="source-2"></a> [Empty pane](../../internal/tui/placeholder.go#L35-L53) — `fillPlaceholder`; `Layout.Empty` in panes/layout.go.
 3. <a id="source-3"></a> [Browser requests](../../internal/tui/host_actions.go#L69-L108) — `browserRequest`: badge and mark.
 4. <a id="source-4"></a> [Bells and marks](../../internal/tui/bell.go#L1-L48) — `paneBellMsg`, `paneBellHandler`, `markUnfocused`; exits in tui.go `Update` (`tabExitMsg`).
