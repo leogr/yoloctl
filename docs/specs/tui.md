@@ -356,7 +356,7 @@ listen on the host port and open the page. It relays the one matching
 request after checking each box connection, and returns the program's
 answer. Local redirects stay in the box. An end after the request was
 written is reported as outcome unknown, never as not delivered, and nothing
-is sent twice; a waiting reply keeps its Cancel. [69](#source-69)
+is sent twice; a waiting reply keeps its Cancel. [73](#source-73)
 
 [DERIVED] A clipboard image failure must be investigated separately from key
 encoding and copy-out. A guest application's clipboard reader cannot receive
@@ -603,3 +603,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 70. <a id="source-70"></a> [Your call: boxes outside the chat](../digests/chat-your-call-outside.md).
 71. <a id="source-71"></a> [Markdown pictures of local files](../digests/markdown-images.md).
 72. <a id="source-72"></a> [Markdown references to posted images](../digests/markdown-posted-images.md).
+73. <a id="source-73"></a> [Browser reply relay](../digests/browser-reply.md).

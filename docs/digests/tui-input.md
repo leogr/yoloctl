@@ -129,7 +129,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 
 ## Sources
 
-1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L502) — `opensLiveSurface`, dispatch and `openTab`.
+1. <a id="source-1"></a> [tui.go](../../internal/tui/tui.go#L503) — `opensLiveSurface`, dispatch and `openTab`.
 2. <a id="source-2"></a> [palette.go](../../internal/tui/palette/palette.go#L27) — `Insert`, `set`, `singleLine`, `Submit`, `CompletionInput`.
 3. <a id="source-3"></a> [complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and result parsing.
 4. <a id="source-4"></a> [tui.go](../../internal/tui/tui.go#L1508-L1745) — `handleKey`, `handleRunningKey`, tab close.
