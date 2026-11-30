@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -239,6 +240,64 @@ func drawnShows(m *Model) []markdownview.Action {
 		}
 	}
 	return out
+}
+
+func TestFollowPictureShowUnderlinesOnlyTheLabel(t *testing.T) {
+	m, _, _ := pictureModel(t, 80, 8, "![Build flow](img/flow.png)\n")
+	frame := m.View().Content
+	if !strings.Contains(frame, "\x1b[4m[Show]\x1b[0m") {
+		t.Fatalf("expected the underline to begin at the bracket in %q", strings.SplitN(frame, "\n", 2)[0])
+	}
+}
+
+func TestShownFollowPictureClosesFromItsCloseButton(t *testing.T) {
+	const src = "![Build flow](img/flow.png)\n"
+	m, requests, released := pictureModel(t, 80, 12, src)
+	click := func(label string) {
+		t.Helper()
+		for y, row := range strings.Split(ansi.Strip(m.View().Content), "\n") {
+			if at := strings.Index(row, label); at >= 0 {
+				x := m.method.StringWidth(row[:at])
+				m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+				return
+			}
+		}
+		t.Fatalf("%q missing from the rendered picture", label)
+	}
+	click("[Show]")
+	if len(*requests) != 1 {
+		t.Fatalf("Show requested %d pictures", len(*requests))
+	}
+	m.Update(PictureReadyMsg{Request: (*requests)[0].Request, Generation: 1, Token: "tok", ID: 7, Cols: 4, Rows: 2})
+	renderPictures(m, src)
+	for _, label := range []string{string(kitty.Placeholder), "Build flow"} {
+		click(label)
+		if len(m.pics.view().shown) != 1 || len(*released) != 0 {
+			t.Fatalf("clicking %q hid the picture: released %v", label, *released)
+		}
+	}
+	click("✕")
+	if len(m.pics.view().shown) != 0 || strings.Join(*released, ",") != "tok" {
+		t.Fatalf("the close button did not hide the picture: released %v", *released)
+	}
+}
+
+func TestFollowHostEvictionReturnsShow(t *testing.T) {
+	const src = "![Build flow](img/flow.png)\n"
+	m, requests, released := pictureModel(t, 80, 12, src)
+	m.togglePicture(drawnShows(m)[0])
+	req := (*requests)[0].Request
+	m.Update(PictureReadyMsg{Request: req, Generation: 1, Token: "shown", ID: 7, Cols: 4, Rows: 2})
+	m.Update(PictureErrorMsg{Request: req, Code: "evicted", Token: "another"})
+	if len(m.pics.view().shown) != 1 {
+		t.Fatal("an unmatched eviction removed the picture")
+	}
+	m.Update(PictureErrorMsg{Request: req, Code: "evicted", Token: "shown"})
+	renderPictures(m, src)
+	if len(m.pics.view().shown) != 0 || len(*released) != 0 || len(drawnShows(m)) != 1 {
+		t.Fatalf("eviction left a frame or sent another release, releases %v", *released)
+	}
 }
 
 func viewRows(m *Model) []string {

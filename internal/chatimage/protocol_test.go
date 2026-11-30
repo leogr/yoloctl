@@ -35,8 +35,9 @@ func TestControlFramesRoundTripInTheirDirection(t *testing.T) {
 	for _, f := range []Frame{
 		{Op: OpCapability, Generation: 3, Supported: true, MaxCols: 60, MaxRows: 12},
 		{Op: OpCapability, Generation: 4},
-		{Op: OpReady, Generation: 3, Request: 7, Token: "tok_1-A", ID: 0x010203, Cols: 20, Rows: 6},
+		{Op: OpReady, Generation: 3, Request: 7, Token: "tok_1-A", ID: 0x010203, Cols: 20, Rows: 6, Order: 2},
 		{Op: OpError, Generation: 3, Request: 7, Code: "busy"},
+		{Op: OpError, Generation: 3, Request: 7, Code: "evicted", Token: "tok_1-A"},
 	} {
 		if err := host.Send(f); err != nil {
 			t.Fatalf("%s: %v", f.Op, err)
@@ -47,7 +48,9 @@ func TestControlFramesRoundTripInTheirDirection(t *testing.T) {
 			t.Fatalf("%s: got %+v, %v", f.Op, got, err)
 		}
 	}
-	for _, f := range []Frame{preview(), {Op: OpRelease, Token: "tok_1-A"}} {
+	refit := preview()
+	refit.Order = 2
+	for _, f := range []Frame{preview(), refit, {Op: OpRelease, Token: "tok_1-A"}} {
 		if err := child.Send(f); err != nil {
 			t.Fatalf("%s: %v", f.Op, err)
 		}

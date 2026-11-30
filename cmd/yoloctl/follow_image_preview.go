@@ -78,7 +78,7 @@ func followFrameMsg(f chatimage.Frame) tea.Msg {
 	case chatimage.OpReady:
 		return followview.PictureReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated}
 	case chatimage.OpError:
-		return followview.PictureErrorMsg{Request: f.Request, Code: f.Code}
+		return followview.PictureErrorMsg{Request: f.Request, Code: f.Code, Token: f.Token}
 	}
 	return nil
 }

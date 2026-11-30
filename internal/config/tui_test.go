@@ -242,6 +242,9 @@ func TestDefaultTUIYAMLMatchesDefaults(t *testing.T) {
 	if !parsed.ClipboardEnabled() {
 		t.Error("clipboard in the template is not the enabled default")
 	}
+	if parsed.Seams.ImagePreviews == nil || *parsed.Seams.ImagePreviews != 5 {
+		t.Error("the template must set seams.image_previews to 5")
+	}
 	if !parsed.MermaidEnabled() || parsed.Markdown.Mermaid == nil || !zero.MermaidEnabled() {
 		t.Error("markdown.mermaid in the template is not the enabled default")
 	}
@@ -330,7 +333,7 @@ func TestTerminalPeekMode(t *testing.T) {
 	}
 }
 
-// seams.image_previews defaults to 1, takes any count from 1, and refuses
+// seams.image_previews defaults to 5, takes any count from 1, and refuses
 // 0 or less, pointing to seams.images: false.
 func TestImagePreviewsSeam(t *testing.T) {
 	for _, c := range []struct {
@@ -338,7 +341,8 @@ func TestImagePreviewsSeam(t *testing.T) {
 		want int
 		err  bool
 	}{
-		{"", 1, false},
+		{"", 5, false},
+		{"seams:\n  images: true\n", 5, false},
 		{"seams:\n  image_previews: 1\n", 1, false},
 		{"seams:\n  image_previews: 3\n", 3, false},
 		{"seams:\n  image_previews: 40\n", 40, false},
@@ -354,7 +358,7 @@ func TestImagePreviewsSeam(t *testing.T) {
 			t.Errorf("%q: %d %v", c.yaml, n, err)
 		}
 	}
-	if n, err := (*TUI)(nil).ImagePreviews(); n != 1 || err != nil {
+	if n, err := (*TUI)(nil).ImagePreviews(); n != 5 || err != nil {
 		t.Errorf("nil config: %d %v", n, err)
 	}
 }

@@ -99,7 +99,7 @@ func standaloneRequest(request uint64) standalonePreviewMsg {
 
 // shown answers request through a finished job and returns the transmit and
 // ready reply.
-func showStandalone(t *testing.T, img *standaloneImages, sent chan tea.Msg, request uint64) (string, chatui.PreviewReadyMsg) {
+func showStandalone(t *testing.T, img *standaloneImages, sent chan tea.Msg, request uint64, displaced ...chatui.PreviewReadyMsg) (string, chatui.PreviewReadyMsg) {
 	t.Helper()
 	cmd, _ := img.update(standaloneRequest(request))
 	if cmd == nil {
@@ -111,12 +111,18 @@ func showStandalone(t *testing.T, img *standaloneImages, sent chan tea.Msg, requ
 		}
 	}
 	out, msgs := runStandalone(cmd)
-	if len(msgs) != 1 {
+	if len(msgs) != len(displaced)+1 {
 		t.Fatalf("replies %v", msgs)
 	}
-	ready, ok := msgs[0].(chatui.PreviewReadyMsg)
+	for i, old := range displaced {
+		want := chatui.PreviewErrorMsg{Request: old.Request, Code: "evicted", Token: old.Token}
+		if msgs[i] != want {
+			t.Fatalf("eviction %+v, want %+v", msgs[i], want)
+		}
+	}
+	ready, ok := msgs[len(displaced)].(chatui.PreviewReadyMsg)
 	if !ok {
-		t.Fatalf("reply %#v", msgs[0])
+		t.Fatalf("reply %#v", msgs[len(displaced)])
 	}
 	return out, ready
 }
@@ -175,7 +181,7 @@ func TestStandaloneReadsPreparesTransmitsAndReleases(t *testing.T) {
 	}
 	// Another preview replaces it; exit deletes what is still shown.
 	img.cache.Clear()
-	out, third := showStandalone(t, img, sent, 9)
+	out, third := showStandalone(t, img, sent, 9, again)
 	if !strings.HasPrefix(out, chatimage.DeleteSequence(again.ID)) {
 		t.Fatalf("replacement did not delete the previous image: %q", out)
 	}

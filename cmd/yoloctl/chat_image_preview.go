@@ -80,9 +80,9 @@ func (c *chatPreviews) relay(send func(tea.Msg)) {
 			case chatimage.OpCapability:
 				send(chatui.PreviewCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows})
 			case chatimage.OpReady:
-				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated})
+				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated, Order: f.Order})
 			case chatimage.OpError:
-				send(chatui.PreviewErrorMsg{Request: f.Request, Code: f.Code})
+				send(chatui.PreviewErrorMsg{Request: f.Request, Code: f.Code, Token: f.Token})
 			case chatimage.OpShown:
 				send(chatui.PreviewShownMsg{})
 			}
@@ -97,7 +97,7 @@ func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chat
 		// A picture the message links to: the host reads it inside this
 		// pane's navigation context (the space's workdir).
 		return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request, Source: chatimage.SourceFile,
-			Path: req.Path, Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows}, nil
+			Path: req.Path, Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Order: req.Order}, nil
 	}
 	id, err := chatImageIdentity(header, req.Channel)
 	if err != nil {
@@ -113,5 +113,5 @@ func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chat
 	return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request, Source: source,
 		RoomID: id.RoomID, DiskID: id.DiskID, HumanID: id.HumanID, ChannelID: id.ChannelID, Channel: req.Channel,
 		MessageID: req.MessageID, Artifact: req.Artifact.ID, Bytes: req.Artifact.Bytes, SHA256: req.Artifact.SHA256,
-		Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Auto: req.Auto}, nil
+		Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Auto: req.Auto, Order: req.Order}, nil
 }

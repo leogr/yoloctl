@@ -220,11 +220,7 @@ func (m *Model) postedPictureResult(msg ReferenceLookupMsg) (tea.Cmd, bool) {
 }
 
 func (m *Model) placePostedPicture(msg *Message, k int, source *postedPicture) tea.Cmd {
-	var cmds []tea.Cmd
-	for len(m.previews) >= m.previewLimit() {
-		cmds = append(cmds, m.releaseOne(m.previews[0]))
-	}
-	return tea.Batch(append(cmds, m.requestArtifactPreview(msg, k, source.artifact, false, source))...)
+	return tea.Sequence(m.makePreviewRoom(), m.requestArtifactPreview(msg, k, source.artifact, false, source, 0))
 }
 
 func (m *Model) postedMarkdown(msg *Message, id string) (string, bool) {

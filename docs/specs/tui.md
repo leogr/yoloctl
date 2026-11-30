@@ -318,7 +318,7 @@ image reads. Host-terminal copy/paste remains independent; native clipboard
 reads inside a box are unsupported. [3](#source-3) [13](#source-13)
 `seams.images` (default on, read at TUI start) independently allows chat image
 previews and linked pictures; off gives chat and Follow panes no image channel.
-`seams.image_previews` (default 1) is how many a chat or Follow view shows at
+`seams.image_previews` (default 5) is how many a chat or Follow view shows at
 once; below 1 is refused and points to `seams.images: false`. [47](#source-47) [71](#source-71)
 
 [FACT] OSC 52 writes are validated at the outer host boundary; OSC 52 reads
@@ -391,8 +391,9 @@ the chat previews registered for that pane's session; any other placeholder
 in any pane or the palette console is shown as a space. A native chat pane's
 explicit copy turns preview cells into their attachment chip. On a host
 terminal that passes the image probe, each image of a chat message offers a
-preview: a click on its file chip's name or Show button toggles it, and Show
-image steps through them, while the pane draws truecolor. A posted file shows as a styled chip (type mark, name, size and kind; Show on
+preview while the pane draws truecolor. Click an image chip or its Show button
+to open the image, then click ✕ to close it. The Show image action steps
+through the images. A posted file shows as a styled chip (type mark, name, size and kind; Show on
 image chips) [62](#source-62). The TUI reads it through the
 controller and fits it, aspect kept and never enlarged, within the message
 text's width and the transcript's steady height; the pane places it under the

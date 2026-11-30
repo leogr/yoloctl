@@ -21,8 +21,8 @@ import (
 )
 
 // ChannelFDEnv names the private image control channel a TUI gives only to a
-// native chat pane. It carries small typed controls, never image bytes,
-// paths, URLs, argv or terminal sequences; the host fetches and draws.
+// native chat or Follow pane. It carries small typed controls. The host
+// checks linked file paths, fetches the image bytes and draws them.
 const ChannelFDEnv = "YOLOCTL_TUI_IMAGE_FD"
 
 // ProtocolVersion is the only accepted frame version.
@@ -59,7 +59,7 @@ const (
 // Error codes a host may report for a preview request.
 var errorCodes = map[string]bool{
 	"unsupported": true, "busy": true, "not_png": true, "too_large": true, "hidden": true,
-	"unavailable": true, "denied": true, "failed": true, "stale": true,
+	"unavailable": true, "denied": true, "failed": true, "stale": true, "evicted": true,
 }
 
 // Frame is one control message. Only the fields of its operation may be set;
@@ -100,6 +100,9 @@ type Frame struct {
 	ID    uint32 `json:"id,omitempty"`
 	Cols  int    `json:"cols,omitempty"`
 	Rows  int    `json:"rows,omitempty"`
+	// Order is the host's display order on ready. A preview may carry its
+	// previous order when refitting a placement.
+	Order uint64 `json:"order,omitempty"`
 	// Format is what the host decoded (ready): png, jpeg or gif. A GIF
 	// preview shows its first frame; Animated says the GIF has more.
 	Format   string `json:"format,omitempty"`
@@ -131,7 +134,7 @@ func (f Frame) Validate() error {
 			return errors.New("invalid image capability")
 		}
 	case OpPreview:
-		allowed = set("Generation", "Request", "RoomID", "DiskID", "HumanID", "ChannelID", "Channel", "MessageID", "Artifact", "Bytes", "SHA256", "Chip", "MaxCols", "MaxRows", "Auto")
+		allowed = set("Generation", "Request", "RoomID", "DiskID", "HumanID", "ChannelID", "Channel", "MessageID", "Artifact", "Bytes", "SHA256", "Chip", "MaxCols", "MaxRows", "Auto", "Order")
 		if f.Generation == 0 || f.Request == 0 {
 			return errors.New("image preview needs a generation and a request")
 		}
@@ -141,7 +144,7 @@ func (f Frame) Validate() error {
 		if f.Source == SourceFile {
 			// A linked picture: a clean absolute path and its caption;
 			// the host decides whether the pane may read it.
-			allowed = set("Generation", "Request", "Source", "Path", "Chip", "MaxCols", "MaxRows")
+			allowed = set("Generation", "Request", "Source", "Path", "Chip", "MaxCols", "MaxRows", "Order")
 			if !filelink.CleanAbsolute(f.Path) {
 				return errors.New("image preview needs a clean absolute path")
 			}
@@ -170,7 +173,7 @@ func (f Frame) Validate() error {
 			return errors.New("image preview needs a printable chip of at most 512 bytes")
 		}
 	case OpReady:
-		allowed = set("Generation", "Request", "Token", "ID", "Cols", "Rows", "Format", "Animated")
+		allowed = set("Generation", "Request", "Token", "ID", "Cols", "Rows", "Format", "Animated", "Order")
 		if f.Generation == 0 || f.Request == 0 || !validToken(f.Token) || f.ID == 0 || f.ID > 0xffffff ||
 			f.Cols < 1 || f.Cols > 512 || f.Rows < 1 || f.Rows > 256 || !validFormat(f.Format) ||
 			f.Animated && f.Format != FormatGIF {
@@ -180,6 +183,12 @@ func (f Frame) Validate() error {
 		allowed = set("Generation", "Request", "Code")
 		if f.Generation == 0 || f.Request == 0 || !errorCodes[f.Code] {
 			return errors.New("invalid image error")
+		}
+		if f.Code == "evicted" {
+			allowed["Token"] = true
+			if !validToken(f.Token) {
+				return errors.New("image eviction requires its placement token")
+			}
 		}
 	case OpRelease:
 		allowed = set("Token")
@@ -216,7 +225,7 @@ func (f Frame) present() map[string]bool {
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",
 		"Token": f.Token != "", "ID": f.ID != 0, "Cols": f.Cols != 0, "Rows": f.Rows != 0,
 		"Code": f.Code != "", "Format": f.Format != "", "Animated": f.Animated, "Auto": f.Auto,
-		"Source": f.Source != "", "Path": f.Path != "",
+		"Source": f.Source != "", "Path": f.Path != "", "Order": f.Order != 0,
 	}
 }
 

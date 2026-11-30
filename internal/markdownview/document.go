@@ -44,7 +44,7 @@ type Picture struct {
 // the reference shows as a caption, and the action says what it offers:
 // IntentLocalFile is a picture the view can show now (the caption gets Show,
 // an IntentImage with the same Value and Extra), IntentImage is one shown
-// now (the caption carries the action, which hides it, and gets no Show),
+// now (the caption carries its occurrence and gets no Show),
 // IntentNone with the destination asks for its admission as a link would,
 // and anything else is the caption alone.
 type ImagePolicy func(Picture) (act Action, picture bool)

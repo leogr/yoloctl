@@ -60,14 +60,24 @@ func TestStandaloneLinkedPicture(t *testing.T) {
 		<-gate
 		return standalonePNG(t), nil
 	}
+	var shown chatui.PreviewReadyMsg
 	for n := uint64(1); n <= 2; n++ {
 		msgs := answerNow(t, img, sent, fileRequest(t, n, "/w/docs/img/flow.png"))
+		if n == 2 {
+			want := chatui.PreviewErrorMsg{Request: shown.Request, Code: "evicted", Token: shown.Token}
+			if len(msgs) != 2 || msgs[0] != want {
+				t.Fatalf("second Show did not report eviction of the first: %v", msgs)
+			}
+			msgs = msgs[1:]
+		}
 		if len(msgs) != 1 {
 			t.Fatalf("replies %v", msgs)
 		}
-		if ready, ok := msgs[0].(chatui.PreviewReadyMsg); !ok || ready.Request != n {
+		ready, ok := msgs[0].(chatui.PreviewReadyMsg)
+		if !ok || ready.Request != n {
 			t.Fatalf("reply %#v", msgs[0])
 		}
+		shown = ready
 	}
 	// Its pixels are not kept: they would take an artifact preview's place.
 	if _, cached := img.cache.Get(chatimage.CacheKey(fileRequest(t, 1, "/w/docs/img/flow.png").frame, img.cellW, img.cellH)); cached {

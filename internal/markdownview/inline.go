@@ -89,12 +89,13 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		case act.Kind == IntentNone && act.Value != "":
 			caption = act // admitted as a link would be
 		case act.Kind == IntentImage:
-			caption = act // shown: the caption hides it
+			caption = act // shown: the caption locates the frame
 		}
 		emitSpan("▣ "+alt, Span{Style: st, Link: url, Act: caption, Classified: true}, i, end)
 		switch act.Kind {
 		case IntentLocalFile:
-			emitSpan(" [Show]", Span{Style: link, Link: url, Act: Action{Kind: IntentImage, Value: act.Value, Extra: act.Extra}, Classified: true}, i, end)
+			emitSpan(" ", Span{Style: st, Classified: true}, i, end)
+			emitSpan("[Show]", Span{Style: link, Link: url, Act: Action{Kind: IntentImage, Value: act.Value, Extra: act.Extra}, Classified: true}, i, end)
 		case IntentImageUnavailable:
 			emitSpan(" · posted image unavailable", Span{Style: dim, Classified: true}, i, end)
 		}

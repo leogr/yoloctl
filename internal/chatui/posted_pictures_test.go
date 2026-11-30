@@ -409,7 +409,8 @@ func TestPostedPictureOccurrencesAndLateReady(t *testing.T) {
 		req := host.requests[i]
 		m.Update(PreviewReadyMsg{Request: req.Request, Generation: req.Generation, Token: token, ID: uint32(i + 1), Cols: 3, Rows: 2})
 	}
-	clickPostedPicture(t, m, 0)
+	x, y := screenCell(t, m, "✕")
+	click(m, x, y)
 	if !slices.Equal(host.released, []string{"first"}) || len(m.previews) != 1 || m.previews[0].token != "second" {
 		t.Fatalf("the other reference moved or was hidden; releases %v", host.released)
 	}

@@ -21,7 +21,7 @@ func TestStandaloneKeepsUpToTheLimit(t *testing.T) {
 	if strings.Contains(out, chatimage.DeleteSequence(first.ID)) || len(img.active) != 2 {
 		t.Fatalf("the second closed the first: %q active %d", out, len(img.active))
 	}
-	out, _ = showStandalone(t, img, sent, 3)
+	out, _ = showStandalone(t, img, sent, 3, first)
 	if !strings.HasPrefix(out, chatimage.DeleteSequence(first.ID)) || len(img.active) != 2 || img.active[0].ID != second.ID {
 		t.Fatalf("the third did not close the oldest: %q", out)
 	}

@@ -401,17 +401,24 @@ func (img *standaloneImages) show(req chatui.PreviewRequest, p chatimage.Prepare
 		return previewError(req, "failed")
 	}
 	var seq strings.Builder
-	// At the limit the oldest shown preview goes first.
-	for len(img.active) >= max(img.limit, 1) {
-		seq.WriteString(chatimage.DeleteSequence(img.active[0].ID))
-		img.active = img.active[1:]
+	order := req.Order
+	if issued := img.ids.Allocated(); order == 0 || order > issued {
+		order = issued
+	}
+	shown := chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text(), Order: order, Request: req.Request, Generation: img.generation}
+	var evicted []chatimage.Placement
+	img.active, evicted = chatimage.PlacePreview(img.active, shown, img.limit)
+	var cmds []tea.Cmd
+	for _, old := range evicted {
+		seq.WriteString(chatimage.DeleteSequence(old.ID))
+		cmds = append(cmds, func() tea.Msg {
+			return chatui.PreviewErrorMsg{Request: old.Request, Code: "evicted", Token: old.Token}
+		})
 	}
 	seq.WriteString(chatimage.TransmitSequence(id, p))
-	shown := chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text()}
-	img.active = append(img.active, shown)
 	ready := chatui.PreviewReadyMsg{Request: req.Request, Generation: img.generation, Token: shown.Token,
-		ID: id, Cols: p.Cols, Rows: p.Rows, Format: p.Format, Animated: p.Animated}
-	return tea.Sequence(tea.Raw(seq.String()), func() tea.Msg { return ready })
+		ID: id, Cols: p.Cols, Rows: p.Rows, Format: p.Format, Animated: p.Animated, Order: order}
+	return tea.Sequence(append(cmds, tea.Raw(seq.String()), func() tea.Msg { return ready })...)
 }
 
 // release deletes the shown image token names, and only it.

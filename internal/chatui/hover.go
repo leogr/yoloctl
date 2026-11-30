@@ -49,10 +49,9 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 		}
 		return hoverKey{area: h.area, item: h.item, id: h.id}
 	}
-	// An image preview is not a highlighted target: a click on it still
-	// hides it, but the pointer over it marks nothing.
+	// The pointer over a preview's frame does not highlight it.
 	if row, ok := m.rowAt(y); ok && m.inTranscript(x, y) && !isPreviewRow(row) {
-		if act := actionAt(m.widthMethod, row.runs, x); act.Kind != actNone {
+		if act := m.transcriptAction(row, x); act.Kind != actNone {
 			return hoverKey{area: hitTranscript, msg: row.key, act: act}
 		}
 	}
@@ -124,9 +123,8 @@ func hoverRuns(runs []run, on bool) []run {
 }
 
 // hoverRow underlines the hovered action's runs in one transcript row; a
-// wrapped link is underlined in every row of its message. An image
-// preview's placeholder rows keep their click action but are never
-// underlined: the underline would be drawn across the image.
+// wrapped link is underlined in every row of its message. Preview rows
+// never receive an underline, which would be drawn across the image.
 func (m *Model) hoverRow(row transcriptRow) []run {
 	h := m.activeHover()
 	if h.area != hitTranscript || h.msg != row.key || isPreviewRow(row) {

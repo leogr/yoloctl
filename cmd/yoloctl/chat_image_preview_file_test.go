@@ -4,19 +4,47 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/chatimage"
-	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 )
 
-// A chat picture a message links to is asked for as a file inside the
-// pane's navigation context: no room, channel or artifact identities.
-func TestChatPreviewFrameForALinkedPicture(t *testing.T) {
-	f, err := chatPreviewFrame(chatstream.Header{}, chatui.PreviewRequest{Request: 3, Generation: 1, Path: "/workdir/docs/img/flow.png", Chip: "▣ flow.png", Cols: 40, Rows: 10})
+func TestChatLinkedPictureRefitCrossesPrivateChannel(t *testing.T) {
+	hostFile, paneFile, err := chatimage.ChannelPair()
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.V = chatimage.ProtocolVersion
-	if f.Source != chatimage.SourceFile || f.Path != "/workdir/docs/img/flow.png" || f.RoomID != "" || f.Artifact != "" || f.Validate() != nil {
-		t.Fatalf("frame %+v: %v", f, f.Validate())
+	host := chatimage.NewConn(hostFile, true)
+	t.Cleanup(func() { _ = host.Close() })
+	pane := &chatPreviews{conn: chatimage.NewConn(paneFile, false)}
+	t.Cleanup(pane.close)
+	var opts chatui.Options
+	pane.configure(&chatSession{}, &opts)
+
+	for _, tc := range []struct {
+		name    string
+		cols    int
+		request uint64
+		order   uint64
+	}{
+		{name: "show", cols: 40, request: 1},
+		{name: "refit", cols: 21, request: 2, order: 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := chatui.PreviewRequest{
+				Request: tc.request, Generation: 1, Path: "/workdir/docs/img/flow.png",
+				Chip: "▣ flow.png", Cols: tc.cols, Rows: 10, Order: tc.order,
+			}
+			if msg := opts.PreviewImage(req)(); msg != nil {
+				t.Fatalf("request returned %+v", msg)
+			}
+			got, err := host.Receive()
+			want := chatimage.Frame{
+				V: chatimage.ProtocolVersion, Op: chatimage.OpPreview, Source: chatimage.SourceFile,
+				Generation: req.Generation, Request: tc.request, Path: req.Path, Chip: req.Chip,
+				MaxCols: tc.cols, MaxRows: req.Rows, Order: tc.order,
+			}
+			if err != nil || got != want {
+				t.Fatalf("received %+v, %v; want %+v", got, err, want)
+			}
+		})
 	}
 }

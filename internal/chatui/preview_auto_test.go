@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -53,22 +54,40 @@ func TestNewestImageInViewShowsByItselfOnce(t *testing.T) {
 	}
 }
 
-// An automatic preview never closes one the person opened: at the limit
-// only an automatic preview gives way.
-func TestAutomaticNeverTakesThePersonsPlace(t *testing.T) {
-	m, h := autoModel(t, 1)
-	m.Update(IncomingMsg{Message: imageMsg("a3eb4b77-cfbd-4b90-aec6-538014c4108d", "one.png", strings.Repeat("3", 64))})
-	ready(m, h.requests[0], "auto1")
-	// The person opens the older cat.png: the automatic one gives way.
-	runCmd(m.togglePreview(&m.messages[0], 0))
-	r := h.requests[len(h.requests)-1]
-	if r.Auto || !slices.Contains(h.released, "auto1") {
-		t.Fatalf("person's request %+v released %v", r, h.released)
-	}
-	ready(m, r, "mine")
-	m.Update(IncomingMsg{Message: imageMsg("a4eb4b77-cfbd-4b90-aec6-538014c4108d", "two.png", strings.Repeat("4", 64))})
-	if len(h.requests) != 2 || slices.Contains(h.released, "mine") {
-		t.Fatalf("the automatic preview took the person's place: requests %d released %v", len(h.requests), h.released)
+func TestAutomaticPreviewReplacesOldestShown(t *testing.T) {
+	for _, limit := range []int{1, 5} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			m, h := autoModel(t, limit)
+			runCmd(m.togglePreview(&m.messages[0], 0))
+			if len(h.requests) != 1 || h.requests[0].Auto {
+				t.Fatalf("manual request: %+v", h.requests)
+			}
+			ready(m, h.requests[0], "mine")
+			for i := 1; i < limit; i++ {
+				id := fmt.Sprintf("a%deb4b77-cfbd-4b90-aec6-538014c4108d", i)
+				m.Update(IncomingMsg{Message: imageMsg(id, "fill.png", strings.Repeat(fmt.Sprint(i), 64))})
+				if len(h.requests) != i+1 || !h.requests[i].Auto || len(h.released) != 0 {
+					t.Fatalf("filling request %d: %+v, released %v", i, h.requests, h.released)
+				}
+				ready(m, h.requests[i], fmt.Sprint(i))
+			}
+			m.Update(IncomingMsg{Message: imageMsg("a5eb4b77-cfbd-4b90-aec6-538014c4108d", "fails.png", strings.Repeat("5", 64))})
+			if len(h.requests) != limit+1 || !h.requests[limit].Auto {
+				t.Fatalf("automatic read at capacity: %+v", h.requests)
+			}
+			m.Update(PreviewErrorMsg{Request: h.requests[limit].Request, Code: "too_large"})
+			if len(h.released) != 0 || len(m.previews) != limit {
+				t.Fatalf("failed read released %v, previews %d", h.released, len(m.previews))
+			}
+			m.Update(IncomingMsg{Message: imageMsg("a8eb4b77-cfbd-4b90-aec6-538014c4108d", "new.png", strings.Repeat("8", 64))})
+			if len(h.requests) != limit+2 || !h.requests[limit+1].Auto || len(h.released) != 0 {
+				t.Fatalf("replacement read: %+v, released %v", h.requests, h.released)
+			}
+			ready(m, h.requests[limit+1], "new")
+			if !slices.Equal(h.released, []string{"mine"}) || len(m.previews) != limit || m.onlyPreview().token != "new" {
+				t.Fatalf("releases %v, previews %+v", h.released, m.previews)
+			}
+		})
 	}
 }
 

@@ -390,6 +390,9 @@ type Model struct {
 	// image it decodes: they offer no preview again in this view.
 	notImage   map[string]bool
 	previewSeq uint64
+	// previewOrder is the newest order received from the host. It also
+	// numbers ready replies from hosts that omit an order.
+	previewOrder uint64
 	// A refit owns the read until the host replies, even if the user hides it.
 	previewRefit uint64
 	// trueColor says the pane's colour profile keeps 24-bit colours, which a

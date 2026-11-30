@@ -1,6 +1,7 @@
 package chatimage
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -15,6 +16,23 @@ type Placement struct {
 	ID         uint32
 	Rows, Cols int
 	Token      string // host-issued; the child releases by it
+	Order      uint64 // assigned when first placed and retained on refit
+	Request    uint64
+	Generation uint64
+}
+
+// PlacePreview adds a placement to the owner's oldest-first list. When the
+// list is full its oldest placement gives way. A refit keeps its place in
+// the order even though it gets a new image ID and token.
+func PlacePreview(list []Placement, p Placement, limit int) (kept, evicted []Placement) {
+	n := max(len(list)-max(limit, 1)+1, 0)
+	evicted = slices.Clone(list[:n])
+	kept = slices.Clone(list[n:])
+	at := slices.IndexFunc(kept, func(other Placement) bool { return p.Order != 0 && other.Order > p.Order })
+	if at < 0 {
+		at = len(kept)
+	}
+	return slices.Insert(kept, at, p), evicted
 }
 
 // Registry records, per owning session, the previews it may display, oldest
@@ -39,14 +57,8 @@ func (r *Registry) Activate(owner any, p Placement, chip string, limit int) (evi
 	if r == nil || owner == nil || p.ID == 0 || p.ID > 0xffffff || p.Rows < 1 || p.Cols < 1 {
 		return nil, false
 	}
-	limit = max(limit, 1)
 	r.mu.Lock()
-	list := r.active[owner]
-	if n := len(list) - (limit - 1); n > 0 {
-		evicted = append(evicted, list[:n]...)
-		list = list[n:]
-	}
-	r.active[owner] = append(append([]Placement(nil), list...), p)
+	r.active[owner], evicted = PlacePreview(r.active[owner], p, limit)
 	r.mu.Unlock()
 	r.ledger.Remember(p.ID, chip)
 	return evicted, true

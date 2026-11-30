@@ -12,6 +12,10 @@ type IDs struct {
 // NewIDs starts the sequence at seed (taken modulo 2^24).
 func NewIDs(seed uint32) *IDs { return &IDs{next: seed & 0xffffff, used: map[uint32]bool{}} }
 
+// Allocated is the number of IDs this host has issued, independent of the
+// random seed and the wrap in the 24-bit value.
+func (a *IDs) Allocated() uint64 { return uint64(len(a.used)) }
+
 // Next returns a new ID, or false when all 2^24-1 IDs have been used.
 func (a *IDs) Next() (uint32, bool) {
 	for range 1 << 24 {

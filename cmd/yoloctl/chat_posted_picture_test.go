@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
@@ -81,25 +82,35 @@ func TestStandalonePostedPictureBypassesOtherReadAndCache(t *testing.T) {
 		t.Fatalf("linked request joined ordinary read: %v", replies)
 	}
 	close(unblock)
-	finish := func() {
+	finish := func() []tea.Msg {
 		t.Helper()
 		select {
 		case msg := <-sent:
 			cmd, _ := img.update(msg)
 			_, replies := runStandalone(cmd)
-			if len(replies) != 1 {
-				t.Fatalf("read replies: %v", replies)
-			}
+			return replies
 		case <-time.After(10 * time.Second):
 			t.Fatal("read never finished")
+			return nil
 		}
 	}
-	finish() // fills the ordinary cache
+	ordinaryReplies := finish() // fills the ordinary cache
+	if len(ordinaryReplies) != 1 {
+		t.Fatalf("ordinary read replies: %v", ordinaryReplies)
+	}
+	ordinaryReady, ok := ordinaryReplies[0].(chatui.PreviewReadyMsg)
+	if !ok {
+		t.Fatalf("ordinary reply: %v", ordinaryReplies)
+	}
 	if cmd := img.answer(posted); cmd != nil || img.job == nil {
 		t.Fatal("linked request used the cache instead of starting a read")
 	}
 	if source := awaitRead().Source; source != chatimage.SourcePosted {
 		t.Fatalf("read source %q", source)
 	}
-	finish()
+	postedReplies := finish()
+	want := chatui.PreviewErrorMsg{Request: ordinaryReady.Request, Code: "evicted", Token: ordinaryReady.Token}
+	if len(postedReplies) != 2 || postedReplies[0] != want {
+		t.Fatalf("posted picture did not report eviction of the ordinary preview: %v", postedReplies)
+	}
 }

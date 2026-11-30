@@ -146,7 +146,7 @@ type TUISeams struct {
 	// clipboard policy.
 	Images *bool `yaml:"images,omitempty"`
 	// ImagePreviews is how many images a chat or follow view shows at once,
-	// default 1; showing one more closes the oldest.
+	// default 5; showing one more closes the oldest.
 	ImagePreviews *int `yaml:"image_previews,omitempty"`
 	// Legacy opt-outs remain deny-only to avoid silently enabling clipboard
 	// access when loading an existing file. New configs use only clipboard.
@@ -319,12 +319,12 @@ func (t *TUI) LayoutRestoreMode() string {
 var ErrImagePreviews = errors.New("seams.image_previews must be at least 1; to turn image previews off, set seams.images: false")
 
 // ImagePreviews is how many images a chat or follow view shows at once
-// (default 1).
+// (default 5).
 // A value below 1 is refused with ErrImagePreviews: callers then show no
 // previews and say why, as if images were off.
 func (t *TUI) ImagePreviews() (int, error) {
 	if t == nil || t.Seams.ImagePreviews == nil {
-		return 1, nil
+		return 5, nil
 	}
 	if n := *t.Seams.ImagePreviews; n >= 1 {
 		return n, nil
@@ -435,7 +435,7 @@ seams:
   images: true
   # How many images a chat or follow view shows at once (at least 1);
   # showing one more closes the oldest. To turn them off use images: false.
-  image_previews: 1
+  image_previews: 5
 
 markdown:
   # Draw admitted mermaid fences (flowcharts, sequence diagrams) as text

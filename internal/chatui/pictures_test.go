@@ -49,6 +49,11 @@ func TestChatLocalPicture(t *testing.T) {
 	if show != chipAction(msg.ID, 0) {
 		t.Fatalf("Show is %+v, not the message's picture chip", show)
 	}
+	x, y := screenCell(t, m, "[Show]")
+	move(m, x, y)
+	if !underlined(m.View().Content, "[Show]") {
+		t.Fatal("the hovered underline must start at the opening bracket")
+	}
 	m.activate(show)
 	if len(h.requests) == 0 {
 		t.Fatal("Show asked for nothing")
@@ -66,7 +71,7 @@ func TestChatLocalPicture(t *testing.T) {
 	if at < 0 || !strings.Contains(out[at:], "\U0010EEEE") {
 		t.Fatalf("the picture is not under its line:\n%s", out)
 	}
-	// While shown the caption stays without Show, and it hides the picture.
+	// While shown the caption still locates the picture, without Show.
 	body = m.body(msg, 80)
 	shown := ""
 	for _, l := range body.lines {

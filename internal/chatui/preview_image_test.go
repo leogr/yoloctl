@@ -443,7 +443,7 @@ func shownRows(m *Model, key string) []string {
 
 // Each chip of a message with several images is its own button: it shows
 // that image right under the line holding the chip, at the width of the
-// message text, and a click on it again hides it.
+// message text.
 func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 	m, h := previewModel(t)
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 256, MaxRows: 256})
@@ -699,62 +699,27 @@ func TestPreviewFollowsItsChipsRowInAWrappedParagraph(t *testing.T) {
 	}
 }
 
-// The pointer over a shown image marks nothing: its placeholder rows are
-// never underlined, neither when the image itself is hovered nor when its
-// chip is, and a click on the image still hides it.
-func TestHoveringAPreviewDoesNotUnderlineIt(t *testing.T) {
+func TestShownPreviewClosesFromItsCloseButton(t *testing.T) {
 	m, h := previewModel(t)
 	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 256, MaxRows: 256})
 	m.View()
 	m.runAction("image")
 	m.Update(PreviewReadyMsg{Request: h.requests[0].Request, Generation: 1, Token: "tok", ID: 3, Cols: 4, Rows: 2})
-	m.View()
-	var image, chip [2]int
-	found := false
-	for _, c := range targetCells(m, actPreview, previewMsgID) {
-		if row := m.lastTranscript[c[1]-m.layout.bodyTop+m.scroll]; isPreviewRow(row) {
-			if !found && rowHasPlaceholder(row) { // not the ✕ in the top border
-				image, found = c, true
-			}
-		} else {
-			chip = c
+	for _, label := range []string{string(kitty.Placeholder), "cat.png"} {
+		x, y := screenCell(t, m, label)
+		move(m, x, y)
+		if got := m.activeHover(); got != (hoverKey{}) {
+			t.Errorf("hovering %q found a target: %+v", label, got)
+		}
+		click(m, x, y)
+		if m.onlyPreview() == nil || len(h.released) != 0 {
+			t.Fatalf("clicking %q hid the image: released %v", label, h.released)
 		}
 	}
-	if !found || chip == ([2]int{}) {
-		t.Fatalf("no image or chip cells: %v", targetCells(m, actPreview, previewMsgID))
-	}
-	// targetCells gives each row's first action cell; for the image that is
-	// its indent's end, so step onto the image itself.
-	image[0]++
-	underlined := func() (imageRows, chipRuns int) {
-		for _, row := range m.lastTranscript {
-			for _, r := range m.hoverRow(row) {
-				if r.Style.Underline && isPreviewRow(row) {
-					imageRows++
-				}
-				if r.Style.Underline && !isPreviewRow(row) && r.Act.Kind == actPreview {
-					chipRuns++
-				}
-			}
-		}
-		return
-	}
-	move(m, image[0], image[1])
-	m.View()
-	if got := m.activeHover(); got != (hoverKey{}) {
-		t.Fatalf("hovering the image is a target: %+v", got)
-	}
-	if rows, _ := underlined(); rows != 0 {
-		t.Fatalf("hovering the image underlines %d image runs", rows)
-	}
-	move(m, chip[0], chip[1])
-	m.View()
-	if rows, chips := underlined(); rows != 0 || chips == 0 {
-		t.Fatalf("hovering the chip: %d image runs underlined, %d chip runs", rows, chips)
-	}
-	clickCell(m, image)
+	x, y := screenCell(t, m, "✕")
+	click(m, x, y)
 	if m.onlyPreview() != nil || strings.Join(h.released, ",") != "tok" {
-		t.Fatalf("a click on the image did not hide it: %+v released %v", m.onlyPreview(), h.released)
+		t.Fatalf("the close button did not hide the image: %+v released %v", m.onlyPreview(), h.released)
 	}
 }
 
@@ -773,15 +738,6 @@ func (m *Model) onlyPreview() *imagePreview {
 		return nil
 	}
 	return m.previews[len(m.previews)-1]
-}
-
-func rowHasPlaceholder(row transcriptRow) bool {
-	for _, r := range row.runs {
-		if strings.ContainsRune(r.Text, kitty.Placeholder) {
-			return true
-		}
-	}
-	return false
 }
 
 // noAutoPreviews marks every file now in the transcript as already asked

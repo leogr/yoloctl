@@ -128,6 +128,19 @@ func (m *model) sendImage(s *term.Session, f chatimage.Frame) (queued bool) {
 	return s.QueueImage(f)
 }
 
+// A pane that misses a placement update can no longer draw the host's
+// active images. Close its channel so it falls back to chips and captions.
+func (m *model) sendImagePlacement(s *term.Session, f chatimage.Frame) bool {
+	if m.sendImage(s, f) {
+		return true
+	}
+	s.CloseImageChannel()
+	for _, p := range m.imageRegistry.Release(s) {
+		m.images.deletes = append(m.images.deletes, p.ID)
+	}
+	return false
+}
+
 func (m *model) capabilityFrame() chatimage.Frame {
 	a := m.images.advertised
 	f := chatimage.Frame{Op: chatimage.OpCapability, Generation: a.generation, Supported: a.supported}
@@ -393,29 +406,39 @@ func (m *model) showPrepared(s *term.Session, f chatimage.Frame, generation uint
 		return nil
 	}
 	token := rand.Text()[:20]
-	placement := chatimage.Placement{ID: id, Rows: prepared.Rows, Cols: prepared.Cols, Token: token}
+	order := f.Order
+	if issued := m.imageHost.ids.Allocated(); order == 0 || order > issued {
+		order = issued
+	}
+	placement := chatimage.Placement{ID: id, Rows: prepared.Rows, Cols: prepared.Cols, Token: token, Order: order, Request: f.Request, Generation: generation}
 	evicted, _ := m.imageRegistry.Activate(s, placement, f.Chip, m.previewLimit())
 	for _, old := range evicted {
 		b.deletes = append(b.deletes, old.ID)
 	}
+	for _, old := range evicted {
+		if !m.sendImagePlacement(s, chatimage.Frame{Op: chatimage.OpError, Generation: old.Generation, Request: old.Request, Code: "evicted", Token: old.Token}) {
+			return nil
+		}
+	}
 	ready := imageReadyMsg{session: s, frame: chatimage.Frame{Op: chatimage.OpReady, Generation: generation, Request: f.Request,
-		Token: token, ID: id, Cols: placement.Cols, Rows: placement.Rows, Format: prepared.Format, Animated: prepared.Animated}}
+		Token: token, ID: id, Cols: placement.Cols, Rows: placement.Rows, Format: prepared.Format, Animated: prepared.Animated, Order: order}}
 	// The pane learns "ready" only after the transmit is written, so it
 	// never draws placeholder cells for an image the terminal lacks.
 	return tea.Sequence(tea.Raw(chatimage.TransmitSequence(id, prepared)), func() tea.Msg { return ready })
 }
 
-// imageReadyMsg follows a preview's transmit write; the ready frame goes out
-// only if the pane still holds that preview.
+// imageReadyMsg follows a preview's transmit write.
 type imageReadyMsg struct {
 	session *term.Session
 	frame   chatimage.Frame
 }
 
 func (m *model) imageReady(msg imageReadyMsg) {
+	// If the image was evicted, activation of its successor already
+	// completed the displaced request.
 	for _, p := range m.imageRegistry.Active(msg.session) {
 		if p.Token == msg.frame.Token {
-			m.sendImage(msg.session, msg.frame)
+			m.sendImagePlacement(msg.session, msg.frame)
 			return
 		}
 	}

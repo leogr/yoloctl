@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -36,6 +37,7 @@ type PreviewReadyMsg struct {
 	Token               string
 	ID                  uint32
 	Cols, Rows          int
+	Order               uint64 // host's placement order
 	// Format is what the host decoded: "gif" shows its first frame, labelled;
 	// Animated says the GIF has more frames.
 	Format   string
@@ -46,6 +48,7 @@ type PreviewReadyMsg struct {
 type PreviewErrorMsg struct {
 	Request uint64
 	Code    string
+	Token   string // an evicted placement's token
 }
 
 // PreviewShownMsg is the host telling a pane it answered hidden that it is
@@ -64,6 +67,7 @@ type PreviewRequest struct {
 	// the host fits the image inside it, keeping its aspect ratio, and
 	// never enlarges it beyond its own size.
 	Cols, Rows int
+	Order      uint64 // previous placement's order on a refit
 	// Auto marks a preview the chat asked for by itself: the host lets a
 	// person's request end it.
 	Auto bool
@@ -77,6 +81,8 @@ type imagePreview struct {
 	channel    string
 	request    uint64
 	generation uint64
+	order      uint64
+	hostPlaced bool
 	want       int    // the width in cells it was requested at
 	wantRows   int    // the height in cells it was requested at
 	token      string // empty while pending
@@ -221,6 +227,26 @@ func (m *Model) previewOf(key string, k int) *imagePreview {
 // previewLimit is how many previews the pane shows at once.
 func (m *Model) previewLimit() int { return max(m.opts.PreviewLimit, 1) }
 
+// makePreviewRoom reserves a place for a person-opened picture. A pending
+// automatic replacement has no placement to release and spends no place.
+func (m *Model) makePreviewRoom() tea.Cmd {
+	var oldest *imagePreview
+	places := 0
+	for _, p := range m.previews {
+		if p.hostPlaced || p.auto && p.order == 0 {
+			continue
+		}
+		if oldest == nil || p.order != 0 && (oldest.order == 0 || p.order < oldest.order) {
+			oldest = p
+		}
+		places++
+	}
+	if places >= m.previewLimit() {
+		return m.releaseOne(oldest)
+	}
+	return nil
+}
+
 // nextPreview is the chip the footer action shows next for msg: the first
 // not shown after the last one shown; -1 hides msg's previews once no other
 // can be shown.
@@ -294,13 +320,10 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 			m.say(levelInfo, "Image previews are not available in this terminal")
 			return nil
 		}
-		var cmds []tea.Cmd
-		for len(m.previews) >= m.previewLimit() {
-			cmds = append(cmds, m.releaseOne(m.previews[0]))
-		}
-		cmds = append(cmds, m.requestLocalPreview(msg, k, file, caption))
+		release := m.makePreviewRoom()
+		request := m.requestLocalPreview(msg, k, file, caption, 0)
 		m.keepChip = m.openedChip(msg, k)
-		return tea.Batch(cmds...)
+		return tea.Sequence(release, request)
 	}
 	if k < 0 || k >= len(arts) || !m.canPreview(msg) {
 		if !auto {
@@ -314,19 +337,16 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 		}
 		return nil
 	}
-	var cmds []tea.Cmd
-	for len(m.previews) >= m.previewLimit() {
-		cmds = append(cmds, m.releaseOne(m.previews[0]))
-	}
+	release := m.makePreviewRoom()
 	// Before the host decodes it, the name is the only hint of a GIF; a
 	// wrong guess is refitted when the ready reply names the format.
-	cmds = append(cmds, m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, auto))
+	request := m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, auto, 0)
 	if !auto {
 		// A picture the person opened keeps its chip line in view while
 		// the view follows the latest (keepOpenedChip).
 		m.keepChip = m.openedChip(msg, k)
 	}
-	return tea.Batch(cmds...)
+	return tea.Sequence(release, request)
 }
 
 // chipAnchor is where chip k of msg starts: its display line and byte.
@@ -433,28 +453,28 @@ func (m *Model) keepOpenedChip(transcript []transcriptRow, bodyHeight int) {
 
 // requestPreview asks the host for chip k of msg at the current width, with
 // room for the frame (and a GIF's caption in its border).
-func (m *Model) requestPreview(msg *Message, k int, gif, auto bool) tea.Cmd {
+func (m *Model) requestPreview(msg *Message, k int, gif, auto bool, order uint64) tea.Cmd {
 	arts := previewArtifacts(msg)
 	if k >= len(arts) {
 		// A picture chip (pictures.go), asked again by a resize.
 		if file, caption, ok := m.localPicture(msg, k); ok && !auto {
-			return m.requestLocalPreview(msg, k, file, caption)
+			return m.requestLocalPreview(msg, k, file, caption, order)
 		}
 		return nil
 	}
-	return m.requestArtifactPreview(msg, k, arts[k], auto, nil)
+	return m.requestArtifactPreview(msg, k, arts[k], auto, nil, order)
 }
 
 // requestArtifactPreview places the image under msg, while a linked image's
 // read names the verified publication in its original channel.
-func (m *Model) requestArtifactPreview(msg *Message, k int, art ArtifactRef, auto bool, posted *postedPicture) tea.Cmd {
+func (m *Model) requestArtifactPreview(msg *Message, k int, art ArtifactRef, auto bool, posted *postedPicture, order uint64) tea.Cmd {
 	m.previewSeq++
 	p := &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
-		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), auto: auto, file: notImageKey(art), posted: posted}
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), auto: auto, file: notImageKey(art), posted: posted, order: order}
 	m.previews = append(m.previews, p)
 	m.touch()
 	req := PreviewRequest{Request: p.request, Generation: p.generation, Channel: msg.Channel, MessageID: msg.ID,
-		Artifact: art, Chip: artifactLabel(&art), Cols: p.want, Rows: p.wantRows, Auto: auto}
+		Artifact: art, Chip: artifactLabel(&art), Cols: p.want, Rows: p.wantRows, Auto: auto, Order: order}
 	if posted != nil {
 		req.Channel, req.MessageID, req.Posted = posted.channel, posted.locator.Message, &posted.locator
 	} else {
@@ -465,14 +485,14 @@ func (m *Model) requestArtifactPreview(msg *Message, k int, art ArtifactRef, aut
 
 // requestLocalPreview asks the host for picture chip k of msg, the admitted
 // file at path.
-func (m *Model) requestLocalPreview(msg *Message, k int, file, caption string) tea.Cmd {
+func (m *Model) requestLocalPreview(msg *Message, k int, file, caption string, order uint64) tea.Cmd {
 	m.previewSeq++
 	p := &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
-		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), file: "file:" + file}
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), file: "file:" + file, order: order}
 	m.previews = append(m.previews, p)
 	m.touch()
 	return m.opts.PreviewImage(PreviewRequest{Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
-		MessageID: msg.ID, Path: file, Chip: caption, Cols: p.want, Rows: p.wantRows})
+		MessageID: msg.ID, Path: file, Chip: caption, Cols: p.want, Rows: p.wantRows, Order: order})
 }
 
 // resizePreview refits one shown preview at a time. The hosts share one
@@ -494,9 +514,9 @@ func (m *Model) resizePreview() tea.Cmd {
 		before := m.previewSeq
 		var request tea.Cmd
 		if p.posted != nil {
-			request = m.requestArtifactPreview(&m.messages[i], p.chip, p.posted.artifact, false, p.posted)
+			request = m.requestArtifactPreview(&m.messages[i], p.chip, p.posted.artifact, false, p.posted, p.order)
 		} else {
-			request = m.requestPreview(&m.messages[i], p.chip, p.isGIF(), p.auto)
+			request = m.requestPreview(&m.messages[i], p.chip, p.isGIF(), p.auto, p.order)
 		}
 		if m.previewSeq != before {
 			m.previewRefit = m.previewSeq
@@ -506,16 +526,19 @@ func (m *Model) resizePreview() tea.Cmd {
 	return nil
 }
 
-// releaseOne collapses preview p and tells the host to free its image. Its
-// file was marked when it was asked for, so it never shows by itself again.
-func (m *Model) releaseOne(p *imagePreview) tea.Cmd {
+func (m *Model) forgetPreview(p *imagePreview) bool {
 	i := slices.Index(m.previews, p)
 	if i < 0 {
-		return nil
+		return false
 	}
 	m.previews = slices.Delete(m.previews, i, i+1)
 	m.touch()
-	if p.token == "" || m.opts.ReleasePreview == nil {
+	return true
+}
+
+// releaseOne collapses preview p and tells the host to free its image.
+func (m *Model) releaseOne(p *imagePreview) tea.Cmd {
+	if !m.forgetPreview(p) || p.token == "" || m.opts.ReleasePreview == nil {
 		return nil
 	}
 	return m.opts.ReleasePreview(p.token)
@@ -613,8 +636,45 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			}
 			return nil, true
 		}
+		refit := p.order != 0
 		p.token, p.id, p.cols, p.rows, p.format, p.animated = msg.Token, msg.ID, msg.Cols, msg.Rows, msg.Format, msg.Animated
+		if msg.Order != 0 {
+			p.order = msg.Order
+			p.hostPlaced = true
+		}
+		if p.order == 0 {
+			p.order = m.previewOrder + 1
+		}
+		m.previewOrder = max(m.previewOrder, p.order)
+		slices.SortStableFunc(m.previews, func(a, b *imagePreview) int {
+			switch {
+			case a.order == 0 && b.order != 0:
+				return 1
+			case a.order != 0 && b.order == 0:
+				return -1
+			}
+			return cmp.Compare(a.order, b.order)
+		})
 		m.touch()
+		if p.hostPlaced {
+			return nil, true // host eviction names the displaced placement
+		}
+		var oldest *imagePreview
+		shown := 0
+		for _, other := range m.previews {
+			if other.token == "" {
+				continue
+			}
+			shown++
+			// A fresh Ready can arrive after its own placement was
+			// evicted. A refit already had its order before this read.
+			if oldest == nil && (!refit || other != p) {
+				oldest = other
+			}
+		}
+		if shown > m.previewLimit() {
+			return m.releaseOne(oldest), true
+		}
 		// The name guessed the format: Update's resizePreview refits once
 		// if the decoded one leaves a different number of rows (a GIF under
 		// another name, or a PNG named .gif).
@@ -624,7 +684,16 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			m.previewRefit = 0
 		}
 		p := m.previewByRequest(msg.Request)
-		if p == nil || p.token != "" {
+		if p == nil {
+			return nil, true
+		}
+		if msg.Code == "evicted" {
+			if p.token == "" || p.token == msg.Token {
+				m.forgetPreview(p)
+			}
+			return nil, true
+		}
+		if p.token != "" {
 			return nil, true
 		}
 		if p.posted != nil {
@@ -765,7 +834,7 @@ func (m *Model) previewRows(msg *Message, key string, line int, indent []run, p 
 func (m *Model) drawFramedPreview(msg *Message, key string, base int, indent []run, p *imagePreview) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
 	border := spaceview.Style{FG: t.Frame}
-	act := chipAction(msg.ID, p.chip) // ✕ and the picture hide it
+	act := chipAction(msg.ID, p.chip) // ✕ hides the picture
 	caption := ""
 	if p.isGIF() {
 		// An animated GIF shows its first frame and says so, widening the
@@ -785,7 +854,7 @@ func (m *Model) drawFramedPreview(msg *Message, key string, base int, indent []r
 			case chatimage.SegmentClose:
 				runs = append(runs, run{Text: seg.Text, Style: spaceview.Style{FG: t.Label, Bold: true}, Act: act})
 			case chatimage.SegmentCells:
-				runs = append(runs, run{Text: seg.Text, Style: cells, Act: act})
+				runs = append(runs, deco(seg.Text, cells))
 			case chatimage.SegmentCaption:
 				runs = append(runs, deco(seg.Text, spaceview.Style{FG: t.Dim}))
 			default:
@@ -1020,8 +1089,8 @@ func swapText(dl displayLine, s, e int, text string) displayLine {
 // the latest messages (following, no window or Your call view over them):
 // someone reading older messages gets no automatic preview and no rows move
 // under them. Never a ≡ chip, a refused file, a file the person hid or one
-// already asked for; one automatic request at a time; and it never takes a
-// place the person's own previews hold (only an automatic one gives way).
+// already asked for. One automatic request can be outstanding. At the
+// limit, a successful arrival replaces the oldest shown preview.
 // The host refuses it from a chat in a background tab.
 func (m *Model) autoPreview() tea.Cmd {
 	if m.opts.PreviewImage == nil || !m.previewCap.Supported || !m.trueColor || m.source ||
@@ -1092,21 +1161,12 @@ func (m *Model) autoChip(key string, act action) (cmd tea.Cmd, image bool) {
 	if !m.canPreview(msg) || m.autoTried[notImageKey(arts[k])] || m.previewOf(key, k) != nil {
 		return nil, true
 	}
-	if len(m.previews) >= m.previewLimit() {
-		// Only an automatic preview gives way to another; the person's stay.
-		var oldest *imagePreview
-		for _, p := range m.previews {
-			if p.auto {
-				oldest = p
-				break
-			}
-		}
-		if oldest == nil {
-			return nil, true // the person's previews hold every place
-		}
-		m.markAutoTried(notImageKey(arts[k]))
-		return tea.Batch(m.releaseOne(oldest), m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, true)), true
+	// With every place in use, wait for pending work to settle so the
+	// ready path can replace the oldest shown preview. The host also keeps
+	// its placements bounded and evicts on success.
+	if len(m.previews) >= m.previewLimit() && slices.ContainsFunc(m.previews, func(p *imagePreview) bool { return p.token == "" }) {
+		return nil, true
 	}
 	m.markAutoTried(notImageKey(arts[k]))
-	return m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, true), true
+	return m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, true, 0), true
 }

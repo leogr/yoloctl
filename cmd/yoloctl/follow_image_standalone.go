@@ -48,7 +48,7 @@ func followPictureMsg(msg tea.Msg) tea.Msg {
 	case chatui.PreviewReadyMsg:
 		return followview.PictureReadyMsg{Request: m.Request, Generation: m.Generation, Token: m.Token, ID: m.ID, Cols: m.Cols, Rows: m.Rows, Format: m.Format, Animated: m.Animated}
 	case chatui.PreviewErrorMsg:
-		return followview.PictureErrorMsg{Request: m.Request, Code: m.Code}
+		return followview.PictureErrorMsg{Request: m.Request, Code: m.Code, Token: m.Token}
 	}
 	return msg
 }

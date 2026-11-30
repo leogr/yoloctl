@@ -28,14 +28,16 @@ socket-pair channel named by `YOLOCTL_TUI_IMAGE_FD`; other sessions get neither
 descriptor nor variable, which is removed even when the TUI's own environment
 has it. Frames are a 4-byte length plus strict JSON of at most
 16 KiB, version 1, with a closed set of operations: the host sends capability,
-ready and error; the child sends preview (validated room, disk, human and
-channel identities, channel name, message, artifact UUID, hash and 1 B–4 MiB
-size) and
-release (a host-issued token). Fields of another operation, unknown keys,
+ready, error and shown; the child sends preview and release (a host-issued
+token). A posted preview carries validated room, disk, human and channel
+identities, channel name, message, artifact UUID, hash and 1 B–4 MiB size.
+A linked file preview carries a clean absolute path and printable caption.
+Either preview may carry the previous placement order for a refit. Fields of
+another operation, unknown keys,
 trailing data or the wrong direction close the channel; the session itself
 continues, and closing it never joins a blocked handler. The child claims the
-descriptor once and removes the variable. Frames carry no image bytes, paths,
-URLs, argv or terminal sequences. [4](#source-4) [5](#source-5)
+descriptor once and removes the variable. Frames carry no image bytes, URLs,
+argv or terminal sequences. [4](#source-4) [5](#source-5)
 
 [FACT] Only the outer TUI, which owns the host terminal, probes it, at most
 once and never again after an outcome. It sends XTVERSION and a non-storing
@@ -51,7 +53,7 @@ counts, and a cell measurement re-checks the probe as soon as it arrives.
 [FACT] The TUI gives the channel only to native chat panes and Follow panes
 (their [linked pictures](markdown-images.md)), and only while
 `seams.images` (default on, read when the TUI starts) allows previews;
-`seams.image_previews` (default 1, below 1 refused) is how many a pane shows. Their frames
+`seams.image_previews` (default 5, below 1 refused) is how many a pane shows. Their frames
 wait in a 16-frame inbox until the event loop drains it; frames to a pane
 wait in that pane's own 64-frame queue, written in order by its own writer
 with a 2-minute fail-safe per write, so a pane that stops reading (a chat
@@ -62,9 +64,14 @@ first pane with the channel starts the probe; each live pane is sent the capabil
 per generation (counted only when the frame was queued), which changes when support changes. Preview requests wait
 (at most 8) for the probe, then get `stale` for an old generation,
 `unsupported`, or are fetched (see the chat image fetch digest). A release
-removes a preview only with its token, and a pane that ends releases its
-registration. The chat child claims the channel before anything else and,
-for now, discards host frames. [9](#source-9)
+removes a preview only with its token. Ready carries the host's placement
+order. Chat supplies the previous order on a refit. When the host replaces
+a placement it reports `evicted` with that placement's request and token.
+The view drops the matching pending request or frame, even when the frame
+had already received Ready. Failure to queue a placement update closes the
+image channel and releases that pane's placements. Ending a pane also
+releases its registration. Chat and Follow claim the channel before starting
+helpers and relay host replies to their view models. [9](#source-9)
 
 [FACT] IDs route cells to images; they are not secrets. The filter changes
 presentation only: native cells, history and copy keep the original
@@ -73,10 +80,10 @@ characters (copy maps them to chips, see the terminal selection digest).
 
 ## Sources
 
-1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L279) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
+1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L291) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
 2. <a id="source-2"></a> [frames.go](../../internal/tui/frames.go#L53-L122) — `consoleDisplayFrame`, `sessionFrame`, `filterImages`; `View` captures in tui.go.
 3. <a id="source-3"></a> [image_filter_test.go](../../internal/tui/image_filter_test.go#L1) — owner, forging pane, console, composed view, release and a placeholder title; `emulator.Title` and the browser popup URL use `NeutralizeText`.
-4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L361) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
+4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L370) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
 5. <a id="source-5"></a> [session.go](../../internal/tui/term/session.go#L638-L670) — `Options.OnImage`, channel setup in `Start`, reader, close in `pump`, `SendImage`, `QueueImage` and the per-pane writer; image_channel_test.go with a real child.
 6. <a id="source-6"></a> [detect.go](../../internal/chatimage/detect.go#L1) — `ParseTerminalVersion`, `Terminal.Supported`, `Probe`; ids.go `IDs`; detect_test.go.
 7. <a id="source-7"></a> [image_probe.go](../../internal/tui/image_probe.go#L1) — `startImageProbe`, `imageProbeMsg`, `checkImageProbe`, `imagesSupported`; image_probe_test.go.

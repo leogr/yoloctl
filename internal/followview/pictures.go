@@ -54,6 +54,7 @@ type PictureReadyMsg struct {
 type PictureErrorMsg struct {
 	Request uint64
 	Code    string
+	Token   string // an evicted placement's token
 }
 
 // picture is one occurrence's picture: pending while token is empty.
@@ -150,7 +151,7 @@ func (v picturesView) ambiguous(totals map[string]int) []string {
 
 // imagePolicy classifies picture references for one parse, counting each
 // group's references in totals: a web address stays a link (web pictures
-// come later), a shown picture keeps its caption (which hides it), an
+// come later), a shown picture keeps its caption, an
 // admitted local file shows Show when pictures are supported, one not yet
 // checked asks for admission as a link would, and any other is the caption
 // alone.
@@ -239,8 +240,11 @@ func placePictures(rows []markdownview.BodyRow, doc markdownview.Document, pics 
 				}
 			}
 			if a := run.Act; a.Kind == markdownview.IntentImage {
-				if _, ok := pics.shown[a.Extra]; ok && !slices.Contains(pending, a.Extra) {
-					pending = append(pending, a.Extra)
+				if _, ok := pics.shown[a.Extra]; ok {
+					if !slices.Contains(pending, a.Extra) {
+						pending = append(pending, a.Extra)
+					}
+					row.Runs[k].Act = markdownview.Action{} // the caption locates the frame
 				}
 			}
 		}
@@ -258,8 +262,8 @@ func placePictures(rows []markdownview.BodyRow, doc markdownview.Document, pics 
 // frameCols is what the frame adds to a picture's width.
 const frameCols = 4
 
-// framedPicture is a shown picture's frame as decor rows of line; ✕ and the
-// cells hide it. A GIF says so on the frame's border, as in chat.
+// framedPicture is a shown picture's frame as decor rows of line. ✕ hides
+// it. A GIF says so on the frame's border, as in chat.
 func framedPicture(line int, key string, p picture, theme spaceview.Theme, width int, method ansi.Method) []markdownview.BodyRow {
 	hide := markdownview.Action{Kind: markdownview.IntentImage, Value: pictureDestination(key), Extra: key}
 	border := spaceview.Style{FG: theme.Frame}
@@ -279,7 +283,7 @@ func framedPicture(line int, key string, p picture, theme spaceview.Theme, width
 			case chatimage.SegmentClose:
 				runs = append(runs, markdownview.Run{Text: seg.Text, Style: spaceview.Style{FG: theme.Label, Bold: true}, Act: hide})
 			case chatimage.SegmentCells:
-				runs = append(runs, markdownview.Run{Text: seg.Text, Style: cells, Act: hide})
+				runs = append(runs, markdownview.Deco(seg.Text, cells))
 			case chatimage.SegmentCaption:
 				runs = append(runs, markdownview.Run{Text: seg.Text, Style: spaceview.Style{FG: theme.Dim}})
 			default:
@@ -475,6 +479,15 @@ func (m *Model) picturesUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		// Asked for an area the view has left meanwhile: asked again.
 		return tea.Batch(m.work(false, true), m.refitPictures()), true
 	case PictureErrorMsg:
+		if msg.Code == "evicted" {
+			for key, p := range m.pics.byKey {
+				if p.request == msg.Request && (p.token == "" || p.token == msg.Token) {
+					delete(m.pics.byKey, key)
+					return tea.Batch(m.work(false, true), m.refitPictures()), true
+				}
+			}
+			return m.refitPictures(), true
+		}
 		key, p := m.pictureByRequest(msg.Request)
 		if p == nil {
 			// Nobody waits for it now: a refit it held up goes on.

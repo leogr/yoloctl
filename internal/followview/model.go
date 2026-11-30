@@ -916,7 +916,7 @@ func (m *Model) placeAnchor() {
 
 // commandChips are the view's command chips and picture Shows in document
 // order: Show chips carry their hint in Extra, which links never do, and a
-// picture's Show, ✕ and cells are one action named by its occurrence.
+// picture's Show and ✕ are one action named by its occurrence.
 func (m *Model) commandChips() []markdownview.Action {
 	if m.view == nil || m.source {
 		return nil

@@ -149,7 +149,7 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	}
 	row, _ := m.rowAt(mo.Y)
 	p, ok := m.pointAt(mo.X, mo.Y)
-	act := actionAt(m.widthMethod, row.runs, mo.X)
+	act := m.transcriptAction(row, mo.X)
 	// An unloaded reference click keeps the previous highlight. A drag
 	// or navigation to a loaded message still replaces or clears it.
 	if act.Kind != actRef && act.Kind != actReply && act.Kind != markdownview.IntentFormatMark {
@@ -260,7 +260,7 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		if d.act.Kind == markdownview.IntentFormatMark {
 			return nil
 		}
-		if act := actionAt(m.widthMethod, row.runs, mo.X); act.Kind != actNone && act == d.act && d.generation == m.generation {
+		if act := m.transcriptAction(row, mo.X); act.Kind != actNone && act == d.act && d.generation == m.generation {
 			return m.activate(act)
 		}
 		m.sel = nil
@@ -274,6 +274,21 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		return nil
 	}
 	return m.clickHit(h, mo)
+}
+
+// A shown chip stays in the layout to locate its preview. Only the frame's
+// close button is a mouse target for that preview.
+func (m *Model) transcriptAction(row transcriptRow, col int) action {
+	act := actionAt(m.widthMethod, row.runs, col)
+	if act.Kind == actPreview && !isPreviewRow(row) {
+		chip, err := strconv.Atoi(act.Extra)
+		if err == nil {
+			if p := m.previewOf(row.key, chip); p != nil && p.token != "" {
+				return action{}
+			}
+		}
+	}
+	return act
 }
 
 func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
