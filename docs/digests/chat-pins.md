@@ -50,8 +50,8 @@ rows do not create transcript messages or admit links or command cards.
 4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
 6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L63-L313).
-7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1203).
-8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L54-L79).
-9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L201-L210).
-10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L601-L604).
+7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1205).
+8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L56-L82).
+9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L216-L225).
+10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L603-L606).
 11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L546) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go.

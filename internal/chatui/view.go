@@ -60,6 +60,7 @@ const (
 	hitFormatMark // a generated glyph with a hover hint
 	hitStatus     // the status message’s ✕ in the separator line
 	hitPanelView  // the panel's Your call or Pinned row; id is panelYourCall or panelPinned
+	hitNav        // a back or forward chip; id is "back" or "forward"
 )
 
 // hit is one click target of the last frame, covering cells [x0, x1) of
@@ -282,6 +283,7 @@ func (m *Model) View() tea.View {
 	}
 	selStyle := m.selectionStyle()
 	focused := m.focusedChoice()
+	nav := m.navPlan(transcript, tw)
 	for i := range bodyHeight {
 		line := strings.Repeat(" ", tw)
 		if j := scroll + i; j < len(transcript) {
@@ -302,7 +304,7 @@ func (m *Model) View() tea.View {
 				runs = slices.Clone(runs)
 				m.paintButtonFocus(runs, focused)
 			}
-			line = paint(m.widthMethod, runs, tw, row.fill, f, selStyle)
+			line = paint(m.widthMethod, m.navRuns(nav, j, top+i, tw, runs), tw, row.fill, f, selStyle)
 		}
 		if panel > 0 {
 			// The panel is on the left: it, its divider, then the transcript.
@@ -711,8 +713,18 @@ func (m *Model) composerDivider(w, y int) string {
 		}
 		live := hoverRuns([]run{deco(c.label, spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true})}, m.hovered(hitTop, 0, "live"))
 		m.hits = append(m.hits, hit{x0: x, x1: x + pw, y: y, area: hitTop, id: "live"})
-		left = withChip(left, x)
-		out := append(slicesCloneRuns(left), deco(strings.Repeat("─", x-runsWidth(m.widthMethod, left)), frame))
+		// While back is possible, a "‹" sits just before the jump: the reader
+		// is away from the latest messages, which is when back exists.
+		limit, back := x, len(m.back) > 0 && runsWidth(m.widthMethod, left)+1 <= x-4
+		if back {
+			limit = x - 4
+		}
+		left = withChip(left, limit)
+		out := append(slicesCloneRuns(left), deco(strings.Repeat("─", limit-runsWidth(m.widthMethod, left)), frame))
+		if back {
+			m.hits = append(m.hits, hit{x0: x - 4, x1: x - 1, y: y, area: hitNav, id: "back"})
+			out = append(append(out, m.navBackChip()...), deco("─", frame))
+		}
 		out = append(append(out, live...), deco(strings.Repeat("─", w-x-pw-runsWidth(m.widthMethod, right)), frame))
 		return paint(m.widthMethod, append(out, right...), w, 0, nil, spaceview.Style{})
 	}

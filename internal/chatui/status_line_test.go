@@ -121,12 +121,12 @@ func TestStatusLevelsForHeadsUpAndWaiting(t *testing.T) {
 	r := newJumpRig(t, "#space")
 	m := r.m
 	m.Update(ConnectionMsg{})
-	m.lookupReference("missing")
+	m.lookupReference("missing", nil)
 	if m.noticeLevel != levelNotice || !strings.Contains(m.notice, "disconnected") {
 		t.Fatalf("heads-up: level %d %q", m.noticeLevel, m.notice)
 	}
 	m.Update(ConnectionMsg{Connected: true})
-	m.lookupReference("missing")
+	m.lookupReference("missing", nil)
 	if m.noticeLevel != levelWait {
 		t.Fatalf("opening a message: level %d %q", m.noticeLevel, m.notice)
 	}

@@ -472,7 +472,7 @@ func (m *Model) activatePinned(index int) tea.Cmd {
 	}
 	if index < len(list.items) {
 		m.overlay = nil
-		return m.lookupReferenceFor(list.items[index].MsgID, true)
+		return m.lookupReferenceFor(list.items[index].MsgID, true, nil)
 	}
 	if index == len(list.items) && list.next != "" {
 		list.ask = list.next

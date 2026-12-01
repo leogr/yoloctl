@@ -63,13 +63,13 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L18-L351) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `underlineWords`, `wordSpan`, `hoverRow`, `hoverHint`.
-2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L34-L265) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
-3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L131-L1043) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
-4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L442-L575) — `overlayLines`, `settingsView`.
+1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L18-L358) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `underlineWords`, `wordSpan`, `hoverRow`, `hoverHint`.
+2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L34-L274) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
+3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L132-L1055) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
+4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L444-L577) — `overlayLines`, `settingsView`.
 5. <a id="source-5"></a> [Folds in the editor](../../internal/chatui/editor.go#L23-L452) — `fold`, `stops`, `widen`, `shifted`, `replace`, `lineStart`, `word`, `wordStart`, `kill`, `restore`, `expandFold`, `foldPaste`.
 6. <a id="source-6"></a> [Composer layout](../../internal/chatui/render.go#L18) — `draftRow`, `stopAt`, `chipLabel`, `fitLabel`, `draftLayout`.
-7. <a id="source-7"></a> [Paste, keys and commands](../../internal/chatui/model.go#L900) — `tea.PasteMsg`, `alt+p`, `slashCommand`; `hitFold` in mouse.go `clickHit`; padding in view.go `View`.
+7. <a id="source-7"></a> [Paste, keys and commands](../../internal/chatui/model.go#L903) — `tea.PasteMsg`, `alt+p`, `slashCommand`; `hitFold` in mouse.go `clickHit`; padding in view.go `View`.
 8. <a id="source-8"></a> [Checkpoint regressions](../../internal/chatui/checkpoint_ui_test.go#L45) — mark, glyphs, hover, overlays, pastes and joins.
 9. <a id="source-9"></a> [Composer regressions](../../internal/chatui/composer_test.go#L139) — `TestComposerHasPaddingAboveThePrompt`; `TestComposerKeepsOneBlankRowBelowTheDraft` in ui_package_test.go.
 10. <a id="source-10"></a> [Participant line scrolling](../../internal/chatui/marquee.go#L171-L227) — `roleText`, `settleMarquee`, `marqueeAdvance`; the NoMotion hint in hover.go `hoverHint` L274-L277.

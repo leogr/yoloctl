@@ -279,6 +279,13 @@ func (m *Model) hoverHint() []run {
 		if m.notice != "" {
 			name, what = "✕", "click or Esc to dismiss the message"
 		}
+	case hitNav:
+		if m.drawn(hitNav, h.id) {
+			name, what = "‹ Back", "click, Esc or Ctrl+[ to go back to where you were"
+			if h.id == "forward" {
+				name, what = "› Forward", "click to go to the message you left"
+			}
+		}
 	case hitReplyCancel:
 		name, what = "✕", "click to cancel the reply"
 	case hitFold:

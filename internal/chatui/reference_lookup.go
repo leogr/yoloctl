@@ -24,11 +24,13 @@ type referenceLookup struct {
 	channels   []string // current request first, then the rest of the snapshot
 	// page and pageChannel name the page request once the search found it.
 	page, pageChannel string
-	// origin is the view the click left, recorded when the jump completes;
-	// back is set instead when the fetch returns to a back entry.
-	origin backEntry
-	back   *backEntry
-	pinned bool
+	// origin is the view the click (or the return) left, recorded when the
+	// move completes; back or forward is set when the fetch goes to an
+	// entry of that list.
+	origin  backEntry
+	back    *backEntry
+	forward *backEntry
+	pinned  bool
 }
 
 const (
@@ -47,11 +49,11 @@ func (m *Model) clearReference() {
 	m.reference = nil
 }
 
-func (m *Model) lookupReference(target string) tea.Cmd {
-	return m.lookupReferenceFor(target, false)
+func (m *Model) lookupReference(target string, via *linkVia) tea.Cmd {
+	return m.lookupReferenceFor(target, false, via)
 }
 
-func (m *Model) lookupReferenceFor(target string, pinned bool) tea.Cmd {
+func (m *Model) lookupReferenceFor(target string, pinned bool, via *linkVia) tea.Cmd {
 	switch {
 	case m.reference != nil:
 		m.say(levelWait, "Still opening the previous message")
@@ -71,6 +73,7 @@ func (m *Model) lookupReferenceFor(target string, pinned bool) tea.Cmd {
 		channels = m.joinedReferenceChannels()
 	}
 	r := &referenceLookup{id: rand.Text(), target: target, channels: channels, origin: m.snapshot(), pinned: pinned}
+	r.origin.via = via // the clicked link, for the forward chip once back
 	m.reference = r
 	m.say(levelWait, noticeOpening)
 	return m.nextReference()
@@ -153,11 +156,17 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 	if r.back != nil && (len(m.back) == 0 || m.back[len(m.back)-1].seq != r.back.seq) {
 		return // the places to go back to changed meanwhile
 	}
+	if r.forward != nil && (len(m.fwd) == 0 || m.fwd[len(m.fwd)-1].seq != r.forward.seq) {
+		return // the places ahead changed meanwhile
+	}
 	if msg.Err != nil {
 		m.say(levelWarn, "Couldn't open that message: "+oneLine(msg.Err.Error()))
 		return
 	}
 	if !slices.ContainsFunc(msg.Messages, func(x Message) bool { return x.ID == r.target }) {
+		if r.forward != nil {
+			m.fwd = m.fwd[:len(m.fwd)-1] // it is gone: forward stops offering it
+		}
 		m.referenceMissing(r)
 		return
 	}
@@ -185,10 +194,16 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 	} else {
 		m.showWindow(page)
 	}
-	if r.back != nil {
+	switch {
+	case r.back != nil:
 		m.back = m.back[:len(m.back)-1] // the return applies only now
 		m.restore(*r.back)
-	} else {
+		m.appendForward(r.origin)
+	case r.forward != nil:
+		m.fwd = m.fwd[:len(m.fwd)-1]
+		m.restore(*r.forward)
+		m.appendBack(r.origin)
+	default:
 		m.selectLoaded(r.target)
 		m.pushBack(r.origin)
 	}

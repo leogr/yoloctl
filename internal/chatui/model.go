@@ -408,9 +408,12 @@ type Model struct {
 	reference         *referenceLookup
 	referencePreviews referencePreviews
 	// back is where Esc returns after jumps to messages, newest last;
-	// backSeq numbers its entries.
+	// backSeq numbers its entries. fwd holds the places going back left,
+	// newest last, for forward; pendingVia is the link a click is opening.
 	back        []backEntry
+	fwd         []backEntry
 	backSeq     uint64
+	pendingVia  *linkVia
 	lastRefresh time.Time
 	opts        Options
 	// previewCap is the host's image capability; previews are the pane's
@@ -1086,7 +1089,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		oldAccount, oldRoom := m.opts.Account, m.opts.RoomID
 		m.clearPins()
 		m.clearReference()
-		m.dropBack()
+		m.dropHistory()
 		m.opts.Nick = msg.Nick
 		if msg.RoomID != "" {
 			m.opts.RoomID = msg.RoomID
@@ -1186,7 +1189,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 	m.endStopProbe()
 	m.captureAnchor()
 	m.clearReference()
-	m.dropBack() // positions read before a new stream may not mean the same
+	m.dropHistory() // positions read before a new stream may not mean the same
 	m.connected = msg.Connected
 	m.ownState, m.ownReason = "unknown", ""
 	if msg.Connected {
@@ -1316,6 +1319,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	e := &m.editor
 	k.Mod &^= tea.ModCapsLock | tea.ModNumLock
+	if k.Code == '[' && k.Mod == tea.ModCtrl {
+		// The same key as Esc in a terminal; some report it apart. Every
+		// Esc path (prompts, panels, back) takes it.
+		k = tea.KeyPressMsg{Code: tea.KeyEscape}
+	}
 	// The repeats of an Enter that showed a file or ran a command are its
 	// own, whatever is selected or focused by then (the action may be gone):
 	// only a fresh press acts again.
@@ -2608,5 +2616,5 @@ func (m *Model) jumpToLatest() {
 	m.clearReference() // a jump still being fetched must not take the reader away again
 	m.endWindow()
 	m.follow, m.unread, m.unreadMentions, m.anchor = true, 0, 0, nil
-	m.dropBack()
+	m.dropHistory()
 }

@@ -296,7 +296,9 @@ reference on the clipboard; a click on one, or on `msgid:` and the full ID,
 goes to its message in its channel and highlights it, also when the message is
 older than the ones shown: it is fetched from the joined channels' history and
 shown in context in place of the latest ones until the reader returns. Esc goes
-back to where the click was [61](#source-61). An `@N` number is
+back to where the click was [61](#source-61); going back keeps a way forward,
+offered by chips on the messages and before Jump to latest and by the
+mouse's side buttons [85](#source-85). An `@N` number is
 plain text [24](#source-24). A reference to a message
 loaded in the same channel shows in its place as `↗ author: text…` (from another
 open channel `↗ #channel · author: text…`). If the target is unloaded,
@@ -667,3 +669,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 82. <a id="source-82"></a> [Channel management in Chat](../digests/chat-channel-management.md).
 83. <a id="source-83"></a> [TUI named layouts](../digests/tui-named-layouts.md).
 84. <a id="source-84"></a> [Activity view](../digests/activity-view.md).
+85. <a id="source-85"></a> [Chat back and forward](../digests/chat-back-forward.md).

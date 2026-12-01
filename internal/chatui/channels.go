@@ -265,7 +265,7 @@ func (m *Model) switchTo(name string) {
 // chooseChannel is the person choosing a channel by hand: the places a jump
 // to a message left are not where Esc returns any more.
 func (m *Model) chooseChannel(name string) tea.Cmd {
-	m.dropBack()
+	m.dropHistory()
 	return m.selectChannel(name)
 }
 

@@ -189,6 +189,15 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	if mo.Button == tea.MouseRight {
 		return m.details(mo, h, onTarget)
 	}
+	// The mouse's side buttons go back and forward, as in a browser.
+	switch mo.Button {
+	case tea.MouseBackward:
+		cmd, _ := m.goBack()
+		return cmd
+	case tea.MouseForward:
+		cmd, _ := m.goForward()
+		return cmd
+	}
 	if mo.Button != tea.MouseLeft {
 		return nil
 	}
@@ -327,6 +336,10 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 			if act.Kind == markdownview.IntentRun {
 				return m.runChipIn(act, row.key, row.line)
 			}
+			if act.Kind == actRef || act.Kind == actReply {
+				// The forward chip returns to this link once the reader is back.
+				m.pendingVia = &linkVia{key: row.key, to: act.Value, token: m.linkTokenAt(row, m.transcriptCol(mo.X))}
+			}
 			before := m.inflight
 			cmd := m.activate(act)
 			if act.Kind == actChoice && act.Value != "" {
@@ -450,6 +463,14 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 		if h.id == m.dismissID() {
 			m.clearNotice() // only the message: a reply, highlight or jump stays
 		}
+	case hitNav:
+		if h.id == "forward" {
+			cmd, _ := m.goForward()
+			return cmd
+		}
+		m.clearNotice()
+		cmd, _ := m.goBack()
+		return cmd
 	case hitReplyCancel:
 		m.replyRevision++
 		m.replyTo = ""
@@ -548,6 +569,7 @@ func (m *Model) activate(act action) tea.Cmd {
 // becomes the place Esc returns to.
 func (m *Model) showMessage(id string) tea.Cmd {
 	origin := m.snapshot()
+	origin.via, m.pendingVia = m.pendingVia, nil
 	if m.selectHeld(id) {
 		m.sel = nil
 		m.clearReference()
@@ -574,7 +596,7 @@ func (m *Model) showMessage(id string) tea.Cmd {
 		}
 		return cmd
 	}
-	return m.lookupReference(id)
+	return m.lookupReference(id, origin.via)
 }
 
 // selectHeld selects message id in the visible channel: in the list shown,

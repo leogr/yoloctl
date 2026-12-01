@@ -113,6 +113,8 @@ var helpSections = []struct {
 		{"Reopen · Shift+Tab, r/Enter", "When disconnected, click Reopen or focus it with Shift+Tab, then r/Enter. Tab/Esc returns to the draft. Nothing is resent."},
 		{"PgUp  PgDn  wheel", "Scroll; at the top, the page before the oldest message loads"},
 		{"Alt+End  Esc  click ↓", "Jump to the latest messages, keeping the draft, reply and selection. Scrolled back, the view stays put as messages arrive."},
+		{"Esc  Ctrl+[  click ‹  mouse back", "After a jump to a message, go back to where you were (‹ back to where you were on the message, ‹ before Jump to latest). On a Mac, Ctrl keys need no Option setting."},
+		{"click ›  mouse forward", "After going back, go to the message you left again (› again after the link you clicked)."},
 		{"Ctrl+S", "Show messages as rendered Markdown or as their source"},
 		{"For me  Alt+M", "Show only the loaded messages you sent or that @mention you, and loaded replies to those: For me beside the channel name on the composer divider, or Alt+M; again shows everything."},
 		{"Alt+F  /filter", "Choose one or more people: a message shows when any of them sent it or is @mentioned in it, or when it replies to a loaded message shown. In the picker Space checks, Enter applies, Esc cancels. A card's Filter messages chooses its participant. Each channel keeps its own; ✕ or All messages shows everything again. Page Up still loads the page before the oldest message."},
