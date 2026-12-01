@@ -441,14 +441,24 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 	for _, l := range m.markedMessageRows(r.choices.Prompt, spaceview.Style{FG: t.Bright, Bold: true}, inner) {
 		out = append(out, row(l...))
 	}
-	// Write a reply follows the answer buttons. Open message and Dismiss are
-	// links below them. A conflict offers its two actions as buttons.
+	// The detail is the question's thread: its replies follow it, and the
+	// actions come after the whole thread.
+	threadStart := len(out)
+	if out = m.appendYourCallThread(out, r, self, inner, lead); len(out) > threadStart {
+		out = append(out, spacer)
+	}
+	// Buttons end at Write a reply; the actions after it (Open message,
+	// Dismiss) are links below them. A conflict offers its two actions as
+	// buttons.
 	split := len(actions)
 	var completed []run
 	if o.conflict == nil || *o.conflict != r.key {
-		split = len(r.choices.Labels) + 1
+		if i := slices.IndexFunc(actions, func(a yourCallAction) bool { return a.id == "write" }); i >= 0 {
+			split = i + 1
+		}
 		if r.answer != nil {
-			split = 1 // only Write a reply is actionable
+			// Answered: the labels show the answer, and only Write a reply
+			// is actionable (actions holds no answers).
 			for _, label := range r.choices.Labels {
 				chosen := r.answer.matches(label)
 				completed = append(completed, deco(label, spaceview.DialogButtonStyle(t, chosen, !chosen)))

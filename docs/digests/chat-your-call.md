@@ -1,6 +1,6 @@
 # Chat Your call view
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes; kept scan and the no-action footer re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60`; reply actions re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Detail Markdown was re-read at `0b134d673abc0919a49a371d2a293d261ec21198` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes; kept scan and the no-action footer re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60`; reply actions re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Detail Markdown was re-read at `0b134d673abc0919a49a371d2a293d261ec21198` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes. The thread detail on `160383aaa21a85011a6cfd65433659b1c24b4096` and accompanying changes.
 
 [FACT] The view lists the boxes (also [outside the room](chat-your-call-outside.md))
 and questions waiting on the local account
@@ -50,7 +50,17 @@ Act here. Selecting or opening never moves the list. Under BOXES and QUESTIONS h
 detail wraps its header and renders the question's Markdown context with
 the transcript renderer, omitting a leading mention of this account. Command
 cards are decided on the original fence and placed in the trimmed context. The
-prompt and answer buttons follow, then `Write a reply`. Long labels wrap
+prompt follows, then the question's thread: each loaded message in either
+list of its channel whose reply chain reaches the question, oldest first,
+with its transcript header and body, once even when both lists hold it; a
+reply to a reply names its parent from either list. A reply's own question
+shows its prompt and answers as text, and a reply not sent or uncertain keeps
+its reason line. A chain that stops at a message not
+loaded is left out. A question in a paged-back window
+that does not join the live list gets one line, "Earlier replies are not
+loaded in #channel", before the live list's replies. The thread's links,
+authors and command cards do nothing there, as in the context. The answer
+buttons and `Write a reply` follow the thread. [10](#source-10) Long labels wrap
 within their buttons. `Open message` and
 `Dismiss` are links. A box shows its wait,
 its report time under "reported at", its screen and its actions. The frame
@@ -90,3 +100,4 @@ Membership is checked again before acting. [1](#source-1) [4](#source-4) [8](#so
 7. <a id="source-7"></a> [Frame regressions](../../internal/chatui/yourcall_frame_test.go#L1) — `TestYourCallSharedScanDrawsTheSame` (random events, with and without sharing), `TestYourCallSharedScanEndsWithItsView`; yourcall_click_test.go.
 8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2032) — `sendDraftWithHistory`, `onLive` in window.go; regressions in choice_review_test.go.
 9. <a id="source-9"></a> [Markdown frame parity](../../internal/chatui/yourcall_markdown_test.go#L14) — the transcript and the detail draw the same table, code, link, posted image chip and format marks at the same text width in both layouts. Tests also cover a shown image before the choices and placing a command card after a stripped mention.
+10. <a id="source-10"></a> [Thread](../../internal/chatui/yourcall_thread.go#L20) — `questionThread` (members by server ID, hole), `appendYourCallThread`, `threadChoiceRows`, `inertRuns`; `replyLabel` and `messageErrorRuns` in transcript.go; the split at Write a reply in `yourCallDetail`; regressions in yourcall_thread_test.go.

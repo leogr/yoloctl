@@ -410,9 +410,8 @@ func (m *Model) transcript(width int) []transcriptRow {
 			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
 		}
 		if msg.Error != "" {
-			label := m.markedRuns(deco(prettylog.DefaultGlyphs.Error+" "+oneLine(msg.Error), spaceview.Style{FG: t.Bad}), true)
 			rows = append(rows, transcriptRow{key: key, line: len(body.lines) + lineError, kind: rowDecor,
-				runs: append(slicesCloneRuns(indent), label...)})
+				runs: append(slicesCloneRuns(indent), m.messageErrorRuns(msg)...)})
 		}
 		// Room events after a message stand apart from it: no selection or
 		// mention mark, and selecting it does not reach them.
@@ -420,6 +419,12 @@ func (m *Model) transcript(width int) []transcriptRow {
 		prev = msg
 	}
 	return rows
+}
+
+// messageErrorRuns is the line under a message that says why it was not
+// sent or why its delivery is uncertain.
+func (m *Model) messageErrorRuns(msg *Message) []run {
+	return m.markedRuns(deco(prettylog.DefaultGlyphs.Error+" "+oneLine(msg.Error), spaceview.Style{FG: m.theme.Bad}), true)
 }
 
 // appendBodyRows puts each shown image below the row holding its chip.
@@ -610,7 +615,12 @@ func (m *Model) replyRuns(id string, loaded map[string]int, prefix string, st sp
 	if !ok {
 		return []run{{Text: prefix + "earlier message", Style: st, Act: act}}
 	}
-	msg := &m.messages[i]
+	return m.replyLabel(&m.messages[i], prefix, st, act)
+}
+
+// replyLabel names a replied-to message that is loaded: its author and a
+// short snippet of its text.
+func (m *Model) replyLabel(msg *Message, prefix string, st spaceview.Style, act action) []run {
 	snippet := strings.Join(strings.Fields(plain(msg.Text)), " ")
 	if len([]rune(snippet)) > 60 {
 		snippet = string([]rune(snippet)[:60]) + "…"
