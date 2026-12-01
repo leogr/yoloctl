@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"sync"
@@ -24,6 +25,7 @@ import (
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -700,21 +702,71 @@ func startUntracked(argv []string, start func([]string, string) error) error {
 // startupExitResult is the attach's result for a session that ran and ended
 // before the attach connected: its own status, as if it had been attached
 // (0 is success), with one sentence saying so. Nothing else is started or
-// dialed. Joined with another error (a failed settlement), that error stays
-// and the status still classifies the exit.
+// dialed. Only the attach translates it; any other caller keeps the startup
+// failure. Joined with another error (a failed settlement), that error stays
+// shown and the status still classifies the exit.
 func startupExitResult(err error) (error, bool) {
 	var early *startupExitError
 	if !errors.As(err, &early) {
 		return nil, false
 	}
-	cliInfo(logging.Session, "%s", early.sentence())
+	logging.L().LogAttrs(context.Background(), slog.LevelInfo, early.sentence(),
+		prettylog.Actor(logging.Session), slog.Int(StartupExitKey, early.Status))
+	rest := withoutStartupExit(err)
 	switch {
-	case !onlyStartupExit(err):
-		return err, true
-	case early.Status == 0:
+	case rest == nil && early.Status == 0:
 		return nil, true
+	case rest == nil:
+		// Shown once: the sentence above is its presentation.
+		return &cliRenderedError{&startupExitStatus{Status: early.Status}}, true
+	case early.Status == 0:
+		return rest, true
 	}
-	return &session.ExitError{Status: early.Status}, true
+	return &startupExitStatus{Status: early.Status, Err: rest}, true
+}
+
+// StartupExitKey marks the worker's record of a session that exited before
+// its attach connected; its value is the recorded status.
+const StartupExitKey = "startup_exit"
+
+// startupExitStatus is the attach's nonzero result for a startup exit. It
+// classifies as that status; with Err (a failed settlement) only Err is shown.
+type startupExitStatus struct {
+	Status int
+	Err    error
+}
+
+func (e *startupExitStatus) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return (&session.ExitError{Status: e.Status}).Error()
+}
+
+func (e *startupExitStatus) Unwrap() []error {
+	errs := []error{&session.ExitError{Status: e.Status}}
+	if e.Err != nil {
+		errs = append(errs, e.Err)
+	}
+	return errs
+}
+
+// withoutStartupExit is err without its startup exit (errors.Join of it and
+// other errors keeps the others); nil when nothing else is left.
+func withoutStartupExit(err error) error {
+	if _, ok := err.(*startupExitError); ok {
+		return nil
+	}
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var rest []error
+		for _, e := range j.Unwrap() {
+			if e = withoutStartupExit(e); e != nil {
+				rest = append(rest, e)
+			}
+		}
+		return errors.Join(rest...)
+	}
+	return err
 }
 
 func sessionHostWorkdir(w agentbox.Workdir) string {
@@ -826,41 +878,20 @@ func sessionSummaryLine(s sessionStatus, name string) string {
 }
 
 // startupExitError is a session that exited before its attach connected,
-// proven by a tombstone carrying this launch's token.
+// proven by a complete tombstone carrying this launch's token. To every
+// caller but the attach it is the startup failure it always was.
 type startupExitError struct {
 	Box    string
 	Status int
 	At     time.Time
+	failed error
 }
 
 func (e *startupExitError) sentence() string {
 	return fmt.Sprintf("The session of %s exited with status %d at %s before the attach connected.", e.Box, e.Status, e.At.Format(time.RFC3339))
 }
 
-func (e *startupExitError) Error() string { return e.sentence() }
-
-// Unwrap gives a nonzero status the attached exit's classification, also
-// when another error (a settlement failure) is joined to it.
-func (e *startupExitError) Unwrap() error {
-	if e.Status == 0 {
-		return nil
-	}
-	return &session.ExitError{Status: e.Status}
-}
-
-// onlyStartupExit reports whether err is a startup exit and nothing else
-// (errors.Join of it and no other error included).
-func onlyStartupExit(err error) bool {
-	if _, ok := err.(*startupExitError); ok {
-		return true
-	}
-	if j, ok := err.(interface{ Unwrap() []error }); ok {
-		if errs := j.Unwrap(); len(errs) == 1 {
-			return onlyStartupExit(errs[0])
-		}
-	}
-	return false
-}
+func (e *startupExitError) Error() string { return e.failed.Error() }
 
 // waitForAttachSocket waits for a freshly started holder to bring up
 // its attach socket, failing fast when the unit died on startup. A holder
@@ -900,17 +931,18 @@ func waitForAttachSocket(ctx context.Context, c *container.Client, name, token s
 				_ = c.Shell(ctx, "sudo", "rm", "-f", session.RefusalPath(name))
 				return asUserError(fmt.Errorf("box %s's image has no mkfifo (install coreutils in the image); a session cannot be started in it", name))
 			}
+			failed := fmt.Errorf("session holder for %s exited during startup (unit %s; logs: `%s` in the space VM)",
+				name, session.UnitName(name), vmservice.LogHint(c, session.UnitName(name)))
 			if token != "" {
-				ts, ok := readVMTombstoneFn(ctx, c, name)
+				ts, ok := readVMRecordedExitFn(ctx, c, name)
 				if err := ctx.Err(); err != nil {
 					return err
 				}
 				if ok && ts.LaunchToken == token {
-					return &startupExitError{Box: name, Status: ts.ExitCode, At: ts.ExitedAt}
+					return &startupExitError{Box: name, Status: ts.ExitCode, At: ts.ExitedAt, failed: failed}
 				}
 			}
-			return fmt.Errorf("session holder for %s exited during startup (unit %s; logs: `%s` in the space VM)",
-				name, session.UnitName(name), vmservice.LogHint(c, session.UnitName(name)))
+			return failed
 		}
 		select {
 		case <-ctx.Done():
@@ -950,6 +982,9 @@ func startSessionHolder(ctx context.Context, c *container.Client, name string, s
 	}
 	return waitForAttachSocket(ctx, c, name, spec.LaunchToken)
 }
+
+// readVMRecordedExitFn reads a complete tombstone; tests replace it.
+var readVMRecordedExitFn = session.ReadVMRecordedExit
 
 // startHolderUnitFn starts the holder unit; tests replace it.
 var startHolderUnitFn = session.StartHolderUnit

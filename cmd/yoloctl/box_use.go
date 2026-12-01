@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -130,9 +131,10 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	}
 	done := make(chan error, 1)
 	req.View, req.Terminal, req.Term = true, false, "xterm-256color"
+	var early startupExitRecords
 	go func() {
 		err := target.Call(ctx, req, controller.ClientIO{In: input, Out: cmd.ErrOrStderr(), Err: cmd.ErrOrStderr(),
-			View: &drainingView{ReadWriteCloser: remote, detaching: &detaching}, Signals: signals, Log: boxUseLogSink(cmd.Context())})
+			View: &drainingView{ReadWriteCloser: remote, detaching: &detaching}, Signals: signals, Log: boxUseLogSink(cmd.Context()), Observe: early.observe})
 		_ = input.Close()
 		_ = remote.Close()
 		done <- err
@@ -166,6 +168,11 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 		return nil
 	}
 	if frontErr != nil {
+		// A session that exited before the attach connected never sends a
+		// first frame: the worker's recorded status is the result.
+		if early.seen() && errors.Is(frontErr, session.ErrHandshake) && errors.Is(frontErr, io.EOF) {
+			return remoteErr
+		}
 		var remote *controller.ExitError
 		// An empty view before the first holder frame can be explained by
 		// the controller call failing or an exit whose reason was already shown.
@@ -186,3 +193,19 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	// known status is consumed above; it does not mean the agent exited.
 	return nil
 }
+
+// startupExitRecords notices the worker's record of a session that exited
+// before its attach connected (StartupExitKey).
+type startupExitRecords struct{ found atomic.Bool }
+
+func (r *startupExitRecords) observe(rec slog.Record) {
+	rec.Attrs(func(a slog.Attr) bool {
+		if a.Key == StartupExitKey {
+			r.found.Store(true)
+			return false
+		}
+		return true
+	})
+}
+
+func (r *startupExitRecords) seen() bool { return r.found.Load() }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -232,6 +233,21 @@ func ReadVMTombstone(ctx context.Context, c *container.Client, agentbox string) 
 		return ts, false
 	}
 	return ts, true
+}
+
+// ReadVMRecordedExit reads the tombstone only when it records both the exit
+// status and its time (a missing or null field is no evidence of either).
+func ReadVMRecordedExit(ctx context.Context, c *container.Client, agentbox string) (Tombstone, bool) {
+	var raw struct {
+		ExitCode    *int       `yaml:"exit_code"`
+		ExitedAt    *time.Time `yaml:"exited_at"`
+		LaunchToken string     `yaml:"launch_token"`
+	}
+	out, err := c.ShellOutputQuiet(ctx, "sudo", "cat", TombstonePath(agentbox))
+	if err != nil || yaml.Unmarshal([]byte(out), &raw) != nil || raw.ExitCode == nil || raw.ExitedAt == nil || raw.ExitedAt.IsZero() {
+		return Tombstone{}, false
+	}
+	return Tombstone{ExitCode: *raw.ExitCode, ExitedAt: *raw.ExitedAt, LaunchToken: raw.LaunchToken}, true
 }
 
 func validSHA256Hex(s string) bool {

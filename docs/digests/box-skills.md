@@ -61,7 +61,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L31) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes `assets/team/yolo-team/`: rule 8 in `SKILL.md` L53–L56, the board and archive in `references/team.md` L90–L128, fingerprint in `references/team.md` L130 onward, migration proposals in `references/coordinator.md` L59 onward, presence and topic in that file L96–L105, and chat guidance in `references/chat.md` L34 onward.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
-9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L731) — wake, fallback and prompt composition.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L783) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L346) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L446) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L29-L50) — classifies and compares inspected skill mounts.

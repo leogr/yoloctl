@@ -95,7 +95,9 @@ full final screen and status, even zero. `disconnected` includes a full final
 screen and an error. A missing worker receipt can fail a finite run after it
 prints `detached`, while earlier action results remain valid. [3](#source-3) [15](#source-15) [19](#source-19)
 If the view closes before receiving any bytes of the first holder frame,
-an ordinary controller call error supplies the reason. [23](#source-23)
+an ordinary controller call error supplies the reason. When the worker
+recorded a session that exited before the attach connected, its status
+(0 included) is the result. [23](#source-23)
 [24](#source-24)
 
 [FACT] The published v1 schemas describe individual requests and responses.
@@ -114,7 +116,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L120) — `newAgentboxAttachCmd`, help and mutual exclusion.
-2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L67) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
+2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L68) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
 3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L18) — request/response types, `parseRequest`, `Run` input acceptance, history.
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.
 5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L59-L67) — `InputActivity` attachment counters and focus-only marker.
@@ -135,7 +137,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 20. <a id="source-20"></a> [request.schema.json](../api/box-use/v1/request.schema.json#L1-L12) — request shape.
 21. <a id="source-21"></a> [response.schema.json](../api/box-use/v1/response.schema.json#L1-L20) — response shape and additive fields.
 22. <a id="source-22"></a> [box-use-schema](../../scripts/box-use-schema/main.go#L28-L81) — local schema loading and strict checks in the test tool.
-23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L157-L184) — controller receipt and empty-handshake error precedence.
+23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L159-L195) — controller receipt and empty-handshake error precedence; a recorded startup exit (`StartupExitKey`).
 24. <a id="source-24"></a> [Failed dial regression](../../cmd/yoloctl/box_use_cli_test.go#L474) — both public routes preserve the dial error and exit class.
 25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L136-L156) — the latest input sequence and the source and revision of the latest non-focus input.
 26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L284-L293) — the initial metadata includes the last non-focus packet when a focus packet followed it.

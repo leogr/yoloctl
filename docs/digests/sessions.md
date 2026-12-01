@@ -60,10 +60,13 @@ idle SSH transport. [3](#source-3) [5](#source-5)
 
 [FACT] A holder that exits before the attach socket appears ends the start
 with its recorded exit only when its tombstone carries the token this start
-passed (an untracked start passes a fresh one too). After the missing-`mkfifo`
-refusal, the attach then prints one sentence and returns that status as an
-attached exit would, with 0 as success. Without that proof, the generic
-startup failure stays. [29](#source-29) [30](#source-30)
+passed (an untracked start passes a fresh one too) and records both the
+status and its time. After the missing-`mkfifo` refusal, only the attach turns
+it into the session's result: one sentence, then that status as an attached
+exit would return, 0 being success, shown once in the worker and the
+`--box-use` view. Every other caller, and any record without that proof,
+keeps the generic startup failure. A failed settlement stays shown.
+[29](#source-29) [30](#source-30) [31](#source-31) [32](#source-32)
 
 [FACT] The session protocol validates exact build/core identity. The holder owns
 canonical terminal state and query replies. Managed views restore a complete
@@ -116,11 +119,11 @@ echo-independent readiness and preserved shell state.
 2. <a id="source-2"></a> [internal/session/dial.go](../../internal/session/dial.go#L21) — `DialVM`.
 3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L118-L320) — `RunHolder`, initial title before output/admission.
 4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L114) — socket/state layout and ring/keepalive defaults.
-5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L349) — holder setup, tuning and finishAttach.
+5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L351) — holder setup, tuning and finishAttach.
 6. <a id="source-6"></a> [internal/session/protocol.go](../../internal/session/protocol.go#L25-L157) — frame types, `readFrame`, `writeFrame`.
 7. <a id="source-7"></a> [internal/session/title.go](../../internal/session/title.go#L1-L312) — `titleRewriter`, `InitialTitle`, `ExpandBoxTitleTemplate`.
 8. <a id="source-8"></a> [scripts/smoke/native-large-append.py](../../scripts/smoke/native-large-append.py#L1-L86) — `record`, `verify`, `append_batch`, `main`.
-9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L141) — `StartHolderUnit`, holder unit probes and stop.
+9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L142) — `StartHolderUnit`, holder unit probes and stop.
 10. <a id="source-10"></a> [internal/session/binary.go](../../internal/session/binary.go#L27) — `EnsureVMBinary`, transfer scripts and `guestBinary`.
 11. <a id="source-11"></a> [Makefile](../../Makefile#L16) — shared build identity and host/guest build targets.
 12. <a id="source-12"></a> [scripts/guest-hashes.go](../../scripts/guest-hashes.go#L1-L35) — native hash/linker-flag generation.
@@ -142,5 +145,7 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L868) — `waitForAttachSocket`, `startSessionHolder`.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L899) — `waitForAttachSocket`, `startSessionHolder`.
 30. <a id="source-30"></a> [session_startup_exit_test.go](../../cmd/yoloctl/session_startup_exit_test.go#L1) — the token proof, exit 0, the mkfifo order, the untracked token and tracked settlement.
+31. <a id="source-31"></a> [session_startup_exit_review_test.go](../../cmd/yoloctl/session_startup_exit_review_test.go#L1) — the worker reports a nonzero exit once; the no-attach restart keeps its failure; incomplete records.
+32. <a id="source-32"></a> [session_startup_exit_review2_test.go](../../cmd/yoloctl/session_startup_exit_review2_test.go#L1) — plain and `--box-use` attach through the controller, 0 and 23; absent or null status; the detached workload restart.

@@ -692,7 +692,8 @@ func controllerInternalStatus(stderr io.Writer, err error) int {
 	var changed sessionChangedError
 	var exact exactSessionChangedError
 	var rendered *cliRenderedError
-	typed := errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact)
+	var early *startupExitStatus
+	typed := errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact) || errors.As(err, &early)
 	if err != nil && (!typed || !errors.As(err, &rendered)) {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 	}

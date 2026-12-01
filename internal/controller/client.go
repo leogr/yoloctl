@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 
 	"github.com/leogr/yoloctl/internal/logging"
@@ -26,6 +27,9 @@ type ClientIO struct {
 	// writes one diagnostic line to Err instead (never through Log). Either
 	// way the call's result is unchanged and later records are still tried.
 	LogError func(error)
+	// Observe, when set, sees every relayed record before Log renders it.
+	// It changes nothing about rendering or the result.
+	Observe func(slog.Record)
 }
 
 type ExitError struct {
@@ -330,6 +334,9 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 			// Only the LAST explicit outcome counts, and only a rendered failure
 			// or uncertainty: an earlier ok (or a sub-step) never hides a later
 			// error exit.
+			if streams.Observe != nil {
+				streams.Observe(record)
+			}
 			handleErr := logSink.Handle(ctx, record)
 			if handleErr != nil && !logFailed {
 				logFailed = true

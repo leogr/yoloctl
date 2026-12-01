@@ -88,7 +88,7 @@ live update was run. [5](#source-5) [6](#source-6)
 ## Sources
 
 1. <a id="source-1"></a> [View refusals](../../internal/session/view.go#L105-L222) — `Relay` first-frame check, `protocolMismatch`, `foreignHello`, `viewRefusal`; `attachView` at L229 and L298; `buildMismatch` and `holderMismatchReason` in stats.go.
-2. <a id="source-2"></a> [Remedies](../../cmd/yoloctl/session_remedy.go#L1-L155) — `sessionRemedyOf`, `staleSessionInspectTimeout`, `resolveStaleSessionsFn`, `staleSessionError`, `staleSessionGuidance`, `conversationNote`, `staleSessionMessage`, `boxDriftMethod`, `collectBoxDrift`; callers in session_client.go `attachToSession` L135 and L227.
+2. <a id="source-2"></a> [Remedies](../../cmd/yoloctl/session_remedy.go#L1-L155) — `sessionRemedyOf`, `staleSessionInspectTimeout`, `resolveStaleSessionsFn`, `staleSessionError`, `staleSessionGuidance`, `conversationNote`, `staleSessionMessage`, `boxDriftMethod`, `collectBoxDrift`; callers in session_client.go `attachToSession` L137 and L229.
 3. <a id="source-3"></a> [Restart offer](../../cmd/yoloctl/controller_sessions.go#L398-L451) — `setAsideRecreations`; the `drift` closure L80, `restartConversationNote`.
 4. <a id="source-4"></a> [Controller view](../../cmd/yoloctl/controller_views.go#L291-L303) — `box.drift` in `runControllerView`; its registry entry in controller_internal.go L99.
 5. <a id="source-5"></a> [Classification regressions](../../internal/session/view_mismatch_test.go#L18) — `TestViewRefusalsClassifyOnlyExplicitBuildAnswers`.
