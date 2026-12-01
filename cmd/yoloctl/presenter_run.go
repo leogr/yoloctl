@@ -678,7 +678,9 @@ func admitPresentedRequest(req controller.Request, disk string) error {
 	if req.Method == "box.files.export" {
 		// A chip's box cp: its line was checked by the host; here the class,
 		// the disk and the box the export must be.
-		ok := p.Class == controller.PresentConfirm && len(p.Warning) == 1 && (p.Warning[0] == warnHostFile || p.Warning[0] == warnHostStdout)
+		// another space adds other-space on top of the copy's own word.
+		own, _ := withoutOther(p.Warning)
+		ok := p.Class == controller.PresentConfirm && len(own) == 1 && (own[0] == warnHostFile || own[0] == warnHostStdout)
 		switch {
 		case !ok:
 			return asUserError(errors.New("the chip's class does not fit its command; nothing was copied"))

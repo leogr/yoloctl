@@ -344,3 +344,24 @@ func TestContentsComposedSymlinksStayInsideSelectedRoot(t *testing.T) {
 		}
 	}
 }
+
+// BeforePublish runs once the archive is staged and before anything is
+// published: its error publishes nothing, and a nil one publishes.
+func TestCopyBeforePublish(t *testing.T) {
+	raw := archive(t, member{name: "report.txt", body: "data"})
+	for _, refuse := range []bool{true, false} {
+		dest := filepath.Join(t.TempDir(), "out")
+		calls := 0
+		err := Copy(t.Context(), dest, Options{BeforePublish: func() error {
+			calls++
+			if refuse {
+				return errors.New("changed since you confirmed")
+			}
+			return nil
+		}}, producer(raw, nil))
+		_, statErr := os.Lstat(dest)
+		if calls != 1 || refuse != (err != nil) || refuse != os.IsNotExist(statErr) {
+			t.Fatalf("refuse %v: calls %d, err %v, dest %v", refuse, calls, err, statErr)
+		}
+	}
+}

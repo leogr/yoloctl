@@ -31,7 +31,8 @@ popup names the effect:
 With `--overwrite` into a directory it says what may be replaced. A copy the
 CLI would refuse shows its reason instead of a popup. The resolved path and
 effect stay in the host-side claim (`YOLOCTL_PRESENT`); `Request.Present`
-carries none. The copy resolves again before it starts and writes nothing if
+carries none. Once the archive is staged and right before publication
+(`Options.BeforePublish`), the copy resolves again and publishes nothing if
 the effect changed. The export request carries the chip's claim. The worker
 reads the declaration once it has selected the full container ID, so a
 same-name replacement copies nothing. [4](#source-4) [5](#source-5)
@@ -51,8 +52,8 @@ words, without `other-space`. [6](#source-6) [7](#source-7)
 
 1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L181) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning`; tests in presenter_host_test.go.
 2. <a id="source-2"></a> [space stop pinning](../../cmd/yoloctl/presenter_commands.go#L136) — `pinCommand`, `positionalCount`.
-3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L915) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
-4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L25) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; the check in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
-5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go.
+3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L917) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
+4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L25) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
+5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
 6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L357) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
 7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L47) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.

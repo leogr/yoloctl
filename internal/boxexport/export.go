@@ -19,7 +19,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type Options struct{ Contents, Overwrite bool }
+type Options struct {
+	Contents, Overwrite bool
+	// BeforePublish, when set, runs once the archive is fully staged and
+	// before anything is published: an error publishes nothing.
+	BeforePublish func() error
+}
 type entryKind byte
 
 const (
@@ -114,6 +119,11 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 	producerErr := <-done
 	if err := errors.Join(extractErr, producerErr, ctx.Err()); err != nil {
 		return fmt.Errorf("copy archive not published: %w", err)
+	}
+	if o.BeforePublish != nil {
+		if err := o.BeforePublish(); err != nil {
+			return err
+		}
 	}
 	published := false
 	if target != nil {

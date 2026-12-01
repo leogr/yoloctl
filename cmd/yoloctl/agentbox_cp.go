@@ -143,8 +143,11 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 			return err
 		}
 		options := boxexport.Options{Overwrite: overwrite, Contents: path.Base(r.Source) == "."}
-		if err := checkPresentedCPDestination(destination, options); err != nil {
-			return err
+		if presented != nil {
+			// Right before publication, once the archive is staged: the
+			// destination still receives the files as the popup named.
+			resolve := options
+			options.BeforePublish = func() error { return checkPresentedCPDestination(destination, resolve) }
 		}
 		err = boxexport.Copy(cmd.Context(), destination, options, produce)
 		if exit := knownMissingBoxExit(err); exit != nil {
