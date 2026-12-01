@@ -64,8 +64,6 @@ usage:
   heading: Models & Quota
   plan_prefix: 'PLAN: '
   empty_windows: quota data not available yet
-  remaining: true
-  percent_label: remaining
   reset:
     clock: '15:04'
     dated: '15:04 on Jan 2'

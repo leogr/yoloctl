@@ -130,11 +130,6 @@ secret_injection:
 usage:
   missing_status: Data not available yet
   eligibility: Codex doesn’t report rolling limits with an OpenAI API key.
-  window_labels:
-    week: Weekly limit
-  window_suffix: ' limit'
-  remaining: true
-  percent_label: left
   reset:
     clock: '15:04'
     dated: '15:04 on Jan 2'

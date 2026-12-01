@@ -2,7 +2,6 @@ package agentprofile
 
 // UsagePresentation describes the wording and layout of observations that an
 // agent profile wants in the dedicated Usage view. It does not enable sampling.
-// Observed fields without an override use the generic reading formatter.
 type UsagePresentation struct {
 	MissingStatus string            `yaml:"missing_status,omitempty"`
 	Eligibility   string            `yaml:"eligibility,omitempty"`
@@ -11,10 +10,12 @@ type UsagePresentation struct {
 	EmptyWindows  string            `yaml:"empty_windows,omitempty"`
 	WindowLabels  map[string]string `yaml:"window_labels,omitempty"`
 	WindowSuffix  string            `yaml:"window_suffix,omitempty"`
-	Remaining     bool              `yaml:"remaining,omitempty"`
-	PercentLabel  string            `yaml:"percent_label,omitempty"`
 	Reset         *UsageReset       `yaml:"reset,omitempty"`
 	CreditsLabel  string            `yaml:"credits_label,omitempty"`
+
+	// Legacy keys remain accepted in existing profiles. The Usage view always shows percent used.
+	Remaining    bool   `yaml:"remaining,omitempty"`
+	PercentLabel string `yaml:"percent_label,omitempty"`
 }
 
 // UsageReset gives a reset's labels and Go time layouts. Countdown replaces

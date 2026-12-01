@@ -61,14 +61,14 @@ func TestUsageChipKeyAndResize(t *testing.T) {
 	if cmd := click(m, x, y, tea.MouseLeft); cmd != nil || m.popup == nil || m.popup.command != nil {
 		t.Fatal("Usage chip did not open a local popup")
 	}
-	const wideFields = "pro · 5h limit: 73% left (resets 18:00) · Credits: 0"
+	const wideFields = "pro · 5h: 27% used (resets 18:00) · Credits: 0"
 	narrow := m.last.c.plain()
-	for _, want := range []string{"Usage · dev", "Current session: 12% used", "Resets 20:10 (UTC)", "5h limit: 73% left (resets 18:00)", "Credits: 0"} {
+	for _, want := range []string{"Usage · dev", "5h: 12% used", "Resets 20:10 (UTC)", "5h: 27% used (resets 18:00)", "Credits: 0"} {
 		if !strings.Contains(narrow, want) {
 			t.Fatalf("narrow screen lacks %q:\n%s", want, narrow)
 		}
 	}
-	if strings.Contains(narrow, "5h limit: 73% left (resets 18:00) ·") {
+	if strings.Contains(narrow, "5h: 27% used (resets 18:00) ·") {
 		t.Fatalf("narrow usage fields share a row:\n%s", narrow)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 112, Height: 24})
@@ -287,17 +287,18 @@ func TestUsageProviderFormatting(t *testing.T) {
 		{"claude", agentplan.Reading{Windows: []agentplan.Window{
 			{Name: "5h", Used: 112, ResetsAt: now.Add(-time.Hour).UTC()},
 			{Name: "week", Used: 50, ResetsAt: now.Add(48 * time.Hour).UTC()},
-		}}, []string{"Current session: 112% used", "Reset 13:08 (PST) passed",
-			"Current week (all models): 50% used", "Resets Dec 2, 14:08 (PST)"}},
+		}}, []string{"5h: 112% used", "Reset 13:08 (PST) passed",
+			"Weekly: 50% used", "Resets Dec 2, 14:08 (PST)"}},
 		{"codex", agentplan.Reading{Windows: []agentplan.Window{
 			{Name: "1 day", Used: 107}, {Name: "week", Used: 25, ResetsAt: now.Add(72 * time.Hour).UTC()},
 		}, Credits: &agentplan.Credits{Unlimited: &unlimited}},
-			[]string{"1 day limit: 0% left", "Weekly limit: 75% left (resets 14:08 on Dec 3)", "Credits: Unlimited"}},
+			[]string{"1 day: 107% used", "Weekly: 25% used (resets 14:08 on Dec 3)", "Credits: Unlimited"}},
 		{"codex", agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 20}}},
-			[]string{"5h limit: 80% left"}},
+			[]string{"5h: 20% used"}},
 		{"agy", agentplan.Reading{Name: "Pro", Windows: []agentplan.Window{
 			{Name: "5h", Used: 27, ResetsAt: now.Add(222 * time.Minute).UTC()},
-		}}, []string{"Models & Quota", "PLAN: Pro", "5h: 73% remaining", "Refreshes in 3h 42m"}},
+			{Name: "week", Used: 100},
+		}}, []string{"Models & Quota", "PLAN: Pro", "5h: 27% used", "Refreshes in 3h 42m", "Weekly: 100% used"}},
 		{"agy", agentplan.Reading{Name: "Pro"}, []string{"Models & Quota", "PLAN: Pro", "quota data not available yet"}},
 	} {
 		profile, err := agentprofile.Lookup(tc.agent)
@@ -334,6 +335,7 @@ usage:
   missing_status: Waiting for an observation
   eligibility: Applies to managed subscriptions
   percent_label: consumed
+  remaining: true
   window_labels:
     5h: Trial window
 `
@@ -346,9 +348,9 @@ usage:
 		return agentprofile.UsagePresentations()
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: 'u', Text: "u"}))
-	for _, width := range []int{112, 56, 112} {
+	for _, width := range []int{112, 64, 112} {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
-		for _, text := range []string{"Trial window: 27% consumed", "resets 18:00", "credits 0", "Waiting for an observation", "Applies to managed subscriptions"} {
+		for _, text := range []string{"Trial window: 27% used", "resets 18:00", "credits 0", "Waiting for an observation", "Applies to managed subscriptions"} {
 			if got := usageScreen(m); !strings.Contains(got, text) {
 				t.Fatalf("profile wording %q missing at width %d:\n%s", text, width, got)
 			}
@@ -366,7 +368,7 @@ usage:
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: 'u', Text: "u"}))
 	got := usageScreen(m)
-	for _, want := range []string{"Waiting for an observation", "pro · 5h 27% (resets 18:00) · credits 0"} {
+	for _, want := range []string{"Waiting for an observation", "pro · 5h: 27% used (resets 18:00) · credits 0"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("partial profile lost %q:\n%s", want, got)
 		}

@@ -53,7 +53,7 @@ func usageMissing(p *agentprofile.UsagePresentation, fallback string) (status, e
 
 func usageParts(style *agentprofile.UsagePresentation, p agentplan.Shared, now time.Time) []string {
 	if style == nil {
-		return p.Parts(now, true)
+		style = &agentprofile.UsagePresentation{}
 	}
 	var parts []string
 	if style.Heading != "" {
@@ -67,22 +67,14 @@ func usageParts(style *agentprofile.UsagePresentation, p agentplan.Shared, now t
 	}
 	for i, window := range p.Windows {
 		label := style.WindowLabels[window.Name]
-		var usage string
-		if label != "" || style.WindowSuffix != "" || style.Remaining || style.PercentLabel != "" {
-			if label == "" {
-				label = window.Name + style.WindowSuffix
+		if label == "" {
+			label = window.Name
+			if label == "week" {
+				label = "Weekly"
 			}
-			percent := window.Used
-			if style.Remaining {
-				percent = max(0, 100-window.Used)
-			}
-			usage = fmt.Sprintf("%s: %d%%", label, percent)
-			if style.PercentLabel != "" {
-				usage += " " + style.PercentLabel
-			}
-		} else {
-			usage = window.UsageText()
+			label += style.WindowSuffix
 		}
+		usage := fmt.Sprintf("%s: %d%% used", label, window.Used)
 		if style.Reset == nil {
 			parts = append(parts, usage+window.ResetNote(now, i == 0))
 			continue

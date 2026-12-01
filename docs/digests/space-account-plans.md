@@ -1,6 +1,6 @@
 # Account plan comparison in space view
 
-Verification: `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes.
+Verification: `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes.
 
 [FACT] The account-count chip and the data disk open `data disk & accounts`.
 The popup renders disk usage and the current telemetry inventory on each
@@ -30,11 +30,13 @@ stream. [1](#source-1) [3](#source-3) [6](#source-6) [7](#source-7)
 [10](#source-10) [11](#source-11)
 
 [FACT] The popup loads the local agent profiles' optional `usage` presentation
-when it opens. It uses that snapshot for redraws. Observed fields with no
-profile override keep their generic reading text. The embedded profiles label
-Claude's percent used, Codex's percent left and Antigravity's percent remaining. It shows observed reset times or the
-Antigravity countdown, preserves past-reset annotations and displays a
-reported Codex balance, including zero or unlimited. A healthy inventory
+when it opens and uses that snapshot for redraws. Every quota window shows
+the observation's percent used. The embedded profiles share the `5h` and
+`Weekly` labels for equivalent windows. Custom window labels still apply,
+and existing profiles with `remaining` or `percent_label` still load.
+The popup shows observed reset times or the Antigravity countdown,
+preserves past-reset annotations and displays a reported Codex balance,
+including zero or unlimited. A healthy inventory
 with a missing reading shows the provider's eligibility condition as general
 information. Account-list, box and per-account failures show their own
 reasons. After a disconnect, a new inventory restores the readings. A
@@ -49,13 +51,13 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L156) — width, layout, attribution and errors.
 4. <a id="source-4"></a> [Shared plan readings](plan-sharing.md) — telemetry fold and formatting.
 5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L45-L215) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
-6. <a id="source-6"></a> [Usage popup](../../internal/tui/spaceview/usage.go#L11) — local popup, eligibility text and provider labels.
+6. <a id="source-6"></a> [Usage popup](../../internal/tui/spaceview/usage.go#L11) — local popup, missing readings and `usageParts` format quota and resets.
 7. <a id="source-7"></a> [Usage key](../../internal/tui/spaceview/model.go#L532-L533) — `u` opens the comparison.
 8. <a id="source-8"></a> [Inventory freshness](../../internal/tui/spaceview/model.go#L428-L454) — connection changes and inventory admission.
-9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, missing and unavailable readings, and reconnect.
+9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, provider units and labels, missing and unavailable readings, and reconnect.
 10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1513) — clickable Usage fallback.
 11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1055-L1074) — title, remaining width and close target.
-12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L6-L45) — optional wording and local catalog snapshot.
-13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L177) — session, week, reset and eligibility.
-14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L130) — limits, inline resets, credits and eligibility.
+12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L5-L46) — optional wording and local catalog snapshot.
+13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L177) — reset timestamps and eligibility.
+14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L130) — inline resets, credits and eligibility.
 15. <a id="source-15"></a> [Antigravity wording](../../internal/agentprofile/builtin/agy.yaml#L61) — quota, countdown and eligibility.
