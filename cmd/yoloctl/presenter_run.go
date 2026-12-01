@@ -159,7 +159,7 @@ var runLines = map[string]runLine{
 	"box.session": {flags: map[string]bool{"space": true, "json": true}, args: oneBox, box: true},
 	"box.diff":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	// The live views open in a tab as the palette opens them: attach joins
-	// a running ordinary box (never starts one), space view watches the
+	// a running ordinary box (offered only while it runs), space view watches the
 	// space its argument names.
 	"box.attach": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"space.view": {flags: map[string]bool{"interval": true, "no-motion": true}, args: oneSpace},
@@ -921,7 +921,7 @@ func checkPresentedFastAttach(cmd *cobra.Command, space, name string) error {
 }
 
 // presentedAttachRefusal is why a chip's attach does not join t, or nil: a
-// chip joins only a running, confined, ordinary box and never starts one.
+// chip joins only a box that is running, confined and ordinary when checked.
 func presentedAttachRefusal(where string, t runTarget) error {
 	switch {
 	case !t.Running:

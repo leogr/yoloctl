@@ -55,7 +55,7 @@ would read the same one. [7](#source-7)
 [FACT] The live views are one click too. `box attach BOX` (also the root
 `attach BOX`, flag `--space` only) is ▶ Run on a running ordinary box with a
 declaration ID; a stopped, privileged, chat-server or unverified box keeps
-Copy, so a chip never starts a box. `space view` (`--interval`,
+Copy, so the chip is offered only for a running box. `space view` (`--interval`,
 `--no-motion`) gets its space written in as its argument, as `space stop`
 does, and is ▶ Run on a running space. A line naming another space asks
 first. The TUI opens either through the palette's own decision: into the
@@ -66,8 +66,10 @@ process the chip starts carries its binding. [8](#source-8) [9](#source-9)
 
 [FACT] In the worker the attach is checked at the under-lock hook or, when
 it joins a live holder without the lock, by the same double read as the busy
-stop: it must still be the shown, running, ordinary box. `space view` refuses
-another space or disk before it opens. Like every chip tab, the attach never
+stop: it must still be the shown, running, ordinary box. After that check a
+chip's attach behaves like the typed command, including starting a box that
+stopped meanwhile (the coordinator's ruling under the person's decision of
+2026-12-02). `space view` refuses another space or disk before it opens. Like every chip tab, the attach never
 offers a recreate. [8](#source-8)
 
 ## Sources
