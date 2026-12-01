@@ -134,6 +134,14 @@ it with the `Team skill:` line of `TEAM.md`.
 - When a late notification arrives, check the current state before you report
   something as running or send the task again.
 
+## Running your own commands
+
+Prefer the background for commands that can take more than a few seconds,
+including recipes, checks, box operations and long reads. Keep reading
+and answering chat while they run. If you need to wait, use short waits
+you can interrupt. Keep each command under its caller's deadline and
+cancellation.
+
 ## Onboarding and capacity
 
 Use [participant setup](setup.md) when the person authorizes new boxes.
