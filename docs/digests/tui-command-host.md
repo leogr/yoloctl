@@ -28,16 +28,19 @@ directory it looks at the entry Copy will publish). It works from the working
 directory the tab runs in. The popup names the effect on the path that is
 published:
 - creates it;
-- merges into an existing directory (a `PATH/.` merge, or a named directory
-  onto one of that name), saying whether existing regular files may be
-  replaced (`--overwrite`) or stop the copy;
-- replaces a regular file with `--overwrite`.
+- merges into an existing directory (a `PATH/.` merge), saying whether
+  existing regular files may be replaced (`--overwrite`) or stop the copy;
+- for a named source, whose kind is known only once it is read, the effect
+  that depends on it: "If the source is a directory, merges into …; a file
+  is refused", or "If the source is a file, replaces the regular file …
+  (--overwrite); a directory is refused".
 
 A copy the CLI would refuse shows its reason instead of a popup. The resolved path and
 effect stay in the host-side claim (`YOLOCTL_PRESENT`); `Request.Present`
 carries none. Once the archive is staged and right before publication
-(`Options.BeforePublish`), the copy resolves again and publishes nothing if
-the effect changed. The export request carries the chip's claim. The worker
+(`Options.BeforePublish`, given the staged root's name, which a linked
+source can make differ from the typed one), the copy resolves again and
+publishes nothing if the effect or the entry changed. The export request carries the chip's claim. The worker
 reads the declaration once it has selected the full container ID, so a
 same-name replacement copies nothing. [4](#source-4) [5](#source-5)
 
@@ -58,8 +61,8 @@ words, without `other-space`. [6](#source-6) [7](#source-7)
 
 1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L186) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning`; tests in presenter_host_test.go.
 2. <a id="source-2"></a> [space stop pinning](../../cmd/yoloctl/presenter_commands.go#L136) — `pinCommand`, `positionalCount`.
-3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L889) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
+3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L897) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
 4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L30) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
 5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
-6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L380) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
+6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L383) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
 7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L47) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.

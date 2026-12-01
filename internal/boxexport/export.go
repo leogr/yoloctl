@@ -22,8 +22,10 @@ import (
 type Options struct {
 	Contents, Overwrite bool
 	// BeforePublish, when set, runs once the archive is fully staged and
-	// before anything is published: an error publishes nothing.
-	BeforePublish func() error
+	// before anything is published, with the staged archive's root name
+	// (the entry a named source publishes inside an existing directory):
+	// an error publishes nothing.
+	BeforePublish func(child string) error
 }
 type entryKind byte
 
@@ -121,7 +123,7 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 		return fmt.Errorf("copy archive not published: %w", err)
 	}
 	if o.BeforePublish != nil {
-		if err := o.BeforePublish(); err != nil {
+		if err := o.BeforePublish(tree.root); err != nil {
 			return err
 		}
 	}

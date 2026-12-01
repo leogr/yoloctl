@@ -301,7 +301,7 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		case t.Reason == runMissing:
 			card.Note = where + " is not declared"
 			return
-		case t.Reason == runNoID:
+		case t.Reason == runNoID && !readLines[line.method]:
 			card.Note = where + " has no ID; a box gets one when it first joins the space's chat"
 			return
 		case line.line.confirm:
@@ -333,7 +333,10 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 				return
 			}
 		}
-		target = where + " · " + shortBoxID(t.ID)
+		target = where
+		if t.ID != "" {
+			target = where + " · " + shortBoxID(t.ID)
+		}
 	} else {
 		// A space-wide line: its warning comes from its flags alone.
 		warning = lineWarning(line, runTarget{})

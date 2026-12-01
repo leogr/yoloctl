@@ -549,7 +549,8 @@ func presentRunForTUI(line, space, disk, boxID, class string, warning []string) 
 	if !lineClassFits(p, class, warning) {
 		return tui.PresentDecision{}, errors.New("the chip's class does not fit its command")
 	}
-	if (p.box != "") != (boxID != "") {
+	// A named read runs by name, as typed: its box may have no ID yet.
+	if byName := readLines[p.method] && boxID == ""; (p.box != "") != (boxID != "") && !byName {
 		return tui.PresentDecision{}, errors.New("the chip showed no box ID")
 	}
 	claim := presentClaim{Class: class, Space: space, DiskID: disk, BoxID: boxID, Warning: warning}
@@ -593,18 +594,25 @@ func resolveCPDestination(p presentedLine) (boxexport.Effect, error) {
 }
 
 // cpEffectWords is the popup's sentence for a box cp's resolved effect, on
-// the path the copy publishes.
+// the path the copy publishes. A named source's kind (file or directory) is
+// known only once it is read, so an effect that depends on it says so.
 func cpEffectWords(e boxexport.Effect, p presentedLine) string {
-	switch e.Kind {
-	case "create":
+	overwrite := flagOn(p.flags, "overwrite")
+	source, _ := parseBoxFilesSource(p.args[0])
+	contents := path.Base(source.Source) == "."
+	switch {
+	case e.Kind == "create":
 		return "Creates " + e.Path + "."
-	case "merge":
-		if flagOn(p.flags, "overwrite") {
-			return "Merges into the existing directory " + e.Path + " and may replace existing regular files there."
-		}
+	case e.Kind == "merge" && contents && overwrite:
+		return "Merges into the existing directory " + e.Path + " and may replace existing regular files there."
+	case e.Kind == "merge" && contents:
 		return "Merges into the existing directory " + e.Path + "; an existing file of the same name stops the copy."
-	case "replace":
-		return "Replaces the regular file " + e.Path + " (--overwrite)."
+	case e.Kind == "merge" && overwrite:
+		return "If the source is a directory, merges into the existing directory " + e.Path + " and may replace existing regular files there; a file is refused."
+	case e.Kind == "merge":
+		return "If the source is a directory, merges into the existing directory " + e.Path + " (an existing file of the same name stops the copy); a file is refused."
+	case e.Kind == "replace":
+		return "If the source is a file, replaces the regular file " + e.Path + " (--overwrite); a directory is refused."
 	}
 	return e.Reason
 }
@@ -697,7 +705,7 @@ func admitPresentedRequest(req controller.Request, disk string) error {
 	if p.DiskID != disk {
 		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed; nothing was run", req.Space))
 	}
-	if runLines[req.Method].box && p.BoxID == "" {
+	if runLines[req.Method].box && p.BoxID == "" && !readLines[req.Method] {
 		return asUserError(errors.New("the chip showed no box ID; nothing was run"))
 	}
 	return nil

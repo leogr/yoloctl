@@ -48,7 +48,7 @@ func TestCPPopupNamesTheResolvedDestination(t *testing.T) {
 		{"box cp review:/tmp/report.txt ./dir --space dev --overwrite", "Creates " + filepath.Join(project, "dir", "report.txt") + ".", "create"},
 		{"box cp review:/tmp/results/. ./dir --space dev --overwrite", "Merges into the existing directory " + filepath.Join(project, "dir") + " and may replace existing regular files there.", "merge"},
 		{"box cp review:/tmp/results/. ./dir --space dev", "an existing file of the same name stops the copy.", "merge"},
-		{"box cp review:/tmp/report.txt ./file --space dev --overwrite", "Replaces the regular file " + filepath.Join(project, "file") + " (--overwrite).", "replace"},
+		{"box cp review:/tmp/report.txt ./file --space dev --overwrite", "If the source is a file, replaces the regular file " + filepath.Join(project, "file") + " (--overwrite); a directory is refused.", "replace"},
 	} {
 		warning := []string{warnHostFile}
 		d, err := presentRunForTUI(tc.line, "dev", testDisk, testBoxID, controller.PresentConfirm, warning)
@@ -135,5 +135,21 @@ func TestPresentedCPWorkerChecksTheSelectedContainer(t *testing.T) {
 				t.Fatalf("copied %q: %v", f.copied, err)
 			}
 		})
+	}
+}
+
+// A linked source can publish another name than the one typed: the recheck
+// compares the staged entry, so a confirmation for the typed name refuses.
+func TestPresentedCPRechecksTheStagedEntry(t *testing.T) {
+	out := t.TempDir()
+	previous := presented
+	t.Cleanup(func() { presented = previous })
+	presented = &presentClaim{Class: controller.PresentConfirm, Space: "dev", DiskID: testDisk, BoxID: testBoxID, Warning: []string{warnHostFile},
+		Dest: filepath.Join(out, "link"), DestKind: "create"}
+	if err := checkPresentedCPDestination(out, boxexport.Options{}, "link"); err != nil {
+		t.Fatal("the typed entry:", err)
+	}
+	if err := checkPresentedCPDestination(out, boxexport.Options{}, "target.txt"); err == nil || !strings.Contains(err.Error(), "Nothing was copied") {
+		t.Fatal("another staged entry:", err)
 	}
 }

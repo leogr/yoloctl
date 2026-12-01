@@ -22,7 +22,9 @@ func TestReadChips(t *testing.T) {
 			}
 		}
 	}
-	if card := runCard(t, answeredRun(runTargetReply{DiskID: testDisk, Boxes: []runTarget{{Name: "review", Reason: runNoID}}}, nil), "box show review", testDisk); card.Label != "" {
+	// A declared box that never joined chat has no ID: its reads run by
+	// name all the same.
+	if card := runCard(t, answeredRun(runTargetReply{DiskID: testDisk, Boxes: []runTarget{{Name: "review", Reason: runNoID}}}, nil), "box show review", testDisk); card.Label != "▶ Run · dev/review" {
 		t.Fatalf("a read of a box without ID: %+v", card)
 	}
 }
