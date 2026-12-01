@@ -41,7 +41,7 @@ func refusalEngine(t *testing.T, record string) (*container.Client, string) {
 // record (or with any other content) the start fails generically.
 func TestHolderRefusalNamesTheMissingTool(t *testing.T) {
 	c, log := refusalEngine(t, "reason: no-mkfifo\n")
-	err := waitForAttachSocket(t.Context(), c, "coder")
+	err := waitForAttachSocket(t.Context(), c, "coder", "")
 	if err == nil || err.Error() != "box coder's image has no mkfifo (install coreutils in the image); a session cannot be started in it" {
 		t.Fatalf("err %v", err)
 	}
@@ -51,7 +51,7 @@ func TestHolderRefusalNamesTheMissingTool(t *testing.T) {
 	}
 	for _, record := range []string{"", "reason: something-else\n", "reason: no-mkfifo\nextra: 1\n"} {
 		c, _ := refusalEngine(t, record)
-		if err := waitForAttachSocket(t.Context(), c, "coder"); err == nil || !strings.Contains(err.Error(), "exited during startup") {
+		if err := waitForAttachSocket(t.Context(), c, "coder", ""); err == nil || !strings.Contains(err.Error(), "exited during startup") {
 			t.Fatalf("record %q: %v", record, err)
 		}
 	}
@@ -79,7 +79,7 @@ exit 1
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			finished := make(chan error, 1)
-			go func() { finished <- waitForAttachSocket(ctx, c, "coder") }()
+			go func() { finished <- waitForAttachSocket(ctx, c, "coder", "") }()
 			probe := time.NewTicker(5 * time.Millisecond)
 			defer probe.Stop()
 			wait := time.NewTimer(2 * time.Second)
@@ -128,12 +128,12 @@ esac
 	ownedHolderStartupTimeout = 80 * time.Millisecond
 	t.Cleanup(func() { ownedHolderStartupTimeout = previous })
 	owned := context.WithValue(t.Context(), controllerOwnedSetupKey{}, true)
-	if err := waitForAttachSocket(owned, c, "coder"); err == nil || err.Error() != "session holder for coder did not open its attach socket within 80ms" {
+	if err := waitForAttachSocket(owned, c, "coder", ""); err == nil || err.Error() != "session holder for coder did not open its attach socket within 80ms" {
 		t.Fatalf("independent readiness timeout: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(owned, 20*time.Millisecond)
 	defer cancel()
-	if err := waitForAttachSocket(ctx, c, "coder"); !errors.Is(err, context.DeadlineExceeded) {
+	if err := waitForAttachSocket(ctx, c, "coder", ""); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("earlier caller deadline: %v", err)
 	}
 	if raw, _ := os.ReadFile(log); len(raw) != 0 {

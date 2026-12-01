@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/container"
@@ -312,6 +313,9 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 	}
 	agentUpdated := alreadyUpdated
 	agentName, err := ensureAgentSession(ctx, c, space, name, errw, noAutoupdate, &agentUpdated, opts)
+	if result, early := startupExitResult(err); early {
+		return result
+	}
 	if err != nil {
 		return err
 	}
@@ -679,7 +683,38 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	if err != nil {
 		return "", err
 	}
-	return cfg.Agent, start(argv, "")
+	return cfg.Agent, startUntracked(argv, start)
+}
+
+// startUntracked gives an untracked launch its own token too, so its
+// startup exit can be told apart from an older session's record. Nothing
+// reserves or settles it.
+func startUntracked(argv []string, start func([]string, string) error) error {
+	token, err := agentsession.NewToken()
+	if err != nil {
+		return err
+	}
+	return start(argv, token)
+}
+
+// startupExitResult is the attach's result for a session that ran and ended
+// before the attach connected: its own status, as if it had been attached
+// (0 is success), with one sentence saying so. Nothing else is started or
+// dialed. Joined with another error (a failed settlement), that error stays
+// and the status still classifies the exit.
+func startupExitResult(err error) (error, bool) {
+	var early *startupExitError
+	if !errors.As(err, &early) {
+		return nil, false
+	}
+	cliInfo(logging.Session, "%s", early.sentence())
+	switch {
+	case !onlyStartupExit(err):
+		return err, true
+	case early.Status == 0:
+		return nil, true
+	}
+	return &session.ExitError{Status: early.Status}, true
 }
 
 func sessionHostWorkdir(w agentbox.Workdir) string {
@@ -790,9 +825,47 @@ func sessionSummaryLine(s sessionStatus, name string) string {
 	}
 }
 
+// startupExitError is a session that exited before its attach connected,
+// proven by a tombstone carrying this launch's token.
+type startupExitError struct {
+	Box    string
+	Status int
+	At     time.Time
+}
+
+func (e *startupExitError) sentence() string {
+	return fmt.Sprintf("The session of %s exited with status %d at %s before the attach connected.", e.Box, e.Status, e.At.Format(time.RFC3339))
+}
+
+func (e *startupExitError) Error() string { return e.sentence() }
+
+// Unwrap gives a nonzero status the attached exit's classification, also
+// when another error (a settlement failure) is joined to it.
+func (e *startupExitError) Unwrap() error {
+	if e.Status == 0 {
+		return nil
+	}
+	return &session.ExitError{Status: e.Status}
+}
+
+// onlyStartupExit reports whether err is a startup exit and nothing else
+// (errors.Join of it and no other error included).
+func onlyStartupExit(err error) bool {
+	if _, ok := err.(*startupExitError); ok {
+		return true
+	}
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		if errs := j.Unwrap(); len(errs) == 1 {
+			return onlyStartupExit(errs[0])
+		}
+	}
+	return false
+}
+
 // waitForAttachSocket waits for a freshly started holder to bring up
-// its attach socket, failing fast when the unit died on startup.
-func waitForAttachSocket(ctx context.Context, c *container.Client, name string) (err error) {
+// its attach socket, failing fast when the unit died on startup. A holder
+// that recorded this launch's exit (token) reports that exit instead.
+func waitForAttachSocket(ctx context.Context, c *container.Client, name, token string) (err error) {
 	if ctx.Value(controllerOwnedSetupKey{}) == true {
 		// An authorized attach setup can outlive its client while it holds
 		// the operation guard. A silent holder must release that wait.
@@ -826,6 +899,15 @@ func waitForAttachSocket(ctx context.Context, c *container.Client, name string) 
 			if refused && r.Reason == session.RefusalNoMkfifo {
 				_ = c.Shell(ctx, "sudo", "rm", "-f", session.RefusalPath(name))
 				return asUserError(fmt.Errorf("box %s's image has no mkfifo (install coreutils in the image); a session cannot be started in it", name))
+			}
+			if token != "" {
+				ts, ok := readVMTombstoneFn(ctx, c, name)
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if ok && ts.LaunchToken == token {
+					return &startupExitError{Box: name, Status: ts.ExitCode, At: ts.ExitedAt}
+				}
 			}
 			return fmt.Errorf("session holder for %s exited during startup (unit %s; logs: `%s` in the space VM)",
 				name, session.UnitName(name), vmservice.LogHint(c, session.UnitName(name)))
@@ -866,7 +948,7 @@ func startSessionHolder(ctx context.Context, c *container.Client, name string, s
 	if err := startHolderUnitFn(ctx, c, spec); err != nil {
 		return fmt.Errorf("start session holder for %s: %w", name, err)
 	}
-	return waitForAttachSocket(ctx, c, name)
+	return waitForAttachSocket(ctx, c, name, spec.LaunchToken)
 }
 
 // startHolderUnitFn starts the holder unit; tests replace it.

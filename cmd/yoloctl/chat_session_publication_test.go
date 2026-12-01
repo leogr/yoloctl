@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -207,10 +209,14 @@ exit 93`,
 	if !bytes.Contains(launched, []byte("--start-main")) || !bytes.Contains(launched, []byte("--main-record /var/lib/yoloctl/fixture/generations/g1/record.json --main-record-sha256 "+strings.Repeat("b", 64))) {
 		t.Fatalf("the main start lacks its selected generation: %s", launched)
 	}
-	// The agentless server is never conversation-tracked: no launch token,
-	// no record and no box lock (chat ensure may already hold it).
-	if bytes.Contains(launched, []byte("--launch-token")) {
-		t.Fatal("an agentless server launch carried a conversation token")
+	// The agentless server is never conversation-tracked: no record and no
+	// box lock (chat ensure may already hold it). Its launch token only
+	// correlates this launch's startup exit; nothing reserves it.
+	if m := regexp.MustCompile(`--launch-token ([0-9a-f]+)`).FindSubmatch(launched); m == nil || !session.ValidLaunchToken(string(m[1])) {
+		t.Fatalf("an agentless server launch lacks its own correlation token: %s", launched)
+	}
+	if _, ok, err := agentsession.Load(cfg.Space, cfg.Name); ok || err != nil {
+		t.Fatal("an agentless server launch made a conversation record", err)
 	}
 	// A same-name declaration cannot use the reserved server's publication.
 	cfg.ID = agentbox.NewIdentity()

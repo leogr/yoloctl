@@ -1,6 +1,7 @@
 # Managed sessions, attachment, and replay
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; default title `1d265df3` and accompanying changes; companion linking at `d7dda62e` and accompanying changes; re-read cited sources when changing behavior.
+Startup exit result at `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
 
 [FACT] `make build` produces the host CLI and static Linux amd64/arm64 companions.
@@ -57,6 +58,13 @@ uses these artifacts plus unit/container status to detect orphaned sessions
 rather than blindly spawning another agent. Periodic client keepalives retain
 idle SSH transport. [3](#source-3) [5](#source-5)
 
+[FACT] A holder that exits before the attach socket appears ends the start
+with its recorded exit only when its tombstone carries the token this start
+passed (an untracked start passes a fresh one too). After the missing-`mkfifo`
+refusal, the attach then prints one sentence and returns that status as an
+attached exit would, with 0 as success. Without that proof, the generic
+startup failure stays. [29](#source-29) [30](#source-30)
+
 [FACT] The session protocol validates exact build/core identity. The holder owns
 canonical terminal state and query replies. Managed views restore a complete
 native snapshot then ordered events; standalone interactive attach uses the
@@ -108,7 +116,7 @@ echo-independent readiness and preserved shell state.
 2. <a id="source-2"></a> [internal/session/dial.go](../../internal/session/dial.go#L21) — `DialVM`.
 3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L118-L320) — `RunHolder`, initial title before output/admission.
 4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L114) — socket/state layout and ring/keepalive defaults.
-5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L345) — holder setup, tuning and finishAttach.
+5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L349) — holder setup, tuning and finishAttach.
 6. <a id="source-6"></a> [internal/session/protocol.go](../../internal/session/protocol.go#L25-L157) — frame types, `readFrame`, `writeFrame`.
 7. <a id="source-7"></a> [internal/session/title.go](../../internal/session/title.go#L1-L312) — `titleRewriter`, `InitialTitle`, `ExpandBoxTitleTemplate`.
 8. <a id="source-8"></a> [scripts/smoke/native-large-append.py](../../scripts/smoke/native-large-append.py#L1-L86) — `record`, `verify`, `append_batch`, `main`.
@@ -134,4 +142,5 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L795) — `waitForAttachSocket`, `startSessionHolder`.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L868) — `waitForAttachSocket`, `startSessionHolder`.
+30. <a id="source-30"></a> [session_startup_exit_test.go](../../cmd/yoloctl/session_startup_exit_test.go#L1) — the token proof, exit 0, the mkfifo order, the untracked token and tracked settlement.
