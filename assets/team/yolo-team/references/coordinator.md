@@ -28,9 +28,31 @@ the person before touching the project's `.gitignore`; in a git project
 | `BOARD.md` | the board in [the fixed format](team.md#the-board-format): In progress, To do, Done |
 | `ARCHIVED.md` | done rows moved out by the archive rule |
 | `TEAM.md` | roles and who has them, stage names if they differ, who merges and publishes, the checks to run, the channels and what each is for, the archive rule |
+| `STANDING.md` | authorized standing tasks, their owners and cadences |
+| `DIRECTIVES.md` | current instructions from the person that the coordinator enforces |
 
 **Keep `BOARD.md` in its fixed format, always.** Copy the template, do not adapt it. Update it when something
 happens (a dispatch, a verdict, a blocker, a decision, a merge, a push), and archive done rows by the rule.
+
+## Standing tasks and directives
+
+At every start and after losing context, read `.yolo-team/STANDING.md` and
+`.yolo-team/DIRECTIVES.md` before assigning or continuing work. Keep both in
+[their fixed formats](team.md#standing-tasks-and-directives).
+
+- Keep standing tasks current when the owner, cadence or records location
+  changes. After every restart, verify that each standing task is running
+  or that its next run is set. Check the actual state before starting it
+  again. Resume work within its recorded authorization and current
+  directives, or report what blocks it.
+- Record each directive from the person promptly. Use the current entry in
+  `DIRECTIVES.md` to enforce it, even when you remember the instruction.
+  Update the table when the person changes or lifts a directive.
+
+If the person says “stop adding developers,” record that instruction in
+`DIRECTIVES.md` and stop new developer box creates, including queued
+creates. Check each create already issued and tell the person which
+succeeded, which failed, which are still running and which are uncertain.
 
 ## When the project does not match the defaults
 

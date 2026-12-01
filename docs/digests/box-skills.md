@@ -33,7 +33,10 @@ once the row's commit is pushed. The person's explicit approval precedes
 any change to the team process. The chat and coordinator references cover
 message formatting, presence and channel topics. The coordinator compares
 the installed skill fingerprint with `TEAM.md` and proposes a migration
-before adopting a changed version. [7](#source-7)
+before adopting a changed version. At startup and after context loss the
+coordinator reads the project's standing tasks and current directives.
+After restart the coordinator checks which standing tasks are running or
+scheduled before resuming them. [7](#source-7)
 
 [FACT] An agent box also mounts the controller prompt directory read-only
 at `/usr/local/share/yoloctl/prompt`. On a managed start, including resume,
@@ -59,7 +62,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L150) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L31) — upstream client, server and skill.
-7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes `assets/team/yolo-team/`: rule 8 in `SKILL.md` L53–L56, the board and archive in `references/team.md` L90–L128, fingerprint in `references/team.md` L130 onward, migration proposals in `references/coordinator.md` L59 onward, presence and topic in that file L96–L105, and chat guidance in `references/chat.md` L34 onward.
+7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes `assets/team/yolo-team/`: rule 8 in `SKILL.md` L53–L56, the board and archive in `references/team.md` L93–L132, standing tasks and directives at L134–L156, fingerprint at L158 onward, coordinator startup and withdrawal in `references/coordinator.md` L37–L56, migration proposals at L81 onward, presence and topic at L118–L127, and chat guidance in `references/chat.md` L34 onward.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L786) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L346) — managed starts and resumes.

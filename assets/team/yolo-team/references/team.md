@@ -66,12 +66,15 @@ By default, in a folder of the project that is kept out of commits:
   TEAM.md        the team note: roles, stages, who merges, the checks, the channels, the archive rule
   BOARD.md       every open and recently done ticket, in the fixed format below
   ARCHIVED.md    done tickets moved out of BOARD.md by the archive rule
+  STANDING.md    standing tasks and where their results are recorded
+  DIRECTIVES.md  the person's current instructions for the team
   tasks/<ticket>/   plans, reviews, logs and evidence of that ticket
 ```
 
 - One folder per project. From a branch copy or a worktree, use that one; never start a second.
-- The coordinator writes `TEAM.md`, `BOARD.md` and `ARCHIVED.md`. Everyone else writes under
-  `tasks/<their ticket>/` and reports the path.
+- The coordinator writes `TEAM.md`, `BOARD.md`, `ARCHIVED.md`, `STANDING.md`
+  and `DIRECTIVES.md`. Everyone else writes under `tasks/<their ticket>/`
+  and reports the path.
 - Nothing in it is thrown away because git ignores it. A new run goes in a new subfolder.
 - If your box cannot see the project folder, say so to the coordinator; do not keep a list of your own.
 
@@ -127,6 +130,30 @@ Main: <commit> · pushed: <commit> · updated <HH:MM zone>
   the board, but it is never skipped.
 - **Cancelled:** a cancelled ticket goes to Done with Commit `—` and Notes `Cancelled: <reason> ([m:REF](m:REF))`. It moves to `ARCHIVED.md` at the next board update.
 - Keep it valid Markdown.
+
+## Standing tasks and directives
+
+A standing task is work the person has authorized to run continuously or
+repeatedly with no planned end, such as collecting build timings. A
+directive is the person's instruction about what the team should do or
+stop doing.
+
+Keep one fixed table in each file. Copy the headers exactly and use one
+row per item. The Records column links to results or to the record of how
+the directive was carried out. Use the person's exact words or link to
+their decision. The rows below are examples.
+
+`STANDING.md`
+
+| Standing task | Purpose | Owner | Records | How often | Person's words or link |
+|---|---|---|---|---|---|
+| Collect build timings | Track how long gates take | DevOps | `tasks/build-timings/runs/` | After each gate | “Keep a record of how long each gate takes.” |
+
+`DIRECTIVES.md`
+
+| Directive | Purpose | Owner | Records | Since | Person's words or link |
+|---|---|---|---|---|---|
+| Pause developer setup | Stop new developer box creates | Coordinator | `tasks/team-capacity/notes.md` | 2026-12-01 09:00 UTC | “Stop adding developers.” |
 
 ## Skill version
 
