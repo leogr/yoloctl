@@ -198,9 +198,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		case "esc":
-			if m.filter == "" {
-				return m, tea.Quit
-			}
+			// Esc clears a filter and never closes the view: q does.
 			m.filter = ""
 			m.refilter()
 		case "up", "k":
@@ -374,14 +372,12 @@ func (m Model) steps(o Operation) []string { return m.stepsAt(o, 0) }
 // continues on the next lines under its text, so no part of it is cut.
 // Width 0 keeps one line per step.
 func (m Model) stepsAt(o Operation, width int) []string {
-	var lines []string
-	add := func(t time.Time, style, text string) {
-		stamp := "        "
-		if !t.IsZero() {
-			stamp = t.Local().Format("15:04:05")
-		}
-		lines = append(lines, m.wrapped("  "+m.paint(sgrDim, stamp)+"  ", 12, style, text, width)...)
+	type step struct {
+		at          time.Time
+		style, text string
 	}
+	var items []step
+	add := func(t time.Time, style, text string) { items = append(items, step{t, style, text}) }
 	by := "asked by the host"
 	if o.Principal.Box != "" {
 		by = "asked by box " + o.Principal.Box + " (operator)"
@@ -447,7 +443,32 @@ func (m Model) stepsAt(o Operation, width int) []string {
 		add(time.Time{}, sgrDim, what(earlier)+" · asked by "+by)
 		add(time.Time{}, sgrDim, state)
 	}
+	// Times read as the clock today, and with their day before today.
+	stampWidth := 8
+	for _, it := range items {
+		if !it.at.IsZero() {
+			stampWidth = max(stampWidth, len(m.clock(it.at)))
+		}
+	}
+	var lines []string
+	for _, it := range items {
+		stamp := strings.Repeat(" ", stampWidth)
+		if !it.at.IsZero() {
+			stamp = pad(m.clock(it.at), stampWidth)
+		}
+		lines = append(lines, m.wrapped("  "+m.paint(sgrDim, stamp)+"  ", stampWidth+4, it.style, it.text, width)...)
+	}
 	return lines
+}
+
+// clock is a record time as the view shows it: the time alone for today,
+// with its day ("Nov 30 14:06") for an earlier day.
+func (m Model) clock(t time.Time) string {
+	lt, now := t.Local(), m.opt.Now().Local()
+	if lt.Year() == now.Year() && lt.YearDay() == now.YearDay() {
+		return lt.Format("15:04:05")
+	}
+	return lt.Format("Jan 02 15:04")
 }
 
 // --- drawing ---------------------------------------------------------------
@@ -498,20 +519,22 @@ func pad(s string, n int) string {
 	return s + strings.Repeat(" ", n-w)
 }
 
-type columns struct{ what, on, by int }
+type columns struct{ when, what, on, by int }
 
 // layout fits WHAT, ON and BY to their content and leaves STATE the rest. On
 // a narrow terminal ON and BY give way before WHAT, so STATE keeps 29
 // columns where it can (18 at the least).
 func (m Model) layout(width int, rows []Operation) columns {
-	c := columns{what: len("WHAT"), on: len("ON"), by: len("BY")}
+	c := columns{when: 8, what: len("WHAT"), on: len("ON"), by: len("BY")}
 	for _, o := range rows {
+		c.when = max(c.when, len(m.clock(o.Started)))
 		c.what = max(c.what, ansi.StringWidth(what(o)))
 		c.on = max(c.on, ansi.StringWidth(on(o)))
 		c.by = max(c.by, ansi.StringWidth(who(o)))
 	}
 	c.what, c.on, c.by = min(c.what, 24), min(c.on, 18), min(c.by, 16)
-	rest := max(0, width-12) // the marker and WHEN
+	c.when += 2
+	rest := max(0, width-2-c.when) // the marker and WHEN
 	room := rest - 3 - max(18, min(29, rest-30))
 	for _, step := range []struct {
 		col   *int
@@ -526,12 +549,12 @@ func (m Model) layout(width int, rows []Operation) columns {
 
 func (m Model) row(o Operation, c columns, selected bool) string {
 	stateText, stateStyle := m.state(o)
-	when := pad(o.Started.Local().Format("15:04:05"), 10)
+	when := pad(m.clock(o.Started), c.when)
 	whatText := pad(what(o), c.what) + " "
 	rest := pad(on(o), c.on) + " " + pad(who(o), c.by) + " "
 	marker := "  "
 	if selected {
-		marker = m.paint(sgrMarker, "▶ ")
+		marker = m.paint(sgrMarker, "▸ ")
 	}
 	if selected || running(o) {
 		whatText = m.paint(sgrBold, whatText)
@@ -598,7 +621,7 @@ func (m Model) View() tea.View {
 	lines = append(lines, "")
 	rows := m.visible()
 	c := m.layout(width, rows)
-	lines = append(lines, m.paint(sgrDim, "  "+pad("WHEN", 10)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
+	lines = append(lines, m.paint(sgrDim, "  "+pad("WHEN", c.when)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
 	selected := m.selectedIndex(rows)
 	var details []string
 	if m.details && m.loaded && m.selectedID != "" {

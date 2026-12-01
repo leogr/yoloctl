@@ -2,7 +2,7 @@ ACTIVITY  /  yolospace   what the controller recorded: who, what, on what, how �
 ✗ the controller is not answering; trying again
 
   WHEN      WHAT               ON         BY       STATE
-▶ 14:11:50  box restart        sol5       box opus ◐ preparing · 10 s
+▸ 14:11:50  box restart        sol5       box opus ◐ preparing · 10 s
   14:04:20  box attach         sol5       host     ◐ running · 7 m 40 s
   14:11:40  box start          qa-1       box sol  ✗ failed (exit 2)
   14:10:55  box exec           sol5       box opus ✓ done · 2 s

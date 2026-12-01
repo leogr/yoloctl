@@ -7,7 +7,7 @@ ACTIVITY  /  yolospace   what the controller recorded: who, what, on what, how i
   14:10:55  box exec           sol5          box opus     ✓ done · 2 s
   14:06:02  box recreate       coder         host         ✓ done · 4 m 02 s
   14:06:01  image build        images        host         ✓ done · 3 m 40 s
-▶ 13:58:41  box stop           qa-1          box opus     ✗ failed (exit 3) · recovered
+▸ 13:58:41  box stop           qa-1          box opus     ✗ failed (exit 3) · recovered
   13:55:00  box recreate       qa-2          host         ! interrupted · nothing was changed
   13:51:07  account secret set account leogr host         ! interrupted · account declaration on disk
   13:50:00  box destroy        old           host         ! interrupted · outcome unknown

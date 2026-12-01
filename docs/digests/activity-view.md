@@ -17,18 +17,17 @@ input. The controller writes one JSON line per frame:
 `note` (the list's own summary). Each record also carries `explanation`, the
 controller's sentence for it. The frame and the change signal are taken
 under one lock and written outside it, so a change made during a write wakes
-the next frame. Changes during a write are coalesced; a frame equal to the
-last one is not repeated. There is no timer. The watch ends with its client
+the next frame. Changes during a write are coalesced, an unchanged frame is
+not repeated, and there is no timer. The watch ends with its client
 or the controller; a drain never waits for it.
 [2](#source-2) [3](#source-3)
 
-[FACT] The change signal is the one reservation gates wait on. It is raised by
-every ordinary receipt update, whether stored or kept in memory (admission
-included), by each image-job save, by a recovered historical close, when
-native storage fails or is verified again, and when maintenance begins or
-ends. [4](#source-4) [5](#source-5)
+[FACT] The change signal, shared with reservation gates, is raised by every
+receipt update (stored or in memory, admission included), each image-job save,
+a recovered historical close, native storage failing or verified again, and
+maintenance starting or ending. [4](#source-4) [5](#source-5)
 
-[FACT] The handshake has already checked an operator box's live grant, and the
+[FACT] The handshake checked an operator box's live grant, and the
 request must name the controller's space. The host and that box receive the
 same frame: every record of the space, other principals, notes and
 explanations included. `control.receipts` stays host-only. The grant is
@@ -48,8 +47,8 @@ resolved at start (the header's, never the space now in use), with a
 restarted controller's generation, and reopens the watch under a new request
 ID, one try at a time until the view closes. [1](#source-1)
 
-[FACT] Rows show WHEN, WHAT, ON, BY and STATE, running first, then by end
-time. ON is the recorded scope (an image build's tag when it names one), else
+[FACT] Rows show WHEN (the time today, "Nov 30 14:06" for an earlier day, as
+in the steps), WHAT, ON, BY and STATE, running first, then by end time. ON is the recorded scope (an image build's tag when it names one), else
 the target, else `—`. STATE comes only from typed facts: `preparing` (no
 permission yet), `running`, `done`, `failed (exit N)`, `recovered` for a result
 taken from a completion record, `nothing was changed` for not-applied,
@@ -63,7 +62,8 @@ earlier, unrelated record that used the same ID. Long steps wrap to the panel
 width. [9](#source-9)
 
 [FACT] Enter toggles the steps, `/` filters on WHAT, ON, BY and the shown
-STATE, and Esc clears a filter or closes the view, as `q` does. A frame never
+STATE, and Esc clears a filter; only `q` closes the view. ▸ marks the selected
+row. A frame never
 changes the selected record (`--operation ID` names it first); only a key does.
 Its row follows it when rows reorder, and the table stays within the rows a
 shorter list still has. While it is absent, its steps panel, or
@@ -87,5 +87,5 @@ and completion offers running spaces. [10](#source-10)
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L301) — `Server.check` and the request space check in `ServeConn` (L374).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L62), `Receipts.List` (L310).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L320) — `state`, `stepsAt` (L376), `wrapped`, `on` (L264), `visible` (L108), `selectedIndex`, `record`, `layout` (L506), `View` (L580). Goldens and real controller frames in internal/activityui/testdata.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L318) — `state`, `stepsAt` (L374), `clock`, `wrapped`, `on` (L262), `visible` (L108), `selectedIndex`, `record`, `layout` (L527), `View` (L603). Goldens and real controller frames in internal/activityui/testdata.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L552) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.

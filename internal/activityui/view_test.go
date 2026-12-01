@@ -292,8 +292,8 @@ func TestKeys(t *testing.T) {
 	if _, cmd := model.Update(key("q")); cmd == nil {
 		t.Fatal("q did not close the view")
 	}
-	if _, cmd := model.Update(key("esc")); cmd == nil {
-		t.Fatal("Esc without a filter did not close the view")
+	if next, cmd := model.Update(key("esc")); cmd != nil || len(next.(Model).visible()) != len(sample()) {
+		t.Fatal("Esc without a filter closed the view or changed it: only q closes it")
 	}
 	// Keys the trial had are gone: r and Space change nothing.
 	for _, k := range []string{"r", " "} {
@@ -407,11 +407,11 @@ func TestRequestedStepsStayOnTheirRecord(t *testing.T) {
 
 func TestAnAbsentRecordStaysSelectedUntilAKeyPicksAnother(t *testing.T) {
 	m, out := render(t, newModel(Options{Host: true, Operation: "op-gone"}), 120, 30, frame(sample(), true), key("enter"))
-	if m.details || !strings.Contains(out, "! operation op-gone is not in the controller's list") || strings.Contains(out, "▶") {
+	if m.details || !strings.Contains(out, "! operation op-gone is not in the controller's list") || strings.Contains(out, "▸") {
 		t.Fatalf("closed steps hide the absence or select a row:\n%s", out)
 	}
 	m, out = render(t, m, 120, 30, key("down"), key("enter"))
-	if m.selectedID == "op-gone" || !m.details || !strings.Contains(out, "▶") || !strings.Contains(out, "id "+m.selectedID) {
+	if m.selectedID == "op-gone" || !m.details || !strings.Contains(out, "▸") || !strings.Contains(out, "id "+m.selectedID) {
 		t.Fatalf("a key did not pick another record: %s\n%s", m.selectedID, out)
 	}
 }
@@ -466,5 +466,22 @@ func TestTheEarlierRecordIsReadableAtEveryWidth(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// archyFable (review of 5b946f9e): a record from an earlier day shows its day,
+// in the table and in its steps; today's keep the time alone.
+func TestARecordFromAnEarlierDayShowsItsDay(t *testing.T) {
+	old := op("op-yesterday", "box.recreate", "", "complete", "14:06:02", "14:10:04", func(o *Operation) {
+		o.Scope = writes(boxRes("coder"))
+	})
+	old.Started, old.Finished = old.Started.AddDate(0, 0, -1), old.Finished.AddDate(0, 0, -1)
+	today := op("op-today", "box.stop", "", "complete", "14:06:02", "14:06:05", func(o *Operation) { o.Scope = writes(boxRes("web")) })
+	m, out := render(t, newModel(Options{Host: true, Operation: "op-yesterday"}), 120, 30, frame([]Operation{old, today}, true))
+	if !strings.Contains(out, "Nov 30 14:06  box recreate") || !strings.Contains(out, "14:06:02      box stop") {
+		t.Fatalf("WHEN does not tell the days apart:\n%s", out)
+	}
+	if steps := strings.Join(m.steps(old), "\n"); !strings.Contains(steps, "Nov 30 14:06  accepted by the controller") || !strings.Contains(steps, "Nov 30 14:10  ended: done") {
+		t.Fatalf("steps do not tell the day:\n%s", steps)
 	}
 }
