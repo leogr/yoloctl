@@ -84,7 +84,7 @@ func TestRunChipNotes(t *testing.T) {
 		"list from another disk": {answeredRun(runTargetReply{DiskID: otherID, Boxes: []runTarget{}}, nil), "box list", testDisk, "on another disk now"},
 		"source on another disk": {answeredRun(verdict(""), nil), exec, otherID, "not on the disk this window opened"},
 		"source disk unknown":    {answeredRun(verdict(""), nil), exec, "", "not on the disk this window opened"},
-		"another space":          {answeredRun(verdict(""), nil), "box exec review --space prod -- ls", testDisk, ""},
+		"another space":          {answeredRun(verdict(""), nil), "box exec review --space prod -- ls", testDisk, "prod/review: checking"}, // another space: read from its own controller
 		"no ID":                  {answeredRun(verdict(runNoID), nil), exec, testDisk, "has no ID; a box gets one when it first joins the space's chat"},
 		"not declared":           {answeredRun(verdict(runMissing), nil), exec, testDisk, "dev/review is not declared"},
 		"stopped":                {answeredRun(verdict(runStopped), nil), exec, testDisk, "dev/review is not running"},

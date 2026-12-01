@@ -300,6 +300,13 @@ func registerSpaceOperations(root *cobra.Command) {
 				return err
 			}
 		}
+		if presented != nil && commandMethod(cmd) == "space.stop" {
+			// Under the host lifecycle lock, before any drain or stop: the
+			// space is on the disk the chip showed.
+			if err := checkPresentedSpaceDisk(space); err != nil {
+				return err
+			}
+		}
 		if p := presentedRequest(cmd.Context()); p != nil && runLines[commandMethod(cmd)].box {
 			// Held from here through endpoint selection (exec) or the first
 			// effect (destroy, recreate, cache clear): the box is the one the

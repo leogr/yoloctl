@@ -194,9 +194,14 @@ func (o *runObservation) spaceStopped() bool {
 type presenterRun struct {
 	windowSpace, windowDisk string
 	obs                     *runObservation
-	requests                io.Writer
-	gestures                atomic.Uint64
-	mu                      sync.Mutex // guards confirmGesture and the queue
+	// others are the observations of other spaces of the window, by space,
+	// made at their first card (observation); ctx and notify are theirs.
+	others   map[string]*runObservation
+	ctx      context.Context
+	notify   func()
+	requests io.Writer
+	gestures atomic.Uint64
+	mu       sync.Mutex // guards confirmGesture and the queue
 	// confirmGestures maps the nth ⚠ Confirm activation (as the view counts
 	// them) to its count on the wire, kept until withdrawn: the host may
 	// still show the oldest. confirmCount counts.
@@ -223,16 +228,7 @@ func newPresenterRun(ctx context.Context, space string, requests *os.File, notif
 	if requests == nil || space == "" || layout.ValidateIdentity(disk) != nil {
 		return nil
 	}
-	read := func(ctx context.Context, names []string) (runTargetReply, error) {
-		boot, err := checkControllerSpace(ctx, space)
-		if err != nil {
-			return runTargetReply{}, err
-		}
-		var reply runTargetReply
-		err = controllerJSON(ctx, boot, "box.run-target", names, nil, &reply, io.Discard)
-		return reply, err
-	}
-	return &presenterRun{windowSpace: os.Getenv(config.SpaceEnv), windowDisk: disk, obs: newRunObservation(ctx, read, notify), requests: requests}
+	return &presenterRun{windowSpace: os.Getenv(config.SpaceEnv), windowDisk: disk, obs: newRunObservation(ctx, spaceRunTargetRead(space), notify), requests: requests, ctx: ctx, notify: notify}
 }
 
 // card adds the Run chip, or the reason there is none, to a card whose line
@@ -251,19 +247,31 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		card.Note = "space " + space + " is not on the disk this window opened"
 		return
 	}
-	card.Watch = watchKey(box) // what this card shows is read while it is on screen
-	t, disk, state := r.obs.lookup(box)
+	obs := r.obs
+	if line.other {
+		// Another space of the window: read from its own controller (a
+		// stopped space is never started), bound to that space's disk.
+		space, where = line.space, line.space
+		if box != "" {
+			where = space + "/" + box
+		}
+		obs = r.observation(space)
+		card.Watch = otherWatchKey(space, box)
+	} else {
+		card.Watch = watchKey(box) // what this card shows is read while it is on screen
+	}
+	t, disk, state := obs.lookup(box)
 	switch {
 	case state == observeChecking:
 		card.Note = where + ": checking…"
 		return
-	case state == observeFailed && r.obs.spaceStopped():
+	case state == observeFailed && obs.spaceStopped():
 		card.Note = "space " + space + " is not running"
 		return
 	case state == observeFailed:
 		card.Note = "space " + space + " could not be read"
 		return
-	case disk != source:
+	case !line.other && disk != source, line.other && space == r.windowSpace && disk != r.windowDisk:
 		card.Note = "space " + space + " is on another disk now"
 		return
 	}
@@ -278,9 +286,9 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 			card.Note = where + " has no ID; a box gets one when it first joins the space's chat"
 			return
 		case line.line.confirm:
-			// destroy, recreate, cache clear: always asked, stopped or not
-			// (each command keeps its own refusals).
-			warning = presentWarning(line.method, line.flags, t)
+			// destroy, recreate, cache clear, box cp: always asked, stopped
+			// or not (each command keeps its own refusals).
+			warning = lineWarning(line, t)
 		case readLines[line.method]:
 			// the named reads: one click on any declared box with an ID.
 		case lifecycleLines[line.method] && launches(line.method) && t.Unverified:
@@ -307,6 +315,15 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 			}
 		}
 		target = where + " · " + shortBoxID(t.ID)
+	} else {
+		// A space-wide line: its warning comes from its flags alone.
+		warning = lineWarning(line, runTarget{})
+		if hostWide(line.method, line.flags) {
+			target = "every space on this host"
+		}
+	}
+	if line.other && !slices.Contains(warning, warnOtherSpace) {
+		warning = append(warning, warnOtherSpace) // another space always asks first
 	}
 	extra, class := markdownview.RunExtra(target, disk, t.ID), termio.PresentRun
 	if len(warning) > 0 {
@@ -331,16 +348,68 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 // shown reads it back.
 func watchKey(box string) string { return "box:" + box }
 
+// otherWatchKey is the Watch of a card for box ("" for a space-wide line)
+// in another space of the window.
+func otherWatchKey(space, box string) string { return "at:" + space + "/" + box }
+
+// observation is the observation of another space of the window, made at
+// its first card: its own reads, on that space's controller.
+func (r *presenterRun) observation(space string) *runObservation {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if o := r.others[space]; o != nil {
+		return o
+	}
+	if r.others == nil {
+		r.others = map[string]*runObservation{}
+	}
+	o := newRunObservation(r.ctx, spaceRunTargetRead(space), r.notify)
+	r.others[space] = o
+	return o
+}
+
+// spaceRunTargetRead reads box.run-target from space's own controller; it
+// never boots its VM.
+func spaceRunTargetRead(space string) func(context.Context, []string) (runTargetReply, error) {
+	return func(ctx context.Context, names []string) (runTargetReply, error) {
+		boot, err := checkControllerSpace(ctx, space)
+		if err != nil {
+			return runTargetReply{}, err
+		}
+		var reply runTargetReply
+		err = controllerJSON(ctx, boot, "box.run-target", names, nil, &reply, io.Discard)
+		return reply, err
+	}
+}
+
 // shown tells the observation which cards are on screen, by the Watch keys
 // their cards were drawn with: no line is parsed again here.
 func (r *presenterRun) shown(watches []string) {
-	boxes := map[string]bool{}
+	boxes, others := map[string]bool{}, map[string]map[string]bool{}
 	for _, w := range watches {
 		if box, ok := strings.CutPrefix(w, "box:"); ok {
 			boxes[box] = true
+		} else if at, ok := strings.CutPrefix(w, "at:"); ok {
+			if space, box, ok := strings.Cut(at, "/"); ok {
+				if others[space] == nil {
+					others[space] = map[string]bool{}
+				}
+				others[space][box] = true
+			}
 		}
 	}
 	r.obs.show(boxes)
+	r.mu.Lock()
+	known := maps.Clone(r.others)
+	r.mu.Unlock()
+	for space, o := range known {
+		o.show(others[space]) // nil: none of its cards are on screen now
+	}
+	for space, shown := range others {
+		if known[space] == nil {
+			r.observation(space).show(shown)
+		}
+	}
 }
 
 // activate sends one ▶ Run activation of chip to the TUI, which decides.

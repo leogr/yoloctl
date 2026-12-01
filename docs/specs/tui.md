@@ -193,7 +193,9 @@ space also offer **▶ Run**, bound to the disk and box the chip shows [79](#sou
 the controller checks both before the first effect. `box destroy`, `box
 recreate`, `box cache clear`, `box exec` on a privileged box or the chat
 server, a start or restart that launches a stopped privileged box, and the
-chat server's start or restart offer **⚠ Confirm**: a popup names what will be lost,
+chat server's start or restart, the host commands `space list`, `box list
+--all-spaces`, `space stop` and `box cp` (whose popup names the resolved host
+path), and any line naming another space of the window [80](#source-80) offer **⚠ Confirm**: a popup names what will be lost,
 Cancel has focus, and only Run as me runs it once, bound the same way and to
 those losses. Every other command is copied, not run. [66](#source-66)
 [74](#source-74) [75](#source-75)
@@ -636,3 +638,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 77. <a id="source-77"></a> [Dialog frames and controls](../digests/tui-dialog-style.md).
 78. <a id="source-78"></a> [Shared message pins](../digests/chat-pins.md).
 79. <a id="source-79"></a> [Box lifecycle and read chips](../digests/tui-command-lifecycle.md).
+80. <a id="source-80"></a> [Host commands and other spaces in command cards](../digests/tui-command-host.md).

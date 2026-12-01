@@ -173,11 +173,34 @@ func pinCommand(root *cobra.Command, argv []string, space string) ([]string, boo
 			all = boolFlagOn(a)
 		}
 	}
+	if commandMethod(c) == "space.stop" && space != "" && end == len(argv) && positionalCount(c, argv) == 0 {
+		// space stop names its space as an argument: the pane's, written
+		// in, never the window's current one by default.
+		return append(append([]string{}, argv...), space), true
+	}
 	if spaceFlag || host || all || space == "" || lookupFlag(c, "--space") == nil {
 		return argv, true
 	}
 	pinned := append(append(append([]string{}, argv[:end]...), "--space", space), argv[end:]...)
 	return pinned, true
+}
+
+// positionalCount is how many positional arguments argv gives command c,
+// with each flag's value skipped as the CLI reads it.
+func positionalCount(c *cobra.Command, argv []string) int {
+	path := len(strings.Fields(c.CommandPath())) - 1 // the command words in argv
+	n := 0
+	for i := path; i < len(argv); i++ {
+		a := argv[i]
+		if a == "-" || !strings.HasPrefix(a, "-") {
+			n++
+			continue
+		}
+		if f := lookupFlag(c, a); f != nil && !strings.Contains(a, "=") && f.NoOptDefVal == "" {
+			i++ // the flag's value
+		}
+	}
+	return n
 }
 
 // boolFlagOn is a boolean flag token's value: true unless it says =false.

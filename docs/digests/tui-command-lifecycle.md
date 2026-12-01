@@ -52,10 +52,10 @@ container refuses. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L139) — `readLines`, `lifecycleLines`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
-2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L528) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
-3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L152) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
-4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L727) — `presentedRunRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
+1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L220) — `readLines`, `lifecycleLines`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
+2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L760) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
+3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L163) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
+4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L976) — `presentedRunRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
 5. <a id="source-5"></a> [Launch authority](../../cmd/yoloctl/privileged_operator.go#L186) — `hostLaunchAuthority`, `presentedOneClick`, `guardPrivilegedLaunch`, `authorizePrivilegedRestart`.
 6. <a id="source-6"></a> [No recreate offer](../../cmd/yoloctl/recreate_offer.go#L37) — `recreateOfferInteractive`; PTY fixtures in presenter_review_recreate_test.go and presenter_review_lifecycle_test.go.
-7. <a id="source-7"></a> [Logs](../../cmd/yoloctl/presenter_run.go#L646) — `runPresentedRead`, `checkPresentedSettled`, `presentedContainer`; `runBoxLogs` in box_missing.go; tests in presenter_read_test.go.
+7. <a id="source-7"></a> [Logs](../../cmd/yoloctl/presenter_run.go#L878) — `runPresentedRead`, `checkPresentedSettled`, `presentedContainer`; `runBoxLogs` in box_missing.go; tests in presenter_read_test.go.

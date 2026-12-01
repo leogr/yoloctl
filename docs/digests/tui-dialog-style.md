@@ -40,5 +40,5 @@ face. The action labels stay on the rows that receive the mouse clicks.
 9. <a id="source-9"></a> [TUI browser prompt](../../internal/tui/host_actions.go#L208-L313) — input, frame and close geometry.
 10. <a id="source-10"></a> [Chat browser mouse input](../../internal/chatui/mouse.go#L39-L47) — completes the header click.
 11. <a id="source-11"></a> [Follow browser mouse input](../../internal/followview/model.go#L854-L860) — completes the header click.
-12. <a id="source-12"></a> [Command confirmation](../../internal/tui/present.go#L219-L264) — Escape cancels and Enter needs the selected, visible run action.
+12. <a id="source-12"></a> [Command confirmation](../../internal/tui/present.go#L238-L283) — Escape cancels and Enter needs the selected, visible run action.
 13. <a id="source-13"></a> [Chat overlay dismissal](../../internal/chatui/overlay.go#L213-L313) — `overlayKey` hands keyboard input to a live nickname editor, while the header's mouse route calls `closeOverlay`.

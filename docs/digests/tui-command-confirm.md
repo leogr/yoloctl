@@ -11,7 +11,9 @@ start` or `box restart` (`--space`) that launches a stopped privileged box,
 and `box start` or `box restart` of the chat server, which the tab may then
 attach to. The flags
 are kept as written. A stopped or unverified exec target stays Copy: liveness
-first, then the classifier's own mode, whatever privileged or server signals. The line must name the card's pane's space, and the box needs a
+first, then the classifier's own mode, whatever privileged or server signals. The line names the card's pane's space, or another
+space (asked first: the host commands and other spaces digest, with `space
+list`, `box list --all-spaces`, `space stop` and `box cp`), and a box needs a
 declaration ID. [1](#source-1)
 
 [FACT] The chip reads `⚠ Confirm · dev/review · 4f2a91c0`. It carries the
@@ -69,9 +71,9 @@ refusal says what changed, for example a /workdir now VM-local.
 
 ## Sources
 
-1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L103) — `runLines`, `presentWarning` (L212), `classFits` (L370); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
-2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L493) — `runTarget`, `verdictRunTarget`.
-3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L164) — `openPresentConfirm`, `presentLosses`, `presentKey`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go and present_confirm_review*_test.go.
+1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L124) — `runLines`, `presentWarning` (L304), `classFits` (L486); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
+2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L725) — `runTarget`, `verdictRunTarget`.
+3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L180) — `openPresentConfirm`, `presentLosses`, `presentKey`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go and present_confirm_review*_test.go.
 4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1767) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L72) — `Present`, `PresentConfirm`, `Authorize`.
-6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L609) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.
+6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L841) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

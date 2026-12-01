@@ -31,7 +31,7 @@ func TestConfirmLinesOfTheTable(t *testing.T) {
 		{"box recreate review --space dev -f --no-attach", "box.recreate", true},
 		{"box recreate review --space dev --clear-cache", "box.recreate", true},
 		{"box cache clear review --space dev", "box.cache.clear", true},
-		{"box destroy review --space prod", "", false},
+		{"box destroy review --space prod", "box.destroy", true}, // another space: asked first (other-space)
 		{"box destroy review other --space dev", "", false},
 		{"box recreate review --space dev --log-level debug", "", false},
 	} {

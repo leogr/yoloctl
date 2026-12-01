@@ -27,6 +27,12 @@ type PresentDecision struct {
 	Argv      []string
 	Env, Box  string
 	AsksAgain bool
+	// Detail are extra lines the popup shows under the losses (box cp's
+	// resolved host destination).
+	Detail []string
+	// Space is the space the line acts on ("" for a host-wide read): the
+	// chip's disk must be that space's.
+	Space string
 }
 
 // presentNotice is shown in the source tab when a Run cannot start here.
@@ -76,18 +82,6 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 		m.refusePresent(p, "its pane names no space")
 		return
 	}
-	// The disk the source is on: the one this window entered for its own
-	// space, the space's host record for a pane of another space.
-	disk := m.layoutDisk
-	if space != m.ctxSpace {
-		if disk, err = spaceDiskID(space); err != nil {
-			disk = ""
-		}
-	}
-	if disk == "" || r.PresentDisk != disk {
-		m.refusePresent(p, "space "+space+" is not on the disk the chip showed")
-		return
-	}
 	class := r.PresentClass
 	if class == "" {
 		class = termio.PresentRun
@@ -98,12 +92,29 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 		m.refusePresent(p, err.Error())
 		return
 	}
+	// The disk of the space the line acts on (the pane's, or another one
+	// it names): the one this window entered for its own space, that
+	// space's host record for any other.
+	target := space
+	if d.Space != "" {
+		target = d.Space
+	}
+	disk := m.layoutDisk
+	if target != m.ctxSpace {
+		if disk, err = spaceDiskID(target); err != nil {
+			disk = ""
+		}
+	}
+	if disk == "" || r.PresentDisk != disk {
+		m.refusePresent(p, "space "+target+" is not on the disk the chip showed")
+		return
+	}
 	if class == termio.PresentConfirm {
 		if m.browserDialog != nil {
 			m.refusePresent(p, "another prompt is open")
 			return
 		}
-		m.openPresentConfirm(from, r, d, space)
+		m.openPresentConfirm(from, r, d, target)
 		return
 	}
 	m.runPresented(argv, env)
@@ -158,6 +169,11 @@ var presentLosses = map[string]string{
 	"privileged":            "This command runs in a privileged box with access to root in the space VM.",
 	"chat-server":           "This command runs inside the space's chat server.",
 	"privileged-start":      "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.",
+	"host-wide-read":        "Reads every space on this host, not only this one.",
+	"host-file":             "Writes files on this host, as you:",
+	"other-space":           "Acts on another space than the one this view shows.",
+	"host-stdout":           "Prints the box's files as a tar stream in the new tab; nothing is written on this host.",
+	"space-stop":            "Stops the whole space: every box and session in it ends; boxes need an explicit start afterwards.",
 	"chat-server-lifecycle": "Starts or restarts the space's chat server box, and this tab may then attach to its session. This space's chat depends on it.",
 }
 
@@ -173,6 +189,9 @@ func (m *model) openPresentConfirm(from *term.Session, r termio.TabRequest, d Pr
 	lines := []string{"yoloctl " + strings.Join(argv, " "), "", "On " + target + ":"}
 	for _, w := range r.Warning() {
 		lines = append(lines, "• "+presentLosses[w])
+	}
+	for _, l := range d.Detail {
+		lines = append(lines, "• "+l)
 	}
 	if d.AsksAgain {
 		lines = append(lines, "", "Without --force the command asks again in its tab.")

@@ -45,7 +45,7 @@ visible. An edit whose target disappeared keeps the edited file.
 6. <a id="source-6"></a> [Unfiltered quiet inventory](../../internal/container/container.go#L620-L639).
 7. <a id="source-7"></a> [nerdctl 2.4.2 name and ID prefix selection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/idutil/containerwalker/containerwalker.go#L43-L54).
 8. <a id="source-8"></a> [Structured attach exit](../../cmd/yoloctl/box_use.go#L161-L187).
-9. <a id="source-9"></a> [File export client](../../cmd/yoloctl/agentbox_cp.go#L132-L147).
+9. <a id="source-9"></a> [File export client](../../cmd/yoloctl/agentbox_cp.go#L136-L154).
 10. <a id="source-10"></a> [Host edit draft retention](../../cmd/yoloctl/controller_client.go#L313-L321).
 11. <a id="source-11"></a> [nerdctl single-object inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L127-L162).
 12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L655-L700).

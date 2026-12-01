@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,12 +15,14 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
+	"github.com/leogr/yoloctl/internal/boxexport"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -39,6 +42,22 @@ type presentClaim struct {
 	DiskID  string   `json:"disk_id"`
 	BoxID   string   `json:"box_id,omitempty"`
 	Warning []string `json:"warning,omitempty"`
+	// Dest and DestKind are a box cp's host destination and its effect
+	// (boxexport.Resolve) as the popup named them. They stay on the host:
+	// Request.Present never carries them.
+	Dest     string `json:"dest,omitempty"`
+	DestKind string `json:"dest_kind,omitempty"`
+	// Source is the space of the view that drew the chip when the line
+	// names another one (Space is then the line's).
+	Source string `json:"source,omitempty"`
+}
+
+// sourceSpace is the space of the view that drew the chip.
+func (c presentClaim) sourceSpace() string {
+	if c.Source != "" {
+		return c.Source
+	}
+	return c.Space
 }
 
 // presented is this process's claim, read and removed at start.
@@ -67,7 +86,9 @@ func decodePresent(value string) (presentClaim, error) {
 	d.DisallowUnknownFields()
 	if err := d.Decode(&c); err != nil || d.More() ||
 		layout.ValidateExistingSpaceName(c.Space) != nil || layout.ValidateIdentity(c.DiskID) != nil ||
-		c.BoxID != "" && layout.ValidateIdentity(c.BoxID) != nil || !validWarning(c.Class, c.Warning) {
+		c.BoxID != "" && layout.ValidateIdentity(c.BoxID) != nil || !validWarning(c.Class, c.Warning) ||
+		(c.Dest == "") != (c.DestKind == "") || c.Dest != "" && !filepath.IsAbs(c.Dest) ||
+		c.Source != "" && (layout.ValidateExistingSpaceName(c.Source) != nil || c.Source == c.Space) {
 		return presentClaim{}, errors.New("this tab's chip value is not valid; nothing was run")
 	}
 	return c, nil
@@ -102,7 +123,7 @@ func oneBox(args []string, dash int) bool {
 // view, the TUI and the controller all check this one table.
 var runLines = map[string]runLine{
 	"box.list": {
-		flags: map[string]bool{"space": true, "json": true, "running": true, "runtime": true, "state": true, "workdir": true},
+		flags: map[string]bool{"space": true, "json": true, "running": true, "runtime": true, "state": true, "workdir": true, "all-spaces": true},
 		args:  func(args []string, dash int) bool { return len(args) == 0 && dash < 0 },
 	},
 	"box.exec": {
@@ -129,9 +150,69 @@ var runLines = map[string]runLine{
 	"box.start":   {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.stop":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.restart": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
-	// The named reads are one click on any declared box with an ID; each
-	// is checked where it reads (runPresentedRead).
+	// box logs is one click on any declared box with an ID, checked where it
+	// reads (runPresentedRead).
 	"box.logs": {flags: map[string]bool{"space": true, "follow": true}, args: oneBox, box: true},
+	// Host commands (2b-3): always asked first.
+	"box.cp":     {flags: map[string]bool{"space": true, "overwrite": true}, args: cpArgs, box: true, confirm: true},
+	"space.list": {flags: map[string]bool{"json": true}, args: noArgs, confirm: true},
+	"space.stop": {flags: map[string]bool{}, args: oneSpace, confirm: true},
+}
+
+// cpArgs is box cp's argument shape: BOX:PATH and a host destination or -.
+func cpArgs(args []string, dash int) bool {
+	if len(args) != 2 || dash >= 0 || args[1] == "" {
+		return false
+	}
+	_, err := parseBoxFilesSource(args[0])
+	return err == nil
+}
+
+// noArgs is the argument shape of a line with no positional argument.
+func noArgs(args []string, dash int) bool { return len(args) == 0 && dash < 0 }
+
+// oneSpace is the argument shape of space stop as pinned: one space name.
+func oneSpace(args []string, dash int) bool {
+	return len(args) == 1 && dash < 0 && layout.ValidateExistingSpaceName(args[0]) == nil
+}
+
+// hostWide reports whether a line reads every space on the host: it names
+// no space of its own and binds nothing.
+func hostWide(method string, flags map[string][]string) bool {
+	return method == "space.list" || method == "box.list" && flagOn(flags, "all-spaces")
+}
+
+// flagClassed reports whether a line's warning comes from its flags alone,
+// so its class must be exactly the one they give.
+func flagClassed(method string) bool {
+	return method == "box.list" || method == "space.list" || method == "space.stop" || method == "box.cp"
+}
+
+// lineWarning is presentWarning for a parsed line: box cp's words come from
+// its destination argument.
+func lineWarning(p presentedLine, t runTarget) []string {
+	var out []string
+	switch {
+	case p.method == "box.cp" && p.args[1] == "-":
+		out = []string{warnHostStdout}
+	case p.method == "box.cp":
+		out = []string{warnHostFile}
+	default:
+		out = presentWarning(p.method, p.flags, t)
+	}
+	if p.other {
+		out = append(out, warnOtherSpace)
+	}
+	return out
+}
+
+// withoutOther is warning without other-space, and whether it named it.
+func withoutOther(warning []string) ([]string, bool) {
+	i := slices.Index(warning, warnOtherSpace)
+	if i < 0 {
+		return warning, false
+	}
+	return slices.Delete(slices.Clone(warning), i, i+1), true
 }
 
 // readLines are the named reads: they take no lock, so a chip's read is
@@ -153,6 +234,7 @@ var confirmTokens = map[string]map[string]bool{
 	"box.exec":    {warnServer: true, warnPrivileged: true},
 	"box.start":   {warnServerLifecycle: true, warnPrivilegedStart: true},
 	"box.restart": {warnServerLifecycle: true, warnPrivilegedStart: true},
+	"box.list":    {warnHostWideRead: true},
 }
 
 // The losses a Confirm popup names, as tokens: presentWarning makes them
@@ -172,10 +254,20 @@ const (
 	// start, restart: the space's chat server box, which the tab may then
 	// attach to.
 	warnServerLifecycle = "chat-server-lifecycle"
+	// space list, box list --all-spaces: every space on the host.
+	warnHostWideRead = "host-wide-read"
+	// space stop: every box and session of the space ends.
+	warnSpaceStop = "space-stop"
+	// box cp: files written on this host, or a tar stream in the tab.
+	warnHostFile   = "host-file"
+	warnHostStdout = "host-stdout"
+	// any line naming a space other than the one its view shows.
+	warnOtherSpace = "other-space"
 )
 
 var knownWarnings = map[string]bool{warnContainer: true, warnDeclaration: true, warnCache: true, warnEphemeral: true,
-	warnContainerFiles: true, warnPrivileged: true, warnServer: true, warnPrivilegedStart: true, warnServerLifecycle: true}
+	warnContainerFiles: true, warnPrivileged: true, warnServer: true, warnPrivilegedStart: true, warnServerLifecycle: true,
+	warnHostWideRead: true, warnSpaceStop: true, warnHostFile: true, warnHostStdout: true, warnOtherSpace: true}
 
 // validWarning reports whether tokens fit class: none for a Run, at least
 // one known token for a Confirm, each once.
@@ -234,6 +326,14 @@ func presentWarning(method string, flags map[string][]string, t runTarget) []str
 		}
 	case "box.cache.clear":
 		out = append(out, warnCache)
+	case "box.list":
+		if flagOn(flags, "all-spaces") {
+			out = append(out, warnHostWideRead)
+		}
+	case "space.list":
+		out = append(out, warnHostWideRead)
+	case "space.stop":
+		out = append(out, warnSpaceStop)
 	case "box.start", "box.restart":
 		// A stop ends a run, as an operator may, the chat server's too;
 		// a start or restart may also attach the tab to it.
@@ -324,8 +424,13 @@ func parseRunLine(root *cobra.Command, argv []string) (method string, flags map[
 type presentedLine struct {
 	method string
 	flags  map[string][]string
+	args   []string
 	box    string // "" for a space-wide line
 	line   runLine
+	// space is the space the line acts on ("" for a host-wide read);
+	// other: it is not the space of the view that drew it.
+	space string
+	other bool
 }
 
 // presentArgv is the presented-list line a pinned argv is, Run or Confirm,
@@ -339,12 +444,23 @@ func presentArgv(root *cobra.Command, argv []string, sourceSpace string) (presen
 	if err := checkRunLine(method, flags, args, dash); err != nil {
 		return presentedLine{}, err
 	}
-	if spaces := flags["space"]; sourceSpace == "" || len(spaces) == 0 || spaces[len(spaces)-1] != sourceSpace {
-		return presentedLine{}, errors.New("a chip runs commands of its own space only")
+	// The space it acts on: written in (--space, or space stop's argument)
+	// by the card, the view's own or another one (asked first).
+	target := ""
+	switch spaces := flags["space"]; {
+	case hostWide(method, flags):
+		// It reads every space; it names none of its own.
+	case method == "space.stop":
+		target = args[0]
+	case len(spaces) > 0:
+		target = spaces[len(spaces)-1]
 	}
-	p := presentedLine{method: method, flags: flags, line: runLines[method]}
+	if sourceSpace == "" || !hostWide(method, flags) && layout.ValidateExistingSpaceName(target) != nil {
+		return presentedLine{}, errors.New("a chip runs only a command that names its space")
+	}
+	p := presentedLine{method: method, flags: flags, args: args, line: runLines[method], space: target, other: target != "" && target != sourceSpace}
 	if p.line.box {
-		p.box = args[0]
+		p.box, _, _ = strings.Cut(args[0], ":") // box cp names BOX:PATH
 	}
 	return p, nil
 }
@@ -357,7 +473,7 @@ func runArgv(root *cobra.Command, argv []string, sourceSpace string) (box string
 	if err != nil {
 		return "", err
 	}
-	if p.line.confirm {
+	if p.line.confirm || p.other || flagClassed(p.method) && len(lineWarning(p, runTarget{})) > 0 {
 		return "", fmt.Errorf("%s always asks first", strings.ReplaceAll(p.method, ".", " "))
 	}
 	return p.box, nil
@@ -368,6 +484,17 @@ func runArgv(root *cobra.Command, argv []string, sourceSpace string) (box string
 // the chat server or a privileged box, the others Confirm. The exact
 // warning is checked against the box under the lock.
 func classFits(method, class string, warning []string) bool {
+	if base, other := withoutOther(warning); other {
+		// Another space asks first whatever the line is: what remains is
+		// the line's own words, or none for a line that is one click.
+		if class != controller.PresentConfirm {
+			return false
+		}
+		if len(base) == 0 {
+			return classFits(method, controller.PresentRun, nil)
+		}
+		return classFits(method, class, base)
+	}
 	line, ok := runLines[method]
 	switch {
 	case !ok || !validWarning(class, warning):
@@ -385,6 +512,22 @@ func classFits(method, class string, warning []string) bool {
 	return class == controller.PresentRun
 }
 
+// lineClassFits is classFits for a parsed line: a line classed by its flags
+// alone must carry exactly the class and warning they give.
+func lineClassFits(p presentedLine, class string, warning []string) bool {
+	if _, other := withoutOther(warning); other != p.other || !classFits(p.method, class, warning) {
+		return false
+	}
+	if flagClassed(p.method) {
+		want, wantClass := lineWarning(p, runTarget{}), controller.PresentRun
+		if len(want) > 0 {
+			wantClass = controller.PresentConfirm
+		}
+		return class == wantClass && slices.Equal(want, warning)
+	}
+	return true
+}
+
 // presentRunForTUI is the host TUI's own decision on a chip's activation:
 // the line parsed again with the fence parser's refusals, a line of the
 // presented list for space whose class (and warning) fits it, a box ID
@@ -399,20 +542,90 @@ func presentRunForTUI(line, space, disk, boxID, class string, warning []string) 
 	if err != nil {
 		return tui.PresentDecision{}, err
 	}
-	if !classFits(p.method, class, warning) {
+	if !lineClassFits(p, class, warning) {
 		return tui.PresentDecision{}, errors.New("the chip's class does not fit its command")
 	}
 	if (p.box != "") != (boxID != "") {
 		return tui.PresentDecision{}, errors.New("the chip showed no box ID")
 	}
 	claim := presentClaim{Class: class, Space: space, DiskID: disk, BoxID: boxID, Warning: warning}
+	if p.other {
+		claim.Space, claim.Source = p.space, space
+	}
+	var detail []string
+	if p.method == "box.cp" && p.args[1] != "-" {
+		e, err := resolveCPDestination(p)
+		if err != nil {
+			return tui.PresentDecision{}, err
+		}
+		if e.Kind == "refuse" {
+			return tui.PresentDecision{}, errors.New(e.Reason)
+		}
+		claim.Dest, claim.DestKind = e.Path, e.Kind
+		detail = []string{cpEffectWords(e, p)}
+	}
 	if _, err := decodePresent(claim.encode()); err != nil {
 		return tui.PresentDecision{}, err
 	}
 	// The flag as the CLI reads it: -f --force=false is unforced, --force=1
 	// forced.
 	asks := p.method == "box.recreate" && !flagOn(p.flags, "force")
-	return tui.PresentDecision{Argv: argv, Env: presentEnv + "=" + claim.encode(), Box: p.box, AsksAgain: asks}, nil
+	return tui.PresentDecision{Argv: argv, Env: presentEnv + "=" + claim.encode(), Box: p.box, AsksAgain: asks, Detail: detail, Space: p.space}, nil
+}
+
+// resolveCPDestination is what box cp's destination would receive now, as
+// the copy itself decides it (boxexport.Resolve), from this process's
+// working directory: the tab a chip opens runs there.
+func resolveCPDestination(p presentedLine) (boxexport.Effect, error) {
+	source, err := parseBoxFilesSource(p.args[0])
+	if err != nil {
+		return boxexport.Effect{}, err
+	}
+	destination, err := expandUserPath(p.args[1])
+	if err != nil {
+		return boxexport.Effect{}, err
+	}
+	return boxexport.Resolve(destination, boxexport.Options{Overwrite: flagOn(p.flags, "overwrite"), Contents: path.Base(source.Source) == "."})
+}
+
+// cpEffectWords is the popup's sentence for a box cp's resolved effect.
+func cpEffectWords(e boxexport.Effect, p presentedLine) string {
+	overwrite := flagOn(p.flags, "overwrite")
+	switch e.Kind {
+	case "create":
+		return "Creates " + e.Path + "."
+	case "into":
+		source, _ := parseBoxFilesSource(p.args[0])
+		s := "Writes " + filepath.Join(e.Path, path.Base(source.Source)) + " inside the existing directory " + e.Path
+		if overwrite {
+			s += ", and may replace an existing regular file of that name"
+		}
+		return s + "."
+	case "merge":
+		if overwrite {
+			return "Merges into " + e.Path + " and may replace existing regular files there."
+		}
+		return "Merges into " + e.Path + "."
+	case "replace":
+		return "Replaces the regular file " + e.Path + " (--overwrite)."
+	}
+	return e.Reason
+}
+
+// checkPresentedCPDestination refuses a chip's box cp whose destination
+// would now receive the files differently from what the popup named.
+func checkPresentedCPDestination(destination string, o boxexport.Options) error {
+	if presented == nil || presented.Dest == "" {
+		return nil
+	}
+	e, err := boxexport.Resolve(destination, o)
+	if err != nil {
+		return err
+	}
+	if e.Path != presented.Dest || e.Kind != presented.DestKind {
+		return asUserError(fmt.Errorf("%s changed since you confirmed (it would now: %s). Nothing was copied; click the chip again", presented.Dest, e.Kind))
+	}
+	return nil
 }
 
 // checkPresentedCommand refuses, before anything is sent, a chip-started
@@ -421,8 +634,8 @@ func checkPresentedCommand(root *cobra.Command, argv []string) error {
 	if presented == nil {
 		return nil
 	}
-	p, err := presentArgv(root, argv, presented.Space)
-	if err == nil && !classFits(p.method, presented.Class, presented.Warning) {
+	p, err := presentArgv(root, argv, presented.sourceSpace())
+	if err == nil && !lineClassFits(p, presented.Class, presented.Warning) {
 		err = errors.New("the chip's class does not fit its command")
 	}
 	if err != nil {
@@ -435,6 +648,11 @@ func checkPresentedCommand(root *cobra.Command, argv []string) error {
 // what the host can already see: the space and the disk the chip showed.
 func presentRequest(req *controller.Request, target controllerTarget) error {
 	if presented == nil {
+		return nil
+	}
+	if slices.Contains(presented.Warning, warnHostWideRead) || slices.Contains(presented.Warning, warnSpaceStop) {
+		// A host command: it runs with the host's authority and binds
+		// nothing in any controller (space stop checks its disk itself).
 		return nil
 	}
 	switch {
@@ -455,6 +673,20 @@ func presentRequest(req *controller.Request, target controllerTarget) error {
 func admitPresentedRequest(req controller.Request, disk string) error {
 	p := req.Present
 	if p == nil {
+		return nil
+	}
+	if req.Method == "box.files.export" {
+		// A chip's box cp: its line was checked by the host; here the class,
+		// the disk and the box the export must be.
+		ok := p.Class == controller.PresentConfirm && len(p.Warning) == 1 && (p.Warning[0] == warnHostFile || p.Warning[0] == warnHostStdout)
+		switch {
+		case !ok:
+			return asUserError(errors.New("the chip's class does not fit its command; nothing was copied"))
+		case p.DiskID != disk:
+			return asUserError(fmt.Errorf("space %s is not on the disk the chip showed; nothing was copied", req.Space))
+		case p.BoxID == "":
+			return asUserError(errors.New("the chip showed no box ID; nothing was copied"))
+		}
 		return nil
 	}
 	if err := checkRunLine(req.Method, req.Flags, req.Args, req.Dash); err != nil {
@@ -678,6 +910,22 @@ func presentedContainer(ctx context.Context) string {
 	return id
 }
 
+// checkPresentedSpaceDisk refuses a chip's space-level host command whose
+// space is not on the disk the chip showed.
+func checkPresentedSpaceDisk(space string) error {
+	boot, err := loadSpaceBootstrapFn(space)
+	if err != nil {
+		return err
+	}
+	if boot.DiskID != presented.DiskID {
+		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed. Nothing was stopped; click the chip again", space))
+	}
+	return nil
+}
+
+// loadSpaceBootstrapFn is spaceconfig.LoadBootstrap; tests replace it.
+var loadSpaceBootstrapFn = spaceconfig.LoadBootstrap
+
 // presentedBesideSteps binds a presented stop beside a running operation,
 // which holds no lock, to the container its check read: the stop's
 // selection of the box must find that container (or none), never a
@@ -716,8 +964,9 @@ func presentedConfirmRefusal(space, method string, flags map[string][]string, t 
 	case (method == "box.exec" || launches(method)) && t.Unverified:
 		return fmt.Errorf("%s's runtime cannot be verified now. Nothing was run", where)
 	}
-	if now := presentWarning(method, flags, t); !slices.Equal(now, p.Warning) {
-		return fmt.Errorf("%s changed since you confirmed: %s. Nothing was run or removed; click the chip again to decide on what it would do now", where, warningChange(p.Warning, now))
+	if base, _ := withoutOther(p.Warning); !slices.Equal(presentWarning(method, flags, t), base) {
+		now := presentWarning(method, flags, t)
+		return fmt.Errorf("%s changed since you confirmed: %s. Nothing was run or removed; click the chip again to decide on what it would do now", where, warningChange(base, now))
 	}
 	return nil
 }
@@ -752,6 +1001,9 @@ var warningWords = map[string]string{
 	warnEphemeral: "its VM-local /workdir (no host copy)", warnContainerFiles: "files inside the container and running sessions",
 	warnPrivileged: "a privileged box", warnServer: "the chat server",
 	warnPrivilegedStart: "starting a privileged box", warnServerLifecycle: "the chat server",
+	warnHostWideRead: "every space on this host", warnSpaceStop: "stopping the whole space",
+	warnHostFile: "writing files on this host", warnHostStdout: "printing a tar stream",
+	warnOtherSpace: "another space",
 }
 
 // warningChange says how the losses changed, in plain words.

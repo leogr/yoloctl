@@ -270,3 +270,32 @@ func TestRunGesturesEndWithTheirView(t *testing.T) {
 		t.Fatal("an ended view's gesture count was kept")
 	}
 }
+
+// A line naming another space than its pane's is bound to that space's
+// disk: from a dev chat, box list --space prod needs prod's host record.
+func TestPresentLineOfAnotherSpaceBindsItsDisk(t *testing.T) {
+	old := spaceDiskID
+	t.Cleanup(func() { spaceDiskID = old })
+	prodDisk := strings.Repeat("b", 32)
+	spaceDiskID = func(space string) (string, error) {
+		if space != "prod" {
+			return "", errors.New("unexpected space " + space)
+		}
+		return prodDisk, nil
+	}
+	f := newPresentFixture(t, "yoloctl chat --space dev")
+	PresentRun = func(line, space, disk, box, class string, warning []string) (PresentDecision, error) {
+		return PresentDecision{Argv: strings.Fields(line), Env: "YOLOCTL_PRESENT=x", Space: "prod"}, nil
+	}
+	line := "box list --space prod"
+	req := termio.TabRequest{Op: "present", PresentLine: line, PresentDisk: presentDisk, PresentGesture: 1, PresentClass: termio.PresentConfirm, PresentWarning: "other-space"}
+	f.m.handlePresentRequest(req, f.source)
+	if f.m.browserDialog != nil || !strings.Contains(f.lastNotice(), "space prod is not on the disk the chip showed") {
+		t.Fatal("bound to dev's disk:", f.lastNotice())
+	}
+	req.PresentDisk, req.PresentGesture = prodDisk, 2
+	f.m.handlePresentRequest(req, f.source)
+	if f.m.browserDialog == nil || f.m.browserDialog.present == nil || !strings.Contains(strings.Join(f.m.browserDialog.present.lines, "\n"), "On prod:") {
+		t.Fatal("no popup for prod:", f.lastNotice())
+	}
+}

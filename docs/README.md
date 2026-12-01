@@ -34,6 +34,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How does a ```` ```yoloctl ```` fence in chat or Follow become a command card, which space does it name, and when can it show a file? | [TUI](specs/tui.md) | [Command cards](digests/tui-command-chips.md) |
 | Which command cards can run on one click, and how is the click bound to the box it showed? | [TUI](specs/tui.md) | [Run chips](digests/tui-command-run.md) |
 | Which box start, stop, restart and logs lines run on one click, and how is each bound? | [TUI](specs/tui.md) | [Box lifecycle and read chips](digests/tui-command-lifecycle.md) |
+| Which host commands and lines for another space ask first, and what does each popup bind? | [TUI](specs/tui.md) | [Host commands and other spaces](digests/tui-command-host.md) |
 | Which command cards ask first, what does the popup bind, and when must the person decide again? | [TUI](specs/tui.md) | [Confirm chips](digests/tui-command-confirm.md) |
 | How do image builds share work, stream logs to every requester, publish immutable results and release cancelled attempts? | [Controller](specs/controller.md), [Lifecycle](specs/lifecycle.md) | [Image preparation](digests/image-preparation.md), [build progress](digests/image-progress.md) |
 | How are unused images/cache collected, and why can cleanup or a low-disk build stop? | [Lifecycle](specs/lifecycle.md) | [Storage cleanup](digests/storage-gc.md), [disk reserve notices](digests/disk-reserve-warning.md), [per-box caches](digests/box-caches.md) |

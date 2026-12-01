@@ -79,7 +79,11 @@ var boxCPStream = func(ctx context.Context, space string, r boxFilesRequest, out
 	if err != nil {
 		return err
 	}
-	return callHostController(ctx, boot, controller.Request{ID: rand.Text(), Method: "box.files.export", Space: space, Payload: payload}, controller.ClientIO{Out: out, Err: errw, Log: controller.HostLogSink()})
+	req := controller.Request{ID: rand.Text(), Method: "box.files.export", Space: space, Payload: payload}
+	if err := presentRequest(&req, controllerTarget{Space: space, DiskID: boot.DiskID}); err != nil {
+		return err
+	}
+	return callHostController(ctx, boot, req, controller.ClientIO{Out: out, Err: errw, Log: controller.HostLogSink()})
 }
 
 func newAgentboxCPCmd() *cobra.Command {
@@ -139,6 +143,9 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 			return err
 		}
 		options := boxexport.Options{Overwrite: overwrite, Contents: path.Base(r.Source) == "."}
+		if err := checkPresentedCPDestination(destination, options); err != nil {
+			return err
+		}
 		err = boxexport.Copy(cmd.Context(), destination, options, produce)
 		if exit := knownMissingBoxExit(err); exit != nil {
 			return settleMissingBoxStream(err, exit, nil)

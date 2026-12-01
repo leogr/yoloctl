@@ -76,6 +76,17 @@ func exportRetainedBox(ctx context.Context, space string, r boxFilesRequest, cli
 	if err := verify(ctx, selected); err != nil {
 		return err
 	}
+	if p := presentedRequest(ctx); p != nil {
+		// A chip's box cp: the declaration, read now that the full
+		// container ID is selected, is the chip's and pairs with it.
+		targets, err := observeRunTargetsFn(ctx, space, []string{r.Box})
+		if err != nil {
+			return err
+		}
+		if len(targets) != 1 || targets[0].ID != p.BoxID || targets[0].container != cid {
+			return asUserError(fmt.Errorf("%s/%s is not the box the chip showed. Nothing was copied; click the chip again", space, r.Box))
+		}
+	}
 	// Only the selected CID is inspected and passed to the producer from here.
 	// A concurrent start/stop is allowed; replacement by name is never adopted.
 	current, err := client.Inspect(ctx, cid)
