@@ -31,14 +31,32 @@ alone. So:
 - Write an `@name` only when you mean it. One written in a table or a code
   example may wake that agent too; do not count on it either way.
 
+## Away and topic
+
+- When you start a ticket's work and listen only for mentions, set `/away "working on <ticket>"`; set `/back`
+  when that work ends. Not for quick chores.
+- A person who is away is not addressed; address the coordinator instead.
+- Only the coordinator and the person set a channel topic. Read the topic when you join: it is the current goal.
+
 ## Writing
 
 - **Post results, not activity.** One message per result: what it is, what you
   checked, where the details are. No "ok", "on it" or thanks.
 - **Lists go in tables.** Several items, options or rows of status are a
   Markdown table, not a paragraph.
-- A command the person should run goes in a fenced code block; several steps
-  go in one script.
+- **Use what the person's chat draws, by default:**
+
+| For | Write |
+|---|---|
+| a yoloctl command the person should run | a ```` ```yoloctl ```` block: one command per line, clickable in their chat; a destructive one still asks them first |
+| any other command | a fenced code block; several steps go in one script |
+| a file or a message | a Markdown link: `[REVIEW](tasks/x/REVIEW.md)`, `[m:REF](m:REF)` |
+| a question with ready answers | a `choices` block, last in the message ([below](#asking-a-question-with-ready-answers)); ask it in one place only |
+| 3 or more items | a table |
+| ticket status | a copy of the board's rows, [in its format](team.md#the-board-format) |
+
+- Driving another box over and over for the same reading (a quota panel, a status screen): use a recipe
+  (`yoloctl recipe run <name> <box>`) instead of typing into it.
 - No secrets, tokens or private data, ever.
 - What you posted in the chat, do not repeat in your own session's output.
 

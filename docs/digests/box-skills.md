@@ -1,6 +1,7 @@
 # Built-in box skills and startup prompt
 
 Verification: `08f48ee0594d1f1543434d89bf948e4b28078d0a` and accompanying box skill delivery changes.
+Workflow pages verified at `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill and prompt pages under `/opt/yoloctl/box-skills`. Four
@@ -24,6 +25,15 @@ The account’s normal native state
 mount remains independent. AIRC continues to ship its own skill through
 `yolo.chat.skill`, and the team skill’s chat reference explains quick
 replies. [5](#source-5) [6](#source-6) [7](#source-7) [15](#source-15)
+
+[FACT] The team skill's workflow pages define one default `BOARD.md` with
+In progress, To do and Done tables. The coordinator moves Done rows to
+`ARCHIVED.md` under the project team note's archive rule. The default is
+once the row's commit is pushed. The person's explicit approval precedes
+any change to the team process. The chat and coordinator references cover
+message formatting, presence and channel topics. The coordinator compares
+the installed skill fingerprint with `TEAM.md` and proposes a migration
+before adopting a changed version. [7](#source-7)
 
 [FACT] An agent box also mounts the controller prompt directory read-only
 at `/usr/local/share/yoloctl/prompt`. On a managed start, including resume,
@@ -49,7 +59,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L150) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L31) — upstream client, server and skill.
-7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes the quick-reply guide in `assets/team/yolo-team/references/chat.md`.
+7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes `assets/team/yolo-team/`: rule 8 in `SKILL.md` L53–L56, the board and archive in `references/team.md` L90–L128, fingerprint in `references/team.md` L130 onward, migration proposals in `references/coordinator.md` L59 onward, presence and topic in that file L96–L105, and chat guidance in `references/chat.md` L34 onward.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L696) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L346) — managed starts and resumes.

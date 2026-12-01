@@ -23,13 +23,14 @@ path. It must stay out of commits: if the project does not ignore it yet, ask
 the person before touching the project's `.gitignore`; in a git project
 `.git/info/exclude` keeps it out without changing any tracked file.
 
-| Document | Holds | A row has |
-|---|---|---|
-| `PROGRESS.md` | tickets in Plan → Build → Review → QA → Merge, with queues and blockers | ticket, owner, stage with its state, next step or blocker, link to `tasks/<ticket>/` |
-| `BOARD.md` | everything else: ideas, backlog by importance and urgency, postponed with the reason, closed with the outcome | ticket, what it is for, your recommendation and the person's decision, kept apart |
-| `TEAM.md` | what holds for this project: roles and who has them, stage names if they differ, who merges and publishes, the checks to run, the chat channels and what each is for | |
+| Document | Holds |
+|---|---|
+| `BOARD.md` | the board in [the fixed format](team.md#the-board-format): In progress, To do, Done |
+| `ARCHIVED.md` | done rows moved out by the archive rule |
+| `TEAM.md` | roles and who has them, stage names if they differ, who merges and publishes, the checks to run, the channels and what each is for, the archive rule |
 
-A ticket has one row and moves between the two lists with the same name.
+**Keep `BOARD.md` in its fixed format, always.** Copy the template, do not adapt it. Update it when something
+happens (a dispatch, a verdict, a blocker, a decision, a merge, a push), and archive done rows by the rule.
 
 ## When the project does not match the defaults
 
@@ -47,6 +48,28 @@ not run both.
 - Publishing to anything outside the machine (a tracker, a hosting service)
   happens under the box's account. That it is wanted is part of the answer
   you ask for, not something to assume from the choice of a tracker.
+
+## Changing the team process
+
+The board format, stages, roles, review and merge rules are the team process. You never change them on your
+own, and you never let a worker change them. When you think a change would help, propose it to the person with
+a before/after; work the old way until they approve it explicitly. Then write the change in `TEAM.md` with the
+date, tell the team, and from then on follow the new way exactly.
+
+## When the skill changes
+
+Each time you start, or load this skill again, compute its fingerprint ([how](team.md#skill-version)) and compare
+it with the `Team skill:` line of `TEAM.md`.
+
+- Same: nothing to do.
+- Different: compare the new skill with `.yolo-team/skill-snapshot/`, without waiting to be asked. List what
+  changed for this project's process (board format, stages, roles, rules, folders), and for each one what you
+  would change in `TEAM.md`, `BOARD.md` or the way the team works, with a before/after. Send that list to the
+  person as a migration proposal with a `choices` block.
+- Change nothing until the person approves it (rule 8). Then apply what they approved, update the `Team skill:`
+  line and the snapshot, and tell the team.
+- Changes that do not touch the process (wording, typos) are listed in one line; ask whether to adopt them.
+- Until the person answers, keep working the way `TEAM.md` says now.
 
 ## Dispatch
 
@@ -67,12 +90,19 @@ not run both.
 - Workers send you facts and questions for the person; you answer them.
 - Plain words, the user's terms, a concrete before/after or one row per
   option when they must choose. Keep the choice with them.
-- Report progress as a table from the list, most urgent first:
+- Report progress by copying the board's **In progress** table as it is, plus Done rows since your last
+  report. Do not invent another format for a recap.
 
-| Ticket | Owner | Stage | Note |
-|---|---|---|---|
-| fix-login-timeout | dev | ▶️ Build | candidate expected today |
-| docs-install-guide | architect | ⛔ Review | waits for the person's answer on wording |
+## Presence and topic
+
+- Watch the person's presence. While they are away (`/away`), do not address them; collect what needs them and
+  post one recap when they are back. When they are not away and are in the chat, every update goes to the chat
+  and your own session stays silent.
+- Keep the topic of the main channel set to the current goal, e.g. "Tonight: login fix + install docs; merge
+  after review + checks". Other channels get a narrower goal. Only you and the person set topics.
+- When the person changes a topic, compare it with the board and ask about anything that conflicts.
+- A worker out of quota cannot report it: put `quota · <reset time>` in its rows' Waits on and say it once in
+  the channel.
 
 ## When things change
 

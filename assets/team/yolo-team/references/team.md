@@ -45,7 +45,8 @@ postponed or completed; "completed" is about that stage, not the whole work.
 
 - A ticket is one piece of work with a short stable name, `<type>-<topic>`
   (`fix-login-timeout`, `docs-install-guide`). The name never changes.
-- One entry per ticket, one owner at a time, one current stage. Plans,
+- One row per ticket ([the board format](#the-board-format)), one owner at a time, one current stage.
+  Plans,
   reviews and logs live under the ticket, not in the list.
 - The coordinator changes the list; everyone else reports to the coordinator.
 - The person decides what is worked on and in which order. A recommendation
@@ -62,22 +63,17 @@ By default, in a folder of the project that is kept out of commits:
 
 ```text
 <project>/.yolo-team/
-  TEAM.md        the team note: roles, stages, who merges, the checks, the channels
-  BOARD.md       not being worked on: ideas, backlog, postponed (why, what reopens it), closed
-  PROGRESS.md    being worked on: one row per ticket with owner, stage and next step
+  TEAM.md        the team note: roles, stages, who merges, the checks, the channels, the archive rule
+  BOARD.md       every open and recently done ticket, in the fixed format below
+  ARCHIVED.md    done tickets moved out of BOARD.md by the archive rule
   tasks/<ticket>/   plans, reviews, logs and evidence of that ticket
 ```
 
-- There is one such folder per project. From a branch copy or a worktree,
-  use that one; never start a second.
-- The coordinator writes `TEAM.md`, `BOARD.md` and `PROGRESS.md`. Everyone
-  else writes under `tasks/<their ticket>/` and reports the path.
-- Nothing in it is thrown away because git ignores it. A new run goes in a
-  new subfolder; an earlier result is not overwritten.
-- Keep the two lists valid Markdown: the person may be watching them in a
-  viewer.
-- If your box cannot see the project folder (a private workdir), say so to
-  the coordinator; do not keep a list of your own.
+- One folder per project. From a branch copy or a worktree, use that one; never start a second.
+- The coordinator writes `TEAM.md`, `BOARD.md` and `ARCHIVED.md`. Everyone else writes under
+  `tasks/<their ticket>/` and reports the path.
+- Nothing in it is thrown away because git ignores it. A new run goes in a new subfolder.
+- If your box cannot see the project folder, say so to the coordinator; do not keep a list of your own.
 
 **If the project already keeps its tickets somewhere** (a tracker, other
 files, a board), that is a case for rule 7 of the skill: the coordinator asks
@@ -90,6 +86,57 @@ says "keep the tracker as it is", issue 14 keeps its number, its labels and
 whoever owns it there, and the naming and ownership rules under "Tickets"
 do not replace them. The folder above is created only when that way is the
 one chosen.
+
+## The board format
+
+`BOARD.md` always has exactly this shape. **Follow it exactly; do not add, drop, rename or reorder sections or
+columns.** The person reads it in a viewer and expects the same layout every time. It changes only when the
+person asks for a different team process (rule 8 of the skill).
+
+```markdown
+Main: <commit> · pushed: <commit> · updated <HH:MM zone>
+
+## In progress
+| Ticket | Stage | Owner | Waits on | Next |
+|---|---|---|---|---|
+| [fix-login-timeout](tasks/fix-login-timeout/) | ▶️ Review | dev | architect | merge after the verdict |
+| [docs-install-guide](tasks/docs-install-guide/) | ⛔ Plan | architect | mira: [which wording?](m:REF) | write r2 |
+
+## To do
+| Ticket | Stage | Why / reopens when |
+|---|---|---|
+| [qa-login-mac](tasks/qa-login-mac/) | ⏸ QA | after the Mac is available |
+
+## Done
+| Ticket | Commit | Date | Notes |
+|---|---|---|---|
+| [fix-crash-on-empty](tasks/fix-crash-on-empty/) | 4f2a9c1 | 11-30 | not pushed yet |
+```
+
+- **One ticket, one row, one table.** A ticket is never in two rows. Moving it means removing its row from one
+  section and adding it to another. A part that needs its own owner or stage is a child ticket with its own name.
+- **Stage** is the state icon then the stage name: ⚪ unstarted, ▶️ active, ⛔ blocked, ⏸ postponed,
+  ✅ completed ([terms](terms.md)). Stage names are the project's (default Plan, Build, Review, QA, Merge).
+- **Waits on** is who or what the ticket waits for: a name; `<person>: [question](m:REF)` linking the question
+  in Your call; `quota · <time>`; or `—`. Do not keep a separate list of questions: the person's Your call is it.
+- **Next** is the next concrete step, the one that happens when Waits on clears.
+- **Decisions** go inline in that row: `Decided: <one line> ([m:REF](m:REF))`. The verbatim request and the
+  history stay in `tasks/<ticket>/`. Every row stays one line.
+- **Archive:** done rows move to `ARCHIVED.md` (same Done columns, newest first) by the project's archive rule
+  in `TEAM.md`. The default rule: once the row's commit is pushed. Archiving may be late, at the next update of
+  the board, but it is never skipped.
+- **Cancelled:** a cancelled ticket goes to Done with Commit `—` and Notes `Cancelled: <reason> ([m:REF](m:REF))`. It moves to `ARCHIVED.md` at the next board update.
+- Keep it valid Markdown.
+
+## Skill version
+
+`TEAM.md` says which version of this skill the team process was set up with (`Team skill: yolo-team
+<fingerprint>`). Only the coordinator updates it, after the person approved the migration to a newer version.
+If you notice that your skill differs from it, tell the coordinator; do not change how you work on your own.
+
+```sh
+cd /usr/local/share/yoloctl/skills/yolo-team && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12
+```
 
 ## With no team
 

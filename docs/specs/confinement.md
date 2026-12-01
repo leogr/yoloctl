@@ -177,7 +177,8 @@ does not establish delivery of final SSH output. [17](#source-17)
 
 [FACT] Agent boxes get a read-only yoloctl skill set and prompt mount.
 Operator guidance is included only for boxes with the operator grant.
-The team skill and startup prompt have independent opt-outs.
+The team skill and startup prompt have independent opt-outs. The team skill
+includes the board format and archive rule, plus coordinator and chat guidance.
 [21](#source-21)
 
 ## Sources

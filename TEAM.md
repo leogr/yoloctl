@@ -1,3 +1,10 @@
+```markdown
+Team skill: yolo-team <fingerprint> · adopted <date>
+```
+
+The coordinator also keeps a copy of that skill version in `.yolo-team/skill-snapshot/yolo-team/` (it is
+outside commits like the rest of the folder) so it can compare a later version with it.
+
 # yoloctl development team
 
 The person can change these project defaults while the project is running.
@@ -71,3 +78,5 @@ reviving a retired box from an old example.
   The coordinator's current dispatch governs those limits.
 - When a confirmed AIRC receipt carries the result, the private turn can
   close with `←` unless the person needs a separate answer.
+- Archive rule: a Done row moves to ARCHIVED.md once its commit is pushed (leogr, 2026-12-01).
+- Team process changes only with leogr's explicit approval (skill rule 8).

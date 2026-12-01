@@ -359,6 +359,10 @@ For behavior changes, update CLI and manifest/runtime contracts together,
 preserve shared resolver/lifecycle paths, and add focused regression coverage.
 Policy golden changes must represent intentional policy changes.
 
+When a change adds or changes a feature that agents or the person use through yoloctl (chat, TUI, recipes,
+operator commands, Markdown features), the same change reviews `assets/team/yolo-team/` and updates it so
+agents use the feature correctly. Reviewers check that review as part of their verdict.
+
 Immediately before a requested commit:
 
 1. Inspect its diff for changes to documented behavior, constraints, identifiers,

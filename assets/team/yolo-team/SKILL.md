@@ -50,6 +50,10 @@ you were granted or which team you belong to.
    the current answer, also when the person changes it later. What the box
    was granted and what the person authorized are not defaults: rules 1 to 5
    hold in every project.
+8. **The team process changes only when the person says so.** The board's format, the stages, the roles and
+   how work is reviewed and merged stay exactly as the project's team note and this skill define them. Do not
+   adapt them on your own, not even to "improve" them: a change needs the person's explicit approval first, and
+   then it is written in the team note before anyone works the new way.
 
 ## Read the page for what you are about to do
 
