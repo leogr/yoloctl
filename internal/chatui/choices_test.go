@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 const nightlyQuestion = "@human The arm64 nightly failed twice. Both logs are in the release thread.\n```choices\nWhich build should I test?\n- Signed build\n- Nightly\n- /part\n```"
@@ -70,6 +71,25 @@ func TestChoicesRenderTheContextThenPromptAndChips(t *testing.T) {
 				t.Fatal("source view shows no chips")
 			}
 		}
+	}
+}
+
+func TestChoiceAnswersRenderWithPrimaryDialogStyle(t *testing.T) {
+	m, _ := questionModel(t)
+	frame := m.View().Content
+	style := spaceview.DialogButtonStyle(m.theme, true, false)
+	for _, label := range []string{"Signed build", "Nightly", "/part"} {
+		if !strings.Contains(frame, spaceview.StyleText(" "+label+" ", style)) {
+			t.Fatalf("answer %q did not render with the primary dialog style", label)
+		}
+	}
+}
+
+func TestWriteReplyRendersWithNeutralSurface(t *testing.T) {
+	m, _ := questionModel(t)
+	style := spaceview.Style{FG: m.theme.Text, BG: m.theme.Surface}
+	if !strings.Contains(m.View().Content, spaceview.StyleText(" Write a reply ", style)) {
+		t.Fatal("Write a reply did not render with the neutral surface")
 	}
 }
 

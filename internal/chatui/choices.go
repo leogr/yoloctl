@@ -78,10 +78,12 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	var buttons []run
 	for _, label := range append(slices.Clone(c.Labels), "") {
 		shown := label
+		style := spaceview.Style{FG: t.Text, BG: t.Surface}
 		if label == "" {
 			shown = writeReplyLabel
+		} else {
+			style = spaceview.DialogButtonStyle(t, true, false)
 		}
-		style := spaceview.Style{FG: t.Text, BG: t.Surface, Bold: label != ""}
 		act := action{Kind: actChoice, Value: label, Extra: key}
 		if !confirmed {
 			// A send not yet echoed has no reference to reply to.

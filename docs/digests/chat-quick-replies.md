@@ -1,6 +1,6 @@
 # Chat quick replies
 
-Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes.
+Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes.
 
 [FACT] A message whose last visible block is one closed top-level `choices`
 fence (at most three spaces of indentation, outside list items and quotes) is
@@ -15,7 +15,8 @@ holds) and not at all for text without the word `choices`. Messages with images 
 [2](#source-2) [5](#source-5)
 
 [FACT] The transcript shows the context, then the prompt and one chip per
-label plus `Write a reply`. A long label wraps across rows of the same
+label plus `Write a reply`. Confirmed answers use the steel-blue primary
+dialog style. `Write a reply` keeps the neutral surface. A long label wraps across rows of the same
 button. Source view and copying keep the original Markdown, and Quote maps
 a highlight in the context. The message actions bar keeps Reply, Copy,
 Copy reference and Thread where applicable. When a message is selected,
@@ -59,4 +60,4 @@ example in its chat reference. The chat feature installs AIRC's own skill.
 7. <a id="source-7"></a> [Skill packaging](box-skills.md) — team skill and AIRC delivery.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L15) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
-9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L246-L295) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
+9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L248-L297) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
