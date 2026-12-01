@@ -96,7 +96,7 @@ yoloctl space operation SPACE prints the same records as JSON for scripts.
 			streamed := make(chan struct{})
 			go func() {
 				defer close(streamed)
-				streamActivity(ctx, args, target, program.Send)
+				streamActivity(ctx, target, program.Send)
 			}()
 			_, err = program.Run()
 			cancel()
@@ -109,9 +109,11 @@ yoloctl space operation SPACE prints the same records as JSON for scripts.
 }
 
 // streamActivity watches the controller's list until ctx ends. When the
-// stream ends it says so, then opens it again, one try at a time; each try
-// reads the space's current controller.
-func streamActivity(ctx context.Context, args []string, target controllerTarget, send func(tea.Msg)) {
+// stream ends it says so, then opens it again, one try at a time. Each try
+// selects again the controller of the space resolved at start, the one the
+// view names, never the space now in use.
+func streamActivity(ctx context.Context, target controllerTarget, send func(tea.Msg)) {
+	space := []string{target.Space}
 	for first := true; ; first = false {
 		if !first {
 			select {
@@ -119,7 +121,7 @@ func streamActivity(ctx context.Context, args []string, target controllerTarget,
 				return
 			case <-time.After(activityRetryPause):
 			}
-			next, err := activityTargetFn(ctx, args)
+			next, err := activityTargetFn(ctx, space)
 			if err != nil {
 				if ctx.Err() != nil {
 					return

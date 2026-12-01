@@ -1,9 +1,8 @@
 ACTIVITY  /  yolospace   what the controller recorded: who, what, on what, how …
 ! the durable history is unavailable now; only the known records are shown
-! operation op-gone is not among the known records; the durable history is unav…
 
   WHEN      WHAT               ON         BY       STATE
-▶ 14:11:50  box restart        sol5       box opus ◐ preparing · 10 s
+  14:11:50  box restart        sol5       box opus ◐ preparing · 10 s
   14:04:20  box attach         sol5       host     ◐ running · 7 m 40 s
   14:11:40  box start          qa-1       box sol  ✗ failed (exit 2)
   14:10:55  box exec           sol5       box opus ✓ done · 2 s
@@ -22,9 +21,10 @@ ACTIVITY  /  yolospace   what the controller recorded: who, what, on what, how �
 
 
 
+
+
 ────────────────────────────────────────────────────────────────────────────────
-Steps of box restart sol5                                        id op-preparing
-  14:11:50  accepted by the controller · asked by box opus (operator)
-            The controller has yet to grant permission for the first change.
-  full record: yoloctl space operation yolospace op-preparing
+Steps of operation op-gone
+  It is not among the known records; the durable history is unavailable now.
+  ↑↓ picks another operation.
 ↑↓ select · Enter steps · / filter · q close

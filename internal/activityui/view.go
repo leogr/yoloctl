@@ -46,13 +46,15 @@ type Model struct {
 	ops           []Operation
 	loaded        bool
 	lost          string
-	selectedID    string
-	selected      int
-	details       bool
-	filtering     bool
-	filter        string
-	spin          int
-	wanted        string // an --operation ID not yet selected
+	// selectedID is the record the person chose (or --operation named).
+	// A new frame never changes it; only a key does. selected is its last
+	// row, where a key continues when the record is gone.
+	selectedID string
+	selected   int
+	details    bool
+	filtering  bool
+	filter     string
+	spin       int
 }
 
 // New returns a view waiting for its first frame.
@@ -60,7 +62,7 @@ func New(o Options) Model {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return Model{opt: o, width: 100, height: 30, wanted: o.Operation, details: o.Operation != ""}
+	return Model{opt: o, width: 100, height: 30, selectedID: o.Operation, details: o.Operation != ""}
 }
 
 func (m Model) Init() tea.Cmd { return next() }
@@ -119,14 +121,43 @@ func (m Model) visible() []Operation {
 	return out
 }
 
-// selectedIndex follows the selected operation's ID when rows reorder.
+// selectedIndex is the selected record's row, or -1 when it is not shown.
+// It follows the record's ID when rows reorder.
 func (m Model) selectedIndex(rows []Operation) int {
 	for i, o := range rows {
 		if o.ID == m.selectedID {
 			return i
 		}
 	}
-	return min(m.selected, max(0, len(rows)-1))
+	return -1
+}
+
+// record is the selected record, wherever the filter puts it.
+func (m Model) record() (Operation, bool) {
+	for _, o := range m.ops {
+		if o.ID == m.selectedID {
+			return o, true
+		}
+	}
+	return Operation{}, false
+}
+
+// move is a key's new row: from the selected record, or from where it was
+// when the record is gone.
+func (m Model) move(rows []Operation, by int) int {
+	if i := m.selectedIndex(rows); i >= 0 {
+		return i + by
+	}
+	return m.selected
+}
+
+// refilter keeps a selected record the filter hides from staying selected;
+// a record that left the list stays selected until a key picks another.
+func (m *Model) refilter() {
+	rows := m.visible()
+	if _, ok := m.record(); ok && m.selectedIndex(rows) < 0 {
+		m.selectRow(rows, m.selected)
+	}
 }
 
 func (m *Model) selectRow(rows []Operation, i int) {
@@ -143,22 +174,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case FrameMsg:
 		m.frame, m.lost = msg.Frame, ""
 		m.ops = sortOps(msg.Frame.Operations)
+		m.loaded = true
 		rows := m.visible()
-		if m.wanted != "" {
-			for i, o := range rows {
-				if o.ID == m.wanted {
-					m.selectRow(rows, i)
-					m.wanted, m.details = "", true
-				}
-			}
-		}
-		if !m.loaded {
-			m.loaded = true
-			if m.selectedID == "" {
-				m.selectRow(rows, 0)
-			}
-		} else {
-			m.selectRow(rows, m.selectedIndex(rows))
+		if m.selectedID == "" {
+			m.selectRow(rows, 0)
+		} else if i := m.selectedIndex(rows); i >= 0 {
+			m.selected = i
 		}
 	case LostMsg:
 		m.lost = "the controller is not answering; trying again"
@@ -181,12 +202,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			m.filter = ""
-			rows = m.visible()
-			m.selectRow(rows, m.selectedIndex(rows))
+			m.refilter()
 		case "up", "k":
-			m.selectRow(rows, m.selectedIndex(rows)-1)
+			m.selectRow(rows, m.move(rows, -1))
 		case "down", "j":
-			m.selectRow(rows, m.selectedIndex(rows)+1)
+			m.selectRow(rows, m.move(rows, 1))
 		case "home", "g":
 			m.selectRow(rows, 0)
 		case "end", "G":
@@ -217,8 +237,7 @@ func (m Model) filterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.filter += msg.Text
 		}
 	}
-	rows := m.visible()
-	m.selectRow(rows, m.selectedIndex(rows))
+	m.refilter()
 	return m, nil
 }
 
@@ -263,7 +282,11 @@ func on(o Operation) string {
 			case controller.ResourceAudit:
 				add("audit")
 			case controller.ResourceImages:
-				add("images")
+				if r.Name != "" {
+					add(r.Name) // the tag an image build names
+				} else {
+					add("images")
+				}
 			}
 		}
 	}
@@ -365,7 +388,7 @@ func (m Model) steps(o Operation) []string {
 	failedBeforePermission := o.EffectPhase == controller.EffectWaiting
 	switch {
 	case o.NotStored:
-		add(time.Time{}, "", "no result was recorded for this execution")
+		add(time.Time{}, "", "no result was recorded for this execution; its result is in the controller log")
 	case abandonedImage(o):
 		add(o.Image.AbandonedAt, "", "abandoned: its slot is free; surviving build work may still use the machine")
 	case o.State == "pending" && failedBeforePermission:
@@ -405,6 +428,17 @@ func (m Model) steps(o Operation) []string {
 	}
 	if o.Explanation != "" {
 		add(time.Time{}, sgrDim, "controller: "+o.Explanation)
+	}
+	if h := o.Historical; h != nil {
+		// An earlier, unrelated use of this request ID: its own line, so its
+		// result is never read as this operation's.
+		earlier := Operation{Receipt: *h}
+		state, _ := m.state(earlier)
+		by := "the host"
+		if h.Principal.Box != "" {
+			by = "box " + h.Principal.Box
+		}
+		add(h.Started, sgrDim, "an earlier, unrelated use of this ID: "+what(earlier)+" · asked by "+by+" · "+state)
 	}
 	return lines
 }
@@ -531,12 +565,8 @@ func (m Model) View() tea.View {
 			lines = append(lines, m.paint(sgrYellow, "! "+l))
 		}
 	}
-	if m.wanted != "" && m.loaded {
-		text := "operation " + m.wanted + " is not in the controller's list (running ones and up to 256 finished are kept)"
-		if !m.frame.HistoryComplete {
-			text = "operation " + m.wanted + " is not among the known records; the durable history is unavailable now"
-		}
-		lines = append(lines, m.paint(sgrYellow, "! "+text))
+	if _, ok := m.record(); !ok && m.selectedID != "" && m.loaded && !m.details {
+		lines = append(lines, m.paint(sgrYellow, "! operation "+m.selectedID+" "+m.absence()))
 	}
 	lines = append(lines, "")
 	rows := m.visible()
@@ -544,8 +574,13 @@ func (m Model) View() tea.View {
 	lines = append(lines, m.paint(sgrDim, "  "+pad("WHEN", 10)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
 	selected := m.selectedIndex(rows)
 	var details []string
-	if m.details && len(rows) > 0 {
-		details = m.detail(rows[selected], width)
+	if m.details && m.loaded && m.selectedID != "" {
+		if o, ok := m.record(); ok {
+			details = m.detail(o, width)
+		} else {
+			details = []string{m.paint(sgrDim, strings.Repeat("─", width)), m.paint(sgrBold, "Steps of operation "+m.selectedID),
+				"  " + m.paint(sgrYellow, "It "+m.absence()+"."), "  " + m.paint(sgrDim, "↑↓ picks another operation.")}
+		}
 	}
 	switch {
 	case !m.loaded:
@@ -556,9 +591,12 @@ func (m Model) View() tea.View {
 		lines = append(lines, "  No operations recorded yet.")
 	}
 	room := max(1, height-len(lines)-len(details)-1)
-	offset := 0
-	if selected >= room {
-		offset = selected - room + 1
+	offset, anchor := 0, selected
+	if anchor < 0 {
+		anchor = m.selected
+	}
+	if anchor >= room {
+		offset = anchor - room + 1
 	}
 	for i := offset; i < len(rows) && i < offset+room; i++ {
 		lines = append(lines, m.row(rows[i], c, i == selected))
@@ -577,6 +615,14 @@ func (m Model) View() tea.View {
 	view := tea.NewView(strings.Join(lines, "\n"))
 	view.AltScreen = true
 	return view
+}
+
+// absence says why the selected record is not in the list.
+func (m Model) absence() string {
+	if !m.frame.HistoryComplete {
+		return "is not among the known records; the durable history is unavailable now"
+	}
+	return "is not in the controller's list (running ones and up to 256 finished are kept)"
 }
 
 func (m Model) footer() string {

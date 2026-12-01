@@ -3,6 +3,7 @@ package activityui
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -335,6 +336,7 @@ func TestRowsFromRealControllerFrames(t *testing.T) {
 		"complete-kill":            {"✗ failed (exit 3) · recovered", "account personal", []string{"recovered from its completion record"}, []string{"ended:"}},
 		"complete-uncertain":       {"! interrupted · outcome unknown", "account personal", []string{"no finish or exit is known"}, []string{"ended:", "exit 2"}},
 		"preflight":                {"preparing", "—", []string{"The controller has yet to grant permission for the first change."}, []string{"another operation"}},
+		"reused-id":                {"? not recorded", "—", []string{"its result is in the controller log", "an earlier, unrelated use of this ID: account import · asked by box earlier-operator"}, []string{"ended:"}},
 	} {
 		f, ok := frames[name]
 		if !ok || len(f.Operations) != 1 {
@@ -366,5 +368,50 @@ func TestRowsFromRealControllerFrames(t *testing.T) {
 	_, out := render(t, newModel(Options{Host: true, Operation: "op-gone"}), 120, 30, FrameMsg{Frame: partial})
 	if partial.HistoryComplete || !strings.Contains(out, "is not among the known records; the durable history is unavailable now") {
 		t.Fatalf("partial history:\n%s", out)
+	}
+}
+
+// archyAstra2 (review of e9f8daa2): steps stay on the requested record while it
+// is absent, and come back with it.
+func TestRequestedStepsStayOnTheirRecord(t *testing.T) {
+	own := op("requested-record-0123", "box.start", "", "complete", "10:00:00", "10:01:00", func(o *Operation) { o.Target = "alpha" })
+	other := op("unrelated-record-0456", "box.destroy", "", "complete", "11:00:00", "11:01:00", func(o *Operation) { o.Target = "beta" })
+	for _, complete := range []bool{false, true} {
+		for _, previouslyPresent := range []bool{false, true} {
+			t.Run(fmt.Sprintf("complete%t/previouslyPresent%t", complete, previouslyPresent), func(t *testing.T) {
+				m := newModel(Options{Host: true, Operation: "requested-record-0123"})
+				if previouslyPresent {
+					var prior string
+					m, prior = render(t, m, 120, 24, frame([]Operation{own, other}, true))
+					if !strings.Contains(prior, "Steps of box start alpha") {
+						t.Fatal(prior)
+					}
+				}
+				next, screen := render(t, m, 120, 24, frame([]Operation{other}, complete))
+				for _, line := range strings.Split(screen, "\n") {
+					if strings.Contains(line, "! operation") || strings.Contains(line, "Steps of") || strings.Contains(line, "full record:") {
+						t.Log(line)
+					}
+				}
+				if strings.Contains(screen, "Steps of box destroy beta") {
+					t.Error("opened a different operation's steps without a selection")
+				}
+				_, restored := render(t, next, 120, 24, frame([]Operation{other, own}, true))
+				if !strings.Contains(restored, "Steps of box start alpha") {
+					t.Error("did not return to requested operation when its frame came back")
+				}
+			})
+		}
+	}
+}
+
+func TestAnAbsentRecordStaysSelectedUntilAKeyPicksAnother(t *testing.T) {
+	m, out := render(t, newModel(Options{Host: true, Operation: "op-gone"}), 120, 30, frame(sample(), true), key("enter"))
+	if m.details || !strings.Contains(out, "! operation op-gone is not in the controller's list") || strings.Contains(out, "▶") {
+		t.Fatalf("closed steps hide the absence or select a row:\n%s", out)
+	}
+	m, out = render(t, m, 120, 30, key("down"), key("enter"))
+	if m.selectedID == "op-gone" || !m.details || !strings.Contains(out, "▶") || !strings.Contains(out, "id "+m.selectedID) {
+		t.Fatalf("a key did not pick another record: %s\n%s", m.selectedID, out)
 	}
 }

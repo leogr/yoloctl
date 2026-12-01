@@ -125,5 +125,39 @@
       }
     ],
     "history_complete": true
+  },
+  "reused-id": {
+    "operations": [
+      {
+        "id": "test-request-0123456789",
+        "method": "box.start",
+        "principal": {},
+        "state": "not-recorded",
+        "status": 0,
+        "started": "2026-12-01T14:11:40Z",
+        "finished": "0001-01-01T00:00:00Z",
+        "generation": "generation-1",
+        "disk_id": "0123456789abcdef0123456789abcdef",
+        "source": "controller-log",
+        "historical": {
+          "id": "test-request-0123456789",
+          "method": "account.import",
+          "principal": {
+            "box": "earlier-operator",
+            "incarnation": "old"
+          },
+          "state": "interrupted",
+          "status": 2,
+          "started": "2026-12-01T13:11:40Z",
+          "finished": "2026-12-01T13:11:41Z",
+          "generation": "earlier",
+          "effect_phase": "waiting",
+          "proof_version": 1,
+          "disk_id": "0123456789abcdef0123456789abcdef"
+        },
+        "not_stored": true
+      }
+    ],
+    "history_complete": true
   }
 }

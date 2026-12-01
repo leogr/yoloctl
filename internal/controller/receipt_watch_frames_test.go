@@ -100,6 +100,42 @@ func TestActivityFramesFromRealReceipts(t *testing.T) {
 	}
 	frames["partial-history"] = hostFrame(t, s)
 
+	// archyAstra (review of e9f8daa2): a request ID reused while the store was
+	// unavailable; the earlier record by another box comes back on repair.
+	s = storeServer(t)
+	req := request("box.start")
+	req.Args = []string{"reviewer"}
+	if err := os.WriteFile(filepath.Join(s.Receipts.Dir, req.ID+".json"), []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.beginExecution(req, Principal{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.State, r.Status, r.Finished = "complete", 7, time.Now().UTC()
+	r.EffectPhase, r.Scope = EffectStarted, writes(box("reviewer"))
+	r.Completion = &Completion{Status: 7, At: r.Finished}
+	if err := s.persistExecution(*r, true); err != nil {
+		t.Fatal(err)
+	}
+	earlier := Receipt{ID: req.ID, Method: "account.import", Principal: Principal{Box: "earlier-operator", Incarnation: "old"}, State: "pending", Started: r.Started.Add(-time.Hour), Generation: "earlier", DiskID: s.DiskID, ProofVersion: documentProofVersion, EffectPhase: EffectWaiting}
+	if err := s.Receipts.Save(earlier); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.repairStorage(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reused := hostFrame(t, s)
+	for i := range reused.Operations {
+		if h := reused.Operations[i].Historical; h != nil {
+			h.Started = time.Date(2026, 12, 1, 13, 11, 40, 0, time.UTC)
+			if !h.Finished.IsZero() {
+				h.Finished = h.Started.Add(time.Second)
+			}
+		}
+	}
+	frames["reused-id"] = reused
+
 	got, err := json.MarshalIndent(frames, "", "  ")
 	if err != nil {
 		t.Fatal(err)

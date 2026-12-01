@@ -40,6 +40,10 @@ and pre-effect checks. `recipe ls`, `show` and `check` read the caller's local
 catalog and files. Catalog editing requires the host CLI. [29](#source-29)
 [30](#source-30) [4](#source-4) [5](#source-5)
 
+[FACT] The guard also admits `activity`: an operator box watches every
+operation record of its own space, notes and explanations included, and
+another space is refused ([activity view](activity-view.md)). [29](#source-29)
+
 [FACT] The standard box commands let an authorized operator request a key
 from any existing account in its space. The value can reach a box it creates
 or recreates. Per-box selection controls ordinary recipients. Account secret
@@ -151,5 +155,5 @@ continues to come from the controller grant. [17](#source-17)
 26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L154) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
 28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
-29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L222) — local recipe allowlist.
+29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
 30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L98-L106) — inventory, exec and attach.

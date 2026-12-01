@@ -207,11 +207,15 @@ func guardOperatorCommands(root *cobra.Command) {
 				// Recipe files stay on the caller's side. The run uses the
 				// registered box operations through the same endpoint.
 				allowed = true
+			case "activity":
+				// leogr: an operator box sees its own space's activity; the
+				// view's target selection refuses any other space.
+				allowed = true
 			case "chat":
 				return asUserError(errors.New("the chat view uses the human identity; operators use chat ensure/status/enroll/revoke/connect/disconnect and their own enrolled AIRC client"))
 			}
 			if !allowed {
-				return asUserError(errors.New("this box operator grants only yoloctl box commands, recipe run/ls/show/check, and explicit managed chat administration in its current space"))
+				return asUserError(errors.New("this box operator grants only yoloctl box commands, recipe run/ls/show/check, the activity view, and explicit managed chat administration in its current space"))
 			}
 			if cmd == cmd.Root() {
 				return cmd.Help()
