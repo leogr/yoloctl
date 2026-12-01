@@ -415,6 +415,8 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 		switch h.id {
 		case "clear":
 			m.setFilter("", "")
+		case "activity":
+			m.toggleActivity()
 		case "pick":
 			m.openFilterPicker()
 		default:

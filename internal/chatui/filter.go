@@ -20,6 +20,9 @@ type messageFilter struct {
 	// thread, instead of picks, is the server ID of the top-most loaded
 	// message of the chosen thread when it was chosen (see threadTop).
 	thread string
+	// activity, instead of picks or a thread, shows only Activity lines
+	// (the divider's Activity chip).
+	activity bool
 	// hiddenNew counts live arrivals the filter hid since it was set.
 	hiddenNew int
 }
@@ -164,6 +167,9 @@ func (m *Model) matches(msg *Message, b nameBindings) bool {
 	if f == nil || msg.Delivery == Pending || msg.Delivery == Rejected || msg.Delivery == Uncertain || msg.Error != "" {
 		return true
 	}
+	if f.activity {
+		return msg.Activity != nil
+	}
 	if f.thread != "" {
 		return false
 	}
@@ -197,6 +203,13 @@ func (m *Model) shown(b nameBindings) []bool {
 	if m.filter == nil {
 		for i := range out {
 			out[i] = true
+		}
+		return out
+	}
+	if m.filter.activity {
+		// Only the lines themselves: replies to them are not Activity.
+		for i := range m.messages {
+			out[i] = m.matches(&m.messages[i], b)
 		}
 		return out
 	}
@@ -489,6 +502,10 @@ func (m *Model) filterScopeRows(shown, width int) []transcriptRow {
 	label := []run{deco("▌ ", spaceview.Style{FG: t.Brand, Bold: true}), deco("Only messages from or mentioning ", spaceview.Style{FG: t.Text}),
 		deco(m.filterName(), spaceview.Style{FG: t.Brand, Bold: true}), deco(", and replies to those", spaceview.Style{FG: t.Text})}
 	open := false
+	if m.filter.activity {
+		label = []run{deco("▌ ", spaceview.Style{FG: t.Brand, Bold: true}), deco("Only ", spaceview.Style{FG: t.Text}),
+			deco("Activity", spaceview.Style{FG: t.Brand, Bold: true}), deco(" lines: what yoloctl did in this space", spaceview.Style{FG: t.Text})}
+	}
 	if m.filter.thread != "" {
 		label = []run{deco("▌ ", spaceview.Style{FG: t.Brand, Bold: true}), deco("Only ", spaceview.Style{FG: t.Text}),
 			deco(m.threadName(), spaceview.Style{FG: t.Brand, Bold: true}), deco(", with all its replies", spaceview.Style{FG: t.Text})}
@@ -536,10 +553,22 @@ func (m *Model) filterChip(room int) ([]run, []string, bool) {
 	t := m.theme
 	if m.filter == nil {
 		r := deco(" For me ", spaceview.Style{FG: t.Label, BG: t.Raised, Bold: true})
-		return []run{r}, []string{"toggle"}, runsWidth(m.widthMethod, []run{r}) <= room
+		runs, ids := []run{r}, []string{"toggle"}
+		if m.hasActivity() {
+			// Beside For me only while the channel has Activity lines; the
+			// gap between the two is no target ("").
+			runs = append(runs, deco(" ", spaceview.Style{}), deco(" Activity ", spaceview.Style{FG: t.Label, BG: t.Raised, Bold: true}))
+			ids = append(ids, "", "activity")
+			if runsWidth(m.widthMethod, runs) > room {
+				runs, ids = runs[:1], ids[:1]
+			}
+		}
+		return runs, ids, runsWidth(m.widthMethod, runs) <= room
 	}
 	id, name := "pick", m.filterName()
 	switch {
+	case m.filter.activity:
+		id, name = "activity", "Activity"
 	case m.filter.thread != "":
 		name = "Thread"
 	case m.selfOnly():
@@ -558,6 +587,16 @@ func (m *Model) filterChip(room int) ([]run, []string, bool) {
 	}
 	st := spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true}
 	return []run{deco(" "+truncate(m.widthMethod, name, fit, "…")+extra, st), deco(clear, st)}, []string{id, "clear"}, true
+}
+
+// toggleActivity is the Activity chip: only Activity lines, or, while they
+// are shown alone, every message again, as For me toggles.
+func (m *Model) toggleActivity() {
+	if m.filter != nil && m.filter.activity {
+		m.setFilter("", "")
+		return
+	}
+	m.applyFilter(&messageFilter{activity: true})
 }
 
 // toggleForMe is Alt+M and the For me chip: exactly For me goes back to all

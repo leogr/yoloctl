@@ -235,6 +235,10 @@ func (m *Model) hoverHint() []run {
 		switch {
 		case h.id == "clear":
 			name, what = "All messages", "click to show every message again"
+		case h.id == "activity" && m.filter != nil:
+			name, what = "Activity", "click to show all messages"
+		case h.id == "activity":
+			name, what = "Activity", "click: only the lines of what yoloctl did in this space"
 		case m.filter == nil:
 			name, what = "For me", "click or Alt+M: only messages from or mentioning you, and replies to those · Alt+F chooses people"
 		case m.selfOnly():

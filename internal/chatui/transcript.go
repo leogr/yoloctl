@@ -373,7 +373,8 @@ func (m *Model) transcript(width int) []transcriptRow {
 			rows = append(rows, m.presenceRows(key, len(m.body(msg, textWidth).lines), []run{deco("    ", spaceview.Style{})}, width)...)
 			continue
 		}
-		if prev != nil {
+		// Activity lines in a row stand together, with no blank row between.
+		if prev != nil && (prev.Activity == nil || msg.Activity == nil) {
 			prevKey := messageKey(*prev)
 			rows = append(rows, transcriptRow{key: prevKey, line: len(m.bodyCache[prevKey].lines) + lineSpacer, kind: rowSpacer})
 		}
@@ -382,6 +383,15 @@ func (m *Model) transcript(width int) []transcriptRow {
 		}
 		if prev != nil && prev.Replay && !msg.Replay && !m.joinedAt.IsZero() {
 			rows = append(rows, separator(m.widthMethod, key, lineJoined, "joined "+m.joinedAt.Local().Format("15:04"), width, spaceview.Style{FG: t.Label}, t))
+		}
+		if msg.Activity != nil {
+			// One dim line, no header (restyle part 9); its body is laid
+			// out only for the line counts anchors and spacers read.
+			lines := len(m.body(msg, textWidth).lines)
+			rows = append(rows, m.activityRow(msg, key, width))
+			rows = append(rows, m.presenceRows(key, lines, []run{deco("    ", spaceview.Style{})}, width)...)
+			prev = msg
+			continue
 		}
 		w := m.author(msg)
 		mark := deco(" ", spaceview.Style{})

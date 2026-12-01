@@ -660,6 +660,11 @@ func (m *Model) composerDivider(w, y int) string {
 			out = slicesCloneRuns(left)
 			for i, c := range chip {
 				cw := runsWidth(m.widthMethod, []run{c})
+				if ids[i] == "" { // a gap between two chips
+					out = append(out, c)
+					x += cw
+					continue
+				}
 				m.hits = append(m.hits, hit{x0: x, x1: x + cw, y: y, area: hitFilter, id: ids[i]})
 				out = append(out, hoverRuns([]run{c}, m.hovered(hitFilter, 0, ids[i]))...)
 				x += cw

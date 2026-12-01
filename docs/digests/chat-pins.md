@@ -54,4 +54,4 @@ rows do not create transcript messages or admit links or command cards.
 8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L56-L82).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L216-L225).
 10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L603-L606).
-11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L546) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go.
+11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L556) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go.

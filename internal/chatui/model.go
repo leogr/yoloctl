@@ -58,6 +58,10 @@ type Message struct {
 	// Publication scope is assigned by the verified stream, never by the text.
 	RoomID, ChannelID string
 	Pin               *PinSnapshot
+	// Activity marks one of yoloctl's activity records, drawn as one dim
+	// line (activity_line.go). Nothing sets it yet: only the verified
+	// stream may, from the room server's own records.
+	Activity *Activity
 }
 
 // Identity is a trusted room mapping for one authenticated account.
@@ -697,6 +701,13 @@ func (m *Model) reportShown(rows []transcriptRow, footer bool) {
 	for _, r := range rows {
 		if b, ok := m.bodyCache[r.key]; ok && r.key != "" && r.line >= 0 && r.line < len(b.lines) {
 			add(b.lines[r.line].Card)
+		}
+		if r.kind == rowEvent && r.line == lineHeader {
+			if i := m.indexOf(r.key); i >= 0 {
+				if c, ok := m.activityChip(&m.messages[i]); ok {
+					add(c.watch)
+				}
+			}
 		}
 	}
 	if footer && m.focus == focusMessages && m.actionsShown() {
@@ -1749,6 +1760,9 @@ func (m *Model) chipDetail() (full, command string) {
 // what its Show actions offer from the keyboard.
 func (m *Model) messageChips(msg *Message) []messageChip {
 	var out []messageChip
+	if c, ok := m.activityChip(msg); ok {
+		return append(out, c) // on the line itself (lineHeader), not in a body
+	}
 	for n, dl := range m.body(msg, max(m.lastTextWidth, 1)).lines {
 		if !dl.Command || len(dl.Pieces) == 0 {
 			continue
@@ -2553,7 +2567,8 @@ func (m *Model) selectedMessage() *Message {
 // gives arrows and Enter to its actions; the transcript scrolls to keep it
 // in view.
 func (m *Model) selectMessage(delta int) {
-	shown := m.shownIndexes()
+	// An Activity line is an event line: it is never selected.
+	shown := slices.DeleteFunc(m.shownIndexes(), func(i int) bool { return m.messages[i].Activity != nil })
 	switch {
 	case len(shown) == 0 && len(m.messages) > 0:
 		m.say(levelInfo, "No loaded message matches the filter")
