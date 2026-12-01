@@ -38,6 +38,105 @@ class DocumentationChecks(unittest.TestCase):
         self.write('README.md', '# Usage\n```md\n[example](missing.md)\n```\n')
         self.assertEqual(self.errors(), '')
 
+    def test_only_real_links_are_checked_beside_code_spans(self):
+        examples = (
+            '`[example](missing.md)`',
+            '`` a ` character and [example](missing.md) ``',
+            '`sample\n[example](missing.md)\ncontinued`',
+            '> `sample\n> [example](missing.md)\n> continued`',
+            '> `sample\n[example](missing.md)\n> continued`',
+        )
+        for example in examples:
+            with self.subTest(example=example):
+                self.write('README.md', f'{example} [a `code` label](real.md)\n')
+                self.assertEqual(self.errors(), 'README.md: missing link target: real.md')
+        self.write('real.md', '# Real\n')
+        self.assertEqual(self.errors(), '')
+
+    def test_unmatched_and_escaped_backticks_leave_links_visible(self):
+        examples = (
+            '`` [real](real.md) `',
+            r'\` [real](real.md) `',
+            '` first paragraph\n\n[real](real.md) followed by `',
+            '# A heading with `\n[real](real.md) and `literal text`',
+            '- First item with `\n- [real](real.md) and `literal text`',
+            '> First paragraph with `\n>\n> [real](real.md) and `literal text`',
+            'First paragraph with `\n> [real](real.md) and `literal text`',
+        )
+        for example in examples:
+            with self.subTest(example=example):
+                self.write('README.md', example)
+                self.assertEqual(self.errors(), 'README.md: missing link target: real.md')
+
+    def test_code_spans_cannot_cross_blocks(self):
+        link = '[real](real.md) and `literal text`.'
+        before = 'A literal backtick `\n'
+        examples = {
+            'blank line': before + '\n' + link,
+            'ATX heading': '# ' + before + link,
+            'setext level one': before + '=======\n' + link,
+            'setext level two': before + '-------\n' + link,
+            'asterisk break': before + '***\n' + link,
+            'dash break': before + '- - -\n' + link,
+            'underscore break': before + '___\n' + link,
+            'new list item': '- ' + before + '- ' + link,
+            'nested list item': '- ' + before + '  - ' + link,
+            'quote entry': before + '> ' + link,
+            'nested quote entry': '> ' + before + '> > ' + link,
+            'blank quoted line': '> ' + before + '>\n> ' + link,
+            'fenced block': before + '~~~md\n[code](example.md)\n~~~\n' + link,
+            'quoted fence': '> ' + before + '> ~~~md\n> [code](example.md)\n> ~~~\n> ' + link,
+            'HTML comment': before + '<!-- note -->\n' + link,
+            'multiline HTML block': before + '<!-- note\ncontinued -->\n' + link,
+        }
+        for boundary, example in examples.items():
+            with self.subTest(boundary=boundary):
+                self.write('README.md', example)
+                self.assertEqual(self.errors(), 'README.md: missing link target: real.md')
+
+    def test_code_spans_continue_within_one_paragraph(self):
+        starts = {
+            'plain': '',
+            'noninterrupting ordered marker': '3. ',
+            'noninterrupting HTML tag': '<ins>\n',
+        }
+        for context, start in starts.items():
+            with self.subTest(context=context):
+                self.write('README.md', 'Before `literal\n' + start +
+                           '[example](example.md)\nends here`. [real](real.md)')
+                self.assertEqual(self.errors(), 'README.md: missing link target: real.md')
+
+    def test_code_spans_regression_fixtures(self):
+        broken = '[real](missing.md) and `option`.'
+        examples = {
+            'inline literal and real': '`[literal](sample.md)` [real](missing.md)',
+            'same quoted paragraph': '> start `code\n> [literal](sample.md)` [real](missing.md)',
+            'separate quoted paragraphs': '> An unmatched backtick `\n>\n> [real](missing.md) and `an option`.',
+            'new quoted block': 'An unmatched backtick `\n> [real](missing.md) and `an option`.',
+            'underlined heading': 'A heading with a literal `\n=====\n[real](missing.md) and `an option`.',
+            'thematic break': 'An unmatched backtick `\n***\n[real](missing.md) and `an option`.',
+            'quoted underlined heading': '> A title with a literal `\n> =====\n> [real](missing.md) and `an option`.',
+            'same paragraph control': '> code starts `\n> [code](literal.md)` and [real](missing.md).',
+            'adjacent': '`[literal](example.md)` ' + broken,
+            'one paragraph': 'Before `literal\n[example](example.md)\nends here`. ' + broken,
+            'blank line': 'A literal backtick `\n\n' + broken,
+            'ATX heading': '# A literal backtick `\n' + broken,
+            'setext h1': 'A literal backtick `\n=======\n' + broken,
+            'setext h2': 'A literal backtick `\n-------\n' + broken,
+            'asterisk break': 'A literal backtick `\n***\n' + broken,
+            'underscore break': 'A literal backtick `\n___\n' + broken,
+            'dash break': 'A literal backtick `\n- - -\n' + broken,
+            'list sibling': '- A literal backtick `\n- ' + broken,
+            'quote entry': 'A literal backtick `\n> ' + broken,
+            'blank quote': '> A literal backtick `\n>\n> ' + broken,
+            'fenced block': 'A literal backtick `\n~~~text\nignored\n~~~\n' + broken,
+            'HTML comment': 'A literal backtick `\n<!-- note -->\n' + broken,
+        }
+        for case, example in examples.items():
+            with self.subTest(case=case):
+                self.write('README.md', example)
+                self.assertEqual(self.errors(), 'README.md: missing link target: missing.md')
+
     def test_missing_file_and_anchor(self):
         self.write('README.md', '[bad](absent.md) [bad anchor](docs/README.md#absent)\n')
         errors = self.errors()

@@ -35,6 +35,8 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
           cache: true
+      - name: Install docs-check dependencies
+        run: python3 -m pip install --disable-pip-version-check --require-hashes -r scripts/requirements-docs.txt
       - run: make docs-check
       - run: make test-scripts
       - name: Prepare OpenShell build toolchain

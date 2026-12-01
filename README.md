@@ -441,6 +441,14 @@ access still matters. Use backups and choose a space's grants accordingly.
 
 ## Development
 
+Install the pinned docs-check dependencies in the Python environment you use
+for `make check`. If your system Python is externally managed, activate a
+virtual environment first. The docs checker runs offline after installation.
+
+```sh
+python3 -m pip install --require-hashes -r scripts/requirements-docs.txt
+```
+
 ```sh
 make build
 make check   # Docs, script tests, vet, Darwin cross-vet, Go tests, lint and native helper reproducibility.

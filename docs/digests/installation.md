@@ -140,7 +140,7 @@ ends the remaining advice walk. [9](#source-9)
    [helper inputs](../../helperinputs.go#L27-L33), production closure.
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);
    [Workflow](../../.github/workflows/release.yml#L1-L214), OpenShell cache in `install-smoke`;
-   [CI](../../.github/workflows/ci.yml#L16-L56), OpenShell cache in `build`;
+   [CI](../../.github/workflows/ci.yml#L16-L58), OpenShell cache in `build`;
    [publication](../../scripts/publish-release.py#L1-L199), `identity`, `verify_artifact`, `main`;
    [archive checks](../../scripts/check-dist.go#L30-L185), `run`, `extract`.
 7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L281), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;

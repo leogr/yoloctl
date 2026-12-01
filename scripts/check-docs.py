@@ -11,11 +11,19 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
+from markdown_it import MarkdownIt
+
 INLINE_LINK = re.compile(r'\[[^\]\n]*\]\(([^\s)]+)(?:\s+"[^"]*")?\)')
 REFERENCE = re.compile(r'^\[([^\]]+)\]:\s*(\S+)', re.MULTILINE)
 CITATION = re.compile(r'\[(\d+)\]\(#source-(\d+)\)')
 SOURCE = re.compile(r'^(\d+)\. <a id="source-(\d+)"></a> (.+)$', re.MULTILINE)
 LINE_ANCHOR = re.compile(r'L([1-9]\d*)(?:-L([1-9]\d*))?')
+
+
+BLOCK_PARSER = MarkdownIt('commonmark').enable('table').disable('inline')
+# Match complete code spans with equal-length backtick runs. Also consume
+# escapes and unmatched runs so neither can start a false span mid-token.
+CODE_TOKENS = re.compile(r'\\[\\`]|(`+)(?!`).*?(?<!`)\1(?!`)|`+', re.DOTALL)
 
 
 def prose(text):
@@ -35,8 +43,33 @@ def prose(text):
     return '\n'.join(out)
 
 
+def mask_code_span(token):
+    if token[1] is None:
+        return token[0]
+    # Keep line boundaries and label spacing for links that surround code.
+    return re.sub(r'[^\n]', ' ', token[0])
+
+
+def link_blocks(text):
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    lines = text.split('\n')
+    previous_end = 0
+    # Preserve the source lines. Only parsed paragraphs can share code spans.
+    for token in BLOCK_PARSER.parse(text):
+        if token.type not in ('paragraph_open', 'fence'):
+            continue
+        start, end = token.map
+        yield from lines[previous_end:start]
+        if token.type == 'paragraph_open':
+            yield '\n'.join(lines[start:end])
+        else:
+            yield from [''] * (end - start)
+        previous_end = end
+    yield from lines[previous_end:]
+
+
 def links(text):
-    text = prose(text)
+    text = '\n'.join(CODE_TOKENS.sub(mask_code_span, block) for block in link_blocks(text))
     result = INLINE_LINK.findall(text)
     definitions = dict(REFERENCE.findall(text))
     result.extend(definitions.values())
