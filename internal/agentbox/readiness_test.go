@@ -33,6 +33,7 @@ set -eu
 if [ "$5" = nerdctl ]; then
     [ "$6" = inspect ] && [ "$7" = --format ] && [ "$8" = '{{json .State}}' ] && [ "$9" = coder ]
     if [ "${YOLOCTL_TEST_INSPECT_HANG:-0}" = 1 ]; then exec sleep 30; fi
+    if [ -n "${YOLOCTL_TEST_EXIT_OBSERVED:-}" ]; then : > "$YOLOCTL_TEST_EXIT_OBSERVED"; fi
     printf '%s\n' "${YOLOCTL_TEST_CONTAINER_STATE:-}"
     exit 0
 fi
@@ -41,6 +42,7 @@ fi
 [ "$4" = sudo ] && [ "$5" = python3 ] && [ "$6" = -c ]
 [ "$8" = /run/yoloctl/coder/ssh.sock ]
 if [ "${YOLOCTL_TEST_HANG:-0}" = 1 ]; then exec sleep 30; fi
+if [ -n "${YOLOCTL_TEST_EXIT_OBSERVED:-}" ] && [ -f "$YOLOCTL_TEST_EXIT_OBSERVED" ]; then exit 0; fi
 exec python3 -c 'import os,sys,time; time.sleep(float(os.environ.get("YOLOCTL_TEST_TRANSPORT_DELAY", "0"))); code=sys.argv.pop(1); exec(code)' "$7" "$YOLOCTL_TEST_SOCKET"
 `
 	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o755); err != nil {
@@ -192,13 +194,18 @@ func TestSandboxReadinessAllowsColdTransport(t *testing.T) {
 func TestSandboxReadinessReportsContainerExit(t *testing.T) {
 	readinessSocket(t)
 	t.Setenv("YOLOCTL_TEST_CONTAINER_STATE", `{"Status":"exited","Running":false,"ExitCode":3}`)
-	start := time.Now()
-	err := WaitForSandboxSocket(t.Context(), "ready", "coder", 10*time.Second)
-	if err == nil || !strings.Contains(err.Error(), "exited with code 3") || !strings.Contains(err.Error(), "box logs coder --space ready") {
-		t.Fatalf("missing early-exit diagnostic: %v", err)
+	// A probe after the first definite exit would now report readiness. The
+	// inspected exit must win before the poller can make that request.
+	t.Setenv("YOLOCTL_TEST_EXIT_OBSERVED", filepath.Join(t.TempDir(), "exit-observed"))
+	ctx, cancel := context.WithTimeout(t.Context(), readinessWait)
+	defer cancel()
+	err := WaitForSandboxSocket(ctx, "ready", "coder", readinessWait)
+	if ctx.Err() != nil {
+		t.Fatalf("waited for socket timeout after container exit: %v", ctx.Err())
 	}
-	if time.Since(start) > 3*time.Second {
-		t.Fatal("waited for socket timeout after container exit")
+	if err == nil || !strings.Contains(err.Error(), "exited with code 3") ||
+		!strings.Contains(err.Error(), "box logs coder --space ready") {
+		t.Fatalf("missing early-exit diagnostic: %v", err)
 	}
 }
 

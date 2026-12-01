@@ -203,7 +203,9 @@ func TestSpaceAccountsPortListIgnoresSpaceLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	// Command completion must precede release of the exclusive lock. Give
+	// actual lock contention a test-local fail-safe.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	root := newRootCmd()
 	root.SetContext(ctx)
@@ -211,7 +213,6 @@ func TestSpaceAccountsPortListIgnoresSpaceLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("port list blocked: %v", err)
 	}
-
 }
 
 func TestSpaceAccountsSpaceListOmitsAccountFields(t *testing.T) {
