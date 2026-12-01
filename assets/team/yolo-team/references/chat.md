@@ -48,7 +48,7 @@ alone. So:
 
 | For | Write |
 |---|---|
-| a yoloctl command the person should run | a ```` ```yoloctl ```` block: one command per line, clickable in their chat; a destructive one still asks them first |
+| a yoloctl command the person should run | one closed, top-level `yoloctl` fence with exactly one nonblank command line. See [Present a command or view](#present-a-command-or-view). |
 | any other command | a fenced code block; several steps go in one script |
 | a file or a message | a Markdown link: `[REVIEW](tasks/x/REVIEW.md)`, `[m:REF](m:REF)` |
 | a question with ready answers | a `choices` block, last in the message ([below](#asking-a-question-with-ready-answers)); ask it in one place only |
@@ -92,6 +92,36 @@ size and hash against the message before you use it.
 | a `mermaid` block with a simple `flowchart` (top-down or left-right) or `sequenceDiagram` | a drawing; anything fancier is shown as its source with the reason |
 | a relative link to a file such as `docs/plan.md` | a link that opens the file in a viewer tab. The path is taken from the **space's default project folder**, which may not be your box's; absolute paths, `~` and `file:` links are refused |
 | a web link | a link that opens through the person's browser setting |
+
+## Present a command or view
+
+When the person asks to see a file or run a yoloctl command, send a command card in chat with a short note about what it opens or does. The person chooses the action. Chat and Markdown Follow draw the card. **Run** and **Confirm** work in the host TUI.
+
+| Action | What it does and when it appears |
+|---|---|
+| **▤ Show** | Opens or focuses a Follow tab for a file the pane can already open as a local link. Use `follow` with a clean absolute path inside the pane’s navigation root and matching space or `--host` mode. In VM Follow, a relative path also works when the space’s default workdir is known. Show accepts only the file and space or host selection, with optional `--`. |
+| **▶ Run** | Opens one tab on click for eligible `box list`, `box exec BOX -- PROGRAM` on an ordinary running box, and `box start`, `box stop` or `box restart`. The named reads `box logs`, `box show`, `box inspect`, `box session` and `box diff` run by name, including for a stopped box in a running space. |
+| **⚠ Confirm** | Shows the command, target and effects. Cancel is selected first. **Run as me** opens the command in a tab under the person’s host authority. Always used for `box destroy`, `box recreate`, `box cache clear`, `box cp`, `space list`, `space stop` and `box list --all-spaces`. It also covers exec on a running privileged box or the chat server, starting or restarting the chat server, and a privileged launch that requires host authority. |
+| **Copy** | Copies the line shown on the card. Use it when the command or its flags have no Run, Confirm or Show action, or when the target is unavailable. The person can paste the line into their palette. |
+
+Read the space on the card before suggesting a click. For commands that take `--space`, the card writes in the pane’s space if the line omits it, before any `--`. `space stop` fills in the space argument. An explicit space stays explicit. Host-wide reads and `follow --host` keep their host scope. An eligible Run or Confirm line aimed at another space than the pane always asks first. If that space is stopped the line stays Copy.
+
+Use a closed top-level fence with the info string exactly `yoloctl`. Put exactly one nonblank line inside. Write ordinary space-separated palette words. A leading `yoloctl` is optional. Start the fence outside lists and quotes. Use one fence for each command. Quotes, backslashes, backticks, dollar signs, pipes, semicolons, ampersands, angle brackets, tabs and invisible characters all prevent a command card. Use a regular code block if the person needs shell syntax or arguments containing spaces. Unknown or hidden commands and flags also stay ordinary code.
+
+For example, send this from the `dev` chat when `/workdir/project` is its project root and the file is there.
+
+````markdown
+```yoloctl
+follow --space dev /workdir/project/docs/plan.md
+```
+````
+
+| Command | How it opens in the person’s window |
+|---|---|
+| `follow --space dev /workdir/project/docs/plan.md` | **Show** opens or focuses that file’s Follow tab. |
+| `box logs review --follow --space dev` | **Run** opens a tab following the declared `review` box’s logs in the same space. |
+| `box attach review --space dev` | **Run** opens an attach tab for the running `review` box. |
+| `space view dev` | **Run** opens the live space overview in a tab. |
 
 ## Asking a question with ready answers
 
