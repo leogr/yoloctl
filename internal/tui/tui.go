@@ -833,17 +833,27 @@ func (m *model) dispatch(args []string) tea.Cmd {
 		}
 	}
 	if opensLiveSurface(args) {
-		cur := m.tabs.Current()
-		if !emptyPaneFirst || cur == nil || cur.Layout.Empty() == nil {
-			if took, cmd := m.reuseTyped(args); took {
-				return cmd
-			}
-		}
-		m.openLive(args)
-		return nil
+		return m.openTypedLive(args, nil)
 	}
 	cmd, _ := m.runConsoleCommand(args)
 	return cmd
+}
+
+// openTypedLive opens a live command as the palette does: into the current
+// tab's empty pane first, else an existing view of it comes forward (the
+// returned command fades its status), else a new tab. env, when set, goes
+// on the one process this opens (a chip's binding).
+func (m *model) openTypedLive(args, env []string) tea.Cmd {
+	cur := m.tabs.Current()
+	if !emptyPaneFirst || cur == nil || cur.Layout.Empty() == nil {
+		if took, cmd := m.reuseTyped(args); took {
+			return cmd
+		}
+	}
+	m.nextPaneEnv = env
+	defer func() { m.nextPaneEnv = nil }()
+	m.openLive(args)
+	return nil
 }
 
 func (m *model) runConsoleCommand(args []string) (tea.Cmd, bool) {
@@ -1237,6 +1247,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		// but it must not steal the modal's saved focus. Acceptance will
 		// revalidate the complete pane/session set before closing anything.
 		modal := m.spacePicker != nil || m.confirm != nil && m.confirm.space != ""
+		var cmd tea.Cmd // a chip's live line brought forward: its status fades
 		current, focused, palette := m.tabs.Current(), m.tabs.Focused(), m.focusPalette
 		if msg.req.Op == "follow-context" {
 			m.pinFollowSource(msg)
@@ -1244,7 +1255,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		switch msg.req.Op {
 		case "present":
-			m.handlePresentRequest(msg.req, msg.from)
+			cmd = m.handlePresentRequest(msg.req, msg.from)
 		case "present-withdraw":
 			m.withdrawPresent(msg.req, msg.from)
 		case "follow":
@@ -1263,7 +1274,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			}
 			m.focusPalette = palette
 		}
-		return m, nil
+		return m, cmd
 
 	case tabExitMsg:
 		delete(m.presentGestures, msg.session) // its view can send nothing more

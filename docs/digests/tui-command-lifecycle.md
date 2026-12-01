@@ -58,10 +58,11 @@ declaration ID; a stopped, privileged, chat-server or unverified box keeps
 Copy, so a chip never starts a box. `space view` (`--interval`,
 `--no-motion`) gets its space written in as its argument, as `space stop`
 does, and is ▶ Run on a running space. A line naming another space asks
-first. The TUI opens either as the palette does: an existing view of the
-line comes forward, else it opens in the empty pane or a new tab, reopenable
-and kept by a saved layout like a typed view. Only its first process carries
-the chip's binding. [8](#source-8) [9](#source-9)
+first. The TUI opens either through the palette's own decision: into the
+current tab's empty pane first, else an existing view of the line comes
+forward (its "already open" status fades as typed), else a new tab. The
+view is reopenable and kept by a saved layout like a typed one; only the
+process the chip starts carries its binding. [8](#source-8) [9](#source-9)
 
 [FACT] In the worker the attach is checked at the under-lock hook or, when
 it joins a live holder without the lock, by the same double read as the busy
@@ -73,10 +74,10 @@ offers a recreate. [8](#source-8)
 
 1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L232) — `readLines`, `lifecycleLines`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
 2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L775) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
-3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L192) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
+3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L187) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
 4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L1002) — `presentedRunRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
 5. <a id="source-5"></a> [Launch authority](../../cmd/yoloctl/privileged_operator.go#L186) — `hostLaunchAuthority`, `presentedOneClick`, `guardPrivilegedLaunch`, `authorizePrivilegedRestart`.
 6. <a id="source-6"></a> [No recreate offer](../../cmd/yoloctl/recreate_offer.go#L37) — `recreateOfferInteractive`; PTY fixtures in presenter_review_recreate_test.go and presenter_review_lifecycle_test.go.
 7. <a id="source-7"></a> [Reads](../../cmd/yoloctl/presenter_run.go#L157) — the named reads in `runLines` and `readLines`; no presented-read wrapper in space_operation.go; tests in presenter_read_test.go.
 8. <a id="source-8"></a> [Live lines](../../cmd/yoloctl/presenter_run.go#L202) — `liveLines`, `checkPresentedFastAttach`, `presentedAttachRefusal`, `checkPresentedBox`; the pin in presenter_commands.go; the fast path in space_operation.go; the check in space_view.go; tests in presenter_live_test.go.
-9. <a id="source-9"></a> [Opening](../../internal/tui/present.go#L144) — `runPresented`, `nextPaneEnv`, `reuseTyped`, `openLive`; tests in present_live_test.go.
+9. <a id="source-9"></a> [Opening](../../internal/tui/present.go#L144) — `runPresented`; `openTypedLive` (shared with `dispatch`), `nextPaneEnv` in tui.go; tests in present_live_test.go and present_review_live_test.go.

@@ -51,6 +51,6 @@ out of logs.
 10. <a id="source-10"></a> [In-process chat pane tracking](../../internal/tui/chat_panes.go#L9-L37) — tracks closing children from the same space.
 11. <a id="source-11"></a> [Normal tab close and open regression](../../internal/tui/chat_panes_test.go#L19-L123) — the replacement uses the effective space; a different space and a still-open pane proceed independently; restored catalog chat starts.
 12. <a id="source-12"></a> [Child startup](../../internal/tui/term/chat_start.go#L19-L43) — a new pane waits for closing children before receiving permission to start and keeps the socket until close or exit.
-13. <a id="source-13"></a> [Host pane launch](../../internal/tui/tui.go#L943-L1017) — `startPaneWith` uses the parsed route and effective target for the draft drain.
+13. <a id="source-13"></a> [Host pane launch](../../internal/tui/tui.go#L953-L1027) — `startPaneWith` uses the parsed route and effective target for the draft drain.
 14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L25-L169) — PTY regressions cover close before command entry, during the status read and at an unanswered recreation prompt.
 15. <a id="source-15"></a> [Chat repair prompt](../../cmd/yoloctl/recreate_offer.go#L118-L148) — `promptRecreate` cancels a chat-server prompt's terminal read, and joins cancellation before releasing the reader.

@@ -48,34 +48,34 @@ func (m *model) refusePresent(home *panes.Pane, why string) {
 // handlePresentRequest is one ▶ Run activation from a native chat or Follow
 // view. Every check is the TUI's own: the view only asks. The run opens in
 // a new tab that a saved layout never keeps or reopens.
-func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
+func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) tea.Cmd {
 	if from == nil {
-		return
+		return nil
 	}
 	_, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == from })
 	if p == nil || p.Exited {
-		return // a closed or replaced view: its queued request opens nothing
+		return nil // a closed or replaced view: its queued request opens nothing
 	}
 	select {
 	case <-from.Done():
-		return
+		return nil
 	default:
 	}
 	if v, ok := parseReopenView(p.Args); !isChatView(p.Args) && (!ok || v.kind != viewFollow) {
-		return // only chat and Follow draw fences
+		return nil // only chat and Follow draw fences
 	}
 	var err error
 	if err = r.ValidatePresent(); err != nil {
 		m.refusePresent(p, "an invalid request")
-		return
+		return nil
 	}
 	if m.standalone || m.spaceBound || PresentRun == nil {
 		m.refusePresent(p, "chips run only in a host TUI")
-		return
+		return nil
 	}
 	// One run per activation of that view session; a repeat opens nothing.
 	if r.PresentGesture <= m.presentGestures[from] {
-		return
+		return nil
 	}
 	if m.presentGestures == nil {
 		m.presentGestures = map[*term.Session]uint64{}
@@ -84,7 +84,7 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 	space := m.presentSourceSpace(p)
 	if space == "" {
 		m.refusePresent(p, "its pane names no space")
-		return
+		return nil
 	}
 	class := r.PresentClass
 	if class == "" {
@@ -94,7 +94,7 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 	argv, env := d.Argv, d.Env
 	if err != nil {
 		m.refusePresent(p, err.Error())
-		return
+		return nil
 	}
 	// The disk of the space the line acts on (the pane's, or another one
 	// it names): the one this window entered for its own space, that
@@ -111,7 +111,7 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 	}
 	if disk == "" || r.PresentDisk != disk {
 		m.refusePresent(p, "space "+target+" is not on the disk the chip showed")
-		return
+		return nil
 	}
 	if target != space {
 		// The view's own space too: the file it shows is still on its disk.
@@ -123,39 +123,34 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 		}
 		if own == "" || r.PresentSourceDisk != own {
 			m.refusePresent(p, "space "+space+" is not on the disk the chip showed")
-			return
+			return nil
 		}
 	}
 	if class == termio.PresentConfirm {
 		if m.browserDialog != nil {
 			m.refusePresent(p, "another prompt is open")
-			return
+			return nil
 		}
 		m.openPresentConfirm(from, r, d, target)
-		return
+		return nil
 	}
-	m.runPresented(argv, env, d.Live)
+	return m.runPresented(argv, env, d.Live)
 }
 
 // runPresented opens the tab a chip's line runs in, once: it offers no
 // Reopen and a saved layout never keeps it. A live view's line opens as
 // the palette opens it (reopenable, its existing view reused), with the
 // chip's binding on the process it starts.
-func (m *model) runPresented(argv []string, env string, live bool) {
+func (m *model) runPresented(argv []string, env string, live bool) tea.Cmd {
 	if live {
-		if took, _ := m.reuseTyped(argv); took {
-			return
-		}
-		m.nextPaneEnv = []string{env}
-		defer func() { m.nextPaneEnv = nil }()
-		m.openLive(argv)
-		return
+		return m.openTypedLive(argv, []string{env})
 	}
 	pane := m.startPaneWith(argv, m.viewRows(), max(m.width, 20), []string{env}, true)
 	if pane == nil {
-		return
+		return nil
 	}
 	m.addTab(pane)
+	return nil
 }
 
 // presentSourceSpace is the space a chat or Follow pane shows: the space
@@ -299,7 +294,7 @@ func (m *model) presentKey(k tea.Key) tea.Cmd {
 			m.postTabNotice(home, prettylog.KindNotice, "The view that asked has closed; nothing was run.")
 			return nil
 		}
-		m.runPresented(argv, env, c.live)
+		return m.runPresented(argv, env, c.live)
 	case k.Code == tea.KeyUp:
 		c.scroll = max(c.scroll-1, 0)
 	case k.Code == tea.KeyDown:
