@@ -64,6 +64,7 @@ you were granted or which team you belong to.
 | read or send a chat message, hand work over, or share a file | [references/chat.md](references/chat.md): the one page for chat, with the separate `airc` skill for the commands |
 | take, split or report work that other agents share, or change a ticket | [references/team.md](references/team.md) |
 | coordinate the team | [references/coordinator.md](references/coordinator.md) |
+| request, run or hand back a stage for a build, test or demo | [references/stage.md](references/stage.md) |
 | start, stop, inspect or drive another box | the separate `yolo-box-operator` skill. It is present only in a box that was given that authority; a `yoloctl` command on the path is not a grant |
 
 Nothing else needs reading first. A chat being configured, or a role you were

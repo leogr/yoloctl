@@ -3,6 +3,42 @@
 Use the installed operator and AIRC skills for the commands. Verify the
 running build’s help before issuing a command that changes a box.
 
+## Quick start in #space
+
+As the main coordinator, turn the person's request into one setup proposal
+in `#space`. Show the channel and who could read it, including `#space` access
+from new room enrollment. Show the coordinating operator, each box to reuse
+or create, its role in the channel, and its effective account, checkout, tools,
+network and grants. A parser developer may need a writable checkout. A brief
+reviewer may need only an ephemeral workdir. Share a grant summary in chat and
+keep private details in the authorized preview. End the proposal with this block.
+
+```choices
+Apply this team setup?
+- Apply all
+- Edit
+- Skip
+```
+
+Use the authenticated person's sent reply to this proposal. On **Apply all**
+run the approved steps within your existing operator authority through the
+CLI and post each result. Present steps outside your authority as ⚠ Confirm
+[command cards](chat.md#writing) for the person, such as a privileged start.
+On **Edit**, revise and repost. On **Skip**, close the proposal.
+
+| Step | What to verify |
+|---|---|
+| Declare a new box | For a template, use `--manifest-only` in the preview and in the apply bound by `--expect-preview`. Keep the reviewed inputs. Check the declaration and absent runtime. |
+| Enroll and grant access | Enroll a new member with `chat enroll BOX`. Confirm the declaration and exact member ID with `#space` access. For another channel, add the current member using the reviewed channel ID and fresh generation. A box with an active enrollment goes straight to the missing channel grant. Confirm the exact ACL and that `applied_generation` matches `generation`. |
+| Assign its role | Use the separate `box role assign` operation with the exact channel, member and declaration IDs from the applied membership. Confirm the saved role and its delivery. If delivery is pending, report it, run `chat ensure` for repair, and recheck delivery. |
+| Start and hand off | If the plan calls for a running box, use the named start step after access and the role are set. Check the private chat binds, then observe JOIN and READY. A pre-existing container can have applied membership and still need recreation for its binds. Show that as a separate explicit choice. |
+
+After a lost reply, inspect the current identities and receipts before
+continuing with the missing step. A matching server generation proves the ACL
+even when the container is absent. Track the bind, role delivery, JOIN and READY
+as separate results. See [channel coordination](coordinator.md#channels-and-delegated-work)
+for the handoff and later requests.
+
 ## Shape each box
 
 Grants are explicit task decisions. Do not infer them from a role name.
@@ -75,8 +111,8 @@ yoloctl chat ensure --human HUMAN
 yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
   --workdir /absolute/host/project --features go,yolo.chat.skill \
   --mount /absolute/host/sibling:/workdir/absolute/host/sibling \
-  --manifest-only --no-attach
-yoloctl chat enroll worker --connect --client space --recreate --json
+  --manifest-only
+yoloctl chat enroll worker --json
 ```
 
 Add the mount only when the task needs it and its grant exists. Choose any
@@ -86,10 +122,11 @@ defaults for a new conversation. See
 model and effort on resume. Do
 not set a Codex effort with `-c model_reasoning_effort=…`: that override runs
 Codex without its daemon, so chat shows no effort
-(Codex reporter). Add explicit
-capabilities. Materializing a never-started
-declaration through `--recreate` is derived from source and still awaits live
-acceptance. Then run `box use worker screen`; at an idle prompt, send **one**
+(Codex reporter). Add explicit capabilities. Check enrollment, then run
+`yoloctl box start worker --no-attach` when the approved setup calls for it.
+If the named client still needs connecting, run
+`yoloctl chat connect worker --client space`. Then run `box use worker screen`;
+at an idle prompt, send **one**
 onboarding instruction through one `box use worker batch --stdin` text+Enter or a
 supported thread queue. Input `sent` is not READY. Do not prompt a busy
 conversation or start a second agent with `box exec`.

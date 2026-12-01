@@ -6,6 +6,8 @@ const (
 	Skills       = "/usr/local/share/yoloctl/skills"
 	Prompt       = "/usr/local/share/yoloctl/prompt"
 	PromptFile   = Prompt + "/AGENTS.md"
+	Role         = "/usr/local/share/yoloctl/role"
+	RolePrompt   = Role + "/AGENTS.md"
 	TeamName     = "yolo-team"
 	OperatorName = "yolo-box-operator"
 	TeamFeature  = "yolo.team.skill"

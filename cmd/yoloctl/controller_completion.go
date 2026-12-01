@@ -48,6 +48,9 @@ func controllerCompletion(flag string, local cobra.CompletionFunc) cobra.Complet
 			return local(cmd, args, prefix)
 		}
 		method := commandMethod(cmd)
+		if operator == nil && method == "box.template.show" {
+			return local(cmd, args, prefix)
+		}
 		if operator == nil && (flag == "mount" || flag == "workdir" && method != "box.list") {
 			// Host filesystem completion uses the host-owned grants. It needs
 			// neither a controller boot nor access to native declarations.

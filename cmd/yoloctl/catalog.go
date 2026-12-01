@@ -14,6 +14,8 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/hostcatalog"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/spf13/cobra"
 )
@@ -184,6 +186,11 @@ copy (built-ins themselves are read-only).`, k.name),
 			if err := k.validateName(newName); err != nil {
 				return asUserError(err)
 			}
+			lock, err := lockHostCatalog(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer func() { _ = lock.Close() }()
 			// SRC must exist (built-in or custom).
 			srcExists, err := k.exists(src)
 			if err != nil {
@@ -307,6 +314,14 @@ func runCatalogDestroy(cmd *cobra.Command, k catalogKind, name string, force boo
 		return asUserError(fmt.Errorf("unknown custom %s %q (nothing to destroy)", k.name, name))
 	}
 
+	path, err := k.customPath(name)
+	if err != nil {
+		return err
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
 	// Scan for referrers before touching anything, as `account destroy` does.
 	referrers, err := k.referrers(name, cmd.ErrOrStderr(), force)
 	if err != nil {
@@ -331,6 +346,18 @@ func runCatalogDestroy(cmd *cobra.Command, k catalogKind, name string, force boo
 		if !ok {
 			return asUserError(errors.New("destroy declined"))
 		}
+	}
+	lock, err := lockHostCatalog(cmd.Context())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	after, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if string(after) != string(before) {
+		return asUserError(fmt.Errorf("custom %s %q changed since inspection; review it again", k.name, name))
 	}
 	if err := k.deleteCustom(name); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -398,4 +425,12 @@ func featureReferrers(name string, stderr io.Writer, force bool) ([]string, erro
 
 func agentReferrers(name string, stderr io.Writer, force bool) ([]string, error) {
 	return boxReferrers(stderr, force, func(r boxRefs) bool { return r.Agent == name })
+}
+
+func lockHostCatalog(ctx context.Context) (*hostcatalog.Lock, error) {
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		return nil, err
+	}
+	return hostcatalog.Acquire(ctx, root)
 }

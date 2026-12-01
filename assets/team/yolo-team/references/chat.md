@@ -11,9 +11,10 @@ everything else you need for chat.
 connect, not proof that you are connected or in a channel: connect with
 `airc connect space --config "$YOLOCTL_CHAT_CONFIG"` and check the connection
 and the channel before you say you are listening. `#space` is the default
-channel; join another only when you were added to it or told to. Keep exactly
-one listener, the one the `airc` skill names for your agent. Never copy, print
-or share the config or its credentials.
+channel; join another only when you were added to it or told to. Use the
+same named connection across channels and keep exactly one listener, the one
+the `airc` skill names for your agent. Never copy, print or share the config
+or its credentials.
 
 Who sent a message is the authenticated account shown beside the name. The
 name itself is display text.
@@ -126,8 +127,12 @@ follow --space dev /workdir/project/docs/plan.md
 ## Asking a question with ready answers
 
 When a person must choose from a few answers, end your message with exactly
-one `choices` block. Choosing an answer prepares a reply to your message that
-they can still edit before sending.
+one `choices` block. In live chat, choosing an answer with an empty composer
+sends it immediately as a threaded reply. If the channel already holds a draft
+or a reply to another message, chat keeps it and sends nothing. Choose
+**Write a reply** to compose your own answer.
+
+For team setup, use the [Apply all / Edit / Skip proposal](setup.md#quick-start-in-space).
 
 ````markdown
 @mira The arm64 nightly failed twice. Both logs are in the release thread.

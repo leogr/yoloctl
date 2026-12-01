@@ -92,7 +92,7 @@ func revokeDestroyedChatMember(ctx context.Context, space, name, boxID string, n
 	}
 	proof, err := store.Render(r)
 	if err == nil {
-		err = destroyChatApplyFn(ctx, r, proof, boxes)
+		err = destroyChatApplyFn(ctx, store, r, proof, boxes)
 	}
 	if err != nil {
 		warn("(member %s) is revoked, but the chat server has not applied it yet (%v); run yoloctl chat ensure --space %s", member.ID, err, space)

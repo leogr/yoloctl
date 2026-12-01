@@ -91,7 +91,7 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 
 1. <a id="source-1"></a> [cmd/yoloctl/space_memory.go](../../cmd/yoloctl/space_memory.go#L16-L54) — `selectSpaceMemory`, `resolveSpaceMemory`, caller-owned inventory and explicit override.
 2. <a id="source-2"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L320-L377) — `createControllerSpace` selection and persisted bootstrap.
-3. <a id="source-3"></a> [cmd/yoloctl/space_archive.go](../../cmd/yoloctl/space_archive.go#L334) — `prepareImportedSpace` retains VM settings; import `--no-start` stops after restore.
+3. <a id="source-3"></a> [cmd/yoloctl/space_archive.go](../../cmd/yoloctl/space_archive.go#L442) — `prepareImportedSpaceWith` retains VM settings; import `--no-start` stops after restore.
 4. <a id="source-4"></a> [internal/resources/memory.go](../../internal/resources/memory.go#L22-L37) — memory sizing policy.
 5. <a id="source-5"></a> [cmd/yoloctl/space_memory_test.go](../../cmd/yoloctl/space_memory_test.go#L11) — live-state accounting and override tests.
 6. <a id="source-6"></a> [internal/resources/host_linux.go](../../internal/resources/host_linux.go#L10) — Linux memory measurement.
@@ -100,7 +100,7 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 9. <a id="source-9"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L228-L230) — smoke_create_space explicit memory/CPU budget.
 10. <a id="source-10"></a> [internal/resources/memory_test.go](../../internal/resources/memory_test.go#L8) — policy, decoder and explicit-unit tests.
 11. <a id="source-11"></a> [cmd/yoloctl/space_resources.go](../../cmd/yoloctl/space_resources.go#L50) — `newSpaceSetCmd`, `newSpaceEditCmd`, stopped guard, snapshots, editor and desired-first publication.
-12. <a id="source-12"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L183) — `startControllerSpaceImpl` synchronizes saved resources before an existing stopped VM starts.
+12. <a id="source-12"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L184) — `startControllerSpaceImpl` synchronizes saved resources before an existing stopped VM starts.
 13. <a id="source-13"></a> [internal/vmapi/resources.go](../../internal/vmapi/resources.go#L33) — `ValidateResources` adapter bounds and stopped-state error.
 14. <a id="source-14"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L205) — `SetResources` stopped/identity checks and narrow configuration update.
 15. <a id="source-15"></a> [internal/lima/resources.go](../../internal/lima/resources.go#L21) — `SetInstanceResources`, stopped/process checks and resolved-YAML resource updates.

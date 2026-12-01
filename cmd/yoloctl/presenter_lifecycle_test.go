@@ -205,6 +205,71 @@ func TestLifecycleChips(t *testing.T) {
 	}
 }
 
+func TestLifecycleCardsWithoutADeclarationID(t *testing.T) {
+	previous := observeRunTargetsFn
+	t.Cleanup(func() { observeRunTargetsFn = previous })
+	for _, tc := range []struct {
+		verb       string
+		privileged bool
+		class      string
+		label      string
+		warning    []string
+	}{
+		{verb: "start", class: controller.PresentRun, label: "▶ Run"},
+		{verb: "stop", class: controller.PresentRun, label: "▶ Run"},
+		{verb: "restart", class: controller.PresentRun, label: "▶ Run"},
+		{verb: "start", privileged: true, class: controller.PresentConfirm, label: "⚠ Confirm", warning: []string{warnPrivilegedStart}},
+	} {
+		target := runTarget{Name: "review", Reason: runNoID, Privileged: tc.privileged}
+		line := "box " + tc.verb + " review"
+		card := runCard(t, answeredRun(runTargetReply{DiskID: testDisk, Boxes: []runTarget{target}}, nil), line, testDisk)
+		if card.Label != tc.label+" · dev/review" {
+			t.Fatalf("%s: label %q, note %q", line, card.Label, card.Note)
+		}
+		decision, err := presentRunForTUI(card.Line, "dev", testDisk, "", tc.class, tc.warning)
+		if err != nil {
+			t.Fatal(line, err)
+		}
+		claim, err := decodePresent(strings.TrimPrefix(decision.Env, presentEnv+"="))
+		if err != nil {
+			t.Fatal(line, err)
+		}
+		p := &controller.Present{Class: claim.Class, DiskID: claim.DiskID, BoxID: claim.BoxID, Warning: claim.Warning}
+		req := controller.Request{Method: "box." + tc.verb, Space: "dev", Args: []string{"review"}, Dash: -1, Present: p}
+		if err := admitPresentedRequest(req, testDisk); err != nil {
+			t.Fatal(line, err)
+		}
+		if err := admitPresentedRequest(req, otherID); err == nil || !strings.Contains(err.Error(), "not on the disk") {
+			t.Fatalf("%s: another disk was accepted: %v", line, err)
+		}
+		observeRunTargetsFn = func(_ context.Context, space string, names []string) ([]runTarget, error) {
+			if space != "dev" || !slices.Equal(names, []string{"review"}) {
+				t.Fatalf("%s: wrong named target: %s %v", line, space, names)
+			}
+			return []runTarget{target}, nil
+		}
+		cmd := findByPath(newClientRootCmd(), "box", tc.verb)
+		cmd.SetContext(t.Context())
+		if _, err := checkPresentedBox(cmd, "dev", "review", p); err != nil {
+			t.Fatal(line, err)
+		}
+		target.ID = testBoxID
+		if _, err := checkPresentedBox(cmd, "dev", "review", p); err != nil {
+			t.Fatalf("%s: resolving by name after ID assignment: %v", line, err)
+		}
+		if tc.verb == "start" {
+			target.Privileged = !tc.privileged
+			if _, err := checkPresentedBox(cmd, "dev", "review", p); err == nil {
+				t.Fatalf("%s: changed launch warning was accepted", line)
+			}
+		}
+		target.Reason = runMissing
+		if _, err := checkPresentedBox(cmd, "dev", "review", p); err == nil || !strings.Contains(err.Error(), "no longer exists") {
+			t.Fatalf("%s: missing box was accepted: %v", line, err)
+		}
+	}
+}
+
 // Beside a busy space there is no lock: the presented stop takes only the
 // container its check read, never one that replaced it in between.
 func TestPresentedBesideStopTakesTheCheckedContainer(t *testing.T) {

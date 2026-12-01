@@ -113,6 +113,9 @@ func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) err
 		return err
 	}
 	if room != nil {
+		if room.ChannelLifecyclePending {
+			return errors.New("channel lifecycle is pending; inspect it and reconcile with explicit chat ensure before exporting")
+		}
 		if err := agentbox.CheckChatMigration(store, room); err != nil {
 			return err
 		}

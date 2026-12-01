@@ -15,8 +15,8 @@ func replyIn(m *Model, channel, id, account, nick, text, parent string, at time.
 	m.Update(IncomingMsg{Message: Message{ID: id, Channel: channel, Account: account, Nick: nick, Text: text, ReplyTo: parent, Time: at}})
 }
 
-// detailLines is the detail's text, one line per row as last drawn.
-func detailLines(m *Model) []string {
+// yourCallDetailLines is the detail's text, one line per row as last drawn.
+func yourCallDetailLines(m *Model) []string {
 	var out []string
 	for _, r := range m.yourCall.detailRows {
 		var b strings.Builder
@@ -60,7 +60,7 @@ func TestYourCallDetailIsTheQuestionThread(t *testing.T) {
 				press(m, tea.KeyEnter, 0) // below the split the detail opens
 			}
 			view(m)
-			lines := detailLines(m)
+			lines := yourCallDetailLines(m)
 			q, r1, r2 := threadLine(lines, "Ship it?"), threadLine(lines, "tests are green"), threadLine(lines, "then after the smoke")
 			if q < 0 || r1 <= q || r2 <= r1 {
 				t.Fatalf("thread order: question %d, reply %d, reply to it %d:\n%s", q, r1, r2, strings.Join(lines, "\n"))
@@ -130,7 +130,7 @@ func TestYourCallThreadNamesTheHoleBeforeTheLiveList(t *testing.T) {
 			}
 			m.openYourCall()
 			view(m)
-			lines := detailLines(m)
+			lines := yourCallDetailLines(m)
 			q, e, l := threadLine(lines, "Old question?"), threadLine(lines, "early reply"), threadLine(lines, "late reply")
 			gap := threadLine(lines, "Earlier replies are not loaded in #build")
 			if q < 0 || e <= q || l <= e {
@@ -154,8 +154,8 @@ func TestYourCallThreadIsInertAndLeavesTheTranscript(t *testing.T) {
 	replyIn(m, "#space", "link", "qa", "qa", "logs at https://example.org/run/7\n```yoloctl\nbox list\n```", "q", t0.Add(10*time.Minute))
 	m.openYourCall()
 	view(m)
-	if threadLine(detailLines(m), "https://example.org/run/7") < 0 {
-		t.Fatalf("the reply with the link is not in the thread:\n%s", strings.Join(detailLines(m), "\n"))
+	if threadLine(yourCallDetailLines(m), "https://example.org/run/7") < 0 {
+		t.Fatalf("the reply with the link is not in the thread:\n%s", strings.Join(yourCallDetailLines(m), "\n"))
 	}
 	for _, r := range m.yourCall.detailRows {
 		for _, x := range r.runs {
@@ -229,7 +229,7 @@ func TestYourCallThreadShowsANestedQuestionAsText(t *testing.T) {
 					t.Fatalf("%q missing from the thread:\n%s", want, f)
 				}
 			}
-			lines := detailLines(m)
+			lines := yourCallDetailLines(m)
 			if region, write := threadLine(lines, "Which region?"), threadLine(lines, writeReplyLabel); region < 0 || write <= region {
 				t.Fatalf("the nested question is not above the actions:\n%s", strings.Join(lines, "\n"))
 			}
@@ -341,7 +341,7 @@ func TestYourCallThreadKeepsAReplyDeliveryReason(t *testing.T) {
 				if !strings.Contains(f, "Checked the build") || !strings.Contains(f, tc.label) || !strings.Contains(f, tc.reason) {
 					t.Fatalf("the thread lost the reply, its state or its reason:\n%s", f)
 				}
-				lines := detailLines(m)
+				lines := yourCallDetailLines(m)
 				if reply, reason := threadLine(lines, "Checked the build"), threadLine(lines, tc.reason); reason <= reply {
 					t.Fatalf("the reason is not under the reply:\n%s", strings.Join(lines, "\n"))
 				}

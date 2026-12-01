@@ -150,7 +150,7 @@ var runLines = map[string]runLine{
 	"box.start":   {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.stop":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.restart": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
-	// The named reads are one click on any declared box with an ID. They
+	// The named reads are one click on any declared box. They
 	// resolve the box by name, as the CLI does (leogr, 2026-12-02: a box
 	// replaced by name was replaced on purpose).
 	"box.logs":    {flags: map[string]bool{"space": true, "follow": true}, args: oneBox, box: true},
@@ -234,6 +234,10 @@ var readLines = map[string]bool{"box.logs": true, "box.show": true, "box.inspect
 // lifecycleLines are the lines whose class comes from presentWarning on
 // any target, stopped or running: one click when it names nothing.
 var lifecycleLines = map[string]bool{"box.start": true, "box.stop": true, "box.restart": true}
+
+func canPresentBoxByName(method string) bool {
+	return readLines[method] || lifecycleLines[method]
+}
 
 // launches reports whether method may launch the box's container, which
 // then runs as it was created: a runtime that cannot be verified is no
@@ -542,9 +546,9 @@ func lineClassFits(p presentedLine, class string, warning []string) bool {
 
 // presentRunForTUI is the host TUI's own decision on a chip's activation:
 // the line parsed again with the fence parser's refusals, a line of the
-// presented list for space whose class (and warning) fits it, a box ID
-// exactly when the line names a box. It returns the argv and the value
-// binding the run to what the chip showed.
+// presented list for space whose class (and warning) fits it. A box line
+// binds its ID unless that command can resolve a box by name. This returns
+// the argv and the value binding the run to what the chip showed.
 func presentRunForTUI(line, space, disk, boxID, class string, warning []string) (tui.PresentDecision, error) {
 	argv, ok := markdownview.CommandArgv(line)
 	if !ok {
@@ -557,8 +561,7 @@ func presentRunForTUI(line, space, disk, boxID, class string, warning []string) 
 	if !lineClassFits(p, class, warning) {
 		return tui.PresentDecision{}, errors.New("the chip's class does not fit its command")
 	}
-	// A named read runs by name, as typed: its box may have no ID yet.
-	if byName := readLines[p.method] && boxID == ""; (p.box != "") != (boxID != "") && !byName {
+	if byName := canPresentBoxByName(p.method) && boxID == ""; (p.box != "") != (boxID != "") && !byName {
 		return tui.PresentDecision{}, errors.New("the chip showed no box ID")
 	}
 	claim := presentClaim{Class: class, Space: space, DiskID: disk, BoxID: boxID, Warning: warning}
@@ -713,7 +716,7 @@ func admitPresentedRequest(req controller.Request, disk string) error {
 	if p.DiskID != disk {
 		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed; nothing was run", req.Space))
 	}
-	if runLines[req.Method].box && p.BoxID == "" && !readLines[req.Method] {
+	if runLines[req.Method].box && p.BoxID == "" && !canPresentBoxByName(req.Method) {
 		return asUserError(errors.New("the chip showed no box ID; nothing was run"))
 	}
 	return nil
@@ -978,13 +981,10 @@ func presentedBesideSteps(steps besideSteps, space, name, container string) besi
 // no longer the ones the popup named.
 func presentedConfirmRefusal(space, method string, flags map[string][]string, t runTarget, p *controller.Present) error {
 	where := space + "/" + t.Name
+	if err := presentedBoxIdentityRefusal(where, method, t, p.BoxID); err != nil {
+		return err
+	}
 	switch {
-	case t.Reason == runMissing:
-		return fmt.Errorf("%s no longer exists. Nothing was run", where)
-	case t.ID == "":
-		return fmt.Errorf("%s has no declaration ID now, so it is not the box the chip showed (%s). Nothing was run", where, shortBoxID(p.BoxID))
-	case t.ID != p.BoxID:
-		return fmt.Errorf("%s is not the box the chip showed (%s; now %s). Nothing was run", where, shortBoxID(p.BoxID), shortBoxID(t.ID))
 	case method == "box.exec" && !t.Running:
 		return fmt.Errorf("%s is not running. Nothing was run", where)
 	case (method == "box.exec" || launches(method)) && t.Unverified:
@@ -1001,14 +1001,10 @@ func presentedConfirmRefusal(space, method string, flags map[string][]string, t 
 // run on t, or nil: another box, or one that now asks first.
 func presentedRunRefusal(space, method string, flags map[string][]string, t runTarget, shown string) error {
 	where := space + "/" + t.Name
-	switch {
-	case t.Reason == runMissing:
-		return fmt.Errorf("%s no longer exists. Nothing was run", where)
-	case t.ID == "":
-		return fmt.Errorf("%s has no declaration ID now, so it is not the box the chip showed (%s). Nothing was run", where, shortBoxID(shown))
-	case t.ID != shown:
-		return fmt.Errorf("%s is not the box the chip showed (%s; now %s). Nothing was run", where, shortBoxID(shown), shortBoxID(t.ID))
-	case launches(method) && t.Unverified:
+	if err := presentedBoxIdentityRefusal(where, method, t, shown); err != nil {
+		return err
+	}
+	if launches(method) && t.Unverified {
 		return fmt.Errorf("%s's runtime cannot be verified now. Nothing was run", where)
 	}
 	if now := presentWarning(method, flags, t); len(now) > 0 {
@@ -1017,6 +1013,22 @@ func presentedRunRefusal(space, method string, flags map[string][]string, t runT
 			words[i] = warningWords[w]
 		}
 		return fmt.Errorf("%s now needs your confirmation first (%s). Nothing was run; click the chip again", where, strings.Join(words, ", "))
+	}
+	return nil
+}
+
+// A lifecycle card drawn without an ID resolves its box by name at admission.
+// Cards that showed an ID keep that declaration binding.
+func presentedBoxIdentityRefusal(where, method string, t runTarget, shown string) error {
+	switch {
+	case t.Reason == runMissing:
+		return fmt.Errorf("%s no longer exists. Nothing was run", where)
+	case shown == "" && canPresentBoxByName(method):
+		return nil
+	case t.ID == "":
+		return fmt.Errorf("%s has no declaration ID now, so it is not the box the chip showed (%s). Nothing was run", where, shortBoxID(shown))
+	case t.ID != shown:
+		return fmt.Errorf("%s is not the box the chip showed (%s; now %s). Nothing was run", where, shortBoxID(shown), shortBoxID(t.ID))
 	}
 	return nil
 }

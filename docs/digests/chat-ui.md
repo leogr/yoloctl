@@ -71,7 +71,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L50-L583) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
-4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1138-L1156) — `configureChatBrowser`, validation and cancellation.
+4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1153-L1171) — `configureChatBrowser`, validation and cancellation.
 5. <a id="source-5"></a> [Scrolling and anchors](../../internal/chatui/render.go#L296) — `moveScroll`, `captureAnchor`; `place` in view.go.
 6. <a id="source-6"></a> [Stream adapter](../../internal/chatstream/client.go#L168) — `Run`, `topicEvent`, `rosterEvent`, `record`, `historyGap`.
 7. <a id="source-7"></a> [Roster, paging and topic regressions](../../internal/chatstream/roster_test.go#L9) — counts, refusals, gaps, `TestTopicEvents`.
@@ -86,5 +86,5 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
-14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L599-L602) — Cancel wording.
+14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L613-L616) — Cancel wording.
 15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L519).

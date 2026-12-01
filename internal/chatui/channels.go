@@ -57,10 +57,13 @@ type channelView struct {
 	// rowCache holds each shown message's body rows as the last
 	// transcript assembled them (transcript.go assembleRows), at
 	// rowCacheWidth, the width of the last build.
-	rowCache       map[string]assembledBody
-	rowCacheWidth  int
-	tableRows      map[string]map[markdownview.TableRowID]bool
-	members        []Member
+	rowCache      map[string]assembledBody
+	rowCacheWidth int
+	tableRows     map[string]map[markdownview.TableRowID]bool
+	members       []Member
+	// rosterSeen: a roster of this channel arrived on the current
+	// connection, so an absent member is known to be absent.
+	rosterSeen     bool
 	joinedAt       time.Time
 	presence       []presenceEvent
 	topic, topicBy string
@@ -309,6 +312,9 @@ func (m *Model) membershipNote() string {
 	if m.deleted {
 		return " (deleted: read-only, no restore)"
 	}
+	if m.membership == "archived" {
+		return " (archived: read-only)"
+	}
 	switch m.membership {
 	case "joining":
 		return " (joining…)"
@@ -361,6 +367,7 @@ type CatalogMsg struct {
 	RoomID     string
 	Default    string
 	Channels   []ChannelInfo
+	Archived   []ChannelInfo
 	// Deleted lists the identities of channels deleted from the room.
 	Deleted []string
 	// RuntimeUnobserved means no server application check was made.
@@ -496,6 +503,21 @@ func (m *Model) catalog(msg CatalogMsg) {
 		m.view(name)
 	}
 	m.bindIdentities(msg.Deleted)
+	for _, entry := range msg.Archived {
+		v := m.views[entry.Name]
+		if v != nil && !v.deleted && v.channelID == entry.ID && v.membership != "archived" {
+			m.membershipChanged(MembershipMsg{Channel: entry.Name, State: "archived"})
+		}
+	}
+	for _, entry := range msg.Channels {
+		v := m.views[entry.Name]
+		if v != nil && !v.deleted && v.channelID == entry.ID && v.membership == "archived" {
+			m.within(entry.Name, func() {
+				m.membership = "left"
+				m.touch()
+			})
+		}
+	}
 	// Catalog order (default first), then any other open views.
 	order := []string{}
 	if d, ok := canonicalChannel(msg.Default); ok && m.views[d] != nil {
@@ -523,6 +545,7 @@ func (m *Model) bindIdentities(deleted []string) {
 			gone = append(gone, name)
 		case v.channelID == "":
 			v.channelID = info.ID
+			m.restoreDraft(v)
 		}
 	}
 	for _, name := range gone {
@@ -553,12 +576,19 @@ func (m *Model) membershipChanged(msg MembershipMsg) {
 		}
 		before := m.membership
 		m.membership = msg.State
+		if msg.State != "joined" {
+			m.rosterSeen = false // known again only from the next roster
+		}
 		m.touch()
 		switch msg.State {
 		case "deleted":
 			m.deleted = true
 			m.addPresence(presenceSelf, m.name+" was deleted; this view is read-only")
 			m.sayEverywhere(levelWarn, m.name+" was deleted with its history; this view stays read-only until chat closes, and a channel created later with this name needs a new chat")
+		case "archived":
+			if before != "archived" {
+				m.addPresence(presenceSelf, m.name+" was archived; this view is read-only until it is restored and you rejoin")
+			}
 		case "joined":
 			if m.joinedAt.IsZero() {
 				m.joinedAt = time.Now()

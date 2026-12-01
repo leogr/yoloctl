@@ -124,6 +124,11 @@ func registerCompletions(root *cobra.Command) {
 		{[]string{"box", "edit"}, firstArgOnly(completeAgentboxes)},
 		{[]string{"box", "set"}, firstArgOnly(completeAgentboxes)},
 		{[]string{"box", "session"}, firstArgOnly(completeAgentboxes)}, // a declared box's conversation record
+		{[]string{"box", "template", "show"}, firstArgOnly(completeTemplates)},
+		{[]string{"box", "template", "copy"}, copyArgs(completeTemplates)},
+		{[]string{"box", "role", "show"}, firstArgOnly(completeAgentboxes)},
+		{[]string{"box", "role", "assign"}, firstArgOnly(completeChatParticipantBoxes)},
+		{[]string{"box", "role", "import"}, argSequence(completeNoArgs, completeHostFiles)},
 
 		// Root attach mirrors box attach completion.
 		{[]string{"attach"}, firstArgOnly(completeAgentboxes)},

@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -59,6 +60,9 @@ var controllerOperations = map[string]controller.Operation{
 	"chat.channel.add":      {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.remove":   {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.delete":   {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
+	"chat.channel.archive":  {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
+	"chat.channel.restore":  {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
+	"chat.channel.purge":    {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.stream":           {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.status":           {BoxAllowed: true},
 	chatMigrateMethod:       {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat | controller.FootprintBox | controller.FootprintPorts},
@@ -75,6 +79,11 @@ var controllerOperations = map[string]controller.Operation{
 	"chat.state.revoke":     {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"control.complete":      {BoxAllowed: true},
 	"box.create":            {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
+	templatePreviewMethod:   {BoxAllowed: true},
+	"box.template.list":     {BoxAllowed: true},
+	"box.template.show":     {BoxAllowed: true},
+	"box.role.show":         {BoxAllowed: true},
+	"box.role.assign":       {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintChat},
 	"box.copy":              {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"box.start":             {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"box.stop":              {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages, Beside: true},
@@ -928,6 +937,14 @@ func controllerCommandArgs(root *cobra.Command, req controller.Request) ([]strin
 		}
 	}
 	words := strings.Split(req.Method, ".")
+	if req.Method == templatePreviewMethod {
+		// The separate read operation must never reach the mutation path,
+		// including when an operator constructs the request directly.
+		words = []string{"box", "create"}
+		if !slices.Equal(req.Flags["preview"], []string{"true"}) {
+			return nil, errors.New("template preview requires --preview")
+		}
+	}
 	cmd, remaining, err := root.Find(words)
 	if err != nil || len(remaining) != 0 || strings.TrimPrefix(cmd.CommandPath(), root.Name()+" ") != strings.Join(words, " ") {
 		return nil, errors.New("controller method has no shared command")

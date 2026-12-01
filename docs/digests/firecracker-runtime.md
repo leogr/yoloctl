@@ -77,6 +77,6 @@ mounts, controller bundle and generation. [8](#source-8) [15](#source-15) [16](#
 13. <a id="source-13"></a> [Drive configuration](../../internal/firecracker/drives_linux.go#L1) — `driveConfig`.
 14. <a id="source-14"></a> [Guest maintenance](../../cmd/yoloctl/controller_storage.go#L1) — `collectControllerStorage`, `trimGuestStorage`.
 15. <a id="source-15"></a> [disk safety](../../internal/firecracker/disk_linux.go#L1) — `blank`, `formatDisk`
-16. <a id="source-16"></a> [deployment](../../cmd/yoloctl/controller_deploy.go#L157) — `startControllerSpace`.
+16. <a id="source-16"></a> [deployment](../../cmd/yoloctl/controller_deploy.go#L158) — `startControllerSpace`.
 17. <a id="source-17"></a> [Vsock acknowledgment](../../internal/firecracker/api.go#L52) — `DialGuest`.
 18. <a id="source-18"></a> [Bootstrap API](../../internal/firecracker/api.go#L17) — `API`, `apiRequest`.

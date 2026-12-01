@@ -20,9 +20,10 @@ const MaxDeletedChannels = 256
 // Generation is the room generation that deleted it. It stores no content,
 // grants nothing and never reserves the name.
 type DeletedChannel struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Generation uint64 `json:"generation"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Generation    uint64 `json:"generation"`
+	PurgedArchive bool   `json:"purged_archive,omitempty"`
 }
 
 // Channel is a durable permission set, independent of connection JOIN state or
@@ -32,6 +33,53 @@ type Channel struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	Members []string `json:"members"`
+}
+
+// ChannelMember binds one selection to the current enrollment and box.
+type ChannelMember struct {
+	MemberID string `json:"member_id"`
+	BoxID    string `json:"box_id"`
+}
+
+// ValidateChannelMembers checks the shape of an exact channel roster.
+func ValidateChannelMembers(selected []ChannelMember) error {
+	if len(selected) > MaxMembers {
+		return errors.New("channel selection exceeds the managed room's member capacity")
+	}
+	seen := make(map[string]bool, len(selected))
+	for _, binding := range selected {
+		if layout.ValidateIdentity(binding.MemberID) != nil || layout.ValidateIdentity(binding.BoxID) != nil {
+			return errors.New("each channel selection needs an enrollment and box identity")
+		}
+		if seen[binding.MemberID] {
+			return errors.New("duplicate enrollment in channel selection")
+		}
+		seen[binding.MemberID] = true
+	}
+	return nil
+}
+
+func (r *Room) channelACL(selected []ChannelMember, inventory Inventory) ([]string, error) {
+	if err := ValidateChannelMembers(selected); err != nil {
+		return nil, err
+	}
+	active := make(map[string]Member, len(r.Members))
+	for _, member := range r.Members {
+		if !member.Revoked {
+			active[member.ID] = member
+		}
+	}
+	members := make([]string, 1, len(selected)+1)
+	members[0] = r.Human.ID
+	for _, binding := range selected {
+		member, ok := active[binding.MemberID]
+		if !ok || member.BoxID != binding.BoxID || inventory.Declarations[member.Name] != binding.BoxID {
+			return nil, errors.New("selected channel enrollment or box declaration changed; inspect the room again")
+		}
+		members = append(members, member.ID)
+	}
+	slices.Sort(members)
+	return members, nil
 }
 
 func ValidateChannelName(name string) error {
@@ -94,7 +142,7 @@ func (r *Room) ChannelCatalog() []Channel {
 
 func (r *Room) validateChannels() error {
 	if r.Schema == 1 {
-		if r.Channels != nil || r.DeletedChannels != nil {
+		if r.Channels != nil || r.DeletedChannels != nil || r.ArchivedChannels != nil || r.ChannelLifecycle != nil || r.ChannelLifecyclePending {
 			return errors.New("managed chat schema 1 cannot contain a channel catalog")
 		}
 		return nil
@@ -109,15 +157,15 @@ func (r *Room) validateChannels() error {
 		}
 	}
 	ids, names := map[string]bool{}, map[string]bool{}
-	for i, channel := range r.Channels {
+	validate := func(channel Channel) error {
 		if err := layout.ValidateIdentity(channel.ID); err != nil {
 			return err
 		}
 		if err := ValidateChannelName(channel.Name); err != nil {
 			return err
 		}
-		if ids[channel.ID] || names[channel.Name] || i > 1 && r.Channels[i-1].Name >= channel.Name {
-			return errors.New("managed channel IDs/names must be unique and catalog ordered")
+		if ids[channel.ID] || names[channel.Name] {
+			return errors.New("managed channel IDs and names must be unique")
 		}
 		ids[channel.ID], names[channel.Name] = true, true
 		if len(channel.Members) == 0 || len(channel.Members) > MaxMembers+1 || !slices.Contains(channel.Members, r.Human.ID) {
@@ -128,8 +176,33 @@ func (r *Room) validateChannels() error {
 				return errors.New("managed channel ACL must contain sorted unique active member IDs")
 			}
 		}
+		return nil
 	}
-	return ValidateDeletedChannels(r.DeletedChannels, ids, r.Generation)
+	for i, channel := range r.Channels {
+		if i > 1 && r.Channels[i-1].Name >= channel.Name {
+			return errors.New("managed channels must be in catalog order")
+		}
+		if err := validate(channel); err != nil {
+			return err
+		}
+	}
+	aircIDs := make(map[string]bool, len(r.ArchivedChannels))
+	for i, channel := range r.ArchivedChannels {
+		if channel.Name == DefaultChannel || aircIDs[channel.AIRCID] || i > 0 && r.ArchivedChannels[i-1].Name >= channel.Name {
+			return errors.New("archived channels must be distinct, non-default and in catalog order")
+		}
+		if err := validateAIRCChannelID(channel.AIRCID); err != nil {
+			return err
+		}
+		aircIDs[channel.AIRCID] = true
+		if err := validate(channel.Channel); err != nil {
+			return err
+		}
+	}
+	if err := ValidateDeletedChannels(r.DeletedChannels, ids, r.Generation); err != nil {
+		return err
+	}
+	return r.validateChannelLifecycle()
 }
 
 // ValidateDeletedChannels checks a deletion ledger against the active channel
@@ -167,9 +240,21 @@ func (r *Room) RemovedChannelNames() []string {
 	for _, channel := range r.ChannelCatalog() {
 		active[channel.Name] = true
 	}
+	for _, channel := range r.ArchivedChannels {
+		active[channel.Name] = true
+	}
+	if r.ChannelLifecycle != nil && r.ChannelLifecycle.Action == ChannelPurge {
+		active[r.ChannelLifecycle.Name] = true
+	}
 	var names []string
-	for _, channel := range r.DeletedChannels {
-		if !active[channel.Name] && !slices.Contains(names, channel.Name) {
+	for _, channel := range slices.Backward(r.DeletedChannels) {
+		// Only the latest deletion of a name supplies the server's removal
+		// intent. Archived purges have their own incarnation-bound route.
+		if active[channel.Name] {
+			continue
+		}
+		active[channel.Name] = true
+		if !channel.PurgedArchive {
 			names = append(names, channel.Name)
 		}
 	}
@@ -203,8 +288,12 @@ func (r *Room) enrollDefaultChannel(memberID string) {
 }
 
 func (r *Room) revokeChannels(memberID string) {
+	remove := func(id string) bool { return id == memberID }
 	for i := range r.Channels {
-		r.Channels[i].Members = slices.DeleteFunc(r.Channels[i].Members, func(id string) bool { return id == memberID })
+		r.Channels[i].Members = slices.DeleteFunc(r.Channels[i].Members, remove)
+	}
+	for i := range r.ArchivedChannels {
+		r.ArchivedChannels[i].Members = slices.DeleteFunc(r.ArchivedChannels[i].Members, remove)
 	}
 }
 
@@ -219,6 +308,9 @@ func (s Store) channelMutation(roomID string, generation uint64, inventory Inven
 	if r.ID != roomID {
 		return nil, errors.New("managed channel belongs to a different room")
 	}
+	if r.ChannelLifecyclePending {
+		return nil, errors.New("channel lifecycle application is pending; inspect the room and use explicit chat ensure to reconcile it")
+	}
 	id, declared := inventory.Declarations[r.Server.Name]
 	if declared && id != r.Server.ID || !declared && inventory.Runtime[r.Server.Name] {
 		return nil, errors.New("managed server incarnation conflicts with its room reservation")
@@ -226,33 +318,45 @@ func (s Store) channelMutation(roomID string, generation uint64, inventory Inven
 	return r, nil
 }
 
-// CreateChannel records desired permission for current active room members.
+// ErrDefaultChannelRoster reports an attempt to select #space's roster at creation.
+var ErrDefaultChannelRoster = errors.New("the default channel #space is protected; create cannot select its roster")
+
+// CreateChannel records access for exactly the selected members and the human.
 // The caller owns runtime preflight/application, native locking and receipts.
 // A repeated name is a no-op only after all identity/CAS/ownership checks.
-func (s Store) CreateChannel(roomID, name string, generation uint64, inventory Inventory) (*Room, error) {
+func (s Store) CreateChannel(roomID, name string, generation uint64, inventory Inventory, selected ...ChannelMember) (*Room, error) {
 	if err := ValidateChannelName(name); err != nil {
 		return nil, err
 	}
+	if name == DefaultChannel && len(selected) != 0 {
+		return nil, ErrDefaultChannelRoster
+	}
 	r, err := s.channelMutation(roomID, generation, inventory)
+	if err != nil {
+		return nil, err
+	}
+	members, err := r.channelACL(selected, inventory)
 	if err != nil {
 		return nil, err
 	}
 	catalog := r.ChannelCatalog()
 	for _, channel := range catalog {
 		if channel.Name == name {
+			if name != DefaultChannel && !slices.Equal(channel.Members, members) {
+				return nil, errors.New("channel already exists with a different roster; inspect it before changing access")
+			}
 			return r, nil
+		}
+	}
+	for _, channel := range r.ArchivedChannels {
+		if channel.Name == name {
+			return nil, errors.New("channel name is reserved by archived history; restore it or explicitly purge it")
 		}
 	}
 	if len(catalog) >= MaxChannels {
 		return nil, errors.New("managed channel catalog is full")
 	}
-	members := []string{r.Human.ID}
-	for _, member := range r.Members {
-		if !member.Revoked {
-			members = append(members, member.ID)
-		}
-	}
-	slices.Sort(members)
+	r.clearChannelLifecycle(name)
 	catalog = append(catalog, Channel{ID: NewID(), Name: name, Members: members})
 	slices.SortFunc(catalog[1:], func(a, b Channel) int { return strings.Compare(a.Name, b.Name) })
 	r.Schema, r.Channels = 2, catalog
@@ -285,6 +389,7 @@ func (s Store) DeleteChannel(roomID, channelID string, generation uint64, invent
 	if len(r.DeletedChannels) >= MaxDeletedChannels {
 		return nil, errors.New("managed channel deletion ledger is full")
 	}
+	r.clearChannelLifecycle(catalog[index].Name)
 	r.Generation++
 	r.DeletedChannels = append(slices.Clone(r.DeletedChannels), DeletedChannel{ID: channelID, Name: catalog[index].Name, Generation: r.Generation})
 	r.Schema, r.Channels = 2, slices.Delete(catalog, index, index+1)

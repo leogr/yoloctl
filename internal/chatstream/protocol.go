@@ -48,6 +48,7 @@ func RoomHeader(r *managedchat.Room) (Header, error) {
 	if r.Schema == 2 {
 		h.Schema, h.DefaultChannel, h.Channels = 2, r.Channel, r.ChannelCatalog()
 		h.DeletedChannels = slices.Clone(r.DeletedChannels)
+		h.ArchivedChannels = r.ArchivedChannelCatalog()
 	}
 	for _, m := range append([]managedchat.Member{r.Human}, r.Members...) {
 		a, err := managedchat.AuthAccount(m.ID)

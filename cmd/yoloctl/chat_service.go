@@ -123,6 +123,9 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 		return err
 	}
 	if observed.State == "active" {
+		if r.ChannelLifecyclePending {
+			return reconcileChatChannelLifecycle(ctx, store, r, control, before, proof, true)
+		}
 		if before.Matches(proof) == nil {
 			return nil
 		}
@@ -146,10 +149,13 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 	if err != nil {
 		return err
 	}
+	if r.ChannelLifecyclePending {
+		return reconcileChatChannelLifecycle(ctx, store, r, control, applied, proof, true)
+	}
 	return applied.Matches(proof)
 }
 
-func reloadChatService(ctx context.Context, space string, r *managedchat.Room, want managedchat.Rendered) error {
+func reloadChatService(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered) error {
 	control, err := chatServiceControl(ctx, space, r)
 	if err != nil {
 		return err
@@ -157,6 +163,9 @@ func reloadChatService(ctx context.Context, space string, r *managedchat.Room, w
 	before, err := waitManagedServer(ctx, control)
 	if err != nil {
 		return err
+	}
+	if r.ChannelLifecyclePending {
+		return reconcileChatChannelLifecycle(ctx, store, r, control, before, want, false)
 	}
 	return applyChatChannelProof(ctx, control, before, want)
 }

@@ -19,6 +19,7 @@ type chatDesiredCatalog struct {
 	Generation        uint64                          `json:"generation"`
 	DefaultChannel    string                          `json:"default_channel"`
 	Channels          []managedchat.Channel           `json:"channels"`
+	ArchivedChannels  []managedchat.Channel           `json:"archived_channels,omitempty"`
 	DeletedChannels   []managedchat.DeletedChannel    `json:"deleted_channels,omitempty"`
 	Identities        []managedchat.BootstrapIdentity `json:"identities"`
 	RuntimeUnobserved bool                            `json:"runtime_unobserved"`
@@ -54,7 +55,7 @@ func readDesiredChatCatalog(ctx context.Context, store managedchat.Store) (chatD
 		return chatDesiredCatalog{}, err
 	}
 	snapshot := chatDesiredCatalog{RoomID: h.RoomID, DiskID: h.DiskID, Generation: h.Generation,
-		DefaultChannel: r.Channel, Channels: r.ChannelCatalog(), DeletedChannels: h.DeletedChannels,
+		DefaultChannel: r.Channel, Channels: r.ChannelCatalog(), ArchivedChannels: h.ArchivedChannels, DeletedChannels: h.DeletedChannels,
 		Identities: h.Identities, RuntimeUnobserved: true}
 	if err := ctx.Err(); err != nil {
 		return chatDesiredCatalog{}, err
@@ -99,7 +100,7 @@ func readDesiredChatCatalogTarget(ctx context.Context, target controllerTarget) 
 
 func (s chatDesiredCatalog) catalog() chatstream.Catalog {
 	c := chatChannelCatalog(chatChannelSnapshot{RoomID: s.RoomID, DiskID: s.DiskID, Generation: s.Generation,
-		DefaultChannel: s.DefaultChannel, Channels: s.Channels, DeletedChannels: s.DeletedChannels, Identities: s.Identities})
+		DefaultChannel: s.DefaultChannel, Channels: s.Channels, ArchivedChannels: s.ArchivedChannels, DeletedChannels: s.DeletedChannels, Identities: s.Identities})
 	c.RuntimeUnobserved = true
 	return c
 }

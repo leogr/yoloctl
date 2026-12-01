@@ -133,7 +133,7 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 		return fmt.Errorf("channel roles saved; publication pending: %w", err)
 	}
 	if next.Backend == managedchat.ServerBackendFirecracker {
-		err := reloadChatService(ctx, space, next, proof)
+		err := reloadChatService(ctx, space, store, next, proof)
 		if errors.Is(err, errChatServiceStopped) {
 			cliInfo(logging.Chat, "Channel roles saved and published; managed chat service is stopped. Run chat ensure to apply the pending generation.")
 			return nil
@@ -145,7 +145,7 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	}
 	for _, box := range boxes {
 		if box.Name == next.Server.Name && box.Runtime == boxstate.RuntimeRunning {
-			if err := applyChangedChatRoles(ctx, next, proof, box.Config); err != nil {
+			if err := applyChangedChatRoles(ctx, store, next, proof, box.Config); err != nil {
 				return fmt.Errorf("channel roles saved; runtime application pending (inspect chat status, then explicitly chat ensure): %w", err)
 			}
 			return nil
@@ -155,7 +155,7 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	return nil
 }
 
-func applyChangedChatRoles(ctx context.Context, r *managedchat.Room, proof managedchat.Rendered, cfg *agentbox.Config) error {
+func applyChangedChatRoles(ctx context.Context, store managedchat.Store, r *managedchat.Room, proof managedchat.Rendered, cfg *agentbox.Config) error {
 	// Validate the reserved declaration, current container identity and binds
 	// before treating a missing holder as a legitimate stopped workload.
 	wait, stop := chatRoleWaitContext(ctx)
@@ -192,6 +192,9 @@ func applyChangedChatRoles(ctx context.Context, r *managedchat.Room, proof manag
 	}
 	if err := status.Validate(); err != nil {
 		return err
+	}
+	if r.ChannelLifecyclePending {
+		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, false)
 	}
 	return applyChatChannelProof(ctx, control, status, proof)
 }

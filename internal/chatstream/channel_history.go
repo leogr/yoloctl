@@ -43,6 +43,10 @@ func (d *channelDriver) requestHistory(request HistoryRequest, latest bool) {
 		d.failHistory(pending, errChannelDeleted)
 		return
 	}
+	if channel != nil && channel.archived {
+		d.failHistory(pending, errChannelArchived)
+		return
+	}
 	anchor, anchors := "", 0
 	for _, a := range []string{request.Before, request.Lookup, request.Around, request.After} {
 		if a != "" {

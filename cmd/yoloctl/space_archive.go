@@ -17,6 +17,8 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/hostcatalog"
+	"github.com/leogr/yoloctl/internal/hostdefinitions"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/session"
@@ -32,8 +34,9 @@ func newSpaceExportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "export SPACE ARCHIVE.tar.gz", Short: "Back up declarations and native account state", Long: `Create a private, versioned tar.gz backup containing box/account declarations,
 account secrets, native agent files, selected audit rule sources/selection and
 declared managed chat data. Audit tools/logs are excluded and restore stays disabled.
-Managed room credentials are regenerated on import. Host projects, global catalogs, VM images,
-container contents, ephemeral workdirs and sessions are excluded.
+Managed room credentials are regenerated on import. User-defined host catalogs
+and settings are in a distinct verified part for review on import. Host projects,
+VM images, container contents, ephemeral workdirs and sessions are excluded.
 Native sockets and profile-declared process artifacts are omitted; saved agent
 history and settings remain. Absolute links within an agent's native state
 become relative archive links. Other external links fail with their entry name.
@@ -48,7 +51,7 @@ to your home directory.`, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Comman
 	return cmd
 }
 func newSpaceImportCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "import SPACE ARCHIVE.tar.gz", Short: "Restore a backup into a new space", Long: `Validate a space archive, allocate a fresh native disk and restore declarations
+	cmd := &cobra.Command{Use: "import SPACE [ARCHIVE.tar.gz]", Short: "Restore a backup into a new space", Long: `Validate a space archive, allocate a fresh native disk and restore declarations
 and account files. Managed chat data and desired membership are retained with
 new room identities and credentials; runtime application remains pending.
 A Firecracker service room restores as a service on Firecracker or a
@@ -59,12 +62,24 @@ SPACE must not exist and its name must use 1–16 ASCII characters.
 Choose the destination VM backend with --backend. A Lima import uses this
 host's Lima home for new spaces. Boxes stay stopped. Their images are built
 or pulled when you explicitly start them.
-Host projects and global catalogs must already exist on the destination host.
+Review the separate host definitions first. Use --preview for a read-only
+review and --preview --json for a decision plan. Pass explicit choices with
+--host-plan FILE on unattended imports. Version-1 backups use local catalogs.
+To resume a pending host import at a terminal, rerun with the original archive
+and options and confirm the recorded choices. To abandon it, use --abandon=keep
+or --abandon=restore without the archive once the destination space is absent.
+Host projects must already exist.
 Recorded host grants are reused; --workdir remaps the original default workdir,
 and --mount-map OLD=NEW remaps other host paths. Native file ownership is adjusted
 to the importing developer. Partial imports retain private recovery state; use
 space start to resume or space destroy to discard that new space. A leading ~/
-in the archive path expands to your home directory.`, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+in the archive path expands to your home directory.`, Args: validateSpaceImportArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		if preview, _ := cmd.Flags().GetBool("preview"); preview {
+			return importSpace(cmd, args)
+		}
+		if abandon, _ := cmd.Flags().GetString("abandon"); abandon != "" {
+			return importSpace(cmd, args)
+		}
 		return cliOperation(cmd, "Importing space "+args[0], "Imported space "+args[0]+"; start boxes explicitly", args[0], func() error { return importSpace(cmd, args) })
 	}}
 	cmd.Flags().String("backend", vmhost.DefaultBackend(), "Destination VM backend: lima or firecracker")
@@ -72,7 +87,28 @@ in the archive path expands to your home directory.`, Args: cobra.ExactArgs(2), 
 	cmd.Flags().String("workdir", "", "Replacement path for the archived default host workdir")
 	cmd.Flags().StringArray("mount-map", nil, "Remap a host path prefix: OLD=NEW (repeatable)")
 	cmd.Flags().Bool("no-start", false, "Stop the restored VM after importing (boxes always remain stopped)")
+	cmd.Flags().Bool("preview", false, "Review the archive and host definitions without publishing changes")
+	cmd.Flags().Bool("json", false, "With --preview, print a JSON review including the decision plan")
+	cmd.Flags().String("host-plan", "", "Read explicit host definition decisions from a reviewed plan file")
+	cmd.Flags().String("abandon", "", "Keep or restore published host definitions for a pending import: keep | restore")
 	return cmd
+}
+
+func validateSpaceImportArgs(cmd *cobra.Command, args []string) error {
+	abandon, _ := cmd.Flags().GetString("abandon")
+	preview, _ := cmd.Flags().GetBool("preview")
+	plan, _ := cmd.Flags().GetString("host-plan")
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if asJSON && !preview || preview && abandon != "" || abandon != "" && plan != "" {
+		return errors.New("use --json with --preview and use --abandon as a separate action")
+	}
+	if abandon != "" {
+		if abandon != "keep" && abandon != "restore" {
+			return errors.New("--abandon must be keep or restore")
+		}
+		return cobra.ExactArgs(1)(cmd, args)
+	}
+	return cobra.ExactArgs(2)(cmd, args)
 }
 
 func exportSpace(cmd *cobra.Command, args []string) (result error) {
@@ -101,6 +137,16 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	dir, err := os.MkdirTemp("", "yoloctl-export-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	host, err := writeHostPart(cmd.Context(), dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = host.Close() }()
 	inst, found, err := findSpaceInstance(cmd.Context(), name)
 	if err != nil {
 		return err
@@ -134,11 +180,6 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 			return err
 		}
 	}
-	dir, err := os.MkdirTemp("", "yoloctl-export-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
 	state, err := os.OpenFile(filepath.Join(dir, "state.tar"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err != nil {
 		return err
@@ -151,7 +192,9 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	if err := nativeInfrastructure(cmd.Context(), name, action, nil, state, cmd.ErrOrStderr()); err != nil {
 		return err
 	}
-	if err := writeExclusiveArchive(target, func(w io.Writer) error { return spacearchive.Write(cmd.Context(), w, *boot, state) }); err != nil {
+	if err := writeExclusiveArchive(target, func(w io.Writer) error {
+		return spacearchive.WriteWithHost(cmd.Context(), w, *boot, state, host)
+	}); err != nil {
 		return err
 	}
 	cliInfo(logging.Host, "exported space %s to %s; archive includes account credentials", name, target)
@@ -188,31 +231,19 @@ func importSpace(cmd *cobra.Command, args []string) error {
 	if err := layout.ValidateName("space", name); err != nil {
 		return asUserError(err)
 	}
-	release, err := lockHostLifecycle(cmd, name)
-	if err != nil {
-		return err
+	if abandon, _ := cmd.Flags().GetString("abandon"); abandon != "" {
+		return abandonHostImport(cmd, name, abandon)
 	}
-	defer release()
-	if exists, err := spaceconfig.Exists(name); err != nil {
+	if err := validateImportDestination(cmd, name); err != nil {
 		return err
-	} else if exists {
-		return errors.New("import destination space already exists")
-	}
-	backend, _ := cmd.Flags().GetString("backend")
-	if err := vmhost.ValidateNewInstancePaths(backend, name); err != nil {
-		return asUserError(err)
-	}
-	if _, found, err := vmhost.New().LookupBackend(cmd.Context(), name, backend); err != nil {
-		return err
-	} else if found {
-		return errors.New("import destination has an orphan VM")
 	}
 	sourcePath := args[1]
 	if sourcePath == "~" || strings.HasPrefix(sourcePath, "~/") {
-		sourcePath, err = expandUserPath(sourcePath)
+		expanded, err := expandUserPath(sourcePath)
 		if err != nil {
 			return err
 		}
+		sourcePath = expanded
 	}
 	source, err := os.Open(sourcePath)
 	if err != nil {
@@ -236,11 +267,68 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer func() { _ = state.Close() }()
-	manifest, seed, err := spacearchive.Read(cmd.Context(), source, state)
+	host, err := os.OpenFile(filepath.Join(scratch, hostPartName), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
-	boot, err := prepareImportedSpace(cmd, name, manifest, seed)
+	defer func() { _ = host.Close() }()
+	manifest, seed, err := spacearchive.ReadWithHost(cmd.Context(), source, state, host)
+	if err != nil {
+		return err
+	}
+	preview, _ := cmd.Flags().GetBool("preview")
+	var request *hostSpaceImport
+	if manifest.HostDefinitions != nil {
+		request, err = configureHostImport(cmd, name, scratch, manifest, seed, host)
+		if err != nil || preview {
+			return err
+		}
+	} else if plan, _ := cmd.Flags().GetString("host-plan"); plan != "" {
+		return asUserError(errors.New("this archive has no host definitions"))
+	} else if preview {
+		if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(hostdefinitions.Review{})
+		}
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), "Version 1 backup · no host definitions")
+		return err
+	}
+	release, err := lockHostLifecycle(cmd, name)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := validateImportDestination(cmd, name); err != nil {
+		return err
+	}
+	root, err := hostdefinitions.CanonicalRoot()
+	if err != nil {
+		return err
+	}
+	var boot *spaceconfig.Bootstrap
+	var receipt *hostdefinitions.Receipt
+	var lock *hostcatalog.Lock
+	if request == nil {
+		if prior, err := hostdefinitions.LoadReceipt(root, name); err == nil && prior.Pending() {
+			return asUserError(errors.New("a host import is pending; resume the reviewed archive or abandon it explicitly"))
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		boot, err = prepareImportedSpace(cmd, name, manifest, seed)
+	} else {
+		lock, err = hostcatalog.Acquire(cmd.Context(), root)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if lock != nil {
+				_ = lock.Close()
+			}
+		}()
+		boot, receipt, err = request.prepare(cmd, lock, name, scratch, manifest, seed)
+		if receipt != nil {
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Host import receipt", receipt.Path(lock.Root()))
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -263,6 +351,12 @@ func importSpace(cmd *cobra.Command, args []string) error {
 	if err := boot.Save(); err != nil {
 		return err
 	}
+	if lock != nil {
+		if err := lock.Close(); err != nil {
+			return err
+		}
+		lock = nil
+	}
 	if err := vmhost.New().CreateAccountDisk(cmd.Context(), boot.DiskID); err != nil {
 		return fmt.Errorf("allocate import disk; recovery bootstrap retained: %w", err)
 	}
@@ -271,6 +365,11 @@ func importSpace(cmd *cobra.Command, args []string) error {
 	}
 	if err := retireControllerSeed(name); err != nil {
 		return err
+	}
+	if receipt != nil {
+		if err := completeHostImport(cmd.Context(), root, boot); err != nil {
+			return err
+		}
 	}
 	if noStart, _ := cmd.Flags().GetBool("no-start"); noStart {
 		if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), false); err != nil {
@@ -331,7 +430,16 @@ func publishImportState(dir string, state io.Reader) error {
 	return bundle.Sync()
 }
 
+type importPreparation struct {
+	diskID       string
+	checkCatalog func(*spaceconfig.Config) error
+}
+
 func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manifest, seed *controller.StoreBundle) (*spaceconfig.Bootstrap, error) {
+	return prepareImportedSpaceWith(cmd, name, m, seed, importPreparation{})
+}
+
+func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Manifest, seed *controller.StoreBundle, options importPreparation) (*spaceconfig.Bootstrap, error) {
 	mappings := map[string]string{}
 	requested, _ := cmd.Flags().GetStringArray("mount-map")
 	if workdir, _ := cmd.Flags().GetString("workdir"); workdir != "" {
@@ -373,6 +481,9 @@ func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manife
 		return nil, err
 	}
 	legacy.AccountDiskInitializing = true
+	if options.diskID != "" {
+		legacy.AccountDiskID = options.diskID
+	}
 	boot, _, err := spaceconfig.Split(legacy, os.Getuid(), os.Getgid(), rand.Text())
 	if err != nil {
 		return nil, err
@@ -383,9 +494,18 @@ func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manife
 		return nil, err
 	}
 	image, _ := cmd.Flags().GetString("vm-image")
-	boot.VM.Image, err = vmhost.ResolveImage(cmd.Context(), boot.VM.Backend, image)
-	if err != nil {
-		return nil, err
+	resolveImage := func() error {
+		image, err := vmhost.ResolveImage(cmd.Context(), boot.VM.Backend, image)
+		if err != nil {
+			return err
+		}
+		boot.VM.Image = image
+		return nil
+	}
+	if options.checkCatalog == nil {
+		if err := resolveImage(); err != nil {
+			return nil, err
+		}
 	}
 	boot.Mounts = nil
 	for _, mount := range m.Bootstrap.Mounts {
@@ -425,20 +545,30 @@ func prepareImportedSpace(cmd *cobra.Command, name string, m spacearchive.Manife
 		for i := range cfg.Mounts {
 			cfg.Mounts[i].Source = remap(cfg.Mounts[i].Source)
 		}
-		if err := validateImportedGrants(cfg, imported); err != nil {
-			return nil, err
-		}
-		if err := requireResolvableManifest(cmd.Context(), cfg); err != nil {
-			return nil, fmt.Errorf("box %s needs destination catalogs: %w", key, err)
-		}
-		if err := rejectAccountRootBinds(cfg); err != nil {
-			return nil, err
+		if options.checkCatalog == nil {
+			if err := validateImportedGrants(cfg, imported); err != nil {
+				return nil, err
+			}
+			if err := requireResolvableManifest(cmd.Context(), cfg); err != nil {
+				return nil, fmt.Errorf("box %s needs destination catalogs: %w", key, err)
+			}
+			if err := rejectAccountRootBinds(cfg); err != nil {
+				return nil, err
+			}
 		}
 		raw, err = strictyaml.Marshal(cfg)
 		if err != nil {
 			return nil, err
 		}
 		seed.Boxes[key] = raw
+	}
+	if options.checkCatalog != nil {
+		if err := options.checkCatalog(imported); err != nil {
+			return nil, err
+		}
+		if err := resolveImage(); err != nil {
+			return nil, err
+		}
 	}
 	if err := seed.ReidentifyImportedChat(boot.DiskID, boot.VM.Backend); err != nil {
 		return nil, err

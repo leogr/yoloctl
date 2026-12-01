@@ -27,7 +27,8 @@ type channelState struct {
 	rosterInvalid bool
 	// deleted: the name was deleted after this connection opened; it stays
 	// unusable here even if a channel with a new ID reuses the name.
-	deleted bool
+	deleted  bool
+	archived bool
 }
 
 type pendingChannelAction struct {
@@ -119,7 +120,9 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	d.wire.epoch = ready.Epoch
 	d.wire.channelPins = ready.ChannelPins
 	d.origin = h.Generation
-	d.wire.allowedChannel = func(channel string) bool { return d.channels[channel] != nil && !d.channels[channel].deleted }
+	d.wire.allowedChannel = func(channel string) bool {
+		return d.channels[channel] != nil && !d.channels[channel].deleted && !d.channels[channel].archived
+	}
 	for _, channel := range h.Channels {
 		d.addChannel(channel.Name, "left")
 	}
@@ -134,6 +137,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	// The header establishes identity, not whether the server applied the
 	// desired catalog. Keep it unobserved until a selected catalog read arrives.
 	emit(Event{Kind: "catalog", Catalog: &Catalog{Header: normalizedHeader(d.catalog), RuntimeUnobserved: true}})
+	d.markArchived(h)
 	for {
 		if err := d.deadlines(); err != nil {
 			return err
@@ -272,6 +276,10 @@ func (d *channelDriver) send(send Send) error {
 	channel := d.channels[send.Channel]
 	if channel != nil && channel.deleted {
 		d.emit(Event{Kind: "delivery", Channel: send.Channel, ID: send.ID, State: "rejected", Err: fmt.Errorf("message was not sent: %w", errChannelDeleted)})
+		return nil
+	}
+	if channel != nil && channel.archived {
+		d.emit(Event{Kind: "delivery", Channel: send.Channel, ID: send.ID, State: "rejected", Err: errChannelArchived})
 		return nil
 	}
 	if channel == nil || channel.membership != "joined" || d.control != nil || d.pendingSend() || d.setupPending() {

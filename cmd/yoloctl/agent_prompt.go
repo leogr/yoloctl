@@ -14,6 +14,9 @@ func agentPromptProfile(c *agentbox.Config, p *agentprofile.Profile) (*agentprof
 		warnMissingAgentPrompt(p)
 		return p, nil
 	}
+	if c.DefaultRole != nil {
+		return p.WithRolePrompt()
+	}
 	return p.WithDefaultPrompt()
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/hostintegration"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
@@ -252,6 +253,20 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		return s.control(a, s.readCatalog)
 	}
 	opts.Pins = s.pinControl
+	if disk := os.Getenv(termio.WindowDiskEnv); requests != nil && layout.ValidateIdentity(disk) == nil {
+		// Manage channels: a host TUI's chat only (its reads include the
+		// host-only box.run-target); each step runs as a typed command.
+		read := func(ctx context.Context) (*chatui.ManageSnapshot, error) {
+			return readManageSnapshot(ctx, target.Space)
+		}
+		opts.Manage = chatui.ManageOptions{
+			Read:      manageRead(ctx, target.Space),
+			Run:       manageRun(ctx, target.Space, disk, read),
+			Templates: manageTemplates(ctx, target.Space),
+			Preview:   manageTemplatePreview(ctx, target.Space),
+			Roles:     manageRoles(ctx, target.Space),
+		}
+	}
 	opts.RefreshChannels = func() tea.Cmd {
 		return func() tea.Msg { return s.refreshCatalog() }
 	}
@@ -1267,6 +1282,9 @@ func chatCatalog(c chatstream.Catalog) chatui.CatalogMsg {
 	}
 	for _, ch := range h.Channels {
 		out.Channels = append(out.Channels, chatui.ChannelInfo{Name: ch.Name, ID: ch.ID, Members: len(ch.Members)})
+	}
+	for _, ch := range h.ArchivedChannels {
+		out.Archived = append(out.Archived, chatui.ChannelInfo{Name: ch.Name, ID: ch.ID, Members: len(ch.Members)})
 	}
 	for _, deleted := range h.DeletedChannels {
 		out.Deleted = append(out.Deleted, deleted.ID)

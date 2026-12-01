@@ -60,15 +60,19 @@ type Room struct {
 	// DeletedChannels holds only the bounded identity of explicitly deleted
 	// channels: no content and no access. Readers tell a deletion from a
 	// corrupt catalog by it, and a reused name stays a distinct channel.
-	DeletedChannels []DeletedChannel `json:"deleted_channels,omitempty"`
-	Generation      uint64           `json:"generation"`
-	Prepared        bool             `json:"prepared"`
-	Backend         ServerBackend    `json:"backend,omitempty"`
+	DeletedChannels         []DeletedChannel  `json:"deleted_channels,omitempty"`
+	ArchivedChannels        []ArchivedChannel `json:"archived_channels,omitempty"`
+	ChannelLifecycle        *ChannelLifecycle `json:"channel_lifecycle,omitempty"`
+	ChannelLifecyclePending bool              `json:"channel_lifecycle_pending,omitempty"`
+	Generation              uint64            `json:"generation"`
+	Prepared                bool              `json:"prepared"`
+	Backend                 ServerBackend     `json:"backend,omitempty"`
 	// RuntimeEnabled opts into controller-derived binds. It is desired state,
 	// never proof that a workload or ACL generation is applied.
-	RuntimeEnabled bool     `json:"runtime_enabled,omitempty"`
-	Human          Member   `json:"human"`
-	Members        []Member `json:"members,omitempty"`
+	RuntimeEnabled bool          `json:"runtime_enabled,omitempty"`
+	Human          Member        `json:"human"`
+	Members        []Member      `json:"members,omitempty"`
+	ChannelRoles   []ChannelRole `json:"channel_roles,omitempty"`
 }
 
 func NewID() string {
@@ -133,7 +137,10 @@ func (r *Room) Validate() error {
 			active[m.Name] = true
 		}
 	}
-	return r.validateChannels()
+	if err := r.validateChannels(); err != nil {
+		return err
+	}
+	return r.validateChannelRoles()
 }
 
 func Parse(raw []byte) (*Room, error) {
@@ -159,7 +166,7 @@ func Parse(raw []byte) (*Room, error) {
 		if _, present := fields["backend"]; present {
 			return nil, errors.New("managed chat schema 1 cannot select a server backend")
 		}
-		for _, field := range []string{"channels", "deleted_channels"} {
+		for _, field := range []string{"channels", "deleted_channels", "archived_channels", "channel_lifecycle", "channel_lifecycle_pending", "channel_roles"} {
 			if _, present := fields[field]; present {
 				return nil, errors.New("managed chat schema 1 cannot contain a channel catalog")
 			}
@@ -191,6 +198,9 @@ func (r *Room) Reidentify(disk string) (*Room, error) {
 	if err := r.Validate(); err != nil {
 		return nil, err
 	}
+	if r.ChannelLifecyclePending {
+		return nil, errors.New("managed chat archive contains an unsettled channel lifecycle")
+	}
 	if r.Backend != "" {
 		return nil, errors.New("import of a VM service-backed chat room is unsupported")
 	}
@@ -213,5 +223,7 @@ func (r *Room) Reidentify(disk string) (*Room, error) {
 		next.Members[i].ChannelOperator = false
 	}
 	next.reidentifyChannels(disk)
+	next.reidentifyArchivedChannels(disk)
+	next.reidentifyChannelRoles(disk)
 	return &next, next.Validate()
 }

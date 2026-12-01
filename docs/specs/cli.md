@@ -78,6 +78,12 @@ account. Explicit flags replace the list, and `--secret=''` clears it.
 `box show` and its JSON show requested names. On an existing container, apply
 the changed list with `box recreate`. [40](#source-40)
 
+[FACT] `box create --template REF --preview --json` reviews a qualified
+template and its grants. Applying the same inputs with `--expect-preview`
+checks the current resolution before saving. Template creation supports
+`--manifest-only`. `box role assign` freezes instructions for an exact applied
+channel membership, separately from changing that access. [47](#source-47)
+
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These
 callbacks cover both space creation and import. [1](#source-1)
@@ -251,7 +257,7 @@ completion worker. Host and operator clients retain the same explicit authority
 and fixed-space rules; unavailable controllers produce no fallback suggestions.
 Shell and palette use the same Cobra endpoint. [1](#source-1)
 
-[FACT] `chat channel list/create/add/remove` inspect or change the bounded native
+[FACT] `chat channel list/create/add/remove/archive/restore/purge` inspect or change the bounded native
 catalog and per-agent channel permissions. Add/remove select an enrolled box's
 immutable identity; desired changes and verified runtime application are distinct.
 Ordinary list observes runtime application; `list --catalog-only` instead reads
@@ -428,3 +434,4 @@ the writable layer require their tool's cache command or explicit recreation
 44. <a id="source-44"></a> [Recipes: format, catalog and check](../digests/recipes.md).
 45. <a id="source-45"></a> [Recipe runs: commands and box metadata](../digests/recipe-runs.md).
 46. <a id="source-46"></a> [Recipe runs: screen steps](../digests/recipe-screens.md).
+47. <a id="source-47"></a> [Box templates and roles](../digests/box-templates-roles.md).

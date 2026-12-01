@@ -22,6 +22,14 @@ type DefaultPromptSpec struct {
 // WithDefaultPrompt returns a launch-only copy so catalog entries and the
 // person's other defaults cannot change as a side effect of launching a box.
 func (p *Profile) WithDefaultPrompt() (*Profile, error) {
+	return p.withPrompt(boxskills.Prompt, boxskills.PromptFile)
+}
+
+func (p *Profile) WithRolePrompt() (*Profile, error) {
+	return p.withPrompt(boxskills.Role, boxskills.RolePrompt)
+}
+
+func (p *Profile) withPrompt(dir, file string) (*Profile, error) {
 	spec := p.DefaultPrompt
 	if spec == nil {
 		return p, nil
@@ -30,7 +38,7 @@ func (p *Profile) WithDefaultPrompt() (*Profile, error) {
 	switch {
 	case len(spec.Args) > 0 && spec.JSONEnv == "" && spec.JSONListKey == "":
 		out.DefaultArgs = slices.Clone(p.DefaultArgs)
-		replace := strings.NewReplacer("{{prompt_file}}", boxskills.PromptFile, "{{prompt_dir}}", boxskills.Prompt)
+		replace := strings.NewReplacer("{{prompt_file}}", file, "{{prompt_dir}}", dir)
 		found := false
 		for _, arg := range spec.Args {
 			if arg == "" || strings.ContainsRune(arg, 0) {
@@ -54,8 +62,8 @@ func (p *Profile) WithDefaultPrompt() (*Profile, error) {
 				return nil, fmt.Errorf("launch_env %s key %s must be a JSON string list", spec.JSONEnv, spec.JSONListKey)
 			}
 		}
-		if !slices.Contains(paths, boxskills.PromptFile) {
-			paths = append(paths, boxskills.PromptFile)
+		if !slices.Contains(paths, file) {
+			paths = append(paths, file)
 		}
 		data[spec.JSONListKey], _ = json.Marshal(paths)
 		settings, err := json.Marshal(data)

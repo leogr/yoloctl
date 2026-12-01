@@ -3,6 +3,7 @@ package chatstream
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -60,6 +61,9 @@ func (d *channelDriver) action(action Action) error {
 	}
 	channel := d.channels[action.Channel]
 	if channel == nil {
+		if slices.ContainsFunc(d.catalog.ArchivedChannels, func(entry managedchat.Channel) bool { return entry.Name == action.Channel }) {
+			return refuseCode("archived-channel", errChannelArchived.Error())
+		}
 		if action.Kind == "join" {
 			return refuseCode("unknown-channel", "unknown managed channel; create it first with yoloctl chat channel create "+strings.TrimPrefix(action.Channel, "#"))
 		}
@@ -67,6 +71,9 @@ func (d *channelDriver) action(action Action) error {
 	}
 	if channel.deleted {
 		return refuseCode("deleted-channel", errChannelDeleted.Error())
+	}
+	if channel.archived {
+		return refuseCode("archived-channel", errChannelArchived.Error())
 	}
 	if d.control != nil || d.pendingSend() {
 		return refuse("another send or channel action is pending")
@@ -305,6 +312,18 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 		d.cancelChannelHistory(name)
 		if d.control != nil && d.control.Channel == name {
 			d.finishControl("uncertain", errors.New("channel was deleted while this action was pending; inspect before acting again"))
+		}
+		return nil
+	}
+	if channel.archived {
+		if d.control != nil && d.control.Channel == name {
+			// A PART accepted before the archive can arrive after the catalog.
+			// Settle that action without replacing the archived membership.
+			if state == "left" && d.control.Kind == "part" {
+				d.finishControl("confirmed", nil)
+			} else if state == "kicked" {
+				d.finishControl("uncertain", errChannelArchived)
+			}
 		}
 		return nil
 	}

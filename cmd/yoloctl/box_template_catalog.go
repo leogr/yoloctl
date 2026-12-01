@@ -1,0 +1,126 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/leogr/yoloctl/internal/boxtemplate"
+	"github.com/leogr/yoloctl/internal/hostcatalog"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/spf13/cobra"
+)
+
+func newBoxTemplateCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "template", Short: "List, inspect or copy host box templates"}
+	cmd.AddCommand(newBoxTemplateListCmd(), newBoxTemplateShowCmd(), newBoxTemplateCopyCmd())
+	return cmd
+}
+
+func newBoxTemplateListCmd() *cobra.Command {
+	var space string
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use: "list", Short: "List qualified template references",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			root, err := templateCatalogRoot()
+			if err != nil {
+				return err
+			}
+			refs, err := boxtemplate.TemplateReferences(root)
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(refs)
+			}
+			for _, ref := range refs {
+				if _, err := fmt.Fprintln(cmd.OutOrStdout(), ref); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&space, "space", defaultSpaceName, "Current space for an in-box operator")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the references as JSON")
+	return cmd
+}
+
+func newBoxTemplateShowCmd() *cobra.Command {
+	var space string
+	cmd := &cobra.Command{
+		Use: "show REF", Short: "Show one template's settings and bundled role",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, err := templateCatalogRoot()
+			if err != nil {
+				return err
+			}
+			item, err := boxtemplate.ReadTemplateItem(root, args[0])
+			if err != nil {
+				return catalogLookupError(root, boxtemplate.TemplateKind, args[0], err)
+			}
+			for _, file := range item.Files {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\n%s\n", file.Name, file.Data); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&space, "space", defaultSpaceName, "Current space for an in-box operator")
+	return cmd
+}
+
+func newBoxTemplateCopyCmd() *cobra.Command {
+	return &cobra.Command{
+		Use: "copy REF NAME", Short: "Copy a template and its bundled role into the host library",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, err := hostDefinitionRoot()
+			if err != nil {
+				return err
+			}
+			held, err := hostcatalog.Acquire(cmd.Context(), root)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = held.Close() }()
+			src, err := boxtemplate.ReadTemplateItem(held.Root(), args[0])
+			if err != nil {
+				return err
+			}
+			item, err := boxtemplate.AddItem(held, boxtemplate.Key{Kind: boxtemplate.TemplateKind, Name: args[1]}, src.Files)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), "user/"+item.Key.Name)
+			return err
+		},
+	}
+}
+
+func hostDefinitionRoot() (string, error) {
+	operator, err := loadOperatorClient()
+	if err != nil {
+		return "", err
+	}
+	if operator != nil {
+		return "", asUserError(errors.New("host template and role definitions are edited on the host"))
+	}
+	return layout.ConfigRoot()
+}
+
+func completeTemplates(_ *cobra.Command, _ []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	root, err := templateCatalogRoot()
+	if err != nil {
+		return complete(nil, err)
+	}
+	refs, err := boxtemplate.TemplateReferences(root)
+	refs = slices.DeleteFunc(refs, func(ref string) bool { return !strings.HasPrefix(ref, prefix) })
+	return complete(refs, err)
+}

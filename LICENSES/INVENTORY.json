@@ -8,8 +8,8 @@
       "sha256": "2ffed575319601cf0353cba4550f4ee6b96810b89d9ccecfe42b4056647e338f"
     },
     "airc": {
-      "revision": "7554c061154ae475d7847feb813bd9add1b6a2a8",
-      "lockfile_sha256": "b5e6b404447902d17da8b86e399748c1741a46c2a7b0e5d5ee13b155ecb64b06"
+      "revision": "79e72428a691beb627c8d18c85f12d07dc8cb22f",
+      "lockfile_sha256": "4b183e5e2efd2a85bd06e2bba4f2dc5bf9652ae7f0ead8d6a4b1d2a942353ff0"
     },
     "openshell": {
       "revision": "152c59d3178039e3fbb4a5595f9fff7216a6be92",

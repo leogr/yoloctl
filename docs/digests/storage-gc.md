@@ -101,7 +101,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 1. <a id="source-1"></a> [buildkit.go](../../internal/storagegc/buildkit.go#L16) — policy.
 2. <a id="source-2"></a> [BuildKit 0.17 GCPolicy](https://github.com/moby/buildkit/blob/v0.17.0/cmd/buildkitd/config/config.go#L160-L184) — targets.
 3. <a id="source-3"></a> [buildkit_gc.go](../../cmd/yoloctl/buildkit_gc.go#L21) — activation/rollback.
-4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L170) — install-service.
+4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L179) — install-service.
 5. <a id="source-5"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L29) — scheduler/worker.
 6. <a id="source-6"></a> [maintenance.go](../../internal/controller/maintenance.go#L9) — admission.
 7. <a id="source-7"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L31) — inventory/preflight.
@@ -110,10 +110,10 @@ cancellation; the orphan ledger is separate from receipt retention. See
 10. <a id="source-10"></a> [policy_test.go](../../internal/storagegc/policy_test.go#L11) — policy tests.
 11. <a id="source-11"></a> [storage-gc.sh](../../scripts/smoke/storage-gc.sh#L1) — isolated smoke.
 12. <a id="source-12"></a> [policy.go](../../internal/storagegc/policy.go#L19) — measured disk budgets.
-13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L157) — deployment.
+13. <a id="source-13"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L158) — deployment.
 14. <a id="source-14"></a> [server.go](../../internal/controller/server.go#L71) — drain/mutations.
 15. <a id="source-15"></a> [storage.go](../../internal/container/storage.go#L27) — snapshot/batch inspection.
-16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L797) — build guard.
+16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L806) — build guard.
 17. <a id="source-17"></a> [image_prune_test.go](../../cmd/yoloctl/image_prune_test.go#L93) — complete inventories.
 18. <a id="source-18"></a> [storage_gc_test.go](../../cmd/yoloctl/storage_gc_test.go#L16) — pressure/remeasurement.
 19. <a id="source-19"></a> [buildkit_gc_test.go](../../cmd/yoloctl/buildkit_gc_test.go#L16) — rollback/markers.
@@ -126,7 +126,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 26. <a id="source-26"></a> [nerdctl 2.4.2 inspect](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L352-L365) — recorded digest with a mutable-name fallback.
 27. <a id="source-27"></a> [controller_storage_test.go](../../cmd/yoloctl/controller_storage_test.go#L19-L107) — scheduler/process tests.
 28. <a id="source-28"></a> [Lima 1.2 boot](https://github.com/lima-vm/lima/blob/v1.2.0/pkg/cidata/cidata.TEMPLATE.d/boot/40-install-containerd.sh#L44-L64) — overwrites config.
-29. <a id="source-29"></a> [Save](../../internal/agentbox/agentbox.go#L646) — persistence validation.
+29. <a id="source-29"></a> [Save](../../internal/agentbox/agentbox.go#L654) — persistence validation.
 30. <a id="source-30"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L119) — invalid-image repair.
 31. <a id="source-31"></a> [nerdctl 2.4 inspect](https://github.com/containerd/nerdctl/blob/v2.4.0/pkg/inspecttypes/dockercompat/dockercompat.go#L344-L369) — recorded digest.
 32. <a id="source-32"></a> [Guest builder](../../internal/vmguest/buildkit_linux.go#L1) — `configureBuilder`, shared policy before lazy startup.

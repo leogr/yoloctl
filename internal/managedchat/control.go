@@ -101,47 +101,90 @@ type Control struct {
 	VerifyPeer func(*net.UnixConn) error
 }
 
-// Call performs exactly one verified exchange under the caller context. A failed/lost reload is uncertain;
-// this method never reconnects, resends, unlinks a socket or restarts a server.
+type controlRequest struct {
+	Op      string `json:"op"`
+	Channel string `json:"channel,omitempty"`
+}
+
+// Call performs exactly one verified exchange under the caller context. A failed/lost reload is uncertain.
+// This method never reconnects, resends, unlinks a socket or restarts a server.
 func (c Control) Call(ctx context.Context, op string) (Applied, error) {
 	var applied Applied
 	if op != "status" && op != "reload" {
 		return applied, errors.New("invalid AIRC control operation")
 	}
+	err := c.exchange(ctx, controlRequest{Op: op}, &applied)
+	return applied, err
+}
+
+// ChannelStatus is the server's committed lifecycle observation. ID identifies
+// an AIRC channel incarnation. Incarnation identifies the serving process.
+type ChannelStatus struct {
+	Channel     string `json:"channel"`
+	ID          string `json:"id"`
+	State       string `json:"state"`
+	Generation  uint64 `json:"applied_generation"`
+	Digest      string `json:"config_sha256"`
+	Incarnation string `json:"incarnation"`
+}
+
+func (c Control) ChannelStatus(ctx context.Context, channel string, applied Applied) (ChannelStatus, error) {
+	var status ChannelStatus
+	if err := ValidateChannelName(channel); err != nil {
+		return status, err
+	}
+	err := c.exchange(ctx, controlRequest{Op: "channel_status", Channel: channel}, &status)
+	if err != nil {
+		return status, err
+	}
+	if status.Channel != channel || status.Generation != applied.Generation ||
+		status.Digest != applied.ConfigSHA256 || status.Incarnation != applied.Incarnation {
+		return status, errors.New("AIRC channel observation does not match the verified applied configuration")
+	}
+	switch status.State {
+	case "active", "archived", "purged":
+		return status, validateAIRCChannelID(status.ID)
+	case "absent":
+		if status.ID == "" {
+			return status, nil
+		}
+	}
+	return status, errors.New("invalid AIRC channel lifecycle observation")
+}
+
+func (c Control) exchange(ctx context.Context, request controlRequest, result any) error {
 	if c.VerifyPeer == nil {
-		return applied, errors.New("AIRC control requires live peer verification")
+		return errors.New("AIRC control requires live peer verification")
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", c.Socket)
 	if err != nil {
-		return applied, err
+		return err
 	}
 	defer func() { _ = conn.Close() }()
 	u, ok := conn.(*net.UnixConn)
 	if !ok {
-		return applied, errors.New("AIRC control is not a private Unix connection")
+		return errors.New("AIRC control is not a private Unix connection")
 	}
 	if err := c.VerifyPeer(u); err != nil {
-		return applied, err
+		return err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	if err := ctx.Err(); err != nil {
-		return applied, err
+		return err
 	}
-	if err := json.NewEncoder(conn).Encode(struct {
-		Op string `json:"op"`
-	}{op}); err != nil {
+	if err := json.NewEncoder(conn).Encode(request); err != nil {
 		if ctx.Err() != nil {
-			return applied, ctx.Err()
+			return ctx.Err()
 		}
-		return applied, err
+		return err
 	}
 	line, err := bufio.NewReaderSize(conn, ControlResponseLimit+1).ReadSlice('\n')
 	if ctx.Err() != nil {
-		return applied, ctx.Err()
+		return ctx.Err()
 	}
 	if err != nil || len(line) > ControlResponseLimit {
-		return applied, errors.New("invalid or incomplete bounded AIRC control reply; inspect status before retrying")
+		return errors.New("invalid or incomplete bounded AIRC control reply; inspect status before retrying")
 	}
 	var reply struct {
 		OK     bool            `json:"ok"`
@@ -150,18 +193,18 @@ func (c Control) Call(ctx context.Context, op string) (Applied, error) {
 		Error  json.RawMessage `json:"error"`
 	}
 	if err := json.Unmarshal(bytes.TrimSpace(line), &reply); err != nil {
-		return applied, errors.New("invalid AIRC control JSON reply")
+		return errors.New("invalid AIRC control JSON reply")
 	}
 	if !reply.OK {
 		for _, code := range []string{"GENERATION_STALE", "GENERATION_CONFLICT", "RESTART_REQUIRED"} {
 			if reply.Code == code {
-				return applied, fmt.Errorf("AIRC control rejected %s; inspect status before retrying", code)
+				return fmt.Errorf("AIRC control rejected %s; inspect status before retrying", code)
 			}
 		}
-		return applied, errors.New("AIRC control rejected the request; inspect status and server configuration")
+		return errors.New("AIRC control rejected the request; inspect status and server configuration")
 	}
-	if err := json.Unmarshal(reply.Result, &applied); err != nil {
-		return applied, errors.New("invalid AIRC control result")
+	if err := json.Unmarshal(reply.Result, result); err != nil {
+		return errors.New("invalid AIRC control result")
 	}
-	return applied, nil
+	return nil
 }

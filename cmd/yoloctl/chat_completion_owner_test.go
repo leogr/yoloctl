@@ -131,7 +131,7 @@ func TestChatChannelsWithholdCompletionAfterUnconfirmedPublication(t *testing.T)
 			ctx = controller.WithEffectGate(ctx, func(context.Context, controller.EffectIntent) error { return nil })
 			completion := &workerCompletion{}
 			ctx = context.WithValue(ctx, workerCompletionKey{}, completion)
-			payload, _ := json.Marshal(chatChannelRequest{RoomID: room.ID, Channel: "#build", Generation: room.Generation})
+			payload, _ := json.Marshal(chatChannelRequest{RoomID: room.ID, Channel: "#build", Generation: room.Generation, Members: []managedchat.ChannelMember{}})
 			if _, err := runControllerChatChannels(ctx, controller.Request{Method: "chat.channel.create", Space: "work", Payload: payload}, io.Discard); !errors.Is(err, tc.err) {
 				t.Fatal(err)
 			}

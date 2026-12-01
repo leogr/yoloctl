@@ -21,11 +21,14 @@ import (
 // fakeChatControl answers status and reload like the managed AIRC control
 // socket: a reload applies whatever desired state the store now renders.
 type fakeChatControl struct {
-	mu         sync.Mutex
-	features   []string
-	loseReload bool
-	applied    managedchat.Rendered
-	calls      []string
+	mu             sync.Mutex
+	features       []string
+	loseReload     bool
+	channelID      string
+	channelState   string
+	loseAppliedAck bool
+	applied        managedchat.Rendered
+	calls          []string
 }
 
 func (f *fakeChatControl) callLog() []string {
@@ -57,7 +60,8 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 			}
 			line, _ := bufio.NewReader(conn).ReadString('\n')
 			var request struct {
-				Op string `json:"op"`
+				Op      string `json:"op"`
+				Channel string `json:"channel"`
 			}
 			_ = json.Unmarshal([]byte(line), &request)
 			f.mu.Lock()
@@ -70,9 +74,24 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 				if err == nil {
 					f.applied, err = store.Expected(r)
 				}
-				if err == nil {
+				if err == nil && f.channelID != "" {
+					switch {
+					case len(r.ArchivedChannels) != 0:
+						f.channelState = "archived"
+					case r.ChannelLifecycle == nil || r.ChannelLifecycle.Action == managedchat.ChannelRestore:
+						f.channelState = "active"
+					case r.ChannelLifecycle.Action == managedchat.ChannelPurge:
+						f.channelState = "purged"
+					}
+				}
+				if err == nil && !f.loseAppliedAck {
 					reply = map[string]any{"ok": true, "result": map[string]any{"incarnation": incarnation, "applied_generation": f.applied.Generation, "config_sha256": f.applied.ConfigSHA256}}
 				}
+			case request.Op == "channel_status":
+				reply = map[string]any{"ok": true, "result": managedchat.ChannelStatus{
+					Channel: request.Channel, ID: f.channelID, State: f.channelState,
+					Generation: f.applied.Generation, Digest: f.applied.ConfigSHA256, Incarnation: incarnation,
+				}}
 			default:
 				reply = map[string]any{"ok": true, "result": managedchat.Applied{
 					Features: managedchat.Features{Protocol: 1, Features: f.features}, Incarnation: incarnation,

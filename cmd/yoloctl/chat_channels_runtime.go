@@ -24,21 +24,36 @@ func decodeChatChannelRequest(method string, raw []byte) (chatChannelRequest, er
 	if len(raw) == 0 && (method == "chat.channel.list" || method == "chat.channel.catalog") {
 		return input, nil
 	}
+	limit := 4096
+	if method == "chat.channel.create" || method == "chat.channel.restore" {
+		// The full room roster fits, including both 32-digit IDs per box.
+		limit += managedchat.MaxMembers * 96
+	}
 	var fields map[string]json.RawMessage
-	if len(raw) > 4096 || json.Unmarshal(raw, &fields) != nil || fields == nil || decodeBoundedJSON(bytes.NewReader(raw), &input, 4096) != nil {
+	if len(raw) > limit || json.Unmarshal(raw, &fields) != nil || fields == nil || decodeBoundedJSON(bytes.NewReader(raw), &input, int64(limit)) != nil {
 		return input, errors.New("invalid typed channel request")
 	}
 	var required []string
 	switch method {
 	case "chat.channel.list", "chat.channel.catalog":
 	case "chat.channel.create":
-		required = []string{"room_id", "channel", "generation"}
+		required = []string{"room_id", "channel", "generation", "members"}
+	case "chat.channel.restore":
+		required = []string{"room_id", "channel_id", "generation", "members"}
+	case "chat.channel.archive":
+		required = []string{"room_id", "channel_id", "generation"}
 	case "chat.channel.add", "chat.channel.remove":
 		required = []string{"room_id", "channel_id", "member_id", "box_id", "generation"}
-	case "chat.channel.delete":
+	case "chat.channel.delete", "chat.channel.purge":
 		required = []string{"room_id", "channel_id", "generation", "confirm"}
 	default:
 		return input, errors.New("unknown channel operation")
+	}
+	roster := method == "chat.channel.create" || method == "chat.channel.restore"
+	if roster {
+		if _, ok := fields["coordinator"]; ok {
+			required = append(required, "coordinator")
+		}
 	}
 	if len(fields) != len(required) {
 		return input, errors.New("channel request has missing or extra fields")
@@ -55,10 +70,22 @@ func decodeChatChannelRequest(method string, raw []byte) (chatChannelRequest, er
 	if input.Generation == 0 || layout.ValidateIdentity(input.RoomID) != nil {
 		return input, errors.New("channel request requires a room identity and positive generation")
 	}
-	if method == "chat.channel.create" {
-		return input, managedchat.ValidateChannelName(input.Channel)
+	if roster {
+		if err := managedchat.ValidateChannelMembers(input.Members); err != nil {
+			return input, err
+		}
+		if input.Coordinator != nil && !slices.Contains(input.Members, *input.Coordinator) {
+			return input, errors.New("the coordinator must be in the selected channel roster")
+		}
+		if method == "chat.channel.create" {
+			return input, managedchat.ValidateChannelName(input.Channel)
+		}
+		return input, layout.ValidateIdentity(input.ChannelID)
 	}
-	if method == "chat.channel.delete" {
+	if method == "chat.channel.archive" {
+		return input, layout.ValidateIdentity(input.ChannelID)
+	}
+	if method == "chat.channel.delete" || method == "chat.channel.purge" {
 		if !input.Confirm {
 			return input, errors.New("channel deletion requires explicit confirmation")
 		}
@@ -80,9 +107,33 @@ func channelSnapshot(status managedchat.Status) (chatChannelSnapshot, error) {
 	if err != nil {
 		return chatChannelSnapshot{}, err
 	}
-	return chatChannelSnapshot{RoomID: status.Room.ID, DiskID: status.Room.DiskID, Generation: status.Room.Generation,
-		DefaultChannel: status.Room.Channel, Channels: status.Room.ChannelCatalog(), DeletedChannels: slices.Clone(status.Room.DeletedChannels),
-		Identities: header.Identities, RuntimeApplied: status.RuntimeApplied, Pending: slices.Clone(status.Pending)}, nil
+	snapshot := channelCatalogSnapshot(status.Room, header, status.RuntimeApplied, status.Pending)
+	if change := status.Room.ChannelLifecycle; status.Room.ChannelLifecyclePending && change != nil {
+		snapshot.PendingLifecycle = &chatChannelPendingLifecycle{Action: change.Action, ChannelID: change.ChannelID, Name: change.Name}
+	}
+	if status.ServerReady && status.Server != nil && !status.Room.ChannelLifecyclePending {
+		snapshot.AppliedGeneration = status.Server.AppliedGeneration
+	}
+	return snapshot, nil
+}
+
+func channelCatalogSnapshot(r *managedchat.Room, header chatstream.Header, applied bool, pending []string) chatChannelSnapshot {
+	channels := r.ChannelCatalog()
+	operators := make(map[string][]string, len(channels))
+	for _, channel := range channels {
+		ids := []string{r.Human.ID}
+		for _, member := range r.Members {
+			if member.ChannelOperator && slices.Contains(channel.Members, member.ID) {
+				ids = append(ids, member.ID)
+			}
+		}
+		slices.Sort(ids)
+		operators[channel.ID] = ids
+	}
+	return chatChannelSnapshot{RoomID: r.ID, DiskID: r.DiskID, Generation: r.Generation,
+		DefaultChannel: r.Channel, Channels: channels, ArchivedChannels: header.ArchivedChannels, Operators: operators,
+		DeletedChannels: slices.Clone(r.DeletedChannels), Identities: header.Identities,
+		RuntimeApplied: applied, Pending: slices.Clone(pending)}
 }
 
 func runControllerChatChannels(ctx context.Context, req controller.Request, out io.Writer) (_ bool, result error) {
@@ -157,6 +208,11 @@ func runControllerChatChannels(ctx context.Context, req controller.Request, out 
 	if err != nil {
 		return true, err
 	}
+	if err := refreshAppliedChannelRoles(store, status); err != nil {
+		// The ACL is already applied and owns its own receipt. Keep the
+		// separate role projection recoverable through chat ensure.
+		status.Pending = append(status.Pending, "channel role delivery pending; run chat ensure: "+err.Error())
+	}
 	snapshot, err := channelSnapshot(status)
 	if err != nil {
 		return true, err
@@ -197,6 +253,9 @@ func applyChatChannelChange(ctx context.Context, space, method string, input cha
 		if member.ChannelOperator != (!member.Revoked && wantOperators[member.ID]) {
 			return errors.New("configured channel roles changed; explicitly chat ensure, then inspect the new catalog before changing access")
 		}
+	}
+	if input.Coordinator != nil && !wantOperators[input.Coordinator.MemberID] {
+		return errors.New("the selected coordinator must qualify under the existing space operator grant")
 	}
 	if r.Backend == managedchat.ServerBackendFirecracker {
 		control, err := chatServiceControl(ctx, space, r)
@@ -246,6 +305,12 @@ func mutateChatChannels(ctx context.Context, method string, input chatChannelReq
 			return false, fmt.Errorf("upgrade required: %w", err)
 		}
 	}
+	lifecycle := method == "chat.channel.archive" || method == "chat.channel.restore" || method == "chat.channel.purge"
+	if lifecycle {
+		if err := before.Require("channel-archive-reload"); err != nil {
+			return false, fmt.Errorf("upgrade required: %w", err)
+		}
+	}
 	oldProof, err := store.Expected(r)
 	if err != nil {
 		return false, err
@@ -253,10 +318,33 @@ func mutateChatChannels(ctx context.Context, method string, input chatChannelReq
 	if err := before.Matches(oldProof); err != nil {
 		return false, fmt.Errorf("existing managed configuration is pending; explicitly ensure before changing channels: %w", err)
 	}
+	if r.ChannelLifecyclePending {
+		return false, errors.New("channel lifecycle application is pending; inspect the room and use explicit chat ensure to reconcile it")
+	}
 	var next *managedchat.Room
+	var observed managedchat.ChannelStatus
+	if lifecycle {
+		name, id, state, err := targetChannelLifecycle(r, method, input.ChannelID)
+		if err != nil {
+			return false, err
+		}
+		observed, err = control.ChannelStatus(ctx, name, before)
+		if err != nil {
+			return false, err
+		}
+		if observed.State != state || (id != "" && observed.ID != id) {
+			return false, errors.New("server channel lifecycle or incarnation changed; inspect it again")
+		}
+	}
 	switch method {
 	case "chat.channel.create":
-		next, err = store.CreateChannel(input.RoomID, input.Channel, input.Generation, inventory)
+		next, err = store.CreateChannel(input.RoomID, input.Channel, input.Generation, inventory, input.Members...)
+	case "chat.channel.archive":
+		next, err = store.ArchiveChannel(input.RoomID, input.ChannelID, observed.ID, input.Generation, inventory)
+	case "chat.channel.restore":
+		next, err = store.RestoreChannel(input.RoomID, input.ChannelID, observed.ID, input.Generation, inventory, input.Members...)
+	case "chat.channel.purge":
+		next, err = store.PurgeChannel(input.RoomID, input.ChannelID, observed.ID, input.Generation, inventory)
 	case "chat.channel.delete":
 		next, err = store.DeleteChannel(input.RoomID, input.ChannelID, input.Generation, inventory)
 	default:
@@ -275,7 +363,39 @@ func mutateChatChannels(ctx context.Context, method string, input chatChannelReq
 	if err := applyChatChannelProof(ctx, control, before, proof); err != nil {
 		return true, &publicationPending{fmt.Errorf("desired channel access saved; application unconfirmed, inspect before explicit recovery: %w", err)}
 	}
+	if lifecycle {
+		expected := before
+		expected.Generation, expected.ConfigSHA256 = proof.Generation, proof.ConfigSHA256
+		after, err := control.ChannelStatus(ctx, observed.Channel, expected)
+		want := map[string]string{"chat.channel.archive": "archived", "chat.channel.restore": "active", "chat.channel.purge": "purged"}
+		if err != nil {
+			return true, &publicationPending{fmt.Errorf("desired channel lifecycle saved; outcome unconfirmed: %w", err)}
+		}
+		if after.ID != observed.ID || after.State != want[method] {
+			return true, &publicationPending{errors.New("desired channel lifecycle saved; server did not prove the same incarnation and requested state")}
+		}
+		if err := store.SettleChannelLifecycle(next); err != nil {
+			return true, &publicationPending{fmt.Errorf("desired channel lifecycle applied; durable verification pending: %w", err)}
+		}
+	}
 	return true, nil
+}
+
+func targetChannelLifecycle(r *managedchat.Room, method, id string) (name, aircID, state string, err error) {
+	if method == "chat.channel.archive" {
+		for _, channel := range r.ChannelCatalog() {
+			if channel.ID == id && channel.Name != managedchat.DefaultChannel {
+				return channel.Name, "", "active", nil
+			}
+		}
+	} else {
+		for _, channel := range r.ArchivedChannels {
+			if channel.ID == id {
+				return channel.Name, channel.AIRCID, "archived", nil
+			}
+		}
+	}
+	return "", "", "", errors.New("channel identity is not in the required lifecycle state")
 }
 
 // One reload only. The old verified peer closure remains attached to every

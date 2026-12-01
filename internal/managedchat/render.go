@@ -81,14 +81,21 @@ type serverDocument struct {
 	Database        string `toml:"database"`
 	PrivateMessages bool   `toml:"allow_private_messages"`
 	// RemovedChannels is AIRC's explicit deletion intent (channel-delete-reload).
-	RemovedChannels []string        `toml:"removed_channels,omitempty"`
-	Accounts        []serverAccount `toml:"accounts"`
-	Channels        []serverChannel `toml:"channels"`
-	Artifacts       serverArtifacts `toml:"artifacts"`
+	RemovedChannels       []string                `toml:"removed_channels,omitempty"`
+	ArchivedChannels      []serverChannelIdentity `toml:"archived_channels,omitempty"`
+	RestoreChannels       []serverChannelIdentity `toml:"restore_channels,omitempty"`
+	PurgeArchivedChannels []serverChannelIdentity `toml:"purge_archived_channels,omitempty"`
+	Accounts              []serverAccount         `toml:"accounts"`
+	Channels              []serverChannel         `toml:"channels"`
+	Artifacts             serverArtifacts         `toml:"artifacts"`
 }
 type serverAccount struct {
 	Name        string `toml:"name"`
 	TokenSHA256 string `toml:"token_sha256"`
+}
+type serverChannelIdentity struct {
+	Name string `toml:"name"`
+	ID   string `toml:"id"`
 }
 type serverChannel struct {
 	Name      string   `toml:"name"`
@@ -151,7 +158,8 @@ type Bootstrap struct {
 	Channels       []Channel           `json:"channels,omitempty"`
 	// DeletedChannels reaches only the human stream header and catalog reads,
 	// never a participant's bootstrap file.
-	DeletedChannels []DeletedChannel `json:"deleted_channels,omitempty"`
+	DeletedChannels  []DeletedChannel `json:"deleted_channels,omitempty"`
+	ArchivedChannels []Channel        `json:"archived_channels,omitempty"`
 }
 
 func (s Store) Render(r *Room) (Rendered, error) {
@@ -286,6 +294,18 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 	}
 	doc.Channels = renderChannels(r, result.Accounts, operators)
 	doc.RemovedChannels = r.RemovedChannelNames()
+	for _, archived := range r.ArchivedChannels {
+		doc.ArchivedChannels = append(doc.ArchivedChannels, serverChannelIdentity{Name: archived.Name, ID: archived.AIRCID})
+	}
+	if change := r.ChannelLifecycle; change != nil {
+		identity := serverChannelIdentity{Name: change.Name, ID: change.AIRCID}
+		switch change.Action {
+		case ChannelRestore:
+			doc.RestoreChannels = []serverChannelIdentity{identity}
+		case ChannelPurge:
+			doc.PurgeArchivedChannels = []serverChannelIdentity{identity}
+		}
+	}
 	raw, err := toml.Marshal(doc)
 	if err != nil {
 		return plan, err

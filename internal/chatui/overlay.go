@@ -24,6 +24,7 @@ const (
 	overlayFilter
 	overlayTakeOver
 	overlayPinned
+	overlayManage
 )
 
 // overlayState is the one modal panel drawn over the transcript. While it
@@ -47,6 +48,8 @@ type overlayState struct {
 	choices      []filterChoice
 	staged       []filterPick
 	stagedThread bool
+	// manage: the Manage channels dialog (manage_view.go)
+	manage *manageState
 }
 
 func (m *Model) openOverlay(o overlayState) {
@@ -216,6 +219,9 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 	if o.kind == overlaySettings && o.nick != nil {
 		return m.nickKey(k, key)
 	}
+	if o.kind == overlayManage {
+		return m.manageKey(k, key)
+	}
 	if k.Text != "" && k.Mod&(tea.ModCtrl|tea.ModAlt) == 0 && key != "space" {
 		return nil // text never acts inside a panel
 	}
@@ -302,6 +308,9 @@ func (m *Model) closeOverlay() tea.Cmd {
 	if o.kind == overlayTakeOver {
 		return m.overlayActivate(1)
 	}
+	if o.kind == overlayManage && o.manage.run != nil && o.manage.run.busy {
+		return nil // a running step finishes and reports before the dialog closes
+	}
 	m.overlay = nil
 	if o.kind == overlayPinned {
 		m.pins.list = nil
@@ -325,9 +334,12 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 			m.openYourCall()
 			return nil
 		}
-		if o.index == len(m.order)+1 {
+		if o.index == len(m.order)+1 && m.pinsAvailable(m.cur) {
 			m.openPinned()
 			return nil
+		}
+		if o.index == m.channelPickerLast() && m.manageAvailable() {
+			return m.openManage()
 		}
 		if o.index < len(m.order) {
 			m.yourCall = nil
@@ -335,6 +347,8 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 		}
 	case overlayPinned:
 		return m.activatePinned(o.index)
+	case overlayManage:
+		return m.manageActivate(button)
 	case overlayFilter:
 		m.overlay = nil
 		m.applyFilterChoices(o)
@@ -601,6 +615,8 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		rows = wrapText(m.widthMethod, "Another chat session of your account is connected as @"+m.opts.Nick+". Take over disconnects that session; anything it was still sending becomes uncertain. Cancel closes this view.", inner, spaceview.Style{FG: t.Text})
 		buttons = []string{"Take over", "Cancel"}
 		hint = "Enter takes over"
+	case overlayManage:
+		title, rows, rowItems, buttons, hint = m.manageView(inner)
 	case overlayConfirm:
 		title = "Start and attach " + o.target.Box + "?"
 		id := o.target.BoxID
@@ -611,18 +627,37 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		buttons = []string{"Start and attach", "Cancel"}
 		hint = "Enter starts"
 	}
+	// Manage's buttons wrap onto more rows rather than drop off the end:
+	// every action stays visible and clickable at any width.
+	buttonLines := buttonRows(m.widthMethod, buttons, inner, o.kind == overlayManage)
 	height := min(len(rows)+4, l.bodyHeight)
 	if len(buttons) > 0 {
-		height = min(len(rows)+6, l.bodyHeight)
+		height = min(len(rows)+5+len(buttonLines), l.bodyHeight)
 	}
 	visible := height - 4
 	if len(buttons) > 0 {
-		visible = height - 6
+		visible = height - 5 - len(buttonLines)
 	}
 	visible = max(visible, 0)
-	if (o.kind == overlayPinned || o.followSelection) && visible > 0 {
+	if (o.kind == overlayPinned || o.followSelection && o.kind != overlayManage) && visible > 0 {
 		o.scroll = min(o.scroll, o.index)
 		o.scroll = max(o.scroll, o.index-visible+1)
+	}
+	if o.kind == overlayManage && o.manage.page != manageConfirm && visible > 0 {
+		// The list follows its selected row (rows include notes and wrapped
+		// details) after the keyboard moved it or a page opened; the wheel
+		// moves the view alone.
+		if ms := o.manage; ms.drawn != ms.page || ms.drawnDepth != len(ms.back) {
+			ms.drawn, ms.drawnDepth, o.followSelection = ms.page, len(ms.back), true
+		}
+		if pos := slices.Index(rowItems, o.index); pos >= 0 && o.followSelection {
+			last := pos
+			for last+1 < len(rowItems) && rowItems[last+1] == o.index {
+				last++
+			}
+			o.scroll = max(o.scroll, last-visible+1)
+			o.scroll = min(o.scroll, pos)
+		}
 	}
 	o.scroll = min(o.scroll, max(len(rows)-visible, 0))
 	boxW := inner + 4
@@ -648,26 +683,30 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	}
 	if len(buttons) > 0 {
 		box = append(box, line(""))
-		var b strings.Builder
-		bx := x + 2
-		for i, label := range buttons {
-			chip := " " + label + " "
-			gap := 0
-			if b.Len() > 0 {
-				gap = 2
+		for _, indices := range buttonLines {
+			var b strings.Builder
+			bx := x + 2
+			for _, i := range indices {
+				label := buttons[i]
+				chip := " " + label + " "
+				gap := 0
+				if b.Len() > 0 {
+					gap = 2
+				}
+				// Put separation before the next button, so no trailing gap can
+				// overflow a row whose last button fills the available columns.
+				b.WriteString(spaceview.StyleText(strings.Repeat(" ", gap), bg))
+				bx += gap
+				m.hits = append(m.hits, hit{x0: bx, x1: bx + m.widthMethod.StringWidth(chip), y: y + len(box), area: hitOverlayButton, item: i})
+				primary := i == 0
+				if o.kind == overlayManage {
+					primary = i == o.manage.focus
+				}
+				b.WriteString(spaceview.DialogButton(t, label, spaceview.ButtonAppearance{Primary: primary, Hovered: m.hovered(hitOverlayButton, i, "")}))
+				bx += m.widthMethod.StringWidth(chip)
 			}
-			if m.widthMethod.StringWidth(b.String())+gap+m.widthMethod.StringWidth(chip) > inner {
-				break
-			}
-			// Put separation before the next button, so no trailing gap can
-			// overflow a row whose last button fills the available columns.
-			b.WriteString(spaceview.StyleText(strings.Repeat(" ", gap), bg))
-			bx += gap
-			m.hits = append(m.hits, hit{x0: bx, x1: bx + m.widthMethod.StringWidth(chip), y: y + len(box), area: hitOverlayButton, item: i})
-			b.WriteString(spaceview.DialogButton(t, label, spaceview.ButtonAppearance{Primary: i == 0, Hovered: m.hovered(hitOverlayButton, i, "")}))
-			bx += m.widthMethod.StringWidth(chip)
+			box = append(box, line(b.String()))
 		}
-		box = append(box, line(b.String()))
 	}
 	for n, item := range rowItems {
 		if row := 2 + n - o.scroll; item >= 0 && row >= 2 && row < 2+visible {
@@ -882,6 +921,13 @@ func (m *Model) channelPickerRows(inner int, marked map[int]overlayFormatRow) []
 			marker = spaceview.StyleText("› ", spaceview.Style{FG: t.Brand, Bold: true})
 		}
 		rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, "Pinned", 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText("shared pins in "+m.name, spaceview.Style{FG: t.Dim}))
+	}
+	if m.manageAvailable() {
+		marker := "  "
+		if m.overlay.index == m.channelPickerLast() {
+			marker = spaceview.StyleText("› ", spaceview.Style{FG: t.Brand, Bold: true})
+		}
+		rows = append(rows, marker+spaceview.StyleText(fitPlain(m.widthMethod, "Manage…", 18), spaceview.Style{FG: t.Brand, Bold: true})+spaceview.StyleText("add, archive, restore; teams and boxes", spaceview.Style{FG: t.Dim}))
 	}
 	rows = append(rows, "", spaceview.StyleText("/join NAME follows another channel; /part leaves one, keeping its draft.", spaceview.Style{FG: t.Dim}))
 	if m.catalogUnobserved {
@@ -1201,6 +1247,9 @@ func (m *Model) channelPickerLast() int {
 	if m.pinsAvailable(m.cur) {
 		n++
 	}
+	if m.manageAvailable() {
+		n++
+	}
 	return n
 }
 
@@ -1249,4 +1298,36 @@ func (m *Model) pinnedRows(width int, marked map[int]overlayFormatRow) ([]string
 		rows = append(rows, spaceview.StyleText(m.notice, spaceview.Style{FG: m.theme.Warn}))
 	}
 	return rows, rowItems
+}
+
+// buttonRows lays out buttons in rows of at most inner columns: one row,
+// dropping what does not fit, unless wrap, which starts a new row instead
+// (a button wider than a row is cut by the row's own truncation).
+func buttonRows(wm ansi.Method, buttons []string, inner int, wrap bool) [][]int {
+	if len(buttons) == 0 {
+		return nil
+	}
+	var out [][]int
+	var cur []int
+	used := 0
+	for i, label := range buttons {
+		w := wm.StringWidth(" " + label + " ")
+		gap := 0
+		if len(cur) > 0 {
+			gap = 2
+		}
+		if used+gap+w > inner {
+			if !wrap {
+				break // as before: the row ends at the first button that does not fit
+			}
+			if len(cur) > 0 {
+				out, cur, used, gap = append(out, cur), nil, 0, 0
+			}
+		}
+		cur, used = append(cur, i), used+gap+w
+	}
+	if len(cur) > 0 || len(out) == 0 {
+		out = append(out, cur)
+	}
+	return out
 }

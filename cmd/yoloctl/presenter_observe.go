@@ -301,7 +301,7 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		case t.Reason == runMissing:
 			card.Note = where + " is not declared"
 			return
-		case t.Reason == runNoID && !readLines[line.method]:
+		case t.Reason == runNoID && !canPresentBoxByName(line.method):
 			card.Note = where + " has no ID; a box gets one when it first joins the space's chat"
 			return
 		case line.line.confirm:
@@ -309,7 +309,7 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 			// or not (each command keeps its own refusals).
 			warning = lineWarning(line, t)
 		case readLines[line.method]:
-			// the named reads: one click on any declared box with an ID.
+			// The named reads are one click on any declared box.
 		case lifecycleLines[line.method] && launches(line.method) && t.Unverified:
 			card.Note = where + "'s runtime cannot be verified as confined"
 			return

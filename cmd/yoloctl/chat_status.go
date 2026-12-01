@@ -40,6 +40,9 @@ func observeManagedChat(ctx context.Context, store managedchat.Store, boxes []bo
 // A verified room establishes the roster independently of live runtime.
 func chatStatusFromRoom(room *managedchat.Room) managedchat.Status {
 	result := managedchat.Status{Room: room}
+	if change := room.ChannelLifecycle; room.ChannelLifecyclePending && change != nil {
+		result.Pending = append(result.Pending, fmt.Sprintf("channel %s for %s (%s) needs verification. Inspect the room, then run explicit chat ensure", change.Action, change.Name, change.ChannelID))
+	}
 	for _, m := range room.Members {
 		result.Members = append(result.Members, managedchat.MemberStatus{ID: m.ID, Name: m.Name, BoxID: m.BoxID, Revoked: m.Revoked})
 	}

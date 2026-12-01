@@ -48,10 +48,10 @@ func lookupAgentProfile(name string) (*agentprofile.Profile, error) {
 // applyAgentProfileDefaults prefills the create image and required features
 // from the agent catalog. Explicit image/feature flags take precedence.
 func applyAgentProfileDefaults(cmd *cobra.Command, opts *agentboxCreateOptions, profile *agentprofile.Profile) {
-	if !flagChanged(cmd, "image") {
+	if !createSettingSupplied(cmd, opts, "image") {
 		opts.Image = profile.Image
 	}
-	if !flagChanged(cmd, "features") && !flagChanged(cmd, "feature") {
+	if !createSettingSupplied(cmd, opts, "features") && !flagChanged(cmd, "feature") {
 		opts.Features = profileFeatures(profile)
 	}
 }

@@ -18,11 +18,31 @@ func TestChannelArchivePreservesAccessRelationshipsWithFreshAuthority(t *testing
 	source := managedchat.Store{Disk: disk, DiskID: boot.DiskID, UID: boot.UID, GID: boot.GID}
 	member := room.Members[0]
 	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{member.Name: member.BoxID}, Runtime: map[string]bool{}}
-	room, err := source.CreateChannel(room.ID, "#build", room.Generation, inventory)
+	room, err := source.CreateChannel(room.ID, "#build", room.Generation, inventory, managedchat.ChannelMember{MemberID: member.ID, BoxID: member.BoxID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	room, err = source.SetChannelMember(room.ID, room.Channels[0].ID, member.ID, member.BoxID, false, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = source.CreateChannel(room.ID, "#closed", room.Generation, inventory, managedchat.ChannelMember{MemberID: member.ID, BoxID: member.BoxID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const aircID = "5828f45c-8d70-4ecd-83e4-73a24efd1c23"
+	closedID := room.Channels[2].ID
+	room, err = source.ArchiveChannel(room.ID, closedID, aircID, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteState(t.Context(), stateFile(t), disk, boot); err == nil {
+		t.Fatal("export accepted a pending lifecycle")
+	}
+	if err := source.SettleChannelLifecycle(room); err != nil {
+		t.Fatal(err)
+	}
+	room, err = source.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +124,14 @@ func TestChannelArchivePreservesAccessRelationshipsWithFreshAuthority(t *testing
 	}
 	if slices.Contains(got.Channels[0].Members, got.Members[0].ID) || !slices.Contains(got.Channels[1].Members, got.Members[0].ID) {
 		t.Fatal("import changed channel inclusion/exclusion")
+	}
+	if len(got.ArchivedChannels) != 1 {
+		t.Fatal("import lost the archived channel")
+	}
+	archived := got.ArchivedChannels[0]
+	if archived.Name != "#closed" || archived.ID != managedchat.ImportedID(got.DiskID, closedID) ||
+		archived.AIRCID != aircID || !slices.Contains(archived.Members, got.Members[0].ID) {
+		t.Fatalf("import remapped archive identity or roster incorrectly: %+v", archived)
 	}
 	base, _ := layout.ChatRoomRelative(got.ID)
 	history := filepath.Join(dest, base, "server/data/history.sqlite")

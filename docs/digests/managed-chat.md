@@ -97,7 +97,7 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 ## Sources
 
 1. <a id="source-1"></a> [Controller state dispatcher](../../cmd/yoloctl/controller_chat.go#L20) — `chatStateRequest`, `chatInventory`, `runControllerChatState`.
-2. <a id="source-2"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L43) — `controllerOperations`, `runControllerWorker`.
+2. <a id="source-2"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L44) — `controllerOperations`, `runControllerWorker`.
 3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L22) — `Store`, `Ensure`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
 4. <a id="source-4"></a> [Ownership verification](../../internal/managedchat/verify.go#L14) — `Verify`.
 5. <a id="source-5"></a> [Chat paths](../../internal/layout/chat.go#L24) — path helpers.
@@ -110,11 +110,11 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 12. <a id="source-12"></a> [Atomic writes](../../internal/safepath/safepath.go#L166) — `WriteFileOwned`.
 13. <a id="source-13"></a> [Copy options](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
 14. <a id="source-14"></a> [Native archive](../../internal/spacearchive/state.go#L31) — `readDeclarations`, `WriteState`, `inspectState`, `RestoreState`.
-15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L334) — `prepareImportedSpace`.
+15. <a id="source-15"></a> [Import preparation](../../cmd/yoloctl/space_archive.go#L442) — `prepareImportedSpaceWith`.
 16. <a id="source-16"></a> [Archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore, unsafe inventories.
 17. <a id="source-17"></a> [Identity regressions](../../internal/agentbox/identity_test.go#L1) — ordinary saves, immutability, name reuse.
 18. <a id="source-18"></a> [Controller/copy regressions](../../cmd/yoloctl/controller_chat_test.go#L1) — authorization, inventory, copy boundary.
 19. <a id="source-19"></a> [Destroy revocation](../../cmd/yoloctl/agentbox_destroy_chat.go#L1) — `revokeDestroyedChatMember`, `activeChatMember`; caller in agentbox_destroy.go; `chatMemberServer` and the `box destroy` case of `spaceOperationIntent` in operation_scope.go.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
-22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L174) — `EnsureBackend`. The backend decoder and import check are in model.go.
+22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L175) — `EnsureBackend`. The backend decoder and import check are in model.go.

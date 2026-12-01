@@ -6,7 +6,11 @@ Verification: `973e24563088a3636d1ea51df8af5f0ce8702e0c` and accompanying change
 `0600` file per room in the `0700` directory at
 `<config root>/chat/drafts/<room>.json`. The host path uses the common config
 root and room-identity validator. Entries are keyed by account and canonical
-channel. On a different account or replacement room, the view clears the old
+channel, plus the native identity for a non-default channel. Restoring a
+channel keeps its draft. A new channel with the same name starts empty.
+The protected default keeps its room-scoped key. Older name-only drafts in
+other channels restore when the ledger records no deletion for that name.
+On a different account or replacement room, the view clears the old
 composers and restores the new scope's own drafts. Reconnecting to the same
 scope keeps the current editors. On returning to a scope, pending local edits
 and clears take precedence over the file until their writes finish.
@@ -39,14 +43,14 @@ out of logs.
 
 ## Sources
 
-1. <a id="source-1"></a> [Draft store and writer](../../cmd/yoloctl/chat_drafts.go#L36-L325) — `chatCloseRequests`, `chatDraftWriter`, `chatDrafts`, `loadChatDrafts`, `setChatDraft` and `readChatDrafts`.
-2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L168) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
-3. <a id="source-3"></a> [Store and pane-close regressions](../../cmd/yoloctl/chat_drafts_test.go#L25-L306) — private permissions, metadata, scope, clearing, safe reads, writer and real tab close and reopen with the file locked.
+1. <a id="source-1"></a> [Draft store and writer](../../cmd/yoloctl/chat_drafts.go#L37-L360) — `chatCloseRequests`, `chatDraftWriter`, `chatDrafts`, `loadChatDrafts`, `setChatDraft` and `readChatDrafts`.
+2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L177) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
+3. <a id="source-3"></a> [Store and pane-close regressions](../../cmd/yoloctl/chat_drafts_test.go#L26-L341) — private permissions, metadata, scope, channel reuse, clearing, safe reads, writer and real tab close and reopen with the file locked.
 4. <a id="source-4"></a> [View regressions](../../internal/chatui/drafts_test.go#L76-L267) — rendered reopen, clearing, channel separation, image stripping, scope switch and literal reply.
 5. <a id="source-5"></a> [Draft path](../../internal/chatdrafts/path.go#L11-L20) — host-local config path, using `layout.ConfigRoot` and `layout.ValidateIdentity`.
 6. <a id="source-6"></a> [PTY close](../../internal/tui/term/session.go#L606-L627) — normal native chat signal and fail-safe, selected by `startPane` in `internal/tui/tui.go`.
-7. <a id="source-7"></a> [Chat view](../../cmd/yoloctl/chat_view.go#L35-L296) — `runChatView` waits for the host, observes the startup socket's EOF and drains drafts with the caller's context.
-8. <a id="source-8"></a> [Session update](../../cmd/yoloctl/chat_view.go#L589-L593) — `sessionUpdate` switches scope and carries the remembered drafts.
+7. <a id="source-7"></a> [Chat view](../../cmd/yoloctl/chat_view.go#L36-L311) — `runChatView` waits for the host, observes the startup socket's EOF and drains drafts with the caller's context.
+8. <a id="source-8"></a> [Session update](../../cmd/yoloctl/chat_view.go#L604-L608) — `sessionUpdate` switches scope and carries the remembered drafts.
 9. <a id="source-9"></a> [Return to a draft scope under lock](../../cmd/yoloctl/chat_draft_return_test.go#L15-L102) — `TestDraftReturnsBeforeItsWriteFinishes` covers a room or account switch while an edit or clear is pending.
 10. <a id="source-10"></a> [In-process chat pane tracking](../../internal/tui/chat_panes.go#L9-L37) — tracks closing children from the same space.
 11. <a id="source-11"></a> [Normal tab close and open regression](../../internal/tui/chat_panes_test.go#L19-L123) — the replacement uses the effective space; a different space and a still-open pane proceed independently; restored catalog chat starts.

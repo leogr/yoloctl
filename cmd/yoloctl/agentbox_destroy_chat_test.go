@@ -45,7 +45,7 @@ func destroyChatFixture(t *testing.T) (managedchat.Store, string, *[]uint64) {
 		}
 	}
 	var applied []uint64
-	destroyChatApplyFn = func(_ context.Context, r *managedchat.Room, _ managedchat.Rendered, _ []boxstate.Box) error {
+	destroyChatApplyFn = func(_ context.Context, _ managedchat.Store, r *managedchat.Room, _ managedchat.Rendered, _ []boxstate.Box) error {
 		applied = append(applied, r.Generation)
 		return nil
 	}
@@ -129,7 +129,7 @@ func TestDestroyLeavesOtherChatMembershipsAlone(t *testing.T) {
 // (The release-path outcome is covered by the wrapped tests below.)
 func TestDestroyChatRevocationFailuresOnlyWarn(t *testing.T) {
 	store, id, _ := destroyChatFixture(t)
-	destroyChatApplyFn = func(context.Context, *managedchat.Room, managedchat.Rendered, []boxstate.Box) error {
+	destroyChatApplyFn = func(context.Context, managedchat.Store, *managedchat.Room, managedchat.Rendered, []boxstate.Box) error {
 		return errors.New("managed server is absent")
 	}
 	var notice bytes.Buffer
@@ -222,7 +222,7 @@ func wrappedDestroy(t *testing.T, store managedchat.Store, boxID string, notice 
 func TestWrappedDestroyKeepsSavedButUnappliedRevocationSuccessful(t *testing.T) {
 	store, id, _ := destroyChatFixture(t)
 	attempts := 0
-	destroyChatApplyFn = func(context.Context, *managedchat.Room, managedchat.Rendered, []boxstate.Box) error {
+	destroyChatApplyFn = func(context.Context, managedchat.Store, *managedchat.Room, managedchat.Rendered, []boxstate.Box) error {
 		attempts++
 		return errors.New("managed server is absent")
 	}

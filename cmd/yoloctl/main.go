@@ -54,6 +54,12 @@ func main() {
 	if len(os.Args) == 2 && os.Args[1] == mermaid.WorkerArgument {
 		os.Exit(mermaid.WorkerMain())
 	}
+	if len(os.Args) == 2 && os.Args[1] == importCatalogArgument {
+		ctx, stop := commandSignalContext()
+		err := runImportCatalogWorker(ctx, os.Stdin, os.Stdout)
+		stop()
+		os.Exit(classifyError(err))
+	}
 	terminal.UseCompilationCache(hostTerminalCacheDir)
 	ctx, stop := commandSignalContext()
 	defer stop()
@@ -274,6 +280,10 @@ func rejectUnknownCommandGroups(cmd *cobra.Command) {
 func readOnlyStartup(args []string) bool {
 	if len(args) == 0 {
 		return false
+	}
+	// Import's review and decline paths require no hypervisor home setup.
+	if len(args) > 1 && args[0] == "space" && args[1] == "import" {
+		return true
 	}
 	return args[0] == "version" || args[0] == "install" || args[0] == "follow"
 }

@@ -41,9 +41,11 @@ the schema; checked no-ops retain bytes/generation. Rename and changing the
 human ACL are unavailable; [deletion](chat-channel-deletion.md) is a separate
 explicit operation. [4](#source-4) [5](#source-5)
 
-[FACT] Creation snapshots currently enrolled members. Later enrollment adds only
-`#space`; add/remove edit an existing member's channel permission independently
-of room enrollment. Grants require the matching current declaration; removal
+[FACT] Creation selects a roster of current enrollment and declaration ID pairs.
+An empty selection admits only the human. Later enrollment adds only
+`#space`. Add/remove edit an existing member's channel permission independently
+of room enrollment. [Channel lifecycle](chat-channel-lifecycle.md) describes the
+exact roster and the retained-history states. Grants require the matching current declaration; removal
 can reduce an active enrolled member's ACL after deletion or name replacement,
 while retaining exact room/channel/member/box IDs and generation checks.
 Room revocation removes that immutable ID from every ACL;
@@ -126,27 +128,27 @@ Separate opt-in tests against real AIRC binaries are summarized in
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L48) — command construction, immutable resolution, catalog refresh.
+1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60) — command construction, immutable resolution, catalog refresh.
 2. <a id="source-2"></a> [Controller](../../cmd/yoloctl/chat_channels_runtime.go#L22) — strict requests, authority, apply transaction.
-3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L43) — `controllerOperations`, channel dispatcher.
-4. <a id="source-4"></a> [Catalog](../../internal/managedchat/channels.go#L37-L95) — validation, mutation (L211), enrollment (L198) and remapping (L180).
+3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L44) — `controllerOperations`, channel dispatcher.
+4. <a id="source-4"></a> [Catalog](../../internal/managedchat/channels.go#L85-L143) — validation, mutation (L300), enrollment (L283) and remapping (L265).
 5. <a id="source-5"></a> [Native regressions](../../internal/managedchat/channels_test.go#L21) — legacy, ACL, interruption and publication.
-6. <a id="source-6"></a> [Rendering](../../internal/managedchat/render.go#L201) — `buildRender`, `renderChannels`.
+6. <a id="source-6"></a> [Rendering](../../internal/managedchat/render.go#L209) — `buildRender`, `renderChannels`.
 7. <a id="source-7"></a> [Archive regression](../../internal/spacearchive/chat_channels_test.go#L16) — independent credentials/ACLs and recovery.
 8. <a id="source-8"></a> [Reload proof](../../internal/managedchat/channel_control.go#L9) — partial acknowledgment and incarnation checks.
 9. <a id="source-9"></a> [Controller regressions](../../cmd/yoloctl/chat_channels_test.go#L22-L56) — requests, selectors (L145) and one-reload proof (L175).
 10. <a id="source-10"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L86) — feature probe and per-operation authorization.
-11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L107) — request decoding, `FilterChannels`.
-12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L62) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
-13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L30) — actions, membership and topic evidence.
-14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L95) — `receiveCatalog`, `refreshCatalog`.
+11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L108) — request decoding, `FilterChannels`.
+12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L63) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
+13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L31) — actions, membership and topic evidence.
+14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L116) — `receiveCatalog`, `refreshCatalog`.
 15. <a id="source-15"></a> [Stream regressions](../../internal/chatstream/channels_test.go#L46) — topic/control/history/ACL.
 16. <a id="source-16"></a> [History](../../internal/chatstream/channel_history.go#L30) — page and reference lookup queue/correlation.
 17. <a id="source-17"></a> [Open-stream regression](../../internal/chatstream/channels_loop_test.go#L139) — identity refresh.
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L70) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering/conflicts, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L929-L966) — `control` reads and queues JOIN on the captured link.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L944-L981) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
 24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L58-L65) — the confined-client feature probe sets attachment support independently of room metadata.
@@ -155,11 +157,11 @@ Separate opt-in tests against real AIRC binaries are summarized in
 26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L29-L148) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.
 27. <a id="source-27"></a> [Retry tests](../../cmd/yoloctl/chat_catalog_retry_test.go#L24) — churn, revocation, runtime-only change, budgets, identity and authority.
 
-28. <a id="source-28"></a> [Desired catalog](../../cmd/yoloctl/chat_catalog.go#L29) — `readDesiredChatCatalog`, pure DTO projection, mode validation and captured diagnostics.
+28. <a id="source-28"></a> [Desired catalog](../../cmd/yoloctl/chat_catalog.go#L30) — `readDesiredChatCatalog`, pure DTO projection, mode validation and captured diagnostics.
 29. <a id="source-29"></a> [Desired-read regressions](../../cmd/yoloctl/chat_catalog_test.go#L42) — one native read, concurrent replacement, strict errors, routing/coalescing and legacy list output.
 30. <a id="source-30"></a> [Operator regression](../../cmd/yoloctl/chat_catalog_operator_test.go#L24) — live grant/incarnation validation and one manifest read through controller framing.
 
-31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L110) — `refreshCatalog`, runtime-unobserved normalization.
+31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L131) — `refreshCatalog`, runtime-unobserved normalization.
 32. <a id="source-32"></a> [Operator authority](../../cmd/yoloctl/controller_operator.go#L31) — `operatorRuntime`, `checkOperatorPrincipal`.
 
-33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L134-L136) — header projection explicitly carries no runtime observation.
+33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L137-L139) — header projection explicitly carries no runtime observation.

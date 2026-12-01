@@ -129,7 +129,7 @@ func TestChannelAccessIsIndependentOfEnrollmentAndNameReuse(t *testing.T) {
 	m := r.Members[0]
 	_, originalToken := credential(t, s, r, m.ID)
 	defaultID := r.ChannelCatalog()[0].ID
-	r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory)
+	r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory, ChannelMember{MemberID: m.ID, BoxID: m.BoxID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestChannelRemovalCanReduceMissingOrReplacedDeclaration(t *testing.T) {
 			s, inventory, r, _ := renderedFixture(t)
 			member := r.Members[0]
 			_, token := credential(t, s, r, member.ID)
-			r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory)
+			r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory, ChannelMember{MemberID: member.ID, BoxID: member.BoxID})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -335,7 +335,7 @@ func TestChannelRenderPrivateACLIntersectionStableClientsAndPublication(t *testi
 	clientPath := filepath.Join(s.Disk, leaf, ClientConfigFile)
 	clientBefore, _ := os.ReadFile(clientPath)
 	_, tokenBefore := credential(t, s, r, m.ID)
-	r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory)
+	r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory, ChannelMember{MemberID: m.ID, BoxID: m.BoxID})
 	if err != nil {
 		t.Fatal(err)
 	}

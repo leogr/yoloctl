@@ -295,7 +295,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			publicationFailed = true
 			return true, err
 		}
-		if err := applyManagedMembership(ctx, r, proof, boxes); err != nil {
+		if err := applyManagedMembership(ctx, store, r, proof, boxes); err != nil {
 			publicationFailed = true
 			return true, fmt.Errorf("desired membership saved; runtime application pending: %w", err)
 		}
@@ -315,6 +315,10 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	status, err := observeManagedChat(ctx, store, boxes)
 	if err != nil {
 		return true, err
+	}
+	if err := refreshAppliedChannelRoles(store, status); err != nil {
+		publicationFailed = true
+		return true, fmt.Errorf("channel role delivery pending: %w", err)
 	}
 	return true, json.NewEncoder(out).Encode(status)
 }
@@ -542,6 +546,12 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 	if err != nil {
 		return err
 	}
+	if r.ChannelLifecyclePending {
+		if _, err := c.CheckExpectedRun(ctx, cfg.Name, "the chat lifecycle reconciliation"); err != nil {
+			return err
+		}
+		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, true)
+	}
 	if err := status.Matches(proof); err == nil {
 		return nil
 	}
@@ -688,15 +698,22 @@ func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbo
 	return control, details, nil
 }
 
-func applyManagedMembership(ctx context.Context, r *managedchat.Room, want managedchat.Rendered, boxes []boxstate.Box) error {
+func applyManagedMembership(ctx context.Context, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered, boxes []boxstate.Box) error {
 	if r.Backend == managedchat.ServerBackendFirecracker {
-		return reloadChatService(ctx, spaceenv.Current().Space, r, want)
+		return reloadChatService(ctx, spaceenv.Current().Space, store, r, want)
 	}
 	for _, box := range boxes {
 		if box.Name == r.Server.Name {
 			control, _, err := managedServerControl(ctx, r, box.Config)
 			if err != nil {
 				return err
+			}
+			if r.ChannelLifecyclePending {
+				before, err := control.Call(ctx, "status")
+				if err != nil {
+					return err
+				}
+				return reconcileChatChannelLifecycle(ctx, store, r, control, before, want, false)
 			}
 			if _, err := control.Call(ctx, "reload"); err != nil {
 				return err

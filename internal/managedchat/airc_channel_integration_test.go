@@ -238,8 +238,10 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	human.role(DefaultChannel, coderNick, true)
 	human.role(DefaultChannel, ordinary.nick, false)
 
-	// Addition: the production catalog gains #build for every active member.
-	r, err = s.CreateChannel(r.ID, "#build", r.Generation, inventory)
+	// Addition: the production catalog gains #build for both selected members.
+	r, err = s.CreateChannel(r.ID, "#build", r.Generation, inventory,
+		ChannelMember{MemberID: coder.ID, BoxID: coder.BoxID},
+		ChannelMember{MemberID: plain.ID, BoxID: plain.BoxID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +415,77 @@ func TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation(t *testing.T) {
 	if published.RemovedChannels != nil || r.ChannelCatalog()[1].ID == build.ID {
 		t.Fatalf("recreated name kept its deletion intent or identity: %v", published.RemovedChannels)
 	}
-	reload(recreated)
+	live := reload(recreated)
+	human.send("JOIN #build")
+	human.until(" 331 " + humanNick + " #build ")
+	human.until(" 366 " + humanNick + " #build ")
+
+	if live.Require("channel-archive-reload") != nil {
+		t.Log("aircd lacks channel-archive-reload; the lifecycle steps are skipped")
+		return
+	}
+	human.send("TOPIC #build :preserved topic")
+	human.until(" TOPIC #build preserved topic")
+	channel := r.Channels[1]
+	before, err := control.ChannelStatus(t.Context(), channel.Name, live)
+	if err != nil || before.State != "active" {
+		t.Fatalf("new channel was not active: %+v, %v", before, err)
+	}
+	settle := func(want string) {
+		t.Helper()
+		applied := reload(publish(r))
+		observed, err := control.ChannelStatus(t.Context(), channel.Name, applied)
+		if err != nil || observed.ID != before.ID || observed.State != want {
+			t.Fatalf("expected %s on the same AIRC identity, got %+v: %v", want, observed, err)
+		}
+		if err := s.SettleChannelLifecycle(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err = s.ArchiveChannel(r.ID, channel.ID, before.ID, r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settle("archived")
+	human.until("KICK #build " + humanNick)
+	human.send("JOIN #build")
+	human.until(" 403 " + humanNick + " #build ")
+
+	r, err = s.RestoreChannel(r.ID, channel.ID, before.ID, r.Generation, inventory,
+		ChannelMember{MemberID: plain.ID, BoxID: plain.BoxID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settle("active")
+	human.send("JOIN #build")
+	human.until(" 332 " + humanNick + " #build preserved topic")
+	human.until(" 366 " + humanNick + " #build ")
+	ordinary = dialIRC(t, published.ListenUnix, plainAccount, plainToken, nicks[plain.ID], DefaultChannel)
+	ordinary.send("JOIN #build")
+	ordinary.until(" 366 " + ordinary.nick + " #build ")
+	member = dialIRC(t, published.ListenUnix, coderAccount, coderToken, coderNick, DefaultChannel)
+	member.send("JOIN #build")
+	member.until(" 403 " + coderNick + " #build ")
+
+	r, err = s.ArchiveChannel(r.ID, channel.ID, before.ID, r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settle("archived")
+	r, err = s.PurgeChannel(r.ID, channel.ID, before.ID, r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settle("purged")
+	r, err = s.CreateChannel(r.ID, channel.Name, r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live = reload(publish(r))
+	fresh, err := control.ChannelStatus(t.Context(), channel.Name, live)
+	if err != nil || fresh.ID == before.ID || fresh.State != "active" || r.Channels[1].ID == channel.ID {
+		t.Fatalf("purged name did not start a fresh conversation: %+v, %v", fresh, err)
+	}
 	human.send("JOIN #build")
 	human.until(" 331 " + humanNick + " #build ")
 	human.until(" 366 " + humanNick + " #build ")

@@ -6,10 +6,10 @@ Verification: `aeea636b71a6d8b46a832f401110621367f5b523` and accompanying change
 digest), a card offers a chip for `box start BOX`, `box stop BOX` and
 `box restart BOX` (flag `--space` only) and for the named reads: `box logs
 BOX` (`--follow`), `box show BOX`, `box inspect BOX` and `box session BOX`
-(`--json`), and `box diff BOX`, each with `--space`. Start, stop and restart
-need the box's declaration ID; a named read runs by name, also for a
-declared box that has none yet (it never joined chat). Any other flag keeps
-Copy. [1](#source-1)
+(`--json`), and `box diff BOX`, each with `--space`. A named read resolves
+its box by name. Start, stop and restart also use the name for a declaration
+without an ID. A lifecycle card that shows an ID binds that declaration.
+Any other flag keeps Copy. [1](#source-1)
 
 [FACT] The class comes from the box's verdict in `box.run-target`. **▶ Run**:
 - every named read, on a stopped, privileged or chat-server box too;
@@ -27,8 +27,9 @@ became ordinary. A start or restart of a runtime the classifier cannot name
 stays Copy; a stop does not. [1](#source-1) [2](#source-2) [3](#source-3)
 
 [FACT] In the worker, start, stop and restart are checked at the same
-under-lock hook as destroy. The declaration ID must be the chip's, and a
-one-click line that would now launch a privileged box or reach the chat
+under-lock hook as destroy. The hook matches a declaration ID shown on the
+chip, or resolves an ID-less lifecycle card by name. A one-click line that
+would now launch a privileged box or reach the chat
 server is refused ("now needs your confirmation first"). A one-click line is
 also held to the operator's own launch rules whoever sends it: a restart
 continues only the exact running privileged launch it observed, and any other
@@ -74,10 +75,10 @@ offers a recreate. [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L232) — `readLines`, `lifecycleLines`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
-2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L775) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
+1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L232) — `readLines`, `lifecycleLines`, `canPresentBoxByName`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
+2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L778) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
 3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L187) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
-4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L1002) — `presentedRunRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
+4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L1002) — `presentedRunRefusal`, `presentedBoxIdentityRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
 5. <a id="source-5"></a> [Launch authority](../../cmd/yoloctl/privileged_operator.go#L186) — `hostLaunchAuthority`, `presentedOneClick`, `guardPrivilegedLaunch`, `authorizePrivilegedRestart`.
 6. <a id="source-6"></a> [No recreate offer](../../cmd/yoloctl/recreate_offer.go#L37) — `recreateOfferInteractive`; PTY fixtures in presenter_review_recreate_test.go and presenter_review_lifecycle_test.go.
 7. <a id="source-7"></a> [Reads](../../cmd/yoloctl/presenter_run.go#L157) — the named reads in `runLines` and `readLines`; no presented-read wrapper in space_operation.go; tests in presenter_read_test.go.

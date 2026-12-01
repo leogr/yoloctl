@@ -26,8 +26,9 @@ and the [pinned source evidence](digests/airc-upstream.md).
 The managed human stream additionally requires the `client-topic` and
 `nick-regain` features.
 `chat channel` mutations require `channel-add-reload` on the running server.
-The bundled pin provides both; older packaged images may lack these interfaces
-and are rejected explicitly. Text and images sent as one message need
+Archive, restore and purge also require `channel-archive-reload`.
+Use an archive-capable AIRC build for lifecycle commands. The controller
+refuses a running server that lacks the required feature. Text and images sent as one message need
 `message-attachments` in both the chat server image and each participant's
 image; rebuild them together, and until then images keep going as separate
 messages ([staged attachments](digests/airc-attachments.md)).
@@ -93,14 +94,26 @@ Live revocation requires a successful server reload and observation; retained
 private token files are recovery state, not evidence of loaded ACL enforcement.
 
 Use `yoloctl chat channel list --space dev --json` to inspect the channel catalog,
-immutable ACL identities and applied status. `chat channel create build` creates
-`#build` for current members; later enrollments receive only `#space` until an
-explicit `chat channel add coder build`. `chat channel remove coder build`
+immutable ACL identities and applied status. `chat channel create build --member coder`
+admits the human and the selected coder enrollment. Repeat `--member` for more
+enrolled boxes. With no boxes selected, a new channel is human-only. The
+default `#space` refuses member selection at create and keeps its existing roster.
+Later enrollments
+receive only `#space` until an explicit `chat channel add coder build`. `chat channel remove coder build`
 removes channel access without deleting room enrollment, history or credentials.
 All commands accept `--space`; mutation replies report desired versus applied
 state. Clients join separately, and no agent is restarted. After a failure,
 inspect pending state before explicit recovery; never blindly repeat an uncertain
 mutation. See the [channel contract](digests/chat-channels.md).
+
+`chat channel archive build` closes the conversation and keeps its history.
+`chat channel restore build --member coder` reopens the same conversation for
+the human and the selected roster. Each client joins again on purpose.
+`chat channel purge build --yes` permanently removes an archived conversation
+and releases its name after the server outcome is verified. If verification is
+pending, the full JSON list identifies the action and channel under
+`pending_lifecycle`. For the controller
+and backup contract, see [channel lifecycle](digests/chat-channel-lifecycle.md).
 
 An explicit `/join` refreshes the trusted catalog before its one JOIN request.
 The view waits for authenticated membership confirmation before allowing sends.
@@ -238,12 +251,12 @@ account identities. Unknown nicknames are omitted; channel operators are not
 reported as IRC server operators.
 
 AIRC is a standalone project; yoloctl supplies optional packaging and confinement.
-The server upgrades its SQLite database to schema 5 on first start. The
-migration retains messages, topics and files and adds storage for shared pins.
-Older AIRC binaries refuse schema 5. If you may need to roll back, keep a
-backup of the database from before the first start with v0.2.0. Restoring it
-discards writes made since the backup. See the [schema migration](digests/airc.md#source-27)
-and [AIRC v0.2.0 release notes](https://github.com/leogr/airc/releases/tag/v0.2.0).
+The v0.3.0 server upgrades its SQLite database to schema 7 when it opens
+the room. The migration adds channel lifecycle state and stored system messages.
+A v0.2.0 server refuses schema 7. To preserve rollback, take a consistent room
+backup before its first open with v0.3.0. Restoring the backup returns the
+room to that point. See the [schema migration](digests/airc.md#source-27)
+and [AIRC v0.3.0 release notes](https://github.com/leogr/airc/releases/tag/v0.3.0).
 
 ## Participating agents and remote transport
 
@@ -543,13 +556,16 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected release (v0.2.0, source `7554c06`) includes rustls-webpki 0.103.16 and webpki-roots 1.0.10:
-external TLS/HTTPS rejects compromised emSign intermediate keys even when a
-configured CA permits the chain. Unrelated private CAs remain supported.
-This updates AIRC's compiled verifier, independently of VM registry tools or
-OpenShell. The new pin affects future image builds; existing boxes require an
-explicit rebuild/recreate when you choose to adopt it. See
-[CA and verifier evidence](digests/trust-stores.md).
+The selected release (v0.3.0, source `79e72428`) uses rustls-webpki 0.103.16
+and webpki-roots 1.0.10. Its TLS verifier rejects compromised emSign
+intermediate keys even when a configured CA permits the chain. Unrelated
+private CAs remain supported. See [CA and verifier evidence](digests/trust-stores.md).
+
+The new pin applies to future box image builds. Use
+`box reconcile BOX --rebuild` to update an existing box's image and recreate its
+container. For an existing Firecracker space, use
+`space recreate --update-vm-image` to update the guest's managed AIRC service
+binaries. See [VM image replacement](digests/vm-images.md).
 
 To update the pin, choose a published AIRC release, check both architecture
 archives against its `SHA256SUMS` asset, and record the release tag, its source

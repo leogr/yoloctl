@@ -113,6 +113,11 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 	return recreateCompatibleSpace(cmd, boot)
 }
 func commandNeedsVMCompatibility(cmd *cobra.Command) bool {
+	if flag := cmd.Flag("template"); flag != nil && flag.Value.String() != "" {
+		// A reviewed template belongs to the running controller. Offer no VM
+		// replacement before it has validated the bound plan.
+		return false
+	}
 	if flag := cmd.Flag("manifest-only"); flag != nil && flag.Value.String() == "true" {
 		return false
 	}

@@ -36,6 +36,9 @@ func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spac
 	if !room.Prepared {
 		return errors.New("managed chat storage preparation is incomplete; inspect before exporting")
 	}
+	if room.ChannelLifecyclePending {
+		return errors.New("channel lifecycle is pending; inspect it and reconcile with explicit chat ensure before exporting")
+	}
 	if err := store.Verify(room); err != nil {
 		return err
 	}

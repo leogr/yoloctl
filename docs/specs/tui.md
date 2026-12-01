@@ -194,7 +194,8 @@ box, `box start`, `box stop` and `box restart` of an ordinary box, and the
 named reads (`box logs`, `show`, `inspect`, `session`, `diff`) of the pane's
 space, and `box attach` of a running ordinary box and `space view`, which open
 their live view as the palette does, also offer **▶ Run**, bound to the disk and box the chip shows [79](#source-79);
-the controller checks both before the first effect. `box destroy`, `box
+the controller checks both before the first effect. A lifecycle card for a
+declaration without an ID resolves the box by name. `box destroy`, `box
 recreate`, `box cache clear`, `box exec` on a privileged box or the chat
 server, a start or restart that launches a stopped privileged box, and the
 chat server's start or restart, the host commands `space list`, `box list
@@ -258,6 +259,9 @@ explicit human channel selection that requests JOIN when needed (with drafts
 kept and fresh catalog/server ACL admission), and private per-channel draft
 restoration on reopen [76](#source-76), while background updates and
 explicit part never automatically rejoin [18](#source-18),
+a Manage channels dialog whose every confirmed step runs as the CLI command a
+person could type, bound by that command's expect flags and resumed from fresh
+facts after each step [82](#source-82),
 live trusted-identity refresh from one desired controller catalog by default
 (`chat --catalog-read=single`), with captured diagnostics
 and acceptance-owned warning recovery [18](#source-18), receipt-aware
@@ -647,3 +651,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 79. <a id="source-79"></a> [Box lifecycle and read chips](../digests/tui-command-lifecycle.md).
 80. <a id="source-80"></a> [Host commands and other spaces in command cards](../digests/tui-command-host.md).
 81. <a id="source-81"></a> [Chat status line](../digests/chat-status-line.md).
+82. <a id="source-82"></a> [Channel management in Chat](../digests/chat-channel-management.md).

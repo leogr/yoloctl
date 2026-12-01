@@ -1,0 +1,178 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxtemplate"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/spf13/cobra"
+)
+
+func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	stubStoppedSpaceResolver(t)
+	space, err := spaceconfig.New("default", canonicalTempDir(t), "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := space.Save(); err != nil {
+		t.Fatal(err)
+	}
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, boxtemplate.TemplateCatalog, "reviewer")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifest, role := filepath.Join(dir, boxtemplate.ManifestFile), filepath.Join(dir, "role.md")
+	write := func(path, raw string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(manifest, "agent: none\nworkdir: {mode: ephemeral}\nread_only: true\nports: [{published: 8080, target: 8080}]\n")
+	write(role, "Original role\n")
+	var method string
+	savedTarget := controllerTargetForCommand
+	t.Cleanup(func() { controllerTargetForCommand = savedTarget })
+	controllerTargetForCommand = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		return controllerTarget{Space: "default", DiskID: space.AccountDiskID,
+			Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+				method = req.Method
+				req.Flags["space"] = []string{req.Space}
+				worker := newRootCmd()
+				args, err := controllerCommandArgs(worker, req)
+				if err != nil {
+					return err
+				}
+				worker.SetArgs(args)
+				worker.SetOut(streams.Out)
+				worker.SetErr(streams.Err)
+				return worker.ExecuteContext(ctx)
+			}}, nil
+	}
+	base := []string{"box", "create", "ivy", "--template", "user/reviewer", "--manifest-only", "--read-only=false", "--port="}
+	run := func(extra ...string) (templatePreview, error) {
+		t.Helper()
+		out, _, err := execCmd(t, newClientRootCmd(), "", append(slices.Clone(base), extra...)...)
+		var preview templatePreview
+		if out != "" {
+			if decodeErr := json.Unmarshal([]byte(out), &preview); decodeErr != nil {
+				t.Fatalf("preview %q: %v", out, decodeErr)
+			}
+		}
+		return preview, err
+	}
+	preview, err := run("--preview", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if method != templatePreviewMethod || controllerOperations[method].Mutates || preview.Digest == "" ||
+		!preview.ManifestOnly || !preview.Workdir.Writable || preview.Role.Role == nil || preview.Role.Role.Text != "Original role\n" ||
+		preview.Origins["port"] != "override" {
+		t.Fatalf("incorrect preview route or overrides: %s %+v", method, preview)
+	}
+	assertAbsent := func() {
+		t.Helper()
+		if _, err := agentbox.Load("default", "ivy"); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("read-only or stale request wrote a declaration: %v", err)
+		}
+	}
+	assertAbsent()
+	write(role, "New role\n")
+	fresh, err := run("--expect-preview", preview.Digest)
+	if err == nil || !strings.Contains(err.Error(), "preview changed") || fresh.Digest == "" || fresh.Digest == preview.Digest {
+		t.Fatalf("stale apply: preview=%+v error=%v", fresh, err)
+	}
+	assertAbsent()
+	if _, err := run("--expect-preview", fresh.Digest); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := agentbox.Load("default", "ivy")
+	if err != nil || len(cfg.Ports) != 0 || !cfg.WorkdirWritable() || cfg.DefaultRole == nil || cfg.DefaultRole.Text != "New role\n" {
+		t.Fatalf("applied config differs from review: %+v (%v)", cfg, err)
+	}
+	if method != "box.create" {
+		t.Fatalf("apply used %s", method)
+	}
+}
+
+func TestTemplatePreviewRouteCannotDispatchCreate(t *testing.T) {
+	req := controller.Request{ID: "preview-fixture-request", Method: templatePreviewMethod, Space: "default", Args: []string{"ivy"}, Dash: -1,
+		Flags: map[string][]string{"template": {"builtin/chat-reviewer"}, "expect-preview": {"stale"}}}
+	for _, values := range [][]string{nil, {"false"}, {"true", "false"}} {
+		req.Flags["preview"] = values
+		if _, err := controllerCommandArgs(newRootCmd(), req); err == nil {
+			t.Fatalf("read-only route accepted create flags: %v", values)
+		}
+	}
+}
+
+func TestTemplatePreviewDoesNotOfferVMRecreation(t *testing.T) {
+	cmd := newClientRootCmd()
+	create, _, err := cmd.Find([]string{"box", "create"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !commandNeedsVMCompatibility(create) {
+		t.Fatal("ordinary create lost its compatibility preflight")
+	}
+	if err := create.Flags().Set("template", "builtin/chat-reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	if commandNeedsVMCompatibility(create) {
+		t.Fatal("a bound template request can offer VM replacement before validating its preview")
+	}
+}
+
+func TestBoxTemplateCompletionUsesHostCatalog(t *testing.T) {
+	stubOperatorClient(t, nil)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, boxtemplate.TemplateCatalog, "reviewer")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, boxtemplate.ManifestFile), []byte("agent: none\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	savedTarget := selectCompletionTarget
+	t.Cleanup(func() { selectCompletionTarget = savedTarget })
+	selectCompletionTarget = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		t.Fatal("host catalog completion contacted a controller")
+		return controllerTarget{}, nil
+	}
+	for _, action := range []string{"show", "copy"} {
+		cmd := findByPath(newClientRootCmd(), "box", "template", action)
+		for prefix, want := range map[string][]string{
+			"builtin/chat-": {"builtin/chat-reviewer"},
+			"user/re":       {"user/reviewer"},
+		} {
+			got, directive := cmd.ValidArgsFunction(cmd, nil, prefix)
+			if !slices.Equal(got, want) || directive != cobra.ShellCompDirectiveNoFileComp {
+				t.Fatalf("%s %q completion = %v (%v), want %v", action, prefix, got, directive, want)
+			}
+		}
+		got, directive := cmd.ValidArgsFunction(cmd, []string{"user/reviewer"}, "")
+		if len(got) > 0 || directive != cobra.ShellCompDirectiveNoFileComp {
+			t.Fatalf("%s offered completion after its catalog reference: %v (%v)", action, got, directive)
+		}
+	}
+}

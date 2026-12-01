@@ -37,13 +37,13 @@ rows do not create transcript messages or admit links or command cards.
 
 ## Sources
 
-1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L110-L133).
+1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L111-L136).
 2. <a id="source-2"></a> [Selected message pin action and operator check](../../internal/chatui/pins.go#L360-L398).
 3. <a id="source-3"></a> [Typed request queue, correlation and complete batch](../../internal/chatstream/pins.go#L127-L265).
-4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L217-L246).
+4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
 6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L62-L312).
-7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1207).
+7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1256).
 8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L54-L79).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L201-L210).
-10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L623-L627).
+10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L642-L645).

@@ -283,7 +283,10 @@ type Options struct {
 	// Control runs one channel or connection-availability action and answers with
 	// ControlMsg; membership and topic changes arrive as their own messages.
 	Control func(Action) tea.Cmd
-	Pins    func(PinRequest) tea.Cmd
+	// Manage reads the room's channels and boxes and runs one confirmed
+	// management step (manage.go); a nil Read offers no Manage dialog.
+	Manage ManageOptions
+	Pins   func(PinRequest) tea.Cmd
 	// RefreshChannels asks the host for its trusted catalog (CatalogMsg).
 	RefreshChannels func() tea.Cmd
 	// ResolveAttach checks, at action time, which box an authenticated
@@ -913,12 +916,27 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.imageUploaded(msg)
 	case AvailabilityMsg:
 		m.availability(msg)
+	case ManageSnapshotMsg:
+		m.manageSnapshot(msg)
+		return m, nil
+	case ManageResultMsg:
+		return m, m.manageResult(msg)
+	case TemplatesMsg:
+		m.manageTemplates(msg)
+		return m, nil
+	case RolesMsg:
+		m.manageRoles(msg)
+		return m, nil
+	case TemplatePreviewMsg:
+		m.managePreview(msg)
+		return m, nil
 	case MembersMsg:
 		if m.deletedView(msg.Channel) {
 			break
 		}
 		m.within(msg.Channel, func() {
 			m.observeMembers(slices.Clone(msg.Members))
+			m.rosterSeen = true
 			m.channelView.pins.roster = m.channelView.pins.joined
 			m.touch()
 		})
@@ -1158,7 +1176,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 		}
 		if !msg.Connected {
 			// Unknown until the next stream lists the room again.
-			m.members = nil
+			m.members, m.rosterSeen = nil, false
 			if m.reconnecting && msg.Err == nil {
 				m.onLive(func() { m.loadingOlder, m.historyEnd = false, false })
 			}
@@ -2094,6 +2112,9 @@ func (m *Model) draftSendBlock() string {
 		if m.deleted {
 			return m.name + " was deleted; this view is read-only. Draft retained"
 		}
+		if m.membership == "archived" {
+			return m.name + " is archived; restore it and rejoin. Draft retained"
+		}
 		return "You are not in " + m.name + "; /join " + m.name + " to write here. Draft retained"
 	case m.inflight != "" || m.pending != nil:
 		return "A send or channel action is unresolved; inspect it before sending again"
@@ -2314,7 +2335,7 @@ func (m *Model) scrollUp(rows int) tea.Cmd {
 	if atTop && m.historyEnd {
 		m.say(levelInfo, "Beginning of retained history")
 	}
-	if !atTop || m.loadingOlder || m.historyEnd || m.opts.LoadOlder == nil || !m.connected || m.deleted {
+	if !atTop || m.loadingOlder || m.historyEnd || m.opts.LoadOlder == nil || !m.connected || m.deleted || m.membership == "archived" {
 		return nil
 	}
 	oldest := ""

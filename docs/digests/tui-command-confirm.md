@@ -13,9 +13,9 @@ attach to. The flags
 are kept as written. A stopped or unverified exec target stays Copy: liveness
 first, then the classifier's own mode, whatever privileged or server signals. The line names the card's pane's space, or another
 space (asked first: the host commands and other spaces digest, with `space
-list`, `box list --all-spaces`, `space stop` and `box cp`), and a box needs a
-declaration ID (a named read of another space resolves its box by name, as
-the box lifecycle and read chips digest says). [1](#source-1)
+list`, `box list --all-spaces`, `space stop` and `box cp`). Named reads and
+lifecycle lines can use a box name when the declaration has no ID.
+Other box lines need a declaration ID. [1](#source-1)
 
 [FACT] The chip reads `⚠ Confirm · dev/review · 4f2a91c0`. It carries the
 losses the popup names, made from the box's facts in `box.run-target`:
@@ -64,7 +64,7 @@ edit.
 [FACT] The controller caps only a Run to the box operator rules; an operator
 stays under them whatever it sends. For a Confirm it refuses another line or
 class at admission. Under the native lock, before the first effect, it reads
-the box again and needs the same declaration ID, and for exec a running,
+the box again. It checks any bound declaration ID, and for exec a running,
 verified runtime. The losses made again from the command's own flags must
 equal the confirmed ones. Otherwise nothing is run or removed, and the
 refusal says what changed, for example a /workdir now VM-local.
@@ -72,9 +72,9 @@ refusal says what changed, for example a /workdir now VM-local.
 
 ## Sources
 
-1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L124) — `runLines`, `presentWarning` (L316), `classFits` (L498); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
-2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L740) — `runTarget`, `verdictRunTarget`.
+1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L124) — `runLines`, `presentWarning` (L320), `classFits` (L502); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
+2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L743) — `runTarget`, `verdictRunTarget`.
 3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L204) — `openPresentConfirm`, `presentLosses`, `presentKey`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go and present_confirm_review*_test.go.
-4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1793) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
+4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1811) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L72) — `Present`, `PresentConfirm`, `Authorize`.
-6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L856) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.
+6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L859) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

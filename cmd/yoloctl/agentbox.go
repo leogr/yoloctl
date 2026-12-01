@@ -21,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
@@ -54,6 +55,8 @@ func newAgentboxCmd() *cobra.Command {
 	}
 	cmd.AddCommand(
 		newAgentboxCreateCmd(),
+		newBoxTemplateCmd(),
+		newBoxRoleCmd(),
 		newAgentboxCopyCmd(),
 		newAgentboxCPCmd(),
 		newAgentboxStartCmd(),
@@ -969,6 +972,7 @@ func newAgentboxCreateCmd() *cobra.Command {
 		opts     agentboxCreateOptions
 		specs    agentboxCreateSpecs
 		operator bool
+		template templateCreateFlags
 	)
 	cmd := &cobra.Command{
 		Use:   "create BOX",
@@ -1018,6 +1022,9 @@ space VM. Only the host starts it; space operators may declare it with
 			if err := validateAgentboxName(opts.Name); err != nil {
 				return err
 			}
+			if template.Reference != "" {
+				specs.clearExplicitEmptyCollections()
+			}
 			ports, err := parsePortFlags(specs.Ports)
 			if err != nil {
 				return err
@@ -1038,6 +1045,9 @@ space VM. Only the host starts it; space operators may declare it with
 				return err
 			}
 			if err := resolveSpaceFlag(cmd, &opts.Space); err != nil {
+				return err
+			}
+			if err := resolveCreateTemplate(cmd, &opts, template); err != nil {
 				return err
 			}
 			// Resolve --agent / --account into the stored Agent + Account
@@ -1072,11 +1082,14 @@ space VM. Only the host starts it; space operators may declare it with
 			// --workdir-mode ephemeral overrides to VM-local storage. The space
 			// owns its mounts, so create never adds one — preflight validates the
 			// resolved workdir is under a live grant.
-			wd, err := resolveEffectiveWorkdir(opts.Space, opts.Name, opts.Workdir, opts.WorkdirMode, cmd.ErrOrStderr())
+			wd, err := resolveCreateWorkdir(opts.Space, opts.Name, opts.Workdir, opts.WorkdirMode, opts.template == nil)
 			if err != nil {
 				return err
 			}
 			opts.workdir = wd
+			if template.Preview {
+				return showTemplatePreview(cmd, opts, template.JSON)
+			}
 			// --manifest-only writes the YAML without touching runtime, so it
 			// does not require (or start) the space VM.
 			if !opts.ManifestOnly {
@@ -1089,6 +1102,10 @@ space VM. Only the host starts it; space operators may declare it with
 			}
 			var agentUpdated bool
 			if err := createAgentbox(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
+				var stale *staleTemplatePreview
+				if errors.As(err, &stale) {
+					return errors.Join(err, printTemplatePreview(cmd.OutOrStdout(), stale.current, true))
+				}
 				return err
 			}
 			if opts.ManifestOnly {
@@ -1098,6 +1115,7 @@ space VM. Only the host starts it; space operators may declare it with
 		},
 	}
 	registerAgentboxCreateFlags(cmd, &opts, &specs)
+	registerTemplateCreateFlags(cmd, &template)
 	cmd.Flags().BoolVar(&operator, "operator", false, "Apply the space operator preset: yolo.space.operator + yolo.chat.skill, open networking unless explicitly disabled, and the usual space-default workdir. Grants full box authority, including other accounts/credentials, stronger grants, delegation and destruction.")
 	return cmd
 }
@@ -1149,9 +1167,11 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 
 // agentboxCreateOptions is the input to the shared createAgentbox core.
 type agentboxCreateOptions struct {
-	Space string
-	Name  string
-	Image string
+	template    *resolvedCreateTemplate
+	defaultRole *boxrole.Snapshot
+	Space       string
+	Name        string
+	Image       string
 	// Workdir is the raw --workdir flag value (host path, may be ".").
 	// WorkdirMode selects host (default) or ephemeral (VM-local) storage;
 	// the resolved block lands in workdir.
@@ -1375,6 +1395,10 @@ func parseEnvFlags(specs []string) (map[string]agentbox.EnvVar, error) {
 // default. The resolved host path is NOT yet checked against the space's
 // grants; preflight does that before anything is saved.
 func resolveEffectiveWorkdir(spaceName, agentboxName, workdirFlag, workdirMode string, notice io.Writer) (agentbox.Workdir, error) {
+	return resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode, true)
+}
+
+func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode string, create bool) (agentbox.Workdir, error) {
 	switch workdirMode {
 	case "", agentbox.WorkdirModeHost:
 		// fall through to host resolution below.
@@ -1403,7 +1427,7 @@ func resolveEffectiveWorkdir(spaceName, agentboxName, workdirFlag, workdirMode s
 		// The host's "using space:" line already named the space.
 		cliNotice(logging.Box, "default workdir %s (override with --workdir PATH or --workdir-mode ephemeral)", workdir)
 	}
-	return buildWorkdir(agentboxName, workdir, agentbox.WorkdirModeHost)
+	return resolveHostWorkdir(workdir, create)
 }
 
 func buildWorkdir(name, workdir, workdirMode string) (agentbox.Workdir, error) {
@@ -1416,22 +1440,29 @@ func buildWorkdir(name, workdir, workdirMode string) (agentbox.Workdir, error) {
 		return agentbox.Workdir{}, asUserError(errors.New(
 			"a workdir is required: pass --workdir PATH (use --workdir . for the current directory) or --workdir-mode ephemeral for VM-local storage"))
 	default:
-		expanded, err := expandUserPath(workdir)
-		if err != nil {
-			return agentbox.Workdir{}, asUserError(err)
-		}
-		wd, exists, err := agentbox.NewHostWorkdir(expanded)
-		if err != nil {
-			return agentbox.Workdir{}, asUserError(err)
-		}
-		if !exists {
-			if err := os.MkdirAll(wd.Canonical, 0o755); err != nil {
-				return agentbox.Workdir{}, asUserError(fmt.Errorf("create workdir %s: %w", wd.Canonical, err))
-			}
-			cliNotice(logging.Box, "created host workdir %s (will mount at /workdir)", wd.Canonical)
-		}
-		return wd, nil
+		return resolveHostWorkdir(workdir, true)
 	}
+}
+
+func resolveHostWorkdir(workdir string, create bool) (agentbox.Workdir, error) {
+	expanded, err := expandUserPath(workdir)
+	if err != nil {
+		return agentbox.Workdir{}, asUserError(err)
+	}
+	wd, exists, err := agentbox.NewHostWorkdir(expanded)
+	if err != nil {
+		return agentbox.Workdir{}, asUserError(err)
+	}
+	if !exists && create {
+		if err := os.MkdirAll(wd.Canonical, 0o755); err != nil {
+			return agentbox.Workdir{}, asUserError(fmt.Errorf("create workdir %s: %w", wd.Canonical, err))
+		}
+		cliNotice(logging.Box, "created host workdir %s (will mount at /workdir)", wd.Canonical)
+	}
+	if !exists && !create {
+		return agentbox.Workdir{}, asUserError(fmt.Errorf("workdir %s does not exist on a live space mount", wd.Canonical))
+	}
+	return wd, nil
 }
 
 // flagChanged is cmd.Flag(name).Changed with a nil-safety net for
@@ -1740,6 +1771,7 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		AgentExtraArgs:  append([]string(nil), opts.AgentExtraArgs...),
 		NoTeamSkill:     opts.NoTeamSkill,
 		NoDefaultPrompt: opts.NoDefaultPrompt,
+		DefaultRole:     opts.defaultRole,
 		SessionCommand:  append([]string(nil), opts.SessionCommand...),
 		Workdir:         opts.workdir,
 		Resources:       agentbox.Resources{CPUs: opts.CPUs, Memory: opts.Memory},
@@ -1762,6 +1794,9 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 	}
 	if opts.AgentSessionResume != "" {
 		cfg.AgentSession = &agentbox.AgentSession{Resume: opts.AgentSessionResume}
+	}
+	if opts.template != nil {
+		cfg.DefaultRole = opts.template.role
 	}
 
 	// Every declared name must resolve before any caller persists this config:
@@ -1933,6 +1968,15 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	cfg, stateMount, err := buildAgentboxConfig(ctx, opts)
 	if err != nil {
 		return err
+	}
+	if opts.template != nil {
+		preview, err := buildTemplatePreview(ctx, opts, cfg)
+		if err != nil {
+			return err
+		}
+		if err := requireTemplatePreview(opts.template.expect, preview); err != nil {
+			return err
+		}
 	}
 
 	// Manifest-only creation validates the scoped account without VM work.

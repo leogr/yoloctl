@@ -20,6 +20,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -98,8 +99,9 @@ type Config struct {
 	// Non-secret only: argv is visible in process listings.
 	AgentExtraArgs []string `yaml:"agent_extra_args,omitempty"`
 
-	NoTeamSkill     bool `yaml:"no_team_skill,omitempty"`
-	NoDefaultPrompt bool `yaml:"no_default_prompt,omitempty"`
+	NoTeamSkill     bool              `yaml:"no_team_skill,omitempty"`
+	NoDefaultPrompt bool              `yaml:"no_default_prompt,omitempty"`
+	DefaultRole     *boxrole.Snapshot `yaml:"default_role,omitempty"`
 
 	// AgentSession selects how yoloctl owns the agent's conversation identity
 	// when its profile declares a session block. Nil leaves the policy unset:
@@ -508,6 +510,12 @@ func (c *Config) validateAccount() error {
 //   - Mounts have absolute Source + Target
 //   - Env keys are non-empty (values are literal, non-secret by convention)
 func (c *Config) Validate() error {
+	if err := c.DefaultRole.Validate(); err != nil {
+		return fmt.Errorf("default role: %w", err)
+	}
+	if err := validateRoleMountTargets(c); err != nil {
+		return err
+	}
 	if err := ValidateChatMountTargets(c); err != nil {
 		return err
 	}

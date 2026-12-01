@@ -79,7 +79,7 @@ confinement or AIRC connection proof.
 
 ## Sources
 
-1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L43) — `controllerOperations`, `runControllerWorker`.
+1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L44) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
 3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L59) — `runControllerChatRuntime`, enrollment/apply/recreate.
 4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L90) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
@@ -91,7 +91,7 @@ confinement or AIRC connection proof.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L18) — allowlist, scope, first human identity and self-recreation preflight.
 11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L128) — `callChatControllerInto`.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L102) — `execInAgentboxInteractive`.
-13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L297) — `maybeAutoAttach`.
+13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L300) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.
 15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay.

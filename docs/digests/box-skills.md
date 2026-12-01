@@ -2,6 +2,7 @@
 
 Verification: `08f48ee0594d1f1543434d89bf948e4b28078d0a` and accompanying box skill delivery changes.
 Workflow pages verified at `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
+Channel setup workflow verified at `b7fc6130` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill and prompt pages under `/opt/yoloctl/box-skills`. Four
@@ -38,6 +39,20 @@ coordinator reads the project's standing tasks and current directives.
 After restart the coordinator checks which standing tasks are running or
 scheduled before resuming them. [7](#source-7)
 
+[FACT] The setup reference gives the coordinator an Apply all / Edit / Skip
+proposal in `#space`. Apply all runs the reviewed CLI steps within the
+coordinator's operator grant. Host steps are offered to the person as
+Confirm cards. Setup records applied access, role delivery, runtime binds,
+JOIN and READY separately. The coordinator and team references keep
+conversational delegation, withdrawal and per-channel assignments in
+project notes linked from `TEAM.md`. The chat reference uses one named
+connection and listener across channels. [7](#source-7)
+
+[FACT] The stage reference gives DevOps one reusable agentless
+`stage-<project>` box with a recorded reset and project exceptions.
+It covers template preview, host confirmation for a privileged start,
+a private SSH alias and a throwaway space for VM-wide tests. [7](#source-7)
+
 [FACT] An agent box also mounts the controller prompt directory read-only
 at `/usr/local/share/yoloctl/prompt`. On a managed start, including resume,
 a profile’s `default_prompt` passes the mounted file or directory by
@@ -56,18 +71,18 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 
 ## Sources
 
-1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L503) — publishes before serving.
+1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L512) — publishes before serving.
 2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
-3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L13) — exact selection and read-only mount targets.
+3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L18) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L150) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L31) — upstream client, server and skill.
-7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — `BoxTeamSkill` includes `assets/team/yolo-team/`: rule 8 in `SKILL.md` L53–L56, the board and archive in `references/team.md` L93–L132, standing tasks and directives at L134–L156, fingerprint at L158 onward, coordinator startup and withdrawal in `references/coordinator.md` L37–L56, migration proposals at L81 onward, presence and topic at L118–L127, and chat guidance in `references/chat.md` L34 onward.
+7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — rule 8 in `SKILL.md` L53–L56. Under `assets/team/yolo-team/references/`: board, standing tasks, fingerprint and channel notes in `team.md` L93–L183. Startup and directives, migration, presence and delegation in `coordinator.md` L37–L56, L81–L95, L118–L127 and L149–L175. Quick start in `setup.md` L6–L40. Chat guidance in `chat.md` L8–L20 and L35–L62. Stage setup and reset in `stage.md` L1–L17.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L786) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L346) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L446) — read-only `/usr`.
-12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L29-L50) — classifies and compares inspected skill mounts.
+12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L39-L62) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L52) — resolved mounts on the confined container.
 14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L372-L374) — the same resolved mounts.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.

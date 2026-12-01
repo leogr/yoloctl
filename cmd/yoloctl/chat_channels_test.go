@@ -21,7 +21,7 @@ import (
 
 func TestChatChannelTypedRequestsAreStrict(t *testing.T) {
 	room, channel, member, box := managedchat.NewID(), managedchat.NewID(), managedchat.NewID(), managedchat.NewID()
-	create := `{"room_id":"` + room + `","channel":"#build","generation":7}`
+	create := `{"room_id":"` + room + `","channel":"#build","generation":7,"members":[]}`
 	edit := `{"room_id":"` + room + `","channel_id":"` + channel + `","member_id":"` + member + `","box_id":"` + box + `","generation":7}`
 	for _, test := range []struct{ method, raw string }{{"chat.channel.list", `{}`}, {"chat.channel.create", create}, {"chat.channel.add", edit}, {"chat.channel.remove", edit}} {
 		if _, err := decodeChatChannelRequest(test.method, []byte(test.raw)); err != nil {

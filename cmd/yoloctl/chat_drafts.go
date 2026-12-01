@@ -20,12 +20,13 @@ import (
 	"github.com/leogr/yoloctl/internal/chatdrafts"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"golang.org/x/sys/unix"
 )
 
 // Unsent chat drafts remembered on this computer: one private (0600) file per
 // chat room under <config root>/chat/drafts/<room>.json, scoped by account and
-// channel. Draft text is never written to logs or stderr.
+// channel identity. Draft text is never written to logs or stderr.
 
 const chatDraftsVersion = 1
 
@@ -40,9 +41,10 @@ func chatCloseRequests() (<-chan os.Signal, func()) {
 }
 
 type chatDraftKey struct {
-	room    string
-	account string
-	channel string
+	room      string
+	account   string
+	channel   string
+	channelID string
 }
 
 // chatDraftWriter serializes draft persistence off the UI loop, coalescing
@@ -67,7 +69,7 @@ func (w *chatDraftWriter) enqueue(room, account, channel string, draft chatui.Dr
 	if w.wake == nil {
 		w.wake = make(chan struct{}, 1)
 	}
-	key := chatDraftKey{room: room, account: account, channel: strings.ToLower(channel)}
+	key := chatDraftKey{room: room, account: account, channel: strings.ToLower(channel), channelID: draft.ChannelID}
 	w.pending[key] = draft
 	w.uncommitted[key] = draft
 	if !w.running {
@@ -117,30 +119,48 @@ func (w *chatDraftWriter) loop() {
 	}
 }
 
-func (w *chatDraftWriter) load(room, account string) map[string]chatui.Draft {
+func (w *chatDraftWriter) load(room, account string, channels map[string]string, reused map[string]bool) map[string]chatui.Draft {
 	// Snapshot first so a write finishing during the file read cannot leave
 	// the reader with stale disk data and no pending edit to cover it.
-	edits := make(map[string]chatui.Draft)
+	edits := make(map[chatDraftKey]chatui.Draft)
 	w.mu.Lock()
 	for key, draft := range w.uncommitted {
 		if key.room == room && key.account == account {
-			edits[key.channel] = draft
+			edits[key] = draft
 		}
 	}
 	w.mu.Unlock()
 
-	saved, err := loadChatDrafts(room, account)
-	if err != nil {
-		saved = make(map[string]chatui.Draft)
-	}
-	for channel, draft := range edits {
-		if draft.Text == "" {
-			delete(saved, channel)
-		} else {
-			saved[channel] = draft
+	saved := make(map[chatDraftKey]chatui.Draft)
+	if path, err := chatdrafts.Path(room); err == nil {
+		if file, err := readChatDrafts(path, room); err == nil {
+			for _, entry := range file.Entries {
+				if entry.Account == account {
+					key := chatDraftKey{room: room, account: account, channel: strings.ToLower(entry.Channel), channelID: entry.ChannelID}
+					saved[key] = entry.Draft
+				}
+			}
 		}
 	}
-	return saved
+	for key, draft := range edits {
+		saved[key] = draft
+	}
+	selected := make(map[string]chatui.Draft)
+	for channel, id := range channels {
+		key := chatDraftKey{room: room, account: account, channel: channel, channelID: id}
+		draft, found := saved[key]
+		if !found && !reused[channel] {
+			// A name-only draft predates identity binding. A recorded
+			// deletion makes its original identity ambiguous.
+			key.channelID = ""
+			draft = saved[key]
+		}
+		if draft.Text != "" {
+			draft.ChannelID = id
+			selected[channel] = draft
+		}
+	}
+	return selected
 }
 
 func (w *chatDraftWriter) finish(ctx context.Context, errw io.Writer) {
@@ -180,7 +200,8 @@ func chatDrafts(s *chatSession, header chatstream.Header) chatui.DraftOptions {
 	room, account := header.RoomID, header.SelfAccount
 	scope := room + "\x00" + account
 	o := chatui.DraftOptions{
-		Scope: scope,
+		Scope:        scope,
+		BindChannels: true,
 		Save: func(channel string, draft chatui.Draft) tea.Cmd {
 			if room == "" || account == "" || channel == "" {
 				return nil
@@ -192,7 +213,21 @@ func chatDrafts(s *chatSession, header chatstream.Header) chatui.DraftOptions {
 	if room == "" || account == "" {
 		return o
 	}
-	o.Drafts = s.draftWrites.load(room, account)
+	channels := make(map[string]string, len(header.Channels)+len(header.ArchivedChannels))
+	for _, channel := range header.Channels {
+		channels[channel.Name] = channel.ID
+	}
+	for _, channel := range header.ArchivedChannels {
+		channels[channel.Name] = channel.ID
+	}
+	// The protected default is already unique under the room identity.
+	// Keep its existing key so another chat window can see its edits.
+	channels[managedchat.DefaultChannel] = ""
+	reused := make(map[string]bool, len(header.DeletedChannels))
+	for _, channel := range header.DeletedChannels {
+		reused[channel.Name] = true
+	}
+	o.Drafts = s.draftWrites.load(room, account, channels, reused)
 	return o
 }
 
@@ -261,7 +296,7 @@ func setChatDraft(room, account, channel string, draft chatui.Draft) error {
 	}
 	kept := make([]chatDraftEntry, 0, len(f.Entries)+1)
 	for _, e := range f.Entries {
-		if e.Account == account && strings.EqualFold(e.Channel, channel) {
+		if e.Account == account && strings.EqualFold(e.Channel, channel) && (e.ChannelID == draft.ChannelID || e.ChannelID == "") {
 			continue
 		}
 		kept = append(kept, e)

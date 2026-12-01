@@ -1,6 +1,6 @@
 // Package spacearchive implements portable, versioned backups of declarations
-// and native account files. VM disks, runtime receipts, host projects and global
-// catalogs are outside the archive. Import always targets a new space identity.
+// and native account files, with a separate host definitions part in v2. VM
+// disks, runtime receipts and host projects stay outside the archive.
 package spacearchive
 
 import (
@@ -25,20 +25,36 @@ const MaxState = int64(16 << 30)
 const maxDeclarations = 64 << 20
 
 type Manifest struct {
-	Version     int                   `json:"version"`
-	Created     time.Time             `json:"created"`
-	Bootstrap   spaceconfig.Bootstrap `json:"bootstrap"`
-	StateSize   int64                 `json:"state_size"`
-	StateSHA256 string                `json:"state_sha256"`
+	Version         int                   `json:"version"`
+	Created         time.Time             `json:"created"`
+	Bootstrap       spaceconfig.Bootstrap `json:"bootstrap"`
+	StateSize       int64                 `json:"state_size"`
+	StateSHA256     string                `json:"state_sha256"`
+	HostDefinitions *Part                 `json:"host_definitions,omitempty"`
+}
+
+// Part describes a separately verified member of the outer archive.
+type Part struct {
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
 }
 
 func (m Manifest) Validate() error {
-	if m.Version != 1 || m.StateSize <= 0 || m.StateSize > MaxState {
+	if m.Version != 1 && m.Version != 2 || m.StateSize <= 0 || m.StateSize > MaxState {
 		return errors.New("unsupported space archive version or size")
 	}
 	sum, err := hex.DecodeString(m.StateSHA256)
 	if err != nil || len(sum) != sha256.Size {
 		return errors.New("invalid space archive checksum")
+	}
+	if (m.Version == 2) != (m.HostDefinitions != nil) {
+		return errors.New("invalid space archive host definitions part")
+	}
+	if p := m.HostDefinitions; p != nil {
+		sum, err := hex.DecodeString(p.SHA256)
+		if p.Size <= 0 || p.Size > MaxState || err != nil || len(sum) != sha256.Size {
+			return errors.New("invalid space archive host definitions size or checksum")
+		}
 	}
 	if m.Bootstrap.Import != nil || m.Bootstrap.Initializing || m.Bootstrap.DiskUUID == "" {
 		return errors.New("cannot archive an uninitialized space")
@@ -71,23 +87,30 @@ func decode(raw []byte, dst any) error {
 }
 
 func Write(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state *os.File) error {
-	if _, err := state.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	hash := sha256.New()
-	size, err := io.Copy(hash, contextReader{ctx, io.LimitReader(state, MaxState+1)})
+	return WriteWithHost(ctx, out, boot, state, nil)
+}
+
+// WriteWithHost publishes the verified state and host definitions as separate
+// archive members. An absent host part keeps the version-1 envelope.
+func WriteWithHost(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state, host *os.File) error {
+	digest, size, err := StateDigest(ctx, state)
 	if err != nil {
 		return err
 	}
-	m := Manifest{Version: 1, Created: time.Now().UTC(), Bootstrap: boot, StateSize: size, StateSHA256: hex.EncodeToString(hash.Sum(nil))}
+	m := Manifest{Version: 1, Created: time.Now().UTC(), Bootstrap: boot, StateSize: size, StateSHA256: digest}
+	if host != nil {
+		digest, size, err := StateDigest(ctx, host)
+		if err != nil {
+			return fmt.Errorf("host definitions: %w", err)
+		}
+		m.Version = 2
+		m.HostDefinitions = &Part{Size: size, SHA256: digest}
+	}
 	if err := m.Validate(); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(m)
 	if err != nil {
-		return err
-	}
-	if _, err := state.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
 	gz := gzip.NewWriter(out)
@@ -98,11 +121,13 @@ func Write(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state
 	if _, err := tw.Write(raw); err != nil {
 		return err
 	}
-	if err := tw.WriteHeader(&tar.Header{Name: "state.tar", Mode: 0600, Size: size, Typeflag: tar.TypeReg}); err != nil {
+	if err := writePart(ctx, tw, "state.tar", state, m.StateSize); err != nil {
 		return err
 	}
-	if _, err := io.Copy(tw, contextReader{ctx, state}); err != nil {
-		return err
+	if host != nil {
+		if err := writePart(ctx, tw, "host-definitions.tar", host, m.HostDefinitions.Size); err != nil {
+			return err
+		}
 	}
 	if err := tw.Close(); err != nil {
 		return err
@@ -110,9 +135,25 @@ func Write(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state
 	return gz.Close()
 }
 
-// Read validates the entire gzip/tar and checksum before the caller allocates a
-// VM. state is a caller-owned private temporary file, never an extraction path.
+func writePart(ctx context.Context, tw *tar.Writer, name string, file *os.File, size int64) error {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: size, Typeflag: tar.TypeReg}); err != nil {
+		return err
+	}
+	_, err := io.Copy(tw, contextReader{ctx, file})
+	return err
+}
+
+// Read reads a version-1 archive. Use ReadWithHost to admit host definitions.
 func Read(ctx context.Context, in io.Reader, state *os.File) (Manifest, *controller.StoreBundle, error) {
+	return ReadWithHost(ctx, in, state, nil)
+}
+
+// ReadWithHost validates the entire gzip/tar and the member digests before the
+// caller allocates a VM. state and host are caller-owned private files.
+func ReadWithHost(ctx context.Context, in io.Reader, state, host *os.File) (Manifest, *controller.StoreBundle, error) {
 	var m Manifest
 	gz, err := gzip.NewReader(contextReader{ctx, in})
 	if err != nil {
@@ -137,19 +178,16 @@ func Read(ctx context.Context, in io.Reader, state *os.File) (Manifest, *control
 	if err := m.Validate(); err != nil {
 		return m, nil, err
 	}
-	h, err = tr.Next()
-	if err != nil {
+	if m.HostDefinitions != nil && host == nil {
+		return m, nil, errors.New("space archive contains host definitions; a separate destination is required")
+	}
+	if err := readPart(tr, "state.tar", state, Part{Size: m.StateSize, SHA256: m.StateSHA256}, "space archive"); err != nil {
 		return m, nil, err
 	}
-	if h.Name != "state.tar" || h.Typeflag != tar.TypeReg || h.Size != m.StateSize {
-		return m, nil, errors.New("invalid space archive payload")
-	}
-	hash := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(state, hash), tr); err != nil {
-		return m, nil, err
-	}
-	if hex.EncodeToString(hash.Sum(nil)) != m.StateSHA256 {
-		return m, nil, errors.New("space archive checksum mismatch")
+	if m.HostDefinitions != nil {
+		if err := readPart(tr, "host-definitions.tar", host, *m.HostDefinitions, "host definitions"); err != nil {
+			return m, nil, err
+		}
 	}
 	if _, err := tr.Next(); !errors.Is(err, io.EOF) {
 		return m, nil, errors.New("unexpected space archive member")
@@ -163,11 +201,34 @@ func Read(ctx context.Context, in io.Reader, state *os.File) (Manifest, *control
 	if _, err := state.Seek(0, io.SeekStart); err != nil {
 		return m, nil, err
 	}
+	if m.HostDefinitions != nil {
+		if _, err := host.Seek(0, io.SeekStart); err != nil {
+			return m, nil, err
+		}
+	}
 	bundle, err := inspectState(ctx, state, &m.Bootstrap, nil)
 	if err != nil {
 		return m, nil, err
 	}
 	return m, bundle, nil
+}
+
+func readPart(tr *tar.Reader, name string, file *os.File, part Part, label string) error {
+	h, err := tr.Next()
+	if err != nil {
+		return err
+	}
+	if h.Name != name || h.Typeflag != tar.TypeReg || h.Size != part.Size {
+		return fmt.Errorf("invalid %s payload", label)
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(file, hash), tr); err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != part.SHA256 {
+		return fmt.Errorf("%s checksum mismatch", label)
+	}
+	return nil
 }
 
 func zeroTail(r io.Reader) error {

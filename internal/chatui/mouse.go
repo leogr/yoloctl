@@ -433,6 +433,10 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			m.toggleFilterChoice()
 			return nil
 		}
+		if m.overlay != nil && m.overlay.kind == overlayManage {
+			m.overlay.index, m.overlay.manage.focus = h.item, -1
+			return m.overlayActivate(-1)
+		}
 		if m.overlay != nil && (m.overlay.kind == overlaySettings && m.overlay.nick == nil || m.overlay.kind == overlayChannels) {
 			m.overlay.index = h.item
 			return m.overlayActivate(-1)

@@ -316,21 +316,40 @@ func TestControllerBoxCommandInventoryAndSharedSurface(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	service, client := newRootCmd(), newClientRootCmd()
 	box := findByPath(service, "box")
-	if len(box.Commands()) != 21 {
+	if len(box.Commands()) != 23 {
 		t.Fatalf("update controller inventory for %d box commands", len(box.Commands()))
 	}
+	groups := map[string][]string{
+		"cache":    {"clear"},
+		"role":     {"assign", "import", "show"},
+		"template": {"copy", "list", "show"},
+	}
+	var leaves []*cobra.Command
 	for _, cmd := range box.Commands() {
-		if cmd.Name() == "cache" {
-			cmd = findByPath(service, "box", "cache", "clear")
-			if cmd == nil {
-				t.Fatal("cache clear command missing")
-			}
+		children, grouped := groups[cmd.Name()]
+		if !grouped {
+			leaves = append(leaves, cmd)
+			continue
 		}
+		if len(cmd.Commands()) != len(children) {
+			t.Fatalf("update controller inventory for %s", cmd.CommandPath())
+		}
+		for _, name := range children {
+			child := findByPath(service, "box", cmd.Name(), name)
+			if child == nil {
+				t.Fatalf("missing %s %s", cmd.CommandPath(), name)
+			}
+			leaves = append(leaves, child)
+		}
+	}
+	for _, cmd := range leaves {
 		method := commandMethod(cmd)
+		hostLocal := false
 		switch method {
-		case "box.cp":
+		case "box.cp", "box.role.import", "box.template.copy":
+			hostLocal = true
 			if _, registered := controllerOperations[method]; registered {
-				t.Fatal("box.cp must stay host-local")
+				t.Fatalf("%s must stay host-local", method)
 			}
 		case "box.use":
 			// Finite box use is a local driver of public attach, not another
@@ -342,7 +361,7 @@ func TestControllerBoxCommandInventoryAndSharedSurface(t *testing.T) {
 		case "box.edit":
 			method += ".apply"
 		}
-		if method != "box.cp" && !controllerOperations[method].BoxAllowed {
+		if !hostLocal && !controllerOperations[method].BoxAllowed {
 			t.Fatalf("%s not authorized", method)
 		}
 		other := findByPath(client, strings.Split(commandMethod(cmd), ".")...)

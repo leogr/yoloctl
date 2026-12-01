@@ -165,6 +165,23 @@ If you notice that your skill differs from it, tell the coordinator; do not chan
 cd /usr/local/share/yoloctl/skills/yolo-team && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12
 ```
 
+## Channel teams
+
+The main coordinator links channel notes from the project `TEAM.md` and
+shares that index in `#space`. Give each entry the space, room and channel
+IDs and a note path in the authorized project folder. Use the native room
+snapshot for current access, operators and lifecycle. The channel's
+coordinator keeps assignments, delegation message references, receipts and
+outstanding steps in the linked notes. Link the relevant tickets in the
+project board. A box in two channels can have a different role in each.
+
+Removing a member from a channel removes that channel's access. Destroying a
+box affects its other teams too. Archive keeps the channel's retained
+conversation. Review the exact intended readers before restore. Purge is a
+separate permanent action. After independent import, open the destination
+room, verify its applied roster and operators, relink the notes to the new
+identities and confirm any continuation of delegated work in conversation.
+
 ## With no team
 
 A single agent working with one person needs none of this page: do the task

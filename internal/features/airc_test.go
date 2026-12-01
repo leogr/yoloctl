@@ -19,11 +19,11 @@ func TestAIRCReviewedSourceAndPackaging(t *testing.T) {
 	}
 	// The published archive hashes match the release's SHA256SUMS asset.
 	want := map[string]aircrelease.Asset{
-		"amd64": {URL: "https://github.com/leogr/airc/releases/download/v0.2.0/airc-linux-amd64.tar.gz", SHA256: "b889e6aa6221dc05745b8670a44e32624fae1c7965f6c1f4db24af00e5fc481f"},
-		"arm64": {URL: "https://github.com/leogr/airc/releases/download/v0.2.0/airc-linux-arm64.tar.gz", SHA256: "f06eb72806857f8b0592778eef26476adf62f5592d3f030c90bfd80fb427d7e2"},
+		"amd64": {URL: "https://github.com/leogr/airc/releases/download/v0.3.0/airc-linux-amd64.tar.gz", SHA256: "d48d2890a723f522fc590122008185ee4fbd0cdf60df80b452598372856368be"},
+		"arm64": {URL: "https://github.com/leogr/airc/releases/download/v0.3.0/airc-linux-arm64.tar.gz", SHA256: "5dd331477ffd0ef64f30b59c883b8228f7b2a9dd8db4e3bbe63a94204f3968ca"},
 	}
-	if manifest.Release != "v0.2.0" || manifest.Revision != "7554c061154ae475d7847feb813bd9add1b6a2a8" || !maps.Equal(manifest.Assets, want) {
-		t.Fatalf("AIRC must install the published v0.2.0 release assets: %+v", manifest)
+	if manifest.Release != "v0.3.0" || manifest.Revision != "79e72428a691beb627c8d18c85f12d07dc8cb22f" || !maps.Equal(manifest.Assets, want) {
+		t.Fatalf("AIRC must install the published v0.3.0 release assets: %+v", manifest)
 	}
 	for _, name := range []string{"yolo.chat.skill"} {
 		f, err := Lookup(name)

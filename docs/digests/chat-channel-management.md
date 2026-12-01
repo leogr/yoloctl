@@ -1,0 +1,81 @@
+# Channel management in Chat
+
+Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior.
+
+[FACT] In a host TUI's chat view the Channels dialog has a **Manage…** row; a
+box's TUI offers none, since one of its reads, `box.run-target`, is host-only. It opens one dialog that lists the active channels, then
+the archived ones. A channel opens its **Team**: each member with
+"coordinator" when it is a channel operator that also holds
+`yolo.space.operator` (or which half it is missing), its role there (the channel's assignment from `box role show`, else
+its box default, labelled), whether it joined (unknown until this view has seen
+that channel's roster, and again after this client leaves or is kicked), and the other channels it is in. A long detail wraps under its column. A
+role read answers only the Team visit that asked. A member opens **Box
+details**, which repeats its role.
+An archived channel opens with its last readers picked, for **Restore** or
+**Purge history**. #space offers no Archive, and an unfinished archive,
+restore or purge is named with `chat ensure` as its remedy while no lifecycle
+action is offered. [1](#source-1) [2](#source-2)
+
+[FACT] Every effect first shows a confirmation that names it, with Cancel
+focused; Esc, Cancel and a held Enter run nothing. Add box names the #space
+access an enrollment gives and the box's other channels. Remove keeps the box
+and its other channels. Destroy names every channel it leaves, each channel
+left with no other coordinator, and the container data that is lost. Start of
+a privileged box adds the host Start card's warning about root in the space
+VM. A long confirmation scrolls with the keys while Cancel keeps focus, and
+both Restore routes start from the archived channel's last readers. Readers
+of a new or restored channel are boxes already in the room; the others are
+named, to be added with Add box, which enrolls them. Recreate to
+apply credentials is offered apart, only for a box whose saved enrollment
+still needs a recreate, and is never chosen for the person. [2](#source-2)
+
+[FACT] A confirmed action runs one step at a time and works out the next one
+from facts read again after each, so a stopped setup resumes by the same
+action: a declared box is enrolled first, then added at the fresh generation,
+and an enrolled box is only added. The member must carry the box's
+declaration ID. Added means the server's applied generation equals the
+desired one with the member in the channel. A run is bound to the room,
+channel ID and declaration the person confirmed (for a template box, the one
+its create made); a fresh generation is accepted, but a replaced room, channel
+or box gets no further step. Each reply carries its action's token, so a late
+reply never finishes another action, and the dialog does not close while a
+step runs. A step that succeeded runs once: when a later read shows someone
+changed it, the dialog says so instead of repeating it. A template preview
+reaches only the form that asked (its channel and form token); one for a form
+left since is dropped. Buttons wrap onto more rows rather than drop off. The
+list follows its selection after a key or a new page; the wheel moves only
+the view. Review takes the highlighted box. A page whose channel or box is gone (after a purge or destroy)
+gives way to the nearest page that still applies. A lost or unread outcome runs
+nothing more until a fresh read. [3](#source-3) [2](#source-2)
+
+[FACT] **Create box from template** previews the box with the host's `box
+create … --manifest-only --preview --json` and lists every resolved setting
+with its origin, including each egress grant with its hosts, ports, programs
+and whether encoded slashes are allowed. It then declares the box with
+`--expect-preview` (no container), enrolls it and adds it. Starting it is its
+own step, `box start BOX --no-attach`, in Box details. [4](#source-4)
+[5](#source-5)
+
+[FACT] Each step runs as the CLI command a person could type, as a child of
+the view's binary with the view's own authority, carrying the snapshot's
+`--expect-room`, `--expect-generation` and, for an existing channel,
+`--expect-channel`. Destroy carries the same ⚠ Confirm claim as a command
+card's popup (declaration ID and destroy losses), so the worker's under-lock
+check refuses a replaced box; it needs the host window's disk. A user-status
+exit is a refusal; any other failure is an unknown outcome. [5](#source-5)
+
+[FACT] The facts are `chat channel list --json`, `chat status --json` and
+`box list --json`, run the same way, plus each declaration ID and privileged
+fact from `box.run-target`, read 64 names at a time. A box is enrolled when an unrevoked member identity carries
+its name; that identity's box ID is kept apart so a mismatch refuses the add.
+A box counts as a space operator when it is a channel operator anywhere, as
+channel operators are derived from that capability. [6](#source-6)
+
+## Sources
+
+1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L209) — `ManageSnapshot`, `Coordinator`; the picker row in `channelPickerRows` (overlay.go); tests in manage_test.go.
+2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L776) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
+3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L241) — `addProgress`, `nextAddStep`; tests in manage_test.go.
+4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.
+5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
+6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L43) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.

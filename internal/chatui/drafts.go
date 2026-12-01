@@ -8,9 +8,10 @@ import (
 
 // Draft is the unsent composer text and its reply behavior.
 type Draft struct {
-	Text    string `json:"text"`
-	ReplyTo string `json:"reply_to,omitempty"`
-	Literal bool   `json:"literal,omitempty"`
+	Text      string `json:"text"`
+	ReplyTo   string `json:"reply_to,omitempty"`
+	Literal   bool   `json:"literal,omitempty"`
+	ChannelID string `json:"channel_id,omitempty"`
 }
 
 // DraftOptions carries remembered unsent drafts for the current room and
@@ -18,9 +19,10 @@ type Draft struct {
 // Draft text is private user input: it is never sent over the chat transport
 // or written to logs.
 type DraftOptions struct {
-	Scope  string           // room + "\x00" + account; binds writes to this scope
-	Drafts map[string]Draft // initial saved drafts by canonical channel name
-	Save   func(channel string, draft Draft) tea.Cmd
+	Scope        string           // room + "\x00" + account; binds writes to this scope
+	BindChannels bool             // managed chats save non-default drafts with a catalog identity
+	Drafts       map[string]Draft // saved drafts by canonical channel name
+	Save         func(channel string, draft Draft) tea.Cmd
 }
 
 func (m *Model) seedDrafts(opts DraftOptions) {
@@ -33,7 +35,6 @@ func (m *Model) seedDrafts(opts DraftOptions) {
 			continue
 		}
 		m.savedDrafts[key] = draft
-		m.lastSavedDraft[key] = draft
 	}
 	for _, name := range m.order {
 		if v := m.views[name]; v != nil {
@@ -70,8 +71,12 @@ func (m *Model) restoreDraft(v *channelView) {
 	if !ok {
 		return
 	}
+	id := v.channelID
+	if draft.ChannelID != "" && id == "" {
+		return // wait for the channel's trusted catalog identity
+	}
 	delete(m.savedDrafts, v.name)
-	if v.editor.text != "" {
+	if v.editor.text != "" || draft.ChannelID != "" && draft.ChannelID != id {
 		return
 	}
 	cleaned, err := cleanInput(draft.Text)
@@ -147,6 +152,9 @@ func (m *Model) syncDrafts() tea.Cmd {
 		if v == nil {
 			continue
 		}
+		if v.channelID == "" && m.opts.Drafts.BindChannels && v.name != m.opts.Channel {
+			continue // the managed view has not received this channel's identity
+		}
 		// Do not overwrite an unapplied saved draft for a channel we haven't
 		// restored yet.
 		if _, pending := m.savedDrafts[v.name]; pending {
@@ -157,6 +165,7 @@ func (m *Model) syncDrafts() tea.Cmd {
 			continue
 		}
 		m.lastSavedDraft[v.name] = draft
+		draft.ChannelID = v.channelID
 		if cmd := m.opts.Drafts.Save(v.name, draft); cmd != nil {
 			cmds = append(cmds, cmd)
 		}

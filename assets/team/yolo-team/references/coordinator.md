@@ -153,3 +153,31 @@ Quota monitoring needs the person's agreement to the warning and stop
 thresholds. Coordinate shared run slots and keep each deferred ticket's next
 condition in the team tracker. Preserve work and chat evidence before
 retiring or replacing a worker.
+
+## Channels and delegated work
+
+The main coordinator shares the project index in `#space` and handles the
+person's requests. The current space operators in a channel's ACL are eligible
+to coordinate there. Read the channel's effective operator IDs from the
+snapshot and record who is responsible in [the channel's team notes](team.md#channel-teams).
+Use [quick start](setup.md#quick-start-in-space) for the person's first setup.
+
+For ongoing work, record the person's message and its agreed scope in the
+channel's team notes. For example, “add two more parser developers with the
+existing checkout and account” lets you resolve the template and create
+within those terms using your ordinary operator CLI, including while the
+host TUI is closed. Review the resolved access before issuing the command.
+Ask about any wider access before applying it. Post the resolved grant
+summary and the outcome of each step in the authorized channel.
+
+If the person says “stop adding developers,” record the message in the team
+notes, stop initiating new creates under that delegation, and report the
+status of any create already under way. Handle box removal and membership
+changes as separate requests.
+
+After role delivery is confirmed, address the member where they already
+receive wakes. Ask them to join the target channel if needed and read its
+entry in `/run/yoloctl/chat/member/channel-roles.json`. Share the role pointer,
+source and digest. Record their acknowledgment and READY separately from the
+applied ACL and JOIN. Use the same named chat connection and listener across
+channels.

@@ -25,7 +25,13 @@ func applyOperatorCreatePreset(cmd *cobra.Command, opts *agentboxCreateOptions) 
 		}
 	}
 	opts.Features, opts.ExtraFeatures = merged, nil
-	if !flagChanged(cmd, "unconfined-network") {
+	if opts.template != nil {
+		opts.template.noteFeatureOrigins(operatorCreatePresetFeatures, "operator")
+	}
+	if !createSettingSupplied(cmd, opts, "unconfined-network") {
 		opts.UnconfinedNetwork = true
+		if opts.template != nil {
+			opts.template.origins["unconfined-network"] = "operator"
+		}
 	}
 }

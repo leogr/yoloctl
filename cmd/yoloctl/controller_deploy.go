@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/accountstate"
+	"github.com/leogr/yoloctl/internal/boxtemplate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -37,7 +38,7 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range []string{"agents", "features", "capabilities"} {
+	for _, kind := range []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, boxtemplate.RoleCatalog} {
 		path := filepath.Join(root, kind)
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			return nil, err
@@ -334,7 +335,8 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	if err != nil {
 		return err
 	}
-	if boot.Import != nil {
+	restoredImport := boot.Import != nil
+	if restoredImport {
 		if err := restoreControllerSpace(ctx, boot, boot.Context(root), errw); err != nil {
 			return err
 		}
@@ -351,9 +353,17 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	}); err != nil {
 		return err
 	}
-	return waitControllerReady(ctx, func(probe context.Context) error {
+	if err := waitControllerReady(ctx, func(probe context.Context) error {
 		return controllerControl(probe, boot, "control.ping", io.Discard)
-	})
+	}); err != nil {
+		return err
+	}
+	if restoredImport {
+		if err := completeHostImport(ctx, root, boot); err != nil {
+			_, _ = fmt.Fprintf(errw, "Host import receipt still needs completion: %v\n", err)
+		}
+	}
+	return nil
 }
 
 // Controller readiness is a silent, total installation budget, not a measure

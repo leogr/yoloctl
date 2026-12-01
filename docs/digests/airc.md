@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Release v0.2.0 (source `7554c061154ae475d7847feb813bd9add1b6a2a8`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `aeea636b` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Release v0.3.0 (source `79e72428a691beb627c8d18c85f12d07dc8cb22f`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `bad3992ada62927263c766ff1f2b4e238e8fd6b5` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -15,7 +15,7 @@ removed. After custom-feature lookup, either feature name fails with managed-roo
 `yolo.chat.skill` guidance, not an alias; custom features may reuse those names.
 [2](#source-2) [13](#source-13)
 
-[FACT] AIRC remains standalone: recipes fetch the published v0.2.0 release
+[FACT] AIRC remains standalone: recipes fetch the published v0.3.0 release
 archive for the build architecture (`uname -m`), verified by its pinned SHA-256
 before extraction, not embedded source. A shebang heredoc bounds installer
 Dockerfile lines and shell arguments.
@@ -71,8 +71,9 @@ reads stay available. Limits are 100 masks/channel and 200 ASCII bytes per
 expanded mask. [16](#source-16)
 
 [FACT] The server upgrades its database in a transaction. Schema 3 marks
-multiline text, schema 4 adds staged attachments, and schema 5 adds shared
-pins. Older servers refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
+multiline text, schema 4 adds staged attachments, schema 5 adds shared
+pins, schema 6 adds channel lifecycle state and schema 7 adds system messages.
+Older servers refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
 
 [FACT] Tests cover declarations, pins, recipes and removed names. The in-box
 `aircd` driver uses agent/human clients for steering, readiness/read replay,
@@ -95,7 +96,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L89) — feature registry; `Lookup` and `removedFeatures` at L285–L317.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
-5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L109) — `SessionCommand`; `Config.Validate` at L510.
+5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L111) — `SessionCommand`; `Config.Validate` at L512.
 6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L342) — `ensureAgentSession`; `resolveSessionArgv` at L790.
 7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L790) — `resolveSessionArgv` for agentless commands and login-shell fallback.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L634) — `runSet` command replacement.
@@ -122,4 +123,4 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
-27. <a id="source-27"></a> [AIRC v0.2.0 store](https://github.com/leogr/airc/blob/7554c061154ae475d7847feb813bd9add1b6a2a8/src/store.rs#L78-L116) — schema 5 migration and newer-schema refusal.
+27. <a id="source-27"></a> [AIRC v0.3.0 store](https://github.com/leogr/airc/blob/79e72428a691beb627c8d18c85f12d07dc8cb22f/src/store.rs#L91-L131) — transactional schema upgrades through 7 and newer-schema refusal.

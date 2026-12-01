@@ -52,10 +52,11 @@ same-name replacement copies nothing. [4](#source-4) [5](#source-5)
 `box.run-target` from that space's own controller: one observation per space,
 made at its first card. A stopped space is never started, and its chip stays
 Copy ("space prod is not running"). A space-level line binds that space's
-disk alone, so an empty running space still has its target. A box line also
-binds the declaration ID, except the named reads (`box logs`, `show`,
-`inspect`, `session`, `diff`), which resolve the box by name as typed. The claim names the line's space and the view's as
-its source. The TUI compares the chip's disk with the line's space's host
+disk alone, so an empty running space still has its target. Named reads
+(`box logs`, `show`, `inspect`, `session`, `diff`) resolve the box by name.
+Start, stop and restart also resolve a box by name when it has no declaration
+ID. Other named effects bind the shown ID. The claim names the line's space
+and the view's as its source. The TUI compares the chip's disk with the line's space's host
 record, and, apart from it, the disk of what the view shows
 (`PresentSourceDisk`) with the view's own space's record; the card checks
 the latter as well. The controller and the check under the lock compare the line's own
@@ -65,7 +66,7 @@ words, without `other-space`. [6](#source-6) [7](#source-7)
 
 1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L191) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning`; tests in presenter_host_test.go.
 2. <a id="source-2"></a> [space stop pinning](../../cmd/yoloctl/presenter_commands.go#L136) — `pinCommand`, `positionalCount`.
-3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L941) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
+3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L944) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
 4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L30) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
 5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
 6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L386) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.

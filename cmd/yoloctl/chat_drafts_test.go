@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/chatdrafts"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
@@ -89,6 +90,40 @@ func TestChatDraftsStoreRoundTripPermsAndClear(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("expected draft file removed once all entries cleared, stat err=%v", err)
 	}
+}
+
+func TestChatDraftsSelectTheChannelIncarnation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("YOLOCTL_HOME", "")
+	room, oldID, newID := managedchat.NewID(), managedchat.NewID(), managedchat.NewID()
+	const account, channel = "alice", "#build"
+	header := chatstream.Header{RoomID: room, SelfAccount: account,
+		Channels: []managedchat.Channel{{Name: channel, ID: oldID}}}
+	s := &chatSession{}
+	if err := setChatDraft(room, account, channel, chatui.Draft{Text: "legacy"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := chatDrafts(s, header).Drafts[channel]; got.Text != "legacy" || got.ChannelID != oldID {
+		t.Fatalf("legacy draft in the original channel: %+v", got)
+	}
+	header.Channels[0].ID = newID
+	header.DeletedChannels = []managedchat.DeletedChannel{{Name: channel, ID: oldID}}
+	if got := chatDrafts(s, header).Drafts[channel]; got.Text != "" {
+		t.Fatalf("legacy draft followed the reused name: %+v", got)
+	}
+	for _, draft := range []chatui.Draft{{Text: "new team", ChannelID: newID}, {Text: "old team's late write", ChannelID: oldID}} {
+		if err := setChatDraft(room, account, channel, draft); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := chatDrafts(s, header).Drafts[channel]; got.Text != "new team" || got.ChannelID != newID {
+		t.Fatalf("a write from the old channel displaced the current draft: %+v", got)
+	}
+	s.draftWrites.enqueue(room, account, channel, chatui.Draft{ChannelID: newID})
+	if got := chatDrafts(s, header).Drafts[channel]; got.Text != "" {
+		t.Fatalf("draft restored while its clear was pending: %+v", got)
+	}
+	s.finishDraftWrites(t.Context(), io.Discard)
 }
 
 func TestChatDraftsStoreRefusesSymlinkAndCorruptFile(t *testing.T) {

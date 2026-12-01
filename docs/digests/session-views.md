@@ -114,10 +114,10 @@ holder view are unaffected. [24](#source-24)
 
 ## Sources
 
-1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L363) — `callControllerTerminal`, recursive frontend guard and request routing.
+1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L380) — `callControllerTerminal`, recursive frontend guard and request routing.
 2. <a id="source-2"></a> [attach.go](../../internal/tui/attach.go#L21) — `RunAttached`, standalone input; detach in `attachedKey` (L60), `isStandaloneDetachKey`/`isStandaloneCloseKey` (L110–L132); shared model in `tui.go`.
 3. <a id="source-3"></a> [attach_test.go](../../internal/tui/attach_test.go#L13) — standalone PTY key/mouse and notice regressions; `TestStandaloneTmuxStyleDetachKeys` (L61), `TestStandaloneDoubledCustomPrefixStillForwards` (L112).
-4. <a id="source-4"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L120) — shared attach help and `addPassthroughFlag`.
+4. <a id="source-4"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L123) — shared attach help and `addPassthroughFlag`.
 5. <a id="source-5"></a> [Holder and replay](session-replay.md) — canonical state, mixed viewers and compatibility limitations.
 6. <a id="source-6"></a> [view.go](../../internal/session/view.go#L21) — subscription, `Relay`, snapshot/event validation and clipboard framing.
 7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L88) — session version, frame bounds and status.

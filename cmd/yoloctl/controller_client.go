@@ -107,12 +107,29 @@ func routeControllerCommands(root *cobra.Command) {
 	for _, cmd := range root.Commands() {
 		routeControllerCommands(cmd)
 	}
-	method := commandMethod(root)
-	_, ordinary := controllerOperations[method]
-	if root.RunE == nil || (!ordinary && method != "box.edit" && method != "account.edit") || strings.HasPrefix(method, "space.") {
+	baseMethod := commandMethod(root)
+	_, ordinary := controllerOperations[baseMethod]
+	if root.RunE == nil || (!ordinary && baseMethod != "box.edit" && baseMethod != "account.edit") || strings.HasPrefix(baseMethod, "space.") {
 		return
 	}
+	runLocal := root.RunE
 	root.RunE = func(cmd *cobra.Command, args []string) (result error) {
+		method := baseMethod
+		if method == "box.template.list" || method == "box.template.show" {
+			operator, err := loadOperatorClient()
+			if err != nil {
+				return err
+			}
+			if operator == nil {
+				return runLocal(cmd, args)
+			}
+		}
+		if method == "box.create" {
+			preview, _ := cmd.Flags().GetBool("preview")
+			if preview {
+				method = templatePreviewMethod
+			}
+		}
 		if cliRoutedOutcome(cmd, method) {
 			defer func() { result = cliFinishCommand(result, strings.ReplaceAll(method, ".", " ")+" completed") }()
 		}

@@ -31,7 +31,7 @@ func currentControllerPrincipal(ctx context.Context) controller.Principal {
 func operatorChatMethod(method string) bool {
 	switch method {
 	case "chat.ensure", "chat.status", "chat.enroll", "chat.revoke", "chat.connect", "chat.disconnect",
-		"chat.channel.list", "chat.channel.catalog", "chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.delete":
+		"chat.channel.list", "chat.channel.catalog", "chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.delete", "chat.channel.archive", "chat.channel.restore", "chat.channel.purge":
 		return true
 	default:
 		return false

@@ -2,15 +2,16 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
 
-[FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-1
-manifest and `state.tar` in gzip. The manifest records source boot settings,
-payload size and SHA256. Native payloads contain declarations, account files,
+[FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-2
+manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
+in gzip. The manifest records source boot settings plus each part’s size and
+SHA-256. The importer continues to accept version 1. Native payloads contain declarations, account files,
 declared managed chat server data and, when the space selects audit rules, that
 rule generation's manifest and source files under `audit-rules/` (checked
 against the native settings' fingerprint; tools, logs and generated
 configuration are not kept) [18](#source-18);
-VM disks, container/image caches, sessions, ephemeral workdirs, host projects,
-global catalogs and old controller receipts are excluded. Archives contain
+VM disks, container/image caches, sessions, ephemeral workdirs, host projects
+and old controller receipts are excluded. Archives contain
 account secrets in plaintext. Output is private (0600), flushed and published
 without replacing an existing path. Both export and import expand a leading
 literal `~/` in the archive path to the host user's home directory. [1](#source-1) [2](#source-2)
@@ -38,8 +39,9 @@ runtime is rebuilt on explicit start. [1](#source-1) [2](#source-2)
 [FACT] Host grants are reused from the archive unless remapped with `--workdir`
 or repeated `--mount-map OLD=NEW`. Destination directories must already exist;
 changed host aliases, managed-storage intersections and box binds exceeding
-grants are rejected. Destination global catalogs must resolve imported boxes;
-archives do not install or overwrite global catalog definitions. Arbitrary
+grants are rejected. Destination catalogs must resolve imported boxes.
+Version-1 backups use the existing destination catalog. Version-2 imports
+review proposed host writes separately before restoring native state. Arbitrary
 strings inside agent files, environment values and `session_command` argv are
 not rewritten. AIRC feature selections and literal agentless session arguments
 survive backend/workdir remapping. [1](#source-1) [10](#source-10)
@@ -117,7 +119,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L529) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L22) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L92-L94) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L128-L130) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L62) — `ImportedChatRoom`.

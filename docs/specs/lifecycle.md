@@ -166,8 +166,9 @@ unresolved actions remain outstanding. [29](#source-29)
 [FACT] Export captures declarations, native account files and declared managed
 chat data after admission is drained and workloads are stopped. Import restores
 into a fresh disk/identity,
-can select another VM adapter, and leaves boxes stopped. Host projects, catalogs,
-VM runtime and sessions are not archived. Recovery state never serves ordinary
+can select another VM adapter, and leaves boxes stopped. Host definitions travel in a
+separate reviewed part. Host projects, VM runtime and sessions stay outside
+the archive. [32](#source-32) Recovery state never serves ordinary
 reads. Export omits native sockets and known Codex process artifacts, retains
 saved history/settings, and makes internal absolute links portable without
 following them. Clean outside absolute symlinks are retained verbatim; their
@@ -297,3 +298,4 @@ features place their caches inside this bind by default. [25](#source-25)
 29. <a id="source-29"></a> [Space upgrade](../digests/space-upgrade.md).
 30. <a id="source-30"></a> [Firecracker process and disk proof](../digests/firecracker-runtime.md).
 31. <a id="source-31"></a> [Native shutdown and main-exit observation](../digests/openshell-main-exit.md).
+32. <a id="source-32"></a> [Host-definition backup and review](../digests/space-host-definitions.md).

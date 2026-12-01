@@ -68,4 +68,4 @@ offsets. No attachment bytes are fetched. [4](#source-4)
 3. <a id="source-3"></a> [channel_history.go](../../internal/chatstream/channel_history.go#L1) — `emitLatest` from `requestHistory`, `finishHistory`, `historyGap`, `cancelChannelHistory`; channels_client.go `endPending`; channel_events.go setup-pending refusal code.
 4. <a id="source-4"></a> [chatexport.go](../../internal/chatexport/chatexport.go#L1) — `Select`, `Span`, `WriteText`, `WriteJSONL`, `Retention`; chatexport_test.go.
 
-5. <a id="source-5"></a> [Legacy channel catalog](../../internal/managedchat/channels.go#L79-L93) and export planner regression in chat_export_test.go.
+5. <a id="source-5"></a> [Legacy channel catalog](../../internal/managedchat/channels.go#L127-L141) and export planner regression in chat_export_test.go.

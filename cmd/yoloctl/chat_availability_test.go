@@ -197,7 +197,7 @@ func TestChatMutationCancellationBeforeHeldLockKeepsNoEffectReceipt(t *testing.T
 			}
 			req := controller.Request{ID: "cancelled-held-lock-" + strings.ReplaceAll(method, ".", "-"), Method: method, Space: "work"}
 			if method == "chat.channel.create" {
-				req.Payload, _ = json.Marshal(chatChannelRequest{RoomID: room.ID, Channel: "#test", Generation: room.Generation})
+				req.Payload, _ = json.Marshal(chatChannelRequest{RoomID: room.ID, Channel: "#test", Generation: room.Generation, Members: []managedchat.ChannelMember{}})
 			}
 			client, peer := net.Pipe()
 			ctx, cancel := context.WithCancel(t.Context())

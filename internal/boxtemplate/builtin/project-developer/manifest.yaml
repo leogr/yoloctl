@@ -1,0 +1,5 @@
+agent: codex
+workdir:
+  mode: host
+features:
+  - yolo.chat.skill
