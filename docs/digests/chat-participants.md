@@ -34,9 +34,10 @@ nothing scrolls while every card fits; a panel left only its heading shows no ca
 [1](#source-1) [16](#source-16) [17](#source-17) [18](#source-18)
 
 [FACT] Roster changes (joins, departures, same-account nicks, operator/voice,
-live topic) become display-only notice rows after the latest message and a blank
-row; bursts within 10 s fold, the first snapshot after connecting is no change,
-and 200 are kept. Another connection of an account that stays connected (a
+live topic, and /away and /back as "• name is away: reason" and "• name is
+back") become display-only notice rows after the latest message and a blank
+row; bursts within 10 s fold (never an away, which carries one person's
+reason), the first snapshot after connecting is no change, and 200 are kept. Another connection of an account that stays connected (a
 second chat view) is neither a join nor a departure; the panel still lists each
 connection. Notices follow the prior message only for scroll position: no
 selection or mention mark, and clicks select nothing. [2](#source-2)

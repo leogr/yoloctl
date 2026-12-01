@@ -113,7 +113,7 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L377-L455) — `memberCard` (its detail text from `roleLine` in marquee.go L66), `presenceDot`, `presenceLabel`.
 15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L57-L479) — backends, applied proof, mapping, sharing, validation, ownership and stream.
 16. <a id="source-16"></a> [presence_test.go](../../internal/spacetelemetry/presence_test.go#L1-L48) — rule and freshness gate.
-17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L353) — explicit availability, AWAY/back, participant details, activity and shared waveform.
+17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L355) — explicit availability, AWAY/back, participant details, activity and shared waveform.
 18. <a id="source-18"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L154-L327) — space view dot and `TestActiveToneBreathesGently`.
 
 19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display; stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.

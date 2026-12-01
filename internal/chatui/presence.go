@@ -24,6 +24,11 @@ const (
 	// presenceGuide is guidance that must stay readable, such as a host
 	// operation to inspect: unlike other notices it wraps to the width.
 	presenceGuide
+	// presenceAway and presenceBack are /away and /back, like a topic
+	// change (leogr, #ux m:RpEddTXoQWywjt88t18Ujw). names[0] of an away is
+	// "name\x00reason". Never folded: each says one person's reason.
+	presenceAway
+	presenceBack
 )
 
 // presenceEvent is a visible room change: joins, departures, nick and role
@@ -127,6 +132,12 @@ func (m *Model) observeMembers(next []Member) {
 		case !mem.Voice && was.Voice:
 			m.addPresence(presenceDevoice, name)
 		}
+		switch {
+		case mem.Away && !was.Away:
+			m.addPresence(presenceAway, name+"\x00"+oneLine(mem.AwayReason))
+		case !mem.Away && was.Away:
+			m.addPresence(presenceBack, name)
+		}
 	}
 }
 
@@ -194,6 +205,14 @@ func (ev presenceEvent) text() (string, string) {
 		return "•", ev.names[0]
 	case presenceGap:
 		return "!", "Continuity unknown: " + ev.names[0]
+	case presenceAway:
+		who, reason, _ := strings.Cut(ev.names[0], "\x00")
+		if reason = strings.TrimSpace(reason); reason != "" {
+			return "•", who + " is away: " + reason
+		}
+		return "•", who + " is away"
+	case presenceBack:
+		return "•", who + " is back"
 	case presenceTopic:
 		by, topic, _ := strings.Cut(ev.names[0], "\x00")
 		if by == "" {

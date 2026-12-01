@@ -168,7 +168,9 @@ func TestParticipantAwayDetails(t *testing.T) {
 		lee := Member{Nick: "lee", Account: "mlee", Away: true, AwayReason: "afk"}
 		m.Update(MembersMsg{Channel: "#space", Members: []Member{mem, lee}})
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
-		out := view(m)
+		// The panel only: the room's own "• opus is away: …" line is in the
+		// messages since the away event lines (restyle part 9).
+		out := panelOf(view(m))
 		if !strings.Contains(out, "Opus 5.5 · st") || !strings.Contains(out, "…") || strings.Contains(out, "away:") || strings.Contains(out, "claude") || strings.Contains(out, "unknown") {
 			t.Fatalf("width %d: the model must precede a truncated away reason:\n%s", width, out)
 		}
@@ -184,10 +186,10 @@ func TestParticipantAwayDetails(t *testing.T) {
 		if m.layout.cardWidth == 0 || m.layout.rosterPage == 0 || !strings.Contains(out, "▼") {
 			t.Fatalf("width %d: the test needs a scrolled card panel:\n%s", width, out)
 		}
-		seen := out
+		seen := panelOf(out)
 		for range 4 {
 			m.scrollRoster(1)
-			seen += view(m)
+			seen += panelOf(view(m))
 		}
 		for _, want := range []string{"leo · you", "Opus 5.5 · p", "human · afk", "brb"} {
 			if !strings.Contains(seen, want) {

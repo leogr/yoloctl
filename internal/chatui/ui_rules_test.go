@@ -66,7 +66,7 @@ func TestUIRulesAwayAndFailureAreVisibleWithoutColour(t *testing.T) {
 				for _, width := range []int{40, 80, 120} {
 					m.Update(tea.WindowSizeMsg{Width: width, Height: 25})
 					m.rosterOpen, m.rosterOverlay = true, true
-					rows := strings.Split(view(m), "\n")
+					rows := strings.Split(panelOf(view(m)), "\n") // not the room's away line
 					var name, detail string
 					for i, row := range rows[:len(rows)-1] {
 						if strings.Contains(row, "opus") {
