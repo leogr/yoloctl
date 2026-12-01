@@ -113,6 +113,8 @@ func TestEmptyViewHintSaysClose(t *testing.T) {
 	view(m)
 	press(m, tea.KeyEnter, 0)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
+	press(m, tea.KeyEscape, 0)
+	m.openYourCall()
 	if out := view(m); strings.Contains(out, "discard") || !strings.Contains(out, "No requests in loaded chat") {
 		t.Fatalf("empty view hint:\n%s", out)
 	}

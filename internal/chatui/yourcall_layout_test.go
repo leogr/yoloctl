@@ -425,7 +425,7 @@ func TestYourCallSelectedRequestLeaving(t *testing.T) {
 				if !m.yourCallSplit() {
 					press(m, tea.KeyEnter, 0) // open it
 				}
-				// A press on its first answer, then its answer arrives from
+				// A press on its first answer, then a dismissal from
 				// another window.
 				x, y, ok := findCell(m, " Yes ")
 				if !ok {
@@ -433,7 +433,7 @@ func TestYourCallSelectedRequestLeaving(t *testing.T) {
 				}
 				m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
 				ch := []string{"#space", "#build", "#space"}[gone]
-				m.Update(IncomingMsg{Message: Message{ID: "a", Channel: ch, Account: "mh", Nick: "human", ReplyTo: fmt.Sprintf("q%d", gone), Text: "Yes"}})
+				m.Update(DismissSavedMsg{Dismissed: []DismissedMessage{{Channel: ch, ID: fmt.Sprintf("q%d", gone)}}})
 				view(m)
 				m.Update(tea.MouseReleaseMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
 				if !m.yourCallSplit() && (m.yourCall.open || !strings.Contains(view(m), "Enter open")) {
@@ -623,7 +623,7 @@ func TestYourCallEdgeMatrix(t *testing.T) {
 func TestYourCallSuccessorStaysUnfocusedWhenOpened(t *testing.T) {
 	m, _ := yourCallScenario(t, 80, 30)
 	press(m, tea.KeyEnter, 0)
-	m.Update(IncomingMsg{Message: Message{ID: "done", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "q1", Text: "Signed build"}})
+	m.Update(DismissSavedMsg{Dismissed: []DismissedMessage{{Channel: "#build", ID: "q1"}}})
 	view(m)
 	if selectedID(m) != "q2" || m.yourCall.open || m.yourCall.action != -1 {
 		t.Fatalf("setup: successor=%s open=%v action=%d", selectedID(m), m.yourCall.open, m.yourCall.action)

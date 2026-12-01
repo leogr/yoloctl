@@ -191,26 +191,22 @@ func TestYourCallClosesOnTheWitnessedAnswerOnly(t *testing.T) {
 
 func TestYourCallAnswerInEitherListAndOrderClosesOnce(t *testing.T) {
 	m, _ := yourCallModel(t)
-	v := m.views["#space"]
 	// The question is in the shown older window; the answer in the live list.
-	v.messages = []Message{{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0}}
-	v.win = &window{live: messageList{messages: []Message{
-		{ID: "a", Channel: "#space", Account: "mh", Nick: "human", ReplyTo: "q", Text: "Yes", Time: t0.Add(time.Minute)},
-		{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0},
-	}}}
+	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#space", Account: "mh", Nick: "human", ReplyTo: "q", Text: "Yes", Time: t0.Add(time.Minute)}})
+	m.showWindow([]Message{{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0}})
 	if got := rowIDs(m); len(got) != 0 {
 		t.Fatalf("answer in the other list closes it: %v", got)
 	}
 	// The answer leaves both lists; its question is still loaded: still closed.
-	v.win.live.messages = v.win.live.messages[1:]
+	m.onLive(func() { m.evict(0) })
 	if got := rowIDs(m); len(got) != 0 {
 		t.Fatalf("a witnessed answer is remembered: %v", got)
 	}
-	// Once the question itself is gone, nothing is kept for it.
-	v.messages, v.win = nil, nil
-	m.yourCallRows()
-	if len(m.yourCallAnswered) != 0 {
-		t.Fatalf("answers of unloaded questions are dropped: %v", m.yourCallAnswered)
+	// Reopening the older page without its answer still keeps it closed.
+	m.endWindow()
+	m.showWindow([]Message{{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0}})
+	if got := rowIDs(m); len(got) != 0 {
+		t.Fatalf("loading the question again reopened it: %v", got)
 	}
 }
 

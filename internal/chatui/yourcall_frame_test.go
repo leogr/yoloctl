@@ -289,7 +289,7 @@ func TestYourCallSharedScanDrawsTheSame(t *testing.T) {
 				}
 				t.Fatalf("seed %d step %d (%s): screens differ in length %d vs %d", seed, step, op.name, len(la), len(lb))
 			}
-			if !reflect.DeepEqual(a.yourCallAnswered, b.yourCallAnswered) || !reflect.DeepEqual(a.yourCallDismissed, b.yourCallDismissed) ||
+			if !reflect.DeepEqual(a.choiceAnswers, b.choiceAnswers) || !reflect.DeepEqual(a.yourCallDismissed, b.yourCallDismissed) ||
 				!reflect.DeepEqual(scanKeys(a), scanKeys(b)) || (a.yourCall == nil) != (b.yourCall == nil) || a.yourCallFrame != nil || b.yourCallFrame != nil ||
 				!reflect.DeepEqual(scanPeeks[a], scanPeeks[b]) || a.peekRow != b.peekRow || a.acting != b.acting {
 				t.Fatalf("seed %d step %d (%s): Your call state differs", seed, step, op.name)
@@ -300,7 +300,8 @@ func TestYourCallSharedScanDrawsTheSame(t *testing.T) {
 }
 
 // The shared scan lives only inside one View: after it no request reuses
-// it, so a reply between two Views takes its question away at the next.
+// it, so a reply between two Views removes the pending row even while the
+// open detail stays visible.
 func TestYourCallSharedScanEndsWithItsView(t *testing.T) {
 	m := scanModel()
 	m.Update(IncomingMsg{Message: Message{ID: "q", Channel: "#space", Account: "magy", Nick: "agy", Text: "@human ready?\n```choices\nShip it?\n- Yes\n- No\n```", Time: time.Now()}})
@@ -311,7 +312,7 @@ func TestYourCallSharedScanEndsWithItsView(t *testing.T) {
 	if rows, _ := m.yourCallRows(); len(rows) != 0 {
 		t.Fatalf("outside a View the rows are read afresh: %+v", rows)
 	}
-	if strings.Contains(m.View().Content, "Ship it?") {
-		t.Fatal("an earlier View's scan was reused")
+	if got := m.View().Content; !strings.Contains(got, "Your call (0)") || !strings.Contains(got, "Ship it?") {
+		t.Fatalf("the answered detail should stay while the pending count updates:\n%s", got)
 	}
 }

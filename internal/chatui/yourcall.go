@@ -62,6 +62,7 @@ type yourCallRow struct {
 	msg     Message // a terminal wait's row has only Time, its report's time
 	choices markdownview.Choices
 	wait    *terminalWait // set for an agent's terminal wait
+	answer  *choiceAnswer // an answered question whose detail remains open
 }
 
 // terminalWait is a box whose current agent session reports a wait, bound
@@ -114,6 +115,7 @@ type yourCallState struct {
 	// selection or the focused action.
 	listPinned, detailPinned bool
 	detailFor                questionKey // the request the detail's scroll belongs to
+	answerOpen               bool        // the detail has switched to the answered actions
 	focusRow                 int         // the detail row holding the focused action
 	// press is the action under the last mouse press: a click acts on its
 	// release over the same action, as everywhere else.
@@ -154,19 +156,6 @@ func (m *Model) yourCallChannel(v *channelView) bool {
 	return v != nil && !v.deleted && (v.membership == "joined" || v.membership == "" && strings.EqualFold(v.name, m.opts.Channel))
 }
 
-// observeAnswer remembers this account's confirmed reply as it enters loaded
-// history, whether or not the view is open, so the question it answers stays
-// closed while it remains loaded.
-func (m *Model) observeAnswer(msg Message) {
-	if msg.ReplyTo == "" || msg.ID == "" || m.opts.Account == "" || msg.Account != m.opts.Account || !confirmedMessage(msg) {
-		return
-	}
-	if m.yourCallAnswered == nil {
-		m.yourCallAnswered = map[questionKey]bool{}
-	}
-	m.yourCallAnswered[questionKey{m.name, msg.ReplyTo}] = true
-}
-
 // yourCallRows lists the boxes and questions waiting on this person, in the
 // loaded history of every joined channel (sortYourCall), and the channels whose
 // older history is not loaded. A question is a confirmed message from
@@ -185,6 +174,35 @@ func (m *Model) yourCallRows() (rows []yourCallRow, gaps []string) {
 	rows = append(rows, questions...)
 	sortYourCall(rows, order)
 	return rows, slices.Clone(gaps)
+}
+
+// yourCallDisplayRows keeps the open detail when its question is answered.
+// The pending count and list still come from yourCallRows.
+func (m *Model) yourCallDisplayRows() (rows []yourCallRow, gaps []string) {
+	rows, gaps = m.yourCallRows()
+	o := m.yourCall
+	if o.sel == o.detailFor && m.yourCallDetailShown() {
+		answer, answered := m.choiceAnswer(o.sel)
+		v := m.views[o.sel.channel]
+		if answered && m.yourCallChannel(v) && !m.opts.YourCall.prior[o.sel] && !m.yourCallDismissed[o.sel] {
+			for _, list := range v.lists() {
+				for _, msg := range list {
+					if msg.ID != o.sel.id {
+						continue
+					}
+					if choices, ok := v.messageChoices(&msg); ok {
+						if !o.answerOpen {
+							o.answerOpen, o.action, o.conflict = true, -1, nil
+						}
+						completed := yourCallRow{key: o.sel, msg: msg, choices: choices, answer: &answer}
+						return slices.Insert(rows, min(o.index, len(rows)), completed), gaps
+					}
+				}
+			}
+		}
+	}
+	o.answerOpen = false
+	return rows, gaps
 }
 
 // yourCallFrame is one View's question scan, made by its first request.
@@ -225,12 +243,8 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 	if f := m.yourCallFrame; f != nil && f.done {
 		return f.questions, f.gaps, f.order
 	}
-	if m.yourCallAnswered == nil {
-		m.yourCallAnswered = map[questionKey]bool{}
-	}
 	m.seedDismissed()
 	b := m.bindings()
-	loaded := map[questionKey]bool{}
 	order = map[string]int{}
 	for i, name := range m.order {
 		order[name] = i
@@ -242,24 +256,6 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 		if !end {
 			gaps = append(gaps, name)
 		}
-		for _, list := range v.lists() {
-			for _, msg := range list {
-				if msg.ID == "" {
-					continue
-				}
-				loaded[questionKey{name, msg.ID}] = true
-				if msg.ReplyTo != "" && msg.Account == m.opts.Account && confirmedMessage(msg) {
-					m.yourCallAnswered[questionKey{name, msg.ReplyTo}] = true
-				}
-			}
-		}
-	}
-	// An answer is remembered while its question is loaded, even if the
-	// answer itself left both lists.
-	for k := range m.yourCallAnswered {
-		if !loaded[k] {
-			delete(m.yourCallAnswered, k)
-		}
 	}
 	seen := map[questionKey]bool{}
 	for _, name := range m.order {
@@ -270,7 +266,7 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 		for _, list := range v.lists() {
 			for _, msg := range list {
 				k := questionKey{name, msg.ID}
-				if msg.ID == "" || seen[k] || m.yourCallAnswered[k] || m.yourCallDismissed[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
+				if _, answered := m.choiceAnswer(k); msg.ID == "" || seen[k] || answered || m.yourCallDismissed[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
 					continue
 				}
 				seen[k] = true
@@ -444,7 +440,7 @@ func (m *Model) setYourCall(yc YourCallOptions) {
 	}
 	m.opts.YourCall = yc
 	if !same {
-		m.yourCallDismissed, m.yourCallAnswered = nil, nil
+		m.yourCallDismissed = nil
 	}
 	m.seedDismissed()
 	for _, d := range yc.Dismissed {
@@ -533,8 +529,10 @@ func (o *yourCallState) actions(r yourCallRow) []yourCallAction {
 		return []yourCallAction{{"open-draft", "Open existing draft"}, {"back", "Back"}}
 	}
 	out := make([]yourCallAction, 0, len(r.choices.Labels)+3)
-	for _, label := range r.choices.Labels {
-		out = append(out, yourCallAction{choiceActionPrefix + label, label})
+	if r.answer == nil {
+		for _, label := range r.choices.Labels {
+			out = append(out, yourCallAction{choiceActionPrefix + label, label})
+		}
 	}
 	return append(out, yourCallAction{"write", writeReplyLabel}, yourCallAction{"open", "Open message"}, yourCallAction{"dismiss", "Dismiss"})
 }
@@ -560,7 +558,7 @@ func (m *Model) yourCallKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		m.actingKey(k, key) // every key goes to the session but Ctrl+]
 		return nil, true
 	}
-	rows, _ := m.yourCallRows()
+	rows, _ := m.yourCallDisplayRows()
 	i, ok := m.yourCallSelected(rows)
 	if k.Text != "" && (k.Code == 0 || k.Code == tea.KeyExtended || k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModMeta|tea.ModHyper) == 0) {
 		return nil, true
@@ -742,6 +740,9 @@ func (m *Model) replyFromYourCall(r yourCallRow, label string) tea.Cmd {
 	var cmd tea.Cmd
 	m.within(r.key.channel, func() {
 		if label != "" {
+			if _, answered := m.choiceAnswer(r.key); answered {
+				return
+			}
 			blocked = m.draftSendBlock()
 			if blocked != "" {
 				return
@@ -841,7 +842,7 @@ func (m *Model) yourCallRelease(x, y int) tea.Cmd {
 		// reply inert in its channel.
 		return nil
 	}
-	rows, _ := m.yourCallRows()
+	rows, _ := m.yourCallDisplayRows()
 	j := slices.IndexFunc(rows, func(r yourCallRow) bool { return r.key == k })
 	if j < 0 {
 		return nil
@@ -884,7 +885,7 @@ func (m *Model) yourCallHints() [][2]string {
 		}
 		return [][2]string{{"←→", "action"}, {"Enter", "run"}, esc}
 	}
-	rows, _ := m.yourCallRows()
+	rows, _ := m.yourCallDisplayRows()
 	i, ok := m.yourCallSelected(rows)
 	esc := [2]string{"Esc", "close"}
 	if o.open && !m.yourCallSplit() {
@@ -905,7 +906,7 @@ func (m *Model) yourCallHints() [][2]string {
 		// left): Enter runs nothing until an action is chosen.
 		act = act[:1]
 	}
-	if o.open && !m.yourCallSplit() {
+	if o.open && !m.yourCallSplit() || len(rows) == 1 && rows[i].answer != nil {
 		return append(act, esc)
 	}
 	return append(append([][2]string{{"↑↓", "request"}}, act...), esc)
@@ -924,7 +925,7 @@ func (m *Model) showFromYourCall(channel string) {
 
 // runYourCallSelected runs the selected row's focused action, as Enter does.
 func (m *Model) runYourCallSelected() tea.Cmd {
-	rows, _ := m.yourCallRows()
+	rows, _ := m.yourCallDisplayRows()
 	i, ok := m.yourCallSelected(rows)
 	if !ok {
 		return nil

@@ -114,6 +114,9 @@ func (m *Model) showWindow(page []Message) {
 	}
 	m.win.edge, m.win.start, m.win.end = nil, false, false
 	m.messageList = messageList{messages: slices.Clone(page), selected: -1}
+	for _, msg := range page {
+		m.observeAnswer(msg)
+	}
 	m.carryRows(m.win.live.messages, m.messages)
 	m.release(replaced)
 	m.drag = dragState{}

@@ -183,6 +183,7 @@ func (m *Model) referencePreviewResult(msg ReferenceLookupMsg) (tea.Cmd, bool) {
 	if msg.Err == nil && msg.Channel == channel && v != nil && !v.deleted && v.membership == "joined" {
 		switch {
 		case msg.Message.ID == a.target && msg.Message.Channel == channel:
+			m.within(channel, func() { m.observeAnswer(msg.Message) })
 			// These are only the fields used by the inline label and hover.
 			result = crossRef{channel: channel, msg: &Message{
 				Channel: channel, Account: msg.Message.Account, Nick: msg.Message.Nick, Text: msg.Message.Text,

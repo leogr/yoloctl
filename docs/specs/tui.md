@@ -238,7 +238,8 @@ is shown, outside the participant overlay) [17](#source-17),
 shared message pins in the Channels picker, with a marker on pinned messages and
 Pin or Unpin actions for channel operators on a capable AIRC session [78](#source-78),
 quick-reply questions (a final `choices` fence drawn as transcript chips, where
-an answer sends a literal reply immediately and Write a reply opens the composer)
+an answer sends a literal reply immediately, the local account's confirmed reply
+disables the choices, and Write a reply opens the composer)
 [62](#source-62),
 a Your call view (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
 account across joined channels' loaded history (with answers sent from the view,

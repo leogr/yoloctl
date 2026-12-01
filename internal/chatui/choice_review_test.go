@@ -38,15 +38,16 @@ func TestQuickReplyDoubleClickCannotSendAgainAfterEcho(t *testing.T) {
 				}
 				m.answerClick.at = time.Now().Add(-answerDoubleClick)
 				runCmd(click(m, x+1, y))
-				if len(*sends) != 2 {
-					t.Fatalf("a later deliberate click did not send: %+v", *sends)
+				if len(*sends) != 1 {
+					t.Fatalf("a later deliberate click sent again: %+v", *sends)
 				}
-				want := "q1"
 				if surface == "Your call" {
-					want = "q2"
-				}
-				if (*sends)[1].ReplyTo != want {
-					t.Fatalf("later click: %+v, want %s", (*sends)[1], want)
+					press(m, tea.KeyDown, 0)
+					x, y := screenCell(t, m, " Yes ")
+					runCmd(click(m, x+1, y))
+					if len(*sends) != 2 || (*sends)[1].ReplyTo != "q2" {
+						t.Fatalf("the next request could not be answered: %+v", *sends)
+					}
 				}
 			})
 		})

@@ -1,8 +1,10 @@
 package chatui
 
 import (
+	"crypto/sha256"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -19,6 +21,53 @@ const writeReplyLabel = "Write a reply"
 
 // lineChoices numbers the question's rows after its body lines.
 const lineChoices = 1 << 12
+
+type choiceAnswerKey struct {
+	room, account string
+	question      questionKey
+}
+
+type choiceAnswer struct {
+	textHash [sha256.Size]byte
+	at       time.Time
+}
+
+func (a choiceAnswer) matches(label string) bool {
+	return a.textHash == sha256.Sum256([]byte(label))
+}
+
+func (m *Model) choiceAnswer(question questionKey) (choiceAnswer, bool) {
+	answer, ok := m.choiceAnswers[choiceAnswerKey{m.opts.RoomID, m.opts.Account, question}]
+	return answer, ok
+}
+
+// observeAnswer records a confirmed reply from the authenticated account.
+// The same record also closes the question in Your call.
+func (m *Model) observeAnswer(msg Message) {
+	if m.opts.Account == "" || msg.Account != m.opts.Account || !confirmedMessage(msg) {
+		return
+	}
+	if msg.RoomID != "" && m.opts.RoomID != "" && msg.RoomID != m.opts.RoomID {
+		return
+	}
+	m.recordAnswer(msg, m.opts.Account, m.opts.RoomID)
+}
+
+// recordAnswer also accepts a confirmed receipt for this client's own send.
+// It retains a fingerprint of the answer after the display evicts its rows.
+func (m *Model) recordAnswer(msg Message, account, room string) {
+	if msg.ReplyTo == "" || msg.ID == "" {
+		return
+	}
+	key := choiceAnswerKey{room, account, questionKey{m.name, msg.ReplyTo}}
+	if old, exists := m.choiceAnswers[key]; exists && !msg.Time.Before(old.at) {
+		return
+	}
+	if m.choiceAnswers == nil {
+		m.choiceAnswers = map[choiceAnswerKey]choiceAnswer{}
+	}
+	m.choiceAnswers[key] = choiceAnswer{sha256.Sum256([]byte(msg.Text)), msg.Time}
+}
 
 // choiceResult is one cached recognition, absence included, for the text
 // it was made from.
@@ -75,6 +124,7 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	rows := []transcriptRow{{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent),
 		m.clipMarked(m.markedRuns(deco(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}), false), width)...)}}
 	confirmed := msg.ID != ""
+	answer, answered := m.choiceAnswer(questionKey{m.name, msg.ID})
 	var buttons []run
 	for _, label := range append(slices.Clone(c.Labels), "") {
 		shown := label
@@ -88,6 +138,9 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 		if !confirmed {
 			// A send not yet echoed has no reference to reply to.
 			style, act = spaceview.Style{FG: t.Faint, BG: t.Surface}, action{}
+		} else if answered && label != "" {
+			chosen := answer.matches(label)
+			style, act = spaceview.DialogButtonStyle(t, chosen, !chosen), action{}
 		}
 		buttons = append(buttons, run{Text: shown, Style: style, Act: act})
 	}
@@ -166,8 +219,10 @@ func (m *Model) messageFocusActions() []messageAction {
 		return actions
 	}
 	if c, ok := m.messageChoices(msg); ok {
-		for _, label := range c.Labels {
-			actions = append(actions, messageAction{id: choiceActionPrefix + label, label: label})
+		if _, answered := m.choiceAnswer(questionKey{m.name, msg.ID}); !answered {
+			for _, label := range c.Labels {
+				actions = append(actions, messageAction{id: choiceActionPrefix + label, label: label})
+			}
 		}
 		actions = append(actions, messageAction{id: choiceActionPrefix, label: writeReplyLabel})
 	}
@@ -204,7 +259,8 @@ func (m *Model) focusedChoice() action {
 	if msg == nil || messageKey(*msg) != focused.Extra {
 		return action{}
 	}
-	if c, ok := m.messageChoices(msg); ok && (focused.Value == "" || slices.Contains(c.Labels, focused.Value)) {
+	_, answered := m.choiceAnswer(questionKey{m.name, msg.ID})
+	if c, ok := m.messageChoices(msg); ok && (focused.Value == "" || !answered && slices.Contains(c.Labels, focused.Value)) {
 		return focused
 	}
 	return action{}
@@ -324,6 +380,9 @@ func (m *Model) activateChoice(act action) tea.Cmd {
 			return nil
 		}
 		if act.Value != "" {
+			if _, answered := m.choiceAnswer(questionKey{m.name, msg.ID}); answered {
+				return nil
+			}
 			if why := m.draftSendBlock(); why != "" {
 				m.say(levelWarn, why)
 				return nil

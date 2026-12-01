@@ -70,7 +70,7 @@ func (m *Model) syncPeek() {
 			m.yourCallFrame = m.yourCallKept
 			defer func() { m.yourCallFrame = nil }()
 		}
-		rows, _ := m.yourCallRows()
+		rows, _ := m.yourCallDisplayRows()
 		// No preview for a wait whose launch is no longer proven, nor while
 		// the list is shown alone (the screen is read once the request is
 		// open).

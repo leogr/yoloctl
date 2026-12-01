@@ -508,6 +508,8 @@ type Model struct {
 	// sends its parts in order (see sendDraft).
 	sentDraft string
 	sentEnd   int
+	// A receipt can establish an answer only for the account and room that sent it.
+	sentAccount, sentRoom string
 	// resume names the channel whose confirmed part leaves more of an
 	// unchanged draft to send.
 	resume string
@@ -526,10 +528,10 @@ type Model struct {
 	// last reconciled with (see reconcile).
 	self  string
 	bound nameBindings
+	// choiceAnswers remembers confirmed replies across display and account changes.
+	choiceAnswers map[choiceAnswerKey]choiceAnswer
 	// yourCall is the open Your call view (yourcall.go), nil while a channel shows.
-	// Its answered and dismissed questions outlive it until chat closes.
 	yourCall          *yourCallState
-	yourCallAnswered  map[questionKey]bool
 	yourCallDismissed map[questionKey]bool
 	// yourCallFrame shares one View's question scan (yourCallQuestions).
 	yourCallFrame *yourCallFrame
@@ -1020,6 +1022,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case SessionMsg:
+		oldAccount, oldRoom := m.opts.Account, m.opts.RoomID
 		m.clearPins()
 		m.clearReference()
 		m.dropBack()
@@ -1045,9 +1048,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// under the old one applies.
 		m.runtime, m.outside, m.runtimeAt, m.runtimeErr = nil, nil, time.Time{}, ""
 		m.cancelAttach("the chat session changed")
+		indexAnswers := (oldRoom == "" || oldRoom == m.opts.RoomID) &&
+			(oldRoom != m.opts.RoomID || oldAccount != m.opts.Account)
 		m.eachView(func() {
 			m.bodyCache = map[string]cachedBody{}
 			m.touch()
+			if indexAnswers {
+				for _, list := range m.lists() {
+					for _, reply := range list {
+						m.observeAnswer(reply)
+					}
+				}
+			}
 		})
 	}
 	return m, nil
@@ -2044,6 +2056,7 @@ func (m *Model) sendDraftWithHistory(keepHistory bool) tea.Cmd {
 	out := Outgoing{ID: rand.Text(), Channel: m.name, Text: text, ReplyTo: m.replyTo}
 	m.inflight, m.inflightChannel, m.sentText, m.sentRevision = out.ID, m.name, out.Text, e.revision
 	m.sentDraft, m.sentEnd, m.sentReplyRevision = e.text, end, m.replyRevision
+	m.sentAccount, m.sentRoom = m.opts.Account, m.opts.RoomID
 	m.clearReference() // nor may a jump still being fetched take it away again
 	pending := Message{ClientID: out.ID, Channel: m.name, Nick: m.opts.Nick, Text: out.Text, ReplyTo: out.ReplyTo, Time: time.Now(), Delivery: Pending}
 	if keepHistory && m.win != nil {
@@ -2162,12 +2175,8 @@ func (m *Model) delivery(d DeliveryMsg) {
 		if d.State == Confirmed {
 			msg.ID = d.MessageID
 			msg.Error = ""
-			if msg.ReplyTo != "" && d.MessageID != "" {
-				// The receipt alone closes the question it answers.
-				if m.yourCallAnswered == nil {
-					m.yourCallAnswered = map[questionKey]bool{}
-				}
-				m.yourCallAnswered[questionKey{m.name, msg.ReplyTo}] = true
+			if m.inflight == d.ID {
+				m.recordAnswer(*msg, m.sentAccount, m.sentRoom)
 			}
 			if m.inflight == d.ID && m.editor.revision == m.sentRevision && m.replyRevision == m.sentReplyRevision && m.editor.text == m.sentDraft {
 				mixed := m.editor.remainder
@@ -2209,7 +2218,9 @@ func (m *Model) incoming(msg Message) {
 		if old.ID == msg.ID {
 			if old.Text != msg.Text {
 				m.say(levelWarn, "Conflicting text for an existing message ID; original retained")
-			} else if old.ClientID != "" {
+				return
+			}
+			if old.ClientID != "" {
 				m.messages[i].Account, m.messages[i].Nick = msg.Account, msg.Nick
 				// A delivery receipt may have given the optimistic row this
 				// ID before the authenticated echo supplies the publication.
@@ -2218,6 +2229,7 @@ func (m *Model) incoming(msg Message) {
 					m.messages[i].Artifact, m.messages[i].Attachments = msg.Artifact, msg.Attachments
 				}
 			}
+			m.observeAnswer(msg)
 			return // history/live replay overlap must not duplicate or wake unread
 		}
 		if msg.ClientID != "" && old.ClientID == msg.ClientID {
@@ -2228,6 +2240,7 @@ func (m *Model) incoming(msg Message) {
 			m.delivery(DeliveryMsg{ID: msg.ClientID, MessageID: msg.ID, State: Confirmed})
 			msg.Delivery = Confirmed
 			m.messages[i] = msg
+			m.observeAnswer(msg)
 			return
 		}
 	}

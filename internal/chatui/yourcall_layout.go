@@ -33,7 +33,7 @@ func (m *Model) yourCallDetailShown() bool {
 }
 
 // yourCallSettle keeps a request open when the pane narrows below the split
-// during Act here or a draft conflict. It acts only when the width changed
+// during Act here, a draft conflict or an answered detail. It acts only when the width changed
 // since it last ran, so going back to the list stays a person's own choice.
 func (m *Model) yourCallSettle() {
 	o := m.yourCall
@@ -41,7 +41,7 @@ func (m *Model) yourCallSettle() {
 		return
 	}
 	o.seenWidth = m.width
-	if !m.yourCallSplit() && (m.acting || o.conflict != nil) {
+	if !m.yourCallSplit() && (m.acting || o.conflict != nil || o.answerOpen) {
 		o.open = true
 	}
 }
@@ -127,7 +127,7 @@ func (m *Model) yourCallRequests(rows []yourCallRow, now time.Time) []yourCallRe
 func (m *Model) yourCallBody(width, height int) []transcriptRow {
 	t := m.theme
 	o := m.yourCall
-	rows, gaps := m.yourCallRows()
+	rows, gaps := m.yourCallDisplayRows()
 	sel, ok := m.yourCallSelected(rows)
 	reqs := m.yourCallRequests(rows, time.Now())
 	o.width, o.height, o.listW = width, height, 0
@@ -153,18 +153,23 @@ func (m *Model) yourCallBody(width, height int) []transcriptRow {
 	if o.detailFor != o.sel {
 		o.detailFor, o.detailScroll, o.detailPinned = o.sel, 0, false
 	}
+	request := reqs[sel]
+	if request.row.answer != nil {
+		reqs = slices.Delete(reqs, sel, sel+1)
+		sel = -1
+	}
 	switch {
 	case m.yourCallSplit():
 		o.listW = yourCallListWidth
 		o.listRows = m.yourCallList(reqs, gaps, sel, o.listW)
-		o.detailRows = m.yourCallDetail(reqs[sel], width-o.listW-1, room)
+		o.detailRows = m.yourCallDetail(request, width-o.listW-1, room)
 	case o.open:
 		// The arrow and the words are one link.
 		toList := action{Kind: actYourCall, Value: "list", Extra: o.sel.extra()}
 		back := []run{{Text: " ‹ ", Style: spaceview.Style{FG: t.Brand, Bold: true}, Act: toList},
-			{Text: "All requests (" + strconv.Itoa(len(rows)) + ")", Style: spaceview.Style{FG: t.Label}, Act: toList}}
+			{Text: "All requests (" + strconv.Itoa(len(reqs)) + ")", Style: spaceview.Style{FG: t.Label}, Act: toList}}
 		backRows := []transcriptRow{{key: o.sel.extra(), kind: rowDecor, runs: back}, {kind: rowSpacer}}
-		o.detailRows = append(backRows, m.yourCallDetail(reqs[sel], width, room-len(backRows))...)
+		o.detailRows = append(backRows, m.yourCallDetail(request, width, room-len(backRows))...)
 		for i := range o.detailRows {
 			o.detailRows[i].key = o.sel.extra()
 		}
@@ -411,7 +416,7 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 	out = append(out, spacer)
 	actions := o.actions(r)
 	if r.wait != nil {
-		buttons := m.yourCallButtons(nil, row, actions, inner, 0)
+		buttons := m.yourCallButtons(nil, row, nil, actions, inner)
 		if !r.wait.unavailable {
 			for _, pr := range m.peekView(width, height-len(out)-len(buttons), " ") {
 				pr.key = key
@@ -439,10 +444,18 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 	// Write a reply follows the answer buttons. Open message and Dismiss are
 	// links below them. A conflict offers its two actions as buttons.
 	split := len(actions)
+	var completed []run
 	if o.conflict == nil || *o.conflict != r.key {
 		split = len(r.choices.Labels) + 1
+		if r.answer != nil {
+			split = 1 // only Write a reply is actionable
+			for _, label := range r.choices.Labels {
+				chosen := r.answer.matches(label)
+				completed = append(completed, deco(label, spaceview.DialogButtonStyle(t, chosen, !chosen)))
+			}
+		}
 	}
-	out = m.yourCallButtons(out, row, actions[:split], inner, 0)
+	out = m.yourCallButtons(out, row, completed, actions[:split], inner)
 	if split < len(actions) {
 		out = append(out, spacer)
 		out = m.yourCallLinks(out, row, actions[split:], inner, split)
@@ -475,22 +488,23 @@ func (m *Model) appendYourCallMarkdown(out []transcriptRow, r yourCallRow, conte
 	return out
 }
 
-// yourCallButtons flows actions as buttons over as many rows as width needs;
-// first is the index of actions[0] among the row's actions.
-func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcriptRow, actions []yourCallAction, width, first int) []transcriptRow {
+// yourCallButtons flows the inert choices and the active buttons together.
+func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcriptRow, items []run, actions []yourCallAction, width int) []transcriptRow {
 	t := m.theme
 	o := m.yourCall
-	var items []run
+	var focused action
 	for n, a := range actions {
 		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, choiceActionPrefix)}
-		if first+n == o.action {
+		act := action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}
+		if n == o.action {
 			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
+			focused = act
 		}
-		items = append(items, run{Text: a.label, Style: st, Act: action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}})
+		items = append(items, run{Text: a.label, Style: st, Act: act})
 	}
 	for _, runs := range m.wrapButtons(items, width) {
 		for _, r := range runs {
-			if o.focusRow < 0 && o.action >= first && o.action-first < len(items) && r.Act == items[o.action-first].Act {
+			if o.focusRow < 0 && focused.Kind != 0 && r.Act == focused {
 				o.focusRow = len(out)
 			}
 		}

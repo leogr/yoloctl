@@ -52,6 +52,8 @@ The current channel is tried first. After a definite miss, the next joined
 channel is checked only while the current painted frame shows the reference in uncovered cells. The result never
 adds a transcript row or pages history. [15](#source-15) A failed,
 refused or pending lookup, a self-reference and source view keep the token.
+A matching confirmed reply from the local account can disable the
+[question's choices](chat-quick-replies.md) in the reply's channel.
 Hover names a preview's author and channel. [9](#source-9) [13](#source-13) [14](#source-14)
 
 [FACT] In a table cell a preview takes exactly the token's display width (24
@@ -103,7 +105,7 @@ navigation.
 1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L16) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
 2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L445-L560) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
 3. <a id="source-3"></a> [Hover hints](../../internal/chatui/hover.go#L239-L247) — `actRef`; kinds in rows.go L5–L13.
-4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1673-L1947) — `messageActions`, `runAction`; Help row in overlay.go L127.
+4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1685-L1959) — `messageActions`, `runAction`; Help row in overlay.go L127.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/reference_test.go#L22-L459) — `TestReferencesReachOtherOpenChannels`, `TestCrossChannelReferenceJoinsLeftChannel`, `TestCrossChannelReferenceEndsWithItsJoin`; shared vectors and unused bits, tokens, inert numbers, wrapped and missing targets, reply labels, copy, channels and deletion.
 6. <a id="source-6"></a> [Nickname grammar](../../internal/managedchat/settings.go#L8-L20) — `ValidateNickname`; mirrored by `validNick` in chatui/overlay.go.
 7. <a id="source-7"></a> [Packaged AIRC references](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/skills/airc/SKILL.md#L188-L196) — shared references, refused `@N`, full msgids; codec and saved-record presentation in `src/agent_session/reference.rs` and `state.rs` L319–593.
@@ -113,5 +115,5 @@ navigation.
 11. <a id="source-11"></a> [Unloaded reference search](../../internal/chatui/reference_lookup.go#L50-L125) — `lookupReference`, `nextReference`, `referenceResult`; cross-channel and invalidation tests in reference_lookup_test.go.
 12. <a id="source-12"></a> [History lookup transport](../../internal/chatstream/channel_history.go#L85) — `wireRequest`, `finishHistory`, `historyRecord`; bounded batch controls in channel_lookup_test.go; chat_view.go maps the separate result.
 13. <a id="source-13"></a> [Table-cell preview regressions](../../internal/chatui/preview_table_test.go#L1) — widths 30–140 open and closed with identical frames and preview only where the token is whole, the name rule, table Quote, cell ranges across load/evict/reload, the dropping guard, author hover; `previewCell`, `middleCut`, `keepTableShapes`, `baseRows`, `refAuthor` in preview.go.
-14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L212) — visible rows, correlated exact results, fallback and cache.
+14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L213) — visible rows, correlated exact results, answer tracking, fallback and cache.
 15. <a id="source-15"></a> [Exact lookup scheduling](../../internal/chatstream/channel_history.go#L30-L101) — one automatic lookup at a time, behind explicit history, same `AROUND msgid=… 1`.

@@ -1,6 +1,6 @@
 # Chat quick replies
 
-Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes. The close mark was added on `e5e5f0bd5323fb846da35a1d492e2a5f0c7d91e8` and accompanying changes.
+Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes. The close mark was added on `e5e5f0bd5323fb846da35a1d492e2a5f0c7d91e8` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes.
 
 [FACT] A message whose last visible block is one closed top-level `choices`
 fence (at most three spaces of indentation, outside list items and quotes) is
@@ -36,6 +36,17 @@ Enter sends a choice once, including when the send is rejected and its draft
 is retained. A question awaiting its own echo shows inert chips. [2](#source-2)
 [3](#source-3) [4](#source-4) [6](#source-6) [9](#source-9)
 
+[FACT] The first known confirmed reply from the local account to the question
+disables all its answer buttons. The matching label keeps the primary face.
+A freeform answer with no matching label leaves all choices dim. Confirmation
+comes from the local send receipt or an authenticated reply in live or replayed
+history, including the other list of a history window or a matching fetched
+reference preview. Within the
+open chat, the answer stays known after display eviction and when returning
+to its sending account and room. The buttons have no send target or keyboard
+focus. `Write a reply` remains available.
+[2](#source-2) [4](#source-4) [12](#source-12)
+
 [FACT] An answer chip sends its label immediately as a reply to the question
 in its channel. Write a reply opens an empty reply with the cursor in the
 composer. An existing draft, image or different reply target is kept.
@@ -62,12 +73,13 @@ example in its chat reference. The chat feature installs AIRC's own skill.
 1. <a id="source-1"></a> [Recognition](../../internal/markdownview/choices.go#L26) — `ParseChoices`, `Choices`.
 2. <a id="source-2"></a> [Chat choices](../../internal/chatui/choices.go#L1) — `messageChoices` (cached), `literalDraft`, `choiceRows`, `activateChoice`, `hasChoiceDraft`, `prepareReply`, `heldDraftKey`.
 3. <a id="source-3"></a> [Rendering](../../internal/chatui/transcript.go#L135) — `body` (context only), `transcript` (choice rows); `replyRow` and the cursor in view.go.
-4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L1234) — `key`, `escape`, `slashCommand`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
+4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L1246) — `key`, `escape`, `slashCommand`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
 5. <a id="source-5"></a> [Recognition regressions](../../internal/markdownview/choices_test.go#L9) — `TestParseChoicesRecognizesOnlyTheFinalTopLevelBlock`.
 6. <a id="source-6"></a> [Chat regressions](../../internal/chatui/choices_test.go#L1) — rendering and copy, immediate threaded sends, the message actions bar, typing and paste, literal `/part` through switches, a cancelled reply, conflicting and oversized choices, Quote in the context, the cache, pending then confirmed questions, narrow views.
 7. <a id="source-7"></a> [Skill packaging](box-skills.md) — team skill and AIRC delivery.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L15) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
-9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L248-L297) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
+9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L304-L353) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
 10. <a id="source-10"></a> [Close mark](../../internal/markdownview/status.go#L1) — `ParseStatus`, `StatusDone`, `StatusDismissed`.
 11. <a id="source-11"></a> [Close mark tests](../../internal/markdownview/status_test.go#L1) — the recognition table, never both a question and a mark, and the unchanged code-block rendering.
+12. <a id="source-12"></a> [Answered choices](../../internal/chatui/choice_answered_test.go#L12) — rendered faces and cells, reply after an answer, live and replayed replies, leaving and returning to the sending account or room, jumps after eviction, both Your call layouts and exact reference previews.
