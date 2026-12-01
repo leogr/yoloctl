@@ -9,7 +9,6 @@ import (
 	"io"
 	"slices"
 	"sync"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatstream"
@@ -20,18 +19,17 @@ import (
 )
 
 const chatImageDraftLimit = 32
-const chatImageDraftLifetime = 10 * time.Minute
 
 type preparedChatImage struct {
 	request chatImageRequest
 	link    *chatLink
-	expires time.Time
 }
 
 // configureChatImages installs only host callbacks. The view invokes ReadImage
 // on local Ctrl+V and UploadImage on intentional send; preparation never uploads.
 // Source filenames are discarded. Records retain only bounded metadata, while
-// the UI owns PNG payload/draft bounds. Each token is consumed at most once.
+// the UI owns PNG payload/draft bounds. Drafting time alone leaves these
+// records available. Each token is consumed at most once.
 func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, read func(context.Context) (hostintegration.ClipboardImage, error)) {
 	opts.ReadImage, opts.UploadImage = nil, nil
 	if !enabled || read == nil || s.target.Operator {
@@ -41,10 +39,10 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 	preparing := false
 	drafts := map[string]preparedChatImage{}
 	order := []string{}
-	prune := func(now time.Time, link *chatLink) {
+	prune := func(link *chatLink) {
 		order = slices.DeleteFunc(order, func(token string) bool {
 			draft, ok := drafts[token]
-			if !ok || draft.link != link || !now.Before(draft.expires) {
+			if !ok || draft.link != link {
 				delete(drafts, token)
 				return true
 			}
@@ -91,25 +89,27 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 				result.Err = err
 				return result
 			}
+			// Each successful paste owns its snapshot even when the clipboard
+			// reader reuses its buffer for the next capture.
+			data := bytes.Clone(image.Data)
 			if !s.imageLinkLive(link) || s.ctx.Err() != nil {
 				result.Err = errors.New("the chat connection changed while reading the clipboard; image was not prepared")
 				return result
 			}
 			input.PublicationToken = managedchat.NewID()
-			input.Bytes, input.SHA256 = int64(len(image.Data)), chatImageHash(image.Data)
-			now := time.Now()
+			input.Bytes, input.SHA256 = int64(len(data)), chatImageHash(data)
 			mu.Lock()
-			prune(now, link)
+			prune(link)
 			if len(order) >= chatImageDraftLimit {
 				delete(drafts, order[0])
 				order = order[1:]
 			}
-			drafts[input.PublicationToken] = preparedChatImage{request: input, link: link, expires: now.Add(chatImageDraftLifetime)}
+			drafts[input.PublicationToken] = preparedChatImage{request: input, link: link}
 			order = append(order, input.PublicationToken)
 			mu.Unlock()
-			dimensions, _ := png.DecodeConfig(bytes.NewReader(image.Data)) // validated above
+			dimensions, _ := png.DecodeConfig(bytes.NewReader(data)) // validated above
 			result.Token, result.Name = input.PublicationToken, input.filename()
-			result.Data = image.Data
+			result.Data = data
 			result.Width, result.Height = dimensions.Width, dimensions.Height
 			return result
 		}
@@ -118,12 +118,12 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 		return func() tea.Msg {
 			result := chatui.ImageUploadedMsg{Channel: want.Channel, Token: want.Token, State: chatui.Rejected}
 			mu.Lock()
-			prune(time.Now(), s.current())
+			prune(s.current())
 			draft, ok := drafts[want.Token]
 			delete(drafts, want.Token)
 			mu.Unlock()
 			if !ok || draft.request.Channel != want.Channel || !s.imageLinkLive(draft.link) {
-				result.Err = errors.New("image draft expired, was already attempted, or belongs to an earlier connection; inspect any earlier request and channel history before preparing a new image")
+				result.Err = errors.New("image draft is no longer available, was already attempted, or belongs to an earlier connection; inspect any earlier request and channel history before preparing a new image")
 				return result
 			}
 			if err := validateChatImage(want.Data); err != nil {

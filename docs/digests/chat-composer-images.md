@@ -1,10 +1,14 @@
 # Native chat composer image drafts
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Show image action on `292d87b9ed18f1b1a1b05a68d6cf5ba71957139d` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Show image action on `292d87b9ed18f1b1a1b05a68d6cf5ba71957139d` and accompanying changes. Paste snapshots checked at `f9691f73a453136416b4f99968d5e430feb96fab` and accompanying changes.
 
 [FACT] Ctrl+V asks the host's `ReadImage` callback for one clipboard PNG; with
 no callback (`seams.clipboard` off or unsupported) nothing is read. One read
-is outstanding, answered by its ID. Ctrl+V first inserts an `[Image #n]`
+is outstanding, answered by its ID. Each successful host read gives its
+placeholder an owned copy of that capture and binds the send token to its
+size and digest. Later pastes can use another clipboard image without changing
+the preceding capture. The draft keeps the capture during composition on the
+current connection. [9](#source-9) Ctrl+V first inserts an `[Image #n]`
 placeholder at the cursor of that channel's draft, so text typed while the
 host reads stays after it; the answer fills it, and a failure removes it,
 keeping the text around it. Nothing is sent while an image is being read.
@@ -57,7 +61,9 @@ and pastes, undo/redo and cuts, per-channel drafts with a hidden channel
 continuing, ordered part sends, in-flight protection, edits and refusals
 mid-send, command suppression across undo, history boundaries, rejection, uncertainty, disconnects, late
 outcomes and artifact chips. They use fake host callbacks; real clipboard reads
-and publication need a host check. [6](#source-6) [7](#source-7)
+and publication need a host check. The host regression presses Ctrl+V twice through the
+composer with a reusable clipboard buffer. It checks an immediate send and
+six captures sent together after eleven virtual minutes of composing. [6](#source-6) [7](#source-7) [8](#source-8)
 
 ## Sources
 
@@ -68,3 +74,5 @@ and publication need a host check. [6](#source-6) [7](#source-7)
 5. <a id="source-5"></a> [Ordered sends](../../internal/chatui/model.go#L728) — `Update` (settle and resume), `submit`, `sendDraft`, `slashCommand`, `delivery`.
 6. <a id="source-6"></a> [Image regressions](../../internal/chatui/attachments_test.go#L83) — reads, bounds, ordered parts, in-flight protection, edits mid-send, uncertainty, artifact chips.
 7. <a id="source-7"></a> [Composer regressions](../../internal/chatui/composer_test.go#L13) — inline order, undo/redo and cuts, per-channel drafts, remainder provenance, confirmed-part history boundaries.
+8. <a id="source-8"></a> [Host snapshot regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.
+9. <a id="source-9"></a> [Host clipboard snapshot and token](../../cmd/yoloctl/chat_image_host.go#L33-L116) — `configureChatImages`.

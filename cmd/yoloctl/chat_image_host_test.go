@@ -5,12 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -228,5 +234,124 @@ func TestChatImageMissingChannelDoesNotReadClipboard(t *testing.T) {
 	result := opts.ReadImage(chatui.ImageRequest{ID: "draft", Channel: "#unknown"})().(chatui.ImagePreparedMsg)
 	if result.Err == nil || result.Token != "" {
 		t.Fatal(result)
+	}
+}
+
+func TestChatPasteStagesEachClipboardSnapshot(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		count int
+		pause time.Duration
+	}{
+		{name: "two consecutive pastes", count: 2},
+		{name: "six pastes after composing for eleven minutes", count: 6, pause: 11 * time.Minute},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				checkChatPasteSnapshots(t, test.count, test.pause)
+			})
+		})
+	}
+}
+
+func checkChatPasteSnapshots(t *testing.T, count int, pause time.Duration) {
+	t.Helper()
+	s, _ := chatImageHostFixture(t)
+	pastes := make([][]byte, count)
+	var labels []string
+	var maxSize int
+	for i := range pastes {
+		pixels := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+		pixels.SetNRGBA(0, 0, color.NRGBA{B: uint8(i + 1), A: 255})
+		var pngBytes bytes.Buffer
+		if err := png.Encode(&pngBytes, pixels); err != nil {
+			t.Fatal(err)
+		}
+		pastes[i] = pngBytes.Bytes()
+		maxSize = max(maxSize, len(pastes[i]))
+		labels = append(labels, fmt.Sprintf("[Image #%d]", i+1))
+	}
+	clipboard := make([]byte, maxSize)
+	var stageIDs []string
+	var sends []chatui.Outgoing
+	s.target.Call = func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+		input, err := decodeChatImageRequest(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := readChatImage(streams.In, input)
+		if !input.Stage || err != nil || len(stageIDs) >= count || !bytes.Equal(data, pastes[len(stageIDs)]) {
+			t.Fatalf("stage %d did not contain its own clipboard capture: %v", len(stageIDs)+1, err)
+		}
+		id := fmt.Sprintf("616fd98a-70e3-470a-b182-bd6e44f99e%02x", len(stageIDs))
+		stageIDs = append(stageIDs, id)
+		return json.NewEncoder(streams.Out).Encode(chatImageResult{
+			RequestID: req.ID, PublicationToken: input.PublicationToken, ID: id,
+			Bytes: input.Bytes, SHA256: input.SHA256, Staged: true,
+		})
+	}
+	opts := chatui.Options{
+		RoomID: s.header.RoomID, Space: "work", Channel: "#space", Nick: s.header.Nick, Account: s.header.SelfAccount,
+		Send: func(out chatui.Outgoing) tea.Cmd { sends = append(sends, out); return nil },
+	}
+	reads := 0
+	configureChatImages(s, &opts, true, func(context.Context) (hostintegration.ClipboardImage, error) {
+		if reads >= count {
+			t.Fatal("send reread the clipboard")
+		}
+		n := copy(clipboard, pastes[reads])
+		reads++
+		return hostintegration.ClipboardImage{Data: clipboard[:n]}, nil
+	})
+	// Capture host commands so each read can finish before the next key,
+	// as in the actual event loop.
+	var pending tea.Cmd
+	read, upload := opts.ReadImage, opts.UploadImage
+	opts.ReadImage = func(req chatui.ImageRequest) tea.Cmd { pending = read(req); return nil }
+	opts.UploadImage = func(req chatui.ImageUpload) tea.Cmd { pending = upload(req); return nil }
+	m := chatui.New(opts)
+	t.Cleanup(m.CloseLinks)
+	m.Update(chatui.ConnectionMsg{Connected: true, Attachments: true})
+	for range pastes {
+		m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+		if pending == nil {
+			t.Fatal("Ctrl+V did not request a clipboard capture")
+		}
+		msg := pending().(chatui.ImagePreparedMsg)
+		pending = nil
+		if msg.Err != nil {
+			t.Fatal(msg.Err)
+		}
+		m.Update(msg)
+	}
+	const caption = "\nNotes about the captures."
+	time.Sleep(pause) // advances the synctest clock without a wall-clock delay
+	m.Update(tea.PasteMsg{Content: caption})
+	want := strings.Join(labels, "") + caption
+	if m.Draft() != want || len(stageIDs) != 0 {
+		t.Fatalf("all images must stay local before Enter: %q, stages %d", m.Draft(), len(stageIDs))
+	}
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	for i := range pastes {
+		if pending == nil {
+			t.Fatalf("Enter did not stage image %d", i+1)
+		}
+		msg := pending().(chatui.ImageUploadedMsg)
+		pending = nil
+		if msg.State != chatui.Confirmed || msg.Err != nil {
+			t.Fatalf("image %d did not reach staging: %v", i+1, msg.Err)
+		}
+		m.Update(msg)
+	}
+	if reads != count || len(sends) != 1 || sends[0].Text != want || len(sends[0].Attach) != count {
+		t.Fatalf("expected one send with all images, got %+v and %d reads", sends, reads)
+	}
+	at := 0
+	for i, label := range labels {
+		if sends[0].Attach[i] != (chatui.AttachRef{ID: stageIDs[i], At: at}) {
+			t.Fatalf("image %d did not attach in paste order: %+v", i+1, sends[0].Attach)
+		}
+		at += len(label)
 	}
 }

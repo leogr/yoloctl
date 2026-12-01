@@ -275,8 +275,9 @@ draft retention, a safe highlight/drag reset on a late width-method change
 while preserving draft and reading position [40](#source-40),
 hover highlights consistent with space view, long pastes
 collapsed into chips that still send their full text, and Ctrl+V images as
-inline `[Image #n]` placeholders sent in draft order as AIRC artifacts without retry, or,
-when the room's AIRC stages images, staged first and sent with the text as one message
+inline `[Image #n]` placeholders that keep the bytes captured at each paste.
+Images send in draft order as AIRC artifacts without retry. When the room's
+AIRC stages images, they are sent with the text as one message
 whose `[Image #k]` markers place them [22](#source-22). Participants show agent
 boxes' observed model and effort and leave out unknown or stale values; the
 details card adds the reported context window and, when certain, the running

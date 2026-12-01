@@ -109,7 +109,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How does chat keep per-channel state and refresh desired identities without a runtime scan? | [TUI](specs/tui.md) | [Channels and live identities](digests/chat-channel-view.md) |
 | Where do chat notices, progress and errors appear? | [TUI](specs/tui.md) | [Chat status line](digests/chat-status-line.md) |
 | How do chat hover highlights and collapsed `[Pasted…]` chips work? | [TUI](specs/tui.md) | [Hover and pastes](digests/chat-hover-paste.md) |
-| How do inline `[Image #n]` drafts keep their order and send text and images safely? | [TUI](specs/tui.md) | [Composer image drafts](digests/chat-composer-images.md) |
+| When does chat capture pasted images, and how does an inline `[Image #n]` draft send them? | [TUI](specs/tui.md) | [Composer image drafts](digests/chat-composer-images.md) |
 | How does a draft with images become one message for people and agents? | [TUI](specs/tui.md) | [Text and images as one message](digests/chat-staged-images.md), [AIRC staged attachments](digests/airc-attachments.md) |
 | Where do background logs live, how do they rotate, and how does `space logs` display Lima events and VM text? | [CLI](specs/cli.md) | [Background log storage](digests/background-logs.md), [stored log views](digests/log-views.md) |
 | Where are host diagnostics logged, and how do `space logs --host` and SPACE filtering display them? | [TUI](specs/tui.md), [CLI](specs/cli.md) | [Host and Lima diagnostics](digests/host-diagnostics.md) |

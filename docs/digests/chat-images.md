@@ -1,6 +1,6 @@
 # Managed chat image publication
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Artifact read boundary on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Artifact read boundary on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Paste snapshots checked at `f9691f73a453136416b4f99968d5e430feb96fab` and accompanying changes.
 
 [FACT] Host clipboard preparation and publication are separate callbacks.
 Clipboard-off, unavailable readers and operator endpoints install neither
@@ -8,9 +8,10 @@ callback. Preparation captures the room/channel and current stream before the
 desktop read, admits one read at a time, and returns a generated
 `paste-<random-token>.png` name. Source paths and path-bearing desktop errors
 are discarded; no-image remains distinguishable. Preparation performs no
-upload. The host retains at most 32 metadata records, usable for ten minutes,
-without retaining their PNG payloads. Reconnection invalidates them; an upload
-attempt consumes its record before dispatch. [1](#source-1)
+upload. Each paste copies its PNG into the matching draft. The host keeps up
+to 32 send-token metadata records for the current connection, without their
+PNG payloads. Drafting time alone leaves the records usable. Reconnection
+invalidates them, and an upload attempt consumes its record before dispatch. [1](#source-1)
 
 [FACT] `chat.artifact.upload` is a host-only, effect-gated controller mutation.
 Its metadata contains immutable room, disk, human and channel IDs, canonical
@@ -60,16 +61,17 @@ operation (see the chat image fetch digest).
 
 [FACT] Focused regressions cover malformed/oversized PNGs and frames, immutable
 identity changes, clipboard policy and concurrent reads, stale/consumed
-drafts, fixed stdin argv, bounded/forged replies, and no replay. A real local
-controller-wire/receipt fixture distinguishes cancellation before the effect
+drafts, fixed stdin argv, bounded/forged replies, and no replay. The host
+composer fixture sends six different clipboard snapshots after eleven minutes
+of drafting. A local controller-wire/receipt fixture distinguishes cancellation before the effect
 gate from a lost reply after possible publication and checks the recovery
 fence. These fixtures do not establish desktop gesture routing, real OpenShell
 authority, AIRC HTTP interoperability or provider image consumption.
-[7](#source-7) [8](#source-8) [11](#source-11) [12](#source-12) [13](#source-13)
+[7](#source-7) [8](#source-8) [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14)
 
 ## Sources
 
-1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L35-L207) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 35–207.
+1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L33-L207) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 33–207.
 2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L21-L191) — request validation, framing, identity and reply checks, lines 21–191.
 3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L24-L147) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, lines 24–147.
 4. <a id="source-4"></a> [PNG bounds](../../internal/hostintegration/host.go#L57) — `ValidateImage`.
@@ -79,6 +81,7 @@ authority, AIRC HTTP interoperability or provider image consumption.
 8. <a id="source-8"></a> [Receipt boundary fixture](../../cmd/yoloctl/chat_image_receipt_test.go#L21) — `TestChatImageReceiptSeparatesPreEffectCancellationFromPossiblePOST`.
 9. <a id="source-9"></a> [Operation registration](../../cmd/yoloctl/controller_internal.go#L44) — `controllerOperations`.
 10. <a id="source-10"></a> [Stream mapping](../../internal/chatstream/client.go#L677) — authenticated message adaptation.
-11. <a id="source-11"></a> [Host regressions](../../cmd/yoloctl/chat_image_host_test.go#L34) — clipboard authority, stale drafts, bounds, outcome correlation and no replay.
+11. <a id="source-11"></a> [Host regressions](../../cmd/yoloctl/chat_image_host_test.go#L40) — clipboard authority, stale drafts, bounds, outcome correlation and no replay.
 12. <a id="source-12"></a> [Upload regressions](../../cmd/yoloctl/chat_image_runtime_test.go#L36) — fixed argv, preflight rejection, bounded outcomes and effect gate.
 13. <a id="source-13"></a> [Metadata regressions](../../internal/chatstream/artifact_test.go#L18) — reserved tags and replay.
+14. <a id="source-14"></a> [Host composer regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.
