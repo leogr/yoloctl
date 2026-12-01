@@ -1,6 +1,6 @@
 # Native chat hover and collapsed pastes
 
-Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes.
+Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes; the words-only underline at `0e73a0ae293ce2799eda985593beac487357ab4e` and accompanying changes.
 
 [FACT] The view requests all-motion mouse reporting so a buttonless pointer
 can highlight click targets. Hover is an identity, not a cell: a frame target (area, item, id) or
@@ -11,8 +11,11 @@ so a hover lasts until the next motion, as in space view. [1](#source-1)
 [2](#source-2)
 
 [FACT] Styling follows space view without importing a helper: a hovered text
-target is bold and underlined in its own colors, padding excluded, and a
-wrapped link is underlined in every row of its message. Rows (channel rail,
+target is bold and underlined in its own colors, and only its words are: from
+the first space-separated piece with a letter or digit to the last, so padding
+and a mark or icon before or after them (a button's spaces, ↩, ▾, ⊡) stay
+plain (`underlineWords`, `wordSpan`; the restyle's part 8). A wrapped link is
+underlined in every row of its message. [1](#source-1) [11](#source-11) Rows (channel rail,
 participants, suggestions) underline their name; overlay rows and buttons
 underline too. Styling is applied while painting. When no message actions,
 suggestion or highlight is showing, the footer names a target drawn in
@@ -60,7 +63,7 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L17-L311) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `hoverRow`, `hoverHint`.
+1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L17-L311) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `underlineWords`, `wordSpan`, `hoverRow`, `hoverHint`.
 2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L34-L265) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
 3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L131-L1043) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
 4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L442-L575) — `overlayLines`, `settingsView`.
@@ -70,3 +73,4 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 8. <a id="source-8"></a> [Checkpoint regressions](../../internal/chatui/checkpoint_ui_test.go#L45) — mark, glyphs, hover, overlays, pastes and joins.
 9. <a id="source-9"></a> [Composer regressions](../../internal/chatui/composer_test.go#L139) — `TestComposerHasPaddingAboveThePrompt`; `TestComposerKeepsOneBlankRowBelowTheDraft` in ui_package_test.go.
 10. <a id="source-10"></a> [Participant line scrolling](../../internal/chatui/marquee.go#L171-L227) — `roleText`, `settleMarquee`, `marqueeAdvance`; the NoMotion hint in hover.go `hoverHint` L234-L237.
+11. <a id="source-11"></a> [Words-only underline tests](../../internal/chatui/hover_words_test.go#L1) — `TestHoverUnderlinesOnlyTheTargetsWords` and `TestHoverUnderlinesOnlyTheWordsElsewhereToo` read the underlined cells of the drawn frame at 120 and 80 columns; the sample room is archyFable's restyle harness.

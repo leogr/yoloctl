@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/leogr/yoloctl/internal/markdownview"
 
@@ -106,22 +107,54 @@ func hoverRuns(runs []run, on bool) []run {
 	}
 	var out []run
 	for _, r := range runs {
-		core := strings.TrimSpace(r.Text)
-		if core == "" {
-			out = append(out, r)
-			continue
-		}
-		lead := r.Text[:strings.Index(r.Text, core)]
-		trail := r.Text[len(lead)+len(core):]
-		if lead != "" {
-			out = append(out, run{Text: lead, Style: r.Style})
-		}
-		out = append(out, run{Text: core, Style: hoverStyle(r.Style), Act: r.Act})
-		if trail != "" {
-			out = append(out, run{Text: trail, Style: r.Style})
-		}
+		out = append(out, underlineWords(r)...)
 	}
 	return out
+}
+
+// underlineWords underlines the words of a hovered run and nothing else:
+// from its first word to its last, a word being a space-separated piece
+// with a letter or digit. Padding, and a mark or icon before or after the
+// words (↩, ▾, ⊡, a chip's glyph), stay as they are (restyle part 8).
+func underlineWords(r run) []run {
+	lo, hi := wordSpan(r.Text)
+	if lo >= hi {
+		return []run{r}
+	}
+	var out []run
+	if lo > 0 {
+		out = append(out, run{Text: r.Text[:lo], Style: r.Style, Act: r.Act, Start: r.Start})
+	}
+	out = append(out, run{Text: r.Text[lo:hi], Style: hoverStyle(r.Style), Act: r.Act, Start: r.Start + lo})
+	if hi < len(r.Text) {
+		out = append(out, run{Text: r.Text[hi:], Style: r.Style, Act: r.Act, Start: r.Start + hi})
+	}
+	return out
+}
+
+// wordSpan is the byte range from the first word of s to the end of its
+// last word; lo == hi when s has none.
+func wordSpan(s string) (lo, hi int) {
+	lo, hi = -1, -1
+	for i := 0; i < len(s); {
+		for i < len(s) && s[i] == ' ' {
+			i++
+		}
+		start := i
+		for i < len(s) && s[i] != ' ' {
+			i++
+		}
+		if start < i && strings.IndexFunc(s[start:i], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
+			if lo < 0 {
+				lo = start
+			}
+			hi = i
+		}
+	}
+	if lo < 0 {
+		return 0, 0
+	}
+	return lo, hi
 }
 
 // hoverRow underlines the hovered action's runs in one transcript row; a
@@ -142,13 +175,20 @@ func (m *Model) hoverRow(row transcriptRow) []run {
 	var out []run
 	for i, r := range row.runs {
 		if r.Act.Kind == actPin {
-			continue // the mark is never underlined
+			if out != nil {
+				out = append(out, r) // the mark is never underlined
+			}
+			continue
 		}
 		if r.Act == h.act {
 			if out == nil {
-				out = append([]run(nil), row.runs...)
+				out = append([]run(nil), runs[:i]...)
 			}
-			out[i].Style = hoverStyle(r.Style)
+			out = append(out, underlineWords(r)...)
+			continue
+		}
+		if out != nil {
+			out = append(out, r)
 		}
 	}
 	if out == nil {
