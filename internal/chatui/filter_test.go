@@ -315,8 +315,17 @@ func TestFilterChipAndScopeRowToggle(t *testing.T) {
 		t.Fatalf("For me chip:\n%s", strings.Join(lines, "\n"))
 	}
 	paste(m, "draft")
+	// The filter's message takes the counter's place until dismissed.
+	if line := divider(frameLines(t, m)); !strings.HasPrefix(line, "─ #space  For me ✕ ─") || !strings.Contains(line, "Showing only") || strings.Contains(line, "5 B") {
+		t.Fatalf("the message has priority over the byte count: %q", line)
+	}
+	if x, ok := hitWith(m, hitStatus, m.dismissID()); !ok {
+		t.Fatal("no dismiss button")
+	} else {
+		clickAt(m, x.x0, x.y)
+	}
 	if line := divider(frameLines(t, m)); !strings.HasPrefix(line, "─ #space  For me ✕ ─") || !strings.HasSuffix(line, "─ 5 B ─") {
-		t.Fatalf("the chip follows the channel; the byte count stays right: %q", line)
+		t.Fatalf("the chip follows the channel; the byte count comes back right: %q", line)
 	}
 	cells := targetCells(m, actFilter, "")
 	if len(cells) != 1 {
@@ -327,6 +336,7 @@ func TestFilterChipAndScopeRowToggle(t *testing.T) {
 		t.Fatal("All messages must clear the filter")
 	}
 	m.setFilter("mx", "a-rather-long-nickname")
+	m.clearNotice() // the chip's widths are measured beside the byte count
 	for _, tc := range []struct {
 		width int
 		chip  string

@@ -134,7 +134,8 @@ func TestChatReopenFailureModalAndAvailability(t *testing.T) {
 		t.Fatal("Enter did not activate")
 	}
 	m.Update(ConnectionMsg{Err: errors.New("still unavailable")})
-	if !strings.Contains(view(m), "still unavailable") || !m.reopenOffered() {
+	// The error is the status message (it may scroll in the separator line).
+	if !strings.Contains(m.notice, "still unavailable") || !m.reopenOffered() {
 		t.Fatal("retry lost error or action")
 	}
 	m.View()
@@ -304,7 +305,7 @@ func TestChatStoppedSpaceCommandWrapsAndLeavesWithItsNotice(t *testing.T) {
 		t.Fatalf("incomplete stopped guidance at 30 columns: %s", frame)
 	}
 	m.Update(ActionResultMsg{Text: "Copied 12 characters"})
-	if frame := view(m); strings.Contains(frame, "yoloctl space start") || !strings.Contains(frame, "Copied 12 characters") {
+	if frame := view(m); strings.Contains(frame, "yoloctl space start") || !strings.Contains(sepLineOf(m), "Copied 12") {
 		t.Fatalf("a later notice left an orphaned command: %s", frame)
 	}
 	m.Update(stopped)
@@ -343,13 +344,19 @@ func TestChatReopenNoticeScopesDraftToThisView(t *testing.T) {
 	if cmd := press(m, tea.KeyEnter, 0); cmd == nil {
 		t.Fatal("Reopen did not start reconnecting")
 	}
-	if frame := view(m); !strings.Contains(frame, "Drafts stay in this view.") {
-		t.Fatalf("Reopen did not show where drafts stay:\n%s", frame)
+	if line := sepLineOf(m); !strings.Contains(line, "Reopening… Drafts") {
+		t.Fatalf("Reopen did not show the notice in the divider: %q", line)
+	}
+	if !strings.Contains(m.notice, "Drafts stay in this view. Uncertain sends stay marked.") {
+		t.Fatalf("Reopen lost its draft and uncertain-send guidance: %q", m.notice)
 	}
 
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	if frame := view(m); !strings.Contains(frame, "Uncertain sends stay marked.") {
-		t.Fatalf("Reopen did not explain uncertain sends:\n%s", frame)
+	for range statusHoldTicks + m.status.steps {
+		m.Update(statusTickMsg{gen: m.status.gen})
+	}
+	if line := sepLineOf(m); !strings.Contains(line, "Uncertain sends stay marked.") {
+		t.Fatalf("Reopen did not scroll to the end of the notice: %q", line)
 	}
 
 	m.opts.TakeOver = func() tea.Cmd { return nil }

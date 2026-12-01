@@ -93,7 +93,7 @@ func (m *Model) stageImage(img *draftImage) tea.Cmd {
 	}
 	img.state, img.awaiting, img.staging = "uploading", true, true
 	m.imageUpload = &imageUpload{channel: m.name, img: img, revision: m.editor.revision, replyTo: m.replyTo, replyRevision: m.replyRevision}
-	m.say(levelInfo, "Preparing "+m.imageName(img)+"…")
+	m.say(levelWait, "Preparing "+m.imageName(img)+"…")
 	return m.opts.UploadImage(ImageUpload{Channel: m.name, Token: img.token, Data: img.data, Stage: true})
 }
 

@@ -219,6 +219,10 @@ func (m *Model) hoverHint() []run {
 			// A clipped row that does not scroll is named here in full.
 			what = label.text + " · " + what
 		}
+	case hitStatus:
+		if m.notice != "" {
+			name, what = "✕", "click or Esc to dismiss the message"
+		}
 	case hitReplyCancel:
 		name, what = "✕", "click to cancel the reply"
 	case hitFold:

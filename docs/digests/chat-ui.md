@@ -82,6 +82,6 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 12. <a id="source-12"></a> [Stopped-space observation](../../cmd/yoloctl/view_space_status.go#L41) — checks the pinned space, disk, selected build and adapter.
 
-13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L106) — rechecks after link loss and fences the result.
+13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L599-L602) — Cancel wording.

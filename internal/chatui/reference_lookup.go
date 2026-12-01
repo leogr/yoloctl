@@ -54,16 +54,16 @@ func (m *Model) lookupReference(target string) tea.Cmd {
 func (m *Model) lookupReferenceFor(target string, pinned bool) tea.Cmd {
 	switch {
 	case m.reference != nil:
-		m.say(levelInfo, "Still opening the previous message")
+		m.say(levelWait, "Still opening the previous message")
 		return nil
 	case m.opts.LookupReference == nil || m.opts.LoadWindow == nil:
-		m.say(levelInfo, "That message isn't in this chat view")
+		m.say(levelNotice, "That message isn't in this chat view")
 		return nil
 	case !m.connected:
-		m.say(levelInfo, "Can't open that message while the chat is disconnected")
+		m.say(levelNotice, "Can't open that message while the chat is disconnected")
 		return nil
 	case m.deleted || m.membership != "joined":
-		m.say(levelInfo, "Can't open that message until you join a channel")
+		m.say(levelNotice, "Can't open that message until you join a channel")
 		return nil
 	}
 	channels := []string{m.name}
@@ -72,7 +72,7 @@ func (m *Model) lookupReferenceFor(target string, pinned bool) tea.Cmd {
 	}
 	r := &referenceLookup{id: rand.Text(), target: target, channels: channels, origin: m.snapshot(), pinned: pinned}
 	m.reference = r
-	m.say(levelInfo, noticeOpening)
+	m.say(levelWait, noticeOpening)
 	return m.nextReference()
 }
 
@@ -206,5 +206,5 @@ func (m *Model) referenceMissing(r *referenceLookup) {
 		m.say(levelInfo, "Message unavailable")
 		return
 	}
-	m.say(levelInfo, noticeMissing)
+	m.say(levelNotice, noticeMissing)
 }

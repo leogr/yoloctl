@@ -119,6 +119,18 @@ func imageDetails(img *draftImage) string {
 	return what
 }
 
+// imageLevel is the level of imageDetails: reading or sending is work in
+// progress, an uncertain or expired upload a heads-up.
+func imageLevel(img *draftImage) noticeLevel {
+	switch img.state {
+	case "reading", "uploading":
+		return levelWait
+	case "uncertain", "expired":
+		return levelNotice
+	}
+	return levelInfo
+}
+
 // imageLabel is an image placeholder's draft text and chip.
 func imageLabel(n int) string { return "[Image #" + strconv.Itoa(n) + "]" }
 
@@ -136,10 +148,10 @@ func (m *Model) imageName(img *draftImage) string {
 func (m *Model) pasteImage() tea.Cmd {
 	switch {
 	case m.opts.ReadImage == nil:
-		m.say(levelInfo, "Image paste is unavailable here (seams.clipboard is off or images are unsupported)")
+		m.say(levelNotice, "Image paste is unavailable here (seams.clipboard is off or images are unsupported)")
 		return nil
 	case m.imageRead != nil:
-		m.say(levelInfo, "Still reading the clipboard")
+		m.say(levelWait, "Still reading the clipboard")
 		return nil
 	case !m.roomForImage():
 		m.say(levelWarn, fmt.Sprintf("At most %d images can wait in drafts; send or remove one first", maxDraftImages))
@@ -151,7 +163,7 @@ func (m *Model) pasteImage() tea.Cmd {
 		return nil
 	}
 	m.imageRead = &imageRead{id: rand.Text(), channel: m.name, img: img}
-	m.say(levelInfo, "Reading an image from the clipboard…")
+	m.say(levelWait, "Reading an image from the clipboard…")
 	return m.opts.ReadImage(ImageRequest{ID: m.imageRead.id, Channel: m.name})
 }
 
@@ -282,7 +294,7 @@ func (m *Model) uploadImage(img *draftImage) tea.Cmd {
 	}
 	img.state, img.awaiting = "uploading", true
 	m.imageUpload = &imageUpload{channel: m.name, img: img, revision: m.editor.revision, replyTo: m.replyTo, replyRevision: m.replyRevision}
-	m.say(levelInfo, "Sending "+m.imageName(img)+"…")
+	m.say(levelWait, "Sending "+m.imageName(img)+"…")
 	return m.opts.UploadImage(ImageUpload{Channel: m.name, Token: img.token, Data: img.data})
 }
 

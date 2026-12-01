@@ -617,10 +617,12 @@ func TestOperationGuidanceIsReadableAtNarrowWidth(t *testing.T) {
 	if m.width != 80 || panelWidth(m.width) == 0 || !m.rosterOpen {
 		t.Fatal("the check runs at 80 columns with the side panel")
 	}
-	lines := strings.Split(view(m), "\n")
+	view(m)
 	command := "yoloctl space operation trial " + id
-	if footer := lines[len(lines)-1]; !strings.Contains(footer, command) {
-		t.Fatalf("the footer shows the whole command: %q", footer)
+	// The status line holds the whole command; too long for its room, it
+	// scrolls there (the transcript note below keeps it all at once).
+	if !strings.Contains(m.notice, command) || m.statusSteps() == 0 {
+		t.Fatalf("the status line holds the whole command and scrolls: %q", m.notice)
 	}
 	m.say(levelInfo, "") // the footer moves on; the transcript keeps the note
 	var note []string

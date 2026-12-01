@@ -103,6 +103,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How do I expand a running step, where is its full output, and in what order do finished steps print? | [TUI](specs/tui.md), [CLI](specs/cli.md) | [Expanding a running step](digests/step-expand.md), [log presentation](digests/log-presentation.md) |
 | Where do shared pins appear, and who can change them? | [TUI](specs/tui.md) | [Shared message pins](digests/chat-pins.md) |
 | How does chat keep per-channel state and refresh desired identities without a runtime scan? | [TUI](specs/tui.md) | [Channels and live identities](digests/chat-channel-view.md) |
+| Where do chat notices, progress and errors appear? | [TUI](specs/tui.md) | [Chat status line](digests/chat-status-line.md) |
 | How do chat hover highlights and collapsed `[Pasted…]` chips work? | [TUI](specs/tui.md) | [Hover and pastes](digests/chat-hover-paste.md) |
 | How do inline `[Image #n]` drafts keep their order and send text and images safely? | [TUI](specs/tui.md) | [Composer image drafts](digests/chat-composer-images.md) |
 | How does a draft with images become one message for people and agents? | [TUI](specs/tui.md) | [Text and images as one message](digests/chat-staged-images.md), [AIRC staged attachments](digests/airc-attachments.md) |

@@ -317,7 +317,7 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 	arts := previewArtifacts(msg)
 	if file, caption, ok := m.localPicture(msg, k); ok && !auto {
 		if !m.canPreview(msg) {
-			m.say(levelInfo, "Image previews are not available in this terminal")
+			m.say(levelNotice, "Image previews are not available in this terminal")
 			return nil
 		}
 		release := m.makePreviewRoom()
@@ -327,7 +327,7 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 	}
 	if k < 0 || k >= len(arts) || !m.canPreview(msg) {
 		if !auto {
-			m.say(levelInfo, "Image previews are not available in this terminal")
+			m.say(levelNotice, "Image previews are not available in this terminal")
 		}
 		return nil
 	}

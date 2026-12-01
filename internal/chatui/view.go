@@ -10,7 +10,6 @@ import (
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/windowtitle"
-	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 // viewLayout records where the last frame drew each region, so mouse
@@ -53,6 +52,7 @@ const (
 	hitPanelHead  // a side panel list's heading; id is "channels" or "participants"
 	hitDetail     // a Show chip's detail above the footer: no action
 	hitFormatMark // a generated glyph with a hover hint
+	hitStatus     // the status message’s ✕ in the separator line
 )
 
 // hit is one click target of the last frame, covering cells [x0, x1) of
@@ -190,16 +190,16 @@ func (m *Model) View() tea.View {
 	}
 	// boxRows are the composer's rows besides the draft: with room, a blank
 	// row above it; the reply being written; and usually a blank row below
-	// its last visible line. Status rows keep a notice and any start command
-	// readable above the footer.
+	// its last visible line. The divider holds ordinary chat notices.
+	// The stopped-space recovery keeps space for its reason and start command.
 	padRows, blankRows, statusRows := 0, 1, 0
 	if h >= 16 {
 		padRows = 1
 	}
-	if m.statusRow() {
+	stopped := m.stoppedRecoveryShown()
+	if stopped || yourCall && m.notice != "" && m.reopenOffered() {
 		statusRows = 1
 	}
-	stopped := m.reopenOffered() && m.noticeOwner == noticeStopped && m.stoppedSpace != ""
 	if stopped {
 		blankRows = 0
 	}
@@ -638,6 +638,13 @@ func (m *Model) composerDivider(w, y int) string {
 		count = append(count, deco(" "+byteCount(n)+" ", st))
 	}
 	right := append(count, deco("─", frame))
+	if m.notice != "" && !m.stoppedRecoveryShown() {
+		// The status message has priority over the byte counter; on a narrow
+		// line the channel name shortens so the message stays readable.
+		name, _ := m.statusRoom(w)
+		runs = room(name)
+		right = m.statusRuns(w, y)
+	}
 	// withChip puts the filter control right after the channel name, in the
 	// cells before limit the rest left, past one frame cell: it gives way
 	// first, so the jump and the count behave as without it. Narrower, the
@@ -702,6 +709,10 @@ func (m *Model) composerDivider(w, y int) string {
 	}
 	fill := w - runsWidth(m.widthMethod, runs) - runsWidth(m.widthMethod, right)
 	if fill < 1 {
+		if m.notice != "" && len(m.hits) > 0 && m.hits[len(m.hits)-1].area == hitStatus {
+			m.hits = m.hits[:len(m.hits)-1] // the message is not drawn: no ✕ to click
+			right = []run{deco("─", frame)}
+		}
 		right = right[len(right)-1:]
 		fill = w - runsWidth(m.widthMethod, runs) - 1
 	} else {
@@ -853,8 +864,9 @@ const composerPrompt = "❯ "
 // message's actions. Neither composer focus nor a notice hides them.
 func (m *Model) actionsShown() bool { return m.picked && m.selectedMessage() != nil }
 
-// statusRow reports whether a notice needs its own row above the actions.
-func (m *Model) statusRow() bool { return m.notice != "" && (m.actionsShown() || m.reopenOffered()) }
+func (m *Model) stoppedRecoveryShown() bool {
+	return m.reopenOffered() && m.noticeOwner == noticeStopped && m.stoppedSpace != ""
+}
 
 // noticeLine draws the current notice with its level's icon.
 func (m *Model) noticeLine(w, y int) string {
@@ -877,26 +889,15 @@ func (m *Model) stoppedNoticeLines(w, limit int) []string {
 }
 
 func (m *Model) noticeRuns() []run {
-	t := m.theme
-	// Level glyphs and tones are the shared log presentation's.
-	g := prettylog.DefaultGlyphs
-	icon, st := g.Info+" ", spaceview.Style{FG: t.Label}
-	switch m.noticeLevel {
-	case levelOK:
-		icon, st = g.OK+" ", spaceview.Style{FG: t.OK}
-	case levelWarn:
-		icon, st = g.Warn+" ", spaceview.Style{FG: t.Warn, Bold: true}
-	case levelError:
-		icon, st = g.Error+" ", spaceview.Style{FG: t.Bad, Bold: true}
-	}
-	prefix, text := " "+icon, oneLine(m.notice)
+	icon, style := m.noticeLook()
+	prefix, text := " "+icon+" ", oneLine(m.notice)
 	if m.noticeOwner == noticeStopped {
 		reason := "Space " + string(m.stoppedSpace) + " stopped."
 		if m.widthMethod.StringWidth(prefix+reason) > m.width {
 			text = "Space stopped. Draft kept."
 		}
 	}
-	return []run{deco(prefix, st), deco(text, st)}
+	return []run{deco(prefix, style), deco(text, style)}
 }
 
 // quoteChip leads the footer while a highlight can be quoted, before the
@@ -919,7 +920,7 @@ func (m *Model) footer(w, y int) string {
 	if m.reopenOffered() {
 		return m.reopenFooter(w, y)
 	}
-	if m.notice == "" {
+	if m.notice == "" || m.yourCall == nil {
 		if hint := m.formatHint(); hint != nil && m.hover.y != y {
 			return paint(m.widthMethod, hint, w, 0, nil, spaceview.Style{})
 		}
@@ -952,7 +953,7 @@ func (m *Model) footer(w, y int) string {
 		return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
 	}
 	chip := m.quoteChip(y)
-	if m.notice != "" {
+	if m.yourCall != nil && m.notice != "" {
 		runs := append(chip, m.markLabels(m.noticeRuns())...)
 		m.trackFormatMarks(runs, 0, y, w)
 		return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})

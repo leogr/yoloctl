@@ -235,6 +235,7 @@ explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 replay; see [chat presence](../digests/chat-presence.md)),
 channel navigation retained at narrow widths (a one-row strip when no side panel
 is shown, outside the participant overlay) [17](#source-17),
+a composer status line that takes the byte counter’s place while a notice is shown [81](#source-81),
 shared message pins in the Channels picker, with a marker on pinned messages and
 Pin or Unpin actions for channel operators on a capable AIRC session [78](#source-78),
 quick-reply questions (a final `choices` fence drawn as transcript chips, where
@@ -641,3 +642,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 78. <a id="source-78"></a> [Shared message pins](../digests/chat-pins.md).
 79. <a id="source-79"></a> [Box lifecycle and read chips](../digests/tui-command-lifecycle.md).
 80. <a id="source-80"></a> [Host commands and other spaces in command cards](../digests/tui-command-host.md).
+81. <a id="source-81"></a> [Chat status line](../digests/chat-status-line.md).

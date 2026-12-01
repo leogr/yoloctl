@@ -15,7 +15,7 @@ target is bold and underlined in its own colors, padding excluded, and a
 wrapped link is underlined in every row of its message. Rows (channel rail,
 participants, suggestions) underline their name; overlay rows and buttons
 underline too. Styling is applied while painting. When no message actions,
-notice, suggestion or highlight is showing, the footer names a target drawn in
+suggestion or highlight is showing, the footer names a target drawn in
 the current frame and what a click does (attach or details, link policy,
 expand, jump); a used jump is no longer named. Motion never activates, copies
 or selects. A hovered participant whose detail line is clipped scrolls that
@@ -43,9 +43,9 @@ expands it in place without changing text or revision, so a pending send still
 clears on confirmation; Ctrl+Z collapses it again. A draft containing a fold is
 always a message, never a slash command. From 16 rows a blank composer row
 sits above the draft, and one always follows its last visible row; both are
-padding, never draft text, and a click there only focuses the composer. A
-notice beside message actions takes a row of its own; at 20×7 while replying,
-the transcript yields its last row rather than overflow. The first row's
+padding, never draft text, and a click there only focuses the composer. The
+[status message](chat-status-line.md) shares the composer divider with the
+channel label, above the reply and draft. The first row's
 prompt is `❯`, one cell. [6](#source-6) [7](#source-7) [9](#source-9)
 
 [FACT] Ctrl+V images are inline `[Image #n]` folds in the same draft; see
@@ -60,13 +60,13 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L16-L291) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `hoverRow`, `hoverHint`.
+1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L16-L295) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `hoverRow`, `hoverHint`.
 2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L34-L249) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
-3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L124-L1022) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
+3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L124-L1023) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
 4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L461-L602) — `overlayLines`, `settingsView`.
 5. <a id="source-5"></a> [Folds in the editor](../../internal/chatui/editor.go#L23-L452) — `fold`, `stops`, `widen`, `shifted`, `replace`, `lineStart`, `word`, `wordStart`, `kill`, `restore`, `expandFold`, `foldPaste`.
 6. <a id="source-6"></a> [Composer layout](../../internal/chatui/render.go#L18) — `draftRow`, `stopAt`, `chipLabel`, `fitLabel`, `draftLayout`.
-7. <a id="source-7"></a> [Paste, keys and commands](../../internal/chatui/model.go#L861) — `tea.PasteMsg`, `alt+p`, `slashCommand`; `hitFold` in mouse.go `clickHit`; padding in view.go `View`.
+7. <a id="source-7"></a> [Paste, keys and commands](../../internal/chatui/model.go#L873) — `tea.PasteMsg`, `alt+p`, `slashCommand`; `hitFold` in mouse.go `clickHit`; padding in view.go `View`.
 8. <a id="source-8"></a> [Checkpoint regressions](../../internal/chatui/checkpoint_ui_test.go#L45) — mark, glyphs, hover, overlays, pastes and joins.
 9. <a id="source-9"></a> [Composer regressions](../../internal/chatui/composer_test.go#L139) — `TestComposerHasPaddingAboveThePrompt`; `TestComposerKeepsOneBlankRowBelowTheDraft` in ui_package_test.go.
 10. <a id="source-10"></a> [Participant line scrolling](../../internal/chatui/marquee.go#L150-L206) — `roleText`, `settleMarquee`, `marqueeAdvance`; the NoMotion hint in hover.go `hoverHint` L218-L221.

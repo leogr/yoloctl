@@ -358,6 +358,10 @@ type noticeLevel int
 
 const (
 	levelInfo noticeLevel = iota
+	// levelWait is work in progress (a spinner); levelNotice a heads-up.
+	// Both clear like info: every level up to levelOK goes at the next key.
+	levelWait
+	levelNotice
 	levelOK
 	levelWarn
 	levelError
@@ -489,6 +493,10 @@ type Model struct {
 	answerEnterHeld bool                // consume repeats even after sending moves focus to the composer
 	// marquee scrolls the hovered participant's clipped row (marquee.go).
 	marquee marquee
+	status  statusAnim // the status message's scroll and spinner
+	// noticeSeq numbers the shown message, so a ✕ click applies only to
+	// the message it was pressed on.
+	noticeSeq uint64
 	// joinSwitch is the explicit join whose confirmation shows its channel.
 	joinSwitch joinSwitch
 	// imageRead and imageUpload are the outstanding clipboard read and image
@@ -700,6 +708,10 @@ func (m *Model) watchCommands() tea.Cmd {
 func (m *Model) say(level noticeLevel, text string) {
 	m.notice, m.noticeLevel = text, level
 	m.noticeOwner, m.noticeRead = noticeGeneric, CatalogRead{}
+	// A new message replaces the one shown: a quit warning it replaces no
+	// longer stands, and a click begun on the old ✕ does not reach it.
+	m.quitArmed = false
+	m.noticeSeq++
 }
 
 // touch marks the transcript rows stale. Scrolling, typing, key releases
@@ -712,7 +724,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if before != m.cur {
 		m.pinChannelSelected()
 	}
-	return m, tea.Batch(cmd, m.settleReferencePreviews(), m.settlePins())
+	return m, tea.Batch(cmd, m.settleReferencePreviews(), m.settlePins(), m.settleStatus())
 }
 
 func (m *Model) updateView(msg tea.Msg) tea.Cmd {
@@ -893,6 +905,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.pulseTick(msg)
 	case marqueeTickMsg:
 		return m, m.marqueeAdvance(msg)
+	case statusTickMsg:
+		return m, m.statusAdvance(msg)
 	case ImagePreparedMsg:
 		m.imagePrepared(msg)
 	case ImageUploadedMsg:
@@ -1180,7 +1194,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 	}
 	m.lostImage()
 	if m.reconnecting && msg.Err == nil {
-		m.say(levelInfo, "Reconnecting…")
+		m.say(levelWait, "Reconnecting…")
 		return nil
 	}
 	m.reconnecting = false
@@ -1233,7 +1247,7 @@ func (m *Model) nickSaved(msg NickSavedMsg) tea.Cmd {
 		return nil
 	}
 	m.reconnecting = true
-	m.say(levelInfo, "Saved nickname "+msg.Nick+"; reconnecting…")
+	m.say(levelWait, "Saved nickname "+msg.Nick+"; reconnecting…")
 	return m.opts.Reconnect()
 }
 
@@ -1343,12 +1357,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		if m.quitArmed {
 			return tea.Quit
 		}
-		m.quitArmed = true
 		notice := "Press Ctrl+C again to quit"
 		if strings.TrimSpace(e.text) != "" {
 			notice += "; the unsent draft will be lost"
 		}
 		m.say(levelWarn, notice)
+		m.quitArmed = true // only while this warning is the message shown
 		return nil
 	case "ctrl+p":
 		m.toggleParticipants()
@@ -1937,7 +1951,7 @@ func (m *Model) runAction(id string) tea.Cmd {
 		link := firstLink(msg.Text)
 		switch {
 		case msg.Artifact != nil:
-			m.say(levelInfo, "A file announcement has no web link to open; copy its file id instead")
+			m.say(levelNotice, "A file announcement has no web link to open; copy its file id instead")
 			return nil
 		case link == "":
 			m.say(levelWarn, "No web link in "+target)
@@ -2314,12 +2328,12 @@ func (m *Model) scrollUp(rows int) tea.Cmd {
 	case oldest == "":
 		return nil
 	case len(m.messages) > maxMessages-50:
-		m.say(levelInfo, "Display history is full; older pages are not loaded in this view")
+		m.say(levelNotice, "Display history is full; older pages are not loaded in this view")
 		return nil
 	}
 	m.loadingOlder, m.olderAt, m.olderSkipped = true, 0, 0
 	m.olderRequest = rand.Text()
-	m.say(levelInfo, "Loading older history…")
+	m.say(levelWait, "Loading older history…")
 	return m.opts.LoadOlder(HistoryRequest{ID: m.olderRequest, Channel: m.name, Before: oldest})
 }
 

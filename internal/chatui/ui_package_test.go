@@ -121,10 +121,16 @@ func TestSelectedActionsFollowTheSelectionNotTheComposer(t *testing.T) {
 		press(m, 'u', tea.ModCtrl)
 		press(m, 'k', tea.ModCtrl)
 	}
-	// A disconnect error coexists: its own row above the actions.
+	// A disconnect error coexists: in the separator line, above the
+	// composer, while the footer keeps the actions.
 	m.Update(ConnectionMsg{Err: errors.New("stream ended")})
 	lines = frameLines(t, m)
-	status, footer := lines[len(lines)-2], lines[len(lines)-1]
+	status, footer := "", lines[len(lines)-1]
+	for _, line := range lines {
+		if strings.HasPrefix(line, "─ ") {
+			status = line
+		}
+	}
 	if !strings.Contains(status, "Disconnected") || !strings.Contains(footer, "Copy") {
 		t.Fatalf("error and actions:\n%s\n%s", status, footer)
 	}
@@ -142,8 +148,14 @@ func TestSelectedActionsFollowTheSelectionNotTheComposer(t *testing.T) {
 	}
 	m.Update(ConnectionMsg{Err: errors.New("again")})
 	lines = frameLines(t, m)
-	if !strings.Contains(lines[len(lines)-1], "Disconnected") {
-		t.Fatalf("no selection: the notice owns the footer: %q", lines[len(lines)-1])
+	sepLine := ""
+	for _, line := range lines {
+		if strings.HasPrefix(line, "─ ") {
+			sepLine = line
+		}
+	}
+	if !strings.Contains(sepLine, "Disconnected") {
+		t.Fatalf("no selection: the error is in the separator line: %q", sepLine)
 	}
 }
 
@@ -373,7 +385,8 @@ func TestComposerKeepsOneBlankRowBelowTheDraft(t *testing.T) {
 		}
 	}
 	// At the minimum size, replying with a selection and an error, every
-	// row still fits: the transcript gives way first.
+	// row still fits; the error needs no row of its own (it is in the
+	// separator line), so the transcript keeps one.
 	m, _ := readyModel()
 	m.Update(tea.WindowSizeMsg{Width: 20, Height: 7})
 	m.Update(IncomingMsg{Message: Message{ID: "r", Nick: "x", Text: "to reply"}})
@@ -381,7 +394,13 @@ func TestComposerKeepsOneBlankRowBelowTheDraft(t *testing.T) {
 	m.replyTo = "r"
 	m.say(levelError, "disconnected")
 	lines := frameLines(t, m)
-	if m.layout.bodyHeight != 0 || !strings.Contains(lines[len(lines)-2], "disconnected") || !m.picked {
+	sep := ""
+	for _, line := range lines {
+		if strings.HasPrefix(line, "─ ") {
+			sep = line
+		}
+	}
+	if len(lines) != 7 || m.layout.bodyHeight != 1 || !strings.Contains(sep, "✗") || !strings.Contains(m.notice, "disconnected") || !m.picked {
 		t.Fatalf("minimum size:\n%s", strings.Join(lines, "\n"))
 	}
 	// The suggestion popup still sits on the divider above the composer.

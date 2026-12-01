@@ -25,7 +25,7 @@ func (m *Model) reopen() tea.Cmd {
 	m.endStopProbe()
 	m.reconnecting = true
 	m.focus = focusComposer
-	m.say(levelInfo, "Reopening… Drafts stay in this view. Uncertain sends stay marked.")
+	m.say(levelWait, "Reopening… Drafts stay in this view. Uncertain sends stay marked.")
 	return m.opts.Reconnect()
 }
 
@@ -78,7 +78,11 @@ func (m *Model) reopenFooter(w, y int) string {
 	m.hits = append(m.hits, hit{x0: 1, x1: 1 + len(label), y: y, area: hitFooter, id: "reopen"})
 	runs := []run{deco(" ", spaceview.Style{})}
 	runs = append(runs, hoverRuns([]run{deco(label, style)}, m.hovered(hitFooter, 0, "reopen"))...)
-	runs = append(runs, deco(hint, spaceview.Style{FG: t.Dim}))
+	if mark := m.formatHint(); mark != nil {
+		runs = append(runs, mark...)
+	} else {
+		runs = append(runs, deco(hint, spaceview.Style{FG: t.Dim}))
+	}
 
 	return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
 }

@@ -44,6 +44,7 @@ func TestForMeChipFollowsTheChannelName(t *testing.T) {
 	press(m, tea.KeyPgUp, 0)
 	paste(m, "draft")
 	m.setFilter("mo", "opus")
+	m.clearNotice() // the filter's message would take the jump's and the count's room
 	line, _ = dividerRow(t, m)
 	jump, _, jumped := jumpHit(m)
 	pick, ok1 := hitWith(m, hitFilter, "pick")

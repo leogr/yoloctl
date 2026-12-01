@@ -353,7 +353,7 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 			return tea.Quit
 		}
 		m.reconnecting = true
-		m.say(levelInfo, "Taking over @"+oneLine(m.opts.Nick)+"…")
+		m.say(levelWait, "Taking over @"+oneLine(m.opts.Nick)+"…")
 		return m.opts.TakeOver()
 	case overlayConfirm:
 		if button == 1 {
@@ -367,7 +367,7 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 			m.say(levelWarn, "Attaching is unavailable in this view")
 			return nil
 		}
-		m.say(levelInfo, "Starting and attaching "+target.Box+"…")
+		m.say(levelWait, "Starting and attaching "+target.Box+"…")
 		return m.opts.Attach(target)
 	}
 	return nil
@@ -485,7 +485,7 @@ func (m *Model) saveNick(nick string) tea.Cmd {
 	if m.overlay != nil && m.overlay.kind == overlaySettings {
 		m.overlay.saving, m.overlay.problem = true, ""
 	}
-	m.say(levelInfo, "Saving nickname "+nick+"…")
+	m.say(levelWait, "Saving nickname "+nick+"…")
 	return m.opts.SaveNick(nick)
 }
 
@@ -1015,13 +1015,13 @@ func (m *Model) requestAttachWith(nick, account string, resolve func(string) tea
 		m.say(levelWarn, "Attaching is unavailable in this view")
 		return nil
 	case m.attaching != nil && m.attaching.account == account:
-		m.say(levelInfo, fmt.Sprintf("Still checking %s…", w.name))
+		m.say(levelWait, fmt.Sprintf("Still checking %s…", w.name))
 		return nil
 	case m.attaching != nil:
-		m.say(levelInfo, fmt.Sprintf("Still checking %s; try %s again when it finishes", m.identify(m.attaching.nick, m.attaching.account).name, w.name))
+		m.say(levelWait, fmt.Sprintf("Still checking %s; try %s again when it finishes", m.identify(m.attaching.nick, m.attaching.account).name, w.name))
 		return nil
 	}
-	m.say(levelInfo, fmt.Sprintf("Checking %s before attaching…", w.name))
+	m.say(levelWait, fmt.Sprintf("Checking %s before attaching…", w.name))
 	cmd := resolve(account)
 	if cmd == nil {
 		return nil
@@ -1094,7 +1094,7 @@ func (m *Model) attachResolved(msg AttachTargetMsg) tea.Cmd {
 			m.say(levelWarn, "Attaching is unavailable in this view")
 			return nil
 		}
-		m.say(levelInfo, "Opening "+target.Box+"…")
+		m.say(levelWait, "Opening "+target.Box+"…")
 		return m.opts.Attach(target)
 	case "stopped":
 		m.openOverlay(overlayState{kind: overlayConfirm, target: target})

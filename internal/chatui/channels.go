@@ -179,6 +179,7 @@ func (m *Model) within(channel string, f func()) {
 		return
 	}
 	prev, notice, level, owner, read := m.channelView, m.notice, m.noticeLevel, m.noticeOwner, m.noticeRead
+	seq, armed := m.noticeSeq, m.quitArmed
 	m.channelView = v
 	m.carry = nil
 	f()
@@ -190,7 +191,9 @@ func (m *Model) within(channel string, f func()) {
 	case carry != nil:
 		m.notice, m.noticeLevel, m.noticeOwner, m.noticeRead = v.name+": "+carry.text, carry.level, carry.owner, carry.read
 	case m.noticeLevel < levelError:
+		// The shown message stays, so does its quit warning and its ✕.
 		m.notice, m.noticeLevel, m.noticeOwner, m.noticeRead = notice, level, owner, read
+		m.noticeSeq, m.quitArmed = seq, armed
 	}
 }
 
@@ -251,7 +254,7 @@ func (m *Model) switchTo(name string) {
 	}
 	m.touch()
 	m.refreshSuggest()
-	m.say(levelInfo, "Now in "+v.name+m.membershipNote())
+	m.say(m.membershipLevel(), "Now in "+v.name+m.membershipNote())
 }
 
 // chooseChannel is the person choosing a channel by hand: the places a jump
@@ -278,14 +281,28 @@ func (m *Model) selectChannel(name string) tea.Cmd {
 		return nil
 	}
 	if m.joinSwitch.id != "" && strings.EqualFold(m.joinSwitch.channel, key) {
-		m.say(levelInfo, "Joining "+key+"…")
+		m.say(levelWait, "Joining "+key+"…")
 		return nil
 	}
 	cmd, started := m.control("join", key, nil)
 	if started {
-		m.say(levelInfo, "Joining "+key+"…")
+		m.say(levelWait, "Joining "+key+"…")
 	}
 	return cmd
+}
+
+// membershipLevel is the level of "Now in" with membershipNote: joining is
+// work in progress, a removal or an unknown membership a heads-up.
+func (m *Model) membershipLevel() noticeLevel {
+	switch {
+	case m.deleted:
+		return levelInfo
+	case m.membership == "joining":
+		return levelWait
+	case m.membership == "kicked" || m.membership == "unknown":
+		return levelNotice
+	}
+	return levelInfo
 }
 
 func (m *Model) membershipNote() string {

@@ -422,14 +422,22 @@ func TestKeyboardBehaviorsAndNoticePrecedencePreserved(t *testing.T) {
 		t.Fatalf("Alt+Enter must insert newline: %q", m.Draft())
 	}
 
-	// 2. Notices take precedence over default footer hints
+	// 2. A notice shows in the separator line, in the byte counter's
+	// place; the footer keeps its hints.
 	m.say(levelWarn, "A high-priority warning")
 	out := view(m)
-	if !strings.Contains(out, "A high-priority warning") {
-		t.Fatalf("notice must render in footer:\n%s", out)
+	lines := strings.Split(out, "\n")
+	divider := ""
+	for _, line := range lines {
+		if strings.HasPrefix(line, "─ ") {
+			divider = line
+		}
 	}
-	if strings.Contains(out, "Enter send") {
-		t.Fatalf("notice must take precedence over default Enter send hint:\n%s", out)
+	if !strings.Contains(divider, "A high-priority warning") || strings.Contains(divider, " B ─") {
+		t.Fatalf("notice must render in the separator line, over the counter:\n%s", out)
+	}
+	if !strings.Contains(lines[len(lines)-1], "Enter send") {
+		t.Fatalf("the footer keeps the default hints beside a notice:\n%s", out)
 	}
 	m.notice = "" // clear notice
 

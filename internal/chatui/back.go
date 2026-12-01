@@ -72,12 +72,12 @@ func (m *Model) goBack() (tea.Cmd, bool) {
 		m.back = m.back[:len(m.back)-1]
 		return nil, true
 	case !m.connected || v.deleted || v.membership != "joined":
-		m.say(levelInfo, "Can't go back to that message until "+v.name+" is joined and connected")
+		m.say(levelNotice, "Can't go back to that message until "+v.name+" is joined and connected")
 		return nil, true
 	}
 	r := &referenceLookup{id: rand.Text(), target: id, back: &e}
 	m.reference = r
-	m.say(levelInfo, "Going back…")
+	m.say(levelWait, "Going back…")
 	return m.requestPage(r, v.name), true
 }
 

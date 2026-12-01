@@ -6,23 +6,28 @@ import (
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
-// Chat notices use the shared log glyphs and the theme's warning tone.
+// Chat notices use the shared log glyphs and the same colours as the logs:
+// info normal text, notice the label colour, done green, warning amber,
+// error red; waiting is a dim spinner.
 func TestNoticeLevelsUseSharedGlyphs(t *testing.T) {
 	m, _, _ := channelModel(t)
 	g := prettylog.DefaultGlyphs
+	th := m.theme
 	for _, c := range []struct {
 		level noticeLevel
 		icon  string
+		fg    any
 	}{
-		{levelInfo, g.Info}, {levelOK, g.OK}, {levelWarn, g.Warn}, {levelError, g.Error},
+		{levelInfo, g.Info, th.Text}, {levelNotice, g.Notice, th.Label}, {levelOK, g.OK, th.OK},
+		{levelWarn, g.Warn, th.Warn}, {levelError, g.Error, th.Bad}, {levelWait, statusSpinner[0], th.Dim},
 	} {
 		m.say(c.level, "text")
-		runs := m.noticeRuns()
-		if runs[0].Text != " "+c.icon+" " {
-			t.Errorf("level %d: icon %q want %q", c.level, runs[0].Text, c.icon)
+		icon, st := m.noticeLook()
+		if icon != c.icon {
+			t.Errorf("level %d: icon %q want %q", c.level, icon, c.icon)
 		}
-		if c.level == levelWarn && runs[0].Style.FG != m.theme.Warn {
-			t.Errorf("warning tone %v, want theme Warn %v", runs[0].Style.FG, m.theme.Warn)
+		if any(st.FG) != c.fg {
+			t.Errorf("level %d: colour %v want %v", c.level, st.FG, c.fg)
 		}
 	}
 }

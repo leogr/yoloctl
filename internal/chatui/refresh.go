@@ -38,6 +38,8 @@ type refreshState struct {
 func (m *Model) clearNotice() {
 	m.notice = ""
 	m.noticeOwner, m.noticeRead = noticeGeneric, CatalogRead{}
+	m.quitArmed = false // a dismissed quit warning no longer stands
+	m.noticeSeq++
 }
 
 func (m *Model) refreshLink(link uint64) bool {

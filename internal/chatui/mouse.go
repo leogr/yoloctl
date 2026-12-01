@@ -395,6 +395,10 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			}
 		}
 		return m.runAction(h.id)
+	case hitStatus:
+		if h.id == m.dismissID() {
+			m.clearNotice() // only the message: a reply, highlight or jump stays
+		}
 	case hitReplyCancel:
 		m.replyRevision++
 		m.replyTo = ""
@@ -412,7 +416,7 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			switch {
 			case f.img != nil && imageHitID+strconv.Itoa(f.n) == h.id:
 				m.editor.cursor, m.editor.column = f.end, nil
-				m.say(levelInfo, imageLabel(f.n)+": "+imageDetails(f.img)+" · Backspace removes it")
+				m.say(imageLevel(f.img), imageLabel(f.n)+": "+imageDetails(f.img)+" · Backspace removes it")
 			case f.img == nil && strconv.Itoa(f.n) == h.id && m.editor.expandFold(i):
 				m.say(levelInfo, "Expanded the paste; Ctrl+Z collapses it again")
 			}
@@ -568,7 +572,7 @@ func (m *Model) mentionCard(nick string) {
 	account, state := m.bindings().resolve(nick)
 	switch state {
 	case nameConflict:
-		m.say(levelInfo, "@"+plain(nick)+" names more than one participant; open a card from the participants panel")
+		m.say(levelNotice, "@"+plain(nick)+" names more than one participant; open a card from the participants panel")
 		return
 	case nameUnique:
 		for _, mem := range m.members {
@@ -588,7 +592,7 @@ func (m *Model) mentionCard(nick string) {
 			return
 		}
 	}
-	m.say(levelInfo, "@"+plain(nick)+" is not connected")
+	m.say(levelNotice, "@"+plain(nick)+" is not connected")
 }
 
 // placeCursor moves the composer cursor to the clicked cell. The blank

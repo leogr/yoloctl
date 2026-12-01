@@ -52,10 +52,14 @@ func TestThreadViewShowsTheWholeTreeFromAnyMessage(t *testing.T) {
 	threadRoom(m)
 	threadOf(t, m, "yes")
 	out := view(m)
-	for _, s := range []string{"─ #space  Thread ✕ ─", "Only the thread of your message from", "with all its replies", "4 of 7 loaded messages · from the start of the thread"} {
+	for _, s := range []string{"─ #space  Thread ✕ ─", "Only the thread of your message from", "4 of 7 loaded messages · from the start of the thread"} {
 		if !strings.Contains(out, s) {
 			t.Fatalf("frame lacks %q:\n%s", s, out)
 		}
+	}
+	// The status message says it in full (it scrolls in the separator line).
+	if !strings.Contains(m.notice, "with all its replies") {
+		t.Fatalf("status message: %q", m.notice)
 	}
 	if strings.Contains(out, "Page Up loads older history") {
 		t.Fatalf("a whole thread does not ask for older history:\n%s", out)
