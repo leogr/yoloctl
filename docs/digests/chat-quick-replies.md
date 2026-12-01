@@ -1,6 +1,6 @@
 # Chat quick replies
 
-Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes.
+Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes. The close mark was added on `e5e5f0bd5323fb846da35a1d492e2a5f0c7d91e8` and accompanying changes.
 
 [FACT] A message whose last visible block is one closed top-level `choices`
 fence (at most three spaces of indentation, outside list items and quotes) is
@@ -13,6 +13,14 @@ Recognition uses the same parser that renders the message; it runs once per
 message text (absence included, kept only for messages the channel still
 holds) and not at all for text without the word `choices`. Messages with images or a file are never questions. [1](#source-1)
 [2](#source-2) [5](#source-5)
+
+[FACT] The same parser recognises a close mark (`ParseStatus`): a message
+whose last visible block is one closed top-level `status` fence holding
+exactly one nonblank line, `done` or `dismissed`, with the text before it as
+its reason. The `choices` rules for position, nesting, quoting and a second
+fence apply, and a message that also holds a `choices` fence is never a mark.
+Nothing reads the mark yet: it renders as an ordinary code block.
+[10](#source-10) [11](#source-11)
 
 [FACT] The transcript shows the context, then the prompt and one chip per
 label plus `Write a reply`. Confirmed answers use the steel-blue primary
@@ -61,3 +69,5 @@ example in its chat reference. The chat feature installs AIRC's own skill.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L15) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
 9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L248-L297) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
+10. <a id="source-10"></a> [Close mark](../../internal/markdownview/status.go#L1) — `ParseStatus`, `StatusDone`, `StatusDismissed`.
+11. <a id="source-11"></a> [Close mark tests](../../internal/markdownview/status_test.go#L1) — the recognition table, never both a question and a mark, and the unchanged code-block rendering.
