@@ -231,6 +231,7 @@ func (s *Server) repairStorage(ctx context.Context) error {
 		return errors.New("native storage verification changed during recovery")
 	}
 	s.nativeStorageFailure = nil
+	s.notifyReceipts() // the durable history is readable again
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

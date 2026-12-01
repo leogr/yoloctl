@@ -47,7 +47,7 @@ func newClientRootCmd() *cobra.Command {
 	}
 	space.AddCommand(newSpaceExportCmd(), newSpaceImportCmd(), newSpaceOperationCmd(), newSpaceViewCmd(), newSpaceStorageCmd(), newSpaceSetCmd(), newSpaceEditCmd())
 	space.AddCommand(newSpaceUpgradeCmd())
-	root.AddCommand(newChatCmd(), newFollowCmd())
+	root.AddCommand(newChatCmd(), newFollowCmd(), newActivityCmd())
 	if auditHostAvailable() {
 		root.AddCommand(newAuditCmd())
 	}

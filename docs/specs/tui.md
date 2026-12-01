@@ -132,6 +132,9 @@ the ended tab or pane explains the reason in its banner without posting a notice
 or adding a notice `!` to the tab. Standalone attachment shows a failure notice.
 [1](#source-1)
 
+[FACT] `activity` opens in a tab unless help is requested; the same typed
+line brings its open tab forward. [84](#source-84)
+
 [FACT] `space view` opens in a tab unless help is requested. Only that tab
 and native `chat` tabs may request new attach tabs through the private channel. Through it, the view can
 ask for a `box attach NAME --space SPACE` tab with validated names; chat may
@@ -655,3 +658,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 81. <a id="source-81"></a> [Chat status line](../digests/chat-status-line.md).
 82. <a id="source-82"></a> [Channel management in Chat](../digests/chat-channel-management.md).
 83. <a id="source-83"></a> [TUI named layouts](../digests/tui-named-layouts.md).
+84. <a id="source-84"></a> [Activity view](../digests/activity-view.md).

@@ -226,6 +226,13 @@ output instead of a separate view of the same data. A RUNNING dot pulses on mana
 [INFERENCE] A viewer resize usually makes the application redraw, which is real
 PTY output and briefly reads as activity. [11](#source-11)
 
+[FACT] `activity [SPACE] [--operation ID]` is a live, read-only view of the
+operations a running space's controller records: who asked, what, on what and
+how each ended, saying only what a record proves. The host watches the named
+space and an operator box only its own; it never boots a VM and needs an
+interactive terminal. The JSON `space operation SPACE` stays host-only.
+[48](#source-48)
+
 [FACT] Host-only `chat` ensures the owned server and opens the native human
 view. `chat ensure/status/enroll/revoke` are finite typed controller operations
 available to same-space operators as well;
@@ -435,3 +442,4 @@ the writable layer require their tool's cache command or explicit recreation
 45. <a id="source-45"></a> [Recipe runs: commands and box metadata](../digests/recipe-runs.md).
 46. <a id="source-46"></a> [Recipe runs: screen steps](../digests/recipe-screens.md).
 47. <a id="source-47"></a> [Box templates and roles](../digests/box-templates-roles.md).
+48. <a id="source-48"></a> [Activity view](../digests/activity-view.md).

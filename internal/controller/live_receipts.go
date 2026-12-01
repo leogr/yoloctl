@@ -60,7 +60,7 @@ func (s *Server) beginExecution(req Request, p Principal, gated bool) (*Receipt,
 		return nil, fmt.Errorf("request %s already recorded (%s); query its outcome instead of replaying", req.ID, old.State)
 	}
 	unknown := !errors.Is(err, fs.ErrNotExist)
-	r := &Receipt{ID: req.ID, Method: req.Method, Principal: p, State: "pending", Started: time.Now().UTC(), Generation: s.Hello.Generation}
+	r := &Receipt{ID: req.ID, Method: req.Method, Principal: p, State: "pending", Started: time.Now().UTC(), Generation: s.Hello.Generation, Target: RequestTarget(req)}
 	if s.DiskID != "" {
 		r.ProofVersion, r.DiskID = documentProofVersion, s.DiskID
 	}
@@ -77,6 +77,9 @@ func (s *Server) beginExecution(req Request, p Principal, gated bool) (*Receipt,
 // persistExecution retains the newest ordinary receipt on every storage error.
 // The return is reserved for invalid internal ownership, never record health.
 func (s *Server) persistExecution(r Receipt, settled bool) error {
+	// Every receipt change wakes its watchers, whether it was stored or kept
+	// in memory: reservation gates and control.receipts.watch.
+	defer s.notifyReceipts()
 	if r.Method == "image.job" {
 		return s.Receipts.Save(r)
 	}
@@ -217,6 +220,7 @@ func retainsImageMetadata(r Receipt) bool {
 }
 
 func (s *Server) saveImageJob(r Receipt) error {
+	defer s.notifyReceipts() // a stage, release or end is a visible change
 	existing := s.executions[r.ID]
 	if existing != nil && !sameAdmission(*existing.receipt, r) {
 		return errors.New("image job ID belongs to another admission")
@@ -243,6 +247,7 @@ func (s *Server) RecoverReceipts() (bool, error) {
 }
 
 func (s *Server) publishHistorical(r Receipt) error {
+	defer s.notifyReceipts() // a recovered close is a visible change
 	if s.nativeStorageFailure != nil {
 		return s.deferHistorical(r, s.nativeStorageFailure)
 	}
@@ -384,6 +389,7 @@ func (s *Server) noteNativeStorageFailure(err error) {
 	s.nativeStorageFailure = err
 	s.nativeStorageRevision++
 	s.wakeRecovery()
+	s.notifyReceipts() // the durable history is now unavailable to watchers
 }
 
 // NativeStorageUnavailable identifies an actual UUID/owner/live-bind failure,

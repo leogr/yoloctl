@@ -157,6 +157,7 @@ func (s *Server) Drain(ctx context.Context) error {
 		}
 		s.draining = true
 		s.drainReopenable = true
+		s.notifyReceipts() // the host's activity note names maintenance
 	}
 	s.drainWaiters++
 	if s.backgroundCancel != nil {
@@ -241,6 +242,7 @@ func (s *Server) reopenLocked() error {
 	}
 	s.draining = false
 	s.drainReopenable = false
+	s.notifyReceipts()
 	_ = s.refreshRecovery()
 	// A check a drain cancelled before it started recorded nothing; its retry
 	// fell inside the drain. Start a pass now so it is not left unclosed.
@@ -441,18 +443,7 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			return
 		}
 		s.mu.Lock()
-		all, historyErr := s.operationViews()
-		summary := explainHolds(s)
-		var orphans []ImageOrphan
-		orphanErr := s.nativeStorageFailure
-		if orphanErr == nil {
-			orphans, orphanErr = s.Receipts.ImageOrphans()
-		}
-		if orphanErr != nil {
-			historyErr = errors.Join(historyErr, orphanErr)
-		} else if len(orphans) != 0 {
-			summary += fmt.Sprintf("%d abandoned image attempt(s) may still use CPU, memory or disk; their slots are free and no acknowledgment is required.\n", len(orphans))
-		}
+		all, summary, historyErr := s.receiptList()
 		s.mu.Unlock()
 		raw, _ := json.Marshal(all)
 		_ = wire.Write(Frame{Type: "stdout", Data: append(raw, '\n')})
@@ -464,6 +455,11 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			return
 		}
 		_ = wire.Write(Frame{Type: "exit"})
+		return
+	case "control.receipts.watch":
+		// The handshake checked an operator box's live grant; the request is
+		// for this space. Both the host and that box watch its activity.
+		s.watchReceipts(connCtx, cancelConn, wire, principal)
 		return
 
 	case "control.status":

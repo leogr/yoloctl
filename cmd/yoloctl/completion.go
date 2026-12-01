@@ -87,6 +87,7 @@ func registerCompletions(root *cobra.Command) {
 		{[]string{"space", "set"}, firstArgOnly(completeSpaces)},
 		{[]string{"space", "edit"}, firstArgOnly(completeSpaces)},
 		{[]string{"space", "view"}, firstArgOnly(completeRunningSpaces)},    // host-only live view of a running space
+		{[]string{"activity"}, firstArgOnly(completeRunningSpaces)},         // live view of a running space's operations
 		{[]string{"space", "storage"}, firstArgOnly(completeRunningSpaces)}, // host-only read of a running space
 		{[]string{"space", "storage", "set"}, firstArgOnly(completeRunningSpaces)},
 		{[]string{"space", "use"}, firstArgOnly(completeSpaces)},

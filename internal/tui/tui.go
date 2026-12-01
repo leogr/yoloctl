@@ -557,7 +557,7 @@ func opensLiveSurface(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "follow":
+	case "follow", "activity":
 		return !hasHelp(args[1:])
 	case "chat":
 		return isChatView(args)

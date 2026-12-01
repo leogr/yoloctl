@@ -47,45 +47,53 @@ var loadOperatorClient = controller.LoadOperatorClient
 var controllerTargetForCommand = selectControllerTarget
 
 func selectControllerTarget(ctx context.Context, cmd *cobra.Command) (controllerTarget, error) {
-	var target controllerTarget
 	operator, err := loadOperatorClient()
 	if err != nil {
-		return target, err
+		return controllerTarget{}, err
 	}
-	var space string
 	if operator != nil {
-		space = operator.Space
+		space := operator.Space
 		if f := cmd.Flag("space"); f != nil && f.Changed {
 			space = f.Value.String()
 		}
-		if space != operator.Space {
-			return target, asUserError(errors.New("box operator is limited to its current space"))
-		}
-		identity, err := controller.ExecutableIdentity()
-		if err != nil {
-			return target, err
-		}
-		target = controllerTarget{Space: space, Operator: true, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
-			conn, err := (&net.Dialer{}).DialContext(ctx, "unix", controller.OperatorSocket)
-			if err != nil {
-				return fmt.Errorf("box operator endpoint unavailable: %w", err)
-			}
-			return controller.Call(ctx, conn, controller.Hello{Protocol: controller.ProtocolVersion, Bundle: identity, Space: space, Generation: operator.Generation}, req, streams)
-		}}
-		return target, nil
+		return operatorTarget(operator, space)
 	}
-	space, err = selectedSpace(cmd)
+	space, err := selectedSpace(cmd)
 	if err != nil {
-		return target, err
+		return controllerTarget{}, err
 	}
 	if commandNeedsVMCompatibility(cmd) {
 		if err := ensureCommandVMCompatibility(cmd, space); err != nil {
-			return target, err
+			return controllerTarget{}, err
 		}
 	}
+	return hostTarget(ctx, space)
+}
+
+// operatorTarget reaches this box's operator endpoint, for its own space only.
+func operatorTarget(operator *controller.OperatorClient, space string) (controllerTarget, error) {
+	if space != operator.Space {
+		return controllerTarget{}, asUserError(errors.New("box operator is limited to its current space"))
+	}
+	identity, err := controller.ExecutableIdentity()
+	if err != nil {
+		return controllerTarget{}, err
+	}
+	return controllerTarget{Space: space, Operator: true, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", controller.OperatorSocket)
+		if err != nil {
+			return fmt.Errorf("box operator endpoint unavailable: %w", err)
+		}
+		return controller.Call(ctx, conn, controller.Hello{Protocol: controller.ProtocolVersion, Bundle: identity, Space: space, Generation: operator.Generation}, req, streams)
+	}}, nil
+}
+
+// hostTarget reaches the space's running controller through its VM bridge;
+// it never boots the VM.
+func hostTarget(ctx context.Context, space string) (controllerTarget, error) {
 	boot, err := checkControllerSpace(ctx, space)
 	if err != nil {
-		return target, err
+		return controllerTarget{}, err
 	}
 	return controllerTarget{Space: space, DiskID: boot.DiskID, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
 		return callHostController(ctx, boot, req, streams)

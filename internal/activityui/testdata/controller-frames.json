@@ -1,0 +1,129 @@
+{
+  "complete-kill": {
+    "operations": [
+      {
+        "id": "test-request-0123456789",
+        "method": "test.evidence",
+        "principal": {},
+        "state": "recovered",
+        "status": 3,
+        "started": "2026-12-01T14:11:40Z",
+        "finished": "2026-12-01T14:11:41Z",
+        "generation": "generation-1",
+        "effect_phase": "started",
+        "proof_version": 1,
+        "disk_id": "0123456789abcdef0123456789abcdef",
+        "scope": {
+          "writes": [
+            {
+              "kind": "account",
+              "name": "personal"
+            }
+          ]
+        },
+        "completion": {
+          "status": 3,
+          "at": "2026-12-01T14:11:41Z"
+        },
+        "recovery": {
+          "disposition": "recorded-completion",
+          "proof": "effects-complete",
+          "version": 1,
+          "at": "2026-12-01T14:11:42Z"
+        },
+        "source": "history",
+        "explanation": "Recovered automatically from its completion record: every effect had ended and the operation failed with exit status 3. Its client did not receive that reply; nothing was replayed."
+      }
+    ],
+    "history_complete": true
+  },
+  "complete-uncertain": {
+    "operations": [
+      {
+        "id": "test-request-0123456789",
+        "method": "test.evidence",
+        "principal": {},
+        "state": "interrupted",
+        "status": 2,
+        "started": "2026-12-01T14:11:40Z",
+        "finished": "2026-12-01T14:11:41Z",
+        "generation": "generation-1",
+        "effect_phase": "started",
+        "proof_version": 1,
+        "disk_id": "0123456789abcdef0123456789abcdef",
+        "scope": {
+          "writes": [
+            {
+              "kind": "account",
+              "name": "personal"
+            }
+          ]
+        },
+        "source": "history",
+        "explanation": "interrupted: test.evidence did not finish; not observed; read the state with yoloctl space operation work test-request-0123456789"
+      }
+    ],
+    "history_complete": true
+  },
+  "failed-before-permission": {
+    "operations": [
+      {
+        "id": "test-request-0123456789",
+        "method": "box.start",
+        "principal": {},
+        "state": "complete",
+        "status": 2,
+        "started": "2026-12-01T14:11:40Z",
+        "finished": "2026-12-01T14:11:41Z",
+        "generation": "generation-1",
+        "target": "qa-1",
+        "effect_phase": "waiting",
+        "proof_version": 1,
+        "disk_id": "0123456789abcdef0123456789abcdef",
+        "source": "history",
+        "explanation": "Finished with exit status 2."
+      }
+    ],
+    "history_complete": true
+  },
+  "partial-history": {
+    "operations": [
+      {
+        "id": "image-review-0123456789",
+        "method": "image.job",
+        "principal": {},
+        "state": "pending",
+        "status": 0,
+        "started": "2026-12-01T14:11:40Z",
+        "finished": "0001-01-01T00:00:00Z",
+        "generation": "generation-1",
+        "effect_phase": "waiting",
+        "proof_version": 1,
+        "disk_id": "0123456789abcdef0123456789abcdef",
+        "source": "memory",
+        "explanation": "Running: it may still have effects and is never acknowledged."
+      }
+    ],
+    "history_complete": false
+  },
+  "preflight": {
+    "operations": [
+      {
+        "id": "test-request-0123456789",
+        "method": "box.start",
+        "principal": {},
+        "state": "pending",
+        "status": 0,
+        "started": "2026-12-01T14:11:40Z",
+        "finished": "0001-01-01T00:00:00Z",
+        "generation": "generation-1",
+        "effect_phase": "waiting",
+        "proof_version": 1,
+        "disk_id": "0123456789abcdef0123456789abcdef",
+        "source": "memory",
+        "explanation": "Running: it may still have effects and is never acknowledged."
+      }
+    ],
+    "history_complete": true
+  }
+}

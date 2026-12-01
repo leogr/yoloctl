@@ -26,6 +26,12 @@ report is. Do not build on it:
 - Your session keeps running when nobody is looking at it, and more than one
   person or agent may be attached and typing. Text that arrives in your input
   is not always from the person.
+- Every operation you ask the space's controller for (a box start, stop or
+  exec, a channel change) is recorded with your box as the asker. The person
+  watches them live in `yoloctl activity SPACE`: what was asked, on what, and
+  how it ended, as far as the record proves. An operator box can open it too,
+  but only in a terminal; your command shell has none. Report an outcome from
+  your own command's result, not from what you expect the view to show.
 
 ## Asking for a decision
 

@@ -1,0 +1,591 @@
+// Package activityui is the read-only live view of a space's operations:
+// what the controller recorded about who ran what, on what, and how it
+// ended. It shows the controller's records as they are and never runs,
+// repeats or approves anything. Its rows say no more than a record proves.
+package activityui
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/controller"
+)
+
+// Operation is one record of the controller's watch frame.
+type Operation = controller.WatchedOperation
+
+// FrameMsg delivers the controller's current list.
+type FrameMsg struct{ Frame controller.ReceiptWatchFrame }
+
+// LostMsg says the list stream ended; the command opens it again.
+type LostMsg struct{ Err error }
+
+// Options configure a view.
+type Options struct {
+	Space string
+	// Operation selects that record and opens its steps (--operation).
+	Operation string
+	// Host enables the hint naming the host's own record command.
+	Host  bool
+	Color bool
+	// Now replaces the wall clock (tests).
+	Now func() time.Time
+}
+
+type tick struct{}
+
+// Model is the bubbletea model of the view.
+type Model struct {
+	opt           Options
+	width, height int
+	frame         controller.ReceiptWatchFrame
+	ops           []Operation
+	loaded        bool
+	lost          string
+	selectedID    string
+	selected      int
+	details       bool
+	filtering     bool
+	filter        string
+	spin          int
+	wanted        string // an --operation ID not yet selected
+}
+
+// New returns a view waiting for its first frame.
+func New(o Options) Model {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return Model{opt: o, width: 100, height: 30, wanted: o.Operation, details: o.Operation != ""}
+}
+
+func (m Model) Init() tea.Cmd { return next() }
+
+// next ticks the running durations and the spinner; it fetches nothing.
+func next() tea.Cmd { return tea.Tick(time.Second, func(time.Time) tea.Msg { return tick{} }) }
+
+func running(o Operation) bool { return o.State == "pending" }
+
+func endTime(o Operation) time.Time {
+	switch {
+	case !o.Finished.IsZero():
+		return o.Finished
+	case o.Completion != nil && !o.Completion.At.IsZero():
+		return o.Completion.At
+	case o.Recovery != nil && !o.Recovery.At.IsZero():
+		return o.Recovery.At
+	}
+	return o.Started
+}
+
+// sortOps puts running operations first, newest first, then the others by
+// end time, newest first; the ID breaks ties so rows never jump.
+func sortOps(ops []Operation) []Operation {
+	out := append([]Operation(nil), ops...)
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if running(a) != running(b) {
+			return running(a)
+		}
+		ta, tb := endTime(a), endTime(b)
+		if running(a) {
+			ta, tb = a.Started, b.Started
+		}
+		if !ta.Equal(tb) {
+			return ta.After(tb)
+		}
+		return a.ID < b.ID
+	})
+	return out
+}
+
+func (m Model) visible() []Operation {
+	if m.filter == "" {
+		return m.ops
+	}
+	needle := strings.ToLower(m.filter)
+	var out []Operation
+	for _, o := range m.ops {
+		state, _ := m.state(o)
+		hay := strings.ToLower(strings.Join([]string{what(o), on(o), who(o), state}, "\x00"))
+		if strings.Contains(hay, needle) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// selectedIndex follows the selected operation's ID when rows reorder.
+func (m Model) selectedIndex(rows []Operation) int {
+	for i, o := range rows {
+		if o.ID == m.selectedID {
+			return i
+		}
+	}
+	return min(m.selected, max(0, len(rows)-1))
+}
+
+func (m *Model) selectRow(rows []Operation, i int) {
+	m.selected = min(max(0, i), max(0, len(rows)-1))
+	if len(rows) > 0 {
+		m.selectedID = rows[m.selected].ID
+	}
+}
+
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case FrameMsg:
+		m.frame, m.lost = msg.Frame, ""
+		m.ops = sortOps(msg.Frame.Operations)
+		rows := m.visible()
+		if m.wanted != "" {
+			for i, o := range rows {
+				if o.ID == m.wanted {
+					m.selectRow(rows, i)
+					m.wanted, m.details = "", true
+				}
+			}
+		}
+		if !m.loaded {
+			m.loaded = true
+			if m.selectedID == "" {
+				m.selectRow(rows, 0)
+			}
+		} else {
+			m.selectRow(rows, m.selectedIndex(rows))
+		}
+	case LostMsg:
+		m.lost = "the controller is not answering; trying again"
+		if msg.Err != nil {
+			m.lost += " (" + msg.Err.Error() + ")"
+		}
+	case tick:
+		m.spin++
+		return m, next()
+	case tea.KeyPressMsg:
+		if m.filtering {
+			return m.filterKey(msg)
+		}
+		rows := m.visible()
+		switch msg.String() {
+		case "q", "ctrl+c":
+			return m, tea.Quit
+		case "esc":
+			if m.filter == "" {
+				return m, tea.Quit
+			}
+			m.filter = ""
+			rows = m.visible()
+			m.selectRow(rows, m.selectedIndex(rows))
+		case "up", "k":
+			m.selectRow(rows, m.selectedIndex(rows)-1)
+		case "down", "j":
+			m.selectRow(rows, m.selectedIndex(rows)+1)
+		case "home", "g":
+			m.selectRow(rows, 0)
+		case "end", "G":
+			m.selectRow(rows, len(rows)-1)
+		case "enter":
+			m.details = !m.details
+		case "/":
+			m.filtering = true
+		}
+	}
+	return m, nil
+}
+
+func (m Model) filterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "enter":
+		m.filtering = false
+	case "esc":
+		m.filtering, m.filter = false, ""
+	case "backspace":
+		if r := []rune(m.filter); len(r) > 0 {
+			m.filter = string(r[:len(r)-1])
+		}
+	default:
+		if msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModMeta) == 0 {
+			m.filter += msg.Text
+		}
+	}
+	rows := m.visible()
+	m.selectRow(rows, m.selectedIndex(rows))
+	return m, nil
+}
+
+// --- what a record says -------------------------------------------------------
+
+// who started it: the host, or an operator box.
+func who(o Operation) string {
+	if o.Principal.Box == "" {
+		return "host"
+	}
+	return "box " + o.Principal.Box
+}
+
+// what turns a method into the command people type: "box.start" is "box start".
+func what(o Operation) string {
+	if o.Method == "image.job" {
+		return "image build"
+	}
+	return strings.ReplaceAll(o.Method, ".", " ")
+}
+
+// on is what the operation changes: its recorded scope, else the box its
+// request named, else nothing.
+func on(o Operation) string {
+	var names []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		if s != "" && !seen[s] {
+			seen[s] = true
+			names = append(names, s)
+		}
+	}
+	if o.Scope != nil {
+		for _, r := range o.Scope.Writes {
+			switch r.Kind {
+			case controller.ResourceBox:
+				add(r.Name)
+			case controller.ResourceAccount:
+				add("account " + r.Name)
+			case controller.ResourceChat:
+				add("chat")
+			case controller.ResourceAudit:
+				add("audit")
+			case controller.ResourceImages:
+				add("images")
+			}
+		}
+	}
+	if len(names) == 0 {
+		add(o.Target)
+	}
+	switch {
+	case len(names) == 0:
+		return "—"
+	case len(names) > 2:
+		return names[0] + fmt.Sprintf(" +%d", len(names)-1)
+	}
+	return strings.Join(names, ", ")
+}
+
+func exitStatus(o Operation) int {
+	if o.Completion != nil {
+		return o.Completion.Status
+	}
+	return o.Status
+}
+
+func abandonedImage(o Operation) bool {
+	return o.Image != nil && o.Image.PrivateVersion == 1 && !o.Image.AbandonedAt.IsZero() && o.Completion == nil
+}
+
+var spinner = []string{"◐", "◓", "◑", "◒"}
+
+// state is the row's STATE text and colour, chosen from the record's typed
+// facts only.
+func (m Model) state(o Operation) (string, string) {
+	now := m.opt.Now()
+	took := " · " + duration(endTime(o).Sub(o.Started))
+	switch {
+	case o.NotStored:
+		return "? not recorded", sgrYellow
+	case abandonedImage(o):
+		return "! abandoned", sgrYellow
+	}
+	switch o.State {
+	case "pending":
+		glyph := spinner[m.spin%len(spinner)]
+		if o.EffectPhase == controller.EffectWaiting {
+			return glyph + " preparing · " + duration(now.Sub(o.Started)), sgrCyan
+		}
+		return glyph + " running · " + duration(now.Sub(o.Started)), sgrCyan
+	case "complete":
+		if status := exitStatus(o); status != 0 {
+			return fmt.Sprintf("✗ failed (exit %d)", status), sgrRed
+		}
+		return "✓ done" + took, sgrGreen
+	case "recovered":
+		if o.Recovery != nil {
+			switch o.Recovery.Disposition {
+			case controller.DispositionRecordedCompletion:
+				if status := exitStatus(o); status != 0 {
+					return fmt.Sprintf("✗ failed (exit %d) · recovered", status), sgrRed
+				}
+				return "✓ done · recovered", sgrGreen
+			case controller.DispositionNotApplied:
+				return "! interrupted · nothing was changed", sgrYellow
+			case controller.DispositionApplied:
+				if o.Verifier == controller.VerifierChatRevoke {
+					return "! interrupted · revocation on disk", sgrYellow
+				}
+				return "! interrupted · account declaration on disk", sgrYellow
+			}
+		}
+		return "! interrupted · outcome unknown", sgrYellow
+	case "interrupted", "uncertain", "command-uncertain":
+		return "! interrupted · outcome unknown", sgrYellow
+	case "setup-complete":
+		return "! interrupted after its setup", sgrYellow
+	case "acknowledged":
+		return "? acknowledged", sgrYellow
+	}
+	return "? " + o.State, sgrYellow
+}
+
+// steps is the selected record's timeline, from its typed facts and, for the
+// host, the controller's own sentence.
+func (m Model) steps(o Operation) []string {
+	var lines []string
+	add := func(t time.Time, style, text string) {
+		stamp := "        "
+		if !t.IsZero() {
+			stamp = t.Local().Format("15:04:05")
+		}
+		lines = append(lines, "  "+m.paint(sgrDim, stamp)+"  "+m.paint(style, text))
+	}
+	by := "asked by the host"
+	if o.Principal.Box != "" {
+		by = "asked by box " + o.Principal.Box + " (operator)"
+	}
+	add(o.Started, "", "accepted by the controller · "+by)
+	if o.Image != nil && o.Image.Stage != "" {
+		add(time.Time{}, "", "image stage: "+o.Image.Stage)
+	}
+	failedBeforePermission := o.EffectPhase == controller.EffectWaiting
+	switch {
+	case o.NotStored:
+		add(time.Time{}, "", "no result was recorded for this execution")
+	case abandonedImage(o):
+		add(o.Image.AbandonedAt, "", "abandoned: its slot is free; surviving build work may still use the machine")
+	case o.State == "pending" && failedBeforePermission:
+		add(time.Time{}, "", "The controller has yet to grant permission for the first change.")
+	case o.State == "pending":
+		add(m.opt.Now(), sgrCyan, "still running, "+duration(m.opt.Now().Sub(o.Started))+" so far")
+	case o.State == "complete":
+		if status := exitStatus(o); status != 0 {
+			if failedBeforePermission {
+				add(time.Time{}, "", "the controller never allowed it to change anything")
+			}
+			add(endTime(o), sgrRed, fmt.Sprintf("ended: failed (exit %d)", status))
+		} else {
+			add(endTime(o), "", "ended: done")
+		}
+	case o.State == "recovered" && o.Recovery != nil:
+		switch o.Recovery.Disposition {
+		case controller.DispositionRecordedCompletion:
+			add(o.Recovery.At, "", "recovered from its completion record; its client never got the reply")
+		case controller.DispositionNotApplied:
+			add(o.Recovery.At, "", "it never received permission for its first effect")
+		case controller.DispositionApplied:
+			text := "the command's own result is unknown"
+			if o.Verifier == controller.VerifierChatRevoke {
+				text += "; whether the running chat server applied it is not established"
+			}
+			add(o.Recovery.At, "", text)
+		default:
+			add(o.Recovery.At, "", "its outcome is unknown")
+		}
+	case o.State == "setup-complete":
+		add(time.Time{}, "", "nothing awaits review")
+	case o.State == "acknowledged":
+		add(time.Time{}, "", "this does not establish success")
+	default:
+		add(time.Time{}, "", "closed by the controller with no recorded result: no finish or exit is known")
+	}
+	if o.Explanation != "" {
+		add(time.Time{}, sgrDim, "controller: "+o.Explanation)
+	}
+	return lines
+}
+
+// --- drawing ---------------------------------------------------------------
+
+const (
+	sgrReset  = "\x1b[0m"
+	sgrBold   = "\x1b[1m"
+	sgrDim    = "\x1b[2m"
+	sgrRev    = "\x1b[7m"
+	sgrRed    = "\x1b[31m"
+	sgrGreen  = "\x1b[32m"
+	sgrYellow = "\x1b[33m"
+	sgrBlue   = "\x1b[1;34m"
+	sgrCyan   = "\x1b[36m"
+	sgrMarker = "\x1b[38;5;214m"
+)
+
+func (m Model) paint(style, text string) string {
+	if !m.opt.Color || style == "" {
+		return text
+	}
+	return style + text + sgrReset
+}
+
+// duration is the picture's "4 m 02 s", "11 s", "7 m".
+func duration(d time.Duration) string {
+	d = max(0, d).Truncate(time.Second)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < time.Hour:
+		if s := int(d.Seconds()) % 60; s != 0 {
+			return fmt.Sprintf("%d m %02d s", int(d.Minutes()), s)
+		}
+		return fmt.Sprintf("%d m", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%d h %02d m", int(d.Hours()), int(d.Minutes())%60)
+}
+
+func pad(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	w := ansi.StringWidth(s)
+	if w > n {
+		return ansi.Truncate(s, n, "…")
+	}
+	return s + strings.Repeat(" ", n-w)
+}
+
+type columns struct{ what, on, by int }
+
+// layout fits WHAT, ON and BY to their content and leaves STATE the rest. On
+// a narrow terminal ON and BY give way before WHAT, so STATE keeps 29
+// columns where it can (18 at the least).
+func (m Model) layout(width int, rows []Operation) columns {
+	c := columns{what: len("WHAT"), on: len("ON"), by: len("BY")}
+	for _, o := range rows {
+		c.what = max(c.what, ansi.StringWidth(what(o)))
+		c.on = max(c.on, ansi.StringWidth(on(o)))
+		c.by = max(c.by, ansi.StringWidth(who(o)))
+	}
+	c.what, c.on, c.by = min(c.what, 24), min(c.on, 18), min(c.by, 16)
+	rest := max(0, width-12) // the marker and WHEN
+	room := rest - 3 - max(18, min(29, rest-30))
+	for _, step := range []struct {
+		col   *int
+		floor int
+	}{{&c.on, 10}, {&c.by, 8}, {&c.what, 12}, {&c.on, 8}, {&c.what, 10}} {
+		for c.what+c.on+c.by > room && *step.col > step.floor {
+			*step.col--
+		}
+	}
+	return c
+}
+
+func (m Model) row(o Operation, c columns, selected bool) string {
+	stateText, stateStyle := m.state(o)
+	when := pad(o.Started.Local().Format("15:04:05"), 10)
+	whatText := pad(what(o), c.what) + " "
+	rest := pad(on(o), c.on) + " " + pad(who(o), c.by) + " "
+	marker := "  "
+	if selected {
+		marker = m.paint(sgrMarker, "▶ ")
+	}
+	if selected || running(o) {
+		whatText = m.paint(sgrBold, whatText)
+	} else {
+		when, rest = m.paint(sgrDim, when), m.paint(sgrDim, rest)
+		whatText = m.paint(sgrDim, whatText)
+	}
+	return marker + when + whatText + rest + m.paint(stateStyle, stateText)
+}
+
+func (m Model) detail(o Operation, width int) []string {
+	title := m.paint(sgrBold, "Steps of "+what(o)+" "+on(o))
+	id := "id " + o.ID
+	gap := width - ansi.StringWidth("Steps of "+what(o)+" "+on(o)) - ansi.StringWidth(id)
+	if gap >= 3 {
+		title += strings.Repeat(" ", gap) + m.paint(sgrDim, id)
+	}
+	lines := []string{m.paint(sgrDim, strings.Repeat("─", width)), title}
+	lines = append(lines, m.steps(o)...)
+	if m.opt.Host {
+		lines = append(lines, "  "+m.paint(sgrDim, "full record: yoloctl space operation "+m.opt.Space+" "+o.ID))
+	}
+	return lines
+}
+
+func (m Model) View() tea.View {
+	width, height := max(20, m.width), max(8, m.height)
+	lines := []string{m.paint(sgrBold, "ACTIVITY") + "  /  " + m.paint(sgrBold, m.opt.Space) + "   " +
+		m.paint(sgrDim, "what the controller recorded: who, what, on what, how it ended")}
+	if m.lost != "" {
+		lines = append(lines, m.paint(sgrRed, "✗ "+m.lost))
+	}
+	if m.loaded && !m.frame.HistoryComplete {
+		lines = append(lines, m.paint(sgrYellow, "! the durable history is unavailable now; only the known records are shown"))
+	}
+	if note := strings.TrimSpace(m.frame.Note); note != "" {
+		for _, l := range strings.Split(note, "\n") {
+			lines = append(lines, m.paint(sgrYellow, "! "+l))
+		}
+	}
+	if m.wanted != "" && m.loaded {
+		text := "operation " + m.wanted + " is not in the controller's list (running ones and up to 256 finished are kept)"
+		if !m.frame.HistoryComplete {
+			text = "operation " + m.wanted + " is not among the known records; the durable history is unavailable now"
+		}
+		lines = append(lines, m.paint(sgrYellow, "! "+text))
+	}
+	lines = append(lines, "")
+	rows := m.visible()
+	c := m.layout(width, rows)
+	lines = append(lines, m.paint(sgrDim, "  "+pad("WHEN", 10)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
+	selected := m.selectedIndex(rows)
+	var details []string
+	if m.details && len(rows) > 0 {
+		details = m.detail(rows[selected], width)
+	}
+	switch {
+	case !m.loaded:
+		lines = append(lines, "  loading…")
+	case len(rows) == 0 && m.filter != "":
+		lines = append(lines, "  No operation matches "+m.filter+".")
+	case len(rows) == 0:
+		lines = append(lines, "  No operations recorded yet.")
+	}
+	room := max(1, height-len(lines)-len(details)-1)
+	offset := 0
+	if selected >= room {
+		offset = selected - room + 1
+	}
+	for i := offset; i < len(rows) && i < offset+room; i++ {
+		lines = append(lines, m.row(rows[i], c, i == selected))
+	}
+	for len(lines) < height-len(details)-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, details...)
+	lines = append(lines, m.footer())
+	if len(lines) > height {
+		lines = append(lines[:height-1], lines[len(lines)-1])
+	}
+	for i := range lines {
+		lines[i] = ansi.Truncate(lines[i], width, "…")
+	}
+	view := tea.NewView(strings.Join(lines, "\n"))
+	view.AltScreen = true
+	return view
+}
+
+func (m Model) footer() string {
+	key := func(k string) string { return m.paint(sgrBlue, k) }
+	if m.filtering {
+		return key("/") + " " + m.filter + "▏  " + m.paint(sgrDim, "Enter keep · Esc clear")
+	}
+	if m.filter != "" {
+		return key("/") + " " + m.filter + " · " + key("Esc") + " clears · ↑↓ select · " + key("Enter") + " steps · " + key("q") + " close"
+	}
+	return "↑↓ select · " + key("Enter") + " steps · " + key("/") + " filter · " + key("q") + " close"
+}

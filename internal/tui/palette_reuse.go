@@ -41,7 +41,7 @@ func reusableView(args []string) bool {
 		return false
 	}
 	switch v.kind {
-	case "follow", "chat", "view":
+	case "follow", "chat", "view", "activity":
 		return true
 	}
 	return false

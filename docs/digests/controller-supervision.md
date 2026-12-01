@@ -87,7 +87,7 @@ VM restart, or recovery guarantee for PID 1/VM death or unkillable workers.
 10. <a id="source-10"></a> [Restart compatibility regression](../../internal/controller/restart_test.go#L18) — durable receipts/maintenance and explicitly simulated degraded-store admission across server reconstruction.
 11. <a id="source-11"></a> [Orphan reaper](../../internal/vmguest/reap_linux.go#L20) — `startOwned`, `reapOrphans`.
 12. <a id="source-12"></a> [Deployment guard tests](../../cmd/yoloctl/space_image_update_test.go#L175) — activating/deactivating refusal and failed-state deployment.
-13. <a id="source-13"></a> [Receipt startup](../../internal/controller/receipts.go#L177) — `Recover`.
+13. <a id="source-13"></a> [Receipt startup](../../internal/controller/receipts.go#L179) — `Recover`.
 14. <a id="source-14"></a> [Lazy BuildKit](../../internal/vmguest/buildkit_linux.go#L79) — independent service ownership.
 15. <a id="source-15"></a> [Image recipe](../../internal/firecracker/recipe_linux.go#L24) — `defaultRecipe` hashes init bytes.
 

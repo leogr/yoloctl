@@ -73,6 +73,12 @@ may start a session after the client left. A signal before handoff ends the
 client (status75), never the setup. [12](#source-12)
 Running executions still exclude conflicting work. `space operation` only
 reads: no option or method acknowledges an outcome. [1](#source-1) [3](#source-3)
+`control.receipts.watch` streams the same records whenever they change, to the
+host and to an operator box of the space; only the host gets the notes and
+explanations. [24](#source-24)
+[DERIVED] Admission now records a box `target`, so a controller build older
+than this one cannot read such a receipt and reports its durable history as
+unavailable. [24](#source-24)
 
 [FACT] Image preparation is a separate controller-owned phase, outside native
 space/entity apply guards. Each attempt exports privately; only the controller
@@ -217,3 +223,4 @@ image recreation. [18](#source-18)
 21. <a id="source-21"></a> [Firecracker host runtime and helper](../digests/firecracker-runtime.md).
 22. <a id="source-22"></a> [Managed chat membership application](../digests/chat-application.md).
 23. <a id="source-23"></a> [Managed chat human stream](../digests/chat-stream.md).
+24. <a id="source-24"></a> [Activity view](../digests/activity-view.md).

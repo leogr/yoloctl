@@ -20,15 +20,17 @@ const receiptLimit = 256
 // can contain user code or secrets. A pending record after a restart is an
 // interrupted execution, never permission to replay.
 type Receipt struct {
-	ID            string    `json:"id"`
-	Method        string    `json:"method"`
-	Principal     Principal `json:"principal"`
-	State         string    `json:"state"`
-	Status        int       `json:"status"`
-	Started       time.Time `json:"started"`
-	Finished      time.Time `json:"finished,omitempty"`
-	Generation    string    `json:"generation"`
-	SetupComplete bool      `json:"setup_complete,omitempty"`
+	ID         string    `json:"id"`
+	Method     string    `json:"method"`
+	Principal  Principal `json:"principal"`
+	State      string    `json:"state"`
+	Status     int       `json:"status"`
+	Started    time.Time `json:"started"`
+	Finished   time.Time `json:"finished,omitempty"`
+	Generation string    `json:"generation"`
+	// Target is the box the request named, for the methods in boxTargetMethods.
+	Target        string `json:"target,omitempty"`
+	SetupComplete bool   `json:"setup_complete,omitempty"`
 	// Empty is the legacy conservative protocol. Waiting proves that the
 	// private effect gate never granted permission; started permits effects.
 	EffectPhase string `json:"effect_phase,omitempty"`

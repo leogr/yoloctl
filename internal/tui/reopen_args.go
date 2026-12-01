@@ -47,6 +47,10 @@ func parseReopenView(args []string) (reopenView, bool) {
 		f.String("human", "", "")
 		f.String("box", "", "")
 		f.String("catalog-read", "single", "")
+	case "activity":
+		kind = "activity"
+		v.positionalSpace = true
+		f.String("operation", "", "")
 	case "follow":
 		kind = "follow"
 		f.String("space", "", "")
