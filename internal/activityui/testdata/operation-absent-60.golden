@@ -22,9 +22,9 @@ ACTIVITY  /  yolospace   what the controller recorded: who,…
 
 
 
-
 ────────────────────────────────────────────────────────────
 Steps of operation op-gone
-  It is not in the controller's list (running ones and up t…
+  It is not in the controller's list (running ones and up to
+  256 finished are kept).
   ↑↓ picks another operation.
 ↑↓ select · Enter steps · / filter · q close

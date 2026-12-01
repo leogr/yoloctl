@@ -8,15 +8,14 @@ to the space in use and needs its running controller: the target check never
 boots a VM. The operator command guard admits `activity`; a box operator
 watches only its own space, and another SPACE is refused ("limited to its
 current space"). Without an interactive terminal the user error names the
-host's JSON `yoloctl space operation SPACE`. `--operation` takes a valid
-request ID. [1](#source-1)
+host's JSON `yoloctl space operation SPACE`. [1](#source-1)
 
 [FACT] The view sends only `control.receipts.watch`, which reads no client
 input. The controller writes one JSON line per frame:
 `operations` (the records `control.receipts` lists), `history_complete`
 (false when the durable list or the orphan inventory could not be read) and
 `note` (the list's own summary). Each record also carries `explanation`, the
-controller's fixed sentence for it. The frame and the change signal are taken
+controller's sentence for it. The frame and the change signal are taken
 under one lock and written outside it, so a change made during a write wakes
 the next frame. Changes during a write are coalesced; a frame equal to the
 last one is not repeated. There is no timer. The watch ends with its client
@@ -38,7 +37,7 @@ checked once, at the handshake; an open watch is not re-authorized.
 
 [FACT] Admission records `target` for `box start`, `stop`, `restart`,
 `recreate` and `destroy` when the request has exactly one argument, and for
-`box exec` from its first argument. Only a valid box name is kept; never a
+`box exec` from its first argument. Only a valid box name is kept, never a
 command, flag or payload. Other methods record none. [7](#source-7)
 Receipts decode strictly: an unknown field makes `Receipts.Read` fail, and one
 failed read fails `Receipts.List`. [8](#source-8)
@@ -51,22 +50,23 @@ ID, one try at a time until the view closes. [1](#source-1)
 
 [FACT] Rows show WHEN, WHAT, ON, BY and STATE, running first, then by end
 time. ON is the recorded scope (an image build's tag when it names one), else
-the target, else `—`. STATE comes only
-from typed facts: `preparing` (pending, permission not yet granted), `running`,
-`done`, `failed (exit N)` (a recorded completion's status when there is one),
-`recovered` for a result taken from a completion record, `nothing was changed`
-for not-applied, `account declaration` or `revocation on disk` for applied, and
-`outcome unknown` for an interrupted close without a completion; other states
-have their own labels.
+the target, else `—`. STATE comes only from typed facts: `preparing` (no
+permission yet), `running`, `done`, `failed (exit N)`, `recovered` for a result
+taken from a completion record, `nothing was changed` for not-applied,
+`account declaration` or `revocation on disk` for applied, and `outcome
+unknown` for an interrupted close without a completion; other states have
+their own labels.
 The steps name the asker, and for a failure before permission "the controller
 never allowed it to change anything". They end with the controller's sentence
-(the host's also name `space operation`), then, on its own line, an earlier,
-unrelated record that used the same ID. [9](#source-9)
+(the host's also name `space operation`), then, on lines of their own, an
+earlier, unrelated record that used the same ID. Long steps wrap to the panel
+width. [9](#source-9)
 
 [FACT] Enter toggles the steps, `/` filters on WHAT, ON, BY and the shown
 STATE, and Esc clears a filter or closes the view, as `q` does. A frame never
 changes the selected record (`--operation ID` names it first); only a key does.
-Its row follows it when rows reorder. While it is absent, its steps panel, or
+Its row follows it when rows reorder, and the table stays within the rows a
+shorter list still has. While it is absent, its steps panel, or
 a notice when the steps are closed, gives the history state: "not in the
 controller's list (running ones and up to 256 finished are kept)" or "not
 among the known records; the durable history is unavailable now"; ↑↓ picks
@@ -87,5 +87,5 @@ and completion offers running spaces. [10](#source-10)
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L301) — `Server.check` and the request space check in `ServeConn` (L374).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L62), `Receipts.List` (L310).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L320) — `state`, `steps` (L371), `on` (L264), `visible` (L108), `selectedIndex`, `record`, `layout` (L499), `View` (L553). Goldens and real controller frames in internal/activityui/testdata.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L320) — `state`, `stepsAt` (L376), `wrapped`, `on` (L264), `visible` (L108), `selectedIndex`, `record`, `layout` (L506), `View` (L580). Goldens and real controller frames in internal/activityui/testdata.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L552) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.

@@ -336,7 +336,7 @@ func TestRowsFromRealControllerFrames(t *testing.T) {
 		"complete-kill":            {"✗ failed (exit 3) · recovered", "account personal", []string{"recovered from its completion record"}, []string{"ended:"}},
 		"complete-uncertain":       {"! interrupted · outcome unknown", "account personal", []string{"no finish or exit is known"}, []string{"ended:", "exit 2"}},
 		"preflight":                {"preparing", "—", []string{"The controller has yet to grant permission for the first change."}, []string{"another operation"}},
-		"reused-id":                {"? not recorded", "—", []string{"its result is in the controller log", "an earlier, unrelated use of this ID: account import · asked by box earlier-operator"}, []string{"ended:"}},
+		"reused-id":                {"? not recorded", "—", []string{"its result is in the controller log", "an earlier, unrelated use of this ID:", "account import · asked by box earlier-operator"}, []string{"ended:"}},
 	} {
 		f, ok := frames[name]
 		if !ok || len(f.Operations) != 1 {
@@ -413,5 +413,58 @@ func TestAnAbsentRecordStaysSelectedUntilAKeyPicksAnother(t *testing.T) {
 	m, out = render(t, m, 120, 30, key("down"), key("enter"))
 	if m.selectedID == "op-gone" || !m.details || !strings.Contains(out, "▶") || !strings.Contains(out, "id "+m.selectedID) {
 		t.Fatalf("a key did not pick another record: %s\n%s", m.selectedID, out)
+	}
+}
+
+// archyAstra (review of 5b946f9e): a shrinking list keeps its rows in view, and
+// the earlier record's action and actor are drawn at every width.
+func TestAShorterListKeepsItsRowsInView(t *testing.T) {
+	var records []Operation
+	for i := 0; i < 32; i++ {
+		id := fmt.Sprintf("record-%03d", i)
+		records = append(records, op(id, "box.start", "", "complete", "10:00:00", "10:01:00", nil))
+	}
+	records[0].Target = "kept-box"
+	for _, selected := range []int{1, 31} {
+		t.Run(records[selected].ID, func(t *testing.T) {
+			id := records[selected].ID
+			m, _ := render(t, newModel(Options{Host: true, Operation: id}), 80, 14, frame(records, true))
+			m, screen := render(t, m, 80, 14, frame(records[:1], false))
+			if !strings.Contains(screen, "Steps of operation "+id) || strings.Contains(screen, "Steps of box start kept-box") {
+				t.Fatalf("the missing selection changed:\n%s", screen)
+			}
+			if !strings.Contains(screen, "kept-box") {
+				t.Fatalf("partial history contains a box start but the table hides it:\n%s", screen)
+			}
+			_, screen = render(t, m, 80, 14, key("down"))
+			if !strings.Contains(screen, "Steps of box start kept-box") {
+				t.Fatalf("explicit selection did not open the remaining record:\n%s", screen)
+			}
+		})
+	}
+}
+
+func TestTheEarlierRecordIsReadableAtEveryWidth(t *testing.T) {
+	raw, err := os.ReadFile("testdata/controller-frames.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frames map[string]controller.ReceiptWatchFrame
+	if err := json.Unmarshal(raw, &frames); err != nil {
+		t.Fatal(err)
+	}
+	f := frames["reused-id"]
+	if len(f.Operations) != 1 || f.Operations[0].Historical == nil {
+		t.Fatal("expected current and historical receipts")
+	}
+	for _, width := range []int{60, 80, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			_, screen := render(t, newModel(Options{Host: true, Operation: f.Operations[0].ID}), width, 30, FrameMsg{Frame: f})
+			for _, text := range []string{"account import", "earlier-operator", "not recorded"} {
+				if !strings.Contains(screen, text) {
+					t.Errorf("missing %q in drawn steps:\n%s", text, screen)
+				}
+			}
+		})
 	}
 }

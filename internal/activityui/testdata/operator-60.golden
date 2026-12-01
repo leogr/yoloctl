@@ -21,10 +21,10 @@ ACTIVITY  /  yolospace   what the controller recorded: who,…
 
 
 
-
-
 ────────────────────────────────────────────────────────────
 Steps of box restart sol5                    id op-preparing
-  14:11:50  accepted by the controller · asked by box opus …
-            The controller has yet to grant permission for …
+  14:11:50  accepted by the controller · asked by box opus
+            (operator)
+            The controller has yet to grant permission for
+            the first change.
 ↑↓ select · Enter steps · / filter · q close

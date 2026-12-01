@@ -368,14 +368,19 @@ func (m Model) state(o Operation) (string, string) {
 
 // steps is the selected record's timeline, from its typed facts and, for the
 // host, the controller's own sentence.
-func (m Model) steps(o Operation) []string {
+func (m Model) steps(o Operation) []string { return m.stepsAt(o, 0) }
+
+// stepsAt draws the steps for a panel width; a step longer than the panel
+// continues on the next lines under its text, so no part of it is cut.
+// Width 0 keeps one line per step.
+func (m Model) stepsAt(o Operation, width int) []string {
 	var lines []string
 	add := func(t time.Time, style, text string) {
 		stamp := "        "
 		if !t.IsZero() {
 			stamp = t.Local().Format("15:04:05")
 		}
-		lines = append(lines, "  "+m.paint(sgrDim, stamp)+"  "+m.paint(style, text))
+		lines = append(lines, m.wrapped("  "+m.paint(sgrDim, stamp)+"  ", 12, style, text, width)...)
 	}
 	by := "asked by the host"
 	if o.Principal.Box != "" {
@@ -438,7 +443,9 @@ func (m Model) steps(o Operation) []string {
 		if h.Principal.Box != "" {
 			by = "box " + h.Principal.Box
 		}
-		add(h.Started, sgrDim, "an earlier, unrelated use of this ID: "+what(earlier)+" · asked by "+by+" · "+state)
+		add(h.Started, sgrDim, "an earlier, unrelated use of this ID:")
+		add(time.Time{}, sgrDim, what(earlier)+" · asked by "+by)
+		add(time.Time{}, sgrDim, state)
 	}
 	return lines
 }
@@ -543,11 +550,31 @@ func (m Model) detail(o Operation, width int) []string {
 		title += strings.Repeat(" ", gap) + m.paint(sgrDim, id)
 	}
 	lines := []string{m.paint(sgrDim, strings.Repeat("─", width)), title}
-	lines = append(lines, m.steps(o)...)
+	lines = append(lines, m.stepsAt(o, width)...)
 	if m.opt.Host {
-		lines = append(lines, "  "+m.paint(sgrDim, "full record: yoloctl space operation "+m.opt.Space+" "+o.ID))
+		// The command stays whole, on its own line when the panel is narrow.
+		command := "yoloctl space operation " + m.opt.Space + " " + o.ID
+		if 2+ansi.StringWidth("full record: "+command) <= width {
+			lines = append(lines, "  "+m.paint(sgrDim, "full record: "+command))
+		} else {
+			lines = append(lines, "  "+m.paint(sgrDim, "full record:"), "  "+m.paint(sgrDim, command))
+		}
 	}
 	return lines
+}
+
+// wrapped is text after prefix (indent columns wide), continued on further
+// lines under the text when it does not fit width; width 0 never wraps.
+func (m Model) wrapped(prefix string, indent int, style, text string, width int) []string {
+	parts := []string{text}
+	if width > indent+8 {
+		parts = strings.Split(ansi.Wrap(text, width-indent, ""), "\n")
+	}
+	out := []string{prefix + m.paint(style, parts[0])}
+	for _, part := range parts[1:] {
+		out = append(out, strings.Repeat(" ", indent)+m.paint(style, part))
+	}
+	return out
 }
 
 func (m Model) View() tea.View {
@@ -578,8 +605,9 @@ func (m Model) View() tea.View {
 		if o, ok := m.record(); ok {
 			details = m.detail(o, width)
 		} else {
-			details = []string{m.paint(sgrDim, strings.Repeat("─", width)), m.paint(sgrBold, "Steps of operation "+m.selectedID),
-				"  " + m.paint(sgrYellow, "It "+m.absence()+"."), "  " + m.paint(sgrDim, "↑↓ picks another operation.")}
+			details = []string{m.paint(sgrDim, strings.Repeat("─", width)), m.paint(sgrBold, "Steps of operation "+m.selectedID)}
+			details = append(details, m.wrapped("  ", 2, sgrYellow, "It "+m.absence()+".", width)...)
+			details = append(details, "  "+m.paint(sgrDim, "↑↓ picks another operation."))
 		}
 	}
 	switch {
@@ -593,7 +621,9 @@ func (m Model) View() tea.View {
 	room := max(1, height-len(lines)-len(details)-1)
 	offset, anchor := 0, selected
 	if anchor < 0 {
-		anchor = m.selected
+		// The selected record is gone: keep the table where it was, within
+		// the rows there are now.
+		anchor = min(m.selected, len(rows)-1)
 	}
 	if anchor >= room {
 		offset = anchor - room + 1

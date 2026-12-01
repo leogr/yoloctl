@@ -19,12 +19,12 @@ ACTIVITY  /  yolospace   what the controller recorded: who,…
 
 
 
-
-
-
 ────────────────────────────────────────────────────────────
 Steps of box stop qa-1                 id op-recorded-exit-3
-  13:58:41  accepted by the controller · asked by box opus …
-  13:59:00  recovered from its completion record; its clien…
-  full record: yoloctl space operation yolospace op-recorde…
+  13:58:41  accepted by the controller · asked by box opus
+            (operator)
+  13:59:00  recovered from its completion record; its client
+            never got the reply
+  full record:
+  yoloctl space operation yolospace op-recorded-exit-3
 ↑↓ select · Enter steps · / filter · q close
