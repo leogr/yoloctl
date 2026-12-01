@@ -187,8 +187,8 @@ with recorded deviations; source view applies none. [43](#source-43) [53](#sourc
 command card: it shows and copies the command as the palette of that window
 would run it, with the space written in, and offers **Show** for a file view
 it can open. In a host TUI, `box list`, `box exec` on an ordinary running
-box, `box start`, `box stop` and `box restart` of an ordinary box, and
-`box logs` of the pane's
+box, `box start`, `box stop` and `box restart` of an ordinary box, and the
+named reads (`box logs`, `show`, `inspect`, `session`, `diff`) of the pane's
 space also offer **▶ Run**, bound to the disk and box the chip shows [79](#source-79);
 the controller checks both before the first effect. `box destroy`, `box
 recreate`, `box cache clear`, `box exec` on a privileged box or the chat

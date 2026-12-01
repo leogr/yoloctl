@@ -147,7 +147,7 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 			// Right before publication, once the archive is staged: the
 			// destination still receives the files as the popup named.
 			resolve := options
-			options.BeforePublish = func() error { return checkPresentedCPDestination(destination, resolve) }
+			options.BeforePublish = func() error { return checkPresentedCPDestination(destination, resolve, path.Base(r.Source)) }
 		}
 		err = boxexport.Copy(cmd.Context(), destination, options, produce)
 		if exit := knownMissingBoxExit(err); exit != nil {

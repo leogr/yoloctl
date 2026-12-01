@@ -53,7 +53,7 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 
 ## Sources
 
-1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L289-L292.
+1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L282-L285.
 2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L55) — `sessionTrackingFor`, `beginTrackedSession`.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L336-L538) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.

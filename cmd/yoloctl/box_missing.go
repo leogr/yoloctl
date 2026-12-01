@@ -85,11 +85,6 @@ type boxLogReader interface {
 }
 
 func runBoxLogs(ctx context.Context, space, name string, follow bool, client boxLogReader) error {
-	if id := presentedContainer(ctx); id != "" {
-		// A chip's logs: the container its check read (so the box
-		// exists), never a same-name replacement.
-		return client.Logs(ctx, id, follow)
-	}
 	if boxLeafAbsent(space, name) {
 		box, err := newBoxStateResolver().ResolveOne(ctx, space, name, boxstate.RuntimeInventory)
 		if err == nil && resolvedBoxMissing(box) {

@@ -109,6 +109,19 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 		m.refusePresent(p, "space "+target+" is not on the disk the chip showed")
 		return
 	}
+	if target != space {
+		// The view's own space too: the file it shows is still on its disk.
+		own := m.layoutDisk
+		if space != m.ctxSpace {
+			if own, err = spaceDiskID(space); err != nil {
+				own = ""
+			}
+		}
+		if own == "" || r.PresentSourceDisk != own {
+			m.refusePresent(p, "space "+space+" is not on the disk the chip showed")
+			return
+		}
+	}
 	if class == termio.PresentConfirm {
 		if m.browserDialog != nil {
 			m.refusePresent(p, "another prompt is open")

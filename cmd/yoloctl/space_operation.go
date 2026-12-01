@@ -142,13 +142,6 @@ func registerSpaceOperations(root *cobra.Command) {
 			mutates = len(words) > 1 && words[1] == "update"
 		}
 		if !mutates {
-			if p := presentedRequest(cmd.Context()); p != nil && readLines[commandMethod(cmd)] && len(args) == 1 {
-				space, err := selectedSpace(cmd)
-				if err != nil {
-					return err
-				}
-				return runPresentedRead(cmd, args, space, p, original)
-			}
 			return original(cmd, args)
 		}
 		var space string

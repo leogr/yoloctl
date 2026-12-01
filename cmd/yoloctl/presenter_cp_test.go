@@ -44,9 +44,10 @@ func TestCPPopupNamesTheResolvedDestination(t *testing.T) {
 		line, words, kind string
 	}{
 		{"box cp review:/tmp/report.txt ./out --space dev", "Creates " + filepath.Join(project, "out") + ".", "create"},
-		{"box cp review:/tmp/report.txt ./dir --space dev", "Writes " + filepath.Join(project, "dir", "report.txt") + " inside the existing directory " + filepath.Join(project, "dir") + ".", "into"},
-		{"box cp review:/tmp/report.txt ./dir --space dev --overwrite", "and may replace an existing regular file of that name.", "into"},
-		{"box cp review:/tmp/results/. ./dir --space dev --overwrite", "Merges into " + filepath.Join(project, "dir") + " and may replace existing regular files there.", "merge"},
+		{"box cp review:/tmp/report.txt ./dir --space dev", "Creates " + filepath.Join(project, "dir", "report.txt") + ".", "create"},
+		{"box cp review:/tmp/report.txt ./dir --space dev --overwrite", "Creates " + filepath.Join(project, "dir", "report.txt") + ".", "create"},
+		{"box cp review:/tmp/results/. ./dir --space dev --overwrite", "Merges into the existing directory " + filepath.Join(project, "dir") + " and may replace existing regular files there.", "merge"},
+		{"box cp review:/tmp/results/. ./dir --space dev", "an existing file of the same name stops the copy.", "merge"},
 		{"box cp review:/tmp/report.txt ./file --space dev --overwrite", "Replaces the regular file " + filepath.Join(project, "file") + " (--overwrite).", "replace"},
 	} {
 		warning := []string{warnHostFile}
@@ -77,13 +78,13 @@ func TestPresentedCPRechecksTheDestination(t *testing.T) {
 	t.Cleanup(func() { presented = previous })
 	out := filepath.Join(project, "out")
 	presented = &presentClaim{Class: controller.PresentConfirm, Space: "dev", DiskID: testDisk, BoxID: testBoxID, Warning: []string{warnHostFile}, Dest: out, DestKind: "create"}
-	if err := checkPresentedCPDestination(out, boxexport.Options{}); err != nil {
+	if err := checkPresentedCPDestination(out, boxexport.Options{}, "report.txt"); err != nil {
 		t.Fatal("unchanged:", err)
 	}
 	if err := os.Mkdir(out, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkPresentedCPDestination(out, boxexport.Options{}); err == nil || !strings.Contains(err.Error(), "Nothing was copied") {
+	if err := checkPresentedCPDestination(out, boxexport.Options{}, "report.txt"); err == nil || !strings.Contains(err.Error(), "Nothing was copied") {
 		t.Fatal("now a directory:", err)
 	}
 }

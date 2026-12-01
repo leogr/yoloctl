@@ -6,7 +6,8 @@ Verification: `17a14ba9de2690eac2552a35889b6e807133dd9a` and accompanying change
 never one click ([Confirm chips](tui-command-confirm.md)). Each names its effect:
 - `space list` (`--json`) and `box list --all-spaces` (`--json`, `--running`,
   `--state`): `host-wide-read`, "Reads every space on this host". They name
-  no space and bind nothing.
+  no space, bind nothing and read no controller, so they keep their chip
+  while the pane's space is stopped (the source-pane checks stay).
 - `space stop` (no flag): `space-stop`, every box and session of the space
   ends. A card writes the pane's space in as its argument, so `space stop` in
   a VM Follow of `trial` shows, copies and runs `space stop trial`. Its
@@ -20,16 +21,19 @@ the class and words they give. A host command's chip attaches no claim to
 controller requests, except `box cp`'s export. [1](#source-1) [2](#source-2)
 [3](#source-3)
 
-[FACT] On a `box cp` click the host TUI resolves DEST as the copy will
-(`boxexport.Resolve`, from the working directory the tab runs in), and the
-popup names the effect:
-- creates DEST;
-- writes `DEST/<name>` inside an existing directory;
-- merges a `PATH/.` into an existing directory;
+[FACT] On a `box cp` click the host TUI resolves DEST with the exporter's own
+read-only steps (`boxexport.Resolve`: it opens the parent as Copy does, so a
+missing parent folder refuses, and for a named source into an existing
+directory it looks at the entry Copy will publish). It works from the working
+directory the tab runs in. The popup names the effect on the path that is
+published:
+- creates it;
+- merges into an existing directory (a `PATH/.` merge, or a named directory
+  onto one of that name), saying whether existing regular files may be
+  replaced (`--overwrite`) or stop the copy;
 - replaces a regular file with `--overwrite`.
 
-With `--overwrite` into a directory it says what may be replaced. A copy the
-CLI would refuse shows its reason instead of a popup. The resolved path and
+A copy the CLI would refuse shows its reason instead of a popup. The resolved path and
 effect stay in the host-side claim (`YOLOCTL_PRESENT`); `Request.Present`
 carries none. Once the archive is staged and right before publication
 (`Options.BeforePublish`), the copy resolves again and publishes nothing if
@@ -45,15 +49,17 @@ Copy ("space prod is not running"). A space-level line binds that space's
 disk alone, so an empty running space still has its target. A box line also
 binds the declaration ID. The claim names the line's space and the view's as
 its source. The TUI compares the chip's disk with the line's space's host
-record. The controller and the check under the lock compare the line's own
+record, and, apart from it, the disk of what the view shows
+(`PresentSourceDisk`) with the view's own space's record; the card checks
+the latter as well. The controller and the check under the lock compare the line's own
 words, without `other-space`. [6](#source-6) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L181) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning`; tests in presenter_host_test.go.
+1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L186) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning`; tests in presenter_host_test.go.
 2. <a id="source-2"></a> [space stop pinning](../../cmd/yoloctl/presenter_commands.go#L136) — `pinCommand`, `positionalCount`.
-3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L917) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
-4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L25) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
+3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L889) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
+4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L30) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
 5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
-6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L357) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
+6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L380) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
 7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L47) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.

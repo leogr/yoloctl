@@ -150,9 +150,14 @@ var runLines = map[string]runLine{
 	"box.start":   {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.stop":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"box.restart": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
-	// box logs is one click on any declared box with an ID, checked where it
-	// reads (runPresentedRead).
-	"box.logs": {flags: map[string]bool{"space": true, "follow": true}, args: oneBox, box: true},
+	// The named reads are one click on any declared box with an ID. They
+	// resolve the box by name, as the CLI does (leogr, 2026-12-02: a box
+	// replaced by name was replaced on purpose).
+	"box.logs":    {flags: map[string]bool{"space": true, "follow": true}, args: oneBox, box: true},
+	"box.show":    {flags: map[string]bool{"space": true, "json": true}, args: oneBox, box: true},
+	"box.inspect": {flags: map[string]bool{"space": true, "json": true}, args: oneBox, box: true},
+	"box.session": {flags: map[string]bool{"space": true, "json": true}, args: oneBox, box: true},
+	"box.diff":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	// Host commands (2b-3): always asked first.
 	"box.cp":     {flags: map[string]bool{"space": true, "overwrite": true}, args: cpArgs, box: true, confirm: true},
 	"space.list": {flags: map[string]bool{"json": true}, args: noArgs, confirm: true},
@@ -215,9 +220,8 @@ func withoutOther(warning []string) ([]string, bool) {
 	return slices.Delete(slices.Clone(warning), i, i+1), true
 }
 
-// readLines are the named reads: they take no lock, so a chip's read is
-// checked around the read itself.
-var readLines = map[string]bool{"box.logs": true}
+// readLines are the named reads: one click on any declared box.
+var readLines = map[string]bool{"box.logs": true, "box.show": true, "box.inspect": true, "box.session": true, "box.diff": true}
 
 // lifecycleLines are the lines whose class comes from presentWarning on
 // any target, stopped or running: one click when it names nothing.
@@ -585,27 +589,20 @@ func resolveCPDestination(p presentedLine) (boxexport.Effect, error) {
 	if err != nil {
 		return boxexport.Effect{}, err
 	}
-	return boxexport.Resolve(destination, boxexport.Options{Overwrite: flagOn(p.flags, "overwrite"), Contents: path.Base(source.Source) == "."})
+	return boxexport.Resolve(destination, boxexport.Options{Overwrite: flagOn(p.flags, "overwrite"), Contents: path.Base(source.Source) == "."}, path.Base(source.Source))
 }
 
-// cpEffectWords is the popup's sentence for a box cp's resolved effect.
+// cpEffectWords is the popup's sentence for a box cp's resolved effect, on
+// the path the copy publishes.
 func cpEffectWords(e boxexport.Effect, p presentedLine) string {
-	overwrite := flagOn(p.flags, "overwrite")
 	switch e.Kind {
 	case "create":
 		return "Creates " + e.Path + "."
-	case "into":
-		source, _ := parseBoxFilesSource(p.args[0])
-		s := "Writes " + filepath.Join(e.Path, path.Base(source.Source)) + " inside the existing directory " + e.Path
-		if overwrite {
-			s += ", and may replace an existing regular file of that name"
-		}
-		return s + "."
 	case "merge":
-		if overwrite {
-			return "Merges into " + e.Path + " and may replace existing regular files there."
+		if flagOn(p.flags, "overwrite") {
+			return "Merges into the existing directory " + e.Path + " and may replace existing regular files there."
 		}
-		return "Merges into " + e.Path + "."
+		return "Merges into the existing directory " + e.Path + "; an existing file of the same name stops the copy."
 	case "replace":
 		return "Replaces the regular file " + e.Path + " (--overwrite)."
 	}
@@ -614,11 +611,11 @@ func cpEffectWords(e boxexport.Effect, p presentedLine) string {
 
 // checkPresentedCPDestination refuses a chip's box cp whose destination
 // would now receive the files differently from what the popup named.
-func checkPresentedCPDestination(destination string, o boxexport.Options) error {
+func checkPresentedCPDestination(destination string, o boxexport.Options, child string) error {
 	if presented == nil || presented.Dest == "" {
 		return nil
 	}
-	e, err := boxexport.Resolve(destination, o)
+	e, err := boxexport.Resolve(destination, o, child)
 	if err != nil {
 		return err
 	}
@@ -872,23 +869,6 @@ func checkPresentedBox(cmd *cobra.Command, space, name string, p *controller.Pre
 	return t, asUserError(presentedConfirmRefusal(space, method, flags, t, p))
 }
 
-// runPresentedRead runs a named read a chip started: box logs, which
-// takes no lock. The box must be the one the chip showed, read twice to the
-// same declaration and container (checkPresentedSettled); the stream then
-// follows that container by its ID for its lifetime. Reads that answer from
-// several lookups by name (show, inspect, session) stay Copy.
-func runPresentedRead(cmd *cobra.Command, args []string, space string, p *controller.Present, read func(*cobra.Command, []string) error) error {
-	before, err := checkPresentedSettled(cmd, space, args[0], p)
-	if err != nil {
-		return err
-	}
-	if before.container == "" {
-		return asUserError(fmt.Errorf("%s/%s has no container to read logs from. Nothing was read", space, args[0]))
-	}
-	cmd.SetContext(context.WithValue(cmd.Context(), presentedContainerKey{}, before.container))
-	return read(cmd, args)
-}
-
 // checkPresentedSettled is checkPresentedBox where no lock is held: the
 // verdict pairs a declaration with a container inspected by name after it,
 // so a second read must find the same pair before either is trusted.
@@ -902,14 +882,6 @@ func checkPresentedSettled(cmd *cobra.Command, space, name string, p *controller
 		err = asUserError(fmt.Errorf("%s/%s changed while it was checked. Nothing was run; click the chip again", space, name))
 	}
 	return second, err
-}
-
-type presentedContainerKey struct{}
-
-// presentedContainer is the container ID a chip's box logs streams, or "".
-func presentedContainer(ctx context.Context) string {
-	id, _ := ctx.Value(presentedContainerKey{}).(string)
-	return id
 }
 
 // checkPresentedSpaceDisk refuses a chip's space-level host command whose

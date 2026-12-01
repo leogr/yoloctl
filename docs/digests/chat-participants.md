@@ -81,7 +81,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1234) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L456) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
 5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L566-L1136) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
-6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L266) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
+6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L270) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 8. <a id="source-8"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
 9. <a id="source-9"></a> [Shortcut regressions](../../internal/chatui/microfix_ui_test.go#L13) — header, `/help`, `/settings`, Ctrl+P, drafts.

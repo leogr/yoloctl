@@ -288,7 +288,7 @@ func TestPresentLineOfAnotherSpaceBindsItsDisk(t *testing.T) {
 		return PresentDecision{Argv: strings.Fields(line), Env: "YOLOCTL_PRESENT=x", Space: "prod"}, nil
 	}
 	line := "box list --space prod"
-	req := termio.TabRequest{Op: "present", PresentLine: line, PresentDisk: presentDisk, PresentGesture: 1, PresentClass: termio.PresentConfirm, PresentWarning: "other-space"}
+	req := termio.TabRequest{Op: "present", PresentLine: line, PresentDisk: presentDisk, PresentSourceDisk: presentDisk, PresentGesture: 1, PresentClass: termio.PresentConfirm, PresentWarning: "other-space"}
 	f.m.handlePresentRequest(req, f.source)
 	if f.m.browserDialog != nil || !strings.Contains(f.lastNotice(), "space prod is not on the disk the chip showed") {
 		t.Fatal("bound to dev's disk:", f.lastNotice())

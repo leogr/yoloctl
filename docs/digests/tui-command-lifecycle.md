@@ -4,14 +4,13 @@ Verification: `aeea636b71a6d8b46a832f401110621367f5b523` and accompanying change
 
 [FACT] Beside `box list` and `box exec` (the [Run chips](tui-command-run.md)
 digest), a card offers a chip for `box start BOX`, `box stop BOX` and
-`box restart BOX` (flag `--space` only) and for the read `box logs BOX`
-(`--space`, `--follow`). The box needs a declaration ID; any other flag
-keeps Copy. `box show`, `box inspect` and `box session` (each answers from
-several lookups by name) and `box diff` (which takes the box lock) stay Copy.
-[1](#source-1)
+`box restart BOX` (flag `--space` only) and for the named reads: `box logs
+BOX` (`--follow`), `box show BOX`, `box inspect BOX` and `box session BOX`
+(`--json`), and `box diff BOX`, each with `--space`. The box needs a
+declaration ID; any other flag keeps Copy. [1](#source-1)
 
 [FACT] The class comes from the box's verdict in `box.run-target`. **▶ Run**:
-- `box logs`, on a stopped, privileged or chat-server box too;
+- every named read, on a stopped, privileged or chat-server box too;
 - start, stop and restart of an ordinary box, stopped or running;
 - stop of a privileged box and of the chat server;
 - restart of a running privileged box that is a verified privileged launch on
@@ -45,17 +44,18 @@ chip's tab never offers a recreate (the offer a start or restart makes at a
 terminal): that replacement is its own decision. [4](#source-4)
 [6](#source-6)
 
-[FACT] `box logs` takes no lock. A chip's logs first checks the box twice to
-the same declaration and container, then streams that container by its ID
-for the stream's lifetime, never a same-name replacement; a box without a
-container refuses. [7](#source-7)
+[FACT] A chip's named read runs exactly as the typed command: it resolves the
+box by name when it runs, with no check of its own beyond the disk and the
+class at admission. A box replaced by name since the card was drawn was
+replaced on purpose (the person's decision, 2026-12-02), and the typed line
+would read the same one. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L220) — `readLines`, `lifecycleLines`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
-2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L762) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
-3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L163) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
-4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L978) — `presentedRunRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
+1. <a id="source-1"></a> [The lines](../../cmd/yoloctl/presenter_run.go#L224) — `readLines`, `lifecycleLines`, `runLines`, `confirmTokens`, `presentWarning`; `presenterRun.card` in presenter_observe.go; tests in presenter_lifecycle_test.go and presenter_read_test.go.
+2. <a id="source-2"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L759) — `verdictRunTarget` (`Continuable`, a stopped container classified); `currentPrivilegedLaunch` in privileged_operator.go.
+3. <a id="source-3"></a> [Popup words](../../internal/tui/present.go#L176) — `presentLosses` for `privileged-start` and `chat-server-lifecycle`.
+4. <a id="source-4"></a> [Worker checks](../../cmd/yoloctl/presenter_run.go#L950) — `presentedRunRefusal`, `checkPresentedBox`, `presentedBesideSteps`; the hook and the busy stop path in space_operation.go; review fixtures in presenter_review_stop_test.go.
 5. <a id="source-5"></a> [Launch authority](../../cmd/yoloctl/privileged_operator.go#L186) — `hostLaunchAuthority`, `presentedOneClick`, `guardPrivilegedLaunch`, `authorizePrivilegedRestart`.
 6. <a id="source-6"></a> [No recreate offer](../../cmd/yoloctl/recreate_offer.go#L37) — `recreateOfferInteractive`; PTY fixtures in presenter_review_recreate_test.go and presenter_review_lifecycle_test.go.
-7. <a id="source-7"></a> [Logs](../../cmd/yoloctl/presenter_run.go#L880) — `runPresentedRead`, `checkPresentedSettled`, `presentedContainer`; `runBoxLogs` in box_missing.go; tests in presenter_read_test.go.
+7. <a id="source-7"></a> [Reads](../../cmd/yoloctl/presenter_run.go#L157) — the named reads in `runLines` and `readLines`; no presented-read wrapper in space_operation.go; tests in presenter_read_test.go.

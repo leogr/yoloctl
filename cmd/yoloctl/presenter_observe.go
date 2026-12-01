@@ -247,8 +247,27 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		card.Note = "space " + space + " is not on the disk this window opened"
 		return
 	}
+	if hostWide(line.method, line.flags) {
+		// space list, box list --all-spaces: no target space to read. The
+		// source checks above stand; the claim names the view's disk.
+		warning := lineWarning(line, runTarget{})
+		extra := markdownview.ConfirmExtra("every space on this host", source, "", strings.Join(warning, ","))
+		card.Label = "⚠ Confirm · every space on this host"
+		card.Chip = markdownview.Action{Kind: markdownview.IntentRun, Value: card.Line, Extra: extra}
+		return
+	}
 	obs := r.obs
 	if line.other {
+		// The view's own space must still be on the disk of what it shows
+		// (a VM Follow of a third space), checked apart from the target.
+		if _, own, state := r.obs.lookup(""); state != observeAnswered || own != source {
+			card.Watch = watchKey("")
+			card.Note = "space " + space + " is not on the disk this view shows"
+			if state == observeChecking {
+				card.Note = space + ": checking…"
+			}
+			return
+		}
 		// Another space of the window: read from its own controller (a
 		// stopped space is never started), bound to that space's disk.
 		space, where = line.space, line.space
@@ -330,6 +349,10 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		extra, class = markdownview.ConfirmExtra(target, disk, t.ID, strings.Join(warning, ",")), termio.PresentConfirm
 	}
 	request := termio.TabRequest{Op: "present", PresentLine: card.Line, PresentDisk: disk, PresentBoxID: t.ID, PresentGesture: 1 << 62}
+	if line.other {
+		extra = markdownview.OtherSpaceExtra(target, disk, t.ID, strings.Join(warning, ","), source)
+		request.PresentSourceDisk = source
+	}
 	if class == termio.PresentConfirm {
 		request.PresentClass, request.PresentWarning = class, strings.Join(warning, ",")
 	}
@@ -398,6 +421,9 @@ func (r *presenterRun) shown(watches []string) {
 			}
 		}
 	}
+	if len(others) > 0 {
+		boxes[""] = true // another space's card also checks the view's own disk
+	}
 	r.obs.show(boxes)
 	r.mu.Lock()
 	known := maps.Clone(r.others)
@@ -420,7 +446,7 @@ func (r *presenterRun) activate(chip markdownview.Action) error { return r.claim
 // count is the one a later withdrawal names.
 func (r *presenterRun) claim(chip markdownview.Action) func() error {
 	_, disk, box := markdownview.RunTarget(chip.Extra)
-	req := termio.TabRequest{Op: "present", PresentLine: chip.Value, PresentDisk: disk, PresentBoxID: box, PresentGesture: r.gestures.Add(1)}
+	req := termio.TabRequest{Op: "present", PresentLine: chip.Value, PresentDisk: disk, PresentBoxID: box, PresentGesture: r.gestures.Add(1), PresentSourceDisk: markdownview.RunSourceDisk(chip.Extra)}
 	if warning, confirm := markdownview.RunConfirm(chip.Extra); confirm {
 		req.PresentClass, req.PresentWarning = termio.PresentConfirm, warning
 	}

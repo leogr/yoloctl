@@ -132,6 +132,21 @@ func ConfirmExtra(target, disk, box, warning string) string {
 	return RunExtra(target, disk, box) + showSeparator + warning
 }
 
+// OtherSpaceExtra is a Confirm chip's Extra for a line naming another space:
+// ConfirmExtra's fields, then the disk of what the view shows.
+func OtherSpaceExtra(target, disk, box, warning, sourceDisk string) string {
+	return ConfirmExtra(target, disk, box, warning) + showSeparator + sourceDisk
+}
+
+// RunSourceDisk is the view's own disk an OtherSpaceExtra carries, or "".
+func RunSourceDisk(extra string) string {
+	parts := strings.Split(extra, showSeparator)
+	if len(parts) < 5 {
+		return ""
+	}
+	return parts[4]
+}
+
 // RunTarget splits a Run or Confirm chip's Extra.
 func RunTarget(extra string) (target, disk, box string) {
 	target, rest, _ := strings.Cut(extra, showSeparator)

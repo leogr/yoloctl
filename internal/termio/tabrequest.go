@@ -74,11 +74,14 @@ type TabRequest struct {
 	// class and the losses it names (short tokens); the TUI asks first. A
 	// present-withdraw carries only the count of a Confirm activation whose
 	// card changed: the TUI closes that popup.
-	PresentLine    string `json:"present_line,omitempty"`
-	PresentDisk    string `json:"present_disk,omitempty"`
-	PresentBoxID   string `json:"present_box_id,omitempty"`
-	PresentGesture uint64 `json:"present_gesture,omitempty"`
-	PresentClass   string `json:"present_class,omitempty"`
+	PresentLine  string `json:"present_line,omitempty"`
+	PresentDisk  string `json:"present_disk,omitempty"`
+	PresentBoxID string `json:"present_box_id,omitempty"`
+	// PresentSourceDisk is the disk of what the view shows, sent when the
+	// line names another space: the TUI checks it against its own space.
+	PresentSourceDisk string `json:"present_source_disk,omitempty"`
+	PresentGesture    uint64 `json:"present_gesture,omitempty"`
+	PresentClass      string `json:"present_class,omitempty"`
 	// PresentWarning is the tokens joined by commas (the request stays a
 	// comparable value).
 	PresentWarning string `json:"present_warning,omitempty"`
@@ -126,7 +129,8 @@ func (r TabRequest) ValidateWithdraw() error {
 func (r TabRequest) ValidatePresent() error {
 	if r.Op != "present" || r.Space != "" || r.Box != "" || r.Follow() || r.Chat() || r.NoAutoupdate || r.Passthrough ||
 		r.PresentLine == "" || len(r.PresentLine) > maxTabRequest || !utf8.ValidString(r.PresentLine) || strings.ContainsAny(r.PresentLine, "\x00\n\r") ||
-		layout.ValidateIdentity(r.PresentDisk) != nil || r.PresentBoxID != "" && layout.ValidateIdentity(r.PresentBoxID) != nil || r.PresentGesture == 0 {
+		layout.ValidateIdentity(r.PresentDisk) != nil || r.PresentBoxID != "" && layout.ValidateIdentity(r.PresentBoxID) != nil || r.PresentGesture == 0 ||
+		r.PresentSourceDisk != "" && layout.ValidateIdentity(r.PresentSourceDisk) != nil {
 		return errors.New("invalid present request")
 	}
 	switch r.PresentClass {
