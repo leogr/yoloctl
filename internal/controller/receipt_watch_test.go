@@ -383,7 +383,7 @@ func TestReceiptWatchEndsWithItsClientAndNeverHoldsDrain(t *testing.T) {
 	}
 }
 
-func TestReceiptWatchOperatorSeesItsSpaceWithoutHostNotes(t *testing.T) {
+func TestReceiptWatchOperatorSeesWhatTheHostSees(t *testing.T) {
 	s := storeServer(t)
 	host := seedReceipt(t, s, "watch-host-0123456789abcd", "complete", writes(box("web")), nil)
 	operator := Principal{Box: "op", Incarnation: "container-1"}
@@ -402,8 +402,8 @@ func TestReceiptWatchOperatorSeesItsSpaceWithoutHostNotes(t *testing.T) {
 	if !ok || op.Principal != (Principal{}) {
 		t.Fatalf("the operator does not see the host's record: %+v", f)
 	}
-	if f.Note != "" || op.Explanation != "" {
-		t.Fatalf("host notes reached an operator: %q %q", f.Note, op.Explanation)
+	if !strings.Contains(f.Note, "storage repair") || op.Explanation != "Finished successfully." {
+		t.Fatalf("the operator's frame differs from the host's: %q %q", f.Note, op.Explanation)
 	}
 
 	refuse.Store(true)

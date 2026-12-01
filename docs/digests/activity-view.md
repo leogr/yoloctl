@@ -14,10 +14,9 @@ host. `--operation` takes a valid request ID. [1](#source-1)
 [FACT] The view sends one request, `control.receipts.watch`, which reads no
 client input. The controller writes one JSON line per frame:
 `operations` (the records `control.receipts` lists), `history_complete`
-(false when the durable list or the orphan inventory could not be read) and,
-for the host only, `note` (the list's own summary). Each host record also
-carries `explanation`, the controller's fixed sentence for it, as
-`control.status` gives the host. The frame and the change signal are taken
+(false when the durable list or the orphan inventory could not be read) and
+`note` (the list's own summary). Each record also carries `explanation`, the
+controller's fixed sentence for it. The frame and the change signal are taken
 under one lock and written outside it, so a change made during a write wakes
 the next frame. Changes during a write are coalesced; a frame equal to the
 last one written is not repeated. The watch has no timer. It ends when its
@@ -31,8 +30,9 @@ native storage fails or is verified again, and when maintenance begins or
 ends. [4](#source-4) [5](#source-5)
 
 [FACT] The handshake has already checked an operator box's live grant, and the
-request must name the controller's space. The host and that box both receive
-every record of the space, other principals included. `control.receipts`
+request must name the controller's space. The host and that box receive the
+same frame: every record of the space, other principals, notes and
+explanations included. `control.receipts`
 stays host-only. In-flight commands are not periodically re-authorized (see
 [operator](operator.md)), and the watch follows that rule.
 [2](#source-2) [6](#source-6)
@@ -58,8 +58,8 @@ for not-applied, `account declaration` or `revocation on disk` for applied, and
 `outcome unknown` for an interrupted close without a completion. Set-up,
 acknowledged, abandoned-image and not-recorded records have their own labels.
 The steps name the asker, and for a failure before permission "the controller
-never allowed it to change anything". The host's steps end with the controller's
-sentence and the `space operation` command. [9](#source-9)
+never allowed it to change anything". The steps end with the controller's sentence;
+the host's also name the `space operation` command. [9](#source-9)
 
 [FACT] Enter toggles the steps, `/` filters on WHAT, ON, BY and the shown
 STATE, and Esc clears a filter or closes the view, as `q` does. Selection
@@ -78,7 +78,7 @@ spaces. [10](#source-10)
 ## Sources
 
 1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L27-L166) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go. Tests in cmd/yoloctl/activity_test.go.
-2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L105) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L459).
+2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L459).
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L161) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L79) — `persistExecution`, `saveImageJob` (L222), `publishHistorical` (L249), `noteNativeStorageFailure` (L388); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
 5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L145) and `reopenLocked` (L234) in internal/controller/server.go.

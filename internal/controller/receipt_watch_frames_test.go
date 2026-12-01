@@ -24,7 +24,7 @@ func hostFrame(t *testing.T, s *Server) ReceiptWatchFrame {
 	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f := s.watchFrame(Principal{})
+	f := s.watchFrame()
 	fixed := time.Date(2026, 12, 1, 14, 11, 40, 0, time.UTC)
 	for i := range f.Operations {
 		o := &f.Operations[i]

@@ -11,7 +11,7 @@ import (
 
 // ReceiptWatchFrame is one line of control.receipts.watch: the operation list
 // as control.receipts shows it, whether the durable history could be read,
-// and, for the host, the controller's own notes.
+// and the controller's own notes.
 type ReceiptWatchFrame struct {
 	Operations      []WatchedOperation `json:"operations"`
 	HistoryComplete bool               `json:"history_complete"`
@@ -24,8 +24,7 @@ type WatchedOperation struct {
 	Source     string   `json:"source"`
 	Historical *Receipt `json:"historical,omitempty"`
 	NotStored  bool     `json:"not_stored,omitempty"`
-	// Explanation is explainOutcome's fixed sentence, for the host only, as
-	// control.status gives it.
+	// Explanation is explainOutcome's fixed sentence for the record.
 	Explanation string `json:"explanation,omitempty"`
 }
 
@@ -48,22 +47,20 @@ func (s *Server) receiptList() ([]operationView, string, error) {
 }
 
 // watchFrame runs under s.mu. The handshake admitted the host or an operator
-// box of this space, and both see every record of this space. The notes and
-// explanations stay with the host, as they do for control.ping and
-// control.status.
-func (s *Server) watchFrame(p Principal) ReceiptWatchFrame {
+// box of this space, and both see the same frame: every record of this space
+// with the controller's notes and explanations (leogr: an operator box sees
+// its own space's activity).
+func (s *Server) watchFrame() ReceiptWatchFrame {
 	all, summary, historyErr := s.receiptList()
 	frame := ReceiptWatchFrame{Operations: make([]WatchedOperation, 0, len(all)), HistoryComplete: historyErr == nil}
 	for _, view := range all {
 		op := WatchedOperation{Receipt: view.Receipt, Source: view.Source, Historical: view.Historical, NotStored: view.NotStored}
-		if p.Admin() && !view.NotStored {
+		if !view.NotStored {
 			op.Explanation = strings.TrimSpace(s.explainOutcome(view.Receipt))
 		}
 		frame.Operations = append(frame.Operations, op)
 	}
-	if p.Admin() {
-		frame.Note = strings.TrimSpace(summary)
-	}
+	frame.Note = strings.TrimSpace(summary)
 	return frame
 }
 
@@ -72,7 +69,7 @@ func (s *Server) watchFrame(p Principal) ReceiptWatchFrame {
 // signal are taken under one lock and written outside it, so a change during
 // a write wakes the next frame; changes during a write are coalesced into it,
 // and a frame equal to the last one written is not repeated. It has no timer.
-func (s *Server) watchReceipts(ctx context.Context, leave context.CancelFunc, wire *Wire, p Principal) {
+func (s *Server) watchReceipts(ctx context.Context, leave context.CancelFunc, wire *Wire) {
 	// The client sends nothing after this request (methodHasInput): a frame
 	// or EOF here is the client leaving.
 	go func() {
@@ -82,7 +79,7 @@ func (s *Server) watchReceipts(ctx context.Context, leave context.CancelFunc, wi
 	var last []byte
 	for {
 		s.mu.Lock()
-		frame := s.watchFrame(p)
+		frame := s.watchFrame()
 		changed := s.receiptsChanged()
 		s.mu.Unlock()
 		raw, err := json.Marshal(frame)

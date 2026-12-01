@@ -459,7 +459,7 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	case "control.receipts.watch":
 		// The handshake checked an operator box's live grant; the request is
 		// for this space. Both the host and that box watch its activity.
-		s.watchReceipts(connCtx, cancelConn, wire, principal)
+		s.watchReceipts(connCtx, cancelConn, wire)
 		return
 
 	case "control.status":
