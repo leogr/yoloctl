@@ -1,6 +1,6 @@
 # Agent state and used-only context
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; stale-read note `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; kept state across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; stale-read note `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; kept state across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; stopped fallback verified on `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes.
 
 [FACT] A report may carry an enumerated `state`: `working`, `idle`,
 `waiting_permission`, `waiting_input`, `waiting_dialog` or `failed` (an API
@@ -39,7 +39,7 @@ shared registry's labels and explanations.
 [FACT] The Codex profile maps five codes on a final failure of the current
 main thread and turn. The code is private. A stray turn or a model attempt
 cannot replace the result. A new prompt starts a new turn; a final with an
-unknown code has no label. Success and interruption give idle.
+unknown code leaves its category unset. Success and interruption give idle.
 [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
 
 [FACT] The public view adds `observed.state` (`{kind, source, at,
@@ -49,12 +49,13 @@ read_at, category?}`); `context.size` and `context.percent` are omitted when unk
 and `context 172000 tokens used`; its summary line names the state the same
 way. It has no telemetry and shows reported state only. [6](#source-6) [7](#source-7)
 
-[FACT] The chat Details card shows known failures with the report's time and
-source, for example `Provider rate limit reached · reported at 14:02`. The
-Participants panel tags a wait beside the name, and a known failure fits on
-the second row in the error tone. At widths too narrow for the full label,
-the row keeps its usual role text and the full cause remains in Details.
-An unknown cause leaves the label blank. A failed or partial inventory read
+[FACT] The chat Details card shows failures with the report's time and
+source, for example `Provider rate limit reached · reported at 14:02`. An
+unclassified failure shows `stopped` and explains in Details that the agent's
+last turn ended with an error it didn't explain. The Participants panel tags
+a wait beside the name and shows a failure on the second row in the error
+tone. At widths too narrow for the full label, the row keeps its usual role
+text and the explanation remains in Details. A failed or partial inventory read
 keeps the last entry until its read is two minutes old. Older reads leave it out. The dot still shows activity. Context without a size
 reads `40k used`. [8](#source-8) [9](#source-9) [10](#source-10)
 
@@ -74,9 +75,9 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L708-L958) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
 6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L172-L204) — `StateView`, `StateText`; `ContextView.text` at L556, `Lines` at L517, `Line` at L569.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L190) — `statusFixture`, `checkConversationShape` with the state keys.
-8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L35-L93) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L353, `runtimeRows` at L372, `stateOf`, `stateText`, `stateTag` at L449-L512.
-9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L267-L346) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
-10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L197) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, rendered failure/unknown cases; used-only text in ui_package_test.go `TestRuntimeContextText`.
+8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L35-L93) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L353, `runtimeRows` at L372, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L449-L520.
+9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L267-L347) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
+10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L226) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, `TestParticipantsRendersUnclassifiedFailure` and `TestParticipantsRendersClassifiedFailureAtSidebarWidths`; used-only text in ui_package_test.go `TestRuntimeContextText`.
 11. <a id="source-11"></a> [Activity gate](../../internal/chatui/telemetry.go#L124-L139) — `boxActivity`: `participantBox`, `spacetelemetry.ActivityCurrent` and the tracker's `State`.
 12. <a id="source-12"></a> [Claude main prompt evidence](../../internal/agentboximage/claude-observe.py#L100-L131) — `record_prompt` and `hook`.
 13. <a id="source-13"></a> [Claude failure mappings](../../internal/agentprofile/builtin/claude.yaml#L77-L87) — `session.observe.errors`.

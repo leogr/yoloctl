@@ -338,8 +338,9 @@ func presenceLabel(p spacetelemetry.Presence) string {
 // rosterFailure returns the complete short label only when it fits the row.
 func (m *Model) rosterFailure(w who, width int, now time.Time) string {
 	if state, ok := m.stateOf(w, now); ok && state.Kind == StateFailed {
-		if labels, known := state.Category.Labels(); known && m.widthMethod.StringWidth(labels.Short) <= roleCells(width) {
-			return labels.Short
+		label := state.failureLabels().Short
+		if m.widthMethod.StringWidth(label) <= roleCells(width) {
+			return label
 		}
 	}
 	return ""

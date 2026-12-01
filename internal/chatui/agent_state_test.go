@@ -29,8 +29,8 @@ func stateTagOf(m *Model, account string) string {
 }
 
 // A reported state has a State row on the card with the report that
-// carried it; only a wait is tagged beside the name, and
-// a failed or old read shows neither.
+// carried it. Only a wait is tagged beside the name, and an old read
+// shows neither the State row nor a tag.
 func TestReportedStateRowAndTag(t *testing.T) {
 	m := presenceModel(t)
 	at := time.Date(2026, 10, 28, 14, 2, 0, 0, time.Local)
@@ -45,7 +45,7 @@ func TestReportedStateRowAndTag(t *testing.T) {
 		{StateWaitingPermission, "State         waiting for permission since 14:02 (reported by an agent hook", "⏳ needs permission"},
 		{StateWaitingInput, "State         waiting for input since 14:02 (reported by an agent hook", "⏳ needs input"},
 		{StateWaitingDialog, "State         waiting for a dialog since 14:02 (reported by an agent hook", "⏳ dialog"},
-		{StateFailed, "", ""},
+		{StateFailed, "State         The agent's last turn ended with an error it didn't explain · reported at 14:02", ""},
 		{StateWorking, "State         working (reported by an agent hook", ""},
 		{StateIdle, "State         idle (reported by an agent hook", ""},
 	} {
@@ -133,22 +133,51 @@ func TestStateFallsBackToActivity(t *testing.T) {
 	}
 }
 
-// A state without a classified cause keeps the roster card and Details usable
-// without displaying a guessed API error.
-func TestParticipantsShowsNoUnclassifiedFailure(t *testing.T) {
-	m := presenceModel(t)
-	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
-		"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, State: RuntimeState{Kind: StateFailed, Source: SourceHook, At: time.Now()}},
-	}})
-	for _, width := range []int{40, 80, 120} {
-		m.Update(tea.WindowSizeMsg{Width: width, Height: 25})
-		m.rosterOpen, m.rosterOverlay = true, true
-		if frame := view(m); strings.Contains(frame, "API error") || !strings.Contains(frame, "Opus") {
-			t.Fatalf("unclassified failure at width %d:\n%s", width, frame)
-		}
-		if row := stateRow(m, "mopus"); row != "" {
-			t.Fatalf("unclassified failure on Details at width %d: %q", width, row)
-		}
+func TestParticipantsRendersUnclassifiedFailure(t *testing.T) {
+	const detail = "The agent's last turn ended with an error it didn't explain · reported at 14:02"
+	at := time.Date(2026, 12, 1, 14, 2, 0, 0, time.Local)
+	for _, tc := range []struct {
+		name, agent string
+		category    agentfailure.Category
+	}{
+		{"no code", "gemini", ""},
+		{"unmapped category", "claude", "future_failure"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := presenceModel(t)
+			m.opts.Identities["mopus"] = Identity{Name: "opus", Box: true, Agent: tc.agent}
+			m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
+				"mopus": {Model: RuntimeValue{"example-model", SourceStatusLine}, State: RuntimeState{
+					Kind: StateFailed, Source: SourceHook, At: at, Category: tc.category,
+				}},
+			}})
+			for _, width := range []int{20, 40, 80, 120} {
+				m.Update(tea.WindowSizeMsg{Width: width, Height: 25})
+				m.rosterOpen, m.rosterOverlay = true, true
+				frame := view(m)
+				rows := strings.Split(frame, "\n")
+				found := false
+				for i := 1; i < len(rows); i++ {
+					if strings.Contains(rows[i], "stopped") && strings.Contains(rows[i-1], "opus") {
+						found = true
+						break
+					}
+				}
+				if !found || strings.Contains(frame, "API error") || tc.category != "" && strings.Contains(frame, string(tc.category)) {
+					t.Fatalf("unclassified failure at width %d:\n%s", width, frame)
+				}
+				m.openCard("opus", "mopus")
+				card := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.cardRows(width, nil), "\n"))), " ")
+				m.overlay = nil
+				if !strings.Contains(card, "State "+detail+" (reported by an agent hook for the current launch)") {
+					t.Fatalf("Details at width %d = %q", width, card)
+				}
+			}
+			_, role := m.memberCard(Member{Nick: "opus", Account: "mopus"}, 40, 0)
+			if len(role) != 1 || strings.TrimSpace(role[0].Text) != "stopped" || role[0].Style.FG != m.theme.Bad || !role[0].Style.Bold {
+				t.Fatalf("stopped did not use the error tone: %+v", role)
+			}
+		})
 	}
 }
 

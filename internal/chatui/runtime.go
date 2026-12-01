@@ -481,10 +481,7 @@ func stateText(s RuntimeState) string {
 	case StateWaitingDialog:
 		return "waiting for a dialog" + since
 	case StateFailed:
-		labels, ok := s.Category.Labels()
-		if !ok {
-			return ""
-		}
+		labels := s.failureLabels()
 		if !s.At.IsZero() {
 			return labels.Detail + " · reported at " + s.At.Local().Format("15:04")
 		}
@@ -494,7 +491,7 @@ func stateText(s RuntimeState) string {
 }
 
 // stateTag is the Participants panel's tag beside a box's name: only for a
-// reported wait; known failures use the model row instead.
+// reported wait; failures use the model row instead.
 func (m *Model) stateTag(w who, now time.Time) (string, bool) {
 	s, ok := m.stateOf(w, now)
 	if !ok {
@@ -509,4 +506,15 @@ func (m *Model) stateTag(w who, now time.Time) (string, bool) {
 		return "⏳ dialog", true
 	}
 	return "", false
+}
+
+// failureLabels supplies chat's display text for a reported failure.
+func (s RuntimeState) failureLabels() agentfailure.Labels {
+	if labels, ok := s.Category.Labels(); ok {
+		return labels
+	}
+	return agentfailure.Labels{
+		Short:  "stopped",
+		Detail: "The agent's last turn ended with an error it didn't explain",
+	}
 }
