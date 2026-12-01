@@ -14,7 +14,8 @@ are kept as written. A stopped or unverified exec target stays Copy: liveness
 first, then the classifier's own mode, whatever privileged or server signals. The line names the card's pane's space, or another
 space (asked first: the host commands and other spaces digest, with `space
 list`, `box list --all-spaces`, `space stop` and `box cp`), and a box needs a
-declaration ID. [1](#source-1)
+declaration ID (a named read of another space resolves its box by name, as
+the box lifecycle and read chips digest says). [1](#source-1)
 
 [FACT] The chip reads `⚠ Confirm · dev/review · 4f2a91c0`. It carries the
 losses the popup names, made from the box's facts in `box.run-target`:

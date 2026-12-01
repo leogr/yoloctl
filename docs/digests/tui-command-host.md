@@ -50,7 +50,8 @@ same-name replacement copies nothing. [4](#source-4) [5](#source-5)
 made at its first card. A stopped space is never started, and its chip stays
 Copy ("space prod is not running"). A space-level line binds that space's
 disk alone, so an empty running space still has its target. A box line also
-binds the declaration ID. The claim names the line's space and the view's as
+binds the declaration ID, except the named reads (`box logs`, `show`,
+`inspect`, `session`, `diff`), which resolve the box by name as typed. The claim names the line's space and the view's as
 its source. The TUI compares the chip's disk with the line's space's host
 record, and, apart from it, the disk of what the view shows
 (`PresentSourceDisk`) with the view's own space's record; the card checks
