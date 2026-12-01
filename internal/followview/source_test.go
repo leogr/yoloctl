@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -224,39 +225,81 @@ func TestVMUnchangedResponseHasNoPayloadOnTheWire(t *testing.T) {
 	}
 }
 
+func fixturePipe(t *testing.T) (reader, writer *os.File) {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = reader.Close()
+		_ = writer.Close()
+	})
+	return reader, writer
+}
+
+// The child writes a readiness byte and closes the descriptor at the event
+// the test needs. For the inherited-pipe test, the leader closes it on exit.
+func readerSignal(t *testing.T) (*os.File, <-chan error) {
+	t.Helper()
+	reader, writer := fixturePipe(t)
+	ready := make(chan error, 1)
+	go func() {
+		var marker [1]byte
+		_, err := io.ReadFull(reader, marker[:])
+		_ = writer.Close()
+		if err == nil {
+			_, err = io.Copy(io.Discard, reader)
+		}
+		ready <- err
+	}()
+	return writer, ready
+}
+
+func waitForReaderSignal(t *testing.T, ready, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-ready:
+		if err != nil {
+			t.Fatalf("reader readiness: %v", err)
+		}
+	case err := <-done:
+		t.Fatalf("reader ended before cancellation: %v", err)
+	}
+}
+
+func TestVMReaderReadPropagatesCallerCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reader := VMReader{Authority: func(readCtx context.Context) ([]string, error) {
+		cancel()
+		return nil, readCtx.Err()
+	}}
+	// Cancel after Read has established its poll context, before any child
+	// starts. The operation must observe the caller's cancellation.
+	if _, err := reader.Read(ctx, Query{}); !errors.Is(err, context.Canceled) || ctx.Err() == nil {
+		t.Fatalf("public Read returned %v, caller context returned %v", err, ctx.Err())
+	}
+}
+
 func TestCancellationReapsTheOwnedReader(t *testing.T) {
 	root := fixtureDir(t)
-	marker := filepath.Join(root, "started")
-	ctx, cancel := context.WithCancel(context.Background())
+	notify, ready := readerSignal(t)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var cmd *exec.Cmd
 	r := VMReader{Path: filepath.Join(root, "file"), Authority: func(context.Context) ([]string, error) { return []string{root}, nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
-		cmd = exec.CommandContext(ctx, "python3", "-c", "import pathlib,sys,time;pathlib.Path(sys.argv[1]).write_text('ready');time.sleep(30)", marker)
+		cmd = exec.CommandContext(ctx, "python3", "-c", "import os, signal; os.write(3, b'r'); os.close(3); signal.pause()")
+		cmd.ExtraFiles = []*os.File{notify}
 		return cmd
 	}}
 	done := make(chan error, 1)
-	go func() { _, err := r.Read(ctx, Query{}); done <- err }()
-	deadline := time.After(3 * time.Second)
-	for {
-		if _, err := os.Stat(marker); err == nil {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatal("reader ended before cancellation", err)
-		case <-deadline:
-			t.Fatal("reader never started")
-		case <-time.After(time.Millisecond * 5):
-		}
-	}
+	// Exercise the owned process without the public Read polling budget.
+	go func() { _, err := r.call(ctx, guestRequest{Op: "read", Path: r.Path}); done <- err }()
+	waitForReaderSignal(t, ready, done)
 	cancel()
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) || cmd.ProcessState == nil {
-			t.Fatal("reader not cancelled and reaped", err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("reader survived cancellation")
+	if err := <-done; !errors.Is(err, context.Canceled) || cmd.ProcessState == nil {
+		t.Fatal("reader not cancelled and reaped", err)
 	}
 }
 
@@ -264,26 +307,24 @@ func TestVMReaderInheritedPipesAfterLeaderExit(t *testing.T) {
 	for _, pipe := range []string{"stdin", "stdout"} {
 		for _, how := range []string{"cancel", "expire"} {
 			t.Run(pipe+"/"+how, func(t *testing.T) {
-				root := fixtureDir(t)
-				ready := filepath.Join(root, "ready")
-				release := filepath.Join(root, "release")
-				t.Cleanup(func() { _ = os.WriteFile(release, nil, 0600) })
+				notify, ready := readerSignal(t)
+				releaseReader, releaseWriter := fixturePipe(t)
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				script := `
-import os, pathlib, sys, time
-pipe, ready, release = sys.argv[1:]
+import os, sys
+pipe = sys.argv[1]
 if os.fork():
     os.write(1, b"reply")
-    pathlib.Path(ready).touch()
+    os.write(3, b"r")
     os._exit(0)
+os.close(3)
 os.close(2)
 os.close(1 if pipe == "stdin" else 0)
-until = time.monotonic() + 10
-while not pathlib.Path(release).exists() and time.monotonic() < until:
-    time.sleep(0.02)
+os.read(4, 1)
 `
-				cmd := exec.CommandContext(ctx, "python3", "-c", script, pipe, ready, release)
+				cmd := exec.CommandContext(ctx, "python3", "-c", script, pipe)
+				cmd.ExtraFiles = []*os.File{notify, releaseReader}
 				var out, stderr bytes.Buffer
 				input := bytes.Repeat([]byte("x"), 1<<20)
 				budget := 45 * time.Millisecond
@@ -293,30 +334,17 @@ while not pathlib.Path(release).exists() and time.monotonic() < until:
 				done := make(chan error, 1)
 				go func() { done <- runVMReaderCommand(ctx, cmd, input, &out, &stderr, budget) }()
 				if how == "cancel" {
-					deadline := time.After(4 * time.Second)
-					for {
-						if _, err := os.Stat(ready); err == nil {
-							break
-						}
-						select {
-						case <-deadline:
-							t.Fatal("reader has not produced its reply")
-						case <-time.After(5 * time.Millisecond):
-						}
-					}
+					waitForReaderSignal(t, ready, done)
 					cancel()
 				}
 				want := exec.ErrWaitDelay
 				if how == "cancel" {
 					want = context.Canceled
 				}
-				select {
-				case err := <-done:
-					if !errors.Is(err, want) || cmd.ProcessState == nil {
-						t.Fatalf("read = %v, want %v, reaped=%t", err, want, cmd.ProcessState != nil)
-					}
-				case <-time.After(4 * time.Second):
-					t.Fatal("inherited pipe still holds the reader")
+				err := <-done
+				_ = releaseWriter.Close()
+				if !errors.Is(err, want) || cmd.ProcessState == nil {
+					t.Fatalf("read = %v, want %v, reaped=%t", err, want, cmd.ProcessState != nil)
 				}
 			})
 		}

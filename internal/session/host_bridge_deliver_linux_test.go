@@ -27,7 +27,6 @@ def serve():
     while True:
         conn, _ = server.accept()
         data = b""
-        conn.settimeout(10)
         try:
             while b"\r\n\r\n" not in data:
                 chunk = conn.recv(4096)

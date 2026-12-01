@@ -52,9 +52,9 @@ func browserTestCommand(t *testing.T, directory string) *exec.Cmd {
 	if err != nil {
 		t.Skip("python3 unavailable")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	t.Cleanup(cancel)
-	return exec.CommandContext(ctx, python, "-u", "-c", browserBridge, directory)
+	// Readiness, requests and shutdown are signaled on the bridge's pipes.
+	// An aggregate deadline would make later subtests depend on earlier load.
+	return exec.CommandContext(t.Context(), python, "-u", "-c", browserBridge, directory)
 }
 
 func startTestBrowserBridge(t *testing.T, directory string) *browserBridgeTest {
