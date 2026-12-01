@@ -482,7 +482,7 @@ func TestYourCallStaysOpenWhenNarrowedWhileBusy(t *testing.T) {
 	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0) // Act here
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
-	if !m.acting || !m.yourCall.open || !strings.Contains(view(m), "Keys →") {
+	if !m.acting || !m.yourCall.open || !strings.Contains(view(m), "╭─ LIVE") {
 		t.Fatalf("narrowing while acting: acting %v open %v\n%s", m.acting, m.yourCall.open, view(m))
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
@@ -1127,7 +1127,7 @@ func outsideModel(t *testing.T) (*Model, *peekLog, *[]AttachTarget, *[]string) {
 }
 
 // Rule 4.4: a box outside the room is listed "not in chat", by its exact
-// session, and its screen, Act here and Full session name that session.
+// session, and its screen and Full session use that session.
 func TestYourCallListsBoxesOutsideTheRoom(t *testing.T) {
 	m, log, attached, resolved := outsideModel(t)
 	rows, _ := m.yourCallRows()
@@ -1140,13 +1140,13 @@ func TestYourCallListsBoxesOutsideTheRoom(t *testing.T) {
 	if out := view(m); !strings.Contains(out, "· not in chat") {
 		t.Fatalf("the detail header says not in chat:\n%s", out)
 	}
-	// Its screen names the exact session, not a member.
+	// The preview reads the exact session using its launch identity.
 	if len(log.started) == 0 || log.started[len(log.started)-1].Launch != outsideLaunchA || log.started[len(log.started)-1].Account != "" {
 		t.Fatalf("peek: %+v", log.started)
 	}
 	m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Lines: []string{"Name the build?"}, Rows: 1, Cols: 20})
-	if !strings.Contains(view(m), "builder's screen") {
-		t.Fatalf("the screen is builder's:\n%s", view(m))
+	if out := view(m); !strings.Contains(out, "Name the build?") || strings.Contains(out, "╭─ LIVE") {
+		t.Fatalf("builder's read-only screen:\n%s", out)
 	}
 	// Full session: the box is read again, then the exact form opens.
 	m.yourCall.action = len(m.yourCall.actions(rows[0])) - 1

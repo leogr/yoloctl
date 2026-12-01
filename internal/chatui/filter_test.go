@@ -315,17 +315,11 @@ func TestFilterChipAndScopeRowToggle(t *testing.T) {
 		t.Fatalf("For me chip:\n%s", strings.Join(lines, "\n"))
 	}
 	paste(m, "draft")
-	// The filter's message takes the counter's place until dismissed.
-	if line := divider(frameLines(t, m)); !strings.HasPrefix(line, "─ #space  For me ✕ ─") || !strings.Contains(line, "Showing only") || strings.Contains(line, "5 B") {
-		t.Fatalf("the message has priority over the byte count: %q", line)
-	}
-	if x, ok := hitWith(m, hitStatus, m.dismissID()); !ok {
-		t.Fatal("no dismiss button")
-	} else {
-		clickAt(m, x.x0, x.y)
-	}
 	if line := divider(frameLines(t, m)); !strings.HasPrefix(line, "─ #space  For me ✕ ─") || !strings.HasSuffix(line, "─ 5 B ─") {
-		t.Fatalf("the chip follows the channel; the byte count comes back right: %q", line)
+		t.Fatalf("the filter chip and byte count should share the divider: %q", line)
+	}
+	if _, ok := hitWith(m, hitStatus, m.dismissID()); ok || m.status.running {
+		t.Fatal("filter hint left a dismiss target or an animation")
 	}
 	cells := targetCells(m, actFilter, "")
 	if len(cells) != 1 {
@@ -805,6 +799,46 @@ func TestThreadRepliesAreNotHiddenArrivals(t *testing.T) {
 
 // Every surface describing a filter states the reply clause, and the
 // scope row keeps the selected name readable before the clause.
+func TestReapplyingForMeByMouseUsesOnlyTheChip(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		notice string
+	}{
+		{name: "scope"},
+		{name: "unrelated error", notice: "Send failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _, _ := filterModel(t)
+			roomOfMentions(m)
+			clickFilter := func(id string) {
+				t.Helper()
+				m.View()
+				h, ok := hitWith(m, hitFilter, id)
+				if !ok {
+					t.Fatalf("no drawn filter control %q", id)
+				}
+				clickAt(m, h.x0, h.y)
+			}
+			clickFilter("toggle")
+			if tc.notice != "" {
+				m.say(levelError, tc.notice)
+			}
+			clickFilter("clear")
+			if m.filter != nil {
+				t.Fatal("clearing the filter left it active")
+			}
+			clickFilter("toggle")
+			line := divider(t, m)
+			if !m.selfOnly() || !strings.Contains(line, "For me ✕") || strings.Contains(line, "Showing all messages") {
+				t.Fatalf("active filter and divider disagree: %q", line)
+			}
+			if tc.notice != "" && (!strings.Contains(line, tc.notice) || m.noticeLevel != levelError) {
+				t.Fatalf("lost the unrelated error: %q", line)
+			}
+		})
+	}
+}
+
 func TestFilterWordingNamesReplies(t *testing.T) {
 	m, _, _ := filterModel(t)
 	roomOfMentions(m)
@@ -818,8 +852,8 @@ func TestFilterWordingNamesReplies(t *testing.T) {
 		t.Fatalf("picker row: %q", forMe)
 	}
 	m.toggleForMe()
-	if !strings.Contains(m.notice, "from or mentioning you, and replies to those") {
-		t.Fatalf("info line: %q", m.notice)
+	if m.notice != "" {
+		t.Fatalf("the picker and scope rows should carry the filter wording: %q", m.notice)
 	}
 	plainRow := func(width int) string {
 		var b strings.Builder

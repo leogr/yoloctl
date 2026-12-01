@@ -13,7 +13,9 @@ selected-message actions. Your call keeps its existing notice next to its
 footer controls. Stopped-space recovery keeps the wrapped reason and start
 command above Reopen. Hovering a format-character marker in a disconnected
 notice uses the Reopen footer’s hint area while the button stays available.
-[1](#source-1) [2](#source-2) [5](#source-5)
+The filter chip and scope rows show the current filter. Applying or clearing
+a filter leaves any unrelated notice in place. See [message
+filters](chat-filter.md). [1](#source-1) [2](#source-2) [5](#source-5)
 
 [FACT] Icons and colours are the logs': info `›` in normal text, notice `•` in
 the label colour, done `✓` green, warning `!` amber bold, error `✗` red bold,
@@ -52,7 +54,7 @@ by default (`TestMain`). [4](#source-4)
 ## Sources
 
 1. <a id="source-1"></a> [Status line](../../internal/chatui/status_line.go#L15-L248) — `noticeLook`, `statusTarget`, `statusMinWidth`, `statusSteps`, `statusRoom`, `dismissID`, `statusRuns`, `settleStatus`, `statusAdvance`; model.go `say` and refresh.go `clearNotice` (quit disarm, `noticeSeq`); marquee.go `marqueeSteps`, `marqueeWindow`.
-2. <a id="source-2"></a> [Separator line](../../internal/chatui/view.go#L625-L730) — `composerDivider`; `View` and `footer` retain the Your call and stopped-space recovery placements. mouse.go `hitStatus` click; hover.go its hint.
+2. <a id="source-2"></a> [Separator line](../../internal/chatui/view.go#L615-L720) — `composerDivider`; `View` and `footer` retain the Your call and stopped-space recovery placements. mouse.go `hitStatus` click; hover.go its hint.
 3. <a id="source-3"></a> [Levels](../../internal/chatui/model.go#L360-L370) — `levelWait`, `levelNotice`; channels.go `membershipLevel`; attachments.go `imageLevel`; the heads-up and waiting `say` calls.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/status_line_test.go#L1) — status_line_test.go, level_glyph_test.go, main_test.go.
 

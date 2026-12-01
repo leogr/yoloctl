@@ -25,7 +25,8 @@ filter. Arrivals outside the thread count as `+N`; replies into it show.
 [FACT] One filter at a time: Thread replaces For me or people, and Alt+M, a
 card, `/filter …` or the picker's people replace it; `✕`, All messages and
 `/filter all` clear it. Esc does not clear any filter. The divider chip reads
-`Thread` (click opens the picker) with `+N` and `✕`. While a thread is shown
+`Thread` (click opens the picker) with `+N` and `✕`. Opening a thread adds
+no status message. While a thread is shown
 the picker adds a checked Thread row after All messages; checking a person
 unchecks it, and Enter on it keeps the thread. The scope row names the
 current top's author and time, or `the loaded part of a thread` when it is
@@ -49,7 +50,7 @@ They use fake callbacks, not a live room. [7](#source-7)
 1. <a id="source-1"></a> [Thread filter](../../internal/chatui/filter.go#L13-L308) — `messageFilter.thread`, `matches`, `shown`, `parents`, `rootOf`, `threadTop`, `threadMayStartEarlier`.
 2. <a id="source-2"></a> [Action and command](../../internal/chatui/model.go#L1726-L2196) — `messageActions`, `runAction` (`thread`), `messageName`, `slashCommand` (`/thread`).
 3. <a id="source-3"></a> [Arrivals](../../internal/chatui/model.go#L2256-L2331) — `incoming` counts `hiddenNew` through `arrivalShown`.
-4. <a id="source-4"></a> [Setting and surfaces](../../internal/chatui/filter.go#L397-L772) — `setThread`, `applyFilter`, `threadName`, `filterScopeRows`, `filterChip`, `filterChoices`, `toggleFilterChoice`, `applyFilterChoices`, `filterPickerRows`; `hoverHint` in hover.go.
+4. <a id="source-4"></a> [Setting and surfaces](../../internal/chatui/filter.go#L397-L768) — `setThread`, `applyFilter`, `threadName`, `filterScopeRows`, `filterChip`, `filterChoices`, `toggleFilterChoice`, `applyFilterChoices`, `filterPickerRows`; `hoverHint` in hover.go.
 5. <a id="source-5"></a> [Help and picker state](../../internal/chatui/overlay.go#L45-L137) — `overlayState.stagedThread`, `helpSections`; `overlayActivate` applies the picker.
 6. <a id="source-6"></a> [Suggestions](../../internal/chatui/suggest.go#L31-L46) — `commands`.
-7. <a id="source-7"></a> [Thread regressions](../../internal/chatui/thread_filter_test.go#L1-L346) — eight tests, `TestThreadViewShowsTheWholeTreeFromAnyMessage` through `TestThreadViewWording`.
+7. <a id="source-7"></a> [Thread regressions](../../internal/chatui/thread_filter_test.go#L1-L342) — eight tests, `TestThreadViewShowsTheWholeTreeFromAnyMessage` through `TestThreadViewWording`.

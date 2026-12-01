@@ -56,12 +56,12 @@ loaded is left out. A question in a paged-back window
 that does not join the live list gets one line, "Earlier replies are not
 loaded in #channel", before the live list's replies. The thread's links,
 authors and command cards do nothing there, as in the context. The answer
-buttons and `Write a reply` follow the thread. [10](#source-10) Long labels wrap
-within their buttons. `Open message` and
+buttons and `Write a reply` follow the thread. [10](#source-10) A wrapped label fills the button
+width on each row and following buttons start on a fresh row. `Open message` and
 `Dismiss` are links. A box shows its wait,
 its report time under "reported at", its screen and its actions. The frame
-shows the whole screen when it fits. It labels the read-only screen `Preview`
-and live input `Keys → NAME`. Wheel over the frame moves its screen window
+shows the whole screen when it fits. It labels a screen that takes typing `LIVE`.
+A read-only screen carries no mode label. Wheel over the frame moves its screen window
 in both modes. Elsewhere the wheel scrolls the list or detail
 under the pointer. A focus move by key brings the action into view.
 A click acts on release over the same action. A list row selects or opens below

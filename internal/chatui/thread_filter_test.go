@@ -57,15 +57,11 @@ func TestThreadViewShowsTheWholeTreeFromAnyMessage(t *testing.T) {
 			t.Fatalf("frame lacks %q:\n%s", s, out)
 		}
 	}
-	// The status message says it in full (it scrolls in the separator line).
-	if !strings.Contains(m.notice, "with all its replies") {
-		t.Fatalf("status message: %q", m.notice)
+	if _, ok := hitWith(m, hitStatus, m.dismissID()); ok || m.status.running {
+		t.Fatal("the Thread chip and scope row should carry the filter information")
 	}
 	if strings.Contains(out, "Page Up loads older history") {
 		t.Fatalf("a whole thread does not ask for older history:\n%s", out)
-	}
-	if !strings.Contains(m.notice, "Showing only the thread of your message from") {
-		t.Fatalf("notice: %q", m.notice)
 	}
 	h, ok := hitWith(m, hitFilter, "pick")
 	if !ok {

@@ -61,7 +61,7 @@ func TestPeekFollowsTheSelectedTerminalRow(t *testing.T) {
 	key := log.started[0].Key
 	m.Update(PeekFrameMsg{Key: key, Lines: []string{"Wrote the release draft.", "Allow writing the generated file?", "1. Allow once    2. Deny"}, Rows: 24, CursorRow: 2, CursorVisible: true})
 	out := view(m)
-	for _, want := range []string{"Preview · sol5's screen", "Allow writing the generated file?", "Attach to this session"} {
+	for _, want := range []string{"Allow writing the generated file?", "Attach to this session"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}
@@ -87,11 +87,11 @@ func TestPeekShowsLoadingAndUnavailable(t *testing.T) {
 	m, log := peekModel(t)
 	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
-	if !strings.Contains(view(m), "Preview · loading…") {
+	if !strings.Contains(view(m), "Loading screen…") {
 		t.Fatalf("loading:\n%s", view(m))
 	}
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "no screen within a minute"})
-	if out := view(m); !strings.Contains(out, "Preview unavailable: no screen within a minute") || !strings.Contains(out, "Attach to this session") {
+	if out := view(m); !strings.Contains(out, "Screen unavailable: no screen within a minute") || !strings.Contains(out, "Attach to this session") {
 		t.Fatalf("unavailable keeps Attach:\n%s", out)
 	}
 }
@@ -124,7 +124,7 @@ func TestPeekLinesAreCleaned(t *testing.T) {
 		t.Fatalf("cleaned text:\n%s", view(m))
 	}
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Rows: 24})
-	if out := view(m); !strings.Contains(out, "Preview · empty") || strings.Contains(out, "rows 1–0") {
+	if out := view(m); !strings.Contains(out, "Empty screen") || strings.Contains(out, "rows 1–0") {
 		t.Fatalf("empty screen:\n%s", out)
 	}
 }
@@ -148,7 +148,7 @@ func TestReopenedWaitIgnoresTheEarlierRun(t *testing.T) {
 	}
 }
 
-// At 40×12 the preview fits: the label and the cursor's row stay visible.
+// At 40×12 the request heading and the preview's cursor row stay visible.
 func TestPeekFitsASmallPane(t *testing.T) {
 	m, log := peekModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
@@ -159,7 +159,7 @@ func TestPeekFitsASmallPane(t *testing.T) {
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: lines, Rows: 24, CursorRow: 23, CursorVisible: true})
 	view(m)
 	out := view(m)
-	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Preview · sol5") || !strings.Contains(out, "–24/24") {
+	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "sol5 needs permission") || !strings.Contains(out, "–24/24") {
 		t.Fatalf("40×12:\n%s", out)
 	}
 }
@@ -176,7 +176,7 @@ func TestPeekReasonIsOneCleanLine(t *testing.T) {
 			t.Fatalf("%q reached the frame", bad)
 		}
 	}
-	if !strings.Contains(view(m), "Preview unavailable: holder refused the session") {
+	if !strings.Contains(view(m), "Screen unavailable: holder refused the session") {
 		t.Fatalf("reason:\n%s", view(m))
 	}
 }
@@ -258,7 +258,7 @@ func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 	if log.inputs[1].Key.Text != "y" || m.peekPanX != 8 {
 		t.Fatalf("a typed y is a key press with its text; Shift+→ panned: %+v pan %d", log.inputs[1].Key, m.peekPanX)
 	}
-	if !strings.Contains(view(m), "Keys → sol5") || m.yourCall == nil {
+	if !strings.Contains(view(m), "╭─ LIVE") || m.yourCall == nil {
 		t.Fatalf("live view:\n%s", view(m))
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl}))
@@ -653,7 +653,7 @@ func TestScreenIsFramedWithOneBackground(t *testing.T) {
 		top := rows[0].runs
 		var live *run
 		for i := range top {
-			if top[i].Text == "Keys → sol5" {
+			if top[i].Text == "LIVE" {
 				live = &top[i]
 			}
 		}

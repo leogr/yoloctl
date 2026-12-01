@@ -294,11 +294,8 @@ func (m *Model) peekFrame(msg PeekFrameMsg) {
 	}
 }
 
-func (m *Model) peekKeyDestination() string {
-	if !m.acting || m.peekHandle == nil {
-		return ""
-	}
-	return "Keys → " + m.peekName(m.peekReq)
+func (m *Model) peekTakesKeys() bool {
+	return m.acting && m.peekHandle != nil
 }
 
 // peekView draws the screen of the selected terminal row in the available
@@ -314,15 +311,15 @@ func (m *Model) peekView(width, height int, indent string) []transcriptRow {
 	case m.opts.Peek == nil:
 		return nil
 	case p == nil:
-		return []transcriptRow{plain("Preview · loading…", spaceview.Style{FG: t.Dim})}
+		return []transcriptRow{plain("Loading screen…", spaceview.Style{FG: t.Dim})}
 	case p.Err != "":
-		return []transcriptRow{plain("Preview unavailable: "+cleanReason(p.Err), spaceview.Style{FG: t.Dim})}
+		return []transcriptRow{plain("Screen unavailable: "+cleanReason(p.Err), spaceview.Style{FG: t.Dim})}
 	}
 	if len(p.Lines) == 0 {
-		if keys := m.peekKeyDestination(); keys != "" {
-			return []transcriptRow{plain(keys+" · empty", spaceview.Style{FG: t.Brand, Bold: true})}
+		if m.peekTakesKeys() {
+			return []transcriptRow{plain("LIVE · empty", spaceview.Style{FG: t.Brand, Bold: true})}
 		}
-		return []transcriptRow{plain("Preview · empty", spaceview.Style{FG: t.Dim})}
+		return []transcriptRow{plain("Empty screen", spaceview.Style{FG: t.Dim})}
 	}
 	// The window around the cursor, at the session's own size: the view
 	// never resizes the session. Only as many rows as the pane leaves room
@@ -398,9 +395,9 @@ type screenWindow struct {
 }
 
 // framedScreen draws the screen window in a rounded frame, as the space view
-// draws its boxes: the title in the top border (Preview or the keyboard
-// destination), the window's position
-// on the right of it, and the pan hint in the bottom border. Every line is
+// draws its boxes: LIVE in the top border while the box takes typing,
+// the window's position beside it, and the pan hint in the bottom border.
+// Every line is
 // filled to the frame's width with the chat's own background.
 func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShown, indentText string) []transcriptRow {
 	t, wm := m.theme, m.widthMethod
@@ -435,12 +432,11 @@ func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShow
 	if pans || shownL > left || shownR < right {
 		pos += fmt.Sprintf(" · cols %d–%d/%d", shownL+1, shownR, w.cols)
 	}
-	name := m.peekName(m.peekReq)
 	border := spaceview.Style{FG: t.Frame}
-	title := []run{deco("Preview · "+name+"'s screen", spaceview.Style{FG: t.Label, Bold: true})}
-	if keys := m.peekKeyDestination(); keys != "" {
+	var title []run
+	if m.peekTakesKeys() {
 		border = spaceview.Style{FG: t.Brand}
-		title = []run{deco(keys, spaceview.Style{FG: t.Brand, Bold: true})}
+		title = []run{deco("LIVE", spaceview.Style{FG: t.Brand, Bold: true})}
 	}
 	// As wide as the window shows, and at least as wide as its title where
 	// the pane allows.
@@ -461,8 +457,12 @@ func (m *Model) framedScreen(lines []string, w screenWindow, avail int, rowsShow
 		tail, foot = []run{deco("─╮", border)}, pos
 	}
 	title = fitRuns(wm, title, max(frameW-4-runsWidth(wm, tail), 1))
-	top := append([]run{deco("╭─ ", border)}, title...)
-	top = append(top, deco(" ", border))
+	top := []run{deco("╭─", border)}
+	if len(title) > 0 {
+		top = append(top, deco(" ", border))
+		top = append(top, title...)
+		top = append(top, deco(" ", border))
+	}
 	top = append(top, deco(line(frameW-runsWidth(wm, top)-runsWidth(wm, tail)), border))
 	out := []transcriptRow{row(append(top, tail...)...)}
 	for _, l := range cut {

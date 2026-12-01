@@ -193,3 +193,69 @@ func TestQuickReplySameSizeNotificationKeepsButtons(t *testing.T) {
 		})
 	}
 }
+
+func TestWrappedChoiceFillsItsRowsAndKeepsItsAction(t *testing.T) {
+	const label = "Leave the build running until the next space restart, then move the work to another box"
+	for _, yourCall := range []bool{false, true} {
+		t.Run(fmt.Sprint(yourCall), func(t *testing.T) {
+			m, sends := yourCallModel(t)
+			const width = 48
+			m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
+			arriveIn(m, "#space", "q", "sol", "sol",
+				"@human Build decision\n```choices\nWhat now?\n- "+label+"\n- Restart now\n```", t0)
+			wantAction, nextAction := label, "Restart now"
+			if yourCall {
+				m.openYourCall()
+				m.View()
+				press(m, tea.KeyEnter, 0)
+				wantAction = choiceActionPrefix + label
+				nextAction = choiceActionPrefix + nextAction
+			}
+			frame := strings.Split(m.View().Content, "\n")
+			wantEnd := width - 1
+			if yourCall {
+				wantEnd = width
+			}
+			rows := make(map[int][2]int)
+			nextX, nextY := -1, -1
+			for _, span := range m.replyButtons {
+				switch span.act.Value {
+				case wantAction:
+					x, ok := rows[span.y]
+					if !ok {
+						x[0] = span.x0
+					}
+					x[1] = max(x[1], span.x1)
+					rows[span.y] = x
+				case nextAction:
+					if nextY < 0 {
+						nextX, nextY = span.x0, span.y
+					}
+				}
+			}
+			if len(rows) < 2 {
+				t.Fatalf("wanted a wrapped choice, got %v", rows)
+			}
+			lastY := -1
+			valid := true
+			for y, span := range rows {
+				lastY = max(lastY, y)
+				cells := renderedCells(frame[y])
+				if span[1] != wantEnd || cells[span[0]].bg == "" || cells[span[0]].bg != cells[wantEnd-1].bg {
+					t.Errorf("row %d does not paint and hit the full button width: %v", y, span)
+					valid = false
+				}
+			}
+			if nextY != lastY+1 || nextX != rows[lastY][0] {
+				t.Errorf("the next choice should start on its own row: got (%d,%d), previous ends at y=%d", nextX, nextY, lastY)
+			}
+			if !valid {
+				return
+			}
+			runCmd(click(m, wantEnd-1, lastY))
+			if len(*sends) != 1 || (*sends)[0].Text != label || (*sends)[0].ReplyTo != "q" {
+				t.Fatalf("the block's trailing cell should send one complete answer: %+v", *sends)
+			}
+		})
+	}
+}

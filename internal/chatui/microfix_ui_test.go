@@ -17,7 +17,7 @@ func TestChatHeaderSharesDashboardStyle(t *testing.T) {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 		row := strings.Split(m.View().Content, "\n")[0]
 		plain := ansi.Strip(row)
-		if ansi.StringWidthWc(row) != width || !strings.HasPrefix(plain, " "+spaceview.ChatIcon+" ") || !strings.HasSuffix(plain, "◉ Connected ") {
+		if ansi.StringWidthWc(row) != width || !strings.HasPrefix(plain, " "+spaceview.ChatIcon+" ") || !strings.HasSuffix(plain, "◉ LIVE ") {
 			t.Fatalf("%d: header icon, status or width: %q", width, row)
 		}
 		for _, removed := range []string{"F1", "F2", "Help", "Settings", "Participants"} {

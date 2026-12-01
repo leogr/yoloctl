@@ -405,11 +405,9 @@ func (m *Model) setFilterPicks(picks []filterPick) {
 	}
 	if len(unique) == 0 {
 		m.applyFilter(nil)
-		m.say(levelInfo, "Showing all messages")
 		return
 	}
 	m.applyFilter(&messageFilter{picks: unique})
-	m.say(levelInfo, "Showing only messages from or mentioning "+m.filterName()+", and replies to those · click ✕ for all messages")
 }
 
 // setThread shows only the thread of message i: its top-most loaded
@@ -422,7 +420,6 @@ func (m *Model) setThread(i int) {
 		return
 	}
 	m.applyFilter(&messageFilter{thread: m.messages[top].ID})
-	m.say(levelInfo, "Showing only the thread of "+m.messageName(&m.messages[top])+", with all its replies · click ✕ for all messages")
 }
 
 // applyFilter replaces the visible view's filter. The reading position
@@ -598,7 +595,6 @@ func (m *Model) filterCommand(args []string) bool {
 			return true
 		case "all", "off":
 			m.setFilter("", "")
-			m.say(levelInfo, "Showing all messages")
 			return true
 		}
 	}

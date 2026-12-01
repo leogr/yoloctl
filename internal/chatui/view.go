@@ -522,7 +522,7 @@ func (m *Model) topBar(w int) string {
 	st := func(fg spaceview.Color, bold bool) spaceview.Style {
 		return spaceview.Style{FG: fg, BG: bg, Bold: bold}
 	}
-	state, stateFG := "◉ Connected", t.OK
+	state, stateFG := "◉ LIVE", t.OK
 	switch {
 	case m.reconnecting:
 		state, stateFG = "◌ CONNECTING", t.Brand
@@ -575,7 +575,6 @@ func (m *Model) topBar(w int) string {
 	if m.source {
 		extras = append(extras, part{[]run{deco("  source view", st(t.Capability, true))}, ""})
 	}
-	topicIndex := len(extras)
 	if m.topic != "" {
 		topic := m.clipMarked(m.markedRuns(deco(m.topic, st(t.Text, false)), true), 48)
 		extras = append(extras, part{append([]run{deco("  ", st(t.Text, false))}, topic...), ""})
@@ -584,17 +583,8 @@ func (m *Model) topBar(w int) string {
 	budget := max(w-runsWidth(m.widthMethod, right)-1, 0)
 	parts := []part{{runs: base}, channel}
 	used := runsWidth(m.widthMethod, base) + runsWidth(m.widthMethod, channel.runs)
-	for i, p := range extras {
+	for _, p := range extras {
 		need := used + runsWidth(m.widthMethod, p.runs)
-		// The topic comes last. Its format hints stay reachable where
-		// dropping the decorative connection symbol lets it fit.
-		if i == topicIndex && need > budget && m.connected && !m.reconnecting {
-			compact := []run{deco("Connected ", st(stateFG, true))}
-			compactBudget := max(w-runsWidth(m.widthMethod, compact)-1, 0)
-			if need <= compactBudget {
-				right, budget = compact, compactBudget
-			}
-		}
 		if need > budget {
 			break
 		}

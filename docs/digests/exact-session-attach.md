@@ -65,9 +65,9 @@ Screen text is cleaned as message text
 is (tabs become spaces; CR, C1 controls and image placeholder cells never
 reach the host terminal); an empty screen says so. The window is drawn in
 a rounded frame, as the space view draws its boxes. The frame says
-`Preview` while read-only and `Keys → NAME` while keys go to the session.
+`LIVE` while keys go to the session and has no mode label while read-only.
 The border turns orange for live input. The rows and columns are
-shown on the right of the title or, when they do not fit, in the bottom
+shown in the top border or, when they do not fit, in the bottom
 border with the pan hint, in a short form ("2–11/12 · 1–27/120") when the
 long one does not fit. Each line is fitted to the host's display width: a
 grapheme the host draws wider than the session counted is trimmed around
@@ -82,7 +82,7 @@ opened below 100 columns); a new selection, launch, the list shown alone or
 closing stops it and cancels its member lookup. Each run has its own
 key, so a late frame of an earlier run, also of the same launch, is
 dropped. At most one frame waits for the view, the newest replacing it.
-The one-minute allowance starts at selection. On failure it says "Preview
+The one-minute allowance starts at selection. On failure it says "Screen
 unavailable" with that failure's own reason (the child's structured error,
 exit or detach when it reports one; otherwise its last diagnostic line,
 also when it ends before reading a request), cleaned to one line, and

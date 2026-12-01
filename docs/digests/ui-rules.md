@@ -25,14 +25,16 @@ history. [4](#source-4) [5](#source-5)
 
 ## In the current UI
 
-[FACT] The chat header uses `Connected` for the room link. When space is tight,
-unread counts, mentions and the active source-mode label take precedence
-over the topic. [6](#source-6)
+[FACT] The chat header says `◉ LIVE` when connected and `OFFLINE` when
+disconnected. When space is tight, unread counts, mentions and the active
+source-mode label take precedence over the topic. [6](#source-6)
 
-[FACT] A box frame says `Keys → NAME` while it takes the person's typing,
-including an empty screen, and `Preview` while read-only. An empty away reason
-reads `away`. When the participant detail row holds a failure, the name row
-also spells out `away`. [7](#source-7) [8](#source-8)
+[FACT] A box screen says `LIVE` while it takes the person's typing,
+including an empty screen. A read-only screen carries no mode label.
+Space view uses `⌁ live` when a box has a running session. [7](#source-7) [9](#source-9)
+
+[FACT] An empty away reason reads `away`. When the participant detail row
+holds a failure, the name row also spells out `away`. [8](#source-8)
 
 [FACT] Primary button faces use dark xterm ink 232 on steel blue 67 in both
 themes. The reference xterm palette gives 5.31:1 contrast. Focus cues also
@@ -51,5 +53,6 @@ Neutral `Notices` opens retained history when the count reaches zero. [5](#sourc
 4. <a id="source-4"></a> [Chat-local status line](../../internal/chatui/status_line.go#L15-L248).
 5. <a id="source-5"></a> [Window history and attention](../../internal/tui/notice_popup.go#L146).
 6. <a id="source-6"></a> [Room header and topic layout](../../internal/chatui/view.go#L519).
-7. <a id="source-7"></a> [Preview and input frame](../../internal/chatui/peek.go#L297-L448).
+7. <a id="source-7"></a> [Preview and input frame](../../internal/chatui/peek.go#L297-L463).
 8. <a id="source-8"></a> [Participant card](../../internal/chatui/roster.go#L267).
+9. <a id="source-9"></a> [Space view session label](../../internal/tui/spaceview/layout.go#L1217).

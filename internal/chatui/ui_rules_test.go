@@ -16,27 +16,26 @@ func TestUIRulesConnectionAndKeyboardDestination(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/dark=%t", width, dark), func(t *testing.T) {
 				m, log := livePeekModelAt(t, width, 30)
 				m.theme = spaceview.NewTheme(dark, nil, m.opts.Icons)
-				name := "sol5"
 				if width == 40 {
-					name = "箱sol5"
 					identity := m.opts.Identities["msol5"]
-					identity.Nick = name
+					identity.Nick = "箱sol5"
 					m.opts.Identities["msol5"] = identity
 				}
 				frame := view(m)
 				header := strings.SplitN(frame, "\n", 2)[0]
 				t.Logf("header %q", header)
-				if !strings.HasSuffix(header, "◉ Connected ") || !strings.Contains(frame, "Preview · "+name) {
-					t.Errorf("connection or read-only mode missing:\n%s", frame)
+				if !strings.HasSuffix(header, "◉ LIVE ") || strings.Contains(frame, "Preview · ") ||
+					strings.Contains(frame, "╭─ LIVE") || !strings.Contains(frame, "╭─") {
+					t.Errorf("connection or read-only screen:\n%s", frame)
 				}
 				m.yourCall.action = 0
 				press(m, tea.KeyEnter, 0)
-				if frame = view(m); !strings.Contains(frame, "Keys → "+name) {
-					t.Errorf("keyboard destination missing:\n%s", frame)
+				if frame = view(m); !strings.Contains(frame, "╭─ LIVE") || strings.Contains(frame, "Keys →") {
+					t.Errorf("the live frame should show LIVE:\n%s", frame)
 				}
 				m.Update(PeekFrameMsg{Key: m.peekKey})
-				if frame = view(m); !strings.Contains(frame, "Keys → "+name) || !strings.Contains(frame, "empty") {
-					t.Errorf("empty screen lost its keyboard destination:\n%s", frame)
+				if frame = view(m); !strings.Contains(frame, "LIVE · empty") {
+					t.Errorf("empty screen lost its LIVE label:\n%s", frame)
 				}
 				press(m, 'x', 0)
 				if len(log.inputs) != 1 || log.inputs[0].Key.Code != 'x' {
@@ -44,8 +43,8 @@ func TestUIRulesConnectionAndKeyboardDestination(t *testing.T) {
 				}
 				press(m, ']', tea.ModCtrl)
 				frame = view(m)
-				if m.acting || len(log.inputs) != 1 || strings.Contains(frame, "Keys → "+name) || !strings.Contains(frame, "Preview · empty") {
-					t.Fatalf("return to chat left a live destination: %+v", log.inputs)
+				if m.acting || len(log.inputs) != 1 || strings.Contains(frame, "LIVE · empty") || !strings.Contains(frame, "Empty screen") {
+					t.Fatalf("return to chat left a live label or lost the empty screen:\n%s", frame)
 				}
 			})
 		}
@@ -186,6 +185,24 @@ func TestUIRulesHeaderKeepsSourceModeBeforeTopic(t *testing.T) {
 			}
 			if strings.Contains(header, topic) != (width == 120) {
 				t.Errorf("topic visibility: %q", header)
+			}
+		})
+	}
+}
+
+func TestChatHeaderGoesOfflineWhenRoomDisconnects(t *testing.T) {
+	m, _ := readyModel()
+	for _, width := range []int{40, 80, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+			header := func() string { return strings.SplitN(view(m), "\n", 2)[0] }
+			m.Update(ConnectionMsg{Connected: false})
+			if line := header(); !strings.HasSuffix(line, " OFFLINE ") || strings.Contains(line, "◉ LIVE") {
+				t.Fatalf("disconnected header: %q", line)
+			}
+			m.Update(ConnectionMsg{Connected: true})
+			if line := header(); !strings.HasSuffix(line, "◉ LIVE ") {
+				t.Fatalf("reconnected header: %q", line)
 			}
 		})
 	}

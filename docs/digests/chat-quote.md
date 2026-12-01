@@ -90,7 +90,7 @@ They use fake callbacks, not a live room. [7](#source-7) [8](#source-8) [9](#sou
 ## Sources
 
 1. <a id="source-1"></a> [Chat Quote](../../internal/chatui/quote.go#L26) — refusal notices, `quoteTarget`, `quoteSource`, `quoteSpans`, `quoteBlock`, `quoteSelection`, `insertQuote`; pure mapping delegates to markdownview.
-2. <a id="source-2"></a> [Footer](../../internal/chatui/view.go#L898-L1032) — `noticeRuns`, `quoteChip`, highlight hints.
+2. <a id="source-2"></a> [Footer](../../internal/chatui/view.go#L888-L1022) — `noticeRuns`, `quoteChip`, highlight hints.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1287-L2000) — `quoteKey`, `messageActions`, `runAction` (`quote`); `clickHit` in mouse.go.
 4. <a id="source-4"></a> [Mouse mode](../../internal/chatui/view.go#L400) — all-motion reporting; `selectionTarget` (internal/tui/selection.go L58-L69) selects locally only when a live tab tracks no mouse.
 5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L115-L130) — Messages and Selecting text rows.

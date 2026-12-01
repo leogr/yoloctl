@@ -177,8 +177,8 @@ func (m *Model) paintButtonFocus(runs []run, focused action) {
 	}
 }
 
-// wrapButtons keeps each button whole where it fits. A long button takes
-// its own rows, with each row retaining the full, original action.
+// wrapButtons keeps each button whole where it fits. A wrapped button fills
+// its own rows, with every row retaining the original action.
 func (m *Model) wrapButtons(buttons []run, width int) [][]run {
 	var rows [][]run
 	var row []run
@@ -207,7 +207,13 @@ func (m *Model) wrapButtons(buttons []run, width int) [][]run {
 				wrapped = flowParts(m.widthMethod, parts, content)
 			}
 			for _, line := range wrapped {
-				rows = append(rows, padChoiceButton(line, button, pad))
+				line = padChoiceButton(line, button, pad)
+				if fill := width - runsWidth(m.widthMethod, line); fill > 0 {
+					filler := button
+					filler.Text = strings.Repeat(" ", fill)
+					line = append(line, filler)
+				}
+				rows = append(rows, line)
 			}
 			continue
 		}
