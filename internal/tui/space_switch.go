@@ -72,17 +72,41 @@ func (m *model) childEnv() []string {
 }
 
 type spacePicker struct {
-	names         []string
+	names         []string    // the spaces listed
+	rows          []pickerRow // each space's unnamed layout, then its named ones
 	row, scroll   int
 	loading       bool
 	err           string
 	request       uint64
 	returnPalette bool
+	// focus is the list (0) or a button (1 + its index in pickerButtons).
+	focus int
+	// field is the name being typed for Save as or Rename; nil when closed.
+	field    *palette.Model
+	fieldFor string // pickerSaveAs or pickerRename
+	// deleting is the Delete question; deleteYes focuses its Delete.
+	deleting, deleteYes bool
+	notice              string // a refusal or error, above the buttons
+	// target is the row a Rename or Delete was opened on: the action stays
+	// on it while the list moves under the field or the question.
+	target        pickerRow
+	buttonsHidden bool       // the popup is too narrow for its buttons
+	want          *pickerRow // the row to select when the list comes back
+}
+
+// pickerRow is one layout in the popup, with the disk it was listed from:
+// an action on it checks that disk again first.
+type pickerRow struct {
+	space, name string // name "" is the space's unnamed layout
+	disk        string // "" when the space's disk could not be read
+	tabs        int    // saved tabs; 0 shows no count
+	unreadable  string // why a named file cannot be read
 }
 
 type spaceListMsg struct {
 	generation, request uint64
 	names               []string
+	layouts             map[string]spaceLayouts
 	err                 error
 }
 
@@ -124,15 +148,27 @@ func (m *model) openSpacePicker() {
 	if !ok {
 		return
 	}
+	m.spacePicker = &spacePicker{returnPalette: returnPalette}
+	m.requestSpaceList()
+}
+
+// requestSpaceList lists the spaces and their layouts again, off the
+// screen's goroutine; a later request replaces an earlier one.
+func (m *model) requestSpaceList() {
+	p := m.spacePicker
 	m.spaceListRequest++
-	request, generation := m.spaceListRequest, m.spaceGeneration
-	m.spacePicker = &spacePicker{loading: true, request: request, returnPalette: returnPalette}
+	p.request, p.loading = m.spaceListRequest, true
+	request, generation := p.request, m.spaceGeneration
 	if m.program != nil {
-		// Capture all model state and the inventory function before the goroutine.
-		program, list := m.program, listSwitchSpaces
+		// Capture all model state and the inventory functions before the goroutine.
+		program, list, diskOf := m.program, listSwitchSpaces, spaceDiskID
 		go func() {
 			names, err := list()
-			program.Send(spaceListMsg{generation: generation, request: request, names: names, err: err})
+			var layouts map[string]spaceLayouts
+			if err == nil {
+				layouts = listSpaceLayouts(names, diskOf)
+			}
+			program.Send(spaceListMsg{generation: generation, request: request, names: names, layouts: layouts, err: err})
 		}()
 	}
 }
@@ -153,10 +189,23 @@ func (m *model) receiveSpaceList(msg spaceListMsg) {
 			return
 		}
 	}
+	p.err = ""
 	p.names = slices.Clone(msg.names)
 	slices.Sort(p.names)
 	p.names = slices.Compact(p.names)
-	p.row = max(slices.Index(p.names, m.ctxSpace), 0)
+	p.rows = m.pickerRows(p.names, msg.layouts)
+	want := p.want
+	p.want = nil
+	p.row = 0
+	for i, r := range p.rows {
+		if want != nil && r.space == want.space && layoutKey(r.name) == layoutKey(want.name) || want == nil && m.isCurrentRow(r) {
+			p.row = i
+			break
+		}
+	}
+	if !m.pickerEnabled(p.focus) {
+		p.focus = 0
+	}
 }
 
 func (m *model) closeSpacePicker() {
@@ -166,35 +215,77 @@ func (m *model) closeSpacePicker() {
 	}
 }
 
+// selectedRow is the row under the list's highlight, if the list is shown.
+func (p *spacePicker) selectedRow() (pickerRow, bool) {
+	if p == nil || p.loading || p.err != "" || p.row < 0 || p.row >= len(p.rows) {
+		return pickerRow{}, false
+	}
+	return p.rows[p.row], true
+}
+
 func (m *model) chooseSpace() {
-	p := m.spacePicker
-	if p == nil || p.loading || p.err != "" || p.row < 0 || p.row >= len(p.names) {
+	r, ok := m.spacePicker.selectedRow()
+	if !ok {
 		return
 	}
-	target := p.names[p.row]
 	m.closeSpacePicker()
-	if target == m.ctxSpace {
+	if m.isCurrentRow(r) {
 		return
 	}
 	if why := m.spaceSwitchWhy(); why != "" {
 		m.paneNotice(why)
 		return
 	}
-	m.openConfirm(&closeConfirm{space: target, all: m.switchPanes(), listed: asking(m.allPanes())})
+	m.openConfirm(&closeConfirm{space: r.space, layoutName: r.name, layoutDisk: r.disk, all: m.switchPanes(), listed: asking(m.allPanes())})
 }
 
 func (m *model) spacePickerKey(k tea.Key) {
+	p := m.spacePicker
 	mod := k.Mod &^ (tea.ModCapsLock | tea.ModNumLock)
+	if p.field != nil {
+		m.pickerFieldKey(k, mod)
+		return
+	}
+	if p.deleting {
+		switch {
+		case k.IsRepeat:
+		case k.Code == tea.KeyEscape && mod == 0:
+			p.deleting = false
+		case k.Code == tea.KeyLeft || k.Code == tea.KeyRight || k.Code == tea.KeyTab:
+			p.deleteYes = !p.deleteYes
+		case k.Code == tea.KeyEnter && mod == 0:
+			if p.deleteYes {
+				m.pickerDelete()
+			} else {
+				p.deleting = false
+			}
+		}
+		return
+	}
 	switch {
 	case k.Code == tea.KeyUp && mod == 0:
-		m.spacePicker.row = max(m.spacePicker.row-1, 0)
+		p.row, p.focus = max(p.row-1, 0), 0
 	case k.Code == tea.KeyDown && mod == 0:
-		m.spacePicker.row = min(m.spacePicker.row+1, max(len(m.spacePicker.names)-1, 0))
+		p.row, p.focus = min(p.row+1, max(len(p.rows)-1, 0)), 0
 	case k.IsRepeat:
 	case k.Code == tea.KeyEscape && mod == 0:
 		m.closeSpacePicker()
+	case k.Code == tea.KeyTab && mod == 0:
+		p.focus = m.pickerNextFocus(p.focus, 1, true)
+	case k.Code == tea.KeyTab && mod == tea.ModShift:
+		p.focus = m.pickerNextFocus(p.focus, -1, true)
+	case (k.Code == tea.KeyRight || k.Code == tea.KeyLeft) && mod == 0 && p.focus > 0:
+		step := 1
+		if k.Code == tea.KeyLeft {
+			step = -1
+		}
+		p.focus = m.pickerNextFocus(p.focus, step, false)
 	case k.Code == tea.KeyEnter && mod == 0:
-		m.chooseSpace()
+		if p.focus == 0 {
+			m.chooseSpace()
+		} else {
+			m.pickerPress(p.focus)
+		}
 	}
 }
 
@@ -203,88 +294,111 @@ func (m *model) spacePickerOverlay() *overlay {
 	if p == nil {
 		return nil
 	}
+	theme := spaceview.NewTheme(!m.bgDetected || m.bgIsDark, m.background, nil)
 	frame := popup{Title: "Switch space"}
-	labels := make([]string, len(p.names))
-	want := 40
-	for i, name := range p.names {
-		labels[i] = name
-		if name == m.ctxSpace {
+	labels := make([]string, len(p.rows))
+	counts := make([]string, len(p.rows))
+	want, countWidth := 40, 0
+	for i, r := range p.rows {
+		labels[i] = layoutLabel(r.space, r.name)
+		switch {
+		case m.isCurrentRow(r):
 			labels[i] += " · current"
+		case r.unreadable != "":
+			labels[i] += " · cannot be read"
 		}
-		want = max(want, ansi.StringWidth(labels[i]))
+		tabs := r.tabs
+		if m.isCurrentRow(r) {
+			tabs = len(m.snapshotLayout(m.ctxSpace, m.layoutDisk).Tabs) // what this window would save now
+		}
+		if tabs > 0 && r.unreadable == "" {
+			counts[i] = counted(tabs, "tab")
+		}
+		countWidth = max(countWidth, ansi.StringWidth(counts[i]))
 	}
+	for i := range labels {
+		gap := 0
+		if countWidth > 0 {
+			gap = 2 + countWidth
+		}
+		want = max(want, ansi.StringWidth(labels[i])+gap)
+	}
+	var placeholder string
 	switch {
 	case p.loading:
-		labels = []string{"Loading spaces…"}
+		placeholder = "Loading spaces…"
 	case p.err != "":
-		labels = []string{"Cannot list spaces: " + p.err}
-	case len(labels) == 0:
-		labels = []string{"No spaces found"}
+		placeholder = "Cannot list spaces: " + p.err
+	case len(p.rows) == 0:
+		placeholder = "No spaces found"
 	}
 	// The dropdown is anchored just below the top-right chip, independent of
 	// which pane has focus. Leave the palette/tab strip geometry unchanged.
 	w := min(want+4, max(m.width, 1))
-	// Wrap words before handing the footer to the popup's cell wrapper.
-	// A word wider than a tiny terminal is ellipsized rather than split.
 	innerWidth := w
 	if w >= 5 {
 		innerWidth -= 4
 	}
-	footer := "Switches only this TUI · yoloctl space use changes the default"
-	if ansi.StringWidth(footer) > innerWidth {
-		footer = strings.ReplaceAll(footer, " · ", "\n")
-	}
-	if innerWidth >= ansi.StringWidth("yoloctl space use") {
-		footer = strings.ReplaceAll(footer, "yoloctl space use", "yoloctl\u00a0space\u00a0use")
-	}
-	footer = ansi.Wordwrap(footer, innerWidth, "")
-	footer = strings.ReplaceAll(footer, "\u00a0", " ")
-	footerLines := strings.Split(footer, "\n")
-	// Track the command's columns before truncating tiny-width words, so its
-	// surviving fragments retain inline-code colour without colouring prose.
-	codeSpans := make([][2]int, len(footerLines))
-	remaining := 0
-	for i, line := range footerLines {
-		start := strings.Index(line, "yoloctl")
-		if start >= 0 {
-			remaining = len("yoloctl space use")
-		} else if remaining > 0 {
-			start = 0
-		}
-		if start >= 0 && remaining > 0 {
-			used := min(remaining, len(strings.TrimRight(line[start:], " ")))
-			codeSpans[i] = [2]int{ansi.StringWidth(line[:start]), ansi.StringWidth(line[:start+used])}
-			remaining = max(remaining-used-1, 0) // wrapping consumes a space
-		}
-		footerLines[i] = ansi.Truncate(line, innerWidth, "…")
-	}
-	frame.Footer = strings.Join(footerLines, "\n")
-	theme := spaceview.NewTheme(!m.bgDetected || m.bgIsDark, m.background, nil)
-	hintStyle := spaceview.Style{FG: theme.Dim}
-	codeStyle := spaceview.Style{FG: theme.Brand} // same as chat inline code
+	rows, styles := m.pickerFooter(innerWidth, theme)
+	frame.Footer = strings.Join(rows, "\n")
 	frame.FooterStyle = func(line string, row int) string {
-		span := codeSpans[row]
-		if span[0] == span[1] {
-			return spaceview.StyleText(line, hintStyle)
+		if row < len(styles) && styles[row] != nil {
+			return styles[row](line)
 		}
-		return spaceview.StyleText(ansi.Cut(line, 0, span[0]), hintStyle) +
-			spaceview.StyleText(ansi.Cut(line, span[0], span[1]), codeStyle) +
-			spaceview.StyleText(ansi.Cut(line, span[1], ansi.StringWidth(line)), hintStyle)
+		return line
 	}
-	h := min(frame.rowsFor(w, len(labels)), max(m.height-1, 1))
+	frame.Buttons, frame.Selected, frame.Disabled = m.pickerFrameButtons()
+	body := len(labels)
+	if placeholder != "" {
+		body = 1
+	}
+	h := min(frame.rowsFor(w, body), max(m.height-1, 1))
 	inner, _, shown := frame.layout(w, h)
-	p.scroll = max(min(p.scroll, max(len(labels)-shown, 0)), 0)
-	if !p.loading && p.err == "" && len(p.names) > 0 && shown > 0 {
-		p.scroll = max(min(p.scroll, p.row), p.row-shown+1)
-		p.scroll = max(min(p.scroll, len(labels)-shown), 0)
-		frame.Highlight = p.row - p.scroll + 1
-	}
-	end := min(p.scroll+shown, len(labels))
-	for _, label := range labels[p.scroll:end] {
-		frame.Lines = append(frame.Lines, ansi.Truncate(label, inner, "…"))
+	if placeholder != "" {
+		p.scroll = 0
+		frame.Lines = []string{ansi.Truncate(placeholder, inner, "…")}
+	} else {
+		p.scroll = max(min(p.scroll, max(len(labels)-shown, 0)), 0)
+		if shown > 0 {
+			p.scroll = max(min(p.scroll, p.row), p.row-shown+1)
+			p.scroll = max(min(p.scroll, len(labels)-shown), 0)
+			frame.Highlight = p.row - p.scroll + 1
+		}
+		end := min(p.scroll+shown, len(labels))
+		for i := p.scroll; i < end; i++ {
+			frame.Lines = append(frame.Lines, pickerLine(labels[i], counts[i], inner))
+		}
+		nameStyle := spaceview.Style{FG: theme.Label}
+		countStyle := spaceview.Style{FG: theme.Dim}
+		scroll := p.scroll
+		frame.BodyStyle = func(line string, row int) string {
+			i := scroll + row
+			if i >= len(p.rows) {
+				return line
+			}
+			if c := counts[i]; c != "" && strings.HasSuffix(line, c) {
+				line = strings.TrimSuffix(line, c) + spaceview.StyleText(c, countStyle)
+			}
+			if r := p.rows[i]; r.name != "" {
+				part := "(" + r.name + ")"
+				if j := strings.Index(line, part); j >= 0 {
+					line = line[:j] + spaceview.StyleText(part, nameStyle) + line[j+len(part):]
+				}
+			}
+			return line
+		}
 	}
 	x, y := m.headerPopupOrigin(w)
 	return &overlay{x: x, y: y - m.tabTop(), w: w, h: h, frame: frame, scroll: p.scroll}
+}
+
+// pickerLine is a row's label with its count at the right edge; a label
+// too long for both keeps its text and loses the count.
+func pickerLine(label, count string, inner int) string {
+	if count == "" || ansi.StringWidth(label)+2+ansi.StringWidth(count) > inner {
+		return ansi.Truncate(label, inner, "…")
+	}
+	return label + strings.Repeat(" ", inner-ansi.StringWidth(label)-ansi.StringWidth(count)) + count
 }
 
 func (m *model) spacePickerClick(mo tea.Mouse) {
@@ -293,16 +407,51 @@ func (m *model) spacePickerClick(mo tea.Mouse) {
 	if mo.Button != tea.MouseLeft {
 		return
 	}
+	if x < 0 || x >= o.w || y < 0 || y >= o.h {
+		m.closeSpacePicker()
+		return
+	}
+	p := m.spacePicker
+	if y == 0 && x == spaceview.DialogCloseColumn(o.w) {
+		m.closeSpacePicker() // the header's ✕
+		return
+	}
 	_, top, rows := o.frame.layout(o.w, o.h)
-	if x >= 0 && x < o.w && y >= top && y < top+rows {
-		row := m.spacePicker.scroll + y - top
-		if row >= 0 && row < len(m.spacePicker.names) {
-			m.spacePicker.row = row
+	if p.field == nil && !p.deleting && y >= top && y < top+rows {
+		if row := p.scroll + y - top; row >= 0 && row < len(p.rows) && !p.loading && p.err == "" {
+			p.row, p.focus = row, 0
 			m.chooseSpace()
 			return
 		}
 	}
-	m.closeSpacePicker()
+	// A press on a drawn button acts. A button is where the popup put its
+	// label in the footer row it was given: painting keeps every cell in
+	// place (a focus mark takes the label's leading cell), so the press is
+	// found by position, never by the drawn text. A sentence holding a
+	// button's words is no button row, and anywhere else does nothing.
+	if y < top+rows {
+		return
+	}
+	lines := m.renderPopup(o.frame, o.w, o.h)
+	footer := strings.Split(o.frame.Footer, "\n")
+	inset, bottom := 0, 0
+	if o.w >= 5 && o.h >= 3 { // framed, as render decides
+		inset, bottom = 2, 1
+	}
+	shown := min(len(footer), max(len(lines)-bottom-top, 0))
+	fy := y - (len(lines) - bottom - shown)
+	if fy < 0 || fy >= shown || !o.frame.buttonRow(footer[fy]) {
+		return
+	}
+	row := footer[fy]
+	for _, b := range o.frame.Buttons {
+		if i := strings.Index(row, b); i >= 0 {
+			if bx := inset + ansi.StringWidth(row[:i]); x >= bx && x < bx+ansi.StringWidth(b) {
+				m.pickerClickButton(b)
+				return
+			}
+		}
+	}
 }
 
 // A confirmation binds every pane's identity AND its session. Even safe views
@@ -343,23 +492,40 @@ func (m *model) acceptSpaceSwitch() {
 		m.paneNotice("the tabs or panes changed: review the list again")
 		return
 	}
-	target, created := c.space, c.created
+	if c.layoutName != "" {
+		// A named row names a file of the disk it was listed from: a space
+		// replaced since then keeps these tabs and the new disk's files.
+		if disk, err := spaceDiskID(c.space); err != nil || disk != c.layoutDisk {
+			m.cancelConfirm()
+			m.openSpacePicker()
+			if p := m.spacePicker; p != nil {
+				p.notice = c.space + " was replaced since the list was read"
+			}
+			return
+		}
+	}
+	target, name, disk, created := c.space, c.layoutName, c.layoutDisk, c.created
 	m.cancelConfirm()
 	m.saveLayout(m.ctxSpace) // before the tabs close: closing them is no layout change
 	for _, t := range slices.Clone(m.tabs.Tabs) {
 		m.detachTab(t)
 	}
-	m.switchSpace(target, false)
+	m.switchTo(target, name, disk, false)
 	if created {
 		m.welcome.saveDefault = target
 	}
 }
 
-// switchSpace moves this TUI, its tabs already closed, to target. The menu's
+// switchSpace moves this TUI, its tabs already closed, to target's
+// unnamed layout.
+func (m *model) switchSpace(target string, follow bool) { m.switchTo(target, "", "", follow) }
+
+// switchTo moves this TUI, its tabs already closed, to a layout of target:
+// its unnamed one (name ""), or a named one read from disk. The menu's
 // accepted dialog and a followed create share this one reset list. A follow
 // keeps what the user is doing at the palette when the create ends: its
 // draft (and a new-tab draft), an armed prefix, focus and the console view.
-func (m *model) switchSpace(target string, follow bool) {
+func (m *model) switchTo(target, name, disk string, follow bool) {
 	m.spaceGeneration++
 	m.cancelReopenCheck()
 	m.reopenStart = nil
@@ -376,14 +542,14 @@ func (m *model) switchSpace(target string, follow bool) {
 	m.attachPrefix = nil
 	m.selectionPointer = nil
 	if follow {
-		m.restoreLayout(target)
+		m.restoreLayoutAt(target, name, disk)
 		return
 	}
 	m.prefix, m.newTab = nil, nil
 	m.pal.Restore(palette.Draft{}) // history belongs to the palette, not the draft
 	m.resetConsoleView()
 	m.focusPalette = true
-	m.restoreLayout(target)
+	m.restoreLayoutAt(target, name, disk)
 }
 
 func (m *model) switchSummary() []string {
@@ -417,7 +583,7 @@ func (m *model) switchSummary() []string {
 		if m.layoutMode() == config.LayoutReopenAll {
 			back = "switching back reopens them (layout_restore: reopen_all); an attach can start a stopped box or its agent."
 		}
-		lines := []string{fmt.Sprintf("%s / %s are kept for %s; %s", counted(keptTabs, "tab"), counted(keptPanes, "pane"), m.ctxSpace, back)}
+		lines := []string{fmt.Sprintf("%s / %s are kept for %s; %s", counted(keptTabs, "tab"), counted(keptPanes, "pane"), layoutLabel(m.ctxSpace, m.layoutName), back)}
 		if keptPanes == 0 {
 			lines = []string{"Nothing here is kept: no pane can be reopened by its button."}
 		}

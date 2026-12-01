@@ -509,9 +509,9 @@ func TestSpacePickerLabels(t *testing.T) {
 	for _, width := range []int{80, 44, 24, 10} {
 		m := newTestModel(t, width, 40)
 		m.ctxSpace = "yolo"
-		m.spacePicker = &spacePicker{names: []string{"ftry", "yolo"}, row: 1}
+		m.spacePicker = &spacePicker{names: []string{"ftry", "yolo"}, rows: []pickerRow{{space: "ftry"}, {space: "yolo"}}, row: 1}
 		o := m.spacePickerOverlay()
-		footer := o.frame.Footer
+		footer := pickerHint(o.frame.Footer)
 		if strings.Contains(footer, "Esc") {
 			t.Fatalf("obsolete escape hint: %q", footer)
 		}
@@ -547,6 +547,15 @@ func TestSpacePickerLabels(t *testing.T) {
 	}
 }
 
+// pickerHint is the footer's hint: what follows the buttons and the blank
+// row after them, or the whole footer when the popup is too narrow for them.
+func pickerHint(footer string) string {
+	if _, hint, ok := strings.Cut(footer, "\n\n"); ok {
+		return hint
+	}
+	return footer
+}
+
 func TestSpacePickerFooterStyle(t *testing.T) {
 	var snapshots strings.Builder
 	for _, dark := range []bool{true, false} {
@@ -559,13 +568,13 @@ func TestSpacePickerFooterStyle(t *testing.T) {
 				m.background = color.White
 			}
 			m.ctxSpace = "yolo"
-			m.spacePicker = &spacePicker{names: []string{"ftry", "yolo"}, row: 1}
+			m.spacePicker = &spacePicker{names: []string{"ftry", "yolo"}, rows: []pickerRow{{space: "ftry"}, {space: "yolo"}}, row: 1}
 			o := m.spacePickerOverlay()
 			theme := spaceview.NewTheme(dark, m.background, nil)
 			expected := uv.NewScreenBuffer(2, 1)
 			uv.NewStyledString(spaceview.StyleText("h", spaceview.Style{FG: theme.Dim})+spaceview.StyleText("c", spaceview.Style{FG: theme.Brand})).Draw(expected, expected.Bounds())
 			rows := m.renderPopup(o.frame, o.w, o.h)
-			count := len(strings.Split(o.frame.Footer, "\n"))
+			count := len(strings.Split(pickerHint(o.frame.Footer), "\n")) // the buttons have their own faces
 			start := len(rows) - 1 - count
 			fmt.Fprintf(&snapshots, "dark=%v width=%d\n", dark, width)
 			codeSeen := false

@@ -120,6 +120,9 @@ type model struct {
 	// fingerprint); layoutSaveDue an autosave is scheduled.
 	layoutSaved string
 	layoutDisk  string // the disk this window entered its space on; "" saves nothing
+	// layoutName is the named layout this window is on, as its file spells
+	// it; "" is the space's unnamed layout.
+	layoutName string
 	// nextPaneEnv: extra environment for the one pane a chip's live line
 	// opens through the palette's path (runPresented); nil otherwise.
 	nextPaneEnv      []string
@@ -1380,6 +1383,10 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		if noticeOwnsInput {
 			return m, nil
 		}
+		if m.spacePicker != nil && m.spacePicker.field != nil {
+			m.spacePicker.field.Insert(msg.Content) // the layout name being typed
+			return m, nil
+		}
 		if m.browserDialog != nil || m.confirm != nil || m.picker != nil || m.spacePicker != nil {
 			return m, nil
 		}
@@ -2411,7 +2418,7 @@ func (m *model) contextChip() string {
 	if m.ctxSpace == "" {
 		return ""
 	}
-	chip := m.ctxSpace + " ▾"
+	chip := layoutLabel(m.ctxSpace, m.layoutName) + " ▾"
 	if m.spaceBound {
 		chip = m.ctxSpace
 	}

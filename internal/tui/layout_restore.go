@@ -34,9 +34,10 @@ func (m *model) keepsLayout() bool { return !m.standalone && !m.spaceBound && m.
 
 func (m *model) layoutMode() string { return m.cfg.LayoutRestoreMode() }
 
-// snapshotLayout is the current tabs as space's saved layout.
+// snapshotLayout is the current tabs as the saved layout this window is
+// on in space.
 func (m *model) snapshotLayout(space, diskID string) savedLayout {
-	l := savedLayout{Version: layoutFileVersion, Space: space, DiskID: diskID}
+	l := savedLayout{Version: layoutFileVersion, Space: space, Name: m.layoutName, DiskID: diskID}
 	for i, t := range m.tabs.Tabs {
 		root := savedNodeOf(t.Layout.Shape(), t.Layout.Focus(), space)
 		if root == nil {
@@ -230,28 +231,44 @@ func (m *model) syncLayoutRestore() {
 	m.restoreLayout(m.ctxSpace)
 }
 
-// restoreLayout brings back space's saved layout into an empty strip:
-// closed panes with their buttons, or, with reopen_all, reopened. Lines
-// that today's button would not run are dropped with a notice.
-func (m *model) restoreLayout(space string) {
+// restoreLayout brings back space's unnamed layout.
+func (m *model) restoreLayout(space string) { m.restoreLayoutAt(space, "", "") }
+
+// restoreLayoutAt brings back a saved layout into an empty strip: closed
+// panes with their buttons, or, with reopen_all, reopened. Lines that
+// today's button would not run are dropped with a notice. A named layout
+// is read from the disk its row was listed from (disk), so a space
+// replaced meanwhile never has its new disk's layout read or written by
+// this window; the unnamed layout reads the space's disk now ("").
+func (m *model) restoreLayoutAt(space, name, disk string) {
 	m.layoutSaved, m.layoutDisk, m.layoutSig = "", "", ""
+	m.layoutName = name
 	if !m.keepsLayout() || len(m.tabs.Tabs) > 0 {
 		return
 	}
-	disk, err := spaceDiskID(space)
-	if err != nil {
-		// No host bootstrap yet: the window binds at its first real edit.
-		// Until then nothing is scheduled.
-		m.layoutUnbound = layoutFingerprint(m.snapshotLayout(space, ""))
-		m.layoutSaved, m.layoutSig = m.layoutUnbound, m.layoutSignature()
-		return
+	if disk == "" {
+		d, err := spaceDiskID(space)
+		if err != nil {
+			// No host bootstrap yet: the window binds at its first real
+			// edit. Until then nothing is scheduled.
+			m.layoutUnbound = layoutFingerprint(m.snapshotLayout(space, ""))
+			m.layoutSaved, m.layoutSig = m.layoutUnbound, m.layoutSignature()
+			return
+		}
+		disk = d
 	}
 	// The window is bound to the disk it entered. The empty strip is what
 	// is saved until a real edit, so an unreadable file stays as it is.
 	m.layoutDisk = disk
 	m.layoutSaved = layoutFingerprint(m.snapshotLayout(space, disk))
 	m.layoutSig = m.layoutSignature()
-	l, err := readLayoutFile(space, disk)
+	var l *savedLayout
+	var err error
+	if name == "" {
+		l, err = readLayoutFile(space, disk)
+	} else {
+		l, err = readNamedLayout(space, disk, name)
+	}
 	if err != nil {
 		m.postNotice(prettylog.KindWarn, "saved layout not read (kept as it is until you change the layout): "+err.Error())
 		return

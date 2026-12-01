@@ -69,6 +69,8 @@ func asking(ps []*panes.Pane) []*panes.Pane {
 type closeConfirm struct {
 	reopen        *reopenAllTarget // starting the current space before reopening its saved panes
 	space         string           // nonempty: close all tabs and change this TUI default
+	layoutName    string           // the switch's named layout of space; "" is its unnamed one
+	layoutDisk    string           // the disk the named layout's row was listed from
 	created       bool             // the switch follows this TUI's own create of space
 	all           []switchPane
 	tab           *tabs.Tab
@@ -272,12 +274,13 @@ func (m *model) confirmOverlay() *overlay {
 	if c.reopen != nil {
 		title = "Start space " + c.reopen.space + "?"
 	} else if c.space != "" {
-		title = "Switch from " + m.ctxSpace + " to " + c.space + " and close all tabs?"
+		from, to := layoutLabel(m.ctxSpace, m.layoutName), layoutLabel(c.space, c.layoutName)
+		title = "Switch from " + from + " to " + to + " and close all tabs?"
 		if m.keepsLayout() {
-			title = "Switch from " + m.ctxSpace + " to " + c.space + "?"
+			title = "Switch from " + from + " to " + to + "?"
 		}
 		if len(c.all) == 0 {
-			title = "Switch this TUI from " + m.ctxSpace + " to " + c.space + "?"
+			title = "Switch this TUI from " + from + " to " + to + "?"
 		}
 	}
 	cancel := m.confirmCancelLabel()

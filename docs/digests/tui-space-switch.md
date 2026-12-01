@@ -19,10 +19,11 @@ original explicit/inherited selection and has no switcher.
 [3](#source-3) [4](#source-4) [5](#source-5) [12](#source-12)
 
 [FACT] Click the top-right `space ▾` chip or press the configured pane prefix
-then `s`. The dropdown lists the local bootstrap inventory, sorted with the
-current space marked, including stopped spaces. Up/down or the wheel moves;
+then `s`. The dropdown lists the local bootstrap inventory, sorted, each space
+with its [named layouts](tui-named-layouts.md) and the current one marked,
+including stopped spaces. Up/down or the wheel moves;
 Enter or a row click selects; Esc/outside click keeps. Loading, unavailable and
-empty inventories are shown explicitly. Selecting the current space does
+empty inventories are shown explicitly. Selecting the current layout does
 nothing. A bound native/operator client does not offer cross-space choices.
 Notice history reuses this popup opening/focus-restoration lifecycle; opening
 one closes the other without discarding notice history. This inventory does not probe or boot VMs. The footer names `yoloctl space use`
@@ -89,10 +90,10 @@ proof.
 1. <a id="source-1"></a> [Shared resolver](../../internal/config/context.go#L130) — `SpaceEnv`, `ResolveSpace`, `SourceEnvironment`.
 2. <a id="source-2"></a> [CLI selection](../../cmd/yoloctl/context.go#L25) — `resolveSpacePositional`, `selectedSpace`.
 3. <a id="source-3"></a> [Switcher](../../internal/tui/space_switch.go#L27) — `initSpace`, `childEnv`, picker, snapshot, `acceptSpaceSwitch`.
-4. <a id="source-4"></a> [TUI](../../internal/tui/tui.go#L253) — `Run`, `dispatch`, `startPane`, `Update`, `suggestionsCommand`, `completePalette`, `contextChip`.
+4. <a id="source-4"></a> [TUI](../../internal/tui/tui.go#L256) — `Run`, `dispatch`, `startPane`, `Update`, `suggestionsCommand`, `completePalette`, `contextChip`.
 5. <a id="source-5"></a> [Completion subprocess](../../internal/tui/yoloctlcli/complete.go#L47) — `Complete`.
 6. <a id="source-6"></a> [Pane bindings](../../internal/tui/pane_prefix.go#L434) — `paneKeys`.
-7. <a id="source-7"></a> [Close confirmation](../../internal/tui/confirm_close.go#L69-L191) — aggregate confirmation, `closeEffect`, `checkConfirm`, labels.
+7. <a id="source-7"></a> [Close confirmation](../../internal/tui/confirm_close.go#L69-L193) — aggregate confirmation, `closeEffect`, `checkConfirm`, labels.
 8. <a id="source-8"></a> [Private requests](../../internal/tui/tab_requests.go#L19) — captured generation; `Update` validates generation and source membership.
 9. <a id="source-9"></a> [UI regressions](../../internal/tui/space_switch_test.go#L26) — `TestSpace*`.
 10. <a id="source-10"></a> [CLI regressions](../../cmd/yoloctl/space_pin_test.go#L17) — host/native/operator selection.

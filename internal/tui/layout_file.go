@@ -24,12 +24,15 @@ import (
 const layoutFileVersion = 1
 
 type savedLayout struct {
-	Version int        `yaml:"version"`
-	Space   string     `yaml:"space"`
-	DiskID  string     `yaml:"disk_id"`
-	Saved   time.Time  `yaml:"saved"`
-	Shown   int        `yaml:"shown"`
-	Tabs    []savedTab `yaml:"tabs"`
+	Version int    `yaml:"version"`
+	Space   string `yaml:"space"`
+	// Name is a named layout's name as shown; the unnamed layout has none,
+	// so its file is what it was before named layouts.
+	Name   string     `yaml:"name,omitempty"`
+	DiskID string     `yaml:"disk_id"`
+	Saved  time.Time  `yaml:"saved"`
+	Shown  int        `yaml:"shown"`
+	Tabs   []savedTab `yaml:"tabs"`
 }
 
 type savedTab struct {
@@ -97,8 +100,11 @@ var spaceDiskID = func(space string) (string, error) {
 }
 
 // writeLayoutFile replaces the space's layout atomically: the file is
-// owner-only, its directory too.
+// owner-only, its directory too. A named layout goes to its own file.
 func writeLayoutFile(l savedLayout) error {
+	if l.Name != "" {
+		return writeNamedLayout(l)
+	}
 	path, err := layoutFilePath(l.Space, l.DiskID)
 	if err != nil {
 		return err

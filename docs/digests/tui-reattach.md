@@ -68,9 +68,9 @@ The end banner says `Press Enter to close` and appends any `EndHint`
 ## Sources
 
 1. <a id="source-1"></a> [Re-attach](../../internal/tui/reattach.go#L1) — `reattachArgs`, `viewEndAction`, `viewActionForPane`, `reattachHint`, `reattachable`, `reattachPane`, `endedButtonSlots`, `applyEndedButtons`, `endedButtonClick`, `closeEndedPane`.
-2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1849) — `handleExitedTabKey`. `startPane` (L946) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
+2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1856) — `handleExitedTabKey`. `startPane` (L949) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
 3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L306-L309) — `handleMouse` calls `endedButtonClick` after popups and before chrome.
-4. <a id="source-4"></a> [Drawing order](../../internal/tui/tui.go#L2121-L2122) — `applyEndedButtons` before `applyOverlay`.
+4. <a id="source-4"></a> [Drawing order](../../internal/tui/tui.go#L2128-L2129) — `applyEndedButtons` before `applyOverlay`.
 5. <a id="source-5"></a> [Tests](../../internal/tui/reattach_test.go#L17) — `TestReattachArgs`, `TestEndedAttachReattachesInPlace`, `TestReattachOnlyEndedAttachViews`, `TestReattachButton`, `TestCloseEndedViewButton`, `TestReattachKeyIgnoresLockModifiers`; `reopen_test.go`, `reopen_launch_test.go` and `reopen_args_test.go` cover non-box actions, actual child argv/context changes, exclusions and clipping.
 6. <a id="source-6"></a> [End banner](../../internal/tui/term/session.go#L471) — `writeExitBanner`, `ExitCloseHint`; `TestExitBannerEndHint` in term_test.go; `attachedSetupOutput` in attach.go.
 

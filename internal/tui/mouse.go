@@ -255,7 +255,7 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.spacePicker.row = max(m.spacePicker.row-1, 0)
 			}
 			if mo.Button == tea.MouseWheelDown {
-				m.spacePicker.row = min(m.spacePicker.row+1, max(len(m.spacePicker.names)-1, 0))
+				m.spacePicker.row = min(m.spacePicker.row+1, max(len(m.spacePicker.rows)-1, 0))
 			}
 			return m, nil
 		}

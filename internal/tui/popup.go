@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -30,6 +31,11 @@ type popup struct {
 	Highlight int
 	// Dimmed marks body lines drawn grey, such as a picker's disabled rows.
 	Dimmed []bool
+	// BodyStyle optionally styles a body row that is neither highlighted nor
+	// dimmed, after clipping. It must preserve the text and display width.
+	BodyStyle func(line string, row int) string
+	// Disabled lists the button labels drawn in the disabled face.
+	Disabled []string
 }
 
 // layout is where render puts the body for width×rows: its wrap width, the
@@ -130,18 +136,23 @@ func (p popup) render(width, rows int, bg string, theme spaceview.Theme) []strin
 	for i, line := range append(body, footer...) {
 		line = ansi.Truncate(line, inner, "…")
 		padding := strings.Repeat(" ", max(inner-ansi.StringWidth(line), 0))
-		if p.Highlight > 0 && i == p.Highlight-1 && i < len(body) {
+		highlighted := p.Highlight > 0 && i == p.Highlight-1 && i < len(body)
+		dimmed := i < len(body) && i < len(dim) && dim[i]
+		if p.BodyStyle != nil && i < len(body) && !highlighted && !dimmed {
+			line = p.BodyStyle(line, i)
+		}
+		if highlighted {
 			line = "\x1b[7m" + line + padding + "\x1b[27m"
 			padding = ""
 		}
-		if i < len(body) && i < len(dim) && dim[i] {
+		if dimmed {
 			line = cDim + line + cReset
 		}
 		if i >= len(body) {
 			if len(p.Buttons) != 0 && p.buttonRow(line) {
 				for _, label := range p.Buttons {
 					focused := label == p.Selected
-					button := spaceview.DialogButton(theme, strings.TrimSpace(label), spaceview.ButtonAppearance{Primary: focused, Focused: focused})
+					button := spaceview.DialogButton(theme, strings.TrimSpace(label), spaceview.ButtonAppearance{Primary: focused, Focused: focused, Disabled: slices.Contains(p.Disabled, label)})
 					line = strings.Replace(line, label, button, 1)
 				}
 			} else if p.FooterStyle != nil {

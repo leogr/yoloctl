@@ -3,6 +3,8 @@ width=80
 │ ftry                                     │
 │ yolo · current                           │
 │                                          │
+│  Save as…   Rename   Delete              │
+│                                          │
 │ Switches only this TUI                   │
 │ yoloctl space use changes the default    │
 ╰──────────────────────────────────────────╯
@@ -11,6 +13,8 @@ width=44
 │ ftry                                     │
 │ yolo · current                           │
 │                                          │
+│  Save as…   Rename   Delete              │
+│                                          │
 │ Switches only this TUI                   │
 │ yoloctl space use changes the default    │
 ╰──────────────────────────────────────────╯
@@ -18,6 +22,10 @@ width=24
 ╭─ Switch space ─── ✕ ─╮
 │ ftry                 │
 │ yolo · current       │
+│                      │
+│  Save as…            │
+│  Rename              │
+│  Delete              │
 │                      │
 │ Switches only this   │
 │ TUI                  │

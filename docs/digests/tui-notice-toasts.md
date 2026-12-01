@@ -76,11 +76,11 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 1. <a id="source-1"></a> [Queue and dialog](../../internal/tui/notices.go#L17) — capture, arrival, repeat, geometry, keys, mouse and dismissal.
 2. <a id="source-2"></a> [History popup](../../internal/tui/notice_popup.go#L1) — timer, choice selection, popup focus, `attentionNoticeCount` and `noticeChipForCount`, `headerChipsStyled` emphasis and `noticeBellHit` geometry.
 3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L1) — Init, Update expiry/paste, palette Ctrl+N, header/cursor. `TestNoticeBellCountsUnreadAttentionAndRetainsHistory` in notice_bell_test.go covers reading, closing, reopening and dismissal.
-4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L101) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.
+4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L125) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.
 5. <a id="source-5"></a> [Input regressions](../../internal/tui/notices_test.go#L1) — notice_dialog_test.go and notice_bell_test.go add focus, expiry, button, gesture, standalone and retained history controls.
 6. <a id="source-6"></a> [Shared dialog frame](../../internal/tui/spaceview/dialog.go#L10) — participant/notice border, background and button faces.
 7. <a id="source-7"></a> [Standalone](../../internal/tui/attach.go#L21-L100) — `RunAttached` result handling and `attachedKey` input ownership.
-8. <a id="source-8"></a> [Header dropdown anchor](../../internal/tui/popup.go#L10) — shared headerPopupOrigin for notice and space switch.
+8. <a id="source-8"></a> [Header dropdown anchor](../../internal/tui/popup.go#L11) — shared headerPopupOrigin for notice and space switch.
 9. <a id="source-9"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — the notice yields to the palette shortcuts after earlier input owners.
 10. <a id="source-10"></a> [Visit on tab removal](../../internal/tui/tabs/tabs.go#L92-L116) — `ClosePane` selects the new active tab and acknowledges attention through `Select`.
 11. <a id="source-11"></a> [Waiting browser reply](../../internal/tui/notice_popup.go#L123) — `closeToast` returns to it, `allToastChoices` offers Cancel, notices.go `toastMouse` passes outside presses; `TestStandaloneWaitingReplyKeepsCancelOnScreen` and `TestWaitingReplyNoticeLetsOutsideClicksThrough` in browser_reply_test.go.

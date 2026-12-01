@@ -119,7 +119,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 20. <a id="source-20"></a> [image_file.go](../../internal/hostintegration/image_file.go#L17) — single-file parsing, canonical reading and shell quoting.
 21. <a id="source-21"></a> [image_reuse.py](../../internal/session/image_reuse.py#L8) — confined read-only content verification.
 22. <a id="source-22"></a> [image_file_test.go](../../internal/hostintegration/image_file_test.go#L19) — file references, aliases, special files and quoting tests.
-23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L15) — shared popup frame, wrapping and palette background.
+23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L16) — shared popup frame, wrapping and palette background.
 24. <a id="source-24"></a> [TUI pane requests](tui-pane-requests.md) — requests matched to panes, attention marks.
 25. <a id="source-25"></a> [host_failsafe_test.go](../../internal/tui/host_failsafe_test.go#L1) — paste cancel and fail-safes; hostintegration failsafe_test.go.
 26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L159) — image transport ownership and endpoint check.
