@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/termio"
@@ -132,18 +134,32 @@ func TestManageTemplatePreview(t *testing.T) {
 	if want := "box create quinn --template user/parser-dev --account mop --manifest-only --expect-preview dg-1 --space dev"; err != nil || strings.Join(argv, " ") != want {
 		t.Fatalf("%q %v", strings.Join(argv, " "), err)
 	}
-	raw := []byte(`{"preview_digest":"dg-1","manifest_only":true,"agent":"claude","account":"mop",
-		"workdir":{"mode":"host","source":"/home/p/parser","writable":true},
-		"resources":{"cpus":4,"memory":"8GiB"},
-		"features":[{"name":"gh","origins":["template"]}],
-		"capabilities":[{"name":"net.github","origins":["feature gh"]}],
-		"mounts":[{"source":"/home/p/data","target":"/data","read_only":true}],
-		"network":{"mode":"proxy","egress":[{"capability":"net.github","policy":"github","endpoints":[{"host":"github.com","ports":[443]},{"host":"api.github.com","ports":[443],"allow_encoded_slash":true}],"binaries":["/usr/bin/git","/usr/bin/gh"]}]},
-		"operator":false,"privileged":false,"skill":{"no_team_skill":false,"no_default_prompt":true},
-		"role":{"mode":"keep","snapshot":{"source":"user/parser-dev","digest":"abcdef0123456789"}},
-		"origins":{"agent":"template","account":"--account","workdir":["template"],"workdir-mode":["--workdir-mode"],
-			"unconfined-network":"template","operator":"operator","mount":["--mount"],"cpus":"template","memory":"--memory",
-			"no-default-prompt":"--no-default-prompt"}}`)
+	// The sample is written by S4's own preview printer, so it has the
+	// exact shape box create --preview --json prints.
+	var out bytes.Buffer
+	if err := printTemplatePreview(&out, templatePreview{
+		Digest: "dg-1", ManifestOnly: true, Agent: "claude", Account: "mop",
+		Workdir:      templatePreviewWorkdir{Mode: "host", Source: "/home/p/parser", Writable: true},
+		Resources:    templatePreviewResources{CPUs: "4", Memory: "8GiB"},
+		Features:     []templatePreviewFeature{{Name: "gh", Origins: []string{"template"}}},
+		Capabilities: []inspectEffectiveCap{{Name: "net.github", Origins: []string{"feature gh"}}},
+		Mounts:       []templatePreviewMount{{Source: "/home/p/data", Target: "/data", ReadOnly: true}},
+		Network: templatePreviewNetwork{Mode: "proxy", Egress: []templatePreviewEgress{{
+			Capability: "net.github", Policy: "github",
+			Endpoints: []templatePreviewEndpoint{{Host: "github.com", Ports: []int{443}}, {Host: "api.github.com", Ports: []int{443}, AllowEncodedSlash: true}},
+			Binaries:  []string{"/usr/bin/git", "/usr/bin/gh"},
+		}}},
+		Skill: templatePreviewSkill{NoDefaultPrompt: true},
+		Role:  templatePreviewRole{Mode: "keep", Role: &boxrole.Snapshot{Source: "user/parser-dev", Digest: "abcdef0123456789"}},
+		Origins: map[string]string{
+			"agent": "template", "account": "--account", "workdir": "template", "workdir-mode": "--workdir-mode",
+			"unconfined-network": "template", "operator": "operator", "mount": "--mount", "cpus": "template", "memory": "--memory",
+			"no-default-prompt": "--no-default-prompt",
+		},
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	raw := out.Bytes()
 	p, err := templatePreviewLines(raw)
 	if err != nil || p.Digest != "dg-1" {
 		t.Fatal(p, err)

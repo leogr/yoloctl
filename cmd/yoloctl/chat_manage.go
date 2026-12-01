@@ -206,68 +206,10 @@ func manageTemplatePreview(ctx context.Context, space string) func(chatui.Templa
 	}
 }
 
-// managePreviewJSON is the part of S4's preview JSON the dialog shows. On
-// replay onto S4 it gives way to S4's own DTO (sol, 2026-12-02).
-type managePreviewJSON struct {
-	Digest       string `json:"preview_digest"`
-	ManifestOnly bool   `json:"manifest_only"`
-	Agent        string `json:"agent"`
-	Account      string `json:"account"`
-	Image        string `json:"image"`
-	Workdir      struct {
-		Mode     string `json:"mode"`
-		Source   string `json:"source"`
-		Writable bool   `json:"writable"`
-	} `json:"workdir"`
-	Resources struct {
-		CPUs   json.RawMessage `json:"cpus"`
-		Memory json.RawMessage `json:"memory"`
-	} `json:"resources"`
-	Features     []previewGrant `json:"features"`
-	Capabilities []previewGrant `json:"capabilities"`
-	Mounts       []struct {
-		Source   string `json:"source"`
-		Target   string `json:"target"`
-		ReadOnly bool   `json:"read_only"`
-	} `json:"mounts"`
-	Network struct {
-		Mode   string `json:"mode"`
-		Egress []struct {
-			Capability string `json:"capability"`
-			Policy     string `json:"policy"`
-			Endpoints  []struct {
-				Host              string `json:"host"`
-				Ports             []int  `json:"ports"`
-				AllowEncodedSlash bool   `json:"allow_encoded_slash"`
-			} `json:"endpoints"`
-			Binaries []string `json:"binaries"`
-		} `json:"egress"`
-	} `json:"network"`
-	Operator   bool `json:"operator"`
-	Privileged bool `json:"privileged"`
-	Skill      struct {
-		NoTeamSkill     bool `json:"no_team_skill"`
-		NoDefaultPrompt bool `json:"no_default_prompt"`
-	} `json:"skill"`
-	Role struct {
-		Mode     string `json:"mode"`
-		Snapshot *struct {
-			Source string `json:"source"`
-			Digest string `json:"digest"`
-		} `json:"snapshot"`
-	} `json:"role"`
-	Origins map[string]json.RawMessage `json:"origins"`
-}
-
-type previewGrant struct {
-	Name    string   `json:"name"`
-	Origins []string `json:"origins"`
-}
-
 // templatePreviewLines maps S4's preview to the dialog's lines: every
 // setting with its origin, and the privileged and operator status always.
 func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
-	var p managePreviewJSON
+	var p templatePreview
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("read the preview: %w", err)
 	}
@@ -278,28 +220,12 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	origin := func(keys ...string) string {
 		var out []string
 		for _, key := range keys {
-			v, ok := p.Origins[key]
-			if !ok {
-				continue
-			}
-			var s string
-			var list []string
-			switch {
-			case json.Unmarshal(v, &s) == nil:
-				list = []string{s}
-			case json.Unmarshal(v, &list) == nil:
-			default:
-				list = []string{strings.Trim(string(v), `"`)}
-			}
-			for _, o := range list {
-				if !slices.Contains(out, o) {
-					out = append(out, o)
-				}
+			if o, ok := p.Origins[key]; ok && !slices.Contains(out, o) {
+				out = append(out, o)
 			}
 		}
 		return strings.Join(out, ", ")
 	}
-	plain := func(v json.RawMessage) string { return strings.Trim(strings.TrimSpace(string(v)), `"`) }
 	yes := func(b bool) string {
 		if b {
 			return "yes"
@@ -320,20 +246,28 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 		access = "writable"
 	}
 	add("Workdir", strings.TrimSpace(p.Workdir.Mode+" "+p.Workdir.Source)+" ("+access+")", "workdir", "workdir-mode")
-	if cpus, memory := plain(p.Resources.CPUs), plain(p.Resources.Memory); cpus != "" || memory != "" {
+	if cpus, memory := p.Resources.CPUs, p.Resources.Memory; cpus != "" || memory != "" {
 		add("Resources", cpus+" CPU, "+memory+" memory", "cpus", "memory")
 	}
-	grants := func(label string, list []previewGrant) {
-		if len(list) == 0 {
+	grants := func(label string, names, origins []string) {
+		if len(names) == 0 {
 			add(label, "none", strings.ToLower(label))
 			return
 		}
-		for _, g := range list {
-			lines = append(lines, chatui.PreviewLine{Label: label, Value: g.Name, Origin: strings.Join(g.Origins, ", ")})
+		for i, name := range names {
+			lines = append(lines, chatui.PreviewLine{Label: label, Value: name, Origin: origins[i]})
 		}
 	}
-	grants("Features", p.Features)
-	grants("Capabilities", p.Capabilities)
+	var names, origins []string
+	for _, f := range p.Features {
+		names, origins = append(names, f.Name), append(origins, strings.Join(f.Origins, ", "))
+	}
+	grants("Features", names, origins)
+	names, origins = nil, nil
+	for _, c := range p.Capabilities {
+		names, origins = append(names, c.Name), append(origins, strings.Join(c.Origins, ", "))
+	}
+	grants("Capabilities", names, origins)
 	for _, mt := range p.Mounts {
 		mode := "read-write"
 		if mt.ReadOnly {
@@ -372,7 +306,7 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	add("Team skill", yes(!p.Skill.NoTeamSkill), "no-team-skill")
 	add("Default prompt", yes(!p.Skill.NoDefaultPrompt), "no-default-prompt")
 	role := p.Role.Mode
-	if s := p.Role.Snapshot; s != nil {
+	if s := p.Role.Role; s != nil {
 		role = strings.TrimSpace(role + " " + s.Source + " (" + shortBoxID(s.Digest) + ")")
 	}
 	add("Role", role, "role")
