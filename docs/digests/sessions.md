@@ -64,7 +64,9 @@ passed (an untracked start passes a fresh one too) and records both the
 status and its time. After the missing-`mkfifo` refusal, only the attach turns
 it into the session's result: one sentence, then that status as an attached
 exit would return, 0 being success, shown once in the worker and the
-`--box-use` view. Every other caller, and any record without that proof,
+`--box-use` view at every log level: its status crosses in a detail record
+(`StartupExitKey`), which a worker always relays and the host shows only at
+debug. Every other caller, and any record without that proof,
 keeps the generic startup failure. A failed settlement stays shown.
 [29](#source-29) [30](#source-30) [31](#source-31) [32](#source-32)
 
@@ -145,7 +147,7 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L899) — `waitForAttachSocket`, `startSessionHolder`.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L902) — `waitForAttachSocket`, `startSessionHolder`.
 30. <a id="source-30"></a> [session_startup_exit_test.go](../../cmd/yoloctl/session_startup_exit_test.go#L1) — the token proof, exit 0, the mkfifo order, the untracked token and tracked settlement.
 31. <a id="source-31"></a> [session_startup_exit_review_test.go](../../cmd/yoloctl/session_startup_exit_review_test.go#L1) — the worker reports a nonzero exit once; the no-attach restart keeps its failure; incomplete records.
 32. <a id="source-32"></a> [session_startup_exit_review2_test.go](../../cmd/yoloctl/session_startup_exit_review2_test.go#L1) — plain and `--box-use` attach through the controller, 0 and 23; absent or null status; the detached workload restart.

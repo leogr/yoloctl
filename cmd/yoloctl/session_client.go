@@ -710,8 +710,11 @@ func startupExitResult(err error) (error, bool) {
 	if !errors.As(err, &early) {
 		return nil, false
 	}
-	logging.L().LogAttrs(context.Background(), slog.LevelInfo, early.sentence(),
-		prettylog.Actor(logging.Session), slog.Int(StartupExitKey, early.Status))
+	cliInfo(logging.Session, "%s", early.sentence())
+	// The evidence a client acts on (box use) must cross at every log level:
+	// a detail record always does, and is displayed only at debug.
+	logging.L().LogAttrs(context.Background(), slog.LevelInfo, fmt.Sprintf("recorded startup exit status %d", early.Status),
+		prettylog.Actor(logging.Session), slog.Bool(prettylog.KeyDetail, true), slog.Int(StartupExitKey, early.Status))
 	rest := withoutStartupExit(err)
 	switch {
 	case rest == nil && early.Status == 0:
