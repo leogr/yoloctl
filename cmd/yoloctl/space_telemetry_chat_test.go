@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/vmservice"
 )
 
 func managedTelemetryFixture() (*managedchat.Room, []boxstate.Box, map[string]container.RuntimeState) {
@@ -139,6 +140,111 @@ func (w *presenceWorld) room(p *chatPresence) *spacetelemetry.Room {
 	return p.room(w.boxes, w.states)
 }
 
+func TestChatPresenceRefreshesManagedRoomBackends(t *testing.T) {
+	enabled, supported := newChatServiceRoomsEnabled, chatServiceSupported
+	t.Cleanup(func() { newChatServiceRoomsEnabled, chatServiceSupported = enabled, supported })
+	newChatServiceRoomsEnabled = true
+	for _, tc := range []struct {
+		name         string
+		explicitOpen bool
+		capability   error
+		service      bool
+	}{
+		{name: "Firecracker service", explicitOpen: true, service: true},
+		{name: "Firecracker box"},
+		{name: "Lima box", explicitOpen: true, capability: vmservice.ErrChatServiceUnsupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chatServiceSupported = func(context.Context, *container.Client) error { return tc.capability }
+			store, _ := roomRuntimeFixture(t)
+			backend, err := selectChatRoomBackend(t.Context(), "work", store, tc.explicitOpen)
+			if err != nil || (backend == managedchat.ServerBackendFirecracker) != tc.service {
+				t.Fatalf("backend = %q, err = %v", backend, err)
+			}
+			w := newPresenceWorld(t)
+			w.r.Backend = backend
+			if tc.service {
+				w.boxes = w.boxes[1:]
+				delete(w.states, w.r.Server.Name)
+			}
+			w.applied.Accounts[accountOf(t, w.r.Human.ID)] = managedchat.Connections{Connections: 2}
+			p := w.worker()
+			defer p.release()
+			status := p.status
+			p.status = func(ctx context.Context, room *managedchat.Room, cfg *agentbox.Config) (managedchat.Applied, string, error) {
+				if tc.service && cfg != nil || !tc.service && (cfg == nil || cfg.ID != room.Server.ID) {
+					t.Fatalf("status got server box %+v for backend %q", cfg, room.Backend)
+				}
+				return status(ctx, room, cfg)
+			}
+			if waiting := w.room(p); waiting.VMService != tc.service || waiting.Error != "waiting for managed server status" {
+				t.Fatalf("waiting room = %+v", waiting)
+			}
+			p.refresh(t.Context())
+			room := w.room(p)
+			if room.Error != "" || room.Server != w.r.Server.Name || !room.Managed || room.VMService != tc.service ||
+				room.Local != 2 || !reflect.DeepEqual(room.Members, []string{"a"}) || w.statuses.Load() != 1 {
+				t.Fatalf("room = %+v after %d status calls", room, w.statuses.Load())
+			}
+		})
+	}
+}
+
+func TestManagedPresenceStatusVerifiesServiceAndBoxControls(t *testing.T) {
+	boxControl, serviceControl := statusServerControlFn, statusServiceControlFn
+	t.Cleanup(func() { statusServerControlFn, statusServiceControlFn = boxControl, serviceControl })
+	for _, backend := range []managedchat.ServerBackend{"", managedchat.ServerBackendFirecracker} {
+		name := "box"
+		if backend == managedchat.ServerBackendFirecracker {
+			name = "service"
+		}
+		t.Run(name, func(t *testing.T) {
+			store, inventory := roomRuntimeFixture(t)
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: backend}, inventory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proof, err := store.Expected(room)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fake := &fakeChatControl{applied: proof, features: []string{"unix-listeners", "control-reload", "acl-revoke", "server-presence"}}
+			control := fake.serve(t, store)
+			var server *agentbox.Config
+			var wantContainer string
+			if backend == "" {
+				server = &agentbox.Config{Space: "work", Name: room.Server.Name, ID: room.Server.ID}
+				wantContainer = "observed-chat-container"
+			}
+			statusServerControlFn = func(_ context.Context, r *managedchat.Room, cfg *agentbox.Config) (managedchat.Control, *container.Details, error) {
+				if backend != "" || r != room || cfg != server {
+					t.Fatal("presence selected the wrong box control")
+				}
+				return control, &container.Details{ID: wantContainer}, nil
+			}
+			statusServiceControlFn = func(_ context.Context, space string, r *managedchat.Room) (managedchat.Control, error) {
+				if backend != managedchat.ServerBackendFirecracker || space != "work" || r != room {
+					t.Fatal("presence selected the wrong service control")
+				}
+				return control, nil
+			}
+			got, id, err := managedPresenceStatus(t.Context(), "work", store, room, server)
+			if err != nil || id != wantContainer || got.Generation != proof.Generation || got.ConfigSHA256 != proof.ConfigSHA256 {
+				t.Fatalf("status = %+v, container = %q, err = %v", got, id, err)
+			}
+			fake.mu.Lock()
+			fake.applied.Generation++
+			fake.mu.Unlock()
+			if _, _, err := managedPresenceStatus(t.Context(), "work", store, room, server); err == nil || !strings.Contains(err.Error(), "not applied") {
+				t.Fatalf("different generation accepted: %v", err)
+			}
+			if got := fake.callLog(); !reflect.DeepEqual(got, []string{"status", "status"}) {
+				t.Fatalf("presence control requests = %v", got)
+			}
+		})
+	}
+}
+
 // Several open views share one refresher: only the lease holder reads the
 // server; the others read its snapshot. When the holder's stream ends,
 // another worker takes over the kept lease file.
@@ -207,6 +313,11 @@ func TestChatPresenceRejectsStaleOrMismatchedSnapshots(t *testing.T) {
 		t.Fatalf("other generation = %+v", room)
 	}
 	w.r.Generation--
+	w.r.Backend = managedchat.ServerBackendFirecracker
+	if room := w.room(p); room.Error != "managed presence is refreshing" {
+		t.Fatalf("other backend = %+v", room)
+	}
+	w.r.Backend = ""
 	w.states["chat"] = container.RuntimeState{ID: "c-new", Running: true}
 	if room := w.room(p); !strings.Contains(room.Error, "managed server changed") {
 		t.Fatalf("replaced server = %+v", room)

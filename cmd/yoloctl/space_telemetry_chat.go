@@ -38,11 +38,12 @@ const (
 // presenceSnapshot is the one shared observation of the managed room. It is
 // display evidence only: no mutation reads it or gains authority from it.
 type presenceSnapshot struct {
-	RoomID          string              `json:"room_id"`
-	Generation      uint64              `json:"generation"`
-	ServerContainer string              `json:"server_container"`
-	ObservedNS      int64               `json:"observed_ns"`
-	Room            spacetelemetry.Room `json:"room"`
+	RoomID          string                    `json:"room_id"`
+	Generation      uint64                    `json:"generation"`
+	Backend         managedchat.ServerBackend `json:"backend,omitempty"`
+	ServerContainer string                    `json:"server_container"`
+	ObservedNS      int64                     `json:"observed_ns"`
+	Room            spacetelemetry.Room       `json:"room"`
 }
 
 // vmMonotonic is CLOCK_MONOTONIC: one clock for every worker in the VM,
@@ -65,18 +66,22 @@ func managedRoomTelemetry(r *managedchat.Room, boxes []boxstate.Box, status func
 	for _, b := range boxes {
 		byName[b.Name] = b
 	}
-	server, ok := byName[r.Server.Name]
-	switch {
-	case !ok || server.Config == nil:
-		room.Error = "managed server declaration is unavailable"
-	case server.Runtime != boxstate.RuntimeRunning:
-		room.Error = "managed server is not running"
+	var serverConfig *agentbox.Config
+	if r.Backend != managedchat.ServerBackendFirecracker {
+		server, ok := byName[r.Server.Name]
+		switch {
+		case !ok || server.Config == nil:
+			room.Error = "managed server declaration is unavailable"
+		case server.Runtime != boxstate.RuntimeRunning:
+			room.Error = "managed server is not running"
+		}
+		if room.Error != "" {
+			room.Participants = nil
+			return room
+		}
+		serverConfig = server.Config
 	}
-	if room.Error != "" {
-		room.Participants = nil
-		return room
-	}
-	applied, err := status(server.Config)
+	applied, err := status(serverConfig)
 	if err != nil {
 		room.Error, room.Participants = "managed server status unavailable: "+err.Error(), nil
 		return room
@@ -115,19 +120,24 @@ func managedRoomTelemetry(r *managedchat.Room, boxes []boxstate.Box, status func
 	return room
 }
 
-// nativeServerStatus is the verified server's applied status for presence,
-// with the container ID its control peer was verified against. The applied
-// generation and configuration must match the declaration.
-func nativeServerStatus(ctx context.Context, r *managedchat.Room, server *agentbox.Config) (managedchat.Applied, string, error) {
-	store, err := controller.NativeChatStore()
-	if err != nil {
-		return managedchat.Applied{}, "", err
-	}
+// managedPresenceStatus reads applied status from the verified backend for
+// the room. Box-backed status also returns the peer-verified container ID.
+func managedPresenceStatus(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, server *agentbox.Config) (managedchat.Applied, string, error) {
 	proof, err := store.Expected(r)
 	if err != nil {
 		return managedchat.Applied{}, "", err
 	}
-	control, details, err := managedServerControl(ctx, r, server)
+	var control managedchat.Control
+	var serverContainer string
+	if r.Backend == managedchat.ServerBackendFirecracker {
+		control, err = statusServiceControlFn(ctx, space, r)
+	} else {
+		var details *container.Details
+		control, details, err = statusServerControlFn(ctx, r, server)
+		if err == nil {
+			serverContainer = details.ID
+		}
+	}
 	if err != nil {
 		return managedchat.Applied{}, "", err
 	}
@@ -135,7 +145,7 @@ func nativeServerStatus(ctx context.Context, r *managedchat.Room, server *agentb
 	if err == nil {
 		err = applied.Matches(proof)
 	}
-	return applied, details.ID, err
+	return applied, serverContainer, err
 }
 
 // chatPresence is one telemetry stream's handle on the shared snapshot.
@@ -163,7 +173,8 @@ type chatPresence struct {
 // The cache and lease belong to the controller's own (root) identity, never
 // the native sandbox UID: a workload must not be able to write telemetry.
 func nativeChatPresence() *chatPresence {
-	if spaceenv.Current() == nil {
+	native := spaceenv.Current()
+	if native == nil {
 		return nil
 	}
 	p := newChatPresence(spaceenv.RunRoot, os.Geteuid(), os.Getegid())
@@ -174,7 +185,13 @@ func nativeChatPresence() *chatPresence {
 		}
 		return store.ReadManifestSnapshot()
 	}
-	p.status = nativeServerStatus
+	p.status = func(ctx context.Context, r *managedchat.Room, server *agentbox.Config) (managedchat.Applied, string, error) {
+		store, err := controller.NativeChatStore()
+		if err != nil {
+			return managedchat.Applied{}, "", err
+		}
+		return managedPresenceStatus(ctx, native.Space, store, r, server)
+	}
 	return p
 }
 
@@ -224,8 +241,9 @@ func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.Ru
 	if r == nil {
 		return nil
 	}
+	service := r.Backend == managedchat.ServerBackendFirecracker
 	unavailable := func(why string) *spacetelemetry.Room {
-		return &spacetelemetry.Room{Server: r.Server.Name, Managed: true, Ports: []int{}, Members: []string{}, Error: why}
+		return &spacetelemetry.Room{Server: r.Server.Name, Managed: true, VMService: service, Ports: []int{}, Members: []string{}, Error: why}
 	}
 	snap, err := p.read(r.ID)
 	switch {
@@ -236,15 +254,18 @@ func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.Ru
 	}
 	age := p.clock() - snap.ObservedNS
 	switch {
-	case snap.RoomID != r.ID || snap.Generation != r.Generation:
+	case snap.RoomID != r.ID || snap.Generation != r.Generation || snap.Backend != r.Backend:
 		return unavailable("managed presence is refreshing")
 	case age < 0 || age > int64(presenceStaleAfter):
 		return unavailable("managed server status is stale")
-	case snap.Room.Error == "" && (states[r.Server.Name].ID == "" || states[r.Server.Name].ID != snap.ServerContainer):
-		return unavailable("managed server changed; presence is refreshing")
+	}
+	if !service && snap.Room.Error == "" {
+		if id := states[r.Server.Name].ID; id == "" || id != snap.ServerContainer {
+			return unavailable("managed server changed; presence is refreshing")
+		}
 	}
 	room := snap.Room
-	room.Server, room.Managed = r.Server.Name, true
+	room.Server, room.Managed, room.VMService = r.Server.Name, true, service
 	return &room
 }
 
@@ -381,12 +402,12 @@ func (p *chatPresence) refresh(ctx context.Context) {
 		return applied, err
 	})
 	cancel()
-	if room.Error == "" && verified != states[r.Server.Name].ID {
+	if r.Backend != managedchat.ServerBackendFirecracker && room.Error == "" && verified != states[r.Server.Name].ID {
 		// The inventory saw another container than the one the control peer
 		// proved: publish nothing rather than mix identities.
 		return
 	}
-	p.publish(rel, &presenceSnapshot{RoomID: r.ID, Generation: r.Generation, ServerContainer: verified, ObservedNS: p.clock(), Room: *room})
+	p.publish(rel, &presenceSnapshot{RoomID: r.ID, Generation: r.Generation, Backend: r.Backend, ServerContainer: verified, ObservedNS: p.clock(), Room: *room})
 }
 
 func (p *chatPresence) publish(rel string, snap *presenceSnapshot) {

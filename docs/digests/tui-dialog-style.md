@@ -31,7 +31,7 @@ face. The action labels stay on the rows that receive the mouse clicks.
 
 1. <a id="source-1"></a> [Shared frame and action faces](../../internal/tui/spaceview/dialog.go#L19-L105) — `DialogCloseColumn`, `Header`, `Footer`, `DialogButton`.
 2. <a id="source-2"></a> [Outer popup](../../internal/tui/popup.go#L88-L178) — frame, footer and buttons.
-3. <a id="source-3"></a> [Space view popup](../../internal/tui/spaceview/popup.go#L1042-L1118) — title, close target, actions and bottom border.
+3. <a id="source-3"></a> [Space view popup](../../internal/tui/spaceview/popup.go#L1055-L1131) — title, close target, actions and bottom border.
 4. <a id="source-4"></a> [Close confirmation input](../../internal/tui/confirm_close.go#L332-L364) — `confirmClick`.
 5. <a id="source-5"></a> [Notice dialog mouse input](../../internal/tui/notices.go#L463-L531) — `toastMouse`.
 6. <a id="source-6"></a> [Chat overlay paint and targets](../../internal/chatui/overlay.go#L640-L735) — `overlayLines`.

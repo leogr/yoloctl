@@ -1,6 +1,7 @@
 # Live space view
 
 Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; scrollbar layout re-read at `85f67be08d8bceefb03db745cad123ea5bbade49` and accompanying changes; canvas.go anchors re-read at `3c7c5f354342cbee98ca04e980dc7d17a05cac06` and accompanying changes; re-read affected cited symbols when changing behavior.
+Managed room detail re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes.
 
 [FACT] `space view [SPACE]` is a host-only command added beside export and
 import; its positional completes running spaces. It refuses box operators and
@@ -42,10 +43,14 @@ the container ID; an unrelated cgroup becomes a per-box error.
 [FACT] Memory readings, their scales and labels, and when they count as current
 are in [space view memory](space-view-memory.md). [32](#source-32)
 
-[FACT] Chat links are observed, not declared. The only room is the managed
-room, from its verified server's per-account connection counts; box features
-and network listeners never create one. See [chat presence](chat-presence.md).
+[FACT] The CHAT row comes from the managed room's verified per-account
+connection counts on its box-backed or Firecracker service backend.
+Box features and network listeners never create a room.
+See [chat presence](chat-presence.md).
 [10](#source-10)
+Clicking the managed room shows the VM service label or server box, Unix
+sockets, connected enrolled boxes, and human and other connection counts.
+[36](#source-36)
 
 [FACT] The layout is a pure function from data and UI state to a cell canvas
 with click targets. It uses four to one card columns from 160/120/80 columns,
@@ -122,7 +127,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L107-L126) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L121-L128) — reads are admitted without active-work accounting.
 8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
-9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L262) — frame types, limits and decoder.
+9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L263) — frame types, limits and decoder.
 10. <a id="source-10"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L29-L84) — cadences, telemetry inventory and the holder stats attempt (managed room at L216, launch evidence at L209–L212, shared plans at L185–L199) and `streamTelemetry` (L277-L307); `telemetryBoxes` in plan_share.go starts each inventory's live-read allowance.
 11. <a id="source-11"></a> [data.go](../../internal/tui/spaceview/data.go#L1) — host rates, history and transitions.
 12. <a id="source-12"></a> [runtime_state.go](../../internal/container/runtime_state.go#L31) — `RuntimeStates`; shared `inspectEntry` decoding in `container.go` at L760-L799.
@@ -151,3 +156,4 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1409-L1434) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L186; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
+36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L930-L960) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.

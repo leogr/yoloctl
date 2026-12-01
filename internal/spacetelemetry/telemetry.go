@@ -120,19 +120,20 @@ type Port struct {
 	Protocol  string `json:"protocol"`
 }
 
-// Room is a chat server box and the boxes observed connected to it; declared
-// features alone never create a link. A managed room's members come from its
-// verified AIRC server's own per-account connection counts, mapped to
-// enrolled boxes by the room declaration.
+// Room describes a chat server and the boxes observed connected to it.
+// A managed room's members come from its verified AIRC server's per-account
+// connection counts, mapped to enrolled boxes by the room declaration.
+// A managed server can be a VM service or a box.
 type Room struct {
 	Server   string   `json:"server"`
 	Ports    []int    `json:"ports"`
 	Members  []string `json:"members"`
 	External int      `json:"external"` // peers that are not boxes in this space
-	Local    int      `json:"local"`    // clients inside the server box (a managed room's human)
+	Local    int      `json:"local"`    // local clients (the human for a managed room)
 	Error    string   `json:"error,omitempty"`
 
-	Managed bool `json:"managed,omitempty"`
+	Managed   bool `json:"managed,omitempty"`
+	VMService bool `json:"vm_service,omitempty"`
 	// Participants lists a managed room's active enrolled boxes, connected
 	// or not, in declaration order.
 	Participants []Participant `json:"participants,omitempty"`

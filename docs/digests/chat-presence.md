@@ -1,6 +1,7 @@
 # Managed chat presence and box activity
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
+Backend selection and snapshot checks re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes.
 
 [FACT] The human chat view can explicitly set `/away [reason]` or `/back` on
 its own IRC connection. Confirmed away shows `you: away` even without the
@@ -23,20 +24,22 @@ unless it is a private regular file; reads are bounded (1 MiB),
 owner/mode-checked and strictly decoded as exactly one value. [1](#source-1) [2](#source-2)
 [3](#source-3)
 
-[FACT] A refresh reads only the verified server control `status`
-(peer-verified container, matching applied generation and configuration,
-two-second bound). No participant box is inspected, dialled or asked about
-its AIRC client or waiter. An account counts for a box only while its
-declaration keeps the enrolled ID. Revoked, reused-name and unknown accounts
-are external, and the human's connections are local. A stopped, undeclared or
-unverifiable server is a room error, never an empty room; so is a pending
-generation or configuration not yet applied. The snapshot records the
-container the control peer proved; when the inventory saw another, nothing is
-published. Readers reject a snapshot for another room or generation, another
-server container, a missing file, a future stamp, or one older than 15 s on
-the VM's `CLOCK_MONOTONIC`. It is the inventory's only room. The stream sends
-an early inventory after its first publication. [4](#source-4) [5](#source-5)
-[6](#source-6)
+[FACT] Each refresh reads verified control `status` with a two-second bound.
+Firecracker service rooms verify the VM daemon's peer without looking for a
+server box. Box-backed rooms, including Lima, verify the server container
+and compare its ID with inventory. Both require the applied generation and
+configuration to match. Missing, stopped or unverifiable servers and
+unapplied changes report a room error. No participant box or listener is
+probed. An account counts for a box only while its declaration keeps the
+enrolled ID. Revoked, reused-name and unknown accounts are external, and the
+human's connections are local. [4](#source-4) [20](#source-20)
+
+[FACT] Readers require the same room, generation and backend, and the same
+container for successful box-backed snapshots. A missing file, future stamp
+or age over 15 s on `CLOCK_MONOTONIC` makes the room unavailable. This is the
+inventory's only room. The room's manifest identifies the VM service in
+inventory, including while its status is unavailable. The stream sends an
+early inventory after its first publication. [5](#source-5) [6](#source-6)
 
 [FACT] Availability is each participant's own IRC state. The chat stream
 marks a member away from a WHO `G` flag or an `AWAY` with a reason (bounded
@@ -72,7 +75,8 @@ shown; it never changes the glyph, hue or state. [12](#source-12)
 [13](#source-13) [14](#source-14)
 
 [FACT] Tests cover:
-- connection mapping, explicit server errors and refresher sharing;
+- service and box-backed refresh, Lima fallback, applied proof, connection
+  mapping, explicit server errors and refresher sharing;
 - takeover and kept leases;
 - stale, future, mismatched and corrupt snapshots;
 - stream and stalled-holder release;
@@ -93,11 +97,11 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 
 ## Sources
 
-1. <a id="source-1"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L141-L191) — `chatPresence`, root-owned `nativeChatPresence`, `presenceRel`; path in layout/chat.go `ChatPresenceDir`.
-2. <a id="source-2"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L295-L351) — `run`, `release`, owner-checked `acquire`.
-3. <a id="source-3"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L251-L275) — bounded single-value `read`; `publish` at L392.
-4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L58-L139) — `managedRoomTelemetry`, `nativeServerStatus`; `refresh` (stale-holder release) at L353-L390.
-5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L208-L248) — reader validation in `room`.
+1. <a id="source-1"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L151-L208) — `chatPresence`, root-owned `nativeChatPresence`, `presenceRel`; path in layout/chat.go `ChatPresenceDir`.
+2. <a id="source-2"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L316-L372) — `run`, `release`, owner-checked `acquire`.
+3. <a id="source-3"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L273-L296) — bounded single-value `read`; `publish` at L413.
+4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L63-L149) — `managedRoomTelemetry`, `managedPresenceStatus`; `refresh` at L376-L411.
+5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L225-L269) — reader validation and backend evidence in `room`.
 6. <a id="source-6"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L211-L216) — inventory wiring of the managed room; stream lease lifetime and early inventory at L275-L307.
 7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L555-L603) — WHO flags and `AWAY` in the roster.
 8. <a id="source-8"></a> [presence.go](../../internal/spacetelemetry/presence.go#L1-L41) — `PresenceEvidence`, `ClassifyPresence`.
@@ -107,9 +111,10 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L95-L156) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L101.
 13. <a id="source-13"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1159-L1195) — `statePill` active dot; LIVE mark in `titleBar` at L247-L261.
 14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L267-L345) — `memberCard` (its detail text from `roleLine` in marquee.go L66), `presenceDot`, `presenceLabel`.
-15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L1-L362) — mapping, sharing, validation, ownership and stream.
+15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L57-L479) — backends, applied proof, mapping, sharing, validation, ownership and stream.
 16. <a id="source-16"></a> [presence_test.go](../../internal/spacetelemetry/presence_test.go#L1-L48) — rule and freshness gate.
 17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L353) — explicit availability, AWAY/back, participant details, activity and shared waveform.
 18. <a id="source-18"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L154-L327) — space view dot and `TestActiveToneBreathesGently`.
 
 19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display; stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.
+20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L61-L92) — `chatServiceControl` binds the selected native scope and verifies the active unit's control peer.

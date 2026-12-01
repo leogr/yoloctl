@@ -935,9 +935,22 @@ func (m *Model) roomLines(server string) []line {
 			room = r
 		}
 	}
-	out := []line{append(kv(t, "Server"), m.boxChips(func(b spacetelemetry.Box) bool { return b.Name == server })...)}
+	serverDetail := line{txt("VM service", t.Text)}
+	if !room.VMService {
+		serverDetail = m.boxChips(func(b spacetelemetry.Box) bool { return b.Name == server })
+	}
+	out := []line{kv(t, "Server", serverDetail...)}
 	if room.Error != "" {
 		return append(out, kv(t, "Connections", txt(room.Error, t.Bad)))
+	}
+	connected := kv(t, "Connected", m.boxChips(func(b spacetelemetry.Box) bool { return slices.Contains(room.Members, b.Name) })...)
+	if room.Managed {
+		out = append(out, kv(t, "Listening", txt("Unix sockets", t.Text)), connected,
+			kv(t, "Human", txt(plural(room.Local, "connection", "connections"), t.Text)))
+		if room.External > 0 {
+			out = append(out, kv(t, "Other clients", txt(plural(room.External, "connection", "connections"), t.Text)))
+		}
+		return append(out, nil, line{txt("Connections come from verified per-account status.", t.Dim)})
 	}
 	ports := make([]string, len(room.Ports))
 	for i, p := range room.Ports {
@@ -948,7 +961,7 @@ func (m *Model) roomLines(server string) []line {
 	} else {
 		out = append(out, kv(t, "Listening", txt(strings.Join(ports, ", "), t.Port)))
 	}
-	out = append(out, append(kv(t, "Connected"), m.boxChips(func(b spacetelemetry.Box) bool { return slices.Contains(room.Members, b.Name) })...))
+	out = append(out, connected)
 	if room.External > 0 || room.Local > 0 {
 		out = append(out, kv(t, "Other clients", txt(fmt.Sprintf("%d outside this space · %d inside the server box", room.External, room.Local), t.Text)))
 	}
