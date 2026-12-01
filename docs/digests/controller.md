@@ -179,7 +179,7 @@ this test seam does not change server authorization. [19](#source-19)
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L180-L256) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
 12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L145) — Drain, admission, recovery refusal, receipts and stream dispatch.
-13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L100) — authorizedCommand, interrupt, Recover, Begin, retention.
+13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L102) — authorizedCommand, interrupt, Recover, Begin, retention.
 14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L21) — recovery, framing, stream, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
 16. <a id="source-16"></a> [scripts/smoke/space-archive.sh](../../scripts/smoke/space-archive.sh#L1) — archive runtime smoke; controller-operator sibling covers live operator RPC.
@@ -218,9 +218,9 @@ this test seam does not change server authorization. [19](#source-19)
 40. <a id="source-40"></a> [Feature install planning](../../internal/features/features.go#L467-L496) — `ImageRenderer.InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 41. <a id="source-41"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L380) — `callControllerTerminal`.
+42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L388) — `callControllerTerminal`.
 43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L107-L126) — `checkControllerSpace`.
 44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L340-L417) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L176), `drainSource` (L452), `pollableDup` (L515).
-45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L330-L358) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L939–L940), the cancellation before exit in finalization (L986–L991), the exit frame write (L1033).
+45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L332-L360) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L935–L936), the cancellation before exit in finalization (L982–L987), the exit frame write (L1029).
 46. <a id="source-46"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 47. <a id="source-47"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
