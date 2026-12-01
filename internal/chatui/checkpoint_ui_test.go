@@ -95,11 +95,11 @@ func TestHumanGlyphAndIconSlots(t *testing.T) {
 	m.opts.Identities["mopus"] = Identity{Name: "opus", Box: true, Agent: "claude"}
 	m.opts.Icons = map[string]config.AgentIcon{"claude": {Icon: "✳"}}
 	m.Update(MembersMsg{Members: []Member{{Nick: "leogr", Account: "mleo"}, {Nick: "opus", Account: "mopus"}}})
-	for _, height := range []int{30, 12} { // cards with and without the note
+	for _, height := range []int{30, 14} { // cards with and without the note
 		m.Update(tea.WindowSizeMsg{Width: 100, Height: height})
 		panel := func(name string) string {
 			for _, line := range strings.Split(view(m), "\n") {
-				if _, side, ok := strings.Cut(line, "│"); ok && strings.Contains(side, " "+name) {
+				if side, _, ok := strings.Cut(line, "│"); ok && strings.Contains(side, " "+name) {
 					return side
 				}
 			}
@@ -127,7 +127,7 @@ func TestHoverHighlightsTargetsLikeSpaceView(t *testing.T) {
 	if !underlined(raw, "opus") || !strings.Contains(view(m), "▸ opus  click to attach · right-click for details") {
 		t.Fatalf("a hovered box participant is highlighted and explained:\n%s", view(m))
 	}
-	move(m, 0, m.layout.bodyTop) // empty transcript space
+	move(m, m.layout.transcriptX, m.layout.bodyTop) // empty transcript space
 	if underlined(m.View().Content, "opus") || strings.Contains(view(m), "▸ opus") {
 		t.Fatal("moving off a target clears its highlight")
 	}
@@ -165,8 +165,8 @@ func TestHoverHighlightsTargetsLikeSpaceView(t *testing.T) {
 	}
 	m.View()
 	move(m, x+18, y)
-	m.Update(tea.MouseClickMsg{X: 2, Y: ly, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 9, Y: ly, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.layout.transcriptX + 2, Y: ly, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: m.layout.transcriptX + 9, Y: ly, Button: tea.MouseLeft})
 	if m.hover != (hoverKey{}) || m.sel == nil {
 		t.Fatal("a drag selects text and shows no hover")
 	}

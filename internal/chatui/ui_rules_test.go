@@ -106,70 +106,71 @@ func TestUIRulesTranscriptShowsFocusedAnswerWithoutColour(t *testing.T) {
 	}
 }
 
-func TestUIRulesHeaderKeepsUnreadsBeforeTopic(t *testing.T) {
-	const longTopic = "Release rehearsal for frontend and API on Friday"
+// Restyle part 2: the top bar says where you are and whether you are
+// connected. Unread and for-you counts are in the panel (another room) or
+// in the composer's jump (this room); the topic takes the bar's room.
+func TestUIRulesHeaderCarriesNoCounts(t *testing.T) {
+	const longTopic = "Release rehearsal for frontend and API on Friday, then the gate and the merge"
 	for _, tc := range []struct {
-		name      string
-		width     int
-		topic     string
-		shown     string
-		sameRoom  bool
-		ordinary  bool
-		wantTopic bool
+		name     string
+		width    int
+		sameRoom bool
+		ordinary bool
 	}{
-		{name: "long topic in a narrow pane", width: 80, topic: longTopic, shown: longTopic},
-		{name: "short topic with a format mark", width: 80, topic: "⟐" + wordJoiner + "Release", shown: "⟐⟐Release", wantTopic: true},
-		{name: "long topic in a wide pane", width: 120, topic: longTopic, shown: longTopic, wantTopic: true},
-		{name: "mention in the current room", width: 80, topic: longTopic, shown: longTopic, sameRoom: true},
-		{name: "ordinary unread in another room", width: 80, topic: longTopic, shown: longTopic, ordinary: true},
-		{name: "ordinary unread in the current room", width: 80, topic: longTopic, shown: longTopic, sameRoom: true, ordinary: true},
+		{name: "mention in another room", width: 80},
+		{name: "ordinary unread in another room", width: 80, ordinary: true},
+		{name: "mention in the current room", width: 80, sameRoom: true},
+		{name: "ordinary unread in the current room", width: 120, sameRoom: true, ordinary: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _, _ := channelModel(t)
 			channel := "#build"
-			want := "1 elsewhere"
 			if tc.sameRoom {
 				m = scrolledModel(t)
 				m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 				m.opts.Account = "mhuman"
-				channel, want = "#space", "↓ 1 new"
+				channel = "#space"
 			}
 			text := "The release build passed."
 			if !tc.ordinary {
 				text = "@human can you review?"
-				want += " · 1 for you"
 			}
 			m.Update(tea.WindowSizeMsg{Width: tc.width, Height: 24})
-			m.Update(TopicMsg{Channel: "#space", Text: tc.topic})
+			m.Update(TopicMsg{Channel: "#space", Text: longTopic})
 			m.Update(IncomingMsg{Message: Message{
 				ID: "ping", Channel: channel, Nick: "ivy", Account: "mi", Text: text,
 			}})
-			header := strings.SplitN(view(m), "\n", 2)[0]
-			t.Logf("header %q", header)
-			if !strings.Contains(header, want) {
-				t.Fatalf("the unread count disappeared from the header: %q", header)
-			}
-			if strings.Contains(header, tc.shown) != tc.wantTopic {
-				t.Errorf("topic visibility: %q", header)
-			}
-			if strings.Contains(tc.topic, wordJoiner) {
-				x, y := screenCell(t, m, "⟐Release")
-				assertFormatHover(t, m, x, y, "U+200B")
-			}
-			x, y := screenCell(t, m, want)
-			click(m, x, y)
-			if tc.sameRoom {
-				if !m.follow || m.unread != 0 {
-					t.Fatal("clicking the unread count did not return to live")
+			frame := view(m)
+			header := strings.SplitN(frame, "\n", 2)[0]
+			for _, gone := range []string{"elsewhere", "for you", "new", "online", "away", "▾"} {
+				if strings.Contains(header, gone) {
+					t.Fatalf("the header still says %q: %q", gone, header)
 				}
-			} else if m.overlay == nil || m.overlay.kind != overlayChannels {
-				t.Fatal("clicking the unread count did not open the channel picker")
+			}
+			if !strings.Contains(header, "#space · Release rehearsal") || strings.Contains(header, "…") != (tc.width == 80) {
+				t.Fatalf("the topic does not follow the channel, cut to the room: %q", header)
+			}
+			if tc.sameRoom {
+				if !strings.Contains(frame, "↓ 1 new") {
+					t.Fatalf("the jump lost this room's new count:\n%s", frame)
+				}
+				return
+			}
+			_, row := lineWith(t, m, "#build")
+			want := " @1 "
+			if tc.ordinary {
+				want = " 1 "
+			}
+			if side, _, _ := strings.Cut(row, "│"); !strings.Contains(side, want) {
+				t.Fatalf("the panel's #build row lost its count %q: %q", want, row)
 			}
 		})
 	}
 }
 
-func TestUIRulesHeaderKeepsSourceModeBeforeTopic(t *testing.T) {
+// The source view label is beside the filter chips, above the composer,
+// not in the top bar.
+func TestUIRulesSourceModeLabelIsAboveTheComposer(t *testing.T) {
 	const topic = "Release rehearsal for frontend and API on Friday"
 	for _, width := range []int{80, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
@@ -178,13 +179,16 @@ func TestUIRulesHeaderKeepsSourceModeBeforeTopic(t *testing.T) {
 			m.Update(TopicMsg{Channel: "#space", Text: topic})
 			paste(m, "/source")
 			press(m, tea.KeyEnter, 0)
-			header := strings.SplitN(view(m), "\n", 2)[0]
-			t.Logf("header %q", header)
-			if !m.source || !strings.Contains(header, "source view") {
-				t.Fatalf("the header lost the active source mode: %q", header)
+			lines := strings.Split(view(m), "\n")
+			if !m.source || strings.Contains(lines[0], "source view") {
+				t.Fatalf("source mode in the header: %q", lines[0])
 			}
-			if strings.Contains(header, topic) != (width == 120) {
-				t.Errorf("topic visibility: %q", header)
+			y, _ := lineWith(t, m, "source view")
+			if y != m.layout.inputTop-2 && y != m.layout.inputTop-1 {
+				t.Fatalf("the label is on row %d, not the divider above the composer (%d):\n%s", y, m.layout.inputTop, view(m))
+			}
+			if !strings.Contains(lines[0], "#space · Release") {
+				t.Errorf("topic missing: %q", lines[0])
 			}
 		})
 	}

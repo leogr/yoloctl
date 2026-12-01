@@ -27,16 +27,18 @@ resolution, and leaves the list when an allowed close mark replies to it,
 or with the channel. Its stages, Close, and Status not known are in
 [closing a question](chat-your-call-closing.md). [1](#source-1) [2](#source-2) [4](#source-4)
 
-[FACT] `/waiting` (as the whole draft) and a last row `Your call (N)` in the
-Ctrl+G picker open it over the current channel, whose position, selection,
+[FACT] `/waiting` (as the whole draft) and the side panel's `⏳ Your call` row
+(its open count, `N?` while some are only not known; its hover hint has
+the full counts) open it in the message area over the current channel, whose position, selection,
 focus, filter and draft stay as they were (its layout is kept); arrivals under it stay unread until that channel is shown
-again. Channel navigation leaves it. While it is open it takes every key
-and paste and draws no side panel, channel strip or composer: the footer
-names its keys, and Ctrl+P changes the panel setting with a notice saying
-whether the panel shows when the view closes. The top band shows the
-view's name and count. [1](#source-1) [3](#source-3) [4](#source-4)
+again. Channel navigation, or a channel row of the panel, leaves it. While it is open it takes every key
+and paste and draws no channel strip or composer; the panel stays beside it
+with the row selected, and the top bar keeps the channel. The footer
+names its keys. From 80 columns Ctrl+P shows or hides the panel at once;
+narrower it changes the setting with a notice saying
+whether the panel shows when the view closes. [1](#source-1) [3](#source-3) [4](#source-4)
 
-[FACT] From 100 columns a 36-column list and the selected request sit side
+[FACT] From 100 columns of screen and 91 of message area, a 36-column list and the selected request sit side
 by side; below that the list is shown alone, and Enter or a click
 opens the selected request at full width under "‹ All requests (N)". Esc or
 that link returns to the list on the same request and withdraws a draft
@@ -89,13 +91,13 @@ Membership is checked again before acting. [1](#source-1) [4](#source-4) [8](#so
 
 ## Sources
 
-1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L175) — `yourCallRows`, `yourCallDisplayRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L140), `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
-2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L2208) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
-3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L333) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
+1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L175) — `yourCallRows`, `yourCallDisplayRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L128), `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
+2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L2223) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
+3. <a id="source-3"></a> [Entry points](../../internal/chatui/roster.go#L96) — `viewRows`; `openPanelItem` in panel_focus.go; `/waiting` in `slashCommand` and suggest.go; drawing beside the panel in `View` (view.go, `yourCallState.left`); clicks and wheel in mouse.go and yourcall_layout.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/yourcall_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
-5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L127) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `appendYourCallMarkdown`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`. The shared `messageBody` in transcript.go.
+5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L132) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `appendYourCallMarkdown`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`. The shared `messageBody` in transcript.go.
 6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/yourcall_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.
 7. <a id="source-7"></a> [Frame regressions](../../internal/chatui/yourcall_frame_test.go#L1) — `TestYourCallSharedScanDrawsTheSame` (random events, with and without sharing), `TestYourCallSharedScanEndsWithItsView`; yourcall_click_test.go.
-8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2083) — `sendDraftWithHistory`, `onLive` in window.go; regressions in choice_review_test.go.
+8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2098) — `sendDraftWithHistory`, `onLive` in window.go; regressions in choice_review_test.go.
 9. <a id="source-9"></a> [Markdown frame parity](../../internal/chatui/yourcall_markdown_test.go#L14) — the transcript and the detail draw the same table, code, link, posted image chip and format marks at the same text width in both layouts. Tests also cover a shown image before the choices and placing a command card after a stripped mention.
 10. <a id="source-10"></a> [Thread](../../internal/chatui/yourcall_thread.go#L20) — `questionThread` (members by server ID, hole), `appendYourCallThread`, `threadChoiceRows`, `inertRuns`; `replyLabel` and `messageErrorRuns` in transcript.go; the split at Write a reply in `yourCallDetail`; regressions in yourcall_thread_test.go.

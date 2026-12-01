@@ -60,7 +60,7 @@ func clickPostedPicture(t *testing.T, m *Model, chip int) {
 		if isPreviewRow(row) {
 			continue
 		}
-		x := 0
+		x := m.layout.transcriptX
 		for _, r := range row.runs {
 			if r.Act == chipAction(pictureRef, chip) {
 				clickCell(m, [2]int{x, i - m.scroll + m.layout.bodyTop})
@@ -168,7 +168,7 @@ func TestPostedPictureShowAfterAttachmentFallback(t *testing.T) {
 				if row.key != messageKey(msg) {
 					continue
 				}
-				x := 0
+				x := m.layout.transcriptX
 				for _, run := range row.runs {
 					if at := strings.Index(run.Text, "[Show]"); at >= 0 {
 						x += m.widthMethod.StringWidth(run.Text[:at]) + 1

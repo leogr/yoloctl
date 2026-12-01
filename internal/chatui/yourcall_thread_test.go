@@ -194,7 +194,7 @@ func TestYourCallWheelScrollsTheThread(t *testing.T) {
 	}
 	list := listPart(m)
 	before := m.yourCall.detailScroll
-	m.yourCallWheel(yourCallListWidth+5, m.yourCall.top+2, false)
+	m.yourCallWheel(m.yourCall.left+yourCallListWidth+5, m.yourCall.top+2, false)
 	view(m)
 	if m.yourCall.detailScroll <= before {
 		t.Fatalf("the wheel did not scroll the thread: %d then %d", before, m.yourCall.detailScroll)

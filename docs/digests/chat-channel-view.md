@@ -7,7 +7,7 @@ draft/reply, messages/caches, reading position, selection,
 history cursor, roster, notices, topic, unread/mention counts,
 membership and its [message filter](chat-filter.md). Events for another channel update that view without changing what
 is shown; its notices stay hidden unless they report an error. Internal switching never sends or reconnects. Deliberate human selection in
-the picker, rail, Alt+number or previous/next navigation switches locally when
+the panel's rail (a click or Ctrl+G then Enter), Alt+number or previous/next navigation switches locally when
 already joined; otherwise it requests the existing typed JOIN and shows
 “Joining…” until the stream reports membership. The old draft/reply/history
 stay intact, and duplicate selection does not queue another join. This includes
@@ -45,11 +45,15 @@ created; a refused join is not shown as a departure. `ControlMsg.Code`
 missing access. An uncertain join marks the channel `unknown`. [1](#source-1)
 [10](#source-10)
 
-[FACT] Ctrl+G, `/channels` or the band chip opens a channel picker; Alt+1…9
-switch by position; Alt+←/→ move to the previous or next channel, unread first.
+[FACT] There is no channel menu: Ctrl+G, `/channels` or a click on the top
+bar's channel moves the keyboard to the side panel (↑↓, PgUp/PgDn, Enter opens
+the row, Esc or typing returns), opening it beside the messages from 80
+columns and over them below (closed again on Esc or a choice); the panel
+keeps that row in view with many channels. Alt+1…9 switch by position;
+Alt+←/→ move to the previous or next channel, unread first.
 From 100 columns a channel rail heads the side panel with unread and mention
-badges. The band counts unread messages elsewhere, and `#name` suggests channel
-names as text. [1](#source-1) [4](#source-4) [5](#source-5)
+badges; the top band no longer counts unread messages elsewhere. `#name`
+suggests channel names as text. [1](#source-1) [4](#source-4) [5](#source-5)
 
 [FACT] Channel views are bounded at 16. Past 1024 messages, 8 MiB or 65536
 logical lines in total, hidden channels lose their oldest messages first, then
@@ -94,7 +98,7 @@ survive coalescing without entering serialized data. Recovery preserves drafts,
 reply/images, focus/scroll, unrelated notices and JOIN refusals.
 [6](#source-6) [13](#source-13) [14](#source-14)
 Desired-only catalogs explicitly show “Server application not checked; use
-chat status” in the channel picker. That discriminator survives host coalescing,
+chat status” in the side panel, under the channels. That discriminator survives host coalescing,
 driver events and equal-generation updates; the initial identity header is also
 unobserved until a selected read returns. [22](#source-22) It cannot retain old applied proof
 or claim that the server has not loaded the catalog. The
@@ -121,10 +125,10 @@ view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
 ## Sources
 
 1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L44) — `channelView`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
-2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L273) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L730-L2206) — `Update`, `submit`, `slashCommand`.
-4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L93) — `channelRail`.
-5. <a id="source-5"></a> [Channel picker](../../internal/chatui/overlay.go#L870) — `channelPickerRows`.
+2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L274) — drafts, sends, membership, commands, catalog, trimming, identities.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L740-L2221) — `Update`, `submit`, `slashCommand`.
+4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L178) — `channelRail`.
+5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L332-L978) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L133-L196) — catalog identities/members and channel events.
 8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
@@ -137,10 +141,10 @@ view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
 14. <a id="source-14"></a> [Recovery tests](../../internal/chatui/refresh_test.go#L19) — ownership, draft retention, ordering, links and hidden channels.
 
 15. <a id="source-15"></a> [Mode and DTO](../../cmd/yoloctl/chat_catalog.go#L73) — fixed desired/observed mode, desired DTO and captured diagnostics.
-16. <a id="source-16"></a> [Rendering](../../internal/chatui/overlay.go#L933-L937) — unobserved output and separate observed-pending wording.
+16. <a id="source-16"></a> [Rendering](../../internal/chatui/roster.go#L73) — `panelTop`: unobserved output and separate observed-pending wording under the channels.
 17. <a id="source-17"></a> [View wiring](../../cmd/yoloctl/chat_view.go#L36) — default/single/observed refresh and pre-JOIN route, local correlation and errors.
 18. <a id="source-18"></a> [Desired-read tests](../../cmd/yoloctl/chat_catalog_test.go#L42) — mode routing, coalescing, finite framing and stale-action refusal.
-19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L366) — `CatalogMsg`, `catalog`, clearing stale applied proof.
+19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L354) — `CatalogMsg`, `catalog`, clearing stale applied proof.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
 21. <a id="source-21"></a> [Driver regression](../../internal/chatstream/catalog_unobserved_test.go#L5) — removal of applied/pending claims while preserving local read identity.
 

@@ -19,7 +19,7 @@ func chipAt(t *testing.T, m *Model, label string) (x, y int) {
 		col := 0
 		for _, r := range row.runs {
 			if r.Act.Kind == actChoice && strings.TrimSpace(r.Text) == label {
-				return col + 1, m.layout.bodyTop + i - m.scroll
+				return m.layout.transcriptX + col + 1, m.layout.bodyTop + i - m.scroll
 			}
 			col += m.widthMethod.StringWidth(r.Text)
 		}

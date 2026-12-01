@@ -81,7 +81,9 @@ func TestFetchedReferenceUsesUncoveredParticipantsCells(t *testing.T) {
 			m.Update(IncomingMsg{Message: Message{ID: "source", Channel: m.name, Nick: "reader", Text: sharedTarget}})
 			frame := view(m)
 			visible := strings.Contains(frame, sharedTarget)
-			if !strings.Contains(frame, "PARTICIPANTS") || visible != (width > 30) {
+			// The narrow panel opens over the left of the messages, where
+			// the reference is; from 80 columns it sits beside them.
+			if !strings.Contains(frame, "PARTICIPANTS") || visible != (width >= 80) {
 				t.Fatalf("fixture layout\n%s", frame)
 			}
 			if len(*calls) == 0 && visible {

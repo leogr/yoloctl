@@ -11,8 +11,10 @@ snapshots and send/copy/link/attach/nickname/reconnect callbacks. It opens no
 connection, reads no credentials and owns no server lifecycle; it starts
 disconnected. `Outgoing.ID` correlates Pending, Confirmed, Rejected and
 Uncertain states; queue acceptance is not confirmation. The top bar says
-`◉ LIVE` when connected and `OFFLINE` when disconnected. The topic follows
-other header information, including unread counts and mentions. [1](#source-1) [15](#source-15)
+`◉ LIVE` when connected and `OFFLINE` when disconnected. It shows the space,
+the channel, then ` · ` and the topic using the room up to the state; it
+carries no counts, and the source view label sits beside the filter chips
+above the composer. [1](#source-1) [15](#source-15)
 
 [FACT] Trusted participant labels use the caller's saved room nickname
 (`Identity.Nick`), falling back to the live nick; canonical identity names are
@@ -69,7 +71,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L36) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
 
-2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L50-L591) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
+2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L50-L593) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
 4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1150-L1168) — `configureChatBrowser`, validation and cancellation.
 5. <a id="source-5"></a> [Scrolling and anchors](../../internal/chatui/render.go#L296) — `moveScroll`, `captureAnchor`; `place` in view.go.
@@ -86,5 +88,5 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
-14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L613-L616) — Cancel wording.
-15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L519).
+14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L572-L575) — Cancel wording.
+15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L519) — `topBar`; the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.

@@ -22,7 +22,7 @@ func panelText(m *Model) []string {
 	tw := m.transcriptWidth()
 	var rows []string
 	for _, line := range strings.Split(view(m), "\n") {
-		if _, side, ok := strings.Cut(line, "│"); ok && len([]rune(line)) > tw {
+		if side, _, ok := strings.Cut(line, "│"); ok && len([]rune(line)) > tw {
 			rows = append(rows, side)
 		}
 	}

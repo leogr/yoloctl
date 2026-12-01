@@ -1,6 +1,6 @@
 # Your call: closing a question
 
-Verification: `ba3df60a9d467a3c66d5ed2adf7fb42b4b1cd163` and accompanying changes (Your call S2).
+Verification: `ba3df60a9d467a3c66d5ed2adf7fb42b4b1cd163` and accompanying changes (Your call S2); restyle part 5 re-read at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
 
 [FACT] An answer no longer removes a question. This account's confirmed
 reply to it (loaded in either list, or its delivery receipt alone) moves it
@@ -38,10 +38,12 @@ answered (In resolution): a mark is not a second answer.
 
 [FACT] A question shown only in a paged-back window that neither joins the
 live list nor reached the newest history is **Status not known**: its own
-group, counted apart from the open ones in the heading ("N · M in
-resolution · K not known"), with no answers. **Load newer messages** reads
-the messages after it with the window's own page request, one page at a
-time and without changing the displayed window. The first allowed close
+group, its rows keeping their question, counted apart from the open ones (the
+panel row reads `N?`, never 0 while some are not known; its hint has "N · M in
+resolution · K not known"), with no answers. **Load newer messages**, on the
+group's heading or in a question's detail, starts the scan of every not-known
+question: each reads the messages after its question with the window's own
+page request, one page at a time and without changing the displayed window. The first allowed close
 and this account's latest reply that it meets are kept with the scan, so
 they still count after the question left both lists and was loaded again. A reply of this account it meets also enters the transcript's
 answered-once record, so no second answer is offered there. After a disconnect each channel may have an unread gap, as a reconnect
@@ -55,6 +57,11 @@ the live list or at an empty page. A failed page keeps the question not
 known, and a retry resumes after the last message read.
 [1](#source-1) [3](#source-3) [5](#source-5)
 
+[FACT] In the channel a closed question shows `closed`, then `✓ Done` or
+`— Dismissed` and the closer, where its answers were (`questionClose`, by the
+first allowed mark; `closed` alone when only a witnessed or scanned close is
+known), and offers no answer. [1](#source-1) [6](#source-6)
+
 [FACT] Nothing about Your call is kept on this computer: the earlier local
 Dismiss and its `chat/dismissed/<room>.json` files are no longer read or
 written (existing files are left in place). Your call keeps only its room
@@ -66,6 +73,7 @@ under the earlier room are no requests. [2](#source-2) [4](#source-4)
 
 1. <a id="source-1"></a> [State](../../internal/chatui/yourcall_state.go#L1) — `messageStatus`, `mayClose`, `closingMark`, `shownClose`, `statusChipRow`, `questionStage`, `noteClose`, `closeMarkText`, `evidenceScan`, `loadNewer`, `evidencePage`.
 2. <a id="source-2"></a> [View](../../internal/chatui/yourcall.go#L26) — `YourCallOptions`, `noteOwnReply`, `yourCallQuestions`, `yourCallCounts`, `setYourCall`, `actions`, `yourCallHeading`, `runYourCall`, `replyFromYourCall`; the list groups in `yourCallList` (yourcall_layout.go).
-3. <a id="source-3"></a> [Page routing](../../internal/chatui/model.go#L973) — `WindowPageMsg` goes to `evidencePage` first.
+3. <a id="source-3"></a> [Page routing](../../internal/chatui/model.go#L983) — `WindowPageMsg` goes to `evidencePage` first.
 4. <a id="source-4"></a> [Host scope](../../cmd/yoloctl/chat_yourcall.go#L15) — `chatYourCall`; regressions in chat_yourcall_test.go.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/yourcall_state_test.go#L1) — authors, another channel's operator, stage order, a mark naming its question (two in one thread, outside the thread, a wrong or missing reference, another channel), a question in a closed thread, list groups, the transcript chip, own receipts, Status not known, Load newer messages (one window away, no close, close then reply, empty page, interrupted and resumed), a live question.
+6. <a id="source-6"></a> [Closed question in the channel](../../internal/chatui/choices.go#L129) — `choiceRows`; `loadAllNewer` and `yourCallLoadAllKey` in yourcall_state.go, the heading in yourcall_layout.go `yourCallList`; `TestRestyleYourCallAfterAGap` and `TestRestyleClosedQuestionInTheChannel` in restyle_panel_test.go.

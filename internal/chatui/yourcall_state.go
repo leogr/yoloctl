@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"crypto/rand"
+	"fmt"
 	"strings"
 	"time"
 
@@ -183,6 +184,46 @@ func (m *Model) statusChipRow(msg *Message, key string, st markdownview.Status, 
 	return transcriptRow{key: key, line: line, kind: rowDecor, runs: runs}
 }
 
+// questionClose is how the shown channel's question q was closed: its
+// first allowed close mark (by server time, then by place in the channel)
+// and that mark's message, or only that it closed (closer nil) when the
+// close was witnessed or found by a scan and its mark is not loaded.
+func (m *Model) questionClose(q *Message) (markdownview.Status, *Message, bool) {
+	v := m.channelView
+	if v == nil || q.ID == "" {
+		return markdownview.Status{}, nil, false
+	}
+	var best *Message
+	var bestSt markdownview.Status
+	var bestAt time.Time
+	for _, list := range v.lists() {
+		for i := range list {
+			st, ok := m.closingMark(v, m.name, *q, &list[i])
+			if !ok {
+				continue
+			}
+			at := list[i].Time
+			if at.IsZero() {
+				at = time.Now() // no server time: as the receipt path does
+			}
+			if best == nil || at.Before(bestAt) {
+				best, bestSt, bestAt = &list[i], st, at
+			}
+		}
+	}
+	if best != nil {
+		return bestSt, best, true
+	}
+	k := questionKey{m.name, q.ID}
+	if _, ok := m.yourCallClosed[k]; ok {
+		return markdownview.Status{}, nil, true
+	}
+	if sc := m.yourCallScans[k]; sc != nil && !sc.closeAt.IsZero() {
+		return markdownview.Status{}, nil, true
+	}
+	return markdownview.Status{}, nil, false
+}
+
 // questionStage is q's stage from its loaded thread and the remembered
 // replies and closes: closed once an allowed close mark replies to it (a
 // close is final; later replies are discussion), in resolution when this
@@ -339,6 +380,29 @@ func (m *Model) loadNewer(k questionKey) tea.Cmd {
 	s.request, s.failed = rand.Text(), ""
 	m.say(levelInfo, "Reading newer messages in "+k.channel+"…")
 	return m.opts.LoadWindow(HistoryRequest{ID: s.request, Channel: k.channel, Window: true, After: s.after})
+}
+
+// yourCallLoadAllKey is the list row key of the Status not known heading,
+// whose Load newer messages settles the whole group.
+const yourCallLoadAllKey = "\x00load-newer"
+
+// loadAllNewer starts or resumes the evidence scan of every question whose
+// stage is not known, so one press reads what was missed and settles them
+// all; a question whose page fails stays not known and the notice says why.
+func (m *Model) loadAllNewer() tea.Cmd {
+	rows, _ := m.yourCallRows()
+	var cmds []tea.Cmd
+	n := 0
+	for _, r := range rows {
+		if r.wait == nil && r.stage == stageUnknown {
+			n++
+			cmds = append(cmds, m.loadNewer(r.key))
+		}
+	}
+	if n > 1 && m.connected && m.opts.LoadWindow != nil {
+		m.say(levelInfo, fmt.Sprintf("Reading newer messages for %d questions…", n))
+	}
+	return tea.Batch(cmds...)
 }
 
 // evidencePage takes a page an evidence scan asked for; false when msg is

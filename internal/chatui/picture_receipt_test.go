@@ -89,7 +89,7 @@ func TestChatLocalPictureShowAfterOwnReceipt(t *testing.T) {
 				if row.key != key {
 					continue
 				}
-				x := 0
+				x := m.layout.transcriptX
 				for _, run := range row.runs {
 					if at := strings.Index(run.Text, "[Show]"); at >= 0 {
 						x += m.widthMethod.StringWidth(run.Text[:at]) + 1

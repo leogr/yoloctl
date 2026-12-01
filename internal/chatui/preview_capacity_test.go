@@ -280,7 +280,7 @@ func TestCloseOtherDuringAutoPlacement(t *testing.T) {
 				}
 				x := m.widthMethod.StringWidth(line[:i])
 				row, _ := m.rowAt(y)
-				if m.transcriptAction(row, x).Value != secondID {
+				if m.transcriptAction(row, m.transcriptCol(x)).Value != secondID {
 					continue
 				}
 				click(m, x, y)

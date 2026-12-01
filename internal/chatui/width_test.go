@@ -38,16 +38,18 @@ func TestRendererWidthBaseline(t *testing.T) {
 		}
 		found++
 		buf := bufferRow(row, m.width+8, ansi.GraphemeWidth)
+		// The panel is on the left: the divider comes before the emoji and
+		// stays put, while the row runs one cell past the viewport.
 		divider := -1
-		for x := tw; x < m.width+8; x++ {
+		for x := 0; x < m.width+8; x++ {
 			if c := buf.CellAt(x, 0); c != nil && c.Content == "│" {
 				divider = x
 				break
 			}
 		}
-		t.Logf("baseline row=%d divider=%d expected=%d extent=%d viewport=%d", y, divider, tw, ansi.GraphemeWidth.StringWidth(row), m.width)
-		if divider != tw+1 || ansi.GraphemeWidth.StringWidth(row) != m.width+1 {
-			t.Fatalf("baseline mismatch did not reproduce: divider=%d, want %d", divider, tw+1)
+		t.Logf("baseline row=%d divider=%d transcript=%d extent=%d viewport=%d", y, divider, tw, ansi.GraphemeWidth.StringWidth(row), m.width)
+		if divider != m.layout.transcriptX-1 || ansi.GraphemeWidth.StringWidth(row) != m.width+1 {
+			t.Fatalf("baseline mismatch did not reproduce: divider=%d (want %d), extent %d (want %d)", divider, m.layout.transcriptX-1, ansi.GraphemeWidth.StringWidth(row), m.width+1)
 		}
 	}
 	if found != 2 {
@@ -76,8 +78,8 @@ func checkWidthFrame(t *testing.T, m *Model, panel bool) {
 			t.Fatalf("row %d extent != %d (method %v): %q", y, m.width, m.widthMethod, ansi.Strip(row))
 		}
 		if panel && y >= m.layout.bodyTop && y < m.layout.bodyTop+m.layout.bodyHeight {
-			if c := buf.CellAt(m.layout.transcriptWidth, 0); c == nil || c.Content != "│" {
-				t.Fatalf("row %d divider != %d: %q", y, m.layout.transcriptWidth, ansi.Strip(row))
+			if c := buf.CellAt(m.layout.transcriptX-1, 0); c == nil || c.Content != "│" {
+				t.Fatalf("row %d divider != %d: %q", y, m.layout.transcriptX-1, ansi.Strip(row))
 			}
 		}
 	}
@@ -234,7 +236,7 @@ func TestWidthLateReportInvalidatesEveryChannel(t *testing.T) {
 	gesture := m.gesture
 	m.marquee = marquee{gen: 9, offset: 2}
 	reportWidth(m, ansi.ModeReset)
-	if p, ok := m.pointAt(bodyIndent+1, m.layout.bodyTop); !ok || p.key != "server:#space" || p.line != 2 || p.lo != 0 || p.hi != len("▶️") {
+	if p, ok := m.pointAt(m.layout.transcriptX+bodyIndent+1, m.layout.bodyTop); !ok || p.key != "server:#space" || p.line != 2 || p.lo != 0 || p.hi != len("▶️") {
 		t.Fatalf("hit before next View uses old geometry: %+v", p)
 	}
 	if m.views["#other"].draft.rows != nil || m.views["#other"].built.rows != nil || len(m.views["#other"].bodyCache) != 0 {
@@ -243,7 +245,7 @@ func TestWidthLateReportInvalidatesEveryChannel(t *testing.T) {
 	if m.drag.active || m.marquee.offset != 0 || m.marquee.gen <= 9 {
 		t.Fatal("old geometry gesture/marquee survived")
 	}
-	if _, cmd := m.Update(tea.MouseReleaseMsg{X: bodyIndent, Y: m.layout.bodyTop, Button: tea.MouseLeft}); cmd != nil {
+	if _, cmd := m.Update(tea.MouseReleaseMsg{X: m.layout.transcriptX + bodyIndent, Y: m.layout.bodyTop, Button: tea.MouseLeft}); cmd != nil {
 		t.Fatal("old release acted")
 	}
 	if m.dragStep(dragTickMsg{gesture}) != nil {

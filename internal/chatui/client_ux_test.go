@@ -98,8 +98,8 @@ func TestRosterAndMentionCompletion(t *testing.T) {
 	m.opts.Identities = map[string]Identity{"mopus": {Name: "opus"}}
 	m.Update(MembersMsg{Members: []Member{{Nick: "opus", Account: "mopus", Op: true}, {Nick: "orchestrator"}, {Nick: "sol"}}})
 	out := view(m)
-	if !strings.Contains(out, "3 online") {
-		t.Fatal("header shows the roster count")
+	if _, heading := lineWith(t, m, "PARTICIPANTS"); !strings.Contains(heading, "3") || strings.Contains(strings.SplitN(out, "\n", 2)[0], "online") {
+		t.Fatalf("the panel heading, not the header, shows the roster count:\n%s", out)
 	}
 	// Participants are open by default at 80 columns: operators first, then
 	// others alphabetically; unknown accounts carry no glyph or qualifier.

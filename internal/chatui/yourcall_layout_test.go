@@ -28,6 +28,9 @@ func yourCallScenario(t *testing.T, width, height int) (*Model, *peekLog) {
 		return fakePeek{log}
 	}
 	m.opts.TerminalPeek = "live"
+	// These cases measure the view's own layout over the whole width; the
+	// restyle tests cover it beside the panel.
+	m.rosterOpen = false
 	m.opts.Identities = map[string]Identity{
 		"msol5": {Name: "sol5", Nick: "sol5", Box: true, Agent: "codex"},
 		"msol7": {Name: "sol7", Nick: "sol7", Box: true, Agent: "codex"},
@@ -66,8 +69,10 @@ func screen(m *Model) []string { return strings.Split(view(m), "\n") }
 // selection's mark removed.
 func listPart(m *Model) []string {
 	var out []string
-	for _, line := range screen(m)[m.yourCall.top : m.yourCall.top+m.yourCall.height] {
-		out = append(out, strings.ReplaceAll(ansi.Cut(line, 0, yourCallListWidth), "▌", " "))
+	lines := screen(m)
+	left := m.yourCall.left // after the panel when it is beside the view
+	for _, line := range lines[m.yourCall.top : m.yourCall.top+m.yourCall.height] {
+		out = append(out, strings.ReplaceAll(ansi.Cut(line, left, left+yourCallListWidth), "▌", " "))
 	}
 	return out
 }
@@ -362,20 +367,20 @@ func TestYourCallWheelScrollsThePaneUnderThePointer(t *testing.T) {
 	m := twelveRequests(t, 120, 12)
 	press(m, tea.KeyDown, 0)
 	view(m)
-	m.Update(tea.MouseWheelMsg{X: 5, Y: m.yourCall.top + 1, Button: tea.MouseWheelDown})
+	m.Update(tea.MouseWheelMsg{X: m.yourCall.left + 5, Y: m.yourCall.top + 1, Button: tea.MouseWheelDown})
 	view(m)
 	if m.yourCall.listScroll != 1 || m.yourCall.detailScroll != 0 {
 		t.Fatalf("over the list: list %d detail %d", m.yourCall.listScroll, m.yourCall.detailScroll)
 	}
-	m.Update(tea.MouseWheelMsg{X: 60, Y: m.yourCall.top + 1, Button: tea.MouseWheelDown})
+	m.Update(tea.MouseWheelMsg{X: m.yourCall.left + 60, Y: m.yourCall.top + 1, Button: tea.MouseWheelDown})
 	view(m)
 	if m.yourCall.listScroll != 1 || m.yourCall.detailScroll != 1 {
 		t.Fatalf("over the detail: list %d detail %d", m.yourCall.listScroll, m.yourCall.detailScroll)
 	}
 	// A drag selects nothing.
-	m.Update(tea.MouseClickMsg{X: 40, Y: m.yourCall.top, Button: tea.MouseLeft})
-	m.Update(tea.MouseMotionMsg{X: 70, Y: m.yourCall.top + 2, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 70, Y: m.yourCall.top + 2, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.yourCall.left + 40, Y: m.yourCall.top, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: m.yourCall.left + 70, Y: m.yourCall.top + 2, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: m.yourCall.left + 70, Y: m.yourCall.top + 2, Button: tea.MouseLeft})
 	if m.sel != nil {
 		t.Fatal("a drag selected text")
 	}
@@ -562,19 +567,32 @@ func TestYourCallLongNamesStayApart(t *testing.T) {
 	}
 }
 
+// From 80 columns the panel is beside the view: Ctrl+P shows or hides it at
+// once. Narrower it is not drawn over the view: the setting changes and a
+// notice says where the panel goes.
 func TestYourCallCtrlPSaysWhereThePanelGoes(t *testing.T) {
 	m, _ := yourCallScenario(t, 120, 30)
-	open := m.rosterOpen
 	press(m, 'p', tea.ModCtrl)
-	if m.yourCall == nil || m.rosterOpen == open || strings.Contains(screen(m)[m.yourCall.top], "│ ◇") {
-		t.Fatal("Ctrl+P toggles the setting and draws no panel")
+	frame := view(m)
+	if m.yourCall == nil || !m.rosterOpen || m.yourCall.left != panelWidth(120)+1 || !strings.Contains(frame, "PARTICIPANTS") {
+		t.Fatalf("Ctrl+P did not show the panel beside the view:\n%s", view(m))
+	}
+	press(m, 'p', tea.ModCtrl)
+	frame = view(m)
+	if m.yourCall == nil || m.rosterOpen || m.yourCall.left != 0 || strings.Contains(frame, "PARTICIPANTS") {
+		t.Fatalf("Ctrl+P did not hide the panel:\n%s", view(m))
+	}
+	n, _ := yourCallScenario(t, 60, 30)
+	press(n, 'p', tea.ModCtrl)
+	if n.yourCall == nil || strings.Contains(screen(n)[n.yourCall.top], "│ ◇") {
+		t.Fatal("narrow, Ctrl+P draws no panel over the view")
 	}
 	want := "stays hidden"
-	if m.rosterOpen {
+	if n.rosterOverlay {
 		want = "shows when"
 	}
-	if !strings.Contains(view(m), want) {
-		t.Fatalf("the notice says %q:\n%s", want, view(m))
+	if !strings.Contains(view(n), want) {
+		t.Fatalf("the notice says %q:\n%s", want, view(n))
 	}
 }
 
@@ -656,7 +674,7 @@ func TestYourCallKeyboardFocusComesIntoView(t *testing.T) {
 		t.Fatalf("setup: first button missing: %s", view(m))
 	}
 	for range 36 {
-		m.Update(tea.MouseWheelMsg{X: 80, Y: m.yourCall.top + 1, Button: tea.MouseWheelUp})
+		m.Update(tea.MouseWheelMsg{X: m.yourCall.left + 80, Y: m.yourCall.top + 1, Button: tea.MouseWheelUp})
 	}
 	if _, _, found := findCell(m, " Second choice "); found {
 		t.Fatal("setup: scroll did not leave the answers")
@@ -835,7 +853,7 @@ func TestYourCallWheelLeavesTheSelection(t *testing.T) {
 		t.Fatalf("the selected request is not in the list:\n%s", view(m))
 	}
 	for range 10 {
-		m.Update(tea.MouseWheelMsg{X: 5, Y: m.yourCall.top + 1, Button: tea.MouseWheelDown})
+		m.Update(tea.MouseWheelMsg{X: m.yourCall.left + 5, Y: m.yourCall.top + 1, Button: tea.MouseWheelDown})
 	}
 	if list := strings.Join(listPart(m), "\n"); strings.Contains(list, "Question 0?") {
 		t.Fatalf("ten wheel steps down left the selected request in view:\n%s", list)

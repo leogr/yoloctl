@@ -368,7 +368,7 @@ func labelCell(t *testing.T, m *Model, key, label string) (int, int) {
 			text.WriteString(r.Text)
 		}
 		if at := strings.Index(text.String(), label); at >= 0 {
-			return m.widthMethod.StringWidth(text.String()[:at]), y
+			return m.layout.transcriptX + m.widthMethod.StringWidth(text.String()[:at]), y
 		}
 	}
 	t.Fatalf("no %q in %s", label, key)
@@ -485,7 +485,7 @@ func TestEachChipShowsItsImageUnderItsLine(t *testing.T) {
 	checked := 0
 	for i, row := range m.lastTranscript {
 		if row.key == key && row.line >= linePreview && row.line < lineSpacer {
-			p, ok := m.pointAt(bodyIndent+1, i-m.scroll+m.layout.bodyTop)
+			p, ok := m.pointAt(m.layout.transcriptX+bodyIndent+1, i-m.scroll+m.layout.bodyTop)
 			// The shown chip has a row of its own on its line, which it ends.
 			if lines := m.body(&m.messages[m.indexOf(key)], m.lastTextWidth).lines; !ok || p.line != 0 || p.lo != len(lines[0].Text) {
 				t.Fatalf("point on the image %+v", p)
@@ -690,7 +690,7 @@ func TestPreviewFollowsItsChipsRowInAWrappedParagraph(t *testing.T) {
 						chipRow = i - 1 // the frame follows its chip's row
 					}
 					above := m.lastTranscript[chipRow]
-					if p, ok := m.pointAt(bodyIndent+1, i-m.scroll+m.layout.bodyTop); !ok || p.line != above.line || p.lo != above.end {
+					if p, ok := m.pointAt(m.layout.transcriptX+bodyIndent+1, i-m.scroll+m.layout.bodyTop); !ok || p.line != above.line || p.lo != above.end {
 						t.Fatalf("width %d, %s: point %+v, chip row ends at %d", width, chip, p, above.end)
 					}
 				}

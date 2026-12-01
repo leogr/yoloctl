@@ -93,6 +93,9 @@ type yourCallState struct {
 	// the rows of each pane from its scroll. lead counts the rows above the
 	// panes (the hold line).
 	top, width, height, lead int
+	// left is the body's first screen column: after the panel when it is
+	// beside the message area.
+	left                     int
 	listW, seenWidth         int // seenWidth: the width yourCallSettle last saw
 	listRows, detailRows     []transcriptRow
 	listScroll, detailScroll int
@@ -555,7 +558,7 @@ func (o *yourCallState) actions(r yourCallRow) []yourCallAction {
 		yourCallAction{dismissAction, "Dismiss as not needed"}, yourCallAction{"open", "Open message"})
 }
 
-// yourCallHeading is the view's name and count, for the top band and picker.
+// yourCallHeading is the view's name and counts, the panel row's hover hint.
 func (m *Model) yourCallHeading() string {
 	open, resolving, unknown := m.yourCallCounts()
 	more := ""
@@ -638,17 +641,16 @@ func (m *Model) yourCallKey(k tea.KeyPressMsg, key string) (tea.Cmd, bool) {
 		}
 		m.leaveYourCall()
 	case "ctrl+p":
-		// The panel is not drawn over the view: its setting changes, and
-		// shows when the view closes.
+		// Beside the view (from 80 columns) the panel shows or hides at
+		// once; narrower it is not drawn over the view: its setting
+		// changes, and shows when the view closes.
 		m.toggleParticipants()
-		shown := m.rosterOpen
 		if panelWidth(m.width) == 0 {
-			shown = m.rosterOverlay
-		}
-		if shown {
-			m.say(levelInfo, "The participants panel shows when "+yourCallTitle+" closes")
-		} else {
-			m.say(levelInfo, "The participants panel stays hidden when "+yourCallTitle+" closes")
+			if m.rosterOverlay {
+				m.say(levelInfo, "The participants panel shows when "+yourCallTitle+" closes")
+			} else {
+				m.say(levelInfo, "The participants panel stays hidden when "+yourCallTitle+" closes")
+			}
 		}
 	case "ctrl+c", "ctrl+g":
 		return nil, false // quit and the picker work as anywhere
@@ -728,7 +730,7 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 		o.conflict, o.action = nil, 0
 	case id == loadNewerAction:
 		o.action = 0
-		return m.loadNewer(r.key)
+		return m.loadAllNewer()
 	case id == closeAction || id == dismissAction:
 		// The person closes with the same mark as anyone: a reply to the
 		// question, closed once the room confirms it.
@@ -879,6 +881,9 @@ func (m *Model) yourCallRelease(x, y int) tea.Cmd {
 		// link back to the list (below the split) still work, leaving that
 		// reply inert in its channel.
 		return nil
+	}
+	if act.Extra == yourCallLoadAllKey {
+		return m.loadAllNewer()
 	}
 	rows, _ := m.yourCallDisplayRows()
 	j := slices.IndexFunc(rows, func(r yourCallRow) bool { return r.key == k })

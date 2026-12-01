@@ -162,10 +162,10 @@ func TestChannelStripBoundsAndBadges(t *testing.T) {
 						t.Fatal("hidden channels lack picker")
 					}
 					clickAt(m, overflowHit.x0, overflowHit.y)
-					if m.overlay == nil || m.overlay.kind != overlayChannels {
-						t.Fatal("overflow did not open picker")
+					if !m.rosterOverlay && !m.rosterOpen || m.focus != focusPanel {
+						t.Fatal("overflow did not open the panel")
 					}
-					m.overlay = nil
+					m.leavePanel()
 				}
 			}
 		}

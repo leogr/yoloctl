@@ -7,7 +7,13 @@ import (
 
 func TestCatalogUnobservedNeverClaimsPendingOrApplied(t *testing.T) {
 	m, _ := readyModel()
-	m.openOverlay(overlayState{kind: overlayChannels})
+	panel := func() string { // the panel's text, its rows joined
+		var rows []string
+		for _, r := range m.panelTop(28) {
+			rows = append(rows, strings.TrimSpace(runsText(r.runs)))
+		}
+		return strings.Join(rows, " ")
+	}
 	for _, generation := range []uint64{1, 1, 2} {
 		m.Update(CatalogMsg{Generation: generation, Applied: true})
 		if !m.catalogApplied {
@@ -15,12 +21,12 @@ func TestCatalogUnobservedNeverClaimsPendingOrApplied(t *testing.T) {
 		}
 		// Even an inconsistent incoming applied bit cannot retain stale proof.
 		m.Update(CatalogMsg{Generation: generation, Applied: true, RuntimeUnobserved: true})
-		text := strings.Join(m.channelPickerRows(100, nil), "\n")
+		text := panel()
 		if !m.catalogUnobserved || m.catalogApplied || !strings.Contains(text, "Server application not checked; use chat status") || strings.Contains(text, "has not loaded") {
 			t.Fatal("unobserved became pending/applied", text)
 		}
 		m.Update(CatalogMsg{Generation: generation})
-		text = strings.Join(m.channelPickerRows(100, nil), "\n")
+		text = panel()
 		if m.catalogUnobserved || !strings.Contains(text, "has not loaded") {
 			t.Fatal("observed pending behavior changed", text)
 		}

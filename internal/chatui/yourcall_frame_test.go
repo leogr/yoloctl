@@ -18,6 +18,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type scanHandle struct{}
@@ -313,7 +314,7 @@ func TestYourCallSharedScanEndsWithItsView(t *testing.T) {
 	if rows, _ := m.yourCallRows(); len(rows) != 1 || rows[0].stage != stageResolving {
 		t.Fatalf("outside a View the rows are read afresh: %+v", rows)
 	}
-	if got := m.View().Content; !strings.Contains(got, "Your call (0 · 1 in resolution)") || !strings.Contains(got, "Ship it?") {
+	if got := m.View().Content; !strings.Contains(ansi.Strip(got), "IN RESOLUTION 1") || !strings.Contains(got, "Ship it?") {
 		t.Fatalf("the answered detail should stay while the pending count updates:\n%s", got)
 	}
 }

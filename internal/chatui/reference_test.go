@@ -182,7 +182,7 @@ func equalTargets(a, b [][2]string) bool {
 func targetCells(m *Model, kind actionKind, value string) [][2]int {
 	var out [][2]int
 	for i, row := range m.lastTranscript {
-		x := 0
+		x := m.layout.transcriptX
 		for _, r := range row.runs {
 			if r.Act.Kind == kind && (value == "" || r.Act.Value == value) {
 				out = append(out, [2]int{x, i - m.scroll + m.layout.bodyTop})
@@ -223,7 +223,7 @@ func TestMessageReferencesNavigateToLoadedMessages(t *testing.T) {
 	// A number such as @289 offers nothing: no hint, no action, no notice.
 	number := [2]int{-1, -1}
 	for i, row := range m.lastTranscript {
-		x := 0
+		x := m.layout.transcriptX
 		for _, r := range row.runs {
 			if at := strings.Index(r.Text, "@289"); at >= 0 && number[0] < 0 {
 				if r.Act.Kind != actNone {

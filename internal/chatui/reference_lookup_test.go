@@ -111,19 +111,14 @@ func TestReferenceSearchCancelsWhenChannelPickerOpens(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	m.showMessage(refMissing)
 	m.View()
-	for _, h := range m.hits {
-		if h.area == hitTop && h.id == "channels" {
-			clickCell(m, [2]int{h.x0, h.y})
-			break
-		}
-	}
-	if len(*calls) != 1 || m.overlay == nil || m.overlay.kind != overlayChannels || m.reference != nil {
+	m.openHelp() // any panel opened over the view stops the search
+	if len(*calls) != 1 || m.overlay == nil || m.overlay.kind != overlayHelp || m.reference != nil {
 		t.Fatalf("picker did not cancel the request: %+v", *calls)
 	}
 	r := (*calls)[0]
 	m.Update(ReferenceLookupMsg{ID: r.ID, Channel: r.Channel})
 	m.Update(ReferenceLookupMsg{ID: r.ID, Channel: r.Channel, Message: Message{ID: r.Lookup, Channel: r.Channel}})
-	if len(*calls) != 1 || m.overlay == nil || m.overlay.kind != overlayChannels {
+	if len(*calls) != 1 || m.overlay == nil || m.overlay.kind != overlayHelp {
 		t.Fatal("a canceled result advanced the lookup or displaced the picker")
 	}
 	press(m, tea.KeyEscape, 0)

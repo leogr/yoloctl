@@ -38,15 +38,17 @@ func (h *manageHarness) key(code rune, mod tea.KeyMod) { press(h.m, code, mod) }
 
 func (h *manageHarness) screen() string { return ansi.Strip(h.m.View().Content) }
 
-// open opens Manage… from the Channels dialog and answers its read.
+// open opens Manage… from the panel's row and answers its read.
 func (h *manageHarness) open(t *testing.T, s *ManageSnapshot) {
 	t.Helper()
-	h.m.openOverlay(overlayState{kind: overlayChannels})
-	h.m.overlay.index = h.m.channelPickerLast()
-	if !strings.Contains(h.screen(), "Manage…") {
-		t.Fatal("the Channels dialog offers no Manage…")
+	if panelWidth(h.m.width) == 0 {
+		h.m.focusPanel() // narrow: the panel opens over the messages
 	}
-	h.key(tea.KeyEnter, 0)
+	if !strings.Contains(h.screen(), "Manage…") {
+		t.Fatal("the panel offers no Manage…")
+	}
+	x, y := hitForID(t, h.m, hitPanelView, panelManage)
+	runCmd(click(h.m, x+3, y))
 	if h.m.overlay == nil || h.m.overlay.kind != overlayManage || h.reads != 1 {
 		t.Fatal("Manage did not open and read")
 	}
@@ -84,7 +86,6 @@ func (h *manageHarness) button(t *testing.T, label string) {
 
 func TestManageNotOfferedWithoutHooks(t *testing.T) {
 	m, _ := readyModel()
-	m.openOverlay(overlayState{kind: overlayChannels})
 	if strings.Contains(ansi.Strip(m.View().Content), "Manage…") {
 		t.Fatal("Manage… offered without hooks")
 	}

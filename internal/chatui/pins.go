@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // PinRequest and PinResultMsg carry a local link identity. A capability or
@@ -376,6 +377,48 @@ func (m *Model) pinAction(msg *Message) (messageAction, bool) {
 	default:
 		return messageAction{}, false
 	}
+}
+
+// pinMark is a message's pin mark (leogr's pick, #ux m:GfrQqJINR52ltUAEq6-ppg).
+const pinMark = "⊡"
+
+// pinMarkRuns is the mark after a message's header labels.
+func pinMarkRuns(st spaceview.Style, id string) []run {
+	gap := st
+	gap.FG = 0
+	return []run{deco("  ", gap), {Text: pinMark, Style: st, Act: action{Kind: actPin, Value: id}}}
+}
+
+// hoverPinMark reports whether the pointer's message shows the blue pin
+// mark: a message that is not pinned, under the pointer, for a channel
+// operator of a room that has pins (pinAction offers Pin to nobody else).
+func (m *Model) hoverPinMark(row transcriptRow) (*Message, bool) {
+	if row.kind != rowHeader || row.key == "" || row.key != m.pointerMsg {
+		return nil, false
+	}
+	i := m.indexOf(row.key)
+	if i < 0 {
+		return nil, false
+	}
+	msg := &m.messages[i]
+	a, ok := m.pinAction(msg)
+	return msg, ok && strings.HasPrefix(a.id, "pin:")
+}
+
+// pinClick is the mark's action, from a click or Alt+T: pin or unpin for a
+// channel operator, with the room's confirmation as today; for anyone else
+// a pinned message's mark opens the Pinned list.
+func (m *Model) pinClick(msg *Message) tea.Cmd {
+	if msg == nil {
+		return nil
+	}
+	if a, ok := m.pinAction(msg); ok {
+		return m.changePin(msg, a.id)
+	}
+	if m.pinnedMark(msg) {
+		m.openPinned()
+	}
+	return nil
 }
 
 func pinActionID(id string) bool {

@@ -93,6 +93,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		// The transcript moved under a still pointer.
 		m.hover = m.hoverAt(mo.X, mo.Y)
+		m.pointerMsg = m.pointerAt(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
 		if mo.Button != tea.MouseLeft || m.answerClick.x != mo.X || m.answerClick.y != mo.Y {
@@ -147,8 +148,12 @@ func (m *Model) inRoster(x, y int) bool {
 
 func (m *Model) inTranscript(x, y int) bool {
 	l := m.layout
-	return y >= l.bodyTop && y < l.bodyTop+l.bodyHeight && x >= 0 && x < l.transcriptWidth
+	return y >= l.bodyTop && y < l.bodyTop+l.bodyHeight && x >= l.transcriptX && x < l.transcriptX+l.transcriptWidth
 }
+
+// transcriptCol is screen column x as a column of the transcript's rows,
+// which start at transcriptX (after the panel on the left).
+func (m *Model) transcriptCol(x int) int { return x - m.layout.transcriptX }
 
 // rowAt returns the transcript row drawn at screen row y.
 func (m *Model) rowAt(y int) (transcriptRow, bool) {
@@ -164,6 +169,11 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	m.drag = dragState{}
 	m.hover = hoverKey{}
 	h, onTarget := m.hitAt(mo.X, mo.Y)
+	if m.overlay != nil && m.overlay.kind == overlayPinned && onTarget && panelArea(h.area) {
+		// Pinned is in the message area, beside the panel: the panel's
+		// rows keep working, and leave Pinned.
+		m.closeOverlay()
+	}
 	if m.overlay != nil {
 		if !onTarget || h.area != hitOverlay && h.area != hitOverlayRow && h.area != hitOverlayButton && h.area != hitOverlayClose {
 			if m.overlay.kind == overlayTakeOver {
@@ -191,7 +201,7 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	}
 	row, _ := m.rowAt(mo.Y)
 	p, ok := m.pointAt(mo.X, mo.Y)
-	act := m.visibleReplyActionAt(m.transcriptAction(row, mo.X), mo.X, mo.Y)
+	act := m.visibleReplyActionAt(m.transcriptAction(row, m.transcriptCol(mo.X)), mo.X, mo.Y)
 	if act.Kind == actChoice && m.sameAnswerClick(mo.X, mo.Y) {
 		return nil
 	}
@@ -207,6 +217,11 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 	return nil
 }
 
+// panelArea reports a target of the side panel.
+func panelArea(a hitArea) bool {
+	return a == hitChannel || a == hitPanelView || a == hitPanelHead || a == hitPanel
+}
+
 // details opens the card for the participant or author under the pointer.
 func (m *Model) details(mo tea.Mouse, h hit, onTarget bool) tea.Cmd {
 	if onTarget && h.area == hitPanel && h.item < len(m.layout.panelMembers) {
@@ -215,7 +230,7 @@ func (m *Model) details(mo tea.Mouse, h hit, onTarget bool) tea.Cmd {
 		return nil
 	}
 	if row, ok := m.rowAt(mo.Y); ok && m.inTranscript(mo.X, mo.Y) {
-		switch act := actionAt(m.widthMethod, row.runs, mo.X); act.Kind {
+		switch act := actionAt(m.widthMethod, row.runs, m.transcriptCol(mo.X)); act.Kind {
 		case actAuthor:
 			m.openCard(act.Extra, act.Value)
 		case actMention:
@@ -229,6 +244,7 @@ func (m *Model) mouseMove(mo tea.Mouse) tea.Cmd {
 	d := &m.drag
 	if !d.active {
 		m.hover, m.hoverY = m.hoverAt(mo.X, mo.Y), mo.Y
+		m.pointerMsg = m.pointerAt(mo.X, mo.Y)
 		return nil
 	}
 	if d.area != hitTranscript || !d.pressOK {
@@ -306,7 +322,7 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		if d.act.Kind == markdownview.IntentFormatMark {
 			return nil
 		}
-		act := m.visibleReplyActionAt(m.transcriptAction(row, mo.X), mo.X, mo.Y)
+		act := m.visibleReplyActionAt(m.transcriptAction(row, m.transcriptCol(mo.X)), mo.X, mo.Y)
 		if act.Kind != actNone && act == d.act && d.generation == m.generation {
 			if act.Kind == markdownview.IntentRun {
 				return m.runChipIn(act, row.key, row.line)
@@ -333,8 +349,28 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 
 // A shown chip stays in the layout to locate its preview. Only the frame's
 // close button is a mouse target for that preview.
+// pointerAt is the message under a buttonless pointer: any of its rows in
+// the transcript, never a room event, an overlay or Your call.
+func (m *Model) pointerAt(x, y int) string {
+	if m.overlay != nil || m.yourCall != nil || m.linkPrompt != nil || !m.inTranscript(x, y) {
+		return ""
+	}
+	row, ok := m.rowAt(y)
+	if !ok || row.kind == rowEvent {
+		return ""
+	}
+	return row.key
+}
+
 func (m *Model) transcriptAction(row transcriptRow, col int) action {
 	act := actionAt(m.widthMethod, row.runs, col)
+	if msg, ok := m.hoverPinMark(row); ok && act.Kind == actNone {
+		// The blue mark is painted after the header (hoverRow), two cells
+		// after its last label.
+		if col == runsWidth(m.widthMethod, row.runs)+2 {
+			return action{Kind: actPin, Value: msg.ID}
+		}
+	}
 	if act.Kind == actPreview && !isPreviewRow(row) {
 		chip, err := strconv.Atoi(act.Extra)
 		if err == nil {
@@ -351,7 +387,14 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 	case hitTop:
 		switch h.id {
 		case "channels":
-			m.openOverlay(overlayState{kind: overlayChannels, index: max(slices.Index(m.order, m.name), 0)})
+			// The panel says where you can go: under 80 columns it opens
+			// over the messages; from 80 the keyboard moves to it.
+			if panelWidth(m.width) == 0 && m.rosterOverlay {
+				m.rosterOverlay = false
+				m.leavePanel()
+				break
+			}
+			m.focusPanel()
 		case "live":
 			m.jumpToLatest()
 		}
@@ -366,10 +409,18 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 		}
 	case hitChannel:
 		if h.item < len(m.order) {
+			m.closeNarrowPanel()
+			// From Your call or Pinned, a channel returns to the messages.
+			if m.yourCall != nil {
+				m.leaveYourCall()
+			}
 			return m.chooseChannel(m.order[h.item])
 		}
 	case hitPanelHead:
 		m.toggleList(h.id)
+	case hitPanelView:
+		m.closeNarrowPanel()
+		return m.openPanelItem(panelItem{channel: -1, view: h.id})
 	case hitPanel:
 		if h.item < len(m.layout.panelMembers) {
 			mem := m.layout.panelMembers[h.item]
@@ -437,7 +488,7 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			m.overlay.index, m.overlay.manage.focus = h.item, -1
 			return m.overlayActivate(-1)
 		}
-		if m.overlay != nil && (m.overlay.kind == overlaySettings && m.overlay.nick == nil || m.overlay.kind == overlayChannels) {
+		if m.overlay != nil && (m.overlay.kind == overlaySettings && m.overlay.nick == nil) {
 			m.overlay.index = h.item
 			return m.overlayActivate(-1)
 		}
@@ -483,6 +534,10 @@ func (m *Model) activate(act action) tea.Cmd {
 		return m.copyCode(act.Value)
 	case actChoice:
 		return m.activateChoice(act)
+	case actPin:
+		if i := m.indexOfID(act.Value); i >= 0 {
+			return m.pinClick(&m.messages[i])
+		}
 	}
 	return nil
 }

@@ -33,7 +33,7 @@ func channelClick(t *testing.T, m *Model, area hitArea, item int) tea.Cmd {
 
 func TestChannelSelectionJoinsThroughEveryHumanRoute(t *testing.T) {
 	routes := map[string]func(*testing.T, *Model) tea.Cmd{
-		"picker keyboard": func(t *testing.T, m *Model) tea.Cmd {
+		"panel keyboard": func(t *testing.T, m *Model) tea.Cmd {
 			press(m, 'g', tea.ModCtrl)
 			press(m, tea.KeyDown, 0)
 			if m.pending != nil {
@@ -41,9 +41,10 @@ func TestChannelSelectionJoinsThroughEveryHumanRoute(t *testing.T) {
 			}
 			return press(m, tea.KeyEnter, 0)
 		},
-		"picker mouse": func(t *testing.T, m *Model) tea.Cmd {
+		"panel mouse": func(t *testing.T, m *Model) tea.Cmd {
 			press(m, 'g', tea.ModCtrl)
-			return channelClick(t, m, hitOverlayRow, 1)
+			view(m)
+			return channelClick(t, m, hitChannel, 1)
 		},
 		"rail": func(t *testing.T, m *Model) tea.Cmd {
 			m.rosterOpen = true

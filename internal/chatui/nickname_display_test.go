@@ -47,7 +47,7 @@ func TestParticipantDisplaysUseSavedNicknames(t *testing.T) {
 		{"panel cards", func(m *Model) string { m.messages = nil; return view(m) }, []string{"leogr", "opus"}},
 		{"compact panel", func(m *Model) string {
 			m.messages = nil
-			m.Update(tea.WindowSizeMsg{Width: 120, Height: 12})
+			m.Update(tea.WindowSizeMsg{Width: 120, Height: 14})
 			return view(m)
 		}, []string{"leogr", "opus"}},
 		{"human card", func(m *Model) string { m.openCard("leogr_", "mh"); return view(m) }, []string{"leogr"}},

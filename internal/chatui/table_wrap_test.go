@@ -405,7 +405,7 @@ func TestWrappedTableSelectionCopiesLogicalRows(t *testing.T) {
 		if row.key != key || row.frags == nil {
 			continue
 		}
-		x := 0
+		x := m.layout.transcriptX
 		for _, r := range row.runs {
 			if !r.Copy && r.Text == " │ " {
 				y := i - m.scroll + m.layout.bodyTop

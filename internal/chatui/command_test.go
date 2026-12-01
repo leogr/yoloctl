@@ -329,7 +329,7 @@ func TestChatHoveredChipStaysClickable(t *testing.T) {
 	m.View()
 	x, y := -1, -1
 	for i, row := range m.lastTranscript {
-		cx := 0
+		cx := m.layout.transcriptX
 		for _, r := range row.runs {
 			if _, hint := chipHint(r.Act); hint != "" && x < 0 {
 				x, y = cx, m.layout.bodyTop+i-m.scroll

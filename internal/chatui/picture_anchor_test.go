@@ -30,7 +30,7 @@ func moveDuringTallPicture(t *testing.T, m *Model, move string) *viewAnchor {
 	t.Helper()
 	switch move {
 	case "scroll":
-		m.Update(tea.MouseWheelMsg{X: 10, Y: 4, Button: tea.MouseWheelUp})
+		m.Update(tea.MouseWheelMsg{X: m.layout.transcriptX + 10, Y: 4, Button: tea.MouseWheelUp})
 		view(m)
 		m.captureAnchor()
 		if m.follow || m.anchor == nil {

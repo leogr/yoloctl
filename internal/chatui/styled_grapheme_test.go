@@ -153,7 +153,7 @@ func TestStyledGraphemeMessageColumns(t *testing.T) {
 									t.Fatal("fixture row missing")
 								}
 								screen := graphemeTestScreen(row+ansi.ResetStyle+sentinel, m.width+16, m.widthMethod)
-								rail := m.layout.transcriptWidth
+								rail := m.layout.transcriptX - 1 // the panel's divider, left of the messages
 								if cell := screen.CellAt(rail, 0); cell == nil || cell.Content != "│" {
 									t.Fatalf("unexpected layout rail at %d: %+v", rail, cell)
 								}
@@ -195,7 +195,7 @@ func TestStyledGraphemeMessageColumns(t *testing.T) {
 								}
 								defer func() { _ = probe.Close() }()
 								if strings.ContainsRune(want, '┼') {
-									for x := rail - 1; x >= 0; x-- {
+									for x := m.width - 1; x > rail; x-- {
 										if screen.CellAt(x, 0).Content == "─" {
 											assertGraphemeGridColumn(t, probe, x, "─")
 											break

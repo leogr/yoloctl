@@ -349,18 +349,6 @@ func (m *Model) cycle(delta int) tea.Cmd {
 	return nil
 }
 
-// otherUnread counts unread messages and mentions outside the visible view.
-func (m *Model) otherUnread() (int, int) {
-	unread, mentions := 0, 0
-	for name, v := range m.views {
-		if name != m.name {
-			unread += v.unread
-			mentions += v.unreadMentions
-		}
-	}
-	return unread, mentions
-}
-
 // CatalogMsg is the host's trusted channel catalog snapshot. A lower
 // generation than the last one is ignored; nothing is joined automatically.
 type CatalogMsg struct {
@@ -794,7 +782,7 @@ func (m *Model) channelCommand(text string, fields []string) (tea.Cmd, bool) {
 			return nil, false
 		}
 		clear()
-		m.openOverlay(overlayState{kind: overlayChannels, index: max(slices.Index(m.order, m.name), 0)})
+		m.focusPanel()
 		if m.opts.RefreshChannels != nil {
 			return m.opts.RefreshChannels(), true
 		}

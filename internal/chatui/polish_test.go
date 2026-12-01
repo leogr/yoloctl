@@ -22,7 +22,7 @@ func cellOf(t *testing.T, m *Model, key string, line, offset int) (int, int) {
 		if offset == row.end && i+1 < len(m.lastTranscript) && m.lastTranscript[i+1].line == line && m.lastTranscript[i+1].key == key {
 			continue // the next row starts here
 		}
-		x := 0
+		x := m.layout.transcriptX
 		for _, r := range row.runs {
 			if r.Copy && offset >= r.Start && offset <= r.Start+len(r.Text) {
 				return x + displayWidth(ansi.WcWidth, r.Text[:offset-r.Start]), i - m.scroll + m.layout.bodyTop
@@ -534,13 +534,13 @@ func TestStaleDragTickIsIgnored(t *testing.T) {
 	m := scrolledModel(t)
 	m.moveScroll(-20)
 	m.View()
-	top := m.layout.bodyTop
-	m.Update(tea.MouseClickMsg{X: 5, Y: top + 2, Button: tea.MouseLeft})
-	_, first := m.Update(tea.MouseMotionMsg{X: 5, Y: top - 1, Button: tea.MouseLeft})
+	top, x := m.layout.bodyTop, m.layout.transcriptX+5
+	m.Update(tea.MouseClickMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
+	_, first := m.Update(tea.MouseMotionMsg{X: x, Y: top - 1, Button: tea.MouseLeft})
 	stale := dragTickMsg{gesture: m.gesture}
-	m.Update(tea.MouseReleaseMsg{X: 5, Y: top - 1, Button: tea.MouseLeft})
-	m.Update(tea.MouseClickMsg{X: 5, Y: top + 2, Button: tea.MouseLeft})
-	_, second := m.Update(tea.MouseMotionMsg{X: 5, Y: top - 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x, Y: top - 1, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: x, Y: top + 2, Button: tea.MouseLeft})
+	_, second := m.Update(tea.MouseMotionMsg{X: x, Y: top - 1, Button: tea.MouseLeft})
 	if first == nil || second == nil {
 		t.Fatal("dragging past the edge must schedule auto-scroll")
 	}
@@ -587,16 +587,20 @@ func TestRoomEventsStandApartFromMessages(t *testing.T) {
 	y, body := lineWith(t, m, "hello @human")
 	jy, join := lineWith(t, m, "qa joined")
 	oy, op := lineWith(t, m, "sol became an operator")
+	// The transcript starts after the panel on the left and its divider.
+	_, body, _ = strings.Cut(body, "│")
+	_, join, _ = strings.Cut(join, "│")
+	_, op, _ = strings.Cut(op, "│")
 	if !strings.HasPrefix(body, "▌") || strings.HasPrefix(join, "▌") || strings.HasPrefix(op, "▌") {
 		t.Fatalf("the selection mark stops at the message:\n%s", view(m))
 	}
-	if gap, _, _ := strings.Cut(lines[y+1], "│"); jy != y+2 || strings.TrimSpace(gap) != "" || oy != jy+1 {
+	if _, gap, _ := strings.Cut(lines[y+1], "│"); jy != y+2 || strings.TrimSpace(gap) != "" || oy != jy+1 {
 		t.Fatalf("a blank row separates the events from the message:\n%s", view(m))
 	}
 	press(m, tea.KeyEscape, 0)
 	press(m, tea.KeyEscape, 0)
-	m.Update(tea.MouseClickMsg{X: 6, Y: jy, Button: tea.MouseLeft})
-	m.Update(tea.MouseReleaseMsg{X: 6, Y: jy, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: m.layout.transcriptX + 6, Y: jy, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: m.layout.transcriptX + 6, Y: jy, Button: tea.MouseLeft})
 	if m.selectedKey() != "" {
 		t.Fatal("clicking an event does not select the message before it")
 	}

@@ -484,7 +484,7 @@ func TestArtifactSourceURLIsNotClickable(t *testing.T) {
 	y, line := lineWith(t, m, "airc.local")
 	x := strings.Index(line, "http")
 	x = len([]rune(line[:x])) + 3
-	if act := actionAt(ansi.WcWidth, m.lastTranscript[m.scroll+y-m.layout.bodyTop].runs, x); act.Kind != actNone {
+	if act := actionAt(ansi.WcWidth, m.lastTranscript[m.scroll+y-m.layout.bodyTop].runs, m.transcriptCol(x)); act.Kind != actNone {
 		t.Fatalf("the source URL is a %v target", act.Kind)
 	}
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
@@ -627,7 +627,7 @@ func TestOperationGuidanceIsReadableAtNarrowWidth(t *testing.T) {
 	m.say(levelInfo, "") // the footer moves on; the transcript keeps the note
 	var note []string
 	for _, line := range strings.Split(view(m), "\n") {
-		if text, _, ok := strings.Cut(line, "│"); ok && strings.TrimSpace(text) != "" {
+		if _, text, ok := strings.Cut(line, "│"); ok && strings.TrimSpace(text) != "" {
 			note = append(note, strings.TrimSpace(text))
 		}
 	}
@@ -637,10 +637,10 @@ func TestOperationGuidanceIsReadableAtNarrowWidth(t *testing.T) {
 	}
 	found := false
 	for _, line := range strings.Split(view(m), "\n") {
-		text, _, _ := strings.Cut(line, "│")
+		_, text, _ := strings.Cut(line, "│")
 		found = found || strings.Contains(line, id)
 		if strings.Contains(text, "upload") && !strings.HasSuffix(text, " ") {
-			t.Fatalf("a wrapped note keeps a column before the panel divider: %q", line)
+			t.Fatalf("a wrapped note keeps a column at the transcript's right edge: %q", line)
 		}
 	}
 	if !found {

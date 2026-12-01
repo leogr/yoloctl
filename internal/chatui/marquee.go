@@ -82,6 +82,11 @@ func (m *Model) roleLine(w who, presence spacetelemetry.Presence) string {
 func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 	h := m.activeHover()
 	l := m.layout
+	if h.area == hitTop && h.id == "topic" {
+		// The top bar's topic, cut to fit, scrolls the same way.
+		t := marqueeTarget{channel: m.name, key: topicMarqueeKey, text: oneLine(m.topic), width: l.topicWidth}
+		return t, l.topicWidth > 0 && m.widthMethod.StringWidth(t.text) > t.width
+	}
 	if h.area != hitPanel || l.cardWidth <= 0 || h.item < 0 || h.item >= len(l.panelMembers) {
 		return marqueeTarget{}, false
 	}
@@ -100,6 +105,22 @@ func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 		return marqueeTarget{}, false
 	}
 	return marqueeTarget{channel: m.name, key: h.id, text: text, width: cells}, true
+}
+
+// topicMarqueeKey marks the topic's marquee target; no participant key
+// is empty.
+const topicMarqueeKey = ""
+
+// topicWindow is the top bar's topic scrolled by the marquee, while it is
+// past its start on the hovered topic of this width.
+func (m *Model) topicWindow(cells int) (string, bool) {
+	q := &m.marquee
+	t := marqueeTarget{channel: m.name, key: topicMarqueeKey, text: oneLine(m.topic), width: cells}
+	h := m.activeHover()
+	if q.offset == 0 || q.target != t || h.area != hitTop || h.id != "topic" {
+		return "", false
+	}
+	return marqueeWindow(m.widthMethod, t, q.offset), true
 }
 
 // roleCells is the width of a card's second-row text in a panel this wide.

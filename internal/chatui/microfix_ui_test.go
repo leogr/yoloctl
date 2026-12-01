@@ -26,14 +26,14 @@ func TestChatHeaderSharesDashboardStyle(t *testing.T) {
 			}
 		}
 		for _, h := range m.hits {
-			if h.area == hitTop && h.id != "channels" && h.id != "live" {
+			if h.area == hitTop && h.id != "channels" && h.id != "live" && h.id != "topic" {
 				t.Fatalf("removed header button has a hit: %+v", h)
 			}
 		}
 	}
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-	if header := ansi.Strip(m.topBar(160)); !strings.Contains(header, "2 online · 1 away") {
-		t.Fatal(header)
+	if header := ansi.Strip(m.topBar(160)); strings.Contains(header, "online") || strings.Contains(header, "away") {
+		t.Fatal(header) // the counts are in the panel heading
 	}
 	m.Update(ConnectionMsg{})
 	if header := ansi.Strip(m.topBar(160)); !strings.HasSuffix(header, "◌ OFFLINE ") {

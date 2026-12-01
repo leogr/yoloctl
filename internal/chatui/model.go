@@ -355,6 +355,8 @@ const (
 	focusMessages
 	// focusReopen explicitly gives r/Enter to the disconnected action.
 	focusReopen
+	// focusPanel gives arrows and Enter to the side panel's rows (Ctrl+G).
+	focusPanel
 )
 
 type noticeLevel int
@@ -443,10 +445,13 @@ type Model struct {
 	trueColor     bool
 	width, height int
 	// Zero is WcWidth, as in Bubble Tea before a supported mode-2027 report.
-	widthMethod       ansi.Method
-	connected         bool
-	pasting           bool
-	hoverY            int // the screen row of the last hover
+	widthMethod ansi.Method
+	connected   bool
+	pasting     bool
+	hoverY      int // the screen row of the last hover
+	// pointerMsg is the message under a buttonless pointer, any of its rows:
+	// a channel operator sees its blue pin mark (hoverPinMark).
+	pointerMsg        string
 	inflight          string
 	inflightChannel   string
 	sentRevision      uint64
@@ -463,6 +468,11 @@ type Model struct {
 	tele              boxTelemetry
 	rosterOpen        bool
 	rosterOverlay     bool
+	// panelCursor is the panel row the keyboard is on while focus is
+	// focusPanel; panelOverlayFocus records that Ctrl+G opened the panel
+	// over the messages, so leaving closes it again.
+	panelCursor       int
+	panelOverlayFocus bool
 
 	// Confirmed connection availability; offline/gaps are unknown, not back.
 	ownState, ownReason string
@@ -1364,6 +1374,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if cmd, handled := m.reopenKey(k); handled {
 		return cmd
 	}
+	if m.focus == focusPanel {
+		if cmd, handled := m.panelKey(k); handled {
+			return cmd
+		}
+	}
 	if m.yourCall != nil {
 		if cmd, handled := m.yourCallKey(k, strings.ToLower(k.Keystroke())); handled {
 			return cmd
@@ -1405,7 +1420,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.toggleParticipants()
 		return nil
 	case "ctrl+g":
-		m.openOverlay(overlayState{kind: overlayChannels, index: max(slices.Index(m.order, m.name), 0)})
+		m.focusPanel()
 		return nil
 	case "alt+m":
 		if !k.IsRepeat {
@@ -1459,6 +1474,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "ctrl+r":
 		return m.runAction("reply")
+	case "alt+t":
+		// The selected message's pin mark, as a click on it.
+		return m.pinClick(m.selectedMessage())
 	case "ctrl+shift+c", "alt+y":
 		return m.runAction("copy")
 	case "alt+c":
@@ -1563,6 +1581,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 // and selection.
 func (m *Model) escape() tea.Cmd {
 	switch {
+	case m.rosterOverlay && panelWidth(m.width) == 0:
+		// The panel over the messages closes first: it covers them.
+		m.rosterOverlay = false
 	case m.reference != nil:
 		m.clearReference() // nothing of it was applied
 	case m.sel != nil:
@@ -1644,7 +1665,7 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 		}
 		if actions := m.messageActions(); m.actionIndex < len(actions) {
 			id := actions[m.actionIndex].id
-			m.enterHeld = strings.HasPrefix(id, "show:") || strings.HasPrefix(id, "run:") || pinActionID(id)
+			m.enterHeld = strings.HasPrefix(id, "show:") || strings.HasPrefix(id, "run:")
 			return m.runAction(id), true
 		}
 	case "esc":
@@ -1746,9 +1767,6 @@ func (m *Model) messageActions() []messageAction {
 	}
 	if msg.ID != "" {
 		out = append(out, messageAction{"reply", "↩ Reply", "Ctrl+R"})
-	}
-	if pin, ok := m.pinAction(msg); ok {
-		out = append(out, pin)
 	}
 	out = append(out, messageAction{"copy", "Copy", "Alt+Y"})
 	if messageID(msg.ID) {
@@ -1873,9 +1891,6 @@ func (m *Model) runAction(id string) tea.Cmd {
 	if msg == nil {
 		m.say(levelWarn, "No message selected: Alt+↑ or click one")
 		return nil
-	}
-	if pinActionID(id) {
-		return m.changePin(msg, id)
 	}
 	target := m.messageName(msg)
 	if strings.HasPrefix(id, "run:") {

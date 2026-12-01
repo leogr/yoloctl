@@ -181,12 +181,12 @@ func TestTableSpacersCopyNothing(t *testing.T) {
 		t.Fatalf("spacer rows %v", spacers)
 	}
 	for k, line := range []int{1, 4} {
-		p, ok := m.pointAt(5, spacers[k]-m.scroll+m.layout.bodyTop)
+		p, ok := m.pointAt(m.layout.transcriptX+5, spacers[k]-m.scroll+m.layout.bodyTop)
 		if !ok || p.line != line || p.lo != 0 || p.hi != 0 {
 			t.Fatalf("a press on spacer %d gave %+v, want the start of line %d", k, p, line)
 		}
 	}
-	drag(m, x0, y0, 5, spacers[1]-m.scroll+m.layout.bodyTop)
+	drag(m, x0, y0, m.layout.transcriptX+5, spacers[1]-m.scroll+m.layout.bodyTop)
 	if got, want := (*copied)[len(*copied)-1], logical(start, selPoint{key: key, line: 4}); got != want || !strings.Contains(got, "1 │ 2") {
 		t.Fatalf("a drag to the spacer after the table copied %q, want %q", got, want)
 	}
@@ -195,7 +195,7 @@ func TestTableSpacersCopyNothing(t *testing.T) {
 		t.Fatalf("a drag to the spacer after the table quotes %q (%q)", m.Draft(), m.notice)
 	}
 	_ = m.SetDraft("")
-	sx, sy := 5, spacers[0]-m.scroll+m.layout.bodyTop
+	sx, sy := m.layout.transcriptX+5, spacers[0]-m.scroll+m.layout.bodyTop
 	ex, ey := cellOf(t, m, key, 3, len("1"))
 	drag(m, sx, sy, ex, ey)
 	m.quoteSelection()

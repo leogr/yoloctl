@@ -21,9 +21,11 @@ follow view shares its copy-on-release policy and notices), and
 [participants, settings and attachment](chat-participants.md) for people and
 guarded session access.
 
-[FACT] Layout: top band (space, channel, state, topic, unread, online count),
+[FACT] Layout: top band (space, channel, topic and state: no counts; the topic
+uses the room up to the state, ends in `…` when cut and then scrolls while the
+pointer is on it, like a clipped participant row),
 channel navigation (side rail or one-row strip above the transcript),
-transcript, optional Participants panel, composer band (divider with channel and
+optional Participants panel at the left, transcript, composer band (divider with channel and
 [filter](chat-filter.md) control, centered jump, and byte count or
 [status message](chat-status-line.md); reply row; draft; blank row) and footer. The band has dashboard colors, the `◈` icon and
 right-aligned state, no action buttons. Below minimum size, channel rows precede
@@ -87,9 +89,9 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 
 ## Sources
 
-1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L124) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `stoppedRecoveryShown`, `footer`.
+1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L131) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `stoppedRecoveryShown`, `footer`.
 2. <a id="source-2"></a> [Suggestions](../../internal/chatui/suggest.go#L31-L233) — `commands`, `refreshSuggest`, `refreshOpenSuggest`, `acceptSuggestion`.
-3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1297) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1307) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 5. <a id="source-5"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
 6. <a id="source-6"></a> [Host view regressions](../../cmd/yoloctl/chat_view_test.go#L1) — identities, agents, guarded request.
@@ -98,7 +100,7 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 9. <a id="source-9"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.
 10. <a id="source-10"></a> [Lookup regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — bound and recheck.
 11. <a id="source-11"></a> [First-row regression](../../internal/chatui/first_row_test.go#L82) — `TestChatFirstRowIsBlackInEveryState`; `topBar`, `View`, `linkPromptView` (link_prompt.go L43) and spaceview `FirstRow` (theme.go L79-L93).
-12. <a id="source-12"></a> [Copy button](../../internal/chatui/model.go#L1860) — `copyCode`, `activate` (`actCopyCode`) in mouse.go, the `hoverHint` case in hover.go; `codeblock_test.go`.
+12. <a id="source-12"></a> [Copy button](../../internal/chatui/model.go#L1878) — `copyCode`, `activate` (`actCopyCode`) in mouse.go, the `hoverHint` case in hover.go; `codeblock_test.go`.
 13. <a id="source-13"></a> [Drag pick](../../internal/chatui/selection_focus_test.go#L1-L168) — `mouseDown` sets `dragState.pick`, `mouseMove` picks at the first motion (mouse.go); six regressions.
 
 14. <a id="source-14"></a> [Human channel selection](../../internal/chatui/channels.go#L275) — `selectChannel` and `cycle`; user routes in model.go, mouse.go and overlay.go; `channel_select_test.go` exercises commands and membership results.

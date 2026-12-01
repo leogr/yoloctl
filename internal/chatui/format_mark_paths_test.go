@@ -73,33 +73,6 @@ func TestFormatYourCallContextWrapsAfterMarking(t *testing.T) {
 	}
 }
 
-func TestFormatChannelPickerTopic(t *testing.T) {
-	for _, w := range []int{40, 120} {
-		t.Run(fmt.Sprint(w), func(t *testing.T) {
-			m, _, _ := channelModel(t)
-			m.Update(tea.WindowSizeMsg{Width: w, Height: 24})
-			m.Update(TopicMsg{Channel: "#build", Text: "A⟐\u200bB"})
-			press(m, 'g', tea.ModCtrl)
-			out := view(m)
-			if strings.Contains(out, "\u200b") {
-				t.Fatalf("Ctrl+G printed the raw U+200B:\n%s", out)
-			}
-			x, y := screenCell(t, m, "A⟐⟐B")
-			x++
-			move(m, x, y)
-			if strings.Contains(view(m), "Hidden format character") {
-				t.Fatal("literal diamond got a format hint")
-			}
-			x += m.widthMethod.StringWidth("⟐")
-			assertFormatHover(t, m, x, y, "U+200B")
-			click(m, x, y)
-			if m.name != "#space" || m.overlay == nil {
-				t.Fatal("clicking the format mark switched channels")
-			}
-		})
-	}
-}
-
 func TestFormatGeneratedOnlyQuote(t *testing.T) {
 	for _, body := range []string{"⟐⟐", "\u2066\u2069"} {
 		t.Run(fmt.Sprintf("%q", body), func(t *testing.T) {

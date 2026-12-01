@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 	}
 	// The pointer over a preview's frame does not highlight it.
 	if row, ok := m.rowAt(y); ok && m.inTranscript(x, y) && !isPreviewRow(row) {
-		if act := m.transcriptAction(row, x); act.Kind != actNone {
+		if act := m.transcriptAction(row, m.transcriptCol(x)); act.Kind != actNone {
 			return hoverKey{area: hitTranscript, msg: row.key, act: act}
 		}
 	}
@@ -127,12 +128,22 @@ func hoverRuns(runs []run, on bool) []run {
 // wrapped link is underlined in every row of its message. Preview rows
 // never receive an underline, which would be drawn across the image.
 func (m *Model) hoverRow(row transcriptRow) []run {
+	runs := row.runs
+	if msg, ok := m.hoverPinMark(row); ok && !m.drag.active {
+		// A channel operator's blue mark on the message under the pointer.
+		runs = append(slices.Clone(runs), pinMarkRuns(spaceview.Style{FG: m.theme.Label, BG: row.fill}, msg.ID)...)
+		runs = fitRuns(m.widthMethod, runs, m.layout.transcriptWidth)
+		row.runs = runs
+	}
 	h := m.activeHover()
 	if h.area != hitTranscript || h.msg != row.key || isPreviewRow(row) {
-		return row.runs
+		return runs
 	}
 	var out []run
 	for i, r := range row.runs {
+		if r.Act.Kind == actPin {
+			continue // the mark is never underlined
+		}
 		if r.Act == h.act {
 			if out == nil {
 				out = append([]run(nil), row.runs...)
@@ -141,7 +152,7 @@ func (m *Model) hoverRow(row transcriptRow) []run {
 		}
 	}
 	if out == nil {
-		return row.runs
+		return runs
 	}
 	return out
 }
@@ -162,7 +173,7 @@ func iconSlot(wm ansi.Method, glyph string) string {
 
 // topHints name the top band's targets and what a click on each does.
 var topHints = map[string][2]string{
-	"channels": {"Channels", "click or Ctrl+G to choose a channel"},
+	"channels": {"Channels", "click or Ctrl+G to choose in the panel"},
 	"live":     {"Jump to latest", "click, Esc or Alt+End to return to the latest messages"},
 }
 
@@ -196,6 +207,11 @@ func (m *Model) hoverHint() []run {
 	case hitChannel:
 		if h.item < len(m.order) {
 			name, what = m.order[h.item], "click to show it"
+		}
+	case hitPanelView:
+		name, what = m.yourCallHeading(), "click or /waiting to see what waits on you"
+		if h.id == panelPinned {
+			name, what = "Pinned", "click to list the channel's pinned messages"
 		}
 	case hitPanelHead:
 		collapsed := m.channelsCollapsed

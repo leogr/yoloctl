@@ -17,6 +17,11 @@ const (
 // numbered past markdownview's shared intents (up to 8).
 const actPreview actionKind = 16
 
+// actPin is a message's pin mark ⊡ (value: the message's server ID),
+// numbered after actChoice (17) and actYourCall (18): it pins or unpins for a
+// channel operator, and opens Pinned for anyone else.
+const actPin actionKind = 19
+
 type rowKind int
 
 const (

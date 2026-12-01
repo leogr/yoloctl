@@ -36,8 +36,9 @@ func TestChannelsKeepSeparateDraftsAndUnread(t *testing.T) {
 	if v := m.views["#space"]; v.unread != 2 || len(m.messages) != 0 {
 		t.Fatalf("hidden arrivals count as unread there only: %d, visible %d", v.unread, len(m.messages))
 	}
-	if !strings.Contains(view(m), "2 elsewhere") {
-		t.Fatalf("the top band reports unread elsewhere:\n%s", view(m))
+	// The panel's #space row carries the count, mentions first (the top bar no longer does).
+	if _, row := lineWith(t, m, "#space "); !strings.Contains(row, " @1 ") || strings.Contains(view(m), "elsewhere") {
+		t.Fatalf("the panel reports the unread elsewhere:\n%s", view(m))
 	}
 	alt(m, '1')
 	if m.name != "#space" || m.Draft() != "for space" || m.unread != 0 || len(m.messages) != 2 || len(*sends) != 0 {

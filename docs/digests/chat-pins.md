@@ -1,14 +1,21 @@
 # Shared message pins
 
-Verification: `0dc213cd09c9d31b5f3136c34c2bfb2449549d12` and accompanying changes.
+Verification: `0dc213cd09c9d31b5f3136c34c2bfb2449549d12` and accompanying changes; the mark at `1f41b4b816e853904f8c96e60664204d504a89c6` and accompanying changes.
 
-[FACT] Native chat shows **Pinned** in the Channels picker (Ctrl+G) for
+[FACT] Native chat shows a **Pinned** row in the side panel for
 the current joined channel when the authenticated AIRC JSONL v2 ready object
-reports `channel_pins`. A missing field leaves ordinary chat available.
-A confirmed message has a Pinned marker once its scope has an affirmative
-pin observation. The picker scrolls with the focused row during keyboard
-navigation. [10](#source-10) Operators get **Pin** or **Unpin** in the selected
-message's action bar when its state is known. The operator test uses the
+reports `channel_pins`; it opens the channel's pins in the message area, beside
+the panel ("PINNED IN #name", with the count once every pin is listed), where
+Enter or a click opens one, and Esc or a panel row returns. A missing field leaves ordinary chat available.
+A confirmed message whose scope has an affirmative pin observation shows the
+mark `⊡` in orange at the end of its header, for everyone. The panel keeps
+the keyboard's row in view. [10](#source-10) For a channel
+operator, the pointer on any other confirmed message whose state is known
+shows a blue `⊡` there. A click on the mark, or Alt+T on the selected message,
+pins or unpins for an operator; anyone else's click on a pinned mark opens
+**Pinned**. The bar under the composer says `Alt+T pin` or `unpin` and lists no
+Pin or Unpin; the mark is never underlined. [2](#source-2) [11](#source-11)
+The operator test uses the
 current channel roster's account and nickname. The relay rechecks channel
 access before forwarding each operation. AIRC determines actual authority
 and acknowledges a mutation only after its effect. [1](#source-1) [2](#source-2)
@@ -38,12 +45,13 @@ rows do not create transcript messages or admit links or command cards.
 ## Sources
 
 1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L111-L136).
-2. <a id="source-2"></a> [Selected message pin action and operator check](../../internal/chatui/pins.go#L360-L398).
+2. <a id="source-2"></a> [Pin action, mark and operator check](../../internal/chatui/pins.go#L361-L442) — `pinnedMark`, `pinAction`, `pinMarkRuns`, `hoverPinMark`, `pinClick`, `changePin`.
 3. <a id="source-3"></a> [Typed request queue, correlation and complete batch](../../internal/chatstream/pins.go#L127-L265).
 4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
-6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L62-L312).
-7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1256).
+6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L63-L313).
+7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1203).
 8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L54-L79).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L201-L210).
-10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L642-L645).
+10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L601-L604).
+11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L546) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go.

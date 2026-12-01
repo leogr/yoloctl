@@ -145,7 +145,9 @@ func TestQuickReplyParticipantsPanelUsesVisibleButtons(t *testing.T) {
 				x, y := screenCell(t, m, " No ")
 				press(m, 'p', tea.ModCtrl)
 				frame := view(m)
-				visible := width == 55
+				// The panel opens over the left of the messages, where the
+				// buttons are: at every width here it covers them.
+				visible := false
 				if !m.rosterOverlay || strings.Contains(frame, "▸No ") != visible {
 					t.Fatalf("unexpected Participants frame:\n%s", frame)
 				}

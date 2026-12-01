@@ -64,7 +64,7 @@ func roleRow(t *testing.T, m *Model, account string) string {
 	t.Helper()
 	_, _, y := memberRows(t, m, account)
 	line := strings.Split(view(m), "\n")[y]
-	_, panel, ok := strings.Cut(line, "│")
+	panel, _, ok := strings.Cut(line, "│")
 	if !ok {
 		t.Fatalf("no panel on row %d: %q", y, line)
 	}
@@ -226,7 +226,7 @@ func TestMarqueeNeverStartsWithoutAClippedCard(t *testing.T) {
 	t.Run("scroll marks", func(t *testing.T) {
 		delays := marqueeDelays(t)
 		m := marqueeModel(t, longModel)
-		m.Update(tea.WindowSizeMsg{Width: 80, Height: 9})
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 13})
 		m.scrollRoster(1)
 		marks := 0
 		for y, line := range strings.Split(view(m), "\n") {
@@ -236,7 +236,7 @@ func TestMarqueeNeverStartsWithoutAClippedCard(t *testing.T) {
 			}
 		}
 		if marks == 0 || len(*delays) != 0 {
-			t.Fatal("a scroll mark is not a card and never scrolls its label")
+			t.Fatalf("a scroll mark is not a card and never scrolls its label (marks %d, delays %v):\n%s", marks, *delays, view(m))
 		}
 	})
 	t.Run("no motion", func(t *testing.T) {

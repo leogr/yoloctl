@@ -12,11 +12,14 @@ import (
 )
 
 // The Your call view draws a list of requests and the selected request's
-// detail. From yourCallSplitWidth columns they sit side by side; below it the
-// list is shown alone, and Enter or a click opens the selected request at
-// full width. Opening or selecting a request never moves the list.
+// detail in the message area. From yourCallSplitWidth columns of screen, and
+// yourCallSplitArea of that area (a 54-column detail beside the list), they
+// sit side by side; otherwise the list is shown alone, and Enter or a click
+// opens the selected request at the area's full width. Opening or selecting
+// a request never moves the list.
 const (
 	yourCallSplitWidth = 100
+	yourCallSplitArea  = 91
 	yourCallListWidth  = 36
 	// yourCallNameWidth caps a name's column in the list, as the view did
 	// before the list and detail; a longer name is cut in its middle.
@@ -24,7 +27,9 @@ const (
 )
 
 // yourCallSplit reports whether the list and the detail sit side by side.
-func (m *Model) yourCallSplit() bool { return m.width >= yourCallSplitWidth }
+func (m *Model) yourCallSplit() bool {
+	return m.width >= yourCallSplitWidth && m.transcriptWidth() >= yourCallSplitArea
+}
 
 // yourCallDetailShown reports whether the selected request's detail is drawn:
 // side by side, or opened below the split.
@@ -308,7 +313,17 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 			if i > 0 {
 				out = append(out, transcriptRow{kind: rowSpacer})
 			}
-			out = append(out, heading("STATUS NOT KNOWN", unknown))
+			// One Load newer messages on the heading settles the group.
+			h := heading("STATUS NOT KNOWN", unknown)
+			for _, label := range []string{" · Load newer messages", " · Load newer"} {
+				load := deco(label, spaceview.Style{FG: t.Label})
+				if hw := runsWidth(wm, h.runs[:2]); hw+runsWidth(wm, []run{load}) <= width {
+					h.runs = padRuns(wm, append(slicesCloneRuns(h.runs[:2]), load), width)
+					h.key = yourCallLoadAllKey
+					break
+				}
+			}
+			out = append(out, h)
 		}
 		dim := q.row.wait == nil && q.row.stage != stageOpen
 		key := q.row.key.extra()
@@ -354,7 +369,8 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 		sub := []run{deco(lead, spaceview.Style{BG: bg})}
 		what, whatFG := q.what, t.Text
 		if q.row.wait == nil && q.row.stage == stageUnknown {
-			what, whatFG = "newer messages are not loaded", t.Dim
+			// Each row keeps its question; the group's heading says the state.
+			whatFG = t.Dim
 		} else if dim {
 			// In resolution: what this person replied, and when.
 			what, whatFG = "you replied", t.Dim
@@ -616,6 +632,8 @@ func (m *Model) yourCallFlow(out []transcriptRow, row func(...run) transcriptRow
 // on the detail, the action under the pointer.
 func (m *Model) yourCallAt(x, y int) (questionKey, action, bool) {
 	o := m.yourCall
+	col := x // reply buttons are recorded in screen columns
+	x -= o.left
 	i := y - o.top - o.lead
 	if y < o.top || i >= o.height-o.lead || x < 0 || x >= o.width {
 		return questionKey{}, action{}, false
@@ -629,10 +647,12 @@ func (m *Model) yourCallAt(x, y int) (questionKey, action, bool) {
 		if j >= len(o.listRows) || o.listRows[j].key == "" {
 			return questionKey{}, action{}, false
 		}
+		if o.listRows[j].key == yourCallLoadAllKey {
+			return questionKey{}, action{Kind: actYourCall, Value: loadNewerAction, Extra: yourCallLoadAllKey}, true
+		}
 		k := o.listRows[j].key
 		return parseQuestionKey(k), action{Kind: actYourCall, Value: "row", Extra: k}, true
 	}
-	col := x
 	if o.listW > 0 {
 		if x == o.listW {
 			return questionKey{}, action{}, false // the separator
@@ -650,7 +670,7 @@ func (m *Model) yourCallAt(x, y int) (questionKey, action, bool) {
 // inYourCall reports whether a cell lies on the view's body as last drawn.
 func (m *Model) inYourCall(x, y int) bool {
 	o := m.yourCall
-	return o != nil && y >= o.top && y < o.top+o.height && x >= 0 && x < o.width
+	return o != nil && y >= o.top && y < o.top+o.height && x >= o.left && x < o.left+o.width
 }
 
 // yourCallWheel scrolls the terminal frame, list or detail under the pointer.
@@ -665,7 +685,7 @@ func (m *Model) yourCallWheel(x, y int, up bool) {
 		delta = -1
 	}
 	scroll, pinned := &o.detailScroll, &o.detailPinned
-	if o.listRows != nil && (o.listW == 0 || x < o.listW) {
+	if o.listRows != nil && (o.listW == 0 || x-o.left < o.listW) {
 		scroll, pinned = &o.listScroll, &o.listPinned
 	} else if m.yourCallPeekAt(x, y) {
 		m.peekPanY += delta
@@ -677,6 +697,7 @@ func (m *Model) yourCallWheel(x, y int, up bool) {
 
 func (m *Model) yourCallPeekAt(x, y int) bool {
 	o := m.yourCall
+	x -= o.left
 	if o.listW > 0 {
 		x -= o.listW + 1
 	}

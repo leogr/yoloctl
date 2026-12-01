@@ -246,13 +246,18 @@ replay; see [chat presence](../digests/chat-presence.md)),
 channel navigation retained at narrow widths (a one-row strip when no side panel
 is shown, outside the participant overlay) [17](#source-17),
 a composer status line that takes the byte counter’s place while a notice is shown [81](#source-81),
-shared message pins in the Channels picker, with a marker on pinned messages and
-Pin or Unpin actions for channel operators on a capable AIRC session [78](#source-78),
+a side panel at the left of the messages (channels with their counts, Your call
+and Pinned rows that open in the message area, Manage where available, then
+participants; Ctrl+G moves the keyboard to it, and no channel menu remains) under a
+top bar of space, channel, topic and state [17](#source-17),
+shared message pins in the panel's Pinned row, with the mark `⊡` on pinned messages,
+and for channel operators on a capable AIRC session a mark under the pointer
+and Alt+T to pin or unpin [78](#source-78),
 quick-reply questions (a final `choices` fence drawn as transcript chips, where
 an answer sends a literal reply immediately, the local account's confirmed reply
 disables the choices, and Write a reply opens the composer)
 [62](#source-62),
-a Your call view (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
+a Your call view (`/waiting` or the panel's row, in the message area; a list and the selected request side by side from 100 columns of screen and 91 of message area), of questions that mention the local
 account across joined channels' loaded history (with answers sent from the view,
 the question's context rendered like the transcript, Write a reply opening
 the question's composer, an answered question kept In resolution until a
@@ -321,7 +326,7 @@ admission and link action boundaries. Fixture tests establish component/adapter 
 host/VM integration. [15](#source-15) [58](#source-58) [59](#source-59) [16](#source-16) [57](#source-57) [17](#source-17) [18](#source-18) [19](#source-19) [20](#source-20) [39](#source-39) [40](#source-40)
 [FACT] Catalog refresh and pre-JOIN reads use the same fixed mode. Ending the
 chat connection cancels its reads. Background refresh triggers coalesce per
-connection, while each JOIN reads its own catalog. The channel picker says server application was not checked; `--catalog-read=observed`
+connection, while each JOIN reads its own catalog. The side panel says server application was not checked; `--catalog-read=observed`
 retains observed application diagnostics without automatic fallback. Catalogs
 grant no action authority. [18](#source-18)
 

@@ -16,8 +16,14 @@ import (
 // events map to the same rows and targets the user saw.
 type viewLayout struct {
 	bodyTop, bodyHeight int
-	transcriptWidth     int
-	panelMembers        []Member
+	// transcriptX is the transcript's first column: 0, or the panel's
+	// width and its divider when the panel is open on the left.
+	transcriptX     int
+	transcriptWidth int
+	// topicX and topicWidth are the top bar's cells for a topic cut to fit
+	// (0 when it fits or is not shown): the pointer there scrolls it.
+	topicX, topicWidth int
+	panelMembers       []Member
 	// cardWidth is the participants panel's width when it drew its two-row
 	// cards, else 0.
 	cardWidth int
@@ -53,6 +59,7 @@ const (
 	hitDetail     // a Show chip's detail above the footer: no action
 	hitFormatMark // a generated glyph with a hover hint
 	hitStatus     // the status message’s ✕ in the separator line
+	hitPanelView  // the panel's Your call or Pinned row; id is panelYourCall or panelPinned
 )
 
 // hit is one click target of the last frame, covering cells [x0, x1) of
@@ -159,15 +166,16 @@ func (m *Model) View() tea.View {
 	t := m.theme
 	m.hits = m.hits[:0]
 	lines := []string{m.topBar(w)}
+	topicX, topicWidth := m.layout.topicX, m.layout.topicWidth
 	if h >= 16 {
 		lines = append(lines, spaceview.StyleText(strings.Repeat("─", w), spaceview.Style{FG: t.Faint}))
 	}
-	// Your call covers the channel with its own body: no side panel, channel
-	// strip or composer is drawn, and the channel's layout is left as it
-	// was for when the view closes.
+	// Your call takes the message area with its own body, the panel kept
+	// beside it: no channel strip or composer is drawn, and the channel's
+	// layout is left as it was for when the view closes.
 	yourCall := m.yourCall != nil
 	panel := 0
-	if m.rosterOpen && !yourCall {
+	if m.rosterOpen {
 		panel = panelWidth(w)
 	}
 	if panel == 0 && len(m.order) > 1 && !yourCall {
@@ -227,10 +235,14 @@ func (m *Model) View() tea.View {
 
 	var scroll int
 	if yourCall {
-		// The whole width and every row above the notice and footer.
-		m.yourCall.top = top
-		transcript, tw = m.yourCallBody(w, bodyHeight), w
-		m.layout = viewLayout{}
+		// The message area and every row above the notice and footer.
+		tx := 0
+		if panel > 0 {
+			tx = panel + 1
+		}
+		m.yourCall.top, m.yourCall.left = top, tx
+		transcript = m.yourCallBody(tw, bodyHeight)
+		m.layout = viewLayout{transcriptX: tx}
 		m.reportShown(nil, false) // Your call covers the channel's cards
 	} else {
 		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
@@ -238,9 +250,15 @@ func (m *Model) View() tea.View {
 		m.keepOpenedChip(transcript, bodyHeight)
 		m.lastTranscript = transcript
 		m.reportShown(transcript[min(m.scroll, len(transcript)):min(m.scroll+bodyHeight, len(transcript))], true)
-		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptWidth: tw}
+		tx := 0
+		if panel > 0 {
+			tx = panel + 1
+		}
+		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptX: tx, transcriptWidth: tw}
 		scroll = m.scroll
 	}
+	m.layout.topicX, m.layout.topicWidth = topicX, topicWidth
+	tx := m.layout.transcriptX
 
 	var hl func(row transcriptRow) func(run) (int, int)
 	if m.sel != nil && m.yourCall == nil {
@@ -259,8 +277,8 @@ func (m *Model) View() tea.View {
 	var side []panelRow
 	if panel > 0 {
 		// Side panels list channels before allocating rows to participants.
-		rail := m.channelRail(panel)
-		side = append(rail, m.participantRows(members, panel, bodyHeight-len(rail), 0, true)...)
+		rail := m.panelTop(panel)
+		side = m.panelFollow(append(rail, m.participantRows(members, panel, bodyHeight-len(rail), 0, true)...), bodyHeight)
 	}
 	selStyle := m.selectionStyle()
 	focused := m.focusedChoice()
@@ -273,12 +291,12 @@ func (m *Model) View() tea.View {
 				f = hl(row)
 			}
 			runs := m.hoverRow(row)
-			m.trackFormatMarks(runs, 0, top+i, tw)
+			m.trackFormatMarks(runs, tx, top+i, tw)
 			if row.kind == rowDecor {
-				m.replyButtons = m.recordPaintedActions(m.replyButtons, runs, top+i, tw, isReplyButton)
+				m.replyButtons = m.recordPaintedActions(m.replyButtons, runs, tx, top+i, tw, isReplyButton)
 			}
 			if frame := m.referencePreviews.frame; frame != nil && !yourCall && row.kind == rowBody {
-				*frame = m.recordPaintedActions(*frame, runs, top+i, tw, isReference)
+				*frame = m.recordPaintedActions(*frame, runs, tx, top+i, tw, isReference)
 			}
 			if focused.Kind == actChoice && row.key == focused.Extra && slices.ContainsFunc(runs, func(r run) bool { return r.Act == focused }) {
 				runs = slices.Clone(runs)
@@ -287,27 +305,29 @@ func (m *Model) View() tea.View {
 			line = paint(m.widthMethod, runs, tw, row.fill, f, selStyle)
 		}
 		if panel > 0 {
-			line += spaceview.StyleText("│", spaceview.Style{FG: t.Faint})
+			// The panel is on the left: it, its divider, then the transcript.
 			var runs []run
 			if i < len(side) {
 				runs = side[i].runs
 				switch {
 				case side[i].head != "":
-					m.hits = append(m.hits, hit{x0: tw + 1, x1: w, y: top + i, area: hitPanelHead, id: side[i].head})
+					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitPanelHead, id: side[i].head})
 				case side[i].channel > 0:
-					m.hits = append(m.hits, hit{x0: tw + 1, x1: w, y: top + i, area: hitChannel, item: side[i].channel - 1})
+					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitChannel, item: side[i].channel - 1})
+				case side[i].view != "":
+					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitPanelView, id: side[i].view})
 				case side[i].member >= 0:
-					m.hits = append(m.hits, hit{x0: tw + 1, x1: w, y: top + i, area: hitPanel, item: side[i].member, id: memberKey(members[side[i].member])})
+					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitPanel, item: side[i].member, id: memberKey(members[side[i].member])})
 				}
 			}
 			runs = m.markLabels(runs)
-			m.trackFormatMarks(runs, tw+1, top+i, panel)
-			line += paint(m.widthMethod, runs, panel, 0, nil, selStyle)
+			m.trackFormatMarks(runs, 0, top+i, panel)
+			line = paint(m.widthMethod, runs, panel, 0, nil, selStyle) + spaceview.StyleText("│", spaceview.Style{FG: t.Faint}) + line
 		}
 		lines = append(lines, line)
 	}
 	if panel > 0 {
-		m.layout.panelX0, m.layout.panelX1 = tw+1, w
+		m.layout.panelX0, m.layout.panelX1 = 0, panel
 	}
 	if panel == 0 && m.rosterOverlay && !yourCall {
 		m.participantOverlay(members, lines, w, top, bodyHeight)
@@ -529,82 +549,67 @@ func (m *Model) topBar(w int) string {
 	case !m.connected:
 		state, stateFG = "◌ OFFLINE", t.Bad
 	}
-	type part struct {
-		runs []run
-		id   string
-	}
-	base := []run{deco(" "+spaceview.ChatIcon+" ", st(t.Room, true)), deco(oneLine(m.opts.Space), st(t.Bright, true)), deco(" ", st(0, false))}
-	channel := part{[]run{deco(m.name, st(t.Room, true))}, "channels"}
-	if m.yourCall != nil {
-		channel.runs = []run{deco(m.yourCallHeading(), st(t.Brand, true))}
-	}
-	if len(m.order) > 1 {
-		channel.runs = append(channel.runs, deco(" ▾", st(t.Dim, false)))
-	}
-	var extras []part
-	if label := m.availabilitySummary(); label != "" {
-		extras = append(extras, part{[]run{deco("  you: "+label, st(t.Dim, false))}, ""})
-	}
-	if m.members != nil {
-		count := fmt.Sprintf("  %d online", len(m.members))
-		away := 0
-		for _, mem := range m.members {
-			if mem.Away {
-				away++
-			}
-		}
-		if away > 0 {
-			count += fmt.Sprintf(" · %d away", away)
-		}
-		extras = append(extras, part{[]run{deco(count, st(t.Dim, false))}, ""})
-	}
-	if unread, mentions := m.otherUnread(); unread > 0 {
-		label := fmt.Sprintf("  %d elsewhere", unread)
-		if mentions > 0 {
-			label += fmt.Sprintf(" · %d for you", mentions)
-		}
-		extras = append(extras, part{[]run{deco(label, st(t.Brand, true))}, "channels"})
-	}
-	if m.unread > 0 {
-		label := fmt.Sprintf("  ↓ %d new", m.unread)
-		if m.unreadMentions > 0 {
-			label += fmt.Sprintf(" · %d for you", m.unreadMentions)
-		}
-		extras = append(extras, part{[]run{deco(label, st(t.Brand, true))}, "live"})
-	}
-	if m.source {
-		extras = append(extras, part{[]run{deco("  source view", st(t.Capability, true))}, ""})
-	}
-	if m.topic != "" {
-		topic := m.clipMarked(m.markedRuns(deco(m.topic, st(t.Text, false)), true), 48)
-		extras = append(extras, part{append([]run{deco("  ", st(t.Text, false))}, topic...), ""})
-	}
+	// The bar says where you are and whether you are connected: the space,
+	// the channel and its topic, then the state at the right. Counts and
+	// channels live in the panel; the jump to the latest messages is in the
+	// composer divider; the source view label is beside the filter chips.
 	right := []run{deco(state+" ", st(stateFG, true))}
 	budget := max(w-runsWidth(m.widthMethod, right)-1, 0)
-	parts := []part{{runs: base}, channel}
-	used := runsWidth(m.widthMethod, base) + runsWidth(m.widthMethod, channel.runs)
-	for _, p := range extras {
-		need := used + runsWidth(m.widthMethod, p.runs)
-		if need > budget {
-			break
+	icon := deco(" "+spaceview.ChatIcon+" ", st(t.Room, true))
+	// While Your call or Pinned is open the bar still names the channel
+	// they return to; the panel's selected row says what is open.
+	channelText := m.name
+	// The channel stays whole as long as it can: the space name gives way
+	// first.
+	room := budget - runsWidth(m.widthMethod, []run{icon})
+	space := oneLine(m.opts.Space)
+	if avail := room - m.widthMethod.StringWidth(channelText) - 1; m.widthMethod.StringWidth(space) > avail {
+		space = ""
+		if avail >= 2 {
+			space = truncate(m.widthMethod, oneLine(m.opts.Space), avail, "…")
 		}
-		parts = append(parts, p)
-		used = need
 	}
-	// Clip the summary before registering its visible targets. The status
-	// keeps one separating column even with a long space or channel name.
-	leftWidth := min(used, budget)
-	var left []run
-	x := 0
-	for _, p := range parts {
-		p.runs = m.markLabels(p.runs)
-		pw := runsWidth(m.widthMethod, p.runs)
-		if p.id != "" && x < leftWidth {
-			m.hits = append(m.hits, hit{x0: x, x1: min(x+pw, leftWidth), y: 0, area: hitTop, id: p.id})
+	left := []run{icon}
+	x := runsWidth(m.widthMethod, left)
+	if space != "" {
+		left = append(left, deco(space, st(t.Bright, true)), deco(" ", st(0, false)))
+		x += m.widthMethod.StringWidth(space) + 1
+	}
+	channelText = truncate(m.widthMethod, channelText, max(budget-x, 0), "…")
+	channel := m.markLabels([]run{deco(channelText, st(t.Room, true))})
+	if cw := runsWidth(m.widthMethod, channel); cw > 0 {
+		m.hits = append(m.hits, hit{x0: x, x1: x + cw, y: 0, area: hitTop, id: "channels"})
+		left = append(left, hoverRuns(channel, m.hovered(hitTop, 0, "channels"))...)
+		x += cw
+	}
+	if label := m.availabilitySummary(); label != "" {
+		if r := deco("  you: "+label, st(t.Dim, false)); x+runsWidth(m.widthMethod, []run{r}) <= budget {
+			left = append(left, r)
+			x += runsWidth(m.widthMethod, []run{r})
 		}
-		left = append(left, hoverRuns(p.runs, p.id != "" && m.hovered(hitTop, 0, p.id))...)
-		x += pw
 	}
+	m.layout.topicX, m.layout.topicWidth = 0, 0
+	if m.topic != "" {
+		sep := deco(" · ", st(t.Dim, false))
+		at := x + runsWidth(m.widthMethod, []run{sep})
+		if cells := budget - at; cells >= 2 {
+			left = append(left, sep)
+			topic := m.markLabels(m.markedRuns(deco(m.topic, st(t.Text, false)), true))
+			if runsWidth(m.widthMethod, topic) > cells {
+				// Cut, it scrolls while the pointer is on it.
+				m.layout.topicX, m.layout.topicWidth = at, cells
+				m.hits = append(m.hits, hit{x0: at, x1: at + cells, y: 0, area: hitTop, id: "topic"})
+				if text, ok := m.topicWindow(cells); ok {
+					topic = []run{deco(text, st(t.Text, false))}
+				} else {
+					topic = m.clipMarked(topic, cells)
+				}
+			}
+			left = append(left, topic...)
+			x = at + runsWidth(m.widthMethod, topic)
+		}
+	}
+	leftWidth := min(x, budget)
 	m.trackFormatMarks(left, 0, 0, leftWidth)
 	gap := w - leftWidth - runsWidth(m.widthMethod, right)
 	return paint(m.widthMethod, left, leftWidth, bg, nil, spaceview.Style{}) +
@@ -647,16 +652,23 @@ func (m *Model) composerDivider(w, y int) string {
 	// first, so the jump and the count behave as without it. Narrower, the
 	// keys, /filter and a filtered transcript's scope rows remain.
 	withChip := func(left []run, limit int) []run {
-		chip, ids, ok := m.filterChip(limit - runsWidth(m.widthMethod, left) - 1)
-		if !ok {
-			return left
+		out := left
+		if chip, ids, ok := m.filterChip(limit - runsWidth(m.widthMethod, left) - 1); ok {
+			x := runsWidth(m.widthMethod, left)
+			out = slicesCloneRuns(left)
+			for i, c := range chip {
+				cw := runsWidth(m.widthMethod, []run{c})
+				m.hits = append(m.hits, hit{x0: x, x1: x + cw, y: y, area: hitFilter, id: ids[i]})
+				out = append(out, hoverRuns([]run{c}, m.hovered(hitFilter, 0, ids[i]))...)
+				x += cw
+			}
 		}
-		out, x := slicesCloneRuns(left), runsWidth(m.widthMethod, left)
-		for i, c := range chip {
-			cw := runsWidth(m.widthMethod, []run{c})
-			m.hits = append(m.hits, hit{x0: x, x1: x + cw, y: y, area: hitFilter, id: ids[i]})
-			out = append(out, hoverRuns([]run{c}, m.hovered(hitFilter, 0, ids[i]))...)
-			x += cw
+		// The source view label follows the chips, where it fits.
+		if m.source {
+			label := deco(" source view ", spaceview.Style{FG: t.Capability, Bold: true})
+			if runsWidth(m.widthMethod, out)+runsWidth(m.widthMethod, []run{label})+1 <= limit {
+				out = append(slicesCloneRuns(out), label)
+			}
 		}
 		return out
 	}
@@ -946,7 +958,16 @@ func (m *Model) footer(w, y int) string {
 			x += cells + 1
 		}
 		if m.focus == focusMessages {
-			runs = append(runs, deco(" ←→ Enter · Esc", dim))
+			runs = append(runs, deco(" ←→ Enter · ", dim))
+			if a, ok := m.pinAction(msg); ok {
+				// Pin and Unpin left the bar for the message's own mark.
+				word := "pin"
+				if strings.HasPrefix(a.id, "unpin:") {
+					word = "unpin"
+				}
+				runs = append(runs, deco("Alt+T", spaceview.Style{FG: t.Label, Bold: true}), deco(" "+word+" · ", dim))
+			}
+			runs = append(runs, deco("Esc", dim))
 		}
 		m.trackFormatMarks(runs, 0, y, w)
 		return paint(m.widthMethod, runs, w, 0, nil, spaceview.Style{})
@@ -986,7 +1007,7 @@ func (m *Model) footer(w, y int) string {
 		defaultHints = true
 		status := m.composerStatus()
 		firstHint := hint{status.hintKey, status.hintAction}
-		hints = []hint{firstHint, {"Alt+Enter", "newline"}, {"@", "mention"}, {"Alt+↑", "messages"}, {"Ctrl+P", "participants"}, {"/help", "keys"}}
+		hints = []hint{firstHint, {"Alt+Enter", "newline"}, {"@", "mention"}, {"Alt+↑", "messages"}, {"Ctrl+P", "panel"}, {"/help", "keys"}}
 	}
 	build := func(hs []hint) []run {
 		runs := append(slices.Clone(chip), deco(" ", dim))
@@ -1076,24 +1097,37 @@ func (m *Model) suggestPopup(lines []string, w, composerTop int) {
 	}
 }
 
-// participantOverlay opens the participants panel over the right side of
-// the transcript on screens too narrow for a side panel.
+// participantOverlay opens the side panel (channels, then participants)
+// over the left of the transcript on screens too narrow for it beside the
+// messages: the same panel, not a second menu.
 func (m *Model) participantOverlay(members []Member, lines []string, w, top, height int) {
+	t := m.theme
 	pw := min(30, w)
-	x := w - pw
-	m.layout.panelX0, m.layout.panelX1 = x, w
-	rows := m.participantRows(members, pw, height, m.theme.Popup, false)
+	m.layout.panelX0, m.layout.panelX1 = 0, pw
+	rail := m.panelTop(pw)
+	rows := m.panelFollow(append(rail, m.participantRows(members, pw, height-len(rail), 0, true)...), height)
 	for i := range height {
 		var runs []run
 		if i < len(rows) {
 			runs = rows[i].runs
-			if rows[i].member >= 0 {
-				m.hits = append(m.hits, hit{x0: x, x1: w, y: top + i, area: hitPanel, item: rows[i].member, id: memberKey(members[rows[i].member])})
+			switch {
+			case rows[i].head != "":
+				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitPanelHead, id: rows[i].head})
+			case rows[i].channel > 0:
+				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitChannel, item: rows[i].channel - 1})
+			case rows[i].view != "":
+				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitPanelView, id: rows[i].view})
+			case rows[i].member >= 0:
+				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitPanel, item: rows[i].member, id: memberKey(members[rows[i].member])})
 			}
 		}
 		runs = m.markLabels(runs)
-		m.trackFormatMarks(runs, x, top+i, pw)
-		m.paintOverlayRow(lines, x, top+i, paint(m.widthMethod, runs, pw, m.theme.Popup, nil, spaceview.Style{}), w)
+		m.trackFormatMarks(runs, 0, top+i, pw)
+		box := paint(m.widthMethod, runs, pw, 0, nil, spaceview.Style{})
+		if pw < w {
+			box += spaceview.StyleText("│", spaceview.Style{FG: t.Faint})
+		}
+		m.paintOverlayRow(lines, 0, top+i, box, w)
 	}
 }
 

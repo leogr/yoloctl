@@ -572,9 +572,6 @@ func (m *Model) header(msg *Message, key string, w who, mark run, width int, sel
 	case w.human:
 		label("human", spaceview.Style{FG: t.Dim})
 	}
-	if m.pinnedMark(msg) {
-		label("▴ Pinned", spaceview.Style{FG: t.Brand})
-	}
 	label(msg.Time.Local().Format("15:04"), spaceview.Style{FG: t.Dim})
 	switch msg.Delivery {
 	case Pending:
@@ -586,6 +583,11 @@ func (m *Model) header(msg *Message, key string, w who, mark run, width int, sel
 	}
 	if m.source && msg.Replay {
 		label("history", spaceview.Style{FG: t.Dim})
+	}
+	if m.pinnedMark(msg) {
+		// A pinned message's mark, always and for everyone, at the end of
+		// its header: a click target of its own.
+		runs = append(runs, pinMarkRuns(spaceview.Style{FG: t.Brand, BG: bg}, msg.ID)...)
 	}
 	return transcriptRow{key: key, line: lineHeader, kind: rowHeader, runs: fitRuns(m.widthMethod, m.markLabels(runs), width), fill: bg}
 }

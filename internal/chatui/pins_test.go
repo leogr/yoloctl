@@ -48,8 +48,15 @@ func pinUpdate(m *Model, event chatstream.PinEvent) {
 	m.Update(PinResultMsg{Link: 1, Event: chatstream.Event{Channel: "#space", Pins: &event}})
 }
 
+// pinActionShown reports the pin action the selected message's mark and
+// Alt+T offer, by label (the bar under the composer no longer lists them).
 func pinActionShown(m *Model, label string) bool {
-	return slices.ContainsFunc(m.messageActions(), func(a messageAction) bool { return a.label == label })
+	msg := m.selectedMessage()
+	if msg == nil {
+		return false
+	}
+	a, ok := m.pinAction(msg)
+	return ok && a.label == label && !slices.ContainsFunc(m.messageActions(), func(a messageAction) bool { return pinActionID(a.id) })
 }
 
 func TestPinsCapabilityRoleAndConfirmedMutation(t *testing.T) {
@@ -68,16 +75,22 @@ func TestPinsCapabilityRoleAndConfirmedMutation(t *testing.T) {
 			m.pick(messageKey(row.Message))
 
 			frame := ansi.Strip(m.View().Content)
-			if mark := strings.Contains(frame, "▴ Pinned"); mark != test.capable {
+			if mark := strings.Contains(frame, pinMark); mark != test.capable || strings.Contains(frame, "▴ Pinned") {
 				t.Fatalf("frame marker=%v, capability=%v\n%s", mark, test.capable, frame)
 			}
 			if got := pinActionShown(m, "Unpin"); got != (test.capable && test.op) {
 				t.Fatalf("Unpin offered=%v for %+v", got, test)
 			}
-			m.runAction("unpin:" + firstPin)
+			press(m, 't', tea.ModAlt)
 			if !test.capable || !test.op {
-				if len(*requests) != 0 {
-					t.Fatalf("mutation without authority: %+v", *requests)
+				for _, r := range *requests {
+					if r.Action.Kind == chatstream.PinsAdd || r.Action.Kind == chatstream.PinsRemove {
+						t.Fatalf("mutation without authority: %+v", *requests)
+					}
+				}
+				// A member's Alt+T on a pinned message opens the Pinned list.
+				if test.capable && (m.overlay == nil || m.overlay.kind != overlayPinned) {
+					t.Fatalf("a member's Alt+T on a pinned message did not open Pinned: %+v", m.overlay)
 				}
 				return
 			}
@@ -92,7 +105,7 @@ func TestPinsCapabilityRoleAndConfirmedMutation(t *testing.T) {
 				t.Fatalf("Unpin ACK did not take effect: %q, %+v", m.notice, m.messageActions())
 			}
 			m.Update(MembersMsg{Channel: "#space", Members: []Member{{Nick: "human", Account: "human-id"}}})
-			m.runAction("pin:" + firstPin)
+			press(m, 't', tea.ModAlt)
 			if len(*requests) != 1 {
 				t.Fatal("stale operator action made a second request")
 			}
@@ -159,8 +172,8 @@ func TestPinnedViewOpensExactOlderMessageAndRefreshesExpiredEntry(t *testing.T) 
 			var lookups, windows []HistoryRequest
 			m.opts.LookupReference = func(r HistoryRequest) tea.Cmd { lookups = append(lookups, r); return nil }
 			m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd { windows = append(windows, r); return nil }
-			m.openOverlay(overlayState{kind: overlayChannels, index: len(m.order) + 1})
-			press(m, tea.KeyEnter, 0)
+			m.openPinned()
+			m.Update(tea.KeyPressMsg(tea.Key{})) // any update sends the read
 			if len(*requests) != 1 || (*requests)[0].Action.Kind != chatstream.PinsList || (*requests)[0].Action.Pins.Cursor != "*" {
 				t.Fatalf("opening Pinned did not read page one: %+v", *requests)
 			}
@@ -171,7 +184,7 @@ func TestPinnedViewOpensExactOlderMessageAndRefreshesExpiredEntry(t *testing.T) 
 			for _, width := range []int{32, 120} {
 				m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 				frame := ansi.Strip(m.View().Content)
-				if !strings.Contains(frame, "Pinned in #space") || !strings.Contains(frame, "Second decision") {
+				if !strings.Contains(frame, "PINNED IN #space") || !strings.Contains(frame, "Second decision") {
 					t.Fatalf("missing list at %d columns\n%s", width, frame)
 				}
 			}
@@ -314,11 +327,11 @@ func TestPinPickerKeepsKeyboardSelectionVisible(t *testing.T) {
 			for range len(m.order) {
 				press(m, tea.KeyDown, 0)
 			}
-			if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, "› Your call") {
+			if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, "›⏳ Your call") {
 				t.Fatalf("focused Your call is offscreen at 80×%d\n%s", height, frame)
 			}
 			press(m, tea.KeyPgDown, 0)
-			if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, "› Pinned") {
+			if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, "›⊡  Pinned") {
 				t.Fatalf("focused Pinned is offscreen at 80×%d\n%s", height, frame)
 			}
 			press(m, tea.KeyEnter, 0)

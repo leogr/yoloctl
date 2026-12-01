@@ -80,7 +80,7 @@ func TestChatCompactCopyAndQuoteHiddenText(t *testing.T) {
 		if row.key != "server:q" || row.line != 2 {
 			continue
 		}
-		x := 0
+		x := m.layout.transcriptX
 		for _, run := range row.runs {
 			if run.Tail > 0 {
 				endX, endY = x, i-m.scroll+m.layout.bodyTop

@@ -117,7 +117,7 @@ func TestDragStartPickKeepsAScrolledPosition(t *testing.T) {
 	}
 	m.View()
 	for range 30 {
-		m.Update(tea.MouseWheelMsg{X: 5, Y: m.layout.bodyTop + 1, Button: tea.MouseWheelUp})
+		m.Update(tea.MouseWheelMsg{X: m.layout.transcriptX + 5, Y: m.layout.bodyTop + 1, Button: tea.MouseWheelUp})
 	}
 	m.View()
 	if m.follow {

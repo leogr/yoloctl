@@ -134,7 +134,7 @@ func TestYourCallListsAddressedQuestionsAcrossChannelsOldestFirst(t *testing.T) 
 		t.Fatalf("/waiting opens the view over the current channel without reading others")
 	}
 	out := view(m)
-	for _, want := range []string{yourCallTitle + " (2)", "Which build?", "Ship it?", "▸Yes ", " Write a reply ", " Open message ", " Close "} {
+	for _, want := range []string{"QUESTIONS 2", "Which build?", "Ship it?", "▸Yes ", " Write a reply ", " Open message ", " Close "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -482,8 +482,8 @@ func TestYourCallOpenMessageAndPickerRow(t *testing.T) {
 	for range len(m.order) {
 		press(m, tea.KeyDown, 0)
 	}
-	if !strings.Contains(view(m), yourCallTitle+" (1)") {
-		t.Fatalf("the picker lists the view with its count:\n%s", view(m))
+	if _, row := lineWith(t, m, "Your call"); !strings.Contains(row, "›⏳ Your call") || !strings.Contains(strings.SplitN(row, "│", 2)[0], "1") {
+		t.Fatalf("the panel's keyboard is on the view's row, with its count:\n%s", view(m))
 	}
 	press(m, tea.KeyEnter, 0)
 	if m.yourCall == nil || m.name != "#space" {

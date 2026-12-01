@@ -193,7 +193,7 @@ func (m *Model) pointAt(x, y int) (selPoint, bool) {
 	i = min(max(i, 0), len(m.lastTranscript)-1)
 	row := m.lastTranscript[i]
 	if row.kind == rowBody {
-		col := min(max(x, 0), m.lastTextWidth+bodyIndent)
+		col := min(max(m.transcriptCol(x), 0), m.lastTextWidth+bodyIndent)
 		if y < l.bodyTop {
 			col = 0
 		}

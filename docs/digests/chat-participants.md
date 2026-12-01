@@ -1,20 +1,28 @@
 # Native chat participants, settings and attachment
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reconnect re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; collapsible lists re-read at `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; reference clicks re-read at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes; re-read cited sources when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reconnect re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; collapsible lists re-read at `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; reference clicks re-read at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes; re-read cited sources when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Panel on the left re-read at `47aa3f5b2f6dfd27f153cd79c1ce7a271824054f` and accompanying changes.
 
 [FACT] Participants sort operators, voiced, then others, case-folded; observed
 `@`/`+` modes, never inferred, precede names. The panel opens from 80 columns
-(22 wide, 28 from 100), keeping 48 transcript columns; narrower, Ctrl+P overlays
-it. With multiple channels, the channel rail remains above participants at both
-side-panel widths. In the side panel a click on a list's heading (`▾ CHANNELS`,
-`▾ PARTICIPANTS`) collapses it to that heading and count (`▸`), and the next
-expands it; Settings toggles each too. It lasts for the view; the overlay always
-lists. [19](#source-19) Without a side panel, a single clickable channel strip sits
+at the left of the transcript (22 wide, 28 from 100, then a `│` divider),
+keeping 48 transcript columns; every transcript click, hover and drag column
+is counted from after that divider (`transcriptCol`). Narrower, Ctrl+P opens
+the same panel, channels then participants, over the left of the transcript
+(30 wide, or the whole width below 30), and Esc closes it.
+[17](#source-17) With multiple channels, the channel rail remains above
+participants at both side-panel widths; under it come the server catalog's
+notice when there is one, the `⏳ Your call` and `⊡ Pinned` rows and Manage
+(`panelTop`, `viewRows`), and the participants heading carries
+`N · K away` at 28 cells, or a dim `N online · K away` row under it at 22.
+A click on a list's heading
+(`▾ CHANNELS`, `▾ PARTICIPANTS`) collapses it to that heading and count (`▸`),
+and the next expands it; Settings toggles each too. It lasts for the view.
+[19](#source-19) Without a side panel, a single clickable channel strip sits
 above the transcript and outside the participant overlay, including wide views
 with participants closed. It preserves channel order, slides to keep the current
 channel visible, abbreviates names, and shows unread/mention counts. A `+N`
-picker entry covers hidden channels on either side, with their unread/mention
-totals. Only below the minimum chat size does it use vertical channel rows,
+entry covers hidden channels on either side, with their unread/mention
+totals, and opens the panel. Only below the minimum chat size does it use vertical channel rows,
 keeping the current channel visible and taking priority over the resize hint. Each participant is a two-row card (glyph tile, mark, name and presence dot,
 then an identity line with model and effort for agent boxes) whatever the room
 size. An away member with no reason shows `away`. A failure in the detail row
@@ -79,8 +87,8 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 
 1. <a id="source-1"></a> [Participants](../../internal/chatui/roster.go#L17) — `sortedMembers`, `participantRows`, `scrollRoster`, `rosterShown`, `memberCard`; wheel routing `inRoster` in mouse.go, page keys in model.go `key`.
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L47) — `observeMembers`, `addPresence`, `presenceRows`.
-3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1297) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
-4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L470) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
+3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1307) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L437) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
 5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L578-L1148) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L270) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
@@ -91,11 +99,11 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 12. <a id="source-12"></a> [Lookup regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — bound and recheck.
 13. <a id="source-13"></a> [Attach lock wait](../../internal/spacelock/lock.go#L30-L73) — `AcquireWithWait`; the notice in cmd/yoloctl/space_operation.go L25-L32; the lookup in `callChatAttachTarget` (chat.go L122) and `resolveAttach`/`resolveAttachWith` (chat_view.go L993–L983).
 14. <a id="source-14"></a> [Opt-in live lookup](../../cmd/yoloctl/chat_attach_lock_live_test.go#L54) — `TestLiveChatAttachTargetAnswersWhileSpaceLockIsHeld`; run recipe in scripts/smoke/README.md.
-15. <a id="source-15"></a> [Nickname refresh](../../internal/chatui/overlay.go#L76-L86) — `refreshParticipantLabels` and suggest.go `refreshOpenSuggest` (L164–L192), called by `SessionMsg` (model.go L1075–L1116) and `catalog` (channels.go L457–L491); `TestNicknameSaveReconnectRefreshesOpenLabels` and `TestCatalogRenameRefreshesOpenCardAndSuggestions` in nickname_display_test.go; retained names in presence.go `observeMembers`/`addPresence` (L42–145); the host reconnect in cmd/yoloctl/chat_view.go `reconnect` and chat_open.go `inspectOrEnsureChat`.
+15. <a id="source-15"></a> [Nickname refresh](../../internal/chatui/overlay.go#L76-L86) — `refreshParticipantLabels` and suggest.go `refreshOpenSuggest` (L164–L192), called by `SessionMsg` (model.go L1085–L1126) and `catalog` (channels.go L445–L479); `TestNicknameSaveReconnectRefreshesOpenLabels` and `TestCatalogRenameRefreshesOpenCardAndSuggestions` in nickname_display_test.go; retained names in presence.go `observeMembers`/`addPresence` (L42–145); the host reconnect in cmd/yoloctl/chat_view.go `reconnect` and chat_open.go `inspectOrEnsureChat`.
 16. <a id="source-16"></a> [Scrolling regressions](../../internal/chatui/participants_scroll_test.go#L1) — `TestParticipantsScrollInsteadOfShrinking`, `TestParticipantsFitWithoutScrolling`, `TestParticipantsTinyPanelWithChannelRail`, `TestParticipantsPageKeysNeverSkip`: many participants at small heights, side panel and overlay, rail-squeezed panels, gap-free paging.
 
-17. <a id="source-17"></a> [Channel layout](../../internal/chatui/view.go#L124) — `View`, `compactChannels`; `channels_narrow_test.go` — width, clicks, overlay and minimum-height coverage.
+17. <a id="source-17"></a> [Channel layout](../../internal/chatui/view.go#L131) — `View`, `participantOverlay`, `compactChannels`; `inTranscript` and `transcriptCol` in mouse.go, Esc in model.go `escape`; `channels_narrow_test.go` — width, clicks, overlay and minimum-height coverage; `restyle_panel_test.go` — the panel on the left at 120, 100, 80 and 60 columns.
 
 18. <a id="source-18"></a> [Compact channel strip](../../internal/chatui/channel_strip.go#L10) — `channelStrip`, stable visible window, unread/mention totals and picker overflow.
 
-19. <a id="source-19"></a> [Collapsible lists](../../internal/chatui/roster.go#L1) — `panelHeading`, `toggleList`, `channelRail`, `participantRows`; view.go `hitPanelHead`; `panel_collapse_test.go`.
+19. <a id="source-19"></a> [Collapsible lists](../../internal/chatui/roster.go#L1) — `panelHeading`, `toggleList`, `channelRail`, `panelTop`, `viewRows`, `participantRows`; panel_focus.go (Ctrl+G: `panelItems`, `focusPanel`, `panelKey`, `panelFollow`); view.go `hitPanelHead`; `panel_collapse_test.go`.

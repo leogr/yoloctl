@@ -56,6 +56,91 @@ type panelRow struct {
 	member  int
 	channel int
 	head    string
+	// view names the view the row opens: panelYourCall, panelPinned or
+	// panelManage.
+	view string
+}
+
+// The panel's view rows, under the channels.
+const (
+	panelYourCall = "yourcall"
+	panelPinned   = "pinned"
+	panelManage   = "manage"
+)
+
+// panelTop is the panel's upper part: the channel rail (with more than one
+// channel), then the Your call and Pinned rows and a blank row.
+func (m *Model) panelTop(width int) []panelRow {
+	rows := m.channelRail(width)
+	// What the channel menu said about the server's catalog.
+	note := func(text string, fg spaceview.Color) {
+		for _, line := range wrapPlain(m.widthMethod, text, max(width-1, 1)) {
+			rows = append(rows, panelRow{member: -1, runs: []run{deco(" "+line, spaceview.Style{FG: fg})}})
+		}
+		rows = append(rows, panelRow{member: -1})
+	}
+	switch {
+	case m.catalogUnobserved:
+		note("Server application not checked; use chat status.", m.theme.Dim)
+	case !m.catalogApplied && m.catalogGeneration > 0:
+		note("The server has not loaded the latest channel catalog yet.", m.theme.Capability)
+	}
+	return append(rows, m.viewRows(width)...)
+}
+
+// viewRows are the panel's Your call and Pinned rows. Your call counts the
+// requests open for this person and those only not known, marked "?"
+// (never 0 while some are not known); Pinned counts the shown channel's
+// pinned messages once the room has listed them all, and shows only where
+// the room has pins. The open view's row carries the selection bar.
+func (m *Model) viewRows(width int) []panelRow {
+	t := m.theme
+	row := func(id, icon string, iconStyle spaceview.Style, label string, labelStyle spaceview.Style, count string, countStyle spaceview.Style, selected bool) panelRow {
+		bg := spaceview.Color(0)
+		mark := deco(" ", spaceview.Style{})
+		if selected {
+			bg = t.Raised
+			mark = deco("▌", spaceview.Style{FG: t.Brand, BG: bg})
+		}
+		if m.panelCursorOn(panelItem{channel: -1, view: id}) {
+			mark = deco("›", spaceview.Style{FG: t.Brand, BG: bg, Bold: true})
+		}
+		iconStyle.BG, labelStyle.BG, countStyle.BG = bg, bg, bg
+		runs := []run{mark, deco(iconSlot(m.widthMethod, icon), iconStyle), m.hoverRun(deco(label, labelStyle), m.hovered(hitPanelView, 0, id))}
+		if count != "" {
+			count += " "
+		}
+		pad := width - runsWidth(m.widthMethod, runs) - m.widthMethod.StringWidth(count)
+		if pad < 1 {
+			runs[2].Text = truncate(m.widthMethod, runs[2].Text, max(m.widthMethod.StringWidth(runs[2].Text)+pad-1, 1), "…")
+			pad = 1
+		}
+		runs = append(runs, deco(strings.Repeat(" ", pad), spaceview.Style{BG: bg}), deco(count, countStyle))
+		return panelRow{member: -1, view: id, runs: runs}
+	}
+	open, _, unknown := m.yourCallCounts()
+	count := ""
+	switch {
+	case unknown > 0:
+		count = fmt.Sprintf("%d?", open+unknown)
+	case open > 0:
+		count = fmt.Sprint(open)
+	}
+	rows := []panelRow{row(panelYourCall, "⏳", spaceview.Style{FG: t.Warn}, yourCallTitle, spaceview.Style{FG: t.Brand, Bold: true}, count, spaceview.Style{FG: t.Brand, Bold: true}, m.yourCall != nil)}
+	if m.pinsAvailable(m.cur) {
+		pinned := ""
+		if list := m.pins.list; list != nil && list.channel == m.name && list.loaded && list.next == "" {
+			pinned = fmt.Sprint(len(list.items))
+		}
+		shown := m.overlay != nil && m.overlay.kind == overlayPinned
+		rows = append(rows, row(panelPinned, "⊡", spaceview.Style{FG: t.Brand}, "Pinned", spaceview.Style{FG: t.Text, Bold: true}, pinned, spaceview.Style{FG: t.Dim}, shown))
+	}
+	if m.manageAvailable() {
+		// Channel management (add, archive, restore; teams and boxes).
+		shown := m.overlay != nil && m.overlay.kind == overlayManage
+		rows = append(rows, row(panelManage, "", spaceview.Style{}, "Manage…", spaceview.Style{FG: t.Brand, Bold: true}, "", spaceview.Style{}, shown))
+	}
+	return append(rows, panelRow{member: -1})
 }
 
 // panelHeading is a side panel list's heading: a disclosure mark, the
@@ -109,6 +194,9 @@ func (m *Model) channelRail(width int) []panelRow {
 			mark = deco(" ▌", spaceview.Style{FG: t.Brand, BG: bg})
 			nameStyle.BG, nameStyle.Bold = bg, true
 		}
+		if m.panelCursorOn(panelItem{channel: i}) {
+			mark = deco(" ›", spaceview.Style{FG: t.Brand, BG: bg, Bold: true})
+		}
 		runs := []run{mark, m.hoverRun(deco(name, nameStyle), m.hovered(hitChannel, i, ""))}
 		var badge []run
 		switch {
@@ -118,7 +206,7 @@ func (m *Model) channelRail(width int) []panelRow {
 			badge = []run{deco(fmt.Sprintf(" %d ", v.unread), spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true})}
 		case v.deleted:
 			badge = []run{deco(" deleted", spaceview.Style{FG: t.Faint, BG: bg})}
-		case v.membership == "left" || v.membership == "kicked":
+		case v.membership == "left" || v.membership == "kicked" || v.membership == "joining" || v.membership == "unknown":
 			badge = []run{deco(" "+v.membership, spaceview.Style{FG: t.Faint, BG: bg})}
 		}
 		pad := width - runsWidth(m.widthMethod, runs) - runsWidth(m.widthMethod, badge)
@@ -147,6 +235,27 @@ func (m *Model) participantRows(members []Member, width, height int, bg spacevie
 		return nil
 	}
 	count := fmt.Sprint(len(members))
+	away := 0
+	for _, mem := range members {
+		if mem.Away {
+			away++
+		}
+	}
+	// The online and away counts are on the heading where they fit (28
+	// cells), else on a dim row under it.
+	var summary []panelRow
+	if collapsible && m.members != nil {
+		long := fmt.Sprintf("%d online", len(members))
+		if away > 0 {
+			long += fmt.Sprintf(" · %d away", away)
+		}
+		switch {
+		case width >= 28 && away > 0:
+			count += fmt.Sprintf(" · %d away", away)
+		case width < 28:
+			summary = []panelRow{{member: -1, runs: []run{deco(" "+truncate(m.widthMethod, long, max(width-1, 1), "…"), spaceview.Style{FG: t.Dim, BG: bg})}}}
+		}
+	}
 	var heading panelRow
 	if collapsible {
 		heading = m.panelHeading("participants", "PARTICIPANTS", count, m.participantsCollapsed, width, bg)
@@ -161,7 +270,7 @@ func (m *Model) participantRows(members []Member, width, height int, bg spacevie
 			deco(count, spaceview.Style{FG: t.Dim, BG: bg}),
 		}}
 	}
-	rows := []panelRow{heading, {member: -1}}
+	rows := append(append([]panelRow{heading}, summary...), panelRow{member: -1})
 	if m.members == nil {
 		return append(rows, panelRow{member: -1, runs: []run{deco(" waiting for the room…", spaceview.Style{FG: t.Dim, BG: bg})}})
 	}
@@ -199,10 +308,11 @@ func (m *Model) participantRows(members []Member, width, height int, bg spacevie
 	// A page is the cards one screen shows while more are below (one row
 	// names them), so paging never skips a card.
 	m.layout.rosterPage = max((avail-1)/2, 1)
-	k := min(max(m.rosterScroll, 0), (len(cards)-avail+1)/2)
+	// The last position still shows the last card's name row.
+	k := min(max(m.rosterScroll, 0), max((len(cards)-avail+1)/2, 0), len(members)-1)
 	m.rosterScroll = k
 	if k > 0 {
-		rows[1] = more(fmt.Sprintf(" ▲ %d above", k))
+		rows[len(rows)-1] = more(fmt.Sprintf(" ▲ %d above", k))
 	}
 	rest := cards[2*k:]
 	if len(rest) <= avail {

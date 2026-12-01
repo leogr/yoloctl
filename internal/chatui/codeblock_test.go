@@ -18,7 +18,7 @@ func copyButtons(m *Model, key string) [][2]int {
 		if row.key != key {
 			continue
 		}
-		x := 0
+		x := m.layout.transcriptX
 		for _, r := range row.runs {
 			if r.Act.Kind == actCopyCode {
 				cells = append(cells, [2]int{x, i - m.scroll + m.layout.bodyTop})

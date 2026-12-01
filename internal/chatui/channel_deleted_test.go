@@ -50,9 +50,8 @@ func TestDeletedChannelViewStaysReadOnly(t *testing.T) {
 	if m.name != "#space" || !m.canSend() {
 		t.Fatal("deletion affected another channel")
 	}
-	m.openOverlay(overlayState{kind: overlayChannels})
 	if !strings.Contains(view(m), "deleted") {
-		t.Fatalf("the channel list does not mark the deleted channel:\n%s", view(m))
+		t.Fatalf("the panel does not mark the deleted channel:\n%s", view(m))
 	}
 }
 

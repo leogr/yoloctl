@@ -33,7 +33,7 @@ func runChipAt(m *Model) (x, y int, chip action) {
 		col := 0
 		for _, run := range row.runs {
 			if run.Act.Kind == markdownview.IntentRun {
-				return col, m.layout.bodyTop + i - m.scroll, run.Act
+				return m.layout.transcriptX + col, m.layout.bodyTop + i - m.scroll, run.Act
 			}
 			col += m.widthMethod.StringWidth(run.Text)
 		}

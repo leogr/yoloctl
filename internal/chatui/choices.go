@@ -132,6 +132,20 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	rows := []transcriptRow{{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent),
 		m.clipMarked(m.markedRuns(deco(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}), false), width)...)}}
 	confirmed := msg.ID != ""
+	// A closed question no longer offers its answers: it says how it was
+	// closed, where they were.
+	if st, closer, closed := m.questionClose(msg); closed && confirmed {
+		runs := append(slicesCloneRuns(indent), deco("closed", spaceview.Style{FG: t.Dim}))
+		if closer != nil {
+			label, fg := "✓ Done", t.OK
+			if st.Outcome == markdownview.StatusDismissed {
+				label, fg = "— Dismissed", t.Dim
+			}
+			runs = append(runs, deco(" · ", spaceview.Style{FG: t.Dim}), deco(label, spaceview.Style{FG: fg, Bold: true}),
+				deco(" · "+oneLine(m.identify(closer.Nick, closer.Account).name), spaceview.Style{FG: t.Dim}))
+		}
+		return append(rows, transcriptRow{key: key, line: line + 1, kind: rowDecor, runs: runs})
+	}
 	answer, answered := m.choiceAnswer(questionKey{m.name, msg.ID})
 	var buttons []run
 	for _, label := range append(slices.Clone(c.Labels), "") {
@@ -333,7 +347,8 @@ func isReplyButton(act action) bool {
 
 // recordPaintedActions follows the cells in a row as paint draws them.
 // Later layers cover any fragments they overwrite.
-func (m *Model) recordPaintedActions(spans []paintedActionSpan, runs []run, y, width int, match func(action) bool) []paintedActionSpan {
+// The row starts at screen column x0; spans hold screen columns.
+func (m *Model) recordPaintedActions(spans []paintedActionSpan, runs []run, x0, y, width int, match func(action) bool) []paintedActionSpan {
 	first := slices.IndexFunc(runs, func(r run) bool { return match(r.Act) })
 	if first < 0 {
 		return spans
@@ -346,7 +361,7 @@ func (m *Model) recordPaintedActions(spans []paintedActionSpan, runs []run, y, w
 		end := x + m.widthMethod.StringWidth(r.Text)
 		if end > x && match(r.Act) {
 			spans = append(spans, paintedActionSpan{
-				act: r.Act, y: y, x0: x, x1: min(end, width), covered: end > width,
+				act: r.Act, y: y, x0: x0 + x, x1: x0 + min(end, width), covered: end > width,
 			})
 		}
 		x = end

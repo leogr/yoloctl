@@ -2,7 +2,7 @@
 
 Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior.
 
-[FACT] In a host TUI's chat view the Channels dialog has a **Manage…** row; a
+[FACT] In a host TUI's chat view the side panel has a **Manage…** row under Your call and Pinned; a
 box's TUI offers none, since one of its reads, `box.run-target`, is host-only. It opens one dialog that lists the active channels, then
 the archived ones. A channel opens its **Team**: each member with
 "coordinator" when it is a channel operator that also holds

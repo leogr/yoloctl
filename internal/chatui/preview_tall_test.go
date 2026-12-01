@@ -102,7 +102,7 @@ func TestTallPreviewKeepsTheChipLineAcrossAShrink(t *testing.T) {
 			t.Fatalf("%s: a click in a pane with room moved the view", tc.name)
 		}
 		if tc.scrolledAway {
-			m.Update(tea.MouseWheelMsg{X: 10, Y: 10, Button: tea.MouseWheelUp})
+			m.Update(tea.MouseWheelMsg{X: m.layout.transcriptX + 10, Y: 10, Button: tea.MouseWheelUp})
 			view(m)
 		}
 		m.Update(tea.WindowSizeMsg{Width: 100, Height: 14})
@@ -246,7 +246,7 @@ func TestTallShrinkAfterScrollingThePictureAway(t *testing.T) {
 		if !strings.Contains(view(m), "tall.png") {
 			break
 		}
-		m.Update(tea.MouseWheelMsg{X: 10, Y: 10, Button: tea.MouseWheelUp})
+		m.Update(tea.MouseWheelMsg{X: m.layout.transcriptX + 10, Y: 10, Button: tea.MouseWheelUp})
 		if view(m); m.anchor != nil && *m.anchor == chip {
 			t.Fatal("scrolling away was pulled back to the chip")
 		}
