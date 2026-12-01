@@ -19,12 +19,12 @@ func TestNoticeBellCtrlNOpensFocused(t *testing.T) {
 	if !m.noticeFocused {
 		t.Fatal("palette Ctrl+N did not focus notices")
 	}
-	if m.unreadNotices() != 0 || m.noticeChip() != "❶!" {
-		t.Fatal("viewing should mark the notice read and retain the bell")
+	if m.attentionNoticeCount() != 0 || m.noticeChip() != "Notices" {
+		t.Fatal("viewing should mark the notice read and retain the history control")
 	}
 }
 
-func TestNoticeBellCountsRetainedEntriesUntilDismissed(t *testing.T) {
+func TestNoticeBellCountsUnreadAttentionAndRetainsHistory(t *testing.T) {
 	m := newTestModel(t, 120, 30)
 	m.ctxSpace = "fixture"
 	m.postNotice(prettylog.KindWarn, "first")
@@ -49,26 +49,26 @@ func TestNoticeBellCountsRetainedEntriesUntilDismissed(t *testing.T) {
 	// The repeated second notice still occupies just one history entry.
 	expectChip("❷!")
 	clickBell()
-	if !m.noticeFocused || m.unreadNotices() != 1 {
+	if !m.noticeFocused || m.attentionNoticeCount() != 1 {
 		t.Fatal("bell click did not open and mark the newest notice read")
 	}
-	expectChip("❷!")
+	expectChip("❶!")
 	press('‹', "‹")
-	if m.noticeIndex != 0 || m.unreadNotices() != 0 {
+	if m.noticeIndex != 0 || m.attentionNoticeCount() != 0 {
 		t.Fatal("paging did not mark the remaining notice read")
 	}
 	press(tea.KeyEscape, "")
 	if m.noticeVisible {
 		t.Fatal("Esc did not close the popup")
 	}
-	expectChip("❷!")
+	expectChip("Notices")
 	clickBell()
 	if !m.noticeFocused {
 		t.Fatal("click could not reopen fully read notice history")
 	}
 
 	press(tea.KeyEnter, "")
-	expectChip("❶!")
+	expectChip("Notices")
 	press(tea.KeyEnter, "")
 	expectChip("")
 	if m.noticeVisible {
@@ -99,7 +99,7 @@ func TestNoticeBellExpiryRetainsQueueAndFencesOldTimers(t *testing.T) {
 	m := newTestModel(t, 120, 30)
 	m.postNotice(prettylog.KindWarn, "first")
 	first := m.noticeEpoch
-	if !m.noticeVisible || m.noticeFocused || m.unreadNotices() != 1 {
+	if !m.noticeVisible || m.noticeFocused || m.attentionNoticeCount() != 1 {
 		t.Fatal("arrival is not an unread unfocused popup")
 	}
 	now = now.Add(7 * time.Second)
@@ -116,20 +116,20 @@ func TestNoticeBellExpiryRetainsQueueAndFencesOldTimers(t *testing.T) {
 	}
 	now = now.Add(6 * time.Second)
 	_, _ = m.Update(noticeExpireMsg(second))
-	if m.noticeVisible || len(m.notices) != 2 || m.unreadNotices() != 2 {
+	if m.noticeVisible || len(m.notices) != 2 || m.attentionNoticeCount() != 2 {
 		t.Fatal("expiry erased history/unread state")
 	}
 	m.focusPalette = true
 	m.pal.Insert("kept draft")
 	m.openToast()
-	if !m.noticeFocused || !m.noticeVisible || m.unreadNotices() != 1 || !m.noticeUntil.IsZero() {
+	if !m.noticeFocused || !m.noticeVisible || m.attentionNoticeCount() != 1 || !m.noticeUntil.IsZero() {
 		t.Fatal("manual open failed to mark current read/stop auto expiry")
 	}
 	m.noticeSelected = 1
 	index, selected := m.noticeIndex, m.noticeSelected
 	m.postNotice(prettylog.KindError, "arrived during review")
 	_, _ = m.Update(noticeExpireMsg(second))
-	if !m.noticeFocused || !m.noticeVisible || m.noticeIndex != index || m.noticeSelected != selected || m.unreadNotices() != 2 {
+	if !m.noticeFocused || !m.noticeVisible || m.noticeIndex != index || m.noticeSelected != selected || m.attentionNoticeCount() != 2 {
 		t.Fatal("arrival/old expiry disturbed explicit review")
 	}
 	_, _ = m.Update(key(tea.KeyEscape, 0, ""))
@@ -152,7 +152,7 @@ func TestNoticeBellMouseOpenOutsideCloseAndSiblingPopup(t *testing.T) {
 	}
 	_, _ = m.Update(click(x, 0))
 	_, _ = m.Update(releaseAt(x, 0))
-	if !m.noticeFocused || m.unreadNotices() != 0 {
+	if !m.noticeFocused || m.attentionNoticeCount() != 0 {
 		t.Fatal("bell did not focus/mark read")
 	}
 	_, _ = m.Update(click(1, m.height-1))
@@ -207,7 +207,7 @@ func TestNoticeBellButtonsTabPagesAndNoPrefixRoute(t *testing.T) {
 	}
 	_, _ = m.Update(key('‹', 0, "‹"))
 	_, _ = m.Update(tea.KeyReleaseMsg{Code: '‹'})
-	if m.noticeIndex != 0 || m.unreadNotices() != 0 {
+	if m.noticeIndex != 0 || m.attentionNoticeCount() != 0 {
 		t.Fatal("paging did not visit/mark read")
 	}
 	m.closeToast()
@@ -299,7 +299,7 @@ func TestNoticeBellCircledCountBoundaries(t *testing.T) {
 	} {
 		m := newTestModel(t, 120, 30)
 		for range tc.count {
-			m.notices = append(m.notices, toastNotice{unread: true})
+			m.notices = append(m.notices, toastNotice{kind: prettylog.KindWarn, unread: true})
 		}
 		if got := m.noticeChip(); got != tc.want {
 			t.Errorf("count %d: %q want %q", tc.count, got, tc.want)
@@ -344,5 +344,75 @@ func TestNoticeDropdownSharesSpacePickerAnchor(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestUIRulesNoticeAttentionCountAndInk(t *testing.T) {
+	m := newTestModel(t, 40, 20)
+	m.ctxSpace = "fixture"
+	m.postNotice(prettylog.KindOK, "Copied 5 characters")
+	if got := m.headerChipsStyled(); m.noticeChip() != "Notices" || !strings.HasPrefix(got, cDim+"Notices") {
+		t.Errorf("unread success should leave a neutral history control: %q", got)
+	}
+	m.postNotice(prettylog.KindWarn, "disk near capacity")
+	m.postNotice(prettylog.KindWarn, "disk near capacity")
+	m.postNotice(prettylog.KindUnknown, "delivery unknown")
+	if got := m.headerChipsStyled(); m.noticeChip() != "❷!" || !strings.HasPrefix(got, cOrange+cBold+"❷!") {
+		t.Errorf("expected two attention entries: %q", got)
+	}
+	x := m.width - 1 - ansi.StringWidth(m.headerChips())
+	_, _ = m.Update(click(x, 0))
+	_, _ = m.Update(releaseAt(x, 0))
+	if !m.noticeFocused || m.noticeChip() != "❶!" {
+		t.Errorf("viewing the unknown outcome should leave one unread warning: %q", m.noticeChip())
+	}
+	m.moveToast(-1)
+	if got := m.headerChipsStyled(); m.noticeChip() != "Notices" || !strings.HasPrefix(got, cDim+"Notices") {
+		t.Errorf("viewing the warning should leave neutral retained history: %q", got)
+	}
+}
+
+func TestUIRulesNoticeFocusMarksThePaintedButton(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	m.postNotice(prettylog.KindWarn, "problem")
+	m.openToast()
+	rows := ansi.Strip(strings.Join(m.toastLayout().rows, "\n"))
+	if !strings.Contains(rows, "▸Dismiss") {
+		t.Fatalf("focused Dismiss missing from the painted dialog:\n%s", rows)
+	}
+	_, _ = m.Update(key(tea.KeyEnter, 0, ""))
+	if len(m.notices) != 0 {
+		t.Fatal("focused button did not dismiss the notice")
+	}
+}
+
+func TestUIRulesBrowserWaitCountsUntilDelivery(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	const id, box = "callback", "gh"
+	m.Update(replyWaitingMsg{id: id, server: &callbackServer{}, box: box})
+	expectAttention := func(when string) {
+		t.Helper()
+		if got := m.headerChipsStyled(); m.noticeChip() != "❶!" || !strings.HasPrefix(got, cOrange+cBold+"❶!") {
+			t.Errorf("%s: live wait should count once with attention ink: %q", when, got)
+		}
+	}
+	expectAttention("before viewing")
+	x := m.width - 1 - ansi.StringWidth(m.headerChips())
+	m.Update(click(x, 0))
+	m.Update(releaseAt(x, 0))
+	if n := m.currentToast(); n == nil || n.unread || !m.noticeFocused {
+		t.Fatalf("click should acknowledge and focus the notice: %+v", n)
+	}
+	expectAttention("after viewing")
+	if got := ansi.Strip(strings.Join(m.toastLayout().rows, "\n")); !strings.Contains(got, "▸Cancel") {
+		t.Errorf("seen wait lost its Cancel button:\n%s", got)
+	}
+
+	m.Update(replyEndedMsg{id: id, box: box, outcome: callbackOutcome{kind: "delivered"}})
+	if got := m.headerChipsStyled(); m.noticeChip() != "Notices" || !strings.HasPrefix(got, cDim+"Notices") {
+		t.Errorf("delivery should leave a neutral history control: %q", got)
+	}
+	if len(m.notices) != 1 || m.notices[0].text != "Browser reply delivered to box gh." {
+		t.Fatalf("delivery should replace the wait with its receipt: %+v", m.notices)
 	}
 }

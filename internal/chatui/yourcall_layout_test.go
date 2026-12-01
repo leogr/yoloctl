@@ -88,7 +88,7 @@ func TestYourCallSplitsFrom100Columns(t *testing.T) {
 			t.Fatalf("%d columns: the detail is narrower than 63", w)
 		}
 		out := view(m)
-		if !strings.Contains(out, " Act here ") || !strings.Contains(out, " Attach to this session ") {
+		if !strings.Contains(out, "▸Act here ") || !strings.Contains(out, " Attach to this session ") {
 			t.Fatalf("%d columns: both terminal buttons whole:\n%s", w, out)
 		}
 	}
@@ -395,10 +395,21 @@ func twelveRequests(t *testing.T, width, height int) *Model {
 }
 
 // findCell is the cell where text first appears on the drawn screen.
+// A padded button can paint its focus mark in the leading cell.
 func findCell(m *Model, text string) (int, int, bool) {
+	markedButton := ""
+	if len(text) > 2 && strings.HasPrefix(text, " ") && strings.HasSuffix(text, " ") {
+		markedButton = "▸" + text[1:]
+	}
 	for y, line := range screen(m) {
-		if c := strings.Index(line, text); c >= 0 {
-			return m.widthMethod.StringWidth(line[:c]), y, true
+		col := strings.Index(line, text)
+		if markedButton != "" {
+			if marked := strings.Index(line, markedButton); marked >= 0 && (col < 0 || marked < col) {
+				col = marked
+			}
+		}
+		if col >= 0 {
+			return m.widthMethod.StringWidth(line[:col]), y, true
 		}
 	}
 	return -1, -1, false
@@ -471,7 +482,7 @@ func TestYourCallStaysOpenWhenNarrowedWhileBusy(t *testing.T) {
 	m.yourCall.action = 0
 	press(m, tea.KeyEnter, 0) // Act here
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
-	if !m.acting || !m.yourCall.open || !strings.Contains(view(m), "◉ LIVE") {
+	if !m.acting || !m.yourCall.open || !strings.Contains(view(m), "Keys →") {
 		t.Fatalf("narrowing while acting: acting %v open %v\n%s", m.acting, m.yourCall.open, view(m))
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
@@ -597,13 +608,13 @@ func TestYourCallEdgeMatrix(t *testing.T) {
 				if !m.yourCallSplit() {
 					press(m, tea.KeyEnter, 0)
 				}
-				check("question open", " Signed build ")
+				check("question open", "▸Signed build ")
 				selectSol5(m)
 				if len(log.started) > 0 {
 					m.Update(PeekFrameMsg{Key: lastPeekKey(t, log), Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "  $ git tag -s v0.6.0", "\x1b[7m> 1. Yes\x1b[0m", "  2. No"}, Rows: 12, Cols: 72, CursorRow: 3, CursorVisible: true})
 				}
 				m.yourCall.action = 0
-				check("box", " Act here ")
+				check("box", "▸Act here ")
 				press(m, tea.KeyEnter, 0)
 				check("acting", "")
 				press(m, ']', tea.ModCtrl)

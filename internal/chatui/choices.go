@@ -151,6 +151,24 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	return rows
 }
 
+// paintButtonFocus replaces the leading padding cell so selection is visible
+// without changing either the wrapping or the action's hit cells.
+func (m *Model) paintButtonFocus(runs []run, focused action) {
+	st := spaceview.DialogButtonStyle(m.theme, true, false)
+	st.BG = m.theme.Brand
+	start := true
+	for i := range runs {
+		if runs[i].Act != focused {
+			continue
+		}
+		if start && strings.HasPrefix(runs[i].Text, " ") {
+			runs[i].Text = spaceview.DialogFocus + runs[i].Text[1:]
+		}
+		start = false
+		runs[i].Style = st
+	}
+}
+
 // wrapButtons keeps each button whole where it fits. A long button takes
 // its own rows, with each row retaining the full, original action.
 func (m *Model) wrapButtons(buttons []run, width int) [][]run {

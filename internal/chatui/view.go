@@ -282,11 +282,7 @@ func (m *Model) View() tea.View {
 			}
 			if focused.Kind == actChoice && row.key == focused.Extra && slices.ContainsFunc(runs, func(r run) bool { return r.Act == focused }) {
 				runs = slices.Clone(runs)
-				for j := range runs {
-					if runs[j].Act == focused {
-						runs[j].Style = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
-					}
-				}
+				m.paintButtonFocus(runs, focused)
 			}
 			line = paint(m.widthMethod, runs, tw, row.fill, f, selStyle)
 		}
@@ -526,7 +522,7 @@ func (m *Model) topBar(w int) string {
 	st := func(fg spaceview.Color, bold bool) spaceview.Style {
 		return spaceview.Style{FG: fg, BG: bg, Bold: bold}
 	}
-	state, stateFG := "◉ LIVE", t.OK
+	state, stateFG := "◉ Connected", t.OK
 	switch {
 	case m.reconnecting:
 		state, stateFG = "◌ CONNECTING", t.Brand
@@ -579,6 +575,7 @@ func (m *Model) topBar(w int) string {
 	if m.source {
 		extras = append(extras, part{[]run{deco("  source view", st(t.Capability, true))}, ""})
 	}
+	topicIndex := len(extras)
 	if m.topic != "" {
 		topic := m.clipMarked(m.markedRuns(deco(m.topic, st(t.Text, false)), true), 48)
 		extras = append(extras, part{append([]run{deco("  ", st(t.Text, false))}, topic...), ""})
@@ -587,12 +584,22 @@ func (m *Model) topBar(w int) string {
 	budget := max(w-runsWidth(m.widthMethod, right)-1, 0)
 	parts := []part{{runs: base}, channel}
 	used := runsWidth(m.widthMethod, base) + runsWidth(m.widthMethod, channel.runs)
-	for _, p := range extras {
-		if used+runsWidth(m.widthMethod, p.runs) > budget {
+	for i, p := range extras {
+		need := used + runsWidth(m.widthMethod, p.runs)
+		// The topic comes last. Its format hints stay reachable where
+		// dropping the decorative connection symbol lets it fit.
+		if i == topicIndex && need > budget && m.connected && !m.reconnecting {
+			compact := []run{deco("Connected ", st(stateFG, true))}
+			compactBudget := max(w-runsWidth(m.widthMethod, compact)-1, 0)
+			if need <= compactBudget {
+				right, budget = compact, compactBudget
+			}
+		}
+		if need > budget {
 			break
 		}
 		parts = append(parts, p)
-		used += runsWidth(m.widthMethod, p.runs)
+		used = need
 	}
 	// Clip the summary before registering its visible targets. The status
 	// keeps one separating column even with a long space or channel name.
@@ -933,10 +940,12 @@ func (m *Model) footer(w, y int) string {
 		x := runsWidth(m.widthMethod, runs)
 		for i, a := range m.messageActions() {
 			st := spaceview.Style{FG: t.Text, BG: t.Raised}
+			lead := " "
 			if i == m.actionIndex && m.focus == focusMessages && m.choiceFocus.Kind != actChoice {
-				st = spaceview.Style{FG: t.Bright, BG: t.Frame, Bold: true}
+				st = spaceview.DialogButtonStyle(t, true, false)
+				lead = spaceview.DialogFocus
 			}
-			chip := m.markedRuns(deco(" "+a.label+" ", st), !strings.HasPrefix(a.id, "choice:"))
+			chip := m.markedRuns(deco(lead+a.label+" ", st), !strings.HasPrefix(a.id, "choice:"))
 			cells := runsWidth(m.widthMethod, chip)
 			if x+cells+1 > w {
 				break

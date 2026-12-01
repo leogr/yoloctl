@@ -64,9 +64,9 @@ the frame moves that window one row at a time, including during Act here.
 Screen text is cleaned as message text
 is (tabs become spaces; CR, C1 controls and image placeholder cells never
 reach the host terminal); an empty screen says so. The window is drawn in
-a rounded frame, as the space view draws its boxes: "Read-only · NAME's
-screen" in the top border, or the chat header's green `◉ LIVE` and "keys go
-to NAME" while acting (the border then turns orange), the rows and columns
+a rounded frame, as the space view draws its boxes. The frame says
+`Preview` while read-only and `Keys → NAME` while keys go to the session.
+The border turns orange for live input. The rows and columns are
 shown on the right of the title or, when they do not fit, in the bottom
 border with the pan hint, in a short form ("2–11/12 · 1–27/120") when the
 long one does not fit. Each line is fitted to the host's display width: a

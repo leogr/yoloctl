@@ -140,7 +140,9 @@ func (p popup) render(width, rows int, bg string, theme spaceview.Theme) []strin
 		if i >= len(body) {
 			if len(p.Buttons) != 0 && p.buttonRow(line) {
 				for _, label := range p.Buttons {
-					line = strings.Replace(line, label, spaceview.DialogButton(theme, strings.TrimSpace(label), label == p.Selected, false, false), 1)
+					focused := label == p.Selected
+					button := spaceview.DialogButton(theme, strings.TrimSpace(label), spaceview.ButtonAppearance{Primary: focused, Focused: focused})
+					line = strings.Replace(line, label, button, 1)
 				}
 			} else if p.FooterStyle != nil {
 				line = p.FooterStyle(line, i-len(body))

@@ -146,7 +146,7 @@ func TestQuickReplyParticipantsPanelUsesVisibleButtons(t *testing.T) {
 				press(m, 'p', tea.ModCtrl)
 				frame := view(m)
 				visible := width == 55
-				if !m.rosterOverlay || strings.Contains(frame, " No ") != visible {
+				if !m.rosterOverlay || strings.Contains(frame, "▸No ") != visible {
 					t.Fatalf("unexpected Participants frame:\n%s", frame)
 				}
 				if mode == "reopened" {

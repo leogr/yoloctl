@@ -1,6 +1,6 @@
 # TUI notice history and auto-popup
 
-Verification: `bed24c41066911ae40a5f9c835122716c00f9263` and accompanying changes. Palette arrow routing re-verified at `f75fb9b22c2a9db0644f328c05d55e426bbe7d18` and accompanying changes. Retained bell counts verified at `ca5bf102bdbb658d2f41b8ead982c005ed2b2218` and accompanying changes. Waiting browser reply exception on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes.
+Verification: `bed24c41066911ae40a5f9c835122716c00f9263` and accompanying changes. Palette arrow routing re-verified at `f75fb9b22c2a9db0644f328c05d55e426bbe7d18` and accompanying changes. Attention counts verified at `b0aab37934d95a8e21ebecb4c9e8dc3d54a8afeb` and accompanying changes. Waiting browser reply exception on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes.
 
 [FACT] Outer feedback is an in-memory notice queue, separate from the header,
 standalone result and palette command output. Consecutive identical kind, text
@@ -17,14 +17,16 @@ its expiry from Init. During focused review, arrivals only update history/the
 bell: they do not retarget selection, steal focus or restart expiry.
 [1](#source-1) [2](#source-2) [3](#source-3)
 
-[FACT] The top bar shows circled counts of retained notices (`❶!` through
-`❿!`) before the space switch. A merged repeat counts as one entry. Above
-ten it shows circled buckets (`❿+!`, `❶⓿⓿+!`, and so on). Dismissing the last
-entry hides the badge. Its cells are reserved from palette editing and shared
-by paint and hit testing. Click the bell, or Ctrl+N while the palette is open,
-to open focused history. Ctrl+N is not intercepted in an agent pane or standalone
-attachment. Viewing or paging marks the current entry read. Unread entries and
-popup focus control emphasis. [2](#source-2) [3](#source-3)
+[FACT] The top bar counts unread warnings, errors and uncertain results. A
+browser reply counts while its Cancel is available, even after viewing. A
+successful outcome replaces the wait with a receipt. The count and ink use
+the same entries. A merged repeat counts once. Above ten the count uses
+circled buckets (`❿+!`, `❶⓿⓿+!`, and so on). Viewing or paging marks the
+current entry read. At zero, a neutral `Notices` control opens retained
+history. Dismissing the last entry hides the control. Its cells are reserved
+from palette editing and shared by paint and hit testing. Click it or use
+Ctrl+N in the palette to open focused history. Ctrl+N is not intercepted in an
+agent pane or standalone attachment. [2](#source-2) [3](#source-3)
 
 [FACT] Notice history and the space switch share popup opening/focus restoration:
 opening replaces a sibling popup, preserves the palette draft and respects
@@ -72,8 +74,8 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 ## Sources
 
 1. <a id="source-1"></a> [Queue and dialog](../../internal/tui/notices.go#L17) — capture, arrival, repeat, geometry, keys, mouse and dismissal.
-2. <a id="source-2"></a> [History popup](../../internal/tui/notice_popup.go#L1) — timer, choice selection, popup focus, `noticeChip` retained count, `headerChipsStyled` emphasis and `noticeBellHit` geometry.
-3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L1) — Init, Update expiry/paste, palette Ctrl+N, header/cursor. `TestNoticeBellCountsRetainedEntriesUntilDismissed` in notice_bell_test.go covers reading, closing, reopening and dismissal.
+2. <a id="source-2"></a> [History popup](../../internal/tui/notice_popup.go#L1) — timer, choice selection, popup focus, `attentionNoticeCount` and `noticeChipForCount`, `headerChipsStyled` emphasis and `noticeBellHit` geometry.
+3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L1) — Init, Update expiry/paste, palette Ctrl+N, header/cursor. `TestNoticeBellCountsUnreadAttentionAndRetainsHistory` in notice_bell_test.go covers reading, closing, reopening and dismissal.
 4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L101) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.
 5. <a id="source-5"></a> [Input regressions](../../internal/tui/notices_test.go#L1) — notice_dialog_test.go and notice_bell_test.go add focus, expiry, button, gesture, standalone and retained history controls.
 6. <a id="source-6"></a> [Shared dialog frame](../../internal/tui/spaceview/dialog.go#L10) — participant/notice border, background and button faces.
@@ -81,4 +83,4 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 8. <a id="source-8"></a> [Header dropdown anchor](../../internal/tui/popup.go#L10) — shared headerPopupOrigin for notice and space switch.
 9. <a id="source-9"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — the notice yields to the palette shortcuts after earlier input owners.
 10. <a id="source-10"></a> [Visit on tab removal](../../internal/tui/tabs/tabs.go#L92-L116) — `ClosePane` selects the new active tab and acknowledges attention through `Select`.
-11. <a id="source-11"></a> [Waiting browser reply](../../internal/tui/notice_popup.go#L122) — `closeToast` returns to it, `allToastChoices` offers Cancel, notices.go `toastMouse` passes outside presses; `TestStandaloneWaitingReplyKeepsCancelOnScreen` and `TestWaitingReplyNoticeLetsOutsideClicksThrough` in browser_reply_test.go.
+11. <a id="source-11"></a> [Waiting browser reply](../../internal/tui/notice_popup.go#L123) — `closeToast` returns to it, `allToastChoices` offers Cancel, notices.go `toastMouse` passes outside presses; `TestStandaloneWaitingReplyKeepsCancelOnScreen` and `TestWaitingReplyNoticeLetsOutsideClicksThrough` in browser_reply_test.go.

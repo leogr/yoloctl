@@ -2853,7 +2853,7 @@ func (m *model) tabStrip() string {
 	}
 	label := strings.TrimSpace(button)
 	if label != button {
-		button = spaceview.DialogButton(m.dialogTheme(), label, true, false, false)
+		button = spaceview.DialogButton(m.dialogTheme(), label, spaceview.ButtonAppearance{Primary: true})
 	}
 	return ansi.Truncate(b.String(), max(room, 0), "") + button
 }

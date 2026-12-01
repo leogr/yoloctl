@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
@@ -338,10 +339,14 @@ func (m *model) confirmClick(mo tea.Mouse) tea.Cmd {
 	_, top, _ := o.frame.layout(o.w, o.h)
 	if last := len(rows) - 1 - top; my >= top && my <= last && my >= last-strings.Count(buttons, "\n") {
 		line := ansi.Strip(rows[my])
-		for _, b := range []string{m.confirmCancelLabel(), m.confirmCloseLabel()} {
-			if i := strings.Index(line, b); i >= 0 {
+		for _, b := range o.frame.Buttons {
+			painted := b
+			if b == o.frame.Selected {
+				painted = spaceview.DialogFocus + b[1:]
+			}
+			if i := strings.Index(line, painted); i >= 0 {
 				x := ansi.StringWidth(line[:i])
-				if mx >= x && mx < x+len(b) {
+				if mx >= x && mx < x+ansi.StringWidth(painted) {
 					if b == m.confirmCloseLabel() {
 						return m.acceptConfirm()
 					} else {

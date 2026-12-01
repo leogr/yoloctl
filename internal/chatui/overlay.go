@@ -664,7 +664,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 			b.WriteString(spaceview.StyleText(strings.Repeat(" ", gap), bg))
 			bx += gap
 			m.hits = append(m.hits, hit{x0: bx, x1: bx + m.widthMethod.StringWidth(chip), y: y + len(box), area: hitOverlayButton, item: i})
-			b.WriteString(spaceview.DialogButton(t, label, i == 0, m.hovered(hitOverlayButton, i, ""), false))
+			b.WriteString(spaceview.DialogButton(t, label, spaceview.ButtonAppearance{Primary: i == 0, Hovered: m.hovered(hitOverlayButton, i, "")}))
 			bx += m.widthMethod.StringWidth(chip)
 		}
 		box = append(box, line(b.String()))

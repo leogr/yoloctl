@@ -61,7 +61,7 @@ func TestPeekFollowsTheSelectedTerminalRow(t *testing.T) {
 	key := log.started[0].Key
 	m.Update(PeekFrameMsg{Key: key, Lines: []string{"Wrote the release draft.", "Allow writing the generated file?", "1. Allow once    2. Deny"}, Rows: 24, CursorRow: 2, CursorVisible: true})
 	out := view(m)
-	for _, want := range []string{"Read-only · sol5's screen", "Allow writing the generated file?", "Attach to this session"} {
+	for _, want := range []string{"Preview · sol5's screen", "Allow writing the generated file?", "Attach to this session"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}
@@ -87,7 +87,7 @@ func TestPeekShowsLoadingAndUnavailable(t *testing.T) {
 	m, log := peekModel(t)
 	m.openYourCall()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
-	if !strings.Contains(view(m), "loading") {
+	if !strings.Contains(view(m), "Preview · loading…") {
 		t.Fatalf("loading:\n%s", view(m))
 	}
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Err: "no screen within a minute"})
@@ -124,7 +124,7 @@ func TestPeekLinesAreCleaned(t *testing.T) {
 		t.Fatalf("cleaned text:\n%s", view(m))
 	}
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Rows: 24})
-	if out := view(m); !strings.Contains(out, "Read-only screen · empty") || strings.Contains(out, "rows 1–0") {
+	if out := view(m); !strings.Contains(out, "Preview · empty") || strings.Contains(out, "rows 1–0") {
 		t.Fatalf("empty screen:\n%s", out)
 	}
 }
@@ -159,7 +159,7 @@ func TestPeekFitsASmallPane(t *testing.T) {
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Lines: lines, Rows: 24, CursorRow: 23, CursorVisible: true})
 	view(m)
 	out := view(m)
-	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Read-only · sol5") || !strings.Contains(out, "–24/24") {
+	if !strings.Contains(out, "Allow writing?") || !strings.Contains(out, "Preview · sol5") || !strings.Contains(out, "–24/24") {
 		t.Fatalf("40×12:\n%s", out)
 	}
 }
@@ -224,7 +224,7 @@ func lastPeekKey(t *testing.T, log *peekLog) string {
 func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 	m, log := livePeekModel(t)
 	m.yourCall.action = 0
-	if out := view(m); !strings.Contains(out, " Act here ") {
+	if out := view(m); !strings.Contains(out, "▸Act here ") {
 		t.Fatalf("live mode offers Act here:\n%s", out)
 	}
 	press(m, tea.KeyEnter, 0) // Act here
@@ -258,7 +258,7 @@ func TestActHereSendsOnlyLaterKeys(t *testing.T) {
 	if log.inputs[1].Key.Text != "y" || m.peekPanX != 8 {
 		t.Fatalf("a typed y is a key press with its text; Shift+→ panned: %+v pan %d", log.inputs[1].Key, m.peekPanX)
 	}
-	if !strings.Contains(view(m), "◉ LIVE · keys go to sol5") || m.yourCall == nil {
+	if !strings.Contains(view(m), "Keys → sol5") || m.yourCall == nil {
 		t.Fatalf("live view:\n%s", view(m))
 	}
 	m.Update(tea.KeyPressMsg(tea.Key{Code: ']', Mod: tea.ModCtrl}))
@@ -627,7 +627,7 @@ func TestScreenEndSameLaunchKeepsItsReason(t *testing.T) {
 
 // The screen is drawn in a rounded frame with one background: every framed
 // row has the same width, no screen cell carries the old grey patch, and
-// while keys go to the session the title shows the header's green LIVE.
+// while keys go to the session the title names their destination.
 func TestScreenIsFramedWithOneBackground(t *testing.T) {
 	m, log := livePeekModel(t)
 	m.Update(PeekFrameMsg{Key: log.started[0].Key, Styled: true, Lines: []string{"\x1b[1;33mAllow command?\x1b[0m", "", "\x1b[7m> 1. Yes \x1b[0m", "  2. No"}, Rows: 4, Cols: 40, CursorRow: 2, CursorVisible: true})
@@ -653,12 +653,12 @@ func TestScreenIsFramedWithOneBackground(t *testing.T) {
 		top := rows[0].runs
 		var live *run
 		for i := range top {
-			if top[i].Text == "◉ LIVE" {
+			if top[i].Text == "Keys → sol5" {
 				live = &top[i]
 			}
 		}
-		if acting != (live != nil) || live != nil && (live.Style.FG != m.theme.OK || !live.Style.Bold) {
-			t.Fatalf("acting %v: LIVE %+v", acting, live)
+		if acting != (live != nil) || live != nil && (live.Style.FG != m.theme.Brand || !live.Style.Bold) {
+			t.Fatalf("acting %v: destination %+v", acting, live)
 		}
 	}
 	check(false)

@@ -87,7 +87,7 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 
 ## Sources
 
-1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L124) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `statusRow`, `footer`.
+1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L124) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `stoppedRecoveryShown`, `footer`.
 2. <a id="source-2"></a> [Suggestions](../../internal/chatui/suggest.go#L31-L233) — `commands`, `refreshSuggest`, `refreshOpenSuggest`, `acceptSuggestion`.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1260) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.

@@ -79,7 +79,7 @@ example in its chat reference. The chat feature installs AIRC's own skill.
 7. <a id="source-7"></a> [Skill packaging](box-skills.md) — team skill and AIRC delivery.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L15) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
-9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L304-L353) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
+9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L322-L371) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
 10. <a id="source-10"></a> [Close mark](../../internal/markdownview/status.go#L1) — `ParseStatus`, `StatusDone`, `StatusDismissed`.
 11. <a id="source-11"></a> [Close mark tests](../../internal/markdownview/status_test.go#L1) — the recognition table, never both a question and a mark, and the unchanged code-block rendering.
 12. <a id="source-12"></a> [Answered choices](../../internal/chatui/choice_answered_test.go#L12) — rendered faces and cells, reply after an answer, live and replayed replies, leaving and returning to the sending account or room, jumps after eviction, both Your call layouts and exact reference previews.

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -142,21 +143,39 @@ func (m *model) ownPopupPress(button tea.MouseButton) {
 	}
 	m.mouseOwners[button] = mouseOwner{}
 }
-func (m *model) unreadNotices() int {
+func (m *model) attentionNoticeCount() int {
 	count := 0
-	for _, n := range m.notices {
-		if n.unread {
+	for i := range m.notices {
+		n := &m.notices[i]
+		// A browser reply still needs attention while Cancel is live,
+		// even after the person has read its notice.
+		if m.waitingReply(n) {
+			count++
+			continue
+		}
+		if !n.unread {
+			continue
+		}
+		switch n.kind {
+		case prettylog.KindWarn, prettylog.KindError, prettylog.KindUnknown:
 			count++
 		}
 	}
 	return count
 }
 
-// Notice counts use the same circled glyphs as tab numbers.
 func (m *model) noticeChip() string {
-	count := len(m.notices)
-	if m.standalone || count == 0 {
+	return m.noticeChipForCount(m.attentionNoticeCount())
+}
+
+// Notice counts use the same circled glyphs as tab numbers.
+func (m *model) noticeChipForCount(count int) string {
+	if m.standalone || len(m.notices) == 0 {
 		return ""
+	}
+	width := max(m.width-len([]rune(brandPrefix()))-3, 0)
+	if count == 0 {
+		return runewidth.Truncate("Notices", width, "")
 	}
 	label := circledNumber(count)
 	if count > 10 {
@@ -177,7 +196,7 @@ func (m *model) noticeChip() string {
 		}
 		label += "+"
 	}
-	return runewidth.Truncate(label+"!", max(m.width-len([]rune(brandPrefix()))-3, 0), "")
+	return runewidth.Truncate(label+"!", width, "")
 }
 func (m *model) headerChips() string {
 	bell, space := m.noticeChip(), m.contextChip()
@@ -187,9 +206,10 @@ func (m *model) headerChips() string {
 	return bell + space
 }
 func (m *model) headerChipsStyled() string {
-	bell, space := m.noticeChip(), m.contextChip()
+	count := m.attentionNoticeCount()
+	bell, space := m.noticeChipForCount(count), m.contextChip()
 	style := cDim
-	if m.unreadNotices() > 0 || m.noticeFocused {
+	if count > 0 {
 		style = cOrange + cBold
 	}
 	result := style + bell + cReset

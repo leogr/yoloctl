@@ -132,7 +132,7 @@ func TestFollowClosesAtOnceAndAttachAsks(t *testing.T) {
 		if m.confirm == nil || len(m.confirm.listed) != 1 || m.confirm.listed[0] != attachPane {
 			t.Fatalf("tab close should list only attach pane, got %v", m.confirm)
 		}
-		if !strings.Contains(view, "╭─ Close tab?") || !strings.Contains(popupText, "box attach coder --space dev") || strings.Contains(popupText, "follow notes.md") || !strings.Contains(popupText, " Keep   Close ") {
+		if !strings.Contains(view, "╭─ Close tab?") || !strings.Contains(popupText, "box attach coder --space dev") || strings.Contains(popupText, "follow notes.md") || !strings.Contains(popupText, "▸Keep   Close ") {
 			t.Fatalf("rendered tab popup should mention only attach:\n%s", popupText)
 		}
 		_, _ = m.Update(key(tea.KeyEscape, 0, ""))
@@ -152,7 +152,7 @@ func TestFollowClosesAtOnceAndAttachAsks(t *testing.T) {
 		// waits for confirmation.
 		_, _ = m.Update(key('w', tea.ModCtrl, ""))
 		view = ansi.Strip(m.View().Content)
-		if m.confirm == nil || m.confirm.pane != attachPane || !strings.Contains(view, "╭─ Close pane?") || !strings.Contains(view, "box attach coder --space dev") || !strings.Contains(view, " Keep   Close ") {
+		if m.confirm == nil || m.confirm.pane != attachPane || !strings.Contains(view, "╭─ Close pane?") || !strings.Contains(view, "box attach coder --space dev") || !strings.Contains(view, "▸Keep   Close ") {
 			t.Fatalf("attach pane should render Close pane? popup:\n%s", view)
 		}
 		_, _ = m.Update(key(tea.KeyEnter, 0, ""))
@@ -225,7 +225,7 @@ func TestConfirmPopupForATabAndItsPlace(t *testing.T) {
 	if !strings.HasPrefix(plain[0], "╭─ Close tab? ─") ||
 		!strings.Contains(body, nospace("box exec coder -- make test · its client ends; the remote side's outcome is unknown")) ||
 		!strings.Contains(body, nospace("box edit coder · unsaved changes are lost")) ||
-		!strings.Contains(plain[len(plain)-2], " Keep   Close ") {
+		!strings.Contains(plain[len(plain)-2], "▸Keep   Close ") {
 		t.Fatalf("popup:\n%s", strings.Join(plain, "\n"))
 	}
 	if !strings.Contains(raw[len(raw)-2], "48;5;67mKeep") {
@@ -266,7 +266,7 @@ func TestConfirmPopupMouse(t *testing.T) {
 		return 0, 0
 	}
 	_, _ = m.Update(key('w', tea.ModCtrl, ""))
-	x, y := at(confirmKeep)
+	x, y := at("▸Keep ")
 	_, _ = m.Update(click(x, y))
 	if m.confirm != nil || len(tab.Layout.Panes()) != 2 || m.mouseOwners[tea.MouseLeft].surface != nil {
 		t.Fatal("Keep keeps and the press stays consumed")
@@ -348,12 +348,12 @@ func TestConfirmPopupListScrolls(t *testing.T) {
 	m.confirm = &closeConfirm{tab: tab, current: tab, listed: listed, exited: map[*panes.Pane]bool{}}
 	view := overlayText
 	text := view(m)
-	if o := m.activeOverlay(); o.h > m.viewRows() || !strings.Contains(text, " Keep   Close ") || !strings.Contains(text, "job00") || strings.Contains(text, "job29") {
+	if o := m.activeOverlay(); o.h > m.viewRows() || !strings.Contains(text, "▸Keep   Close ") || !strings.Contains(text, "job00") || strings.Contains(text, "job29") {
 		t.Fatalf("bounded, buttons visible:\n%s", text)
 	}
 	_, _ = m.Update(key(tea.KeyDown, 0, ""))
 	_, _ = m.Update(key(tea.KeyDown, 0, ""))
-	if text = view(m); strings.Contains(text, "job01") || !strings.Contains(text, "job02") || !strings.Contains(text, " Keep ") {
+	if text = view(m); strings.Contains(text, "job01") || !strings.Contains(text, "job02") || !strings.Contains(text, "▸Keep ") {
 		t.Fatalf("↓ scrolls the list by row:\n%s", text)
 	}
 	_, _ = m.Update(key(tea.KeyUp, 0, ""))
@@ -376,7 +376,7 @@ func TestConfirmPopupListScrolls(t *testing.T) {
 	for range 200 {
 		_, _ = m.Update(key(tea.KeyDown, 0, ""))
 	}
-	if text = view(m); !strings.Contains(text, "unsaved changes are lost") || !strings.Contains(text, " Keep ") {
+	if text = view(m); !strings.Contains(text, "unsaved changes are lost") || !strings.Contains(text, "▸Keep ") {
 		t.Fatalf("a long entry's warning is reachable by row:\n%s", text)
 	}
 }

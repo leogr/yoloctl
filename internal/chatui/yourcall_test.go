@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 func question(to, prompt string) string {
@@ -27,13 +28,10 @@ func yourCallModel(t *testing.T) (*Model, *[]Outgoing) {
 // a person would aim at it: its column in cells and its row.
 func screenCell(t *testing.T, m *Model, text string) (int, int) {
 	t.Helper()
-	out := view(m)
-	for y, line := range strings.Split(out, "\n") {
-		if c := strings.Index(line, text); c >= 0 {
-			return m.widthMethod.StringWidth(line[:c]), y
-		}
+	if x, y, ok := findCell(m, text); ok {
+		return x, y
 	}
-	t.Fatalf("%q is not on screen:\n%s", text, out)
+	t.Fatalf("%q is not on screen:\n%s", text, view(m))
 	return -1, -1
 }
 
@@ -89,9 +87,10 @@ func TestYourCallDrawsWriteReplyWithChoiceButtons(t *testing.T) {
 			rows := strings.Split(m.View().Content, "\n")
 			choiceCells := renderedCells(rows[lastY])
 			replyCells := renderedCells(rows[replyY])
-			bg := choiceCells[lastX].bg
-			if bg == "" || replyCells[replyX].bg != bg || replyCells[replyX-1].bg != bg {
-				t.Fatalf("reply action did not draw with the choice button background:\n%s", view(m))
+			choiceBG := renderedCells(spaceview.StyleText("x", spaceview.Style{BG: m.theme.Frame}))[0].bg
+			replyBG := renderedCells(spaceview.StyleText("x", spaceview.Style{BG: m.theme.Raised}))[0].bg
+			if choiceCells[lastX].bg != choiceBG || replyCells[replyX].bg != replyBG || replyCells[replyX-1].bg != replyBG {
+				t.Fatalf("answer and reply actions did not draw their distinct button faces:\n%s", view(m))
 			}
 			click(m, replyX-1, replyY)
 			if m.yourCall != nil || m.name != "#space" || m.replyTo != "q" ||
@@ -122,7 +121,7 @@ func TestYourCallListsAddressedQuestionsAcrossChannelsOldestFirst(t *testing.T) 
 		t.Fatalf("/waiting opens the view over the current channel without reading others")
 	}
 	out := view(m)
-	for _, want := range []string{yourCallTitle + " (2)", "Which build?", "Ship it?", " Yes ", " Write a reply ", " Open message ", " Dismiss "} {
+	for _, want := range []string{yourCallTitle + " (2)", "Which build?", "Ship it?", "▸Yes ", " Write a reply ", " Open message ", " Dismiss "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}

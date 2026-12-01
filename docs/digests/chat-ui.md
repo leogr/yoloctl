@@ -10,7 +10,9 @@ supplies connection events, logical messages, correlated receipts, roster/topic
 snapshots and send/copy/link/attach/nickname/reconnect callbacks. It opens no
 connection, reads no credentials and owns no server lifecycle; it starts
 disconnected. `Outgoing.ID` correlates Pending, Confirmed, Rejected and
-Uncertain states; queue acceptance is not confirmation. [1](#source-1)
+Uncertain states; queue acceptance is not confirmation. The top bar labels
+the ready room link `Connected`. The topic follows other header information,
+including unread counts and mentions. [1](#source-1) [15](#source-15)
 
 [FACT] Trusted participant labels use the caller's saved room nickname
 (`Identity.Nick`), falling back to the live nick; canonical identity names are
@@ -85,3 +87,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L599-L602) — Cancel wording.
+15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L519).

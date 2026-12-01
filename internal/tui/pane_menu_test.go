@@ -524,7 +524,7 @@ func TestPopupsAnchorAtTheirPane(t *testing.T) {
 		!strings.Contains(ansi.Strip(m.View().Content), "Close pane?") {
 		t.Fatalf("the bar's ✕ asks at its own pane: %+v vs %+v", o, l)
 	}
-	bx, by := overlayFind(t, m, confirmKeep)
+	bx, by := overlayFind(t, m, "▸Keep ")
 	_, _ = m.Update(click(bx, by))
 	_, _ = m.Update(releaseAt(bx, by))
 	if m.confirm != nil || len(tab.Layout.Panes()) != 2 {
@@ -620,7 +620,7 @@ func TestNarrowPopupsKeepTheirBody(t *testing.T) {
 	c.paneNotice("the running commands changed: review the list again")
 	body := overlayBody(c)
 	if !strings.Contains(body, "boxexeccoder") || !strings.Contains(body, "therunningcommandschanged:reviewthelistagain") ||
-		!strings.Contains(overlayText(c), " Keep   Close ") {
+		!strings.Contains(overlayText(c), "▸Keep   Close ") {
 		t.Fatalf("the list, the whole notice and the buttons show:\n%s", overlayText(c))
 	}
 }

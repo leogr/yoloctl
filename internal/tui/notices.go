@@ -309,7 +309,8 @@ func (m *model) toastLayout() toastRect {
 		if row == len(buttonRows) {
 			buttonRows = append(buttonRows, "")
 		}
-		buttonRows[row] += style(strings.Repeat(" ", gap), theme.Text) + spaceview.DialogButton(theme, label, m.noticeFocused && i == selected, false, c.disabled)
+		focused := m.noticeFocused && i == selected
+		buttonRows[row] += style(strings.Repeat(" ", gap), theme.Text) + spaceview.DialogButton(theme, label, spaceview.ButtonAppearance{Primary: focused, Focused: focused, Disabled: c.disabled})
 		col += gap
 		hits = append(hits, toastButton{action: c.action, x: o.x + 2 + col, y: row, w: size})
 		col += size

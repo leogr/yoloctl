@@ -16,7 +16,10 @@ type DialogFrame struct {
 	Width  int
 }
 
-const DialogClose = "✕"
+const (
+	DialogClose = "✕"
+	DialogFocus = "▸"
+)
 
 // DialogCloseColumn is the painted close glyph's column within a framed
 // header, or -1 when the viewport is too narrow to draw it.
@@ -69,22 +72,31 @@ func (d DialogFrame) Footer(hint string) string {
 	return StyleText("╰", frame) + StyleText(text, Style{FG: t.Dim, BG: t.Popup}) + StyleText(strings.Repeat("─", max(d.Width-2-d.Method.StringWidth(text), 0))+"╯", frame)
 }
 
-// DialogButton uses the participant dialog's primary/secondary faces. Its
-// padding stays un-underlined on hover, and padding adds two cells to the rendered label width.
-func DialogButton(t Theme, label string, primary, hovered, disabled bool) string {
-	st := DialogButtonStyle(t, primary, disabled)
+// ButtonAppearance describes a dialog button's face and focus independently.
+type ButtonAppearance struct {
+	Primary, Hovered, Disabled, Focused bool
+}
+
+// DialogButton paints a label with two padding cells. A focused button uses
+// its leading cell for a mark, keeping the hit region the same width.
+func DialogButton(t Theme, label string, appearance ButtonAppearance) string {
+	st := DialogButtonStyle(t, appearance.Primary, appearance.Disabled)
 	face := st
-	if hovered && !disabled {
+	if appearance.Hovered && !appearance.Disabled {
 		face.Underline, face.Bold = true, true
 	}
-	return StyleText(" ", st) + StyleText(label, face) + StyleText(" ", st)
+	lead := " "
+	if appearance.Focused && !appearance.Disabled {
+		lead = DialogFocus
+	}
+	return StyleText(lead, st) + StyleText(label, face) + StyleText(" ", st)
 }
 
 // DialogButtonStyle is the same pill face for views that paint typed cells.
 func DialogButtonStyle(t Theme, primary, disabled bool) Style {
 	st := Style{FG: t.Text, BG: t.Raised}
 	if primary {
-		st = Style{FG: t.Bright, BG: t.Frame, Bold: true}
+		st = Style{FG: ix(232), BG: t.Frame, Bold: true}
 	}
 	if disabled {
 		st = Style{FG: t.Dim, BG: t.Raised}

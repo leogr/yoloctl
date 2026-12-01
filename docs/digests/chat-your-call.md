@@ -64,8 +64,9 @@ buttons and `Write a reply` follow the thread. [10](#source-10) Long labels wrap
 within their buttons. `Open message` and
 `Dismiss` are links. A box shows its wait,
 its report time under "reported at", its screen and its actions. The frame
-shows the whole screen when it fits. Wheel over the frame moves its screen
-window, including while LIVE. Elsewhere the wheel scrolls the list or detail
+shows the whole screen when it fits. It labels the read-only screen `Preview`
+and live input `Keys → NAME`. Wheel over the frame moves its screen window
+in both modes. Elsewhere the wheel scrolls the list or detail
 under the pointer. A focus move by key brings the action into view.
 A click acts on release over the same action. A list row selects or opens below
 the split and leaves Act here. Enter in the list opens the request.

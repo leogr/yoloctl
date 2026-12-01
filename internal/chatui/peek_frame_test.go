@@ -29,7 +29,7 @@ func TestYourCallTerminalFrameUsesHeightAndWheel(t *testing.T) {
 						press(m, tea.KeyEnter, 0) // Act here
 					}
 					out := view(m)
-					if m.acting != live || strings.Contains(out, "╭─ ◉ LIVE") != live {
+					if m.acting != live || strings.Contains(out, "╭─ Keys →") != live {
 						t.Fatalf("wrong frame mode:\n%s", out)
 					}
 					if !strings.Contains(out, last) {
@@ -134,7 +134,7 @@ func TestFrameFitsTheHostWidth(t *testing.T) {
 					if !strings.Contains(out, "Deny") {
 						t.Error("selected terminal option hidden")
 					}
-					if w >= 0 && live && strings.Count(out, "◉ LIVE") < 2 {
+					if w >= 0 && live && (!strings.Contains(out, "◉ Connected") || !strings.Contains(out, "Keys → sol5")) {
 						t.Error("live title hidden")
 					}
 				})

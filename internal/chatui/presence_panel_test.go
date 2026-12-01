@@ -136,7 +136,7 @@ func TestExplicitAwayAndBack(t *testing.T) {
 	}
 	set(true, "")
 	p, _ = presenceOf(m, "mopus")
-	if p.Availability != spacetelemetry.AvailabilityAway || presenceLabel(p) != "" {
+	if p.Availability != spacetelemetry.AvailabilityAway || presenceLabel(p) != "away" {
 		t.Fatalf("away without a reason = %+v %q", p, presenceLabel(p))
 	}
 	if d := m.presenceDot(p, false, 0); d.Style.FG != m.theme.Warn {

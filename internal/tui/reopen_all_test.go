@@ -90,12 +90,12 @@ fi
 			_, rows := overlayRows(m)
 			footer, _ := m.confirmButtons()
 			controls := strings.Join(rows[len(rows)-2-strings.Count(footer, "\n"):len(rows)-1], "\n")
-			if reads != 1 || strings.Count(controls, " Cancel ") != 1 || strings.Count(controls, " Start ") != 1 {
+			if reads != 1 || strings.Count(controls, "▸Cancel ") != 1 || strings.Count(controls, " Start ") != 1 {
 				t.Fatalf("expected one visible start confirmation, got %d reads:\n%s", reads, controls)
 			}
 			if tc.width != 0 {
 				m.Update(key(tea.KeyTab, 0, ""))
-				if !strings.Contains(m.View().Content, "48;5;67mStart") {
+				if frame := m.View().Content; !strings.Contains(frame, "48;5;67mStart") || !strings.Contains(ansi.Strip(frame), "▸Start ") {
 					t.Fatal("Tab did not highlight the whole Start button")
 				}
 			}
@@ -107,7 +107,7 @@ fi
 			} else {
 				label := " Start "
 				if tc.exit == "" {
-					label = " Cancel "
+					label = "▸Cancel "
 				}
 				clickReopenAction(t, m, o, rows, label)
 			}

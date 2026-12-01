@@ -29,11 +29,11 @@ face. The action labels stay on the rows that receive the mouse clicks.
 
 ## Sources
 
-1. <a id="source-1"></a> [Shared frame and action faces](../../internal/tui/spaceview/dialog.go#L19-L92) — `DialogCloseColumn`, `Header`, `Footer`, `DialogButton`.
-2. <a id="source-2"></a> [Outer popup](../../internal/tui/popup.go#L82-L165) — frame, footer and buttons.
+1. <a id="source-1"></a> [Shared frame and action faces](../../internal/tui/spaceview/dialog.go#L19-L105) — `DialogCloseColumn`, `Header`, `Footer`, `DialogButton`.
+2. <a id="source-2"></a> [Outer popup](../../internal/tui/popup.go#L82-L167) — frame, footer and buttons.
 3. <a id="source-3"></a> [Space view popup](../../internal/tui/spaceview/popup.go#L1042-L1118) — title, close target, actions and bottom border.
-4. <a id="source-4"></a> [Close confirmation input](../../internal/tui/confirm_close.go#L328-L356) — `confirmClick`.
-5. <a id="source-5"></a> [Notice dialog mouse input](../../internal/tui/notices.go#L462-L530) — `toastMouse`.
+4. <a id="source-4"></a> [Close confirmation input](../../internal/tui/confirm_close.go#L329-L361) — `confirmClick`.
+5. <a id="source-5"></a> [Notice dialog mouse input](../../internal/tui/notices.go#L463-L531) — `toastMouse`.
 6. <a id="source-6"></a> [Chat overlay paint and targets](../../internal/chatui/overlay.go#L621-L696) — `overlayLines`.
 7. <a id="source-7"></a> [Native Chat browser prompt](../../internal/chatui/link_prompt.go#L18-L48) — `linkPromptKey`, `linkPromptView`.
 8. <a id="source-8"></a> [Native Follow browser prompt](../../internal/followview/links.go#L149-L185) — `browserKey`, `browserView`.

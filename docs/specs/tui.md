@@ -1,5 +1,8 @@
 # TUI and host terminal boundaries
 
+See [UI wording, colour and marks](../digests/ui-rules.md) for native view feedback,
+focus and button faces.
+
 [FACT] `opensLiveSurface` owns routing to tabs versus palette results. The
 palette uses CLI subprocesses and completion, not an independent command API.
 Its editor keeps one row by converting whitespace to spaces and dropping other
@@ -507,10 +510,11 @@ checks transport behavior; it does not measure graphical parity. [4](#source-4)
 
 [FACT] New outer notices auto-open an unfocused dialog for about eight
 seconds (dashboard: top-right, below the header like the space switch), then
-hide while retained in history. The top-bar bell before the space switch counts
-retained entries and disappears after the last one is dismissed. Click it or
-use Ctrl+N in the palette to open focused history. Viewing marks the current
-entry read and preserves the count. Focused arrows/Tab
+hide while retained in history. The top-bar badge before the space switch
+counts unread warnings, errors and uncertain results, plus browser replies
+with a live Cancel control. Viewed entries remain reachable through neutral
+`Notices` when the count reaches zero. Click it or use Ctrl+N in
+the palette to open focused history. Focused arrows/Tab
 select buttons (including Dismiss), Enter runs the selection, and `‹`/`›` page
 notices. Esc/outside click closes without erasing history; an auto-popup click
 focuses it. Popup opening/closing shares space-switch focus restoration. New

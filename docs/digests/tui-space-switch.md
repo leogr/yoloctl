@@ -92,7 +92,7 @@ proof.
 4. <a id="source-4"></a> [TUI](../../internal/tui/tui.go#L253) — `Run`, `dispatch`, `startPane`, `Update`, `suggestionsCommand`, `completePalette`, `contextChip`.
 5. <a id="source-5"></a> [Completion subprocess](../../internal/tui/yoloctlcli/complete.go#L47) — `Complete`.
 6. <a id="source-6"></a> [Pane bindings](../../internal/tui/pane_prefix.go#L434) — `paneKeys`.
-7. <a id="source-7"></a> [Close confirmation](../../internal/tui/confirm_close.go#L68-L190) — aggregate confirmation, `closeEffect`, `checkConfirm`, labels.
+7. <a id="source-7"></a> [Close confirmation](../../internal/tui/confirm_close.go#L69-L191) — aggregate confirmation, `closeEffect`, `checkConfirm`, labels.
 8. <a id="source-8"></a> [Private requests](../../internal/tui/tab_requests.go#L19) — captured generation; `Update` validates generation and source membership.
 9. <a id="source-9"></a> [UI regressions](../../internal/tui/space_switch_test.go#L26) — `TestSpace*`.
 10. <a id="source-10"></a> [CLI regressions](../../cmd/yoloctl/space_pin_test.go#L17) — host/native/operator selection.

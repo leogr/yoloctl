@@ -504,10 +504,12 @@ func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcript
 	o := m.yourCall
 	var focused action
 	for n, a := range actions {
-		st := spaceview.Style{FG: t.Bright, BG: t.Raised, Bold: strings.HasPrefix(a.id, choiceActionPrefix)}
+		st := spaceview.Style{FG: t.Bright, BG: t.Raised}
+		if strings.HasPrefix(a.id, choiceActionPrefix) {
+			st = spaceview.DialogButtonStyle(t, true, false)
+		}
 		act := action{Kind: actYourCall, Value: a.id, Extra: o.sel.extra()}
 		if n == o.action {
-			st = spaceview.Style{FG: t.Bright, BG: t.Brand, Bold: true}
 			focused = act
 		}
 		items = append(items, run{Text: a.label, Style: st, Act: act})
@@ -517,6 +519,9 @@ func (m *Model) yourCallButtons(out []transcriptRow, row func(...run) transcript
 			if o.focusRow < 0 && focused.Kind != 0 && r.Act == focused {
 				o.focusRow = len(out)
 			}
+		}
+		if focused.Kind != 0 {
+			m.paintButtonFocus(runs, focused)
 		}
 		out = append(out, row(runs...))
 	}

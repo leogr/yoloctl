@@ -289,13 +289,20 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	}
 	dot := m.presenceDot(presence, active, bg)
 	dot.Text += " "
-	if room := width - runsWidth(m.widthMethod, name) - runsWidth(m.widthMethod, []run{dot}); room < 0 {
+	presenceRuns := []run{dot}
+	failure := m.rosterFailure(w, width, now)
+	if failure != "" && presence.Availability == spacetelemetry.AvailabilityAway {
+		presenceRuns = append(presenceRuns, deco("away ", spaceview.Style{FG: t.Warn, BG: bg}))
+	}
+	presenceWidth := runsWidth(m.widthMethod, presenceRuns)
+	if room := width - runsWidth(m.widthMethod, name) - presenceWidth; room < 0 {
 		name[4].Text = truncate(m.widthMethod, name[4].Text, max(m.widthMethod.StringWidth(name[4].Text)+room, 1), "…")
 	}
-	name = append(name, deco(strings.Repeat(" ", max(width-runsWidth(m.widthMethod, name)-2, 0)), spaceview.Style{BG: bg}), dot)
+	name = append(name, deco(strings.Repeat(" ", max(width-runsWidth(m.widthMethod, name)-presenceWidth, 0)), spaceview.Style{BG: bg}))
+	name = append(name, presenceRuns...)
 
-	if label := m.rosterFailure(w, width, now); label != "" {
-		return name, []run{deco("       "+label, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
+	if failure != "" {
+		return name, []run{deco("       "+failure, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
 	}
 	text := m.roleLine(w, presence)
 	role := []run{deco("       "+m.roleText(mem, text, roleCells(width)), spaceview.Style{FG: t.Dim, BG: bg})}
@@ -321,12 +328,14 @@ func (m *Model) presenceDot(p spacetelemetry.Presence, active bool, bg spaceview
 	return deco("●", spaceview.Style{FG: c, BG: bg})
 }
 
-// presenceLabel is the words beside a participant. The yellow dot already
-// marks away, so only its reason is needed.
+// presenceLabel gives away a word even when the member supplied no reason.
 func presenceLabel(p spacetelemetry.Presence) string {
 	switch {
 	case p.Availability == spacetelemetry.AvailabilityAway:
-		return oneLine(p.Detail)
+		if reason := oneLine(p.Detail); reason != "" {
+			return reason
+		}
+		return "away"
 	case p.Label != "" && p.Detail != "":
 		return p.Label + ": " + oneLine(p.Detail)
 	case p.Label != "":

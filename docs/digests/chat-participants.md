@@ -16,8 +16,9 @@ channel visible, abbreviates names, and shows unread/mention counts. A `+N`
 picker entry covers hidden channels on either side, with their unread/mention
 totals. Only below the minimum chat size does it use vertical channel rows,
 keeping the current channel visible and taking priority over the resize hint. Each participant is a two-row card (glyph tile, mark, name and presence dot,
-then an identity line: model and effort for agent boxes) whatever the room size;
-a closing note shows only with room. When the cards do not fit, the panel
+then an identity line with model and effort for agent boxes) whatever the room
+size. An away member with no reason shows `away`. A failure in the detail row
+moves the away cue to the name row. A closing note shows only with room. When the cards do not fit, the panel
 scrolls by whole cards below its fixed heading, with dim `▲ N above` / `▼ N more`
 rows: the wheel over the panel moves one card, Alt+PgUp/PgDn (or Shift+PgUp/PgDn)
 a page (the cards shown while more are below, so pages never skip one), and

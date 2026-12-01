@@ -206,7 +206,7 @@ func (m *model) endedButtonSlots() []endedButtonSlot {
 func (m *model) applyEndedButtons(base []string) {
 	for _, s := range m.endedButtonSlots() {
 		if s.y < len(base) {
-			label := spaceview.DialogButton(m.dialogTheme(), strings.TrimSpace(s.label), s.label != endedCloseButton, false, false)
+			label := spaceview.DialogButton(m.dialogTheme(), strings.TrimSpace(s.label), spaceview.ButtonAppearance{Primary: s.label != endedCloseButton})
 			if s.gapAfter {
 				label += " "
 			}

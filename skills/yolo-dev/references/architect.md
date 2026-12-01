@@ -6,6 +6,9 @@ spec and its cited digests. Compare reported behavior with the current
 implementation and existing parity tests, and use the repository evidence
 conventions when facts, inferences or runtime coverage differ.
 
+For a UI change in the yoloctl source checkout, use the rules in
+[`docs/digests/ui-rules.md`](../../../docs/digests/ui-rules.md).
+
 ## macOS review checklist
 
 Linux is the reference host; macOS (Lima) differs in details Linux hides.

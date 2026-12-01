@@ -84,4 +84,4 @@ acceptance. [12](#source-12) [13](#source-13)
 12. <a id="source-12"></a> [callback_owner_linux_test.go](../../internal/session/callback_owner_linux_test.go#L1) — reader tests; also callback_decision_test.go, callback_relay_linux_test.go, host_bridge_callback_linux_test.go, callback_server_test.go and `TestBrowserCallbackDialogChoices`.
 13. <a id="source-13"></a> [browser-reply.sh](../../scripts/smoke/browser-reply.sh#L1) — the relay cases through a confined box.
 14. <a id="source-14"></a> [protocol.go](../../internal/session/protocol.go#L67) — `frameCallbackSubmit`, `frameCallbackReply`, `frameCallbackCancel`.
-15. <a id="source-15"></a> [notice_popup.go](../../internal/tui/notice_popup.go#L30) — `allToastChoices`, `waitingReply`, `closeToast`; notices.go `dismissToast`, compact `[Cancel]`.
+15. <a id="source-15"></a> [notice_popup.go](../../internal/tui/notice_popup.go#L31) — `allToastChoices`, `waitingReply`, `closeToast`; notices.go `dismissToast`, compact `[Cancel]`.
