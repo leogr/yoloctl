@@ -174,6 +174,9 @@ func registerSpaceOperations(root *cobra.Command) {
 			active := holderUnitActiveFn(probe, container.New(space), args[0])
 			cancel()
 			if active {
+				if err := checkPresentedFastAttach(cmd, space, args[0]); err != nil {
+					return err
+				}
 				// Joining an existing holder has no setup mutation. If it
 				// disappears during the probe, fail this attach; never revive
 				// a session without taking the normal mutation lock. The
@@ -296,7 +299,7 @@ func registerSpaceOperations(root *cobra.Command) {
 		if presented != nil && commandMethod(cmd) == "space.stop" {
 			// Under the host lifecycle lock, before any drain or stop: the
 			// space is on the disk the chip showed.
-			if err := checkPresentedSpaceDisk(space); err != nil {
+			if err := checkPresentedSpaceDisk(space, "Nothing was stopped"); err != nil {
 				return err
 			}
 		}

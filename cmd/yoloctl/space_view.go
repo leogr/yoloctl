@@ -82,6 +82,15 @@ func runSpaceView(cmd *cobra.Command, args []string, interval time.Duration, mot
 	if err != nil {
 		return err
 	}
+	if presented != nil {
+		// A chip's space view: the space it showed, on the disk it showed.
+		if space != presented.Space {
+			return asUserError(fmt.Errorf("a chip opens the view of space %s only; nothing was opened", presented.Space))
+		}
+		if err := checkPresentedSpaceDisk(space, "Nothing was opened"); err != nil {
+			return err
+		}
+	}
 	if !term.IsTerminal(int(os.Stdout.Fd())) || !stdinIsTerminal(cmd.InOrStdin()) {
 		return asUserError(errors.New("space view needs an interactive terminal; use space show or box list for scripts"))
 	}

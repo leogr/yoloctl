@@ -189,7 +189,8 @@ would run it, with the space written in, and offers **Show** for a file view
 it can open. In a host TUI, `box list`, `box exec` on an ordinary running
 box, `box start`, `box stop` and `box restart` of an ordinary box, and the
 named reads (`box logs`, `show`, `inspect`, `session`, `diff`) of the pane's
-space also offer **▶ Run**, bound to the disk and box the chip shows [79](#source-79);
+space, and `box attach` of a running ordinary box and `space view`, which open
+their live view as the palette does, also offer **▶ Run**, bound to the disk and box the chip shows [79](#source-79);
 the controller checks both before the first effect. `box destroy`, `box
 recreate`, `box cache clear`, `box exec` on a privileged box or the chat
 server, a start or restart that launches a stopped privileged box, and the
@@ -569,7 +570,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2777-L2845) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2780-L2848) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).

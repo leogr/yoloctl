@@ -158,6 +158,11 @@ var runLines = map[string]runLine{
 	"box.inspect": {flags: map[string]bool{"space": true, "json": true}, args: oneBox, box: true},
 	"box.session": {flags: map[string]bool{"space": true, "json": true}, args: oneBox, box: true},
 	"box.diff":    {flags: map[string]bool{"space": true}, args: oneBox, box: true},
+	// The live views open in a tab as the palette opens them: attach joins
+	// a running ordinary box (never starts one), space view watches the
+	// space its argument names.
+	"box.attach": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
+	"space.view": {flags: map[string]bool{"interval": true, "no-motion": true}, args: oneSpace},
 	// Host commands (2b-3): always asked first.
 	"box.cp":     {flags: map[string]bool{"space": true, "overwrite": true}, args: cpArgs, box: true, confirm: true},
 	"space.list": {flags: map[string]bool{"json": true}, args: noArgs, confirm: true},
@@ -190,8 +195,11 @@ func hostWide(method string, flags map[string][]string) bool {
 // flagClassed reports whether a line's warning comes from its flags alone,
 // so its class must be exactly the one they give.
 func flagClassed(method string) bool {
-	return method == "box.list" || method == "space.list" || method == "space.stop" || method == "box.cp"
+	return method == "box.list" || method == "space.list" || method == "space.stop" || method == "box.cp" || method == "space.view"
 }
+
+// liveLines open a live view: the TUI opens them as the palette would.
+var liveLines = map[string]bool{"box.attach": true, "space.view": true}
 
 // lineWarning is presentWarning for a parsed line: box cp's words come from
 // its destination argument.
@@ -454,7 +462,7 @@ func presentArgv(root *cobra.Command, argv []string, sourceSpace string) (presen
 	switch spaces := flags["space"]; {
 	case hostWide(method, flags):
 		// It reads every space; it names none of its own.
-	case method == "space.stop":
+	case method == "space.stop" || method == "space.view":
 		target = args[0]
 	case len(spaces) > 0:
 		target = spaces[len(spaces)-1]
@@ -575,7 +583,7 @@ func presentRunForTUI(line, space, disk, boxID, class string, warning []string) 
 	// The flag as the CLI reads it: -f --force=false is unforced, --force=1
 	// forced.
 	asks := p.method == "box.recreate" && !flagOn(p.flags, "force")
-	return tui.PresentDecision{Argv: argv, Env: presentEnv + "=" + claim.encode(), Box: p.box, AsksAgain: asks, Detail: detail, Space: p.space}, nil
+	return tui.PresentDecision{Argv: argv, Env: presentEnv + "=" + claim.encode(), Box: p.box, AsksAgain: asks, Detail: detail, Space: p.space, Live: liveLines[p.method]}, nil
 }
 
 // resolveCPDestination is what box cp's destination would receive now, as
@@ -869,6 +877,15 @@ func checkPresentedBox(cmd *cobra.Command, space, name string, p *controller.Pre
 		}
 	}
 	switch {
+	case method == "box.attach":
+		err := presentedRunRefusal(space, method, flags, t, p.BoxID)
+		if p.Class == controller.PresentConfirm {
+			err = presentedConfirmRefusal(space, method, flags, t, p)
+		}
+		if err == nil {
+			err = presentedAttachRefusal(space+"/"+t.Name, t)
+		}
+		return t, asUserError(err)
 	case p.Class == controller.PresentRun && method == "box.exec":
 		return t, asUserError(presentedExecRefusal(space, t, p.BoxID))
 	case p.Class == controller.PresentRun:
@@ -892,15 +909,42 @@ func checkPresentedSettled(cmd *cobra.Command, space, name string, p *controller
 	return second, err
 }
 
+// checkPresentedFastAttach checks a chip's attach that joins a live holder
+// without the lock: against the chip, as the busy stop is checked.
+func checkPresentedFastAttach(cmd *cobra.Command, space, name string) error {
+	p := presentedRequest(cmd.Context())
+	if p == nil {
+		return nil
+	}
+	_, err := checkPresentedSettled(cmd, space, name, p)
+	return err
+}
+
+// presentedAttachRefusal is why a chip's attach does not join t, or nil: a
+// chip joins only a running, confined, ordinary box and never starts one.
+func presentedAttachRefusal(where string, t runTarget) error {
+	switch {
+	case !t.Running:
+		return fmt.Errorf("%s is not running; a chip attaches only to a running box. Nothing was run", where)
+	case t.Server:
+		return fmt.Errorf("%s is the space's chat server; a chip does not attach there. Nothing was run", where)
+	case t.Privileged:
+		return fmt.Errorf("%s is a privileged box; a chip does not attach there. Nothing was run", where)
+	case t.Unverified:
+		return fmt.Errorf("%s's runtime cannot be verified as confined. Nothing was run", where)
+	}
+	return nil
+}
+
 // checkPresentedSpaceDisk refuses a chip's space-level host command whose
-// space is not on the disk the chip showed.
-func checkPresentedSpaceDisk(space string) error {
+// space is not on the disk the chip showed; nothing names what was not done.
+func checkPresentedSpaceDisk(space, nothing string) error {
 	boot, err := loadSpaceBootstrapFn(space)
 	if err != nil {
 		return err
 	}
 	if boot.DiskID != presented.DiskID {
-		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed. Nothing was stopped; click the chip again", space))
+		return asUserError(fmt.Errorf("space %s is not on the disk the chip showed. %s; click the chip again", space, nothing))
 	}
 	return nil
 }

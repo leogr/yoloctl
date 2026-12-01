@@ -173,8 +173,8 @@ func pinCommand(root *cobra.Command, argv []string, space string) ([]string, boo
 			all = boolFlagOn(a)
 		}
 	}
-	if commandMethod(c) == "space.stop" && space != "" && end == len(argv) && positionalCount(c, argv) == 0 {
-		// space stop names its space as an argument: the pane's, written
+	if m := commandMethod(c); (m == "space.stop" || m == "space.view") && space != "" && end == len(argv) && positionalCount(c, argv) == 0 {
+		// space stop and space view name their space as an argument: the pane's, written
 		// in, never the window's current one by default.
 		return append(append([]string{}, argv...), space), true
 	}

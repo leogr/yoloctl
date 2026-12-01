@@ -114,8 +114,8 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 
 ## Sources
 
-1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L144) — `newSpaceViewCmd`, `runSpaceView`.
-2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L148-L249) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
+1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L153) — `newSpaceViewCmd`, `runSpaceView`.
+2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L157-L258) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
 3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L29) — host-only registration.
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L125-L126) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L275) — typed internal views.

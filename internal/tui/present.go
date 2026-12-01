@@ -33,6 +33,10 @@ type PresentDecision struct {
 	// Space is the space the line acts on ("" for a host-wide read): the
 	// chip's disk must be that space's.
 	Space string
+	// Live: the line opens a live view (box attach, space view). The TUI
+	// opens it exactly as the palette would: an existing view of it comes
+	// forward, else a new one opens, carrying the chip's Env.
+	Live bool
 }
 
 // presentNotice is shown in the source tab when a Run cannot start here.
@@ -130,12 +134,23 @@ func (m *model) handlePresentRequest(r termio.TabRequest, from *term.Session) {
 		m.openPresentConfirm(from, r, d, target)
 		return
 	}
-	m.runPresented(argv, env)
+	m.runPresented(argv, env, d.Live)
 }
 
 // runPresented opens the tab a chip's line runs in, once: it offers no
-// Reopen and a saved layout never keeps it.
-func (m *model) runPresented(argv []string, env string) {
+// Reopen and a saved layout never keeps it. A live view's line opens as
+// the palette opens it (reopenable, its existing view reused), with the
+// chip's binding on the process it starts.
+func (m *model) runPresented(argv []string, env string, live bool) {
+	if live {
+		if took, _ := m.reuseTyped(argv); took {
+			return
+		}
+		m.nextPaneEnv = []string{env}
+		defer func() { m.nextPaneEnv = nil }()
+		m.openLive(argv)
+		return
+	}
 	pane := m.startPaneWith(argv, m.viewRows(), max(m.width, 20), []string{env}, true)
 	if pane == nil {
 		return
@@ -163,6 +178,7 @@ type presentConfirm struct {
 	gesture uint64
 	argv    []string
 	env     string
+	live    bool     // opens a live view, as the palette would
 	lines   []string // the body: command, target, losses
 	scroll  int
 	run     bool // Run as me has focus
@@ -213,7 +229,7 @@ func (m *model) openPresentConfirm(from *term.Session, r termio.TabRequest, d Pr
 	m.closeSpacePicker()
 	m.closePicker()
 	m.disarmPrefix()
-	m.browserDialog = &browserDialog{surface: from, returnPalette: m.focusPalette, present: &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, lines: lines}}
+	m.browserDialog = &browserDialog{surface: from, returnPalette: m.focusPalette, present: &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, live: d.Live, lines: lines}}
 	m.focusPalette = true
 }
 
@@ -283,7 +299,7 @@ func (m *model) presentKey(k tea.Key) tea.Cmd {
 			m.postTabNotice(home, prettylog.KindNotice, "The view that asked has closed; nothing was run.")
 			return nil
 		}
-		m.runPresented(argv, env)
+		m.runPresented(argv, env, c.live)
 	case k.Code == tea.KeyUp:
 		c.scroll = max(c.scroll-1, 0)
 	case k.Code == tea.KeyDown:

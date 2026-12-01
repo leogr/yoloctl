@@ -325,6 +325,9 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		case t.Reason == runUnverified:
 			card.Note = where + "'s runtime cannot be verified as confined"
 			return
+		case line.method == "box.attach":
+			card.Note = where + " is privileged or the chat server; a chip does not attach there"
+			return
 		default:
 			// exec in a privileged box or the chat server: asked first. A
 			// verdict whose facts name no loss is never one click.

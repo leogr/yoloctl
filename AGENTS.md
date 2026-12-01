@@ -305,7 +305,8 @@ stop` and `box restart` are one click on an ordinary box, stopped or running,
 and so are a privileged box's or the chat server's stop and a running
 privileged launch's restart, as an operator may; so are the named reads
 (`box logs`, `show`, `inspect`, `session`, `diff`) of any declared box, by
-name as typed. A
+name as typed, and `box attach` of a running ordinary box and `space view`,
+which open their live view as the palette would. A
 one-click line keeps the operator's launch rules. `box destroy`, `box
 recreate`, any other privileged launch, the chat server's start or restart and
 every other command need the person's confirmation first. The

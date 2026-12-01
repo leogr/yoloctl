@@ -118,8 +118,11 @@ type model struct {
 	lastPaneID    uint64 // the last view instance ID given to a pane
 	// layoutSaved is the space's layout as last saved or restored (its
 	// fingerprint); layoutSaveDue an autosave is scheduled.
-	layoutSaved      string
-	layoutDisk       string // the disk this window entered its space on; "" saves nothing
+	layoutSaved string
+	layoutDisk  string // the disk this window entered its space on; "" saves nothing
+	// nextPaneEnv: extra environment for the one pane a chip's live line
+	// opens through the palette's path (runPresented); nil otherwise.
+	nextPaneEnv      []string
 	layoutUnbound    string // with no disk: the layout the window started with
 	layoutSig        string // cheap change signature, compared on every update
 	layoutSaveDue    bool
@@ -931,7 +934,7 @@ var executable = os.Executable
 
 // startPane starts `yoloctl args...` under a PTY of rows×cols for a pane.
 func (m *model) startPane(args []string, rows, cols int, launchFlags ...string) *panes.Pane {
-	return m.startPaneWith(args, rows, cols, nil, false, launchFlags...)
+	return m.startPaneWith(args, rows, cols, m.nextPaneEnv, false, launchFlags...)
 }
 
 // startPaneWith is startPane with extra environment values for this one
