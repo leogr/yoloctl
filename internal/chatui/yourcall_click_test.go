@@ -26,15 +26,15 @@ func TestYourCallClickAnotherRowWhileAnswerIsPending(t *testing.T) {
 }
 
 // The commonest sequence around the kept scan: the pointer moves onto
-// Dismiss (motion keeps the scan), then clicks it; the click scans afresh.
-// archyFable's review test for r2.
-func TestYourCallMotionThenClickDismiss(t *testing.T) {
-	m, _ := yourCallModel(t)
+// Close (motion keeps the scan), then clicks it; the click scans afresh and
+// closes the request it shows. archyFable's review test for r2.
+func TestYourCallMotionThenClickClose(t *testing.T) {
+	m, sends := yourCallModel(t)
 	arriveIn(m, "#build", "b", "sol", "sol", question("human", "Build?"), t0)
 	arriveIn(m, "#space", "s", "sol", "sol", question("human", "Space?"), t0.Add(time.Minute))
 	m.openYourCall()
 	view(m)
-	x, y := screenCell(t, m, "Dismiss")
+	x, y := screenCell(t, m, "Close")
 	for i := 3; i >= 0; i-- {
 		m.Update(tea.MouseMotionMsg{X: x + i, Y: y})
 		view(m)
@@ -42,9 +42,14 @@ func TestYourCallMotionThenClickDismiss(t *testing.T) {
 	if m.yourCallKept == nil {
 		t.Fatal("control: no scan is kept after motion")
 	}
-	click(m, x, y)
+	runCmd(click(m, x, y))
+	if len(*sends) != 1 || (*sends)[0].ReplyTo != "b" || (*sends)[0].Text != closeMarkText("done", refFor("b")) {
+		t.Fatalf("the click did not close the request it showed: %+v", *sends)
+	}
+	out := (*sends)[0]
+	m.Update(IncomingMsg{Message: Message{ID: "c", ClientID: out.ID, Channel: out.Channel, Account: "mh", Nick: "human", ReplyTo: out.ReplyTo, Text: out.Text}})
 	if strings.Contains(view(m), "Build?") || len(rowIDs(m)) != 1 {
-		t.Fatalf("the dismissed request is still listed after the click: %v", rowIDs(m))
+		t.Fatalf("the closed request is still listed after its echo: %v", rowIDs(m))
 	}
 }
 
@@ -84,7 +89,7 @@ func footerText(m *Model) string {
 
 // The last View's scan is reused only while pointer motion or screen frames
 // follow it; any other event, and opening or closing the view, scans
-// afresh. A change made behind the model's back (here a Dismiss written
+// afresh. A change made behind the model's back (here a close remembered
 // directly) shows which scan a draw used.
 func TestYourCallKeptScanOnlyAcrossInertEvents(t *testing.T) {
 	for _, tc := range []struct {
@@ -105,8 +110,7 @@ func TestYourCallKeptScanOnlyAcrossInertEvents(t *testing.T) {
 		if !strings.Contains(view(m), "Build?") {
 			t.Fatalf("%s: the question is not listed", tc.name)
 		}
-		m.seedDismissed()
-		m.yourCallDismissed[questionKey{"#build", "b"}] = true
+		m.noteClose(questionKey{"#build", "b"}, time.Now())
 		m.Update(tc.inert)
 		if !strings.Contains(view(m), "Build?") {
 			t.Fatalf("%s: an inert event scanned afresh", tc.name)

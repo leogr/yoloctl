@@ -110,6 +110,10 @@ it with the `Team skill:` line of `TEAM.md`.
 ## Talk to the person
 
 - Workers send you facts and questions for the person; you answer them.
+- You are responsible for closing what was answered: once a question in the
+  person's Your call is settled, ask its asker to close it with a `status`
+  block ([closing a question](chat.md#closing-a-question)), and close your
+  own questions the same way.
 - Plain words, the user's terms, a concrete before/after or one row per
   option when they must choose. Keep the choice with them.
 - Report progress by copying the board's **In progress** table as it is, plus Done rows since your last

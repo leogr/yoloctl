@@ -254,8 +254,9 @@ disables the choices, and Write a reply opens the composer)
 a Your call view (`/waiting` or Ctrl+G; a list and the selected request side by side from 100 columns), of questions that mention the local
 account across joined channels' loaded history (with answers sent from the view,
 the question's context rendered like the transcript, Write a reply opening
-the question's composer, and each Dismiss remembered per
-room on this computer [63](#source-63) [69](#source-69)), and terminal
+the question's composer, an answered question kept In resolution until a
+status reply closes it, and Status not known while newer messages are not
+loaded [63](#source-63) [69](#source-69)), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`),
 with wheel panning over the screen frame in preview and during Act here
@@ -643,7 +644,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 66. <a id="source-66"></a> [Command cards](../digests/tui-command-chips.md).
 67. <a id="source-67"></a> [Account plan comparison](../digests/space-account-plans.md).
 68. <a id="source-68"></a> [TUI palette reuse](../digests/tui-palette-reuse.md).
-69. <a id="source-69"></a> [Your call: remembered Dismiss](../digests/chat-your-call-dismiss.md).
+69. <a id="source-69"></a> [Your call: closing a question](../digests/chat-your-call-closing.md).
 70. <a id="source-70"></a> [Your call: boxes outside the chat](../digests/chat-your-call-outside.md).
 71. <a id="source-71"></a> [Markdown pictures of local files](../digests/markdown-images.md).
 72. <a id="source-72"></a> [Markdown references to posted images](../digests/markdown-posted-images.md).

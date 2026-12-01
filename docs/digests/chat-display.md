@@ -63,6 +63,6 @@ switch from wcwidth to grapheme widths. [8](#source-8)
 6. <a id="source-6"></a> [Code highlighting](../../internal/markdownview/highlight.go#L182) — `syntaxes`, `syntaxFor`, `tokenStyle`, `highlightLine`; shared body.go owns code-card/copy geometry.
 7. <a id="source-7"></a> [Code-block regressions](../../internal/chatui/codeblock_test.go#L41) — exact copy, clipboard off, empty and narrow cards; shared markdownview/highlight_test.go tests lexer classes/state/fallback/tiling, chat highlight_test.go keeps the view integration.
 8. <a id="source-8"></a> [Width methods and invalidation](chat-width.md).
-9. <a id="source-9"></a> [Reused rows](../../internal/chatui/transcript.go#L477) — `assembleRows`, `assembledBody.reuses`, the `rowCache` use in `transcript`; tests in rowcache_test.go.
+9. <a id="source-9"></a> [Reused rows](../../internal/chatui/transcript.go#L485) — `assembleRows`, `assembledBody.reuses`, the `rowCache` use in `transcript`; tests in rowcache_test.go.
 10. <a id="source-10"></a> [Message marks](../../internal/markdownview/format_marks.go#L10) — `IsReorderingControl` and `MarkFormats`; `DisplayLine.CopyText` in body.go.
 11. <a id="source-11"></a> [Label and hover marks](../../internal/chatui/format_marks.go#L16) — `markedRuns`, `markLabels`, `trackFormatMarks` and `formatHint`; format_marks_test.go.

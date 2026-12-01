@@ -22,14 +22,10 @@ Update, opening or closing collects afresh. Drawing must not change what
 the collection reads.
 [1](#source-1) [7](#source-7)
 
-[FACT] A row leaves the list when this account's confirmed reply to it is
-loaded in the same channel (either list, either order), when a confirmed
-delivery of a reply to it arrives (a receipt alone suffices; pending,
-rejected and uncertain sends keep it), on Dismiss, or with the channel. An
-answer is remembered within the open chat even after the displayed question
-and reply have both been evicted. Dismiss
-sends nothing and is remembered on this computer per person and room
-([remembered Dismiss](chat-your-call-dismiss.md)). [1](#source-1) [2](#source-2) [4](#source-4)
+[FACT] A question stays listed after this account's confirmed reply, in
+resolution, and leaves the list when an allowed close mark replies to it,
+or with the channel. Its stages, Close, and Status not known are in
+[closing a question](chat-your-call-closing.md). [1](#source-1) [2](#source-2) [4](#source-4)
 
 [FACT] `/waiting` (as the whole draft) and a last row `Your call (N)` in the
 Ctrl+G picker open it over the current channel, whose position, selection,
@@ -72,17 +68,18 @@ A click acts on release over the same action. A list row selects or opens below
 the split and leaves Act here. Enter in the list opens the request.
 When the selected request leaves the list, the one at its
 place (or before it) is selected with no action focused (the footer offers ←→, not Enter run),
-also once opened. Below the split the list returns. An answered question can
-keep its open detail as described below. Narrowing while acting, during a draft
-conflict or with an answered detail keeps it open.
+also once opened. Below the split the list returns. An answered question
+stays listed, in resolution, so its detail stays. Narrowing while acting,
+during a draft conflict or with an answered detail keeps it open.
 Channels whose older history is not loaded or evicted are named at the
 list's end. [5](#source-5) [6](#source-6) [9](#source-9)
 
 [FACT] An answer button sends its label as a literal reply to the question
 and keeps Your call open. The question stays in its history window while
-delivery is pending, rejected or uncertain. Confirmation removes it from
-the pending list and count. If its detail is open, it stays until the person
-leaves it. Its answer buttons are inert with a matching choice highlighted.
+delivery is pending, rejected or uncertain. Confirmation moves it from the
+open requests and count to In resolution, where it stays listed; selected, its
+detail switches once to the answered actions with none focused. Its answer
+buttons are inert with a matching choice highlighted.
 Enter and click act only on reply buttons in the latest frame. A double-click
 cannot send a second answer on a redraw.
 Write a reply opens the question's channel with the cursor in an empty
@@ -92,13 +89,13 @@ Membership is checked again before acting. [1](#source-1) [4](#source-4) [8](#so
 
 ## Sources
 
-1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L166) — `yourCallRows`, `yourCallDisplayRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L140), `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
-2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L2189) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
+1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L175) — `yourCallRows`, `yourCallDisplayRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L140), `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `prepareFromYourCall`, `OpenView`.
+2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L2198) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/overlay.go#L333) — `overlayActivate`, `channelPickerRows`; `/waiting` in `slashCommand` and suggest.go; drawing in `View` and `topBar` (view.go); clicks and wheel in mouse.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/yourcall_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
 5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L127) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `appendYourCallMarkdown`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`. The shared `messageBody` in transcript.go.
 6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/yourcall_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.
 7. <a id="source-7"></a> [Frame regressions](../../internal/chatui/yourcall_frame_test.go#L1) — `TestYourCallSharedScanDrawsTheSame` (random events, with and without sharing), `TestYourCallSharedScanEndsWithItsView`; yourcall_click_test.go.
-8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2064) — `sendDraftWithHistory`, `onLive` in window.go; regressions in choice_review_test.go.
+8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2073) — `sendDraftWithHistory`, `onLive` in window.go; regressions in choice_review_test.go.
 9. <a id="source-9"></a> [Markdown frame parity](../../internal/chatui/yourcall_markdown_test.go#L14) — the transcript and the detail draw the same table, code, link, posted image chip and format marks at the same text width in both layouts. Tests also cover a shown image before the choices and placing a command card after a stripped mention.
 10. <a id="source-10"></a> [Thread](../../internal/chatui/yourcall_thread.go#L20) — `questionThread` (members by server ID, hole), `appendYourCallThread`, `threadChoiceRows`, `inertRuns`; `replyLabel` and `messageErrorRuns` in transcript.go; the split at Write a reply in `yourCallDetail`; regressions in yourcall_thread_test.go.

@@ -436,15 +436,15 @@ func TestYourCallSelectedRequestLeaving(t *testing.T) {
 				if !m.yourCallSplit() {
 					press(m, tea.KeyEnter, 0) // open it
 				}
-				// A press on its first answer, then a dismissal from
-				// another window.
+				// A press on its first answer, then its asker closes it (the
+				// request leaves the list).
 				x, y, ok := findCell(m, " Yes ")
 				if !ok {
 					t.Fatalf("no answer on screen:\n%s", view(m))
 				}
 				m.Update(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
 				ch := []string{"#space", "#build", "#space"}[gone]
-				m.Update(DismissSavedMsg{Dismissed: []DismissedMessage{{Channel: ch, ID: fmt.Sprintf("q%d", gone)}}})
+				m.Update(IncomingMsg{Message: Message{ID: "a", Channel: ch, Account: "sol", Nick: "sol", ReplyTo: fmt.Sprintf("q%d", gone), Text: doneFor(fmt.Sprintf("q%d", gone))}})
 				view(m)
 				m.Update(tea.MouseReleaseMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
 				if !m.yourCallSplit() && (m.yourCall.open || !strings.Contains(view(m), "Enter open")) {
@@ -634,7 +634,7 @@ func TestYourCallEdgeMatrix(t *testing.T) {
 func TestYourCallSuccessorStaysUnfocusedWhenOpened(t *testing.T) {
 	m, _ := yourCallScenario(t, 80, 30)
 	press(m, tea.KeyEnter, 0)
-	m.Update(DismissSavedMsg{Dismissed: []DismissedMessage{{Channel: "#build", ID: "q1"}}})
+	m.Update(IncomingMsg{Message: Message{ID: "done", Channel: "#build", Account: "magy", Nick: "agy", ReplyTo: "q1", Text: doneFor("q1")}})
 	view(m)
 	if selectedID(m) != "q2" || m.yourCall.open || m.yourCall.action != -1 {
 		t.Fatalf("setup: successor=%s open=%v action=%d", selectedID(m), m.yourCall.open, m.yourCall.action)
@@ -947,89 +947,65 @@ func TestYourCallMentionAnywhere(t *testing.T) {
 	}
 }
 
-// Rule 4.6: Dismiss is remembered. A restart (a new model with the host's
-// list) keeps it; Dismiss hands one more to the host; another window's
-// Dismiss in a write's answer hides here too; a failed write says so and the
-// request stays hidden for this run; a reconnect to another room replaces
-// the list; a list that could not be read is said once.
-func TestYourCallRemembersDismiss(t *testing.T) {
+// The person closes from Your call with the same status mark as anyone:
+// Close or Dismiss as not needed send it as a reply to the question; the
+// question closes only on the room's confirmation and stays while the
+// send is pending, rejected or uncertain. Nothing is kept on this computer:
+// a reconnect for the same room and person keeps what this run saw, and
+// another room starts afresh.
+func TestYourCallCloseSendsTheMark(t *testing.T) {
+	for _, tc := range []struct {
+		name, label, outcome string
+		state                Delivery
+		closed               bool
+	}{
+		{"close confirmed", "Close", "done", Confirmed, true},
+		{"dismiss confirmed", "Dismiss as not needed", "dismissed", Confirmed, true},
+		{"close rejected", "Close", "done", Rejected, false},
+		{"close uncertain", "Close", "done", Uncertain, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, sends := yourCallModel(t)
+			arriveIn(m, "#space", "q1", "sol", "sol", question("human", "Finished?"), t0)
+			m.openYourCall()
+			x, y := screenCell(t, m, tc.label)
+			runCmd(click(m, x+1, y))
+			if len(*sends) != 1 || (*sends)[0].ReplyTo != "q1" || (*sends)[0].Text != closeMarkText(tc.outcome, refFor("q1")) {
+				t.Fatalf("sent %+v", *sends)
+			}
+			if !slices.Contains(rowIDs(m), "#space/q1") {
+				t.Fatal("closed before the room confirmed it")
+			}
+			d := DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", State: tc.state}
+			if tc.state == Confirmed {
+				d.MessageID = "c1"
+			}
+			m.Update(d)
+			if got := !slices.Contains(rowIDs(m), "#space/q1"); got != tc.closed {
+				t.Fatalf("closed = %v, want %v", got, tc.closed)
+			}
+		})
+	}
+	// A reconnect keeps what this run saw for the same room and person;
+	// another room starts afresh.
 	m, _ := yourCallModel(t)
-	var saved []string
-	m.opts.YourCall = YourCallOptions{
-		Dismissed: []DismissedMessage{{"#space", "q1"}},
-		Dismiss: func(channel, id string) tea.Cmd {
-			saved = append(saved, channel+"/"+id)
-			return nil
-		},
-		Unavailable: "",
-	}
-	arriveIn(m, "#space", "q1", "sol", "sol", question("human", "Dismissed before?"), t0)
-	arriveIn(m, "#space", "q2", "sol", "sol", question("human", "Still open?"), t0.Add(time.Minute))
-	arriveIn(m, "#build", "q3", "sol", "sol", question("human", "Third?"), t0.Add(2*time.Minute))
-	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
-		t.Fatalf("after a restart: %v", got)
-	}
-	m.openYourCall()
-	view(m)
-	for range 4 {
-		press(m, tea.KeyRight, 0) // Yes, No, Write a reply, Open message, Dismiss
-	}
-	press(m, tea.KeyEnter, 0)
-	if !slices.Equal(saved, []string{"#space/q2"}) || slices.Contains(rowIDs(m), "#space/q2") {
-		t.Fatalf("Dismiss is handed to the host: %v, rows %v", saved, rowIDs(m))
-	}
-	m.Update(DismissSavedMsg{Dismissed: []DismissedMessage{{"#space", "q1"}, {"#space", "q2"}, {"#build", "q3"}}})
+	m.opts.YourCall = YourCallOptions{Scope: "r\x00mh", Room: "r"}
+	arriveIn(m, "#space", "k1", "sol", "sol", question("human", "Kept?"), t0)
+	m.noteOwnReply(questionKey{"#space", "k1"}, Message{Text: closeMarkText("done", refFor("k1")), Time: t0.Add(time.Minute)})
+	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "r\x00mh", Room: "r"}})
 	if got := rowIDs(m); len(got) != 0 {
-		t.Fatalf("another window's Dismiss hides here too: %v", got)
-	}
-	m.Update(DismissSavedMsg{Err: errors.New("read-only file system")})
-	if !strings.Contains(view(m), "Dismissed here; not remembered: read-only file system") {
-		t.Fatalf("a failed write says so:\n%s", view(m))
-	}
-	// A new session for the same room and person keeps this run's list and
-	// takes in what another window dismissed meanwhile.
-	k, _ := yourCallModel(t)
-	k.opts.YourCall = YourCallOptions{Scope: "r\x00mh"}
-	arriveIn(k, "#space", "k1", "sol", "sol", question("human", "Kept?"), t0)
-	arriveIn(k, "#space", "k2", "sol", "sol", question("human", "Elsewhere?"), t0.Add(time.Minute))
-	k.openYourCall()
-	view(k)
-	for range 4 {
-		press(k, tea.KeyRight, 0)
-	}
-	press(k, tea.KeyEnter, 0) // dismiss k1 here
-	k.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "r\x00mh", Dismissed: []DismissedMessage{{"#space", "k2"}}}})
-	if got := rowIDs(k); len(got) != 0 {
 		t.Fatalf("the same scope after a reconnect: %v", got)
 	}
-	// A new session for another room or person replaces the list, and a
-	// late write's answer for the old one is not applied.
-	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "room2\x00mh", Dismissed: []DismissedMessage{{"#space", "q1"}}}})
-	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
-		t.Fatalf("another room's list replaces this one: %v", got)
+	if !reflectHas(m.yourCallClosed, questionKey{"#space", "k1"}) {
+		t.Fatal("the close was dropped on a reconnect to the same scope")
 	}
-	m.Update(DismissSavedMsg{Scope: "", Dismissed: []DismissedMessage{{"#space", "q2"}, {"#build", "q3"}}})
-	if got := rowIDs(m); !slices.Equal(got, []string{"#space/q2", "#build/q3"}) {
-		t.Fatalf("a late answer for the old room was applied: %v", got)
-	}
-	// One that cannot be read starts empty and says why.
-	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "room3\x00mh", Unavailable: "unexpected end of JSON input"}})
-	if got := rowIDs(m); len(got) != 3 || !strings.Contains(view(m), "Earlier dismissals are not remembered: unexpected end of JSON input") {
-		t.Fatalf("an unreadable list keeps nothing of the old one: %v\n%s", got, view(m))
-	}
-
-	u, _ := yourCallModel(t)
-	u.opts.YourCall = YourCallOptions{Unavailable: "permission denied"}
-	u.openYourCall()
-	if !strings.Contains(view(u), "Earlier dismissals are not remembered: permission denied") {
-		t.Fatalf("said on opening:\n%s", view(u))
-	}
-	press(u, tea.KeyEscape, 0)
-	u.openYourCall()
-	if strings.Contains(view(u), "not remembered") {
-		t.Fatal("said once")
+	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "r2\x00mh", Room: "r2"}})
+	if len(m.yourCallClosed) != 0 {
+		t.Fatalf("another room keeps this room's closes: %v", m.yourCallClosed)
 	}
 }
+
+func reflectHas(m map[questionKey]time.Time, k questionKey) bool { _, ok := m[k]; return ok }
 
 // Rule 4.7: boxes first, then questions, each oldest first, under BOXES and
 // QUESTIONS headings shown only for a group that has rows. A heading cannot

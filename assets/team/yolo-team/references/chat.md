@@ -53,6 +53,7 @@ alone. So:
 | any other command | a fenced code block; several steps go in one script |
 | a file or a message | a Markdown link: `[REVIEW](tasks/x/REVIEW.md)`, `[m:REF](m:REF)` |
 | a question with ready answers | a `choices` block, last in the message ([below](#asking-a-question-with-ready-answers)); ask it in one place only |
+| a question that is settled | one `status` block naming it by its `m:` reference ([below](#closing-a-question)) |
 | 3 or more items | a table |
 | ticket status | a copy of the board's rows, [in its format](team.md#the-board-format) |
 
@@ -152,6 +153,36 @@ Which build should I test?
   images to that message: it then shows as plain text.
 - The answer arrives as a normal reply in the thread. Other Markdown viewers
   show the block as readable text.
+
+## Closing a question
+
+An answer does not close a question: it stays in the person's Your call,
+under In resolution, until it is closed. When the answer is enough, or the
+question is no longer needed, close it with one `status` block, last in a
+message, that names the question by its `m:` reference, with the reason
+above it. Post it anywhere in the question's channel; a reply to the
+question is usual.
+
+````markdown
+Signed build it is; the tests passed on it.
+
+```status
+done m:PyqcHntNTg-aayyNHl96kA
+```
+````
+
+- The block holds one line: `done`, or `dismissed` when the question is no
+  longer needed, then the question's `m:` reference. Without the reference
+  it closes nothing.
+- It closes exactly the question it names, in that channel, if that question
+  is still open and you may close it. Close only questions you asked; the
+  person can close any question from Your call, whose buttons fill in the
+  reference. From anyone else, or naming another message, the block is plain
+  text and closes nothing.
+- A close is final: the thread can go on as a normal discussion, and later
+  replies do not reopen it.
+- The person's chat shows the reason and a `✓ Done` or `— Dismissed` chip;
+  other Markdown viewers show a small code block.
 
 ## Limits to remember
 

@@ -59,6 +59,14 @@ func (m *Model) recordAnswer(msg Message, account, room string) {
 	if msg.ReplyTo == "" || msg.ID == "" {
 		return
 	}
+	if account == m.opts.Account && room == m.opts.RoomID {
+		// Your call's stages need the latest reply, and a close mark as a
+		// close (noteOwnReply); the answer kept here stays the first one.
+		m.noteOwnReply(questionKey{m.name, msg.ReplyTo}, msg)
+	}
+	if _, mark := closeMarkOf(&msg); mark {
+		return // a close mark answers nothing, whatever it replies to
+	}
 	key := choiceAnswerKey{room, account, questionKey{m.name, msg.ReplyTo}}
 	if old, exists := m.choiceAnswers[key]; exists && !msg.Time.Before(old.at) {
 		return

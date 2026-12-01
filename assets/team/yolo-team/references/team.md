@@ -122,6 +122,7 @@ Main: <commit> · pushed: <commit> · updated <HH:MM zone>
   ✅ completed ([terms](terms.md)). Stage names are the project's (default Plan, Build, Review, QA, Merge).
 - **Waits on** is who or what the ticket waits for: a name; `<person>: [question](m:REF)` linking the question
   in Your call; `quota · <time>`; or `—`. Do not keep a separate list of questions: the person's Your call is it.
+  A question stays there, In resolution once answered, until it is closed ([closing a question](chat.md#closing-a-question)).
 - **Next** is the next concrete step, the one that happens when Waits on clears.
 - **Decisions** go inline in that row: `Decided: <one line> ([m:REF](m:REF))`. The verbatim request and the
   history stay in `tasks/<ticket>/`. Every row stays one line.

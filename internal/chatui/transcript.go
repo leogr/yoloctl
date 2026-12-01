@@ -168,6 +168,11 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		if c, ok := m.messageChoices(msg); ok && len(tokens) == 0 {
 			text = c.Context
 		}
+		// A close mark that closes the question it replies to shows its
+		// reason here and its chip after it (statusChipRow).
+		if st, ok := m.shownClose(msg); ok && len(tokens) == 0 {
+			text = st.Context
+		}
 	}
 	// Literal image placeholder characters in message text are display only
 	// spaces: only this pane's own preview rows draw image cells. Copy,
@@ -408,6 +413,9 @@ func (m *Model) transcript(width int) []transcriptRow {
 		rows = m.appendBodyRows(rows, msg, body, assembled, indent, m.shownPreviews(key))
 		if c, ok := m.messageChoices(msg); ok && !m.source {
 			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
+		}
+		if st, ok := m.shownClose(msg); ok && !m.source {
+			rows = append(rows, m.statusChipRow(msg, key, st, indent))
 		}
 		if msg.Error != "" {
 			rows = append(rows, transcriptRow{key: key, line: len(body.lines) + lineError, kind: rowDecor,

@@ -115,7 +115,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	opts := chatui.Options{Space: target.Space, RoomID: header.RoomID, Channel: header.Channel, Nick: header.Nick, Account: header.SelfAccount, MaxMessageBytes: chatstream.MaxMessageBytes,
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons(), PassiveRestore: passive}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
-	opts.YourCall = chatYourCall(s, header)
+	opts.YourCall = chatYourCall(header)
 	opts.Drafts = chatDrafts(s, header)
 	opts.Session = chatSessionKey(header)
 	configureChatImages(s, &opts, prefs.ClipboardEnabled(), hostintegration.ReadImage)
@@ -344,9 +344,6 @@ type chatSession struct {
 	refreshSequence uint64 // guarded by mu; spans all links of this view
 	// agentsWake asks agentsLoop for one more read; requests coalesce.
 	agentsWake chan struct{}
-	// dismissWrites are Your call dismissals still being written; the chat
-	// waits for them when it closes.
-	dismissWrites dismissWrites
 	// draftWrites are unsent chat drafts still being written; serialized off
 	// the UI loop and flushed on close.
 	draftWrites chatDraftWriter
@@ -599,10 +596,10 @@ func (s *chatSession) reconnect(cmd *cobra.Command) tea.Msg {
 }
 
 // sessionUpdate tells the view about a new session: its nick, identities
-// and authenticated account, with that room and account's remembered
-// dismissals and drafts, in one message so they change together.
+// and authenticated account, with that room and account's Your call scope
+// and drafts, in one message so they change together.
 func (s *chatSession) sessionUpdate(header chatstream.Header, identities map[string]chatui.Identity) chatui.SessionMsg {
-	yc := chatYourCall(s, header)
+	yc := chatYourCall(header)
 	dr := chatDrafts(s, header)
 	return chatui.SessionMsg{Nick: header.Nick, RoomID: header.RoomID, Identities: identities, Account: header.SelfAccount, YourCall: &yc, Drafts: &dr, Session: chatSessionKey(header)}
 }

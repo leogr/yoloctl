@@ -42,7 +42,7 @@ func TestQuickReplyDoubleClickCannotSendAgainAfterEcho(t *testing.T) {
 					t.Fatalf("a later deliberate click sent again: %+v", *sends)
 				}
 				if surface == "Your call" {
-					press(m, tea.KeyDown, 0)
+					press(m, tea.KeyUp, 0) // the answered q1 moved down, to In resolution
 					x, y := screenCell(t, m, " Yes ")
 					runCmd(click(m, x+1, y))
 					if len(*sends) != 2 || (*sends)[1].ReplyTo != "q2" {
@@ -66,6 +66,15 @@ func TestQuickReplyKeepsHistoryWindowUntilDelivery(t *testing.T) {
 			if !slices.Contains(rowIDs(m), channel+"/old") {
 				t.Fatal("missing before click", rowIDs(m))
 			}
+			// Its newer messages are not loaded: read them first, as the
+			// person does with Load newer messages, so it can be answered.
+			var pages []HistoryRequest
+			load := m.opts.LoadWindow
+			m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd { pages = append(pages, r); return nil }
+			m.connected = true
+			runCmd(m.loadNewer(questionKey{channel, "old"}))
+			m.Update(WindowPageMsg{ID: pages[0].ID, Channel: channel, Messages: []Message{m.views[channel].liveMessages()[0]}})
+			m.opts.LoadWindow = load
 			x, y := screenCell(t, m, " Yes ")
 			runCmd(click(m, x+1, y))
 			if len(*sends) != 1 || (*sends)[0].Channel != channel || (*sends)[0].ReplyTo != "old" {
@@ -80,9 +89,10 @@ func TestQuickReplyKeepsHistoryWindowUntilDelivery(t *testing.T) {
 			} else {
 				m.Update(DeliveryMsg{Channel: channel, ID: out.ID, State: state})
 			}
-			kept := slices.Contains(rowIDs(m), channel+"/old")
+			// Delivery moves it to In resolution; it stays listed either way.
+			kept := slices.Contains(openRowIDs(m), channel+"/old") && slices.Contains(rowIDs(m), channel+"/old")
 			draft := m.views[channel].editor.text
-			if kept != (state != Confirmed) || (draft != "") != (state != Confirmed) {
+			if kept != (state != Confirmed) || !slices.Contains(rowIDs(m), channel+"/old") || (draft != "") != (state != Confirmed) {
 				t.Fatalf("%s: rows %v; draft %q", state, rowIDs(m), draft)
 			}
 		})

@@ -1,6 +1,9 @@
 package markdownview
 
-import "strings"
+import (
+	"encoding/base64"
+	"strings"
+)
 
 // StatusInfo is the info string of a close mark's fence.
 const StatusInfo = "status"
@@ -13,11 +16,15 @@ const (
 
 // Status is a message's close mark: a closed top-level ```status fence that
 // is the message's last block and holds exactly one nonblank line, done or
-// dismissed. The Markdown stays ordinary text for any other renderer; the
-// feature reading it decides what the mark closes and whether its author
-// may.
+// dismissed, then the m: reference of the question it closes (leogr: the
+// reference is required, so a mark names exactly one question wherever it
+// is posted). The Markdown stays ordinary text for any other renderer; the
+// feature reading it decides whether its author may close that question.
 type Status struct {
 	Outcome string // StatusDone or StatusDismissed
+	// Ref is the closed question's shared reference: m: and the unpadded
+	// base64url encoding of its 16-byte server ID.
+	Ref string
 	// Context is the Markdown before the mark, as Plain(text) holds it,
 	// without trailing blank space: the closer's reason. It is a prefix of
 	// Plain(text).
@@ -27,8 +34,8 @@ type Status struct {
 // ParseStatus recognizes text's close mark with the same parser that renders
 // it. Anything else is ordinary Markdown: a second status fence, one followed
 // by any visible block, unclosed, quoted, inside a list item, holding another
-// word or more than one line, or a message that also holds a choices fence
-// (a question is never its own close).
+// word, no reference or more than one line, or a message that also holds a
+// choices fence (a question is never its own close).
 func ParseStatus(text string) (Status, bool) {
 	if !strings.Contains(text, StatusInfo) {
 		return Status{}, false
@@ -70,17 +77,28 @@ func ParseStatus(text string) (Status, bool) {
 	}
 	st := Status{Context: strings.TrimRight(plain[:start], " \t\n")}
 	for _, line := range strings.Split(lines[opener].Block, "\n") {
-		word := strings.TrimSpace(line)
-		if word == "" {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
 			continue
 		}
-		if st.Outcome != "" || word != StatusDone && word != StatusDismissed {
+		if st.Outcome != "" || len(fields) != 2 || fields[0] != StatusDone && fields[0] != StatusDismissed || !shareRef(fields[1]) {
 			return Status{}, false
 		}
-		st.Outcome = word
+		st.Outcome, st.Ref = fields[0], fields[1]
 	}
 	if st.Outcome == "" {
 		return Status{}, false
 	}
 	return st, true
+}
+
+// shareRef reports a shared message reference: m: and exactly 22 base64url
+// characters that decode to 16 bytes and re-encode to the same text.
+func shareRef(s string) bool {
+	encoded, ok := strings.CutPrefix(s, "m:")
+	if !ok || len(encoded) != 22 {
+		return false
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
+	return err == nil && len(raw) == 16 && base64.RawURLEncoding.EncodeToString(raw) == encoded
 }

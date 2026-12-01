@@ -285,7 +285,7 @@ func setChatDraft(room, account, channel string, draft chatui.Draft) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	unlock, err := lockChatDismissed(path + ".lock")
+	unlock, err := lockChatFile(path + ".lock")
 	if err != nil {
 		return err
 	}
@@ -357,4 +357,25 @@ func readChatDrafts(path, room string) (chatDraftsFile, error) {
 		return chatDraftsFile{}, errors.New("saved chat drafts file does not match this room")
 	}
 	return parsed, nil
+}
+
+// lockChatFile takes an exclusive lock on path, a sibling lock file opened
+// without following a link (one there refuses the write). The returned func
+// releases it.
+func lockChatFile(path string) (func(), error) {
+	fd, err := unix.Open(path, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = unix.Flock(fd, unix.LOCK_EX)
+		if !errors.Is(err, unix.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		_ = unix.Close(fd)
+		return nil, err
+	}
+	return func() { _ = unix.Close(fd) }, nil
 }

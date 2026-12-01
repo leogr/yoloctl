@@ -239,7 +239,7 @@ func TestChatPaneCloseFlushesAcceptedDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unlock, err := lockChatDismissed(path + ".lock")
+	unlock, err := lockChatFile(path + ".lock")
 	if err != nil {
 		t.Fatal(err)
 	}

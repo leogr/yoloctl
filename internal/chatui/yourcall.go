@@ -22,35 +22,16 @@ const (
 	yourCallCommand = "/waiting"
 )
 
-// DismissedMessage is one request dismissed in Your call: its channel and
-// server message ID.
-type DismissedMessage struct{ Channel, ID string }
-
-// YourCallOptions remember Dismiss past this run: the host keeps one list
-// per person and room on this computer.
+// YourCallOptions bind Your call to one room and person.
 type YourCallOptions struct {
-	// Scope names the room and person the list and Dismiss belong to; a
-	// write's answer for another scope is not applied here. Room is the
-	// room alone: questions loaded before a change of room are not listed.
+	// Scope names the room and person; Room is the room alone: questions
+	// loaded before a change of room are not listed.
 	Scope, Room string
-	// Dismissed are this person's earlier dismissals in this room.
-	Dismissed []DismissedMessage
-	// Unavailable says why they could not be read; shown once.
-	Unavailable string
-	// Dismiss remembers one more, in Scope, and answers DismissSavedMsg.
-	// Nil remembers nothing past this run.
-	Dismiss func(channel, id string) tea.Cmd
+	// OperatorsEver are, per channel, the accounts that have held channel
+	// operator there at any time: they may close that channel's questions.
+	OperatorsEver map[string]map[string]bool
 	// prior are the messages loaded under an earlier room (setYourCall).
 	prior map[questionKey]bool
-}
-
-// DismissSavedMsg answers YourCallOptions.Dismiss: the person's whole list
-// in Scope after the write, with what other windows added, or why it was
-// not remembered.
-type DismissSavedMsg struct {
-	Scope     string
-	Dismissed []DismissedMessage
-	Err       error
 }
 
 // questionKey names one question: its channel and server message ID.
@@ -62,7 +43,11 @@ type yourCallRow struct {
 	msg     Message // a terminal wait's row has only Time, its report's time
 	choices markdownview.Choices
 	wait    *terminalWait // set for an agent's terminal wait
-	answer  *choiceAnswer // an answered question whose detail remains open
+	answer  *choiceAnswer // an answered question's first answer (its chips)
+	// stage is a question's Open, In resolution or Status not known; reply
+	// is this account's latest loaded reply to it, when there is one.
+	stage callStage
+	reply *Message
 }
 
 // terminalWait is a box whose current agent session reports a wait, bound
@@ -156,6 +141,30 @@ func (m *Model) yourCallChannel(v *channelView) bool {
 	return v != nil && !v.deleted && (v.membership == "joined" || v.membership == "" && strings.EqualFold(v.name, m.opts.Channel))
 }
 
+// noteOwnReply remembers this account's confirmed reply to k: a close mark
+// as a close of the question it names in k's channel (the person may always
+// close), any other reply as an answer to k. The later of two wins.
+func (m *Model) noteOwnReply(k questionKey, msg Message) {
+	at := msg.Time
+	if at.IsZero() {
+		at = time.Now()
+	}
+	into := &m.yourCallAnswered
+	if st, mark := closeMarkOf(&msg); mark {
+		q, loaded := m.views[k.channel].namedMessage(st.Ref)
+		if !loaded {
+			return // the scan finds the mark itself while it is loaded
+		}
+		k, into = questionKey{k.channel, q.ID}, &m.yourCallClosed
+	}
+	if *into == nil {
+		*into = map[questionKey]time.Time{}
+	}
+	if at.After((*into)[k]) {
+		(*into)[k] = at
+	}
+}
+
 // yourCallRows lists the boxes and questions waiting on this person, in the
 // loaded history of every joined channel (sortYourCall), and the channels whose
 // older history is not loaded. A question is a confirmed message from
@@ -176,29 +185,18 @@ func (m *Model) yourCallRows() (rows []yourCallRow, gaps []string) {
 	return rows, slices.Clone(gaps)
 }
 
-// yourCallDisplayRows keeps the open detail when its question is answered.
-// The pending count and list still come from yourCallRows.
+// yourCallDisplayRows are the rows the view draws. An answered question is
+// listed, in resolution; when it is the selected one, its detail switches
+// once to the answered actions, with none focused.
 func (m *Model) yourCallDisplayRows() (rows []yourCallRow, gaps []string) {
 	rows, gaps = m.yourCallRows()
 	o := m.yourCall
-	if o.sel == o.detailFor && m.yourCallDetailShown() {
-		answer, answered := m.choiceAnswer(o.sel)
-		v := m.views[o.sel.channel]
-		if answered && m.yourCallChannel(v) && !m.opts.YourCall.prior[o.sel] && !m.yourCallDismissed[o.sel] {
-			for _, list := range v.lists() {
-				for _, msg := range list {
-					if msg.ID != o.sel.id {
-						continue
-					}
-					if choices, ok := v.messageChoices(&msg); ok {
-						if !o.answerOpen {
-							o.answerOpen, o.action, o.conflict = true, -1, nil
-						}
-						completed := yourCallRow{key: o.sel, msg: msg, choices: choices, answer: &answer}
-						return slices.Insert(rows, min(o.index, len(rows)), completed), gaps
-					}
-				}
+	for _, r := range rows {
+		if r.key == o.sel && r.wait == nil && r.answer != nil {
+			if !o.answerOpen {
+				o.answerOpen, o.action, o.conflict = true, -1, nil
 			}
+			return rows, gaps
 		}
 	}
 	o.answerOpen = false
@@ -243,8 +241,8 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 	if f := m.yourCallFrame; f != nil && f.done {
 		return f.questions, f.gaps, f.order
 	}
-	m.seedDismissed()
 	b := m.bindings()
+	loaded := map[questionKey]bool{}
 	order = map[string]int{}
 	for i, name := range m.order {
 		order[name] = i
@@ -256,6 +254,27 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 		if !end {
 			gaps = append(gaps, name)
 		}
+		for _, list := range v.lists() {
+			for _, msg := range list {
+				if msg.ID == "" {
+					continue
+				}
+				loaded[questionKey{name, msg.ID}] = true
+				if msg.ReplyTo != "" && msg.Account == m.opts.Account && confirmedMessage(msg) {
+					m.noteOwnReply(questionKey{name, msg.ReplyTo}, msg)
+				}
+			}
+		}
+	}
+	// An answer is remembered while its question is loaded, even if the
+	// reply itself left both lists (the kept first answer, choiceAnswer,
+	// lasts the open chat). A witnessed close lasts the open chat too: a
+	// close is final, also once the question and its mark left the screen
+	// and the question is loaded again.
+	for k := range m.yourCallAnswered {
+		if !loaded[k] {
+			delete(m.yourCallAnswered, k)
+		}
 	}
 	seen := map[questionKey]bool{}
 	for _, name := range m.order {
@@ -266,7 +285,7 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 		for _, list := range v.lists() {
 			for _, msg := range list {
 				k := questionKey{name, msg.ID}
-				if _, answered := m.choiceAnswer(k); msg.ID == "" || seen[k] || answered || m.yourCallDismissed[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
+				if msg.ID == "" || seen[k] || m.opts.YourCall.prior[k] || !confirmedMessage(msg) {
 					continue
 				}
 				seen[k] = true
@@ -280,7 +299,20 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 				if !m.mentionsMe(msg.Text, b) {
 					continue
 				}
-				rows = append(rows, yourCallRow{key: k, msg: msg, choices: c})
+				stage, closed, closeAt, reply := m.questionStage(v, name, msg)
+				if !closeAt.IsZero() {
+					// Remembered while the question stays loaded, also once
+					// the mark leaves both lists.
+					m.noteClose(k, closeAt)
+				}
+				if closed {
+					continue
+				}
+				row := yourCallRow{key: k, msg: msg, choices: c, stage: stage, reply: reply}
+				if a, answered := m.choiceAnswer(k); answered {
+					row.answer = &a // its chips show the answer given
+				}
+				rows = append(rows, row)
 			}
 		}
 	}
@@ -292,7 +324,8 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 }
 
 // sortYourCall orders boxes before questions, since a waiting agent stops
-// until someone answers, then each group oldest first. Boxes reported at the
+// until someone answers, and open questions before those in resolution,
+// then each group oldest first. Boxes reported at the
 // same time keep their account order (terminalRows); questions sent at the
 // same time follow the channels' order.
 func sortYourCall(rows []yourCallRow, order map[string]int) {
@@ -302,6 +335,9 @@ func sortYourCall(rows []yourCallRow, order map[string]int) {
 				return -1
 			}
 			return 1
+		}
+		if a.stage != b.stage {
+			return cmp.Compare(a.stage, b.stage)
 		}
 		if c := a.msg.Time.Compare(b.msg.Time); c != 0 {
 			return c
@@ -360,10 +396,28 @@ func confirmedMessage(msg Message) bool {
 	return msg.Delivery == "" || msg.Delivery == Confirmed
 }
 
-// yourCallCount is the number of requests the view lists now.
+// yourCallCount is the number of requests still waiting on this person.
 func (m *Model) yourCallCount() int {
+	open, _, _ := m.yourCallCounts()
+	return open
+}
+
+// yourCallCounts are the requests still waiting on this person (boxes and
+// open questions), the questions in resolution, and those whose stage is
+// not known (never counted as open).
+func (m *Model) yourCallCounts() (open, resolving, unknown int) {
 	rows, _ := m.yourCallRows()
-	return len(rows)
+	for _, r := range rows {
+		switch {
+		case r.wait != nil || r.stage == stageOpen:
+			open++
+		case r.stage == stageResolving:
+			resolving++
+		default:
+			unknown++
+		}
+	}
+	return open, resolving, unknown
 }
 
 // openYourCall shows the view. It is the one entry point, for the picker, the
@@ -377,44 +431,10 @@ func (m *Model) openYourCall() {
 	m.overlay = nil
 	m.suggest = nil
 	m.clearNotice()
-	if why := m.opts.YourCall.Unavailable; why != "" {
-		m.opts.YourCall.Unavailable = "" // said once
-		m.say(levelWarn, "Earlier dismissals are not remembered: "+why)
-	}
 }
 
-// seedDismissed starts the dismissed list from the remembered one.
-func (m *Model) seedDismissed() {
-	if m.yourCallDismissed != nil {
-		return
-	}
-	m.yourCallDismissed = map[questionKey]bool{}
-	for _, d := range m.opts.YourCall.Dismissed {
-		m.yourCallDismissed[questionKey{d.Channel, d.ID}] = true
-	}
-}
-
-// yourCallRemembered takes a write's answer: the whole list (what another
-// window dismissed hides here too), or why nothing was remembered. An
-// answer for another room or person (the session changed meanwhile) is not
-// applied.
-func (m *Model) yourCallRemembered(msg DismissSavedMsg) {
-	if msg.Scope != m.opts.YourCall.Scope {
-		return
-	}
-	if msg.Err != nil {
-		m.say(levelWarn, "Dismissed here; not remembered: "+oneLine(msg.Err.Error()))
-		return
-	}
-	m.seedDismissed()
-	for _, d := range msg.Dismissed {
-		m.yourCallDismissed[questionKey{d.Channel, d.ID}] = true
-	}
-}
-
-// setYourCall installs a new session's remembered dismissals. The same room
-// and person keep what this run dismissed too; another starts from its own
-// list alone, empty when it could not be read, and says why.
+// setYourCall installs a new session's room and person. The same room and
+// person keep what this run saw answered and closed; another starts afresh.
 func (m *Model) setYourCall(yc YourCallOptions) {
 	same := yc.Scope == m.opts.YourCall.Scope
 	yc.prior = m.opts.YourCall.prior
@@ -440,15 +460,7 @@ func (m *Model) setYourCall(yc YourCallOptions) {
 	}
 	m.opts.YourCall = yc
 	if !same {
-		m.yourCallDismissed = nil
-	}
-	m.seedDismissed()
-	for _, d := range yc.Dismissed {
-		m.yourCallDismissed[questionKey{d.Channel, d.ID}] = true
-	}
-	if why := yc.Unavailable; why != "" && m.yourCall != nil {
-		m.opts.YourCall.Unavailable = "" // said now
-		m.say(levelWarn, "Earlier dismissals are not remembered: "+why)
+		m.yourCallAnswered, m.yourCallClosed, m.yourCallScans, m.yourCallGaps = nil, nil, nil, nil
 	}
 }
 
@@ -510,8 +522,8 @@ func (m *Model) withdrawElsewhere() {
 
 type yourCallAction struct{ id, label string }
 
-// yourCallActions are a selected row's actions: its choices, Write a reply,
-// Open message and Dismiss.
+// yourCallActions are a selected row's actions: its choices (while open),
+// Write a reply, Close, Dismiss as not needed and Open message.
 func (o *yourCallState) actions(r yourCallRow) []yourCallAction {
 	if r.wait != nil {
 		if r.wait.unavailable {
@@ -529,17 +541,31 @@ func (o *yourCallState) actions(r yourCallRow) []yourCallAction {
 		return []yourCallAction{{"open-draft", "Open existing draft"}, {"back", "Back"}}
 	}
 	out := make([]yourCallAction, 0, len(r.choices.Labels)+3)
-	if r.answer == nil {
+	if r.stage == stageOpen && r.answer == nil {
+		// In resolution the person has replied: another answer would be a
+		// second one, so only Write a reply stays.
 		for _, label := range r.choices.Labels {
 			out = append(out, yourCallAction{choiceActionPrefix + label, label})
 		}
 	}
-	return append(out, yourCallAction{"write", writeReplyLabel}, yourCallAction{"open", "Open message"}, yourCallAction{"dismiss", "Dismiss"})
+	if r.stage == stageUnknown {
+		out = append(out, yourCallAction{loadNewerAction, "Load newer messages"})
+	}
+	return append(out, yourCallAction{"write", writeReplyLabel}, yourCallAction{closeAction, "Close"},
+		yourCallAction{dismissAction, "Dismiss as not needed"}, yourCallAction{"open", "Open message"})
 }
 
 // yourCallHeading is the view's name and count, for the top band and picker.
 func (m *Model) yourCallHeading() string {
-	return fmt.Sprintf("%s (%d)", yourCallTitle, m.yourCallCount())
+	open, resolving, unknown := m.yourCallCounts()
+	more := ""
+	if resolving > 0 {
+		more += fmt.Sprintf(" · %d in resolution", resolving)
+	}
+	if unknown > 0 {
+		more += fmt.Sprintf(" · %d not known", unknown)
+	}
+	return fmt.Sprintf("%s (%d%s)", yourCallTitle, open, more)
 }
 
 // yourCallKey routes a key while the view is open. It reports whether the key
@@ -700,15 +726,23 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 		m.openExistingDraft(r.key)
 	case id == "back":
 		o.conflict, o.action = nil, 0
-	case id == "dismiss":
-		m.seedDismissed()
-		m.yourCallDismissed[r.key] = true
+	case id == loadNewerAction:
 		o.action = 0
-		if remember := m.opts.YourCall.Dismiss; remember != nil {
-			m.say(levelInfo, "Dismissed; nothing was sent")
-			return remember(r.key.channel, r.key.id)
+		return m.loadNewer(r.key)
+	case id == closeAction || id == dismissAction:
+		// The person closes with the same mark as anyone: a reply to the
+		// question, closed once the room confirms it.
+		outcome := markdownview.StatusDone
+		if id == dismissAction {
+			outcome = markdownview.StatusDismissed
 		}
-		m.say(levelInfo, "Dismissed here; nothing was sent")
+		ref, named := shareRefOf(r.key.id)
+		if !named {
+			m.say(levelWarn, "This question has no shared reference; nothing was sent")
+			return nil
+		}
+		o.action = 0
+		return m.replyFromYourCall(r, closeMarkText(outcome, ref))
 	case id == "write" || strings.HasPrefix(id, choiceActionPrefix):
 		if !m.replyButtonDrawn(action{Kind: actYourCall, Value: id, Extra: r.key.extra()}) {
 			return nil
@@ -740,8 +774,12 @@ func (m *Model) replyFromYourCall(r yourCallRow, label string) tea.Cmd {
 	var cmd tea.Cmd
 	m.within(r.key.channel, func() {
 		if label != "" {
-			if _, answered := m.choiceAnswer(r.key); answered {
-				return
+			// A close mark is not an answer: an answered question (In
+			// resolution) is the one Close and Dismiss are mostly for.
+			if _, mark := markdownview.ParseStatus(label); !mark {
+				if _, answered := m.choiceAnswer(r.key); answered {
+					return
+				}
 			}
 			blocked = m.draftSendBlock()
 			if blocked != "" {

@@ -50,7 +50,7 @@ out of logs.
 5. <a id="source-5"></a> [Draft path](../../internal/chatdrafts/path.go#L11-L20) — host-local config path, using `layout.ConfigRoot` and `layout.ValidateIdentity`.
 6. <a id="source-6"></a> [PTY close](../../internal/tui/term/session.go#L606-L627) — normal native chat signal and fail-safe, selected by `startPane` in `internal/tui/tui.go`.
 7. <a id="source-7"></a> [Chat view](../../cmd/yoloctl/chat_view.go#L36-L311) — `runChatView` waits for the host, observes the startup socket's EOF and drains drafts with the caller's context.
-8. <a id="source-8"></a> [Session update](../../cmd/yoloctl/chat_view.go#L604-L608) — `sessionUpdate` switches scope and carries the remembered drafts.
+8. <a id="source-8"></a> [Session update](../../cmd/yoloctl/chat_view.go#L601-L605) — `sessionUpdate` switches scope and carries the remembered drafts.
 9. <a id="source-9"></a> [Return to a draft scope under lock](../../cmd/yoloctl/chat_draft_return_test.go#L15-L102) — `TestDraftReturnsBeforeItsWriteFinishes` covers a room or account switch while an edit or clear is pending.
 10. <a id="source-10"></a> [In-process chat pane tracking](../../internal/tui/chat_panes.go#L9-L37) — tracks closing children from the same space.
 11. <a id="source-11"></a> [Normal tab close and open regression](../../internal/tui/chat_panes_test.go#L19-L123) — the replacement uses the effective space; a different space and a still-open pane proceed independently; restored catalog chat starts.

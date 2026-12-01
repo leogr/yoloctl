@@ -531,7 +531,7 @@ func TestChatInventoryAfterARoomReplacement(t *testing.T) {
 			ids, members := chatIdentities(h)
 			session := &chatSession{ctx: t.Context(), header: h, members: members}
 			var requests []chatui.PeekRequest
-			model := chatui.New(chatui.Options{Channel: "#space", Nick: "human", Account: h.SelfAccount, Identities: ids, Session: chatSessionKey(h), YourCall: chatYourCall(session, h),
+			model := chatui.New(chatui.Options{Channel: "#space", Nick: "human", Account: h.SelfAccount, Identities: ids, Session: chatSessionKey(h), YourCall: chatYourCall(h),
 				Peek: func(p chatui.PeekRequest) chatui.PeekHandle { requests = append(requests, p); return nil }})
 			model.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 			model.OpenView("on-you")

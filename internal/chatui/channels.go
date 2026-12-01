@@ -94,6 +94,8 @@ type channelView struct {
 	evictedOldest bool
 	// choices caches quick-reply recognitions by message (choices.go).
 	choices map[string]choiceResult
+	// statuses is the same cache for close marks (messageStatus).
+	statuses map[string]statusResult
 	// generation counts changes to transcript rows (see touch); scrolling
 	// reuses the rows built for the same generation and width.
 	generation uint64

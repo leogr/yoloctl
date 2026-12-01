@@ -154,10 +154,6 @@ func (m *Model) yourCallBody(width, height int) []transcriptRow {
 		o.detailFor, o.detailScroll, o.detailPinned = o.sel, 0, false
 	}
 	request := reqs[sel]
-	if request.row.answer != nil {
-		reqs = slices.Delete(reqs, sel, sel+1)
-		sel = -1
-	}
 	switch {
 	case m.yourCallSplit():
 		o.listW = yourCallListWidth
@@ -272,12 +268,20 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 		nameW = max(nameW, wm.StringWidth(q.who.name))
 	}
 	nameW = min(nameW, yourCallNameWidth)
-	boxes := 0
+	boxes, resolving, unknown := 0, 0, 0
 	for _, q := range reqs {
-		if q.row.wait != nil {
+		switch {
+		case q.row.wait != nil:
 			boxes++
+		case q.row.stage == stageResolving:
+			resolving++
+		case q.row.stage == stageUnknown:
+			unknown++
 		}
 	}
+	// sortYourCall puts these groups last, in this order.
+	firstResolving := len(reqs) - resolving - unknown
+	firstUnknown := len(reqs) - unknown
 	// A heading for each group that has rows; it cannot be selected.
 	heading := func(name string, n int) transcriptRow {
 		count := " " + strconv.Itoa(n)
@@ -288,12 +292,25 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 		switch {
 		case i == 0 && boxes > 0:
 			out = append(out, heading("BOXES", boxes))
-		case i == boxes:
+		case i == boxes && i < firstResolving:
 			if boxes > 0 {
 				out = append(out, transcriptRow{kind: rowSpacer})
 			}
-			out = append(out, heading("QUESTIONS", len(reqs)-boxes))
+			out = append(out, heading("QUESTIONS", firstResolving-boxes))
 		}
+		if i == firstResolving && resolving > 0 {
+			if i > 0 {
+				out = append(out, transcriptRow{kind: rowSpacer})
+			}
+			out = append(out, heading("IN RESOLUTION", resolving))
+		}
+		if i == firstUnknown && unknown > 0 {
+			if i > 0 {
+				out = append(out, transcriptRow{kind: rowSpacer})
+			}
+			out = append(out, heading("STATUS NOT KNOWN", unknown))
+		}
+		dim := q.row.wait == nil && q.row.stage != stageOpen
 		key := q.row.key.extra()
 		bg := spaceview.Color(0)
 		mark := deco("  ", spaceview.Style{})
@@ -304,6 +321,10 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 		icon, iconStyle := iconSlot(wm, "?"), spaceview.Style{FG: t.Label, Bold: true, BG: bg}
 		nameStyle := spaceview.Style{FG: q.who.color, Bold: true, BG: bg}
 		whereStyle := spaceview.Style{FG: t.Room, BG: bg}
+		if dim {
+			icon = iconSlot(wm, "◌")
+			iconStyle.FG, nameStyle.FG, whereStyle.FG = t.Dim, t.Dim, t.Dim
+		}
 		if q.row.wait != nil {
 			icon, iconStyle = iconSlot(wm, "⏳"), spaceview.Style{FG: t.Warn, BG: bg}
 			whereStyle.FG = t.Warn
@@ -331,7 +352,20 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 			continue // a box in the room: one row
 		}
 		sub := []run{deco(lead, spaceview.Style{BG: bg})}
-		prompt := m.markedRuns(deco(q.what, spaceview.Style{FG: t.Text, BG: bg}), false)
+		what, whatFG := q.what, t.Text
+		if q.row.wait == nil && q.row.stage == stageUnknown {
+			what, whatFG = "newer messages are not loaded", t.Dim
+		} else if dim {
+			// In resolution: what this person replied, and when.
+			what, whatFG = "you replied", t.Dim
+			if a := q.row.reply; a != nil {
+				what = "you: " + oneLine(a.Text)
+				if !a.Time.IsZero() {
+					what += " · " + requestAge(time.Now(), a.Time)
+				}
+			}
+		}
+		prompt := m.markedRuns(deco(what, spaceview.Style{FG: whatFG, BG: bg}), false)
 		sub = append(sub, m.clipMarked(prompt, max(width-len(lead), 1))...)
 		out = append(out, transcriptRow{key: key, kind: rowDecor, runs: padRunsBG(wm, sub, width, bg)})
 	}

@@ -542,8 +542,12 @@ type Model struct {
 	// choiceAnswers remembers confirmed replies across display and account changes.
 	choiceAnswers map[choiceAnswerKey]choiceAnswer
 	// yourCall is the open Your call view (yourcall.go), nil while a channel shows.
-	yourCall          *yourCallState
-	yourCallDismissed map[questionKey]bool
+	yourCall         *yourCallState
+	yourCallAnswered map[questionKey]time.Time     // this account's latest reply (not a close mark)
+	yourCallClosed   map[questionKey]time.Time     // the latest allowed close mark
+	yourCallScans    map[questionKey]*evidenceScan // Load newer messages, per question
+	yourCallGaps     map[string]*reconnectGap      // per channel, since the last disconnect
+	yourCallEpoch    uint64                        // counts disconnects, for scans and gaps
 	// yourCallFrame shares one View's question scan (yourCallQuestions).
 	yourCallFrame *yourCallFrame
 	// yourCallKept is the last View's complete scan, reused while only
@@ -957,11 +961,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.referenceResult(msg)
 	case WindowPageMsg:
+		if ok, cmd := m.evidencePage(msg); ok {
+			return m, cmd
+		}
 		m.windowPage(msg)
 	case IncomingMsg:
 		if m.deletedView(msg.Message.Channel) {
 			break
 		}
+		m.yourCallArrival(msg.Message)
 		m.within(msg.Message.Channel, func() {
 			m.onLive(func() {
 				m.captureAnchor()
@@ -991,6 +999,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.touch()
 		})
 	case ConnectionMsg:
+		if !msg.Connected {
+			m.yourCallDisconnected()
+		}
 		cmd := m.connection(msg)
 		m.pinConnection(msg)
 		return m, cmd
@@ -1037,8 +1048,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.nickSaved(msg)
 	case AgentsMsg:
 		m.agents(msg)
-	case DismissSavedMsg:
-		m.yourCallRemembered(msg)
 	case TopicMsg:
 		if m.deletedView(msg.Channel) {
 			break

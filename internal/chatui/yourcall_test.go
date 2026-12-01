@@ -39,6 +39,19 @@ func arriveIn(m *Model, channel, id, account, nick, text string, at time.Time) {
 	m.Update(IncomingMsg{Message: Message{ID: id, Channel: channel, Account: account, Nick: nick, Text: text, Time: at}})
 }
 
+// openRowIDs are the listed requests still open: an answered question moves
+// to In resolution and is not among them.
+func openRowIDs(m *Model) []string {
+	rows, _ := m.yourCallRows()
+	var out []string
+	for _, r := range rows {
+		if r.wait != nil || r.stage == stageOpen {
+			out = append(out, r.key.channel+"/"+r.key.id)
+		}
+	}
+	return out
+}
+
 func rowIDs(m *Model) []string {
 	rows, _ := m.yourCallRows()
 	var out []string
@@ -72,8 +85,8 @@ func TestYourCallDrawsWriteReplyWithChoiceButtons(t *testing.T) {
 			lastX, lastY := screenCell(t, m, "No, missing")
 			replyX, replyY := screenCell(t, m, "Write a reply")
 			_, openY := screenCell(t, m, "Open message")
-			_, dismissY := screenCell(t, m, "Dismiss")
-			if firstY != lastY || firstX >= lastX || openY <= replyY || dismissY != openY {
+			_, closeY := screenCell(t, m, "Close")
+			if firstY != lastY || firstX >= lastX || openY <= replyY || closeY > openY || closeY <= replyY-1 {
 				t.Fatalf("choices or links out of order:\n%s", view(m))
 			}
 			if tc.wrap {
@@ -121,7 +134,7 @@ func TestYourCallListsAddressedQuestionsAcrossChannelsOldestFirst(t *testing.T) 
 		t.Fatalf("/waiting opens the view over the current channel without reading others")
 	}
 	out := view(m)
-	for _, want := range []string{yourCallTitle + " (2)", "Which build?", "Ship it?", "▸Yes ", " Write a reply ", " Open message ", " Dismiss "} {
+	for _, want := range []string{yourCallTitle + " (2)", "Which build?", "Ship it?", "▸Yes ", " Write a reply ", " Open message ", " Close "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -181,8 +194,8 @@ func TestYourCallClosesOnTheWitnessedAnswerOnly(t *testing.T) {
 			m, _ := yourCallModel(t)
 			arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 			m.Update(IncomingMsg{Message: tc.answer})
-			if got := len(rowIDs(m)) == 0; got != tc.closed {
-				t.Fatalf("closed = %v, want %v", got, tc.closed)
+			if got := len(openRowIDs(m)) == 0; got != tc.closed {
+				t.Fatalf("moved to In resolution = %v, want %v", got, tc.closed)
 			}
 		})
 	}
@@ -193,18 +206,19 @@ func TestYourCallAnswerInEitherListAndOrderClosesOnce(t *testing.T) {
 	// The question is in the shown older window; the answer in the live list.
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#space", Account: "mh", Nick: "human", ReplyTo: "q", Text: "Yes", Time: t0.Add(time.Minute)}})
 	m.showWindow([]Message{{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0}})
-	if got := rowIDs(m); len(got) != 0 {
-		t.Fatalf("answer in the other list closes it: %v", got)
+	if got := openRowIDs(m); len(got) != 0 {
+		t.Fatalf("answer in the other list moves it out of the open ones: %v", got)
 	}
-	// The answer leaves both lists; its question is still loaded: still closed.
+	// The answer leaves both lists; its question is still loaded: still not
+	// open.
 	m.onLive(func() { m.evict(0) })
-	if got := rowIDs(m); len(got) != 0 {
+	if got := openRowIDs(m); len(got) != 0 {
 		t.Fatalf("a witnessed answer is remembered: %v", got)
 	}
 	// Reopening the older page without its answer still keeps it closed.
 	m.endWindow()
 	m.showWindow([]Message{{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Go?"), Time: t0}})
-	if got := rowIDs(m); len(got) != 0 {
+	if got := openRowIDs(m); len(got) != 0 || len(rowIDs(m)) != 1 {
 		t.Fatalf("loading the question again reopened it: %v", got)
 	}
 }
@@ -224,34 +238,12 @@ func TestYourCallReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
 			d.MessageID = "a1"
 		}
 		m.Update(d)
-		if got := len(rowIDs(m)) == 0; got != (state == Confirmed) {
-			t.Fatalf("%s: closed = %v", state, got)
+		if got := len(openRowIDs(m)) == 0; got != (state == Confirmed) {
+			t.Fatalf("%s: moved to In resolution = %v", state, got)
 		}
 		if state != Confirmed && (m.Draft() != "Yes" || m.replyTo != "q") {
 			t.Fatalf("%s did not retain the answer and its reply target", state)
 		}
-	}
-}
-
-func TestYourCallDismissIsLocalAndKept(t *testing.T) {
-	m, sends := yourCallModel(t)
-	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
-	m.openYourCall()
-	view(m)
-	for range 3 { // Yes, No, Write a reply, then Open message, Dismiss
-		press(m, tea.KeyRight, 0)
-	}
-	press(m, tea.KeyRight, 0)
-	press(m, tea.KeyEnter, 0)
-	if len(rowIDs(m)) != 0 || len(*sends) != 0 || !strings.Contains(m.notice, "nothing was sent") {
-		t.Fatalf("dismissed locally: rows %v sends %v notice %q", rowIDs(m), *sends, m.notice)
-	}
-	press(m, tea.KeyEscape, 0)
-	alt(m, '2')
-	alt(m, '1')
-	m.openYourCall()
-	if len(rowIDs(m)) != 0 {
-		t.Fatal("a dismissal is kept across visits and switches")
 	}
 }
 
@@ -285,8 +277,8 @@ func TestYourCallChoiceSendsLiteralReplyAndWaitsForEcho(t *testing.T) {
 		ID: "echo", ClientID: sent.ID, Channel: sent.Channel, Account: "mh", Nick: "human",
 		ReplyTo: sent.ReplyTo, Text: sent.Text,
 	}})
-	if m.yourCall == nil || len(rowIDs(m)) != 0 || m.views["#build"].editor.text != "" || m.Draft() != "space draft" {
-		t.Fatalf("echo did not close only the answered row and sent draft: %v", rowIDs(m))
+	if m.yourCall == nil || len(openRowIDs(m)) != 0 || len(rowIDs(m)) != 1 || m.views["#build"].editor.text != "" || m.Draft() != "space draft" {
+		t.Fatalf("echo did not move only the answered row to In resolution and clear the sent draft: %v", rowIDs(m))
 	}
 }
 
@@ -412,8 +404,8 @@ func TestYourCallRemembersAnswersSeenWhileClosed(t *testing.T) {
 	v.messages[1].ReplyTo = "q"
 	m.observeAnswer(v.messages[1])
 	v.messages = v.messages[:1]
-	if got := rowIDs(m); len(got) != 0 {
-		t.Fatalf("an answer seen while closed keeps the question closed: %v", got)
+	if got := openRowIDs(m); len(got) != 0 {
+		t.Fatalf("an answer seen while closed keeps the question in resolution: %v", got)
 	}
 }
 
@@ -450,7 +442,7 @@ func TestYourCallFocusedActionStaysVisible(t *testing.T) {
 	for range 4 {
 		press(m, tea.KeyRight, 0)
 	}
-	if out := view(m); !strings.Contains(out, " Dismiss ") {
+	if out := view(m); !strings.Contains(out, " Close ") {
 		t.Fatalf("the focused action is on screen:\n%s", out)
 	}
 }
@@ -459,15 +451,15 @@ func TestYourCallClickActsOnRelease(t *testing.T) {
 	m, sends := yourCallModel(t)
 	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Go?"), t0)
 	m.openYourCall()
-	x, y := screenCell(t, m, "Dismiss")
+	x, y := screenCell(t, m, "Close")
 	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	m.Update(tea.MouseReleaseMsg{X: 0, Y: 0, Button: tea.MouseLeft})
 	if len(rowIDs(m)) != 1 || len(*sends) != 0 {
 		t.Fatal("a press released elsewhere does nothing")
 	}
-	click(m, x, y)
-	if len(rowIDs(m)) != 0 {
-		t.Fatal("press and release on Dismiss dismisses")
+	runCmd(click(m, x, y))
+	if len(*sends) != 1 || (*sends)[0].Text != closeMarkText("done", refFor("q")) {
+		t.Fatalf("press and release on Close sends the mark: %+v", *sends)
 	}
 }
 
@@ -504,7 +496,7 @@ func TestYourCallOpenMessageAndPickerRow(t *testing.T) {
 	}
 	m.openYourCall()
 	view(m)
-	for range 3 {
+	for range 5 { // Yes, No, Write a reply, Close, Dismiss as not needed
 		press(m, tea.KeyRight, 0)
 	}
 	press(m, tea.KeyEnter, 0) // Open message
