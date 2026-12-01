@@ -108,52 +108,69 @@ func hasRefs(base []displayLine) bool {
 // one row (whole nil: never), so the table keeps its layout.
 func (m *Model) previewKeys(i int, base []displayLine, loaded map[string]int, whole func(line, lo, hi int) bool, elsewhere ...map[string]crossRef) []string {
 	var out []string
+	eachRefToken(base, func(n int, dl displayLine, p markdownview.Piece, lo, hi int) {
+		var target *Message
+		channel := ""
+		if j, ok := loaded[p.Act.Value]; ok {
+			if j != i {
+				target = &m.messages[j]
+			}
+		} else if len(elsewhere) > 0 {
+			if t, ok := elsewhere[0][p.Act.Value]; ok {
+				target, channel = t.msg, t.channel
+			}
+		}
+		if target == nil && p.Act.Value != m.messages[i].ID {
+			if t := m.fetchedReference(p.Act.Value); t.msg != nil {
+				target, channel = t.msg, t.channel
+			}
+		}
+		label := ""
+		switch {
+		case target == nil:
+		case dl.Table == nil && channel == "":
+			label = m.previewLabel(target)
+		case dl.Table == nil:
+			label = m.previewLabelIn(crossRef{channel: channel, msg: target})
+		case whole != nil && whole(n, lo, hi):
+			name := m.author(target).name
+			if channel != "" {
+				name = channel
+			}
+			label = m.previewCell(name, target.Text, m.widthMethod.StringWidth(dl.Text[lo:hi]))
+		}
+		out = append(out, label)
+	})
+	return out
+}
+
+// eachRefToken calls fn for each reference token in base, in order: once
+// per token, whatever pieces it spans, with its line number, its line, its
+// first piece and its byte range.
+func eachRefToken(base []displayLine, fn func(n int, dl displayLine, p markdownview.Piece, lo, hi int)) {
 	for n, dl := range base {
 		for k := 0; k < len(dl.Pieces); k++ {
 			p := dl.Pieces[k]
 			if p.Act.Kind != actRef {
 				continue
 			}
-			end := k // one entry per token, whatever pieces it spans
+			end := k
 			for end+1 < len(dl.Pieces) && dl.Pieces[end+1].Act == p.Act && dl.Pieces[end+1].Start == dl.Pieces[end].End {
 				end++
 			}
-			lo, hi := p.Start, dl.Pieces[end].End
 			k = end
-			var target *Message
-			channel := ""
-			if j, ok := loaded[p.Act.Value]; ok {
-				if j != i {
-					target = &m.messages[j]
-				}
-			} else if len(elsewhere) > 0 {
-				if t, ok := elsewhere[0][p.Act.Value]; ok {
-					target, channel = t.msg, t.channel
-				}
-			}
-			if target == nil && p.Act.Value != m.messages[i].ID {
-				if t := m.fetchedReference(p.Act.Value); t.msg != nil {
-					target, channel = t.msg, t.channel
-				}
-			}
-			label := ""
-			switch {
-			case target == nil:
-			case dl.Table == nil && channel == "":
-				label = m.previewLabel(target)
-			case dl.Table == nil:
-				label = m.previewLabelIn(crossRef{channel: channel, msg: target})
-			case whole != nil && whole(n, lo, hi):
-				name := m.author(target).name
-				if channel != "" {
-					name = channel
-				}
-				label = m.previewCell(name, target.Text, m.widthMethod.StringWidth(dl.Text[lo:hi]))
-			}
-			out = append(out, label)
+			fn(n, dl, p, p.Start, dl.Pieces[end].End)
 		}
 	}
-	return out
+}
+
+// refTokenCount is how many entries previewKeys lists for base. It looks
+// up no message, so a body can be counted before its message's place in
+// the list is known.
+func refTokenCount(base []displayLine) int {
+	n := 0
+	eachRefToken(base, func(int, displayLine, markdownview.Piece, int, int) { n++ })
+	return n
 }
 
 // previewCellMessage is the most a table cell preview keeps for the

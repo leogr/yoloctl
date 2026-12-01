@@ -256,7 +256,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		}
 		base = m.linkedPictureChips(base, msg, key)
 		lines, keys, proposed := base, body.keys, body.proposed
-		if len(keys) > 0 && len(keys) == len(m.previewKeys(-1, base, nil, nil)) {
+		if len(keys) > 0 && len(keys) == refTokenCount(base) {
 			lines = substitute(base, keys, m.theme) // the same previews, restyled
 		} else {
 			keys, proposed = nil, nil
