@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/filelink"
@@ -195,6 +196,11 @@ func TestFollowCompletionKeepsGrantRootsWithoutWorkdirAndHostIsExplicit(t *testi
 }
 func TestFollowCompletionOpensWorkdirRelativePath(t *testing.T) {
 	followSeams(t)
+	// Each completion and read starts a local guest reader; a loaded machine
+	// can start it slowly. The test gives both its own fail-safe.
+	previousBudget := followCompletionBudget
+	followCompletionBudget = 2 * time.Minute
+	t.Cleanup(func() { followCompletionBudget = previousBudget })
 	tree, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -283,7 +289,12 @@ func TestFollowCompletionOpensWorkdirRelativePath(t *testing.T) {
 		if opts.Path != path || opts.Workdir != workdir || opts.Space != "fixed" {
 			t.Fatalf("wrong completion target: %+v", opts)
 		}
-		snapshot, err := opts.Reader.Read(ctx, followview.Query{})
+		reader, ok := opts.Reader.(followview.VMReader)
+		if !ok {
+			t.Fatalf("completion opened %T, want the VM reader", opts.Reader)
+		}
+		reader.ReadBudget = 2 * time.Minute
+		snapshot, err := reader.Read(ctx, followview.Query{})
 		if err != nil {
 			return err
 		}

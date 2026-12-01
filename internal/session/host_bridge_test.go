@@ -26,9 +26,38 @@ import (
 type browserBridgeTest struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
+	out    *os.File
 	reader *bufio.Reader
 	err    bytes.Buffer
 	waited bool
+}
+
+// pipeReadFailSafe ends one wait for a line from a test child that is gone or
+// never writes it. It bounds that single read, never the whole test, so a slow
+// earlier step does not shorten a later one.
+const pipeReadFailSafe = 2 * time.Minute
+
+// readPipeLine reads one line under its own fail-safe.
+func readPipeLine(file *os.File, reader *bufio.Reader) ([]byte, error) {
+	if err := file.SetReadDeadline(time.Now().Add(pipeReadFailSafe)); err != nil {
+		return nil, err
+	}
+	return reader.ReadBytes('\n')
+}
+
+// stdoutFile returns the read end of a child's stdout pipe, which supports
+// read deadlines.
+func stdoutFile(t *testing.T, cmd *exec.Cmd) *os.File {
+	t.Helper()
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, ok := out.(*os.File)
+	if !ok {
+		t.Fatalf("stdout pipe is %T, want *os.File", out)
+	}
+	return file
 }
 
 func browserTestDirectory(t *testing.T) string {
@@ -68,10 +97,7 @@ func startTestBrowserBridge(t *testing.T, directory string) *browserBridgeTest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := b.cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	b.out = stdoutFile(t, b.cmd)
 	b.cmd.Stderr = &b.err
 	if err := b.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -82,12 +108,14 @@ func startTestBrowserBridge(t *testing.T, directory string) *browserBridgeTest {
 			_ = b.cmd.Wait()
 		}
 	})
-	b.reader = bufio.NewReader(out)
-	line, err := b.reader.ReadBytes('\n')
+	b.reader = bufio.NewReader(b.out)
+	line, err := readPipeLine(b.out, b.reader)
 	var ready struct {
 		Directory string `json:"directory"`
 	}
 	if err != nil || json.Unmarshal(line, &ready) != nil || ready.Directory != directory {
+		// A bridge that failed readiness may never consume its stdin EOF.
+		_ = b.cmd.Process.Kill()
 		_ = b.in.Close()
 		_ = b.cmd.Wait()
 		b.waited = true
@@ -98,7 +126,7 @@ func startTestBrowserBridge(t *testing.T, directory string) *browserBridgeTest {
 
 func (b *browserBridgeTest) request(t *testing.T, value string) {
 	t.Helper()
-	line, err := b.reader.ReadBytes('\n')
+	line, err := readPipeLine(b.out, b.reader)
 	var request struct {
 		URL string `json:"url"`
 	}
@@ -156,45 +184,57 @@ func TestBrowserBridgeWithoutTerminalOrInheritedOutput(t *testing.T) {
 func TestBrowserBridgeRestartRetainsDaemonEnvironment(t *testing.T) {
 	dir := browserTestDirectory(t)
 	b := startTestBrowserBridge(t, dir)
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-	daemon := exec.CommandContext(ctx, b.cmd.Path, "-u", "-c", `
+	// Every wait below is one pipe read with its own fail-safe; the daemon
+	// itself has no aggregate deadline (see browserTestCommand).
+	daemon := exec.CommandContext(t.Context(), b.cmd.Path, "-u", "-c", `
 import json, os, subprocess, sys
 for url in sys.stdin:
     result = subprocess.run([os.environ["BROWSER"], url.strip()], capture_output=True)
     print(json.dumps({"status": result.returncode, "error": result.stderr.decode()}), flush=True)
 `)
 	daemon.Env = append(os.Environ(), "BROWSER="+filepath.Join(dir, "open-url"))
-	in, _ := daemon.StdinPipe()
-	out, _ := daemon.StdoutPipe()
+	in, err := daemon.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := stdoutFile(t, daemon)
 	reader := bufio.NewReader(out)
 	if err := daemon.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = in.Close(); _ = daemon.Wait() }()
+	// Cleanup runs after t.Context is cancelled, which kills a daemon that is
+	// stuck elsewhere; a deferred Wait here would wait for it instead.
+	t.Cleanup(func() { _ = in.Close(); _ = daemon.Wait() })
 	readResult := func(wantError string) {
 		t.Helper()
 		var result struct {
 			Status int
 			Error  string
 		}
-		line, err := reader.ReadBytes('\n')
+		line, err := readPipeLine(out, reader)
 		if err != nil || json.Unmarshal(line, &result) != nil ||
 			(result.Status != 0) != (wantError != "") || !strings.Contains(result.Error, wantError) {
 			t.Fatalf("daemon result=%q %v; want error %q", line, err, wantError)
 		}
 	}
+	send := func(value string) {
+		t.Helper()
+		// A daemon that is gone fails here at once, not in the next read.
+		if _, err := fmt.Fprintln(in, value); err != nil {
+			t.Fatalf("daemon input %q: %v", value, err)
+		}
+	}
 	for _, crash := range []bool{false, true} {
 		value := fmt.Sprintf("https://example.org/interrupted-%t", crash)
-		_, _ = fmt.Fprintln(in, value)
+		send(value)
 		b.request(t, value)
 		b.stop(t, crash)
 		readResult("interrupted")
-		_, _ = fmt.Fprintln(in, "https://example.org/no-holder")
+		send("https://example.org/no-holder")
 		readResult("no active managed session")
 		b = startTestBrowserBridge(t, dir)
 		value = fmt.Sprintf("https://example.org/new-request-%t", crash)
-		_, _ = fmt.Fprintln(in, value)
+		send(value)
 		b.request(t, value) // no interrupted action was retried ahead of this one
 		_, _ = io.WriteString(b.in, "{}\n")
 		readResult("")

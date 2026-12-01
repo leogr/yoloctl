@@ -24,8 +24,13 @@ func fixtureDir(t *testing.T) string {
 	}
 	return p
 }
+
+// readerFailSafe replaces the per-try read budget in tests: each read is one
+// local Python process, which a loaded machine can start slowly.
+const readerFailSafe = 2 * time.Minute
+
 func pythonReader(path string, roots func() []string) VMReader {
-	return VMReader{Path: path, Authority: func(context.Context) ([]string, error) { return roots(), nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
+	return VMReader{Path: path, ReadBudget: readerFailSafe, Authority: func(context.Context) ([]string, error) { return roots(), nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, args[0], args[1:]...)
 	}}
 }

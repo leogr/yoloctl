@@ -46,9 +46,8 @@ const nativeMountInventoryLimit = 1024
 // substitutes another query after a failed/lost response.
 // This is not cross-namespace enumeration; complete consumer callers must
 // independently prove all affected namespaces and actual kernel projections.
+// Every command uses the caller's context throughout the observation.
 func (c *Client) NativeMountInventory(ctx context.Context) ([]NativeMountEntry, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
 	remaining := 32 << 20 // total captured command bytes across this observation
 	list := func() ([]string, error) {
 		raw, err := c.nativeMountRead(ctx, &remaining, 128<<10, "ps", "-a", "-q", "--no-trunc")

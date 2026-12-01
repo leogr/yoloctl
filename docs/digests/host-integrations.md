@@ -112,7 +112,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 13. <a id="source-13"></a> [host_bridge.py](../../internal/session/host_bridge.py#L277) — serve and helper lifecycle; `helper_identity`, `Delivery`.
 14. <a id="source-14"></a> [OpenShell v0.0.72 ssh.rs](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/ssh.rs#L899-L971) — pipe exec confinement; source rather than live evidence.
 15. <a id="source-15"></a> [input_test.go](../../internal/tui/term/input_test.go#L1) — preparation ordering/cancellation.
-16. <a id="source-16"></a> [host_bridge_test.go](../../internal/session/host_bridge_test.go#L125) — bridge restart and filesystem regressions.
+16. <a id="source-16"></a> [host_bridge_test.go](../../internal/session/host_bridge_test.go#L153) — bridge restart and filesystem regressions.
 17. <a id="source-17"></a> [host_test.go](../../internal/hostintegration/host_test.go#L1) — desktop boundary tests.
 18. <a id="source-18"></a> [host-integration-probe.py](../../scripts/smoke/host-integration-probe.py#L1) — guest audit.
 19. <a id="source-19"></a> [test_host_integration.py](../../scripts/test_host_integration.py#L1) — local probe tests.

@@ -29,21 +29,34 @@ while not data.endswith(end):
 open(sys.argv[1],'wb').write(data[:-len(end)])
 `
 
+// compatibilityFailSafe ends one wait in these PTY tests when its event never
+// comes. It bounds that wait only, so a slow earlier step on a loaded machine
+// does not shorten a later one.
+const compatibilityFailSafe = 2 * time.Minute
+
 func compatibilityCapture(t *testing.T, m *model, modes string) (*term.Session, func() string) {
 	t.Helper()
 	path := t.TempDir() + "/input"
-	s, err := term.Start(term.Options{Rows: m.viewRows(), Cols: m.width, Argv: []string{
+	output := make(chan struct{}, 1)
+	s, err := term.Start(term.Options{Rows: m.viewRows(), Cols: m.width, OnData: func() { notifyHostView(output) }, Argv: []string{
 		"python3", "-c", compatibilityPeer, path, modes}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(s.GridText(), "COMPAT_READY") && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if !strings.Contains(s.GridText(), "COMPAT_READY") {
-		t.Fatal("compatibility peer did not become ready")
+	// OnData follows each applied output batch; recheck the grid after each.
+	ready, cancel := context.WithTimeout(t.Context(), compatibilityFailSafe)
+	defer cancel()
+	for !strings.Contains(s.GridText(), "COMPAT_READY") {
+		select {
+		case <-output:
+		case <-s.Done():
+			if !strings.Contains(s.GridText(), "COMPAT_READY") {
+				t.Fatal("compatibility peer exited before it became ready")
+			}
+		case <-ready.Done():
+			t.Fatalf("compatibility peer did not become ready: %v", ready.Err())
+		}
 	}
 	m.tabs.Add(testTab(s, "compatibility-test", false))
 	m.focusPalette = false
@@ -52,7 +65,7 @@ func compatibilityCapture(t *testing.T, m *model, modes string) (*term.Session, 
 		if err := s.SendInput([]byte("\x00YOLOCTL_COMPAT_END\x00")); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Wait(5 * time.Second); err != nil {
+		if err := s.Wait(compatibilityFailSafe); err != nil {
 			t.Fatal(err)
 		}
 		p, err := os.ReadFile(path)
@@ -69,7 +82,7 @@ func runCompatibilityInput(t *testing.T, m *model, input string, fragmented bool
 	if fragmented {
 		reader = bytewiseReader{reader}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), compatibilityFailSafe)
 	defer cancel()
 	p := tea.NewProgram(paletteKeyboardModel{m}, tea.WithContext(ctx),
 		tea.WithInput(reader), tea.WithOutput(io.Discard), tea.WithWindowSize(m.width, m.height),

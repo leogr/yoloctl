@@ -65,12 +65,12 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 
 1. <a id="source-1"></a> [Makefile](../../Makefile#L140) — `test-terminal-fidelity`.
 2. <a id="source-2"></a> [fidelity_test.go](../../internal/tui/term/fidelity_test.go#L47-L128) — `TestTerminalFidelity`, independent expectations and chunk schedules.
-3. <a id="source-3"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L19-L139) — raw peer, input harness, literal wire and palette cases.
+3. <a id="source-3"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L19-L152) — raw peer, input harness, literal wire and palette cases.
 4. <a id="source-4"></a> [Kitty text events](https://sw.kovidgoyal.net/kitty/keyboard-protocol/#text-as-code-points) — text-only key 0 and associated codepoints; accessed 2026-10-06.
 5. <a id="source-5"></a> [decoder.go](../../third_party/ultraviolet/decoder.go#L1391-L1490) — `parseKittyKeyboard`, text-only and control-key distinction.
 6. <a id="source-6"></a> [terminal_keys.go](../../internal/tui/terminal_keys.go#L47-L260) — `sendKey`, `childKey`, `kittyKey`.
-7. <a id="source-7"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L141-L161) — `TestHostCompatibilityFocusOwnership`.
-8. <a id="source-8"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L166-L239) — `TestHostCompatibilityUnicodeCellsAndCursor`.
+7. <a id="source-7"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L154-L174) — `TestHostCompatibilityFocusOwnership`.
+8. <a id="source-8"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L179-L252) — `TestHostCompatibilityUnicodeCellsAndCursor`.
 9. <a id="source-9"></a> [frames_test.go](../../internal/tui/frames_test.go#L25-L53) — `TestViewCapturesCursorWithGrid`, concurrent coherent-frame assertions.
 10. <a id="source-10"></a> [attach-mixed.py](../../scripts/smoke/attach-mixed.py#L1) — PTY frontends, guest input/resize audit and completion checks.
 11. <a id="source-11"></a> [Ghostty Terminal.zig at the pinned revision](https://github.com/ghostty-org/ghostty/blob/573c4a21e02311ae87844af26b6a7a179f82858e/src/terminal/Terminal.zig#L5973-L6024) — `softReset`; the stream handler calls it for `.soft_reset` (`src/terminal/stream_terminal.zig` L754). The native patch does not touch it.

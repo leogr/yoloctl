@@ -165,7 +165,15 @@ type VMReader struct {
 	// Disk, when set, names the disk of the record Authority last read: the
 	// one a read's grants, and so the read, came from.
 	Disk func() string
+	// ReadBudget bounds one Read; zero means readTry. Tests that make single
+	// reads under load give it their own fail-safe instead.
+	ReadBudget time.Duration
 }
+
+// readTry bounds one Read. Follow rechecks on its next poll even when a try
+// fails, so a slow try costs one refresh, not the view.
+const readTry = 7 * time.Second
+
 type guestRequest struct {
 	Query
 	Op             string   `json:"op"`
@@ -184,8 +192,11 @@ type guestResponse struct {
 }
 
 func (r VMReader) Read(ctx context.Context, q Query) (Snapshot, error) {
-	// Follow rechecks on its next poll even when this try fails.
-	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
+	budget := r.ReadBudget
+	if budget <= 0 {
+		budget = readTry
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	result, err := r.call(ctx, guestRequest{Op: "read", Path: r.Path, Query: q})
 	if err != nil {

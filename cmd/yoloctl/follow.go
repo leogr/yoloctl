@@ -380,6 +380,10 @@ func followVMReader(space, path string) followview.VMReader {
 		}}
 }
 
+// followCompletionBudget bounds Tab completion, which fails nothing and must
+// never block the user. Tests that start local guest readers raise it.
+var followCompletionBudget = 2 * time.Second
+
 func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	directive := cobra.ShellCompDirectiveNoFileComp
 	if len(args) > 0 || followHostAllowed() != nil {
@@ -396,7 +400,7 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 	if err != nil {
 		return nil, directive
 	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(cmd.Context(), followCompletionBudget)
 	defer cancel()
 	roots, _, err := followGrants(ctx, space)
 	if err != nil || len(roots) == 0 {
