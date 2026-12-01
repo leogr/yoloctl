@@ -28,7 +28,18 @@ type fileState struct {
 func (s fileState) directory() bool { return s.kind == unix.S_IFDIR }
 func (s fileState) regular() bool   { return s.kind == unix.S_IFREG }
 func (d *directory) fd() int        { return int(d.file.Fd()) }
-func (d *directory) close() error   { return d.file.Close() }
+
+// is reports whether path names this open directory now (same device and
+// inode). A final link is followed: the directory was opened without
+// following any but the system's macOS aliases (/tmp to /private/tmp).
+func (d *directory) is(path string) bool {
+	var held, now unix.Stat_t
+	if unix.Fstat(d.fd(), &held) != nil || unix.Stat(path, &now) != nil {
+		return false
+	}
+	return held.Dev == now.Dev && held.Ino == now.Ino
+}
+func (d *directory) close() error { return d.file.Close() }
 func (d *directory) stat(name string) (fileState, error) {
 	var st unix.Stat_t
 	if err := unix.Fstatat(d.fd(), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {

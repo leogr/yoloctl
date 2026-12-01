@@ -365,3 +365,41 @@ func TestCopyBeforePublish(t *testing.T) {
 		}
 	}
 }
+
+// A chip's copy (BeforePublish set) publishes only through the directories
+// its check names: a destination folder moved while the archive was read,
+// and another made in its place, publishes nothing anywhere. An ordinary copy
+// keeps publishing through the folder it opened.
+func TestCopyBeforePublishRefusesAMovedFolder(t *testing.T) {
+	for _, hooked := range []bool{true, false} {
+		root := t.TempDir()
+		out, moved := filepath.Join(root, "out"), filepath.Join(root, "moved")
+		if err := os.Mkdir(out, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := archive(t, member{name: "report.txt", body: "data"})
+		produce := func(ctx context.Context, w io.Writer) error {
+			if err := os.Rename(out, moved); err != nil {
+				return err
+			}
+			if err := os.Mkdir(out, 0o700); err != nil {
+				return err
+			}
+			_, err := w.Write(raw)
+			return err
+		}
+		o := Options{}
+		if hooked {
+			o.BeforePublish = func(string) error { return nil }
+		}
+		err := Copy(t.Context(), filepath.Join(out, "new.txt"), o, produce)
+		_, inMoved := os.Lstat(filepath.Join(moved, "new.txt"))
+		_, inOut := os.Lstat(filepath.Join(out, "new.txt"))
+		if hooked && (err == nil || inMoved == nil || inOut == nil) {
+			t.Fatalf("hooked: err %v, moved %v, out %v", err, inMoved, inOut)
+		}
+		if !hooked && (err != nil || inMoved != nil) {
+			t.Fatalf("ordinary copy: err %v, moved %v", err, inMoved)
+		}
+	}
+}

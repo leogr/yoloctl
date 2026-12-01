@@ -72,8 +72,8 @@ retry occurs. [1](#source-1) [6](#source-6)
 3. <a id="source-3"></a> [Retained native ownership](../../internal/agentbox/file_export_linux.go#L20-L119) — `VerifyFileExportRuntime`, `verifyFileExportRecords`, `validateFileExportRecord`; reuses `openshell_native_linux.go` `readRuntimeMetadata`.
 4. <a id="source-4"></a> [Producer](../../internal/container/copy.go#L12-L26) — `CopyArchive`.
 5. <a id="source-5"></a> [nerdctl v2.4.2 stopped snapshot and tar arguments](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/containerutil/cp_linux.go#L254-L300) — container-to-stdout tar and its source directory.
-6. <a id="source-6"></a> [Archive validation and publication](../../internal/boxexport/export.go#L50-L479) — `Copy`, `receive`, `publishEntry`, `checkLink`.
-7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L32-L218) — `openHostDirectory`, `newStage`, `moveEntry`, `cleanupStage`; platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
+6. <a id="source-6"></a> [Archive validation and publication](../../internal/boxexport/export.go#L50-L485) — `Copy`, `receive`, `publishEntry`, `checkLink`.
+7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L43-L229) — `openHostDirectory`, `newStage`, `moveEntry`, `cleanupStage`; platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
 8. <a id="source-8"></a> [Host-only registry](../../cmd/yoloctl/controller_internal.go#L43-L130) — `controllerOperations`;
    `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L828-L829).
 9. <a id="source-9"></a> [Server authorization](../../internal/controller/protocol.go#L295-L330) — `Authorize`, `BoxAllowed`.

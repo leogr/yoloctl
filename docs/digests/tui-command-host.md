@@ -40,7 +40,10 @@ effect stay in the host-side claim (`YOLOCTL_PRESENT`); `Request.Present`
 carries none. Once the archive is staged and right before publication
 (`Options.BeforePublish`, given the staged root's name, which a linked
 source can make differ from the typed one), the copy resolves again and
-publishes nothing if the effect or the entry changed. The export request carries the chip's claim. The worker
+publishes nothing if the effect or the entry changed. Before that, the
+folders it publishes through (the parent, and an existing target folder)
+must still be the ones those paths name, so a folder moved during the
+transfer, with another in its place, receives nothing. The export request carries the chip's claim. The worker
 reads the declaration once it has selected the full container ID, so a
 same-name replacement copies nothing. [4](#source-4) [5](#source-5)
 

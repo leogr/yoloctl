@@ -123,6 +123,12 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 		return fmt.Errorf("copy archive not published: %w", err)
 	}
 	if o.BeforePublish != nil {
+		// The hook checks paths; the copy publishes through the directories
+		// it opened before staging. They must still be the ones those paths
+		// name, or the check would be about another place.
+		if !parent.is(parentName) || target != nil && !target.is(abs) {
+			return fmt.Errorf("the destination folder of %s moved since the copy started; nothing was published", destination)
+		}
 		if err := o.BeforePublish(tree.root); err != nil {
 			return err
 		}
