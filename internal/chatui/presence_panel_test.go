@@ -90,7 +90,7 @@ func TestAvailabilityIsExplicitIRCStateOnly(t *testing.T) {
 			}
 		}
 		panel := view(m)
-		if !strings.Contains(panel, "       paused") || strings.Contains(panel, "claude") || strings.Contains(panel, "away:") || strings.Contains(panel, "unknown") {
+		if !strings.Contains(panel, strings.Repeat(" ", memberIndent)+"paused") || strings.Contains(panel, "claude") || strings.Contains(panel, "away:") || strings.Contains(panel, "unknown") {
 			t.Errorf("%s: panel must show the bare reason without the redundant away label:\n%s", stage, panel)
 		}
 		for _, inferred := range []string{"mentions only", "no agent session", "status error", "listener"} {
@@ -131,7 +131,7 @@ func TestExplicitAwayAndBack(t *testing.T) {
 	if d := m.presenceDot(p, false, 0); d.Text != "●" || d.Style.FG != m.theme.Warn {
 		t.Fatalf("away dot = %q %v", d.Text, d.Style.FG)
 	}
-	if out := view(m); !strings.Contains(out, "       standby") || strings.Contains(out, "claude") {
+	if out := view(m); !strings.Contains(out, strings.Repeat(" ", memberIndent)+"standby") || strings.Contains(out, "claude") {
 		t.Fatal("panel lacks the away reason alone in place of an unknown model")
 	}
 	set(true, "")

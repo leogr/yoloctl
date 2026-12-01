@@ -54,3 +54,35 @@ func panelOf(screen string) string {
 	}
 	return strings.Join(rows, "\n")
 }
+
+// A participant's glyph has no dark square behind it and keeps a slot two
+// cells wide, then one space, so names line up whether the glyph is one
+// cell (●) or two (👤) (restyle part 7).
+func TestParticipantGlyphsHaveNoTileAndNamesLineUp(t *testing.T) {
+	m, _ := restyleRoom(t, 120, 34)
+	m.View()
+	cols := map[string]int{}
+	for _, mem := range sortedMembers(m.members) {
+		name, role := m.memberCard(mem, 28, 0)
+		for _, r := range name {
+			if r.Style.BG == m.theme.Raised {
+				t.Fatalf("%s: a run on the raised tile: %+v", mem.Nick, r)
+			}
+		}
+		w := m.identify(mem.Nick, mem.Account)
+		col := 0
+		for _, r := range name {
+			if r.Act.Kind == actAuthor {
+				break
+			}
+			col += m.widthMethod.StringWidth(r.Text)
+		}
+		cols[w.name] = col
+		if got := m.widthMethod.StringWidth(role[0].Text) - m.widthMethod.StringWidth(strings.TrimLeft(role[0].Text, " ")); got != memberIndent && strings.TrimSpace(role[0].Text) != "" {
+			t.Fatalf("%s: second row starts at %d, the name at %d", mem.Nick, got, memberIndent)
+		}
+	}
+	if cols["leogr"] != memberIndent || cols["yolo-cla"] != memberIndent || cols["opus"] != memberIndent {
+		t.Fatalf("names do not line up: %v (want %d)", cols, memberIndent)
+	}
+}

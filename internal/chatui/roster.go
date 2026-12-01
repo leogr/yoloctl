@@ -370,14 +370,19 @@ func (m *Model) roleMark(mem Member, bg spaceview.Color) run {
 	return deco(" ", spaceview.Style{BG: bg})
 }
 
-// memberCard is a participant's two panel rows: a tinted glyph tile, the
-// role mark and name with presence, then a dim line with a box's observed
-// model or a human's "human", and any away reason; it stays blank when
-// nothing is known.
+// memberIndent is where a participant's name starts in the panel: one
+// cell, the glyph's slot (two cells and a space) and the role mark. The
+// second row starts there too, so it reads under the name.
+const memberIndent = 5
+
+// memberCard is a participant's two panel rows: the glyph in its own color
+// in a two-cell slot (no tile behind it: restyle part 7), the role mark and
+// name with presence, then a dim line with a box's observed model or a
+// human's "human", and any away reason; it stays blank when nothing is
+// known.
 func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []run) {
 	t := m.theme
 	w := m.identify(mem.Nick, mem.Account)
-	tile := w.glyph + strings.Repeat(" ", max(2-m.widthMethod.StringWidth(w.glyph), 0))
 	presence, active := m.memberPresence(mem)
 	nameStyle := spaceview.Style{FG: w.color, BG: bg, Bold: true}
 	if mem.Away {
@@ -385,8 +390,7 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	}
 	name := []run{
 		deco(" ", spaceview.Style{BG: bg}),
-		deco(" "+tile+" ", spaceview.Style{FG: w.color, BG: t.Raised, Bold: true}),
-		deco(" ", spaceview.Style{BG: bg}),
+		deco(iconSlot(m.widthMethod, w.glyph), spaceview.Style{FG: w.color, BG: bg, Bold: true}),
 		m.roleMark(mem, bg),
 		m.hoverRun(run{Text: w.name, Style: nameStyle, Act: action{Kind: actAuthor, Value: mem.Account, Extra: mem.Nick}}, m.panelHovered(mem)),
 	}
@@ -406,16 +410,16 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	}
 	presenceWidth := runsWidth(m.widthMethod, presenceRuns)
 	if room := width - runsWidth(m.widthMethod, name) - presenceWidth; room < 0 {
-		name[4].Text = truncate(m.widthMethod, name[4].Text, max(m.widthMethod.StringWidth(name[4].Text)+room, 1), "…")
+		name[3].Text = truncate(m.widthMethod, name[3].Text, max(m.widthMethod.StringWidth(name[3].Text)+room, 1), "…")
 	}
 	name = append(name, deco(strings.Repeat(" ", max(width-runsWidth(m.widthMethod, name)-presenceWidth, 0)), spaceview.Style{BG: bg}))
 	name = append(name, presenceRuns...)
 
 	if failure != "" {
-		return name, []run{deco("       "+failure, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
+		return name, []run{deco(strings.Repeat(" ", memberIndent)+failure, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
 	}
 	text := m.roleLine(w, presence)
-	role := []run{deco("       "+m.roleText(mem, text, roleCells(width)), spaceview.Style{FG: t.Dim, BG: bg})}
+	role := []run{deco(strings.Repeat(" ", memberIndent)+m.roleText(mem, text, roleCells(width)), spaceview.Style{FG: t.Dim, BG: bg})}
 	return name, role
 }
 

@@ -580,7 +580,9 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 		}
 	}
 	out := view(m)
-	if !strings.Contains(out, "Opus 5.5 (max) · re…") || !strings.Contains(out, "Fable 5.1") {
+	// The second row starts under the name (memberIndent), so it keeps two
+	// more cells than with the glyph tile.
+	if !strings.Contains(out, "Opus 5.5 (max) · revi…") || !strings.Contains(out, "Fable 5.1") {
 		t.Fatalf("panel:\n%s", out)
 	}
 	// Only the three trusted humans' rows read "human"; no box row does.

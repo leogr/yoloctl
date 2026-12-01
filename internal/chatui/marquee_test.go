@@ -113,7 +113,7 @@ func TestHoverScrollsOnlyAClippedParticipantRow(t *testing.T) {
 		if m.marquee.offset == 0 {
 			break
 		}
-		if !strings.HasPrefix(row, "       …") {
+		if !strings.HasPrefix(row, strings.Repeat(" ", memberIndent)+"…") {
 			t.Fatalf("an ellipsis marks the text scrolled out: %q", row)
 		}
 		frames = append(frames, row)
@@ -129,7 +129,7 @@ func TestHoverScrollsOnlyAClippedParticipantRow(t *testing.T) {
 		t.Fatalf("the end of the text becomes visible: %q", frames)
 	}
 	last := strings.TrimRight(frames[len(frames)-1], " ")
-	if !strings.HasSuffix(full, strings.TrimPrefix(last, "       …")) {
+	if !strings.HasSuffix(full, strings.TrimPrefix(last, strings.Repeat(" ", memberIndent)+"…")) {
 		t.Fatalf("the end frame shows the true suffix: %q", last)
 	}
 	if roleRow(t, m, "mqa") != static {

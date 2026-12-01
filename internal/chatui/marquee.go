@@ -124,7 +124,7 @@ func (m *Model) topicWindow(cells int) (string, bool) {
 }
 
 // roleCells is the width of a card's second-row text in a panel this wide.
-func roleCells(panel int) int { return max(panel-8, 1) }
+func roleCells(panel int) int { return max(panel-memberIndent-1, 1) }
 
 // marqueeSteps is how many graphemes the row scrolls until its end shows,
 // or 0 when the row is too narrow to scroll legibly.

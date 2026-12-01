@@ -110,7 +110,7 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L624-L733) — `composerDivider`, `withChip`.
 9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L82-L84) — `channelView.filter`.
 10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1130-L2574) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
-11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L210-L224) — `presenceRows` keeps transport notices.
+11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L229-L243) — `presenceRows` keeps transport notices.
 12. <a id="source-12"></a> [Selection](../../internal/chatui/selection.go#L83-L138) — `selectedText` skips hidden messages.
 13. <a id="source-13"></a> [Filter regressions](../../internal/chatui/filter_test.go#L87-L888) — reply matching, filter controls and `TestReapplyingForMeByMouseUsesOnlyTheChip`; `TestOverlayControlsReceiveClicksAndHover` and `TestChatHeaderSharesDashboardStyle` keep card and band behavior.
 14. <a id="source-14"></a> [Host identity regression](../../cmd/yoloctl/chat_view_test.go#L34-L49) — `TestChatIdentitiesComeFromTheTrustedMap` asserts the saved nick.

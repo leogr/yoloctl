@@ -23,9 +23,11 @@ with participants closed. It preserves channel order, slides to keep the current
 channel visible, abbreviates names, and shows unread/mention counts. A `+N`
 entry covers hidden channels on either side, with their unread/mention
 totals, and opens the panel. Only below the minimum chat size does it use vertical channel rows,
-keeping the current channel visible and taking priority over the resize hint. Each participant is a two-row card (glyph tile, mark, name and presence dot,
-then an identity line with model and effort for agent boxes) whatever the room
-size. An away member with no reason shows `away`. A failure in the detail row
+keeping the current channel visible and taking priority over the resize hint. Each participant is a two-row card (the glyph in its own color in a two-cell
+slot and a space, with no tile behind it, then the mark, the name and the
+presence dot; then an identity line under the name with model and effort for
+agent boxes) whatever the room size; names line up whether the glyph is one
+cell or two (`memberCard`, `memberIndent`). An away member with no reason shows `away`. A failure in the detail row
 moves the away cue to the name row. A closing note shows only with room. When the cards do not fit, the panel
 scrolls by whole cards below its fixed heading, with dim `▲ N above` / `▼ N more`
 rows: the wheel over the panel moves one card, Alt+PgUp/PgDn (or Shift+PgUp/PgDn)
@@ -87,7 +89,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 ## Sources
 
 1. <a id="source-1"></a> [Participants](../../internal/chatui/roster.go#L17) — `sortedMembers`, `participantRows`, `scrollRoster`, `rosterShown`, `memberCard`; wheel routing `inRoster` in mouse.go, page keys in model.go `key`.
-2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L47) — `observeMembers`, `addPresence`, `presenceRows`.
+2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L52) — `observeMembers`, `addPresence`, `presenceRows`.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1307) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L437) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
 5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L578-L1148) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
@@ -100,7 +102,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 12. <a id="source-12"></a> [Lookup regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — bound and recheck.
 13. <a id="source-13"></a> [Attach lock wait](../../internal/spacelock/lock.go#L30-L73) — `AcquireWithWait`; the notice in cmd/yoloctl/space_operation.go L25-L32; the lookup in `callChatAttachTarget` (chat.go L122) and `resolveAttach`/`resolveAttachWith` (chat_view.go L993–L983).
 14. <a id="source-14"></a> [Opt-in live lookup](../../cmd/yoloctl/chat_attach_lock_live_test.go#L54) — `TestLiveChatAttachTargetAnswersWhileSpaceLockIsHeld`; run recipe in scripts/smoke/README.md.
-15. <a id="source-15"></a> [Nickname refresh](../../internal/chatui/overlay.go#L76-L86) — `refreshParticipantLabels` and suggest.go `refreshOpenSuggest` (L164–L192), called by `SessionMsg` (model.go L1085–L1126) and `catalog` (channels.go L445–L479); `TestNicknameSaveReconnectRefreshesOpenLabels` and `TestCatalogRenameRefreshesOpenCardAndSuggestions` in nickname_display_test.go; retained names in presence.go `observeMembers`/`addPresence` (L42–145); the host reconnect in cmd/yoloctl/chat_view.go `reconnect` and chat_open.go `inspectOrEnsureChat`.
+15. <a id="source-15"></a> [Nickname refresh](../../internal/chatui/overlay.go#L76-L86) — `refreshParticipantLabels` and suggest.go `refreshOpenSuggest` (L164–L192), called by `SessionMsg` (model.go L1085–L1126) and `catalog` (channels.go L445–L479); `TestNicknameSaveReconnectRefreshesOpenLabels` and `TestCatalogRenameRefreshesOpenCardAndSuggestions` in nickname_display_test.go; retained names in presence.go `observeMembers`/`addPresence` (L47–145); the host reconnect in cmd/yoloctl/chat_view.go `reconnect` and chat_open.go `inspectOrEnsureChat`.
 16. <a id="source-16"></a> [Scrolling regressions](../../internal/chatui/participants_scroll_test.go#L1) — `TestParticipantsScrollInsteadOfShrinking`, `TestParticipantsFitWithoutScrolling`, `TestParticipantsTinyPanelWithChannelRail`, `TestParticipantsPageKeysNeverSkip`: many participants at small heights, side panel and overlay, rail-squeezed panels, gap-free paging.
 
 17. <a id="source-17"></a> [Channel layout](../../internal/chatui/view.go#L131) — `View`, `participantOverlay`, `compactChannels`; `inTranscript` and `transcriptCol` in mouse.go, Esc in model.go `escape`; `channels_narrow_test.go` — width, clicks, overlay and minimum-height coverage; `restyle_panel_test.go` — the panel on the left at 120, 100, 80 and 60 columns.
