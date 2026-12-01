@@ -2,30 +2,63 @@ package tui
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/tui/palette"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 // The space switch popup lists each space's layouts: its unnamed one, then
-// its named ones. Save as names this window's tabs and puts the window on
-// the new name; Rename and Delete act on the selected named layout. A row
-// keeps the disk it was listed from, and every action checks that disk
-// again before its first effect.
+// its named ones; a row switches this window to it. The person calls a
+// layout a view: the buttons act on the view this window is on, labelled
+// View. On the unnamed view, Assign name names this window's tabs and puts
+// the window on the new name, and Delete forgets what is saved for it; on
+// a named view, Rename renames it and Delete deletes it and switches the
+// window to the unnamed view. Files and code keep saying layout. A row keeps
+// the disk it was listed from, and every action checks the disk again
+// before its first effect.
+
+// viewWord is what the person calls a layout, on the button row and in
+// every message about it. leogr may change it.
+const viewWord = "View"
+
+// viewNoun is viewWord inside a sentence.
+func viewNoun() string { return strings.ToLower(viewWord) }
 
 const (
-	pickerSaveAs = " Save as… "
+	pickerAssign = " Assign name "
 	pickerRename = " Rename "
 	pickerDelete = " Delete "
 	pickerCancel = " Cancel "
 )
 
-var pickerButtons = []string{pickerSaveAs, pickerRename, pickerDelete}
+// pickerButtons are the buttons for the view this window is on.
+func (m *model) pickerButtons() []string {
+	if m.layoutName == "" {
+		return []string{pickerAssign, pickerDelete}
+	}
+	return []string{pickerRename, pickerDelete}
+}
+
+// currentRow is the row of the view this window is on, or that view as the
+// window knows it when the list does not hold it.
+func (m *model) currentRow() pickerRow {
+	if p := m.spacePicker; p != nil {
+		for _, r := range p.rows {
+			if m.isCurrentRow(r) {
+				return r
+			}
+		}
+	}
+	return pickerRow{space: m.ctxSpace, name: m.layoutName, disk: m.layoutDisk}
+}
 
 // spaceLayouts is what the popup shows of one space: its disk, its unnamed
 // layout's tab count and its named layouts.
@@ -112,26 +145,11 @@ func (m *model) pickerWhy(button string) string {
 	if p == nil || p.loading || p.err != "" {
 		return "the list is not ready"
 	}
-	r, ok := p.selectedRow()
-	switch button {
-	case pickerSaveAs:
-		if !m.keepsLayout() || m.layoutDisk == "" {
-			return "this window's space has no disk yet"
-		}
-	case pickerRename:
-		switch {
-		case !ok || r.name == "":
-			return "the unnamed layout keeps its space's name"
-		case r.unreadable != "":
-			return "cannot be read: " + r.unreadable
-		}
-	case pickerDelete:
-		switch {
-		case !ok || r.name == "":
-			return "the unnamed layout is never deleted"
-		case m.isCurrentRow(r):
-			return "this window is on it: open another layout first"
-		}
+	if !m.keepsLayout() || m.layoutDisk == "" {
+		return "this window's space has no disk yet"
+	}
+	if r := m.currentRow(); button == pickerRename && r.unreadable != "" {
+		return "cannot be read: " + r.unreadable
 	}
 	return ""
 }
@@ -140,13 +158,14 @@ func (m *model) pickerEnabled(focus int) bool {
 	if focus == 0 {
 		return true
 	}
-	return !m.spacePicker.buttonsHidden && focus <= len(pickerButtons) && m.pickerWhy(pickerButtons[focus-1]) == ""
+	bs := m.pickerButtons()
+	return !m.spacePicker.buttonsHidden && focus <= len(bs) && m.pickerWhy(bs[focus-1]) == ""
 }
 
 // pickerNextFocus moves focus by step among the list (when cycling) and the
 // buttons that can act, skipping the others.
 func (m *model) pickerNextFocus(focus, step int, cycle bool) int {
-	n := len(pickerButtons) + 1
+	n := len(m.pickerButtons()) + 1
 	for i := 1; i < n; i++ {
 		next := focus + step*i
 		if !cycle && (next < 1 || next >= n) {
@@ -160,8 +179,35 @@ func (m *model) pickerNextFocus(focus, step int, cycle bool) int {
 	return focus
 }
 
-// pickerFrameButtons are the popup's buttons now: the three actions, or the
-// Delete question's two, with the focused one selected.
+// pickerMoveFocus moves focus by step and says why each button it passed
+// over cannot act, so the keyboard learns what a click on a dim one shows.
+func (m *model) pickerMoveFocus(step int, cycle bool) {
+	p := m.spacePicker
+	next := m.pickerNextFocus(p.focus, step, cycle)
+	bs := m.pickerButtons()
+	n := len(bs) + 1
+	var why []string
+	for f := p.focus + step; ; f += step {
+		if cycle {
+			f = (f%n + n) % n
+		} else if f < 1 || f >= n {
+			break
+		}
+		if f == next || f == p.focus {
+			break
+		}
+		if f > 0 {
+			if reason := m.pickerWhy(bs[f-1]); reason != "" {
+				why = append(why, strings.TrimSpace(bs[f-1])+": "+reason)
+			}
+		}
+	}
+	p.focus = next
+	p.notice = strings.Join(why, "; ")
+}
+
+// pickerFrameButtons are the popup's buttons now: the view's two actions,
+// or the Delete question's two, with the focused one selected.
 func (m *model) pickerFrameButtons() (buttons []string, selected string, disabled []string) {
 	p := m.spacePicker
 	switch {
@@ -174,7 +220,8 @@ func (m *model) pickerFrameButtons() (buttons []string, selected string, disable
 		}
 		return []string{pickerCancel, pickerDelete}, selected, nil
 	}
-	for i, b := range pickerButtons {
+	bs := m.pickerButtons()
+	for i, b := range bs {
 		if m.pickerWhy(b) != "" {
 			disabled = append(disabled, b)
 		}
@@ -182,7 +229,7 @@ func (m *model) pickerFrameButtons() (buttons []string, selected string, disable
 			selected = b
 		}
 	}
-	return pickerButtons, selected, disabled
+	return bs, selected, disabled
 }
 
 // pickerFooter is the popup's footer rows at inner width, with a style per
@@ -217,17 +264,16 @@ func (m *model) pickerFooter(inner int, theme spaceview.Theme) ([]string, []func
 		line, cursor := p.field.Line()
 		shown := "Name: " + fieldWindow(line, cursor, inner-ansi.StringWidth("Name: "))
 		rows, styles = append(rows, shown), append(styles, text(spaceview.Style{FG: theme.Bright}))
-		verb := "saves"
+		verb := "assigns it"
 		if p.fieldFor == pickerRename {
 			verb = "renames"
 		}
 		add("Enter "+verb+" · Esc cancels", text(spaceview.Style{FG: theme.Dim}))
 	case p.deleting:
-		r := p.target
-		add("Delete "+layoutLabel(r.space, r.name)+"? Only the saved arrangement is removed: no tab, box or session closes.", text(spaceview.Style{FG: theme.Text}))
-		m.addButtonRows(&rows, &styles, []string{pickerCancel, pickerDelete}, inner)
+		add("Forget what is saved for the "+viewNoun()+" "+m.ctxSpace+"? This window's tabs stay open and are saved again at the next change.", text(spaceview.Style{FG: theme.Text}))
+		m.addButtonRows(&rows, &styles, "", []string{pickerCancel, pickerDelete}, inner)
 	default:
-		m.addButtonRows(&rows, &styles, pickerButtons, inner)
+		m.addButtonRows(&rows, &styles, viewWord, m.pickerButtons(), inner)
 	}
 	rows, styles = append(rows, ""), append(styles, nil)
 	hint, hintStyles := m.spacePickerHint(inner, theme)
@@ -273,18 +319,25 @@ func fieldWindow(line string, cursor, width int) string {
 // pickerButtonWidth is the widest button's width.
 func pickerButtonWidth() int {
 	w := 0
-	for _, b := range append(pickerButtons, pickerCancel) {
+	for _, b := range []string{pickerAssign, pickerRename, pickerDelete, pickerCancel} {
 		w = max(w, ansi.StringWidth(b))
 	}
 	return w
 }
 
-// addButtonRows puts the buttons on one row where they fit, else one each.
-func (m *model) addButtonRows(rows *[]string, styles *[]func(string) string, buttons []string, inner int) {
+// addButtonRows puts the buttons, after lead, on one row where they fit,
+// else lead on its own row and one row each.
+func (m *model) addButtonRows(rows *[]string, styles *[]func(string) string, lead string, buttons []string, inner int) {
 	inline := strings.Join(buttons, " ")
+	if lead != "" {
+		inline = lead + " " + inline
+	}
 	if ansi.StringWidth(inline) <= inner {
 		*rows, *styles = append(*rows, inline), append(*styles, nil)
 		return
+	}
+	if lead != "" {
+		*rows, *styles = append(*rows, lead), append(*styles, nil)
 	}
 	for _, b := range buttons {
 		*rows, *styles = append(*rows, b), append(*styles, nil)
@@ -344,10 +397,11 @@ func (m *model) noticeFooterLine(kind prettylog.Kind) func(string) string {
 
 // pickerPress acts on the focused button.
 func (m *model) pickerPress(focus int) {
-	if focus < 1 || focus > len(pickerButtons) {
+	bs := m.pickerButtons()
+	if focus < 1 || focus > len(bs) {
 		return
 	}
-	m.pickerClickButton(pickerButtons[focus-1])
+	m.pickerClickButton(bs[focus-1])
 }
 
 // pickerClickButton acts on a button, or says why it cannot.
@@ -369,15 +423,22 @@ func (m *model) pickerClickButton(button string) {
 	}
 	p.notice = ""
 	switch button {
-	case pickerSaveAs:
-		p.field, p.fieldFor = &palette.Model{}, pickerSaveAs
+	case pickerAssign:
+		p.field, p.fieldFor = &palette.Model{}, pickerAssign
 	case pickerRename:
-		p.target, _ = p.selectedRow()
+		p.target = m.currentRow()
 		p.field, p.fieldFor = &palette.Model{}, pickerRename
 		p.field.Insert(p.target.name)
 	case pickerDelete:
-		p.target, _ = p.selectedRow()
-		p.deleting, p.deleteYes = true, false
+		if m.layoutName == "" {
+			p.deleting, p.deleteYes = true, false // forget the unnamed view: asked here
+			return
+		}
+		// A named view is deleted with the switch to the unnamed one, so the
+		// switch dialog asks, listing what closing the tabs may end.
+		r := m.currentRow()
+		m.closeSpacePicker()
+		m.openConfirm(&closeConfirm{space: m.ctxSpace, deleteName: r.name, deleteDisk: r.disk, all: m.switchPanes(), listed: asking(m.allPanes())})
 	}
 }
 
@@ -412,15 +473,19 @@ func (m *model) pickerSubmit() {
 	p := m.spacePicker
 	line, _ := p.field.Line()
 	name := strings.TrimSpace(line)
-	if err := validLayoutName(name); err != nil {
-		p.notice = err.Error()
+	if name == "" {
+		p.notice = "type a name"
 		return
 	}
-	if p.fieldFor == pickerSaveAs {
+	if validLayoutName(name) != nil {
+		p.notice = "a name uses A–Z, a–z, 0–9, '.', '_' and '-', starts with A–Z, a–z or 0–9, and has at most 63 characters"
+		return
+	}
+	if p.fieldFor == pickerAssign {
 		m.saveLayoutAs(name)
 		return
 	}
-	r := p.target // the row Rename was opened on
+	r := p.target // this window's view, as Rename was opened on it
 	if r.name == "" {
 		p.field = nil
 		return
@@ -472,27 +537,36 @@ func (m *model) saveLayoutAs(name string) {
 	m.closeSpacePicker()
 }
 
-// pickerDelete removes the selected named layout after its question.
+// pickerDelete forgets what is saved for the unnamed view this window is
+// on, after its question, on the disk the window opened: a space created
+// again on another disk keeps its file. The tabs stay open and become what
+// is saved, so only a later change writes the view again.
 func (m *model) pickerDelete() {
 	p := m.spacePicker
 	p.deleting = false
-	r := p.target // the row the question was opened on
-	switch {
-	case r.name == "":
-		return
-	case m.isCurrentRow(r):
-		p.notice = "this window is on it: open another layout first"
+	if m.layoutName != "" {
+		return // a named view is deleted through the switch dialog
+	}
+	space, disk := m.ctxSpace, m.layoutDisk
+	if current, err := spaceDiskID(space); err != nil || current != disk {
+		p.notice = "not forgotten: space " + space + " is not on the disk this window opened"
 		return
 	}
-	if m.pickerReplaced(r) {
+	path, err := layoutFilePath(space, disk)
+	if err == nil {
+		if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
+			err = nil
+		} else if err == nil {
+			err = atomicfile.SyncDir(filepath.Dir(path))
+		}
+	}
+	if err != nil {
+		p.notice = "not forgotten: " + err.Error()
 		return
 	}
-	if err := removeNamedLayout(r.space, r.disk, r.name); err != nil {
-		p.notice = "not deleted: " + err.Error()
-		return
-	}
+	m.layoutSaved, m.layoutSig = layoutFingerprint(m.snapshotLayout(space, disk)), m.layoutSignature()
 	p.notice = ""
-	p.want = &pickerRow{space: r.space}
+	p.want = &pickerRow{space: space}
 	m.requestSpaceList()
 }
 

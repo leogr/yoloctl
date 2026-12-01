@@ -138,7 +138,7 @@ func readLayoutFile(space, diskID string) (*savedLayout, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if l.Version != layoutFileVersion || l.Space != space {
-		return nil, fmt.Errorf("%s: not a version %d layout of space %s", path, layoutFileVersion, space)
+		return nil, fmt.Errorf("%s: not a version %d %s of space %s", path, layoutFileVersion, viewNoun(), space)
 	}
 	if l.DiskID != diskID {
 		return nil, nil

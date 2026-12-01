@@ -174,12 +174,12 @@ func (m *model) saveLayout(space string) {
 		return
 	}
 	if disk, err := spaceDiskID(space); err != nil || disk != m.layoutDisk {
-		m.postNotice(prettylog.KindWarn, "layout not saved: space "+space+" is not on the disk this window opened")
+		m.postNotice(prettylog.KindWarn, viewNoun()+" not saved: space "+space+" is not on the disk this window opened")
 		return
 	}
 	l.Saved = time.Now().UTC().Truncate(time.Second)
 	if err := writeLayoutFile(l); err != nil {
-		m.postNotice(prettylog.KindWarn, "layout not saved: "+err.Error())
+		m.postNotice(prettylog.KindWarn, viewNoun()+" not saved: "+err.Error())
 		return
 	}
 	m.layoutSaved = fp
@@ -270,7 +270,7 @@ func (m *model) restoreLayoutAt(space, name, disk string) {
 		l, err = readNamedLayout(space, disk, name)
 	}
 	if err != nil {
-		m.postNotice(prettylog.KindWarn, "saved layout not read (kept as it is until you change the layout): "+err.Error())
+		m.postNotice(prettylog.KindWarn, "saved "+viewNoun()+" not read (kept as it is until you change the "+viewNoun()+"): "+err.Error())
 		return
 	}
 	if l == nil {

@@ -91,7 +91,7 @@ func lockNamedLayouts(space, diskID string) (func(), error) {
 		}
 		if !time.Now().Before(deadline) {
 			_ = syscall.Close(fd)
-			return nil, fmt.Errorf("another yoloctl window holds the layouts of %s; try again", space)
+			return nil, fmt.Errorf("another yoloctl window holds the %ss of %s; try again", viewNoun(), space)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -169,7 +169,7 @@ func decodeNamedLayout(path string, raw []byte, space, diskID, key string) (*sav
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if l.Version != layoutFileVersion || l.Space != space || l.DiskID != diskID || layoutKey(l.Name) != key || validLayoutName(l.Name) != nil {
-		return nil, fmt.Errorf("%s: not a version %d layout %q of space %s on this disk", path, layoutFileVersion, key, space)
+		return nil, fmt.Errorf("%s: not a version %d %s %q of space %s on this disk", path, layoutFileVersion, viewNoun(), key, space)
 	}
 	return &l, nil
 }

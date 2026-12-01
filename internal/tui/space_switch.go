@@ -215,6 +215,18 @@ func (m *model) closeSpacePicker() {
 	}
 }
 
+// moveRow moves the list's highlight by step. A reason shown for the row
+// left behind goes with it; a refusal of the name being typed belongs to
+// the open field and stays. Focus is the caller's: the keys give it to the
+// list, the wheel leaves it where it is.
+func (p *spacePicker) moveRow(step int) {
+	row := min(max(p.row+step, 0), max(len(p.rows)-1, 0))
+	if row != p.row && p.field == nil {
+		p.notice = ""
+	}
+	p.row = row
+}
+
 // selectedRow is the row under the list's highlight, if the list is shown.
 func (p *spacePicker) selectedRow() (pickerRow, bool) {
 	if p == nil || p.loading || p.err != "" || p.row < 0 || p.row >= len(p.rows) {
@@ -264,22 +276,24 @@ func (m *model) spacePickerKey(k tea.Key) {
 	}
 	switch {
 	case k.Code == tea.KeyUp && mod == 0:
-		p.row, p.focus = max(p.row-1, 0), 0
+		p.moveRow(-1)
+		p.focus = 0
 	case k.Code == tea.KeyDown && mod == 0:
-		p.row, p.focus = min(p.row+1, max(len(p.rows)-1, 0)), 0
+		p.moveRow(1)
+		p.focus = 0
 	case k.IsRepeat:
 	case k.Code == tea.KeyEscape && mod == 0:
 		m.closeSpacePicker()
 	case k.Code == tea.KeyTab && mod == 0:
-		p.focus = m.pickerNextFocus(p.focus, 1, true)
+		m.pickerMoveFocus(1, true)
 	case k.Code == tea.KeyTab && mod == tea.ModShift:
-		p.focus = m.pickerNextFocus(p.focus, -1, true)
+		m.pickerMoveFocus(-1, true)
 	case (k.Code == tea.KeyRight || k.Code == tea.KeyLeft) && mod == 0 && p.focus > 0:
 		step := 1
 		if k.Code == tea.KeyLeft {
 			step = -1
 		}
-		p.focus = m.pickerNextFocus(p.focus, step, false)
+		m.pickerMoveFocus(step, false)
 	case k.Code == tea.KeyEnter && mod == 0:
 		if p.focus == 0 {
 			m.chooseSpace()
@@ -348,6 +362,9 @@ func (m *model) spacePickerOverlay() *overlay {
 		return line
 	}
 	frame.Buttons, frame.Selected, frame.Disabled = m.pickerFrameButtons()
+	if !p.deleting {
+		frame.ButtonsLead = viewWord
+	}
 	body := len(labels)
 	if placeholder != "" {
 		body = 1
@@ -492,6 +509,10 @@ func (m *model) acceptSpaceSwitch() {
 		m.paneNotice("the tabs or panes changed: review the list again")
 		return
 	}
+	if c.deleteName != "" {
+		m.acceptDeleteAndSwitch(c)
+		return
+	}
 	if c.layoutName != "" {
 		// A named row names a file of the disk it was listed from: a space
 		// replaced since then keeps these tabs and the new disk's files.
@@ -514,6 +535,28 @@ func (m *model) acceptSpaceSwitch() {
 	if created {
 		m.welcome.saveDefault = target
 	}
+}
+
+// acceptDeleteAndSwitch deletes this window's named layout, then switches
+// the window to the space's unnamed one; the deleted layout is not saved on
+// the way out. A space replaced since the dialog opened, or a delete that
+// fails, keeps the tabs.
+func (m *model) acceptDeleteAndSwitch(c *closeConfirm) {
+	if disk, err := spaceDiskID(c.space); err != nil || disk != c.deleteDisk {
+		m.cancelConfirm()
+		m.paneNotice(c.space + " was replaced since the " + viewNoun() + " was opened: nothing was deleted")
+		return
+	}
+	if err := removeNamedLayout(c.space, c.deleteDisk, c.deleteName); err != nil {
+		m.cancelConfirm()
+		m.paneNotice(viewNoun() + " not deleted: " + err.Error())
+		return
+	}
+	m.cancelConfirm()
+	for _, t := range slices.Clone(m.tabs.Tabs) {
+		m.detachTab(t)
+	}
+	m.switchTo(c.space, "", "", false)
 }
 
 // switchSpace moves this TUI, its tabs already closed, to target's
@@ -557,6 +600,14 @@ func (m *model) switchSummary() []string {
 	reviewedTabs := map[*tabs.Tab]struct{}{}
 	for _, item := range c.all {
 		reviewedTabs[item.tab] = struct{}{}
+	}
+	if c.deleteName != "" {
+		// Nothing is kept for the view being deleted.
+		lines := []string{"The saved arrangement of " + layoutLabel(c.space, c.deleteName) + " is removed; this window then shows " + c.space + "'s " + viewNoun() + "."}
+		if len(c.all) > 0 {
+			lines = append(lines, "Chat drafts are lost. Established managed sessions keep running; other remote outcomes may be unknown.")
+		}
+		return lines
 	}
 	if len(c.all) == 0 {
 		return nil // nothing to close: the title asks only to switch

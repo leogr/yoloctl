@@ -32,7 +32,8 @@ space is confirmed stopped, Reopen all offers to start it once and opens
 the panes after a successful start. With automatic `reopen_all`, chat
 opens only when its room is ready and otherwise offers Reopen chat.
 [65](#source-65) The same dropdown lists each space's named layouts: a window is
-on one, saved by the same rules, and Save as, Rename and Delete manage them.
+on one, saved by the same rules; the person calls them views, and the popup's
+View row offers Assign name or Rename, and Delete, for the window's own view.
 [83](#source-83)
 A successful palette `space create SPACE` switches to SPACE at once when the
 TUI's own space does not exist and no tab is open; otherwise it asks the same
@@ -587,7 +588,7 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2798-L2866) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2812-L2880) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).

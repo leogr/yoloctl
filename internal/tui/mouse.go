@@ -252,10 +252,10 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case tea.MouseWheelMsg:
 			if mo.Button == tea.MouseWheelUp {
-				m.spacePicker.row = max(m.spacePicker.row-1, 0)
+				m.spacePicker.moveRow(-1)
 			}
 			if mo.Button == tea.MouseWheelDown {
-				m.spacePicker.row = min(m.spacePicker.row+1, max(len(m.spacePicker.rows)-1, 0))
+				m.spacePicker.moveRow(1)
 			}
 			return m, nil
 		}

@@ -68,10 +68,10 @@ refreshes after additions or replacements before closing it.
 
 ## Sources
 
-1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L377) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
+1. <a id="source-1"></a> [Close confirmation](../../internal/tui/confirm_close.go#L1-L382) — `closeEffect`, `requestDetachPane`, `requestDetachTab`, `acceptConfirm`, `checkConfirm`, `confirmKey`, `confirmOverlay`, `confirmClick`.
 2. <a id="source-2"></a> [Holder-backed view](../../internal/tui/term/session.go#L583-L583) — `Session.HolderView`.
 3. <a id="source-3"></a> [Routing](../../internal/tui/mouse.go#L285-L305) — the popup's press handling in `handleMouse`; keys and paste in tui.go `Update`, focus in frames.go `syncFocus`, `Popup.Selected` in popup.go.
 4. <a id="source-4"></a> [Popup tests](../../internal/tui/confirm_close_test.go#L1-L449) — `TestCloseClassificationWalksEveryLiveRoute`, `TestHolderBackedViewDetachesAtOnce`, `TestFollowClosesAtOnceAndAttachAsks`, `TestConfirmPopupBindsToItsList` and the others.
 
-5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L482) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.
+5. <a id="source-5"></a> [Space switch](../../internal/tui/space_switch.go#L499) — `acceptSpaceSwitch`; `closeConfirm.space` selects aggregate review.
 6. <a id="source-6"></a> [Native chat local close](../../internal/tui/term/session.go#L606-L627) — dialog-free pane removal with an asynchronous child drain.

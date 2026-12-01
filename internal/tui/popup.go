@@ -36,6 +36,9 @@ type popup struct {
 	BodyStyle func(line string, row int) string
 	// Disabled lists the button labels drawn in the disabled face.
 	Disabled []string
+	// ButtonsLead is a word drawn before the buttons on their row, such as
+	// the switch popup's "View"; that row is still a button row.
+	ButtonsLead string
 }
 
 // layout is where render puts the body for width×rows: its wrap width, the
@@ -155,6 +158,9 @@ func (p popup) render(width, rows int, bg string, theme spaceview.Theme) []strin
 					button := spaceview.DialogButton(theme, strings.TrimSpace(label), spaceview.ButtonAppearance{Primary: focused, Focused: focused, Disabled: slices.Contains(p.Disabled, label)})
 					line = strings.Replace(line, label, button, 1)
 				}
+				if lead := p.ButtonsLead; lead != "" && strings.HasPrefix(line, lead+" ") {
+					line = spaceview.StyleText(lead, spaceview.Style{FG: theme.Label, Bold: true}) + line[len(lead):]
+				}
 			} else if p.FooterStyle != nil {
 				line = p.FooterStyle(line, i-len(body))
 			} else {
@@ -174,6 +180,9 @@ func (p popup) render(width, rows int, bg string, theme spaceview.Theme) []strin
 }
 
 func (p popup) buttonRow(line string) bool {
+	if p.ButtonsLead != "" {
+		line = strings.TrimPrefix(line, p.ButtonsLead+" ")
+	}
 	for _, label := range p.Buttons {
 		if strings.HasPrefix(line, label) {
 			return true

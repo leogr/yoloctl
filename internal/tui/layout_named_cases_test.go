@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -25,7 +26,7 @@ func TestReviewNamedRenameThenLeave(t *testing.T) {
 			a := layoutModel(t, config.LayoutSaveOnSwitchOrQuit)
 			keptTab(t, a, attachCoder)
 			listNow(t, a)
-			submitName(t, a, pickerSaveAs, "review")
+			submitName(t, a, pickerAssign, "review")
 			b := layoutModel2(t, a)
 			b.switchTo("dev", "review", diskA, false)
 			keptTab(t, b, chatDev)
@@ -72,10 +73,18 @@ func reviewLayoutExists(t *testing.T, name string) bool {
 	return l != nil
 }
 
+// Adapted for views (r3): the buttons act on the view this window is on, so
+// the window is put on alpha first. Rename keeps acting on alpha while the
+// wheel moves the list; Delete asks in the switch dialog, where the list
+// is gone.
 func TestReviewNamedLayoutWheelDuringAction(t *testing.T) {
 	for _, action := range []string{pickerRename, pickerDelete} {
 		t.Run(strings.TrimSpace(action), func(t *testing.T) {
 			m := reviewLayoutPicker(t)
+			m.closeSpacePicker()
+			m.switchTo("dev", "alpha", diskA, false)
+			listNow(t, m)
+			selectRow(t, m, "dev (alpha)")
 			m.pickerClickButton(action)
 			if action == pickerRename {
 				f := m.spacePicker.field
@@ -83,12 +92,15 @@ func TestReviewNamedLayoutWheelDuringAction(t *testing.T) {
 					f.Backspace()
 				}
 				f.Insert("ops")
+				o := m.spacePickerOverlay()
+				m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown, X: o.x + 3, Y: m.tabTop() + o.y + 2})
+				m.spacePickerKey(tea.Key{Code: tea.KeyEnter})
 			} else {
-				m.spacePickerKey(tea.Key{Code: tea.KeyRight}) // focus Delete
+				if m.confirm == nil || m.confirm.deleteName != "alpha" {
+					t.Fatalf("no delete dialog for alpha: %+v", m.confirm)
+				}
+				m.acceptSpaceSwitch()
 			}
-			o := m.spacePickerOverlay()
-			m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown, X: o.x + 3, Y: m.tabTop() + o.y + 2})
-			m.spacePickerKey(tea.Key{Code: tea.KeyEnter})
 			if reviewLayoutExists(t, "alpha") || !reviewLayoutExists(t, "beta") {
 				t.Fatal("wheel changed the layout acted upon")
 			}
@@ -113,16 +125,22 @@ func reviewLayoutClickText(t *testing.T, m *model, needle string) {
 	t.Fatalf("picker did not draw %q", needle)
 }
 
+// Adapted for views (r3): the question in the popup is now the unnamed
+// view's ("Forget what is saved for the view dev?"); its sentence stays
+// inert and its drawn Delete forgets the unnamed view's file.
 func TestReviewNamedDeleteQuestionIsInert(t *testing.T) {
 	m := reviewLayoutPicker(t)
+	keptTab(t, m, attachCoder)
+	m.saveLayout("dev")
+	saved := func() bool { _, err := os.Stat(must(layoutFilePath("dev", diskA))); return err == nil }
 	m.pickerClickButton(pickerDelete)
-	reviewLayoutClickText(t, m, "Delete dev (alpha)?")
-	if !reviewLayoutExists(t, "alpha") || !m.spacePicker.deleting {
+	reviewLayoutClickText(t, m, "Forget what is saved")
+	if !saved() || !m.spacePicker.deleting {
 		t.Fatal("clicking the sentence confirmed deletion")
 	}
 	reviewLayoutClickText(t, m, "Delete  ") // button label followed by row padding
-	if reviewLayoutExists(t, "alpha") {
-		t.Fatal("clicking the button did not delete alpha")
+	if saved() {
+		t.Fatal("clicking the button did not forget the unnamed view")
 	}
 }
 
@@ -157,23 +175,26 @@ func TestReviewNamedPickerCloseMark(t *testing.T) {
 	}
 }
 
+// Adapted for views (r3): the question is the unnamed view's; its sentence
+// leaves the file and the Cancel-focused question in place, and Cancel
+// changes nothing.
 func TestReviewNamedDeleteQuestionIsText(t *testing.T) {
 	m := layoutModel(t, "")
-	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	keptTab(t, m, attachCoder)
+	m.saveLayout("dev")
 	n := layoutModel2(t, m)
 	n.restoreLayout("dev")
 	listNow(t, n)
-	selectRow(t, n, "dev (review)")
 	n.pickerClickButton(pickerDelete)
-	before := namedFile(t, "dev", diskA, "review")
-	n.Update(tea.MouseClickMsg(reviewPickerPoint(t, n, "Delete dev (review)?")))
-	unchanged := bytes.Equal(before, namedFile(t, "dev", diskA, "review"))
+	unnamed := func() []byte { raw, _ := os.ReadFile(must(layoutFilePath("dev", diskA))); return raw }
+	before := unnamed()
+	n.Update(tea.MouseClickMsg(reviewPickerPoint(t, n, "Forget what is saved")))
+	unchanged := len(before) > 0 && bytes.Equal(before, unnamed())
 	if !unchanged || n.spacePicker == nil || !n.spacePicker.deleting || n.spacePicker.deleteYes {
 		t.Fatal("the explanatory text should leave the file and Cancel-focused question in place")
 	}
 	n.pickerClickButton(pickerCancel)
-	if !bytes.Equal(before, namedFile(t, "dev", diskA, "review")) {
+	if !bytes.Equal(before, unnamed()) {
 		t.Fatal("cancel changed the file")
 	}
 }
@@ -182,12 +203,12 @@ func TestReviewNamedRenameKeepsItsSourceWhileTyping(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "ops")
+	submitName(t, m, pickerAssign, "ops")
 	n := layoutModel2(t, m)
 	n.restoreLayout("dev")
 	keptTab(t, n, logsCoder)
 	listNow(t, n)
-	submitName(t, n, pickerSaveAs, "review")
+	submitName(t, n, pickerAssign, "review")
 	if namedTabs(t, "dev", diskA, "ops") != 1 || namedTabs(t, "dev", diskA, "review") != 2 {
 		t.Fatal("setup requires two distinct arrangements")
 	}
@@ -214,7 +235,7 @@ func TestReviewNamedRenamePreservesAnotherWindowsSavedTabs(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	n := layoutModel2(t, m)
 	n.switchTo("dev", "review", diskA, false)
 	keptTab(t, n, logsCoder)
@@ -246,7 +267,7 @@ func TestReviewNamedRenamePreservesAnotherWindowsSavedTabs(t *testing.T) {
 func TestReviewNamedFieldShowsInsertionPointAtHome(t *testing.T) {
 	m := layoutModel(t, "")
 	listNow(t, m)
-	m.pickerClickButton(pickerSaveAs)
+	m.pickerClickButton(pickerAssign)
 	name := "frontend-platform-release-candidate-checks-for-december"
 	m.Update(tea.PasteMsg{Content: name})
 	m.spacePickerKey(tea.Key{Code: tea.KeyHome})
@@ -277,7 +298,7 @@ func TestReviewNamedPickerRefreshThenLeave(t *testing.T) {
 			a := layoutModel(t, config.LayoutSaveOnSwitchOrQuit)
 			keptTab(t, a, attachCoder)
 			listNow(t, a)
-			submitName(t, a, pickerSaveAs, "review")
+			submitName(t, a, pickerAssign, "review")
 
 			b := layoutModel2(t, a)
 			b.switchTo("dev", "review", diskA, false)

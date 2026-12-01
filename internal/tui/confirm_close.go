@@ -71,6 +71,8 @@ type closeConfirm struct {
 	space         string           // nonempty: close all tabs and change this TUI default
 	layoutName    string           // the switch's named layout of space; "" is its unnamed one
 	layoutDisk    string           // the disk the named layout's row was listed from
+	deleteName    string           // nonempty: delete this window's named layout, then switch to the unnamed one
+	deleteDisk    string           // the disk of the layout to delete
 	created       bool             // the switch follows this TUI's own create of space
 	all           []switchPane
 	tab           *tabs.Tab
@@ -282,6 +284,9 @@ func (m *model) confirmOverlay() *overlay {
 		if len(c.all) == 0 {
 			title = "Switch this TUI from " + from + " to " + to + "?"
 		}
+		if c.deleteName != "" {
+			title = "Delete " + viewNoun() + " " + layoutLabel(c.space, c.deleteName) + " and switch to " + to + "?"
+		}
 	}
 	cancel := m.confirmCancelLabel()
 	selected := cancel
@@ -388,6 +393,9 @@ func (m *model) confirmCloseLabel() string {
 		return " Start "
 	}
 	if m.confirm.space != "" {
+		if m.confirm.deleteName != "" {
+			return " Delete & switch "
+		}
 		if len(m.confirm.all) == 0 {
 			return " Switch " // nothing to close
 		}

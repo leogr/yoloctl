@@ -2418,12 +2418,26 @@ func (m *model) contextChip() string {
 	if m.ctxSpace == "" {
 		return ""
 	}
-	chip := layoutLabel(m.ctxSpace, m.layoutName) + " ▾"
+	fit := max(m.width-len([]rune(brandPrefix()))-3-runewidth.StringWidth(m.noticeChip())-1, 0)
 	if m.spaceBound {
-		chip = m.ctxSpace
+		return runewidth.Truncate(m.ctxSpace, fit, "…")
 	}
-	return runewidth.Truncate(chip, max(m.width-len([]rune(brandPrefix()))-3-runewidth.StringWidth(m.noticeChip())-1, 0), "…")
+	chip := layoutLabel(m.ctxSpace, m.layoutName) + " ▾"
+	if m.layoutName != "" {
+		// A layout's name gives way before the command line: it is cut,
+		// down to "…", so the line keeps chipPaletteKeep cells, or half
+		// the row when that is less, as far as cutting the name allows.
+		budget := fit - min(chipPaletteKeep, m.width/2)
+		if over := runewidth.StringWidth(chip) - budget; over > 0 {
+			name := runewidth.Truncate(m.layoutName, max(runewidth.StringWidth(m.layoutName)-over, 1), "…")
+			chip = layoutLabel(m.ctxSpace, name) + " ▾"
+		}
+	}
+	return runewidth.Truncate(chip, fit, "…")
 }
+
+// chipPaletteKeep is the command line a long layout name leaves on row 0.
+const chipPaletteKeep = 40
 
 // paletteRegion is the display width the editable line gets on row 0: the
 // terminal minus the brand prefix, the always-shown space chip, and the

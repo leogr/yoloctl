@@ -100,7 +100,7 @@ func TestNamedLayoutFileAndTheUnnamedOneUnchanged(t *testing.T) {
 	keptTab(t, m, attachCoder)
 	m.saveLayout("dev")
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "Review")
+	submitName(t, m, pickerAssign, "Review")
 	if m.layoutName != "Review" || m.spacePicker != nil {
 		t.Fatalf("on %q, popup %v", m.layoutName, m.spacePicker)
 	}
@@ -158,9 +158,9 @@ func TestSaveAsRefusesATakenNameAtPublication(t *testing.T) {
 			keptTab(t, n, logsCoder)
 			listNow(t, m)
 			listNow(t, n)
-			submitName(t, m, pickerSaveAs, "review")
+			submitName(t, m, pickerAssign, "review")
 			first := namedFile(t, "dev", diskA, "review")
-			submitName(t, n, pickerSaveAs, second)
+			submitName(t, n, pickerAssign, second)
 			if p := n.spacePicker; p == nil || p.field == nil || !strings.Contains(p.notice, "exists") {
 				t.Fatalf("the second claim was not refused: %+v", p)
 			}
@@ -208,12 +208,12 @@ func TestRenameKeepsItsSourceAndMovesTheWindow(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	n := layoutModel2(t, m)
 	n.restoreLayout("dev")
 	keptTab(t, n, chatDev)
 	listNow(t, n)
-	submitName(t, n, pickerSaveAs, "ops")
+	submitName(t, n, pickerAssign, "ops")
 
 	listNow(t, m)
 	selectRow(t, m, "dev (review)")
@@ -255,7 +255,7 @@ func TestRenameAgainstASave(t *testing.T) {
 		m := layoutModel(t, "")
 		keptTab(t, m, attachCoder)
 		listNow(t, m)
-		submitName(t, m, pickerSaveAs, "review")
+		submitName(t, m, pickerAssign, "review")
 		n := layoutModel2(t, m)
 		n.switchTo("dev", "review", diskA, false)
 		keptTab(t, n, chatDev) // two tabs now
@@ -303,7 +303,7 @@ func TestTheFolderLockWaitsThenFails(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	keptTab(t, m, chatDev)
 	unlock, err := lockNamedLayouts("dev", diskA)
 	if err != nil {
@@ -329,7 +329,7 @@ func TestTheFolderLockWaitsThenFails(t *testing.T) {
 	defer unlock()
 	keptTab(t, m, logsCoder)
 	m.saveLayout("dev")
-	if n := lastNotice(m); !strings.Contains(n, "layout not saved: another yoloctl window holds the layouts of dev; try again") {
+	if n := lastNotice(m); !strings.Contains(n, "view not saved: another yoloctl window holds the views of dev; try again") {
 		t.Fatalf("notice %q", n)
 	}
 	if namedTabs(t, "dev", diskA, "review") != 2 {
@@ -344,10 +344,10 @@ func TestThePopupListsLayouts(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	keptTab(t, m, chatDev)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "ops")
+	submitName(t, m, pickerAssign, "ops")
 	spaceDiskID = func(space string) (string, error) {
 		if space == "broken" {
 			return "", os.ErrNotExist
@@ -362,7 +362,7 @@ func TestThePopupListsLayouts(t *testing.T) {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
 		o := m.spacePickerOverlay()
 		text := ansi.Strip(strings.Join(m.renderPopup(o.frame, o.w, o.h), "\n"))
-		for _, want := range []string{"dev (ops) · current", "2 tabs", "dev (review)", "1 tab", "Save as…"} {
+		for _, want := range []string{"dev (ops) · current", "2 tabs", "dev (review)", "1 tab", "View", "Rename", "Delete"} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("width %d: %q missing:\n%s", width, want, text)
 			}
@@ -375,39 +375,37 @@ func TestThePopupListsLayouts(t *testing.T) {
 	}
 }
 
-// Tab, Shift+Tab, Left and Right reach the buttons that can act and skip
-// the others; a click on a dim button says why; Esc closes.
+// The buttons act on the view this window is on, labelled View: on a named
+// view Rename and Delete. Tab, Shift+Tab, Left and Right move among them;
+// Rename opens the field with the view's name, which takes a paste; Delete
+// opens the switch dialog that deletes the view and switches to the unnamed
+// one; Esc closes the field, then the popup.
 func TestThePopupsButtonsByKeyAndMouse(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	p := listNow(t, m)
-	selectRow(t, m, "dev") // the unnamed row: Rename and Delete cannot act
-	m.spacePickerKey(tea.Key{Code: tea.KeyTab})
-	if p.focus != 1 {
-		t.Fatalf("Tab focus %d", p.focus)
+	if bs := m.pickerButtons(); !slices.Equal(bs, []string{pickerRename, pickerDelete}) {
+		t.Fatalf("buttons on a named view: %q", bs)
 	}
-	m.spacePickerKey(tea.Key{Code: tea.KeyTab})
-	if p.focus != 0 {
-		t.Fatalf("Tab skipped no dim button: %d", p.focus)
-	}
-	selectRow(t, m, "dev (review)") // this window's: Delete cannot act
-	m.spacePickerKey(tea.Key{Code: tea.KeyTab, Mod: tea.ModShift})
-	if p.focus != 2 {
-		t.Fatalf("Shift+Tab focus %d", p.focus)
-	}
-	m.spacePickerKey(tea.Key{Code: tea.KeyRight})
-	if p.focus != 2 {
-		t.Fatalf("Right moved onto a dim button: %d", p.focus)
-	}
-	m.spacePickerKey(tea.Key{Code: tea.KeyLeft})
-	if p.focus != 1 {
-		t.Fatalf("Left focus %d", p.focus)
-	}
-	clickButton(t, m, pickerDelete)
-	if !strings.Contains(p.notice, "open another layout first") {
-		t.Fatalf("a dim button's click: %q", p.notice)
+	selectRow(t, m, "dev") // another row: the buttons still act on dev (review)
+	for _, step := range []struct {
+		key  tea.Key
+		want int
+	}{
+		{tea.Key{Code: tea.KeyTab}, 1},
+		{tea.Key{Code: tea.KeyTab}, 2},
+		{tea.Key{Code: tea.KeyTab}, 0},
+		{tea.Key{Code: tea.KeyTab, Mod: tea.ModShift}, 2},
+		{tea.Key{Code: tea.KeyLeft}, 1},
+		{tea.Key{Code: tea.KeyRight}, 2},
+		{tea.Key{Code: tea.KeyRight}, 2}, // the last button: no further
+	} {
+		m.spacePickerKey(step.key)
+		if p.focus != step.want {
+			t.Fatalf("after %v focus %d, want %d", step.key, p.focus, step.want)
+		}
 	}
 	clickButton(t, m, pickerRename)
 	if p.field == nil || p.fieldFor != pickerRename {
@@ -415,7 +413,7 @@ func TestThePopupsButtonsByKeyAndMouse(t *testing.T) {
 	}
 	m.Update(tea.PasteMsg{Content: "-x"})
 	if line, _ := p.field.Line(); line != "review-x" {
-		t.Fatalf("paste into the field: %q", line)
+		t.Fatalf("Rename opens with this window's view, and takes a paste: %q", line)
 	}
 	m.spacePickerKey(tea.Key{Code: tea.KeyEscape})
 	if p.field != nil || m.spacePicker == nil {
@@ -424,6 +422,14 @@ func TestThePopupsButtonsByKeyAndMouse(t *testing.T) {
 	m.spacePickerKey(tea.Key{Code: tea.KeyEscape})
 	if m.spacePicker != nil {
 		t.Fatal("Esc closes the popup")
+	}
+	listNow(t, m)
+	clickButton(t, m, pickerDelete)
+	if m.spacePicker != nil || m.confirm == nil || m.confirm.deleteName != "review" {
+		t.Fatalf("Delete on a named view opens the switch dialog: %+v", m.confirm)
+	}
+	if o := m.confirmOverlay(); !strings.Contains(o.frame.Title, "Delete view dev (review) and switch to dev?") {
+		t.Fatalf("title %q", o.frame.Title)
 	}
 }
 
@@ -447,63 +453,59 @@ func clickButton(t *testing.T, m *model, button string) {
 
 // A click finds its button by where the popup put it, so the focused one
 // (drawn with a mark in its first cell) and its neighbours all take a
-// click, in a row and stacked; the dim ones use the dialog's disabled face.
+// click, in a row and stacked after the View word; the dim ones use the
+// dialog's disabled face. Here the window is on the unnamed view: Assign
+// name and Delete, whose question forgets what is saved for it.
 func TestPickerButtonsTakeClicksWithTheFocusMark(t *testing.T) {
 	setup := func(t *testing.T, width int) *model {
 		m := layoutModel(t, config.LayoutSaveOnSwitchOrQuit)
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
-		for _, name := range []string{"alpha", "beta"} {
-			l := m.snapshotLayout("dev", diskA)
-			l.Name = name
-			if err := createNamedLayout(l); err != nil {
-				t.Fatal(err)
-			}
-		}
+		keptTab(t, m, attachCoder)
+		m.saveLayout("dev") // the unnamed view has a saved arrangement
 		listNow(t, m)
-		selectRow(t, m, "dev (alpha)")
 		return m
+	}
+	unnamedSaved := func(t *testing.T) bool {
+		_, err := os.Stat(must(layoutFilePath("dev", diskA)))
+		return err == nil
 	}
 	for _, width := range []int{120, 24} { // in a row, stacked
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			m := setup(t, width)
-			m.spacePickerKey(tea.Key{Code: tea.KeyTab}) // Save as… focused
-			if rows := ansi.Strip(strings.Join(m.renderPopup(m.spacePickerOverlay().frame, m.spacePickerOverlay().w, m.spacePickerOverlay().h), "\n")); !strings.Contains(rows, spaceview.DialogFocus+"Save as…") {
-				t.Fatalf("no focus mark:\n%s", rows)
+			m.spacePickerKey(tea.Key{Code: tea.KeyTab}) // Assign name focused
+			o := m.spacePickerOverlay()
+			if rows := ansi.Strip(strings.Join(m.renderPopup(o.frame, o.w, o.h), "\n")); !strings.Contains(rows, spaceview.DialogFocus+"Assign name") || !strings.Contains(rows, "View") {
+				t.Fatalf("no View row with the focus mark:\n%s", rows)
 			}
-			clickButton(t, m, pickerRename) // a neighbour of the focused one
-			if p := m.spacePicker; p.field == nil || p.fieldFor != pickerRename {
-				t.Fatal("a click on Rename beside the focused Save as…")
-			}
-			m.spacePickerKey(tea.Key{Code: tea.KeyEscape})
-			m.spacePicker.focus = 2 // Rename focused
-			clickButton(t, m, pickerRename)
-			if p := m.spacePicker; p.field == nil || p.fieldFor != pickerRename {
-				t.Fatal("a click on the focused Rename")
-			}
-			m.spacePickerKey(tea.Key{Code: tea.KeyEscape})
-			clickButton(t, m, pickerDelete)
+			clickButton(t, m, pickerDelete) // a neighbour of the focused one
 			if !m.spacePicker.deleting {
-				t.Fatal("a click on Delete beside the focused Rename")
+				t.Fatal("a click on Delete beside the focused Assign name")
 			}
 			clickButton(t, m, pickerCancel) // the question opens with Cancel focused
-			if m.spacePicker.deleting || !reviewLayoutExists(t, "alpha") {
+			if m.spacePicker.deleting || !unnamedSaved(t) {
 				t.Fatal("a click on the focused Cancel")
 			}
+			m.spacePicker.focus = 2 // Delete focused
+			clickButton(t, m, pickerAssign)
+			if p := m.spacePicker; p.field == nil || p.fieldFor != pickerAssign {
+				t.Fatal("a click on Assign name beside the focused Delete")
+			}
+			m.spacePickerKey(tea.Key{Code: tea.KeyEscape})
 			clickButton(t, m, pickerDelete)
 			clickButton(t, m, pickerDelete) // the question's Delete, beside the focused Cancel
-			if reviewLayoutExists(t, "alpha") {
-				t.Fatal("a click on the question's Delete")
+			if unnamedSaved(t) || len(m.tabs.Tabs) != 1 {
+				t.Fatalf("Delete on the unnamed view forgets its file and keeps the tabs: saved %v, %d tabs", unnamedSaved(t), len(m.tabs.Tabs))
 			}
 		})
 	}
 	m := setup(t, 120)
-	selectRow(t, m, "dev") // Rename and Delete cannot act on the unnamed row
+	m.layoutDisk = "" // a window with no disk yet: nothing can act
 	o := m.spacePickerOverlay()
-	if !slices.Contains(o.frame.Disabled, pickerRename) || !slices.Contains(o.frame.Disabled, pickerDelete) {
+	if !slices.Contains(o.frame.Disabled, pickerAssign) || !slices.Contains(o.frame.Disabled, pickerDelete) {
 		t.Fatalf("dim buttons %v", o.frame.Disabled)
 	}
 	// As the popup paints it: its background again after every reset.
-	dim := strings.ReplaceAll(spaceview.DialogButton(m.dialogTheme(), "Rename", spaceview.ButtonAppearance{Disabled: true}), cReset, cReset+m.surfaceBg())
+	dim := strings.ReplaceAll(spaceview.DialogButton(m.dialogTheme(), "Assign name", spaceview.ButtonAppearance{Disabled: true}), cReset, cReset+m.surfaceBg())
 	if rows := strings.Join(m.renderPopup(o.frame, o.w, o.h), "\n"); !strings.Contains(rows, dim) {
 		t.Fatal("a dim button is not drawn in the disabled face")
 	}
@@ -516,7 +518,7 @@ func TestSwitchWithinOneSpace(t *testing.T) {
 	m := layoutModel(t, config.LayoutSaveOnSwitchOrQuit)
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	keptTab(t, m, chatDev)
 	listNow(t, m)
 	m.chooseSpace() // the current row
@@ -545,18 +547,23 @@ func TestSwitchWithinOneSpace(t *testing.T) {
 // acting on it: the tabs stay, the new disk's files are untouched, and the
 // popup lists again. A restore reads the disk the row came from.
 func TestAReplacedSpaceKeepsTabsAndItsNewFiles(t *testing.T) {
-	setup := func(t *testing.T) *model {
+	// setup leaves the window on dev's unnamed view (onNamed false) or on
+	// dev (review), then replaces the space with a disk that has its own
+	// review.
+	setup := func(t *testing.T, onNamed bool) *model {
 		m := layoutModel(t, "")
 		keptTab(t, m, attachCoder)
+		m.saveLayout("dev")
 		listNow(t, m)
-		submitName(t, m, pickerSaveAs, "review")
-		listNow(t, m)
-		selectRow(t, m, "dev")
-		m.chooseSpace()
-		m.acceptSpaceSwitch() // on dev, the unnamed layout
+		submitName(t, m, pickerAssign, "review")
+		if !onNamed {
+			listNow(t, m)
+			selectRow(t, m, "dev")
+			m.chooseSpace()
+			m.acceptSpaceSwitch() // on dev, the unnamed view
+		}
 		listNow(t, m)
 		selectRow(t, m, "dev (review)")
-		// The replacement has its own review.
 		l := savedLayout{Version: layoutFileVersion, Space: "dev", Name: "review", DiskID: diskB}
 		if err := createNamedLayout(l); err != nil {
 			t.Fatal(err)
@@ -566,7 +573,7 @@ func TestAReplacedSpaceKeepsTabsAndItsNewFiles(t *testing.T) {
 	}
 	replacement := func(t *testing.T) []byte { return namedFile(t, "dev", diskB, "review") }
 	t.Run("switch", func(t *testing.T) {
-		m := setup(t)
+		m := setup(t, false)
 		before := replacement(t)
 		m.chooseSpace()
 		m.acceptSpaceSwitch()
@@ -578,24 +585,41 @@ func TestAReplacedSpaceKeepsTabsAndItsNewFiles(t *testing.T) {
 		}
 	})
 	t.Run("rename", func(t *testing.T) {
-		m := setup(t)
+		m := setup(t, true)
 		before := replacement(t)
 		submitName(t, m, pickerRename, "ops")
 		if !strings.Contains(m.spacePicker.notice, "was replaced") || string(replacement(t)) != string(before) || namedTabs(t, "dev", diskA, "review") != 1 {
 			t.Fatalf("rename on a replaced space: %q", m.spacePicker.notice)
 		}
 	})
-	t.Run("delete", func(t *testing.T) {
-		m := setup(t)
+	t.Run("delete and switch", func(t *testing.T) {
+		m := setup(t, true)
 		before := replacement(t)
+		m.pickerClickButton(pickerDelete) // the switch dialog
+		if m.confirm == nil || m.confirm.deleteName != "review" {
+			t.Fatalf("no delete dialog: %+v", m.confirm)
+		}
+		m.acceptSpaceSwitch()
+		if n := m.activeNotice(); n == nil || !strings.Contains(n.text, "was replaced") || m.layoutName != "review" || len(m.tabs.Tabs) != 1 {
+			t.Fatalf("delete on a replaced space: notice %+v, on %q with %d tabs", n, m.layoutName, len(m.tabs.Tabs))
+		}
+		if string(replacement(t)) != string(before) || namedTabs(t, "dev", diskA, "review") != 1 {
+			t.Fatal("a file changed")
+		}
+	})
+	t.Run("forget the unnamed view", func(t *testing.T) {
+		m := setup(t, false)
 		m.pickerClickButton(pickerDelete)
 		m.pickerClickButton(pickerDelete) // the question's Delete
-		if !strings.Contains(m.spacePicker.notice, "was replaced") || string(replacement(t)) != string(before) || namedTabs(t, "dev", diskA, "review") != 1 {
-			t.Fatalf("delete on a replaced space: %q", m.spacePicker.notice)
+		if !strings.Contains(m.spacePicker.notice, "not forgotten: space dev is not on the disk this window opened") {
+			t.Fatalf("forget on a replaced space: %q", m.spacePicker.notice)
+		}
+		if _, err := os.Stat(must(layoutFilePath("dev", diskA))); err != nil {
+			t.Fatalf("the old disk's unnamed file went: %v", err)
 		}
 	})
 	t.Run("restore reads the row's disk", func(t *testing.T) {
-		m := setup(t)
+		m := setup(t, false)
 		m.closeSpacePicker()
 		for _, tab := range slices.Clone(m.tabs.Tabs) {
 			m.detachTab(tab)
@@ -618,26 +642,27 @@ func TestACaseOnlyRenameElsewhereKeepsTheCurrentRow(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	if err := renameNamedLayout("dev", diskA, "review", "Review"); err != nil {
 		t.Fatal(err)
 	}
 	listNow(t, m)
 	selectRow(t, m, "dev (Review)")
 	r, _ := m.spacePicker.selectedRow()
-	if !m.isCurrentRow(r) || m.pickerWhy(pickerDelete) == "" || m.layoutName != "Review" {
-		t.Fatalf("current %v, delete why %q, name %q", m.isCurrentRow(r), m.pickerWhy(pickerDelete), m.layoutName)
+	if !m.isCurrentRow(r) || m.layoutName != "Review" || m.currentRow().name != "Review" {
+		t.Fatalf("current %v, name %q", m.isCurrentRow(r), m.layoutName)
 	}
 }
 
-// A named file that cannot be read keeps its row: opening it shows the read
-// error and keeps the bytes until a real change; Rename is refused, Save as
-// onto its name is refused, and Delete asks and removes it.
+// A named file that cannot be read keeps its row: Assign name onto its name
+// is refused; a window that opens it sees the read error and keeps the bytes
+// until a real change, cannot rename it, and can delete it through the
+// switch dialog.
 func TestAnUnreadableNamedLayout(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	listNow(t, m)
 	selectRow(t, m, "dev")
 	m.chooseSpace()
@@ -654,43 +679,44 @@ func TestAnUnreadableNamedLayout(t *testing.T) {
 			t.Fatalf("width %d:\n%s", width, text)
 		}
 	}
-	selectRow(t, m, "dev (review)")
-	if why := m.pickerWhy(pickerRename); !strings.Contains(why, "cannot be read") {
-		t.Fatalf("rename why %q", why)
-	}
-	submitName(t, m, pickerSaveAs, "Review")
+	submitName(t, m, pickerAssign, "Review")
 	if !strings.Contains(m.spacePicker.notice, "exists") {
 		t.Fatalf("save as onto it: %q", m.spacePicker.notice)
 	}
 	m.spacePicker.field = nil
 	n := layoutModel2(t, m)
 	n.switchTo("dev", "review", diskA, false)
-	if note := lastNotice(n); !strings.Contains(note, "saved layout not read") {
+	if note := lastNotice(n); !strings.Contains(note, "saved view not read") {
 		t.Fatalf("opening it: %q", note)
 	}
 	n.saveLayout("dev")
 	if raw, _ := os.ReadFile(path); string(raw) != "version: 9\n" {
 		t.Fatal("an unread layout was replaced without an edit")
 	}
-	m.pickerClickButton(pickerDelete)
-	if !m.spacePicker.deleting {
-		t.Fatal("Delete did not ask")
+	listNow(t, n)
+	if why := n.pickerWhy(pickerRename); !strings.Contains(why, "cannot be read") {
+		t.Fatalf("rename why %q", why)
 	}
-	m.pickerClickButton(pickerDelete)
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("not deleted: %v", err)
+	n.pickerClickButton(pickerDelete) // asks in the switch dialog
+	if n.confirm == nil || n.confirm.deleteName != "review" {
+		t.Fatalf("Delete did not ask: %+v", n.confirm)
+	}
+	n.acceptSpaceSwitch()
+	if _, err := os.Stat(path); !os.IsNotExist(err) || n.layoutName != "" {
+		t.Fatalf("not deleted (%v), or the window stayed on it (%q)", err, n.layoutName)
 	}
 }
 
 // The proposal's two terminals on one space: on different layouts each gets
-// its own tabs; on the same one the last save wins; a layout deleted while
-// another window shows it is written again by that window's next save.
+// its own tabs; on the same one the last save wins; a layout deleted by a
+// window on it is written again by the next save of another window that
+// still shows it.
 func TestTwoWindowsOnOneSpace(t *testing.T) {
 	m := layoutModel(t, "")
 	keptTab(t, m, attachCoder)
 	m.saveLayout("dev")
 	listNow(t, m)
-	submitName(t, m, pickerSaveAs, "review")
+	submitName(t, m, pickerAssign, "review")
 	keptTab(t, m, chatDev)
 	m.saveLayout("dev")
 	n := layoutModel2(t, m)
@@ -706,12 +732,13 @@ func TestTwoWindowsOnOneSpace(t *testing.T) {
 	if namedTabs(t, "dev", diskA, "review") != 3 {
 		t.Fatal("both on dev (review): the last save wins")
 	}
-	listNow(t, n)
-	selectRow(t, n, "dev (review)")
-	n.pickerClickButton(pickerDelete)
-	n.pickerClickButton(pickerDelete)
-	if _, err := os.Stat(must(namedLayoutPath("dev", diskA, "review"))); !os.IsNotExist(err) {
-		t.Fatal("not deleted")
+	d := layoutModel2(t, m) // a third window on dev (review) deletes it
+	d.switchTo("dev", "review", diskA, false)
+	listNow(t, d)
+	d.pickerClickButton(pickerDelete)
+	d.acceptSpaceSwitch()
+	if _, err := os.Stat(must(namedLayoutPath("dev", diskA, "review"))); !os.IsNotExist(err) || d.layoutName != "" || len(d.tabs.Tabs) != 1 {
+		t.Fatalf("not deleted, or the deleting window is not on dev's unnamed view: %q with %d tabs", d.layoutName, len(d.tabs.Tabs))
 	}
 	keptTab(t, o, attachCoder)
 	o.saveLayout("dev")
@@ -720,12 +747,12 @@ func TestTwoWindowsOnOneSpace(t *testing.T) {
 	}
 }
 
-// Save as needs a window bound to its space's disk.
-func TestSaveAsNeedsABoundWindow(t *testing.T) {
+// Assign name needs a window bound to its space's disk.
+func TestAssignNameNeedsABoundWindow(t *testing.T) {
 	m := layoutModel(t, "")
 	m.layoutDisk = ""
 	listNow(t, m)
-	if why := m.pickerWhy(pickerSaveAs); !strings.Contains(why, "no disk yet") {
+	if why := m.pickerWhy(pickerAssign); !strings.Contains(why, "no disk yet") {
 		t.Fatalf("why %q", why)
 	}
 }

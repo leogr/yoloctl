@@ -150,10 +150,10 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 18. <a id="source-18"></a> [Compatibility evidence](terminal-compatibility.md) — legacy input, committed text, focus/cursor coverage and limits.
 19. <a id="source-19"></a> [Host integrations](host-integrations.md) — explicit PNG paste ownership and live browser approval.
 20. <a id="source-20"></a> [palette_paste_test.go](../../internal/tui/palette_paste_test.go#L13) — host-reader paste/focus and cursor alignment regression.
-21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2494) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
+21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2508) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
 22. <a id="source-22"></a> [tui_test.go](../../internal/tui/tui_test.go#L878) — wave width, context position and command echo regressions.
 
-23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2758) — `tabStripLabels`.
+23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2772) — `tabStripLabels`.
 24. <a id="source-24"></a> [Tab title regressions](../../internal/tui/microfix_ui_test.go#L12) — `TestTabStripStripsOnlyExactLeadingYoloctlPrefix`.
 25. <a id="source-25"></a> [Window title format](../../internal/tui/windowtitle/title.go#L11-L59) — `trimWrapper`, `Format` and `TabLabel`.
 26. <a id="source-26"></a> [Window title regressions](../../internal/tui/microfix_ui_test.go#L50) — `TestWindowTitleCollapsesOnlyExactGeneratedPrefixes`.
@@ -163,7 +163,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 30. <a id="source-30"></a> [Host arrow regression](../../internal/tui/palette_arrows_test.go#L10) — wire sequences with and without notice focus.
 31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L431-L496) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
 32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1439-L1478) — `reportViewErrors` routes private attachment diagnostics.
-33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L528) — `switchTo` (also through `switchSpace`) changes `ctxSpace`; `initSpace` initializes it.
+33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L571) — `switchTo` (also through `switchSpace`) changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L48) — `TestSpaceSwitchConfirmationAndWarnings`.
 35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2160-L2168) — `View` uses the selected or attached space and current tab title.
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L401) — `View` formats its title using `opts.Space`.
