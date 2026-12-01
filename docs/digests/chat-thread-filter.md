@@ -48,8 +48,8 @@ They use fake callbacks, not a live room. [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [Thread filter](../../internal/chatui/filter.go#L13-L308) — `messageFilter.thread`, `matches`, `shown`, `parents`, `rootOf`, `threadTop`, `threadMayStartEarlier`.
-2. <a id="source-2"></a> [Action and command](../../internal/chatui/model.go#L1726-L2196) — `messageActions`, `runAction` (`thread`), `messageName`, `slashCommand` (`/thread`).
-3. <a id="source-3"></a> [Arrivals](../../internal/chatui/model.go#L2256-L2331) — `incoming` counts `hiddenNew` through `arrivalShown`.
+2. <a id="source-2"></a> [Action and command](../../internal/chatui/model.go#L1736-L2206) — `messageActions`, `runAction` (`thread`), `messageName`, `slashCommand` (`/thread`).
+3. <a id="source-3"></a> [Arrivals](../../internal/chatui/model.go#L2266-L2341) — `incoming` counts `hiddenNew` through `arrivalShown`.
 4. <a id="source-4"></a> [Setting and surfaces](../../internal/chatui/filter.go#L397-L768) — `setThread`, `applyFilter`, `threadName`, `filterScopeRows`, `filterChip`, `filterChoices`, `toggleFilterChoice`, `applyFilterChoices`, `filterPickerRows`; `hoverHint` in hover.go.
 5. <a id="source-5"></a> [Help and picker state](../../internal/chatui/overlay.go#L45-L137) — `overlayState.stagedThread`, `helpSections`; `overlayActivate` applies the picker.
 6. <a id="source-6"></a> [Suggestions](../../internal/chatui/suggest.go#L31-L46) — `commands`.

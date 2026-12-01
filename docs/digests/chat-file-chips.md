@@ -1,6 +1,6 @@
 # Chat file chips
 
-Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; the tall-text case at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; the tall-text case at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; the automatic batch at `08bd139efd6de369dd7085adbe30bda7253fa085` and accompanying changes.
 
 [FACT] A posted file (a server artifact, or each published attachment) shows
 as a chip in its message: a type mark, the name in bold, its size and kind
@@ -52,12 +52,18 @@ message with file chips stays refused outside source view, Alt+Y, as before). Af
 says `not an image`, has no Show, and nothing asks again; other failures stay
 retryable by a click. [5](#source-5)
 
-[FACT] The newest image chip in view shows by itself, once per file in the
-view (any request counts), and only the newest: once it is shown or asked
-for, no older one is. In view means on the frame about to be drawn while the
-person follows the latest messages, with no window, prompt or Your call view
-over them. Never a ≡ chip, a refused file or one the person hid; one
-automatic request at a time. At the limit a successful read replaces the
+[FACT] The newest image message in view shows its pictures by itself, once
+per file in the view (any request counts), from its last: the image chips of
+it in view when it became the newest image message, at most
+`seams.image_previews`, each attachment once, kept by position (a tall picture
+that pushes the others out keeps them; one off screen then keeps Show). The
+host's answer asks the next. In view means on the frame about to be drawn while
+the person follows the latest messages, with no window, prompt or Your call
+view over them. Leaving them, another channel or the message leaving the view
+ends its batch for good. A newer image message ends the older batch: an answer
+on its way still opens; an older message gets no new automatic request. Never
+a ≡ chip, a refused file or one the person hid; one automatic request at a
+time. At the limit a successful read replaces the
 oldest shown preview, including one opened by hand. `hidden` and `busy` answers do not count as asked:
 after `hidden` the chat waits for the host's `shown`, after `busy` for its
 next change. Other failures are quiet: the chip says why (`no preview`, `too
@@ -79,6 +85,6 @@ the pane relay [6](#source-6).
 2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L921) — the chip's pieces and copy label; transcript.go body cache key.
 3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L16) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
 4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L61) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `Animated`, `validFormat`; `gifFrames`, `gifBackground`; formats_test.go.
-5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L826) — `drawFramedPreview`, `imageRowsFor`, `showPreview`, `openedChipOnScreen`, `keepOpenedChip` (tests in preview_tall_test.go), `autoPreview`, `autoChip`, `chipFailure`, `notImage`; `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L826) — `drawFramedPreview`, `imageRowsFor`, `showPreview`, `openedChipOnScreen`, `keepOpenedChip` (tests in preview_tall_test.go), `autoPreview`, `autoBatch`, `newestImageChips`, `endAutoBatch`, `answersAutomatic` (with `updateView` in model.go), `autoChip`, `chipFailure`, `notImage` (batch tests in preview_batch_test.go); `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
 6. <a id="source-6"></a> [image_broker_gif_test.go](../../internal/tui/image_broker_gif_test.go#L35) — the TUI host's ready frame; `TestStandaloneReadyNamesAGIFsFormat` and `TestChatPreviewBridge` in cmd/yoloctl for the standalone chat and the pane relay.
 7. <a id="source-7"></a> [preview_auto_test.go](../../internal/chatui/preview_auto_test.go#L1) — auto-show, limits, the frame at 20–100 columns; image_broker_n_test.go and chat_image_standalone_n_test.go for the hosts.

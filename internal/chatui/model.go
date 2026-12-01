@@ -423,7 +423,9 @@ type Model struct {
 	autoTried   map[string]bool
 	autoFailed  map[string]string
 	autoLooked  [3]uint64 // what auto-show last looked at (autoLook)
-	refusalSaid bool      // opts.PreviewsRefused was said
+	autoBatch   *autoBatch
+	autoEnded   map[string]bool // messages whose batch ended: never another
+	refusalSaid bool            // opts.PreviewsRefused was said
 	// autoWaitShown holds automatic previews after the host answered
 	// hidden, until it says the pane is shown.
 	autoWaitShown bool
@@ -738,14 +740,22 @@ func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 	if !yourCallInert(msg) {
 		m.yourCallKept = nil // anything else may change what the scan reads
 	}
+	answeredAuto := m.answersAutomatic(msg)
 	previewCmd, handled := m.previewUpdate(msg)
 	if handled {
 		cmd := tea.Batch(previewCmd, m.resizePreview())
 		switch msg.(type) {
 		case PreviewCapabilityMsg, PreviewShownMsg:
 			// Support arrived, or the pane is shown again: the newest image
-			// in view may show now.
+			// message's pictures may show now.
 			cmd = tea.Batch(cmd, m.autoPreview())
+		case PreviewReadyMsg, PreviewErrorMsg:
+			if answeredAuto {
+				// The host answered what the chat asked by itself: the next
+				// picture of the batch is asked now, with no other event to
+				// wait for (a busy answer still waits for the next change).
+				cmd = tea.Batch(cmd, m.autoPreview())
+			}
 		}
 		return cmd
 	}

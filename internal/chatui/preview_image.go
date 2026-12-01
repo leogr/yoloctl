@@ -1084,15 +1084,34 @@ func swapText(dl displayLine, s, e int, text string) displayLine {
 	return dl
 }
 
-// autoPreview shows the newest image chip in view by itself, once per file in
-// this view. In view means on the last frame drawn while the person reads
-// the latest messages (following, no window or Your call view over them):
-// someone reading older messages gets no automatic preview and no rows move
-// under them. Never a ≡ chip, a refused file, a file the person hid or one
-// already asked for. One automatic request can be outstanding. At the
-// limit, a successful arrival replaces the oldest shown preview.
-// The host refuses it from a chat in a background tab.
+// autoBatch is what the newest image message shows by itself: the image
+// chips of that message that were in view when it became the newest image
+// message, newest first, at most the preview limit, each attachment once.
+// They are kept by position, so a tall picture that pushes the others out of
+// view does not drop them; a chip that was off screen then stays manual.
+type autoBatch struct {
+	key, channel string
+	chips        []int
+}
+
+// autoPreview shows the newest image message's pictures by itself, once per
+// file in this view, one request at a time: the autoBatch, asked from its
+// last picture to its first. In view means on the frame about to be drawn
+// while the person reads the latest messages (following, no window or Your
+// call view over them): someone reading older messages gets no automatic
+// preview and no rows move under them, and leaving the latest messages ends
+// the batch. Never a ≡ chip, a refused file, a file the person hid or one
+// already asked for. A newer image message ends the older batch: an answer
+// already on its way still opens, and the older message's other pictures keep
+// Show; no new automatic request is made for an older message. At the limit,
+// a successful arrival replaces the oldest shown preview. The host refuses it
+// from a chat in a background tab.
 func (m *Model) autoPreview() tea.Cmd {
+	if b := m.autoBatch; b != nil && (!m.follow || m.cur == nil || !strings.EqualFold(b.channel, m.cur.name)) {
+		// Leaving the latest messages, or another channel, ends the batch
+		// before anything else is looked at.
+		m.endAutoBatch()
+	}
 	if m.opts.PreviewImage == nil || !m.previewCap.Supported || !m.trueColor || m.source ||
 		!m.follow || m.cur.win != nil || m.yourCall != nil || m.overlay != nil || m.linkPrompt != nil ||
 		m.autoWaitShown || len(m.lastTranscript) == 0 {
@@ -1117,25 +1136,106 @@ func (m *Model) autoPreview() tea.Cmd {
 		rows = m.transcript(tw)
 	}
 	top := max(len(rows)-m.lastBodyHeight, 0)
+	b := m.autoBatch
+	if b != nil && (m.indexOf(b.key) < 0 || !slices.ContainsFunc(rows[top:], func(r transcriptRow) bool { return r.key == b.key })) {
+		// The message is gone, or none of its rows is in view any more:
+		// what was shown stays, the rest stays manual.
+		m.endAutoBatch()
+		b = nil
+	}
+	key, chips := m.newestImageChips(rows, top)
+	if key != "" && !m.autoEnded[key] && (b == nil || m.indexOf(key) > m.indexOf(b.key)) {
+		// A newer image message in view: its pictures in view now, at most
+		// the limit. An older one never starts a batch over a newer one.
+		m.endAutoBatch()
+		b = &autoBatch{key: key, channel: m.cur.name, chips: chips[:min(len(chips), m.previewLimit())]}
+	}
+	m.autoBatch = b
+	if b == nil {
+		return nil
+	}
+	for _, k := range b.chips {
+		switch cmd, state := m.autoChip(b.key, k); state {
+		case autoAsked:
+			return cmd
+		case autoWait:
+			return nil
+		}
+	}
+	return nil
+}
+
+// endAutoBatch ends the current batch: its message never starts another
+// one in this view, so its pictures not yet asked for keep Show (it opens
+// them) and coming back to the message starts nothing.
+func (m *Model) endAutoBatch() {
+	if b := m.autoBatch; b != nil {
+		if m.autoEnded == nil {
+			m.autoEnded = map[string]bool{}
+		}
+		m.autoEnded[b.key] = true
+	}
+	m.autoBatch = nil
+}
+
+// answersAutomatic reports a host answer to a request the chat made by
+// itself.
+func (m *Model) answersAutomatic(msg tea.Msg) bool {
+	var request uint64
+	switch msg := msg.(type) {
+	case PreviewReadyMsg:
+		request = msg.Request
+	case PreviewErrorMsg:
+		request = msg.Request
+	default:
+		return false
+	}
+	return slices.ContainsFunc(m.previews, func(p *imagePreview) bool { return p.request == request && p.auto })
+}
+
+// newestImageChips is the newest message with an image chip in rows from
+// top down, and its image chips there: attachment indexes, newest first,
+// each attachment once however many runs (name, Show) carry it.
+func (m *Model) newestImageChips(rows []transcriptRow, top int) (string, []int) {
+	var key string
+	var chips []int
 	for i := len(rows) - 1; i >= top; i-- {
 		row := rows[i]
+		if key != "" && row.key != key {
+			break // the message's rows end here; an older message is next
+		}
 		if row.kind != rowBody {
 			continue
 		}
 		for j := len(row.runs) - 1; j >= 0; j-- {
 			act := row.runs[j].Act
-			if act.Kind != actPreview {
+			if act.Kind != actPreview || key != "" && row.key != key {
 				continue
 			}
-			// Only the newest image chip in view: once it is shown or was
-			// asked for, nothing older is (a redraw never reaches back).
-			cmd, image := m.autoChip(row.key, act)
-			if image {
-				return cmd
+			k, ok := m.imageChip(row.key, act)
+			if !ok || slices.Contains(chips, k) {
+				continue
 			}
+			key = row.key
+			chips = append(chips, k)
 		}
 	}
-	return nil
+	return key, chips
+}
+
+// imageChip is the attachment index of an image chip act of the message key.
+func (m *Model) imageChip(key string, act action) (int, bool) {
+	k, err := strconv.Atoi(act.Extra)
+	i := m.indexOf(key)
+	if err != nil || i < 0 {
+		return 0, false
+	}
+	msg := &m.messages[i]
+	arts := previewArtifacts(msg)
+	if k < 0 || k >= len(arts) || msg.ID != act.Value || chipKind(arts[k]) == fileOther || m.isNotImage(arts[k]) {
+		return 0, false
+	}
+	return k, true
 }
 
 // autoLook is what auto-show last looked at: the model's state and the
@@ -1144,29 +1244,34 @@ func (m *Model) autoLook() [3]uint64 {
 	return [3]uint64{m.generation, uint64(m.transcriptWidth()), uint64(m.lastBodyHeight)}
 }
 
-// autoChip asks for chip act of the message key by itself, when it may.
-// image reports an image chip (whether or not it was asked for now): the
-// scan stops at the newest one.
-func (m *Model) autoChip(key string, act action) (cmd tea.Cmd, image bool) {
-	k, err := strconv.Atoi(act.Extra)
+type autoState int
+
+const (
+	autoDone  autoState = iota // shown, asked, hidden, refused or no longer an image
+	autoWait                   // every place in use and one still pending
+	autoAsked                  // asked now
+)
+
+// autoChip asks for picture k of the message key by itself, when it may.
+func (m *Model) autoChip(key string, k int) (tea.Cmd, autoState) {
 	i := m.indexOf(key)
-	if err != nil || i < 0 {
-		return nil, false
+	if i < 0 {
+		return nil, autoDone
 	}
 	msg := &m.messages[i]
 	arts := previewArtifacts(msg)
-	if k < 0 || k >= len(arts) || msg.ID != act.Value || chipKind(arts[k]) == fileOther || m.isNotImage(arts[k]) {
-		return nil, false // not an image chip: look further up
+	if k < 0 || k >= len(arts) || chipKind(arts[k]) == fileOther || m.isNotImage(arts[k]) {
+		return nil, autoDone
 	}
 	if !m.canPreview(msg) || m.autoTried[notImageKey(arts[k])] || m.previewOf(key, k) != nil {
-		return nil, true
+		return nil, autoDone
 	}
 	// With every place in use, wait for pending work to settle so the
 	// ready path can replace the oldest shown preview. The host also keeps
 	// its placements bounded and evicts on success.
 	if len(m.previews) >= m.previewLimit() && slices.ContainsFunc(m.previews, func(p *imagePreview) bool { return p.token == "" }) {
-		return nil, true
+		return nil, autoWait
 	}
 	m.markAutoTried(notImageKey(arts[k]))
-	return m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, true, 0), true
+	return m.requestPreview(msg, k, chipKind(arts[k]) == fileAnimation, true, 0), autoAsked
 }
