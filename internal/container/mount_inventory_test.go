@@ -41,7 +41,11 @@ func nativeMountCommandFixture(t *testing.T, config map[string]any) (*Client, st
 	t.Setenv("YOLOCTL_TEST_MOUNT_CASE", data)
 	t.Setenv("YOLOCTL_TEST_MOUNT_LOG", log)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// Each fixture invocation can stall in the adapter itself, before the
+	// command exits and the inventory can use its pipe drain fail-safe.
 	const script = `#!/usr/bin/env python3
+import signal
+signal.alarm(120)
 import json,os,sys
 from pathlib import Path
 case=json.loads(Path(os.environ['YOLOCTL_TEST_MOUNT_CASE']).read_text())
