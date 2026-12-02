@@ -347,6 +347,7 @@ type evidenceScan struct {
 	// epoch is the disconnect count when the scan ended: after a later
 	// disconnect it no longer covers the channel.
 	epoch uint64
+	wait  uint64 // the "Reading newer messages" message (endWait)
 }
 
 func (s *evidenceScan) complete() bool { return s != nil && s.done }
@@ -378,7 +379,7 @@ func (m *Model) loadNewer(k questionKey) tea.Cmd {
 	// A scan a disconnect left short reads on from where it stopped.
 	s.done = false
 	s.request, s.failed = rand.Text(), ""
-	m.say(levelInfo, "Reading newer messages in "+k.channel+"…")
+	s.wait = m.sayWait("Reading newer messages in " + k.channel + "…")
 	return m.opts.LoadWindow(HistoryRequest{ID: s.request, Channel: k.channel, Window: true, After: s.after})
 }
 
@@ -400,7 +401,7 @@ func (m *Model) loadAllNewer() tea.Cmd {
 	m.yourCallScanQueue = keys
 	cmd := m.nextQueuedScan()
 	if len(keys) > 1 && m.connected && m.opts.LoadWindow != nil {
-		m.say(levelInfo, fmt.Sprintf("Reading newer messages for %d questions…", len(keys)))
+		m.yourCallScanWait = m.sayWait(fmt.Sprintf("Reading newer messages for %d questions…", len(keys)))
 	}
 	return cmd
 }
@@ -441,6 +442,8 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 		q, ok := v.loadedMessage(k.id)
 		if v == nil || !ok {
 			delete(m.yourCallScans, k) // the question left: nothing to keep
+			m.endWait(s.wait)
+			m.endWait(m.yourCallScanWait)
 			return true, m.nextQueuedScan()
 		}
 		// The scan ends where the channel holds messages again: the live

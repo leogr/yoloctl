@@ -575,6 +575,7 @@ type Model struct {
 	// messages still has to read, one after another: the host keeps a
 	// single waiting history request and refuses a second.
 	yourCallScanQueue []questionKey
+	yourCallScanWait  uint64                   // the "for N questions" message (endWait)
 	yourCallGaps      map[string]*reconnectGap // per channel, since the last disconnect
 	yourCallEpoch     uint64                   // counts disconnects, for scans and gaps
 	// yourCallFrame shares one View's question scan (yourCallQuestions).
@@ -755,6 +756,22 @@ func (m *Model) say(level noticeLevel, text string) {
 	// longer stands, and a click begun on the old ✕ does not reach it.
 	m.quitArmed = false
 	m.noticeSeq++
+}
+
+// sayWait shows work in progress (a spinner) and returns its message's
+// sequence, for endWait once the work ends.
+func (m *Model) sayWait(text string) uint64 {
+	m.say(levelWait, text)
+	return m.noticeSeq
+}
+
+// endWait removes the work-in-progress message seq when the work ended
+// without a message of its own, so no spinner outlives it. A newer message
+// stays.
+func (m *Model) endWait(seq uint64) {
+	if seq != 0 && m.noticeSeq == seq && m.noticeLevel == levelWait {
+		m.clearNotice()
+	}
 }
 
 // touch marks the transcript rows stale. Scrolling, typing, key releases

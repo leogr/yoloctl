@@ -286,12 +286,12 @@ func (m *Model) selectChannel(name string) tea.Cmd {
 		return nil
 	}
 	if m.joinSwitch.id != "" && strings.EqualFold(m.joinSwitch.channel, key) {
-		m.say(levelWait, "Joining "+key+"…")
+		m.joinSwitch.wait = m.sayWait("Joining " + key + "…")
 		return nil
 	}
 	cmd, started := m.control("join", key, nil)
 	if started {
-		m.say(levelWait, "Joining "+key+"…")
+		m.joinSwitch.wait = m.sayWait("Joining " + key + "…")
 	}
 	return cmd
 }
@@ -608,6 +608,7 @@ func (m *Model) membershipChanged(msg MembershipMsg) {
 func (m *Model) showJoined(channel string) {
 	js := m.joinSwitch
 	m.joinSwitch = joinSwitch{}
+	m.endWait(js.wait)
 	if m.name == js.from {
 		m.switchTo(channel)
 		if js.ref != "" && strings.EqualFold(m.name, channel) && m.selectHeld(js.ref) && js.back != nil {
@@ -623,6 +624,7 @@ func (m *Model) showJoined(channel string) {
 type joinSwitch struct {
 	id, from, channel, ref string
 	back                   *backEntry // where the jump to ref started
+	wait                   uint64     // the join's waiting notice (endWait)
 }
 
 // controlReady reports whether a channel action may start now. One send
@@ -812,8 +814,10 @@ func (m *Model) channelCommand(text string, fields []string) (tea.Cmd, bool) {
 		// Only the stream reports membership: the view switches once the
 		// server confirms the join, never on the request alone.
 		clear()
-		cmd, _ := m.control("join", name, nil)
-		m.say(levelInfo, "Joining "+name+"…")
+		cmd, started := m.control("join", name, nil)
+		if started {
+			m.joinSwitch.wait = m.sayWait("Joining " + name + "…")
+		}
 		return cmd, true
 	case "/part":
 		name := m.name

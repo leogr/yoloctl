@@ -1000,6 +1000,7 @@ type attachLookup struct {
 	// expect is the exact session a Your call terminal row observed; nil for
 	// an ordinary participant attachment.
 	expect *LaunchIdentity
+	wait   uint64 // the "Checking" message (endWait)
 }
 
 // attachDoneMsg carries a lookup's answer with the request it answers.
@@ -1027,20 +1028,21 @@ func (m *Model) requestAttachWith(nick, account string, resolve func(string) tea
 		m.say(levelWarn, "Attaching is unavailable in this view")
 		return nil
 	case m.attaching != nil && m.attaching.account == account:
-		m.say(levelWait, fmt.Sprintf("Still checking %s…", w.name))
+		m.attaching.wait = m.sayWait(fmt.Sprintf("Still checking %s…", w.name))
 		return nil
 	case m.attaching != nil:
-		m.say(levelWait, fmt.Sprintf("Still checking %s; try %s again when it finishes", m.identify(m.attaching.nick, m.attaching.account).name, w.name))
+		m.attaching.wait = m.sayWait(fmt.Sprintf("Still checking %s; try %s again when it finishes", m.identify(m.attaching.nick, m.attaching.account).name, w.name))
 		return nil
 	}
-	m.say(levelWait, fmt.Sprintf("Checking %s before attaching…", w.name))
+	wait := m.sayWait(fmt.Sprintf("Checking %s before attaching…", w.name))
 	cmd := resolve(account)
 	if cmd == nil {
+		m.endWait(wait)
 		return nil
 	}
 	m.attachSeq++
 	seq := m.attachSeq
-	m.attaching = &attachLookup{account: account, nick: nick, id: m.opts.Identities[account], seq: seq}
+	m.attaching = &attachLookup{account: account, nick: nick, id: m.opts.Identities[account], seq: seq, wait: wait}
 	return func() tea.Msg { return attachDoneMsg{seq: seq, account: account, msg: cmd()} }
 }
 
@@ -1050,10 +1052,11 @@ func (m *Model) attachDone(done attachDoneMsg) tea.Cmd {
 	if m.attaching == nil || done.seq != m.attaching.seq {
 		return nil
 	}
-	expect := m.attaching.expect
+	expect, wait := m.attaching.expect, m.attaching.wait
 	m.attaching = nil
 	switch msg := done.msg.(type) {
 	case nil:
+		m.endWait(wait) // the check ended with no answer
 		return nil
 	case AttachTargetMsg:
 		if msg.Err == nil && msg.Target.Account != done.account {
@@ -1159,7 +1162,7 @@ func (m *Model) exactAttachResolved(msg AttachTargetMsg, account string, launch 
 		return nil
 	}
 	t.Generation, t.Holder, t.Disk = launch.Generation, launch.Holder, launch.Disk
-	m.say(levelInfo, "Opening "+t.Box+"…")
+	m.say(levelWait, "Opening "+t.Box+"…")
 	return m.opts.Attach(t)
 }
 
@@ -1181,18 +1184,18 @@ func (m *Model) requestOutsideAttach(launch LaunchIdentity) tea.Cmd {
 		m.say(levelWarn, "Attaching is unavailable in this view")
 		return nil
 	case m.attaching != nil:
-		m.say(levelInfo, "Still checking "+m.identify(m.attaching.nick, m.attaching.account).name+"; try "+launch.Box+" again when it finishes")
+		m.attaching.wait = m.sayWait("Still checking " + m.identify(m.attaching.nick, m.attaching.account).name + "; try " + launch.Box + " again when it finishes")
 		return nil
 	}
 	cmd := m.opts.ResolveBox(launch.Box, launch.Disk)
 	if cmd == nil {
 		return nil
 	}
-	m.say(levelInfo, "Checking "+launch.Box+" before attaching…")
+	wait := m.sayWait("Checking " + launch.Box + " before attaching…")
 	m.attachSeq++
 	seq := m.attachSeq
 	l := launch
-	m.attaching = &attachLookup{nick: launch.Box, seq: seq, expect: &l}
+	m.attaching = &attachLookup{nick: launch.Box, seq: seq, expect: &l, wait: wait}
 	return func() tea.Msg { return attachDoneMsg{seq: seq, msg: cmd()} }
 }
 

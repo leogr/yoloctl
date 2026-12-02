@@ -24,6 +24,7 @@ type postedPictureLookup struct {
 	id, key, text, origin string
 	chip                  int
 	source                postedPicture
+	wait                  uint64 // the "Looking up" message (endWait)
 }
 
 type postedPictureState struct {
@@ -63,7 +64,8 @@ func (m *Model) syncPostedPictures(reset bool) tea.Cmd {
 		state.failed = nil
 		m.eachView(m.touch)
 	}
-	if reset {
+	if reset && state.lookup != nil {
+		m.endWait(state.lookup.wait)
 		state.lookup = nil
 	}
 	return m.releaseWhere(func(p *imagePreview) bool {
@@ -89,6 +91,7 @@ func (m *Model) observePostedMembership(msg MembershipMsg) {
 func (m *Model) cancelStalePostedLookup() {
 	if p := m.postedPictures.lookup; p != nil &&
 		(m.postedOrigin(p) == nil || m.postedChannel(p.source.locator) != p.source.channel) {
+		m.endWait(p.wait)
 		m.postedPictures.lookup = nil
 	}
 }
@@ -182,7 +185,7 @@ func (m *Model) showPostedPicture(msg *Message, k int, a markdownview.ArtifactLo
 	p := &postedPictureLookup{id: rand.Text(), key: key, text: msg.Text, origin: msg.Channel, chip: k, source: source}
 	m.postedPictures.lookup = p
 	m.keepChip = m.openedChip(msg, k)
-	m.say(levelInfo, "Looking up posted image…")
+	p.wait = m.sayWait("Looking up posted image…")
 	return m.opts.LookupReference(HistoryRequest{ID: p.id, Channel: channel, Lookup: a.Message})
 }
 
@@ -192,6 +195,7 @@ func (m *Model) postedPictureResult(msg ReferenceLookupMsg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	m.postedPictures.lookup = nil
+	m.endWait(p.wait) // the lookup ended; what follows says its outcome
 	origin := m.postedOrigin(p)
 	if origin == nil || m.postedChannel(p.source.locator) != p.source.channel || !m.canShowPictures() {
 		return nil, true

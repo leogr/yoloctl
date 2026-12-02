@@ -54,7 +54,7 @@ rows do not create transcript messages or admit links or command cards.
 4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
 6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L74-L324).
-7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1211).
+7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1214).
 8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L56-L82).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L216-L225).
 10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L609-L612).

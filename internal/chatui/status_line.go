@@ -176,8 +176,12 @@ func (m *Model) statusMinWidth() int {
 	return m.widthMethod.StringWidth(" "+icon+" ") + marqueeMin + 1 + 1 + m.widthMethod.StringWidth(statusDismiss)
 }
 
-// statusSteps is how far the message scrolls: 0 when it fits its room.
+// statusSteps is how far the composer message scrolls. Your call's footer
+// draws its notice at a fixed position, even while the icon spins.
 func (m *Model) statusSteps() int {
+	if m.yourCall != nil {
+		return 0
+	}
 	text, _ := m.statusText(spaceview.Style{})
 	t := m.statusTarget(m.width, text)
 	if m.widthMethod.StringWidth(t.text) <= t.width {
@@ -189,7 +193,7 @@ func (m *Model) statusSteps() int {
 func (m *Model) dismissID() string { return "dismiss:" + strconv.FormatUint(m.noticeSeq, 10) }
 
 func (m *Model) statusKey() string {
-	return fmt.Sprint(m.noticeSeq, "\x00", m.notice, "\x00", int(m.noticeLevel), "\x00", m.width, "\x00", m.name)
+	return fmt.Sprint(m.noticeSeq, "\x00", m.notice, "\x00", int(m.noticeLevel), "\x00", m.width, "\x00", m.name, "\x00", m.yourCall != nil)
 }
 
 // settleStatus runs after every update: a new message (or width) restarts
@@ -197,7 +201,8 @@ func (m *Model) statusKey() string {
 func (m *Model) settleStatus() tea.Cmd {
 	a := &m.status
 	key := ""
-	if m.notice != "" && m.yourCall == nil && m.linkPrompt == nil && !m.compact() && !m.stoppedRecoveryShown() {
+	if m.notice != "" && m.linkPrompt == nil && !m.compact() && !m.stoppedRecoveryShown() &&
+		(m.yourCall == nil || m.noticeLevel == levelWait) {
 		key = m.statusKey()
 	}
 	if key == a.key {
