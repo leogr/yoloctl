@@ -164,3 +164,30 @@ func TestSparseWrappedAndExpandedTablesRemainBounded(t *testing.T) {
 		t.Fatal("sparse output exceeds counted budget", bytes)
 	}
 }
+
+func TestCompactRowRulesCountTheGutterOnce(t *testing.T) {
+	source := "| Name | Detail |\n| --- | --- |\n| " + strings.Repeat("x", 1300) + " | first |\n" +
+		strings.Repeat("| next | more |\n", 511)
+	p := documentOptions()
+	doc := Parse(source, p)
+	// The long first cell forces a compact row. At this width the table
+	// fits its byte allowance with less than one extra gutter per rule left.
+	const width = 1025
+	rows, why, _ := compactTable(p.Method, doc.Lines, 0, 0, width, 2048, p.Theme, nil)
+	if why != TableLaidOut || len(rows) < 3 || !rows[2][0].Closed {
+		t.Fatalf("compact table with a gutter should fit, got reason %v", why)
+	}
+	bytes := 0
+	for _, line := range rows {
+		for _, row := range line {
+			bytes += len(rowText(row))
+		}
+	}
+	header := rowText(rows[1][0]) // includes the two-cell gutter
+	rule := strings.ReplaceAll(header, "─┼─", " │ ")
+	separators := len(rows) - 3
+	bytes += len(rule) * separators
+	if spare := tableLayoutBudget(doc.Lines[0].Table, width-2) - bytes; spare < 0 || spare >= 2*separators {
+		t.Fatalf("fixture should fit with less than one extra gutter per separator, spare %d bytes", spare)
+	}
+}

@@ -29,6 +29,7 @@ import (
 // code rule (C2) makes unicode's Quote of "\t@me" (text under a quote)
 // inexact: alone, that line starts a code block, so the unchanged exact-render
 // check refuses it rather than quote something that renders differently.
+// fix-chat-table-column-line-color gives body-rule column dividers the frame color.
 func TestMarkdownFrozenParity(t *testing.T) {
 	got := markdownParityBytes(t)
 	want, err := os.ReadFile("testdata/markdown-parity.json")

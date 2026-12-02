@@ -269,10 +269,13 @@ func compactTable(wm ansi.Method, lines []DisplayLine, first, table, width, rows
 		count++
 	}
 	rule := TableRowRule(wm, headerRule, width-gutter, theme)
+	ruleBytes := gutter
 	for _, p := range rule {
-		bytes += (len(p.Text) + gutter) * max(len(lines)-3, 0)
+		ruleBytes += len(p.Text)
 	}
-	count += max(len(lines)-3, 0)
+	separators := max(len(lines)-3, 0)
+	bytes += ruleBytes * separators
+	count += separators
 	budget := tableLayoutBudget(tbl, width-gutter)
 	if bytes > budget {
 		return nil, TableOverBudget, nil

@@ -1,6 +1,6 @@
 # Native chat message display
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reused rows at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read affected cited symbols when changing behavior.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reused rows at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; body divider colors at `5d86629a11863f4f62a3c5cf955c87fcd0167217` and accompanying changes.
 
 [FACT] Chat uses the shared Markdown parser/layout through thin aliases and
 wrappers; identity decoration, loaded previews, caches and host effects remain
@@ -21,10 +21,11 @@ source plus 4 KiB once aligned, they stay text. Wider tables water-fill the
 view (column floor 4 cells or widest grapheme) and wrap cells in place, or
 wrap as prose if floors, that budget or the row limit forbid it. Prose wraps
 at spaces, code per grapheme; rows keep their display line's byte range,
-table rows their cell fragments. Decorative muted solid rules separate consecutive body rows in either theme,
-including wrapped layouts. Their column dividers have a space on each side
-(`─── │ ───`) rather than crosses; the header rule stays unchanged. Decorations
-add no copied or quoted text. [5](#source-5) A table gets one empty row on each side whose
+table rows their cell fragments. Decorative solid rules separate consecutive
+body rows in Chat and Markdown Follow, including wrapped layouts. Horizontal
+strokes are dim. Each column divider (` │ `) uses the adjacent content rows'
+frame color, keeping its gaps. The header uses the frame-colored `─┼─`.
+Decorations add no copied or quoted text. [5](#source-5) A table gets one empty row on each side whose
 neighbouring source line is not blank (empty or whitespace-only), never at the
 message's edges, once whatever its layout; blank lines stay as written. These
 spacers copy nothing, a press on one starts at the line beyond it, and every
@@ -59,7 +60,7 @@ switch from wcwidth to grapheme widths. [8](#source-8)
 2. <a id="source-2"></a> [Shared body rendering](../../internal/markdownview/body.go#L23) — `DisplayLine`, `parseLines`, `bodyRows`, `CodeCards`, `TableLines`, `FitTable`, `WaterFill`; chat delegates through markdown.go and decorates in body.go.
 3. <a id="source-3"></a> [Inline Markdown](../../internal/markdownview/inline.go#L28) — `InlineMarkdown`, `InlineMarkdownMap`.
 4. <a id="source-4"></a> [Rows and wrapping](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`; chat transcript rows and anchors stay in chatui/rows.go.
-5. <a id="source-5"></a> [Table row dividers](../../internal/markdownview/table_row_rules.go#L14) — `TableRowRule`; chat table_row_rules_test.go preserves rendering, gaps, copy and bounds assertions.
+5. <a id="source-5"></a> [Table row dividers](../../internal/markdownview/table_row_rules.go#L14-L29) — `TableRowRule` styles body dividers; `internal/markdownview/body.go:1656` has the matching content style. `internal/chatui/table_row_rules_test.go:19` checks themes, widths and gaps, with copy and Quote coverage at L93.
 6. <a id="source-6"></a> [Code highlighting](../../internal/markdownview/highlight.go#L182) — `syntaxes`, `syntaxFor`, `tokenStyle`, `highlightLine`; shared body.go owns code-card/copy geometry.
 7. <a id="source-7"></a> [Code-block regressions](../../internal/chatui/codeblock_test.go#L41) — exact copy, clipboard off, empty and narrow cards; shared markdownview/highlight_test.go tests lexer classes/state/fallback/tiling, chat highlight_test.go keeps the view integration.
 8. <a id="source-8"></a> [Width methods and invalidation](chat-width.md).

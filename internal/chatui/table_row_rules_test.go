@@ -11,7 +11,8 @@ import (
 )
 
 func tableRowRuleDecoration(row bodyRow) bool {
-	return row.Decor && len(row.Runs) == 1 && strings.Contains(row.Runs[0].Text, " │ ") && strings.Contains(row.Runs[0].Text, "─")
+	text := ansiText(row.Runs)
+	return row.Decor && strings.Contains(text, " │ ") && strings.Contains(text, "─")
 }
 
 // Logical rows get one quiet divider between them, never between a cell's
@@ -54,12 +55,30 @@ func TestTableRowSeparatorsRenderInBothThemesAndWidths(t *testing.T) {
 								t.Fatalf("column divider lost its gaps or alignment: %q, body %q", text, string(bodyCells))
 							}
 						}
-						if row.Runs[0].Style.FG != theme.Dim || row.Runs[0].Copy || row.Runs[0].Act.Kind != actNone || len(row.Frags) != 0 {
+						if len(row.Frags) != 0 {
 							t.Fatalf("divider has text/action authority: %+v", row)
 						}
+						for _, part := range row.Runs {
+							if part.Copy || part.Act.Kind != actNone {
+								t.Fatalf("divider has text/action authority: %+v", part)
+							}
+						}
+						frame := spaceview.Style{FG: theme.Frame}
+						for _, part := range rows[i+1].Runs {
+							if part.Text == " │ " && part.Style != frame {
+								t.Fatalf("adjacent content divider style: %+v, want %+v", part.Style, frame)
+							}
+						}
+						var expected strings.Builder
+						for c, strokes := range strings.Split(text, " │ ") {
+							if c > 0 {
+								expected.WriteString(spaceview.StyleText(" │ ", frame))
+							}
+							expected.WriteString(spaceview.StyleText(strokes, spaceview.Style{FG: theme.Dim}))
+						}
 						rendered := paint(wm, row.Runs, width, 0, nil, spaceview.Style{})
-						if !strings.Contains(rendered, spaceview.StyleText(text, spaceview.Style{FG: theme.Dim})) {
-							t.Fatalf("theme color missing from rendered divider: %q", rendered)
+						if !strings.HasPrefix(rendered, expected.String()) {
+							t.Fatalf("divider foregrounds: got %q, want prefix %q", rendered, expected.String())
 						}
 					}
 					if count != 2 {

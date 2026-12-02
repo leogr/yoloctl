@@ -71,7 +71,7 @@ func checkWrappedTable(t *testing.T, lines []displayLine, rows []bodyRow, width 
 		}
 		at := separators(row.Runs)
 		if row.Decor {
-			at = ruleDividers(row.Runs[0].Text)
+			at = ruleDividers(ansiText(row.Runs))
 			for i := range at {
 				at[i]-- // each divider is the middle of " │ "
 			}
