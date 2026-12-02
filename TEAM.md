@@ -76,6 +76,15 @@ reviving a retired box from an old example.
   The coordinator's current dispatch governs those limits.
 - When a confirmed AIRC receipt carries the result, the private turn can
   close with `←` unless the person needs a separate answer.
+- Reply to a chat event only in chat; the private session stays empty or `←`
+  unless the person writes there.
+- Before asking or closing, reread chat.md for the `choices` and close syntax
+  of the build the person runs.
+- A dispatch is recorded with its receipt; the board shows Build only after
+  the owner confirms. A `box use` send is followed by a screen check, never
+  discarded.
+- Check a fact on the exact target right before stating it, or mark it
+  unverified. Quota comes only from `box show/list --json`.
 - Archive rule: a Done row moves to ARCHIVED.md once its commit is pushed (leogr, 2026-12-01).
 - Team process changes only with leogr's explicit approval (skill rule 8).
 - Plans: one architect writes, the other challenges; devs build the accepted
