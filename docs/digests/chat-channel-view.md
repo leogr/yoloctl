@@ -1,6 +1,6 @@
 # Native chat channels and live identities
 
-Verification: `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes. Catalog read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Expired refresh reads re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes. Channel switch, catalog and limit notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
+Verification: `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes. Catalog read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Expired refresh reads re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes. Channel switch, catalog and limit notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Navigation and inventory hints re-read at `a986a244c797978a7029ea019dda11f184bf0b5d` and accompanying changes.
 
 [FACT] The chat view keeps one view per channel, embedded as the visible one:
 draft/reply, messages/caches, reading position, selection,
@@ -49,19 +49,24 @@ missing access. An uncertain join marks the channel `unknown`. [1](#source-1)
 bar's channel moves the keyboard to the side panel (↑↓, PgUp/PgDn, Enter opens
 the row, Esc or typing returns), opening it beside the messages from 80
 columns and over them below (closed again on Esc or a choice); the panel
-keeps that row in view with many channels. Alt+1…9 switch by position;
-Alt+←/→ move to the previous or next channel, unread first.
-From 100 columns a channel rail heads the side panel with unread and mention
-badges; the top band no longer counts unread messages elsewhere. `#name`
-suggests channel names as text. [1](#source-1) [4](#source-4) [5](#source-5)
+keeps that row in view with many channels. When a catalog or membership update
+changes the rows, focus follows the same surviving channel or named view.
+Catalog order comes first, beginning with the default channel. Alt+1…9 switch
+by position in the offered list. Alt+←/→ move to the previous or next channel,
+unread first. From 100 columns a channel rail heads the side panel with unread
+and mention badges, including for archived channels. `#name` suggests offered
+channel names as text. [1](#source-1) [4](#source-4) [5](#source-5)
 
 [FACT] Ordinary channel switches clear the previous status. A switch to a
-channel with a membership restriction states the channel and reason. A view
-with 16 channels refuses a new join and points to `/channels` for switching.
-Past 1024 messages, 8 MiB or 65536
-logical lines in total, hidden channels lose their oldest messages first, then
-the visible one; an unresolved send and every draft are kept, and a trimmed
-channel marks where its history stops. A connection gap marks every channel.
+channel with a membership restriction states the channel and reason.
+Navigation offers up to 16 channels. At 16 offered channels, a new join is
+refused and points to `/channels` for switching. A deleted view stops spending
+a slot when left and remains readable through a loaded reference. The view
+fills a freed slot from the accepted catalog without requesting a read or a
+join. Past 1024 messages, 8 MiB or 65536 logical lines in total, hidden channels
+lose their oldest messages first, then the visible one. An unresolved send and
+every draft are kept, and a trimmed channel marks where its history stops.
+A connection gap marks every channel.
 [1](#source-1)
 
 [FACT] Trust comes only from the controller's catalog. The host reads it
@@ -79,6 +84,17 @@ also ignores a lower generation. A catalog replaces the view's identity map
 and the host's attach member map, so new members become trusted without
 reopening and revoked ones stop being trusted or attachable. [1](#source-1)
 [6](#source-6)
+
+[FACT] Managed room inventory includes the desired room ID and generation
+when the declaration is readable, even while presence is unavailable. A newer
+generation for the connected room can prompt that link's usual catalog read.
+The hint uses the existing inventory, ordinarily every five seconds, and needs
+the updated controller and matching host build.
+Only an admitted read consumes the generation hint. A busy read leaves the
+hint eligible on the next inventory. Once admitted, the same or older hint
+cannot trigger another read on that link. Manual and minute reads remain
+available, including after a failure. The driver still validates the catalog
+before it updates the view. [24](#source-24) [25](#source-25) [26](#source-26)
 
 [FACT] Catalog reads use the current link's context. Closing the view or
 ending the link cancels its reads. Overlapping refresh triggers on one link
@@ -124,16 +140,19 @@ IDs, hidden-channel notices, identity refresh and revocation, and host event
 mapping. They use fake callbacks and drivers, not a real AIRC server or VM.
 A host fixture sends `/topic` through `RunChannels` and `FilterChannels`
 to a scripted JSONL peer on legacy/schema-2 rooms, checking wire fields and
-view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
+view confirmation. Inventory fixtures cover missing presence, scope, busy
+reads, retry and both catalog modes for a Firecracker-service declaration.
+[2](#source-2) [7](#source-7) [8](#source-8) [27](#source-27) [28](#source-28)
+[29](#source-29) [30](#source-30)
 
 ## Sources
 
-1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L45) — `channelView`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
+1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L45) — `channelView`, `offeredChannels`, `openCatalogChannels`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
 2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L275) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L782-L2298) — `Update`, `submit`, `slashCommand`.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L785-L2314) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L178) — `channelRail`.
-5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
-6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L332-L978) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
+5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `keepPanelCursor`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
+6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L335-L996) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L133-L196) — catalog identities/members and channel events.
 8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
 9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L31) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.
@@ -147,11 +166,19 @@ view confirmation. [2](#source-2) [7](#source-7) [8](#source-8)
 15. <a id="source-15"></a> [Mode and DTO](../../cmd/yoloctl/chat_catalog.go#L73) — fixed desired/observed mode, desired DTO and captured diagnostics.
 16. <a id="source-16"></a> [Rendering](../../internal/chatui/roster.go#L73) — `panelTop`: unobserved output and separate observed-pending wording under the channels.
 17. <a id="source-17"></a> [View wiring](../../cmd/yoloctl/chat_view.go#L36) — default/single/observed refresh and pre-JOIN route, local correlation and errors.
-18. <a id="source-18"></a> [Desired-read tests](../../cmd/yoloctl/chat_catalog_test.go#L42) — mode routing, coalescing, finite framing and stale-action refusal.
-19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L359) — `CatalogMsg`, `catalog`, clearing stale applied proof.
+18. <a id="source-18"></a> [Desired-read tests](../../cmd/yoloctl/chat_catalog_test.go#L44) — mode routing, coalescing, finite framing and stale-action refusal.
+19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L390) — `CatalogMsg`, `catalog`, clearing stale applied proof.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
 21. <a id="source-21"></a> [Driver regression](../../internal/chatstream/catalog_unobserved_test.go#L5) — removal of applied/pending claims while preserving local read identity.
 
 22. <a id="source-22"></a> [Startup header projection](../../internal/chatstream/channels_client.go#L130) — initial catalog is unobserved, with no applied/pending claim.
 
 23. <a id="source-23"></a> [Human selection regressions](../../internal/chatui/channel_select_test.go#L1) — picker keyboard/mouse, rail, Alt navigation, propagated commands, current unjoined view, drafts, duplicate activation, refusal/uncertainty, explicit part and background exclusion. Agent AIRC paths are unchanged; these are fake-callback UI checks, not live server qualification.
+
+24. <a id="source-24"></a> [Inventory production](../../cmd/yoloctl/space_telemetry_chat.go#L229) — `chatPresence.room`.
+25. <a id="source-25"></a> [Model hint](../../internal/chatui/telemetry.go#L74) — `catalogHint`.
+26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L828) — `refreshCatalogRead`.
+27. <a id="source-27"></a> [Missing presence regression](../../cmd/yoloctl/space_telemetry_chat_test.go#L512) — desired generation even when presence is unavailable.
+28. <a id="source-28"></a> [Model hint regression](../../internal/chatui/catalog_hint_test.go#L10) — matching room, newer generation and live link.
+29. <a id="source-29"></a> [Admission regression](../../cmd/yoloctl/chat_refresh_order_test.go#L203) — busy read, failure, ordinary recovery and link replacement.
+30. <a id="source-30"></a> [Catalog modes regression](../../cmd/yoloctl/chat_catalog_test.go#L501) — desired and observed refresh for a Firecracker-service room.

@@ -72,7 +72,7 @@ breakdown from fixture cgroup files. They use fixtures, not a live VM.
 
 1. <a id="source-1"></a> [collect.go](../../internal/spacetelemetry/collect.go#L175-L232) — `box`: charge, limit, `memory.stat` and named unavailability.
 2. <a id="source-2"></a> [parse.go](../../internal/spacetelemetry/parse.go#L127-L141) — `ParseMemStat`.
-3. <a id="source-3"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L180-L226) — `BoxSample`, signals and `MemStat`.
+3. <a id="source-3"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L184-L230) — `BoxSample`, signals and `MemStat`.
 4. <a id="source-4"></a> [Linux cgroup v2 memory interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) — `memory.current`, `memory.stat`, `memory.events`, `memory_localevents`; docs.kernel.org 7.3.0, read 2026-10-26.
 5. <a id="source-5"></a> [memory.go](../../internal/tui/spaceview/memory.go#L11-L207) — `boxMemory`, `working`, `Model.memory`, `memScale`, `memRow`, details.
 6. <a id="source-6"></a> [model.go](../../internal/tui/spaceview/model.go#L214-L228) — Memory sort; `sampleCurrent` at L298-L301.

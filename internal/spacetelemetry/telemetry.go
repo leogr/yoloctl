@@ -134,6 +134,10 @@ type Room struct {
 
 	Managed   bool `json:"managed,omitempty"`
 	VMService bool `json:"vm_service,omitempty"`
+	// RoomID and Generation come from the desired managed declaration.
+	// They can hint at a catalog change while presence is unavailable.
+	RoomID     string `json:"room_id,omitempty"`
+	Generation uint64 `json:"generation,omitempty"`
 	// Participants lists a managed room's active enrolled boxes, connected
 	// or not, in declaration order.
 	Participants []Participant `json:"participants,omitempty"`

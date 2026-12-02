@@ -74,7 +74,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 
 ## Sources
 
-1. <a id="source-1"></a> [collect.go](../../internal/spacetelemetry/collect.go#L89-L98) — `Sample` disk reads; `SystemDisk` in `telemetry.go` at L161-L164.
+1. <a id="source-1"></a> [collect.go](../../internal/spacetelemetry/collect.go#L89-L98) — `Sample` disk reads; `SystemDisk` in `telemetry.go` at L165-L168.
 2. <a id="source-2"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L97-L104) — native collector with `SystemMount: "/"`.
 3. <a id="source-3"></a> [init_linux.go](../../internal/vmguest/init_linux.go#L279-L303) — runtime directories bound from `/run/system`; root overlay at L563-L569.
 4. <a id="source-4"></a> [disk.go](../../internal/spacetelemetry/disk.go#L1-L56) — `DiskLevel`, thresholds, `Used`, `WarnFree`, `CriticalFree`, `Pressure`.

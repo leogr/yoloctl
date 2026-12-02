@@ -81,7 +81,7 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 		return &controller.ExitError{Status: 255}
 	})
 	var msg any
-	withoutCatalogTerminalWrites(t, func() { msg = s.refreshCatalogRead(s.readCatalog) })
+	withoutCatalogTerminalWrites(t, func() { msg = s.refreshCatalogRead(nil, s.readCatalog) })
 	if r := result(msg); !r.Expired || !strings.Contains(r.Err.Error(), "distinctive-cause-7f3") {
 		t.Fatalf("expired read: expired %v, err %v", r.Expired, r.Err)
 	}
@@ -89,7 +89,7 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 
 	// An error that does not wrap the deadline still counts: the wait decides.
 	s = session(nil)
-	msg = s.refreshCatalogRead(func(ctx context.Context) (chatstream.Catalog, error) {
+	msg = s.refreshCatalogRead(nil, func(ctx context.Context) (chatstream.Catalog, error) {
 		<-ctx.Done()
 		return chatstream.Catalog{}, errors.New("signal: killed")
 	})
@@ -105,7 +105,7 @@ func TestChatCatalogRefreshExpiryWarnsAndLogsCause(t *testing.T) {
 		_, _ = io.WriteString(streams.Err, "other-cause-9c1\n")
 		return &controller.ExitError{Status: 23}
 	})
-	withoutCatalogTerminalWrites(t, func() { msg = s.refreshCatalogRead(s.readCatalog) })
+	withoutCatalogTerminalWrites(t, func() { msg = s.refreshCatalogRead(nil, s.readCatalog) })
 	if r := result(msg); r.Expired || !strings.Contains(r.Err.Error(), "channel and identity refresh failed") || !strings.Contains(r.Err.Error(), "other-cause-9c1") {
 		t.Fatalf("plain failure: expired %v, err %v", r.Expired, r.Err)
 	}

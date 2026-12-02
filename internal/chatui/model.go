@@ -293,6 +293,8 @@ type Options struct {
 	Pins   func(PinRequest) tea.Cmd
 	// RefreshChannels asks the host for its trusted catalog (CatalogMsg).
 	RefreshChannels func() tea.Cmd
+	// RefreshCatalogHint wakes the existing catalog read from inventory.
+	RefreshCatalogHint func(CatalogHint) tea.Cmd
 	// ResolveAttach checks, at action time, which box an authenticated
 	// account's membership currently names and answers AttachTargetMsg.
 	// LayoutRestore is the TUI's layout_restore, shown read-only in Settings.
@@ -408,6 +410,7 @@ type Model struct {
 	catalogApplied    bool
 	catalogUnobserved bool
 	catalogInfo       map[string]ChannelInfo
+	catalogOrder      []string
 	pending           *pendingAction
 	reference         *referenceLookup
 	referencePreviews referencePreviews
@@ -812,7 +815,19 @@ func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	room, account, link := m.opts.RoomID, m.opts.Account, m.refresh.link
+	var keepPanelCursor func()
+	switch msg.(type) {
+	case CatalogMsg, MembershipMsg:
+		keepPanelCursor = m.keepPanelCursor()
+	}
 	_, cmd := m.update(msg)
+	if keepPanelCursor != nil {
+		keepPanelCursor()
+		if m.suggest != nil && strings.HasPrefix(m.suggest.word, "#") &&
+			slices.ContainsFunc(m.suggest.items, func(s suggestion) bool { return !m.offersChannel(s.label) }) {
+			m.refreshSuggest()
+		}
+	}
 	resetPosted := room != m.opts.RoomID || account != m.opts.Account || link != m.refresh.link
 	switch msg := msg.(type) {
 	case ConnectionMsg:
@@ -1490,8 +1505,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "alt+right":
 		return m.cycle(1)
 	case "alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9":
-		if i := int(key[len(key)-1] - '1'); i < len(m.order) {
-			return m.chooseChannel(m.order[i])
+		order := m.offeredChannels()
+		if i := int(key[len(key)-1] - '1'); i < len(order) {
+			return m.chooseChannel(order[i])
 		}
 		return nil
 	case "ctrl+s":

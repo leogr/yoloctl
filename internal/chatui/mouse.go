@@ -436,19 +436,19 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			m.toggleForMe()
 		}
 	case hitChannel:
-		if h.item < len(m.order) {
+		if m.offersChannel(h.id) {
 			m.closeNarrowPanel()
 			// From Your call or Pinned, a channel returns to the messages.
 			if m.yourCall != nil {
 				m.leaveYourCall()
 			}
-			return m.chooseChannel(m.order[h.item])
+			return m.chooseChannel(h.id)
 		}
 	case hitPanelHead:
 		m.toggleList(h.id)
 	case hitPanelView:
 		m.closeNarrowPanel()
-		return m.openPanelItem(panelItem{channel: -1, view: h.id})
+		return m.openPanelItem(panelItem{view: h.id})
 	case hitPanel:
 		if h.item < len(m.layout.panelMembers) {
 			mem := m.layout.panelMembers[h.item]

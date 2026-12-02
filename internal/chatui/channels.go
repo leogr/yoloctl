@@ -146,6 +146,31 @@ func canonicalChannel(name string) (string, bool) {
 	return "#" + name, true
 }
 
+// offeredChannels is the navigation order. A deleted channel stays readable
+// while shown; its retained state stops taking a navigation slot on leaving.
+func (m *Model) offeredChannels() []string {
+	var names []string
+	for _, name := range m.order {
+		v := m.views[name]
+		if v == nil || v.deleted && v != m.cur {
+			continue
+		}
+		if len(names) < maxChannels {
+			names = append(names, name)
+		} else if v == m.cur {
+			// A message reference can return to a retained view after its
+			// slot was reused. The channel being read still gets a row.
+			names[maxChannels-1] = name
+			break
+		}
+	}
+	return names
+}
+
+func (m *Model) offersChannel(name string) bool {
+	return slices.Contains(m.offeredChannels(), name)
+}
+
 // view returns the view for a channel, creating it within the channel bound.
 // An empty name is the default channel.
 func (m *Model) view(channel string) *channelView {
@@ -156,10 +181,11 @@ func (m *Model) view(channel string) *channelView {
 	if v, ok := m.views[key]; ok {
 		return v
 	}
-	if len(m.views) >= maxChannels {
+	if len(m.offeredChannels()) >= maxChannels {
 		return nil
 	}
 	v := newChannelView(key, m.opts.MaxMessageBytes)
+	v.channelID = m.catalogInfo[key].ID
 	if m.cur != nil {
 		v.editor.limit = m.cur.editor.limit
 	}
@@ -249,9 +275,13 @@ func (m *Model) switchTo(name string) {
 	if v == nil || v == m.cur {
 		return
 	}
+	leftDeleted := m.cur.deleted && !v.deleted
 	m.captureAnchor()
 	m.clearReference()
 	m.channelView, m.cur = v, v
+	if leftDeleted {
+		m.openCatalogChannels()
+	}
 	m.linkEpoch++
 	m.drag, m.suggest, m.dismissed = dragState{}, nil, ""
 	m.focus = focusComposer
@@ -338,14 +368,15 @@ func (m *Model) membershipNote() string {
 // cycle moves to the next (delta 1) or previous (-1) channel, preferring
 // channels with unread messages.
 func (m *Model) cycle(delta int) tea.Cmd {
-	if len(m.order) < 2 {
+	order := m.offeredChannels()
+	if len(order) < 2 {
 		m.say(levelInfo, "Only "+m.name+" is open; /join NAME adds a channel")
 		return nil
 	}
-	at, n := slices.Index(m.order, m.name), len(m.order)
+	at, n := slices.Index(order, m.name), len(order)
 	for _, unreadOnly := range []bool{true, false} {
 		for step := 1; step < n; step++ {
-			name := m.order[((at+delta*step)%n+n)%n]
+			name := order[((at+delta*step)%n+n)%n]
 			if !unreadOnly || m.views[name].unread > 0 {
 				return m.chooseChannel(name)
 			}
@@ -482,19 +513,24 @@ func (m *Model) catalog(msg CatalogMsg) {
 		m.attachIdentityChanged()
 	}
 	m.catalogInfo = map[string]ChannelInfo{}
-	var names []string
+	m.catalogOrder = m.catalogOrder[:0]
+	defaultName, _ := canonicalChannel(msg.Default)
 	for _, ch := range msg.Channels {
 		name, ok := canonicalChannel(ch.Name)
 		if !ok {
 			continue
 		}
 		m.catalogInfo[name] = ch
-		names = append(names, name)
+		if name != defaultName {
+			m.catalogOrder = append(m.catalogOrder, name)
+		}
 	}
-	for _, name := range names {
-		m.view(name)
+	if _, present := m.catalogInfo[defaultName]; present || m.views[defaultName] != nil {
+		m.catalogOrder = slices.Insert(m.catalogOrder, 0, defaultName)
 	}
+	// Apply deletions before the new channels compete for navigation slots.
 	m.bindIdentities(msg.Deleted)
+	m.openCatalogChannels()
 	for _, entry := range msg.Archived {
 		v := m.views[entry.Name]
 		if v != nil && !v.deleted && v.channelID == entry.ID && v.membership != "archived" {
@@ -510,13 +546,19 @@ func (m *Model) catalog(msg CatalogMsg) {
 			})
 		}
 	}
-	// Catalog order (default first), then any other open views.
-	order := []string{}
-	if d, ok := canonicalChannel(msg.Default); ok && m.views[d] != nil {
-		order = append(order, d)
+}
+
+// openCatalogChannels fills available slots from the accepted catalog without
+// joining. Catalog order comes first, then any other retained views.
+func (m *Model) openCatalogChannels() {
+	var order []string
+	for _, name := range m.catalogOrder {
+		if m.view(name) != nil && !slices.Contains(order, name) {
+			order = append(order, name)
+		}
 	}
-	for _, name := range append(names, m.order...) {
-		if m.views[name] != nil && !slices.Contains(order, name) {
+	for _, name := range m.order {
+		if !slices.Contains(order, name) {
 			order = append(order, name)
 		}
 	}
@@ -806,7 +848,7 @@ func (m *Model) channelCommand(text string, fields []string) (tea.Cmd, bool) {
 			m.switchTo(name)
 			return nil, true
 		}
-		if m.views[name] == nil && len(m.views) >= maxChannels {
+		if m.views[name] == nil && len(m.offeredChannels()) >= maxChannels {
 			m.say(levelWarn, fmt.Sprintf("This chat view already has %d channels. Use /channels to switch to one.", maxChannels))
 			return nil, true
 		}

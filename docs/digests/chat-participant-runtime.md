@@ -1,6 +1,6 @@
 # Chat participant model and effort
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; kept values across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; 10 s reads, Version row and reporter hint `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; state row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; conversation row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the telemetry sentence re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; kept values across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; 10 s reads, Version row and reporter hint `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; state row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; conversation row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the telemetry sentence re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Catalog scheduling re-read at `a986a244c797978a7029ea019dda11f184bf0b5d` and accompanying changes.
 
 [FACT] A roomy Participants panel's card detail line is exactly
 `Model (effort) · away reason`, such as `Opus 5.5 (max) · reviewing C`, below
@@ -46,7 +46,8 @@ full line (an empty one adds nothing); a notice keeps priority. [9](#source-9) [
 
 [FACT] One worker reads values with one finite `box.inventory` request (5 s
 bound) at connect and reconnect, after a membership change and every 10 s
-(`agentsRefresh`); the trusted catalog keeps its one-minute cadence. A Claude
+(`agentsRefresh`); the [trusted catalog](chat-channel-view.md) keeps its one-minute
+fallback. A newer managed room inventory can prompt a read sooner. A Claude
 or agy change therefore shows within about 10 s. A Codex in-app change
 without a hook still waits for the controller's minute-throttled daemon
 refresh ([Codex refresh read](codex-refresh-read.md)), which these reads only
@@ -89,14 +90,14 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 ## Sources
 
 1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L15-L441) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L902; Help row in overlay.go L151.
-2. <a id="source-2"></a> [Participant detail line](../../internal/chatui/roster.go#L383-L424) — `memberCard`; the line from `roleLine` in marquee.go L67; `agentBox` in runtime.go; model-first truncation and scrolled cards in presence_panel_test.go `TestParticipantAwayDetails` L160.
+2. <a id="source-2"></a> [Participant detail line](../../internal/chatui/roster.go#L385-L426) — `memberCard`; the line from `roleLine` in marquee.go L67; `agentBox` in runtime.go; model-first truncation and scrolled cards in presence_panel_test.go `TestParticipantAwayDetails` L160.
 3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L14-L197) — `chatParticipantRuntime`, `participantRuntime`, `participantConversation`, `observedRuntime`.
-4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L626-L808) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
+4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L630-L812) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
 5. <a id="source-5"></a> [Host regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L73-L163) — box IDs, observed values with sources and context, launch arguments ignored, superseded and failed reads, and the `Unread` marker in `TestObservedRuntimeIsCurrentLaunchOnly`.
 6. <a id="source-6"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L506-L703) — `cardRole`, `TestParticipantsShowObservedModelAndEffortOnly`: every line case, banned panel words (context included), stale and failed reads (kept within two minutes), sources and the Context row, effort-only, no-report, unverified and disconnected cards; `TestRuntimeContextText`.
 7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L19-L81) — `currentObservation`, `values`, `TestObservedRuntimeIsCurrentLaunchOnly`.
 8. <a id="source-8"></a> [Claude reporter](claude-reporter.md) — the required status line and hook reporter.
-9. <a id="source-9"></a> [Hover scrolling](../../internal/chatui/marquee.go#L13-L239) — `marqueeHold`/`marqueeStep`/`marqueeEnd`/`marqueeMin`, `hoveredLabel`, `marqueeSteps`, `marqueeWindow`, `roleText`, `settleMarquee`, `marqueeAdvance`; `cardWidth` set in roster.go `participantRows` L277, the footer fallback in hover.go `hoverHint` L278-L281, the update hook in model.go L874-L876 and L975-L976.
+9. <a id="source-9"></a> [Hover scrolling](../../internal/chatui/marquee.go#L13-L239) — `marqueeHold`/`marqueeStep`/`marqueeEnd`/`marqueeMin`, `hoveredLabel`, `marqueeSteps`, `marqueeWindow`, `roleText`, `settleMarquee`, `marqueeAdvance`; `cardWidth` set in roster.go `participantRows` L279, the footer fallback in hover.go `hoverHint` L278-L281, the update hook in model.go L889-L891 and L990-L991.
 10. <a id="source-10"></a> [Hover regressions](../../internal/chatui/marquee_test.go#L88-L319) — injected ticks: fitting, clipped and empty rows, delays, width, true suffix, invalidation and stale ticks, compact/NoMotion/narrow, CJK, combining and ZWJ graphemes.
 11. <a id="source-11"></a> [Version and hint regressions](../../internal/chatui/participant_version_test.go#L1) — card Version row, stale card, hint-only empty card; chat_participant_runtime_test.go `TestParticipantRuntimeCarriesTheReportedVersion`, `TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports`, `TestAgentsLoopReadsEveryIntervalAndStopsOnClose`; `reporterHint` in chat_participant_runtime.go.
 12. <a id="source-12"></a> [Kept values](../../internal/chatui/runtime.go#L228) — `agents`, `runtimeStale`, `AgentRuntime.Unread`; cmd/yoloctl/chat_participant_runtime.go `reportsUnreadNote`; `TestRefreshKeepsLastGoodValues` in runtime_keep_test.go.

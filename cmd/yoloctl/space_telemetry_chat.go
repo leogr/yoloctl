@@ -243,7 +243,8 @@ func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.Ru
 	}
 	service := r.Backend.IsService()
 	unavailable := func(why string) *spacetelemetry.Room {
-		return &spacetelemetry.Room{Server: r.Server.Name, Managed: true, VMService: service, Ports: []int{}, Members: []string{}, Error: why}
+		return &spacetelemetry.Room{Server: r.Server.Name, Managed: true, VMService: service,
+			RoomID: r.ID, Generation: r.Generation, Ports: []int{}, Members: []string{}, Error: why}
 	}
 	snap, err := p.read(r.ID)
 	switch {
@@ -266,6 +267,7 @@ func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.Ru
 	}
 	room := snap.Room
 	room.Server, room.Managed, room.VMService = r.Server.Name, true, service
+	room.RoomID, room.Generation = r.ID, r.Generation
 	return &room
 }
 

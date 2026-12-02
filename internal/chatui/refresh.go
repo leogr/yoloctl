@@ -4,6 +4,13 @@ package chatui
 // Sequence orders equal-generation reads too; neither field grants authority.
 type CatalogRead struct{ Link, Sequence uint64 }
 
+// CatalogHint asks this link to refresh after a newer desired generation was
+// observed. Only a driver-validated catalog changes the view.
+type CatalogHint struct {
+	RoomID           string
+	Link, Generation uint64
+}
+
 type RefreshLinkMsg struct{ Link uint64 }
 type RefreshResultMsg struct {
 	Read    CatalogRead

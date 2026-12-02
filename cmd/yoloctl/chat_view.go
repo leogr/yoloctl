@@ -270,6 +270,9 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	opts.RefreshChannels = func() tea.Cmd {
 		return func() tea.Msg { return s.refreshCatalog() }
 	}
+	opts.RefreshCatalogHint = func(hint chatui.CatalogHint) tea.Cmd {
+		return func() tea.Msg { return s.refreshCatalogRead(&hint, s.readCatalog) }
+	}
 	nativeModel := chatui.New(opts)
 	defer nativeModel.CloseLinks()
 	var model tea.Model = nativeModel
@@ -362,7 +365,8 @@ type chatLink struct {
 	done     chan struct{}
 	stopping atomic.Bool
 	// Background triggers share one read. Explicit JOIN reads independently.
-	refreshing atomic.Bool
+	refreshing     atomic.Bool
+	hintGeneration uint64 // last admitted inventory hint, under chatSession.mu
 	// mu orders queue admission with closing: once the driver has stopped,
 	// nothing more is queued, and what it never read is reported unsent.
 	mu     sync.Mutex
@@ -818,15 +822,29 @@ func (s *chatSession) readCatalog(ctx context.Context) (chatstream.Catalog, erro
 }
 
 func (s *chatSession) refreshCatalog() tea.Msg {
-	return s.refreshCatalogRead(s.readCatalog)
+	return s.refreshCatalogRead(nil, s.readCatalog)
 }
 
-func (s *chatSession) refreshCatalogRead(read func(context.Context) (chatstream.Catalog, error)) tea.Msg {
+func (s *chatSession) refreshCatalogRead(hint *chatui.CatalogHint, read func(context.Context) (chatstream.Catalog, error)) tea.Msg {
 	s.mu.Lock()
 	l := s.link
-	if l == nil || l.ctx.Err() != nil || !l.refreshing.CompareAndSwap(false, true) {
+	if l == nil || l.ctx.Err() != nil {
 		s.mu.Unlock()
 		return nil
+	}
+	if hint != nil && (hint.Link != l.id || hint.RoomID == "" || hint.RoomID != s.header.RoomID ||
+		hint.Generation <= s.header.Generation || hint.Generation <= l.hintGeneration) {
+		s.mu.Unlock()
+		return nil
+	}
+	if !l.refreshing.CompareAndSwap(false, true) {
+		s.mu.Unlock()
+		return nil
+	}
+	if hint != nil {
+		// A busy link leaves the hint eligible. Once admitted, the next
+		// generation or an ordinary refresh can recover a failed read.
+		l.hintGeneration = hint.Generation
 	}
 	s.refreshSequence++
 	sequence := s.refreshSequence

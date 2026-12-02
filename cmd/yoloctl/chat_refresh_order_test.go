@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -17,13 +19,13 @@ func TestRefreshQueueIsNotRecoveryAndKeepsRetainedRead(t *testing.T) {
 	snap := func(g uint64) chatstream.Catalog {
 		return chatstream.Catalog{Header: chatstream.Header{Nick: "human", Bootstrap: managedchat.Bootstrap{RoomID: "r", DiskID: "d", SelfAccount: "h", Generation: g}}}
 	}
-	fail := s.refreshCatalogRead(func(context.Context) (chatstream.Catalog, error) { return chatstream.Catalog{}, errors.New("failed") })
+	fail := s.refreshCatalogRead(nil, func(context.Context) (chatstream.Catalog, error) { return chatstream.Catalog{}, errors.New("failed") })
 	f, ok := fail.(chatui.RefreshResultMsg)
 	if !ok || f.Read != (chatui.CatalogRead{Link: 4, Sequence: 1}) {
 		t.Fatal(fail)
 	}
 	for _, g := range []uint64{6, 5} {
-		if msg := s.refreshCatalogRead(func(ctx context.Context) (chatstream.Catalog, error) {
+		if msg := s.refreshCatalogRead(nil, func(ctx context.Context) (chatstream.Catalog, error) {
 			deadline, ok := ctx.Deadline()
 			if left := time.Until(deadline); !ok || left <= time.Minute || left > chatViewRequestTimeout {
 				t.Fatalf("catalog refresh lost its single-wait allowance: %s, %v", left, ok)
@@ -38,11 +40,11 @@ func TestRefreshQueueIsNotRecoveryAndKeepsRetainedRead(t *testing.T) {
 		t.Fatal("discarded read acknowledged instead of retained read", retained)
 	}
 	l.closed = true
-	if msg := s.refreshCatalogRead(func(context.Context) (chatstream.Catalog, error) { return snap(7), nil }); msg != nil || len(l.catalogs) != 0 {
+	if msg := s.refreshCatalogRead(nil, func(context.Context) (chatstream.Catalog, error) { return snap(7), nil }); msg != nil || len(l.catalogs) != 0 {
 		t.Fatal("closed link falsely recovered", msg)
 	}
 	replacement := &chatLink{id: 5, catalogs: make(chan chatstream.Catalog, 1)}
-	msg := s.refreshCatalogRead(func(context.Context) (chatstream.Catalog, error) {
+	msg := s.refreshCatalogRead(nil, func(context.Context) (chatstream.Catalog, error) {
 		s.mu.Lock()
 		s.link = replacement
 		s.mu.Unlock()
@@ -78,7 +80,7 @@ func TestChatBackgroundRefreshCoalescesWithoutSharingJoinRead(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	done := make(chan any, 1)
 	go func() {
-		done <- s.refreshCatalogRead(func(ctx context.Context) (chatstream.Catalog, error) {
+		done <- s.refreshCatalogRead(nil, func(ctx context.Context) (chatstream.Catalog, error) {
 			close(entered)
 			select {
 			case <-release:
@@ -93,7 +95,7 @@ func TestChatBackgroundRefreshCoalescesWithoutSharingJoinRead(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("background refresh did not start")
 	}
-	if msg := s.refreshCatalogRead(func(context.Context) (chatstream.Catalog, error) {
+	if msg := s.refreshCatalogRead(nil, func(context.Context) (chatstream.Catalog, error) {
 		t.Fatal("overlapping trigger started another background read")
 		return chatstream.Catalog{}, nil
 	}); msg != nil {
@@ -156,7 +158,7 @@ func TestChatCatalogReadsCancelWithViewOrLink(t *testing.T) {
 			}
 			refresh, join := make(chan any, 1), make(chan any, 1)
 			action := s.control(chatui.Action{ID: "old-join", Kind: "join"}, read)
-			go func() { refresh <- s.refreshCatalogRead(read) }()
+			go func() { refresh <- s.refreshCatalogRead(nil, read) }()
 			go func() { join <- action() }()
 			for range 2 {
 				select {
@@ -196,4 +198,93 @@ func TestChatCatalogReadsCancelWithViewOrLink(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestChatInventoryHintIsConsumedOnlyAfterReadAdmission(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := &chatLink{id: 1, ctx: t.Context(), catalogs: make(chan chatstream.Catalog, 1)}
+		snap := func(g uint64) chatstream.Catalog {
+			return chatstream.Catalog{Header: chatstream.Header{Bootstrap: managedchat.Bootstrap{
+				RoomID: "room", DiskID: "disk", SelfAccount: "human", Generation: g,
+			}}}
+		}
+		s := &chatSession{ctx: t.Context(), link: l, header: snap(3).Header}
+		entered, release := make(chan struct{}), make(chan struct{})
+		done := make(chan tea.Msg, 1)
+		go func() {
+			done <- s.refreshCatalogRead(nil, func(ctx context.Context) (chatstream.Catalog, error) {
+				close(entered)
+				select {
+				case <-release:
+					return snap(4), nil
+				case <-ctx.Done():
+					return chatstream.Catalog{}, ctx.Err()
+				}
+			})
+		}()
+		<-entered
+		hint := chatui.CatalogHint{Link: l.id, RoomID: "room", Generation: 5}
+		calls := 0
+		fail := func(context.Context) (chatstream.Catalog, error) {
+			calls++
+			return chatstream.Catalog{}, errors.New("temporary inventory read error")
+		}
+		if msg := s.refreshCatalogRead(&hint, fail); msg != nil || calls != 0 {
+			t.Fatalf("busy read admitted a hint: calls=%d msg=%+v", calls, msg)
+		}
+		close(release)
+		if msg := <-done; msg != nil {
+			t.Fatal(msg)
+		}
+		queued := <-l.catalogs
+		if queued.Header.Generation != 4 || !s.adoptCatalogFor(l, queued.Header) {
+			t.Fatal("older background read did not publish generation 4")
+		}
+		for _, stale := range []chatui.CatalogHint{
+			{Link: l.id, RoomID: "room", Generation: 4},
+			{Link: l.id, RoomID: "other", Generation: 6},
+			{Link: l.id + 1, RoomID: "room", Generation: 6},
+		} {
+			s.refreshCatalogRead(&stale, fail)
+		}
+		if calls != 0 {
+			t.Fatal("stale, wrong-room or wrong-link hints reached the controller")
+		}
+		if msg := s.refreshCatalogRead(&hint, fail); msg == nil || calls != 1 {
+			t.Fatalf("busy read swallowed the next inventory hint: calls=%d msg=%+v", calls, msg)
+		}
+		for range 3 {
+			s.refreshCatalogRead(&hint, fail)
+		}
+		if calls != 1 {
+			t.Fatalf("a failed admitted hint was replayed %d times", calls)
+		}
+		read := func(context.Context) (chatstream.Catalog, error) {
+			calls++
+			return snap(5), nil
+		}
+		// The manual and periodic paths both use the unhinted read.
+		for range 2 {
+			if msg := s.refreshCatalogRead(nil, read); msg != nil {
+				t.Fatal(msg)
+			}
+		}
+		if calls != 3 || (<-l.catalogs).Header.Generation != 5 {
+			t.Fatal("ordinary refreshes could not recover the failed hint")
+		}
+		hint.Generation++
+		if msg := s.refreshCatalogRead(&hint, fail); msg == nil || calls != 4 {
+			t.Fatalf("a newer generation could not wake a read: calls=%d msg=%+v", calls, msg)
+		}
+		replacement := &chatLink{id: 2, ctx: t.Context(), catalogs: make(chan chatstream.Catalog, 1)}
+		s.link = replacement
+		s.refreshCatalogRead(&hint, fail)
+		if calls != 4 {
+			t.Fatal("old-link hint crossed to its replacement")
+		}
+		hint.Link = replacement.id
+		if msg := s.refreshCatalogRead(&hint, fail); msg == nil || calls != 5 {
+			t.Fatalf("the new link inherited the old link's hint: calls=%d msg=%+v", calls, msg)
+		}
+	})
 }

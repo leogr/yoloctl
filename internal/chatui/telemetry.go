@@ -18,8 +18,8 @@ const TelemetryInterval = spacetelemetry.DefaultInterval
 const inventoryStaleAfter = 15 * time.Second
 
 // TelemetryMsg is one frame of the space's telemetry stream, the same read
-// space view uses. It only adds box activity to participants; the roster
-// and every participant's availability still come from the channel.
+// space view uses. It adds box activity and may hint at a catalog change.
+// The roster and each participant's availability come from the channel.
 type TelemetryMsg spacetelemetry.Frame
 
 // TelemetryLostMsg reports that the telemetry stream ended; the host
@@ -59,6 +59,7 @@ func (m *Model) applyTelemetry(msg tea.Msg) tea.Cmd {
 		switch msg.Kind {
 		case spacetelemetry.KindInventory:
 			tm.inv, tm.invSeen = msg.Inventory, now
+			return tea.Batch(m.pulse(), m.catalogHint(msg.Inventory))
 		case spacetelemetry.KindSample:
 			if now.Sub(tm.sampleSeen) > spacetelemetry.StaleAfter(TelemetryInterval) {
 				tm.activity.Rebaseline() // never compare across a stall
@@ -68,6 +69,18 @@ func (m *Model) applyTelemetry(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return m.pulse()
+}
+
+func (m *Model) catalogHint(inv *spacetelemetry.Inventory) tea.Cmd {
+	if inv == nil || !m.connected || m.refresh.link == 0 || m.opts.RoomID == "" || m.opts.RefreshCatalogHint == nil {
+		return nil
+	}
+	for _, room := range inv.Rooms {
+		if room.Managed && room.RoomID == m.opts.RoomID && room.Generation > m.catalogGeneration {
+			return m.opts.RefreshCatalogHint(CatalogHint{RoomID: room.RoomID, Link: m.refresh.link, Generation: room.Generation})
+		}
+	}
+	return nil
 }
 
 // pulse keeps a repaint tick running while a listed participant's box is

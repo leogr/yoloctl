@@ -148,7 +148,7 @@ Separate opt-in tests against real AIRC binaries are summarized in
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L70) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering/conflicts, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L941-L978) — `control` reads and queues JOIN on the captured link.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L959-L996) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
 24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L58-L65) — the confined-client feature probe sets attachment support independently of room metadata.
@@ -158,7 +158,7 @@ Separate opt-in tests against real AIRC binaries are summarized in
 27. <a id="source-27"></a> [Retry tests](../../cmd/yoloctl/chat_catalog_retry_test.go#L24) — churn, revocation, runtime-only change, budgets, identity and authority.
 
 28. <a id="source-28"></a> [Desired catalog](../../cmd/yoloctl/chat_catalog.go#L30) — `readDesiredChatCatalog`, pure DTO projection, mode validation and captured diagnostics.
-29. <a id="source-29"></a> [Desired-read regressions](../../cmd/yoloctl/chat_catalog_test.go#L42) — one native read, concurrent replacement, strict errors, routing/coalescing and legacy list output.
+29. <a id="source-29"></a> [Desired-read regressions](../../cmd/yoloctl/chat_catalog_test.go#L44) — one native read, concurrent replacement, strict errors, routing/coalescing and legacy list output.
 30. <a id="source-30"></a> [Operator regression](../../cmd/yoloctl/chat_catalog_operator_test.go#L24) — live grant/incarnation validation and one manifest read through controller framing.
 
 31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L131) — `refreshCatalog`, runtime-unobserved normalization.

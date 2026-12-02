@@ -98,19 +98,19 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 ## Sources
 
 1. <a id="source-1"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L151-L208) — `chatPresence`, root-owned `nativeChatPresence`, `presenceRel`; path in layout/chat.go `ChatPresenceDir`.
-2. <a id="source-2"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L316-L372) — `run`, `release`, owner-checked `acquire`.
-3. <a id="source-3"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L273-L296) — bounded single-value `read`; `publish` at L413.
-4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L63-L149) — `managedRoomTelemetry`, `managedPresenceStatus`; `refresh` at L376-L411.
-5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L225-L269) — reader validation and backend evidence in `room`.
+2. <a id="source-2"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L318-L374) — `run`, `release`, owner-checked `acquire`.
+3. <a id="source-3"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L275-L298) — bounded single-value `read`; `publish` at L415.
+4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L63-L149) — `managedRoomTelemetry`, `managedPresenceStatus`; `refresh` at L378-L413.
+5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L225-L271) — reader validation and backend evidence in `room`.
 6. <a id="source-6"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L211-L216) — inventory wiring of the managed room; stream lease lifetime and early inventory at L275-L307.
 7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L555-L603) — WHO flags and `AWAY` in the roster.
 8. <a id="source-8"></a> [presence.go](../../internal/spacetelemetry/presence.go#L1-L41) — `PresenceEvidence`, `ClassifyPresence`.
 9. <a id="source-9"></a> [chat_view_telemetry.go](../../cmd/yoloctl/chat_view_telemetry.go#L12-L38) — `streamChatTelemetry`.
-10. <a id="source-10"></a> [telemetry.go](../../internal/chatui/telemetry.go#L1-L142) — `participantBox`, `memberPresence`, pulse tick and frame time.
+10. <a id="source-10"></a> [telemetry.go](../../internal/chatui/telemetry.go#L1-L155) — `participantBox`, `memberPresence`, pulse tick and frame time.
 11. <a id="source-11"></a> [activity.go](../../internal/spacetelemetry/activity.go#L1-L239) — `ActivityCurrent`, `ActivityTracker`; classification rules in the box-activity digest.
 12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L95-L156) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L101.
 13. <a id="source-13"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1159-L1195) — `statePill` active dot; LIVE mark in `titleBar` at L247-L261.
-14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L383-L459) — `memberCard` (its detail text from `roleLine` in marquee.go L67), `presenceDot`, `presenceLabel`.
+14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L385-L461) — `memberCard` (its detail text from `roleLine` in marquee.go L67), `presenceDot`, `presenceLabel`.
 15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L57-L479) — backends, applied proof, mapping, sharing, validation, ownership and stream.
 16. <a id="source-16"></a> [presence_test.go](../../internal/spacetelemetry/presence_test.go#L1-L48) — rule and freshness gate.
 17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L355) — explicit availability, AWAY/back, participant details, activity and shared waveform.

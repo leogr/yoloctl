@@ -126,7 +126,7 @@ func (m *Model) refreshSuggest() {
 	case strings.HasPrefix(word, "#"):
 		// Channel names are inserted as text; nothing is joined.
 		prefix := strings.TrimPrefix(typed, "#")
-		for _, name := range m.order {
+		for _, name := range m.offeredChannels() {
 			if strings.HasPrefix(strings.TrimPrefix(name, "#"), prefix) {
 				detail := "channel"
 				if v := m.views[name]; v.unread > 0 {

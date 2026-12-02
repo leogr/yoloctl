@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatstream"
@@ -491,6 +493,83 @@ func TestDesiredCatalogDoesNotAuthorizeStaleActions(t *testing.T) {
 			err = chatstream.FilterChannels(strings.NewReader(request), &forwarded, func(channel string) error { return authorizeChatStreamChannel(t.Context(), store, origin, channel) }, false)
 			if err == nil || forwarded.Len() != 0 {
 				t.Fatal("stale desired channel authorized or replayed a send", err, forwarded.String())
+			}
+		})
+	}
+}
+
+func TestChatCatalogHintAppliesDeletionInFirecrackerServiceRoom(t *testing.T) {
+	store, inventory := roomRuntimeFixture(t)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human", backend: managedchat.ServerBackendFirecracker}, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = store.CreateChannel(room.ID, "#build", room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := readDesiredChatCatalog(t.Context(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = store.DeleteChannel(room.ID, room.Channels[1].ID, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, mode := range []chatCatalogReadMode{chatCatalogSingle, chatCatalogObserved} {
+		t.Run(string(mode), func(t *testing.T) {
+			var calls []string
+			target := controllerTarget{Space: "work", Call: func(ctx context.Context, req controller.Request, io controller.ClientIO) error {
+				calls = append(calls, req.Method)
+				next, err := readDesiredChatCatalog(ctx, store)
+				if err != nil {
+					return err
+				}
+				switch req.Method {
+				case "chat.channel.catalog":
+					return json.NewEncoder(io.Out).Encode(next)
+				case "chat.channel.list":
+					return json.NewEncoder(io.Out).Encode(chatChannelSnapshot{
+						RoomID: next.RoomID, DiskID: next.DiskID, Generation: next.Generation,
+						DefaultChannel: next.DefaultChannel, Channels: next.Channels, DeletedChannels: next.DeletedChannels,
+						Identities: next.Identities, RuntimeApplied: true,
+					})
+				default:
+					t.Fatalf("unexpected read %s", req.Method)
+					return nil
+				}
+			}}
+			link := &chatLink{id: 1, ctx: t.Context(), catalogs: make(chan chatstream.Catalog, 1)}
+			s := &chatSession{link: link, ctx: t.Context(), target: target, catalogRead: mode, header: old.catalog().Header}
+			m := chatui.New(chatui.Options{Channel: room.Channel, RoomID: room.ID})
+			defer m.CloseLinks()
+			m.Update(tea.WindowSizeMsg{Width: 120, Height: 25})
+			m.Update(chatui.ConnectionMsg{Connected: true})
+			m.Update(chatCatalog(old.catalog()))
+			if !strings.Contains(ansi.Strip(m.View().Content), "#build") {
+				t.Fatal("fixture did not offer the original channel")
+			}
+			hint := chatui.CatalogHint{Link: link.id, RoomID: room.ID, Generation: room.Generation}
+			if msg := s.refreshCatalogRead(&hint, s.readCatalog); msg != nil {
+				t.Fatal(msg)
+			}
+			var next chatstream.Catalog
+			select {
+			case next = <-link.catalogs:
+			default:
+				t.Fatal("the hint did not publish a catalog")
+			}
+			if len(calls) != 1 || next.Header.Generation != room.Generation ||
+				next.RuntimeUnobserved != (mode == chatCatalogSingle) || next.RuntimeApplied != (mode == chatCatalogObserved) {
+				t.Fatalf("hint changed the read mode or desired generation: calls=%v catalog=%+v", calls, next)
+			}
+			m.Update(chatViewEvent(chatstream.Event{Kind: "catalog", Catalog: &next}))
+			frame := ansi.Strip(m.View().Content)
+			// A deletion receipt can mention #build. The channel rail must no
+			// longer offer it, and its application evidence is unchanged.
+			if strings.Contains(frame, "CHANNELS") || strings.Contains(frame, "Server application") != (mode == chatCatalogSingle) {
+				t.Fatalf("wrong navigation or application evidence:\n%s", frame)
 			}
 		})
 	}

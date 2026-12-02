@@ -87,7 +87,7 @@ No live VM calibration is recorded here.
 4. <a id="source-4"></a> [protocol.go](../../internal/session/protocol.go#L70-L72) — `frameStats`.
 5. <a id="source-5"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L126-L145) — `telemetryPTYStats`, `liveBox.session`/`sessionUnknown`; unknown-session regression in space_telemetry_test.go `TestTelemetryUnknownSessionIsUnreadOutput`.
 6. <a id="source-6"></a> [collect.go](../../internal/spacetelemetry/collect.go#L19-L25) — shared deadline and reader bound; `Target` at L30-L39, container ID at L105, unread counters at L212-L245, `ptys` at L248-L294.
-7. <a id="source-7"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L195-L236) — `Container`, `Unavailable`, `PTY`, `PTYCounters`.
+7. <a id="source-7"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L199-L240) — `Container`, `Unavailable`, `PTY`, `PTYCounters`.
 8. <a id="source-8"></a> [activity.go](../../internal/spacetelemetry/activity.go#L19-L239) — thresholds, `DefaultInterval`, `boxActivity.observe`, `busyPair`, `ActivityTracker`; space view's use in data.go `applySample`; chat's `TelemetryInterval` in chatui/telemetry.go.
 9. <a id="source-9"></a> [model.go](../../internal/tui/spaceview/model.go#L294-L310) — `staleAfter`, `sampleCurrent`, `Model.activity`; stall check at L456-L458.
 10. <a id="source-10"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1159-L1195) — `statePill`; hover details in `hint`; `ActiveTone` in theme.go L79-L140.

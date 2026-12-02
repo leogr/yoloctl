@@ -102,7 +102,7 @@ func (m *Model) viewRows(width int) []panelRow {
 			bg = t.Raised
 			mark = deco("▌", spaceview.Style{FG: t.Brand, BG: bg})
 		}
-		if m.panelCursorOn(panelItem{channel: -1, view: id}) {
+		if m.panelCursorOn(panelItem{view: id}) {
 			mark = deco("›", spaceview.Style{FG: t.Brand, BG: bg, Bold: true})
 		}
 		iconStyle.BG, labelStyle.BG, countStyle.BG = bg, bg, bg
@@ -177,14 +177,16 @@ func (m *Model) toggleList(id string) {
 // rail; the top band still names it. Collapsed, the rail is its heading.
 func (m *Model) channelRail(width int) []panelRow {
 	t := m.theme
-	if len(m.order) < 2 {
+	offered := m.offeredChannels()
+	if len(offered) < 2 {
 		return nil
 	}
-	rows := []panelRow{m.panelHeading("channels", "CHANNELS", fmt.Sprint(len(m.order)), m.channelsCollapsed, width, 0)}
+	rows := []panelRow{m.panelHeading("channels", "CHANNELS", fmt.Sprint(len(offered)), m.channelsCollapsed, width, 0)}
 	if m.channelsCollapsed {
 		return append(rows, panelRow{member: -1})
 	}
-	for i, name := range m.order {
+	for _, name := range offered {
+		i := slices.Index(m.order, name)
 		v := m.views[name]
 		bg := spaceview.Color(0)
 		mark := deco("  ", spaceview.Style{})
@@ -194,10 +196,10 @@ func (m *Model) channelRail(width int) []panelRow {
 			mark = deco(" ▌", spaceview.Style{FG: t.Brand, BG: bg})
 			nameStyle.BG, nameStyle.Bold = bg, true
 		}
-		if m.panelCursorOn(panelItem{channel: i}) {
+		if m.panelCursorOn(panelItem{channel: name}) {
 			mark = deco(" ›", spaceview.Style{FG: t.Brand, BG: bg, Bold: true})
 		}
-		runs := []run{mark, m.hoverRun(deco(name, nameStyle), m.hovered(hitChannel, i, ""))}
+		runs := []run{mark, m.hoverRun(deco(name, nameStyle), m.hovered(hitChannel, i, name))}
 		var badge []run
 		switch {
 		case v.unreadMentions > 0:

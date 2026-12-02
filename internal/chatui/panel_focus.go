@@ -8,9 +8,9 @@ import (
 )
 
 // panelItem is one row of the side panel the keyboard can reach with
-// Ctrl+G: a channel (index into m.order) or one of the view rows.
+// Ctrl+G: a channel name or one of the view rows.
 type panelItem struct {
-	channel int    // -1 for a view row
+	channel string // empty for a view row
 	view    string // panelYourCall, panelPinned or panelManage
 }
 
@@ -18,17 +18,17 @@ type panelItem struct {
 // when the panel lists them, then Your call, Pinned and Manage as shown.
 func (m *Model) panelItems() []panelItem {
 	var items []panelItem
-	if len(m.order) > 1 && !m.channelsCollapsed {
-		for i := range m.order {
-			items = append(items, panelItem{channel: i})
+	if order := m.offeredChannels(); len(order) > 1 && !m.channelsCollapsed {
+		for _, name := range order {
+			items = append(items, panelItem{channel: name})
 		}
 	}
-	items = append(items, panelItem{channel: -1, view: panelYourCall})
+	items = append(items, panelItem{view: panelYourCall})
 	if m.pinsAvailable(m.cur) {
-		items = append(items, panelItem{channel: -1, view: panelPinned})
+		items = append(items, panelItem{view: panelPinned})
 	}
 	if m.manageAvailable() {
-		items = append(items, panelItem{channel: -1, view: panelManage})
+		items = append(items, panelItem{view: panelManage})
 	}
 	return items
 }
@@ -40,6 +40,30 @@ func (m *Model) panelCursorOn(it panelItem) bool {
 	}
 	items := m.panelItems()
 	return m.panelCursor >= 0 && m.panelCursor < len(items) && items[m.panelCursor] == it
+}
+
+// keepPanelCursor follows the focused item across a catalog or membership
+// update. If it leaves the panel, keep the old position within the new list.
+func (m *Model) keepPanelCursor() func() {
+	if m.focus != focusPanel {
+		return func() {}
+	}
+	items := m.panelItems()
+	var selected panelItem
+	if m.panelCursor >= 0 && m.panelCursor < len(items) {
+		selected = items[m.panelCursor]
+	}
+	return func() {
+		if m.focus != focusPanel {
+			return
+		}
+		items := m.panelItems()
+		if i := slices.Index(items, selected); i >= 0 {
+			m.panelCursor = i
+		} else {
+			m.panelCursor = min(max(m.panelCursor, 0), len(items)-1)
+		}
+	}
 }
 
 // focusPanel moves the keyboard to the panel (Ctrl+G, /channels or a click
@@ -56,7 +80,7 @@ func (m *Model) focusPanel() {
 	m.focus = focusPanel
 	items := m.panelItems()
 	m.panelCursor = max(slices.IndexFunc(items, func(it panelItem) bool {
-		return it.channel >= 0 && m.order[it.channel] == m.name
+		return it.channel == m.name
 	}), 0)
 	m.say(levelInfo, "↑↓ choose · Enter opens · Esc returns")
 }
@@ -130,7 +154,10 @@ func (m *Model) panelFollow(rows []panelRow, height int) []panelRow {
 	}
 	it := items[m.panelCursor]
 	at := slices.IndexFunc(rows, func(r panelRow) bool {
-		return it.channel >= 0 && r.channel == it.channel+1 || it.channel < 0 && r.view == it.view
+		if it.channel != "" {
+			return r.channel > 0 && m.order[r.channel-1] == it.channel
+		}
+		return r.view == it.view
 	})
 	if at >= height {
 		return rows[at-height+1:]
@@ -140,14 +167,14 @@ func (m *Model) panelFollow(rows []panelRow, height int) []panelRow {
 
 // openPanelItem does what a click on the row does.
 func (m *Model) openPanelItem(it panelItem) tea.Cmd {
-	if it.channel >= 0 {
-		if it.channel >= len(m.order) {
+	if it.channel != "" {
+		if !m.offersChannel(it.channel) {
 			return nil
 		}
 		if m.yourCall != nil {
 			m.leaveYourCall()
 		}
-		return m.chooseChannel(m.order[it.channel])
+		return m.chooseChannel(it.channel)
 	}
 	switch it.view {
 	case panelYourCall:

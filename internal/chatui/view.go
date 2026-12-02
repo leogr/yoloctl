@@ -119,7 +119,7 @@ func (m *Model) steadyBodyHeight() int {
 	if m.rosterOpen {
 		panel = panelWidth(w)
 	}
-	if panel == 0 && len(m.order) > 1 {
+	if panel == 0 && len(m.offeredChannels()) > 1 {
 		top++
 	}
 	const blankRows, inputRows = 1, 1
@@ -156,7 +156,7 @@ func (m *Model) View() tea.View {
 		m.layout = viewLayout{}
 		lines := m.compactChannels(w, h, 0)
 		if len(lines) > 0 {
-			lines[0] = spaceview.StyleText(fit(m.widthMethod, m.order[m.hits[0].item], w), spaceview.Style{FG: m.theme.FirstRow().Text, BG: spaceview.FirstRowBG})
+			lines[0] = spaceview.StyleText(fit(m.widthMethod, m.hits[0].id, w), spaceview.Style{FG: m.theme.FirstRow().Text, BG: spaceview.FirstRowBG})
 		}
 		if len(lines) < h {
 			lines = append(lines, spaceview.StyleText(fit(m.widthMethod, "Resize to at least 20×7", w), spaceview.Style{FG: m.theme.FirstRow().Text, BG: spaceview.FirstRowBG}))
@@ -179,7 +179,7 @@ func (m *Model) View() tea.View {
 	if m.rosterOpen {
 		panel = panelWidth(w)
 	}
-	if panel == 0 && len(m.order) > 1 && !yourCall {
+	if panel == 0 && len(m.offeredChannels()) > 1 && !yourCall {
 		lines = append(lines, m.channelStrip(w, len(lines)))
 	}
 	top := len(lines)
@@ -322,7 +322,7 @@ func (m *Model) View() tea.View {
 				case side[i].head != "":
 					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitPanelHead, id: side[i].head})
 				case side[i].channel > 0:
-					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitChannel, item: side[i].channel - 1})
+					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitChannel, item: side[i].channel - 1, id: m.order[side[i].channel-1]})
 				case side[i].view != "":
 					m.hits = append(m.hits, hit{x0: 0, x1: panel, y: top + i, area: hitPanelView, id: side[i].view})
 				case side[i].member >= 0:
@@ -1147,7 +1147,7 @@ func (m *Model) participantOverlay(members []Member, lines []string, w, top, hei
 			case rows[i].head != "":
 				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitPanelHead, id: rows[i].head})
 			case rows[i].channel > 0:
-				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitChannel, item: rows[i].channel - 1})
+				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitChannel, item: rows[i].channel - 1, id: m.order[rows[i].channel-1]})
 			case rows[i].view != "":
 				m.hits = append(m.hits, hit{x0: 0, x1: pw, y: top + i, area: hitPanelView, id: rows[i].view})
 			case rows[i].member >= 0:
@@ -1167,15 +1167,16 @@ func (m *Model) participantOverlay(members []Member, lines []string, w, top, hei
 // compactChannels keeps channel navigation available below the minimum chat
 // size, where the transcript and participants no longer fit.
 func (m *Model) compactChannels(width, height, top int) []string {
-	if len(m.order) < 2 && m.width >= 20 && m.height >= 7 {
+	order := m.offeredChannels()
+	if len(order) < 2 && m.width >= 20 && m.height >= 7 {
 		return nil // the top band already names the only channel
 	}
 	var lines []string
 	// Keep the current channel in the visible slice when height is limited;
 	// Alt navigation and the channel picker still reach the rest.
-	start := max(slices.Index(m.order, m.name)-height+1, 0)
-	for i := start; i < len(m.order); i++ {
-		name := m.order[i]
+	start := max(slices.Index(order, m.name)-height+1, 0)
+	for i := start; i < len(order); i++ {
+		name := order[i]
 		if len(lines) >= height {
 			break
 		}
@@ -1184,7 +1185,7 @@ func (m *Model) compactChannels(width, height, top int) []string {
 			style.BG, style.Bold = m.theme.Raised, true
 		}
 		label := truncate(m.widthMethod, name, width, "…")
-		m.hits = append(m.hits, hit{x0: 0, x1: width, y: len(lines) + top, area: hitChannel, item: i})
+		m.hits = append(m.hits, hit{x0: 0, x1: width, y: len(lines) + top, area: hitChannel, item: i, id: name})
 		lines = append(lines, paint(m.widthMethod, []run{deco(label, style)}, width, style.BG, nil, spaceview.Style{}))
 	}
 	return lines

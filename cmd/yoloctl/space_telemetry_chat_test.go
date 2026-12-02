@@ -508,3 +508,37 @@ func (r *presenceStreamRecorder) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+func TestInventoryAdvertisesDesiredRoomEvenWhenPresenceIsUnavailable(t *testing.T) {
+	for _, backend := range []managedchat.ServerBackend{"", managedchat.ServerBackendFirecracker} {
+		t.Run(string(backend), func(t *testing.T) {
+			w := newPresenceWorld(t)
+			w.r.Backend = backend
+			p := w.worker()
+			defer p.release()
+			check := func(r *spacetelemetry.Room) {
+				t.Helper()
+				if r == nil || !r.Managed || r.RoomID != w.r.ID || r.Generation != w.r.Generation || r.VMService != backend.IsService() {
+					t.Fatalf("managed declaration missing from inventory: %+v", r)
+				}
+			}
+			waiting := w.room(p)
+			check(waiting)
+			if waiting.Error == "" {
+				t.Fatal("fixture expected presence to be unavailable")
+			}
+			p.refresh(t.Context())
+			check(w.room(p))
+			w.r.Generation++
+			changed := w.room(p)
+			check(changed)
+			if changed.Error != "managed presence is refreshing" {
+				t.Fatalf("older presence changed its meaning: %+v", changed)
+			}
+			p.manifest = func() (*managedchat.Room, error) { return nil, errors.New("unavailable declaration") }
+			if unknown := w.room(p); unknown == nil || unknown.RoomID != "" || unknown.Generation != 0 {
+				t.Fatalf("an unreadable declaration hinted at a catalog: %+v", unknown)
+			}
+		})
+	}
+}

@@ -249,8 +249,8 @@ func (m *Model) hoverHint() []run {
 			name, what = "Filter "+m.filterName(), "click or Alt+F to choose people · Alt+M for you · ✕ shows all"
 		}
 	case hitChannel:
-		if h.item < len(m.order) {
-			name, what = m.order[h.item], "click to show it"
+		if m.offersChannel(h.id) {
+			name, what = h.id, "click to show it"
 		}
 	case hitPanelView:
 		name, what = m.yourCallHeading(), "click or /waiting to see what waits on you"

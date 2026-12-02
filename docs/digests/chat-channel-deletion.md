@@ -1,6 +1,6 @@
 # Managed channel deletion
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Navigation re-read at `a986a244c797978a7029ea019dda11f184bf0b5d` and accompanying changes.
 
 [FACT] `chat channel delete NAME --yes` refuses without `--yes` before any
 controller call and refuses `#space`. It resolves NAME once to the immutable
@@ -46,14 +46,17 @@ uncertain, never replayed; the stream and other channels continue.
 [9](#source-9) [10](#source-10) [11](#source-11) [12](#source-12)
 
 [FACT] The chat view keeps a deleted channel's history, draft and reply
-read-only until chat closes, also after later reports, a catalog listing the
-name again, or an in-view reconnect. Sending, join/part/topic and older pages
-are refused locally, and the channel list and tab bar mark it deleted. Each
-view is bound to the channel ID its first catalog named. A later catalog that
-records that ID's deletion, or names another ID for the name, makes it deleted
-even when the deletion happened while the chat was disconnected. Stream
-messages, rosters and topics for a deleted view's name are not shown there.
-[13](#source-13) [14](#source-14) [20](#source-20)
+read-only until chat closes. Sending, join/part/topic and older pages are
+refused locally. A deleted channel stays in navigation while displayed.
+After leaving it, the rail, panel, channel strip, compact list, shortcuts and
+name suggestions omit it. The freed slot can show a channel already in the
+accepted catalog without another read. The 16-channel limit counts offered
+channels, including a retained view reopened by a message reference.
+Each view is bound to the channel ID its first catalog named. A later catalog
+that records that ID's deletion, or names another ID for the name, makes it
+deleted even across a disconnect. The retained view never shows the successor's
+messages, roster or topic.
+[13](#source-13) [14](#source-14) [18](#source-18) [20](#source-20)
 
 [FACT] Regressions cover the CLI and request strictness, the feature gate with
 zero effects, one confirmed reload, a lost acknowledgment without retry, the
@@ -78,11 +81,11 @@ refusal on older servers. None of these proves a VM or live room.
 10. <a id="source-10"></a> [Catalog](../../internal/chatstream/channel_catalog.go#L30-L222) — header ledger validation, `refreshCatalog`, `markDeleted`.
 11. <a id="source-11"></a> [Driver](../../internal/chatstream/channels_client.go#L19-L258) — `deleted`, `origin`, `send`; history refusal in channel_history.go.
 12. <a id="source-12"></a> [Controls](../../internal/chatstream/channel_events.go#L31-L356) — deleted refusals; `membershipEvent` finishes a pending action uncertain on a self-KICK.
-13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L72-L675) — `deleted`, `canSend`, `membershipChanged`, `control`.
-14. <a id="source-14"></a> [Composer](../../internal/chatui/model.go#L2146-L2234) — Read-only send; paging starts in `historyPage` at L1172.
+13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L72-L717) — `offeredChannels`, `deleted`, `canSend`, `membershipChanged`, `control`.
+14. <a id="source-14"></a> [Composer](../../internal/chatui/model.go#L2162-L2250) — Read-only send; paging starts in `historyPage` at L1187.
 15. <a id="source-15"></a> [Controller regressions](../../cmd/yoloctl/chat_channel_delete_test.go#L1-L305) — request/CLI, feature gate, one reload, lost acknowledgment, create gate, relay, view catalog identity.
 16. <a id="source-16"></a> [Native regressions](../../internal/managedchat/channel_delete_test.go#L1-L197) — mutation, ledger bounds, rendering and import.
 17. <a id="source-17"></a> [Driver regressions](../../internal/chatstream/channel_delete_test.go#L1-L281) — explicit removal, refusals before Write, pending outcomes, header records, KICK before/after the catalog.
-18. <a id="source-18"></a> [View regression](../../internal/chatui/channel_deleted_test.go#L1-L121) — read-only deleted view, including a deletion missed while disconnected.
+18. <a id="source-18"></a> [View regressions](../../internal/chatui/channel_deleted_test.go#L14) — read-only retention, reconnect, offered channel limit, focus, shortcuts and strip overflow.
 19. <a id="source-19"></a> [Real AIRC](../../internal/managedchat/airc_channel_integration_test.go#L351-L492) — opt-in deletion, restart and recreation; skipped on older servers.
-20. <a id="source-20"></a> [Host catalog](../../cmd/yoloctl/chat_view.go#L1273-L1293) — `chatCatalog` passes channel IDs and ledger IDs; view binding in `bindIdentities` (chatui/channels.go).
+20. <a id="source-20"></a> [Host catalog](../../cmd/yoloctl/chat_view.go#L1291-L1311) — `chatCatalog` passes channel IDs and ledger IDs; view binding in `bindIdentities` (chatui/channels.go).
