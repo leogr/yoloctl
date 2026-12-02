@@ -15,8 +15,12 @@ type nativePreparedPinRetirement struct {
 	record    RuntimeRecord
 	cid       string
 	completed bool
-	hooks     pinRetirementHooks
-	release   func() error
+	// Zero except for a recovered record: what this call's own observation
+	// showed before the Stop. It is never an effect acknowledgement.
+	start    pinRecoveryStart
+	hooks    pinRetirementHooks
+	recovery pinRecoveryHooks
+	release  func() error
 	// Reads the SAME lexical namespace variable owned by release/retirement.
 	// Observing it is not a Close ACK or permission to exempt the namespace.
 	remainingNamespace      func() *os.File
@@ -30,6 +34,7 @@ func (p *nativePreparedPinRetirement) Close() error {
 	p.closed = true
 	p.ready = false
 	p.hooks = pinRetirementHooks{}
+	p.recovery = pinRecoveryHooks{}
 	p.remainingNamespace = nil
 	if p.release == nil {
 		return nil
@@ -58,5 +63,24 @@ func (p *nativePreparedPinRetirement) afterContainerStop(ctx context.Context, ac
 	// The protocol retains the same Stop ACK. Each wait inside this
 	// generation has its own bound from the cleanup parent.
 	progress := pinRetirementProgress{stopAttempted: true, stopAcknowledged: true}
+	if p.start.recovering() {
+		return continueRecoveredPinRetirement(ctx, p.start, p.hooks, p.recovery, progress)
+	}
 	return continueAcknowledgedPinRetirement(ctx, p.completed, p.hooks, progress)
+}
+
+// stopAndRetire is the standalone Stop path (box stop and start): it issues
+// this call's own fresh Stop through the prepared hooks, once.
+func (p *nativePreparedPinRetirement) stopAndRetire(ctx context.Context) (pinRetirementProgress, error) {
+	if p == nil || p.closed || !p.ready || p.release == nil {
+		return pinRetirementProgress{}, errors.New("native pin retirement was not prepared or is closed")
+	}
+	if p.consumed {
+		return pinRetirementProgress{}, &NativeEffectsUncertain{Cause: errors.New("native pin retirement already attempted; no retry")}
+	}
+	p.consumed = true
+	if p.start.recovering() {
+		return runPinRecovery(ctx, p.start, p.hooks, p.recovery)
+	}
+	return runPinRetirement(ctx, p.completed, p.hooks)
 }

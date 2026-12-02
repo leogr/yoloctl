@@ -130,6 +130,19 @@ func continueAcknowledgedPinRetirement(cleanup context.Context, alreadyRetired b
 	if err := check(); err != nil {
 		return fail(err)
 	}
+	return continuePinDirectoryUnmount(cleanup, h, p)
+}
+
+// The directory-unmount tail of the effect suffix above, shared unchanged with
+// a recovered record whose pin is already absent (namespace_recovery_linux.go).
+func continuePinDirectoryUnmount(cleanup context.Context, h pinRetirementHooks, p pinRetirementProgress) (pinRetirementProgress, error) {
+	check := func() error {
+		if err := cleanup.Err(); err != nil {
+			return err
+		}
+		return h.check(cleanup, p)
+	}
+	fail := func(cause error) (pinRetirementProgress, error) { return p, &NativeEffectsUncertain{Cause: cause} }
 	if err := h.persist(pinDirectoryUnmountAttempt); err != nil {
 		return fail(err)
 	}
@@ -304,8 +317,10 @@ func validatePinRetirementStage(view nativePinMountView, state namespacePinRecor
 // stopNativeNamespacePin is the shared same-boot retirement adapter. Its admitted caller
 // must supply current native storage, release/record/CID and lifecycle authority
 // in the fixed callbacks. Cold phases grant no Stop or creation authority.
-// This entry handles a present same-boot pin, or independently completed bare
-// bookkeeping. Earlier partial creation and cross-boot handling are separate.
+// This entry handles a present same-boot pin, independently completed bare
+// bookkeeping, or a recorded phase a dead process left mid-step, settled from
+// the current kernel observation (namespace_recovery_linux.go). Cross-boot
+// handling is separate.
 func stopNativeNamespacePin(ctx context.Context, kernel *kernelInfrastructure, files *namespacePinFiles, owner nativePinStopHooks) (pinRetirementProgress, error) {
 	if owner.stop == nil {
 		return pinRetirementProgress{}, errors.New("native namespace Stop lacks its actual engine Stop callback")
@@ -316,12 +331,12 @@ func stopNativeNamespacePin(ctx context.Context, kernel *kernelInfrastructure, f
 	}
 	defer func() { _ = prepared.Close() }()
 	// The standalone Stop path continues to issue its own fresh actual Stop.
-	return runPinRetirement(ctx, prepared.completed, prepared.hooks)
+	return prepared.stopAndRetire(ctx)
 }
 
 // Prepares actual same-boot native effects while retaining the original NSFS
 // descriptor and borrowed metadata handle. No Stop or mutation occurs here.
-func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructure, files *namespacePinFiles, owner nativePinStopHooks) (_ *nativePreparedPinRetirement, err error) {
+func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructure, files *namespacePinFiles, owner nativePinStopHooks) (*nativePreparedPinRetirement, error) {
 	if kernel == nil || files == nil || owner.owner == nil || owner.inactive == nil {
 		return nil, errors.New("native namespace Stop lacks its admitted owner callbacks")
 	}
@@ -335,15 +350,96 @@ func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructur
 	if err := json.Unmarshal(files.current, &state); err != nil {
 		return nil, err
 	}
+	if state.Scope.KernelBootID != kernel.bootID || state.Scope.InfrastructureMount != kernel.mountID || state.Scope.Namespace == kernel.networkID {
+		return nil, errors.New("namespace retirement requires the actual same-boot VM binding")
+	}
+	return preparePinRetirementWith(ctx, files, owner, nativePinKernel(kernel))
+}
+
+// pinKernel is the kernel side of same-boot retirement: the current mount
+// observation of one generation and the existing policy and mount effects.
+// prepareNativePinRetirement builds it from the admitted kernel infrastructure;
+// owned-file fixtures script it. An observation is never an effect ACK.
+type pinKernel struct {
+	observe          func(context.Context, *namespacePinFiles) (*nativePinMountView, error)
+	retire           func(context.Context, *os.File, nativeEgressPlan) ([]byte, error)
+	makePrivate      func(directory *os.File) error
+	unmountPin       func(directory *os.File) error
+	unmountDirectory func(pins *os.File, generation string) error
+}
+
+func nativePinKernel(kernel *kernelInfrastructure) pinKernel {
+	return pinKernel{
+		observe: func(c context.Context, files *namespacePinFiles) (*nativePinMountView, error) {
+			if err := verifyPinProcPath(kernel); err != nil {
+				return nil, err
+			}
+			return observeNativePinMounts(c, kernel, files)
+		},
+		retire: runNativeRetirementChild,
+		makePrivate: func(directory *os.File) error {
+			return unix.Mount("", fmt.Sprintf("/proc/thread-self/fd/%d", directory.Fd()), "", unix.MS_PRIVATE, "")
+		},
+		unmountPin: func(directory *os.File) error {
+			return unix.Unmount(fmt.Sprintf("/proc/thread-self/fd/%d/namespace", directory.Fd()), unix.UMOUNT_NOFOLLOW)
+		},
+		unmountDirectory: func(pins *os.File, generation string) error {
+			return unix.Unmount(fmt.Sprintf("/proc/thread-self/fd/%d/%s", pins.Fd(), generation), unix.UMOUNT_NOFOLLOW)
+		},
+	}
+}
+
+func runNativeRetirementChild(c context.Context, namespace *os.File, plan nativeEgressPlan) ([]byte, error) {
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		return nil, err
+	}
+	var result []byte
+	err = runRuntimeWait(c, func(child context.Context) error {
+		cmd := exec.CommandContext(child, "/proc/self/exe", NetworkWorkerCommand, "retire")
+		cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
+		cmd.ExtraFiles = []*os.File{namespace}
+		cmd.Stdin = bytes.NewReader(raw)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+		stdout, stderr := boundedCommandOutput(4096), boundedCommandOutput(64<<10)
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("fixed-plan retirement child failed: %w: %s", err, stderr.String())
+		}
+		result = bytes.Clone(stdout.Bytes())
+		return nil
+	})
+	return result, err
+}
+
+// presentPinPhase is today's accepted same-boot shape without a marker: a
+// present pin with both recorded mount identities.
+func presentPinPhase(state namespacePinRecord) bool {
+	return state.DirectoryMountID != 0 && state.PinMountID != 0 && state.DirectoryMountID != state.PinMountID && (state.Phase == pinPresent || state.Phase == pinPolicyApplyAttempt || state.Phase == pinPolicyReadback)
+}
+
+// preparePinRetirementWith composes the same-boot hooks over the given kernel
+// side. A record without a marker outside the present-pin phases is settled
+// only through a verified start from the current observation; a pair outside
+// the recovery table keeps today's refusal.
+func preparePinRetirementWith(ctx context.Context, files *namespacePinFiles, owner nativePinStopHooks, k pinKernel) (_ *nativePreparedPinRetirement, err error) {
+	if files == nil || files.lock == nil || owner.owner == nil || owner.inactive == nil || k.observe == nil || k.retire == nil || k.makePrivate == nil || k.unmountPin == nil || k.unmountDirectory == nil {
+		return nil, errors.New("native namespace Stop lacks its admitted owner callbacks")
+	}
+	var state namespacePinRecord
+	if err := json.Unmarshal(files.current, &state); err != nil {
+		return nil, err
+	}
 	completed, err := files.readRetired()
 	if err != nil {
 		return nil, err
 	}
-	if state.Scope.KernelBootID != kernel.bootID || state.Scope.InfrastructureMount != kernel.mountID || state.Scope.Namespace == kernel.networkID {
-		return nil, errors.New("namespace retirement requires the actual same-boot VM binding")
-	}
-	if !completed && (state.DirectoryMountID == 0 || state.PinMountID == 0 || state.DirectoryMountID == state.PinMountID || state.Phase != pinPresent && state.Phase != pinPolicyApplyAttempt && state.Phase != pinPolicyReadback) {
-		return nil, errors.New("namespace retirement refuses incomplete or previously interrupted cleanup without independent completion evidence")
+	nativeMount := files.lock.directories[4].identity.mount
+	var start pinRecoveryStart
+	if !completed && !presentPinPhase(state) {
+		if start, err = observePinRecoveryStart(ctx, files, k, state, nativeMount); err != nil {
+			return nil, err
+		}
 	}
 	var namespace *os.File
 	closeNamespace := func() error {
@@ -359,16 +455,21 @@ func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructur
 			_ = closeNamespace()
 		}
 	}()
+	// This call's acknowledged private propagation change. Only the recovered
+	// partial suffix makes one; today's entries never change it.
+	private := false
 	checkView := func(checkCtx context.Context, p pinRetirementProgress) error {
-		if err := verifyPinProcPath(kernel); err != nil {
-			return err
-		}
-		view, err := observeNativePinMounts(checkCtx, kernel, files)
+		view, err := k.observe(checkCtx, files)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = view.Close() }()
-		if err := validatePinRetirementStage(*view, state, files.lock.directories[4].identity.mount, completed, p); err != nil {
+		if start.recovering() {
+			err = validatePinRecoveryStage(*view, start, nativeMount, p, private)
+		} else {
+			err = validatePinRetirementStage(*view, state, nativeMount, completed, p)
+		}
+		if err != nil {
 			return err
 		}
 		if view.namespaceMount != 0 && namespace == nil {
@@ -410,24 +511,12 @@ func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructur
 			if namespace == nil {
 				return errors.New("retirement child lacks the checked owned namespace")
 			}
-			raw, err := json.Marshal(state.Plan)
+			raw, err := k.retire(c, namespace, state.Plan)
 			if err != nil {
 				return err
 			}
-			return runRuntimeWait(c, func(child context.Context) error {
-				cmd := exec.CommandContext(child, "/proc/self/exe", NetworkWorkerCommand, "retire")
-				cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
-				cmd.ExtraFiles = []*os.File{namespace}
-				cmd.Stdin = bytes.NewReader(raw)
-				cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-				stdout, stderr := boundedCommandOutput(4096), boundedCommandOutput(64<<10)
-				cmd.Stdout, cmd.Stderr = stdout, stderr
-				if err := cmd.Run(); err != nil {
-					return fmt.Errorf("fixed-plan retirement child failed: %w: %s", err, stderr.String())
-				}
-				result = bytes.Clone(stdout.Bytes())
-				return nil
-			})
+			result = raw
+			return nil
 		},
 		verifyTable: func() error { return decodeNativeEgressRetirement(result, state.Plan) },
 		unmountPin: func() error {
@@ -442,7 +531,7 @@ func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructur
 			if err != nil {
 				return err
 			}
-			return unix.Unmount(fmt.Sprintf("/proc/thread-self/fd/%d/namespace", files.directory.Fd()), unix.UMOUNT_NOFOLLOW)
+			return k.unmountPin(files.directory)
 		},
 		verifyPinGone: func(c context.Context) error {
 			if err := owner.inactive(c); err != nil {
@@ -462,7 +551,7 @@ func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructur
 			if err != nil {
 				return err
 			}
-			return unix.Unmount(fmt.Sprintf("/proc/thread-self/fd/%d/%s", files.lock.directories[4].file.Fd(), files.record.Generation), unix.UMOUNT_NOFOLLOW)
+			return k.unmountDirectory(files.lock.directories[4].file, files.record.Generation)
 		},
 		verifyDirectoryGone: func(c context.Context) error {
 			// Reopen through the protected parent after the positive unmount.
@@ -484,10 +573,64 @@ func prepareNativePinRetirement(ctx context.Context, kernel *kernelInfrastructur
 		},
 		complete: files.publishRetired,
 	}
+	var recovery pinRecoveryHooks
+	if start.recovering() {
+		recovery = pinRecoveryHooks{
+			publishNext: func() error {
+				next, err := start.nextState(state)
+				if err != nil {
+					return err
+				}
+				if err := files.writeObservation(next); err != nil {
+					return err
+				}
+				state = next
+				return nil
+			},
+			makePrivate: func() error {
+				if files.directory == nil {
+					return errors.New("recovered directory descriptor was lost")
+				}
+				if err := k.makePrivate(files.directory); err != nil {
+					return err
+				}
+				private = true
+				return nil
+			},
+			verifyPrivate: func(c context.Context) error {
+				if err := owner.inactive(c); err != nil {
+					return err
+				}
+				return checkMounts(c, pinRetirementProgress{})
+			},
+			complete: func(c context.Context, p pinRetirementProgress) error {
+				// The bare post-stop re-observation is the writer's own input.
+				if err := owner.inactive(c); err != nil {
+					return err
+				}
+				var bare nativePinMountView
+				if err := runRuntimeWait(c, func(check context.Context) error {
+					view, err := k.observe(check, files)
+					if err != nil {
+						return err
+					}
+					defer func() { _ = view.Close() }()
+					if view.namespace != nil {
+						return errors.New("recovered namespace completion still observes a pinned namespace")
+					}
+					bare = *view
+					return nil
+				}); err != nil {
+					return err
+				}
+				return files.publishRecoveredRetired(start, p, bare, nativeMount)
+			},
+		}
+	}
 	// Qualify actual native owner and mount/NSFS mapping now, before the
 	// enclosing container-wide protocol can issue its one real Stop.
 	if err := hooks.beforeStop(ctx); err != nil {
 		return nil, err
 	}
-	return &nativePreparedPinRetirement{record: cloneRuntimeRecord(files.record), cid: files.cid, completed: completed, hooks: hooks, release: closeNamespace, remainingNamespace: func() *os.File { return namespace }, ready: true}, nil
+	return &nativePreparedPinRetirement{record: cloneRuntimeRecord(files.record), cid: files.cid, completed: completed, start: start, hooks: hooks, recovery: recovery, release: closeNamespace, remainingNamespace: func() *os.File { return namespace }, ready: true}, nil
 }

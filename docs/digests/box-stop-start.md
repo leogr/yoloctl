@@ -2,6 +2,7 @@
 
 Verification: `54e0df18de728fadc88d0fae984ece2cee237083` and accompanying changes; result-policy users, storage failure and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited sources when changing behavior.
 Detached cleanup waits verified at `c33648af` and accompanying changes.
+Namespace pin recovery and the retirement worker source verified at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
 
 [FACT] `box stop` runs each step once, in order: read the box's exact container;
 withdraw the session holder; withdraw the box's forwards; one engine stop when the
@@ -48,6 +49,11 @@ rollback's leftovers, plus `; box NAME is still running` when its read still see
 it running. Without an engine start the start's own error stands, including
 recreate-only drift and pre-engine native refusals.
 [1](#source-1) [4](#source-4) [6](#source-6) [8](#source-8) [13](#source-13)
+
+[FACT] On `unconfined_network`, a same-boot namespace pin that a dead process
+left mid-step is settled by the retirement that start, stop of a running box,
+recreate and destroy already run, from the current kernel observation and after
+a fresh Stop. [21](#source-21)
 
 [FACT] A foreground native stop checks storage under the caller's deadline.
 After a failed start, the detached cleanup gives each engine inspection,
@@ -112,6 +118,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L250) — `Operation.Beside` in admission and the effect gate; `holds.unresolvedOnly`.
 16. <a id="source-16"></a> [cmd/yoloctl/box_stop_beside_test.go](../../cmd/yoloctl/box_stop_beside_test.go#L1) — results, wrapper; controller `beside_test.go`.
 17. <a id="source-17"></a> [Failed-start result](../../internal/agentbox/openshell_generation_start_transaction_linux.go#L64-L85) — the original failure and lost cleanup reply retain their causes.
-18. <a id="source-18"></a> [Retirement worker wait](../../internal/openshell/namespace_retire_linux.go#L409-L431) — the worker owns its deadline through its exit or reply.
+18. <a id="source-18"></a> [Retirement worker wait](../../internal/openshell/namespace_retire_linux.go#L392-L413) — `runNativeRetirementChild`: the worker owns its deadline through its exit or reply.
 19. <a id="source-19"></a> [Removal ownership checks](../../internal/agentbox/openshell_remove_linux.go#L199-L217) — each detached read owns its wait.
 20. <a id="source-20"></a> [Removal acknowledgements](../../internal/openshell/container_remove_protocol_linux.go#L171-L216) — original Stop, CID removal and metadata stages.
+21. <a id="source-21"></a> [Namespace pin recovery](namespace-pin-recovery.md) — the stage table, proofs and verified start.

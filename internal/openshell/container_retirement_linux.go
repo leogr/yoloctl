@@ -20,6 +20,9 @@ type nativeContainerRetirementEntry struct {
 	sameBoot             bool
 	origin, initialState []byte
 	progress             pinRetirementProgress
+	// The recovered entry's verified start; zero for every other entry. It is
+	// never an acknowledgement in progress.
+	start pinRecoveryStart
 }
 
 // Built only inside the admitted native read scope. It composes actual
@@ -125,26 +128,7 @@ func prepareNativeContainerRetirement(ctx context.Context, scope *nativeRemovalR
 			return nil, err
 		}
 		r.entries = append(r.entries, e)
-		// These checks run with the suffix's actual in-call progress, before
-		// the next effect. The callbacks themselves retain their native checks.
-		switch prepared := e.action.(type) {
-		case *nativePreparedPinRetirement:
-			check := prepared.hooks.check
-			prepared.hooks.check = func(c context.Context, p pinRetirementProgress) error {
-				if err := r.checkStage(c, e, p); err != nil {
-					return err
-				}
-				return check(c, p)
-			}
-		case *nativePreparedObservationRetirement:
-			verify := prepared.verify
-			prepared.verify = func(c context.Context) error {
-				if err := r.checkStage(c, e, pinRetirementProgress{stopAttempted: true, stopAcknowledged: true}); err != nil {
-					return err
-				}
-				return verify(c)
-			}
-		}
+		installRetirementStageCheck(e, r.checkStage)
 	}
 	if len(pins) != 0 || len(noinit) != 0 {
 		return nil, errors.New("retirement omitted an original namespace group")
@@ -153,6 +137,32 @@ func prepareNativeContainerRetirement(ctx context.Context, scope *nativeRemovalR
 		return nil, err
 	}
 	return r, nil
+}
+
+// installRetirementStageCheck runs the container-wide stage comparison with the
+// suffix's actual in-call progress, before the next effect. The callbacks
+// themselves retain their native checks. A recovered entry's verified start
+// goes to the comparison beside its progress.
+func installRetirementStageCheck(e *nativeContainerRetirementEntry, stage func(context.Context, *nativeContainerRetirementEntry, pinRetirementProgress) error) {
+	switch prepared := e.action.(type) {
+	case *nativePreparedPinRetirement:
+		e.start = prepared.start
+		check := prepared.hooks.check
+		prepared.hooks.check = func(c context.Context, p pinRetirementProgress) error {
+			if err := stage(c, e, p); err != nil {
+				return err
+			}
+			return check(c, p)
+		}
+	case *nativePreparedObservationRetirement:
+		verify := prepared.verify
+		prepared.verify = func(c context.Context) error {
+			if err := stage(c, e, pinRetirementProgress{stopAttempted: true, stopAcknowledged: true}); err != nil {
+				return err
+			}
+			return verify(c)
+		}
+	}
 }
 
 func (r *nativeContainerRetirement) refreshAfterStop(ctx context.Context, ack *nativeContainerStopACK) error {
@@ -181,10 +191,20 @@ func (r *nativeContainerRetirement) retireAfterStop(ctx context.Context, ack *na
 	r.retirementAttempted = true
 	r.ack = ack
 	defer func() { r.ack = nil }()
-	if err := r.checkStage(ctx, nil, pinRetirementProgress{}); err != nil {
+	if err := retireEntriesAfterStop(ctx, ack, r.entries, r.checkStage); err != nil {
 		return err
 	}
-	for _, e := range r.entries {
+	r.retired = true
+	return nil
+}
+
+// retireEntriesAfterStop runs each prepared generation once on the one
+// container Stop ACK, with the whole-inventory stage check around each.
+func retireEntriesAfterStop(ctx context.Context, ack *nativeContainerStopACK, entries []*nativeContainerRetirementEntry, stage func(context.Context, *nativeContainerRetirementEntry, pinRetirementProgress) error) error {
+	if err := stage(ctx, nil, pinRetirementProgress{}); err != nil {
+		return err
+	}
+	for _, e := range entries {
 		progress, err := e.action.afterContainerStop(ctx, ack)
 		if err != nil {
 			return err
@@ -193,11 +213,10 @@ func (r *nativeContainerRetirement) retireAfterStop(ctx context.Context, ack *na
 			return errors.New("native generation retirement omitted completion")
 		}
 		e.progress = progress
-		if err := r.checkStage(ctx, nil, pinRetirementProgress{}); err != nil {
+		if err := stage(ctx, nil, pinRetirementProgress{}); err != nil {
 			return err
 		}
 	}
-	r.retired = true
 	return nil
 }
 

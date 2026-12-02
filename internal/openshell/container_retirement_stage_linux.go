@@ -47,8 +47,13 @@ func compareRetirementNamespaceStage(original, next *namespaceGenerationInventor
 			p = progress
 			activeFound = true
 		}
-		if p.stopAttempted != p.stopAcknowledged || p.policyAttempted != p.policyAcknowledged || p.pinUnmountAttempted != p.pinUnmountAcknowledged || p.directoryUnmountAttempted != p.directoryUnmountAcknowledged || p.policyAcknowledged && !p.stopAcknowledged || p.pinUnmountAcknowledged && !p.policyAcknowledged || p.directoryUnmountAcknowledged && !p.pinUnmountAcknowledged || p.completed && !p.stopAcknowledged {
+		// A recovered entry's verified start may have its pin absent; that is
+		// what lets its directory unmount come without a pin unmount.
+		if p.stopAttempted != p.stopAcknowledged || p.policyAttempted != p.policyAcknowledged || p.pinUnmountAttempted != p.pinUnmountAcknowledged || p.directoryUnmountAttempted != p.directoryUnmountAcknowledged || p.policyAcknowledged && !p.stopAcknowledged || p.pinUnmountAcknowledged && !p.policyAcknowledged || p.directoryUnmountAcknowledged && !p.pinUnmountAcknowledged && !e.start.pinAbsent || p.completed && !p.stopAcknowledged {
 			return errors.New("namespace stage lacks ordered actual transition acknowledgements")
+		}
+		if e.start.recovering() && (!e.sameBoot || e.pin == nil) {
+			return errors.New("namespace stage has a recovery start outside a same-boot pin")
 		}
 		if e.pin == nil {
 			if p.policyAttempted || p.pinUnmountAttempted || p.directoryUnmountAttempted {
@@ -104,20 +109,30 @@ func compareRetirementNamespaceStage(original, next *namespaceGenerationInventor
 		if p.policyAcknowledged && e.pin.currentPublication == nil {
 			return errors.New("namespace kernel effects lack original observation publication")
 		}
-		if p.pinUnmountAcknowledged {
+		if p.pinUnmountAcknowledged || e.start.pinAbsent && p.directoryUnmountAcknowledged {
 			origin, err := decodeNamespacePinOrigin(e.origin, e.record, original.cid)
 			if err != nil {
 				return err
 			}
 			placeholder := origin.Record.Placeholder
-			expected[prefix+"/namespace"] = namespaceInventoryMember{identity: pinFileIdentity{placeholder.Device, placeholder.Inode, mount}, mode: unix.S_IFREG | 0600, uid: uint32(original.lock.uid), gid: uint32(original.lock.gid), links: 1, size: 0}
+			member := func(mount uint64) namespaceInventoryMember {
+				return namespaceInventoryMember{identity: pinFileIdentity{placeholder.Device, placeholder.Inode, mount}, mode: unix.S_IFREG | 0600, uid: uint32(original.lock.uid), gid: uint32(original.lock.gid), links: 1, size: 0}
+			}
+			// With the pin absent from the verified start, the directory bind
+			// held the original placeholder; its unmount changes only the mount ID.
+			if !p.pinUnmountAcknowledged && expected[prefix+"/namespace"] != member(oldMount) {
+				return errors.New("namespace stage lacks the original placeholder under the unmounted directory")
+			}
+			expected[prefix+"/namespace"] = member(mount)
 		}
 		if publication := e.pin.retiredPublication; publication != nil {
-			if !e.sameBoot || !p.completed || !p.directoryUnmountAcknowledged || publication.identity.mount != mount {
+			if !e.sameBoot || !p.completed || !p.stopAcknowledged || !p.directoryUnmountAcknowledged && !e.start.directoryAbsent || publication.identity.mount != mount {
 				return errors.New("namespace marker lacks this call's complete original effects/publication")
 			}
+			// Only a recovered entry may publish a known-unbound marker: its
+			// schema is the stored binding's.
 			binding, err := pinRetirementBinding(f)
-			if err != nil || binding.Schema != 1 {
+			if err != nil || binding.Schema != 1 && !e.start.recovering() {
 				return errors.Join(err, errors.New("new retirement marker lacks exact full-retirement binding"))
 			}
 			canonical, err := json.Marshal(binding)
@@ -144,7 +159,7 @@ func compareRetirementNamespaceStage(original, next *namespaceGenerationInventor
 			}
 			directory.size = current.size
 			expected[prefix] = directory
-		} else if p.completed && p.directoryUnmountAcknowledged {
+		} else if p.completed && (p.directoryUnmountAcknowledged || e.start.directoryAbsent) {
 			return errors.New("namespace retirement omitted its successful completion publication")
 		}
 	}

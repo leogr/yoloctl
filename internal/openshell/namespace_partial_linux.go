@@ -94,7 +94,16 @@ func runPartialPinRetirement(ctx context.Context, bound, needsPrivate bool, h pa
 		return p, &NativeEffectsUncertain{Cause: err}
 	}
 	p.stopAcknowledged = true
-	cleanup := context.WithoutCancel(ctx)
+	return continueAcknowledgedPartialPinRetirement(context.WithoutCancel(ctx), bound, needsPrivate, h, p)
+}
+
+// Shared partial effect suffix after this call's Stop ACK: the in-call cleanup
+// above and a recovered cold record (namespace_recovery_linux.go) run it
+// unchanged. It never calls stop or mints an ACK from observations.
+func continueAcknowledgedPartialPinRetirement(cleanup context.Context, bound, needsPrivate bool, h partialPinHooks, p partialPinProgress) (partialPinProgress, error) {
+	if p != (partialPinProgress{stopAttempted: true, stopAcknowledged: true}) || h.check == nil || h.persist == nil || h.makePrivate == nil || h.verifyPrivate == nil || h.unmount == nil || h.verifyBare == nil || needsPrivate && !bound {
+		return p, errors.New("partial pin effect suffix lacks this call's original Stop or complete callbacks")
+	}
 	fail := func(cause error) (partialPinProgress, error) { return p, &NativeEffectsUncertain{Cause: cause} }
 	check := func() error {
 		if err := cleanup.Err(); err != nil {
