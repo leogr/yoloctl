@@ -1,12 +1,12 @@
 # Managed chat presence and box activity
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
-Backend selection and snapshot checks re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes.
+Backend selection and snapshot checks re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes; the away mark at `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes.
 
 [FACT] The human chat view can explicitly set `/away [reason]` or `/back` on
-its own IRC connection. Confirmed away shows `you: away` even without the
-participants panel; pending/unknown are separate, and disconnected availability
-is unavailable. The reason belongs to its exact account/live nickname, not all
+its own IRC connection. Confirmed away shows `you: away` on the composer's top
+line beside For me, even without the participants panel; pending/unknown are
+separate, and disconnected availability is unavailable. The reason belongs to its exact account/live nickname, not all
 human connections or a box's observed activity. Typing and messages do not clear
 it; a new connection starts back without persisting/replaying intent.
 [19](#source-19)
@@ -116,5 +116,5 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L355) — explicit availability, AWAY/back, participant details, activity and shared waveform.
 18. <a id="source-18"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L154-L327) — space view dot and `TestActiveToneBreathesGently`.
 
-19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display; stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.
+19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display (the mark in view.go `composerDivider`); stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.
 20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L61-L92) — `chatServiceControl` binds the selected native scope and verifies the active unit's control peer.

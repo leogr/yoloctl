@@ -241,7 +241,7 @@ renderer-matched Unicode widths for layout and hits (wcwidth until a supported
 mode-2027 report; grapheme widths thereafter),
 older-history paging, per-channel views with typed join/part/topic actions,
 explicit connection-wide `/away [reason]` and `/back` with confirmed own status
-(pending/unknown/offline remain distinct, with no typing auto-back or reconnect
+(shown beside For me on the composer's top line; pending/unknown/offline remain distinct, with no typing auto-back or reconnect
 replay; see [chat presence](../digests/chat-presence.md)),
 channel navigation retained at narrow widths (a one-row strip when no side panel
 is shown, outside the participant overlay) [17](#source-17),

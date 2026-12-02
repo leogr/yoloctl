@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func TestAvailabilityCommandsAndDraftConfirmation(t *testing.T) {
@@ -90,7 +89,7 @@ func TestOwnAvailabilityAcrossSnapshotsAndConnection(t *testing.T) {
 	m.Update(MembersMsg{Channel: "#space", Members: []Member{own, other}})
 	m.Update(AvailabilityMsg{State: "away", Reason: "lunch"})
 	m.rosterOpen = false
-	if !strings.Contains(ansi.Strip(m.topBar(80)), "you: away") {
+	if !strings.Contains(composerTopLine(t, m), "you: away") {
 		t.Fatal("own state hidden with panel")
 	}
 	m.Update(MembersMsg{Channel: "#space", Members: []Member{own, other}})

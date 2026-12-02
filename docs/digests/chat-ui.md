@@ -1,6 +1,6 @@
 # Native chat UI component
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes.
 
 Editing, submission, drafts and `/away` are in [composer](chat-composer.md);
 Markdown display, code cards, tables and widths in [message display](chat-display.md).
@@ -14,8 +14,8 @@ Uncertain states; queue acceptance is not confirmation. The top bar says
 `◉ LIVE` when connected and `OFFLINE` when disconnected. It shows the space,
 the channel, then ` · ` and the topic using the room up to the state (cut, it
 scrolls under the pointer with its hidden characters still marked, `topicShown`); it
-carries no counts, and the source view label sits beside the filter chips
-above the composer. [1](#source-1) [15](#source-15)
+carries no counts; your `you: away` and the source view label sit beside the
+filter chips above the composer. [1](#source-1) [15](#source-15)
 
 [FACT] Trusted participant labels use the caller's saved room nickname
 (`Identity.Nick`), falling back to the live nick; canonical identity names are
@@ -90,4 +90,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L580-L583) — Cancel wording.
-15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L550) — `topBar`; the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.
+15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L550) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.

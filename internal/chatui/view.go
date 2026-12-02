@@ -563,7 +563,8 @@ func (m *Model) topBar(w int) string {
 	// The bar says where you are and whether you are connected: the space,
 	// the channel and its topic, then the state at the right. Counts and
 	// channels live in the panel; the jump to the latest messages is in the
-	// composer divider; the source view label is beside the filter chips.
+	// composer divider; your own away mark and the source view label are
+	// beside the filter chips.
 	right := []run{deco(state+" ", st(stateFG, true))}
 	budget := max(w-runsWidth(m.widthMethod, right)-1, 0)
 	icon := deco(" "+spaceview.ChatIcon+" ", st(t.Room, true))
@@ -592,12 +593,6 @@ func (m *Model) topBar(w int) string {
 		m.hits = append(m.hits, hit{x0: x, x1: x + cw, y: 0, area: hitTop, id: "channels"})
 		left = append(left, hoverRuns(channel, m.hovered(hitTop, 0, "channels"))...)
 		x += cw
-	}
-	if label := m.availabilitySummary(); label != "" {
-		if r := deco("  you: "+label, st(t.Dim, false)); x+runsWidth(m.widthMethod, []run{r}) <= budget {
-			left = append(left, r)
-			x += runsWidth(m.widthMethod, []run{r})
-		}
 	}
 	m.layout.topicX, m.layout.topicWidth = 0, 0
 	if m.topic != "" {
@@ -629,7 +624,7 @@ func (m *Model) topBar(w int) string {
 }
 
 // composerDivider labels the composer: the channel and, right after it, the
-// message filter control, a jump to the latest messages centered on the
+// message filter control and your own away mark, a jump to the latest messages centered on the
 // screen while the transcript is scrolled back, and the draft's byte count,
 // coloured as it nears the limit.
 func (m *Model) composerDivider(w, y int) string {
@@ -661,7 +656,10 @@ func (m *Model) composerDivider(w, y int) string {
 	// withChip puts the filter control right after the channel name, in the
 	// cells before limit the rest left, past one frame cell: it gives way
 	// first, so the jump and the count behave as without it. Narrower, the
-	// keys, /filter and a filtered transcript's scope rows remain.
+	// keys, /filter and a filtered transcript's scope rows remain. Your own
+	// away, pending or unknown mark follows the chips where it fits whole,
+	// then the source view label; /settings and your own panel entry still
+	// say it where it does not.
 	withChip := func(left []run, limit int) []run {
 		out := left
 		if chip, ids, ok := m.filterChip(limit - runsWidth(m.widthMethod, left) - 1); ok {
@@ -679,7 +677,13 @@ func (m *Model) composerDivider(w, y int) string {
 				x += cw
 			}
 		}
-		// The source view label follows the chips, where it fits.
+		if label := m.availabilitySummary(); label != "" {
+			mark := deco(" you: "+label+" ", spaceview.Style{FG: t.Dim})
+			if runsWidth(m.widthMethod, out)+runsWidth(m.widthMethod, []run{mark})+1 <= limit {
+				out = append(slicesCloneRuns(out), mark)
+			}
+		}
+		// The source view label follows the chips and the mark, where it fits.
 		if m.source {
 			label := deco(" source view ", spaceview.Style{FG: t.Capability, Bold: true})
 			if runsWidth(m.widthMethod, out)+runsWidth(m.widthMethod, []run{label})+1 <= limit {

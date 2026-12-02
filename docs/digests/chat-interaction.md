@@ -25,8 +25,8 @@ guarded session access.
 uses the room up to the state, ends in `…` when cut and then scrolls while the
 pointer is on it, like a clipped participant row),
 channel navigation (side rail or one-row strip above the transcript),
-optional Participants panel at the left, transcript, composer band (divider with channel and
-[filter](chat-filter.md) control, centered jump, and byte count or
+optional Participants panel at the left, transcript, composer band (divider with channel,
+[filter](chat-filter.md) control and your own away mark, centered jump, and byte count or
 [status message](chat-status-line.md); reply row; draft; blank row) and footer. The band has dashboard colors, the `◈` icon and
 right-aligned state, no action buttons. Below minimum size, channel rows precede
 the resize hint. As the first row, the band, compact channel list, resize hint
