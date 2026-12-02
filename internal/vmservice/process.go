@@ -21,11 +21,12 @@ func Process(ctx context.Context, c *container.Client, name string) (vmwire.Unit
 	if err != nil {
 		return vmwire.UnitProcess{}, err
 	}
-	if !native && vmwire.ChatServiceUnitName(name) {
-		return vmwire.UnitProcess{}, ErrChatServiceUnsupported
-	}
-	if native {
-		raw, err := request(ctx, c, vmwire.UnitRequest{Action: "process", Unit: Unit{Name: name}})
+	if native || vmwire.ChatServiceUnitName(name) {
+		query := request
+		if !native {
+			query = limaChatRequest
+		}
+		raw, err := query(ctx, c, vmwire.UnitRequest{Action: "process", Unit: Unit{Name: name}})
 		if err != nil {
 			return vmwire.UnitProcess{}, err
 		}

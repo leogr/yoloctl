@@ -33,6 +33,9 @@ func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, passive 
 	}
 	if !status.ServerReady {
 		if status.VMImageRequired {
+			if status.VMImageRemedy != "" {
+				return chatstream.Header{}, chatUnsupportedStatus{message: status.VMImageRemedy}
+			}
 			return chatstream.Header{}, vmservice.ErrChatServiceUnsupported
 		}
 		if passive {
@@ -127,3 +130,9 @@ func chatServerRecreateOffered(cmd *cobra.Command, status managedchat.Status, in
 var chatOfferTargetFn = func(ctx context.Context, cmd *cobra.Command) (controllerTarget, error) {
 	return selectControllerTarget(ctx, cmd)
 }
+
+// Carry the guest's backend-specific remedy across the status response.
+type chatUnsupportedStatus struct{ message string }
+
+func (e chatUnsupportedStatus) Error() string { return e.message }
+func (chatUnsupportedStatus) Unwrap() error   { return vmservice.ErrChatServiceUnsupported }

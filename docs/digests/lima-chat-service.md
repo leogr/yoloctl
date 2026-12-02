@@ -1,0 +1,73 @@
+# Lima chat service profile
+
+Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes.
+
+[FACT] A fresh Lima VM declares this build's AIRC provisioning revision in
+its template. On the host, creation and replacement first verify the native
+architecture's pinned archive in the cache or download and verify it. An
+existing VM stays intact when the host cannot prepare that archive. The
+controller installer transfers it only when the new guest reports a pending
+profile. The guest verifies the archive for its runtime architecture, installs
+the fixed static binaries and license, then publishes a root-owned receipt.
+A controller-only update leaves an old guest without the profile. Host
+`space upgrade` can offer VM replacement when the selected template declares
+an older profile or none. [1](#source-1) [2](#source-2) [3](#source-3)
+
+[FACT] Read-only capability checks require the receipt, the installed file
+hashes and the guest facilities used by the launcher. A missing profile or an
+intact profile for an older pin is unsupported for opening. Incomplete
+provisioning, mismatched files and failed queries give
+an unconfirmed result. Chat open performs no network downloads. A restored
+service room remains service-backed, while Lima first-room creation and
+existing box-backed rooms use the box route. [2](#source-2) [4](#source-4)
+
+[FACT] The root-only controller companion launches a fixed transient systemd
+unit for the verified native disk and room. It shares the Firecracker sandbox
+and supplies the selected daemon PID as systemd's `MainPID`. The trusted
+supervisor alone holds the journal socket and pipes the daemon's output to it.
+The controller verifies the daemon PID, executable and user on the private
+control socket. For each human client, the companion captures the active
+`InvocationID`, PID and cgroup, starts the private child in that cgroup
+behind an admission pipe, and repeats the identity check before releasing it.
+[5](#source-5) [6](#source-6) [7](#source-7)
+
+[FACT] The Lima controller supplies `UMask=0077` to the human client launch.
+The one-shot sandbox child creates its empty projection directories with
+traversable modes before dropping to the human UID. It restores the inherited
+umask after directory creation. The mounted credential leaf keeps its private
+owner and mode, and the confined client checks the published file's mode and
+owner on read. [12](#source-12) [13](#source-13) [14](#source-14)
+
+[FACT] The unit owns both daemon and admitted clients. Export checks the
+verified writer and refuses a live unit unless `--stop` was specified. It
+requires the unit to be inactive and its cgroup empty or gone. For explicit
+Lima replacement, a VM reported as Running with the chat profile drains
+admission and verifies the old writer before teardown. For other reported
+states, the existing teardown checks shutdown and verifies VM process exit
+before removing stale runtime metadata.
+Export and replacement verify the installed profile against its protected
+receipt, including after a controller-only AIRC pin update. Launch still
+requires the current pin. An unsettled channel operation can block retirement.
+If retirement fails on a Running VM, the old VM
+stays intact and the error gives `yoloctl space stop SPACE` followed by
+`yoloctl space recreate SPACE`. A persistent provisioning failure during start,
+such as a pending profile for an older pin, has the same remedy. `space logs
+--unit` reads the exact unit's journal. [5](#source-5) [8](#source-8)
+[9](#source-9) [10](#source-10) [11](#source-11)
+
+## Sources
+
+1. <a id="source-1"></a> [Host media and delivery](../../internal/lima/chat_profile.go#L26) — `PrepareChatMedia`, `ProvisionChat` and `cachedChatArchive`, called by VM creation and controller deployment.
+2. <a id="source-2"></a> [Guest profile](../../internal/vmguest/chat_lima_profile_linux.go#L57) — `LimaChatProvisionState`, `limaChatServiceAvailable`, `InstallLimaChatProfile`.
+3. <a id="source-3"></a> [Upgrade comparison](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`; the pre-teardown media check is in `hostControllerLifecycle`.
+4. <a id="source-4"></a> [Room routing](../../cmd/yoloctl/chat_service.go#L29) — `selectChatRoomBackend`; `ImportedChatRoom` is in internal/controller/chat.go.
+5. <a id="source-5"></a> [Systemd and admission](../../internal/vmguest/chat_lima_linux.go#L50) — `LimaChatUnit`, `LimaChatServer`, `LimaChatClient` and `quiesceLimaChat`.
+6. <a id="source-6"></a> [Verified VM entry](../../cmd/yoloctl/chat_lima_linux.go#L19) — `runLimaChatInfrastructure`.
+7. <a id="source-7"></a> [Controller peer proof](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — `verifyChatServicePeer`.
+8. <a id="source-8"></a> [Journal argv](../../internal/vmservice/service.go#L39) — `LogCommand`.
+9. <a id="source-9"></a> [Replacement preflight](../../cmd/yoloctl/chat_lima_replacement.go#L20-L63) — `quiesceLimaChatForReplacement` and the recovery commands used by the host lifecycle.
+10. <a id="source-10"></a> [Teardown](../../cmd/yoloctl/space_lifecycle.go#L268-L293) — `deleteSpaceRuntime` stops the VM and proves process exit before removing non-stopped stale runtime metadata.
+11. <a id="source-11"></a> [Provisioning failure](../../cmd/yoloctl/controller_deploy.go#L328-L331) — `startControllerSpaceImpl` reports the stop and recreate remedy.
+12. <a id="source-12"></a> [Controller launch](../../internal/controller/service.go#L10-L17) — `ServiceUnit` supplies the private umask.
+13. <a id="source-13"></a> [Projection scaffold](../../internal/vmguest/chat_sandbox_linux.go#L129-L186) — `mountChatSandbox` and `makeChatSandboxMountDirectory`.
+14. <a id="source-14"></a> [Published file read](../../internal/vmguest/chat_client_linux.go#L174-L191) — `readChatClientFile`.

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +18,6 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/managedchat"
-	"golang.org/x/net/bpf"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,59 +25,6 @@ const (
 	chatProbeID     = 1000
 	chatProbeMarker = "synthetic-chat-probe"
 )
-
-func TestChatSandboxSocketFilter(t *testing.T) {
-	var program []bpf.RawInstruction
-	for _, entry := range chatSandboxSyscallFilter() {
-		program = append(program, bpf.RawInstruction{Op: entry.Code, Jt: entry.Jt, Jf: entry.Jf, K: entry.K})
-	}
-	instructions, ok := bpf.Disassemble(program)
-	if !ok {
-		t.Fatal("cannot decode syscall filter")
-	}
-	vm, err := bpf.NewVM(instructions)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const denied = unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)
-	for _, tc := range []struct {
-		name string
-		arch uint32
-		call uint32
-		arg  uint32
-		want uint32
-	}{
-		{"Unix socket", unix.AUDIT_ARCH_X86_64, unix.SYS_SOCKET, unix.AF_UNIX, unix.SECCOMP_RET_ALLOW},
-		{"Unix socketpair", unix.AUDIT_ARCH_X86_64, unix.SYS_SOCKETPAIR, unix.AF_UNIX, unix.SECCOMP_RET_ALLOW},
-		{"IPv4", unix.AUDIT_ARCH_X86_64, unix.SYS_SOCKET, unix.AF_INET, denied},
-		{"IPv6", unix.AUDIT_ARCH_X86_64, unix.SYS_SOCKET, unix.AF_INET6, denied},
-		{"netlink", unix.AUDIT_ARCH_X86_64, unix.SYS_SOCKET, unix.AF_NETLINK, denied},
-		{"non-Unix socketpair", unix.AUDIT_ARCH_X86_64, unix.SYS_SOCKETPAIR, unix.AF_INET, denied},
-		{"thread", unix.AUDIT_ARCH_X86_64, unix.SYS_CLONE, unix.CLONE_THREAD | unix.CLONE_VM, unix.SECCOMP_RET_ALLOW},
-		{"user namespace", unix.AUDIT_ARCH_X86_64, unix.SYS_CLONE, unix.CLONE_NEWUSER, denied},
-		{"clone3 fallback", unix.AUDIT_ARCH_X86_64, unix.SYS_CLONE3, 0, unix.SECCOMP_RET_ERRNO | uint32(unix.ENOSYS)},
-		{"setns", unix.AUDIT_ARCH_X86_64, unix.SYS_SETNS, 0, denied},
-		{"unshare", unix.AUDIT_ARCH_X86_64, unix.SYS_UNSHARE, 0, denied},
-		{"io_uring", unix.AUDIT_ARCH_X86_64, unix.SYS_IO_URING_SETUP, 0, denied},
-		{"ancillary descriptor receive", unix.AUDIT_ARCH_X86_64, unix.SYS_RECVMSG, 0, denied},
-		{"batched ancillary receive", unix.AUDIT_ARCH_X86_64, unix.SYS_RECVMMSG, 0, denied},
-		{"x32 ABI", unix.AUDIT_ARCH_X86_64, 0x40000000 | unix.SYS_SOCKET, unix.AF_UNIX, denied},
-		{"foreign ABI", unix.AUDIT_ARCH_I386, unix.SYS_SOCKET, unix.AF_UNIX, unix.SECCOMP_RET_KILL_PROCESS},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var sample [64]byte
-			// The interpreter decodes words in network order. Seccomp loads
-			// these same 32-bit fields in native order inside the guest.
-			binary.BigEndian.PutUint32(sample[0:4], tc.call)
-			binary.BigEndian.PutUint32(sample[4:8], tc.arch)
-			binary.BigEndian.PutUint32(sample[16:20], tc.arg)
-			got, err := vm.Run(sample[:])
-			if err != nil || uint32(got) != tc.want {
-				t.Fatalf("filter returned %#x, %v; want %#x", got, err, tc.want)
-			}
-		})
-	}
-}
 
 // Run the static test binary as root in a disposable Firecracker guest.
 // An explicitly requested probe fails if the shipped kernel refuses setup.
@@ -214,7 +159,7 @@ func runChatSandboxProbe(t *testing.T, probe string) {
 		waitErr := cmd.Wait()
 		t.Fatalf("confined probe startup: %v, read remainder: %v, exit: %v\n%s%s%s", err, readErr, waitErr, line, remaining, stderr.String())
 	}
-	verifyChatProbeProcess(t, cmd.Process.Pid, sources, inherited)
+	verifyChatProbeProcess(t, cmd.Process.Pid, chatSandboxMounts[:], sources, inherited)
 
 	// The process is held at its Unix exchange while inspected. This proves
 	// that the pathname socket works across the private network namespace.
@@ -396,7 +341,7 @@ func checkConfinedChatProbe(t *testing.T, probe string, outside, listeners []str
 	return nil
 }
 
-func verifyChatProbeProcess(t *testing.T, pid int, sources, inheritedFiles []*os.File) {
+func verifyChatProbeProcess(t *testing.T, pid int, projections []chatSandboxMount, sources, inheritedFiles []*os.File) {
 	t.Helper()
 	proc := "/proc/" + strconv.Itoa(pid)
 	status, err := os.ReadFile(filepath.Join(proc, "status"))
@@ -436,7 +381,7 @@ func verifyChatProbeProcess(t *testing.T, pid int, sources, inheritedFiles []*os
 		t.Fatal(err)
 	}
 	required := map[string]string{"/": "ro,nosuid,nodev,noexec", "/tmp": "rw,nosuid,nodev,noexec"}
-	for index, projection := range chatSandboxMounts {
+	for index, projection := range projections {
 		source, err := sources[index].Stat()
 		if err != nil {
 			t.Fatal(err)

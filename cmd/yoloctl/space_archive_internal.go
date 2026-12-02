@@ -120,7 +120,7 @@ func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) err
 			return err
 		}
 	}
-	if room != nil && room.Backend == managedchat.ServerBackendFirecracker {
+	if room != nil && room.Backend.IsService() {
 		if err := store.Verify(room); err != nil {
 			return err
 		}

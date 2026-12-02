@@ -1,6 +1,7 @@
 package vmservice
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,47 +9,77 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-// ErrChatServiceUnsupported is positive evidence that the guest has no
-// Firecracker chat runtime. A failed query is separate from this result.
-var ErrChatServiceUnsupported = errors.New("the running VM image cannot run a Firecracker chat service; recreate the Firecracker space with --update-vm-image")
+// ErrChatServiceUnsupported is positive evidence that the guest has no chat
+// runtime. A failed query is separate from this result.
+var ErrChatServiceUnsupported = errors.New("the running VM cannot run a managed chat service")
 
-// ChatSupported queries the booted supervisor without starting a unit.
+func chatServiceMissingMedia(firecracker bool) error {
+	if firecracker {
+		return fmt.Errorf("%w. Recreate the Firecracker space with --update-vm-image", ErrChatServiceUnsupported)
+	}
+	return fmt.Errorf("%w. Recreate the Lima space to install its chat profile", ErrChatServiceUnsupported)
+}
+
+// ChatSupported accepts the existing Firecracker launcher as well as the
+// portable room launcher.
 func ChatSupported(ctx context.Context, c *container.Client) error {
+	_, err := ChatPortable(ctx, c)
+	return err
+}
+
+// ChatPortable checks whether the selected guest can read the vm-service
+// marker before this controller writes or launches that form.
+func ChatPortable(ctx context.Context, c *container.Client) (bool, error) {
 	native, err := microvm(c)
 	if err != nil {
-		return err
+		return false, err
 	}
+	query := request
 	if !native {
-		return ErrChatServiceUnsupported
+		query = limaChatRequest
 	}
-	answer, err := request(ctx, c, vmwire.UnitRequest{Action: vmwire.ChatServiceCapabilityAction})
+	answer, err := query(ctx, c, vmwire.UnitRequest{Action: vmwire.ChatServiceCapabilityAction})
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return false, ctx.Err()
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch answer {
 	case vmwire.ChatServiceCapability:
-		return nil
+		return true, nil
+	case vmwire.ChatServiceLegacyCapability:
+		if native {
+			return false, nil
+		}
 	case vmwire.ChatServiceUnavailable, "yoloctl-chat-service/v1":
-		return ErrChatServiceUnsupported
-	default:
-		return fmt.Errorf("cannot confirm Firecracker chat service support (capability %q)", answer)
+		return false, chatServiceMissingMedia(native)
 	}
+	return false, fmt.Errorf("cannot confirm VM chat service support (capability %q)", answer)
+}
+
+func RequireChatRoomSupport(ctx context.Context, c *container.Client, portable bool) error {
+	available, err := ChatPortable(ctx, c)
+	if err != nil {
+		return err
+	}
+	if portable && !available {
+		// Only the older Firecracker launcher can return a nonportable result.
+		return chatServiceMissingMedia(true)
+	}
+	return nil
 }
 
 // QuiesceChatForArchive checks the service writer while the controller is
 // drained. Only the explicit stop option can retire the verified unit.
 func QuiesceChatForArchive(ctx context.Context, c *container.Client, diskID, roomID string, stop bool) error {
-	if err := ChatSupported(ctx, c); err != nil {
-		return err
-	}
 	unit, err := vmwire.ChatServiceUnit(diskID, roomID)
 	if err != nil {
 		return err
@@ -57,13 +88,27 @@ func QuiesceChatForArchive(ctx context.Context, c *container.Client, diskID, roo
 	if stop {
 		action = vmwire.ChatArchiveStopAction
 	}
-	_, err = request(ctx, c, vmwire.UnitRequest{Action: action, Unit: unit})
+	native, err := microvm(c)
+	if err != nil {
+		return err
+	}
+	req := vmwire.UnitRequest{Action: action, Unit: unit}
+	if !native {
+		// The selected Lima controller may have a newer AIRC pin than the
+		// installed profile. The guest verifies that profile at retirement.
+		_, err := limaChatRequest(ctx, c, req)
+		return err
+	}
+	if err := ChatSupported(ctx, c); err != nil {
+		return err
+	}
+	_, err = request(ctx, c, req)
 	return err
 }
 
 // RunChatClient carries the fixed operation through the root-only native
 // supervisor. The supplied output writers are connected by pipes.
-func RunChatClient(ctx context.Context, req vmwire.ChatClientRequest, in *os.File, out, notice io.Writer) error {
+func RunChatClient(ctx context.Context, c *container.Client, req vmwire.ChatClientRequest, in *os.File, out, notice io.Writer) error {
 	if err := req.Validate(); err != nil {
 		return err
 	}
@@ -71,7 +116,16 @@ func RunChatClient(ctx context.Context, req vmwire.ChatClientRequest, in *os.Fil
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, "/sbin/yoloctl-init", vmwire.ChatClientAction, string(raw))
+	native, err := microvm(c)
+	if err != nil {
+		return err
+	}
+	var cmd *exec.Cmd
+	if native {
+		cmd = exec.CommandContext(ctx, "/sbin/yoloctl-init", vmwire.ChatClientAction, string(raw))
+	} else {
+		cmd = exec.CommandContext(ctx, vmwire.GuestBinary, vmwire.LimaChatCommand, "client", string(raw))
+	}
 	if in != nil {
 		cmd.Stdin = in
 	}
@@ -84,4 +138,20 @@ func RunChatClient(ctx context.Context, req vmwire.ChatClientRequest, in *os.Fil
 		return fmt.Errorf("confined chat client: %w", err)
 	}
 	return nil
+}
+
+func limaChatRequest(ctx context.Context, c *container.Client, req vmwire.UnitRequest) (string, error) {
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return "", err
+	}
+	cmd := vm.ShellCommand(ctx, c.Env(), "sudo", vmwire.GuestBinary, vmwire.LimaChatCommand, "unit")
+	cmd.Stdin = bytes.NewReader(raw)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("chat service on Lima: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(string(out)), nil
 }

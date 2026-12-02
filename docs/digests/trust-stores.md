@@ -79,7 +79,7 @@ boxes change only through an explicit rebuild/recreate.
 7. <a id="source-7"></a> [Reference builder](../../assets/vm/firecracker/build.py#L215) — `drop_managed_certificates`, `rebuild_trust_store` at L252.
 8. <a id="source-8"></a> [Reference builder tests](../../scripts/vm/firecracker/test_build.py#L61) — `TrustStoreTests`.
 9. <a id="source-9"></a> [Real-input check](../../internal/firecracker/assemble_linux_test.go#L125) — `verifyImageContents` from `TestPortableImageAssembly`.
-10. <a id="source-10"></a> [Lima provisioning](../../assets/lima/yoloctl.yaml.tmpl#L93-L120) — minimum CA release, upgrade and failure.
+10. <a id="source-10"></a> [Lima provisioning](../../assets/lima/yoloctl.yaml.tmpl#L98-L125) — minimum CA release, upgrade and failure.
 11. <a id="source-11"></a> [Provisioning tests](../../internal/lima/provision_test.go#L125) — `TestCACertificatesProvisioningUpgrade`.
 12. <a id="source-12"></a> [Lima templates](../../cmd/yoloctl/space.go#L691-L725) — create-time template; a missing instance is created at L775-L784.
 13. <a id="source-13"></a> [nerdctl v2.4.2 release](https://github.com/containerd/nerdctl/releases/tag/v2.4.2) — archive inventory and included tool versions; `go version -m` on the pinned binary members.

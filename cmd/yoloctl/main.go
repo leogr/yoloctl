@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/tui"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -59,6 +60,12 @@ func main() {
 		err := runImportCatalogWorker(ctx, os.Stdin, os.Stdout)
 		stop()
 		os.Exit(classifyError(err))
+	}
+	if len(os.Args) > 1 && os.Args[1] == vmwire.LimaChatCommand {
+		ctx, cancel := commandSignalContext()
+		err := runLimaChatInfrastructure(ctx, os.Args[2:])
+		cancel()
+		os.Exit(controllerInternalStatus(os.Stderr, err))
 	}
 	terminal.UseCompilationCache(hostTerminalCacheDir)
 	ctx, stop := commandSignalContext()

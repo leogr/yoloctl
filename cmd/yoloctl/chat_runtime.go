@@ -426,7 +426,7 @@ func validateManagedServer(cfg *agentbox.Config, r *managedchat.Room) error {
 }
 
 func ensureManagedServer(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box, notice io.Writer) error {
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		return ensureManagedChatService(ctx, space, store, r, boxes)
 	}
 	// The server run this operation creates, starts or reads is the one its
@@ -675,7 +675,7 @@ func managedServerPlanError(plan agentbox.DiffPlan, name, space string) error {
 }
 
 func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbox.Config) (managedchat.Control, *container.Details, error) {
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		return managedchat.Control{}, nil, errors.New("this chat operation requires a box-backed server")
 	}
 	var control managedchat.Control
@@ -699,7 +699,7 @@ func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbo
 }
 
 func applyManagedMembership(ctx context.Context, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered, boxes []boxstate.Box) error {
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		return reloadChatService(ctx, spaceenv.Current().Space, store, r, want)
 	}
 	for _, box := range boxes {

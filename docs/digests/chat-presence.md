@@ -25,7 +25,7 @@ owner/mode-checked and strictly decoded as exactly one value. [1](#source-1) [2]
 [3](#source-3)
 
 [FACT] Each refresh reads verified control `status` with a two-second bound.
-Firecracker service rooms verify the VM daemon's peer without looking for a
+VM-service rooms verify the daemon's peer without looking for a
 server box. Box-backed rooms, including Lima, verify the server container
 and compare its ID with inventory. Both require the applied generation and
 configuration to match. Missing, stopped or unverifiable servers and
@@ -117,4 +117,4 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 18. <a id="source-18"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L154-L327) — space view dot and `TestActiveToneBreathesGently`.
 
 19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display (the mark in view.go `composerDivider`); stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.
-20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L61-L92) — `chatServiceControl` binds the selected native scope and verifies the active unit's control peer.
+20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L76-L107) — `chatServiceControl` binds the selected native scope and verifies the active unit's control peer.

@@ -23,14 +23,21 @@ const DefaultChannel = "#space"
 
 type ServerBackend string
 
-const ServerBackendFirecracker ServerBackend = "firecracker-service"
+const (
+	ServerBackendFirecracker ServerBackend = "firecracker-service" // existing on-disk spelling
+	ServerBackendVM          ServerBackend = "vm-service"
+)
+
+func (b ServerBackend) IsService() bool {
+	return b == ServerBackendVM || b == ServerBackendFirecracker
+}
 
 func (b *ServerBackend) UnmarshalJSON(raw []byte) error {
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil || value != string(ServerBackendFirecracker) {
+	if err := json.Unmarshal(raw, &value); err != nil || !ServerBackend(value).IsService() {
 		return errors.New("unknown managed chat server backend")
 	}
-	*b = ServerBackendFirecracker
+	*b = ServerBackend(value)
 	return nil
 }
 
@@ -97,7 +104,7 @@ func (r *Room) Validate() error {
 			return err
 		}
 	}
-	if r.Backend != "" && (r.Schema != 2 || r.Backend != ServerBackendFirecracker) {
+	if r.Backend != "" && (r.Schema != 2 || !r.Backend.IsService()) {
 		return errors.New("unknown managed chat server backend")
 	}
 	if err := r.Server.Validate(); err != nil {

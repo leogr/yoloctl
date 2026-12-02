@@ -39,7 +39,7 @@ func refreshChatProjection(c *Config) error {
 		if err := checkChatMigration(s, room, true); err != nil {
 			return err
 		}
-		if room.ID != p.RoomID || room.Backend == managedchat.ServerBackendFirecracker {
+		if room.ID != p.RoomID || room.Backend.IsService() {
 			return errors.New("the chat service reserves this server box name")
 		}
 		if err := ValidateChatServer(c, managedchat.Box{Name: c.Name, ID: p.BoxID}); err != nil {

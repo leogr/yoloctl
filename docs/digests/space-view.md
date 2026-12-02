@@ -44,7 +44,7 @@ the container ID; an unrelated cgroup becomes a per-box error.
 are in [space view memory](space-view-memory.md). [32](#source-32)
 
 [FACT] The CHAT row comes from the managed room's verified per-account
-connection counts on its box-backed or Firecracker service backend.
+connection counts on its box-backed or VM-service backend.
 Box features and network listeners never create a room.
 See [chat presence](chat-presence.md).
 [10](#source-10)
@@ -121,10 +121,10 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 
 1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L153) — `newSpaceViewCmd`, `runSpaceView`.
 2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L157-L258) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
-3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L29) — host-only registration.
+3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L30) — host-only registration.
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L134-L135) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L275) — typed internal views.
-6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L107-L126) — `checkControllerSpace`.
+6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L108-L127) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L121-L128) — reads are admitted without active-work accounting.
 8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
 9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L263) — frame types, limits and decoder.

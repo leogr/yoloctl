@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/leogr/yoloctl/internal/vmservice"
 )
@@ -60,10 +61,17 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	if err != nil {
 		return false, err
 	}
-	if record == nil && (room.Backend == managedchat.ServerBackendFirecracker || !room.Prepared || !room.RuntimeEnabled) {
+	if record == nil && (room.Backend.IsService() || !room.Prepared || !room.RuntimeEnabled) {
 		return false, nil
 	}
 	client := container.New(space)
+	// Stage 1 supplies the Lima runtime without activating legacy migration there.
+	if native := spaceenv.Current(); native != nil && native.ServiceManager != "microvm" {
+		if record == nil {
+			return false, nil
+		}
+		return false, vmservice.ErrChatServiceUnsupported
+	}
 	if err := chatServiceSupported(ctx, client); err != nil {
 		if record == nil && errors.Is(err, vmservice.ErrChatServiceUnsupported) {
 			return false, nil

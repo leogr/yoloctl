@@ -141,8 +141,8 @@ func (w *presenceWorld) room(p *chatPresence) *spacetelemetry.Room {
 }
 
 func TestChatPresenceRefreshesManagedRoomBackends(t *testing.T) {
-	enabled, supported := newChatServiceRoomsEnabled, chatServiceSupported
-	t.Cleanup(func() { newChatServiceRoomsEnabled, chatServiceSupported = enabled, supported })
+	enabled, supported := newChatServiceRoomsEnabled, portableChatSupported
+	t.Cleanup(func() { newChatServiceRoomsEnabled, portableChatSupported = enabled, supported })
 	newChatServiceRoomsEnabled = true
 	for _, tc := range []struct {
 		name         string
@@ -155,10 +155,10 @@ func TestChatPresenceRefreshesManagedRoomBackends(t *testing.T) {
 		{name: "Lima box", explicitOpen: true, capability: vmservice.ErrChatServiceUnsupported},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			chatServiceSupported = func(context.Context, *container.Client) error { return tc.capability }
+			portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, tc.capability }
 			store, _ := roomRuntimeFixture(t)
 			backend, err := selectChatRoomBackend(t.Context(), "work", store, tc.explicitOpen)
-			if err != nil || (backend == managedchat.ServerBackendFirecracker) != tc.service {
+			if err != nil || backend.IsService() != tc.service {
 				t.Fatalf("backend = %q, err = %v", backend, err)
 			}
 			w := newPresenceWorld(t)

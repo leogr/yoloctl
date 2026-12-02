@@ -376,7 +376,8 @@ controller matching the CLI build must be running.
 
 After installing a new build, run `yoloctl space upgrade SPACE` to select its
 controller, restart eligible stale sessions and review any box changes. It
-offers to replace a mismatched VM, then asks separately before replacing
+offers to replace a mismatched VM, including a Lima VM with an older chat
+profile. It asks separately before replacing
 containers or restarting running boxes just to apply policy. On a VM you keep,
 stopped boxes stay stopped and get follow-up commands for known changes.
 

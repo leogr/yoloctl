@@ -73,7 +73,8 @@ service for a new room. Existing rooms retain their saved backend. Status
 and member connect observe the unit without starting it. An inactive service
 permits setup; a failed service needs explicit recovery through chat ensure.
 The controller verifies the daemon's PID, executable and mapped identity.
-See [Firecracker chat service](chat-service.md).
+Lima preserves the box-backed first-room path and opens restored service rooms
+through its provisioned profile. See [VM chat service](chat-service.md).
 [15](#source-15) [16](#source-16)
 
 ## Sources
@@ -91,11 +92,11 @@ See [Firecracker chat service](chat-service.md).
 8. <a id="source-8"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L29-L148) — bounded snapshot reads.
 9. <a id="source-9"></a> [Open](../../cmd/yoloctl/chat_open.go#L17) — inspect-first decision.
 
-10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L162-L309) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L309; ensure's refusal `managedServerPlanError` in chat_runtime.go L666; `ServerStatus` in managedchat/status.go L18-L29, set in chat_status.go L100-L112 and printed by `writeChatStatus` in `cmd/yoloctl/chat.go` L185.
+10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L162-L309) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L309; ensure's refusal `managedServerPlanError` in chat_runtime.go L666; `ServerStatus` in managedchat/status.go L19-L30, set in chat_status.go L103-L115 and printed by `writeChatStatus` in `cmd/yoloctl/chat.go` L185.
 11. <a id="source-11"></a> [Temporary directory regressions](../../internal/agentbox/chat_env_test.go#L86-L209) — generated maps, conflicts, envelope cases, Diff and the start preflight, the unchanged literal; native `TestChatServerTemporaryDirectoryIsDeploymentDrift` in cmd/yoloctl/chat_server_tmpdir_test.go: an older server verifies, connects and shows status drift, ensure's decision refuses it, and explicit recreation replaces it.
 
 12. <a id="source-12"></a> [Native chat environment](../../internal/agentbox/openshell_chat_environment_linux.go#L10-L45) — `retainChatEnvironment`; called after chat option assembly in `openshell_create_linux.go`. `openshell_chat_environment_linux_test.go` covers actual plan/bootstrap, account secrecy, reserved collisions and unchanged no-injection/server selection.
 13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L814) — `runControllerChatRuntime` and `warmChatServer` call `warmBoxBeforeEffects` with `defaultCreationContext`; `TestNativeChatPrewarmRetainsCachedImageBeforeApply` in cmd/yoloctl/chat_native_warm_test.go (integration tree `ea2671d0`).
 14. <a id="source-14"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L731-L756) — `waitManagedServer`.
-15. <a id="source-15"></a> [Firecracker backend](../../cmd/yoloctl/chat_service.go#L28) — selection, status, launch and reload. The host opener's upgrade remedy is in chat_open.go.
-16. <a id="source-16"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux_amd64.go.
+15. <a id="source-15"></a> [Backend selection](../../cmd/yoloctl/chat_service.go#L29) — selection, status, launch and reload. The host opener's upgrade remedy is in chat_open.go.
+16. <a id="source-16"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux.go.

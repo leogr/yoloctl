@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64)
+
 package vmguest
 
 import (
@@ -150,7 +152,7 @@ func mountChatSandbox(root string, uid, gid int, projections []chatSandboxMount)
 			if source.Mode&unix.S_IFMT != unix.S_IFDIR || source.Uid != uint32(uid) || source.Gid != uint32(gid) || source.Mode&0o077 != 0 {
 				return fmt.Errorf("chat sandbox projection has unsafe owner or mode: %s", projection.path)
 			}
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := makeChatSandboxMountDirectory(target); err != nil {
 				return err
 			}
 		}
@@ -173,6 +175,14 @@ func mountChatSandbox(root string, uid, gid int, projections []chatSandboxMount)
 		return err
 	}
 	return unix.Mount("", root, "", unix.MS_REMOUNT|unix.MS_RDONLY|baseFlags, "")
+}
+
+func makeChatSandboxMountDirectory(target string) error {
+	// Empty mount parents in the one-shot child's private root must be
+	// traversable after dropping root, even under the controller's umask.
+	mask := unix.Umask(0o022)
+	defer unix.Umask(mask)
+	return os.MkdirAll(target, 0o755)
 }
 
 func dropChatSandboxPrivileges(uid, gid int) error {
@@ -225,19 +235,25 @@ func chatSandboxSyscallFilter() []unix.SockFilter {
 	// struct seccomp_data uses offsets 0 for nr, 4 for arch, 16 for arg0.
 	filter := []unix.SockFilter{
 		{Code: load, K: 4},
-		{Code: equal, K: unix.AUDIT_ARCH_X86_64, Jt: 1},
+		{Code: equal, K: chatAuditArchitecture, Jt: 1},
 		{Code: ret, K: unix.SECCOMP_RET_KILL_PROCESS},
 		{Code: load, K: 0},
-		{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: 0x40000000, Jf: 1}, // x32 syscall bit
-		{Code: ret, K: denied},
-		{Code: equal, K: unix.SYS_CLONE3, Jf: 1},
-		{Code: ret, K: unix.SECCOMP_RET_ERRNO | uint32(unix.ENOSYS)},
-		{Code: equal, K: unix.SYS_CLONE, Jf: 4},
-		{Code: load, K: 16},
-		{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: newNamespace, Jf: 1},
-		{Code: ret, K: denied},
-		{Code: ret, K: unix.SECCOMP_RET_ALLOW},
 	}
+	if chatAuditArchitecture == unix.AUDIT_ARCH_X86_64 {
+		filter = append(filter,
+			unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: 0x40000000, Jf: 1}, // x32 syscall bit
+			unix.SockFilter{Code: ret, K: denied},
+		)
+	}
+	filter = append(filter,
+		unix.SockFilter{Code: equal, K: unix.SYS_CLONE3, Jf: 1},
+		unix.SockFilter{Code: ret, K: unix.SECCOMP_RET_ERRNO | uint32(unix.ENOSYS)},
+		unix.SockFilter{Code: equal, K: unix.SYS_CLONE, Jf: 4},
+		unix.SockFilter{Code: load, K: 16},
+		unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: newNamespace, Jf: 1},
+		unix.SockFilter{Code: ret, K: denied},
+		unix.SockFilter{Code: ret, K: unix.SECCOMP_RET_ALLOW},
+	)
 	for _, call := range []uint32{unix.SYS_UNSHARE, unix.SYS_SETNS, unix.SYS_IO_URING_SETUP, unix.SYS_RECVMSG, unix.SYS_RECVMMSG} {
 		filter = append(filter, unix.SockFilter{Code: equal, K: call, Jf: 1}, unix.SockFilter{Code: ret, K: denied})
 	}

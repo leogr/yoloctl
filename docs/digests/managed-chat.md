@@ -105,7 +105,7 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L22) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L12) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.
-10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L53) — `Room`, `Validate`, `Reidentify`.
+10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L60) — `Room`, `Validate`, `Reidentify`.
 11. <a id="source-11"></a> [No-follow directories](../../internal/safepath/directory.go#L14) — `VerifyPrivateDirectory`, `PrivateDirectory`.
 12. <a id="source-12"></a> [Atomic writes](../../internal/safepath/safepath.go#L166) — `WriteFileOwned`.
 13. <a id="source-13"></a> [Copy options](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.

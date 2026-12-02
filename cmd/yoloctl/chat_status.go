@@ -68,7 +68,7 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 	if ctx.Err() != nil {
 		return result, nil
 	}
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		control, err := statusServiceControlFn(ctx, space, r)
 		if err == nil {
 			var applied managedchat.Applied
@@ -84,6 +84,9 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 		if err != nil {
 			result.SetupRequired = errors.Is(err, errChatServiceStopped)
 			result.VMImageRequired = errors.Is(err, vmservice.ErrChatServiceUnsupported)
+			if result.VMImageRequired {
+				result.VMImageRemedy = err.Error()
+			}
 			result.Pending = append(result.Pending, err.Error())
 		}
 	} else if !exists || server.Config == nil || server.Container == nil {

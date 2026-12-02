@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64)
+
 package vmguest
 
 import (
@@ -35,7 +37,7 @@ func prepareChatClient(ctx context.Context, boot vmwire.Boot, req vmwire.ChatCli
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if room.ID != req.RoomID || room.Backend != managedchat.ServerBackendFirecracker || !room.Prepared || !room.RuntimeEnabled {
+	if room.ID != req.RoomID || !room.Backend.IsService() || !room.Prepared || !room.RuntimeEnabled {
 		return nil, nil, nil, errors.New("chat client has no prepared service room")
 	}
 	if err := store.Verify(room); err != nil {

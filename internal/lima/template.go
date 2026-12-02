@@ -7,6 +7,7 @@ import (
 	"text/template"
 
 	"github.com/leogr/yoloctl/assets"
+	"github.com/leogr/yoloctl/internal/aircrelease"
 	"github.com/leogr/yoloctl/internal/layout"
 )
 
@@ -35,8 +36,10 @@ func TemplateWithBootSettings(mounts []Mount, id string, format bool, cpus int, 
 		CPUs              int
 		Memory            string
 		Disk              string
+		ChatRevision      string
 	}{
 		FormatAccountDisk: format,
+		ChatRevision:      aircrelease.Pinned().Revision,
 		WritableMounts:    strings.TrimRight(MarshalMounts(mounts), "\n"),
 		CPUs:              cpus, Memory: memory, Disk: disk,
 	}

@@ -192,7 +192,7 @@ func (s Store) EnsureBackend(server, human string, inventory Inventory, backend 
 		}
 		r = &Room{Schema: 1, ID: NewID(), DiskID: s.DiskID, Server: Box{server, NewID()}, Channel: DefaultChannel,
 			Generation: 1, Human: Member{ID: NewID(), Name: human}, Backend: backend}
-		if backend == ServerBackendFirecracker {
+		if backend.IsService() {
 			r.Channels = r.ChannelCatalog()
 			r.Schema = 2
 		}

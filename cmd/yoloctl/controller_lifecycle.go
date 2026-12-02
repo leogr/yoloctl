@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -245,9 +246,26 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 						replaced = inst.Disk
 					}
 				}
+				var resumeChat func()
+				defer func() {
+					if resumeChat != nil {
+						resumeChat()
+					}
+				}()
+				if action == "recreate" && (boot.VM.Backend == "lima" || boot.VM.Backend == "") {
+					if err := prepareLimaChatMedia(cmd.Context()); err != nil {
+						return fmt.Errorf("could not prepare Lima chat media. Old VM retained: %w", err)
+					}
+					resume, err := quiesceLimaChatForReplacement(cmd.Context(), boot, cmd.ErrOrStderr())
+					if err != nil {
+						return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w. To replace it, %s", err, limaChatReplacementRemedy(space))
+					}
+					resumeChat = resume
+				}
 				if err := deleteSpaceRuntime(cmd.Context(), space, cmd.ErrOrStderr()); err != nil {
 					return err
 				}
+				resumeChat = nil // the old VM no longer exists
 				if action == "destroy" {
 					if err := vmhost.New().DeleteAccountDisk(cmd.Context(), boot.DiskID); err != nil {
 						return fmt.Errorf("delete persistent disk (bootstrap retained for retry): %w", err)
@@ -461,3 +479,6 @@ func newSpaceOperationCmd() *cobra.Command {
 	}
 	return cmd
 }
+
+// Tests replace the media fetch to exercise replacement without network access.
+var prepareLimaChatMedia = lima.PrepareChatMedia

@@ -47,9 +47,6 @@ func LogCommand(c *container.Client, name string, lines int, follow bool) ([]str
 	if e != nil {
 		return nil, e
 	}
-	if !native && vmwire.ChatServiceUnitName(name) {
-		return nil, ErrChatServiceUnsupported
-	}
 	return logArgv(native, name, lines, follow)
 }
 
@@ -109,10 +106,11 @@ func Start(ctx context.Context, c *container.Client, u Unit) error {
 		return e
 	}
 	if vmwire.ChatServiceUnitName(u.Name) {
-		if !native {
-			return ErrChatServiceUnsupported
-		}
 		if _, _, err := vmwire.ChatServiceBinding(u); err != nil {
+			return err
+		}
+		if !native {
+			_, err := limaChatRequest(ctx, c, vmwire.UnitRequest{Action: "start", Unit: u})
 			return err
 		}
 	}
@@ -148,6 +146,10 @@ func Stop(ctx context.Context, c *container.Client, name string) error {
 	if native {
 		_, e = request(ctx, c, vmwire.UnitRequest{Action: "stop", Unit: Unit{Name: name}})
 		return e
+	}
+	if vmwire.ChatServiceUnitName(name) {
+		_, err := limaChatRequest(ctx, c, vmwire.UnitRequest{Action: "stop", Unit: Unit{Name: name}})
+		return err
 	}
 	if e = c.ShellQuiet(ctx, "sudo", "systemctl", "stop", name); e != nil {
 		state, probe := State(ctx, c, name)
@@ -234,7 +236,7 @@ func unitRequestError(action string, err error, stderr string) error {
 	}
 	if action == vmwire.ChatServiceCapabilityAction && errors.As(err, &exit) && exit.ExitCode() == 1 &&
 		strings.TrimSpace(stderr) == "microVM: invalid managed service identity" {
-		return ErrChatServiceUnsupported
+		return chatServiceMissingMedia(true)
 	}
 	return fmt.Errorf("guest service: %w: %s", err, stderr)
 }

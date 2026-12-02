@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/aircrelease"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -87,15 +88,17 @@ func TestSpaceUpgradeVMReplacementUsesTheExistingSelections(t *testing.T) {
 	t.Run("lima", func(t *testing.T) {
 		t.Setenv("YOLOCTL_HOME", t.TempDir())
 		boot, _ := resourceSpaceFixture(t)
+		profile := "provision:\n- mode: system\n  script: |\n    # yoloctl-chat-profile: " + aircrelease.Pinned().Revision + "\n"
 		for _, tc := range []struct {
 			name, desired, instance string
 			reason                  string
 			note                    string
 		}{
-			{name: "matching pins", desired: pinnedStack, instance: pinnedStack, note: "not detectable"},
+			{name: "matching pins", desired: pinnedStack, instance: pinnedStack + profile, note: "not detectable"},
+			{name: "missing chat profile", desired: pinnedStack, instance: pinnedStack, reason: "lacks this build's pinned chat profile"},
 			{name: "other pins", desired: pinnedStack, instance: otherStack, reason: "pinned to other versions"},
 			{name: "unpinned space", desired: pinnedStack, instance: "containerd:\n  system: true\n", reason: "unpinned"},
-			{name: "unpinned build", desired: "containerd:\n  system: true\n", instance: otherStack, note: "not detectable"},
+			{name: "unpinned build", desired: "containerd:\n  system: true\n", instance: otherStack + profile, note: "not detectable"},
 			{name: "unprovable", desired: pinnedStack, instance: "base: [template:external]\n", note: "could not prove this space's Lima stack"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

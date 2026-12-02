@@ -19,7 +19,7 @@ literal `~/` in the archive path to the host user's home directory. [1](#source-
 [FACT] Export takes the host lifecycle lock, requires the selected controller
 build, and temporarily starts a stopped VM. It drains admission and requires
 stopped workloads; `--stop` explicitly stops consumers through shared teardown.
-[Firecracker chat writers](chat-service.md) also follow this drain.
+[VM chat writers](chat-service.md) also follow this drain.
 The native exporter takes the VM operation lock and verifies native storage.
 Export refuses while a [data disk grow](data-disk-grow.md) is pending, since
 its temporary start would perform it [17](#source-17).
@@ -75,7 +75,7 @@ within the fresh disk scope and generates new native credentials. Only private
 regular files/directories are accepted for chat data; links and missing roots
 fail. Differing partial data is retained for inspection. The state foundation
 does not apply live membership or start a server. A service room restores as
-a service on Firecracker or a chat box on Lima. [15](#source-15) [16](#source-16)
+a service on Firecracker or on freshly provisioned Lima. [15](#source-15) [16](#source-16)
 [19](#source-19)
 
 [FACT] A private host initialization seed and checked `import-state.tar` remain
@@ -122,4 +122,4 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L128-L130) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
-19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L62) — `ImportedChatRoom`.
+19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom`.

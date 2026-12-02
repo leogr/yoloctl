@@ -10,6 +10,7 @@ type Status struct {
 	// observation. A host opener must not turn ambiguous reads into recovery.
 	SetupRequired   bool           `json:"setup_required,omitempty"`
 	VMImageRequired bool           `json:"vm_image_required,omitempty"`
+	VMImageRemedy   string         `json:"vm_image_remedy,omitempty"`
 	Server          *ServerStatus  `json:"server,omitempty"`
 	Members         []MemberStatus `json:"members,omitempty"`
 	Pending         []string       `json:"pending,omitempty"`

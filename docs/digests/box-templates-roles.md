@@ -58,7 +58,7 @@ clears the affected role and leaves other channel assignments in place.
 
 [FACT] Independent import remaps the channel, member and declaration IDs while
 retaining frozen role bytes and digests. The imported space can deliver them
-without the source role library. The Firecracker chat service reads the strict
+without the source role library. The VM chat service reads the strict
 room document from its VM start program, so new role-aware declarations need
 the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 
@@ -66,7 +66,7 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 
 1. <a id="source-1"></a> [Qualified library selection](../../internal/boxtemplate/catalog.go#L132).
 2. <a id="source-2"></a> [Whole-item publication](../../internal/boxtemplate/publish.go#L19).
-3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L28).
+3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L29).
 4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L145).
 5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L309).
 6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1950).
@@ -74,8 +74,8 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 8. <a id="source-8"></a> [Role-aware profile prompt](../../cmd/yoloctl/agent_prompt.go#L9).
 9. <a id="source-9"></a> [Exact channel role assignment](../../cmd/yoloctl/box_role.go#L194).
 10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L195).
-11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L197).
-12. <a id="source-12"></a> [Guest chat service reads the room](../../internal/vmguest/chat_service_linux_amd64.go#L80).
+11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L204).
+12. <a id="source-12"></a> [Guest chat service reads the room](../../internal/vmguest/chat_service_linux.go#L83).
 13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L22).
 14. <a id="source-14"></a> [Channel role lifecycle test](../../internal/managedchat/channel_roles_test.go#L15).
 15. <a id="source-15"></a> [Operator preset](../../cmd/yoloctl/agentbox_operator.go#L16).

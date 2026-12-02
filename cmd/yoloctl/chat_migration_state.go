@@ -65,7 +65,7 @@ func readChatMigration(store managedchat.Store, room *managedchat.Room) (*chatMi
 	if record.Restoring && (record.ServiceMayRun || room.Backend != "") {
 		return nil, errors.New("managed chat migration cannot restore a provisional service")
 	}
-	if room.Backend == managedchat.ServerBackendFirecracker {
+	if room.Backend.IsService() {
 		if !record.ServiceMayRun {
 			return nil, errors.New("managed chat service marker precedes its migration record")
 		}

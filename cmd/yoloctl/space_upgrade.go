@@ -40,7 +40,7 @@ you may need to restore the box-backed room into a separate space.
 
 First, upgrade checks whether the space's VM matches this build: on
 Firecracker, whether it uses this build's default VM image; on Lima, whether
-its container stack uses this build's pins. Other Lima template changes are
+its container stack and chat provisioning use this build's pins. Other Lima template changes are
 not detectable and are reported as such. When the VM does not match, upgrade
 shows why and asks before running space recreate (with --update-vm-image on
 Firecracker); the box review then continues on the new VM.`,

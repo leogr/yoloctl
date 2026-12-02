@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -323,6 +324,11 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	}
 	if err := cliRunStep(ctx, "Installing controller binary", func(ctx context.Context) error { return session.EnsureVMBinary(ctx, container.New(boot.Name)) }); err != nil {
 		return err
+	}
+	if boot.VM.Backend == "lima" || boot.VM.Backend == "" {
+		if err := lima.ProvisionChat(ctx, boot.Name, errw); err != nil {
+			return fmt.Errorf("provision Lima chat profile: %w. If provisioning keeps failing, %s", err, limaChatReplacementRemedy(boot.Name))
+		}
 	}
 	if boot.Bundle != identity {
 		boot.Bundle, boot.Generation = identity, rand.Text()

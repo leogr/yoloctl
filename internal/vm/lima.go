@@ -21,6 +21,9 @@ func (limaDriver) ValidateInstancePaths(name string) error {
 	return lima.ValidateInstancePaths(name)
 }
 func (d limaDriver) Create(ctx context.Context, name string, spec vmapi.Spec) error {
+	if err := lima.PrepareChatMedia(ctx); err != nil {
+		return err
+	}
 	return d.Client.Create(ctx, name, lima.TemplateWithBootSettings(spec.Mounts, spec.DiskID, spec.Format, spec.CPUs, spec.Memory, spec.Disk))
 }
 func (d limaDriver) Stop(ctx context.Context, name string, force bool) error {

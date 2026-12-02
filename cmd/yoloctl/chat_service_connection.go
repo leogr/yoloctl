@@ -117,5 +117,5 @@ func (c *managedChatConnection) runChatServiceClient(ctx context.Context, argv [
 		return err
 	}
 	req.DiskID, req.RoomID, req.LaunchID = c.Room.DiskID, c.Room.ID, c.service.LaunchID
-	return vmservice.RunChatClient(ctx, req, in, out, notice)
+	return vmservice.RunChatClient(ctx, container.New(c.space), req, in, out, notice)
 }

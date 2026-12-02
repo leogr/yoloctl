@@ -54,8 +54,8 @@ func newSpaceImportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "import SPACE [ARCHIVE.tar.gz]", Short: "Restore a backup into a new space", Long: `Validate a space archive, allocate a fresh native disk and restore declarations
 and account files. Managed chat data and desired membership are retained with
 new room identities and credentials; runtime application remains pending.
-A Firecracker service room restores as a service on Firecracker or a
-confined chat box on Lima. Open the room explicitly to start its server.
+A VM-service room restores as a service on Firecracker or on freshly
+provisioned Lima. Open the room explicitly to start its server.
 Selected audit rule source/order/selection is retained, with auditing disabled;
 tools/logs are excluded and explicit audit enable revalidates the restored rules.
 SPACE must not exist and its name must use 1–16 ASCII characters.

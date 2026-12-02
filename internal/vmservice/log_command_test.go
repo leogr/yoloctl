@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
@@ -37,6 +38,33 @@ func TestLogArgvController(t *testing.T) {
 	}
 	if _, err := logArgv(true, vmwire.ControllerUnitName, 20, false); !errors.Is(err, ErrControllerInVMLog) {
 		t.Fatalf("microVM controller: %v", err)
+	}
+}
+
+func TestLogCommandLimaChatServiceUsesJournal(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const diskID = "11111111111111111111111111111111"
+	boot := &spaceconfig.Bootstrap{
+		SchemaVersion: spaceconfig.BootstrapVersion,
+		Name:          "fixture",
+		DiskID:        diskID,
+		DiskUUID:      "fixture-disk-uuid",
+		UID:           1000,
+		GID:           1000,
+		Generation:    "fixture-generation",
+		VM:            spaceconfig.VMSettings{Backend: "lima", CPUs: 2, Memory: "4GiB", Disk: "30GiB"},
+	}
+	if err := boot.Save(); err != nil {
+		t.Fatal(err)
+	}
+	unit, err := vmwire.ChatServiceUnit(diskID, "22222222222222222222222222222222")
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv, err := LogCommand(container.New(boot.Name), unit.Name, 20, true)
+	want := "sudo journalctl --no-pager -o cat -u " + unit.Name + " -n 20 -f"
+	if got := strings.Join(argv, " "); err != nil || got != want {
+		t.Fatalf("Lima chat service log: %q, %v; want %q", got, err, want)
 	}
 }
 

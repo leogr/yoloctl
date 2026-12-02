@@ -257,7 +257,7 @@ func applyChatChannelChange(ctx context.Context, space, method string, input cha
 	if input.Coordinator != nil && !wantOperators[input.Coordinator.MemberID] {
 		return errors.New("the selected coordinator must qualify under the existing space operator grant")
 	}
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		control, err := chatServiceControl(ctx, space, r)
 		if err != nil {
 			return err

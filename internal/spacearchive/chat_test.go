@@ -263,10 +263,7 @@ func TestServiceChatArchiveRestoresChosenBackend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := managedchat.ServerBackend("")
-			if backend == "firecracker" {
-				want = managedchat.ServerBackendFirecracker
-			}
+			want := managedchat.ServerBackendVM
 			if expected.Backend != want || expected.ID == room.ID || expected.Human.ID == room.Human.ID {
 				t.Fatalf("unexpected restored identity or backend %q", expected.Backend)
 			}

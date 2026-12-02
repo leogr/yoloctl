@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -51,7 +52,7 @@ func readSpaceVMReplacement(boot *spaceconfig.Bootstrap) (*spaceVMReplacement, s
 		}
 		return &spaceVMReplacement{reason: reason, args: []string{"space", "recreate", boot.Name, "--update-vm-image"}}, ""
 	}
-	const undetectable = "Lima VM template changes other than its OpenShell provisioning and container-stack pins are not detectable"
+	const undetectable = "Lima VM template changes other than its OpenShell provisioning, container-stack pins and chat profile are not detectable"
 	state, problem := readLimaStackState(boot.Name)
 	switch {
 	case problem != "":
@@ -60,6 +61,11 @@ func readSpaceVMReplacement(boot *spaceconfig.Bootstrap) (*spaceVMReplacement, s
 		return &spaceVMReplacement{reason: "this space's Lima container stack is pinned to other versions than this build's", args: []string{"space", "recreate", boot.Name}}, ""
 	case state == limaStackUnpinnedSpace:
 		return &spaceVMReplacement{reason: "this space's Lima container stack is unpinned and follows the host's Lima default, while this build pins it", args: []string{"space", "recreate", boot.Name}}, ""
+	}
+	if err := lima.CheckChatVMProfile(boot.Name); errors.Is(err, lima.ErrChatVMProfileDiffers) {
+		return &spaceVMReplacement{reason: err.Error(), args: []string{"space", "recreate", boot.Name}}, ""
+	} else if err != nil {
+		return nil, "could not compare Lima chat provisioning: " + err.Error() + "; " + undetectable
 	}
 	return nil, undetectable
 }

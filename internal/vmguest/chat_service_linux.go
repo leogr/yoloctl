@@ -1,3 +1,5 @@
+//go:build linux && (amd64 || arm64)
+
 package vmguest
 
 import (
@@ -82,7 +84,7 @@ func prepareChatService(boot vmwire.Boot, spec vmwire.Unit) (*exec.Cmd, func(), 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if room.ID != roomID || room.Backend != managedchat.ServerBackendFirecracker || !room.Prepared || !room.RuntimeEnabled {
+	if room.ID != roomID || !room.Backend.IsService() || !room.Prepared || !room.RuntimeEnabled {
 		return nil, nil, nil, errors.New("chat service does not own the prepared room")
 	}
 	if err := store.Verify(room); err != nil {

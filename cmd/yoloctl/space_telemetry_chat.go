@@ -67,7 +67,7 @@ func managedRoomTelemetry(r *managedchat.Room, boxes []boxstate.Box, status func
 		byName[b.Name] = b
 	}
 	var serverConfig *agentbox.Config
-	if r.Backend != managedchat.ServerBackendFirecracker {
+	if !r.Backend.IsService() {
 		server, ok := byName[r.Server.Name]
 		switch {
 		case !ok || server.Config == nil:
@@ -129,7 +129,7 @@ func managedPresenceStatus(ctx context.Context, space string, store managedchat.
 	}
 	var control managedchat.Control
 	var serverContainer string
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		control, err = statusServiceControlFn(ctx, space, r)
 	} else {
 		var details *container.Details
@@ -241,7 +241,7 @@ func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.Ru
 	if r == nil {
 		return nil
 	}
-	service := r.Backend == managedchat.ServerBackendFirecracker
+	service := r.Backend.IsService()
 	unavailable := func(why string) *spacetelemetry.Room {
 		return &spacetelemetry.Room{Server: r.Server.Name, Managed: true, VMService: service, Ports: []int{}, Members: []string{}, Error: why}
 	}
@@ -402,7 +402,7 @@ func (p *chatPresence) refresh(ctx context.Context) {
 		return applied, err
 	})
 	cancel()
-	if r.Backend != managedchat.ServerBackendFirecracker && room.Error == "" && verified != states[r.Server.Name].ID {
+	if !r.Backend.IsService() && room.Error == "" && verified != states[r.Server.Name].ID {
 		// The inventory saw another container than the one the control peer
 		// proved: publish nothing rather than mix identities.
 		return

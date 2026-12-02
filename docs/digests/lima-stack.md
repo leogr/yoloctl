@@ -127,9 +127,9 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 6. <a id="source-6"></a> [Reuse](../../internal/lima/lima.go#L69) — `Ensure`, mount updates.
 7. <a id="source-7"></a> [Resources](../../internal/lima/resources.go#L21) — resource-only update.
 8. <a id="source-8"></a> [Disk attachment](../../internal/lima/disk_yaml.go#L16) — `setInstanceAccountDisk`.
-9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L216-L259) — bundle/disk verification, teardown/recreation.
-10. <a id="source-10"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L158) — `startControllerSpace`.
-11. <a id="source-11"></a> [Adapter](../../internal/vm/lima.go#L23-L25) — current template.
+9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L217-L277) — bundle/disk verification, teardown/recreation.
+10. <a id="source-10"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L159) — `startControllerSpace`.
+11. <a id="source-11"></a> [Adapter](../../internal/vm/lima.go#L23-L28) — current template.
 12. <a id="source-12"></a> [Preservation regression](../../cmd/yoloctl/space_recreate_test.go#L94) — `TestSpaceRecreatePreservesAccountDiskAndManifests`.
 13. <a id="source-13"></a> [nerdctl v2.2.2 creation](https://github.com/containerd/nerdctl/blob/v2.2.2/pkg/cmd/container/create.go) — no privileged-label write.
 14. <a id="source-14"></a> [nerdctl v2.4.2 inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L690) — label-derived boolean.
@@ -145,7 +145,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 
 23. <a id="source-23"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L316) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`; internal/controller/service.go:`ServiceUnit`.
 24. <a id="source-24"></a> [Lima boot order](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.TEMPLATE.d/boot.sh#L64-L180) — distribution boot files run before system provisioning.
-25. <a id="source-25"></a> [Archive qualification](../../assets/lima/yoloctl.yaml.tmpl#L136) — selected archive digest, verified removal and per-boot readiness result.
+25. <a id="source-25"></a> [Archive qualification](../../assets/lima/yoloctl.yaml.tmpl#L141) — selected archive digest, verified removal and per-boot readiness result.
 26. <a id="source-26"></a> [Lima cidata](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/cidata/cidata.go#L126) — `templateArgs` gives the selected archive a generic name.
 27. <a id="source-27"></a> [nerdctl mount options](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/mountutil/mountutil_linux.go#L120-L140) — `readOnlyMountOptions` selects recursive read-only or falls back to plain read-only.
 28. <a id="source-28"></a> [nerdctl recursive read-only support](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/ociruntimeutil/rro_linux.go#L48-L70) — kernel and OCI runtime checks.

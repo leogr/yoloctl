@@ -19,14 +19,15 @@ import (
 )
 
 func TestChatServiceBackendRequiresAnExplicitQualifiedOpen(t *testing.T) {
-	enabled, supported := newChatServiceRoomsEnabled, chatServiceSupported
+	enabled, supported := newChatServiceRoomsEnabled, portableChatSupported
 	newChatServiceRoomsEnabled = true
-	t.Cleanup(func() { newChatServiceRoomsEnabled, chatServiceSupported = enabled, supported })
+	t.Cleanup(func() { newChatServiceRoomsEnabled, portableChatSupported = enabled, supported })
 	uncertain := errors.New("capability reply lost")
 	for _, tc := range []struct {
 		name          string
 		explicit      bool
 		room          string
+		legacyMedia   bool
 		capabilityErr error
 		calls         int
 		want          managedchat.ServerBackend
@@ -34,7 +35,9 @@ func TestChatServiceBackendRequiresAnExplicitQualifiedOpen(t *testing.T) {
 	}{
 		{name: "passive read"},
 		{name: "legacy room", explicit: true, room: "legacy"},
-		{name: "explicit open", explicit: true, calls: 1, want: managedchat.ServerBackendFirecracker},
+		{name: "explicit open", explicit: true, calls: 1, want: managedchat.ServerBackendVM},
+		{name: "legacy Firecracker image", explicit: true, legacyMedia: true, calls: 1, want: managedchat.ServerBackendFirecracker},
+		{name: "portable room on legacy image", room: "portable", legacyMedia: true, calls: 1, wantErr: vmservice.ErrChatServiceUnsupported},
 		{name: "unqualified new room", explicit: true, capabilityErr: vmservice.ErrChatServiceUnsupported, calls: 1},
 		{name: "ambiguous new room", explicit: true, capabilityErr: uncertain, calls: 1, wantErr: uncertain},
 		{name: "unqualified persisted service", room: "service", capabilityErr: vmservice.ErrChatServiceUnsupported, calls: 1, wantErr: vmservice.ErrChatServiceUnsupported},
@@ -43,14 +46,17 @@ func TestChatServiceBackendRequiresAnExplicitQualifiedOpen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store, inventory := roomRuntimeFixture(t)
 			var probes int
-			chatServiceSupported = func(context.Context, *container.Client) error {
+			portableChatSupported = func(context.Context, *container.Client) (bool, error) {
 				probes++
-				return tc.capabilityErr
+				return !tc.legacyMedia, tc.capabilityErr
 			}
 			if tc.room != "" {
 				var backend managedchat.ServerBackend
-				if tc.room == "service" {
+				switch tc.room {
+				case "service":
 					backend = managedchat.ServerBackendFirecracker
+				case "portable":
+					backend = managedchat.ServerBackendVM
 				}
 				if _, err := store.EnsureBackend("", "person", inventory, backend); err != nil {
 					t.Fatal(err)
@@ -100,10 +106,10 @@ func TestChatServiceExplicitOpenReachesEffectGateWithoutAnImageRequest(t *testin
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, _ := roomRuntimeFixture(t)
 	oldStore, oldResolver := nativeChatStoreFn, newBoxStateResolver
-	enabled, supported := newChatServiceRoomsEnabled, chatServiceSupported
+	enabled, supported := newChatServiceRoomsEnabled, portableChatSupported
 	t.Cleanup(func() {
 		nativeChatStoreFn, newBoxStateResolver = oldStore, oldResolver
-		newChatServiceRoomsEnabled, chatServiceSupported = enabled, supported
+		newChatServiceRoomsEnabled, portableChatSupported = enabled, supported
 	})
 	nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
 	newBoxStateResolver = func() boxstate.Resolver {
@@ -115,7 +121,7 @@ func TestChatServiceExplicitOpenReachesEffectGateWithoutAnImageRequest(t *testin
 		}
 	}
 	newChatServiceRoomsEnabled = true
-	chatServiceSupported = func(context.Context, *container.Client) error { return nil }
+	portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, nil }
 	state := &imageWarmState{enabled: true}
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
 	beforeWrite := errors.New("fixture stopped before a native mutation")
@@ -183,6 +189,55 @@ func TestChatExplicitOpenFieldOnlyBelongsToEnsure(t *testing.T) {
 					t.Fatalf("method accepted the ensure-only field: handled=%v error=%v", handled, err)
 				}
 			})
+		}
+	}
+}
+
+func TestChatOpenKeepsMediaRemedyWithAnUnsettledArchive(t *testing.T) {
+	store, inventory := roomRuntimeFixture(t)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: managedchat.ServerBackendVM}, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = store.CreateChannel(room.ID, "#review", room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = store.ArchiveChannel(room.ID, room.ChannelCatalog()[1].ID, "5828f45c-8d70-4ecd-83e4-73a24efd1c23", room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := statusServiceControlFn
+	t.Cleanup(func() { statusServiceControlFn = previous })
+	const remedy = "recreate the Lima space to install its chat profile"
+	statusServiceControlFn = func(context.Context, string, *managedchat.Room) (managedchat.Control, error) {
+		return managedchat.Control{}, chatUnsupportedStatus{message: remedy}
+	}
+	status, err := observeManagedChatRoom(t.Context(), "work", store, room, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Pending) != 2 || !strings.Contains(status.Pending[0], "explicit chat ensure") || status.Pending[1] != remedy {
+		t.Fatalf("expected both status observations, got %+v", status.Pending)
+	}
+	raw, err := json.Marshal(status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observed managedchat.Status
+	if err := json.Unmarshal(raw, &observed); err != nil {
+		t.Fatal(err)
+	}
+	for _, passive := range []bool{false, true} {
+		_, err := inspectOrEnsureChat(t.Context(), chatRuntimeRequest{}, passive,
+			func(_ context.Context, method string, _ chatRuntimeRequest) (managedchat.Status, error) {
+				if method != "chat.status" {
+					t.Fatalf("open attempted %s with unsupported media", method)
+				}
+				return observed, nil
+			})
+		if !errors.Is(err, vmservice.ErrChatServiceUnsupported) || err.Error() != remedy {
+			t.Fatalf("passive=%v open returned %v, want %q", passive, err, remedy)
 		}
 	}
 }

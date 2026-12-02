@@ -88,4 +88,4 @@ never every connection of the account. [14](#source-14)
 12. <a id="source-12"></a> [Pre-write refusal](../../internal/chatstream/client.go#L344-L432) — `localRejection`, `exchange`, `driver.send`.
 13. <a id="source-13"></a> [Refusal regressions](../../internal/chatstream/local_rejection_test.go#L131-L295) — `TestChannelsPreWriteRejectionKeepsTheStream` runs `channelDriver.run` with a synthetic peer; `TestChannelsWrittenSendFailuresStayUncertain`.
 14. <a id="source-14"></a> [Availability controls](../../internal/chatstream/availability.go#L1) — `availabilityAction`, `availabilityNumeric`, `patchSelfMembers`; protocol.go `decodeChannelRequest`/`FilterChannels`; `TestRealAIRCHumanAvailability` in airc_availability_integration_test.go exercises the managed filter with pinned binaries.
-15. <a id="source-15"></a> [View reconnection](../../cmd/yoloctl/chat_open.go#L58) — `openChatHeader` and `inspectOrEnsureChat`; chat_view.go `reconnect` and `start`.
+15. <a id="source-15"></a> [View reconnection](../../cmd/yoloctl/chat_open.go#L61) — `openChatHeader` and `inspectOrEnsureChat`; chat_view.go `reconnect` and `start`.

@@ -1,8 +1,10 @@
-//go:build linux && !amd64
+//go:build linux && !amd64 && !arm64
 
 package vmguest
 
 import (
+	"context"
+	"io"
 	"os"
 	"os/exec"
 
@@ -28,3 +30,17 @@ func runChatServiceChild(_ []string) error {
 func prepareChatService(_ vmwire.Boot, _ vmwire.Unit) (*exec.Cmd, func(), func(), error) {
 	return nil, nil, nil, chatServiceAvailable()
 }
+
+func LimaChatChild([]string) error            { return chatServiceAvailable() }
+func LimaChatProvisionState() (string, error) { return "absent", nil }
+func InstallLimaChatProfile(io.Reader) error  { return chatServiceAvailable() }
+func LimaChatUnit(_ context.Context, _ vmwire.Boot, req vmwire.UnitRequest) (string, error) {
+	if req.Action == vmwire.ChatServiceCapabilityAction {
+		return vmwire.ChatServiceUnavailable, nil
+	}
+	return "", chatServiceAvailable()
+}
+func LimaChatServer(context.Context, vmwire.Boot, string, string) error {
+	return chatServiceAvailable()
+}
+func LimaChatClient(context.Context, vmwire.Boot, string) error { return chatServiceAvailable() }

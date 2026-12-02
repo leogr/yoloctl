@@ -84,7 +84,7 @@ Under `-race` the tests that assert the real render deadline are skipped.
 
 ## Sources
 
-1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L54) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
+1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L55) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
 2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render` (`admit.RendererSource`, then `withStandIns`).
 3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L192) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
 4. <a id="source-4"></a> [Client and cache](../../internal/mermaid/client.go#L157) — `Render`, `exchange`, `startLocked` (L89), `onHost`; cache.go `resultCache` (L36).

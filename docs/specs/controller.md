@@ -159,6 +159,10 @@ named participant connections, while human view/settings and arbitrary server
 execution/attachment remain host-only. [6](#source-6) [7](#source-7) [8](#source-8)
 [22](#source-22) [23](#source-23)
 
+[FACT] The fixed VM chat service uses the verified guest profile on Lima and
+the selected guest image on Firecracker. The controller checks daemon identity
+before it opens a human stream. See [VM chat service](../digests/chat-service.md).
+
 [FACT] The finite read-only `chat.channel.catalog` operation returns one verified
 native desired manifest with an explicit runtime-unobserved discriminator.
 It performs no room reread, runtime-wide inventory, mutation lock, repair or

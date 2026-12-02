@@ -1,10 +1,12 @@
-# Firecracker chat service
+# VM chat service
 
-Verification: `f03dde9af84af53112fea0d9d82616ee73c53c2e` and accompanying changes.
+Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes.
 
 [FACT] An explicit human open selects the service backend for a fresh room on
-a qualified Firecracker image. The room records the backend on its native
-disk. The fixed unit owns the selected disk and room and uses the pinned
+a qualified Firecracker image. New service declarations use `vm-service` on the native disk. Existing
+`firecracker-service` declarations keep their spelling. A Firecracker v2
+launcher still uses its existing marker, and needs current media to open a
+portable room. The fixed unit owns the selected disk and room and uses the pinned
 guest AIRC binaries. The old-image capability response leaves a new room on
 the box path; persisted service rooms on old media require a VM image update.
 Status and membership reads do not start a daemon. An ordinary open observes
@@ -12,7 +14,8 @@ a failed service for inspection. Explicit chat ensure can recover it.
 A layout restore checks readiness before it opens a stream. A missing or
 stopped room leaves Reopen chat in the pane. Loss of readiness during
 initial stream admission also offers Reopen chat. Only an explicit open can
-request setup. [1](#source-1) [8](#source-8)
+request setup. When service media is unsupported, the opener shows the media
+remedy even if the room also has a pending channel operation. [1](#source-1) [8](#source-8)
 
 [FACT] The controller proves the daemon's executable, PID and mapped UID/GID
 on the private control socket and checks its applied room generation. The
@@ -26,7 +29,7 @@ and syscall restrictions match the daemon's confinement. [2](#source-2)
 [FACT] Features, JSONL stream, artifact upload and artifact download are the
 four client operations. The controller keeps the same typed message and
 artifact checks used for box rooms. The guest verifies downloaded bytes before
-writing a frame. A client exits on controller disconnect. The daemon owns the
+writing a frame. A client exits on controller disconnect. The unit owns the
 lifetime of their shared cgroup; it is retired before another launch can use
 the endpoints. The daemon is independent of client and controller restarts.
 Its output is available through `space logs --unit` with its exact unit name.
@@ -36,11 +39,11 @@ Its output is available through `space logs --unit` with its exact unit name.
 service writer, even with no running boxes. `--stop` signals the selected
 unit and waits for its retirement before the export verifies an empty group.
 The archive keeps the backend marker and durable room data. Import prepares a
-service room on Firecracker and a box-backed room on Lima, with identities
+service room on Firecracker or on freshly provisioned Lima, with identities
 and credentials recreated for the destination disk. [6](#source-6)
 [7](#source-7) [9](#source-9)
 
-[FACT] Only `space upgrade` moves an existing box-backed room. Native
+[FACT] Only `space upgrade` moves an existing box-backed room on qualified Firecracker. Native
 admission pins the room and old writer, stops it, and saves a cold backup of
 its declaration, database and artifacts on the native disk. The old box
 declaration is withdrawn before staging the service backend. The controller
@@ -55,18 +58,26 @@ forward. An
 export from before the upgrade can restore the box-backed snapshot into a
 separate space through that backup time. [10](#source-10) [11](#source-11)
 
+[FACT] Lima hosts stage the architecture-matched AIRC archive before VM
+replacement. The guest verifies it against the release pin and publishes an
+executable receipt on a freshly provisioned VM. A controller-only update
+leaves absent profiles absent. Lima uses a transient systemd unit with a
+cgroup-bound client start, and reads its journal for `space logs --unit`.
+First-room setup and existing box-room routing on Lima still use the chat
+box. [Lima service provisioning and runtime](lima-chat-service.md)
+
 ## Sources
 
-1. <a id="source-1"></a> [Selection and control](../../cmd/yoloctl/chat_service.go#L28) — `selectChatRoomBackend`, `chatServiceControlForProcess`, `ensureManagedChatService`; `chatEnsurePayload` in chat_runtime.go.
+1. <a id="source-1"></a> [Selection and control](../../cmd/yoloctl/chat_service.go#L29) — `selectChatRoomBackend`, `chatServiceControlForProcess`, `ensureManagedChatService`; `chatEnsurePayload` in chat_runtime.go.
 2. <a id="source-2"></a> [Controller peer](../../cmd/yoloctl/chat_service_connection.go#L21) — `openChatServiceConnection`, `verifyChatServiceConnection`, `chatServiceClientOperation`.
-3. <a id="source-3"></a> [Client admission](../../internal/vmguest/chat_client_control_linux_amd64.go#L189) — `runChatClient`, `serveChatClient`; unit cgroup cleanup in units_linux.go.
-4. <a id="source-4"></a> [Private client](../../internal/vmguest/chat_client_linux_amd64.go#L84) — `runChatClientChild`, `chatClientArgv`, `downloadChatArtifact`; `enterChatSandbox` in chat_sandbox_linux_amd64.go.
+3. <a id="source-3"></a> [Client admission](../../internal/vmguest/chat_client_control_linux.go#L191) — `runChatClient`, `serveChatClient`; unit cgroup cleanup in units_linux.go.
+4. <a id="source-4"></a> [Private client](../../internal/vmguest/chat_client_linux.go#L86) — `runChatClientChild`, `chatClientArgv`, `downloadChatArtifact`; `enterChatSandbox` in chat_sandbox_linux.go.
 5. <a id="source-5"></a> [Service logs](../../internal/vmservice/service.go#L39) — `LogCommand` and `logArgv`.
 6. <a id="source-6"></a> [Export handoff](../../cmd/yoloctl/space_archive_internal.go#L91) — `exportNativeSpace`; `quiesceChatForArchive`, `chatArchiveGroupEmpty` in internal/vmguest/chat_archive_linux.go.
-7. <a id="source-7"></a> [Import refusal](../../internal/managedchat/model.go#L197) — `Room.Reidentify`; durable state in internal/spacearchive/chat.go.
+7. <a id="source-7"></a> [Import refusal](../../internal/managedchat/model.go#L204) — `Room.Reidentify`; durable state in internal/spacearchive/chat.go.
 
 8. <a id="source-8"></a> [Ready-only restore](../../cmd/yoloctl/chat_open.go#L17) — `inspectOrEnsureChat`, `openChatHeader`; `reopenAll` in internal/tui/layout_restore.go; `TestChatPassiveRestoreLosingReadinessOffersReopen` in cmd/yoloctl/chat_passive_restore_test.go.
 
-9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L62) — `ImportedChatRoom` is shared by the host seed and native restorer.
-10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L51) — `migrateChatRoom`, `verifyMigratedChat`.
+9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom` is shared by the host seed and native restorer.
+10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L52) — `migrateChatRoom`, `verifyMigratedChat`.
 11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L40) — `readChatMigration`, `backupMigrationChat`.

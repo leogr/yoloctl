@@ -157,7 +157,7 @@ drops container-only state, keeping the workdir, account state and separate
 cache. On a qualified Firecracker VM, an existing box-backed chat moves to the
 VM service before box planning and keeps its room and credentials. Other chat
 server boxes are handled last and the restored room must report ready. See
-[Firecracker chat service](../digests/chat-service.md) for backup and recovery.
+[VM chat service](../digests/chat-service.md) for backup and recovery.
 Stopped boxes with known drift stay stopped and get a follow-up
 command. Declined changes are warnings and preserve success when no other work
 is unresolved or fails. Unavailable actions, unanswered prompts and other

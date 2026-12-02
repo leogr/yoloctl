@@ -13,8 +13,8 @@ released before box planning, prompts or requests. [1](#source-1) [6](#source-6)
 upgrade compares the VM with this build using install advice's read-only
 selections. A Firecracker VM matches when its recorded image is this build's
 published default image. A Lima VM matches when its effective container-stack
-archives equal this build's template pins. Upgrade reports problems proving
-the Lima archives, and other Lima template differences, as not detectable. It
+archives and declared chat profile match this build's template pins. Upgrade
+reports unproved archives and other Lima template differences as not detectable. It
 never boots, prepares or downloads media for this check. For a mismatch,
 upgrade shows the reason and recreate command and asks once, default No, on
 terminal input and stderr. A yes runs the compatibility repair's `space
@@ -89,7 +89,7 @@ without a retry prompt. A later explicit invocation reads state again.
 
 ## Sources
 
-1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L72) — `hostControllerLifecycle`.
+1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`.
 2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L150) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox`, `runSpaceUpgrade`, `recheckSpaceUpgradeRow`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L161) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L98) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
@@ -97,7 +97,7 @@ without a retry prompt. A later explicit invocation reads state again.
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L97) — `finishRepairedSpaceUpgrade`.
 7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2535) — `newAgentboxRestartCmd` and `recreateAgentbox`.
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L87) — `Recreate`.
-9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L39) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
+9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
 11. <a id="source-11"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L52) — `readUpgradeTarget` binds the helper check to the inspected container.
 12. <a id="source-12"></a> [openshell_native_linux.go](../../internal/agentbox/openshell_native_linux.go#L50) — `OpenShellHelperNeedsRecreate` verifies the native runtime record.

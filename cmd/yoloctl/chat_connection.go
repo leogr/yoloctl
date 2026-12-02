@@ -56,7 +56,7 @@ func openManagedChatConnectionWith(ctx context.Context, space string, store mana
 	if err := agentbox.CheckChatMigration(store, room); err != nil {
 		return nil, err
 	}
-	if room.Backend == managedchat.ServerBackendFirecracker {
+	if room.Backend.IsService() {
 		return openChatServiceConnection(ctx, space, store, room)
 	}
 	cfg, err := ops.load(space, room.Server.Name)

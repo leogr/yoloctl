@@ -24,6 +24,7 @@ var errChatServiceStopped = errors.New("managed chat service is stopped; run cha
 var newChatServiceRoomsEnabled = true
 
 var chatServiceSupported = vmservice.ChatSupported
+var portableChatSupported = vmservice.ChatPortable
 
 func selectChatRoomBackend(ctx context.Context, space string, store managedchat.Store, explicitOpen bool) (managedchat.ServerBackend, error) {
 	room, err := store.Load()
@@ -37,18 +38,32 @@ func selectChatRoomBackend(ctx context.Context, space string, store managedchat.
 	} else if !newChatServiceRoomsEnabled || !explicitOpen {
 		return "", nil
 	}
-	err = chatServiceSupported(ctx, container.New(space))
+	// A Lima profile is usable for restored service rooms. First-room routing
+	// on Lima is unchanged until the service-only creation stage activates.
+	if native := spaceenv.Current(); !persisted && native != nil && native.ServiceManager != "microvm" {
+		return "", nil
+	}
+	portable, err := portableChatSupported(ctx, container.New(space))
 	if errors.Is(err, vmservice.ErrChatServiceUnsupported) && !persisted {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
+	if persisted {
+		if room.Backend == managedchat.ServerBackendVM && !portable {
+			return "", fmt.Errorf("%w. Recreate the Firecracker space with --update-vm-image", vmservice.ErrChatServiceUnsupported)
+		}
+		return room.Backend, nil
+	}
+	if portable {
+		return managedchat.ServerBackendVM, nil
+	}
 	return managedchat.ServerBackendFirecracker, nil
 }
 
 func observeChatServiceUnit(ctx context.Context, c *container.Client, r *managedchat.Room) (vmwire.UnitProcess, error) {
-	if err := vmservice.ChatSupported(ctx, c); err != nil {
+	if err := vmservice.RequireChatRoomSupport(ctx, c, r.Backend == managedchat.ServerBackendVM); err != nil {
 		return vmwire.UnitProcess{}, err
 	}
 	unit, err := vmwire.ChatServiceUnit(r.DiskID, r.ID)

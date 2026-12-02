@@ -80,6 +80,11 @@ provision:
       useradd -u 2000 -g sandbox -d /home/sandbox -s /bin/bash -m sandbox
     fi
     mkdir -p /etc/yoloctl
+    # yoloctl-chat-profile: {{.ChatRevision}}
+    # This profile is supplied only by the template that creates the VM.
+    if [ ! -e /etc/yoloctl/lima-chat-v1 ]; then
+      (umask 077; printf '%s\n' '{{.ChatRevision}}' > /etc/yoloctl/lima-chat-v1)
+    fi
 
 # 2. VM runtime dependencies. Native OpenShell executables, helper and Rego
 #    are installed from the qualified controller artifacts at box creation.

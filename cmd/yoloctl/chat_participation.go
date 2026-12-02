@@ -199,7 +199,7 @@ func requireChatParticipationServer(ctx context.Context, store managedchat.Store
 	if err != nil {
 		return err
 	}
-	if r.Backend == managedchat.ServerBackendFirecracker {
+	if r.Backend.IsService() {
 		control, err := chatServiceControl(ctx, spaceenv.Current().Space, r)
 		if err != nil {
 			return err

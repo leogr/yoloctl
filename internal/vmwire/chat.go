@@ -12,13 +12,17 @@ const (
 	ChatServiceCapabilityAction = "chat-service-capability"
 	ChatArchiveCheckAction      = "chat-archive-check"
 	ChatArchiveStopAction       = "chat-archive-stop"
-	ChatServiceCapability       = "yoloctl-chat-service/v2"
+	ChatServiceCapability       = "yoloctl-chat-service/v3"
+	ChatServiceLegacyCapability = "yoloctl-chat-service/v2"
 	ChatServiceUnavailable      = "yoloctl-chat-service/unavailable"
 	ChatServiceUnitPrefix       = "yoloctl-chat-"
 
 	// The immutable image supplies these executables before a room can open.
-	GuestAIRCServer = "/usr/local/libexec/yoloctl/aircd"
-	GuestAIRCClient = "/usr/local/libexec/yoloctl/airc"
+	GuestAIRCServer   = "/usr/local/libexec/yoloctl/aircd"
+	GuestAIRCClient   = "/usr/local/libexec/yoloctl/airc"
+	LimaChatCommand   = "chat-service-internal"
+	LimaChatProvision = "/etc/yoloctl/lima-chat-v1"
+	LimaChatReceipt   = "/usr/local/libexec/yoloctl/chat-profile"
 )
 
 const chatServiceAction = "chat-server"

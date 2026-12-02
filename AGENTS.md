@@ -169,7 +169,8 @@ restores the previous one (see [pre-native boxes](docs/digests/pre-native-boxes.
 boxes require explicit starts. Ephemeral workdirs and sessions are lost.
 Firecracker image replacement is explicit: `space recreate --update-vm-image`
 or `--vm-image DIR`. Preserve its prepared/selected checkpoints, pre-teardown
-verification and same-build recovery. `--rollback-vm-image` only recovers a
+verification and same-build recovery. Lima uses fresh VM provisioning for its pinned chat profile. Controller-only
+updates do not install it. `--rollback-vm-image` only recovers a
 pending update with compatible media; it never rolls native data back.
 Automatic cache selection hashes recipe inputs; bump `imageRecipeVersion` when
 assembly logic changes without changing those inputs. See [VM images](docs/digests/vm-images.md).

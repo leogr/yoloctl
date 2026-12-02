@@ -57,8 +57,7 @@ func (b *StoreBundle) ReidentifyImportedChat(diskID, vmBackend string) error {
 }
 
 // ImportedChatRoom is shared by the host seed and the native payload restore.
-// A service archive keeps its backend on Firecracker. A Lima destination can
-// serve the independent copy through the confined box path.
+// A service archive remains service-backed on either newly provisioned VM.
 func ImportedChatRoom(room *managedchat.Room, diskID, vmBackend string) (*managedchat.Room, error) {
 	if room.Backend == "" {
 		return room.Reidentify(diskID)
@@ -72,8 +71,6 @@ func ImportedChatRoom(room *managedchat.Room, diskID, vmBackend string) (*manage
 	if err != nil {
 		return nil, err
 	}
-	if vmBackend == "firecracker" {
-		next.Backend = room.Backend
-	}
+	next.Backend = managedchat.ServerBackendVM
 	return next, next.Validate()
 }
