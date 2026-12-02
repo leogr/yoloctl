@@ -26,7 +26,7 @@ func activityRoom(t *testing.T, w int) (*Model, *[]markdownview.CommandFence, *[
 			Chip: markdownview.Action{Kind: markdownview.IntentRun, Value: strings.TrimPrefix(f.Line, "yoloctl "), Extra: markdownview.ConfirmExtra("yolospace", "d1", "", "")}}, true
 	}
 	m.opts.Run = func(a markdownview.Action) tea.Cmd { ran = append(ran, a); return nil }
-	day := time.Date(2026, 12, 1, 21, 0, 0, 0, time.Local)
+	day := restyleDay()
 	for i, a := range []Activity{
 		{Outcome: ActivityDone, Sentence: "box restart sol5 · by opus · 11 s", Operation: "op-1"},
 		{Outcome: ActivityRunning, Sentence: "box recreate coder started · by leogr", Operation: "op-2"},

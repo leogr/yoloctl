@@ -17,6 +17,13 @@ import (
 // question, one pinned message.
 func restyleID(n int) string { return fmt.Sprintf("11111111-1111-4111-8111-%012d", n) }
 
+// restyleDay is today at 21:00: the room's day separator reads "Today" on
+// any date the tests run ("Yesterday" would hold the word "Yes").
+func restyleDay() time.Time {
+	n := time.Now()
+	return time.Date(n.Year(), n.Month(), n.Day(), 21, 0, 0, 0, time.Local)
+}
+
 func restyleRoom(t *testing.T, w, h int) (*Model, *[]PinRequest) {
 	t.Helper()
 	var pinReqs []PinRequest
@@ -44,7 +51,7 @@ func restyleRoom(t *testing.T, w, h int) (*Model, *[]PinRequest) {
 	m.Update(MembersMsg{Channel: "#build", Members: members[1:4]})
 	m.Update(AgentsMsg{Agents: map[string]string{"mc": "claude", "mo": "claude", "ms": "codex", "ma": "codex"}})
 	m.Update(TopicMsg{Channel: "#space", Text: "Now: AIRC v0.3.0 release + a build leogr can check. Then: UX iterations, then performance (memory, CPU, waiting).", By: "yolo-cla"})
-	day := time.Date(2026, 12, 1, 21, 0, 0, 0, time.Local)
+	day := restyleDay()
 	say := func(ch string, n int, account, nick, text, reply string, min int, pinned bool) {
 		msg := Message{ID: restyleID(n), Channel: ch, Account: account, Nick: nick, Text: text, ReplyTo: reply, Time: day.Add(time.Duration(min) * time.Minute), Delivery: Confirmed}
 		if ch == "#space" {
