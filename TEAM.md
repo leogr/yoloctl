@@ -85,6 +85,9 @@ reviving a retired box from an old example.
   discarded.
 - Check a fact on the exact target right before stating it, or mark it
   unverified. Quota comes only from `box show/list --json`.
+- The former Claude auto memory (shared by the Claude boxes) is in
+  `.yolo-team/MEMORY-TO-REVIEW.md`, outside git; every entry is To be reviewed
+  (leogr, 2026-12-03).
 - Archive rule: a Done row moves to ARCHIVED.md once its commit is pushed (leogr, 2026-12-01).
 - Team process changes only with leogr's explicit approval (skill rule 8).
 - Plans: one architect writes, the other challenges; devs build the accepted
