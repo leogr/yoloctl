@@ -99,6 +99,8 @@ it with the `Team skill:` line of `TEAM.md`.
   where the result goes. Start the message with the owner's `@name`
   ([what wakes an agent](chat.md#what-wakes-an-agent)). A dispatch that asks
   for a result to be posted covers that post: the owner need not ask again.
+- Dispatch each stage to the role `team.md` gives it. A different role needs
+  the person's approval and a dated exception in the team note.
 - Match the task to the agent: hard design and review to the strongest
   model, routine work to the others. Do not leave an agent with spare
   capacity idle while work is waiting.

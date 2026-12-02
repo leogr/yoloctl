@@ -1,4 +1,4 @@
-Team skill: yolo-team 8c7b9f8db32d · adopted 2026-12-02
+Team skill: yolo-team b3c1dfc668b4 · adopted 2026-12-02
 
 The coordinator also keeps a copy of that skill version in `.yolo-team/skill-snapshot/yolo-team/` (it is
 outside commits like the rest of the folder) so it can compare a later version with it.
@@ -78,3 +78,11 @@ reviving a retired box from an old example.
   close with `←` unless the person needs a separate answer.
 - Archive rule: a Done row moves to ARCHIVED.md once its commit is pushed (leogr, 2026-12-01).
 - Team process changes only with leogr's explicit approval (skill rule 8).
+- Plans: one architect writes, the other challenges; devs build the accepted
+  plan. Restored 2026-12-02 for tickets opened from then on; plans already
+  written by devs before that finish as they are. A ticket in Plan names an architect as Owner;
+  the coordinator checks it at every dispatch, and the architects do not review
+  a plan written by a dev unless this note lists an exception.
+- An exception to these roles (for example for capacity) needs leogr's approval
+  first and is listed here with its end date; at that date the rule applies again.
+  Exceptions: none.
