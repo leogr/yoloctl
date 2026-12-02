@@ -54,7 +54,8 @@ retryable by a click. [5](#source-5)
 
 [FACT] The newest image message in view shows its pictures by itself, once
 per file in the view (any request counts), from its last: the image chips of
-it in view when it became the newest image message, at most
+it in view when it became the newest image message (recorded then, also
+while an older request is out), at most
 `seams.image_previews`, each attachment once, kept by position (a tall picture
 that pushes the others out keeps them; one off screen then keeps Show). The
 host's answer asks the next. In view means on the frame about to be drawn while
@@ -85,6 +86,6 @@ the pane relay [6](#source-6).
 2. <a id="source-2"></a> [placeChips](../../internal/chatui/preview_image.go#L921) — the chip's pieces and copy label; transcript.go body cache key.
 3. <a id="source-3"></a> [file_chips_test.go](../../internal/chatui/file_chips_test.go#L16) — kinds, document chip, reference, actions, support; preview_image_test.go for image chips.
 4. <a id="source-4"></a> [prepare.go](../../internal/chatimage/prepare.go#L61) — `Prepare`, `decoderFor`, `FormatGIF`; protocol.go `Format`, `Animated`, `validFormat`; `gifFrames`, `gifBackground`; formats_test.go.
-5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L826) — `drawFramedPreview`, `imageRowsFor`, `showPreview`, `openedChipOnScreen`, `keepOpenedChip` (tests in preview_tall_test.go), `autoPreview`, `autoBatch`, `newestImageChips`, `endAutoBatch`, `answersAutomatic` (with `updateView` in model.go), `autoChip`, `chipFailure`, `notImage` (batch tests in preview_batch_test.go); `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
+5. <a id="source-5"></a> [previewRows](../../internal/chatui/preview_image.go#L826) — `drawFramedPreview`, `imageRowsFor`, `showPreview`, `openedChipOnScreen`, `keepOpenedChip` (tests in preview_tall_test.go), `autoPreview`, `autoBatch`, `newestImageChips`, `endAutoBatch`, `answersAutomatic` (with `updateView` in model.go), `autoChip`, `chipFailure`, `notImage` (batch tests in preview_batch_test.go; the arrival frame while a request is out in preview_arrival_test.go); `chipParts`, `chipState` in file_chips.go; `chipLayout`, `chipSpan`, `sliceLine` in transcript.go; `TestGIFPreviewCaption`, `TestGIFLeavesARowForItsCaption`, `TestRefusedFileOffersNoPreviewAgain`.
 6. <a id="source-6"></a> [image_broker_gif_test.go](../../internal/tui/image_broker_gif_test.go#L35) — the TUI host's ready frame; `TestStandaloneReadyNamesAGIFsFormat` and `TestChatPreviewBridge` in cmd/yoloctl for the standalone chat and the pane relay.
 7. <a id="source-7"></a> [preview_auto_test.go](../../internal/chatui/preview_auto_test.go#L1) — auto-show, limits, the frame at 20–100 columns; image_broker_n_test.go and chat_image_standalone_n_test.go for the hosts.

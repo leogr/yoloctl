@@ -1095,8 +1095,9 @@ type autoBatch struct {
 }
 
 // autoPreview shows the newest image message's pictures by itself, once per
-// file in this view, one request at a time: the autoBatch, asked from its
-// last picture to its first. In view means on the frame about to be drawn
+// file in this view, one request at a time: the autoBatch, recorded when
+// its message appears (even while a request is out) and asked from its last
+// picture to its first. In view means on the frame about to be drawn
 // while the person reads the latest messages (following, no window or Your
 // call view over them): someone reading older messages gets no automatic
 // preview and no rows move under them, and leaving the latest messages ends
@@ -1118,11 +1119,6 @@ func (m *Model) autoPreview() tea.Cmd {
 		// A window, prompt or other view over the messages hides them; a
 		// pane the host said is hidden waits until the host says shown.
 		return nil
-	}
-	for _, p := range m.previews {
-		if p.auto && p.token == "" {
-			return nil // one automatic request at a time
-		}
 	}
 	// The frame about to be drawn, not the last one: a message that just
 	// arrived is in view now. Built again only when something changed.
@@ -1151,7 +1147,12 @@ func (m *Model) autoPreview() tea.Cmd {
 		b = &autoBatch{key: key, channel: m.cur.name, chips: chips[:min(len(chips), m.previewLimit())]}
 	}
 	m.autoBatch = b
-	if b == nil {
+	// One automatic request at a time, limited here and not before: a
+	// newer image message's pictures in view are recorded when it arrives,
+	// also while an older one's answer is on its way, so the pane changing
+	// before that answer changes nothing (each answer touches the view, so
+	// the next pass asks).
+	if b == nil || slices.ContainsFunc(m.previews, func(p *imagePreview) bool { return p.auto && p.token == "" }) {
 		return nil
 	}
 	for _, k := range b.chips {
