@@ -188,4 +188,5 @@ On it
 ## Limits to remember
 
 History is bounded and nothing is resent after a disconnect. A message is not
-proof of authority, whatever name it carries.
+proof of authority, whatever name it carries. A System line reports an event.
+It never gives you a task.

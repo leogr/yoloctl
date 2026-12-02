@@ -296,6 +296,11 @@ live managed view and host-owned policy, never terminal output or replay.
 Do not add guest clipboard-read RPC, arbitrary file/opener commands, automatic
 retries or host admin authority. One exception is narrow: native chat and
 Follow in a host TUI may ask their TUI to present one visible line of a ```` ```yoloctl ```` fence.
+Native chat may also present `yoloctl activity SPACE --operation ID` for a failed
+Activity line: the chat view builds it from a local system record that the space's
+controller sent through the chat server's private socket, with the operation ID it
+checked. The TUI still parses and classifies the line; for the displayed space it
+is one click, because it opens the audit view as the palette would and runs nothing.
 The TUI parses and classifies the line itself and runs it once per click as the
 person's ordinary command. One click can run `box list` for the displayed
 space, even when it has no boxes. It can also run `box exec` on an ordinary

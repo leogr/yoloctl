@@ -48,10 +48,10 @@ rows do not create transcript messages or admit links or command cards.
 
 ## Sources
 
-1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L111-L136).
+1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L111-L137).
 2. <a id="source-2"></a> [Pin action, mark and operator check](../../internal/chatui/pins.go#L375-L464) — `pinnedMark`, `pinAction`, `pinMarkRuns`, `hoverPinMark`, `pinClick`, `changePin`.
 3. <a id="source-3"></a> [Typed request queue, correlation and complete batch](../../internal/chatstream/pins.go#L127-L265).
-4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
+4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L222-L251).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
 6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L74-L324).
 7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1209).

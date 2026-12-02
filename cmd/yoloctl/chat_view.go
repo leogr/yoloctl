@@ -1343,5 +1343,12 @@ func chatViewMessage(m chatstream.Message, channel string, header chatstream.Hea
 	if m.Pin != nil {
 		row.Pin = &chatui.PinSnapshot{Mark: *m.Pin}
 	}
+	if s := m.System; s != nil {
+		if a := chatActivity(s, m.Text); a != nil {
+			row.Activity = a
+		} else {
+			row.System = &chatui.SystemLine{Severity: chatSystemSeverity(s.Severity)}
+		}
+	}
 	return row
 }

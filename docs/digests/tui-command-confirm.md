@@ -72,9 +72,9 @@ refusal says what changed, for example a /workdir now VM-local.
 
 ## Sources
 
-1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L124) — `runLines`, `presentWarning` (L320), `classFits` (L502); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
-2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L743) — `runTarget`, `verdictRunTarget`.
+1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L124) — `runLines`, `presentWarning` (L324), `classFits` (L511); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
+2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L752) — `runTarget`, `verdictRunTarget`.
 3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L204) — `openPresentConfirm`, `presentLosses`, `presentKey`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go and present_confirm_review*_test.go.
-4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1916) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
+4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1917) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L72) — `Present`, `PresentConfirm`, `Authorize`.
-6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L859) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.
+6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L868) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

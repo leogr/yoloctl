@@ -15,7 +15,7 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	const config = managedchat.HumanMount + "/client.toml"
 	const artifact = "11111111-1111-1111-1111-111111111111"
 	sha := strings.Repeat("a", 64)
-	stream := chatstream.ClientArgv(managedChatPython, client, config, "person", true)
+	stream := chatstream.ClientArgv(managedChatPython, client, config, "person", true, false)
 	upload := []string{client, "artifact", "upload", "--config", config, "--channel", "#space", "--name", "paste-1.png", "--stdin", "--stage"}
 	download := []string{"python3", "-c", chatArtifactRelay, config, artifact, "6", sha}
 	for _, tc := range []struct {

@@ -70,4 +70,4 @@ such as a pending profile for an older pin, has the same remedy. `space logs
 11. <a id="source-11"></a> [Provisioning failure](../../cmd/yoloctl/controller_deploy.go#L328-L331) — `startControllerSpaceImpl` reports the stop and recreate remedy.
 12. <a id="source-12"></a> [Controller launch](../../internal/controller/service.go#L10-L17) — `ServiceUnit` supplies the private umask.
 13. <a id="source-13"></a> [Projection scaffold](../../internal/vmguest/chat_sandbox_linux.go#L129-L186) — `mountChatSandbox` and `makeChatSandboxMountDirectory`.
-14. <a id="source-14"></a> [Published file read](../../internal/vmguest/chat_client_linux.go#L174-L191) — `readChatClientFile`.
+14. <a id="source-14"></a> [Published file read](../../internal/vmguest/chat_client_linux.go#L187-L204) — `readChatClientFile`.

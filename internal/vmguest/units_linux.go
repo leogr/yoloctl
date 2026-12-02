@@ -486,6 +486,14 @@ func (m *unitRegistry) manage(r vmwire.UnitRequest) (string, error) {
 	if r.Action == vmwire.ChatArchiveCheckAction || r.Action == vmwire.ChatArchiveStopAction {
 		return "", m.quiesceChatForArchive(r.Unit, r.Action == vmwire.ChatArchiveStopAction)
 	}
+	if r.Action == vmwire.ChatClientCapabilityAction {
+		// Read-only: this init's stream request accepts SystemMessages.
+		u := r.Unit
+		if !vmwire.ChatServiceUnitName(u.Name) || len(u.Args) != 0 || len(u.Env) != 0 || u.Restart || u.Description != "" {
+			return "", errors.New("invalid chat client capability query")
+		}
+		return vmwire.ChatClientCapability, nil
+	}
 	if r.Action == vmwire.AuditCapabilityAction {
 		if r.Unit.Name != vmwire.AuditUnitName || len(r.Unit.Args) != 0 || len(r.Unit.Env) != 0 || r.Unit.Restart {
 			return "", errors.New("invalid audit capability query")

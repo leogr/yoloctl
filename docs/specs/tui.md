@@ -312,10 +312,12 @@ For me toggle beside the channel (Alt+M), the Alt+F picker, `/filter` or a card
 shows only the loaded messages any selected account sent or that mention one,
 and loaded replies to such a shown message, without changing messages, drafts
 or paging
-[25](#source-25). Yoloctl's activity records would draw as one dim line each,
-a failed one with an `Activity` chip for its audit command, and an `Activity`
-chip beside For me shows only them; nothing sends such records yet
-[86](#source-86). A selected message's Thread action or `/thread` instead shows
+[25](#source-25). Yoloctl's activity records, SYSTEM records that pass the chat
+view's trust check, draw as one dim line each, a failed one with an `Activity`
+chip whose audit command is one click for the displayed space, and an
+`Activity` chip beside For me shows only them; any other SYSTEM record is a
+plain dim row, and neither kind counts as unread or enters For me or Your
+call. Nothing sends such records yet [86](#source-86) [87](#source-87). A selected message's Thread action or `/thread` instead shows
 its whole loaded reply tree from the top-most loaded ancestor, replacing and
 replaced by those filters, and says when the thread may start above the loaded
 history without fetching it [29](#source-29). Its transport and
@@ -675,3 +677,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 84. <a id="source-84"></a> [Activity view](../digests/activity-view.md).
 85. <a id="source-85"></a> [Chat back and forward](../digests/chat-back-forward.md).
 86. <a id="source-86"></a> [Chat Activity lines](../digests/chat-activity-lines.md).
+87. <a id="source-87"></a> [Chat SYSTEM records](../digests/chat-system-records.md).

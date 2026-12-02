@@ -59,9 +59,10 @@ type Message struct {
 	RoomID, ChannelID string
 	Pin               *PinSnapshot
 	// Activity marks one of yoloctl's activity records, drawn as one dim
-	// line (activity_line.go). Nothing sets it yet: only the verified
-	// stream may, from the room server's own records.
+	// line (activity_line.go). Only the chat view's trust check sets it.
 	Activity *Activity
+	// System marks any other SYSTEM record: one dim event row.
+	System *SystemLine
 }
 
 // Identity is a trusted room mapping for one authenticated account.
@@ -2444,6 +2445,9 @@ func (m *Model) incoming(msg Message) {
 		return
 	}
 	m.append(msg)
+	if msg.eventLine() {
+		return // an event row reports: it is never unread, new or a mention
+	}
 	if m.filter != nil && !msg.Replay && !m.arrivalShown(msg) {
 		m.filter.hiddenNew++
 	}
@@ -2629,13 +2633,17 @@ func (m *Model) selectedMessage() *Message {
 	if m.selected < 0 || m.selected >= len(m.messages) {
 		return nil
 	}
-	if m.filter != nil && !m.picked && !m.shown(m.bindings())[m.selected] {
-		// The implicit target is the latest message shown, never a hidden one.
-		shown := m.shownIndexes()
+	if !m.picked && (m.messages[m.selected].eventLine() || m.filter != nil && !m.shown(m.bindings())[m.selected]) {
+		// The implicit target is the latest message shown, never a hidden
+		// one or an event line.
+		shown := slices.DeleteFunc(m.shownIndexes(), func(i int) bool { return m.messages[i].eventLine() })
 		if len(shown) == 0 {
 			return nil
 		}
 		return &m.messages[shown[len(shown)-1]]
+	}
+	if m.messages[m.selected].eventLine() {
+		return nil // an event line is never an action's target
 	}
 	return &m.messages[m.selected]
 }
@@ -2646,8 +2654,8 @@ func (m *Model) selectedMessage() *Message {
 func (m *Model) selectMessage(delta int) {
 	shown := m.shownIndexes()
 	shownCount := len(shown)
-	// An Activity line is an event line: it is never selected.
-	shown = slices.DeleteFunc(shown, func(i int) bool { return m.messages[i].Activity != nil })
+	// An event line (Activity or plain SYSTEM) is never selected.
+	shown = slices.DeleteFunc(shown, func(i int) bool { return m.messages[i].eventLine() })
 	if len(shown) == 0 {
 		switch {
 		case len(m.messages) == 0:

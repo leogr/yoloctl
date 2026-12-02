@@ -61,6 +61,8 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 		return chatstream.ErrNickHeld
 	}
 	header.Attachments = managedChatAttachments(probe.Bytes())
+	system := managedChatFeature(probe.Bytes(), chatstream.SystemFeature)
+	header.SystemLocal = system && managedChatFeature(probe.Bytes(), chatstream.SystemLocalFeature)
 	if err := controller.BeginScopedEffects(ctx, chatIntent("")); err != nil {
 		return err
 	}
@@ -72,7 +74,7 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	if err := releaseSpaceOperation(ctx); err != nil {
 		return err
 	}
-	return relayManagedChatWithExec(ctx, connection.Config, in, out, notice, store, r, header.Nick, takeOver, header.Attachments,
+	return relayManagedChatWithExec(ctx, connection.Config, in, out, notice, store, r, header.Nick, takeOver, header.Attachments, system,
 		func(ctx context.Context, _ *agentbox.Config, argv []string, input *os.File, output, errors io.Writer) error {
 			return connection.Run(ctx, argv, input, output, errors)
 		})
@@ -100,14 +102,19 @@ func chatStreamTakeOver(flags map[string][]string) (bool, error) {
 // managedChatAttachments reports the optional AIRC feature that lets one
 // message publish staged images; without it the view sends ordered parts.
 func managedChatAttachments(probe []byte) bool {
+	return managedChatFeature(probe, chatstream.AttachmentsFeature)
+}
+
+// managedChatFeature reports one optional feature of the client's probe.
+func managedChatFeature(probe []byte, name string) bool {
 	var features managedchat.Features
-	return json.Unmarshal(probe, &features) == nil && features.Has(chatstream.AttachmentsFeature)
+	return json.Unmarshal(probe, &features) == nil && features.Has(name)
 }
 
 // managedChatPython runs the stream's fixed client launcher in the server box.
 const managedChatPython = "/usr/bin/python3"
 
-func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, nick string, takeOver, attachments bool, exec chatParticipantExec) error {
+func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, nick string, takeOver, attachments, system bool, exec chatParticipantExec) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	input, err := chatFilterInput(in)
@@ -138,7 +145,9 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 	// outer-container exec, shell-side file operations or TCP fallback. The
 	// launcher reads the published config in the confined box and passes AIRC
 	// an anonymous copy that differs only in this connection's nickname.
-	argv := chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nick, takeOver)
+	// system opts the client in to typed SYSTEM records, only when its probe
+	// lists the feature: an older client refuses the flag.
+	argv := chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nick, takeOver, system)
 	err = exec(ctx, cfg, argv, filtered, out, notice)
 	// Preserve a filter failure that already ended the client. Once the client
 	// has exited, closing its still-open input is cleanup; the resulting read

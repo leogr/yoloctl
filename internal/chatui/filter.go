@@ -170,6 +170,9 @@ func (m *Model) matches(msg *Message, b nameBindings) bool {
 	if f.activity {
 		return msg.Activity != nil
 	}
+	if msg.eventLine() {
+		return false // For me and an account filter never keep an event row
+	}
 	if f.thread != "" {
 		return false
 	}

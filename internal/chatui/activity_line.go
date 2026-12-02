@@ -20,15 +20,39 @@ const (
 )
 
 // Activity is one of yoloctl's activity records in a channel: the
-// operation's one-line sentence and its ID. Only the verified stream may set
-// it, from the room server's own records (ticket
-// feat-chat-stream-system-events); nothing sets it yet, so no Activity line
-// shows in a room today. A message that carries it is drawn as one dim line:
-// no sender, no glyph, no "System" (restyle part 9).
+// operation's one-line sentence and its ID. Only the chat view sets it, for a
+// SYSTEM record that passes its trust check (a local record of the room
+// server, stamped yoloctl, of the activity kind, with valid data). A message
+// that carries it is drawn as one dim line: no sender, no glyph, no "System"
+// (restyle part 9).
 type Activity struct {
 	Outcome   ActivityOutcome
 	Sentence  string
 	Operation string
+}
+
+// SystemSeverity is a plain SYSTEM record's severity.
+type SystemSeverity int
+
+const (
+	SystemInfo    SystemSeverity = iota + 1 // ·
+	SystemWarning                           // !
+	SystemError                             // ✗
+)
+
+// SystemLine marks a SYSTEM record that is not an Activity line: an event
+// from the room server or from an account granted to post one. It is drawn
+// as one dim event row, its severity mark and its text, with no chip, link,
+// mention highlight, reply or pin.
+type SystemLine struct {
+	Severity SystemSeverity
+}
+
+// eventLine reports a message drawn as one event row: an Activity line or a
+// plain SYSTEM row. It is never selected, never unread or new, and never
+// kept by For me or listed in Your call.
+func (msg *Message) eventLine() bool {
+	return msg.Activity != nil || msg.System != nil
 }
 
 // activityChipLabel is the failed line's chip: it presents `yoloctl
@@ -36,21 +60,30 @@ type Activity struct {
 // chip, so the TUI's own rules decide whether it runs on one click.
 const activityChipLabel = " Activity "
 
-// activityRow is msg's one line: the mark in its outcome's color, the
-// sentence and the time, all at the text's column; a failed line ends with
-// the Activity chip when the host offers one. It is an event row: clicks and
-// the pointer never select it.
+// activityRow is an event line's one row: the mark in its outcome's (or a
+// plain SYSTEM row's severity's) color, the sentence and the time, all at the
+// text's column; a failed Activity line ends with the Activity chip when the
+// host offers one. It is an event row: clicks and the pointer never select it.
 func (m *Model) activityRow(msg *Message, key string, width int) transcriptRow {
 	t := m.theme
-	a := msg.Activity
-	mark, st := "!", spaceview.Style{FG: t.Warn}
-	switch a.Outcome {
-	case ActivityDone:
-		mark, st = "✓", spaceview.Style{FG: t.OK}
-	case ActivityFailed:
-		mark, st = "✗", spaceview.Style{FG: t.Bad}
-	case ActivityRunning:
-		mark, st = "◓", spaceview.Style{FG: t.Label}
+	mark, st, sentence := "!", spaceview.Style{FG: t.Warn}, msg.Text
+	if a := msg.Activity; a != nil {
+		sentence = a.Sentence
+		switch a.Outcome {
+		case ActivityDone:
+			mark, st = "✓", spaceview.Style{FG: t.OK}
+		case ActivityFailed:
+			mark, st = "✗", spaceview.Style{FG: t.Bad}
+		case ActivityRunning:
+			mark, st = "◓", spaceview.Style{FG: t.Label}
+		}
+	} else {
+		switch msg.System.Severity {
+		case SystemInfo:
+			mark, st = "·", spaceview.Style{FG: t.Label}
+		case SystemError:
+			mark, st = "✗", spaceview.Style{FG: t.Bad}
+		}
 	}
 	at := deco("  "+msg.Time.Local().Format("15:04"), spaceview.Style{FG: t.Faint})
 	if msg.Time.IsZero() {
@@ -64,7 +97,7 @@ func (m *Model) activityRow(msg *Message, key string, width int) transcriptRow {
 	runs := []run{
 		deco(strings.Repeat(" ", bodyIndent), spaceview.Style{}),
 		deco(mark+" ", st),
-		deco(truncate(m.widthMethod, oneLine(a.Sentence), max(room, 1), "…"), spaceview.Style{FG: t.Dim}),
+		deco(truncate(m.widthMethod, oneLine(sentence), max(room, 1), "…"), spaceview.Style{FG: t.Dim}),
 		at,
 	}
 	if hasChip {

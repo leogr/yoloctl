@@ -32,7 +32,7 @@ func TestRealAIRCHumanViewTakeOver(t *testing.T) {
 	}
 	view := func(takeOver bool, stderr *bytes.Buffer) *channelStream {
 		t.Helper()
-		argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, takeOver)
+		argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, takeOver, false)
 		client := exec.Command(argv[0], argv[1:]...)
 		client.Stderr = stderr
 		return f.stream(f.header, client)

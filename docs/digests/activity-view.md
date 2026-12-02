@@ -83,7 +83,7 @@ and completion offers running spaces. [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L27-L168) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
+1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L179) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
 2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L459).
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L79) — `persistExecution`, `saveImageJob` (L222), `publishHistorical` (L249), `noteNativeStorageFailure` (L388); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.

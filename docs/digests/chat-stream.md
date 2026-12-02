@@ -1,6 +1,6 @@
 # Managed chat human stream
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. SYSTEM opt-in re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
 
 [FACT] For box-backed rooms, `chat.stream` pins one confined SSH peer, verifies exact container,
@@ -8,7 +8,8 @@ declaration (excluding its runtime chat projection), binds and applied
 incarnation around probing, then runs a fixed launcher: it copies the published
 human client config, setting the nickname and, only in take-over mode,
 `regain = true`, into an unlinked, owner-only temporary descriptor and execs
-`airc --jsonl 2` on it. Without filesystem `O_TMPFILE` support, exclusive
+`airc --jsonl 2` on it, adding `--system-messages` only when the client's probe
+lists it ([SYSTEM records](chat-system-records.md)). Without filesystem `O_TMPFILE` support, exclusive
 creation and unlink precede writing any config.
 Each stream registers the saved nickname, and one human session holds it. If
 the verified server status counts a live human-account connection, a stream
@@ -74,18 +75,18 @@ never every connection of the account. [14](#source-14)
 
 ## Sources
 
-1. <a id="source-1"></a> [Nickname take-over and launcher](../../internal/chatstream/connection.go#L11-L47) — `ErrNickHeld`, `ErrTakenOver`, `NickHeldEvent`, `TakeOverFlag`, `ClientArgv`; embedded client_config.py (`derive`, `main`, `TemporaryFile` unlinks before writes); `runControllerChatStream` refusal at chat_stream.go L51–L63 and `chatStreamTakeOver` L90–L98; `managedChatConnection.Connected` in chat_connection.go L177–L179; driver mapping in channels_client.go `run` L83, channel_events.go `record` L163 and client.go `exchange` L357–L393; host `chatSession.start`/`takeOver` in chat_view.go L444-L444 and L621-L621 and chatui `nickHeld`/`overlayTakeOver`.
+1. <a id="source-1"></a> [Nickname take-over and launcher](../../internal/chatstream/connection.go#L11-L53) — `ErrNickHeld`, `ErrTakenOver`, `NickHeldEvent`, `TakeOverFlag`, `ClientArgv`; embedded client_config.py (`derive`, `main`, `TemporaryFile` unlinks before writes); `runControllerChatStream` refusal at chat_stream.go L51–L63 and `chatStreamTakeOver` L92–L100; `managedChatConnection.Connected` in chat_connection.go L177–L179; driver mapping in channels_client.go `run` L83, channel_events.go `record` L163 and client.go `exchange` L372–L408; host `chatSession.start`/`takeOver` in chat_view.go L444-L444 and L621-L621 and chatui `nickHeld`/`overlayTakeOver`.
 2. <a id="source-2"></a> [Take-over regressions](../../internal/chatstream/airc_views_integration_test.go#L14) — opt-in real-AIRC `TestRealAIRCHumanViewTakeOver` (NICK_HELD leaves the holder, take-over ends it as `ErrTakenOver` with peer QUIT, another account's 433); takeover_test.go (nick-held frame, ERROR and closed-event mapping); launcher tests in connection_test.go, including `TestClientLauncherEnablesRegainOnlyForTakeOver` and `TestClientLauncherWithoutOTmpfile`; `TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects` in cmd/yoloctl/chat_stream_test.go; `TestNickHeldAsksToTakeOverOrClose` in internal/chatui/takeover_test.go.
 3. <a id="source-3"></a> [Pinned connection](../../cmd/yoloctl/chat_connection.go#L45) — peer verification and cancellation.
 4. <a id="source-4"></a> [OpenShell v0.0.72](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/ssh.rs#L53) — `ssh_server_init`.
-5. <a id="source-5"></a> [Controller stream](../../cmd/yoloctl/chat_stream.go#L19-L79) — setup and relay.
-6. <a id="source-6"></a> [JSONL adapter](../../internal/chatstream/client.go#L168) — `Run`, receipt/echo correlation.
-7. <a id="source-7"></a> [Stream allowlist](../../internal/chatstream/protocol.go#L105) — `DecodeRequest`, `Filter`.
+5. <a id="source-5"></a> [Controller stream](../../cmd/yoloctl/chat_stream.go#L19-L81) — setup and relay.
+6. <a id="source-6"></a> [JSONL adapter](../../internal/chatstream/client.go#L182) — `Run`, receipt/echo correlation.
+7. <a id="source-7"></a> [Stream allowlist](../../internal/chatstream/protocol.go#L109) — `DecodeRequest`, `Filter`.
 8. <a id="source-8"></a> [Host view](../../cmd/yoloctl/chat_view.go#L36) — `runChatView`.
 9. <a id="source-9"></a> [Stream diagnostics](../../cmd/yoloctl/chat_stream_stderr.go#L28) — `callChatStream`, bounded `stderrTail`; real controller transport regression in `chat_stream_stderr_test.go`.
-10. <a id="source-10"></a> [Frame failures](../../internal/chatstream/client.go#L311-L341) — `closeFor`, `frameError`; deadline and malformed-input regressions in `stream_diag_test.go`.
-11. <a id="source-11"></a> [Relay input cleanup](../../cmd/yoloctl/chat_stream.go#L110) — `relayManagedChatWithExec`, `chatFilterInput`; `TestChatRelayExitDoesNotWaitForStdin` in cmd/yoloctl/chat_stream_test.go keeps inherited blocking stdin open with empty or partial input while the client succeeds or fails; `TestChatRelayPreservesFilterFailure` retains a filter refusal; `TestChatRelayReportsRefusalBeforeClientEOF` covers a client that exits cleanly on the refusal's EOF.
-12. <a id="source-12"></a> [Pre-write refusal](../../internal/chatstream/client.go#L344-L432) — `localRejection`, `exchange`, `driver.send`.
+10. <a id="source-10"></a> [Frame failures](../../internal/chatstream/client.go#L326-L356) — `closeFor`, `frameError`; deadline and malformed-input regressions in `stream_diag_test.go`.
+11. <a id="source-11"></a> [Relay input cleanup](../../cmd/yoloctl/chat_stream.go#L117) — `relayManagedChatWithExec`, `chatFilterInput`; `TestChatRelayExitDoesNotWaitForStdin` in cmd/yoloctl/chat_stream_test.go keeps inherited blocking stdin open with empty or partial input while the client succeeds or fails; `TestChatRelayPreservesFilterFailure` retains a filter refusal; `TestChatRelayReportsRefusalBeforeClientEOF` covers a client that exits cleanly on the refusal's EOF.
+12. <a id="source-12"></a> [Pre-write refusal](../../internal/chatstream/client.go#L359-L447) — `localRejection`, `exchange`, `driver.send`.
 13. <a id="source-13"></a> [Refusal regressions](../../internal/chatstream/local_rejection_test.go#L131-L295) — `TestChannelsPreWriteRejectionKeepsTheStream` runs `channelDriver.run` with a synthetic peer; `TestChannelsWrittenSendFailuresStayUncertain`.
 14. <a id="source-14"></a> [Availability controls](../../internal/chatstream/availability.go#L1) — `availabilityAction`, `availabilityNumeric`, `patchSelfMembers`; protocol.go `decodeChannelRequest`/`FilterChannels`; `TestRealAIRCHumanAvailability` in airc_availability_integration_test.go exercises the managed filter with pinned binaries.
 15. <a id="source-15"></a> [View reconnection](../../cmd/yoloctl/chat_open.go#L61) — `openChatHeader` and `inspectOrEnsureChat`; chat_view.go `reconnect` and `start`.

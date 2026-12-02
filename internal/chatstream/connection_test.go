@@ -33,7 +33,7 @@ func launcherMode(t *testing.T, published, nick string, takeOver bool, prelude .
 		t.Fatal(err)
 	}
 	var out, errs bytes.Buffer
-	argv := ClientArgv(python, fake, published, nick, takeOver)
+	argv := ClientArgv(python, fake, published, nick, takeOver, false)
 	argv[3] = strings.Join(prelude, "\n") + "\n" + argv[3]
 	cmd := exec.Command(python, argv[1:]...)
 	cmd.Stdout, cmd.Stderr = &out, &errs
@@ -215,7 +215,7 @@ func TestClientLauncherEnablesRegainOnlyForTakeOver(t *testing.T) {
 	if err != nil {
 		t.Skip("python3 is unavailable")
 	}
-	argv := ClientArgv(python, "/nonexistent/airc", published, "leogr", true)
+	argv := ClientArgv(python, "/nonexistent/airc", published, "leogr", true, false)
 	argv[len(argv)-1] = "regain"
 	out, err := exec.Command(python, argv[1:]...).CombinedOutput()
 	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || string(out) != "managed chat client configuration: invalid connection mode\n" {

@@ -106,6 +106,36 @@ func QuiesceChatForArchive(ctx context.Context, c *container.Client, diskID, roo
 	return err
 }
 
+// errChatClientCapabilityUnknown is an older init's refusal of the query.
+var errChatClientCapabilityUnknown = errors.New("the guest init has no chat client capability query")
+
+var chatClientCapabilityRequest = request
+
+// ChatClientSystemMessages reports whether the guest's stream request accepts
+// SystemMessages, for the running chat unit. On Lima the client is this
+// binary. On Firecracker it is the image's init: an older one refuses the
+// read-only query before any effect and gets requests without the field.
+func ChatClientSystemMessages(ctx context.Context, c *container.Client, unit string) (bool, error) {
+	native, err := microvm(c)
+	if err != nil || !native {
+		return err == nil, err
+	}
+	answer, err := chatClientCapabilityRequest(ctx, c, vmwire.UnitRequest{Action: vmwire.ChatClientCapabilityAction, Unit: Unit{Name: unit}})
+	if cause := ctx.Err(); cause != nil {
+		return false, cause
+	}
+	if errors.Is(err, errChatClientCapabilityUnknown) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if answer != vmwire.ChatClientCapability {
+		return false, fmt.Errorf("cannot confirm the guest chat client's stream options (capability %q)", answer)
+	}
+	return true, nil
+}
+
 // RunChatClient carries the fixed operation through the root-only native
 // supervisor. The supplied output writers are connected by pipes.
 func RunChatClient(ctx context.Context, c *container.Client, req vmwire.ChatClientRequest, in *os.File, out, notice io.Writer) error {

@@ -34,6 +34,9 @@ type Message struct {
 	Attachments []Attachment
 	// Pin is a snapshot from this stream's authorized history replay.
 	Pin *PinMark
+	// System is set for a typed AIRC SYSTEM record, checked against AIRC's
+	// envelope (system.go); such a message has no sender and no reply.
+	System *SystemRecord
 }
 
 // Limits are the server's negotiated multiline bounds for one logical message.
@@ -97,6 +100,8 @@ type envelope struct {
 	Epoch, Nick, Account string
 	Multiline            json.RawMessage `json:"multiline"`
 	ChannelPins          bool            `json:"channel_pins"`
+	// SystemMessages: this connection negotiated typed SYSTEM records.
+	SystemMessages bool `json:"system_messages"`
 	// ServerError is a closed event's AIRC ERROR reason, if any.
 	ServerError string `json:"server_error"`
 }
@@ -113,6 +118,14 @@ type record struct {
 	Prefix  string            `json:"prefix"`
 	Tags    map[string]string `json:"tags"`
 	Pin     *pinSnapshot      `json:"pin"`
+	// A typed SYSTEM record's fields beside pinFrame's kind, channel, time
+	// and batch (system.go).
+	Version   int             `json:"version"`
+	Severity  string          `json:"severity"`
+	Text      string          `json:"text"`
+	Publisher string          `json:"publisher"`
+	Origin    *string         `json:"origin"`
+	Data      json.RawMessage `json:"data"`
 	pinFrame
 }
 type pendingSend struct {
@@ -156,6 +169,7 @@ type driver struct {
 	exchangeFn      func(Request) (envelope, error)
 	allowedChannel  func(string) bool
 	channelPins     bool
+	systemMessages  bool // the ready frame's system_messages
 	replyTimeout    time.Duration
 	controlDeadline func() time.Time
 	// closedFor records why this side closed the stream (a reply deadline or
@@ -194,6 +208,7 @@ func Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-c
 		return errors.New("AIRC client did not establish the expected authenticated multiline JSONL v2 connection")
 	}
 	d.epoch = ready.Epoch
+	d.systemMessages = ready.SystemMessages
 	// The stream allowlist bounds a request below the server's own limit.
 	limits.MaxBytes = min(limits.MaxBytes, MaxMessageBytes)
 	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.header.Attachments})
@@ -710,6 +725,9 @@ func (d *driver) record(r record) error {
 		d.last, d.pending = p, nil
 		d.emit(e)
 		return nil
+	}
+	if r.Event == "system" && d.systemMessages {
+		return d.systemRecord(r)
 	}
 	if r.Event != "" {
 		return errors.New("unsupported AIRC logical event")

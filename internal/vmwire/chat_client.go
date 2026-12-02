@@ -17,6 +17,12 @@ const (
 	ChatClientUpload       = "upload"
 	ChatClientDownload     = "download"
 	ChatArtifactLimit      = 4 << 20
+
+	// ChatClientCapabilityAction asks the guest init whether its stream
+	// accepts SystemMessages. An older init refuses the action before any
+	// effect, so its controller never sends the field there.
+	ChatClientCapabilityAction = "chat-client-capability"
+	ChatClientCapability       = "yoloctl-chat-client/system-messages"
 )
 
 // ChatClientRequest is data for a fixed AIRC operation. The controller cannot
@@ -28,12 +34,17 @@ type ChatClientRequest struct {
 	Operation string `json:"operation"`
 	Nick      string `json:"nick,omitempty"`
 	TakeOver  bool   `json:"take_over,omitempty"`
-	Channel   string `json:"channel,omitempty"`
-	Name      string `json:"name,omitempty"`
-	Stage     bool   `json:"stage,omitempty"`
-	Artifact  string `json:"artifact,omitempty"`
-	Bytes     int64  `json:"bytes,omitempty"`
-	SHA256    string `json:"sha256,omitempty"`
+	// SystemMessages opts the stream in to typed SYSTEM records. Only a
+	// controller that reads them sets it, and only for a guest whose init
+	// answers ChatClientCapability; omitted when false, as older guests
+	// accept no other field.
+	SystemMessages bool   `json:"system_messages,omitempty"`
+	Channel        string `json:"channel,omitempty"`
+	Name           string `json:"name,omitempty"`
+	Stage          bool   `json:"stage,omitempty"`
+	Artifact       string `json:"artifact,omitempty"`
+	Bytes          int64  `json:"bytes,omitempty"`
+	SHA256         string `json:"sha256,omitempty"`
 }
 
 func lowerHex(s string, size int) bool {
@@ -59,7 +70,7 @@ func (r ChatClientRequest) Validate() error {
 				return errors.New("invalid chat client nickname")
 			}
 		}
-		want.Nick, want.TakeOver = r.Nick, r.TakeOver
+		want.Nick, want.TakeOver, want.SystemMessages = r.Nick, r.TakeOver, r.SystemMessages
 	case ChatClientUpload:
 		if len(r.Channel) < 2 || len(r.Channel) > 64 || r.Channel[0] != '#' || !safeChatArgument(r.Channel) ||
 			r.Name == "" || len(r.Name) > 128 || path.Base(r.Name) != r.Name || r.Name == "." || r.Name == ".." || !safeChatArgument(r.Name) {

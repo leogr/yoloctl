@@ -292,8 +292,8 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 					continue
 				}
 				seen[k] = true
-				if msg.Account == "" || msg.Account == m.opts.Account {
-					continue
+				if msg.Account == "" || msg.Account == m.opts.Account || msg.eventLine() {
+					continue // an event row reports; it asks nothing
 				}
 				c, ok := v.messageChoices(&msg) // the source channel owns its cache
 				if !ok {

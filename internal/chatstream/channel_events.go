@@ -176,6 +176,9 @@ func (d *channelDriver) record(r record) error {
 		}
 		return nil
 	}
+	if r.Event == "system" && d.wire.systemMessages {
+		return d.systemRecord(r)
+	}
 	if r.Event != "" {
 		return errors.New("unsupported AIRC logical event")
 	}

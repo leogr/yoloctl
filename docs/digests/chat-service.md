@@ -1,6 +1,6 @@
 # VM chat service
 
-Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes.
+Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes. Stream opt-in re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
 
 [FACT] An explicit human open selects the service backend for a fresh room on
 a qualified Firecracker image. New service declarations use `vm-service` on the native disk. Existing
@@ -27,7 +27,9 @@ and syscall restrictions match the daemon's confinement. [2](#source-2)
 [3](#source-3) [4](#source-4)
 
 [FACT] Features, JSONL stream, artifact upload and artifact download are the
-four client operations. The controller keeps the same typed message and
+four client operations. The guest adds `--system-messages` to the stream's
+fixed arguments only when the request asks, which the controller does only for a
+guest that accepts it ([SYSTEM records](chat-system-records.md)). The controller keeps the same typed message and
 artifact checks used for box rooms. The guest verifies downloaded bytes before
 writing a frame. A client exits on controller disconnect. The unit owns the
 lifetime of their shared cgroup; it is retired before another launch can use

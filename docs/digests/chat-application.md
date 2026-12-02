@@ -64,7 +64,7 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 8. <a id="source-8"></a> [Linux peer](../../cmd/yoloctl/chat_peer_linux.go#L17) — `verifyChatControlPeer`, `chatPeerCollector`; `workloadPoolRel` in workload_pool.go.
 9. <a id="source-9"></a> [Listener wire contract](../../internal/managedchat/control_test.go#L120) — literal status JSON, Unix-only endpoints and rejected shapes.
 10. <a id="source-10"></a> [Availability](../../cmd/yoloctl/chat_availability_test.go#L28) — actual handlers and lock contention.
-11. <a id="source-11"></a> [Connection](../../cmd/yoloctl/chat_connection_test.go#L41) — real Unix/SSH fixtures; runtime authority stubbed.
+11. <a id="source-11"></a> [Connection](../../cmd/yoloctl/chat_connection_test.go#L43) — real Unix/SSH fixtures; runtime authority stubbed.
 12. <a id="source-12"></a> [Runtime regressions](../../cmd/yoloctl/chat_runtime_test.go#L16) — reserved ownership, partial inventory, name reuse and operator/human operation separation.
 13. <a id="source-13"></a> [Stream regressions](../../internal/chatstream/client_test.go#L19) — receipts, spoofing, epochs, gaps and disconnects.
 14. <a id="source-14"></a> [Proof regressions](../../internal/managedchat/control_test.go#L18) — exact proof and rejected peer/bounded response tests.

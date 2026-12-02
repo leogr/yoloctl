@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -71,6 +72,16 @@ yoloctl space operation SPACE prints the same records as JSON for scripts.
   yoloctl activity dev --operation ID`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if presented != nil {
+				// A chip's audit view: the space it showed, on the disk it
+				// showed, checked before the view needs its terminal.
+				if len(args) != 1 || args[0] != presented.Space {
+					return asUserError(fmt.Errorf("a chip opens the activity of space %s only; nothing was opened", presented.Space))
+				}
+				if err := checkPresentedSpaceDisk(args[0], "Nothing was opened"); err != nil {
+					return err
+				}
+			}
 			if !activityInteractive(cmd) {
 				return asUserError(errors.New("activity needs an interactive terminal; on the host, yoloctl space operation SPACE prints the records as JSON"))
 			}

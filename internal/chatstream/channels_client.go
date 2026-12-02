@@ -119,6 +119,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	stopInitial()
 	d.wire.epoch = ready.Epoch
 	d.wire.channelPins = ready.ChannelPins
+	d.wire.systemMessages = ready.SystemMessages
 	d.origin = h.Generation
 	d.wire.allowedChannel = func(channel string) bool {
 		return d.channels[channel] != nil && !d.channels[channel].deleted && !d.channels[channel].archived
@@ -185,7 +186,7 @@ func (d *channelDriver) addChannel(name, membership string) {
 	h := d.wire.header
 	h.Channel = name
 	state := &channelState{membership: membership, bootstrap: "unknown"}
-	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange, channelPins: d.wire.channelPins}
+	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange, channelPins: d.wire.channelPins, systemMessages: d.wire.systemMessages}
 	state.adapter.emit = func(event Event) {
 		event.Channel = name
 		if event.Kind == "members" {

@@ -1,7 +1,9 @@
 # Confined launcher for one human chat view's AIRC client.
 # argv: AIRC binary, published client config, this connection's nickname and
 # its mode: "join", or "take-over", which alone enables AIRC's same-account
-# regain (closing this account's other session holding the nickname).
+# regain (closing this account's other session holding the nickname); then,
+# only when the client's feature probe lists it, "system-messages", which
+# adds the client's typed SYSTEM opt-in.
 # The published configuration is copied with only the nickname replaced and
 # that opt-in added into
 # an unlinked private temporary descriptor that the client inherits, so nothing
@@ -85,9 +87,12 @@ def derive(source, nick, regain):
 
 
 def main():
-    if len(sys.argv) != 5:
-        fail('expected the client, published file, nickname and mode')
-    client, source, nick, mode = sys.argv[1:]
+    if len(sys.argv) not in (5, 6):
+        fail('expected the client, published file, nickname, mode and one optional opt-in')
+    client, source, nick, mode = sys.argv[1:5]
+    system = sys.argv[5:] == ['system-messages']
+    if len(sys.argv) == 6 and not system:
+        fail('invalid connection opt-in')
     if not valid_nick(nick):
         fail('invalid connection nickname')
     if mode not in ('join', 'take-over'):
@@ -104,8 +109,11 @@ def main():
     except OSError:
         fail('an anonymous private configuration is unavailable')
     os.set_inheritable(fd, True)
+    argv = [client, '--config', '/proc/self/fd/%d' % fd, '--jsonl', '2']
+    if system:
+        argv.append('--system-messages')
     try:
-        os.execv(client, [client, '--config', '/proc/self/fd/%d' % fd, '--jsonl', '2'])
+        os.execv(client, argv)
     except OSError:
         fail('the AIRC client could not start')
 

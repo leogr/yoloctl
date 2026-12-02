@@ -108,7 +108,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 3. <a id="source-3"></a> [Mutation guard](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, `registerSpaceOperations`.
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L22) — `observeManagedChat`.
 5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L23) — `newChatCmd`.
-6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L36) — `RoomHeader`.
+6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L40) — `RoomHeader`.
 7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L18) — lookup, complete guard validation and action-time checks.
 8. <a id="source-8"></a> [Settings regressions](../../internal/managedchat/settings_test.go#L17).
 9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).

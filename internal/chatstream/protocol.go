@@ -30,6 +30,10 @@ type Header struct {
 	// Attachments: the controller's confined client has the AIRC
 	// message-attachments feature, so sends may carry attach.
 	Attachments bool `json:"attachments,omitempty"`
+	// SystemLocal: the confined client has the AIRC system-local feature,
+	// so each typed SYSTEM record says who handed it to the server
+	// (`origin`). Without it no record can be yoloctl's own (system.go).
+	SystemLocal bool `json:"system_local,omitempty"`
 	managedchat.Bootstrap
 }
 

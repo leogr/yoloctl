@@ -37,11 +37,17 @@ const RegainFeature = "nick-regain"
 // ClientArgv is the fixed confined launch of one human stream's AIRC JSONL v2
 // client: python runs the embedded launcher, which execs airc on a private
 // copy of config with the nickname replaced and, only for takeOver, the
-// same-account regain enabled (client_config.py).
-func ClientArgv(python, airc, config, nick string, takeOver bool) []string {
+// same-account regain enabled (client_config.py). system adds the client's
+// typed SYSTEM opt-in (`--system-messages`); pass it only when the client's
+// feature probe lists SystemFeature, since an older client refuses the flag.
+func ClientArgv(python, airc, config, nick string, takeOver, system bool) []string {
 	mode := "join"
 	if takeOver {
 		mode = "take-over"
 	}
-	return []string{python, "-I", "-c", clientConfigScript, airc, config, nick, mode}
+	argv := []string{python, "-I", "-c", clientConfigScript, airc, config, nick, mode}
+	if system {
+		argv = append(argv, SystemFeature)
+	}
+	return argv
 }

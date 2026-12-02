@@ -11,8 +11,8 @@ import (
 )
 
 // activityRoom is the restyle sample room with the proposal's three
-// Activity lines after its messages (restyle part 9, on a fixture: nothing
-// in the product sets Message.Activity yet). The host stub classifies every
+// Activity lines after its messages (restyle part 9; in the product the chat
+// view's trust check sets Message.Activity). The host stub classifies every
 // line as a ⚠ Confirm card, as the TUI does for a command that is not one
 // click, and records what it was asked and run.
 func activityRoom(t *testing.T, w int) (*Model, *[]markdownview.CommandFence, *[]markdownview.Action) {

@@ -248,6 +248,9 @@ func writeChatExport(plan chatExportPlan, r chatstream.ExportResult, stdout, rep
 	if r.Err != nil {
 		return r.Err
 	}
+	// The stream reads typed SYSTEM records for the chat view; an export
+	// keeps the room's messages only, as before the stream read them.
+	r.Messages = slices.DeleteFunc(slices.Clone(r.Messages), func(m chatstream.Message) bool { return m.System != nil })
 	selected := chatexport.Select(r.Messages, plan.since, plan.until)
 	meta := chatexport.Meta{Space: plan.space, Channel: r.Channel, Exported: plan.exported, Received: r.Messages, Since: plan.since, Until: plan.until}
 	var buf bytes.Buffer

@@ -1,15 +1,15 @@
 {
   "repository": "https://github.com/leogr/airc",
-  "release": "v0.3.0",
-  "revision": "79e72428a691beb627c8d18c85f12d07dc8cb22f",
+  "release": "v0.4.0-rc.1",
+  "revision": "a85ae6e12e9b12d61176f4493979ad9d7e23d3ba",
   "assets": {
     "amd64": {
-      "url": "https://github.com/leogr/airc/releases/download/v0.3.0/airc-linux-amd64.tar.gz",
-      "sha256": "d48d2890a723f522fc590122008185ee4fbd0cdf60df80b452598372856368be"
+      "url": "https://github.com/leogr/airc/releases/download/v0.4.0-rc.1/airc-linux-amd64.tar.gz",
+      "sha256": "9467bdee6baa3957eb87d0b7890d9d8be5311063c8d0364abd9693f725feb325"
     },
     "arm64": {
-      "url": "https://github.com/leogr/airc/releases/download/v0.3.0/airc-linux-arm64.tar.gz",
-      "sha256": "5dd331477ffd0ef64f30b59c883b8228f7b2a9dd8db4e3bbe63a94204f3968ca"
+      "url": "https://github.com/leogr/airc/releases/download/v0.4.0-rc.1/airc-linux-arm64.tar.gz",
+      "sha256": "14f53fbb47e3922f26761981f32911e87fead8955e4de32bea21a062100cf5bd"
     }
   }
 }

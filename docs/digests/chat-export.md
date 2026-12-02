@@ -1,6 +1,6 @@
 # Chat export
 
-Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes.
+Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes. SYSTEM record filter re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
 
 [FACT] `yoloctl chat export` is host only: an operator endpoint is refused.
@@ -47,7 +47,9 @@ anything exists at the target, even a file that appeared during the export,
 which is then reported and kept; the target directory must support hard links.
 With `--force`, `atomicfile.Write` replaces the target by rename. Standard output receives a channel only once
 it is complete; the summary then goes to standard error. Any failed channel
-makes the command exit non-zero. [1](#source-1)
+makes the command exit non-zero. The SYSTEM records the stream reads are
+dropped before a channel is written ([SYSTEM records](chat-system-records.md)).
+[1](#source-1)
 
 [FACT] `chatexport` writes both formats from the same records. Text has a
 header with the space, channel, export time, received count with oldest and

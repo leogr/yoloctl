@@ -91,10 +91,12 @@ func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error)
 	if slices.Equal(argv, []string{client, "features"}) {
 		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}, nil
 	}
-	if len(argv) == 8 {
-		nick, takeOver := argv[6], argv[7] == "take-over"
-		if slices.Equal(argv, chatstream.ClientArgv(managedChatPython, client, config, nick, takeOver)) {
-			return vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: nick, TakeOver: takeOver}, nil
+	if len(argv) == 8 || len(argv) == 9 {
+		// The ninth argument is the SYSTEM opt-in; runChatServiceClient keeps
+		// it only for a guest that accepts it.
+		nick, takeOver, system := argv[6], argv[7] == "take-over", len(argv) == 9
+		if slices.Equal(argv, chatstream.ClientArgv(managedChatPython, client, config, nick, takeOver, system)) {
+			return vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: nick, TakeOver: takeOver, SystemMessages: system}, nil
 		}
 	}
 	if len(argv) == 7 && slices.Equal(argv[:4], []string{"python3", "-c", chatArtifactRelay, config}) {
@@ -111,11 +113,26 @@ func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error)
 	return vmwire.ChatClientRequest{}, errors.New("unsupported managed chat client operation")
 }
 
+// chatClientSystemMessagesFn and runChatClientFn are the guest seams of
+// runChatServiceClient.
+var (
+	chatClientSystemMessagesFn = vmservice.ChatClientSystemMessages
+	runChatClientFn            = vmservice.RunChatClient
+)
+
 func (c *managedChatConnection) runChatServiceClient(ctx context.Context, argv []string, in *os.File, out, notice io.Writer) error {
 	req, err := chatServiceClientOperation(argv)
 	if err != nil {
 		return err
 	}
 	req.DiskID, req.RoomID, req.LaunchID = c.Room.DiskID, c.Room.ID, c.service.LaunchID
-	return vmservice.RunChatClient(ctx, container.New(c.space), req, in, out, notice)
+	if req.SystemMessages {
+		// An older guest refuses the field, so it gets the stream without it.
+		supported, err := chatClientSystemMessagesFn(ctx, container.New(c.space), c.service.Name)
+		if err != nil {
+			return err
+		}
+		req.SystemMessages = supported
+	}
+	return runChatClientFn(ctx, container.New(c.space), req, in, out, notice)
 }

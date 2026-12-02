@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,6 +171,60 @@ func TestChatArchiveRequiresProofOfEmptyGroup(t *testing.T) {
 		}
 		if err := chatArchiveGroupEmpty(group); (err == nil) != strings.HasPrefix(data, "populated 0") {
 			t.Fatalf("group %q: %v", data, err)
+		}
+	}
+}
+
+// The stream opts in to SYSTEM records only when the request asks. An older
+// controller's request, which has no such field, gets the plain stream its
+// reader expects; the field belongs to a stream only; and the init answers
+// the read-only capability query, which an older init refuses, for the
+// chat unit alone.
+func TestChatClientStreamOptsInOnlyWhenAsked(t *testing.T) {
+	plain := []string{"--config", "/tmp/client.toml", "--jsonl", "2"}
+	if got := chatStreamArgv("/tmp/client.toml", false); !slices.Equal(got, plain) {
+		t.Fatalf("unasked: %q", got)
+	}
+	if got := chatStreamArgv("/tmp/client.toml", true); !slices.Equal(got, append(slices.Clone(plain), "--system-messages")) {
+		t.Fatalf("asked: %q", got)
+	}
+	older := `{"disk_id":"` + strings.Repeat("1", 32) + `","room_id":"` + strings.Repeat("2", 32) + `","launch_id":"` + strings.Repeat("3", 32) + `","operation":"stream","nick":"person"}`
+	if req, err := parseChatClient([]byte(older)); err != nil || req.SystemMessages || req.Nick != "person" {
+		t.Fatalf("an older controller's stream: %+v %v", req, err)
+	}
+	asked := strings.TrimSuffix(older, "}") + `,"system_messages":true}`
+	if req, err := parseChatClient([]byte(asked)); err != nil || !req.SystemMessages {
+		t.Fatalf("an opted-in stream: %+v %v", req, err)
+	}
+	features := clientRequest()
+	features.SystemMessages = true
+	raw, err := json.Marshal(features)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseChatClient(raw); err == nil {
+		t.Fatal("features accepted the stream opt-in")
+	}
+	chat, err := vmwire.ChatServiceUnit(strings.Repeat("1", 32), strings.Repeat("2", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unitManager.Lock()
+	before := len(unitManager.units)
+	unitManager.Unlock()
+	reply, err := manageUnit(vmwire.UnitRequest{Action: vmwire.ChatClientCapabilityAction, Unit: vmwire.Unit{Name: chat.Name}})
+	if err != nil || reply != vmwire.ChatClientCapability {
+		t.Fatal(reply, err)
+	}
+	unitManager.Lock()
+	after := len(unitManager.units)
+	unitManager.Unlock()
+	if after != before {
+		t.Fatal("the capability query changed managed services")
+	}
+	for _, unit := range []vmwire.Unit{{Name: vmwire.AuditUnitName}, {Name: chat.Name, Args: chat.Args}, {Name: chat.Name, Restart: true}, {Name: chat.Name, Description: "x"}} {
+		if _, err := manageUnit(vmwire.UnitRequest{Action: vmwire.ChatClientCapabilityAction, Unit: unit}); err == nil {
+			t.Fatal("an unbounded capability query", unit)
 		}
 	}
 }

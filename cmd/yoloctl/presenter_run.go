@@ -163,6 +163,10 @@ var runLines = map[string]runLine{
 	// space its argument names.
 	"box.attach": {flags: map[string]bool{"space": true}, args: oneBox, box: true},
 	"space.view": {flags: map[string]bool{"interval": true, "no-motion": true}, args: oneSpace},
+	// The audit view on its space, at one operation: what a failed Activity
+	// line's chip presents. It opens a tab as the palette does and runs
+	// nothing; --operation is required, once, with a valid ID (checkRunLine).
+	"activity": {flags: map[string]bool{"operation": true}, args: oneSpace},
 	// Host commands (2b-3): always asked first.
 	"box.cp":     {flags: map[string]bool{"space": true, "overwrite": true}, args: cpArgs, box: true, confirm: true},
 	"space.list": {flags: map[string]bool{"json": true}, args: noArgs, confirm: true},
@@ -199,7 +203,7 @@ func flagClassed(method string) bool {
 }
 
 // liveLines open a live view: the TUI opens them as the palette would.
-var liveLines = map[string]bool{"box.attach": true, "space.view": true}
+var liveLines = map[string]bool{"box.attach": true, "space.view": true, "activity": true}
 
 // lineWarning is presentWarning for a parsed line: box cp's words come from
 // its destination argument.
@@ -391,6 +395,11 @@ func checkRunLine(method string, flags map[string][]string, args []string, dash 
 	if !line.args(args, dash) {
 		return fmt.Errorf("a chip runs %s only in its plain form", strings.ReplaceAll(method, ".", " "))
 	}
+	if method == "activity" {
+		if ops := flags["operation"]; len(ops) != 1 || (controller.Request{ID: ops[0], Dash: -1}).Validate() != nil {
+			return errors.New("a chip runs activity only with one --operation ID from the list")
+		}
+	}
 	return nil
 }
 
@@ -466,7 +475,7 @@ func presentArgv(root *cobra.Command, argv []string, sourceSpace string) (presen
 	switch spaces := flags["space"]; {
 	case hostWide(method, flags):
 		// It reads every space; it names none of its own.
-	case method == "space.stop" || method == "space.view":
+	case method == "space.stop" || method == "space.view" || method == "activity":
 		target = args[0]
 	case len(spaces) > 0:
 		target = spaces[len(spaces)-1]

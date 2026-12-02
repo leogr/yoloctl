@@ -157,7 +157,7 @@ func chatClientArgv(req vmwire.ChatClientRequest, account string) ([]string, err
 		if err := os.WriteFile(privateConfig, raw, 0o600); err != nil {
 			return nil, errors.New("cannot write private human chat configuration")
 		}
-		return []string{"--config", privateConfig, "--jsonl", "2"}, nil
+		return chatStreamArgv(privateConfig, req.SystemMessages), nil
 	case vmwire.ChatClientUpload:
 		argv := []string{"artifact", "upload", "--config", chatPublishedConfig, "--channel", req.Channel, "--name", req.Name, "--stdin"}
 		if req.Stage {
@@ -169,6 +169,19 @@ func chatClientArgv(req vmwire.ChatClientRequest, account string) ([]string, err
 	default:
 		return nil, errors.New("unknown chat client operation")
 	}
+}
+
+// chatStreamArgv is the stream's fixed AIRC arguments. The client opts in to
+// typed SYSTEM records only when the request asks: an older controller's
+// request never does, and its reader refuses such records. The guest's
+// client is this build's pinned AIRC (the Firecracker image's, or the Lima
+// profile's, which a launch requires to match the pin), which reads them.
+func chatStreamArgv(config string, system bool) []string {
+	argv := []string{"--config", config, "--jsonl", "2"}
+	if system {
+		argv = append(argv, "--system-messages")
+	}
+	return argv
 }
 
 func readChatClientFile(path string, limit int64) ([]byte, error) {

@@ -34,6 +34,8 @@ type chatConnectionFixture struct {
 	stallOpen atomic.Bool
 	// humanLive is the human account's live connection count in status.
 	humanLive atomic.Uint64
+	// features replaces the client's feature probe reply when set.
+	features atomic.Pointer[string]
 }
 
 // Real native manifest, Unix control protocol and SSH sessions. Only runtime
@@ -136,6 +138,9 @@ func newChatConnectionFixture(t *testing.T) *chatConnectionFixture {
 						output := command.Command
 						if strings.Contains(command.Command, "features") {
 							output = `{"protocol":1,"features":["client-unix","jsonl-v2","client-presence","client-topic","nick-regain"]}`
+							if probe := f.features.Load(); probe != nil {
+								output = *probe
+							}
 						}
 						_, _ = io.WriteString(ch, output+"\n")
 						_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
