@@ -271,7 +271,7 @@ var registry = map[string]Capability{
 	},
 	"network.github": {
 		Name:        "network.github",
-		Description: "GitHub egress restricted to git + gh",
+		Description: "GitHub egress for git and gh, plus Actions download storage for gh",
 		Network: []NetworkGrant{{
 			PolicyName: "github",
 			Endpoints: []Endpoint{
@@ -280,6 +280,10 @@ var registry = map[string]Capability{
 				{Host: "*.githubusercontent.com", Ports: []int{443}},
 			},
 			Binaries: []string{"/usr/bin/git", "/usr/bin/gh"},
+		}, {
+			PolicyName: "github-actions-storage",
+			Endpoints:  []Endpoint{{Host: "productionresultssa*.blob.core.windows.net", Ports: []int{443}}},
+			Binaries:   []string{"/usr/bin/gh"},
 		}},
 	},
 	"network.go-modules": {

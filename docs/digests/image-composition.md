@@ -1,6 +1,6 @@
 # Image composition and build caches
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; agent npm installer `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; apt metadata caching/repository consolidation verified on `9101409dbbb5f2febbe3bdf2f581dff7775ff43b` and accompanying changes; APT-compatible smoke probe correction on `a3827ba3b050fc0e7641586704954c4fc76f0241` and accompanying changes. GitHub CLI install on `804b5adcd478a04b234daa3d344587fd58525df1` and accompanying changes. State bind parents on `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; agent npm installer `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; apt metadata caching/repository consolidation verified on `9101409dbbb5f2febbe3bdf2f581dff7775ff43b` and accompanying changes; APT-compatible smoke probe correction on `a3827ba3b050fc0e7641586704954c4fc76f0241` and accompanying changes. GitHub CLI install on `804b5adcd478a04b234daa3d344587fd58525df1` and accompanying changes. State bind parents on `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes. GitHub Actions download storage verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes.
 
 Install-plan catalog reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
 
@@ -85,6 +85,13 @@ keyring must hold exactly the two published primary keys; apt receives only
 those. Rotation is a source update. Every box with `github` gets a new
 composed image. [23](#source-23) [24](#source-24)
 
+[FACT] The same `network.github` capability includes the Actions log and
+artifact download endpoint `productionresultssa*.blob.core.windows.net:443`
+for `/usr/bin/gh`. Every agent box using a shipped profile receives it on
+policy apply. Existing running boxes take the change on a policy restart.
+An existing custom capability for these downloads can be removed after
+the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
+
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45-L81) — prepared identity, repair and hashing. Build selection starts at `EnsureComposedImage` on line 98.
@@ -116,3 +123,6 @@ composed image. [23](#source-23) [24](#source-24)
 27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L467-L501) — `ImageRenderer.InstallPlan`; `lookup` at line 286 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
 29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
+30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L272-L288) — `github` and `github-actions-storage` grants.
+31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L202-L210) — required capability. The six profiles in `internal/agentprofile/builtin/` require this feature.
+32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L104-L110) — the byte comparison triggers a restart.

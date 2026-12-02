@@ -133,5 +133,5 @@ the yoloctl skill paths. [20](#source-20)
 16. <a id="source-16"></a> [Runtime notice](../../cmd/yoloctl/feature_runtime_notice.go#L14) — `noticeIgnoredRuntime`; tests `internal/ocifeature/runtime_test.go`, `cmd/yoloctl/feature_runtime_notice_test.go`.
 17. <a id="source-17"></a> [Feature runtime](../../internal/agentbox/feature_runtime.go#L59) — `FeatureRuntimeOf`, `featureGrants`, `FeatureEnvironment`, `workloadLiterals`; `compilePolicy`; `ChildEnvironmentWithFeatures`; tests `feature_runtime_test.go`, golden `oci_go_rust.yaml`.
 18. <a id="source-18"></a> [Expansion and folders](../../internal/ocifeature/runtime_env.go#L79) — `Environment`, `PathCandidates`, `ProtectedPath`, `linkGuard`; tests `runtime_env_test.go`.
-19. <a id="source-19"></a> [Catalog binaries and parity](../../internal/capabilities/capabilities.go#L451-L461) — `CatalogNetworkBinaries`; differential cases in `internal/agentbox/catalog_snapshot_test.go`.
+19. <a id="source-19"></a> [Catalog binaries and parity](../../internal/capabilities/capabilities.go#L455-L465) — `CatalogNetworkBinaries`; differential cases in `internal/agentbox/catalog_snapshot_test.go`.
 20. <a id="source-20"></a> [Box skills](box-skills.md) — built-in composition and delivery.

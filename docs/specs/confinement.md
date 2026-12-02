@@ -95,6 +95,10 @@ composed builds can resolve locally built and imported base images. [9](#source-
 policy, but investigate install/update network behavior through the maintenance
 path. They run in different enforcement contexts. [1](#source-1) [19](#source-19)
 
+[FACT] Opt-in features can supply scoped egress. The GitHub feature grants
+`gh` access to the first-label Actions storage pattern for log and artifact
+downloads. [1](#source-1) [18](#source-18)
+
 [FACT] Granted host names resolve in a box to synthetic addresses whose
 mappings expire after at most 30 seconds. With OpenShell patch 9, a later
 connect to an expired policy-backed mapping refreshes it instead of failing

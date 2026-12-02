@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -267,24 +268,24 @@ func TestCopyBuiltinToCustomLoads(t *testing.T) {
 	if IsBuiltin("network.mygithub") {
 		t.Error("the copy must be a custom capability, not a built-in")
 	}
-	if len(got.Network) != 1 {
-		t.Fatalf("want 1 network grant, got %d", len(got.Network))
+	want := []NetworkGrant{
+		{
+			PolicyName: "mygithub-0",
+			Endpoints: []Endpoint{
+				{Host: "github.com", Ports: []int{443}},
+				{Host: "*.github.com", Ports: []int{443}},
+				{Host: "*.githubusercontent.com", Ports: []int{443}},
+			},
+			Binaries: []string{"/usr/bin/git", "/usr/bin/gh"},
+		},
+		{
+			PolicyName: "mygithub-1",
+			Endpoints:  []Endpoint{{Host: "productionresultssa*.blob.core.windows.net", Ports: []int{443}}},
+			Binaries:   []string{"/usr/bin/gh"},
+		},
 	}
-	// PolicyName re-derives from the new name (leading network. stripped).
-	if got.Network[0].PolicyName != "mygithub" {
-		t.Errorf("PolicyName = %q, want mygithub", got.Network[0].PolicyName)
-	}
-	hosts := map[string]bool{}
-	for _, e := range got.Network[0].Endpoints {
-		hosts[e.Host] = true
-	}
-	for _, want := range []string{"github.com", "*.github.com", "*.githubusercontent.com"} {
-		if !hosts[want] {
-			t.Errorf("copied capability missing host %q (got %v)", want, hosts)
-		}
-	}
-	if len(got.Network[0].Binaries) != 2 {
-		t.Errorf("binaries = %v, want git+gh", got.Network[0].Binaries)
+	if !reflect.DeepEqual(got.Network, want) {
+		t.Errorf("copied grants = %+v, want %+v", got.Network, want)
 	}
 	if err := got.Validate(); err != nil {
 		t.Errorf("copied capability does not validate: %v", err)

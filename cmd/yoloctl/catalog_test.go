@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -101,8 +102,24 @@ func TestCapabilityCatalogCopyThenLookup(t *testing.T) {
 	if capabilities.IsBuiltin("network.mygh") {
 		t.Error("copy must produce a custom capability")
 	}
-	if len(got.Network) != 1 || got.Network[0].PolicyName != "mygh" {
-		t.Errorf("copied capability network = %+v, want policy_name mygh", got.Network)
+	want := []capabilities.NetworkGrant{
+		{
+			PolicyName: "mygh-0",
+			Endpoints: []capabilities.Endpoint{
+				{Host: "github.com", Ports: []int{443}},
+				{Host: "*.github.com", Ports: []int{443}},
+				{Host: "*.githubusercontent.com", Ports: []int{443}},
+			},
+			Binaries: []string{"/usr/bin/git", "/usr/bin/gh"},
+		},
+		{
+			PolicyName: "mygh-1",
+			Endpoints:  []capabilities.Endpoint{{Host: "productionresultssa*.blob.core.windows.net", Ports: []int{443}}},
+			Binaries:   []string{"/usr/bin/gh"},
+		},
+	}
+	if !reflect.DeepEqual(got.Network, want) {
+		t.Errorf("copied capability network = %+v, want %+v", got.Network, want)
 	}
 	// Re-copying onto an existing custom name is rejected.
 	if _, _, err := execCmd(t, newCapabilityCmd(), "", "copy", "network.github", "network.mygh"); err == nil {

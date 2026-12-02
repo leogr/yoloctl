@@ -65,3 +65,11 @@ network_policies:
         binaries:
             - path: /usr/bin/git
             - path: /usr/bin/gh
+    github-actions-storage:
+        name: github-actions-storage
+        endpoints:
+            - host: productionresultssa*.blob.core.windows.net
+              ports:
+                - 443
+        binaries:
+            - path: /usr/bin/gh

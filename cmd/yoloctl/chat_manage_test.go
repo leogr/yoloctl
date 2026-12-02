@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/boxrole"
+	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/termio"
@@ -182,6 +183,47 @@ func TestManageTemplatePreview(t *testing.T) {
 	}
 	if _, err := templatePreviewLines([]byte(`{"preview_digest":"dg-1","manifest_only":false}`)); err == nil {
 		t.Error("a preview that creates a container was accepted")
+	}
+}
+
+func TestGitHubActionsStoragePreview(t *testing.T) {
+	cap, err := capabilities.Lookup("network.github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := templatePreview{Digest: "dg-1", ManifestOnly: true}
+	for _, grant := range cap.Network {
+		preview.Network.Egress = append(preview.Network.Egress, previewNetworkGrant(cap.Name, grant))
+	}
+	var out bytes.Buffer
+	if err := printTemplatePreview(&out, preview, true); err != nil {
+		t.Fatal(err)
+	}
+	p, err := templatePreviewLines(out.Bytes())
+	if err != nil || p.Digest != "dg-1" {
+		t.Fatal(p, err)
+	}
+	var egress []string
+	for _, line := range p.Lines {
+		if line.Label == "Egress" && line.Origin == "network.github" {
+			egress = append(egress, line.Value)
+		}
+	}
+	want := []string{
+		"github: github.com:443 *.github.com:443 *.githubusercontent.com:443 (by /usr/bin/git, /usr/bin/gh)",
+		"github-actions-storage: productionresultssa*.blob.core.windows.net:443 (by /usr/bin/gh)",
+	}
+	if !slices.Equal(egress, want) {
+		t.Errorf("preview egress = %q, want %q", egress, want)
+	}
+
+	out.Reset()
+	if err := writeCapabilityShow(&out, cap.Name); err != nil {
+		t.Fatal(err)
+	}
+	const storageRule = "  productionresultssa*.blob.core.windows.net ports=[443]\n    binaries: [/usr/bin/gh]\n"
+	if !strings.HasSuffix(out.String(), storageRule) {
+		t.Errorf("capability show missing storage rule:\n%s", &out)
 	}
 }
 

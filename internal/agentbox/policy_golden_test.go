@@ -273,11 +273,41 @@ func TestPolicyBinaryAttribution(t *testing.T) {
 	}
 }
 
+func TestComposeGitHubActionsStorage(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const host = "productionresultssa*.blob.core.windows.net"
+	const workaround = "network.github-actions-logs"
+	err := capabilities.SaveUser(capabilities.Capability{
+		Name: workaround,
+		Network: []capabilities.NetworkGrant{{
+			Endpoints: []capabilities.Endpoint{{Host: host, Ports: []int{443}}},
+			Binaries:  []string{"/usr/bin/gh"},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	doc := roundTripCompose(t, &Config{
+		Name: "x", Space: "default", Features: []string{"github"}, Capabilities: []string{workaround},
+	})
+	for _, name := range []string{"github-actions-storage", "github-actions-logs"} {
+		policy := doc.NetworkPolicies[name]
+		if len(policy.Endpoints) != 1 || policy.Endpoints[0].Host != host ||
+			!slices.Equal(policy.Endpoints[0].Ports, []int{443}) {
+			t.Errorf("%s endpoints = %+v, want only %s:443", name, policy.Endpoints, host)
+		}
+		if len(policy.Binaries) != 1 || policy.Binaries[0].Path != "/usr/bin/gh" {
+			t.Errorf("%s binaries = %+v, want only /usr/bin/gh", name, policy.Binaries)
+		}
+	}
+}
+
 // TestLintHostPattern freezes the network-host rule the composer enforces, so a
 // bad capability fails at compose time with a clear error instead of crashing
 // the live sandbox at startup (the SSH socket never opens). It mirrors
-// openshell-sandbox v0.0.72 validate_host_wildcard
-// (crates/openshell-supervisor-network/src/l7/mod.rs): literal hosts and
+// the first-label forms in OpenShell v0.1.10 validate_host_wildcard
+// (crates/openshell-policy-runtime-interface/src/l7/mod.rs): literal hosts and
 // per-domain wildcards are accepted; match-all, wildcard-outside-first-label,
 // recursive-`**`-not-the-whole-first-label, and TLD/single-label wildcards are
 // rejected. (Replaces the former permissive-net wildcard guard — `**` egress is
@@ -286,7 +316,7 @@ func TestLintHostPattern(t *testing.T) {
 	valid := []string{
 		"crates.io", "api.anthropic.com", // literals
 		"*.example.com", "**.example.com", "*.sub.example.com", // per-domain wildcards
-		"*foo.bar.com", // partial-label wildcard in the first label (openshell allows)
+		"*foo.bar.com", "productionresultssa*.blob.core.windows.net", // partial first label
 	}
 	for _, h := range valid {
 		if err := lintHostPattern(h); err != nil {

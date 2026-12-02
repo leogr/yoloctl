@@ -1,6 +1,6 @@
 # Policy boundaries
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; baseline writable paths at `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes; agent npm grant `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; baseline writable paths at `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes; agent npm grant `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; re-read cited sources when changing behavior. First-label host wildcard rules verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes.
 
 Image composition, build caches and built-in installers are in
 [image composition](image-composition.md); agent updates in a running box are
@@ -38,6 +38,12 @@ same host/port/binary scope. Copy preserves the opt-in per endpoint; show expose
 it in text/JSON. OpenShell v0.0.72 requires a protocol to read this flag and expands
 the access preset before evaluation. Other endpoints retain strict parsing.
 [13](#source-13) [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
+
+[FACT] Host patterns accept exact names and put wildcards in the first DNS
+label. A single `*` stays within that label, including after a literal prefix
+or before a suffix. A whole-label `**` can span labels. The composer rejects
+match-all, later-label, mixed `**` and TLD-only wildcards.
+[3](#source-3) [23](#source-23) [24](#source-24)
 
 [FACT] The outer container starts with elevated setup capabilities and
 unconfined OCI seccomp/AppArmor settings; OpenShell establishes the inner
@@ -92,6 +98,8 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 
 18. <a id="source-18"></a> [OpenAI capability](../../internal/capabilities/capabilities.go#L173) — `network.openai` executable paths and endpoints.
 19. <a id="source-19"></a> [Codex egress regressions](../../internal/agentbox/codex_egress_test.go#L19) — `TestCodexEgressGlobScope` checks composed binary paths with OPA glob.match; skips without the optional OPA tool.
-20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L383) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
+20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L413) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
 21. <a id="source-21"></a> [Static composition regressions](../../internal/agentbox/compose_surface_test.go#L1) — `TestComposeExplicitNetworkCapabilitiesMatchGoldens`, `TestComposeUnconfinedNetworkKeepsFilesystemPolicy`, `TestComposeExtraReadOnlyMountDesiredPolicy`; `ComposePolicy` and `compilePolicy` in compose.go L41-L292.
 22. <a id="source-22"></a> [Baseline filesystem](../../internal/agentbox/compose.go#L446) — `baselineFilesystem`; `TestCompose_VarTmpReadWrite` in compose_var_tmp_test.go; the goldens in testdata/policy_golden.
+23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L380-L421) — `validate_host_wildcard`.
+24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.10.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
