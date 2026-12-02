@@ -94,7 +94,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		// The transcript moved under a still pointer.
 		m.hover = m.hoverAt(mo.X, mo.Y)
-		m.pointerMsg = m.pointerAt(mo.X, mo.Y)
+		m.pointTo(mo.X, mo.Y)
 		return cmd
 	case tea.MouseClickMsg:
 		if mo.Button != tea.MouseLeft || m.answerClick.x != mo.X || m.answerClick.y != mo.Y {
@@ -257,7 +257,7 @@ func (m *Model) mouseMove(mo tea.Mouse) tea.Cmd {
 	d := &m.drag
 	if !d.active {
 		m.hover, m.hoverY = m.hoverAt(mo.X, mo.Y), mo.Y
-		m.pointerMsg = m.pointerAt(mo.X, mo.Y)
+		m.pointTo(mo.X, mo.Y)
 		return nil
 	}
 	if d.area != hitTranscript || !d.pressOK {
@@ -366,6 +366,12 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 
 // A shown chip stays in the layout to locate its preview. Only the frame's
 // close button is a mouse target for that preview.
+// pointTo records where a buttonless pointer is and its message now.
+func (m *Model) pointTo(x, y int) {
+	m.pointer.x, m.pointer.y, m.pointer.on = x, y, true
+	m.pointerMsg = m.pointerAt(x, y)
+}
+
 // pointerAt is the message under a buttonless pointer: any of its rows in
 // the transcript, never a room event, an overlay or Your call.
 func (m *Model) pointerAt(x, y int) string {

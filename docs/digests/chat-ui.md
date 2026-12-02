@@ -90,4 +90,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L580-L583) — Cancel wording.
-15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L545) — `topBar`; the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.
+15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L550) — `topBar`; the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.

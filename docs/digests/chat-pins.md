@@ -13,8 +13,10 @@ A confirmed message whose scope has an affirmative pin observation shows the
 mark `⊡` in orange at the end of its header, for everyone. The panel keeps
 the keyboard's row in view. [10](#source-10) For a channel
 operator, the pointer on any other confirmed message whose state is known
-shows a blue `⊡` there. A click on the mark, or Alt+T on the selected message,
-pins or unpins for an operator; anyone else's click on a pinned mark opens
+shows a blue `⊡` there; the message under the pointer is found again on each
+frame, so rows that move under a still pointer take the mark with them. A click
+on the mark, or a fresh press of Alt+T on the selected message (a held key acts
+once), pins or unpins for an operator; anyone else's click on a pinned mark opens
 **Pinned**. The bar under the composer says `Alt+T pin` or `unpin` and lists no
 Pin or Unpin; the mark is never underlined. [2](#source-2) [11](#source-11)
 The operator test uses the
@@ -47,7 +49,7 @@ rows do not create transcript messages or admit links or command cards.
 ## Sources
 
 1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L111-L136).
-2. <a id="source-2"></a> [Pin action, mark and operator check](../../internal/chatui/pins.go#L375-L456) — `pinnedMark`, `pinAction`, `pinMarkRuns`, `hoverPinMark`, `pinClick`, `changePin`.
+2. <a id="source-2"></a> [Pin action, mark and operator check](../../internal/chatui/pins.go#L375-L464) — `pinnedMark`, `pinAction`, `pinMarkRuns`, `hoverPinMark`, `pinClick`, `changePin`.
 3. <a id="source-3"></a> [Typed request queue, correlation and complete batch](../../internal/chatstream/pins.go#L127-L265).
 4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
@@ -56,4 +58,4 @@ rows do not create transcript messages or admit links or command cards.
 8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L56-L82).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L216-L225).
 10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L609-L612).
-11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L556) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go.
+11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L556) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go and restyle_fable_review_test.go (held Alt+T, the mark after rows move, the back chip beside it).

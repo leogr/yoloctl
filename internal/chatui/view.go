@@ -261,6 +261,11 @@ func (m *Model) View() tea.View {
 		scroll = m.scroll
 	}
 	m.layout.topicX, m.layout.topicWidth = topicX, topicWidth
+	if m.pointer.on {
+		// The rows of this frame are placed: the message under a still
+		// pointer is the one drawn there now.
+		m.pointerMsg = m.pointerAt(m.pointer.x, m.pointer.y)
+	}
 	tx := m.layout.transcriptX
 
 	var hl func(row transcriptRow) func(run) (int, int)

@@ -166,7 +166,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L571) — `switchTo` (also through `switchSpace`) changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L48) — `TestSpaceSwitchConfirmationAndWarnings`.
 35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2160-L2168) — `View` uses the selected or attached space and current tab title.
-36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L427) — `View` formats its title using `opts.Space`.
+36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L432) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L734) — `View` formats its title using `opts.Space`.
 38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L405-L423) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
 39. <a id="source-39"></a> [Tab completion](../../internal/tui/tui.go#L2005-L2033) — `completePalette` asks `askCompletion`; `tabCompletionMsg` applies only to its line; `TestTabCompletionRunsOffTheUpdateLoop` in palette_tab_async_test.go.

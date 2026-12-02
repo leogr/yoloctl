@@ -9,7 +9,7 @@ Verification: `ae41ad8629327dc2ad26654ea8fcad3f80589fcd` and accompanying change
 | Result | ✗ failed, ! warning, ? unknown, • notice, › info, ✓ done |
 | State | ● running, ◌ stopped, ◇ exited, ✖ lost, ⏳ waiting for the person |
 | Close | ✕ at the top right of a dismissible frame |
-| Action | ▶ Run, ⚠ Confirm, ↩ Reply, ‹ back, › forward, ▾ disclosure |
+| Action | ▶ Run, ⚠ Confirm, ↩ Reply, ‹ back, › forward, ▾ disclosure, ⊡ pin |
 
 Keep the result text beside an uncertain or failed outcome. Name the affected
 room, box or operation wherever the scope would otherwise be unclear. Red
@@ -52,7 +52,7 @@ Neutral `Notices` opens retained history when the count reaches zero. [5](#sourc
 3. <a id="source-3"></a> [Primary face and focus mark](../../internal/tui/spaceview/dialog.go#L82-L105).
 4. <a id="source-4"></a> [Chat-local status line](../../internal/chatui/status_line.go#L15-L248).
 5. <a id="source-5"></a> [Window history and attention](../../internal/tui/notice_popup.go#L146).
-6. <a id="source-6"></a> [Room header and topic layout](../../internal/chatui/view.go#L545).
+6. <a id="source-6"></a> [Room header and topic layout](../../internal/chatui/view.go#L550).
 7. <a id="source-7"></a> [Preview and input frame](../../internal/chatui/peek.go#L297-L463).
 8. <a id="source-8"></a> [Participant card](../../internal/chatui/roster.go#L383).
 9. <a id="source-9"></a> [Space view session label](../../internal/tui/spaceview/layout.go#L1217).

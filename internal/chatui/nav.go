@@ -38,8 +38,10 @@ func (m *Model) navPlan(rows []transcriptRow, tw int) map[int]navRow {
 	plan := map[int]navRow{}
 	width := func(chips []navChip) int { return m.chipsWidth(chips) }
 	// One free cell before the chips and, right-aligned, one after them.
+	// A header under the pointer also carries the operator's blue mark,
+	// appended before the chips (hoverRow).
 	fits := func(r transcriptRow, chips []navChip) bool {
-		return runsWidth(m.widthMethod, r.runs)+2+width(chips) <= tw
+		return runsWidth(m.widthMethod, r.runs)+m.hoverMarkWidth(r)+2+width(chips) <= tw
 	}
 	header := func(key string) int {
 		for i, r := range rows {
@@ -189,7 +191,7 @@ func (m *Model) navRuns(plan map[int]navRow, j, y, tw int, runs []run) []run {
 	total := m.chipsWidth(p.chips)
 	x := w + 1
 	if p.right {
-		x = tw - total - 1
+		x = max(tw-total-1, w+1) // the plan made room; never pad by less
 	}
 	out := append(append([]run(nil), runs...), deco(strings.Repeat(" ", x-w), spaceview.Style{}))
 	for i, c := range p.chips {

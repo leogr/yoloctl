@@ -457,8 +457,14 @@ type Model struct {
 	pasting     bool
 	hoverY      int // the screen row of the last hover
 	// pointerMsg is the message under a buttonless pointer, any of its rows:
-	// a channel operator sees its blue pin mark (hoverPinMark).
-	pointerMsg        string
+	// a channel operator sees its blue pin mark (hoverPinMark). It is found
+	// again on each frame from where the pointer is (pointer), so rows that
+	// move under a still pointer take the mark with them.
+	pointerMsg string
+	pointer    struct {
+		x, y int
+		on   bool
+	}
 	inflight          string
 	inflightChannel   string
 	sentRevision      uint64
@@ -1498,7 +1504,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+r":
 		return m.runAction("reply")
 	case "alt+t":
-		// The selected message's pin mark, as a click on it.
+		// The selected message's pin mark, as a click on it, on a fresh
+		// press only: a held key would pin, unpin, pin as each answer lands.
+		if k.IsRepeat {
+			return nil
+		}
 		return m.pinClick(m.selectedMessage())
 	case "ctrl+shift+c", "alt+y":
 		return m.runAction("copy")

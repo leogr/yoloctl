@@ -419,6 +419,14 @@ func (m *Model) hoverPinMark(row transcriptRow) (*Message, bool) {
 	return msg, ok && strings.HasPrefix(a.id, "pin:")
 }
 
+// hoverMarkWidth is the cells the blue mark adds to row (hoverRow), or 0.
+func (m *Model) hoverMarkWidth(row transcriptRow) int {
+	if _, ok := m.hoverPinMark(row); !ok || m.drag.active {
+		return 0
+	}
+	return runsWidth(m.widthMethod, pinMarkRuns(spaceview.Style{}, ""))
+}
+
 // pinClick is the mark's action, from a click or Alt+T: pin or unpin for a
 // channel operator, with the room's confirmation as today; for anyone else
 // a pinned message's mark opens the Pinned list.

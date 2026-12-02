@@ -132,7 +132,12 @@ func (m *Model) observeMembers(next []Member) {
 		case !mem.Voice && was.Voice:
 			m.addPresence(presenceDevoice, name)
 		}
+		// A connection reports the roster after NAMES (no accounts, nobody
+		// away yet) and again after WHO (accounts and away flags): away
+		// and back are changes only between two rosters that both knew the
+		// account, so connecting writes no away line.
 		switch {
+		case was.Account == "" || mem.Account == "":
 		case mem.Away && !was.Away:
 			m.addPresence(presenceAway, name+"\x00"+oneLine(mem.AwayReason))
 		case !mem.Away && was.Away:
