@@ -149,6 +149,8 @@ Which build should I test?
 - The `choices` block is the last thing in the message. Its first line is
   the question; every other line is `- ` and one answer, shown as written.
   With no answers they get only "Write a reply".
+- One block holds one question. To ask two, send two messages, each ending
+  with its own block.
 - Do not put the block inside a list or a quote, and do not attach files or
   images to that message: it then shows as plain text.
 - The answer arrives as a normal reply in the thread. Other Markdown viewers
