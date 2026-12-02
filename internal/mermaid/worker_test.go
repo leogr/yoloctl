@@ -193,6 +193,20 @@ func testRenderRequest(width int, method, source string) request {
 // reply. The worker keeps one compiled module throughout the session.
 func testWorkerSession(t *testing.T, limits workerLimits) func(request) response {
 	t.Helper()
+	exchange := testWorkerFrames(t, limits)
+	return func(req request) response {
+		t.Helper()
+		frame := exchange(req)
+		var got response
+		if err := strictJSON(frame, &got); err != nil || got.Version != protocol || got.Artifact != moduleHash() || got.ID != req.ID {
+			t.Fatalf("reply to %d: %v %+v", req.ID, err, got)
+		}
+		return got
+	}
+}
+
+func testWorkerFrames(t *testing.T, limits workerLimits) func(request) []byte {
+	t.Helper()
 	input, send := io.Pipe()
 	read, output := io.Pipe()
 	done := make(chan error, 1)
@@ -208,16 +222,15 @@ func testWorkerSession(t *testing.T, limits workerLimits) func(request) response
 			t.Error(err)
 		}
 	})
-	return func(req request) response {
+	return func(req request) []byte {
 		t.Helper()
 		if err := writeFrame(send, req, maxRequest); err != nil {
 			t.Fatal(err)
 		}
 		frame, err := readFrame(read, maxResponse)
-		var got response
-		if err != nil || strictJSON(frame, &got) != nil || got.Version != protocol || got.Artifact != moduleHash() || got.ID != req.ID {
-			t.Fatalf("reply to %d: %v %+v", req.ID, err, got)
+		if err != nil {
+			t.Fatalf("reply to %d: %v", req.ID, err)
 		}
-		return got
+		return frame
 	}
 }

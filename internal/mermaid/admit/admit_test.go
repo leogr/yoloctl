@@ -366,3 +366,16 @@ func BenchmarkCheckNestedSequence(b *testing.B) {
 		}
 	}
 }
+
+func TestTopDownSourceChangesOnlyTheHeader(t *testing.T) {
+	source := "\n %% diagram LR\n;\n  graph   LR; \nA[LR] -->|RL| B\n"
+	want := "\n %% diagram LR\n;\n  graph   TD; \nA[LR] -->|RL| B\n"
+	if got, ok := TopDownSource(source); !ok || got != want {
+		t.Fatalf("fitting source = %q, want %q", got, want)
+	}
+	for _, header := range []string{"flowchart RL", "flowchart TD", "flowchart TB", "sequenceDiagram", "%% graph LR", ""} {
+		if _, ok := TopDownSource(header + "\nA[LR] --> B"); ok {
+			t.Errorf("%q must not be fitted", header)
+		}
+	}
+}

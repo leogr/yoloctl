@@ -177,7 +177,7 @@ func (c *Client) Render(ctx context.Context, source string, width int, method an
 		<-c.slot
 		return Result{Status: Busy}
 	}
-	req := request{Version: protocol, Artifact: moduleHash(), Width: width, Method: name, Source: source, ID: c.requestID.Add(1)}
+	req := request{Version: protocol, Artifact: moduleHash(), Width: width, Method: name, Source: source, ID: c.requestID.Add(1), FitTopDown: true}
 	deadline := c.now().Add(time.Duration(c.guard.Load()))
 	done := make(chan Result, 1)
 	go func() {
@@ -258,7 +258,8 @@ func (c *Client) exchange(ctx context.Context, req request, deadline time.Time, 
 	}
 	got, gaveUp := workerExchange(ctx, p, req, timer.C)
 	if got.err == nil && (got.resp.Version != protocol || got.resp.Artifact != req.Artifact ||
-		got.resp.ID != req.ID || !got.resp.Result.valid(req.Width, method) || got.resp.Result.Status == canceled && !gaveUp) {
+		got.resp.ID != req.ID || !got.resp.Result.valid(req.Width, method) ||
+		got.resp.Result.FittedTopDown && !req.FitTopDown || got.resp.Result.Status == canceled && !gaveUp) {
 		got.err = errProtocol
 	}
 	if got.err != nil {

@@ -46,14 +46,18 @@ const (
 
 // Result contains display data only; it never carries source paths or raw diagnostics.
 type Result struct {
-	Status   Status   `json:"status"`
-	Lines    []string `json:"lines,omitempty"`
-	NeedCols int      `json:"need_cols,omitempty"`
+	Status        Status   `json:"status"`
+	Lines         []string `json:"lines,omitempty"`
+	NeedCols      int      `json:"need_cols,omitempty"`
+	FittedTopDown bool     `json:"fitted_top_down,omitempty"`
 }
 
 func (r Result) Note() string {
 	switch r.Status {
 	case OK:
+		if r.FittedTopDown {
+			return "drawn top-down to fit"
+		}
 		return ""
 	case TooWide:
 		return fmt.Sprintf("needs %d columns", r.NeedCols)
@@ -84,6 +88,8 @@ type request struct {
 	Source   string `json:"source"`
 	ID       uint64 `json:"id"`
 	Cancel   bool   `json:"cancel,omitempty"`
+	// Older v2 clients omit FitTopDown and receive their original reply shape.
+	FitTopDown bool `json:"fit_top_down,omitempty"`
 }
 
 type response struct {
@@ -136,7 +142,7 @@ func (r request) valid() bool {
 		return false
 	}
 	if r.Cancel {
-		return r.Width == 0 && r.Method == "" && r.Source == ""
+		return r.Width == 0 && r.Method == "" && r.Source == "" && !r.FitTopDown
 	}
 	_, method := widthMethod(r.Method)
 	return r.Width > 0 && r.Width <= 4096 && method && validSource(r.Source)
@@ -213,6 +219,9 @@ func verifyDrawing(p string, width int, method ansi.Method) Result {
 }
 
 func (r Result) valid(width int, method ansi.Method) bool {
+	if r.FittedTopDown && r.Status != OK {
+		return false
+	}
 	switch r.Status {
 	case OK:
 		if r.NeedCols != 0 || len(r.Lines) == 0 || len(r.Lines) > MaxRows {

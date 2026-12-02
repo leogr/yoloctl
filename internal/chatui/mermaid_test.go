@@ -25,6 +25,7 @@ type fakeDiagrams struct {
 	rows       int
 	busy       bool
 	busySource string
+	fitBelow   int
 }
 
 func (f *fakeDiagrams) Render(ctx context.Context, source string, width int, _ ansi.Method) mermaid.Result {
@@ -40,7 +41,7 @@ func (f *fakeDiagrams) Render(ctx context.Context, source string, width int, _ a
 	for range f.rows - 1 {
 		lines = append(lines, "│")
 	}
-	r := mermaid.Result{Status: mermaid.OK, Lines: lines}
+	r := mermaid.Result{Status: mermaid.OK, Lines: lines, FittedTopDown: width < f.fitBelow}
 	if f.cache == nil {
 		f.cache = map[diagramKey]mermaid.Result{}
 	}
@@ -112,7 +113,7 @@ func shownDiagrams(m *Model) (drawings, notes []string) {
 		switch {
 		case dl.Diagram > 0 && strings.HasPrefix(dl.Text, "drawn"):
 			drawings = append(drawings, dl.Text)
-		case dl.Decor && strings.HasPrefix(dl.Text, "mermaid:"):
+		case dl.Decor && (strings.HasPrefix(dl.Text, "mermaid:") || dl.Text == "drawn top-down to fit"):
 			notes = append(notes, dl.Text)
 		}
 	}
@@ -281,6 +282,46 @@ func TestChatResizeRequestsTheNewWidth(t *testing.T) {
 	}
 	if drawings, _ := shownDiagrams(m); len(drawings) != 1 {
 		t.Fatalf("drawings %q", drawings)
+	}
+}
+
+func TestChatMermaidFitFollowsParticipantsWidth(t *testing.T) {
+	f := &fakeDiagrams{fitBelow: 100}
+	m := diagramChat(t, f, 80, 24)
+	text := "```mermaid\ngraph LR\nA[Review the report] -->|accept| B[Prepare the candidate] --> C[Review the candidate] --> D[Run the check] --> E[Post the result]\n```"
+	arriveText(m, "a", text)
+	check := func(width int, fitted bool, cmd tea.Cmd) {
+		t.Helper()
+		settle(t, m, cmd)
+		drawings, notes := shownDiagrams(m)
+		if len(drawings) != 1 || fitted && !slices.Equal(notes, []string{"drawn top-down to fit"}) || !fitted && len(notes) != 0 {
+			t.Fatalf("width %d: drawings %q, notes %q", width, drawings, notes)
+		}
+		if _, ok := f.cache[diagramKey{m.bodyCache["server:a"].fences[0], width}]; !ok {
+			t.Fatalf("no cached diagram for width %d; renders %+v", width, f.renders)
+		}
+	}
+	check(50, true, nil)
+	i := m.indexOf("server:a")
+	for n, line := range m.body(&m.messages[i], m.lastTextWidth).lines {
+		if line.Diagram > 0 {
+			highlight(m, "a", n, 0, n, len(line.Text))
+			got, _, why := m.quoteSource(i)
+			if why != "" || joinQuote(got) != text {
+				t.Fatalf("fitted diagram quoted as %q (%s)", joinQuote(got), why)
+			}
+			break
+		}
+	}
+	_, resized := m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	check(84, true, resized)
+	participants := tea.KeyPressMsg(tea.Key{Code: 'p', Mod: tea.ModCtrl})
+	_, toggled := m.Update(participants)
+	check(113, false, toggled)
+	_, toggled = m.Update(participants)
+	check(84, true, toggled)
+	if f.count() != 3 {
+		t.Fatalf("expected one render per width, got %+v", f.renders)
 	}
 }
 

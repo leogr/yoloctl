@@ -70,6 +70,10 @@ func TestProtocolRefusesUntrustedContent(t *testing.T) {
 			t.Fatalf("accepted %+v", req)
 		}
 	}
+	cancel := request{Version: protocol, Artifact: moduleHash(), ID: 1, Cancel: true, FitTopDown: true}
+	if cancel.valid() {
+		t.Fatal("accepted fitting on a cancellation frame")
+	}
 }
 
 func TestDrawingBoundary(t *testing.T) {
@@ -102,6 +106,7 @@ func TestDrawingBoundary(t *testing.T) {
 		{Status: OK}, {Status: OK, Lines: []string{"a\nb"}},
 		{Status: OK, Lines: []string{"\x1b"}}, {Status: OK, Lines: []string{"x"}, NeedCols: 2},
 		{Status: TooWide, NeedCols: 80}, {Status: TooWide, NeedCols: 81, Lines: []string{"x"}},
+		{Status: TooWide, NeedCols: 81, FittedTopDown: true}, {Status: canceled, FittedTopDown: true},
 		{Status: ParseError, Lines: []string{"oops"}}, {Status: Failed, NeedCols: 2},
 		{Status: NotDrawn, Lines: []string{"x"}}, {Status: NotDrawn, NeedCols: 2},
 		{Status: Busy}, {Status: "evil"},

@@ -1,9 +1,10 @@
 # Mermaid admission and fidelity corpus
 
 Verification: `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba` and accompanying changes; render deadline on `910bb54b2de768615ffda1dff1d11a236b77a04a`; sequence statements, returns and note placement on `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes; return ends, layouts not drawn and the corpus count on `0fdcaeaf9221baab0b7a372a07ef5fb9078d8190` and accompanying changes.
+Top-down renderer copy verified on `5d86629a11863f4f62a3c5cf955c87fcd0167217` and accompanying changes.
 
-[FACT] `admit.Check` decides whether a fence may be drawn and never rewrites it;
-only the worker rewrites it (`RendererSource`, below). It accepts
+[FACT] `admit.Check` decides whether a fence may be drawn. The worker alone
+prepares a renderer copy, through `RendererSource` or `TopDownSource`. The check accepts
 `graph|flowchart` with TD, TB or LR (RL/BT refused) and `sequenceDiagram`; every non-blank, non-`%%` line
 must be recognized, otherwise the fence is refused with `line N: reason`. A
 header-less fence (only `;`, blanks or comments) is an empty diagram. Besides
@@ -84,7 +85,7 @@ that every admitted combination draws correctly. [3](#source-3)
 
 ## Sources
 
-1. <a id="source-1"></a> [Validator](../../internal/mermaid/admit/admit.go#L1) — `Check`, `checkFlowchart`, `statement`, `node`, `edge`, `quotedReason`, `entityCode`, `anyEntityCode`, `dashQuotedLabel`, `pipeLabel`, `plainLabelReason`, `subgraphTitle`, `checkSequence`, `sequenceStatements`, `RendererSource`, `message`, `note`.
+1. <a id="source-1"></a> [Validator](../../internal/mermaid/admit/admit.go#L44) — `Check`, `checkFlowchart`, `statement`, `node`, `edge`, `quotedReason`, `entityCode`, `anyEntityCode`, `dashQuotedLabel`, `pipeLabel`, `plainLabelReason`, `subgraphTitle`, `checkSequence`, `sequenceStatements`, `RendererSource`, `TopDownSource`, `message`, `note`.
 2. <a id="source-2"></a> [Admission tests](../../internal/mermaid/admit/admit_test.go#L1) — accept/reject table (admitted note placements, quoted edge labels and misdrawn shapes included), empty headers, no size limits, unchanged source, corpus split, `TestRendererSourceSplitsSequenceStatements`, `FuzzAdmission`.
 3. <a id="source-3"></a> [Fidelity corpus](../../internal/mermaid/fidelity_test.go#L1) — `TestFidelityCorpusMatchesReviewedGoldens` over testdata/fixtures and testdata/golden.
 4. <a id="source-4"></a> [Quoted label drawings](../../internal/mermaid/quoted_labels_test.go#L1) — `TestQuotedEdgeLabelsDrawAsUnquoted`, `TestQuotedEdgeLabelSpecialCharactersDrawVerbatim` with the embedded artifact at 40, 60 and 80 columns.

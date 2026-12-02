@@ -1,7 +1,7 @@
 // Package admit decides whether a Mermaid fence may be drawn. Check validates
 // only. The worker gets the original source and alone rewrites it for the
-// renderer: RendererSource puts each sequence statement on its own line, and
-// the worker adds width stand-ins.
+// renderer: RendererSource puts each sequence statement on its own line,
+// TopDownSource provides a width fallback, and the worker adds width stand-ins.
 // Every line must be recognized; anything else rejects the whole fence with a
 // short reason that the view shows next to the source.
 //
@@ -56,7 +56,7 @@ func Check(source string) Decision {
 	if first < 0 {
 		return reject(Unknown, "empty diagram")
 	}
-	header := strings.Fields(strings.TrimSuffix(strings.TrimSpace(lines[first]), ";"))
+	header := headerFields(lines[first])
 	switch {
 	case isSequenceHeader(lines[first]):
 		return checkSequence(lines, first)
@@ -85,6 +85,28 @@ func firstLine(lines []string) int {
 		}
 	}
 	return -1
+}
+
+func headerFields(line string) []string {
+	return strings.Fields(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+}
+
+// TopDownSource changes only an explicit LR flowchart header for the worker's
+// width fallback. The view and the cache keep the original fence.
+func TopDownSource(source string) (string, bool) {
+	lines := strings.Split(source, "\n")
+	first := firstLine(lines)
+	if first < 0 {
+		return "", false
+	}
+	line := lines[first]
+	header := headerFields(line)
+	if len(header) != 2 || (header[0] != "graph" && header[0] != "flowchart") || header[1] != "LR" {
+		return "", false
+	}
+	at := strings.LastIndex(line, "LR")
+	lines[first] = line[:at] + "TD" + line[at+2:]
+	return strings.Join(lines, "\n"), true
 }
 
 func isIDRune(r rune) bool {

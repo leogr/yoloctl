@@ -104,7 +104,7 @@ func (m *Model) diagramFor(ref fenceRef, source string, width int) (markdownview
 	case !ok:
 		return markdownview.Diagram{}, false, true, class
 	case r.Status == mermaid.OK:
-		return markdownview.Diagram{Lines: r.Lines}, true, false, class
+		return markdownview.Diagram{Lines: r.Lines, Note: r.Note()}, true, false, class
 	default:
 		return markdownview.Diagram{Note: diagramPrefix + r.Note() + ")"}, true, false, class
 	}

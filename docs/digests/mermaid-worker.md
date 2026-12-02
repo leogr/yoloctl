@@ -12,14 +12,15 @@ and accompanying changes. Sequence statements verified on
 Layouts not drawn verified on `0fdcaeaf9221baab0b7a372a07ef5fb9078d8190` and
 accompanying changes. Render deadline and exchange fail-safe verified on `910bb54b2de768615ffda1dff1d11a236b77a04a`
 and accompanying changes. Request cancellation verified on
-`7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes.
+`7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Top-down
+fitting verified on `5d86629a11863f4f62a3c5cf955c87fcd0167217` and accompanying changes.
 
 [FACT] `yoloctl __mermaid-worker` is dispatched before any CLI, controller or
 terminal initialization. Outside the host CLI context (a controller context,
 its context file, or an agent box) it exits 2 before reading anything;
 otherwise it serves length-framed JSON requests on stdin until it closes. One wazero runtime with a 64 MiB guest limit compiles the embedded
-artifact once; each request runs in a fresh module instance with a 20 s
-deadline (the view shows the source meanwhile), no environment, preopens or host handles, stdout bounded to 256 KiB
+artifact once. One request has a 20 s render budget and uses fresh module
+instances with no environment, preopens or host handles, stdout bounded to 256 KiB
 and stderr to 4 KiB. The worker's Go heap targets 256 MiB (soft). Requests are
 checked strictly (protocol version, artifact hash, request ID, width
 1–4096, width method, nonempty UTF-8 source without controls, and a 1 MiB
@@ -36,6 +37,16 @@ UTF-8 without controls (TAB and CR included), at most 120 rows (else
 method. A dense flowchart (K25) ends as a timeout at the real limits and as a
 renderer failure under a 16 MiB test ceiling. [2](#source-2) [3](#source-3)
 [5](#source-5) [6](#source-6)
+
+[FACT] For a client that sets `fit_top_down`, a `too_wide` result for an
+explicit `LR` flowchart gets one more draw at the same width and width method.
+The worker replaces only the direction token with `TD` in its renderer copy.
+Both attempts share the request deadline and cancellation. A verified second
+drawing returns `fitted_top_down`; any second-attempt failure keeps the
+original `too_wide` result and column count. Ordinary v2 requests omit the
+opt-in and get their original single-attempt reply shape from the same
+worker. The client accepts the marker only on an opted-in success.
+[2](#source-2) [3](#source-3) [4](#source-4) [8](#source-8)
 
 [FACT] The pinned renderer sizes text by whole Unicode sequences but writes
 its grid one character at a time, so a cluster of several characters would
@@ -72,8 +83,8 @@ for the same ID. A result racing cancellation is discarded. The worker can
 stop the instance and keep its compiled module for the next request. A bad
 reply is an internal error. A worker that exits or remains silent until the
 original guard expires is unavailable. A broken exchange ends the worker
-process group and retains the 30 s restart throttle. The client never
-automatically retries a diagram. [4](#source-4) [5](#source-5)
+process group, retains the 30 s restart throttle and reports the exchange's
+failure. [4](#source-4) [5](#source-5)
 
 [FACT] A per-process LRU (64 entries, 4 MiB of drawing text, never on disk)
 keys sha256 over the artifact hash, width method, source and width. It keeps
@@ -85,9 +96,10 @@ Under `-race` the tests that assert the real render deadline are skipped.
 ## Sources
 
 1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L55) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
-2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render` (`admit.RendererSource`, then `withStandIns`).
-3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L192) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
+2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render`, `renderOnce` (`admit.RendererSource`, then `withStandIns`).
+3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L198) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
 4. <a id="source-4"></a> [Client and cache](../../internal/mermaid/client.go#L157) — `Render`, `exchange`, `startLocked` (L89), `onHost`; cache.go `resultCache` (L36).
 5. <a id="source-5"></a> [Regressions](../../internal/mermaid/client_test.go#L1) — client cache/timeout/busy/hung-worker/protocol/host/too-tall/LRU and cooperative cancellation and a blocked frame write; worker_test.go controlled trap, real-limit timeout, deadline and output bounds.
 6. <a id="source-6"></a> [Renderer width result](../../third_party/mermaid-text/patches/10-fit-strict-width-with-blank-margin.patch#L26) — `fit_strict_width`; internal/mermaid/half_width_test.go checks the embedded worker at follow pane widths.
 7. <a id="source-7"></a> [Cluster stand-ins](../../internal/mermaid/standins.go#L1) — `standsIn`, `withStandIns`, `restoreStandIns`; cluster_width_test.go checks the real worker in both methods for VS16, keycap, ZWJ, skin-tone, wide, flag, CJK and accent labels, the screenshot flowchart, a mark after `:`, `--x` and `--o`, and a 👍🏽 run wrapped at 17 columns.
+8. <a id="source-8"></a> [Fit regressions](../../internal/mermaid/worker_fit_test.go#L40) — labelled returns, width and height fallback; old v2 request and strict reply (L96); shared deadline and cancellation (L134).

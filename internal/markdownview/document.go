@@ -250,8 +250,8 @@ type CommandCard struct {
 }
 
 // Diagram is what the caller has for a mermaid fence: drawing rows (shown in
-// place of its code, copyable, never re-wrapped), or none and a note shown as
-// one row after the fence (never copied): a fallback reason or "drawing…".
+// place of its code, copyable, never re-wrapped) and an optional note in one
+// row after the fence (never copied). A note can also accompany source rows.
 type Diagram struct {
 	Lines []string
 	Note  string

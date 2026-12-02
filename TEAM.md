@@ -1,4 +1,4 @@
-Team skill: yolo-team 8d5e086cccfd · adopted 2026-12-02
+Team skill: yolo-team 5ca1ad7f0343 · adopted 2026-12-02
 
 The coordinator also keeps a copy of that skill version in `.yolo-team/skill-snapshot/yolo-team/` (it is
 outside commits like the rest of the folder) so it can compare a later version with it.

@@ -221,7 +221,8 @@ refreshes off the input loop, follows the end until scrolling up and retains a
 stale display on read failure. Page keys browse the active plain window for
 large files; the footer identifies omitted bytes. [45](#source-45) It draws admitted
 `mermaid` fences as text diagrams (default-on `markdown.mermaid`), with a reason
-row for any it does not draw. Follow publishes prose while diagrams render
+row for any it does not draw. An `LR` flowchart that fits only top-down shows
+`drawn top-down to fit` below the drawing. Follow publishes prose while diagrams render
 and shows a pending fence's source by its five-second publish point. Chat
 shows source while its eligible diagrams render on the host. A finished
 drawing can replace the source within the 20 s render budget. [52](#source-52)

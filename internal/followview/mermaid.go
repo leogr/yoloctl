@@ -110,7 +110,7 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 				out.hiddenUntil = attempt.fallback
 			}
 		case mermaid.OK:
-			out.diagrams[i].Lines = attempt.result.Lines
+			out.diagrams[i] = markdownview.Diagram{Lines: attempt.result.Lines, Note: attempt.result.Note()}
 		default:
 			out.diagrams[i].Note = notePrefix + attempt.result.Note() + noteSuffix
 		}

@@ -94,7 +94,7 @@ func drawn(m *Model) (rows, notes []string) {
 	return rows, notes
 }
 
-func mermaidModel(t *testing.T, text string, r *fakeRenderer) *Model {
+func mermaidModel(t *testing.T, text string, r Renderer) *Model {
 	t.Helper()
 	path := fixtureDir(t) + "/doc.md"
 	writeFixture(t, path, []byte(text))
@@ -103,6 +103,53 @@ func mermaidModel(t *testing.T, text string, r *fakeRenderer) *Model {
 	_, cmd := m.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
 	applyWork(t, m, cmd)
 	return m
+}
+
+type cachedWidthResults map[int]mermaid.Result
+
+func (r cachedWidthResults) Lookup(_ string, width int, _ ansi.Method) (mermaid.Result, bool) {
+	result, ok := r[width]
+	return result, ok
+}
+
+func (r cachedWidthResults) Render(_ context.Context, _ string, width int, _ ansi.Method) mermaid.Result {
+	return r[width]
+}
+
+func TestFollowMermaidFitNoteFollowsPaneWidth(t *testing.T) {
+	source := "graph LR\nA[Review the report] -->|accept| B[Prepare the candidate] --> C[Review the candidate] --> D[Run the check] --> E[Post the result]\n"
+	r := cachedWidthResults{
+		78:  {Status: mermaid.OK, Lines: []string{"A", "↓", "B"}, FittedTopDown: true},
+		118: {Status: mermaid.OK, Lines: []string{"A → B"}},
+	}
+	m := mermaidModel(t, "```mermaid\n"+source+"```\n", r)
+	check := func(wantDrawing, wantNote string) {
+		t.Helper()
+		text := ""
+		note := ""
+		for _, line := range m.view.doc.Lines {
+			switch {
+			case line.Fence == markdownview.FenceOpen:
+				if line.Block != source {
+					t.Fatalf("copy source = %q", line.Block)
+				}
+			case line.Diagram > 0:
+				text += line.Text
+			case line.Text == "drawn top-down to fit":
+				if !line.Decor || len(line.Pieces) != 1 || line.Pieces[0].Style.FG != m.theme.Dim {
+					t.Fatalf("fit note is not a dim decoration: %+v", line)
+				}
+				note += line.Text
+			}
+		}
+		if text != wantDrawing || note != wantNote {
+			t.Fatalf("drawing %q, note %q", text, note)
+		}
+	}
+	check("A↓B", "drawn top-down to fit")
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 120, Height: 12})
+	applyWork(t, m, cmd)
+	check("A → B", "")
 }
 
 func TestDrawAdmitsCountsAndDeduplicatesFences(t *testing.T) {

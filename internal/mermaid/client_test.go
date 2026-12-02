@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -127,6 +128,23 @@ func selfWorker() *exec.Cmd {
 }
 
 const simple = "flowchart LR\n A[Build]-->B[Test]"
+
+func TestClientCachesTheFittedDrawingAtItsOwnWidth(t *testing.T) {
+	c, _, _ := testClient(t, selfWorker)
+	for _, tc := range []struct {
+		width  int
+		fitted bool
+	}{{78, true}, {118, false}} {
+		got := c.Render(t.Context(), resizeFlowchart, tc.width, ansi.GraphemeWidth)
+		if got.Status != OK || got.FittedTopDown != tc.fitted {
+			t.Fatalf("width %d: status %s, fitted %t; want fitted %t", tc.width, got.Status, got.FittedTopDown, tc.fitted)
+		}
+		cached, ok := c.Lookup(resizeFlowchart, tc.width, ansi.GraphemeWidth)
+		if !ok || cached.Note() != got.Note() || !slices.Equal(cached.Lines, got.Lines) {
+			t.Fatalf("width %d: cached drawing differs from the render", tc.width)
+		}
+	}
+}
 
 func TestClientRendersOnceAndCachesDeterministicOutcomes(t *testing.T) {
 	c, starts, _ := testClient(t, selfWorker)

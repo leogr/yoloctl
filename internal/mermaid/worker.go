@@ -175,7 +175,27 @@ func render(ctx context.Context, runtime wazero.Runtime, compiled wazero.Compile
 ) Result {
 	ctx, cancel := context.WithTimeout(ctx, limits.deadline)
 	defer cancel()
-	out := boundedBuffer{limit: limits.stdout}
+	original := renderOnce(ctx, runtime, compiled, req, method, limits.stdout)
+	if !req.FitTopDown || original.Status != TooWide || ctx.Err() != nil {
+		return original
+	}
+	source, ok := admit.TopDownSource(req.Source)
+	if !ok {
+		return original
+	}
+	req.Source = source
+	fitted := renderOnce(ctx, runtime, compiled, req, method, limits.stdout)
+	if fitted.Status != OK {
+		return original
+	}
+	fitted.FittedTopDown = true
+	return fitted
+}
+
+func renderOnce(ctx context.Context, runtime wazero.Runtime, compiled wazero.CompiledModule,
+	req request, method ansi.Method, stdoutLimit int,
+) Result {
+	out := boundedBuffer{limit: stdoutLimit}
 	diagnostic := boundedBuffer{limit: 4096}
 	source, standIns := withStandIns(admit.RendererSource(req.Source), method)
 	// No preopens, environment, filesystem, sockets or inherited host handles.

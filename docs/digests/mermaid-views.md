@@ -1,6 +1,6 @@
 # Mermaid drawings in Markdown views
 
-Verification: `b4a1c67f731092a5714834932418178d5483f31a` and accompanying changes. Independent publication and diagram scheduling verified on `032a18bd0874673d7fb61c33f3e6bef2b0d15c19` and accompanying changes.
+Verification: `b4a1c67f731092a5714834932418178d5483f31a` and accompanying changes. Independent publication and diagram scheduling verified on `032a18bd0874673d7fb61c33f3e6bef2b0d15c19` and accompanying changes. Fit note verified on `5d86629a11863f4f62a3c5cf955c87fcd0167217` and accompanying changes.
 
 [FACT] `markdownview.Parse` takes an optional non-blocking `Diagrams` lookup,
 called (in rendered mode only) with the source of each closed fence whose info
@@ -19,6 +19,13 @@ maps to the whole fence content as one unit: a Quote selection that covers the
 whole drawing (alone or with prose around it) is exact and quotes the fence
 source; a selection starting or ending inside the drawing is inexact.
 [3](#source-3) [5](#source-5)
+
+[FACT] An `LR` flowchart fitted as `TD` shows `drawn top-down to fit` in that
+note row. Its drawing and note belong to the requested inner card width.
+Resizing Follow or toggling the Chat participants panel can restore the
+horizontal layout when it fits. The original source remains the basis for
+Copy code and whole-diagram Quote. [2](#source-2) [4](#source-4)
+[6](#source-6) [9](#source-9) [10](#source-10)
 
 [FACT] Follow publishes Markdown with cached drawings independently of
 worker replies. It admits fences in source order, counts repeated occurrences
@@ -76,9 +83,9 @@ a current slow one begins can still wait for it. [4](#source-4) [9](#source-9)
 3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L117-L229) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
 4. <a id="source-4"></a> [Follow drawing](../../internal/followview/mermaid.go#L22) — `drawBudget`, eligibility, attempt lifetimes, fallback timer and queue.
 5. <a id="source-5"></a> [Hook regressions](../../internal/markdownview/diagram_test.go#L1) — drawing rows and width, fallback note, lookup scope, whole/partial Quote; `FuzzDiagramSourceMap`.
-6. <a id="source-6"></a> [Follow regressions](../../internal/followview/mermaid_test.go#L1) — occurrence limit, source and draw timing across appends, late fallback delivery, unchanged poll before a wake, stale cancellation, transient retry, anchor and selection.
+6. <a id="source-6"></a> [Follow regressions](../../internal/followview/mermaid_test.go#L1) — occurrence limit, source and draw timing across appends, late fallback delivery, unchanged poll before a wake, stale cancellation, transient retry, anchor, selection and fit note on resize.
 7. <a id="source-7"></a> [Preference](../../internal/config/tui.go#L100) — `TUIMarkdown`, `MermaidEnabled`, template; `newFollowCmd` in cmd/yoloctl/follow.go; `TestHostFollowNeverResolvesASpaceOrVM` in follow_test.go.
 8. <a id="source-8"></a> [Chat wiring](../../cmd/yoloctl/chat_view.go#L1) — `configureChatDiagrams`; `TestChatDiagramsFollowPreferenceAndHost` in chat_browser_test.go; `Client.Lookup`, `OnHost` in internal/mermaid/client.go.
 9. <a id="source-9"></a> [Chat drawing](../../internal/chatui/mermaid.go#L1) — `diagramFor`, `parseDiagrams`, `fenceLines`, `settleDiagrams`, `visibleFences`, `rebuildDiagramBodies`, `holdReadingPosition`, `carryLine`, `requestDiagram`, `diagramResult`; `body` in transcript.go, `buildTranscript` in view.go, Quote lookups in quote.go.
-10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling across the boundary and inside a message, partly visible fence, tall drawings settle, resize while rendering, transient answer and height-only retry, reading position across drawings, no renderer; `FuzzCarryLine`.
+10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling, partly visible fences, tall drawings, resize, transient answers, reading position, fit with participants open/closed and no renderer; `FuzzCarryLine`.
 11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L428) — `work`, link admissions and result updates.
