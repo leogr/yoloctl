@@ -68,12 +68,12 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 
 ## Sources
 
-1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L481-L489, `wireEvent.context` at L451-L470, `parseLine` at L497-L560.
+1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L481-L489, `wireEvent.context` at L452-L471, `parseLine` at L497-L563.
 2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L985-L1029) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
-3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L230-L385) — `applyLine`: the conversation reset, context and state.
-4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L631) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
+3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L234-L389) — `applyLine`: the conversation reset, context and state.
+4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L641) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L708-L958) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L172-L204) — `StateView`, `StateText`; `ContextView.text` at L556, `Lines` at L517, `Line` at L569.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L173-L205) — `StateView`, `StateText`; `ContextView.text` at L567, `Lines` at L528, `Line` at L580.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L190) — `statusFixture`, `checkConversationShape` with the state keys.
 8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L35-L93) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L353, `runtimeRows` at L372, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L449-L520.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L383-L470) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.

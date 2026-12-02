@@ -201,9 +201,8 @@ func TestBuiltinShape(t *testing.T) {
 		len(agy.Session.AssignArgs) != 0 || !slices.Contains(agy.RequiresFeatures, agy.PushFeature()) {
 		t.Errorf("agy built-in session = %+v (features %v), want %+v", agy.Session, agy.RequiresFeatures, wantAgy)
 	}
-	// Claude's and Codex's identities are verified; every other built-in
-	// stays unsupported until its resume behaviour and IDs are proven.
-	for _, name := range []string{"gemini", "opencode", "pi"} {
+	// Gemini and Pi still have no managed conversation identity.
+	for _, name := range []string{"gemini", "pi"} {
 		other, err := Lookup(name)
 		if err != nil {
 			t.Fatalf("lookup %s: %v", name, err)

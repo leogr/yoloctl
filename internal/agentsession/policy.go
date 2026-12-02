@@ -93,9 +93,30 @@ func ReservedArg(spec *agentprofile.SessionSpec, args []string) string {
 	if spec == nil {
 		return ""
 	}
-	for _, a := range args {
+	openCode := spec.IDFormat == agentprofile.SessionIDFormatOpenCode
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		var short string
+		if openCode {
+			if a == "--" {
+				break
+			}
+			// A prompt or model can be spelled like a reserved command
+			// (for example --prompt run). Keep explicit managed policy usable.
+			if (a == "--prompt" || a == "--model" || a == "-m" || a == "--m") &&
+				i+1 < len(args) && !optionToken(args[i+1]) {
+				i++
+				continue
+			}
+			name, _, _ := strings.Cut(a, "=")
+			short = openCodeShortSelector(name, spec.ReservedArgs)
+		}
+		if short != "" {
+			return short
+		}
 		for _, r := range spec.ReservedArgs {
-			if a == r || (strings.HasPrefix(r, "--") && strings.HasPrefix(a, r+"=")) {
+			flag := strings.HasPrefix(r, "--") || openCode && strings.HasPrefix(r, "-")
+			if a == r || flag && strings.HasPrefix(a, r+"=") {
 				return r
 			}
 		}
@@ -121,7 +142,7 @@ func Argv(profile *agentprofile.Profile, kind, id string, extra []string) ([]str
 		argv := append([]string{profile.Command}, profile.DefaultArgs...)
 		return append(argv, extra...), nil
 	}
-	if !ValidID(id) {
+	if !agentprofile.ValidSessionID(spec.IDFormat, id) {
 		return nil, fmt.Errorf("invalid conversation id %q", id)
 	}
 	expand := func(args []string) []string {

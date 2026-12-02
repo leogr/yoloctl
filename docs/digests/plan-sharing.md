@@ -73,7 +73,7 @@ the declaration names another agent or account than the reading's
 
 ## Sources
 
-1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L97-L137) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L242 (set for a record matching the declaration, L447), `ContainerPlan` at L256, `planReading` at L342.
+1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L98-L138) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L248 (set for a record matching the declaration, L452), `ContainerPlan` at L262, `planReading` at L348.
 2. <a id="source-2"></a> [View regressions](../../internal/agentsession/apply_test.go#L404-L427) — `TestObservedViewCarriesPlanAndSession`; the JSON keys in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L111) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`, `plansUnavailable`, `telemetryBoxes`.
 4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L89) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.

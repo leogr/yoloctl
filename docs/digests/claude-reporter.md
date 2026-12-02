@@ -118,9 +118,9 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 
 ## Sources
 
-1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L236) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L682-L695; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
+1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L236) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L685-L698; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L244-L273) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
-3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L12-L173) — `agentObserveEvents`, `agentObserveSettingsJSON`, `agentObservePython`, `agentObserveInstallDockerfile`; async-only regression in agent_observe_test.go `TestAgentObserveSettingsRegisterOnlyTheContractHooks`.
+3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L12-L174) — `agentObserveEvents`, `agentObserveSettingsJSON`, `agentObservePython`, `agentObserveInstallDockerfile`; async-only regression in agent_observe_test.go `TestAgentObserveSettingsRegisterOnlyTheContractHooks`.
 4. <a id="source-4"></a> [Writer fields](../../internal/features/agent-observe.py#L75-L336) — `NOTIFICATION_STATES`, `EFFORTS`, `record`, `statusline_record`; `write` at L854, `user_command` L879, `stage` L944, `statusline` L1067, `main` L1102.
 5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L194-L487) — vectors, status line allowlist/context and real `/tmp` staging.
 6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L489-L589) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
@@ -133,4 +133,4 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 12. <a id="source-12"></a> [Plan and session groups](../../internal/features/agent-observe.py#L124-L222) — `PLAN_KEYS`, `SESSION_KEYS`, `encode`, `used_percent`, `epoch`, `claude_plan_session`; scripts/test_agent_observe.py `test_statusline_plan_and_session_values`, `test_new_groups_are_left_out_before_a_line_is_too_long`.
 13. <a id="source-13"></a> [Claude-only image layer](../../internal/agentboximage/claude_observe.go#L18-L72) — `claudeObserveFragment`, `imageRenderer`, `GenerateDockerfile`, `EffectiveFeature`.
 14. <a id="source-14"></a> [Claude hook](../../internal/agentboximage/claude-observe.py#L23-L145) — `configure`, `prompt_key`, `correlate`, `write_correlated`, `record_prompt`, `hook`.
-15. <a id="source-15"></a> [Renderer decoration](../../internal/features/features.go#L552-L573) — `ImageRenderer.DecorateFeature` applies to a resolved feature before the Dockerfile is rendered.
+15. <a id="source-15"></a> [Renderer decoration](../../internal/features/features.go#L557-L578) — `ImageRenderer.DecorateFeature` applies to a resolved feature before the Dockerfile is rendered.

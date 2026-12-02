@@ -7,7 +7,7 @@ Launch locking, tokens and settlement are detailed in
 resume are in [model and effort on resume](resume-model-effort.md).
 
 [FACT] A profile's optional `session:` block declares conversation identity:
-a `uuid` format, `assign_args` (fresh ID; without them the agent's first
+an ID format (`uuid` or `opencode_session`), `assign_args` (fresh ID; without them the agent's first
 report names it), `resume_argv`, optional `resume_omit_value_args` for box
 options with values and optional native `resume_file` presence check,
 identity-taking `reserved_args` and `observe.selection`. Claude declares it
@@ -18,7 +18,8 @@ options, `resume` reserved and selection unknown. agy also learns, but from
 its status line (`observe.identity: statusline`), and resumes with
 `agy --conversation <id>` ([agy reporter](agy-observation.md)). A block with
 a reporter but no `resume_argv` is observe-only: unset means `never` and
-`last` is refused. Other built-ins stay unsupported until proven.
+`last` is refused. OpenCode learns from an accepted prompt and resumes by
+exact ID. [OpenCode resume](opencode-resume.md)
 [1](#source-1) [2](#source-2) [3](#source-3) [19](#source-19)
 
 [FACT] A manifest's `agent_session.resume` is `last`, `never` or `manual`.
@@ -29,7 +30,7 @@ untouched. [3](#source-3) [4](#source-4)
 
 [FACT] The controller-owned record lives at
 `<space config>/state/boxes/<box>.session.yaml`, outside `boxes/`. It is
-strictly decoded, replaced atomically and scoped by account, agent and box ID;
+strictly decoded, replaced atomically and scoped by account, agent, box ID and ID format;
 another scope's record is retired (`account-changed`). `last_generation`
 survives retirement, so generations are never reused. Destroy removes the
 record first, and a failed removal keeps the declaration and fails, so a
@@ -42,7 +43,7 @@ reported, else the assigned one (see [following switches](conversation-following
 unless another box of the same account and agent runs, dispatched or left
 uncertain it under either ID; an unreadable record or probe refuses. A
 reported `mismatch` or divergence refuses nothing. `never` and `--new-session`
-move both IDs to `previous` (at most 8) and assign a fresh one.
+move both IDs to `previous` (at most 8) and start a fresh conversation.
 `--new-session` on start or attach refuses a live holder first; restart
 retires after its teardown, and `--no-attach` launches nothing. Exit status
 alone is never a resume verdict; a nonzero resume exit with no reported start
@@ -77,7 +78,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L53) — `EffectivePolicy`, `ReservedArg`, `Argv`.
 4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L105-L186) — `AgentSession`, `ResumePolicy`; validation at L550-L559; cmd checks in `requireResolvableManifest`.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L370) — `BoxSessionPath`.
-6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L88) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
+6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L89) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in `removeAgentboxConfig`.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L171) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
 9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L395) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.

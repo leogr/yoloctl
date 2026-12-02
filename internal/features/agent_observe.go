@@ -47,7 +47,7 @@ const AgentObserveAgyStatusLine = "/usr/local/libexec/yoloctl/agent-statusline-a
 
 func agentObserveAgyInstallDockerfile() string {
 	return agentObserveWriterInstall("yolo.agent.observe-agy", nil,
-		[]agentObserveLauncher{{AgentObserveAgyStatusLine, "agy", false}}, "")
+		[]agentObserveLauncher{{AgentObserveAgyStatusLine, "agy", false}}, agentObserveProgram, "")
 }
 
 // agentObserveCodexEvents are the Codex hooks the contract keeps: identity,
@@ -74,7 +74,7 @@ func agentObserveCodexTOML() string {
 
 func agentObserveCodexInstallDockerfile() string {
 	return agentObserveWriterInstall("yolo.agent.observe-codex", []string{"/etc/codex"},
-		[]agentObserveLauncher{{agentObserveCodexHook, "codex", false}, {AgentObserveCodexQuery, "codex-query", true}},
+		[]agentObserveLauncher{{agentObserveCodexHook, "codex", false}, {AgentObserveCodexQuery, "codex-query", true}}, agentObserveProgram,
 		fmt.Sprintf("cat > %s <<'AGENT_OBSERVE_CODEX'\n%sAGENT_OBSERVE_CODEX", agentObserveCodexConfig, agentObserveCodexTOML()))
 }
 
@@ -114,7 +114,9 @@ func agentObserveSettingsJSON() string {
 // modules it imports.
 const agentObservePython = `-I -S -c 'import fcntl, json, os, re, sys, time; sys.exit(sys.version_info < (3, 8))'`
 
-// agentObserveLauncher is one mode's entry point into the shared writer;
+const agentObserveProgram = "/usr/local/lib/yoloctl/agent-observe.py"
+
+// agentObserveLauncher is one mode's entry point into an observation writer;
 // passArgs forwards the launcher's own arguments to that mode.
 type agentObserveLauncher struct {
 	path, mode string
@@ -123,14 +125,13 @@ type agentObserveLauncher struct {
 
 // agentObserveWriterInstall installs the shared writer for one observe
 // feature: the interpreter check (installing python3 through apt when the
-// base has none), agent-observe.py, one launcher per mode and the feature's
-// own configuration in tail. Every observe feature installs the same writer,
-// so selecting several of them stays consistent.
-func agentObserveWriterInstall(feature string, dirs []string, launchers []agentObserveLauncher, tail string) string {
+// base has none), agent-observe.py, one launcher per mode and any additional
+// files in tail. Each launcher execs program with the resolved interpreter.
+func agentObserveWriterInstall(feature string, dirs []string, launchers []agentObserveLauncher, program, tail string) string {
 	var b strings.Builder
 	paths := make([]string, 0, len(launchers))
 	for _, l := range launchers {
-		target := "/usr/local/lib/yoloctl/agent-observe.py"
+		target := program
 		if l.mode != "" {
 			target += " " + l.mode
 		}
@@ -157,17 +158,17 @@ if [ -z "$python" ]; then
     exit 1
 fi
 install -d %s
-base64 -d > /usr/local/lib/yoloctl/agent-observe.py <<'AGENT_OBSERVE_SOURCE'
+base64 -d > %s <<'AGENT_OBSERVE_SOURCE'
 %sAGENT_OBSERVE_SOURCE
 %schmod 0755 %s
 %s
 AGENT_OBSERVE_INSTALL`, agentObservePython, agentObservePython, feature,
 		strings.Join(append([]string{"/usr/local/lib/yoloctl", "/usr/local/libexec/yoloctl"}, dirs...), " "),
-		aircBase64Lines([]byte(agentObserveScript)), b.String(), strings.Join(paths, " "), tail)
+		agentObserveProgram, aircBase64Lines([]byte(agentObserveScript)), b.String(), strings.Join(paths, " "), tail)
 }
 
 func agentObserveInstallDockerfile() string {
 	return agentObserveWriterInstall("yolo.agent.observe", []string{"/etc/claude-code/managed-settings.d"},
-		[]agentObserveLauncher{{agentObserveHook, "", false}, {agentObserveStatusLine, "statusline", false}},
+		[]agentObserveLauncher{{agentObserveHook, "", false}, {agentObserveStatusLine, "statusline", false}}, agentObserveProgram,
 		fmt.Sprintf("printf '%%s\\n' '%s' > %s", agentObserveSettingsJSON(), agentObserveSettings))
 }

@@ -67,7 +67,7 @@ func sessionTrackingFor(cfg *agentbox.Config) (*conversationTracking, agentsessi
 	if !policy.Tracked() {
 		return nil, policy, nil
 	}
-	return &conversationTracking{profile: profile, policy: policy, scope: agentsession.Scope{BoxID: cfg.ID, Account: cfg.Account, Provider: cfg.Agent}}, policy, nil
+	return &conversationTracking{profile: profile, policy: policy, scope: agentsession.Scope{BoxID: cfg.ID, Account: cfg.Account, Provider: cfg.Agent, IDFormat: profile.Session.RecordIDFormat()}}, policy, nil
 }
 
 // validateAgentSessionPolicy is the create/edit check of a declaration's
@@ -248,7 +248,7 @@ func (l *trackedLaunch) checkOwner(ctx context.Context, c *container.Client, id 
 		if err != nil {
 			return asUserError(fmt.Errorf("ownership inventory uncertain: box %s (%v)", other, err))
 		}
-		if !ok || rec.Account != l.scope.Account || rec.Provider != l.scope.Provider || rec.Launch == nil || !namesConversation(rec, id) {
+		if !ok || rec.Account != l.scope.Account || rec.Provider != l.scope.Provider || rec.IDFormat != l.scope.IDFormat || rec.Launch == nil || !namesConversation(rec, id) {
 			continue
 		}
 		switch rec.Launch.State {
@@ -352,7 +352,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		return err
 	}
 	argv = append(argv, agentsession.CarryArgs(l.profile, carried)...)
-	argv = applyLaunchEnv(profile, argv)
+	argv = applyLaunchEnv(openCodeLaunchProfile(profile, cfg, len(env) > 0), argv)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
 	}

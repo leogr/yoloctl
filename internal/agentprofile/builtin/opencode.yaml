@@ -12,6 +12,7 @@ state_container_path: /home/sandbox/.local/share/opencode
 requires_features:
   - opencode
   - github
+  - yolo.agent.observe-opencode
 # Keep XDG config, cache and state inside this account's single native leaf.
 # Nonsecret only: launch_env is visible in process argv and crosses SSH reset.
 launch_env:
@@ -35,3 +36,46 @@ secret_injection:
   - secret: OPENAI_API_KEY
   - secret: GOOGLE_GENERATIVE_AI_API_KEY
   - secret: OPENROUTER_API_KEY
+session:
+  id_format: opencode_session
+  resume_argv: ["{{command}}", "--session", "{{session_id}}"]
+  reserved_args:
+    - "-s"
+    - "--session"
+    - "--s"
+    - "-c"
+    - "--continue"
+    - "--c"
+    - "--fork"
+    - "--mini"
+    - "--port"
+    - "--hostname"
+    - "--mdns"
+    - acp
+    - mcp
+    - attach
+    - run
+    - generate
+    - debug
+    - console
+    - providers
+    - auth
+    - agent
+    - upgrade
+    - uninstall
+    - serve
+    - web
+    - models
+    - stats
+    - export
+    - import
+    - github
+    - pr
+    - session
+    - plugin
+    - plug
+    - db
+    - completion
+  observe:
+    push: yolo.agent.observe-opencode
+    selection: unknown

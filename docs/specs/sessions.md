@@ -188,6 +188,11 @@ reported ID does not verify the resume [17](#source-17) [18](#source-18). Codex'
 daemon refresh can classify the exact tracked turn after it fails. An
 attempt or a retry supplies no cause. [28](#source-28)
 
+[FACT] OpenCode's default full TUI pairs an accepted user prompt with its
+foreground root in the box's own worker. The next tracked launch requests
+that root by exact ID. A bare picker change keeps the last saved target.
+[29](#source-29)
+
 [FACT] A managed launch reads its box's start mode from the box's record. A
 box created by this version runs a fixed launcher as its supervisor's main
 process; the holder attaches to it and hands it the launch once, and the
@@ -234,3 +239,5 @@ a read showing it stopped (never after a lost or uncertain result).
 26. <a id="source-26"></a> [Shared plan readings](../digests/plan-sharing.md).
 27. <a id="source-27"></a> [Browser reply relay](../digests/browser-reply.md).
 28. <a id="source-28"></a> [Agent state and failure labels](../digests/agent-state.md).
+
+29. <a id="source-29"></a> [OpenCode conversation resume](../digests/opencode-resume.md).

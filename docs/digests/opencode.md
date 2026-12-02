@@ -1,10 +1,10 @@
 # OpenCode adapter
 
-Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes;
-upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
+Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes.
+Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
 Re-read cited sources when changing behavior.
 
-[FACT] The embedded `opencode` profile requires `opencode` and `github`, launches
+[FACT] The embedded `opencode` profile requires `opencode`, `github` and `yolo.agent.observe-opencode`, launches
 `opencode --auto`, and uses `opencode-ai` for npm versions/update commands.
 `--auto` approves requests not explicitly denied by OpenCode configuration;
 OpenShell supplies confinement. The existing tab icon is `OC`.
@@ -81,10 +81,13 @@ provider request. These definitions do not establish live image/VM or OAuth
 validation; first login, token refresh and interactive terminal behavior require
 separate checks. [8](#source-8) [20](#source-20)
 
+For the conversation saved per box, the bundled reporters, and compatibility
+when switching controller builds, see [OpenCode resume](opencode-resume.md).
+
 ## Sources
 
 1. <a id="source-1"></a> [Embedded profile](../../internal/agentprofile/builtin/opencode.yaml#L1) — launch, state and secrets.
-2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L16) — launch, install, import and completion.
+2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L20) — launch, install, import and completion.
 3. <a id="source-3"></a> [Upstream TUI CLI](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/cli/cmd/tui.ts#L108) — auto approval.
 4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L210) — OpenCode defaults.
 5. <a id="source-5"></a> [Feature recipe](../../internal/features/opencode.go#L3) — installation.
@@ -96,7 +99,7 @@ separate checks. [8](#source-8) [20](#source-20)
 11. <a id="source-11"></a> [Upstream XDG paths](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/global.ts#L10) — persistent and temporary directories.
 12. <a id="source-12"></a> [Upstream auth storage](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/auth/index.ts#L10) — credential file.
 13. <a id="source-13"></a> [Import implementation](../../cmd/yoloctl/account_auth.go#L169) — defaultHostAuthPaths and import.
-14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L827) — validateAuth.
+14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L830) — validateAuth.
 15. <a id="source-15"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15) — declared keys and argv/label isolation.
 16. <a id="source-16"></a> [Confined exec](../../cmd/yoloctl/run.go#L101) — explicit argv through OpenShell SSH.
 17. <a id="source-17"></a> [Upstream catalog](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/models-dev.ts#L217) — snapshot and fetch control.

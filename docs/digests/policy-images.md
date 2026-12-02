@@ -77,7 +77,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L41-L292) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L144) — `Feature`, builtin install and capability declarations.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L149) — `Feature`, builtin install and capability declarations.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L316-L397) — `lintReadWriteDevSymlink` through `lintHostPattern`.
 4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L335) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.

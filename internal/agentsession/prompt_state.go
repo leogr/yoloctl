@@ -199,12 +199,12 @@ func (o *Observed) deferPromptReport(id string, report deferredPromptState) bool
 	return true
 }
 
-func (o *Observed) validPromptState() bool {
-	if o.PromptID != "" && !ValidID(o.PromptID) || len(o.DeferredPrompts) > maxDeferredPrompts {
+func (o *Observed) validPromptState(format string) bool {
+	if o.PromptID != "" && !agentprofile.ValidPromptID(format, o.PromptID) || len(o.DeferredPrompts) > maxDeferredPrompts {
 		return false
 	}
 	for id, report := range o.DeferredPrompts {
-		if !ValidID(id) || !report.State.valid() {
+		if !agentprofile.ValidPromptID(format, id) || !report.State.valid() {
 			return false
 		}
 	}

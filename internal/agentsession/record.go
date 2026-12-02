@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentfailure"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/manifestio"
@@ -90,6 +91,7 @@ type Record struct {
 	BoxID         string `yaml:"box_id,omitempty"`
 	Account       string `yaml:"account"`
 	Provider      string `yaml:"provider"`
+	IDFormat      string `yaml:"id_format,omitempty"`
 	// LastGeneration is the highest launch generation ever issued for this
 	// record. It survives retirement, so a generation is never reused: the
 	// observation directories and cursors of earlier launches can never be
@@ -99,10 +101,13 @@ type Record struct {
 	// Current is the conversation the agent last reported starting, across
 	// launches; the next resume requests it. It is the last observed
 	// conversation, never a claim about what the agent shows now.
-	Current  *Current   `yaml:"current,omitempty"`
-	Launch   *Launch    `yaml:"launch,omitempty"`
-	Resume   *Resume    `yaml:"resume,omitempty"`
-	Observed *Observed  `yaml:"observed,omitempty"`
+	Current  *Current  `yaml:"current,omitempty"`
+	Launch   *Launch   `yaml:"launch,omitempty"`
+	Resume   *Resume   `yaml:"resume,omitempty"`
+	Observed *Observed `yaml:"observed,omitempty"`
+
+	OpenCodeUnsupported bool `yaml:"opencode_unsupported,omitempty"`
+
 	Previous []Previous `yaml:"previous,omitempty"`
 }
 
@@ -163,6 +168,9 @@ type Resume struct {
 // the highest line already applied, so rereads and re-emitted lines change
 // nothing.
 type Observed struct {
+	OpenCodePrompts      map[string]openCodePrompt `yaml:"opencode_prompts,omitempty"`
+	OpenCodeLastPromptAt time.Time                 `yaml:"opencode_last_prompt_at,omitempty"`
+
 	ID         string         `yaml:"id,omitempty"`
 	At         time.Time      `yaml:"at,omitempty"`
 	ReadAt     time.Time      `yaml:"read_at,omitempty"`
@@ -362,11 +370,12 @@ func validSource(s string) bool {
 // Previous is a conversation a newer one replaced. A switched one names the
 // conversation that replaced it and the reported start's source.
 type Previous struct {
-	ID      string    `yaml:"id"`
-	EndedAt time.Time `yaml:"ended_at"`
-	Why     string    `yaml:"why"`
-	To      string    `yaml:"to,omitempty"`
-	Source  string    `yaml:"source,omitempty"`
+	IDFormat string    `yaml:"id_format,omitempty"`
+	ID       string    `yaml:"id"`
+	EndedAt  time.Time `yaml:"ended_at"`
+	Why      string    `yaml:"why"`
+	To       string    `yaml:"to,omitempty"`
+	Source   string    `yaml:"source,omitempty"`
 }
 
 // Validate checks the record's shape: known schema, states and reasons, and
@@ -381,8 +390,14 @@ func (r *Record) Validate() error {
 	if err := layout.ValidateName("agent-profile", r.Provider); err != nil {
 		return err
 	}
+	if r.IDFormat != "" && r.IDFormat != agentprofile.SessionIDFormatOpenCode {
+		return fmt.Errorf("unsupported session record id format %q", r.IDFormat)
+	}
+	if r.OpenCodeUnsupported && r.IDFormat != agentprofile.SessionIDFormatOpenCode {
+		return errors.New("OpenCode selection evidence belongs to another ID format")
+	}
 	if a := r.Assigned; a != nil {
-		if !ValidID(a.ID) {
+		if !agentprofile.ValidSessionID(r.IDFormat, a.ID) {
 			return errors.New("session record has an invalid conversation id")
 		}
 		switch a.Source {
@@ -392,7 +407,7 @@ func (r *Record) Validate() error {
 		}
 	}
 	if c := r.Current; c != nil {
-		if !ValidID(c.ID) || c.Generation == 0 || c.Generation > r.LastGeneration {
+		if !agentprofile.ValidSessionID(r.IDFormat, c.ID) || c.Generation == 0 || c.Generation > r.LastGeneration {
 			return errors.New("session record has an invalid current conversation")
 		}
 		if !recordedCurrentSource(c.Source) {
@@ -416,7 +431,7 @@ func (r *Record) Validate() error {
 		}
 	}
 	if s := r.Resume; s != nil {
-		if !ValidID(s.Requested) {
+		if !agentprofile.ValidSessionID(r.IDFormat, s.Requested) {
 			return errors.New("session record has an invalid resume request")
 		}
 		switch s.Outcome {
@@ -426,7 +441,7 @@ func (r *Record) Validate() error {
 		}
 	}
 	if o := r.Observed; o != nil {
-		if o.ID != "" && !ValidID(o.ID) {
+		if o.ID != "" && !agentprofile.ValidSessionID(r.IDFormat, o.ID) {
 			return errors.New("session record has an invalid observed id")
 		}
 		if o.Health != "" && !observe.ValidHealth(observe.Health(o.Health)) {
@@ -440,7 +455,7 @@ func (r *Record) Validate() error {
 			if v != nil && !validSource(v.Source) {
 				return fmt.Errorf("session record has an invalid observation source %q", v.Source)
 			}
-			if v != nil && v.Session != "" && !ValidID(v.Session) {
+			if v != nil && v.Session != "" && !agentprofile.ValidSessionID(r.IDFormat, v.Session) {
 				return errors.New("session record has an invalid observed value session")
 			}
 		}
@@ -450,10 +465,19 @@ func (r *Record) Validate() error {
 		if o.State != nil && !o.State.valid() {
 			return errors.New("session record has an invalid observed state")
 		}
-		if !o.validPromptState() {
+		if len(o.OpenCodePrompts) > maxDeferredPrompts || r.IDFormat != agentprofile.SessionIDFormatOpenCode &&
+			(len(o.OpenCodePrompts) != 0 || !o.OpenCodeLastPromptAt.IsZero()) {
+			return errors.New("session record has invalid OpenCode prompt evidence")
+		}
+		for id, prompt := range o.OpenCodePrompts {
+			if !prompt.valid(id) || !prompt.At.After(o.OpenCodeLastPromptAt) {
+				return errors.New("session record has invalid pending OpenCode prompt")
+			}
+		}
+		if !o.validPromptState(r.IDFormat) {
 			return errors.New("session record has invalid prompt evidence")
 		}
-		if o.Diverged != nil && !ValidID(o.Diverged.ID) {
+		if o.Diverged != nil && !agentprofile.ValidSessionID(r.IDFormat, o.Diverged.ID) {
 			return errors.New("session record has an invalid diverged conversation id")
 		}
 		if o.Plan != nil && !o.Plan.valid() {
@@ -467,7 +491,7 @@ func (r *Record) Validate() error {
 		return errors.New("session record keeps too many previous conversations")
 	}
 	for _, p := range r.Previous {
-		if !ValidID(p.ID) {
+		if !agentprofile.ValidSessionID(p.IDFormat, p.ID) {
 			return errors.New("session record has an invalid previous conversation id")
 		}
 		switch p.Why {
@@ -475,7 +499,7 @@ func (r *Record) Validate() error {
 		default:
 			return fmt.Errorf("session record has an invalid replacement reason %q", p.Why)
 		}
-		if (p.To != "" && !ValidID(p.To)) || !recordedCurrentSource(p.Source) || (p.Why != WhySwitched && (p.To != "" || p.Source != "")) {
+		if (p.To != "" && !agentprofile.ValidSessionID(p.IDFormat, p.To)) || !recordedCurrentSource(p.Source) || (p.Why != WhySwitched && (p.To != "" || p.Source != "")) {
 			return errors.New("session record has an invalid switched conversation")
 		}
 	}
@@ -500,25 +524,9 @@ func recordedCurrentSource(source string) bool {
 	return CurrentSource(source) || source == SourceStatusLine
 }
 
-// ValidID reports whether id is a canonical lowercase UUID, the only
-// conversation ID format profiles may declare.
+// ValidID checks the UUID used by the original reporters.
 func ValidID(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	for i, c := range id {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-				return false
-			}
-		}
-	}
-	return true
+	return agentprofile.ValidSessionID(agentprofile.SessionIDFormatUUID, id)
 }
 
 // NewID returns a fresh random (version 4) conversation ID.
@@ -607,9 +615,11 @@ func (r *Record) retire(why string, at time.Time) {
 		r.addPrevious(Previous{ID: c.ID, EndedAt: at, Why: why})
 	}
 	r.Assigned, r.Current, r.Launch, r.Resume, r.Observed = nil, nil, nil, nil, nil
+	r.OpenCodeUnsupported = false
 }
 
 func (r *Record) addPrevious(p Previous) {
+	p.IDFormat = r.IDFormat
 	r.Previous = append(r.Previous, p)
 	if n := len(r.Previous) - MaxPrevious; n > 0 {
 		r.Previous = r.Previous[n:]

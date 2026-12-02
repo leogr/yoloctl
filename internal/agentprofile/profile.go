@@ -153,7 +153,7 @@ type Profile struct {
 // accept only {{session_id}} and {{command}}.
 type SessionSpec struct {
 	// IDFormat validates every conversation ID yoloctl assigns, records or
-	// passes on argv. Only "uuid" (canonical lowercase) is supported.
+	// passes on argv.
 	IDFormat string `yaml:"id_format"`
 	// AssignArgs follow DefaultArgs to start a NEW conversation under a fresh
 	// yoloctl-chosen ID. Without them yoloctl never assigns an ID.
@@ -290,9 +290,6 @@ func (p *Profile) PushFeature() string {
 	}
 	return p.Session.Observe.Push
 }
-
-// SessionIDFormatUUID is the only supported SessionSpec.IDFormat.
-const SessionIDFormatUUID = "uuid"
 
 // Auth formats select credential schemas, independently of profile/agent names.
 const AuthFormatClaude = "claude"
@@ -584,8 +581,14 @@ func (p *Profile) validateSession() error {
 	if s == nil {
 		return nil
 	}
-	if s.IDFormat != SessionIDFormatUUID {
-		return fmt.Errorf("agent-profile %q: session.id_format %q is not supported (only %q)", p.Name, s.IDFormat, SessionIDFormatUUID)
+	switch s.IDFormat {
+	case SessionIDFormatUUID:
+	case SessionIDFormatOpenCode:
+		if len(s.AssignArgs) != 0 {
+			return fmt.Errorf("agent-profile %q: OpenCode conversation IDs must be learned", p.Name)
+		}
+	default:
+		return fmt.Errorf("agent-profile %q: session.id_format %q is not supported", p.Name, s.IDFormat)
 	}
 	if len(s.ResumeArgv) == 0 && (s.Observe == nil || len(s.AssignArgs) > 0) {
 		return fmt.Errorf("agent-profile %q: session.resume_argv is required unless the block is observe-only (session.observe without assign_args)", p.Name)

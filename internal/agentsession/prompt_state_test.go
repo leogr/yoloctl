@@ -112,7 +112,7 @@ func TestUnmatchedPromptReportsBoundRecordSize(t *testing.T) {
 		id := fmt.Sprintf("ea17b26b-0777-4318-9c22-%012x", i)
 		o.foldPromptReport(id, deferredPromptState{State: state, Final: true})
 	}
-	if len(o.DeferredPrompts) != maxDeferredPrompts || !o.validPromptState() {
+	if len(o.DeferredPrompts) != maxDeferredPrompts || !o.validPromptState("") {
 		t.Fatalf("unbounded or invalid deferred reports: %+v", o.DeferredPrompts)
 	}
 	if _, found := o.DeferredPrompts["ea17b26b-0777-4318-9c22-000000000000"]; found {

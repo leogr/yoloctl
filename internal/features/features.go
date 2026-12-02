@@ -112,6 +112,11 @@ var registry = map[string]Feature{
 		Description: "Codex System-layer hooks (SessionStart, Stop, SessionEnd, SubagentStart) reporting session and model to the launch's observation directory; agent-reported, inert without a controller launch generation; needs Python 3.8+ (installed with apt when the base lacks it)",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveCodexInstallDockerfile()},
 	},
+	OpenCodeObserveFeature: {
+		Name:        OpenCodeObserveFeature,
+		Description: "OpenCode foreground prompt observation for managed conversation resume",
+		Install:     &Install{Kind: InstallDockerfile, Dockerfile: openCodeObserveInstall()},
+	},
 	"yolo.agent.observe-agy": {
 		Name:        "yolo.agent.observe-agy",
 		Description: "Antigravity CLI status line launcher reporting model, effort, context and state to the launch's observation directory; enabled by the account's settings (seeded for new accounts, `yoloctl account observe` for existing ones); agent-reported, inert without a controller launch generation; needs Python 3.8+ (installed with apt when the base lacks it)",

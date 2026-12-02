@@ -6,10 +6,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
+	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 )
 
@@ -53,7 +57,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(effective, []string{"yolo.team.skill", "opencode", "github"}) {
+	if !slices.Equal(effective, []string{"yolo.team.skill", "opencode", "github", features.OpenCodeObserveFeature}) {
 		t.Fatalf("effective features = %v", effective)
 	}
 	runtime, err := agentbox.RuntimeFeatures(cfg)
@@ -177,5 +181,103 @@ func TestAuthImportHomeDirPreservesPreferredOrder(t *testing.T) {
 	want = []string{filepath.Join(home, ".custom/preferred.json"), filepath.Join(home, ".custom/auth.json")}
 	if !slices.Equal(paths, want) {
 		t.Fatalf("legacy host import candidates = %v, want %v", paths, want)
+	}
+}
+
+func TestOpenCodeLaunchPreservesConfigAndUserTUIOverride(t *testing.T) {
+	p, err := agentprofile.Lookup("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &agentbox.Config{}
+	p.LaunchEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}]]}`
+	got := openCodeLaunchProfile(p, cfg, true)
+	if got.LaunchEnv["OPENCODE_CONFIG_CONTENT"] != `{"instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}],"file:///usr/local/share/yoloctl/opencode/resume-server.mjs"],"share":"disabled"}` ||
+		got.LaunchEnv["OPENCODE_TUI_CONFIG"] != "/usr/local/share/yoloctl/opencode/tui.json" {
+		t.Fatalf("managed profile = %+v", got.LaunchEnv)
+	}
+	if strings.Contains(p.LaunchEnv["OPENCODE_CONFIG_CONTENT"], "resume-server") {
+		t.Fatal("modified original profile")
+	}
+	cfg.Env = map[string]agentbox.EnvVar{"OPENCODE_TUI_CONFIG": {Literal: "./custom/tui.json"}}
+	got = openCodeLaunchProfile(p, cfg, true)
+	if _, present := got.LaunchEnv["OPENCODE_TUI_CONFIG"]; present || !strings.Contains(got.LaunchEnv["OPENCODE_CONFIG_CONTENT"], "resume-server.mjs") {
+		t.Fatalf("managed profile with user TUI override = %+v", got.LaunchEnv)
+	}
+}
+
+func TestOpenCodeLaunchRequiresObservationAndReporter(t *testing.T) {
+	profile, err := agentprofile.Lookup("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &agentbox.Config{}
+	if got := openCodeLaunchProfile(profile, cfg, false); got != profile {
+		t.Fatalf("launch without observation changed the profile: %+v", got.LaunchEnv)
+	}
+	custom := *profile
+	session := *profile.Session
+	session.Observe = nil
+	custom.Session = &session
+	if got := openCodeLaunchProfile(&custom, cfg, true); got != &custom {
+		t.Fatalf("launch without the declared reporter changed the profile: %+v", got.LaunchEnv)
+	}
+}
+
+func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
+	f := newObserveFixture(t)
+	cfg := &agentbox.Config{Name: "open", Space: "work", Agent: "opencode", Account: "shared", AgentExtraArgs: []string{"./project", "--model", "test/smoke"}}
+	f.names = []string{cfg.Name}
+	first, err := f.launchOnce(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstArgv := f.starts[0]
+	if first.Assigned != nil || first.Launch.Kind != agentsession.KindLearn ||
+		slices.Contains(firstArgv, "--continue") || slices.Contains(firstArgv, "--session") {
+		t.Fatalf("first launch = %+v, argv %q", first.Launch, firstArgv)
+	}
+	if !strings.Contains(strings.Join(firstArgv, " "), "resume-server.mjs") ||
+		!slices.Contains(firstArgv, "OPENCODE_TUI_CONFIG="+features.OpenCodeTUIConfig) {
+		t.Fatalf("managed launch did not load both reporters: %q", firstArgv)
+	}
+	const id = "ses_0123456789abCdEf0123456789"
+	const prompt = "msg_0123456789abCdEf0123456789"
+	evidence := func(generation uint64, at time.Time) []observe.Observation {
+		first := observe.Observation{Event: observe.OpenCodeCandidate, PID: 13, SessionID: id, PromptID: prompt, AgentTS: at, Offset: 150, Generation: generation}
+		second := first
+		second.Event, second.Offset = observe.OpenCodeForeground, 300
+		return []observe.Observation{first, second}
+	}
+	f.reports[1] = evidence(1, sessionNow())
+	f.exit(cfg.Name, 0)
+	f.noteExit(cfg)
+	second, err := f.planObserved(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := f.starts[1]
+	if i := slices.Index(argv, "opencode"); i < 0 ||
+		!slices.Equal(argv[i:], []string{"opencode", "--session", id, "--auto", "./project", "--model", "test/smoke"}) {
+		t.Fatalf("exact resume argv = %q", argv)
+	}
+	if second.Resume == nil || second.Resume.Outcome != agentsession.OutcomeUnverified || second.Target() != id {
+		t.Fatalf("expected unverified exact resume: %+v", second.Resume)
+	}
+	f.reports[2] = evidence(2, sessionNow())
+	view := agentsession.Describe(cfg, f.tracking(cfg).profile, true, f.marker[cfg.Name].LaunchToken)
+	if view.Current == nil || view.Current.ID != id || view.Selection != agentsession.SelectionUnknown ||
+		!strings.Contains(view.Line(), "after an accepted prompt") {
+		t.Fatalf("OpenCode conversation view = %+v", view)
+	}
+	f.exit(cfg.Name, 0)
+	f.noteExit(cfg)
+	third, err := f.planObserved(cfg, sessionStartOptions{NewSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Target() != "" || third.Launch.Generation != 3 || third.Launch.Kind != agentsession.KindLearn ||
+		third.Previous[len(third.Previous)-1].ID != id || slices.Contains(f.starts[2], "--session") {
+		t.Fatalf("new-session did not retire the saved target: %+v", third)
 	}
 }

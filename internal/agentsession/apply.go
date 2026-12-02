@@ -184,7 +184,11 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 		if ob.Subagent {
 			continue
 		}
-		changed = r.applyLine(o, ob, rule) || changed
+		if r.IDFormat == agentprofile.SessionIDFormatOpenCode {
+			changed = r.foldOpenCodePrompt(o, ob, rule) || changed
+		} else if !observe.IsOpenCodePromptEvent(ob.Event) {
+			changed = r.applyLine(o, ob, rule) || changed
+		}
 	}
 	if high != applied {
 		o.Applied, _ = high.MarshalText()
@@ -242,7 +246,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 		source = SourceQuery
 	}
 	session := ""
-	if ValidID(ob.SessionID) {
+	if agentprofile.ValidSessionID(r.IDFormat, ob.SessionID) {
 		session = ob.SessionID
 	}
 	value := func(v string) *ObservedValue {

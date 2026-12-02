@@ -585,6 +585,32 @@ The phases are:
   interactive resize, cancellation and detach/reattach need separate validation.
   Record the installed OpenCode and terminal versions.
 
+The separate `opencode-session.py` smoke checks two private TUI workers on one
+disposable account database. It captures each first prompt and verifies that
+each exact-ID restart restores its own history. For the installed reporters,
+use a fresh disposable OpenCode box and account with `fs.pty.allocate`. In
+one terminal, attach and leave the managed OpenCode home prompt idle. The
+controller prepares that launch's private observation generation. In a
+second terminal, pass its generation to the fixture through `box exec`.
+
+```sh
+yoloctl box start BOX --space SPACE
+```
+
+```sh
+smoke_generation=$(yoloctl box session BOX --space SPACE --json |
+  jq -er '.conversation.launch | select(.state == "launched") | .generation')
+yoloctl box exec BOX --space SPACE -- python3 - --generation "$smoke_generation" \
+  < scripts/smoke/opencode-session.py
+```
+
+The fixture writes through the installed reporters and separates the workers'
+evidence by PID within the controller's generation. Stop the disposable box
+after the run. The controller owns generation cleanup. To use a stock
+executable from a Linux checkout, run
+`python3 scripts/smoke/opencode-session.py --binary PATH --source .`.
+
+
 The separate `make smoke-airc` gate checks pinned AIRC image identity/home ownership,
 that `/usr/local/share/airc/revision` equals the manifest's pinned revision,
 skill installation, the packaged opt-in Codex `--wait-for-idle` adapter flags,

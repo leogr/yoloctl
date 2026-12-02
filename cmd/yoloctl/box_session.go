@@ -195,6 +195,8 @@ func writeBoxSession(w io.Writer, v *boxSessionView) {
 	}
 	switch {
 	case !c.Tracked:
+	case c.SelectionNeedsPrompt():
+		_, _ = fmt.Fprintln(w, "Selection:    /session picks are saved after a prompt in the selected conversation")
 	case c.Selection == agentsession.SelectionReported:
 		_, _ = fmt.Fprintln(w, "Selection:    reported by the agent")
 	default:

@@ -42,7 +42,7 @@ report as observation health and never treat as a launch failure.
 status line and async hooks on one writer (see the
 [Claude reporter](claude-reporter.md)); Codex and agy features install the same
 writer with their own launchers ([Codex](codex-observation.md),
-[agy](agy-observation.md)). Its wrappers exec the interpreter the
+[agy](agy-observation.md), [OpenCode](opencode-resume.md)). Its wrappers exec the interpreter the
 build resolved. The build takes `/usr/local/bin/python3` or `/usr/bin/python3`
 (3.8+ with the writer's modules, checked with `-I -S`), installs `python3` with
 apt if neither works, and otherwise fails.
@@ -69,7 +69,8 @@ through `safepath` with `O_NONBLOCK` (a FIFO cannot block it) and must be a
 single-link file owned by the sandbox, within 256 KiB.
 
 Each line is decoded strictly against the writer's schema:
-- canonical lowercase UUID session IDs;
+- canonical lowercase UUID session IDs in the standard reporters, with a separate
+  [OpenCode native prompt envelope](opencode-resume.md);
 - `source` only on SessionStart: startup, resume, fork, clear or compact;
 - an enumerated effort (Claude's and Codex's named levels);
 - a model of at most 128 printable bytes;
@@ -120,10 +121,10 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L128-L131) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
 6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2322-L2324) — `startExistingAgentboxContainer` remounts; destroy calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
-8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L173) — status line, async hooks, interpreter resolution, wrappers and drop-in.
+8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L174) — status line, async hooks, interpreter resolution, wrappers and drop-in.
 9. <a id="source-9"></a> [Writer](../../internal/features/agent-observe.py#L1-L1112) — `record`, `statusline_record`, `codex_record`, `lock`, `append`, `write`, `main`.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L105-L109) — `yolo.agent.observe`.
-11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L570) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
+11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L573) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1029) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1276) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.

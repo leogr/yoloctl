@@ -52,7 +52,8 @@ type Status struct {
 	pendingTurn string
 	// learns reports that the agent names new conversations itself (the
 	// profile has no assign_args). It is not part of the JSON shape.
-	learns bool
+	learns   bool
+	idFormat string
 	// plan is the record's plan reading and the account and agent the
 	// record was written for (PlanReading). It is not part of the JSON shape.
 	plan                   *agentplan.Reading
@@ -232,6 +233,11 @@ func (s *Status) LiveLaunch() bool { return s != nil && s.liveLaunch }
 // record without one learns it from the agent's first report.
 func (s *Status) LearnsID() bool { return s != nil && s.learns }
 
+// SelectionNeedsPrompt reports that a prompt establishes the selected root.
+func (s *Status) SelectionNeedsPrompt() bool {
+	return s != nil && s.idFormat == agentprofile.SessionIDFormatOpenCode
+}
+
 // PendingTurnID names a tracked turn that still needs a final result.
 func (s *Status) PendingTurnID() string { return s.pendingTurn }
 
@@ -259,7 +265,7 @@ func ContainerPlan(ctx context.Context, space, box, boxID, account, agent string
 		return nil
 	}
 	rec, ok, err := Load(space, box)
-	if err != nil || !ok || rec.Account != account || rec.Provider != agent || rec.BoxID != "" && boxID != "" && rec.BoxID != boxID {
+	if err != nil || !ok || rec.Account != account || rec.Provider != agent || rec.IDFormat != profile.Session.RecordIDFormat() || rec.BoxID != "" && boxID != "" && rec.BoxID != boxID {
 		return nil
 	}
 	rec.foldForView(ctx, box, FoldFor(profile))
@@ -366,9 +372,8 @@ func clonePtr[T any](p *T) *T {
 func previousViews(ps []Previous) []PreviousView {
 	var out []PreviousView
 	for _, p := range ps {
-		// A conversion, so a field added to Previous fails to compile here
-		// until the view decides whether to show it.
-		out = append(out, PreviousView(p))
+		// IDFormat is record validation state, kept out of the public view.
+		out = append(out, PreviousView{ID: p.ID, EndedAt: p.EndedAt, Why: p.Why, To: p.To, Source: p.Source})
 	}
 	return out
 }
@@ -388,7 +393,7 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	if cfg == nil || !cfg.HasAgent() || profile == nil {
 		return nil
 	}
-	st := &Status{Provider: cfg.Agent}
+	st := &Status{Provider: cfg.Agent, idFormat: profile.Session.RecordIDFormat()}
 	policy, err := EffectivePolicy(profile.Session, cfg)
 	if err != nil {
 		st.Policy, st.Note = "invalid", err.Error()
@@ -416,7 +421,7 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 			st.Note = Untracked
 		}
 		return st
-	case rec.Account != cfg.Account || rec.Provider != cfg.Agent || (rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID):
+	case rec.Account != cfg.Account || rec.Provider != cfg.Agent || rec.IDFormat != profile.Session.RecordIDFormat() || (rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID):
 		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
 		return st
 	}
@@ -456,6 +461,9 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	if live && !st.liveLaunch {
 		st.Note = Untracked
 	}
+	if st.Note == "" && rec.OpenCodeUnsupported {
+		st.Note = "OpenCode selection cannot be saved for managed resume"
+	}
 	if st.Note == "" && rec.Assigned != nil && len(rec.Previous) > 0 {
 		previous := rec.Previous[len(rec.Previous)-1]
 		if previous.Why == WhySavedConversationMissing {
@@ -464,6 +472,9 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	}
 	if st.Note == "" {
 		st.Note = unlearnedNote(cfg, profile, rec)
+	}
+	if st.Note == "" && rec.IDFormat == agentprofile.SessionIDFormatOpenCode {
+		st.Note = "OpenCode remembers the selected conversation after an accepted prompt"
 	}
 	return st
 }

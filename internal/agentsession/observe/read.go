@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentfailure"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"golang.org/x/sys/unix"
 )
@@ -174,6 +174,7 @@ type Observation struct {
 	// K and Offset place the end of the line: a per-generation sequence.
 	K         uint64
 	Offset    int64
+	PID       int
 	Event     string
 	SessionID string
 	Source    string
@@ -474,9 +475,8 @@ const CodexTurnFinal = "codex_turn_final"
 
 var (
 	// The reporters name conversations and tracked turns with canonical lowercase UUIDs.
-	promptEvents     = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification", Query, CodexTurnFinal}
-	sessionIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	events           = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query, PlanLine,
+	promptEvents = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification", Query, CodexTurnFinal}
+	events       = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query, PlanLine,
 		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal}
 	// stateEvents may carry a state; contextEvents a context.
 	stateEvents   = []string{"SessionStart", "SessionEnd", "Stop", StatusLine, Query, "UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal}
@@ -505,6 +505,9 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	}
 	ts, err := time.Parse(time.RFC3339Nano, w.TS)
+	if IsOpenCodePromptEvent(w.Event) {
+		return parseOpenCodePrompt(line, gen, k, end, readAt)
+	}
 	ctx, ctxOK := w.context()
 	plan, planOK := w.plan()
 	session, sessionOK := w.session()
@@ -512,7 +515,7 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	switch {
 	case err != nil || len(w.TS) > 40 || w.V != 1 || w.PID < 1 || !slices.Contains(events, w.Event):
 		return Observation{}, false
-	case w.SessionID != "" && !sessionIDPattern.MatchString(w.SessionID):
+	case w.SessionID != "" && !agentprofile.ValidSessionID("", w.SessionID):
 		return Observation{}, false
 	case w.Source != "" && (w.Event != "SessionStart" || !slices.Contains(sources, w.Source)):
 		return Observation{}, false
@@ -542,7 +545,7 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case w.State != "" && (!ValidState(w.State) || !slices.Contains(stateEvents, w.Event) || w.Subagent):
 		return Observation{}, false
-	case w.PromptID != "" && (w.Subagent || w.SessionID == "" || !sessionIDPattern.MatchString(w.PromptID) || !slices.Contains(promptEvents, w.Event)):
+	case w.PromptID != "" && (w.Subagent || w.SessionID == "" || !agentprofile.ValidPromptID("", w.PromptID) || !slices.Contains(promptEvents, w.Event)):
 		return Observation{}, false
 	case w.Event == CodexTurnFinal && (w.PromptID == "" || w.State != StateFailed && w.State != StateIdle):
 		return Observation{}, false

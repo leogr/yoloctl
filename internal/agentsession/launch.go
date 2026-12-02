@@ -48,7 +48,7 @@ func (l *BoxLock) Box() string { return l.box }
 
 // Scope is the identity a box's record must carry.
 type Scope struct {
-	BoxID, Account, Provider string
+	BoxID, Account, Provider, IDFormat string
 }
 
 // LoadLocked reads the box's record under its lock. A record of another
@@ -65,11 +65,11 @@ func LoadLocked(l *BoxLock, scope Scope, now time.Time) (*Record, error) {
 	if !ok {
 		return nil, nil
 	}
-	if rec.Account == scope.Account && rec.Provider == scope.Provider && (rec.BoxID == "" || scope.BoxID == "" || rec.BoxID == scope.BoxID) {
+	if rec.Account == scope.Account && rec.Provider == scope.Provider && rec.IDFormat == scope.IDFormat && (rec.BoxID == "" || scope.BoxID == "" || rec.BoxID == scope.BoxID) {
 		return rec, nil
 	}
 	rec.retire(WhyAccountChanged, now)
-	rec.BoxID, rec.Account, rec.Provider = scope.BoxID, scope.Account, scope.Provider
+	rec.BoxID, rec.Account, rec.Provider, rec.IDFormat = scope.BoxID, scope.Account, scope.Provider, scope.IDFormat
 	return rec, Save(l, rec)
 }
 
@@ -83,7 +83,7 @@ func Save(l *BoxLock, rec *Record) error {
 
 // NewRecord starts an empty record for scope.
 func NewRecord(scope Scope) *Record {
-	return &Record{SchemaVersion: SchemaVersion, BoxID: scope.BoxID, Account: scope.Account, Provider: scope.Provider}
+	return &Record{SchemaVersion: SchemaVersion, BoxID: scope.BoxID, Account: scope.Account, Provider: scope.Provider, IDFormat: scope.IDFormat}
 }
 
 // Pending reports whether the record's launch has not reached a settled

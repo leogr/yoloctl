@@ -468,8 +468,8 @@ func TestAllocateAdoptsTheLastObservedConversation(t *testing.T) {
 	if rec.Assigned.ID != other || rec.Assigned.Source != AssignedSwitched || rec.Resume.Requested != other || !reflect.DeepEqual(rec.Previous, []Previous{want}) || rec.Validate() != nil {
 		t.Fatalf("adopted: %+v %+v %+v (%v)", rec.Assigned, rec.Resume, rec.Previous, rec.Validate())
 	}
-	if (PreviousView(want)).Text() != "switched to "+other+" (clear)" {
-		t.Fatalf("text = %q", PreviousView(want).Text())
+	if got := previousViews(rec.Previous)[0].Text(); got != "switched to "+other+" (clear)" {
+		t.Fatalf("text = %q", got)
 	}
 	// A later switch back is retired with the assignment.
 	rec.Launch.State = StateClosed

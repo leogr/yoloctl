@@ -39,7 +39,7 @@ exercise archive delivery. The smoke also checks local refusal of a newer
 
 ## Sources
 
-1. <a id="source-1"></a> [Go feature](../../internal/features/features.go#L126) — install fragment, description and `GOTOOLCHAIN=local`.
+1. <a id="source-1"></a> [Go feature](../../internal/features/features.go#L131) — install fragment, description and `GOTOOLCHAIN=local`.
 2. <a id="source-2"></a> [Go modules capability](../../internal/capabilities/capabilities.go#L289) — `network.go-modules` endpoints and binary.
 3. <a id="source-3"></a> [Policy golden](../../internal/agentbox/testdata/policy_golden/go-modules.yaml#L29) — rendered `go-modules` grant.
 4. <a id="source-4"></a> [Symlink cross-check](../../internal/features/symlink_test.go#L1) — `TestNoCapabilityGrantsAFeatureSymlink`, `TestGoFeatureKeepsItsToolchainAndGrantsTheRealBinary`.

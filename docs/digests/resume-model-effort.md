@@ -27,7 +27,7 @@ Explicit Codex model, provider or effort configuration can override saved settin
 ## Sources
 
 1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L154-L206) — `SessionSpec`, `ResumeCarry`; `validateSession`.
-2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L196) — `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
-3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L112-L181) — `Argv`, `withoutValueArgs`.
+2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L217) — `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
+3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L202) — `Argv`, `withoutValueArgs`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L83-L105) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
