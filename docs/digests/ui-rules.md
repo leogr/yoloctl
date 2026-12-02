@@ -36,6 +36,11 @@ Space view uses `⌁ live` when a box has a running session. [7](#source-7) [9](
 [FACT] An empty away reason reads `away`. When the participant detail row
 holds a failure, the name row also spells out `away`. [8](#source-8)
 
+[FACT] Activity uses the shared dark and light palettes when colour is
+enabled. The heading and selection mark are orange. Running and preparing
+are blue, completion is green, failures are red, and uncertain results are
+amber. [10](#source-10)
+
 [FACT] Primary button faces use dark xterm ink 232 on steel blue 67 in both
 themes. The reference xterm palette gives 5.31:1 contrast. Focus cues also
 appear in monochrome. [2](#source-2) [3](#source-3)
@@ -56,3 +61,4 @@ Neutral `Notices` opens retained history when the count reaches zero. [5](#sourc
 7. <a id="source-7"></a> [Preview and input frame](../../internal/chatui/peek.go#L297-L463).
 8. <a id="source-8"></a> [Participant card](../../internal/chatui/roster.go#L383).
 9. <a id="source-9"></a> [Space view session label](../../internal/tui/spaceview/layout.go#L1217).
+10. <a id="source-10"></a> [Activity palette](../../internal/activityui/view.go#L330) — `state`, `paint`, `row`, `View`.

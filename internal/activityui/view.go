@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // Operation is one record of the controller's watch frame.
@@ -41,6 +42,7 @@ type tick struct{}
 // Model is the bubbletea model of the view.
 type Model struct {
 	opt           Options
+	theme         spaceview.Theme
 	width, height int
 	frame         controller.ReceiptWatchFrame
 	ops           []Operation
@@ -62,10 +64,18 @@ func New(o Options) Model {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return Model{opt: o, width: 100, height: 30, selectedID: o.Operation, details: o.Operation != ""}
+	return Model{
+		opt: o, theme: spaceview.NewTheme(true, nil, nil), width: 100, height: 30,
+		selectedID: o.Operation, details: o.Operation != "",
+	}
 }
 
-func (m Model) Init() tea.Cmd { return next() }
+func (m Model) Init() tea.Cmd {
+	if m.opt.Color {
+		return tea.Batch(tea.RequestBackgroundColor, next())
+	}
+	return next()
+}
 
 // next ticks the running durations and the spinner; it fetches nothing.
 func next() tea.Cmd { return tea.Tick(time.Second, func(time.Time) tea.Msg { return tick{} }) }
@@ -171,6 +181,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		m.theme = spaceview.NewTheme(msg.IsDark(), msg.Color, nil)
 	case FrameMsg:
 		m.frame, m.lost = msg.Frame, ""
 		m.ops = sortOps(msg.Frame.Operations)
@@ -315,53 +327,54 @@ var spinner = []string{"◐", "◓", "◑", "◒"}
 
 // state is the row's STATE text and colour, chosen from the record's typed
 // facts only.
-func (m Model) state(o Operation) (string, string) {
+func (m Model) state(o Operation) (string, spaceview.Color) {
+	t := m.theme
 	now := m.opt.Now()
 	took := " · " + duration(endTime(o).Sub(o.Started))
 	switch {
 	case o.NotStored:
-		return "? not recorded", sgrYellow
+		return "? not recorded", t.Warn
 	case abandonedImage(o):
-		return "! abandoned", sgrYellow
+		return "! abandoned", t.Warn
 	}
 	switch o.State {
 	case "pending":
 		glyph := spinner[m.spin%len(spinner)]
 		if o.EffectPhase == controller.EffectWaiting {
-			return glyph + " preparing · " + duration(now.Sub(o.Started)), sgrCyan
+			return glyph + " preparing · " + duration(now.Sub(o.Started)), t.Label
 		}
-		return glyph + " running · " + duration(now.Sub(o.Started)), sgrCyan
+		return glyph + " running · " + duration(now.Sub(o.Started)), t.Label
 	case "complete":
 		if status := exitStatus(o); status != 0 {
-			return fmt.Sprintf("✗ failed (exit %d)", status), sgrRed
+			return fmt.Sprintf("✗ failed (exit %d)", status), t.Bad
 		}
-		return "✓ done" + took, sgrGreen
+		return "✓ done" + took, t.OK
 	case "recovered":
 		if o.Recovery != nil {
 			switch o.Recovery.Disposition {
 			case controller.DispositionRecordedCompletion:
 				if status := exitStatus(o); status != 0 {
-					return fmt.Sprintf("✗ failed (exit %d) · recovered", status), sgrRed
+					return fmt.Sprintf("✗ failed (exit %d) · recovered", status), t.Bad
 				}
-				return "✓ done · recovered", sgrGreen
+				return "✓ done · recovered", t.OK
 			case controller.DispositionNotApplied:
-				return "! interrupted · nothing was changed", sgrYellow
+				return "! interrupted · nothing was changed", t.Warn
 			case controller.DispositionApplied:
 				if o.Verifier == controller.VerifierChatRevoke {
-					return "! interrupted · revocation on disk", sgrYellow
+					return "! interrupted · revocation on disk", t.Warn
 				}
-				return "! interrupted · account declaration on disk", sgrYellow
+				return "! interrupted · account declaration on disk", t.Warn
 			}
 		}
-		return "! interrupted · outcome unknown", sgrYellow
+		return "! interrupted · outcome unknown", t.Warn
 	case "interrupted", "uncertain", "command-uncertain":
-		return "! interrupted · outcome unknown", sgrYellow
+		return "! interrupted · outcome unknown", t.Warn
 	case "setup-complete":
-		return "! interrupted after its setup", sgrYellow
+		return "! interrupted after its setup", t.Warn
 	case "acknowledged":
-		return "? acknowledged", sgrYellow
+		return "? acknowledged", t.Warn
 	}
-	return "? " + o.State, sgrYellow
+	return "? " + o.State, t.Warn
 }
 
 // steps is the selected record's timeline, from its typed facts and, for the
@@ -372,63 +385,65 @@ func (m Model) steps(o Operation) []string { return m.stepsAt(o, 0) }
 // continues on the next lines under its text, so no part of it is cut.
 // Width 0 keeps one line per step.
 func (m Model) stepsAt(o Operation, width int) []string {
+	t := m.theme
 	type step struct {
-		at          time.Time
-		style, text string
+		at   time.Time
+		ink  spaceview.Color
+		text string
 	}
 	var items []step
-	add := func(t time.Time, style, text string) { items = append(items, step{t, style, text}) }
+	add := func(at time.Time, ink spaceview.Color, text string) { items = append(items, step{at, ink, text}) }
 	by := "asked by the host"
 	if o.Principal.Box != "" {
 		by = "asked by box " + o.Principal.Box + " (operator)"
 	}
-	add(o.Started, "", "accepted by the controller · "+by)
+	add(o.Started, 0, "accepted by the controller · "+by)
 	if o.Image != nil && o.Image.Stage != "" {
-		add(time.Time{}, "", "image stage: "+o.Image.Stage)
+		add(time.Time{}, 0, "image stage: "+o.Image.Stage)
 	}
 	failedBeforePermission := o.EffectPhase == controller.EffectWaiting
 	switch {
 	case o.NotStored:
-		add(time.Time{}, "", "no result was recorded for this execution; its result is in the controller log")
+		add(time.Time{}, 0, "no result was recorded for this execution; its result is in the controller log")
 	case abandonedImage(o):
-		add(o.Image.AbandonedAt, "", "abandoned: its slot is free; surviving build work may still use the machine")
+		add(o.Image.AbandonedAt, 0, "abandoned: its slot is free; surviving build work may still use the machine")
 	case o.State == "pending" && failedBeforePermission:
-		add(time.Time{}, "", "The controller has yet to grant permission for the first change.")
+		add(time.Time{}, 0, "The controller has yet to grant permission for the first change.")
 	case o.State == "pending":
-		add(m.opt.Now(), sgrCyan, "still running, "+duration(m.opt.Now().Sub(o.Started))+" so far")
+		add(m.opt.Now(), t.Label, "still running, "+duration(m.opt.Now().Sub(o.Started))+" so far")
 	case o.State == "complete":
 		if status := exitStatus(o); status != 0 {
 			if failedBeforePermission {
-				add(time.Time{}, "", "the controller never allowed it to change anything")
+				add(time.Time{}, 0, "the controller never allowed it to change anything")
 			}
-			add(endTime(o), sgrRed, fmt.Sprintf("ended: failed (exit %d)", status))
+			add(endTime(o), t.Bad, fmt.Sprintf("ended: failed (exit %d)", status))
 		} else {
-			add(endTime(o), "", "ended: done")
+			add(endTime(o), t.OK, "ended: done")
 		}
 	case o.State == "recovered" && o.Recovery != nil:
 		switch o.Recovery.Disposition {
 		case controller.DispositionRecordedCompletion:
-			add(o.Recovery.At, "", "recovered from its completion record; its client never got the reply")
+			add(o.Recovery.At, 0, "recovered from its completion record; its client never got the reply")
 		case controller.DispositionNotApplied:
-			add(o.Recovery.At, "", "it never received permission for its first effect")
+			add(o.Recovery.At, 0, "it never received permission for its first effect")
 		case controller.DispositionApplied:
 			text := "the command's own result is unknown"
 			if o.Verifier == controller.VerifierChatRevoke {
 				text += "; whether the running chat server applied it is not established"
 			}
-			add(o.Recovery.At, "", text)
+			add(o.Recovery.At, 0, text)
 		default:
-			add(o.Recovery.At, "", "its outcome is unknown")
+			add(o.Recovery.At, 0, "its outcome is unknown")
 		}
 	case o.State == "setup-complete":
-		add(time.Time{}, "", "nothing awaits review")
+		add(time.Time{}, 0, "nothing awaits review")
 	case o.State == "acknowledged":
-		add(time.Time{}, "", "this does not establish success")
+		add(time.Time{}, 0, "this does not establish success")
 	default:
-		add(time.Time{}, "", "closed by the controller with no recorded result: no finish or exit is known")
+		add(time.Time{}, 0, "closed by the controller with no recorded result: no finish or exit is known")
 	}
 	if o.Explanation != "" {
-		add(time.Time{}, sgrDim, "controller: "+o.Explanation)
+		add(time.Time{}, t.Dim, "controller: "+o.Explanation)
 	}
 	if h := o.Historical; h != nil {
 		// An earlier, unrelated use of this request ID: its own line, so its
@@ -439,9 +454,9 @@ func (m Model) stepsAt(o Operation, width int) []string {
 		if h.Principal.Box != "" {
 			by = "box " + h.Principal.Box
 		}
-		add(h.Started, sgrDim, "an earlier, unrelated use of this ID:")
-		add(time.Time{}, sgrDim, what(earlier)+" · asked by "+by)
-		add(time.Time{}, sgrDim, state)
+		add(h.Started, t.Dim, "an earlier, unrelated use of this ID:")
+		add(time.Time{}, t.Dim, what(earlier)+" · asked by "+by)
+		add(time.Time{}, t.Dim, state)
 	}
 	// Times read as the clock today, and with their day before today.
 	stampWidth := 8
@@ -456,7 +471,7 @@ func (m Model) stepsAt(o Operation, width int) []string {
 		if !it.at.IsZero() {
 			stamp = pad(m.clock(it.at), stampWidth)
 		}
-		lines = append(lines, m.wrapped("  "+m.paint(sgrDim, stamp)+"  ", stampWidth+4, it.style, it.text, width)...)
+		lines = append(lines, m.wrapped("  "+m.ink(t.Dim, stamp)+"  ", stampWidth+4, it.ink, it.text, width)...)
 	}
 	return lines
 }
@@ -473,24 +488,15 @@ func (m Model) clock(t time.Time) string {
 
 // --- drawing ---------------------------------------------------------------
 
-const (
-	sgrReset  = "\x1b[0m"
-	sgrBold   = "\x1b[1m"
-	sgrDim    = "\x1b[2m"
-	sgrRev    = "\x1b[7m"
-	sgrRed    = "\x1b[31m"
-	sgrGreen  = "\x1b[32m"
-	sgrYellow = "\x1b[33m"
-	sgrBlue   = "\x1b[1;34m"
-	sgrCyan   = "\x1b[36m"
-	sgrMarker = "\x1b[38;5;214m"
-)
-
-func (m Model) paint(style, text string) string {
-	if !m.opt.Color || style == "" {
+func (m Model) paint(style spaceview.Style, text string) string {
+	if !m.opt.Color || style == (spaceview.Style{}) {
 		return text
 	}
-	return style + text + sgrReset
+	return spaceview.StyleText(text, style)
+}
+
+func (m Model) ink(color spaceview.Color, text string) string {
+	return m.paint(spaceview.Style{FG: color}, text)
 }
 
 // duration is the picture's "4 m 02 s", "11 s", "7 m".
@@ -523,7 +529,8 @@ type columns struct{ when, what, on, by int }
 
 // layout fits WHAT, ON and BY to their content and leaves STATE the rest. On
 // a narrow terminal ON and BY give way before WHAT, so STATE keeps 29
-// columns where it can (18 at the least).
+// columns where it can. At tight widths the other columns can shrink to
+// their headings to leave room for the result.
 func (m Model) layout(width int, rows []Operation) columns {
 	c := columns{when: 8, what: len("WHAT"), on: len("ON"), by: len("BY")}
 	for _, o := range rows {
@@ -539,7 +546,10 @@ func (m Model) layout(width int, rows []Operation) columns {
 	for _, step := range []struct {
 		col   *int
 		floor int
-	}{{&c.on, 10}, {&c.by, 8}, {&c.what, 12}, {&c.on, 8}, {&c.what, 10}} {
+	}{
+		{&c.on, 10}, {&c.by, 8}, {&c.what, 12}, {&c.on, 8}, {&c.what, 10},
+		{&c.on, len("ON")}, {&c.by, len("BY")}, {&c.what, len("WHAT")},
+	} {
 		for c.what+c.on+c.by > room && *step.col > step.floor {
 			*step.col--
 		}
@@ -548,39 +558,42 @@ func (m Model) layout(width int, rows []Operation) columns {
 }
 
 func (m Model) row(o Operation, c columns, selected bool) string {
-	stateText, stateStyle := m.state(o)
+	t := m.theme
+	stateText, stateInk := m.state(o)
 	when := pad(m.clock(o.Started), c.when)
 	whatText := pad(what(o), c.what) + " "
 	rest := pad(on(o), c.on) + " " + pad(who(o), c.by) + " "
 	marker := "  "
 	if selected {
-		marker = m.paint(sgrMarker, "▸ ")
+		marker = m.ink(t.Brand, "▸ ")
 	}
 	if selected || running(o) {
-		whatText = m.paint(sgrBold, whatText)
+		whatText = m.paint(spaceview.Style{FG: t.Bright, Bold: true}, whatText)
 	} else {
-		when, rest = m.paint(sgrDim, when), m.paint(sgrDim, rest)
-		whatText = m.paint(sgrDim, whatText)
+		when, rest = m.ink(t.Dim, when), m.ink(t.Dim, rest)
+		whatText = m.ink(t.Dim, whatText)
 	}
-	return marker + when + whatText + rest + m.paint(stateStyle, stateText)
+	return marker + when + whatText + rest + m.ink(stateInk, stateText)
 }
 
 func (m Model) detail(o Operation, width int) []string {
-	title := m.paint(sgrBold, "Steps of "+what(o)+" "+on(o))
+	t := m.theme
+	label := "Steps of " + what(o) + " " + on(o)
+	title := m.paint(spaceview.Style{FG: t.Bright, Bold: true}, label)
 	id := "id " + o.ID
-	gap := width - ansi.StringWidth("Steps of "+what(o)+" "+on(o)) - ansi.StringWidth(id)
+	gap := width - ansi.StringWidth(label) - ansi.StringWidth(id)
 	if gap >= 3 {
-		title += strings.Repeat(" ", gap) + m.paint(sgrDim, id)
+		title += strings.Repeat(" ", gap) + m.ink(t.Dim, id)
 	}
-	lines := []string{m.paint(sgrDim, strings.Repeat("─", width)), title}
+	lines := []string{m.ink(t.Frame, strings.Repeat("─", width)), title}
 	lines = append(lines, m.stepsAt(o, width)...)
 	if m.opt.Host {
 		// The command stays whole, on its own line when the panel is narrow.
 		command := "yoloctl space operation " + m.opt.Space + " " + o.ID
 		if 2+ansi.StringWidth("full record: "+command) <= width {
-			lines = append(lines, "  "+m.paint(sgrDim, "full record: "+command))
+			lines = append(lines, "  "+m.ink(t.Dim, "full record: "+command))
 		} else {
-			lines = append(lines, "  "+m.paint(sgrDim, "full record:"), "  "+m.paint(sgrDim, command))
+			lines = append(lines, "  "+m.ink(t.Dim, "full record:"), "  "+m.ink(t.Dim, command))
 		}
 	}
 	return lines
@@ -588,49 +601,54 @@ func (m Model) detail(o Operation, width int) []string {
 
 // wrapped is text after prefix (indent columns wide), continued on further
 // lines under the text when it does not fit width; width 0 never wraps.
-func (m Model) wrapped(prefix string, indent int, style, text string, width int) []string {
+func (m Model) wrapped(prefix string, indent int, ink spaceview.Color, text string, width int) []string {
 	parts := []string{text}
 	if width > indent+8 {
 		parts = strings.Split(ansi.Wrap(text, width-indent, ""), "\n")
 	}
-	out := []string{prefix + m.paint(style, parts[0])}
+	out := []string{prefix + m.ink(ink, parts[0])}
 	for _, part := range parts[1:] {
-		out = append(out, strings.Repeat(" ", indent)+m.paint(style, part))
+		out = append(out, strings.Repeat(" ", indent)+m.ink(ink, part))
 	}
 	return out
 }
 
 func (m Model) View() tea.View {
+	t := m.theme
+	heading := spaceview.Style{FG: t.Bright, Bold: true}
 	width, height := max(20, m.width), max(8, m.height)
-	lines := []string{m.paint(sgrBold, "ACTIVITY") + "  /  " + m.paint(sgrBold, m.opt.Space) + "   " +
-		m.paint(sgrDim, "what the controller recorded: who, what, on what, how it ended")}
+	lines := []string{m.paint(spaceview.Style{FG: t.Brand, Bold: true}, "ACTIVITY") + "  /  " + m.paint(heading, m.opt.Space) + "   " +
+		m.ink(t.Dim, "what the controller recorded: who, what, on what, how it ended")}
 	if m.lost != "" {
-		lines = append(lines, m.paint(sgrRed, "✗ "+m.lost))
+		lines = append(lines, m.ink(t.Bad, "✗ "+m.lost))
 	}
 	if m.loaded && !m.frame.HistoryComplete {
-		lines = append(lines, m.paint(sgrYellow, "! the durable history is unavailable now; only the known records are shown"))
+		lines = append(lines, m.ink(t.Warn, "! the durable history is unavailable now; only the known records are shown"))
 	}
-	if note := strings.TrimSpace(m.frame.Note); note != "" {
-		for _, l := range strings.Split(note, "\n") {
-			lines = append(lines, m.paint(sgrYellow, "! "+l))
-		}
+	_, recorded := m.record()
+	missing := !recorded && m.selectedID != "" && m.loaded && !m.details
+	// Leave a separator, table headings, one result or empty row, and the footer.
+	noteRoom := height - len(lines) - 4
+	if missing {
+		noteRoom--
 	}
-	if _, ok := m.record(); !ok && m.selectedID != "" && m.loaded && !m.details {
-		lines = append(lines, m.paint(sgrYellow, "! operation "+m.selectedID+" "+m.absence()))
+	lines = append(lines, m.noteRows(width, noteRoom)...)
+	if missing {
+		lines = append(lines, m.ink(t.Warn, "! operation "+m.selectedID+" "+m.absence()))
 	}
 	lines = append(lines, "")
 	rows := m.visible()
 	c := m.layout(width, rows)
-	lines = append(lines, m.paint(sgrDim, "  "+pad("WHEN", c.when)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
+	lines = append(lines, m.ink(t.Dim, "  "+pad("WHEN", c.when)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
 	selected := m.selectedIndex(rows)
 	var details []string
 	if m.details && m.loaded && m.selectedID != "" {
 		if o, ok := m.record(); ok {
 			details = m.detail(o, width)
 		} else {
-			details = []string{m.paint(sgrDim, strings.Repeat("─", width)), m.paint(sgrBold, "Steps of operation "+m.selectedID)}
-			details = append(details, m.wrapped("  ", 2, sgrYellow, "It "+m.absence()+".", width)...)
-			details = append(details, "  "+m.paint(sgrDim, "↑↓ picks another operation."))
+			details = []string{m.ink(t.Frame, strings.Repeat("─", width)), m.paint(heading, "Steps of operation "+m.selectedID)}
+			details = append(details, m.wrapped("  ", 2, t.Warn, "It "+m.absence()+".", width)...)
+			details = append(details, "  "+m.ink(t.Dim, "↑↓ picks another operation."))
 		}
 	}
 	switch {
@@ -657,6 +675,16 @@ func (m Model) View() tea.View {
 	for len(lines) < height-len(details)-1 {
 		lines = append(lines, "")
 	}
+	if detailRoom := max(0, height-len(lines)-1); len(details) > detailRoom {
+		// Drop the divider first to keep another line of the timeline.
+		details = details[1:]
+		if len(details) > detailRoom {
+			details = details[:detailRoom]
+			if detailRoom > 0 {
+				details[detailRoom-1] = m.ink(t.Dim, "  … more details")
+			}
+		}
+	}
 	lines = append(lines, details...)
 	lines = append(lines, m.footer())
 	if len(lines) > height {
@@ -670,6 +698,25 @@ func (m Model) View() tea.View {
 	return view
 }
 
+// noteRows wraps the controller's summary above the table.
+func (m Model) noteRows(width, room int) []string {
+	note := strings.TrimSpace(m.frame.Note)
+	if note == "" || room <= 0 {
+		return nil
+	}
+	warn := m.theme.Warn
+	prefix := m.ink(warn, "! ")
+	var rows []string
+	for _, line := range strings.Split(note, "\n") {
+		rows = append(rows, m.wrapped(prefix, 2, warn, line, width)...)
+	}
+	if len(rows) > room {
+		rows = rows[:room]
+		rows[room-1] = ansi.Truncate(rows[room-1]+m.ink(warn, " …"), width, "…")
+	}
+	return rows
+}
+
 // absence says why the selected record is not in the list.
 func (m Model) absence() string {
 	if !m.frame.HistoryComplete {
@@ -679,9 +726,9 @@ func (m Model) absence() string {
 }
 
 func (m Model) footer() string {
-	key := func(k string) string { return m.paint(sgrBlue, k) }
+	key := func(k string) string { return m.paint(spaceview.Style{FG: m.theme.Label, Bold: true}, k) }
 	if m.filtering {
-		return key("/") + " " + m.filter + "▏  " + m.paint(sgrDim, "Enter keep · Esc clear")
+		return key("/") + " " + m.filter + "▏  " + m.ink(m.theme.Dim, "Enter keep · Esc clear")
 	}
 	if m.filter != "" {
 		return key("/") + " " + m.filter + " · " + key("Esc") + " clears · ↑↓ select · " + key("Enter") + " steps · " + key("q") + " close"

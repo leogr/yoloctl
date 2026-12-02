@@ -55,11 +55,13 @@ taken from a completion record, `nothing was changed` for not-applied,
 `account declaration` or `revocation on disk` for applied, and `outcome
 unknown` for an interrupted close without a completion; other states have
 their own labels.
-The steps name the asker, and for a failure before permission "the controller
-never allowed it to change anything". They end with the controller's sentence
-(the host's also name `space operation`), then, on lines of their own, an
-earlier, unrelated record that used the same ID. Long steps wrap to the panel
-width. [9](#source-9)
+Steps name the asker. A failure before permission says "the controller never
+allowed it to change anything". They show the controller's sentence and any
+earlier, unrelated record with the same ID. The host also sees a `space operation`
+hint. Steps wrap to the panel width. Short panes mark omitted details with
+`… more details`. The controller's summary note also wraps. When height is
+tight, it shows an ellipsis and leaves room for an operation row and the footer.
+[9](#source-9)
 
 [FACT] Enter toggles the steps, `/` filters on WHAT, ON, BY and the shown
 STATE, and Esc clears a filter; only `q` closes the view. ▸ marks the selected
@@ -71,7 +73,8 @@ a notice when the steps are closed, gives the history state: "not in the
 controller's list (running ones and up to 256 finished are kept)" or "not
 among the known records; the durable history is unavailable now"; ↑↓ picks
 another.
-WHAT, ON and BY fit their content; STATE keeps 29 columns where it can. [9](#source-9)
+STATE keeps 29 columns where it can. At tight widths, WHAT, ON and BY can
+shrink to their headings to make room for the result. [9](#source-9)
 
 [FACT] The TUI opens `activity` in a tab (not for help). The same typed line
 brings that tab forward, an ended tab with an explicit space offers a reopen,
@@ -87,5 +90,5 @@ and completion offers running spaces. [10](#source-10)
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L301) — `Server.check` and the request space check in `ServeConn` (L374).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L62), `Receipts.List` (L310).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L318) — `state`, `stepsAt` (L374), `clock`, `wrapped`, `on` (L262), `visible` (L108), `selectedIndex`, `record`, `layout` (L527), `View` (L603). Goldens and real controller frames in internal/activityui/testdata.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L330) — `state`, `stepsAt` (L387), `clock`, `wrapped`, `on` (L274), `visible` (L118), `selectedIndex`, `record`, `layout` (L534), `View` (L616), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L552) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
