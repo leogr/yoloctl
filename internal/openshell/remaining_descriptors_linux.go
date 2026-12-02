@@ -147,6 +147,25 @@ func originalRemainingDescriptors(scope *nativeRemovalReadScope, retirement *nat
 				return nil, err
 			}
 		}
+		for index, a := range scope.namespaces.abandoned {
+			if a == nil || a.lock != scope.lock {
+				return nil, errors.New("remaining descriptor inventory has foreign abandoned reservation owner")
+			}
+			if a.folder == nil {
+				if _, listed := scope.namespaces.members["pins/"+a.record.Generation]; listed && !acknowledgedGone("pins/"+a.record.Generation) {
+					return nil, errors.New("abandoned reservation descriptor disappeared before its acknowledged close")
+				}
+				continue
+			}
+			if err := add(fmt.Sprintf("namespace-inventory/abandoned/%d", index), a.folder); err != nil {
+				return nil, err
+			}
+		}
+		if scope.namespaces.noinitDir != nil {
+			if err := add("namespace-inventory/no-init-temporaries", scope.namespaces.noinitDir); err != nil {
+				return nil, err
+			}
+		}
 		for index, marker := range scope.namespaces.noInitialization {
 			if marker == nil || marker.lock != scope.lock {
 				return nil, errors.New("remaining descriptor inventory has foreign no-init owner")
@@ -199,7 +218,7 @@ func originalRemainingDescriptors(scope *nativeRemovalReadScope, retirement *nat
 				if action.originalStaleFiles != nil {
 					return nil, errors.New("no-init action acquired an independent stale descriptor")
 				}
-				continue // selected no-init directory is borrowed, enumerated above
+				continue // selected no-init or abandoned directory is borrowed, enumerated above
 			}
 			// This EXTRA original directory lives in selected.Close/verify
 			// closures. It is distinct from entry.pin.directory even after

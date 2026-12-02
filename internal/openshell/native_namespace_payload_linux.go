@@ -242,6 +242,9 @@ func (p *nativeNamespacePayload) capture(ctx context.Context) error {
 		}
 		for _, name := range names {
 			generation := name
+			if kind.bit != 2 && pinWriterTemporary(name) {
+				continue // checked by the scaffold source; never opened
+			}
 			if kind.bit != 2 {
 				generation = strings.TrimSuffix(name, ".json")
 				if generation+".json" != name {
@@ -291,8 +294,22 @@ func (p *nativeNamespacePayload) capture(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if !slices.Equal(g.names, []string{"namespace", "state.json"}) && !slices.Equal(g.names, []string{"namespace", "retired.json", "state.json"}) {
+			var named, temporaries []string
+			for _, name := range g.names {
+				if pinWriterTemporary(name) {
+					temporaries = append(temporaries, name)
+				} else {
+					named = append(named, name)
+				}
+			}
+			if !slices.Equal(named, []string{"namespace", "state.json"}) && !slices.Equal(named, []string{"namespace", "retired.json", "state.json"}) {
 				return errors.New("payload generation has missing/unknown bookkeeping members")
+			}
+			// A temporary sits on the mount of its folder's named members.
+			for _, name := range temporaries {
+				if writerTemporaryMember(g.members[name], p.uid, p.gid, g.members["state.json"].identity.mount) != nil {
+					return errors.New("payload generation has missing/unknown bookkeeping members")
+				}
 			}
 			if err = nativeNamespacePayloadLeaf(g.members["namespace"]); err != nil {
 				return err

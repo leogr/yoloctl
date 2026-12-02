@@ -68,7 +68,7 @@ func namespaceCleanupFixture(t *testing.T) (string, *namespaceGenerationInventor
 	for _, record := range records {
 		entries = append(entries, &nativeContainerRetirementEntry{record: cloneRuntimeRecord(record), pin: byGeneration[record.Generation]})
 	}
-	if err := populateNamespaceCleanupSteps(p, entries, s.noInitialization); err != nil {
+	if err := populateNamespaceCleanupSteps(p, entries, s); err != nil {
 		t.Fatal(err)
 	}
 	return root, s, p, nativeContainerRemovalScope{cid: cid, currentGeneration: records[len(records)-1].Generation, records: records}

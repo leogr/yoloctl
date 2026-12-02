@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -250,5 +251,28 @@ func TestStopRecordsMalformedRecordIsNotCleanEnd(t *testing.T) {
 	}
 	if r.Len() != 0 {
 		t.Fatalf("%d bytes left unread", r.Len())
+	}
+}
+
+// A box whose stop fails makes the stop-workloads helper exit 2 and name the
+// box on its stderr, which destroy's path forwards line by line (only stdout
+// is discarded there).
+func TestStopWorkloadsFailureNamesTheBoxOnForwardedStderr(t *testing.T) {
+	// The error stopSpaceBoxes returns for one failing box.
+	failed := errors.Join(fmt.Errorf("stop box %s: %w", "c01", unix.ENOENT), nil)
+	var helper bytes.Buffer
+	if status := controllerInternalStatus(&helper, failed); status != 2 {
+		t.Fatal("failing box stop does not exit 2", status)
+	}
+	want := "Error: stop box c01: no such file or directory\n"
+	if helper.String() != want {
+		t.Fatalf("helper stderr = %q, want %q", helper.String(), want)
+	}
+	var host bytes.Buffer
+	lines := newInfraLines(&host)
+	_, _ = lines.Write(helper.Bytes())
+	lines.flush()
+	if host.String() != want {
+		t.Fatalf("forwarded stderr = %q, want %q", host.String(), want)
 	}
 }

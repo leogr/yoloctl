@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -79,6 +80,14 @@ func compareRetirementNamespaceStage(original, next *namespaceGenerationInventor
 			mount = nativeMount
 			directory.identity.mount = mount
 			expected[prefix] = directory
+			// A writer temporary under the bind moves to the base with it,
+			// as the named members do; nothing else of it changes.
+			for key, member := range expected {
+				if name, child := strings.CutPrefix(key, prefix+"/"); child && pinWriterTemporary(name) && member.identity.mount == oldMount {
+					member.identity.mount = mount
+					expected[key] = member
+				}
+			}
 		}
 		if e.pin.identity != directory.identity {
 			return errors.New("namespace stage changed selected underlying directory mapping")
@@ -173,6 +182,9 @@ func compareRetirementNamespaceStage(original, next *namespaceGenerationInventor
 		if f.marker != next.noInitialization[n].marker || !bytes.Equal(f.raw, next.noInitialization[n].raw) {
 			return errors.New("namespace stage changed original no-init completion")
 		}
+	}
+	if err := sameAbandonedAndTemporaries(original, next); err != nil {
+		return err
 	}
 	if !reflect.DeepEqual(expected, next.members) {
 		return errors.New("namespace stage changed members beyond original acknowledged transitions")

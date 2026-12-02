@@ -16,7 +16,8 @@ type preparedNamespaceRetirement interface {
 type nativeContainerRetirementEntry struct {
 	record               RuntimeRecord
 	action               preparedNamespaceRetirement
-	pin                  *namespacePinFiles // borrowed original complete-inventory handle, if present
+	pin                  *namespacePinFiles    // borrowed original complete-inventory handle, if present
+	abandoned            *abandonedReservation // borrowed; a reservation cut before its state record
 	sameBoot             bool
 	origin, initialState []byte
 	progress             pinRetirementProgress
@@ -88,14 +89,31 @@ func prepareNativeContainerRetirement(ctx context.Context, scope *nativeRemovalR
 		}
 		noinit[f.marker.RecordSHA256] = f
 	}
+	abandoned := map[string]*abandonedReservation{}
+	for _, a := range scope.namespaces.abandoned {
+		if a == nil || a.lock != scope.lock || abandoned[recordIdentity(a.record)] != nil {
+			return nil, errors.New("retirement abandoned reservation is not an original unique observation")
+		}
+		abandoned[recordIdentity(a.record)] = a
+	}
 	owner := nativePinStopHooks{owner: scope.verifyOwned, inactive: inactive}
 	for _, record := range scope.ownership.records() {
 		e := &nativeContainerRetirementEntry{record: cloneRuntimeRecord(record)}
-		f, completed := pins[record.Generation], noinit[recordIdentity(record)]
-		if (f == nil) == (completed == nil) {
+		f, completed, cut := pins[record.Generation], noinit[recordIdentity(record)], abandoned[recordIdentity(record)]
+		selections := 0
+		for _, present := range []bool{f != nil, completed != nil, cut != nil} {
+			if present {
+				selections++
+			}
+		}
+		if selections != 1 {
 			return nil, errors.New("retirement generation has missing or conflicting namespace selection")
 		}
-		if completed != nil {
+		if cut != nil {
+			e.abandoned = cut
+			e.action, err = prepareNativeAbandonedRetirement(ctx, scope.kernel, cut, owner)
+			delete(abandoned, recordIdentity(record))
+		} else if completed != nil {
 			e.action, err = prepareNativeNoInitializationRetirement(ctx, scope.kernel, completed, record, scope.cid, owner)
 			delete(noinit, recordIdentity(record))
 		} else {
@@ -130,7 +148,7 @@ func prepareNativeContainerRetirement(ctx context.Context, scope *nativeRemovalR
 		r.entries = append(r.entries, e)
 		installRetirementStageCheck(e, r.checkStage)
 	}
-	if len(pins) != 0 || len(noinit) != 0 {
+	if len(pins) != 0 || len(noinit) != 0 || len(abandoned) != 0 {
 		return nil, errors.New("retirement omitted an original namespace group")
 	}
 	if err := scope.check(ctx); err != nil {

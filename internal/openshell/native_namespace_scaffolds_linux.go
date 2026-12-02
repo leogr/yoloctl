@@ -151,6 +151,13 @@ func (p *nativeNamespaceScaffolds) capture(ctx context.Context) error {
 					}
 					for _, name := range generations {
 						generation := name
+						if child != "pins" && pinWriterTemporary(name) {
+							// The writer's unfinished copy: observed, never opened.
+							if member := p.rosters[len(p.rosters)-1].members[name]; writerTemporaryMember(member, p.uid, p.gid, p.controlID.mount) != nil || member.identity.device != p.controlID.device {
+								return errors.New("invalid namespace generation origin/no-init file")
+							}
+							continue
+						}
 						if child != "pins" {
 							if !strings.HasSuffix(name, ".json") {
 								return errors.New("unknown namespace generation metadata name")

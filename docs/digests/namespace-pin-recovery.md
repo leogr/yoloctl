@@ -1,6 +1,6 @@
 # Namespace pin recovery
 
-Verification: `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] An `unconfined_network` generation whose same-boot pin has no
 completion marker and is not a present pin (`pin-present`,
@@ -59,16 +59,34 @@ only its mount ID. A recovered entry may publish a schema-2 marker, and needs
 one when it completes with its directory unmounted or absent. A start outside
 a same-boot pin is refused. [9](#source-9) [10](#source-10)
 
-[FACT] Not settled: a `.pin-<32 hex>` file left by a cut record write, and
-cuts that leave no state record. Start and stop read fixed names, so they
-settle the pin and keep a temporary file. Recreate and destroy refuse both
-before any effect. [11](#source-11)
+[FACT] A reservation writes its folder, placeholder, origin, then
+`state.json`, and mounts nothing before returning. A kill or failed write in
+between leaves an abandoned reservation: no `state.json` or no-init marker, and
+at most a folder holding the placeholder and writer temporaries, with or
+without the origin. `box start` and `box stop` settle it before the boot
+comparison: no mount at or under the folder, one fresh Stop, the same
+observation after the inactive check, then removal of the origin, members and
+folder, and the existing no-init marker. The next call settles any cut.
+[11](#source-11) [12](#source-12)
+
+[FACT] A writer temporary is `.pin-` plus 32 lowercase hex: a one-link 0600
+regular file of the lock's owner, at most 4 MiB, on its parent's mount, in a
+generation folder, `origins/` or `no-init/`. Other files keep their parent's
+refusal. Recreate and destroy with the container present accept temporaries
+and abandoned reservations, move a temporary's mount ID with its directory
+unmount, and delete both after their Stop and rm. The read-only
+missing-container readers accept temporaries. [13](#source-13)
+[14](#source-14)
+
+[FACT] Not settled: a cut cleanup's leftovers. Its container is gone, so a
+later destroy only reports the record and a later recreate makes a fresh
+container; both leave the files. [15](#source-15)
 
 [FACT] The tests use owned files and a synthetic kernel. Every observation
 goes through the real validator over a synthetic mountinfo, and the effects
 are scripted. No mount, NSFS, policy table or engine call is exercised, and
 the file fixtures cannot show a bind mount ID. This is not live VM validation.
-[12](#source-12)
+[16](#source-16)
 
 ## Sources
 
@@ -80,7 +98,11 @@ the file fixtures cannot show a bind mount ID. This is not live VM validation.
 6. <a id="source-6"></a> [Continuation](../../internal/openshell/namespace_recovery_linux.go#L183-L289) — `validatePinRecoveryStage`, `runPinRecovery`, `continueRecoveredPinRetirement`.
 7. <a id="source-7"></a> [Split suffixes](../../internal/openshell/namespace_partial_linux.go#L82-L103) — `continueAcknowledgedPartialPinRetirement`; `continuePinDirectoryUnmount` in namespace_retire_linux.go L138.
 8. <a id="source-8"></a> [Recovery writer](../../internal/openshell/namespace_recovery_linux.go#L291-L326) — `publishRecoveredRetired`; schema rule in namespace_retired_binding_linux.go L30–L36.
-9. <a id="source-9"></a> [Start hand-off](../../internal/openshell/container_retirement_linux.go#L146-L166) — `installRetirementStageCheck`; `retireEntriesAfterStop` L203.
-10. <a id="source-10"></a> [Inventory check](../../internal/openshell/container_retirement_stage_linux.go#L52-L164) — ordering, placeholder, marker and omission rules.
-11. <a id="source-11"></a> [Inventory refusals](../../internal/openshell/namespace_inventory_linux.go#L164-L236) — unknown member, origin name, incomplete evidence; temporary writer namespace_files_linux.go L510–L562.
-12. <a id="source-12"></a> [Recovery tests](../../internal/openshell/namespace_recovery_linux_test.go#L1) — stage table, refusals, start and recreate fixtures, protocol order, stability, lock.
+9. <a id="source-9"></a> [Start hand-off](../../internal/openshell/container_retirement_linux.go#L160-L184) — `installRetirementStageCheck`; `retireEntriesAfterStop` L221.
+10. <a id="source-10"></a> [Inventory check](../../internal/openshell/container_retirement_stage_linux.go#L53-L173) — ordering, placeholder, marker and omission rules.
+11. <a id="source-11"></a> [Abandoned reservation](../../internal/openshell/namespace_abandoned_linux.go#L74-L172) — `observeAbandonedReservation`; `stopAbandonedReservation` L252–L289; routing before the boot comparison in namespace_stop_linux.go L128–L141.
+12. <a id="source-12"></a> [Reservation order](../../internal/openshell/namespace_files_linux.go#L321-L384) — `reserve`; mounts only after it in activation_owned_linux.go L101–L109.
+13. <a id="source-13"></a> [Writer temporary](../../internal/openshell/namespace_abandoned_linux.go#L15-L31) — `pinWriterTemporary`, `writerTemporaryMember`; writer namespace_files_linux.go L510–L562.
+14. <a id="source-14"></a> [Removal](../../internal/openshell/namespace_inventory_linux.go#L317-L380) — `addTemporary`, `addAbandoned`, `sameAbandonedAndTemporaries`; retirement kind container_retirement_linux.go L92–L115; mount move container_retirement_stage_linux.go L83–L90; steps namespace_cleanup_linux.go L228–L289.
+15. <a id="source-15"></a> [Missing container](../../internal/agentbox/openshell_remove_missing_linux.go#L86-L99) — retained-record notice; recreate creates in cmd/yoloctl/managed_applier.go L131–L139.
+16. <a id="source-16"></a> [Tests](../../internal/openshell/namespace_abandoned_linux_test.go#L1) — shapes, refusals, stop changes, convergence, removal, stage move, missing-container reads; recovery tests in namespace_recovery_linux_test.go.

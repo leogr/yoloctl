@@ -125,6 +125,20 @@ func stopOwnedNativeNamespace(ctx context.Context, kernel *kernelInfrastructure,
 		defer func() { _ = noinit.Close() }()
 		return stopUninitializedNativeGeneration(ctx, kernel, lock, record, cid, owner, noinit)
 	}
+	// A reservation cut before its state record had no pin mount yet. Its
+	// settlement depends on no boot, so it comes before the boot comparison.
+	abandoned, found, err := observeAbandonedReservation(ctx, lock, record, cid)
+	if err != nil {
+		return pinRetirementProgress{}, err
+	}
+	if found {
+		defer func() { _ = abandoned.Close() }()
+		return stopAbandonedReservation(ctx, owner, abandoned,
+			func(c context.Context) error { return verifyAbandonedReservationKernel(c, kernel, lock, record) },
+			func(p pinRetirementProgress) error {
+				return publishNoInitializationAt(lock, record, cid, kernel.bootID, kernel.mountID, p)
+			})
+	}
 	raw, _, err := readPinFileAt(int(lock.directories[3].file.Fd()), record.Generation+".json", 0, 0, 4<<20)
 	if err != nil {
 		return pinRetirementProgress{}, err

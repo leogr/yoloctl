@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -82,6 +83,18 @@ func compareCleanupToComplete(cleanup *namespaceCleanupInventory, complete *name
 			raw[prefix+"retired.json"] = marker
 		}
 	}
+	for key, observed := range complete.temporaries {
+		raw[key] = observed
+	}
+	for _, a := range complete.abandoned {
+		gen := a.record.Generation
+		if a.origin != nil {
+			raw["origins/"+gen+".json"] = a.origin
+		}
+		if _, exists := a.members["pins/"+gen+"/namespace"]; exists {
+			raw["pins/"+gen+"/namespace"] = []byte{}
+		}
+	}
 	for _, f := range complete.noInitialization {
 		found := false
 		for _, record := range complete.records {
@@ -148,7 +161,7 @@ func prepareNativeNamespaceCleanup(ctx context.Context, r *nativeContainerRetire
 	}
 	p.lock = r.scope.lock
 	p.expected = observed
-	if err := populateNamespaceCleanupSteps(p, r.entries, r.scope.namespaces.noInitialization); err != nil {
+	if err := populateNamespaceCleanupSteps(p, r.entries, r.scope.namespaces); err != nil {
 		return nil, err
 	}
 	// Recheck the COMPLETE original+producer comparison after capture. The
@@ -161,10 +174,11 @@ func prepareNativeNamespaceCleanup(ctx context.Context, r *nativeContainerRetire
 
 // The actual constructor first compares the complete original+producer scope.
 // This fixed-step builder is shared with owned-file protocol fixtures only.
-func populateNamespaceCleanupSteps(p *nativeNamespaceCleanup, entries []*nativeContainerRetirementEntry, noinit []*noInitializationFiles) error {
-	if p == nil || p.lock == nil || p.expected == nil || len(p.steps) != 0 || len(entries) != len(p.records) {
+func populateNamespaceCleanupSteps(p *nativeNamespaceCleanup, entries []*nativeContainerRetirementEntry, inventory *namespaceGenerationInventory) error {
+	if p == nil || p.lock == nil || p.expected == nil || len(p.steps) != 0 || len(entries) != len(p.records) || inventory == nil || inventory.lock != p.lock {
 		return errors.New("namespace cleanup step plan lacks original complete selection")
 	}
+	noinit := inventory.noInitialization
 	if err := p.lock.check(); err != nil {
 		return err
 	}
@@ -189,8 +203,17 @@ func populateNamespaceCleanupSteps(p *nativeNamespaceCleanup, entries []*nativeC
 		}
 		delete(complete, e.record.Generation)
 		marker := markers[recordIdentity(e.record)]
-		if (e.pin == nil) == (marker == nil) {
+		selections := 0
+		for _, present := range []bool{e.pin != nil, marker != nil, e.abandoned != nil} {
+			if present {
+				selections++
+			}
+		}
+		if selections != 1 {
 			return errors.New("namespace cleanup has missing/conflicting original group")
+		}
+		if e.abandoned != nil && (e.abandoned.lock != p.lock || e.abandoned.cid != p.cid || recordIdentity(e.abandoned.record) != recordIdentity(e.record) || !slices.Contains(inventory.abandoned, e.abandoned)) {
+			return errors.New("namespace cleanup abandoned reservation belongs to another original record/CID")
 		}
 		if e.pin != nil && (e.pin.lock != p.lock || e.pin.cid != p.cid || recordIdentity(e.pin.record) != recordIdentity(e.record)) {
 			return errors.New("namespace cleanup pin belongs to another original record/CID")
@@ -202,23 +225,44 @@ func populateNamespaceCleanupSteps(p *nativeNamespaceCleanup, entries []*nativeC
 	}
 	// Remove all generation data first; keep external origins and independent
 	// no-init completion anchors until every pin directory has gone.
-	for _, e := range entries {
-		if e.pin == nil {
-			continue
-		}
-		prefix := "pins/" + e.record.Generation
-		for _, name := range []string{"namespace", "retired.json", "state.json"} {
-			if _, exists := observed.members[prefix+"/"+name]; exists {
-				p.steps = append(p.steps, namespaceCleanupStep{parent: e.pin.directory, parentKey: prefix, name: name, key: prefix + "/" + name})
+	// Writer temporaries go with their parent's other members.
+	temporaries := func(prefix string) []string {
+		var names []string
+		for key := range observed.members {
+			if name, child := strings.CutPrefix(key, prefix+"/"); child && pinWriterTemporary(name) {
+				names = append(names, name)
 			}
 		}
-		p.steps = append(p.steps, namespaceCleanupStep{parent: p.lock.directories[4].file, parentKey: "pins", name: e.record.Generation, key: prefix, directory: true, closeRemoved: e.pin.Close})
+		slices.Sort(names)
+		return names
 	}
 	for _, e := range entries {
-		if e.pin != nil {
+		prefix := "pins/" + e.record.Generation
+		var folder *os.File
+		var closeRemoved func() error
+		switch {
+		case e.pin != nil:
+			folder, closeRemoved = e.pin.directory, e.pin.Close
+		case e.abandoned != nil && e.abandoned.folder != nil:
+			folder, closeRemoved = e.abandoned.folder, e.abandoned.Close
+		default:
+			continue
+		}
+		for _, name := range append([]string{"namespace", "retired.json", "state.json"}, temporaries(prefix)...) {
+			if _, exists := observed.members[prefix+"/"+name]; exists {
+				p.steps = append(p.steps, namespaceCleanupStep{parent: folder, parentKey: prefix, name: name, key: prefix + "/" + name})
+			}
+		}
+		p.steps = append(p.steps, namespaceCleanupStep{parent: p.lock.directories[4].file, parentKey: "pins", name: e.record.Generation, key: prefix, directory: true, closeRemoved: closeRemoved})
+	}
+	for _, e := range entries {
+		if e.pin != nil || e.abandoned != nil && e.abandoned.origin != nil {
 			name := e.record.Generation + ".json"
 			p.steps = append(p.steps, namespaceCleanupStep{parent: p.lock.directories[3].file, parentKey: "origins", name: name, key: "origins/" + name})
 		}
+	}
+	for _, name := range temporaries("origins") {
+		p.steps = append(p.steps, namespaceCleanupStep{parent: p.lock.directories[3].file, parentKey: "origins", name: name, key: "origins/" + name})
 	}
 	for _, f := range noinit {
 		found := false
@@ -232,6 +276,14 @@ func populateNamespaceCleanupSteps(p *nativeNamespaceCleanup, entries []*nativeC
 		}
 		if !found {
 			return errors.New("namespace cleanup omitted original no-init record")
+		}
+	}
+	if names := temporaries(noInitializationDirectory); len(names) != 0 {
+		if inventory.noinitDir == nil {
+			return errors.New("namespace cleanup lost the no-init parent of its temporaries")
+		}
+		for _, name := range names {
+			p.steps = append(p.steps, namespaceCleanupStep{parent: inventory.noinitDir, parentKey: noInitializationDirectory, name: name, key: noInitializationDirectory + "/" + name})
 		}
 	}
 	return nil

@@ -82,6 +82,12 @@ func inventoryNamespaceCleanup(ctx context.Context, lock *namespacePinLock, reco
 		return nil, err
 	}
 	for _, name := range origins {
+		if pinWriterTemporary(name) {
+			if err := readLeaf(int(lock.directories[3].file.Fd()), name, "origins/"+name, 4<<20); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		generation := strings.TrimSuffix(name, ".json")
 		if name != generation+".json" || !known[generation] {
 			return nil, errors.New("namespace cleanup found orphan/unknown origin")
@@ -121,7 +127,9 @@ func inventoryNamespaceCleanup(ctx context.Context, lock *namespacePinLock, reco
 				case "retired.json":
 					limit = 4096
 				default:
-					return errors.New("namespace cleanup found unknown pin member")
+					if !pinWriterTemporary(name) {
+						return errors.New("namespace cleanup found unknown pin member")
+					}
 				}
 				if err := readLeaf(int(dir.Fd()), name, prefix+"/"+name, limit); err != nil {
 					return err
@@ -146,11 +154,14 @@ func inventoryNamespaceCleanup(ctx context.Context, lock *namespacePinLock, reco
 			return nil, err
 		}
 		for _, name := range names {
+			limit := int64(4096)
 			generation := strings.TrimSuffix(name, ".json")
-			if name != generation+".json" || !known[generation] {
+			if pinWriterTemporary(name) {
+				limit = 4 << 20
+			} else if name != generation+".json" || !known[generation] {
 				return nil, errors.New("namespace cleanup found orphan/unknown no-init marker")
 			}
-			if err := readLeaf(int(noinit.Fd()), name, noInitializationDirectory+"/"+name, 4096); err != nil {
+			if err := readLeaf(int(noinit.Fd()), name, noInitializationDirectory+"/"+name, limit); err != nil {
 				return nil, err
 			}
 		}

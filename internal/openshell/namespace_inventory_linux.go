@@ -26,6 +26,11 @@ type namespaceGenerationInventory struct {
 	members          map[string]namespaceInventoryMember
 	pins             []*namespacePinFiles
 	noInitialization []*noInitializationFiles
+	// Reservations cut before their state record, and the writer's
+	// temporaries with their bytes. Neither is a pin or a completion.
+	abandoned   []*abandonedReservation
+	temporaries map[string][]byte
+	noinitDir   *os.File // kept only while no-init/ holds a temporary
 }
 type namespaceInventoryMember struct {
 	identity pinFileIdentity
@@ -45,8 +50,16 @@ func (s *namespaceGenerationInventory) Close() {
 	for _, f := range s.noInitialization {
 		_ = f.Close()
 	}
+	for _, a := range s.abandoned {
+		_ = a.Close()
+	}
+	if s.noinitDir != nil {
+		_ = s.noinitDir.Close()
+	}
 	s.pins = nil
 	s.noInitialization = nil
+	s.abandoned = nil
+	s.noinitDir = nil
 	s.lock = nil
 	s.readers = nil
 }
@@ -88,6 +101,9 @@ func (s *namespaceGenerationInventory) check(ctx context.Context) error {
 			return errors.New("namespace generation no-initialization marker changed")
 		}
 	}
+	if err := sameAbandonedAndTemporaries(s, next); err != nil {
+		return err
+	}
 	return ctx.Err()
 }
 func (s *namespaceGenerationInventory) readCurrent(ctx context.Context) (*namespaceGenerationInventory, error) {
@@ -113,7 +129,7 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 	if err := lock.check(); err != nil {
 		return nil, err
 	}
-	s := &namespaceGenerationInventory{lock: lock, cid: cid, members: map[string]namespaceInventoryMember{}, readers: readers}
+	s := &namespaceGenerationInventory{lock: lock, cid: cid, members: map[string]namespaceInventoryMember{}, temporaries: map[string][]byte{}, readers: readers}
 	defer func() {
 		if err != nil {
 			s.Close()
@@ -159,6 +175,12 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 	}
 	groups := map[string]uint8{}
 	for _, name := range origins {
+		if pinWriterTemporary(name) {
+			if err := s.addTemporary(lock.directories[3].file, "origins/", name, lock.directories[3].identity.mount); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		generation := strings.TrimSuffix(name, ".json")
 		if generation+".json" != name || !reservationGeneration(generation) {
 			return nil, errors.New("invalid namespace origin inventory name")
@@ -171,17 +193,28 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 		}
 		groups[generation] |= 2
 	}
-	noinit, _, err := openNoInitializationDirectory(lock, false)
+	noinit, noinitID, err := openNoInitializationDirectory(lock, false)
 	if err != nil && !errors.Is(err, unix.ENOENT) {
 		return nil, err
 	}
 	if noinit != nil {
-		defer func() { _ = noinit.Close() }()
+		defer func() {
+			if s.noinitDir != noinit {
+				_ = noinit.Close()
+			}
+		}()
 		names, err := namespaceInventoryNames(ctx, noinit, noInitializationDirectory+"/", s.members)
 		if err != nil {
 			return nil, err
 		}
 		for _, name := range names {
+			if pinWriterTemporary(name) {
+				if err := s.addTemporary(noinit, noInitializationDirectory+"/", name, noinitID.mount); err != nil {
+					return nil, err
+				}
+				s.noinitDir = noinit
+				continue
+			}
 			generation := strings.TrimSuffix(name, ".json")
 			if generation+".json" != name || !reservationGeneration(generation) {
 				return nil, errors.New("invalid no-initialization inventory name")
@@ -193,14 +226,33 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 		if _, found := known[generation]; !found {
 			return nil, errors.New("namespace inventory has an orphan generation outside runtime records")
 		}
-		if kind != 3 && kind != 4 {
+		if kind != 2 && kind != 3 && kind != 4 {
 			return nil, errors.New("namespace inventory has conflicting or incomplete origin/pin/no-init evidence")
 		}
 	}
-	if len(groups) != len(known) {
-		return nil, errors.New("namespace inventory omits a retained runtime generation")
-	}
 	for _, record := range s.records {
+		// A generation without its state record is an abandoned reservation;
+		// every other shape keeps today's kinds and messages.
+		if kind := groups[record.Generation]; kind != 4 {
+			a, found, err := observeAbandonedReservation(ctx, lock, record, cid)
+			if err != nil {
+				return nil, err
+			}
+			if found {
+				err = s.addAbandoned(a)
+				if err != nil {
+					_ = a.Close()
+					return nil, err
+				}
+				continue
+			}
+			switch kind {
+			case 0:
+				return nil, errors.New("namespace inventory omits a retained runtime generation")
+			case 2:
+				return nil, errors.New("namespace inventory has conflicting or incomplete origin/pin/no-init evidence")
+			}
+		}
 		if groups[record.Generation] == 4 {
 			f, found, err := readNoInitializationAt(lock, record, cid)
 			if err != nil {
@@ -232,6 +284,12 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 		}
 		present := map[string]bool{}
 		for _, name := range names {
+			if pinWriterTemporary(name) {
+				if err := s.addTemporary(f.directory, "pins/"+record.Generation+"/", name, f.identity.mount); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			if name != "namespace" && name != "state.json" && name != "retired.json" {
 				return nil, errors.New("namespace generation contains unknown bookkeeping member")
 			}
@@ -254,6 +312,71 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 		return nil, err
 	}
 	return s, nil
+}
+
+// A name that is not the writer's own file keeps its parent's refusal.
+func (s *namespaceGenerationInventory) addTemporary(parent *os.File, prefix, name string, mount uint64) error {
+	key := prefix + name
+	raw, err := readWriterTemporary(parent, name, s.members[key], s.lock.uid, s.lock.gid, mount)
+	if err != nil {
+		switch prefix {
+		case "origins/":
+			return errors.New("invalid namespace origin inventory name")
+		case noInitializationDirectory + "/":
+			return errors.New("invalid no-initialization inventory name")
+		}
+		return errors.New("namespace generation contains unknown bookkeeping member")
+	}
+	s.temporaries[key] = raw
+	return nil
+}
+
+// addAbandoned joins one abandoned reservation's observation to the complete
+// listing: its origin and folder must be the listed ones, and its folder's
+// members join the members every later comparison uses.
+func (s *namespaceGenerationInventory) addAbandoned(a *abandonedReservation) error {
+	gen := a.record.Generation
+	for key, member := range a.members {
+		listed, exists := s.members[key]
+		switch {
+		case key == "origins/"+gen+".json" || key == "pins/"+gen:
+			if !exists || listed != member {
+				return errors.New("abandoned reservation differs from its complete listing")
+			}
+		case exists:
+			return errors.New("duplicate namespace inventory member")
+		default:
+			s.members[key] = member
+			if name := strings.TrimPrefix(key, "pins/"+gen+"/"); pinWriterTemporary(name) {
+				if err := s.addTemporary(a.folder, "pins/"+gen+"/", name, member.identity.mount); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	s.abandoned = append(s.abandoned, a)
+	return nil
+}
+
+func sameAbandonedAndTemporaries(original, next *namespaceGenerationInventory) error {
+	if len(original.abandoned) != len(next.abandoned) {
+		return errors.New("namespace generation inventory coverage changed")
+	}
+	for n, a := range original.abandoned {
+		if !sameAbandonedReservation(a, next.abandoned[n]) {
+			return errors.New("abandoned reservation changed since its original observation")
+		}
+	}
+	if len(original.temporaries) != len(next.temporaries) {
+		return errors.New("namespace pin temporaries changed")
+	}
+	for key, raw := range original.temporaries {
+		current, exists := next.temporaries[key]
+		if !exists || !bytes.Equal(raw, current) {
+			return errors.New("namespace pin temporaries changed")
+		}
+	}
+	return nil
 }
 
 // This retains observed identities even for a mounted namespace leaf. It does

@@ -283,8 +283,9 @@ func checkUninitializedStopSelection(selected *noInitializationFiles, record Run
 	return nil
 }
 
-// Only the original owned-preparation Stop protocol calls this publisher.
-// Its caller has repeated kernel/inactive/absence proof while holding lock.
+// Two callers publish: the original owned-preparation Stop protocol, and the
+// settlement of an abandoned reservation after its acknowledged removals.
+// Each has repeated kernel/inactive/absence proof while holding lock.
 // Structural metadata or a cold stopped observation cannot supply p's ACKs.
 func publishNoInitializationAt(lock *namespacePinLock, record RuntimeRecord, cid, boot string, mount namespaceIdentity, p pinRetirementProgress) error {
 	if !p.stopAttempted || !p.stopAcknowledged || p.completed || p.policyAttempted || p.policyAcknowledged || p.pinUnmountAttempted || p.pinUnmountAcknowledged || p.directoryUnmountAttempted || p.directoryUnmountAcknowledged {

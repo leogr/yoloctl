@@ -582,7 +582,7 @@ func runRecoveredRemoval(t *testing.T, phases [2]namespacePinPhase, configure [2
 			return err
 		}
 		cleanup = &nativeNamespaceCleanup{retirement: &nativeContainerRetirement{full: full, retired: true}, lock: lock, records: full.Records(), cid: cid, expected: observed, flexibleSize: map[string]bool{}}
-		return populateNamespaceCleanupSteps(cleanup, entries, original.noInitialization)
+		return populateNamespaceCleanupSteps(cleanup, entries, original)
 	}
 	a.namespaceMetadata = func(ctx context.Context, ack *nativeContainerRemoveACK) error {
 		return cleanup.removeWithCurrentVerifier(ctx, ack, func(context.Context) error { return nil })
@@ -1052,8 +1052,11 @@ func TestNamespaceRecoveryNextCallSettlesAFailedOrLostStep(t *testing.T) {
 		final     namespacePinPhase
 		schema    int
 	}{
-		// Observations: selection, before Stop, after Stop, after the publication, the writer's own.
-		{"completion-writer-observation", pinDirectoryUnmountAttempt, nil, func(k *recoveryKernel) { k.failNth["observe"] = 5 }, pinDirectoryUnmounted, pinDirectoryUnmounted, 1},
+		// Six observations: selection, two before the Stop (one in preparation,
+		// one in the call), after the Stop, after the publication, the writer's
+		// own. The cut fails the fifth, the check after directory-unmounted is
+		// published.
+		{"completion-publication-check", pinDirectoryUnmountAttempt, nil, func(k *recoveryKernel) { k.failNth["observe"] = 5 }, pinDirectoryUnmounted, pinDirectoryUnmounted, 1},
 		{"partial-unmount-failed", pinDirectoryPrivate, private, func(k *recoveryKernel) { k.fail["unmount-directory"] = cause }, pinPartialUnmountAttempt, pinPartialUnmounted, 2},
 		{"partial-unmount-lost", pinDirectoryPrivate, private, func(k *recoveryKernel) { k.lost["unmount-directory"] = true }, pinPartialUnmountAttempt, pinPartialUnmounted, 2},
 		{"partial-private-lost", pinDirectoryBound, shared, func(k *recoveryKernel) { k.lost["make-private"] = true }, pinPartialPrivateAttempt, pinPartialUnmounted, 2},

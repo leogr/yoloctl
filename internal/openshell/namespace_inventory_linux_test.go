@@ -108,7 +108,7 @@ func TestNamespaceGenerationInventoryIncludesPinAndIndependentNoInitializationUn
 	}
 }
 func TestNamespaceGenerationInventoryRefusesOrphanConflictAndPartialCoverage(t *testing.T) {
-	for _, change := range []string{"orphan-origin", "orphan-pin", "unknown-incarnation", "unknown-pin-leaf", "unknown-no-init", "missing-origin", "missing-pin", "missing-no-init", "missing-placeholder", "conflicting-no-init", "duplicate-record", "foreign-record", "wrong-cid", "symlink-origin", "state-mode", "cancelled"} {
+	for _, change := range []string{"orphan-origin", "orphan-pin", "unknown-incarnation", "unknown-pin-leaf", "unknown-no-init", "missing-origin", "missing-pin", "missing-placeholder", "conflicting-no-init", "duplicate-record", "foreign-record", "wrong-cid", "symlink-origin", "state-mode", "cancelled"} {
 		t.Run(change, func(t *testing.T) {
 			root, lock, records, cid := namespaceInventoryFixture(t)
 			inc := filepath.Join(root, "namespace-pins", lock.incarnation)
@@ -139,8 +139,6 @@ func TestNamespaceGenerationInventoryRefusesOrphanConflictAndPartialCoverage(t *
 				err = os.Remove(origin)
 			case "missing-pin":
 				err = os.Rename(pin, pin+"-retained")
-			case "missing-no-init":
-				err = os.Remove(filepath.Join(inc, "no-init", records[2].Generation+".json"))
 			case "missing-placeholder":
 				err = os.Remove(filepath.Join(pin, "namespace"))
 			case "conflicting-no-init":
