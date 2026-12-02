@@ -1,6 +1,4 @@
-```markdown
-Team skill: yolo-team <fingerprint> · adopted <date>
-```
+Team skill: yolo-team 8c7b9f8db32d · adopted 2026-12-02
 
 The coordinator also keeps a copy of that skill version in `.yolo-team/skill-snapshot/yolo-team/` (it is
 outside commits like the rest of the folder) so it can compare a later version with it.
