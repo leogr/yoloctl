@@ -1,0 +1,264 @@
+package chatui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/markdownview"
+)
+
+func TestChoiceOutcomeCloseDoubleClickWithReceiptBetween(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, sends := yourCallModel(t)
+		arriveIn(m, "#space", "first", "sol", "sol", question("human", "First?"), t0)
+		arriveIn(m, "#space", "other", "sol", "sol", question("human", "Other?"), t0.Add(time.Second))
+		m.openYourCall()
+		x, y := screenCell(t, m, " Close ")
+		runCmd(click(m, x+1, y))
+		if len(*sends) != 1 || (*sends)[0].ReplyTo != "first" {
+			t.Fatalf("first Close: %+v", *sends)
+		}
+		out := (*sends)[0]
+		m.Update(DeliveryMsg{ID: out.ID, Channel: out.Channel, State: Confirmed, MessageID: "echo"})
+		view(m)
+		k, act, ok := m.yourCallAt(x+1, y)
+		if !ok || k.id != "other" || act.Value != closeAction {
+			t.Fatalf("expected the next Close at the same cell: key=%+v action=%+v", k, act)
+		}
+		runCmd(click(m, x+1, y))
+		if len(*sends) != 1 || !slices.Contains(rowIDs(m), "#space/other") {
+			t.Fatalf("second click acted on the next question: sends=%+v rows=%v", *sends, rowIDs(m))
+		}
+		m.answerClick.at = time.Now().Add(-answerDoubleClick)
+		runCmd(click(m, x+1, y))
+		if len(*sends) != 2 || (*sends)[1].ReplyTo != "other" {
+			t.Fatalf("a deliberate later click should work: %+v", *sends)
+		}
+	})
+}
+
+func TestChoiceOutcomeShowsLabelAndQuestion(t *testing.T) {
+	m, _ := yourCallModel(t)
+	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Which build?"), t0)
+	reply(m, "o", "sol", "sol", "", "```choices:ack\n"+refFor("q")+"\nOn it\n```", t0.Add(time.Minute))
+	frame := view(m)
+	for _, want := range []string{"✓ On it · Which build?", "closed · ✓ On it · sol"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("missing %q:\n%s", want, frame)
+		}
+	}
+	var links []string
+	for _, row := range m.lastTranscript {
+		if row.key != "server:o" {
+			continue
+		}
+		for _, run := range row.runs {
+			if run.Act.Kind == actCopyCode {
+				t.Fatal("outcome offered fence Copy")
+			}
+			if run.Act.Kind == actReply && run.Act.Value == "q" {
+				links = append(links, run.Text)
+			}
+		}
+	}
+	if strings.Join(links, "") != "Which build?" {
+		t.Fatalf("question link: %q", links)
+	}
+}
+
+func TestChoiceOutcomeWaitsForAuthenticatedEchoAndCountsOnePublication(t *testing.T) {
+	m, sends := yourCallModel(t)
+	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Ship it?"), t0)
+	m.openYourCall()
+	x, y := screenCell(t, m, " Close ")
+	runCmd(click(m, x+1, y))
+	if len(*sends) != 1 {
+		t.Fatalf("Close sends one mark: %+v", *sends)
+	}
+	out := (*sends)[0]
+	m.Update(DeliveryMsg{ID: out.ID, Channel: out.Channel, State: Confirmed, MessageID: "confirmed"})
+	m.closeYourCall()
+	if frame := view(m); stageOf(m) != "closed" || strings.Contains(frame, "✓ Ack") || !strings.Contains(frame, "closed") {
+		t.Fatalf("receipt should close without an authenticated outcome or actor:\n%s", frame)
+	}
+	close := Message{ID: "confirmed", ClientID: out.ID, Channel: out.Channel, Account: "mh", Nick: "human",
+		ReplyTo: out.ReplyTo, Text: out.Text, Time: t0.Add(time.Minute)}
+	m.Update(IncomingMsg{Message: close})
+	if frame := view(m); !strings.Contains(frame, "closed · ✓ Ack · human") {
+		t.Fatalf("echo did not supply the actor:\n%s", frame)
+	}
+	q := m.messages[0]
+	close.ClientID = ""
+	close.Delivery = Confirmed
+	later := close
+	later.ID, later.Time = "repeat", t0.Add(2*time.Minute)
+	m.showWindow([]Message{q, close, later})
+	frame := view(m)
+	if !strings.Contains(frame, "✓ Ack · Ship it?") || strings.Count(frame, "Question already closed · Ship it?") != 1 {
+		t.Fatalf("overlapping history changed the first close:\n%s", frame)
+	}
+}
+
+func TestChoiceOutcomeKeepsTheLongLabelOnOneLine(t *testing.T) {
+	m, _ := yourCallModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 32})
+	press(m, 'p', tea.ModCtrl)
+	label := "On it, I will verify the signed nightly before I post the build notes to the release room"
+	arriveIn(m, "#space", "q", "sol", "yolo-cla", question("human", "Which build should I ship?"), t0)
+	reply(m, "o", "sol", "yolo-cla", "", "```choices:ack\n"+refFor("q")+"\n"+label+"\n```", t0.Add(time.Minute))
+	frame := view(m)
+	for _, want := range []string{
+		"✓ On it, I will verify the signed nightly before I post the build note… · …",
+		"closed · ✓ On it, I will verify the signed nightly before I pos… · yolo-cla",
+	} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("missing %q:\n%s", want, frame)
+		}
+	}
+	cells := targetCells(m, actReply, "q")
+	if len(cells) != 1 {
+		t.Fatalf("only the preview ellipsis should link: %v", cells)
+	}
+	clickCell(m, cells[0])
+	if msg := m.selectedMessage(); msg == nil || msg.ID != "q" {
+		t.Fatalf("preview did not select the question: %+v", msg)
+	}
+}
+
+func TestChoiceOutcomeUnloadedTargetReadsOnlyOnClick(t *testing.T) {
+	reviewRealRefs(t)
+	m, calls := referenceLookupModel(t)
+	m.opts.FetchReference = m.opts.LookupReference
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	ref := refFor(reviewRoot)
+	arriveIn(m, m.name, reviewSecond, "sol", "sol", "```choices:ack\n"+ref+"\nOn it\n```", t0)
+	frame := view(m)
+	if !strings.Contains(frame, ref) || !strings.Contains(frame, "On it") || strings.Contains(frame, "✓ On it") {
+		t.Fatalf("unloaded outcome:\n%s", frame)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("render fetched a reference: %+v", *calls)
+	}
+	cells := targetCells(m, actReply, reviewRoot)
+	if len(cells) == 0 {
+		t.Fatal("reference has no jump target")
+	}
+	clickCell(m, cells[0])
+	if len(*calls) != 1 || (*calls)[0].Lookup != reviewRoot {
+		t.Fatalf("click should request only the exact target: %+v", *calls)
+	}
+}
+
+func TestChoiceOutcomeFenceBeforeCommandCard(t *testing.T) {
+	m, _, opened := commandChatModel(t)
+	var copied []string
+	m.opts.Copy = func(text string) tea.Cmd { copied = append(copied, text); return nil }
+	_, admit := m.Update(IncomingMsg{Message: Message{
+		ID: "with-outcome", Text: "```choices:ack\nnot-a-reference\nKeep this output\n```\n\n" + chatSteps,
+	}})
+	drain(m, admit)
+	frame := view(m)
+	if !strings.Contains(frame, "Keep this output") || !strings.Contains(frame, "▤ Show notes.md") {
+		t.Fatalf("literal outcome or command card is missing:\n%s", frame)
+	}
+	if !m.selectHeld("with-outcome") {
+		t.Fatal("test message is missing")
+	}
+	runCmd(press(m, 'c', tea.ModAlt))
+	var buttons int
+	for _, row := range m.lastTranscript {
+		if row.key != "server:with-outcome" {
+			continue
+		}
+		for _, r := range row.runs {
+			switch r.Act.Kind {
+			case actCopyCode:
+				buttons++
+				runCmd(m.copyCode(r.Act.Value))
+			case markdownview.IntentLocalFile:
+				drain(m, m.openFileLink(r.Act))
+			}
+		}
+	}
+	const pinned = "follow --space trial -- /p/notes.md"
+	want := []string{pinned, pinned}
+	if buttons != 1 || !slices.Equal(copied, want) {
+		t.Fatalf("expected Alt+C and only the command's Copy button: %d / %q", buttons, copied)
+	}
+	if len(*opened) != 1 || (*opened)[0].Path != "/p/notes.md" {
+		t.Fatalf("Show opened %+v", *opened)
+	}
+}
+
+func TestChoiceOutcomeWaitsForUncertainImageInTargetChannel(t *testing.T) {
+	for _, tc := range []struct {
+		name, uploadChannel, questionChannel, label, outcome string
+		yourCall, staging                                    bool
+	}{
+		{name: "transcript option", uploadChannel: "#space", questionChannel: "#space", label: "Nightly"},
+		{name: "Your call option", uploadChannel: "#build", questionChannel: "#build", label: "Nightly", yourCall: true},
+		{name: "Your call close with uncertain staging", uploadChannel: "#build", questionChannel: "#build", label: "Close", outcome: "ack", yourCall: true, staging: true},
+		{name: "Your call dismiss", uploadChannel: "#build", questionChannel: "#build", label: "Dismiss as not needed", outcome: "dismissed", yourCall: true},
+		{name: "option in another channel", uploadChannel: "#build", questionChannel: "#space", label: "Nightly"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, sent := yourCallModel(t)
+			h := &imageHost{}
+			m.opts.ReadImage = func(r ImageRequest) tea.Cmd { h.reads = append(h.reads, r); return nil }
+			m.opts.UploadImage = func(u ImageUpload) tea.Cmd { h.uploads = append(h.uploads, u); return nil }
+			m.attachments = tc.staging
+
+			m.switchTo(tc.uploadChannel)
+			image := pasteImg(t, m, h, "png")
+			press(m, tea.KeyEnter, 0)
+			if len(h.uploads) != 1 || h.uploads[0].Stage != tc.staging {
+				t.Fatalf("image operation: %+v", h.uploads)
+			}
+			m.Update(ImageUploadedMsg{Channel: tc.uploadChannel, Token: image.token, RequestID: "REQ5", State: Uncertain})
+			press(m, tea.KeyEnter, 0)
+			if len(*sent) != 0 || !strings.Contains(m.notice, "REQ5") {
+				t.Fatalf("Enter should keep the upload guidance: sent=%+v notice=%q", *sent, m.notice)
+			}
+
+			m.switchTo("#space")
+			arriveIn(m, tc.questionChannel, "q", "sol", "sol", nightlyQuestion, t0)
+			clickChoice := func() {
+				t.Helper()
+				if tc.yourCall {
+					m.openYourCall()
+					x, y := screenCell(t, m, tc.label)
+					runCmd(click(m, x, y))
+					return
+				}
+				clickChip(t, m, tc.label)
+			}
+			clickChoice()
+			if tc.uploadChannel == tc.questionChannel {
+				if len(*sent) != 0 || m.inflight != "" || !strings.Contains(m.notice, "REQ5") || image.state != "uncertain" {
+					t.Fatalf("choice should keep the upload guidance: sent=%+v notice=%q image=%q", *sent, m.notice, image.state)
+				}
+				m.closeYourCall()
+				m.switchTo(tc.uploadChannel)
+				deleteImg(t, m, image)
+				m.switchTo("#space")
+				clickChoice()
+			} else if image.state != "uncertain" || len(m.views[tc.uploadChannel].editor.images()) != 1 {
+				t.Fatal("reply in another channel changed the uncertain draft")
+			}
+			want := tc.label
+			if tc.outcome != "" {
+				want = closeMarkText(tc.outcome, refFor("q"))
+			}
+			if len(*sent) != 1 || (*sent)[0].Channel != tc.questionChannel || (*sent)[0].ReplyTo != "q" || (*sent)[0].Text != want {
+				t.Fatalf("expected one direct reply to the question: %+v", *sent)
+			}
+			if len(h.uploads) != 1 {
+				t.Fatalf("choice retried the image operation: %+v", h.uploads)
+			}
+		})
+	}
+}

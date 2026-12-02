@@ -53,7 +53,7 @@ alone. So:
 | any other command | a fenced code block; several steps go in one script |
 | a file or a message | a Markdown link: `[REVIEW](tasks/x/REVIEW.md)`, `[m:REF](m:REF)` |
 | a question with ready answers | a `choices` block, last in the message ([below](#asking-a-question-with-ready-answers)); ask it in one place only |
-| a question that is settled | one `status` block naming it by its `m:` reference ([below](#closing-a-question)) |
+| a question that is settled | one `choices:<type>` block naming it by its `m:` reference ([below](#closing-a-question)) |
 | 3 or more items | a table |
 | ticket status | a copy of the board's rows, [in its format](team.md#the-board-format) |
 
@@ -128,10 +128,9 @@ follow --space dev /workdir/project/docs/plan.md
 ## Asking a question with ready answers
 
 When a person must choose from a few answers, end your message with exactly
-one `choices` block. In live chat, choosing an answer with an empty composer
-sends it immediately as a threaded reply. If the channel already holds a draft
-or a reply to another message, chat keeps it and sends nothing. Choose
-**Write a reply** to compose your own answer.
+one `choices` block. Choosing an answer sends it immediately as a threaded
+reply and keeps any composer draft, including its reply target.
+Choose **Write a reply** to compose your own answer.
 
 For team setup, use the [Apply all / Edit / Skip proposal](setup.md#quick-start-in-space).
 
@@ -158,33 +157,32 @@ Which build should I test?
 
 ## Closing a question
 
-An answer does not close a question: it stays in the person's Your call,
-under In resolution, until it is closed. When the answer is enough, or the
-question is no longer needed, close it with one `status` block, last in a
-message, that names the question by its `m:` reference, with the reason
-above it. Post it anywhere in the question's channel; a reply to the
-question is usual.
+An answer leaves the question in **In resolution** in the person's Your call.
+When the answer is enough or the question is no longer needed, close it with
+one `choices:<type>` block at the end of a message in the question's channel.
+Replying to the question is usual. Put its `m:` reference on the first line
+inside the block. You can put a fuller reason above the block.
 
 ````markdown
-Signed build it is; the tests passed on it.
-
-```status
-done m:PyqcHntNTg-aayyNHl96kA
+```choices:ack
+m:PyqcHntNTg-aayyNHl96kA
+On it
 ```
 ````
 
-- The block holds one line: `done`, or `dismissed` when the question is no
-  longer needed, then the question's `m:` reference. Without the reference
-  it closes nothing.
-- It closes exactly the question it names, in that channel, if that question
-  is still open and you may close it. Close only questions you asked; the
-  person can close any question from Your call, whose buttons fill in the
-  reference. From anyone else, or naming another message, the block is plain
-  text and closes nothing.
-- A close is final: the thread can go on as a normal discussion, and later
-  replies do not reopen it.
-- The person's chat shows the reason and a `✓ Done` or `— Dismissed` chip;
-  other Markdown viewers show a small code block.
+- Use `choices:ack` when you have what you need, `choices:dismissed` when
+  the question is no longer needed, or `choices:invalid` when it is wrong
+  or unanswerable.
+- Use `choices:done` when the work the question asked about is finished.
+- Prefer the default label. Add a second line only when a few words are
+  useful, such as `On it` for `choices:ack`, or when you need a short generic
+  label. The type still supplies the symbol and color.
+- Close only questions you asked. The person can close a question from
+  Your call, whose buttons fill in the reference. Close each question once.
+  The thread can continue as a discussion.
+- Chat shows the outcome and a link preview of the original question.
+  The original question shows who closed it. Other Markdown viewers show
+  the block as text.
 
 ## Limits to remember
 

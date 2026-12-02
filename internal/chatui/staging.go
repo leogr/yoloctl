@@ -68,7 +68,7 @@ func (m *Model) sendStaged() tea.Cmd {
 	out := Outgoing{ID: rand.Text(), Channel: m.name, Text: d.text, ReplyTo: m.replyTo, Attach: d.attach}
 	m.inflight, m.inflightChannel, m.sentText, m.sentRevision = out.ID, m.name, out.Text, e.revision
 	m.sentDraft, m.sentEnd, m.sentReplyRevision = e.text, len(e.text), m.replyRevision
-	m.sentAccount, m.sentRoom = m.opts.Account, m.opts.RoomID
+	m.sentAccount, m.sentRoom, m.sentFromDraft = m.opts.Account, m.opts.RoomID, true
 	m.sentImages = d.images
 	m.clearReference() // a jump still being fetched must not take it away again
 	m.endWindow()      // a sent message shows at the latest, in the live list

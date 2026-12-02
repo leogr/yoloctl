@@ -1,6 +1,6 @@
 # Your call: closing a question
 
-Verification: `ba3df60a9d467a3c66d5ed2adf7fb42b4b1cd163` and accompanying changes (Your call S2); restyle part 5 re-read at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
+Verification: `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes (choice outcomes and direct replies).
 
 [FACT] An answer no longer removes a question. This account's confirmed
 reply to it (loaded in either list, or its delivery receipt alone) moves it
@@ -8,33 +8,33 @@ to **In resolution**: a dimmed group after the open questions, whose second
 row says what the person replied, with no answer buttons. Pending, rejected
 and uncertain sends change nothing. [1](#source-1) [2](#source-2) [5](#source-5)
 
-[FACT] A close mark (`markdownview.ParseStatus`) names the question it
-closes by its `m:` reference: one line, `done` or `dismissed` and the
-reference; without one it is no mark. A confirmed mark anywhere in the
-question's channel (a reply or not) closes exactly that question, and it
-leaves the list, when the mark's authenticated account (never its
-nickname) is the question's author, this account, a human member, or listed
-for that channel in
-`YourCallOptions.OperatorsEver`. Nothing fills that list yet. A close is
-final: the first allowed close counts (by server time, then by place in
-the channel, never by message ID), later replies (the person's included)
-are discussion and do not reopen it, and a later mark for the same
-question stays plain code. A mark is never an answer, whatever it replies
-to, and a message with an image or a file is never a mark (one check for
-every path, `closeMarkOf`). A witnessed close lasts the open chat, also once the question and its
-mark left both lists and the question is loaded again. Answers and closes are remembered while the question stays
-loaded, also once the reply itself left both lists. In the transcript such a
-mark shows its reason and a `✓ Done` or `— Dismissed` chip with the
-closer's name; a mark naming another message, a question not loaded in that
-channel, or one its author may not close stays an ordinary code block.
-[1](#source-1) [2](#source-2) [5](#source-5)
+[FACT] A close mark (`markdownview.ParseChoiceOutcome`) names one question by
+its `m:` reference. The final closed top-level fence is `choices:ack`,
+`choices:done`, `choices:dismissed` or `choices:invalid`. Its first nonblank line
+holds the reference and an optional second nonblank line supplies a plain label.
+A confirmed mark anywhere in the question's channel closes it when the
+authenticated account is the asker, this account, a human member, or listed
+in `YourCallOptions.OperatorsEver` for that channel. Nothing fills that last list
+yet. A mark is never a second answer. Messages with files or images cannot
+close questions. Old `status` fences are ordinary Markdown. [1](#source-1) [5](#source-5)
 
-[FACT] **Close** and **Dismiss as not needed** follow Write a reply. They
-send a `done` or `dismissed` mark naming the question's reference, as a
-reply to it, through the answer's send path, and the question closes on the
-room's confirmation. They also send on a question this account already
-answered (In resolution): a mark is not a second answer.
-[2](#source-2) [5](#source-5)
+[FACT] The first allowed loaded publication supplies the outcome on both rows
+(server time then order in the channel). A later publication shows
+**Question already closed** and never reopens the question. Overlapping live and
+paged copies of one server message are one publication. The outcome row shows
+the default symbol and label or the supplied label, followed by a dim, clipped
+question link. The original question shows **closed**, the same symbol and
+label, and the closer's name. Malformed or unauthorized outcome fences are
+ordinary text, with no fence Copy. An unloaded question leaves a literal
+reference link for an explicit jump. Whole-message Copy retains the original
+source. [1](#source-1) [5](#source-5) [6](#source-6) [7](#source-7)
+
+[FACT] **Close** sends `choices:ack` and **Dismiss as not needed** sends
+`choices:dismissed`, as direct replies with the question's reference. An
+existing draft and its attachments stay untouched. A confirmed receipt may
+close the question before the authenticated echo supplies the closer. A
+witnessed close keeps the question closed while this room remains open, even
+when only the question is loaded again. [1](#source-1) [2](#source-2) [5](#source-5)
 
 [FACT] A question shown only in a paged-back window that neither joins the
 live list nor reached the newest history is **Status not known**: its own
@@ -59,8 +59,8 @@ the live list or at an empty page. A failed page keeps the question not
 known, and a retry resumes after the last message read.
 [1](#source-1) [3](#source-3) [5](#source-5)
 
-[FACT] In the channel a closed question shows `closed`, then `✓ Done` or
-`— Dismissed` and the closer, where its answers were (`questionClose`, by the
+[FACT] In the channel a closed question shows `closed`, then its outcome and closer,
+where its answers were (`questionClose`, by the
 first allowed mark; `closed` alone when only a witnessed or scanned close is
 known), and offers no answer. [1](#source-1) [6](#source-6)
 
@@ -73,9 +73,10 @@ under the earlier room are no requests. [2](#source-2) [4](#source-4)
 
 ## Sources
 
-1. <a id="source-1"></a> [State](../../internal/chatui/yourcall_state.go#L1) — `messageStatus`, `mayClose`, `closingMark`, `shownClose`, `statusChipRow`, `questionStage`, `noteClose`, `closeMarkText`, `evidenceScan`, `loadNewer`, `evidencePage`.
+1. <a id="source-1"></a> [State](../../internal/chatui/yourcall_state.go#L1) — `messageStatus`, `mayClose`, `closingMark`, `questionStage`, `noteClose`, `closeMarkText`, `evidenceScan`, `loadNewer`, `evidencePage`.
 2. <a id="source-2"></a> [View](../../internal/chatui/yourcall.go#L26) — `YourCallOptions`, `noteOwnReply`, `yourCallQuestions`, `yourCallCounts`, `setYourCall`, `actions`, `yourCallHeading`, `runYourCall`, `replyFromYourCall`; the list groups in `yourCallList` (yourcall_layout.go).
-3. <a id="source-3"></a> [Page routing](../../internal/chatui/model.go#L1024) — `WindowPageMsg` goes to `evidencePage` first.
+3. <a id="source-3"></a> [Page routing](../../internal/chatui/model.go#L1025) — `WindowPageMsg` goes to `evidencePage` first.
 4. <a id="source-4"></a> [Host scope](../../cmd/yoloctl/chat_yourcall.go#L15) — `chatYourCall`; regressions in chat_yourcall_test.go.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/yourcall_state_test.go#L1) — authors, another channel's operator, stage order, a mark naming its question (two in one thread, outside the thread, a wrong or missing reference, another channel), a question in a closed thread, list groups, the transcript chip, own receipts, Status not known, Load newer messages (one window away, no close, close then reply, empty page, interrupted and resumed), a live question.
 6. <a id="source-6"></a> [Closed question in the channel](../../internal/chatui/choices.go#L129) — `choiceRows`; `loadAllNewer` and `yourCallLoadAllKey` in yourcall_state.go, the heading in yourcall_layout.go `yourCallList`; `TestRestyleYourCallAfterAGap` and `TestRestyleClosedQuestionInTheChannel` in restyle_panel_test.go.
+7. <a id="source-7"></a> [Outcome rendering](../../internal/chatui/choice_outcomes.go#L1) — `outcomePresentation`, `outcomeLabel`, `outcomeRuns`, `outcomeLines`.

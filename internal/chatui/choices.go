@@ -137,12 +137,19 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	if st, closer, closed := m.questionClose(msg); closed && confirmed {
 		runs := append(slicesCloneRuns(indent), deco("closed", spaceview.Style{FG: t.Dim}))
 		if closer != nil {
-			label, fg := "✓ Done", t.OK
-			if st.Outcome == markdownview.StatusDismissed {
-				label, fg = "— Dismissed", t.Dim
+			tail := m.markedRuns(deco(" · "+oneLine(m.identify(closer.Nick, closer.Account).name), spaceview.Style{FG: t.Dim}), true)
+			label := m.markedRuns(m.outcomeLabel(st), true)
+			runs = append(runs, deco(" · ", spaceview.Style{FG: t.Dim}))
+			remaining := width - runsWidth(m.widthMethod, runs[len(indent):])
+			labelRoom := remaining - runsWidth(m.widthMethod, tail)
+			if labelRoom < 1 {
+				tail = m.clipMarked(tail, max(remaining-1, 0))
+				labelRoom = remaining - runsWidth(m.widthMethod, tail)
 			}
-			runs = append(runs, deco(" · ", spaceview.Style{FG: t.Dim}), deco(label, spaceview.Style{FG: fg, Bold: true}),
-				deco(" · "+oneLine(m.identify(closer.Nick, closer.Account).name), spaceview.Style{FG: t.Dim}))
+			if labelRoom > 0 {
+				runs = append(runs, m.clipMarked(label, labelRoom)...)
+			}
+			runs = append(runs, tail...)
 		}
 		return append(rows, transcriptRow{key: key, line: line + 1, kind: rowDecor, runs: runs})
 	}
@@ -340,9 +347,13 @@ type paintedActionSpan struct {
 	covered   bool
 }
 
+func isYourCallSend(id string) bool {
+	return id == closeAction || id == dismissAction || strings.HasPrefix(id, choiceActionPrefix)
+}
+
 func isReplyButton(act action) bool {
 	return act.Kind == actChoice ||
-		act.Kind == actYourCall && (act.Value == "write" || strings.HasPrefix(act.Value, choiceActionPrefix))
+		act.Kind == actYourCall && (act.Value == "write" || isYourCallSend(act.Value))
 }
 
 // recordPaintedActions follows the cells in a row as paint draws them.
@@ -430,16 +441,10 @@ func (m *Model) activateChoice(act action) tea.Cmd {
 			if _, answered := m.choiceAnswer(questionKey{m.name, msg.ID}); answered {
 				return nil
 			}
-			if why := m.draftSendBlock(); why != "" {
-				m.say(levelWarn, why)
-				return nil
-			}
+			return m.sendChoiceReply(msg, act.Value)
 		}
-		if !m.prepareReply(msg, act.Value) {
+		if !m.prepareReply(msg) {
 			return nil
-		}
-		if act.Value != "" {
-			return m.sendDraftWithHistory(true)
 		}
 		m.say(levelInfo, "Editing the reply · Enter sends")
 		return nil
@@ -454,7 +459,7 @@ func (v *channelView) hasChoiceDraft(id string) bool {
 
 // prepareReply sets up a literal reply to the confirmed question. If the
 // channel already holds a draft, retain it and hold Enter on that draft.
-func (m *Model) prepareReply(msg *Message, text string) bool {
+func (m *Model) prepareReply(msg *Message) bool {
 	if msg.ID == "" {
 		m.say(levelWarn, "Not confirmed yet; you can reply once the room echoes it")
 		return false
@@ -467,12 +472,7 @@ func (m *Model) prepareReply(msg *Message, text string) bool {
 		m.say(levelInfo, m.name+" already has a draft or reply; it was kept")
 		return false
 	}
-	if text != "" {
-		if err := e.replace(0, 0, text); err != nil {
-			m.say(levelError, err.Error())
-			return false
-		}
-	}
+
 	// The draft was empty: nothing to undo back to.
 	e.undo, e.redo = nil, nil
 	e.cursor = len(e.text)

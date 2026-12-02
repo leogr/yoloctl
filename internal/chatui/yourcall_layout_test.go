@@ -233,7 +233,7 @@ func TestYourCallKeyTable(t *testing.T) {
 			}
 		}},
 		{mode{"open: Enter runs the focused button", opened}, func(m *Model) { view(m); key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if m.inflight == "" || draftOf(m, "#build") != "Signed build" {
+			if m.inflight == "" || m.sentText != "Signed build" || draftOf(m, "#build") != "" {
 				t.Fatalf("draft %q", draftOf(m, "#build"))
 			}
 		}},
@@ -258,7 +258,7 @@ func TestYourCallKeyTable(t *testing.T) {
 			}
 		}},
 		{mode{"side by side: Enter runs the focused button", side}, func(m *Model) { key(m, tea.KeyEnter) }, func(t *testing.T, m *Model, _ *peekLog) {
-			if draftOf(m, "#build") != "Signed build" {
+			if m.inflight == "" || m.sentText != "Signed build" || draftOf(m, "#build") != "" {
 				t.Fatalf("draft %q", draftOf(m, "#build"))
 			}
 		}},
@@ -355,7 +355,7 @@ func TestYourCallMouseTable(t *testing.T) {
 					t.Fatal("a release elsewhere ran the button")
 				}
 				click(m, bx+1, by)
-				if m.inflight == "" || m.views["#space"].editor.text != "Yes, tag it" {
+				if m.inflight == "" || m.sentText != "Yes, tag it" || m.views["#space"].editor.text != "" {
 					t.Fatalf("click on the button: %q", m.views["#space"].editor.text)
 				}
 			})
@@ -695,8 +695,8 @@ func TestYourCallEscFromADraftConflictReturnsToTheList(t *testing.T) {
 	m, _ := yourCallScenario(t, 80, 30)
 	m.within("#build", func() { m.edit(m.editor.insert("keep my draft")) })
 	press(m, tea.KeyEnter, 0)
-	view(m)
-	press(m, tea.KeyEnter, 0)
+	x, y := screenCell(t, m, " Write a reply ")
+	click(m, x+1, y)
 	if m.yourCall.conflict == nil {
 		t.Fatal("setup: expected existing-draft choice")
 	}
@@ -977,13 +977,18 @@ func TestYourCallCloseSendsTheMark(t *testing.T) {
 		state                Delivery
 		closed               bool
 	}{
-		{"close confirmed", "Close", "done", Confirmed, true},
+		{"close confirmed", "Close", "ack", Confirmed, true},
 		{"dismiss confirmed", "Dismiss as not needed", "dismissed", Confirmed, true},
-		{"close rejected", "Close", "done", Rejected, false},
-		{"close uncertain", "Close", "done", Uncertain, false},
+		{"close rejected", "Close", "ack", Rejected, false},
+		{"close uncertain", "Close", "ack", Uncertain, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, sends := yourCallModel(t)
+			h := &imageHost{}
+			m.opts.ReadImage = func(r ImageRequest) tea.Cmd { h.reads = append(h.reads, r); return nil }
+			paste(m, "Keep this draft")
+			image := pasteImg(t, m, h, "attached draft bytes")
+			draft, cursor, revision := m.Draft(), m.editor.cursor, m.editor.revision
 			arriveIn(m, "#space", "q1", "sol", "sol", question("human", "Finished?"), t0)
 			m.openYourCall()
 			x, y := screenCell(t, m, tc.label)
@@ -1001,6 +1006,11 @@ func TestYourCallCloseSendsTheMark(t *testing.T) {
 			m.Update(d)
 			if got := !slices.Contains(rowIDs(m), "#space/q1"); got != tc.closed {
 				t.Fatalf("closed = %v, want %v", got, tc.closed)
+			}
+			m.Update(SessionMsg{RoomID: m.opts.RoomID, Account: m.opts.Account, Nick: m.opts.Nick})
+			if m.Draft() != draft || m.editor.cursor != cursor || m.editor.revision != revision ||
+				img0(m) != image || string(image.data) != "attached draft bytes" {
+				t.Fatal("outcome delivery or reconnect changed the draft or its attachment")
 			}
 		})
 	}

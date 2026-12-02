@@ -133,7 +133,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if m.yourCall != nil && m.overlay == nil && m.yourCall.press.Kind != actNone {
 			before, pressed := m.inflight, m.yourCall.press
 			cmd := m.yourCallRelease(mo.X, mo.Y)
-			if strings.HasPrefix(pressed.Value, choiceActionPrefix) {
+			if isYourCallSend(pressed.Value) {
 				m.recordAnswerClick(mo.X, mo.Y, before)
 			}
 			return cmd

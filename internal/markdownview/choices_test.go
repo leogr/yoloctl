@@ -55,3 +55,13 @@ func TestParseChoicesRecognizesOnlyTheFinalTopLevelBlock(t *testing.T) {
 		})
 	}
 }
+
+func TestChoiceQuestionRejectsOutcomeBeforeOrAfterIt(t *testing.T) {
+	question := "```choices\nWhich?\n- A\n```"
+	outcome := "```choices:ack\nm:PyqcHntNTg-aayyNHl96kA\n```"
+	for _, text := range []string{outcome + "\n\n" + question, question + "\n\n" + outcome} {
+		if _, ok := ParseChoices(text); ok {
+			t.Fatalf("mixed outcome and question recognized: %q", text)
+		}
+	}
+}

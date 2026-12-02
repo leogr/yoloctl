@@ -185,21 +185,28 @@ func TestLiteralChoiceSurvivesEditsAndSwitches(t *testing.T) {
 }
 
 func TestChoiceKeepsAnExistingDraftAndReply(t *testing.T) {
-	m, sends := questionModel(t)
-	m.Update(IncomingMsg{Message: Message{ID: "other", Account: "agy", Nick: "agy", Text: "FYI"}})
-	paste(m, "half written")
-	clickChip(t, m, "Nightly")
-	if m.Draft() != "half written" || m.replyTo != "" || !strings.Contains(m.notice, "already has a draft") {
-		t.Fatalf("existing draft kept: %q reply %q notice %q", m.Draft(), m.replyTo, m.notice)
-	}
-	_ = m.SetDraft("")
-	m.replyTo = "other" // replying to the FYI
-	clickChip(t, m, "Nightly")
-	if m.replyTo != "other" || m.Draft() != "" {
-		t.Fatalf("a different reply target is kept: %q %q", m.replyTo, m.Draft())
-	}
-	if len(*sends) != 0 {
-		t.Fatal("nothing is sent")
+	for _, state := range []Delivery{Pending, Confirmed, Rejected, Uncertain} {
+		t.Run(string(state), func(t *testing.T) {
+			m, sends := questionModel(t)
+			m.Update(IncomingMsg{Message: Message{ID: "other", Account: "agy", Nick: "agy", Text: "FYI"}})
+			paste(m, "half written")
+			m.replyTo = "other"
+			m.editor.cursor = 4
+			revision := m.editor.revision
+			clickChip(t, m, "Nightly")
+			if len(*sends) != 1 || (*sends)[0].Text != "Nightly" || (*sends)[0].ReplyTo != "q1" {
+				t.Fatalf("the choice is sent directly: %+v", *sends)
+			}
+			checkDraft := func() {
+				t.Helper()
+				if m.Draft() != "half written" || m.replyTo != "other" || m.editor.cursor != 4 || m.editor.revision != revision {
+					t.Fatalf("choice touched draft: text=%q reply=%q cursor=%d revision=%d", m.Draft(), m.replyTo, m.editor.cursor, m.editor.revision)
+				}
+			}
+			checkDraft()
+			m.Update(DeliveryMsg{ID: (*sends)[0].ID, State: state, MessageID: "choice"})
+			checkDraft()
+		})
 	}
 }
 
@@ -346,12 +353,12 @@ func TestReplyToTheSameQuestionKeepsTheReplyLiteral(t *testing.T) {
 	}
 }
 
-// A clicked choice refused by an unfinished draft holds Enter until the
+// Write a reply with an unfinished draft holds Enter until the
 // person returns to the draft; Esc releases without discarding it.
 func TestClickedConflictHoldsEnter(t *testing.T) {
 	m, sends := questionModel(t)
 	paste(m, "my unfinished draft")
-	clickChip(t, m, "Nightly")
+	clickChip(t, m, "Write a reply")
 	press(m, tea.KeyEnter, 0)
 	press(m, tea.KeyEnter, 0)
 	if len(*sends) != 0 || m.Draft() != "my unfinished draft" || !m.held {
@@ -368,7 +375,7 @@ func TestClickedConflictHoldsEnter(t *testing.T) {
 	// Typing returns to it as well.
 	m2, sends2 := questionModel(t)
 	paste(m2, "draft")
-	clickChip(t, m2, "Nightly")
+	clickChip(t, m2, "Write a reply")
 	m2.Update(tea.KeyPressMsg(tea.Key{Code: '!', Text: "!"}))
 	if m2.held || m2.Draft() != "draft!" || len(*sends2) != 0 {
 		t.Fatalf("typing returns to the draft: %q", m2.Draft())
@@ -406,7 +413,7 @@ func TestHeldEnterFooterSaysWhatWorks(t *testing.T) {
 	m2, _ := questionModel(t)
 	m2.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
 	paste(m2, "draft")
-	clickChip(t, m2, "Nightly")
+	clickChip(t, m2, "Write a reply")
 	press(m2, tea.KeyEnter, 0)
 	if out := view(m2); strings.Contains(out, "Enter send") || !strings.Contains(out, "Tab edits, then Enter · Esc keeps it") {
 		t.Fatalf("held footer:\n%s", out)

@@ -254,14 +254,14 @@ shared message pins in the panel's Pinned row, with the mark `⊡` on pinned mes
 and for channel operators on a capable AIRC session a mark under the pointer
 and Alt+T to pin or unpin [78](#source-78),
 quick-reply questions (a final `choices` fence drawn as transcript chips, where
-an answer sends a literal reply immediately, the local account's confirmed reply
+an answer sends a literal reply without changing the composer, the local account's confirmed reply
 disables the choices, and Write a reply opens the composer)
 [62](#source-62),
 a Your call view (`/waiting` or the panel's row, in the message area; a list and the selected request side by side from 100 columns of screen and 91 of message area), of questions that mention the local
 account across joined channels' loaded history (with answers sent from the view,
 the question's context rendered like the transcript, Write a reply opening
 the question's composer, an answered question kept In resolution until a
-status reply closes it, and Status not known while newer messages are not
+`choices:<type>` outcome closes it, and Status not known while newer messages are not
 loaded [63](#source-63) [69](#source-69)), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`),

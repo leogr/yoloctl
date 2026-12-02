@@ -467,6 +467,7 @@ type Model struct {
 	}
 	inflight          string
 	inflightChannel   string
+	sentFromDraft     bool
 	sentRevision      uint64
 	sentReplyRevision uint64
 	sentText          string
@@ -2145,10 +2146,6 @@ func (m *Model) submit() tea.Cmd {
 // the draft and reply did not change meanwhile. A refused or uncertain part
 // stops there, keeping the rest as the draft.
 func (m *Model) sendDraft() tea.Cmd {
-	return m.sendDraftWithHistory(false)
-}
-
-func (m *Model) sendDraftWithHistory(keepHistory bool) tea.Cmd {
 	e := &m.editor
 	if why := m.draftSendBlock(); why != "" {
 		m.say(levelWarn, why)
@@ -2168,27 +2165,56 @@ func (m *Model) sendDraftWithHistory(keepHistory bool) tea.Cmd {
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
-	if lines := wireLines(text); m.maxLines > 0 && lines > m.maxLines {
-		m.say(levelWarn, fmt.Sprintf("Message needs about %d lines; the room accepts %d per message. Shorten it or share a file", lines, m.maxLines))
+	if !m.checkSendLines(text) {
 		return nil
 	}
-	out := Outgoing{ID: rand.Text(), Channel: m.name, Text: text, ReplyTo: m.replyTo}
-	m.inflight, m.inflightChannel, m.sentText, m.sentRevision = out.ID, m.name, out.Text, e.revision
+	m.sentRevision = e.revision
 	m.sentDraft, m.sentEnd, m.sentReplyRevision = e.text, end, m.replyRevision
-	m.sentAccount, m.sentRoom = m.opts.Account, m.opts.RoomID
 	m.clearReference() // nor may a jump still being fetched take it away again
+	return m.sendText(text, m.replyTo, true)
+}
+
+func (m *Model) checkSendLines(text string) bool {
+	if lines := wireLines(text); m.maxLines > 0 && lines > m.maxLines {
+		m.sayEverywhere(levelWarn, fmt.Sprintf("Message needs about %d lines; the room accepts %d per message. Shorten it or share a file", lines, m.maxLines))
+		return false
+	}
+	return true
+}
+
+// sendText queues either the leading text of a draft or an explicit reply.
+// A direct reply stays in the live list beside any open history window.
+func (m *Model) sendText(text, replyTo string, fromDraft bool) tea.Cmd {
+	out := Outgoing{ID: rand.Text(), Channel: m.name, Text: text, ReplyTo: replyTo}
+	m.inflight, m.inflightChannel, m.sentText = out.ID, m.name, out.Text
+	m.sentAccount, m.sentRoom, m.sentFromDraft = m.opts.Account, m.opts.RoomID, fromDraft
 	pending := Message{ClientID: out.ID, Channel: m.name, Nick: m.opts.Nick, Text: out.Text, ReplyTo: out.ReplyTo, Time: time.Now(), Delivery: Pending}
-	if keepHistory && m.win != nil {
-		// Receipts arrive on the live list. Keep the older window, which may
-		// be the only place that holds the question, while the answer resolves.
-		m.onLive(func() { m.append(pending) })
-	} else {
+	if fromDraft {
 		m.endWindow()
 		m.follow, m.anchor, m.picked = true, nil, false
-		m.append(pending)
 	}
+	m.onLive(func() { m.append(pending) })
 	m.clearNotice()
 	return m.opts.Send(out)
+}
+
+func (m *Model) sendChoiceReply(msg *Message, text string) tea.Cmd {
+	if msg.ID == "" || !confirmedMessage(*msg) {
+		m.sayEverywhere(levelWarn, "Not confirmed yet; you can reply once the room echoes it")
+		return nil
+	}
+	if why := m.draftSendBlock(); why != "" {
+		m.sayEverywhere(levelWarn, why)
+		return nil
+	}
+	if len(text) > m.editor.limit || strings.Count(text, "\n") >= maxDraftLines {
+		m.sayEverywhere(levelError, "Reply exceeds the message limit")
+		return nil
+	}
+	if !m.checkSendLines(text) {
+		return nil
+	}
+	return m.sendText(text, msg.ID, false)
 }
 
 func (m *Model) draftSendBlock() string {
@@ -2291,7 +2317,10 @@ func (m *Model) delivery(d DeliveryMsg) {
 			msg.Error = d.Err.Error()
 			m.say(levelError, d.Err.Error())
 		} else if d.State == Rejected || d.State == Uncertain {
-			msg.Error = "Send " + string(d.State) + "; draft retained"
+			msg.Error = "Send " + string(d.State)
+			if m.sentFromDraft && m.inflight == d.ID {
+				msg.Error += "; draft retained"
+			}
 			m.say(levelError, msg.Error)
 		}
 		if d.State == Confirmed {
@@ -2300,7 +2329,7 @@ func (m *Model) delivery(d DeliveryMsg) {
 			if m.inflight == d.ID {
 				m.recordAnswer(*msg, m.sentAccount, m.sentRoom)
 			}
-			if m.inflight == d.ID && m.editor.revision == m.sentRevision && m.replyRevision == m.sentReplyRevision && m.editor.text == m.sentDraft {
+			if m.inflight == d.ID && m.sentFromDraft && m.editor.revision == m.sentRevision && m.replyRevision == m.sentReplyRevision && m.editor.text == m.sentDraft {
 				mixed := m.editor.remainder
 				if m.sentEnd < len(m.editor.text) {
 					m.edit(m.editor.remove(0, m.sentEnd))
@@ -2321,11 +2350,12 @@ func (m *Model) delivery(d DeliveryMsg) {
 				m.clearNotice()
 			}
 		}
-		if m.inflight == d.ID && m.sentImages != nil {
+		if m.inflight == d.ID && m.sentFromDraft && m.sentImages != nil {
 			m.stagedOutcome(d, *msg)
 		}
 		if m.inflight == d.ID && (d.State == Confirmed || d.State == Rejected) {
 			m.inflight, m.inflightChannel, m.sentText, m.sentDraft = "", "", "", ""
+			m.sentFromDraft = false
 		}
 		return
 	}
@@ -2344,6 +2374,9 @@ func (m *Model) incoming(msg Message) {
 			}
 			if old.ClientID != "" {
 				m.messages[i].Account, m.messages[i].Nick = msg.Account, msg.Nick
+				if !msg.Time.IsZero() {
+					m.messages[i].Time = msg.Time
+				}
 				// A delivery receipt may have given the optimistic row this
 				// ID before the authenticated echo supplies the publication.
 				if msg.ClientID == old.ClientID && msg.RoomID != "" && msg.ChannelID != "" {

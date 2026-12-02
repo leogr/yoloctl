@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/leogr/yoloctl/internal/markdownview"
-	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // A question's stage in Your call. A closed question is not listed.
@@ -25,38 +24,35 @@ const (
 	stageUnknown
 )
 
-// lineStatusChip numbers a close mark's chip row after its body lines.
-const lineStatusChip = 1 << 13
-
 // statusResult is one message's parsed close mark, kept like choiceResult.
 type statusResult struct {
 	text string
-	st   markdownview.Status
+	st   markdownview.ChoiceOutcome
 	ok   bool
 }
 
 // closeMarkOf is msg's close mark without a channel's cache: a message with
 // images or a file is never a mark, as messageStatus and the transcript
 // decide (every path that reads a mark uses one of the two).
-func closeMarkOf(msg *Message) (markdownview.Status, bool) {
-	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.StatusInfo) {
-		return markdownview.Status{}, false
+func closeMarkOf(msg *Message) (markdownview.ChoiceOutcome, bool) {
+	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
+		return markdownview.ChoiceOutcome{}, false
 	}
-	return markdownview.ParseStatus(msg.Text)
+	return markdownview.ParseChoiceOutcome(msg.Text)
 }
 
 // messageStatus is msg's close mark, parsed once per text and kept by
 // message like messageChoices (dropped with the messages the channel no
 // longer holds). A message with images or a file is never a mark.
-func (v *channelView) messageStatus(msg *Message) (markdownview.Status, bool) {
-	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.StatusInfo) {
-		return markdownview.Status{}, false
+func (v *channelView) messageStatus(msg *Message) (markdownview.ChoiceOutcome, bool) {
+	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
+		return markdownview.ChoiceOutcome{}, false
 	}
 	key := messageKey(*msg)
 	if r, ok := v.statuses[key]; ok && r.text == msg.Text {
 		return r.st, r.ok
 	}
-	st, ok := markdownview.ParseStatus(msg.Text)
+	st, ok := markdownview.ParseChoiceOutcome(msg.Text)
 	if v.statuses == nil {
 		v.statuses = map[string]statusResult{}
 	}
@@ -92,60 +88,19 @@ func (m *Model) mayClose(channel string, q Message, account string) bool {
 // closingMark is msg's close mark when it closes the question q in channel.
 // msg may be anywhere in q's channel (leogr): it closes q when its mark
 // names q by its reference, it is confirmed, and its author may close q.
-func (m *Model) closingMark(v *channelView, channel string, q Message, msg *Message) (markdownview.Status, bool) {
-	if q.ID == "" || !confirmedMessage(*msg) || q.Account == "" {
-		return markdownview.Status{}, false
+func (m *Model) closingMark(v *channelView, channel string, q Message, msg *Message) (markdownview.ChoiceOutcome, bool) {
+	if q.ID == "" || msg.ID == "" || !confirmedMessage(*msg) || q.Account == "" {
+		return markdownview.ChoiceOutcome{}, false
 	}
 	st, ok := v.messageStatus(msg)
 	if !ok {
-		return markdownview.Status{}, false
+		return markdownview.ChoiceOutcome{}, false
 	}
 	if ref, named := shareRefOf(q.ID); !named || st.Ref != ref {
-		return markdownview.Status{}, false
+		return markdownview.ChoiceOutcome{}, false
 	}
 	if _, question := v.messageChoices(&q); !question || !m.mayClose(channel, q, msg.Account) {
-		return markdownview.Status{}, false
-	}
-	return st, true
-}
-
-// shownClose is the close mark msg carries in the shown channel when it
-// closes the loaded question it names; the transcript then shows its reason
-// and a chip instead of the fence. Anything else (no such question loaded
-// here, another message, a sender who may not close it) stays the Markdown
-// it is.
-func (m *Model) shownClose(msg *Message) (markdownview.Status, bool) {
-	v := m.channelView
-	if v == nil {
-		return markdownview.Status{}, false
-	}
-	st, ok := v.messageStatus(msg)
-	if !ok {
-		return markdownview.Status{}, false
-	}
-	q, loaded := v.namedMessage(st.Ref)
-	if !loaded {
-		return markdownview.Status{}, false
-	}
-	st, ok = m.closingMark(v, m.name, q, msg)
-	if !ok {
-		return markdownview.Status{}, false
-	}
-	// A close is final: only the first allowed close of q is one; a later
-	// mark for it stays the Markdown it is. First is by server time, then
-	// by place in the channel (message IDs are random, so they order
-	// nothing).
-	first := (*Message)(nil)
-	for _, list := range v.lists() {
-		for i := range list {
-			other := &list[i]
-			if _, closes := m.closingMark(v, m.name, q, other); closes && (first == nil || other.Time.Before(first.Time)) {
-				first = other
-			}
-		}
-	}
-	if first == nil || messageKey(*first) != messageKey(*msg) {
-		return markdownview.Status{}, false
+		return markdownview.ChoiceOutcome{}, false
 	}
 	return st, true
 }
@@ -169,32 +124,17 @@ func (v *channelView) namedMessage(ref string) (Message, bool) {
 	return Message{}, false
 }
 
-// statusChipRow is a close mark's chip, under its reason: "✓ Done" or
-// "— Dismissed" with the closer's name. It is a decoration: never selected
-// or copied; Alt+Y copies the original Markdown.
-func (m *Model) statusChipRow(msg *Message, key string, st markdownview.Status, indent []run) transcriptRow {
-	line := len(m.bodyCache[key].lines) + lineStatusChip
-	t := m.theme
-	label, fg := "✓ Done", t.OK
-	if st.Outcome == markdownview.StatusDismissed {
-		label, fg = "— Dismissed", t.Dim
-	}
-	name := m.identify(msg.Nick, msg.Account).name
-	runs := append(slicesCloneRuns(indent), deco(label, spaceview.Style{FG: fg, Bold: true}), deco(" · "+oneLine(name), spaceview.Style{FG: t.Dim}))
-	return transcriptRow{key: key, line: line, kind: rowDecor, runs: runs}
-}
-
 // questionClose is how the shown channel's question q was closed: its
 // first allowed close mark (by server time, then by place in the channel)
 // and that mark's message, or only that it closed (closer nil) when the
 // close was witnessed or found by a scan and its mark is not loaded.
-func (m *Model) questionClose(q *Message) (markdownview.Status, *Message, bool) {
+func (m *Model) questionClose(q *Message) (markdownview.ChoiceOutcome, *Message, bool) {
 	v := m.channelView
 	if v == nil || q.ID == "" {
-		return markdownview.Status{}, nil, false
+		return markdownview.ChoiceOutcome{}, nil, false
 	}
 	var best *Message
-	var bestSt markdownview.Status
+	var bestSt markdownview.ChoiceOutcome
 	var bestAt time.Time
 	for _, list := range v.lists() {
 		for i := range list {
@@ -216,12 +156,12 @@ func (m *Model) questionClose(q *Message) (markdownview.Status, *Message, bool) 
 	}
 	k := questionKey{m.name, q.ID}
 	if _, ok := m.yourCallClosed[k]; ok {
-		return markdownview.Status{}, nil, true
+		return markdownview.ChoiceOutcome{}, nil, true
 	}
 	if sc := m.yourCallScans[k]; sc != nil && !sc.closeAt.IsZero() {
-		return markdownview.Status{}, nil, true
+		return markdownview.ChoiceOutcome{}, nil, true
 	}
-	return markdownview.Status{}, nil, false
+	return markdownview.ChoiceOutcome{}, nil, false
 }
 
 // questionStage is q's stage from its loaded thread and the remembered
@@ -320,10 +260,9 @@ const (
 )
 
 // closeMarkText is the reply the person's Close or Dismiss as not needed
-// sends: a status mark alone naming the question by ref, recognised by
-// ParseStatus.
+// sends: a choice outcome alone naming the question by ref.
 func closeMarkText(outcome, ref string) string {
-	return "```" + markdownview.StatusInfo + "\n" + outcome + " " + ref + "\n```"
+	return "```" + markdownview.ChoiceOutcomePrefix + outcome + "\n" + ref + "\n```"
 }
 
 // loadNewerAction starts or resumes a question's evidence scan.

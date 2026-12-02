@@ -25,5 +25,5 @@ func refFor(id string) string {
 
 // doneFor is a close mark, with a reason, that names the message id.
 func doneFor(id string) string {
-	return "Settled.\n\n```status\ndone " + refFor(id) + "\n```"
+	return "Settled.\n\n" + closeMarkText("done", refFor(id))
 }

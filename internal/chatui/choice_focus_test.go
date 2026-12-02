@@ -67,7 +67,7 @@ func TestQuickReplyHeldEnterRequiresFreshPressAfterRejection(t *testing.T) {
 			if d == Rejected {
 				runCmd(press(m, tea.KeyEnter, 0))
 				if len(*sends) != 2 || (*sends)[1].Text != "Yes" || (*sends)[1].ReplyTo != out.ReplyTo || (*sends)[1].ID == out.ID {
-					t.Fatalf("fresh Enter did not retry the rejected draft: %+v", *sends)
+					t.Fatalf("fresh Enter did not retry the rejected choice: %+v", *sends)
 				}
 			}
 		})

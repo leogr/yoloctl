@@ -732,11 +732,14 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 		o.action = 0
 		return m.loadAllNewer()
 	case id == closeAction || id == dismissAction:
+		if !m.replyButtonDrawn(action{Kind: actYourCall, Value: id, Extra: r.key.extra()}) {
+			return nil
+		}
 		// The person closes with the same mark as anyone: a reply to the
 		// question, closed once the room confirms it.
-		outcome := markdownview.StatusDone
+		outcome := markdownview.OutcomeAck
 		if id == dismissAction {
-			outcome = markdownview.StatusDismissed
+			outcome = markdownview.OutcomeDismissed
 		}
 		ref, named := shareRefOf(r.key.id)
 		if !named {
@@ -744,7 +747,7 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 			return nil
 		}
 		o.action = 0
-		return m.replyFromYourCall(r, closeMarkText(outcome, ref))
+		return m.replyFromYourCall(r, closeMarkText(outcome, ref), true)
 	case id == "write" || strings.HasPrefix(id, choiceActionPrefix):
 		if !m.replyButtonDrawn(action{Kind: actYourCall, Value: id, Extra: r.key.extra()}) {
 			return nil
@@ -756,14 +759,14 @@ func (m *Model) runYourCall(r yourCallRow, id string) tea.Cmd {
 			m.say(levelWarn, "That choice is no longer offered")
 			return nil
 		}
-		return m.replyFromYourCall(r, label)
+		return m.replyFromYourCall(r, label, false)
 	}
 	return nil
 }
 
 // replyFromYourCall sends a chosen answer in place or opens an empty reply in
 // the question's channel. An existing draft keeps its text and reply target.
-func (m *Model) replyFromYourCall(r yourCallRow, label string) tea.Cmd {
+func (m *Model) replyFromYourCall(r yourCallRow, text string, closeQuestion bool) tea.Cmd {
 	o := m.yourCall
 	v := m.views[r.key.channel]
 	if !m.yourCallChannel(v) {
@@ -772,48 +775,36 @@ func (m *Model) replyFromYourCall(r yourCallRow, label string) tea.Cmd {
 	}
 	ok := false
 	var conflict bool
-	var blocked string
 	var cmd tea.Cmd
 	m.within(r.key.channel, func() {
-		if label != "" {
-			// A close mark is not an answer: an answered question (In
-			// resolution) is the one Close and Dismiss are mostly for.
-			if _, mark := markdownview.ParseStatus(label); !mark {
-				if _, answered := m.choiceAnswer(r.key); answered {
-					return
-				}
-			}
-			blocked = m.draftSendBlock()
-			if blocked != "" {
+		if text != "" && !closeQuestion {
+			if _, answered := m.choiceAnswer(r.key); answered {
 				return
 			}
 		}
-		if v.hasChoiceDraft(r.key.id) {
-			conflict = true
-			return
-		}
 		for _, list := range v.lists() {
 			for i := range list {
-				if list[i].ID == r.key.id {
-					msg := list[i]
-					ok = m.prepareReply(&msg, label)
-					if ok && label != "" {
-						cmd = m.sendDraftWithHistory(true)
-					}
-					return
+				if list[i].ID != r.key.id {
+					continue
 				}
+				if text != "" {
+					cmd = m.sendChoiceReply(&list[i], text)
+				} else if v.hasChoiceDraft(r.key.id) {
+					conflict = true
+				} else {
+					ok = m.prepareReply(&list[i])
+				}
+				return
 			}
 		}
 	})
-	if blocked != "" {
-		m.say(levelWarn, blocked)
-	}
+
 	if conflict {
 		k := r.key
 		o.conflict, o.action = &k, 0
 		m.say(levelWarn, r.key.channel+" has a draft; kept")
 	}
-	if ok && label == "" {
+	if ok {
 		m.showFromYourCall(r.key.channel)
 		m.selectHeld(r.key.id)
 		m.focus = focusComposer
@@ -858,7 +849,7 @@ func (m *Model) yourCallPress(x, y int) {
 	}
 	_, act, ok := m.yourCallAt(x, y)
 	o.press = action{}
-	if m.sameAnswerClick(x, y) && (act.Value == "write" || strings.HasPrefix(act.Value, choiceActionPrefix)) {
+	if m.sameAnswerClick(x, y) && isReplyButton(act) {
 		return
 	}
 	// A list row or an action runs on its release over the same target.

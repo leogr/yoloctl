@@ -218,7 +218,7 @@ func TestRestylePanelViewRowsAndCounts(t *testing.T) {
 	// The detail's buttons are where they are drawn.
 	bx, by := screenCell(t, m, "Close")
 	runCmd(click(m, bx+1, by))
-	if m.yourCall == nil || len(*sends) != 1 || (*sends)[0].Text != closeMarkText("done", refFor("q")) {
+	if m.yourCall == nil || len(*sends) != 1 || (*sends)[0].Text != closeMarkText("ack", refFor("q")) {
 		t.Fatalf("Close beside the panel sent %+v", *sends)
 	}
 	// A channel row returns to the messages.

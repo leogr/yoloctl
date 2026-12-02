@@ -44,7 +44,7 @@ out of logs.
 ## Sources
 
 1. <a id="source-1"></a> [Draft store and writer](../../cmd/yoloctl/chat_drafts.go#L37-L360) — `chatCloseRequests`, `chatDraftWriter`, `chatDrafts`, `loadChatDrafts`, `setChatDraft` and `readChatDrafts`.
-2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L177) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
+2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L178) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
 3. <a id="source-3"></a> [Store and pane-close regressions](../../cmd/yoloctl/chat_drafts_test.go#L26-L341) — private permissions, metadata, scope, channel reuse, clearing, safe reads, writer and real tab close and reopen with the file locked.
 4. <a id="source-4"></a> [View regressions](../../internal/chatui/drafts_test.go#L76-L267) — rendered reopen, clearing, channel separation, image stripping, scope switch and literal reply.
 5. <a id="source-5"></a> [Draft path](../../internal/chatdrafts/path.go#L11-L20) — host-local config path, using `layout.ConfigRoot` and `layout.ValidateIdentity`.

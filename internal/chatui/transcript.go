@@ -168,11 +168,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		if c, ok := m.messageChoices(msg); ok && len(tokens) == 0 {
 			text = c.Context
 		}
-		// A close mark that closes the question it replies to shows its
-		// reason here and its chip after it (statusChipRow).
-		if st, ok := m.shownClose(msg); ok && len(tokens) == 0 {
-			text = st.Context
-		}
+
 	}
 	// Literal image placeholder characters in message text are display only
 	// spaces: only this pane's own preview rows draw image cells. Copy,
@@ -217,11 +213,18 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	if strings.Contains(text, markdownview.ArtifactPrefix) {
 		cacheRest += "\x00" + strconv.FormatUint(m.postedPictures.revision, 10)
 	}
+	var outcome outcomePresentation
+	if !sourceMode && questionContext == nil && strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
+		outcome = m.outcomePresentation(msg)
+		if outcome.prompt != "" {
+			cacheRest += "\x00" + strconv.Itoa(width)
+		}
+	}
 	body, ok := m.bodyCache[key]
 	changed := false
-	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || len(body.fences) > 0 && body.drawWidth != width {
+	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || body.outcome != outcome || len(body.fences) > 0 && body.drawWidth != width {
 		changed = true
-		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, width: -1, commandSource: commandSource}
+		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, outcome: outcome, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
 		// map for exactly the lines it returns) when chat draws diagrams.
 		// source is the text command fences are decided on for this parse:
@@ -258,6 +261,9 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 					base = parse(chatimage.NeutralizeText(plain), plain)
 				}
 			}
+		}
+		if !sourceMode && strings.Contains(text, markdownview.ChoiceOutcomePrefix) {
+			m.outcomeLines(base, outcome, width)
 		}
 		base = m.linkedPictureChips(base, msg, key)
 		lines, keys, proposed := base, body.keys, body.proposed
@@ -424,9 +430,7 @@ func (m *Model) transcript(width int) []transcriptRow {
 		if c, ok := m.messageChoices(msg); ok && !m.source {
 			rows = append(rows, m.choiceRows(msg, key, c, indent, textWidth)...)
 		}
-		if st, ok := m.shownClose(msg); ok && !m.source {
-			rows = append(rows, m.statusChipRow(msg, key, st, indent))
-		}
+
 		if msg.Error != "" {
 			rows = append(rows, transcriptRow{key: key, line: len(body.lines) + lineError, kind: rowDecor,
 				runs: append(slicesCloneRuns(indent), m.messageErrorRuns(msg)...)})

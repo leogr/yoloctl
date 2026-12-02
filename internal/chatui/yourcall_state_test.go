@@ -142,7 +142,7 @@ func TestYourCallCloseNamesItsQuestion(t *testing.T) {
 	for _, tc := range []struct{ name, text string }{
 		{"a reference to a reply", doneFor("r")},
 		{"a reference to no loaded message", doneFor("elsewhere")},
-		{"no reference", "Settled.\n\n```status\ndone\n```"},
+		{"no reference", "Settled.\n\n```choices:done\n\n```"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := yourCallModel(t)

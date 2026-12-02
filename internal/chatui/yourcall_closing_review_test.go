@@ -28,8 +28,8 @@ func TestYourCallReviewFirstConfirmedCloseOwnsTranscriptChip(t *testing.T) {
 	}
 	reply(m, "0b5b807d-264e-4204-a8c0-227cff002004", "mh", "human", "", closeMarkText("dismissed", refFor(reviewRoot)), t0.Add(2*time.Minute))
 	frame := view(m)
-	if strings.Contains(frame, "— Dismissed") || !strings.Contains(frame, "dismissed "+refFor(reviewRoot)) {
-		t.Fatalf("duplicate close should remain ordinary Markdown:\n%s", frame)
+	if strings.Contains(frame, "— Dismissed") || !strings.Contains(frame, "Question already closed · Ship it?") {
+		t.Fatalf("a later close should show the neutral outcome:\n%s", frame)
 	}
 }
 
@@ -139,7 +139,7 @@ func reviewClickRootYes(t *testing.T, m *Model) {
 // on a question answered in the transcript send the mark, as on an open one.
 func TestYourCallReviewCloseFromAnsweredDetail(t *testing.T) {
 	for _, a := range []struct{ label, outcome string }{
-		{"Close", "done"},
+		{"Close", "ack"},
 		{"Dismiss as not needed", "dismissed"},
 	} {
 		for _, stage := range []string{"open", "answered"} {

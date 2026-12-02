@@ -90,6 +90,7 @@ type cachedBody struct {
 	// text and rest are the cache key: the drawn text, and the chips,
 	// preview ID, Show, chip states and chip width it was drawn with.
 	text, rest, me string
+	outcome        outcomePresentation
 	// refs: base holds a message reference, so previews may apply.
 	refs bool
 	// commandSource is the text command fences are decided on (see body).
@@ -264,19 +265,27 @@ func draftLayout(wm ansi.Method, text string, folds []fold, cursor, width int) (
 func firstCode(text string) (string, bool) {
 	lines := strings.SplitAfter(text, "\n")
 	fence := ""
+	outcome := false
 	var code strings.Builder
 	for _, line := range lines {
 		trim := strings.TrimSpace(line)
 		if fence == "" {
 			fence = fenceMarker(trim)
+			outcome = fence != "" && markdownview.IsChoiceOutcomeFence(strings.TrimSpace(strings.TrimPrefix(trim, fence)))
 			continue
 		}
 		if closesFence(trim, fence) {
+			if outcome {
+				fence = ""
+				continue
+			}
 			return code.String(), true
 		}
-		code.WriteString(line)
+		if !outcome {
+			code.WriteString(line)
+		}
 	}
-	return code.String(), fence != ""
+	return code.String(), fence != "" && !outcome
 }
 
 func firstLink(text string) string {

@@ -51,7 +51,7 @@ func ParseChoices(text string) (Choices, bool) {
 		return Choices{}, false
 	}
 	for i := range lines {
-		if i != opener && lines[i].Fence == FenceOpen && lines[i].Text == ChoicesInfo {
+		if i != opener && lines[i].Fence == FenceOpen && (lines[i].Text == ChoicesInfo || IsChoiceOutcomeFence(lines[i].Text)) {
 			return Choices{}, false
 		}
 	}

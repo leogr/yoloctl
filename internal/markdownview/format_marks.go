@@ -1,7 +1,6 @@
 package markdownview
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
@@ -70,7 +69,7 @@ func MarkFormats(dl DisplayLine, color spaceview.Color) DisplayLine {
 // titles. The trailing ellipsis, if supplied by the layout, is decoration.
 func formatLabelRuns(dl DisplayLine, label string) []Run {
 	style := dl.Pieces[0].Style
-	if !slices.ContainsFunc(dl.Pieces, func(p Piece) bool { return p.Act.Kind == IntentFormatMark }) {
+	if len(dl.Pieces) == 1 && dl.Pieces[0].Act.Kind == IntentNone {
 		return []Run{Deco(label, style)}
 	}
 	text, clipped := label, false

@@ -61,7 +61,10 @@ func TestQuickReplyKeepsHistoryWindowUntilDelivery(t *testing.T) {
 			const channel = "#build"
 			arriveIn(m, channel, "current", "sol", "sol", "Latest", t0.Add(time.Hour))
 			msg := Message{ID: "old", Channel: channel, Account: "sol", Nick: "sol", Text: question("human", "Old question?"), Time: t0, Delivery: Confirmed}
-			m.within(channel, func() { m.showWindow([]Message{msg}) })
+			m.within(channel, func() {
+				m.edit(m.editor.insert("keep this draft"))
+				m.showWindow([]Message{msg})
+			})
 			m.openYourCall()
 			if !slices.Contains(rowIDs(m), channel+"/old") {
 				t.Fatal("missing before click", rowIDs(m))
@@ -92,7 +95,7 @@ func TestQuickReplyKeepsHistoryWindowUntilDelivery(t *testing.T) {
 			// Delivery moves it to In resolution; it stays listed either way.
 			kept := slices.Contains(openRowIDs(m), channel+"/old") && slices.Contains(rowIDs(m), channel+"/old")
 			draft := m.views[channel].editor.text
-			if kept != (state != Confirmed) || !slices.Contains(rowIDs(m), channel+"/old") || (draft != "") != (state != Confirmed) {
+			if kept != (state != Confirmed) || !slices.Contains(rowIDs(m), channel+"/old") || draft != "keep this draft" {
 				t.Fatalf("%s: rows %v; draft %q", state, rowIDs(m), draft)
 			}
 		})

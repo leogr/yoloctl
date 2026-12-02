@@ -241,8 +241,8 @@ func TestYourCallReceiptClosesAndUncertainKeepsOpen(t *testing.T) {
 		if got := len(openRowIDs(m)) == 0; got != (state == Confirmed) {
 			t.Fatalf("%s: moved to In resolution = %v", state, got)
 		}
-		if state != Confirmed && (m.Draft() != "Yes" || m.replyTo != "q") {
-			t.Fatalf("%s did not retain the answer and its reply target", state)
+		if m.Draft() != "" || m.replyTo != "" || (*sends)[0].Text != "Yes" || (*sends)[0].ReplyTo != "q" {
+			t.Fatalf("%s changed the composer or lost the outgoing answer: %+v", state, *sends)
 		}
 	}
 }
@@ -256,6 +256,7 @@ func TestYourCallChoiceSendsLiteralReplyAndWaitsForEcho(t *testing.T) {
 		}
 	}
 	paste(m, "space draft")
+	m.within("#build", func() { m.edit(m.editor.insert("build draft")) })
 	arriveIn(m, "#build", "q", "sol", "sol", "@human Pick?\n```choices\nSend which label?\n- /part\n- No\n```", t0)
 	m.openYourCall()
 	x, y := screenCell(t, m, " /part ")
@@ -277,8 +278,8 @@ func TestYourCallChoiceSendsLiteralReplyAndWaitsForEcho(t *testing.T) {
 		ID: "echo", ClientID: sent.ID, Channel: sent.Channel, Account: "mh", Nick: "human",
 		ReplyTo: sent.ReplyTo, Text: sent.Text,
 	}})
-	if m.yourCall == nil || len(openRowIDs(m)) != 0 || len(rowIDs(m)) != 1 || m.views["#build"].editor.text != "" || m.Draft() != "space draft" {
-		t.Fatalf("echo did not move only the answered row to In resolution and clear the sent draft: %v", rowIDs(m))
+	if m.yourCall == nil || len(openRowIDs(m)) != 0 || len(rowIDs(m)) != 1 || m.views["#build"].editor.text != "build draft" || m.Draft() != "space draft" {
+		t.Fatalf("echo did not move only the answered row to In resolution and preserve both drafts: %v", rowIDs(m))
 	}
 }
 
@@ -289,8 +290,8 @@ func TestYourCallKeepsAnExistingDraftInTheSourceChannel(t *testing.T) {
 	paste(m, "unfinished announcement")
 	alt(m, '1')
 	m.openYourCall()
-	view(m)
-	press(m, tea.KeyEnter, 0) // Yes: meets the #build draft
+	x, y := screenCell(t, m, " Write a reply ")
+	click(m, x+1, y)          // Write a reply meets the #build draft
 	press(m, tea.KeyEnter, 0) // Open existing draft
 	if m.yourCall != nil || m.name != "#build" || m.Draft() != "unfinished announcement" || !m.held {
 		t.Fatalf("open existing draft: shown %s %q held %v", m.name, m.Draft(), m.held)
@@ -458,7 +459,7 @@ func TestYourCallClickActsOnRelease(t *testing.T) {
 		t.Fatal("a press released elsewhere does nothing")
 	}
 	runCmd(click(m, x, y))
-	if len(*sends) != 1 || (*sends)[0].Text != closeMarkText("done", refFor("q")) {
+	if len(*sends) != 1 || (*sends)[0].Text != closeMarkText("ack", refFor("q")) {
 		t.Fatalf("press and release on Close sends the mark: %+v", *sends)
 	}
 }
@@ -523,7 +524,7 @@ func TestYourCallEmptyAndNarrow(t *testing.T) {
 	}
 	x, y := screenCell(t, m, " No ")
 	click(m, x+1, y)
-	if v := m.views["#space"]; v.editor.text != "No" || m.inflight == "" {
+	if v := m.views["#space"]; v.editor.text != "" || m.inflight == "" || m.sentText != "No" {
 		t.Fatalf("a click sends the reply: %q", v.editor.text)
 	}
 }
@@ -569,7 +570,7 @@ func TestYourCallEscAfterTheLastRowWasAnsweredKeepsThePendingReply(t *testing.T)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Channel: "#build", Account: "mh", Nick: "human", ReplyTo: "b", Text: "No"}})
 	view(m)
 	press(m, tea.KeyEscape, 0)
-	if m.yourCall != nil || m.inflight == "" || m.views["#build"].editor.text != "Yes" {
+	if m.yourCall != nil || m.inflight == "" || m.views["#build"].editor.text != "" || m.sentText != "Yes" {
 		t.Fatalf("Esc closes and keeps the reply: open %v, #build %q", m.yourCall != nil, m.views["#build"].editor.text)
 	}
 }

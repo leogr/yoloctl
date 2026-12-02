@@ -43,7 +43,7 @@ func TestYourCallMotionThenClickClose(t *testing.T) {
 		t.Fatal("control: no scan is kept after motion")
 	}
 	runCmd(click(m, x, y))
-	if len(*sends) != 1 || (*sends)[0].ReplyTo != "b" || (*sends)[0].Text != closeMarkText("done", refFor("b")) {
+	if len(*sends) != 1 || (*sends)[0].ReplyTo != "b" || (*sends)[0].Text != closeMarkText("ack", refFor("b")) {
 		t.Fatalf("the click did not close the request it showed: %+v", *sends)
 	}
 	out := (*sends)[0]
