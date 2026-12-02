@@ -56,10 +56,18 @@ func ScreenWaitContext(ctx context.Context, failSafe time.Duration) (context.Con
 
 // draft is the text this run typed and saw, not yet submitted.
 type draft struct {
-	row  int    // the cursor row it was typed on
-	line string // that row as it showed the text (trailing spaces trimmed)
-	col  int    // the cursor column after it
-	peer uint64 // the peer revision when it was seen
+	row          int    // the cursor row it was typed on
+	line         string // that row as it showed the text (trailing spaces trimmed)
+	col          int    // the cursor column after it
+	peer         uint64 // the peer revision when it was seen
+	text         string
+	beforeTyping Frame
+}
+
+type submission struct {
+	command      string
+	beforeTyping Frame
+	beforeEnter  Frame
 }
 
 // session is the run's view of the terminal.
@@ -79,10 +87,10 @@ type session struct {
 	submitted *draft
 	// typing is the text being typed until the prompt shows it whole: its
 	// echo, whole or in part, is this run's own text too.
-	typing *draft
-	start  string // the cursor row before typing (trailing spaces trimmed)
-	before *Frame // the frame Enter of the last submit was decided on
-	sent   []string
+	typing     *draft
+	start      string // the cursor row before typing (trailing spaces trimmed)
+	lastSubmit *submission
+	sent       []string
 }
 
 func (run *Run) screenSession(s *Step) (*session, bool) {
@@ -452,7 +460,10 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 		run.end(s, OutcomeNeedsHuman, "the text would wrap on the prompt; this run cannot check it, so nothing was typed")
 		return
 	}
-	ss.typing, ss.start = &draft{row: f.CursorRow, line: want, col: col, peer: f.PeerRevision}, start
+	ss.typing, ss.start = &draft{
+		row: f.CursorRow, line: want, col: col, peer: f.PeerRevision,
+		text: text, beforeTyping: f,
+	}, start
 	defer func() { ss.typing = nil }()
 	if err := ss.t.Text(ctx, text); err != nil {
 		run.inputError(ctx, s, "text", err)
@@ -474,7 +485,7 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 		}
 		if !g.Holding && g.CursorRow == f.CursorRow && showsExactly(g, want, col) {
 			// The proof keeps the peer revision from before typing.
-			ss.draft, ss.typing = &draft{row: g.CursorRow, line: want, col: col, peer: f.PeerRevision}, nil
+			ss.draft, ss.typing = ss.typing, nil
 			return
 		}
 		next, err := ss.t.Wait(ctx, g.Revision, waitSlice)
@@ -513,7 +524,10 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 		run.inputError(ctx, s, "enter", err)
 		return
 	}
-	ss.draft, ss.submitted, ss.before = nil, ss.draft, &before
+	ss.lastSubmit = &submission{
+		command: ss.draft.text, beforeTyping: ss.draft.beforeTyping, beforeEnter: before,
+	}
+	ss.draft, ss.submitted = nil, ss.draft
 	ss.sent = append(ss.sent, "enter")
 }
 
@@ -529,7 +543,8 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 	ss := run.term
 	var lines []string
 	if nb := s.Read.NewBlock; nb != nil {
-		if ss.before == nil {
+		submitted := ss.lastSubmit
+		if submitted == nil {
 			run.end(s, OutcomeInvalid, "new_block reads the reply to a submit, and none was sent")
 			return
 		}
@@ -540,7 +555,13 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 		defer cancel()
 		since := ss.frame.Revision
 		for {
-			block, ok, err := NewReply(*ss.before, ss.frame, *nb)
+			match := *nb
+			// A reply without its command echo can only belong to the exact
+			// command this run submitted, once the draft has cleared.
+			if ss.submitted != nil || submitted.command != nb.AfterCommand {
+				match.ClippedPrefix = nil
+			}
+			block, ok, err := NewReply(submitted.beforeEnter, ss.frame, match, submitted.beforeTyping)
 			if err != nil {
 				run.end(s, OutcomeInvalid, err.Error())
 				return

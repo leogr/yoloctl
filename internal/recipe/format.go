@@ -133,9 +133,10 @@ type Read struct {
 
 // NewBlock names a reply that a command appends to the conversation.
 type NewBlock struct {
-	AfterCommand string `yaml:"after_command"`
-	Start        string `yaml:"start"`
-	End          string `yaml:"end"`
+	AfterCommand  string   `yaml:"after_command"`
+	Start         string   `yaml:"start"`
+	End           string   `yaml:"end"`
+	ClippedPrefix []string `yaml:"clipped_prefix,omitempty"` // ordered body rows when the title has scrolled off
 }
 
 // Field is one value: Pattern's first group, searched from the After line to

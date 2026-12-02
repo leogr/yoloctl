@@ -3,6 +3,7 @@
 Verification: `22e67f2836b5e31c807bbbcb8676d50afa8a777a` and accompanying changes; an unmet look before a
 repeat's `until` verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 Claude weekly-only panels and attachment deadlines verified on `467dcc9ed312e890e479753feb6a4430952f3105`
+and accompanying changes. Clipped Codex status replies verified on `db7ddbed`
 and accompanying changes.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
@@ -65,8 +66,13 @@ revision from before typing: while the prompt shows exactly that text and
 no one else has typed since, a `person` prompt screen counts as `own_draft`,
 also for its echo while it is being typed. `submit` sends Enter once, only
 then; the prompt still showing exactly that text is the run's own until a frame no longer shows it. A `new_block` read waits on fresh frames, under the
-caller's deadline, for the reply the submit added (`unconfirmed`, "the reply
-to /status was not seen", if none comes). A lost reply after writing the request is `delivery_unknown` and is never
+caller's deadline for a new reply below its command echo. An optional
+`clipped_prefix` describes ordered body rows when the title has scrolled
+off. That path requires the exact submitted command's draft to clear, a
+new frame with unchanged dimensions and peer input, and one matching body.
+Both paths reject reply text already seen, including a matching cut block,
+before typing or before Enter. An unseen reply is
+`unconfirmed`. A lost input reply is `delivery_unknown` and is never
 resent. A zero-byte request or explicit refusal means no input was sent
 (text: `unsupported`, Enter: `partial` with the text still queued). Text
 with a control character is refused before typing. `sent` lists what went
@@ -79,20 +85,22 @@ in recipes without guards; the scripted terminal sends rows as box use does.
 The built-in `quota` reads Claude's `/usage` with a session or all-model
 weekly section. Missing fields are `unavailable`. It leaves an already-open
 usage panel in place and presses Escape once for a panel it opened. It waits
-for Codex's `/status` reply through its `Weekly limit:` row. Tests replay
-both agents' recorded screens, including Claude 2.1.332 with only weekly
-usage. [8](#source-8) [9](#source-9) [11](#source-11)
+for Codex's `/status` through its `Weekly limit:` row, including a clipped
+card with the Model, Directory, Permissions and Agents.md rows in order.
+Tests replay full and clipped Codex cards and Claude panels with or without
+the session section. [8](#source-8) [9](#source-9) [11](#source-11) [12](#source-12)
 
 ## Sources
 
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L172) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L610) — `NeedsScreen`.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L631) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L134) — `validateChatAttachCommand`, `errExactSessionChanged`, `ExactSessionRefusalKey`, `chatAttachNamesRoom`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L687) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L89) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
-6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L112) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
-7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L424) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
+6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L120) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
+7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L432) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L20) — guard table, refusal, precheck; recipe_terminal_test.go.
 10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.
 11. <a id="source-11"></a> [Claude screen definitions](../../internal/recipe/builtin/screens/claude.yaml#L3-L9) — read and close steps in `internal/recipe/builtin/quota.yaml`; recorded panel test `TestQuotaOnClaudeWeeklyOnlyPanel`.
+12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L343) — `NewReply`, `clippedReply`; Codex patterns in `internal/recipe/builtin/quota.yaml:54–58`.

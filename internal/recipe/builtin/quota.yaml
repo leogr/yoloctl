@@ -51,7 +51,11 @@ steps:
       - type: {text: /status, on: [prompt_empty, prompt_while_working]}
       - submit: {}
       - read:
-          new_block: {after_command: /status, start: '^\s+>_ OpenAI Codex', end: '^\s+Weekly limit:'}
+          new_block:
+            after_command: /status
+            start: '^\s+>_ OpenAI Codex'
+            end: '^\s+Weekly limit:'
+            clipped_prefix: ['^\s+Model:', '^\s+Directory:', '^\s+Permissions:', '^\s+Agents\.md:']
           fields:
             # each on its own row: a value missing there stays unavailable
             week_left:      {pattern: '^\s+Weekly limit:.*?(\d+)% left'}

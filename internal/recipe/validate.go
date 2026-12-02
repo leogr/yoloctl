@@ -515,7 +515,10 @@ func (c *checker) checkRead(line int, rd *Read) {
 		if nb.AfterCommand == "" || nb.Start == "" || nb.End == "" {
 			c.fail(line, "new_block needs after_command, start and end")
 		}
-		for _, p := range []string{nb.Start, nb.End} {
+		if slices.Contains(nb.ClippedPrefix, "") {
+			c.fail(line, "new_block clipped_prefix has an empty pattern")
+		}
+		for _, p := range slices.Concat([]string{nb.Start, nb.End}, nb.ClippedPrefix) {
 			if _, err := Pattern(p, nil); err != nil {
 				c.fail(line, "%v", err)
 			}

@@ -337,9 +337,10 @@ func blocks(f Frame, start, end *regexp.Regexp) []block {
 }
 
 // NewReply finds the reply a command appended: a whole block right below the
-// command's own line whose text matches none of the blocks, whole or cut, on
-// the frame before the command was sent. It returns the block's lines.
-func NewReply(before, after Frame, nb NewBlock) ([]string, bool, error) {
+// command's own line whose text matches no whole or cut block from before
+// the command was sent. A recipe can also describe the visible prefix of a
+// reply body whose title and command have scrolled off.
+func NewReply(before, after Frame, nb NewBlock, earlier ...Frame) ([]string, bool, error) {
 	start, err := Pattern(nb.Start, nil)
 	if err != nil {
 		return nil, false, err
@@ -348,7 +349,11 @@ func NewReply(before, after Frame, nb NewBlock) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	old := blocks(before, start, end)
+	previous := append([]Frame{before}, earlier...)
+	var old []block
+	for _, frame := range previous {
+		old = append(old, blocks(frame, start, end)...)
+	}
 	var found []string
 	for _, b := range blocks(after, start, end) {
 		if b.start < 0 || b.end < 0 || !belowCommand(after.Lines, b.start, nb.AfterCommand) {
@@ -359,7 +364,52 @@ func NewReply(before, after Frame, nb NewBlock) ([]string, bool, error) {
 		}
 		found = b.lines // the last such block is the newest
 	}
-	return found, found != nil, nil
+	if found != nil {
+		return found, true, nil
+	}
+	return clippedReply(previous, after, start, end, nb.ClippedPrefix)
+}
+
+func clippedReply(previous []Frame, after Frame, title, end *regexp.Regexp, prefix []string) ([]string, bool, error) {
+	if len(prefix) == 0 || after.Truncated || anyLine(after.CertainLines(), title) {
+		return nil, false, nil
+	}
+	for _, before := range previous {
+		if after.Revision <= before.Revision || before.Truncated ||
+			before.Rows != after.Rows || before.Cols != after.Cols || before.StartRow != after.StartRow ||
+			before.PeerRevision != after.PeerRevision {
+			return nil, false, nil
+		}
+	}
+	first, err := Pattern(prefix[0], nil)
+	if err != nil {
+		return nil, false, err
+	}
+	visible := blocks(after, first, end)
+	if len(visible) != 1 || visible[0].start < 0 || visible[0].end < 0 {
+		return nil, false, nil
+	}
+	lines := visible[0].lines
+	row, last := 1, len(lines)-1
+	for _, p := range prefix[1:] {
+		re, err := Pattern(p, nil)
+		if err != nil {
+			return nil, false, err
+		}
+		for row < last && !re.MatchString(lines[row]) {
+			row++
+		}
+		if row == last {
+			return nil, false, nil
+		}
+		row++
+	}
+	for _, before := range previous {
+		if seenBefore(lines, blocks(before, first, end)) {
+			return nil, false, nil
+		}
+	}
+	return lines, true, nil
 }
 
 func belowCommand(lines []string, start int, command string) bool {

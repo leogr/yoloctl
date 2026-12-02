@@ -107,6 +107,21 @@ func TestQuotaOnClaudeWeeklyOnlyPanel(t *testing.T) {
 	}
 }
 
+func TestQuotaOnClaudeCurrentWeeklyPanel(t *testing.T) {
+	frames := recorded(t, "claude-usage-current.jsonl")
+	prompt, panel := frames[0], frames[1]
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeAgent(t, prompt)
+		f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
+		res := runQuota(t, "claude", &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": prompt}})
+		if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "43" ||
+			res.Outputs["session_used"] != Unavailable || res.Outputs["cleanup"] != "closed" ||
+			!slices.Equal(f.events, []string{"text /usage", "key enter", "key escape"}) {
+			t.Fatalf("result %+v, sent %q", res, f.events)
+		}
+	})
+}
+
 func TestQuotaClaudeWaitsFollowCaller(t *testing.T) {
 	frames := recorded(t, "claude-usage-weekly-only.jsonl")
 	prompt, panel := frames[0], frames[1]
@@ -190,6 +205,94 @@ func TestQuotaOnCodexRecordedScreens(t *testing.T) {
 	}
 	if !slices.Equal(f.events, []string{"text /status", "key enter"}) {
 		t.Fatalf("sent %q", f.events)
+	}
+}
+
+func TestQuotaOnCodexClippedStatus(t *testing.T) {
+	frames := recorded(t, "codex-status-clipped.jsonl")
+	prompt, reply := frames[0], frames[1]
+	incomplete := reply
+	incomplete.Lines = slices.Clone(reply.Lines)
+	for i, line := range incomplete.Lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "Permissions:") {
+			incomplete.Lines[i] = ""
+		}
+	}
+	resized := reply
+	resized.Rows++
+	heldDraft := reply
+	heldDraft.Lines = slices.Clone(reply.Lines)
+	draft := typedOn(prompt, "/status")
+	heldDraft.Lines[draft.CursorRow] = draft.Lines[draft.CursorRow]
+	heldDraft.CursorCol = draft.CursorCol
+
+	for _, tc := range []struct {
+		name          string
+		before, after Frame
+		want          string
+	}{
+		{"new clipped status", prompt, reply, OutcomeOK},
+		{"already on screen", reply, reply, OutcomeUnconfirmed},
+		{"layout change", prompt, resized, OutcomeUnconfirmed},
+		{"missing status fields", prompt, incomplete, OutcomeUnconfirmed},
+		{"draft still present", prompt, heldDraft, OutcomeUnconfirmed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeAgent(t, tc.before)
+				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(tc.before, text)} }
+				term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": tc.after}}
+				res := runQuota(t, "codex", term)
+				if res.Outcome != tc.want || !slices.Equal(f.events, []string{"text /status", "key enter"}) {
+					t.Fatalf("result %+v, sent %q", res, f.events)
+				}
+				if tc.want == OutcomeOK && (res.Outputs["week_used"] != "12" || res.Outputs["week_resets"] != "7:44 AM on 9 Dec" ||
+					res.Outputs["session_used"] != Unavailable || res.Outputs["read_from"] != "new_reply") {
+					t.Fatalf("outputs %+v", res.Outputs)
+				}
+			})
+		})
+	}
+}
+
+func TestQuotaOnRepeatedClippedCodexStatus(t *testing.T) {
+	frames := recorded(t, "codex-status-clipped.jsonl")
+	prompt, old := frames[0], frames[1]
+	replace := func(from, to string) Frame {
+		f := old
+		f.Lines = slices.Clone(old.Lines)
+		for i, line := range f.Lines {
+			f.Lines[i] = strings.Replace(line, from, to, 1)
+		}
+		return f
+	}
+	fresh := replace("88% left", "87% left")
+	cropped := old
+	cropped.Lines = slices.Concat(old.Lines[4:], make([]string, 4))
+	cropped.CursorRow -= 4
+	for _, tc := range []struct {
+		name                string
+		entry, typed, after Frame
+		outcome, weekUsed   string
+	}{
+		{"old card returns after draft", old, prompt, old, OutcomeUnconfirmed, Unavailable},
+		{"weekly value changes after submit", old, old, fresh, OutcomeOK, "13"},
+		{"new value was already on the draft frame", old, fresh, fresh, OutcomeUnconfirmed, Unavailable},
+		{"old card remains visible", old, old, old, OutcomeUnconfirmed, Unavailable},
+		{"old card had its first rows cut", cropped, cropped, old, OutcomeUnconfirmed, Unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFakeAgent(t, tc.entry)
+				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(tc.typed, text)} }
+				term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": tc.after}}
+				res := runQuota(t, "codex", term)
+				if res.Outcome != tc.outcome || res.Outputs["week_used"] != tc.weekUsed ||
+					!slices.Equal(f.events, []string{"text /status", "key enter"}) {
+					t.Fatalf("result %+v, sent %q", res, f.events)
+				}
+			})
+		})
 	}
 }
 
