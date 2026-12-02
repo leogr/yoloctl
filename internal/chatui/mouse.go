@@ -51,6 +51,17 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		// One row per wheel event, like the TUI's own scrollback: hosts
 		// already apply their scroll multiplier and send high-resolution
 		// trackpad gestures as many events, so more rows would jump.
+		if m.inRoster(mo.X, mo.Y) && (m.overlay == nil || m.overlay.kind == overlayPinned) {
+			// One card per wheel event over the participants panel, also
+			// beside Your call and Pinned.
+			switch mo.Button {
+			case tea.MouseWheelUp:
+				m.scrollRoster(-1)
+			case tea.MouseWheelDown:
+				m.scrollRoster(1)
+			}
+			return nil
+		}
 		if m.overlay != nil {
 			m.overlay.followSelection = false
 			switch mo.Button {
@@ -71,16 +82,6 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if m.yourCall != nil {
 			if mo.Button == tea.MouseWheelUp || mo.Button == tea.MouseWheelDown {
 				m.yourCallWheel(mo.X, mo.Y, mo.Button == tea.MouseWheelUp)
-			}
-			return nil
-		}
-		if m.inRoster(mo.X, mo.Y) {
-			// One card per wheel event over the participants panel.
-			switch mo.Button {
-			case tea.MouseWheelUp:
-				m.scrollRoster(-1)
-			case tea.MouseWheelDown:
-				m.scrollRoster(1)
 			}
 			return nil
 		}
@@ -107,7 +108,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 				return nil
 			}
 		}
-		if m.yourCall != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inYourCall(mo.X, mo.Y) {
+		// The narrow panel over Your call keeps its own cells.
+		h, onHit := m.hitAt(mo.X, mo.Y)
+		onPanel := onHit && (panelArea(h.area) || h.area == hitDetail)
+		if m.yourCall != nil && m.overlay == nil && mo.Button == tea.MouseLeft && m.inYourCall(mo.X, mo.Y) && !onPanel {
 			m.drag = dragState{}
 			m.yourCallPress(mo.X, mo.Y)
 			return nil

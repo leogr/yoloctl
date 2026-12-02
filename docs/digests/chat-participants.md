@@ -8,7 +8,10 @@ at the left of the transcript (22 wide, 28 from 100, then a `│` divider),
 keeping 48 transcript columns; every transcript click, hover and drag column
 is counted from after that divider (`transcriptCol`). Narrower, Ctrl+P opens
 the same panel, channels then participants, over the left of the transcript
-(30 wide, or the whole width below 30), and Esc closes it.
+(30 wide, or the whole width below 30), and Esc closes it. That panel owns
+every cell it paints, so a blank row of it never reaches the message under
+it; over Your call it shows while Ctrl+G has the keyboard on it. The wheel
+over the panel scrolls its cards, also beside Your call and Pinned.
 [17](#source-17) With multiple channels, the channel rail remains above
 participants at both side-panel widths; under it come the server catalog's
 notice when there is one, the `⏳ Your call` and `⊡ Pinned` rows and Manage
@@ -91,7 +94,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 1. <a id="source-1"></a> [Participants](../../internal/chatui/roster.go#L17) — `sortedMembers`, `participantRows`, `scrollRoster`, `rosterShown`, `memberCard`; wheel routing `inRoster` in mouse.go, page keys in model.go `key`.
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L52) — `observeMembers`, `addPresence`, `presenceRows`.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1321) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
-4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L439) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
+4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L445) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
 5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L578-L1148) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L270) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.

@@ -103,7 +103,7 @@ navigation.
 ## Sources
 
 1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L16) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
-2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L527-L647) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
+2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L531-L651) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
 3. <a id="source-3"></a> [Hover hints](../../internal/chatui/hover.go#L310-L318) — `actRef`; kinds in rows.go L5–L13.
 4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1779-L2047) — `messageActions`, `runAction`; Help row in overlay.go L130.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/reference_test.go#L22-L459) — `TestReferencesReachOtherOpenChannels`, `TestCrossChannelReferenceJoinsLeftChannel`, `TestCrossChannelReferenceEndsWithItsJoin`; shared vectors and unused bits, tokens, inert numbers, wrapped and missing targets, reply labels, copy, channels and deletion.

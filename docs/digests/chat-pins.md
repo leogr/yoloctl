@@ -5,8 +5,10 @@ Verification: `0dc213cd09c9d31b5f3136c34c2bfb2449549d12` and accompanying change
 [FACT] Native chat shows a **Pinned** row in the side panel for
 the current joined channel when the authenticated AIRC JSONL v2 ready object
 reports `channel_pins`; it opens the channel's pins in the message area, beside
-the panel ("PINNED IN #name", with the count once every pin is listed), where
-Enter or a click opens one, and Esc or a panel row returns. A missing field leaves ordinary chat available.
+the panel ("PINNED IN #name"), where Enter or a click opens one, and Esc, a
+panel row or Ctrl+G (which moves the keyboard to the panel) returns. Once the
+room listed every pin, the row and the heading show the count, kept after
+Esc while the channel's pin revision is current (`pinCount`). A missing field leaves ordinary chat available.
 A confirmed message whose scope has an affirmative pin observation shows the
 mark `⊡` in orange at the end of its header, for everyone. The panel keeps
 the keyboard's row in view. [10](#source-10) For a channel
@@ -45,13 +47,13 @@ rows do not create transcript messages or admit links or command cards.
 ## Sources
 
 1. <a id="source-1"></a> [Channel stream readiness](../../internal/chatstream/channels_client.go#L111-L136).
-2. <a id="source-2"></a> [Pin action, mark and operator check](../../internal/chatui/pins.go#L361-L442) — `pinnedMark`, `pinAction`, `pinMarkRuns`, `hoverPinMark`, `pinClick`, `changePin`.
+2. <a id="source-2"></a> [Pin action, mark and operator check](../../internal/chatui/pins.go#L375-L456) — `pinnedMark`, `pinAction`, `pinMarkRuns`, `hoverPinMark`, `pinClick`, `changePin`.
 3. <a id="source-3"></a> [Typed request queue, correlation and complete batch](../../internal/chatstream/pins.go#L127-L265).
 4. <a id="source-4"></a> [Native channel grant at the relay](../../internal/chatstream/protocol.go#L218-L247).
 5. <a id="source-5"></a> [Released binary controls for legacy clients, operator admission and replay](../../internal/chatstream/pins_test.go#L141).
-6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L63-L313).
-7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1205).
+6. <a id="source-6"></a> [Scope, state requests and revision application](../../internal/chatui/pins.go#L74-L324).
+7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1211).
 8. <a id="source-8"></a> [Channel-bound history lookup](../../internal/chatui/reference_lookup.go#L56-L82).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L216-L225).
-10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L603-L606).
+10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L609-L612).
 11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L556) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go.

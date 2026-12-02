@@ -36,6 +36,17 @@ type channelPins struct {
 	marks                        map[string]knownPin
 	floor, latest                uint64
 	joined, roster, need, failed bool
+	// count is how many pins the room listed in full at revision
+	// countRev; the panel shows it while that revision is current.
+	count    int
+	countRev uint64
+	counted  bool
+}
+
+// pinCount is the shown channel's number of pins, known once the room
+// listed them all and while no later pin revision arrived.
+func (v *channelView) pinCount() (int, bool) {
+	return v.pins.count, v.pins.counted && v.pins.countRev == v.pins.latest
 }
 
 type pinList struct {
@@ -337,6 +348,9 @@ func (m *Model) receivePinList(v *channelView, a *chatstream.Action, p *chatstre
 	v.pins.latest = max(v.pins.latest, p.Revision)
 	list.items = append(list.items, p.Items...)
 	list.next, list.loaded, list.error = p.Next, true, ""
+	if list.next == "" {
+		v.pins.count, v.pins.countRev, v.pins.counted = len(list.items), v.pins.latest, true
+	}
 }
 
 func (m *Model) openPinned() {

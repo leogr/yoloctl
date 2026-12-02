@@ -104,10 +104,10 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 2. <a id="source-2"></a> [Mention tokens](../../internal/chatui/body.go#L163) — `eachMention`, `mentions`, `selfMention`; `decorateTokens` marks self.
 3. <a id="source-3"></a> [Host identities](../../cmd/yoloctl/chat_view.go#L36-L326) — `runChatView` supplies `Options.Nick` from `openChatHeader`'s saved nick; `chatIdentities` carries the saved `Nick`; `Identity.Nick` in chatui/model.go.
 4. <a id="source-4"></a> [Suggestions](../../internal/chatui/suggest.go#L64-L245) — `refreshSuggest`, `refreshOpenSuggest`, `accountAway`, `joinDetail`; `complete` and mention actions in model.go. `TestMentionsUseTheSavedNickPerAccount` (filter_test.go L444–491) checks name-prefix matching without displaying the name; nickname_display_test.go `TestIdentityRefreshKeepsSuggestionSelection`, `TestCatalogRefreshTracksSelectedAccountWhenRowsMove` and `TestCatalogRefreshClampsMissingSuggestion` cover selection retention and fallback.
-5. <a id="source-5"></a> [Mouse actions](../../internal/chatui/mouse.go#L360-L671) — `clickHit` (`hitFilter`), `activate` (`actFilter`), `showMessage`, `mentionCard`.
-6. <a id="source-6"></a> [Cards and picker](../../internal/chatui/overlay.go#L424-L489) — `cardActions`, `cardAction`; `overlayFilter` in `overlayActivate` and `overlayLines`; `cardRows` shows the saved nick and a connection alias; `savedNick` serves Settings and `saveNick`.
+5. <a id="source-5"></a> [Mouse actions](../../internal/chatui/mouse.go#L364-L675) — `clickHit` (`hitFilter`), `activate` (`actFilter`), `showMessage`, `mentionCard`.
+6. <a id="source-6"></a> [Cards and picker](../../internal/chatui/overlay.go#L430-L495) — `cardActions`, `cardAction`; `overlayFilter` in `overlayActivate` and `overlayLines`; `cardRows` shows the saved nick and a connection alias; `savedNick` serves Settings and `saveNick`.
 7. <a id="source-7"></a> [Transcript marks](../../internal/chatui/transcript.go#L134-L469) — `body` keyed by `selfNames`, `transcript`; unread mentions in model.go `incoming`.
-8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L626-L750) — `composerDivider`, `withChip`.
+8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L630-L754) — `composerDivider`, `withChip`.
 9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L82-L84) — `channelView.filter`.
 10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1144-L2597) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
 11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L229-L243) — `presenceRows` keeps transport notices.

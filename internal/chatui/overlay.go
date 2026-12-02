@@ -237,6 +237,12 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 	}
+	if o.kind == overlayPinned && key == "ctrl+g" {
+		// Pinned is beside the panel: Ctrl+G leaves it for the panel.
+		m.closeOverlay()
+		m.focusPanel()
+		return nil
+	}
 	switch key {
 	case "esc", "ctrl+c":
 		return m.closeOverlay()
@@ -717,8 +723,8 @@ func (m *Model) pinnedArea(base []string, width int) []string {
 	marked := map[int]overlayFormatRow{}
 	rows, rowItems := m.pinnedRows(max(w-2, 1), marked)
 	heading := "PINNED IN " + m.name
-	if list := m.pins.list; list != nil && list.loaded && list.next == "" {
-		heading += fmt.Sprintf(" %d", len(list.items))
+	if n, ok := m.cur.pinCount(); ok {
+		heading += fmt.Sprintf(" %d", n)
 	}
 	hint := "Enter opens the message · Esc back to " + m.name
 	if strings.HasPrefix(m.pinRowID(o.index), "more:") {

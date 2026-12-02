@@ -243,7 +243,9 @@ func (m *Model) View() tea.View {
 		}
 		m.yourCall.top, m.yourCall.left = top, tx
 		transcript = m.yourCallBody(tw, bodyHeight)
-		m.layout = viewLayout{transcriptX: tx}
+		// The body rows are recorded for the panel beside the view (its
+		// wheel); no transcript width, so no transcript target is live.
+		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptX: tx}
 		m.reportShown(nil, false) // Your call covers the channel's cards
 	} else {
 		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
@@ -331,7 +333,9 @@ func (m *Model) View() tea.View {
 	if panel > 0 {
 		m.layout.panelX0, m.layout.panelX1 = 0, panel
 	}
-	if panel == 0 && m.rosterOverlay && !yourCall {
+	// Over Your call the narrow panel shows only while the keyboard is on
+	// it (Ctrl+G); Ctrl+P there changes the setting for when it closes.
+	if panel == 0 && m.rosterOverlay && (!yourCall || m.focus == focusPanel) {
 		m.participantOverlay(members, lines, w, top, bodyHeight)
 	}
 
@@ -1121,6 +1125,9 @@ func (m *Model) participantOverlay(members []Member, lines []string, w, top, hei
 	t := m.theme
 	pw := min(30, w)
 	m.layout.panelX0, m.layout.panelX1 = 0, pw
+	// The panel owns every cell it paints: a blank row is no way through
+	// to the message under it. Row targets go on top of this one.
+	m.hits = append(m.hits, hit{x0: 0, x1: min(pw+1, w), y: top, y1: top + height, area: hitDetail})
 	rail := m.panelTop(pw)
 	rows := m.panelFollow(append(rail, m.participantRows(members, pw, height-len(rail), 0, true)...), height)
 	for i := range height {
