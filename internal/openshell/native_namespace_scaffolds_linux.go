@@ -17,7 +17,7 @@ const nativeNamespaceScaffoldMembers = 32768
 
 type nativeNamespaceScaffoldEntry struct {
 	incarnation  string
-	bareMetadata bool // exact empty source profile ONLY; no historical/Box/ACK meaning
+	bareMetadata bool // no generation metadata (writer temporaries aside) ONLY; no historical/Box/ACK meaning
 }
 type nativeNamespaceScaffoldView struct {
 	prefix            nativeOriginAncestryState
@@ -149,6 +149,7 @@ func (p *nativeNamespaceScaffolds) capture(ctx context.Context) error {
 					if err != nil {
 						return err
 					}
+					metadata := 0
 					for _, name := range generations {
 						generation := name
 						if child != "pins" && pinWriterTemporary(name) {
@@ -156,8 +157,9 @@ func (p *nativeNamespaceScaffolds) capture(ctx context.Context) error {
 							if member := p.rosters[len(p.rosters)-1].members[name]; writerTemporaryMember(member, p.uid, p.gid, p.controlID.mount) != nil || member.identity.device != p.controlID.device {
 								return errors.New("invalid namespace generation origin/no-init file")
 							}
-							continue
+							continue // not generation metadata: the incarnation can stay bare
 						}
+						metadata++
 						if child != "pins" {
 							if !strings.HasSuffix(name, ".json") {
 								return errors.New("unknown namespace generation metadata name")
@@ -181,7 +183,7 @@ func (p *nativeNamespaceScaffolds) capture(ctx context.Context) error {
 							return errors.New("invalid namespace generation origin/no-init file")
 						}
 					}
-					if len(generations) != 0 {
+					if metadata != 0 {
 						entry.bareMetadata = false
 					}
 				}

@@ -104,10 +104,11 @@ var abandonedShapes = []struct {
 type abandonedKernel struct {
 	*recoveryKernel
 	extra string
+	boot  string // the current boot settleAbandoned passes
 }
 
 func newAbandonedKernel() *abandonedKernel {
-	return &abandonedKernel{recoveryKernel: &recoveryKernel{native: 10, bind: 20, pin: 21, fail: map[string]error{}, failNth: map[string]int{}, lost: map[string]bool{}}}
+	return &abandonedKernel{boot: abandonedBoot, recoveryKernel: &recoveryKernel{native: 10, bind: 20, pin: 21, fail: map[string]error{}, failNth: map[string]int{}, lost: map[string]bool{}}}
 }
 
 func (k *abandonedKernel) bare(context.Context) error {
@@ -123,11 +124,14 @@ func (k *abandonedKernel) bare(context.Context) error {
 
 const abandonedBoot = "22222222-3333-4444-8555-666666666666"
 
+// fixtureBoot is the boot the inventory fixture's origins record.
+const fixtureBoot = "11111111-2222-4333-8444-555555555555"
+
 // settleAbandoned runs the start/stop branch on records[0], with the real
 // no-init publisher. The current boot differs from the origin's.
 func settleAbandoned(t *testing.T, w abandonedWorld, k *abandonedKernel) (pinRetirementProgress, error) {
 	t.Helper()
-	a, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid)
+	a, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid, k.boot)
 	if err != nil {
 		return pinRetirementProgress{}, err
 	}
@@ -255,7 +259,7 @@ func TestAbandonedReservationRunningContainerStopsOnceThenSettles(t *testing.T) 
 				t.Fatal("running container was not stopped once and settled", p, err, k.events)
 			}
 			assertSettled(t, w)
-			if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid); err != nil || found {
+			if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid, abandonedBoot); err != nil || found {
 				t.Fatal("settled generation is still an abandoned reservation", found, err)
 			}
 		})
@@ -377,18 +381,18 @@ func TestAbandonedReservationLeavesOtherShapesToTodaysPaths(t *testing.T) {
 	// A recorded generation, a no-init completion, and an origin without its
 	// folder are not abandoned reservations.
 	for _, n := range []int{0, 2} {
-		if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[n], w.cid); err != nil || found {
+		if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[n], w.cid, abandonedBoot); err != nil || found {
 			t.Fatal("non-abandoned generation was selected", n, found, err)
 		}
 	}
 	writeFile(t, filepath.Join(w.folder(1), pinTemporaryName(0)), nil) // T in a recorded folder
-	if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[1], w.cid); err != nil || found {
+	if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[1], w.cid, abandonedBoot); err != nil || found {
 		t.Fatal("recorded generation with a temporary was selected", found, err)
 	}
 	removePath(t, filepath.Join(w.folder(0), "state.json"))
 	removePath(t, filepath.Join(w.folder(0), "namespace"))
 	removePath(t, w.folder(0))
-	if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid); err != nil || found {
+	if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid, abandonedBoot); err != nil || found {
 		t.Fatal("origin without its folder was selected", found, err)
 	}
 }
@@ -506,7 +510,7 @@ func TestAbandonedReservationNeedsItsLock(t *testing.T) {
 	if err := w.lock.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid); err == nil || found {
+	if _, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid, abandonedBoot); err == nil || found {
 		t.Fatal("observation ran without its incarnation lock", found, err)
 	}
 }
@@ -995,7 +999,7 @@ func TestAbandonedReservationRemoveRefusesAChangedMember(t *testing.T) {
 			abandonedShapes[3].shape(t, w) // N3
 			path := filepath.Join(w.folder(0), pinTemporaryName(0))
 			writeFile(t, path, []byte("x"))
-			a, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid)
+			a, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid, abandonedBoot)
 			if err != nil || !found {
 				t.Fatal(found, err)
 			}
@@ -1026,7 +1030,7 @@ func TestAbandonedReservationCleanupStepsRefuseAForeignSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	build := func(mutate func([]*nativeContainerRetirementEntry)) error {
+	buildWith := func(inventory *namespaceGenerationInventory, mutate func([]*nativeContainerRetirementEntry)) error {
 		var entries []*nativeContainerRetirementEntry
 		for _, record := range original.records {
 			e := &nativeContainerRetirementEntry{record: cloneRuntimeRecord(record)}
@@ -1044,8 +1048,9 @@ func TestAbandonedReservationCleanupStepsRefuseAForeignSelection(t *testing.T) {
 		}
 		mutate(entries)
 		p := &nativeNamespaceCleanup{lock: w.lock, records: original.records, cid: w.cid, expected: observed, flexibleSize: map[string]bool{}}
-		return populateNamespaceCleanupSteps(p, entries, original)
+		return populateNamespaceCleanupSteps(p, entries, inventory)
 	}
+	build := func(mutate func([]*nativeContainerRetirementEntry)) error { return buildWith(original, mutate) }
 	if err := build(func([]*nativeContainerRetirementEntry) {}); err != nil {
 		t.Fatal("complete selection was refused", err)
 	}
@@ -1058,5 +1063,285 @@ func TestAbandonedReservationCleanupStepsRefuseAForeignSelection(t *testing.T) {
 	}
 	if err := build(func(e []*nativeContainerRetirementEntry) { e[0].abandoned = nil }); err == nil {
 		t.Fatal("cleanup accepted a record without its selection")
+	}
+	// A pin and a no-init marker for one record (the inventory refuses that
+	// shape; the step plan must refuse it on its own too).
+	marker := *original.noInitialization[0]
+	marker.marker.RecordSHA256 = recordIdentity(w.records[1])
+	both := *original
+	both.noInitialization = append(slices.Clone(original.noInitialization), &marker)
+	if err := buildWith(&both, func([]*nativeContainerRetirementEntry) {}); err == nil {
+		t.Fatal("cleanup accepted a pin and a no-init marker for one record")
+	}
+}
+
+// renumberOrigin rewrites records[0]'s origin as if the disk had another
+// device number when it was written (ordinary files; no VM boot is claimed).
+func renumberOrigin(t *testing.T, w abandonedWorld, change func(*namespacePinOrigin)) {
+	t.Helper()
+	raw, err := os.ReadFile(w.origin(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := decodeNamespacePinOrigin(raw, w.records[0], w.cid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(&origin)
+	raw, err = json.Marshal(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, w.origin(0), raw)
+}
+
+func TestAbandonedReservationFolderOriginBindingFollowsTheBoot(t *testing.T) {
+	var origin namespacePinOrigin
+	origin.Record.Scope.KernelBootID = fixtureBoot
+	origin.Directory = namespacePinPlaceholder{Device: 5, Inode: 40}
+	native := pinFileIdentity{device: 9, inode: 1, mount: 30}
+	folder := pinFileIdentity{device: 9, inode: 40, mount: 30}
+	if err := abandonedFolderMatchesOrigin(origin, abandonedBoot, native, folder); err != nil {
+		t.Fatal("renumbered disk after a verified different boot was refused", err)
+	}
+	same := origin
+	same.Directory.Device = 9
+	if err := abandonedFolderMatchesOrigin(same, fixtureBoot, native, folder); err != nil {
+		t.Fatal("same-boot exact binding was refused", err)
+	}
+	if err := abandonedFolderMatchesOrigin(same, "", native, folder); err != nil {
+		t.Fatal("metadata-only exact binding was refused", err)
+	}
+	for name, test := range map[string]struct {
+		origin      namespacePinOrigin
+		boot        string
+		native, dir pinFileIdentity
+	}{
+		"same-boot-renumbered":     {origin, fixtureBoot, native, folder},
+		"metadata-only-renumbered": {origin, "", native, folder},
+		"invalid-boot":             {origin, "not-a-boot", native, folder},
+		"changed-inode":            {origin, abandonedBoot, native, pinFileIdentity{device: 9, inode: 41, mount: 30}},
+		"foreign-device":           {origin, abandonedBoot, native, pinFileIdentity{device: 8, inode: 40, mount: 30}},
+		"foreign-mount":            {origin, abandonedBoot, native, pinFileIdentity{device: 9, inode: 40, mount: 31}},
+		"zero-native":              {origin, abandonedBoot, pinFileIdentity{}, folder},
+		"zero-origin-inode":        {namespacePinOrigin{Record: origin.Record}, abandonedBoot, native, pinFileIdentity{device: 9, mount: 30}},
+	} {
+		if err := abandonedFolderMatchesOrigin(test.origin, test.boot, test.native, test.dir); err == nil {
+			t.Fatal("unsafe folder binding was accepted", name)
+		}
+	}
+}
+
+func TestAbandonedReservationN3RenumberedAfterABootSettlesThroughStart(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		boot   string
+		change func(*namespacePinOrigin)
+		settle bool
+	}{
+		{"different-boot-renumbered", abandonedBoot, func(o *namespacePinOrigin) { o.Directory.Device++ }, true},
+		{"same-boot-renumbered", fixtureBoot, func(o *namespacePinOrigin) { o.Directory.Device++ }, false},
+		{"different-boot-changed-inode", abandonedBoot, func(o *namespacePinOrigin) { o.Directory.Inode++ }, false},
+		{"same-boot-unchanged", fixtureBoot, func(*namespacePinOrigin) {}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			w := newAbandonedWorld(t)
+			removePath(t, filepath.Join(w.folder(0), "state.json")) // N3
+			renumberOrigin(t, w, test.change)
+			before := snapshotTree(t, w.inc)
+			k := newAbandonedKernel()
+			k.boot = test.boot
+			p, err := settleAbandoned(t, w, k)
+			if !test.settle {
+				if err == nil || k.count("stop") != 0 || !reflect.DeepEqual(before, snapshotTree(t, w.inc)) {
+					t.Fatal("unsafe N3 binding reached the Stop or changed files", err, k.events)
+				}
+				return
+			}
+			if err != nil || !p.completed || k.count("stop") != 1 {
+				t.Fatal("N3 on the same native disk was not settled", err, k.events)
+			}
+			if exists(t, w.origin(0)) || exists(t, w.folder(0)) {
+				t.Fatal("settled N3 kept its origin or folder")
+			}
+		})
+	}
+}
+
+// The removal inventory takes the current boot from its admitted readers.
+func TestAbandonedReservationN3RenumberedAfterABootReachesTheRemoval(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		boot   string
+		change func(*namespacePinOrigin)
+		admit  bool
+	}{
+		{"different-boot-renumbered", abandonedBoot, func(o *namespacePinOrigin) { o.Directory.Device++ }, true},
+		{"same-boot-renumbered", fixtureBoot, func(o *namespacePinOrigin) { o.Directory.Device++ }, false},
+		{"different-boot-changed-inode", abandonedBoot, func(o *namespacePinOrigin) { o.Directory.Inode++ }, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			w := newAbandonedWorld(t)
+			removePath(t, filepath.Join(w.folder(0), "state.json")) // N3
+			renumberOrigin(t, w, test.change)
+			readers := &namespaceInventoryReaders{
+				pin: func(_ context.Context, l *namespacePinLock, r RuntimeRecord, cid string) (*namespacePinFiles, error) {
+					return l.read(r, cid)
+				},
+				retired: func(_ context.Context, f *namespacePinFiles) (bool, error) { return f.readRetired() },
+				boot:    func(context.Context) (string, error) { return test.boot, nil },
+			}
+			s, err := readNamespaceGenerationInventoryWith(t.Context(), w.lock, w.records, w.cid, readers)
+			if s != nil {
+				defer s.Close()
+			}
+			if test.admit != (err == nil) {
+				t.Fatal("removal inventory admission differs", test.name, err)
+			}
+			if test.admit {
+				if len(s.abandoned) != 1 || s.abandoned[0].boot != test.boot {
+					t.Fatal("N3 is not one abandoned entry bound to the current boot", len(s.abandoned))
+				}
+				if err := s.check(t.Context()); err != nil {
+					t.Fatal("repeated read changed", err)
+				}
+			}
+		})
+	}
+	w := newAbandonedWorld(t)
+	failed := errors.New("scripted boot read failure")
+	readers := &namespaceInventoryReaders{
+		pin: func(_ context.Context, l *namespacePinLock, r RuntimeRecord, cid string) (*namespacePinFiles, error) {
+			return l.read(r, cid)
+		},
+		retired: func(_ context.Context, f *namespacePinFiles) (bool, error) { return f.readRetired() },
+		boot:    func(context.Context) (string, error) { return "", failed },
+	}
+	if s, err := readNamespaceGenerationInventoryWith(t.Context(), w.lock, w.records, w.cid, readers); !errors.Is(err, failed) {
+		if s != nil {
+			s.Close()
+		}
+		t.Fatal("unavailable current boot did not refuse the admitted read", err)
+	}
+}
+
+// N4 alone with the container gone: a lone no-init temporary is not
+// generation metadata, so the incarnation stays a bare scaffold.
+func TestAbandonedReservationContainerAbsentN4AloneStaysBare(t *testing.T) {
+	disk := nativeOriginAncestryRootFixture(t, 2, 0755)
+	control := filepath.Join(disk, "runtime", "openshell")
+	path := namespaceScaffoldFixture(t, control, strings.Repeat("c", 32), true)
+	writeFile(t, filepath.Join(path, noInitializationDirectory, pinTemporaryName(0)), []byte("{"))
+	writeFile(t, filepath.Join(path, "origins", pinTemporaryName(1)), nil)
+	before := snapshotTree(t, path)
+	err := withNamespaceScaffoldFixture(t, disk, nativeOriginAncestryCurrentFixture, func(scope *nativeOriginScope) error {
+		p, err := observeNativeNamespaceScaffolds(t.Context(), scope)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = p.Close() }()
+		got, err := p.Observation(t.Context())
+		if err != nil {
+			return err
+		}
+		if len(got.entries) != 1 || !got.entries[0].bareMetadata {
+			t.Fatal("lone temporaries made the incarnation non-bare", got.entries)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal("lone temporaries were refused by the read-only scaffold", err)
+	}
+	if !reflect.DeepEqual(before, snapshotTree(t, path)) {
+		t.Fatal("scaffold read changed files")
+	}
+}
+
+// The three checks below guard against a change between two reads under the
+// lock; each is shown by handing it the changed observation directly.
+func TestAbandonedReservationReadTemporaryRefusesAnotherFile(t *testing.T) {
+	w := newAbandonedWorld(t)
+	name := pinTemporaryName(0)
+	writeFile(t, filepath.Join(w.folder(1), name), []byte("x"))
+	folder, err := os.Open(w.folder(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = folder.Close() }()
+	member, err := namespaceInventoryMemberAt(int(folder.Fd()), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readWriterTemporary(folder, name, member, w.lock.uid, w.lock.gid, member.identity.mount); err != nil {
+		t.Fatal("listed temporary was refused", err)
+	}
+	for change, m := range map[string]namespaceInventoryMember{
+		"inode": func() namespaceInventoryMember { m := member; m.identity.inode++; return m }(),
+		"size":  func() namespaceInventoryMember { m := member; m.size++; return m }(),
+	} {
+		if _, err := readWriterTemporary(folder, name, m, w.lock.uid, w.lock.gid, member.identity.mount); err == nil {
+			t.Fatal("temporary read accepted a file other than the listed one", change)
+		}
+	}
+}
+
+func TestAbandonedReservationJoinRefusesAnotherListing(t *testing.T) {
+	w := newAbandonedWorld(t)
+	removePath(t, filepath.Join(w.folder(0), "state.json")) // N3
+	for _, key := range []string{"pins/" + w.records[0].Generation, "origins/" + w.records[0].Generation + ".json"} {
+		a, found, err := observeAbandonedReservation(t.Context(), w.lock, w.records[0], w.cid, abandonedBoot)
+		if err != nil || !found {
+			t.Fatal(found, err)
+		}
+		listed := map[string]namespaceInventoryMember{}
+		for k, m := range a.members {
+			listed[k] = m
+		}
+		m := listed[key]
+		m.identity.inode++
+		listed[key] = m
+		s := &namespaceGenerationInventory{lock: w.lock, members: listed, temporaries: map[string][]byte{}}
+		for k := range a.members {
+			if k != key && k != "pins/"+w.records[0].Generation && k != "origins/"+w.records[0].Generation+".json" {
+				delete(s.members, k)
+			}
+		}
+		if err := s.addAbandoned(a); err == nil {
+			t.Fatal("abandoned reservation joined a listing of another file", key)
+		}
+		_ = a.Close()
+	}
+}
+
+func TestAbandonedReservationRepeatedReadRefusesChangedOriginBytes(t *testing.T) {
+	w := newAbandonedWorld(t)
+	removePath(t, filepath.Join(w.folder(0), "state.json")) // N3
+	// On a verified different boot the origin's device is not compared, so a
+	// same-length change of it leaves a valid origin whose bytes alone differ.
+	readers := &namespaceInventoryReaders{
+		pin: func(_ context.Context, l *namespacePinLock, r RuntimeRecord, cid string) (*namespacePinFiles, error) {
+			return l.read(r, cid)
+		},
+		retired: func(_ context.Context, f *namespacePinFiles) (bool, error) { return f.readRetired() },
+		boot:    func(context.Context) (string, error) { return abandonedBoot, nil },
+	}
+	s, err := readNamespaceGenerationInventoryWith(t.Context(), w.lock, w.records, w.cid, readers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.check(t.Context()); err != nil {
+		t.Fatal("unchanged repeated read refused", err)
+	}
+	renumberOrigin(t, w, func(o *namespacePinOrigin) {
+		next := o.Directory.Device + 1
+		if len(fmt.Sprint(next)) != len(fmt.Sprint(o.Directory.Device)) {
+			next = o.Directory.Device - 1
+		}
+		o.Directory.Device = next
+	})
+	err = s.check(t.Context())
+	if err == nil || err.Error() != "abandoned reservation changed since its original observation" {
+		t.Fatal("repeated read did not refuse the changed origin bytes", err)
 	}
 }

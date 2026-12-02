@@ -116,7 +116,7 @@ func readNamespaceGenerationInventory(ctx context.Context, lock *namespacePinLoc
 	return readNamespaceGenerationInventoryWith(ctx, lock, records, cid, nil)
 }
 func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePinLock, records []RuntimeRecord, cid string, readers *namespaceInventoryReaders) (_ *namespaceGenerationInventory, err error) {
-	if readers != nil && (readers.pin == nil || readers.retired == nil) {
+	if readers != nil && (readers.pin == nil || readers.retired == nil || readers.boot == nil) {
 		return nil, errors.New("incomplete admitted namespace inventory readers")
 	}
 
@@ -230,11 +230,17 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 			return nil, errors.New("namespace inventory has conflicting or incomplete origin/pin/no-init evidence")
 		}
 	}
+	currentBoot := ""
+	if readers != nil {
+		if currentBoot, err = readers.boot(ctx); err != nil {
+			return nil, err
+		}
+	}
 	for _, record := range s.records {
 		// A generation without its state record is an abandoned reservation;
 		// every other shape keeps today's kinds and messages.
 		if kind := groups[record.Generation]; kind != 4 {
-			a, found, err := observeAbandonedReservation(ctx, lock, record, cid)
+			a, found, err := observeAbandonedReservation(ctx, lock, record, cid, currentBoot)
 			if err != nil {
 				return nil, err
 			}

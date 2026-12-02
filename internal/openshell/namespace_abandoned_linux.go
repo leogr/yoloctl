@@ -57,6 +57,7 @@ type abandonedReservation struct {
 	lock    *namespacePinLock
 	record  RuntimeRecord
 	cid     string
+	boot    string   // the current kernel boot; "" binds the origin's device as on its own boot
 	origin  []byte   // nil without an origin
 	folder  *os.File // nil without a folder
 	members map[string]namespaceInventoryMember
@@ -74,7 +75,7 @@ func (a *abandonedReservation) Close() error {
 // observeAbandonedReservation reports found=false for every generation that
 // is not an abandoned reservation, so today's readers keep their behavior:
 // a recorded generation (state.json present), and an origin without a folder.
-func observeAbandonedReservation(ctx context.Context, lock *namespacePinLock, record RuntimeRecord, cid string) (_ *abandonedReservation, found bool, err error) {
+func observeAbandonedReservation(ctx context.Context, lock *namespacePinLock, record RuntimeRecord, cid, currentBoot string) (_ *abandonedReservation, found bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -88,7 +89,7 @@ func observeAbandonedReservation(ctx context.Context, lock *namespacePinLock, re
 		return nil, false, errors.New("abandoned reservation has an invalid incarnation/generation/CID")
 	}
 	gen := record.Generation
-	a := &abandonedReservation{lock: lock, record: cloneRuntimeRecord(record), cid: cid, members: map[string]namespaceInventoryMember{}}
+	a := &abandonedReservation{lock: lock, record: cloneRuntimeRecord(record), cid: cid, boot: currentBoot, members: map[string]namespaceInventoryMember{}}
 	defer func() {
 		if !found {
 			_ = a.Close()
@@ -147,8 +148,10 @@ func observeAbandonedReservation(ctx context.Context, lock *namespacePinLock, re
 	if folder.identity != identity || folder.mode != unix.S_IFDIR|0700 || identity.device != pins.identity.device || identity.mount != pins.identity.mount {
 		return nil, false, errors.New("abandoned reservation folder is not its reservation's own folder")
 	}
-	if a.origin != nil && (identity.device != origin.Directory.Device || identity.inode != origin.Directory.Inode) {
-		return nil, false, errors.New("namespace generation directory differs from its external immutable origin")
+	if a.origin != nil {
+		if err := abandonedFolderMatchesOrigin(origin, currentBoot, pins.identity, identity); err != nil {
+			return nil, false, err
+		}
 	}
 	a.members["pins/"+gen] = folder
 	prefix := "pins/" + gen + "/"
@@ -171,8 +174,40 @@ func observeAbandonedReservation(ctx context.Context, lock *namespacePinLock, re
 	return a, true, nil
 }
 
+// abandonedFolderMatchesOrigin is the readers' binding of a folder to its
+// immutable origin. The inode is a filesystem identity; dev_t is the current
+// kernel's. On the origin's own boot the device must also be the stored one, as
+// the same-boot reader requires; only a verified different boot lets the same
+// disk carry a new device number, as the different-boot reader allows. Without a
+// current boot ("" from a metadata-only read) the same-boot rule applies.
+func abandonedFolderMatchesOrigin(origin namespacePinOrigin, currentBoot string, native, folder pinFileIdentity) error {
+	if native.device == 0 || native.mount == 0 || folder.device != native.device || folder.mount != native.mount {
+		return errors.New("abandoned reservation folder is not its reservation's own folder")
+	}
+	if origin.Directory.Inode == 0 || folder.inode != origin.Directory.Inode {
+		return errors.New("namespace generation directory differs from its external immutable origin")
+	}
+	relation := pinSameBoot
+	if currentBoot != "" {
+		var err error
+		if relation, err = origin.Record.Scope.classifyBoot(currentBoot); err != nil {
+			return err
+		}
+	}
+	switch relation {
+	case pinSameBoot:
+		if folder.device != origin.Directory.Device {
+			return errors.New("namespace generation directory differs from its external immutable origin")
+		}
+	case pinDifferentBoot:
+	default:
+		return errors.New("abandoned reservation has unknown kernel boot")
+	}
+	return nil
+}
+
 func sameAbandonedReservation(a, b *abandonedReservation) bool {
-	return a != nil && b != nil && a.lock == b.lock && a.cid == b.cid && recordIdentity(a.record) == recordIdentity(b.record) && bytes.Equal(a.origin, b.origin) && (a.folder == nil) == (b.folder == nil) && reflect.DeepEqual(a.members, b.members)
+	return a != nil && b != nil && a.lock == b.lock && a.cid == b.cid && a.boot == b.boot && recordIdentity(a.record) == recordIdentity(b.record) && bytes.Equal(a.origin, b.origin) && (a.folder == nil) == (b.folder == nil) && reflect.DeepEqual(a.members, b.members)
 }
 
 // check observes the generation again and requires the same names and
@@ -181,7 +216,7 @@ func (a *abandonedReservation) check(ctx context.Context) error {
 	if a == nil || a.lock == nil {
 		return errors.New("abandoned reservation observation is closed")
 	}
-	current, found, err := observeAbandonedReservation(ctx, a.lock, a.record, a.cid)
+	current, found, err := observeAbandonedReservation(ctx, a.lock, a.record, a.cid, a.boot)
 	if err != nil {
 		return err
 	}

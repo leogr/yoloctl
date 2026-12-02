@@ -12,6 +12,7 @@ import (
 type namespaceInventoryReaders struct {
 	pin     func(context.Context, *namespacePinLock, RuntimeRecord, string) (*namespacePinFiles, error)
 	retired func(context.Context, *namespacePinFiles) (bool, error)
+	boot    func(context.Context) (string, error) // the current kernel boot, for abandoned reservations
 }
 
 func snapshotNativeNamespaceGenerations(ctx context.Context, kernel *kernelInfrastructure, lock *namespacePinLock, records []RuntimeRecord, cid string) (*namespaceGenerationInventory, error) {
@@ -78,7 +79,7 @@ func namespaceReadersForCurrentBoot(currentBoot func(context.Context) (string, e
 		}
 		return origin.Record.Scope.classifyBoot(b)
 	}
-	r := &namespaceInventoryReaders{}
+	r := &namespaceInventoryReaders{boot: boot}
 	r.pin = func(c context.Context, lock *namespacePinLock, record RuntimeRecord, cid string) (*namespacePinFiles, error) {
 		relation, err := classify(c, lock, record, cid)
 		if err != nil {

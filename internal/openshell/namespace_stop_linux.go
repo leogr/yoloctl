@@ -125,9 +125,10 @@ func stopOwnedNativeNamespace(ctx context.Context, kernel *kernelInfrastructure,
 		defer func() { _ = noinit.Close() }()
 		return stopUninitializedNativeGeneration(ctx, kernel, lock, record, cid, owner, noinit)
 	}
-	// A reservation cut before its state record had no pin mount yet. Its
-	// settlement depends on no boot, so it comes before the boot comparison.
-	abandoned, found, err := observeAbandonedReservation(ctx, lock, record, cid)
+	// A reservation cut before its state record had no pin mount yet. It has no
+	// state to read on either boot path, so it comes before the boot comparison;
+	// its origin binding takes the current boot itself.
+	abandoned, found, err := observeAbandonedReservation(ctx, lock, record, cid, kernel.bootID)
 	if err != nil {
 		return pinRetirementProgress{}, err
 	}
