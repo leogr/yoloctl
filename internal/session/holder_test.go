@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/terminal"
@@ -391,9 +393,56 @@ func attachConn(ctx context.Context, conn net.Conn) *attachClient {
 	pr, pw := io.Pipe()
 	a := &attachClient{stdinW: pw, resize: make(chan terminal.Geometry, 1), done: make(chan error, 1)}
 	go func() {
-		a.done <- Attach(ctx, conn, AttachIO{Stdin: pr, Stdout: a, Resize: a.resize})
+		err := Attach(ctx, conn, AttachIO{Stdin: pr, Stdout: a, Resize: a.resize})
+		// Attach closes the transport. Closing the fixture's pipe releases its input reader.
+		_ = pr.Close()
+		_ = pw.Close()
+		a.done <- err
 	}()
 	return a
+}
+
+func TestAttachConnClosesInputOnExit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server, peer := net.Pipe()
+		defer func() { _ = server.Close() }()
+		a := attachConn(t.Context(), peer)
+		defer func() { _ = a.stdinW.Close() }()
+		if err := writeFrame(server, frameHello, []byte{protocolVersion}); err != nil {
+			t.Fatal(err)
+		}
+		f, err := readFrame(server)
+		var sub subscription
+		if err != nil || f.Type != frameSubscribe || decodeJSON(f.Payload, &sub) != nil || !sub.Passthrough {
+			t.Fatalf("subscribe frame = %v, %v", f, err)
+		}
+		state, _ := json.Marshal(viewState{Session: "session", Client: "client", Bundle: sub.Bundle, Core: sub.Core})
+		if err := writeFrame(server, frameState, state); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _, _ = io.WriteString(a.stdinW, "typed") }()
+		expectAttachFrame(t, server, frameData, []byte("typed"))
+		// Wait until the input goroutine is blocked on the next pipe read.
+		synctest.Wait()
+		if err := writeFrame(server, frameExit, encodeExit(0)); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.wait(t); err != nil {
+			t.Fatalf("Attach = %v, want clean exit", err)
+		}
+
+		result := make(chan error, 1)
+		go func() { _, err := io.WriteString(a.stdinW, "late"); result <- err }()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			if !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatalf("write after Attach returned = %v, want closed input pipe", err)
+			}
+		default:
+			t.Fatal("input pipe was still open after Attach returned")
+		}
+	})
 }
 
 func TestHolderLifecycle(t *testing.T) {
