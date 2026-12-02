@@ -137,3 +137,38 @@ func TestReviewRestyleCoveredLink(t *testing.T) {
 		})
 	}
 }
+
+func TestRightClickNarrowPanelOverAuthor(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		covered bool
+	}{
+		{name: "visible author"},
+		{name: "blank panel row", covered: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := readyModel()
+			m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+			arrive(m, "previous", "p", "firstPerson", strings.Repeat("ordinary text\n", 7))
+			arrive(m, "last", "q", "quincy", "second message")
+			x, y := screenCell(t, m, "quincy")
+			x++
+			if tc.covered {
+				runCmd(press(m, 'p', tea.ModCtrl))
+				row := strings.Split(view(m), "\n")[y]
+				if side, _, ok := strings.Cut(row, "│"); !ok || x >= len(side) || strings.TrimSpace(side) != "" {
+					t.Fatalf("expected a blank panel row covering %d,%d, got %q", x, y, row)
+				}
+			}
+			m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight})
+			m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseRight})
+			if tc.covered {
+				if m.overlay != nil {
+					t.Fatalf("right click on blank panel opened %+v", m.overlay)
+				}
+			} else if m.overlay == nil || m.overlay.kind != overlayCard || m.overlay.who.account != "q" {
+				t.Fatalf("right click on visible author did not open Quincy’s card: %+v", m.overlay)
+			}
+		})
+	}
+}

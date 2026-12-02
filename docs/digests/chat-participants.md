@@ -8,9 +8,9 @@ at the left of the transcript (22 wide, 28 from 100, then a `│` divider),
 keeping 48 transcript columns; every transcript click, hover and drag column
 is counted from after that divider (`transcriptCol`). Narrower, Ctrl+P opens
 the same panel, channels then participants, over the left of the transcript
-(30 wide, or the whole width below 30), and Esc closes it. That panel owns
-every cell it paints, so a blank row of it never reaches the message under
-it; over Your call it shows while Ctrl+G has the keyboard on it. The wheel
+(30 wide, or the whole width below 30), and Esc closes it. The panel owns
+left and right clicks across all its painted cells, including blank rows. [20](#source-20)
+Over Your call it shows while Ctrl+G has the keyboard on it. The wheel
 over the panel scrolls its cards, also beside Your call and Pinned.
 [17](#source-17) With multiple channels, the channel rail remains above
 participants at both side-panel widths; under it come the server catalog's
@@ -117,3 +117,5 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 18. <a id="source-18"></a> [Compact channel strip](../../internal/chatui/channel_strip.go#L10) — `channelStrip`, stable visible window, unread/mention totals and picker overflow.
 
 19. <a id="source-19"></a> [Collapsible lists](../../internal/chatui/roster.go#L1) — `panelHeading`, `toggleList`, `channelRail`, `panelTop`, `viewRows`, `participantRows`; panel_focus.go (Ctrl+G: `panelItems`, `focusPanel`, `panelKey`, `panelFollow`); view.go `hitPanelHead`; `panel_collapse_test.go`.
+
+20. <a id="source-20"></a> [Right-click routing](../../internal/chatui/mouse.go#L239-L257) — `details`; `TestRightClickNarrowPanelOverAuthor` in restyle_review_test.go.

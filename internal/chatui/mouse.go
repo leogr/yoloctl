@@ -242,6 +242,9 @@ func (m *Model) details(mo tea.Mouse, h hit, onTarget bool) tea.Cmd {
 		m.openCard(mem.Nick, mem.Account)
 		return nil
 	}
+	if onTarget && (panelArea(h.area) || h.area == hitDetail) {
+		return nil
+	}
 	if row, ok := m.rowAt(mo.Y); ok && m.inTranscript(mo.X, mo.Y) {
 		switch act := actionAt(m.widthMethod, row.runs, m.transcriptCol(mo.X)); act.Kind {
 		case actAuthor:
