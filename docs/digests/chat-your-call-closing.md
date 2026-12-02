@@ -41,9 +41,11 @@ live list nor reached the newest history is **Status not known**: its own
 group, its rows keeping their question, counted apart from the open ones (the
 panel row reads `N?`, never 0 while some are not known; its hint has "N · M in
 resolution · K not known"), with no answers. **Load newer messages**, on the
-group's heading or in a question's detail, starts the scan of every not-known
-question: each reads the messages after its question with the window's own
-page request, one page at a time and without changing the displayed window. The first allowed close
+group's heading or in a question's detail, scans every not-known question
+one after another (the host admits one waiting history request:
+`yourCallScanQueue`, `nextQueuedScan`), a failed one staying not known: each
+reads the messages after its question with the window's own page request,
+one page at a time and without changing the displayed window. The first allowed close
 and this account's latest reply that it meets are kept with the scan, so
 they still count after the question left both lists and was loaded again. A reply of this account it meets also enters the transcript's
 answered-once record, so no second answer is offered there. After a disconnect each channel may have an unread gap, as a reconnect

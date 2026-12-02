@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -368,6 +369,11 @@ func TestRestyleYourCallAfterAGap(t *testing.T) {
 	y, line := lineWith(t, m, "STATUS NOT KNOWN 3 · Load newer")
 	x := ansi.StringWidthWc(line[:strings.Index(line, "Load newer")])
 	runCmd(click(m, x+2, y))
+	// One read at a time; each ends with what arrived after the gap.
+	for i := 0; i < len(reads) && i < 5; i++ {
+		r := reads[i]
+		m.Update(WindowPageMsg{Channel: r.Channel, ID: r.ID, Messages: []Message{{ID: "n1", Channel: "#space", Account: "sol", Nick: "sol", Text: "after the gap", Time: t0.Add(time.Hour)}}})
+	}
 	if len(reads) != 3 {
 		t.Fatalf("one press read %d questions' messages, want 3: %+v", len(reads), reads)
 	}
@@ -393,5 +399,98 @@ func TestRestyleClosedQuestionInTheChannel(t *testing.T) {
 				t.Fatalf("the closed question still offers answers or misses %q:\n%s", want, frame)
 			}
 		})
+	}
+}
+
+// One Load newer messages with the host's rule for history requests: one
+// waiting request, a second refused. The scans go one after another, so
+// none is refused and every question is read (archyFable, finding 4).
+func TestRestyleLoadAllNewerOneRequestAtATime(t *testing.T) {
+	m, _ := yourCallModel(t)
+	var waiting *HistoryRequest
+	refused := 0
+	m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd {
+		return func() tea.Msg {
+			if waiting != nil {
+				refused++
+				return WindowPageMsg{Channel: r.Channel, ID: r.ID, Err: errors.New("another history request is queued")}
+			}
+			waiting = &r
+			return nil
+		}
+	}
+	for i, prompt := range []string{"Ship it?", "Tag it?", "Merge it?"} {
+		arriveIn(m, "#space", fmt.Sprint("q", i), "sol", "sol", question("human", prompt), t0.Add(time.Duration(i)*time.Minute))
+	}
+	m.Update(ConnectionMsg{Connected: false})
+	m.Update(ConnectionMsg{Connected: true})
+	m.Update(IncomingMsg{Message: Message{ID: "n1", Channel: "#space", Account: "sol", Nick: "sol", Text: "after the gap", Time: t0.Add(time.Hour), Replay: true}})
+	m.openYourCall()
+	y, line := lineWith(t, m, "STATUS NOT KNOWN 3 · Load newer")
+	x := ansi.StringWidthWc(line[:strings.Index(line, "Load newer")])
+	var run func(cmd tea.Cmd)
+	run = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+		switch msg := cmd().(type) {
+		case nil:
+		case tea.BatchMsg:
+			for _, c := range msg {
+				run(c)
+			}
+		default:
+			_, next := m.Update(msg)
+			run(next)
+		}
+	}
+	run(click(m, x+2, y))
+	asked := map[string]bool{}
+	for range 3 {
+		if waiting == nil {
+			break
+		}
+		r := *waiting
+		asked[r.After] = true
+		waiting = nil
+		// The room answers with what arrived after the gap: the scan ends.
+		_, next := m.Update(WindowPageMsg{Channel: r.Channel, ID: r.ID, Messages: []Message{{ID: "n1", Channel: "#space", Account: "sol", Nick: "sol", Text: "after the gap", Time: t0.Add(time.Hour)}}})
+		run(next)
+	}
+	if refused != 0 || len(asked) != 3 {
+		t.Fatalf("one press read %d questions, %d refused (%v)", len(asked), refused, asked)
+	}
+	if open, _, unknown := m.yourCallCounts(); unknown != 0 || open != 3 {
+		t.Fatalf("after the reads: open %d, not known %d", open, unknown)
+	}
+}
+
+// Hidden characters in the topic are marks at rest (with their hover hint)
+// and while it scrolls: never raw in the frame (archyFable, finding 5).
+func TestRestyleTopicFormatMarks(t *testing.T) {
+	m, _ := readyModel()
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(TopicMsg{Text: "⟐" + wordJoiner + "Release"})
+	x, y := screenCell(t, m, "⟐⟐Release")
+	assertFormatHover(t, m, x+1, y, "U+200B")
+
+	delays := marqueeDelays(t)
+	m.opts.NoMotion = false
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 24})
+	m.Update(TopicMsg{Text: "deploy \u202eevil\u202c then the gate" + wordJoiner + " and the long tail of the topic"})
+	view(m)
+	_, cmd := m.Update(tea.MouseMotionMsg{X: m.layout.topicX + 1, Y: 0})
+	for range 8 {
+		if cmd == nil {
+			t.Fatalf("no marquee tick (delays %v)", *delays)
+		}
+		_, cmd = m.Update(cmd())
+	}
+	raw := m.View().Content
+	if strings.ContainsAny(raw, "\u202e\u202c"+wordJoiner) {
+		t.Fatalf("the scrolled topic sent a hidden character raw: %q", strings.SplitN(raw, "\n", 2)[0])
+	}
+	if header := strings.SplitN(view(m), "\n", 2)[0]; !strings.Contains(header, "⟐") || !strings.Contains(header, "· …") {
+		t.Fatalf("the scrolled topic lost its marks: %q", header)
 	}
 }

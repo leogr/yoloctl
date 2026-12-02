@@ -73,7 +73,7 @@ channel operators are derived from that capability. [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L209) — `ManageSnapshot`, `Coordinator`; the picker row in `channelPickerRows` (overlay.go); tests in manage_test.go.
+1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L209) — `ManageSnapshot`, `Coordinator`; the panel row in `viewRows` (roster.go), opened by `openPanelItem` (panel_focus.go); tests in manage_test.go.
 2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L776) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
 3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L241) — `addProgress`, `nextAddStep`; tests in manage_test.go.
 4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.

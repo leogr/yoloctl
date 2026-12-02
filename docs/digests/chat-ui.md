@@ -12,7 +12,8 @@ connection, reads no credentials and owns no server lifecycle; it starts
 disconnected. `Outgoing.ID` correlates Pending, Confirmed, Rejected and
 Uncertain states; queue acceptance is not confirmation. The top bar says
 `◉ LIVE` when connected and `OFFLINE` when disconnected. It shows the space,
-the channel, then ` · ` and the topic using the room up to the state; it
+the channel, then ` · ` and the topic using the room up to the state (cut, it
+scrolls under the pointer with its hidden characters still marked, `topicShown`); it
 carries no counts, and the source view label sits beside the filter chips
 above the composer. [1](#source-1) [15](#source-15)
 

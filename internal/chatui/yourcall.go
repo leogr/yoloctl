@@ -463,7 +463,7 @@ func (m *Model) setYourCall(yc YourCallOptions) {
 	}
 	m.opts.YourCall = yc
 	if !same {
-		m.yourCallAnswered, m.yourCallClosed, m.yourCallScans, m.yourCallGaps = nil, nil, nil, nil
+		m.yourCallAnswered, m.yourCallClosed, m.yourCallScans, m.yourCallGaps, m.yourCallScanQueue = nil, nil, nil, nil, nil
 	}
 }
 

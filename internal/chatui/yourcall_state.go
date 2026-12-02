@@ -391,18 +391,36 @@ const yourCallLoadAllKey = "\x00load-newer"
 // all; a question whose page fails stays not known and the notice says why.
 func (m *Model) loadAllNewer() tea.Cmd {
 	rows, _ := m.yourCallRows()
-	var cmds []tea.Cmd
-	n := 0
+	var keys []questionKey
 	for _, r := range rows {
 		if r.wait == nil && r.stage == stageUnknown {
-			n++
-			cmds = append(cmds, m.loadNewer(r.key))
+			keys = append(keys, r.key)
 		}
 	}
-	if n > 1 && m.connected && m.opts.LoadWindow != nil {
-		m.say(levelInfo, fmt.Sprintf("Reading newer messages for %d questions…", n))
+	m.yourCallScanQueue = keys
+	cmd := m.nextQueuedScan()
+	if len(keys) > 1 && m.connected && m.opts.LoadWindow != nil {
+		m.say(levelInfo, fmt.Sprintf("Reading newer messages for %d questions…", len(keys)))
 	}
-	return tea.Batch(cmds...)
+	return cmd
+}
+
+// nextQueuedScan starts the next queued question's scan that needs a read,
+// after the one before it ended (read, failed or left).
+func (m *Model) nextQueuedScan() tea.Cmd {
+	for len(m.yourCallScanQueue) > 0 {
+		k := m.yourCallScanQueue[0]
+		m.yourCallScanQueue = m.yourCallScanQueue[1:]
+		if m.opts.LoadWindow == nil || !m.connected {
+			m.yourCallScanQueue = nil
+			return m.loadNewer(k) // says why nothing is read
+		}
+		cmd := m.loadNewer(k)
+		if s := m.yourCallScans[k]; s != nil && s.request != "" {
+			return cmd // one read at a time
+		}
+	}
+	return nil
 }
 
 // evidencePage takes a page an evidence scan asked for; false when msg is
@@ -417,13 +435,13 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 		if msg.Err != nil {
 			s.failed = oneLine(msg.Err.Error())
 			m.say(levelWarn, "Newer messages are unavailable: "+s.failed)
-			return true, nil
+			return true, m.nextQueuedScan()
 		}
 		v := m.views[k.channel]
 		q, ok := v.loadedMessage(k.id)
 		if v == nil || !ok {
 			delete(m.yourCallScans, k) // the question left: nothing to keep
-			return true, nil
+			return true, m.nextQueuedScan()
 		}
 		// The scan ends where the channel holds messages again: the live
 		// list, or after a disconnect only what arrived on the new
@@ -469,7 +487,7 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 		if s.done {
 			s.epoch = m.yourCallEpoch
 			m.say(levelInfo, "Newer messages in "+k.channel+" read")
-			return true, nil
+			return true, m.nextQueuedScan()
 		}
 		return true, m.loadNewer(k)
 	}
@@ -498,6 +516,7 @@ func (v *channelView) loadedMessage(id string) (Message, bool) {
 // the scan read, and what it found so far stays.
 func (m *Model) yourCallDisconnected() {
 	m.yourCallEpoch++
+	m.yourCallScanQueue = nil // a new press reads them again
 	for _, s := range m.yourCallScans {
 		s.request = "" // a page asked for on the old stream does not arrive
 	}

@@ -565,8 +565,12 @@ type Model struct {
 	yourCallAnswered map[questionKey]time.Time     // this account's latest reply (not a close mark)
 	yourCallClosed   map[questionKey]time.Time     // the latest allowed close mark
 	yourCallScans    map[questionKey]*evidenceScan // Load newer messages, per question
-	yourCallGaps     map[string]*reconnectGap      // per channel, since the last disconnect
-	yourCallEpoch    uint64                        // counts disconnects, for scans and gaps
+	// yourCallScanQueue holds the not-known questions one Load newer
+	// messages still has to read, one after another: the host keeps a
+	// single waiting history request and refuses a second.
+	yourCallScanQueue []questionKey
+	yourCallGaps      map[string]*reconnectGap // per channel, since the last disconnect
+	yourCallEpoch     uint64                   // counts disconnects, for scans and gaps
 	// yourCallFrame shares one View's question scan (yourCallQuestions).
 	yourCallFrame *yourCallFrame
 	// yourCallKept is the last View's complete scan, reused while only

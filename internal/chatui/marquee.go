@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // Hovering a participant whose card's second row is clipped scrolls that
@@ -84,7 +85,7 @@ func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 	l := m.layout
 	if h.area == hitTop && h.id == "topic" {
 		// The top bar's topic, cut to fit, scrolls the same way.
-		t := marqueeTarget{channel: m.name, key: topicMarqueeKey, text: oneLine(m.topic), width: l.topicWidth}
+		t := marqueeTarget{channel: m.name, key: topicMarqueeKey, text: m.topicShown(), width: l.topicWidth}
 		return t, l.topicWidth > 0 && m.widthMethod.StringWidth(t.text) > t.width
 	}
 	if h.area != hitPanel || l.cardWidth <= 0 || h.item < 0 || h.item >= len(l.panelMembers) {
@@ -111,11 +112,22 @@ func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 // is empty.
 const topicMarqueeKey = ""
 
+// topicShown is the topic as the top bar draws it at rest: hidden format
+// characters and reordering controls are shown as marks, so the scrolled
+// text never sends them to the terminal raw.
+func (m *Model) topicShown() string {
+	var b strings.Builder
+	for _, r := range m.markedRuns(deco(oneLine(m.topic), spaceview.Style{}), true) {
+		b.WriteString(r.Text)
+	}
+	return b.String()
+}
+
 // topicWindow is the top bar's topic scrolled by the marquee, while it is
 // past its start on the hovered topic of this width.
 func (m *Model) topicWindow(cells int) (string, bool) {
 	q := &m.marquee
-	t := marqueeTarget{channel: m.name, key: topicMarqueeKey, text: oneLine(m.topic), width: cells}
+	t := marqueeTarget{channel: m.name, key: topicMarqueeKey, text: m.topicShown(), width: cells}
 	h := m.activeHover()
 	if q.offset == 0 || q.target != t || h.area != hitTop || h.id != "topic" {
 		return "", false
