@@ -1,6 +1,6 @@
 # Activity view
 
-Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes.
+Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] `yoloctl activity [SPACE] [--operation ID]` is a live, read-only view
 of the operations the space's controller records. On the host, SPACE defaults
@@ -14,7 +14,8 @@ host's JSON `yoloctl space operation SPACE`. [1](#source-1)
 input. The controller writes one JSON line per frame:
 `operations` (the records `control.receipts` lists), `history_complete`
 (false when the durable list or the orphan inventory could not be read) and
-`note` (the list's own summary). Each record also carries `explanation`, the
+`note` (the controller's summary without the orphan count, which remains in
+the explicit receipt list). Each record also carries `explanation`, the
 controller's sentence for it. The frame and the change signal are taken
 under one lock and written outside it, so a change made during a write wakes
 the next frame. Changes during a write are coalesced, an unchanged frame is
@@ -84,7 +85,7 @@ and completion offers running spaces. [10](#source-10)
 
 1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L27-L168) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
 2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L459).
-3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L161) — blocked write, idle client and drain, operator access, history availability.
+3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L79) — `persistExecution`, `saveImageJob` (L222), `publishHistorical` (L249), `noteNativeStorageFailure` (L388); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
 5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L145) and `reopenLocked` (L234) in internal/controller/server.go.
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L301) — `Server.check` and the request space check in `ServeConn` (L374).

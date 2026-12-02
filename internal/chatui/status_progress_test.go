@@ -49,7 +49,7 @@ func TestProgressTypedJoinSpinsUntilItEnds(t *testing.T) {
 	m.Update(ControlMsg{ID: (*actions)[0].ID, Channel: "#ops", Kind: "join", State: "confirmed"})
 	m.Update(MembershipMsg{Channel: "#ops", State: "joined", ID: (*actions)[0].ID})
 	requireGone(t, m, "Joining #ops…")
-	if m.notice != "Now in #ops" {
+	if m.name != "#ops" || m.notice != "" {
 		t.Fatalf("the join ended with %q", m.notice)
 	}
 	// A refusal ends it too.

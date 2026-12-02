@@ -4,6 +4,8 @@ Verification: `ae41ad8629327dc2ad26654ea8fcad3f80589fcd` and accompanying change
 
 ## Rules for new UI
 
+A message is shown only if it tells the person something they can act on now, or a change in what they see or can do. Internal bookkeeping (slots, generations, retries, "no action needed") is never shown. A message that points to a command appears only when that command would show a real problem, and says what the problem is.
+
 | Use | Mark and words |
 |---|---|
 | Result | ✗ failed, ! warning, ? unknown, • notice, › info, ✓ done |

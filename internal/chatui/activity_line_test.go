@@ -224,3 +224,19 @@ func clickHitID(t *testing.T, m *Model, area hitArea, id string) {
 	}
 	t.Fatalf("no %v hit %q", area, id)
 }
+
+func TestActivityOnlyFilterHasMatchesButNoSelectableMessages(t *testing.T) {
+	m, _ := readyModel()
+	for _, id := range []string{"a", "b"} {
+		activity := Activity{Outcome: ActivityDone, Sentence: "box start completed"}
+		m.Update(IncomingMsg{Message: Message{ID: id, Text: activity.Sentence, Activity: &activity}})
+	}
+	m.toggleActivity()
+	if out := view(m); !strings.Contains(out, "2 of 2 loaded messages") {
+		t.Fatalf("activity-only scope:\n%s", out)
+	}
+	press(m, tea.KeyUp, tea.ModAlt)
+	if m.notice != "No selectable messages in loaded history." {
+		t.Fatalf("selection notice: %q", m.notice)
+	}
+}

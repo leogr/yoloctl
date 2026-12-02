@@ -242,7 +242,7 @@ func TestPaneMenuRefusalsStayInTheFooter(t *testing.T) {
 	}
 	_, _ = m.Update(key('k', 0, "k"))
 	advance(2900 * time.Millisecond)
-	if shownNotice(m) != "no such pane key" || m.prefix == nil {
+	if shownNotice(m) != "Unbound key. Choose a pane shortcut from this menu." || m.prefix == nil {
 		t.Fatal("a refused key replaces the notice and renews it")
 	}
 	advance(200 * time.Millisecond)

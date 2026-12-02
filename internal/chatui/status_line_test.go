@@ -306,7 +306,7 @@ func TestStatusKeepsYourCallNoticeInFooter(t *testing.T) {
 	}
 }
 
-func TestStatusBrowserCancellationHasItsOwnLevel(t *testing.T) {
+func TestStatusBrowserCancellationPreservesNotice(t *testing.T) {
 	m, opened := confirmingLinkModel()
 	t.Cleanup(m.CloseLinks)
 	m.opts.ReadImage = func(ImageRequest) tea.Cmd { return nil }
@@ -318,9 +318,10 @@ func TestStatusBrowserCancellationHasItsOwnLevel(t *testing.T) {
 	if m.linkPrompt == nil {
 		t.Fatal("no browser confirmation")
 	}
+	before, seq := m.notice, m.noticeSeq
 	press(m, tea.KeyEscape, 0)
-	if line := sepLineOf(m); !strings.Contains(line, "› Browser opening canceled") || len(*opened) != 0 {
-		t.Fatalf("cancellation did not show an info receipt or opened a browser: %q, opens=%d", line, len(*opened))
+	if m.linkPrompt != nil || len(*opened) != 0 || m.notice != before || m.noticeSeq != seq {
+		t.Fatalf("cancellation changed the notice or opened a browser: %q, opens=%d", m.notice, len(*opened))
 	}
 }
 

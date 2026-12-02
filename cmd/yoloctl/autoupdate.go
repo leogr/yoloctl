@@ -34,7 +34,7 @@ func autoupdateAgentboxIfNeeded(ctx context.Context, c *container.Client, agentb
 	}
 	profile, err := agentprofile.Lookup(agentName)
 	if err != nil {
-		cliNotice(logging.Box, "autoupdate skipped (load agent %q: %v)", agentName, err)
+		cliNotice(logging.Box, "Auto-update skipped: could not load agent %q: %v. Continuing without an update.", agentName, err)
 		return nil
 	}
 	if profile.Distribution() == "" {
@@ -45,7 +45,7 @@ func autoupdateAgentboxIfNeeded(ctx context.Context, c *container.Client, agentb
 		return cause
 	}
 	if err != nil {
-		cliNotice(logging.Box, "autoupdate skipped (release source unreachable: %v)", err)
+		cliNotice(logging.Box, "Auto-update skipped: release source unreachable: %v. Continuing without an update.", err)
 		return nil
 	}
 	return updateAgentInRun(ctx, c, agentboxName, profile, latest.Latest, updated)
@@ -76,7 +76,7 @@ func updateAgentInRun(ctx context.Context, c *container.Client, agentboxName str
 		return cause
 	}
 	if err != nil {
-		cliNotice(logging.Box, "autoupdate skipped (read installed %s version: %v)", profile.Distribution(), err)
+		cliNotice(logging.Box, "Auto-update skipped: could not read the installed %s version: %v. Continuing without an update.", profile.Distribution(), err)
 		return nil
 	}
 	if installed == latest {
@@ -92,7 +92,7 @@ func updateAgentInRun(ctx context.Context, c *container.Client, agentboxName str
 	if errors.As(err, &stopped) {
 		return err
 	} else if err != nil {
-		cliNotice(logging.Box, "autoupdate skipped (read the box before the install: %v)", err)
+		cliNotice(logging.Box, "Auto-update skipped: could not read the box before install: %v. Continuing without an update.", err)
 		return nil
 	}
 	if err := installAgentLatest(ctx, c, id, agentboxName, profile); err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strconv"
@@ -50,7 +51,7 @@ func declaredImageReferences(space string) ([]string, error) {
 
 // collectImages obtains every declaration and container identity before any
 // removal. Callers hold the native space lock, including manual image prune.
-func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.Writer, dryRun bool, legacyAliases ...string) (int, error) {
+func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.Writer, dryRun bool, imageLevel slog.Level, legacyAliases ...string) (int, error) {
 	eligibleLegacy := map[string]bool{}
 	for _, alias := range legacyAliases {
 		name := strings.TrimPrefix(alias, "docker.io/")
@@ -156,9 +157,9 @@ func collectImages(ctx context.Context, c gcImageClient, refs []string, out io.W
 		}
 		removed++
 		if eligibleLegacy[strings.TrimPrefix(ref, "docker.io/")] {
-			cliInfo(logging.Storage, "removed unreferenced legacy prepared image %s", ref)
+			cliLog(imageLevel, logging.Storage, "removed unreferenced legacy prepared image %s", ref)
 		} else {
-			cliInfo(logging.Storage, "removed unreferenced composed image %s", ref)
+			cliLog(imageLevel, logging.Storage, "removed unreferenced composed image %s", ref)
 		}
 	}
 	if dryRun {
@@ -185,7 +186,7 @@ func nativeStorageCollector(space string, out io.Writer, legacyAliases ...string
 			}
 			// Build preflight can run inside an operation with structured stdout.
 			// Route nerdctl removal output through the same diagnostic stream.
-			return collectImages(ctx, container.NewWithOutput(space, out, out), append(refs, extra...), out, false, legacyAliases...)
+			return collectImages(ctx, container.NewWithOutput(space, out, out), append(refs, extra...), out, false, slog.LevelDebug, legacyAliases...)
 		},
 		cache: func(ctx context.Context, keep uint64) error {
 			if current := spaceenv.Current(); current != nil && current.ServiceManager == "microvm" {
@@ -206,31 +207,42 @@ func nativeStorageCollector(space string, out io.Writer, legacyAliases ...string
 	}
 }
 
-func (c storageCollector) collect(ctx context.Context, extra []string) error {
+func (c storageCollector) collect(ctx context.Context, extra []string) (int, error) {
 	before, err := c.disk()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	removed, err := c.images(ctx, extra)
 	if err != nil {
-		return fmt.Errorf("storage cleanup stopped: %w", err)
+		return removed, cleanupRemovalError(removed, fmt.Errorf("storage cleanup stopped: %w", err))
 	}
 	if removed == 0 && !before.Low() {
-		return nil
+		return 0, nil
 	}
 	keep := before.CacheBudget()
 	if before.Low() {
 		keep = 0 // pressure pass may drop all unused cache, never live resources
 	}
 	if err := c.cache(ctx, keep); err != nil {
-		return fmt.Errorf("prune unused build cache: %w", err)
+		return removed, cleanupRemovalError(removed, fmt.Errorf("prune unused build cache: %w", err))
 	}
 	after, err := c.disk()
 	if err != nil {
-		return err
+		return removed, cleanupRemovalError(removed, err)
 	}
 	cliInfo(logging.Storage, "storage cleanup: %d obsolete image(s) removed; root free %.1f GiB (was %.1f GiB)", removed, gib(after.Available), gib(before.Available))
-	return nil
+	return removed, nil
+}
+
+func cleanupRemovalError(removed int, err error) error {
+	switch removed {
+	case 0:
+		return err
+	case 1:
+		return fmt.Errorf("%w (1 image already removed)", err)
+	default:
+		return fmt.Errorf("%w (%d images already removed)", err, removed)
+	}
 }
 
 func (c storageCollector) beforeBuild(ctx context.Context, refs []string, out io.Writer) error {
@@ -252,9 +264,9 @@ func (c storageCollector) beforeBuild(ctx context.Context, refs []string, out io
 		return nil
 	}
 	cliNotice(logging.Storage, "VM disk space is low; cleaning unused images and build cache before the build")
-	err = c.collect(ctx, refs)
+	removed, err := c.collect(ctx, refs)
 	if cause := ctx.Err(); cause != nil {
-		return cause
+		return cleanupRemovalError(removed, cause)
 	}
 	if err != nil {
 		return err

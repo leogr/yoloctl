@@ -35,7 +35,7 @@ type referenceLookup struct {
 
 const (
 	noticeOpening = "Opening that message…"
-	noticeMissing = "That message is no longer in the history of your joined channels"
+	noticeMissing = "Message not found in your joined channels."
 )
 
 // clearReference cancels the fetch in progress, if any, and its line.

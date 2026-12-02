@@ -443,7 +443,7 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			return
 		}
 		s.mu.Lock()
-		all, summary, historyErr := s.receiptList()
+		all, summary, historyErr := s.receiptList(true)
 		s.mu.Unlock()
 		raw, _ := json.Marshal(all)
 		_ = wire.Write(Frame{Type: "stdout", Data: append(raw, '\n')})

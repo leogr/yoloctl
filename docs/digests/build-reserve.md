@@ -51,7 +51,7 @@ are source controls, not live VM or macOS validation. [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [reserve.go](../../internal/storagegc/reserve.go#L1) — parser, `AdmissionFree`, `Admits`.
-2. <a id="source-2"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L236) — native reserve read and `beforeBuild`.
+2. <a id="source-2"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L248) — native reserve read and `beforeBuild`.
 3. <a id="source-3"></a> [policy.go](../../internal/storagegc/policy.go#L31) — unchanged cleanup targets.
 4. <a id="source-4"></a> [storage.go](../../internal/spaceconfig/storage.go#L1) — native setting and parser.
 5. <a id="source-5"></a> [native.go](../../internal/spaceconfig/native.go#L1) — load/save; `Settings` split/compose in `bootstrap.go`.

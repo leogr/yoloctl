@@ -1,6 +1,6 @@
 # Chat back and forward
 
-Verification: `5776f3de089a8ddb65368b367e7a7c05cf085508` and accompanying changes; the panel on the left re-read at `24f04843b394d1a07f00780c44ad08f8292f0773` and accompanying changes.
+Verification: `5776f3de089a8ddb65368b367e7a7c05cf085508` and accompanying changes; the panel on the left re-read at `24f04843b394d1a07f00780c44ad08f8292f0773` and accompanying changes. Missing-message status re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] Going back from a jump keeps the place it leaves as a forward entry,
 the same record as a back entry. Forward goes to the newest one and keeps the
@@ -8,7 +8,7 @@ place it leaves as a back entry. A move applies only when its place is shown:
 one that must fetch a page changes neither list until that page applies, and a
 failed or cancelled fetch keeps the entry. Forward to a place the chat no
 longer holds fetches it by its saved message ID; a page without that message
-drops the entry with the usual "no longer in the history" notice. A back
+drops the entry with the usual “Message not found in your joined channels.” notice. A back
 or forward move cancels a jump still being fetched or waiting for its
 channel's join, so its late page or join confirmation cannot take the reader
 away; the join and its membership go on. [1](#source-1) [2](#source-2)
@@ -49,5 +49,5 @@ does.
 1. <a id="source-1"></a> [History lists](../../internal/chatui/back.go#L39-L182) — `pushBack`, `dropBack`, `dropHistory`, `goBack`, `goForward`, `cancelJump`, `move`; callers of `dropHistory` in channels.go `chooseChannel` and model.go (`SessionMsg`, `connection`, `jumpToLatest`); `dropBack` at the latest in model.go `Update`.
 2. <a id="source-2"></a> [Fetched moves](../../internal/chatui/reference_lookup.go#L153-L214) — `openPage` with `referenceLookup.back` and `forward`.
 3. <a id="source-3"></a> [Chips](../../internal/chatui/nav.go#L37-L214) — `navPlan`, `linkToken`, `linkTokenAt`, `linkEnd`, `navRuns` (chip targets in screen columns, after the panel at `transcriptX`; a header's fit counts an operator's blue `⊡` under the pointer, `hoverMarkWidth` in pins.go), `navBackChip`; view.go `composerDivider` ‹ before the jump; hover.go `hitNav` hint.
-4. <a id="source-4"></a> [Keys and buttons](../../internal/chatui/model.go#L1357) — `key` reads Ctrl+[ as Esc first; mouse.go side buttons (L192) and `hitNav` clicks; overlay.go help rows.
+4. <a id="source-4"></a> [Keys and buttons](../../internal/chatui/model.go#L1358) — `key` reads Ctrl+[ as Esc first; mouse.go side buttons (L192) and `hitNav` clicks; overlay.go help rows.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/nav_test.go#L1) — chatui nav_test.go.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sort"
 	"text/tabwriter"
 	"time"
@@ -70,7 +71,7 @@ func runImagePrune(ctx context.Context, out io.Writer, spaceName string, dryRun 
 	if err != nil {
 		return fmt.Errorf("inventory declarations (no images removed): %w", err)
 	}
-	removed, err := collectImages(ctx, container.New(spaceName), refs, out, dryRun)
+	removed, err := collectImages(ctx, container.New(spaceName), refs, out, dryRun, slog.LevelInfo)
 	if err == nil && !dryRun {
 		cliInfo(logging.Box, "pruned %d composed image(s).", removed)
 	}

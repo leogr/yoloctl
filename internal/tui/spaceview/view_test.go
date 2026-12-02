@@ -105,11 +105,12 @@ func TestClickRunningBoxOpensTabInsideTUI(t *testing.T) {
 	m.opts.OpenTab = func(box string) error { opened = append(opened, box); return nil }
 	m.View()
 	x, y := findTarget(t, m, target{tBox, "api-refactor"})
+	toast := m.toast
 	click(m, x, y, tea.MouseLeft)
 	if !slices.Equal(opened, []string{"api-refactor"}) {
 		t.Fatalf("opened %v", opened)
 	}
-	if m.toast == nil || !strings.Contains(m.toast.text, "new tab") {
+	if m.toast != toast {
 		t.Fatalf("toast = %+v", m.toast)
 	}
 }

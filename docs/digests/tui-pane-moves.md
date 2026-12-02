@@ -1,6 +1,6 @@
 # TUI empty panes, tab moves and docking
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Attach reuse and paste refusal re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] An **empty pane** is a pane with no session (`Pane.Empty`); a tab
 holds at most one. The pane prefix with `|` or `-` splits the focused pane at
@@ -16,8 +16,8 @@ Focus landing on it, or a press on it, opens the palette: its input.
   bypasses it for a new tab.
 - **Other command:** runs in the overlay; the empty pane stays.
 - **Attach request:** from a pane of its own tab, an open pane showing the
-  same view is reused first (status `already open in tab N`), else the attach fills it;
-  from another tab, the normal route.
+  same view gets focus and the empty pane stays. If no pane matches, the
+  attach fills the requesting tab's empty pane or opens a new tab.
 - **Tab moves:** prefix `j` or a dock drag fill it with a whole tab.
 - **Remove:** Esc on its empty palette line with no suggestion shown, its
   ✕, prefix `x` or `Ctrl+W`; the sibling takes the space. Esc in a draft
@@ -28,7 +28,7 @@ Focus landing on it, or a press on it, opens the palette: its input.
 
 [FACT] Every session path checks `Empty`: rendering, the tab title (the
 first live pane's), cursor, focus reports, host mouse mode, wheel, selection,
-copy, paste (`nothing takes input here`), errors, colours, resize, close
+copy, paste (“No input target here. Open the palette or focus a live pane.”), errors, colours, resize, close
 (no `Session.Close`) and shutdown (`eachSession`). [3](#source-3)
 [6](#source-6)
 
@@ -76,7 +76,7 @@ join and dock drags.
 2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L304-L470) — `Pane.Empty` at L65; `Layout.Empty`, `Replace`, `barButtons` at L736, `barSegs`, `DropAt`, `SetDrop`.
 3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L2077-L2174) — `View`, `hostCursor` (L2290); `handleKey` (L1620), `handleChromeClick` (L1500), paste in `Update` (L1379).
 4. <a id="source-4"></a> [Pane keys](../../internal/tui/pane_prefix.go#L406-L480) — `splitAct`, the `!` and `j` rows of `paneKeys`.
-5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L72-L114) — `handleTabRequest`; `dispatch` in tui.go.
+5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L71-L110) — `handleTabRequest`; `dispatch` in tui.go.
 6. <a id="source-6"></a> [Session paths](../../internal/tui/frames.go#L20-L212) — `eachSession`, `tabFrame`, `scroller`, `syncFocus`; guards in selection, mouse and geometry files.
 7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L336-L403) — `CanGraft`, `Graft`, `graft`, `fits`.
 8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L256) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.

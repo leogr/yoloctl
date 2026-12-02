@@ -30,7 +30,7 @@ type WatchedOperation struct {
 
 // receiptList runs under s.mu: every record of this space, the controller's
 // summary and the reason the durable history is incomplete, if it is.
-func (s *Server) receiptList() ([]operationView, string, error) {
+func (s *Server) receiptList(includeOrphanCount bool) ([]operationView, string, error) {
 	all, historyErr := s.operationViews()
 	summary := explainHolds(s)
 	var orphans []ImageOrphan
@@ -40,7 +40,7 @@ func (s *Server) receiptList() ([]operationView, string, error) {
 	}
 	if orphanErr != nil {
 		historyErr = errors.Join(historyErr, orphanErr)
-	} else if len(orphans) != 0 {
+	} else if includeOrphanCount && len(orphans) != 0 {
 		summary += fmt.Sprintf("%d abandoned image attempt(s) may still use CPU, memory or disk; their slots are free and no acknowledgment is required.\n", len(orphans))
 	}
 	return all, summary, historyErr
@@ -51,7 +51,7 @@ func (s *Server) receiptList() ([]operationView, string, error) {
 // with the controller's notes and explanations (leogr: an operator box sees
 // its own space's activity).
 func (s *Server) watchFrame() ReceiptWatchFrame {
-	all, summary, historyErr := s.receiptList()
+	all, summary, historyErr := s.receiptList(false)
 	frame := ReceiptWatchFrame{Operations: make([]WatchedOperation, 0, len(all)), HistoryComplete: historyErr == nil}
 	for _, view := range all {
 		op := WatchedOperation{Receipt: view.Receipt, Source: view.Source, Historical: view.Historical, NotStored: view.NotStored}

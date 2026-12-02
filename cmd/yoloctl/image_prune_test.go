@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 type gcFixture struct {
@@ -20,6 +23,7 @@ type gcFixture struct {
 	containers map[string]*container.Details
 	parents    map[string]string
 	fail       string
+	failRemove string
 	removed    []string
 }
 
@@ -55,6 +59,9 @@ func (f *gcFixture) Inspect(_ context.Context, name string) (*container.Details,
 	return f.containers[name], nil
 }
 func (f *gcFixture) ImageRemove(_ context.Context, ref string) error {
+	if ref == f.failRemove {
+		return context.Canceled
+	}
 	f.removed = append(f.removed, ref)
 	return nil
 }
@@ -95,10 +102,10 @@ func TestImagePruneUsesActualStoppedContainersAndDesiredBases(t *testing.T) {
 	refs := []string{"docker.io/" + agentboximage.ComposedImageRepo + ":desired", agentboximage.ComposedImageRepo + ":base"}
 	want := []string{agentboximage.ComposedImageRepo + ":obsolete"}
 	var out bytes.Buffer
-	if n, err := collectImages(t.Context(), f, refs, &out, true); err != nil || n != 0 || len(f.removed) != 0 || !strings.Contains(out.String(), "No images removed") {
+	if n, err := collectImages(t.Context(), f, refs, &out, true, slog.LevelInfo); err != nil || n != 0 || len(f.removed) != 0 || !strings.Contains(out.String(), "No images removed") {
 		t.Fatalf("dry run: %d, %v, %v, %s", n, err, f.removed, out.String())
 	}
-	if n, err := collectImages(t.Context(), f, refs, io.Discard, false); err != nil || n != 1 || !reflect.DeepEqual(f.removed, want) {
+	if n, err := collectImages(t.Context(), f, refs, io.Discard, false, slog.LevelInfo); err != nil || n != 1 || !reflect.DeepEqual(f.removed, want) {
 		t.Fatalf("prune: %d, %v, %v", n, err, f.removed)
 	}
 }
@@ -115,7 +122,7 @@ func TestImagePruneInventoryFailureRemovesNothing(t *testing.T) {
 			if fail == "malformed list" {
 				f.images = append(f.images, container.Image{})
 			}
-			if _, err := collectImages(t.Context(), f, nil, io.Discard, false); err == nil || len(f.removed) != 0 {
+			if _, err := collectImages(t.Context(), f, nil, io.Discard, false, slog.LevelInfo); err == nil || len(f.removed) != 0 {
 				t.Fatalf("unsafe prune: %v, %v", err, f.removed)
 			}
 		})
@@ -131,7 +138,7 @@ func TestImagePruneResolvesExternalAliases(t *testing.T) {
 	detail.RepoTags = []string{"local/saved:latest"}
 	f.details["local/saved:latest"] = detail
 	refs := []string{agentboximage.ComposedImageRepo + ":desired", agentboximage.ComposedImageRepo + ":base", "local/saved"}
-	if n, err := collectImages(t.Context(), f, refs, io.Discard, false); err != nil || n != 0 {
+	if n, err := collectImages(t.Context(), f, refs, io.Discard, false, slog.LevelInfo); err != nil || n != 0 {
 		t.Fatalf("lost desired alias: %d, %v, %v", n, err, f.removed)
 	}
 }
@@ -141,7 +148,7 @@ func TestImagePruneNerdctl24UsesRecordedManifestDigest(t *testing.T) {
 	f.containers["stopped-external"].ImageID = "sha256:" + strings.Repeat("2", 64)
 	f.parents = nil // the digest path must not need a snapshot lookup
 	refs := []string{agentboximage.ComposedImageRepo + ":desired", agentboximage.ComposedImageRepo + ":base"}
-	if n, err := collectImages(t.Context(), f, refs, io.Discard, false); err != nil || n != 1 || f.removed[0] != agentboximage.ComposedImageRepo+":obsolete" {
+	if n, err := collectImages(t.Context(), f, refs, io.Discard, false, slog.LevelInfo); err != nil || n != 1 || f.removed[0] != agentboximage.ComposedImageRepo+":obsolete" {
 		t.Fatalf("nerdctl 2.4 digest retention: %d %v %v", n, err, f.removed)
 	}
 }
@@ -149,7 +156,7 @@ func TestImagePruneNerdctl24UsesRecordedManifestDigest(t *testing.T) {
 func TestImagePruneSkipsUntaggedEntries(t *testing.T) {
 	f := imageGCFixture()
 	f.images = append(f.images, container.Image{Repository: "<none>", Tag: "<none>", ID: "dangling"})
-	if _, err := collectImages(t.Context(), f, nil, io.Discard, true); err != nil {
+	if _, err := collectImages(t.Context(), f, nil, io.Discard, true, slog.LevelInfo); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -157,7 +164,7 @@ func TestImagePruneSkipsUntaggedEntries(t *testing.T) {
 func TestImagePruneUnnamedContainerIdentifiesBlocker(t *testing.T) {
 	f := imageGCFixture()
 	f.boxes = append(f.boxes, container.Container{ID: "external-id"})
-	if _, err := collectImages(t.Context(), f, nil, io.Discard, false); err == nil || !strings.Contains(err.Error(), "external-id") || len(f.removed) != 0 {
+	if _, err := collectImages(t.Context(), f, nil, io.Discard, false, slog.LevelInfo); err == nil || !strings.Contains(err.Error(), "external-id") || len(f.removed) != 0 {
 		t.Fatalf("unnamed container: %v; removed %v", err, f.removed)
 	}
 }
@@ -194,7 +201,7 @@ func TestImagePruneLegacyCandidateUsesExistingProtectionInventory(t *testing.T) 
 			case "inventory failure":
 				f.fail = "containers"
 			}
-			_, err := collectImages(t.Context(), f, refs, io.Discard, false, alias)
+			_, err := collectImages(t.Context(), f, refs, io.Discard, false, slog.LevelInfo, alias)
 			if protected == "inventory failure" {
 				if err == nil {
 					t.Fatal("ignored inventory failure")
@@ -208,6 +215,39 @@ func TestImagePruneLegacyCandidateUsesExistingProtectionInventory(t *testing.T) 
 				}
 			} else if len(f.removed) != 0 {
 				t.Fatal("removed protected alias", f.removed)
+			}
+		})
+	}
+}
+
+func TestImageCleanupReportsRemovedRefAtTheCallersLevel(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		level     slog.Level
+		verbosity prettylog.Verbosity
+		showRef   bool
+	}{
+		{"automatic at info", slog.LevelDebug, prettylog.Normal, false},
+		{"automatic at debug", slog.LevelDebug, prettylog.Trace, true},
+		{"explicit at info", slog.LevelInfo, prettylog.Normal, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := imageGCFixture()
+			repo := agentboximage.ComposedImageRepo
+			f.failRemove = repo + ":obsolete"
+			var output bytes.Buffer
+			logger := prettylog.New(&output, prettylog.Options{Format: prettylog.FormatPlain, Verbosity: test.verbosity})
+			defer logging.SetLogger(logger)()
+			n, err := collectImages(t.Context(), f, []string{repo + ":base"}, io.Discard, false, test.level)
+			if closeErr := logger.Close(); closeErr != nil {
+				t.Fatal(closeErr)
+			}
+			if n != 1 || !reflect.DeepEqual(f.removed, []string{repo + ":desired"}) ||
+				!errors.Is(err, context.Canceled) || err.Error() != "remove image "+f.failRemove+": context canceled" {
+				t.Fatalf("partial removal = %d, %v, %v", n, f.removed, err)
+			}
+			if got := strings.Contains(output.String(), "removed unreferenced composed image "+repo+":desired"); got != test.showRef {
+				t.Fatalf("per-image log = %q, want removed ref visible: %v", output.String(), test.showRef)
 			}
 		})
 	}

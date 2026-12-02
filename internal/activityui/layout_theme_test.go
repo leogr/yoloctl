@@ -111,8 +111,7 @@ func TestShortStepsMarkHiddenDetails(t *testing.T) {
 }
 
 func TestActivityControllerNoteWrapsWithinThePane(t *testing.T) {
-	// This is the abandoned-image sentence sent in ReceiptWatchFrame.Note.
-	const note = "1 abandoned image attempt(s) may still use CPU, memory or disk; their slots are free and no acknowledgment is required."
+	const note = "Operation history is incomplete. Activity can still show the controller’s current operations and any earlier results it could read."
 	loaded := frame([]Operation{sample()[0]}, true)
 	loaded.Frame.Note = note
 	for _, width := range []int{80, 132} {
@@ -148,7 +147,7 @@ func TestActivityControllerNoteWrapsWithinThePane(t *testing.T) {
 		if len(lines) != 8 || !strings.Contains(out, "✗ failed (exit 2)") || !strings.HasSuffix(out, "q close") {
 			t.Fatalf("the note displaced the operation or footer:\n%s", out)
 		}
-		if !strings.HasPrefix(lines[2], "! 1 abandoned image") || !strings.HasSuffix(lines[3], "…") {
+		if !strings.HasPrefix(lines[2], "! Operation history") || !strings.HasSuffix(lines[3], "…") {
 			t.Errorf("the clipped note lost its opening or omission mark:\n%s", out)
 		}
 	})

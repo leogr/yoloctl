@@ -1,6 +1,6 @@
 # Automatic VM storage cleanup
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. nerdctl image identity re-read at `fcd4a112` and accompanying changes. Build preflight waiting re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. nerdctl image identity re-read at `fcd4a112` and accompanying changes. Build preflight waiting re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Automatic cleanup output and partial-removal errors re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] Lima deployment and Firecracker guest boot configure the rootful BuildKit containerd worker
 in namespace `default`. GC targets 10% of root capacity, capped at 4 GiB,
@@ -68,17 +68,24 @@ remeasured until they reach the [build admission reserve](build-reserve.md)
 or two minutes elapse. Persistent shortage reports measured free and required
 space and releases the cleanup guard. Caller cancellation ends the wait
 earlier. Cleanup targets stay uncapped. Shared-layer totals are not physical
-recovery measurements. [7](#source-7) [9](#source-9) [16](#source-16)
+recovery measurements. Automatic cleanup logs its aggregate result at info
+and individual removed refs at debug. If the pass fails after removing
+images, its error retains the original cause and the count already removed.
+Explicit `image prune` reports individual removed refs at info.
+[7](#source-7) [9](#source-9) [16](#source-16) [37](#source-37)
 
 [FACT] A returned image-preflight refusal reaches the requesting client with
 its original reason, including measured free/required space. The controller
 reads a bounded JSON result from the fixed worker's private stdout; stderr
 remains journal progress.
 A valid result plus runtime-error exit is a known image-preparation failure,
-without interruption/retry advice. Cancellation, a signal, missing/invalid or
-oversized results, and cleanup-permission failure retain their existing error
-handling. No build starts after refusal. [33](#source-33) [34](#source-34)
-[35](#source-35) [36](#source-36)
+without interruption/retry advice. When preflight returns from canceled
+cleanup, the worker's stderr error includes the cancellation cause and any
+positive image removal count. The worker suppresses the private refusal
+result on cancellation. Signals, missing/invalid or oversized results, and
+cleanup-permission failures keep their existing error paths. No build starts
+after refusal. [7](#source-7) [33](#source-33) [34](#source-34) [35](#source-35)
+[36](#source-36) [38](#source-38)
 
 [FACT] Tests cover retention, partial inventories, both nerdctl identity paths,
 invalid-image repair, cancellation/deadlines, wakeups, delayed reclamation and
@@ -104,7 +111,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L179) — install-service.
 5. <a id="source-5"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L29) — scheduler/worker.
 6. <a id="source-6"></a> [maintenance.go](../../internal/controller/maintenance.go#L9) — admission.
-7. <a id="source-7"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L31) — inventory/preflight.
+7. <a id="source-7"></a> [storage_gc.go](../../cmd/yoloctl/storage_gc.go#L32) — `collectImages`, `nativeStorageCollector`, `collect`, `cleanupRemovalError`, `beforeBuild`.
 8. <a id="source-8"></a> [policy.go](../../internal/storagegc/policy.go#L46) — retention.
 9. <a id="source-9"></a> [container.go](../../internal/container/container.go#L337) — build/pull guards.
 10. <a id="source-10"></a> [policy_test.go](../../internal/storagegc/policy_test.go#L11) — policy tests.
@@ -114,8 +121,8 @@ cancellation; the orphan ledger is separate from receipt retention. See
 14. <a id="source-14"></a> [server.go](../../internal/controller/server.go#L71) — drain/mutations.
 15. <a id="source-15"></a> [storage.go](../../internal/container/storage.go#L27) — snapshot/batch inspection.
 16. <a id="source-16"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L806) — build guard.
-17. <a id="source-17"></a> [image_prune_test.go](../../cmd/yoloctl/image_prune_test.go#L93) — complete inventories.
-18. <a id="source-18"></a> [storage_gc_test.go](../../cmd/yoloctl/storage_gc_test.go#L16) — pressure/remeasurement.
+17. <a id="source-17"></a> [image_prune_test.go](../../cmd/yoloctl/image_prune_test.go#L100) — complete inventories.
+18. <a id="source-18"></a> [storage_gc_test.go](../../cmd/yoloctl/storage_gc_test.go#L18) — pressure/remeasurement.
 19. <a id="source-19"></a> [buildkit_gc_test.go](../../cmd/yoloctl/buildkit_gc_test.go#L16) — rollback/markers.
 20. <a id="source-20"></a> [maintenance tests](../../internal/controller/maintenance_test.go#L10) — admission/cancellation.
 21. <a id="source-21"></a> [OCI 1.1.1 ChainID](https://github.com/opencontainers/image-spec/blob/v1.1.1/identity/chainid.go#L23-L61).
@@ -134,3 +141,5 @@ cancellation; the orphan ledger is separate from receipt retention. See
 34. <a id="source-34"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L218-L225) — worker return publication, verified on `e05d46a4` and accompanying changes.
 35. <a id="source-35"></a> [Subprocess controls](../../cmd/yoloctl/controller_preflight_result_test.go#L1) — returned refusal and interrupted-result boundaries.
 36. <a id="source-36"></a> [Request regression](../../internal/controller/image_failure_test.go#L30) — known-failure propagation without build or retry advice.
+37. <a id="source-37"></a> [Explicit prune](../../cmd/yoloctl/image.go#L69) — `runImagePrune` logs removed refs at info and reports the total on success.
+38. <a id="source-38"></a> [Worker stderr](../../cmd/yoloctl/controller_internal.go#L699-L709) — `controllerInternalStatus` reports the returned error and retains its classified exit status.

@@ -66,3 +66,28 @@ func TestChatConfirmWithdrawsOnlyForTheClickedCard(t *testing.T) {
 		})
 	}
 }
+
+func TestChatRunAndConfirmDispatchWithoutAnExtraNotice(t *testing.T) {
+	for _, a := range []markdownview.Action{
+		{Kind: markdownview.IntentRun, Value: "box list --space trial"},
+		{Kind: markdownview.IntentRun, Value: "box destroy review --space trial", Extra: markdownview.ConfirmExtra("trial/review", "d1", "b1", "container")},
+	} {
+		t.Run(a.Value, func(t *testing.T) {
+			m, _ := readyModel()
+			calls := 0
+			m.opts.Run = func(got markdownview.Action) tea.Cmd {
+				calls++
+				if got != a {
+					t.Fatalf("run action = %+v, want %+v", got, a)
+				}
+				return nil
+			}
+			m.say(levelWarn, "A relevant warning")
+			seq := m.noticeSeq
+			m.runChipIn(a, "card", 5)
+			if calls != 1 || m.noticeSeq != seq || m.notice != "A relevant warning" {
+				t.Fatalf("calls=%d, notice=%q", calls, m.notice)
+			}
+		})
+	}
+}

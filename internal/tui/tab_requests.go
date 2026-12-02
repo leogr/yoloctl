@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -100,9 +99,6 @@ func (m *model) handleTabRequest(r termio.TabRequest, chat bool, from *term.Sess
 	// includes the identities the click just resolved afresh; any change opens
 	// a new guarded attach, which validates again before it touches a session.
 	if t, p := m.findView(openerViewKey(args), live); p != nil {
-		if home != nil && home.Layout.Empty() != nil {
-			m.postTabNotice(home, prettylog.KindNotice, fmt.Sprintf("already open in tab %d", m.tabs.Index(t)+1))
-		}
 		m.activatePane(t, p)
 		return
 	}

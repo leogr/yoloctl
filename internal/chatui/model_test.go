@@ -266,11 +266,15 @@ func TestHistoryBoundKeepsPendingReceipt(t *testing.T) {
 	m, sends := readyModel()
 	paste(m, "unresolved")
 	press(m, tea.KeyEnter, 0)
+	m.say(levelWarn, "A relevant warning")
 	for i := range maxMessages + 10 {
 		m.Update(IncomingMsg{Message: Message{ID: fmt.Sprint(i), Text: "message"}})
 	}
 	if len(m.Messages()) != maxMessages || m.Messages()[0].ClientID != (*sends)[0].ID {
 		t.Fatal("bounded display evicted the pending receipt correlation")
+	}
+	if m.notice != "A relevant warning" || m.noticeLevel != levelWarn {
+		t.Fatalf("display eviction replaced the warning: %q", m.notice)
 	}
 	m.Update(DeliveryMsg{ID: (*sends)[0].ID, State: Confirmed, MessageID: "confirmed"})
 	if m.Draft() != "" {

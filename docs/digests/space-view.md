@@ -1,6 +1,6 @@
 # Live space view
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; scrollbar layout re-read at `85f67be08d8bceefb03db745cad123ea5bbade49` and accompanying changes; canvas.go anchors re-read at `3c7c5f354342cbee98ca04e980dc7d17a05cac06` and accompanying changes; re-read affected cited symbols when changing behavior.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; scrollbar layout re-read at `85f67be08d8bceefb03db745cad123ea5bbade49` and accompanying changes; canvas.go anchors re-read at `3c7c5f354342cbee98ca04e980dc7d17a05cac06` and accompanying changes; re-read affected cited symbols when changing behavior. Attach-request feedback re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Managed room detail re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes.
 
 [FACT] `space view [SPACE]` is a host-only command added beside export and
@@ -97,7 +97,9 @@ attach tabs through the private channel; space view sends plain requests.
 Eligible lifecycle panes use that framing only for retained resume-target
 metadata, which cannot open a tab.
 The view sends `{op, space, box}` lines on it. The TUI accepts only `attach`
-with valid names, then opens or refocuses a `box attach NAME --space SPACE` tab.
+with valid names. It focuses an existing attach, fills an empty pane in the
+requesting tab or opens a new tab. Space view reports a request write failure.
+The host owns the response to a written request.
 Children of the view never inherit that channel or the session channel.
 [18](#source-18) [19](#source-19) [20](#source-20) [2](#source-2)
 
@@ -135,8 +137,8 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L107-L172) — breakpoints and `render`.
 15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1345) — `yoloRow`; `chatRows` at L1020.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
-17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L611-L721) — `mouse`, `activateBox`, `attach`.
-18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L32-L114) — request handler and validation.
+17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L611-L720) — `mouse`, `activateBox`, `attach`.
+18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L31-L110) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L122) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L19-L270) — request wire format.
 21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L68) — popup loading and JSON decoders.
@@ -149,7 +151,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L246-L255) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
-30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L592) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
+30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L593) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L228; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L96-L131) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.

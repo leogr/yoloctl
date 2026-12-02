@@ -1,6 +1,6 @@
 # Agent maintenance and the managed npm prefix
 
-Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes.
+Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] npm is split by role. The package a box's agent profile names
 (`npm_package`, built-in or custom) is installed in `/opt/yoloctl/npm`, owned by
@@ -36,7 +36,9 @@ use. [1](#source-1) [4](#source-4) [5](#source-5) [6](#source-6) [7](#source-7)
 fixed system PATH, that HOME and TMPDIR, the managed prefix and cache, and the
 user and global npmrc files bypassed. Version reads use the managed package's
 `package.json`; a copy in the user prefix never counts, and an unreadable file
-keeps the existing skip notice. Caller cancellation during the version read
+skips the automatic update. A skip from an unavailable profile, release
+source, installed version or final box inspection gives the cause and says
+the operation continues without an update. Caller cancellation during the version read
 or before the install ends the automatic update. Explicit updates reinstall even at the same
 version, which also repairs a cut-off install. The native installer, metadata
 reads and the process probe still run as sandbox with the fixed PATH. Install

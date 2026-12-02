@@ -374,9 +374,10 @@ func TestEmptyPaneTransitions(t *testing.T) {
 	if len(m.tabs.Tabs) != 3 || tab.Layout.Empty() != e {
 		t.Fatal("a request from another tab's pane opens a new tab and leaves the empty pane")
 	}
+	noticeCount := len(m.notices)
 	_, _ = m.Update(tabRequestMsg{req: request, from: view})
-	if m.tabs.Active != 2 || m.noticeText() != "already open in tab 3" || tab.Layout.Empty() != e {
-		t.Fatalf("reuse wins over the empty pane and says where: active %d, %q", m.tabs.Active, m.noticeText())
+	if m.tabs.Active != 2 || len(m.notices) != noticeCount || tab.Layout.Empty() != e {
+		t.Fatalf("reuse focuses the existing view without a notice: active %d, %q", m.tabs.Active, m.noticeText())
 	}
 	m.notices = nil
 	m.tabs.CloseCurrent()

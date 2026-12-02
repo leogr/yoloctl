@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -113,7 +114,8 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 	if migrated {
 		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
 	}
-	cliNotice(logging.Host, "Space %s has selected controller build %s. Checking its boxes.", boot.Name, boot.Bundle)
+	cliNotice(logging.Host, "Checking which boxes in %s need action.", boot.Name)
+	cliLog(slog.LevelDebug, logging.Host, "Selected controller build %s for space %s", boot.Bundle, boot.Name)
 	offer := hostSessionRestartOffer(cmd, boot)
 	offer.drift = func(ctx context.Context, names []string) ([]boxDriftView, error) {
 		var view []boxDriftView

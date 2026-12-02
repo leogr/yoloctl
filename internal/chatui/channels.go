@@ -30,6 +30,7 @@ type messageList struct {
 	lastTranscript []transcriptRow
 	loadingOlder   bool
 	olderRequest   string
+	olderWait      uint64
 	historyEnd     bool
 	olderAt        int
 	olderSkipped   int
@@ -259,7 +260,11 @@ func (m *Model) switchTo(name string) {
 	}
 	m.touch()
 	m.refreshSuggest()
-	m.say(m.membershipLevel(), "Now in "+v.name+m.membershipNote())
+	if note := m.membershipNote(); note != "" {
+		m.say(m.membershipLevel(), "Now in "+v.name+note)
+	} else {
+		m.clearNotice()
+	}
 }
 
 // chooseChannel is the person choosing a channel by hand: the places a jump
@@ -447,9 +452,6 @@ func (m *Model) catalog(msg CatalogMsg) {
 		return
 	}
 	if msg.Generation < m.catalogGeneration {
-		if msg.Read.Link == 0 {
-			m.say(levelWarn, "Ignored an older channel catalog")
-		}
 		return
 	}
 	if msg.RoomID != "" {
@@ -805,7 +807,7 @@ func (m *Model) channelCommand(text string, fields []string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if m.views[name] == nil && len(m.views) >= maxChannels {
-			m.say(levelWarn, fmt.Sprintf("At most %d channels can be open", maxChannels))
+			m.say(levelWarn, fmt.Sprintf("This chat view already has %d channels. Use /channels to switch to one.", maxChannels))
 			return nil, true
 		}
 		if !m.controlReady() {

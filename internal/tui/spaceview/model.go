@@ -710,7 +710,6 @@ func (m *Model) attach(name string) tea.Cmd {
 			m.say("could not open a tab for "+name+": "+err.Error(), true)
 			return nil
 		}
-		m.say("opened "+name+" in a new tab", false)
 		return nil
 	}
 	if m.opts.AttachCmd == nil {

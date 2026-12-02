@@ -1,6 +1,6 @@
 # Native chat UI component
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes. Display-history notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 Editing, submission, drafts and `/away` are in [composer](chat-composer.md);
 Markdown display, code cards, tables and widths in [message display](chat-display.md).
@@ -36,10 +36,11 @@ are revalidated before opening. [3](#source-3) [4](#source-4)
 
 [FACT] PgUp, Ctrl+↑ or the wheel at the top calls `LoadOlder` with the oldest
 ID. Older messages insert in order without unread; one page is outstanding, none
-while disconnected; an empty page ends paging with a top marker. Past display
-bounds a page's oldest messages give way, keeping history contiguous. Display
-eviction past 256 messages/2 MiB/32768 logical lines is visible and keeps
-unresolved correlation. A body past 16384 rows shows a limit notice; its
+while disconnected. A completed unfiltered page clears its own waiting status
+and preserves any newer notice. An empty page ends paging with a top marker.
+Past display bounds a page's oldest messages give way, keeping history
+contiguous. Routine eviction past 256 messages, 2 MiB or 32768 logical lines
+keeps unresolved correlation without adding a notice. A body past 16384 rows shows a limit notice; its
 original stays copyable. [1](#source-1) [5](#source-5)
 
 [FACT] The `chatstream` adapter reports the v2 `ready` limits, then requests
@@ -70,7 +71,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L36) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L36) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `historyPage`, `append`, `evict`.
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L50-L607) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
@@ -89,5 +90,5 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
-14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L580-L583) — Cancel wording.
+14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L575-L578) — Cancel wording.
 15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L550) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.

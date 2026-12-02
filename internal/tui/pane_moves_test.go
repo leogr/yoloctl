@@ -248,7 +248,7 @@ func TestEmptyPaneOnEverySessionPath(t *testing.T) {
 	}
 	m.syncFocus()
 	_, _ = m.Update(tea.PasteMsg{Content: "x"})
-	if m.noticeText() != "nothing takes input here" {
+	if m.noticeText() != "No input target here. Open the palette or focus a live pane." {
 		t.Fatalf("paste is refused: %q", m.noticeText())
 	}
 	er := e.Rect()

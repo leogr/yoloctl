@@ -42,6 +42,12 @@ func TestFollowBrowserPromptRequiresDeliberateVisibleApproval(t *testing.T) {
 			t.Fatalf("approved %#v", msg)
 		}
 	}
+	m.notice = "Previous footer message"
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+	if m.linkPrompt != nil || opened != "" || m.notice != "Previous footer message" {
+		t.Fatalf("Esc changed the footer or opened the URL: %q, %q", m.notice, opened)
+	}
+	m.activateLink(markdownview.Action{Kind: markdownview.IntentURL, Value: "https://example.org"})
 	m.width, m.height = 19, 6
 	if c := key(m, 'o', tea.ModCtrl); c != nil {
 		t.Fatal("approved hidden destination")

@@ -298,6 +298,28 @@ func TestAttachResolvesByAccountAndConfirmsStarts(t *testing.T) {
 	}
 }
 
+func TestAttachConfirmationDismissalsAreQuiet(t *testing.T) {
+	for _, dismiss := range []struct {
+		name string
+		do   func(*Model)
+	}{
+		{"Escape", func(m *Model) { press(m, tea.KeyEscape, 0) }},
+		{"Cancel button", func(m *Model) { m.overlayActivate(1) }},
+	} {
+		t.Run(dismiss.name, func(t *testing.T) {
+			m, _ := readyModel()
+			attached := 0
+			m.opts.Attach = func(AttachTarget) tea.Cmd { attached++; return nil }
+			m.openOverlay(overlayState{kind: overlayConfirm, target: AttachTarget{Box: "coder"}})
+			before, seq := m.notice, m.noticeSeq
+			dismiss.do(m)
+			if m.overlay != nil || attached != 0 || m.notice != before || m.noticeSeq != seq {
+				t.Fatalf("dismissal: attached=%d, notice=%q, overlay=%+v", attached, m.notice, m.overlay)
+			}
+		})
+	}
+}
+
 func TestSettingsCloseDiscardsNicknameEditAndKeepsDraft(t *testing.T) {
 	for _, editing := range []bool{false, true} {
 		m, _ := readyModel()

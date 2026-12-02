@@ -197,6 +197,40 @@ func TestOlderPagesInsertBeforeHistoryWithoutUnread(t *testing.T) {
 	}
 }
 
+func TestOlderPageEndsOnlyItsOwnWait(t *testing.T) {
+	for _, newer := range []string{"", "A later warning"} {
+		t.Run(fmt.Sprintf("newer=%q", newer), func(t *testing.T) {
+			m, _ := readyModel()
+			var request HistoryRequest
+			m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { request = r; return nil }
+			m.Update(IncomingMsg{Message: Message{ID: "latest", Text: "newest displayed"}})
+			press(m, tea.KeyPgUp, 0)
+			if request.ID == "" || !strings.Contains(view(m), "Loading older history") {
+				t.Fatalf("older page did not start its wait: %+v, %q", request, m.notice)
+			}
+			m.Update(HistoryPageMsg{ID: "stale", Count: 1})
+			if !m.loadingOlder || m.noticeLevel != levelWait || m.notice == "" {
+				t.Fatal("stale page finished the current wait")
+			}
+			if newer != "" {
+				m.say(levelWarn, newer)
+			}
+			m.Update(IncomingMsg{Message: Message{ID: "older", Text: "older displayed", Replay: true, Older: true}})
+			m.Update(HistoryPageMsg{ID: request.ID, Count: 1})
+			got := m.Messages()
+			if len(got) != 2 || got[0].ID != "older" || got[1].ID != "latest" || m.loadingOlder {
+				t.Fatalf("page did not insert the older row and settle: %+v", got)
+			}
+			if m.notice != newer || newer != "" && m.noticeLevel != levelWarn {
+				t.Fatalf("notice after page = %q, want %q", m.notice, newer)
+			}
+			if frame := view(m); m.status.running || strings.Contains(frame, "Loading older history") || strings.Contains(frame, "Loaded 1 older") {
+				t.Fatal("completed page still displays progress or a count")
+			}
+		})
+	}
+}
+
 func TestOlderPagesKeepTheNewestContiguousWithinDisplayBounds(t *testing.T) {
 	for _, bound := range []struct {
 		name  string

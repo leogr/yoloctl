@@ -1,6 +1,6 @@
 # TUI pane requests, attention and shared sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the four exact-session guard flags re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the four exact-session guard flags re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read cited symbols when changing behavior. Attach reuse re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] An attach request from a `space view` or `chat` pane resolves in this
 order:
@@ -19,8 +19,8 @@ order:
    live pane is reused: one whose session is done is skipped even before its
    exit event arrives. It looks in the current tab first, then in tab and
    pane order.
-   When the requesting pane's tab has an empty pane, its notice toast says
-   `already open in tab N` and the empty pane stays.
+   Reuse focuses the existing pane and leaves any empty pane in the
+   requesting tab available.
 2. **Empty pane:** otherwise, if the requesting pane's tab (where it is now)
    has an empty pane, the attach fills it
    ([empty panes and moves](tui-pane-moves.md)).
@@ -89,14 +89,14 @@ Browser and image requests and real host rendering are not covered.
 
 ## Sources
 
-1. <a id="source-1"></a> [Tab requests](../../internal/tui/tab_requests.go#L1-L114) — `tabRequestMsg.from`, `tabRequestHandler`, `handleTabRequest`.
+1. <a id="source-1"></a> [Tab requests](../../internal/tui/tab_requests.go#L1-L110) — `tabRequestMsg.from`, `tabRequestHandler`, `handleTabRequest`.
 2. <a id="source-2"></a> [Empty pane](../../internal/tui/placeholder.go#L35-L53) — `fillPlaceholder`; `Layout.Empty` in panes/layout.go.
 3. <a id="source-3"></a> [Browser requests](../../internal/tui/host_actions.go#L70-L109) — `browserRequest`: badge and mark.
 4. <a id="source-4"></a> [Bells and marks](../../internal/tui/bell.go#L1-L48) — `paneBellMsg`, `paneBellHandler`, `markUnfocused`; exits in tui.go `Update` (`tabExitMsg`).
 5. <a id="source-5"></a> [Mark drawing](../../internal/tui/panes/compose.go#L261-L321) — `drawBar`; cleared by `Layout.SetFocus` and `tabs.Model.Select`.
 6. <a id="source-6"></a> [D1 test](../../internal/tui/pane_session_test.go#L17-L82) — `TestOneSessionInTwoPanesLatestResizeWins`; `TestPanePTYsHaveTheirPaneSize` follows.
 7. <a id="source-7"></a> [Request tests](../../internal/tui/pane_input_test.go#L317) — `TestEmptyPaneTransitions`.
-8. <a id="source-8"></a> [Mark tests](../../internal/tui/pane_input_test.go#L430) — `TestBellAndExitMarkAnUnfocusedPane`; composer `TestComposeAttentionMark`.
+8. <a id="source-8"></a> [Mark tests](../../internal/tui/pane_input_test.go#L431) — `TestBellAndExitMarkAnUnfocusedPane`; composer `TestComposeAttentionMark`.
 9. <a id="source-9"></a> [Holder fixture](../../internal/tui/holder_fixture_test.go#L1-L262) — fake sandbox, `startManagedHolder`, `TestManagedRelayChild`, `managedView`.
 10. <a id="source-10"></a> [Pixel conversion](../../internal/tui/mouse.go#L138-L179) — `deliverMouse`; `TestPixelChildInAnUnfocusedPaneGetsTheCellCentre` in pane_input_test.go.
 11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L581) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.

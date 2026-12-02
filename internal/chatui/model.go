@@ -1174,7 +1174,8 @@ func (m *Model) historyPage(msg HistoryPageMsg) {
 		return // a page this view did not ask for
 	}
 	m.captureAnchor()
-	m.loadingOlder, m.olderRequest = false, ""
+	wait := m.olderWait
+	m.loadingOlder, m.olderRequest, m.olderWait = false, "", 0
 	m.touch()
 	switch {
 	case msg.Count == 0:
@@ -1195,7 +1196,7 @@ func (m *Model) historyPage(msg HistoryPageMsg) {
 		}
 		m.say(levelInfo, fmt.Sprintf("Loaded %d older messages; %d shown by the filter · Page Up loads more", msg.Count, shown))
 	default:
-		m.say(levelInfo, fmt.Sprintf("Loaded %d older messages", msg.Count))
+		m.endWait(wait)
 	}
 }
 
@@ -1249,7 +1250,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 			// Unknown until the next stream lists the room again.
 			m.members, m.rosterSeen = nil, false
 			if m.reconnecting && msg.Err == nil {
-				m.onLive(func() { m.loadingOlder, m.historyEnd = false, false })
+				m.onLive(func() { m.loadingOlder, m.historyEnd, m.olderWait = false, false, 0 })
 			}
 			if m.win != nil {
 				// A window stays like any reading position; its pending
@@ -1879,9 +1880,6 @@ func (m *Model) runChipIn(a action, key string, line int) tea.Cmd {
 	if _, confirm := markdownview.RunConfirm(a.Extra); confirm {
 		m.confirmCount++
 		m.confirmChips = append(m.confirmChips, clickedChip{n: m.confirmCount, channel: m.name, key: key, line: line, act: a})
-		m.say(levelInfo, "Asked this window to confirm: "+a.Value)
-	} else {
-		m.say(levelInfo, "Asked this window to run: "+a.Value)
 	}
 	return m.opts.Run(a)
 }
@@ -2474,7 +2472,7 @@ func (m *Model) scrollUp(rows int) tea.Cmd {
 	}
 	m.loadingOlder, m.olderAt, m.olderSkipped = true, 0, 0
 	m.olderRequest = rand.Text()
-	m.say(levelWait, "Loading older history…")
+	m.olderWait = m.sayWait("Loading older history…")
 	return m.opts.LoadOlder(HistoryRequest{ID: m.olderRequest, Channel: m.name, Before: oldest})
 }
 
@@ -2536,7 +2534,6 @@ func (m *Model) append(msg Message) {
 		bytes -= len(m.messages[i].Text)
 		lines -= logicalLines(m.messages[i].Text)
 		m.evict(i)
-		m.say(levelInfo, "Older display history was evicted; transport history is unchanged")
 	}
 	if len(m.bodyCache) > maxMessages {
 		m.bodyCache = map[string]cachedBody{}
@@ -2631,14 +2628,19 @@ func (m *Model) selectedMessage() *Message {
 // gives arrows and Enter to its actions; the transcript scrolls to keep it
 // in view.
 func (m *Model) selectMessage(delta int) {
+	shown := m.shownIndexes()
+	shownCount := len(shown)
 	// An Activity line is an event line: it is never selected.
-	shown := slices.DeleteFunc(m.shownIndexes(), func(i int) bool { return m.messages[i].Activity != nil })
-	switch {
-	case len(shown) == 0 && len(m.messages) > 0:
-		m.say(levelInfo, "No loaded message matches the filter")
-		return
-	case len(shown) == 0:
-		m.say(levelInfo, "No messages yet")
+	shown = slices.DeleteFunc(shown, func(i int) bool { return m.messages[i].Activity != nil })
+	if len(shown) == 0 {
+		switch {
+		case len(m.messages) == 0:
+			m.say(levelInfo, "No messages yet")
+		case m.filter != nil && shownCount == 0:
+			m.say(levelInfo, "No matches in loaded history. Page Up or clear the filter.")
+		default:
+			m.say(levelInfo, "No selectable messages in loaded history.")
+		}
 		return
 	}
 	// From the current message, or the nearest shown one before it.

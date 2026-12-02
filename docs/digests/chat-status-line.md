@@ -1,6 +1,6 @@
 # Chat status line
 
-Verification: `b0aab37934d95a8e21ebecb4c9e8dc3d54a8afeb` and accompanying changes.
+Verification: `b0aab37934d95a8e21ebecb4c9e8dc3d54a8afeb` and accompanying changes. Older-history wait and browser cancellation re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] The chat's status message sits in the composer's separator line, in
 the byte counter's place, and has priority over it: the counter returns when
@@ -21,12 +21,12 @@ filters](chat-filter.md). [1](#source-1) [2](#source-2) [5](#source-5)
 the label colour, done `✓` green, warning `!` amber bold, error `✗` red bold,
 and a dim spinner for work in progress. Notice and waiting clear like info, at
 the next ordinary key; when any message appears or goes is otherwise unchanged.
-Canceling browser confirmation displays an informational status. [6](#source-6)
+Canceling browser confirmation closes the prompt and keeps the existing status. [6](#source-6)
 Heads-ups that something asked for did not happen (for example `@nick is not
 connected`, a reference the chat cannot open) are notice; joining (also by a
 typed `/join`), opening, checking a box before attaching (also from Your
 call), looking up a posted image, reading newer messages for Your call,
-going back, sending, preparing and reading the clipboard are waiting. When
+going back, loading older history, sending, preparing and reading the clipboard are waiting. When
 such work ends without a message of its own (a page for a question that
 left, an image lookup retired when its channel is left, a check with no answer),
 its waiting message goes, unless a newer one replaced it (`endWait`).
@@ -71,5 +71,5 @@ by default (`TestMain`). [4](#source-4)
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/status_line_test.go#L1) — status_line_test.go, level_glyph_test.go, status_progress_test.go, main_test.go.
 
 5. <a id="source-5"></a> [Reopen footer](../../internal/chatui/reopen.go#L67-L88) — `reopenFooter` draws the existing button and the format hint.
-6. <a id="source-6"></a> [Browser prompt keys](../../internal/chatui/link_prompt.go#L18-L29) — `linkPromptKey` sets the level of the cancellation notice.
-7. <a id="source-7"></a> [Ending a wait](../../internal/chatui/model.go#L762-L776) — `sayWait`, `endWait`; their callers in channels.go (`channelCommand`, `showJoined`), overlay.go (`requestAttachWith`, `attachDone`, `requestOutsideAttach`), posted_pictures.go (`cancelStalePostedLookup`, `postedPictureResult`) and yourcall_state.go (`loadNewer`, `loadAllNewer`, `evidencePage`). The exact attach uses Waiting in overlay.go (`exactAttachResolved`).
+6. <a id="source-6"></a> [Browser prompt keys](../../internal/chatui/link_prompt.go#L18-L27) — `linkPromptKey` dismisses the prompt without changing the status.
+7. <a id="source-7"></a> [Ending a wait](../../internal/chatui/model.go#L762-L776) — `sayWait`, `endWait`; their callers in channels.go (`channelCommand`, `showJoined`), model.go (`scrollUp`, `historyPage`), overlay.go (`requestAttachWith`, `attachDone`, `requestOutsideAttach`), posted_pictures.go (`cancelStalePostedLookup`, `postedPictureResult`) and yourcall_state.go (`loadNewer`, `loadAllNewer`, `evidencePage`). The exact attach uses Waiting in overlay.go (`exactAttachResolved`).

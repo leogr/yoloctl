@@ -122,7 +122,7 @@ func TestPrefixNeverLeaksToAKittyChild(t *testing.T) {
 	_, _ = m.Update(ctrlQ)
 	_, _ = m.Update(key('k', 0, "k"))
 	release(key('k', 0, "k"))
-	if m.prefix == nil || !strings.Contains(ansi.Strip(m.View().Content), "no such pane key") {
+	if m.prefix == nil || !strings.Contains(ansi.Strip(m.View().Content), "Unbound key.") {
 		t.Fatal("an unmapped key keeps the menu open with a notice")
 	}
 	_, _ = m.Update(key(tea.KeyEscape, 0, ""))
@@ -200,7 +200,7 @@ func TestDoublePrefixGoesToTheCapturedSurface(t *testing.T) {
 		m.focusPalette = false
 		_, _ = m.Update(ctrlQ)
 		_, _ = m.Update(ctrlQ)
-		if shownNotice(m) != "nothing takes input here" || m.prefix == nil {
+		if shownNotice(m) != "No input target here. Open the palette or focus a live pane." || m.prefix == nil {
 			t.Fatalf("notice %q", shownNotice(m))
 		}
 	})

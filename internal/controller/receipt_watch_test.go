@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -421,5 +423,38 @@ func TestReceiptWatchOperatorSeesWhatTheHostSees(t *testing.T) {
 	go s.ServeConn(ctx, right, operator)
 	if err := Call(ctx, left, hello(), request("control.receipts"), ClientIO{Out: io.Discard, Err: io.Discard}); err == nil {
 		t.Fatal("control.receipts is no longer host-only")
+	}
+}
+
+func TestReceiptWatchOmitsOrphanCountAndStillChecksInventory(t *testing.T) {
+	jobs, backend := newJobs(t, 1)
+	backend.ignoreCancellation = true
+	defer func() { backend.release <- struct{}{} }()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	pending := acquire(jobs, ctx, recipe("activity-orphan"))
+	take(t, backend.started)
+	cancel()
+	take(t, pending)
+
+	s := jobs.server
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	const orphanCount = "1 abandoned image attempt(s)"
+	if frame := s.watchFrame(); !frame.HistoryComplete || strings.Contains(frame.Note, orphanCount) {
+		t.Fatalf("watch frame with readable orphan inventory: %+v", frame)
+	}
+	if _, summary, err := s.receiptList(true); err != nil || !strings.Contains(summary, orphanCount) {
+		t.Fatalf("explicit list summary = %q, err = %v", summary, err)
+	}
+	bad := filepath.Join(s.Receipts.Dir, "image-orphans", "invalid-entry")
+	if err := os.WriteFile(bad, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if frame := s.watchFrame(); frame.HistoryComplete {
+		t.Fatalf("watch treated unreadable orphan inventory as complete: %+v", frame)
+	}
+	if _, _, err := s.receiptList(true); err == nil {
+		t.Fatal("explicit list ignored an unreadable orphan inventory")
 	}
 }

@@ -153,7 +153,6 @@ func (m *Model) browserKey(k tea.KeyPressMsg) tea.Cmd {
 	switch strings.ToLower(k.Keystroke()) {
 	case "esc", "ctrl+c":
 		m.linkPrompt = nil
-		m.notice = "Browser opening canceled"
 	case "ctrl+o":
 		if m.width >= 20 && m.height >= 7 {
 			u := m.linkPrompt.url

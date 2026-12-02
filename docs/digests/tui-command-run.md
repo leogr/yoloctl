@@ -1,6 +1,6 @@
 # ▶ Run chips for ```yoloctl command cards
 
-Verification: `2397923e8102cba98d46a633cf7cf83bff01fdac` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `2397923e8102cba98d46a633cf7cf83bff01fdac` and accompanying changes; re-read cited symbols when changing behavior. Chat command-card feedback re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] A command card offers **▶ Run** only for a line of a fixed list:
 `box list` (flags `--space`, `--json`, `--running`, `--runtime`, `--state`,
@@ -50,7 +50,8 @@ has none (still checking, a stopped space or box, no ID, the chat server, an
 unverified runtime, too long). [2](#source-2) [5](#source-5)
 
 [FACT] A click sends one `present` request with the line, the shown disk and
-box ID, and a rising count. A press and release must be on the same chip,
+box ID, and a rising count. Chat leaves feedback for a written Run or Confirm
+to the host. A local write failure still appears in chat. A press and release must be on the same chip,
 unchanged in between; Enter on a focused chip runs it once, and a held key
 does nothing. Chat keeps the selected footer action by its ID: a Run that
 appears takes no other action's place, and a selected Run whose target
@@ -84,6 +85,6 @@ and says nothing was run. [9](#source-9) [10](#source-10)
 5. <a id="source-5"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L778) — `verdictRunTarget`, `observeRunTargets`, `runControllerRunTarget`; `runObservation` in presenter_observe.go.
 6. <a id="source-6"></a> [Request](../../internal/termio/tabrequest.go#L129) — `ValidatePresent`, `PresentRequestFits`.
 7. <a id="source-7"></a> [TUI](../../internal/tui/present.go#L51) — `handlePresentRequest`, `startPaneWith`; `viewActionForPane` in reattach.go; tests in present_test.go.
-8. <a id="source-8"></a> [Views](../../internal/chatui/model.go#L1875) — `runChipIn`, the run action; Follow's `activateChipAt` and release check; tests in internal/chatui/run_test.go and internal/followview/run_test.go.
+8. <a id="source-8"></a> [Views](../../internal/chatui/model.go#L1876) — `runChipIn`, the run action; Follow's `activateChipAt` and release check; tests in internal/chatui/run_test.go and internal/followview/run_test.go.
 9. <a id="source-9"></a> [CLI](../../cmd/yoloctl/presenter_run.go#L69) — `claimPresent`, `checkPresentedCommand`, `presentRequest`, `admitPresentedRequest`; `Request.Present`, `Authorize` in internal/controller/protocol.go.
 10. <a id="source-10"></a> [Exec under the lock](../../cmd/yoloctl/space_operation.go#L310) — `validatePresentedBox`, `presentedExecRefusal`; tests in presenter_run_test.go.

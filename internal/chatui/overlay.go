@@ -54,7 +54,6 @@ type overlayState struct {
 func (m *Model) openOverlay(o overlayState) {
 	if m.reference != nil {
 		m.clearReference()
-		m.say(levelInfo, "Stopped opening that message")
 	}
 	m.overlay = &o
 	m.suggest = nil
@@ -307,9 +306,6 @@ func (m *Model) closeOverlay() tea.Cmd {
 	if o.kind == overlayPinned {
 		m.pins.list = nil
 	}
-	if o.kind == overlayConfirm {
-		m.say(levelInfo, "Attach canceled")
-	}
 	return nil
 }
 
@@ -347,7 +343,6 @@ func (m *Model) overlayActivate(button int) tea.Cmd {
 	case overlayConfirm:
 		if button == 1 {
 			m.overlay = nil
-			m.say(levelInfo, "Attach canceled")
 			return nil
 		}
 		target := o.target

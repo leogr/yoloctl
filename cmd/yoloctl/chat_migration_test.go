@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 func TestChatUpgradeProbesPendingServiceBeforeDeclaringCompletion(t *testing.T) {
@@ -152,6 +155,38 @@ func TestSpaceUpgradeStopsBeforeBoxPlanWhenChatMigrationFails(t *testing.T) {
 	err := finishSpaceUpgrade(cmd, &spaceconfig.Bootstrap{Name: "work"}, spaceUpgradeVMResult{})
 	if calls != 1 || !errors.Is(err, failure) {
 		t.Fatalf("upgrade continued after failed migration: %d calls, error %v", calls, err)
+	}
+}
+
+func TestSpaceUpgradeReportsBoxReviewAndKeepsBuildInDebug(t *testing.T) {
+	wire, _ := captureCLIRecords(t)
+	oldView, oldWarning := callControllerView, diskWarningCall
+	t.Cleanup(func() { callControllerView, diskWarningCall = oldView, oldWarning })
+	stop := errors.New("stop after observing the box review")
+	var calls []string
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		calls = append(calls, req.Method)
+		if req.Method == chatMigrateMethod {
+			_, err := io.WriteString(streams.Out, "false")
+			return err
+		}
+		return stop
+	}
+	diskWarningCall = func(context.Context, *spaceconfig.Bootstrap, controller.Request, controller.ClientIO) error {
+		return stop
+	}
+	cmd := newSpaceUpgradeCmd()
+	cmd.SetContext(t.Context())
+	const bundle = "0123456789abcdef0123456789abcdef"
+	err := finishSpaceUpgrade(cmd, &spaceconfig.Bootstrap{Name: "work", Bundle: bundle}, spaceUpgradeVMResult{})
+	if !errors.Is(err, stop) || !slices.Equal(calls, []string{chatMigrateMethod, "box.inventory"}) {
+		t.Fatalf("box review call sequence = %v, error %v", calls, err)
+	}
+	records := readCLIRecords(t, wire)
+	if len(records) != 2 || records[0].Message != "Checking which boxes in work need action." ||
+		!prettylog.Normal.Allows(records[0]) || records[1].Message != "Selected controller build "+bundle+" for space work" ||
+		records[1].Level != slog.LevelDebug || prettylog.Normal.Allows(records[1]) {
+		t.Fatalf("box review notices = %+v", records)
 	}
 }
 

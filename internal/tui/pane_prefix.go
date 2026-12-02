@@ -201,7 +201,7 @@ func (m *model) prefixedKey(k tea.Key) tea.Cmd {
 	switch {
 	case m.panePrefix().matches(k):
 		if p.surface == surfaceNone {
-			m.paneNotice("nothing takes input here")
+			m.paneNotice("No input target here. Open the palette or focus a live pane.")
 			return prefixTick(noticeTime)
 		}
 		m.prefix = nil
@@ -215,7 +215,7 @@ func (m *model) prefixedKey(k tea.Key) tea.Cmd {
 				return m.runBinding(b, k)
 			}
 		}
-		m.paneNotice("no such pane key")
+		m.paneNotice("Unbound key. Choose a pane shortcut from this menu.")
 		return prefixTick(noticeTime)
 	}
 	return nil

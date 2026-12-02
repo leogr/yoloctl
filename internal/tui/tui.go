@@ -1397,7 +1397,7 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			m.edit(func() { m.pal.Insert(msg.Content) })
 			m.refreshSuggestions(true)
 		} else if t := m.tabs.Focused(); t != nil && t.Empty() {
-			m.postNotice(prettylog.KindWarn, "nothing takes input here") // the empty pane's input is the palette
+			m.postNotice(prettylog.KindWarn, "No input target here. Open the palette or focus a live pane.") // the empty pane's input is the palette
 		} else if t != nil && !t.Exited {
 			// Bracket only when the child enabled DECSET 2004
 			// (mode tracker; H2).

@@ -1,6 +1,6 @@
 # Chat jumps to messages
 
-Verification: `0398f1f6638de276139c93675958ecade7782073` and accompanying changes; edge-page row carry re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes.
+Verification: `0398f1f6638de276139c93675958ecade7782073` and accompanying changes; edge-page row carry re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes. Missing-message status re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] A click on a message reference or a reply label goes to that message
 in its channel and selects it (top of the view, message focus, follow off),
@@ -17,8 +17,7 @@ like live ones. The jump completes only with a page holding the exact ID;
 anything else, or Esc meanwhile, leaves the source view and back list as
 they were, and Alt+End or a send cancels it. A fetch shows "Opening that message…" or "Going
 back…"; another unloaded click says "Still opening the previous message";
-absence reads "That message is no longer in the history of your joined
-channels". There is no quote panel. [2](#source-2) [6](#source-6)
+absence reads “Message not found in your joined channels.” There is no quote panel. [2](#source-2) [6](#source-6)
 
 [FACT] A page that meets the live list at its first row, with older rows that
 fit the per-view bounds, goes in front of it. Otherwise it becomes the
@@ -67,10 +66,10 @@ checks that `AFTER` and `BEFORE` exclude their anchor. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Click search](../../internal/chatui/mouse.go#L585-L660) — `showMessage`, `selectHeld`, `selectLoaded`, `channelHolding`; channels.go `showJoined` and `joinSwitch.back` (L608–L626).
+1. <a id="source-1"></a> [Click search](../../internal/chatui/mouse.go#L585-L660) — `showMessage`, `selectHeld`, `selectLoaded`, `channelHolding`; channels.go `showJoined` and `joinSwitch.back` (L610–L628).
 2. <a id="source-2"></a> [Jump fetch](../../internal/chatui/reference_lookup.go#L22-L212) — `referenceLookup`, `lookupReference`, `nextReference`, `referenceResult`, `requestPage`, `windowPage`, `openPage`; the cancels in model.go `jumpToLatest` and `sendDraft`, staging.go `sendStaged`.
 3. <a id="source-3"></a> [Window](../../internal/chatui/window.go#L22-L529) — `window`, `onLive`, `lists`, `holds`, `showWindow`, `endWindow`, `liveJoin`, `mergeable`, `mergeWindow`, `switchAtShared`, `scrollDown`, `windowEdge`, `edgePage`, `windowEvictOne`, `boundWindow`, `release`, `closeWindow`, `heldBeside`, `carryRows`; `showsList` in model.go `evict`; `moveScroll` in render.go L305; `addPresence` and `presenceRows` in presence.go L151–L289; live routing, the disconnect outcome and `scrollUp` in model.go.
-4. <a id="source-4"></a> [Back list](../../internal/chatui/back.go#L13-L200) — `backEntry`, `snapshot`, `pushBack`, `dropBack`, `goBack`, `restore`; Esc in model.go `escape` (L1633–L1661) and message focus (L1722-L1740); the drop at the latest in `Update` (L841–L845); `chooseChannel` in channels.go L267.
-5. <a id="source-5"></a> [Lists](../../internal/chatui/channels.go#L18-L117) — `messageList` embedded in `channelView`; `trimAggregate` and `trimOne` L883–L952.
+4. <a id="source-4"></a> [Back list](../../internal/chatui/back.go#L13-L200) — `backEntry`, `snapshot`, `pushBack`, `dropBack`, `goBack`, `restore`; Esc in model.go `escape` (L1634–L1662) and message focus (L1723-L1741); the drop at the latest in `Update` (L841–L845); `chooseChannel` in channels.go L272.
+5. <a id="source-5"></a> [Lists](../../internal/chatui/channels.go#L18-L118) — `messageList` embedded in `channelView`; `trimAggregate` and `trimOne` L885–L954.
 6. <a id="source-6"></a> [Window pages](../../internal/chatstream/channel_history.go#L30-L325) — `requestHistory`, `wireRequest`, `failHistory`, `finishHistory`, `historyRecord` (a lost edge anchor fails); batch collection in channels_client.go L204-L208; cmd/yoloctl/chat_view.go `history-window` (L1246) and `chatViewMessage` (L1309).
 7. <a id="source-7"></a> [Regressions](../../internal/chatui/window_test.go#L1) — chatui window_test.go and reference_lookup_test.go; chatstream channel_window_test.go and `TestRealAIRCWindowPages`; cmd/yoloctl `TestWindowPageRequestAndConversion`.

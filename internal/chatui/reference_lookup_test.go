@@ -106,12 +106,15 @@ func TestUnloadedReferenceJumpsAcrossJoinedChannels(t *testing.T) {
 	}
 }
 
-func TestReferenceSearchCancelsWhenChannelPickerOpens(t *testing.T) {
+func TestReferenceSearchCancelsWhenAnOverlayOpens(t *testing.T) {
 	m, calls := referenceLookupModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	m.showMessage(refMissing)
 	m.View()
 	m.openHelp() // any panel opened over the view stops the search
+	if m.notice != "" {
+		t.Fatalf("opening the picker left a notice: %q", m.notice)
+	}
 	if len(*calls) != 1 || m.overlay == nil || m.overlay.kind != overlayHelp || m.reference != nil {
 		t.Fatalf("picker did not cancel the request: %+v", *calls)
 	}
@@ -140,7 +143,7 @@ func TestReferenceSearchMissesOnlyAcrossCapturedChannels(t *testing.T) {
 		}
 		m.Update(ReferenceLookupMsg{ID: (*calls)[i].ID, Channel: name})
 	}
-	if len(*calls) != 3 || m.overlay != nil || !strings.Contains(m.notice, noticeMissing) {
+	if len(*calls) != 3 || m.overlay != nil || m.notice != "Message not found in your joined channels." {
 		t.Fatalf("all misses: %+v, %q", *calls, m.notice)
 	}
 }

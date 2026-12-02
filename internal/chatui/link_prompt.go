@@ -24,7 +24,6 @@ func (m *Model) linkPromptKey(k tea.KeyPressMsg) tea.Cmd {
 	switch strings.ToLower(k.Keystroke()) {
 	case "esc", "ctrl+c":
 		m.linkPrompt = nil
-		m.say(levelInfo, "Browser opening canceled")
 	case "ctrl+o":
 		if m.width < 20 || m.height < 7 {
 			return nil // the destination is hidden behind the resize notice

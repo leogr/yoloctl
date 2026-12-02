@@ -833,7 +833,7 @@ func sessionHolderTuning(ctx context.Context, box, space, agent, account string)
 	}
 	expanded, strip, err := session.ExpandBoxTitleTemplate(t.GetBoxTitleTemplate(), box, space, agent, account, icons[agent])
 	if err != nil {
-		cliWarn(logging.Session, "tui.yaml box_title_template or agent_icons is invalid (%v); using the default composition", err)
+		cliWarn(logging.Session, "Using the default tab title. Check box_title_template and agent_icons in tui.yaml: %v", err)
 		expanded, strip = "", ""
 	}
 	return t.Session.RingBufferBytes, expanded, strip

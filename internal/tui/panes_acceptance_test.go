@@ -282,7 +282,7 @@ func TestPanesAcceptanceDriver(t *testing.T) {
 	})
 	// 3. Back to the space view, open an empty pane right of it, return to
 	// the space view and request again: the identical argv is reused (focus
-	// moves to the coder tab) — reuse wins over the empty pane, and says so.
+	// moves to the coder tab) before the empty pane can be filled.
 	send(paletteKey + "\x1b[1;5D") // in the palette, Ctrl+← selects the previous tab
 	await("space-view-again", "Ctrl+Y Ctrl+← returns to the space view tab", func(string) bool {
 		return m.tabs.Focused().Command == "yoloctl space view --space dev"
@@ -297,8 +297,8 @@ func TestPanesAcceptanceDriver(t *testing.T) {
 	})
 	chord("\x1b[D") // ←: back to the space view
 	send("a")
-	await("reuse", "an identical attach is reused: the coder tab is selected, and the status says where", func(s string) bool {
-		return strings.Contains(s, "coder agent: ready") && !strings.Contains(s, "SPACE VIEW") && strings.Contains(s, "already open in tab 2")
+	await("reuse", "an identical attach focuses the existing coder tab", func(s string) bool {
+		return strings.Contains(s, "coder agent: ready") && !strings.Contains(s, "SPACE VIEW") && m.tabs.Active == 1 && len(m.tabs.Tabs) == 2
 	})
 	// 4. Close the coder tab, back to the space view, whose empty pane stayed
 	// through the switches; the request now fills it.
@@ -475,7 +475,7 @@ func TestPanesAcceptanceDriver(t *testing.T) {
 	// its tab.
 	chord("x")
 	await("close-popup", "x on a running command opens the close popup", func(s string) bool {
-		return m.confirm != nil && strings.Contains(s, "╭─ Close pane?") && strings.Contains(s, " Keep   Close ")
+		return m.confirm != nil && strings.Contains(s, "╭─ Close pane?") && strings.Contains(s, " ▸Keep   Close ")
 	})
 	send("y")
 	chord("x")

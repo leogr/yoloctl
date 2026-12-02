@@ -159,8 +159,9 @@ func ptr(s string) *string { return &s }
 func TestCatalogGenerationAndKickAreRespected(t *testing.T) {
 	m, _, actions := channelModel(t)
 	m.Update(CatalogMsg{Generation: 3, Default: "#space", Channels: []ChannelInfo{{Name: "#space"}, {Name: "#build"}, {Name: "#ops"}}})
+	notice := m.notice
 	m.Update(CatalogMsg{Generation: 2, Default: "#space", Channels: []ChannelInfo{{Name: "#space"}}})
-	if strings.Join(m.order, " ") != "#space #build #ops" || !strings.Contains(m.notice, "older channel catalog") {
+	if strings.Join(m.order, " ") != "#space #build #ops" || m.catalogGeneration != 3 || m.notice != notice {
 		t.Fatalf("an older catalog must be ignored: %v %q", m.order, m.notice)
 	}
 	m.Update(MembershipMsg{Channel: "#build", State: "kicked"})
@@ -305,5 +306,38 @@ func TestUnsentAfterDisconnectIsRejectedNotStuck(t *testing.T) {
 	press(m, tea.KeyEnter, 0)
 	if len(*sends) != 2 {
 		t.Fatal("sending must be possible again")
+	}
+}
+
+func TestChannelLimitOffersSwitchingToAnOpenChannel(t *testing.T) {
+	m, _, requests := channelModel(t)
+	for len(m.views) < maxChannels {
+		m.view(fmt.Sprintf("#extra-%d", len(m.views)))
+	}
+	paste(m, "/join unopened")
+	press(m, tea.KeyEnter, 0)
+	want := fmt.Sprintf("This chat view already has %d channels. Use /channels to switch to one.", maxChannels)
+	if len(*requests) != 0 || m.notice != want || m.noticeLevel != levelWarn {
+		t.Fatalf("limit sent a request or lost guidance: %+v, %q", *requests, m.notice)
+	}
+	if err := m.SetDraft("/join build"); err != nil {
+		t.Fatal(err)
+	}
+	press(m, tea.KeyEnter, 0)
+	if len(*requests) != 0 || m.name != "#build" || m.notice != "" {
+		t.Fatalf("expected quiet switch to an open channel: %+v, %s, %q", *requests, m.name, m.notice)
+	}
+}
+
+func TestChannelSwitchClearsPreviousMembershipNotice(t *testing.T) {
+	m, _, _ := channelModel(t)
+	m.Update(MembershipMsg{Channel: "#build", State: "archived"})
+	m.switchTo("#build")
+	if m.notice != "Now in #build (archived: read-only)" {
+		t.Fatalf("exceptional switch needs its state: %q", m.notice)
+	}
+	m.switchTo("#space")
+	if m.notice != "" || m.name != "#space" {
+		t.Fatalf("ordinary switch left a notice: %s %q", m.name, m.notice)
 	}
 }

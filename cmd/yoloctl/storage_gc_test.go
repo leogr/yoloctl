@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -138,8 +140,113 @@ func TestStorageIdleCleanupKeepsBudget(t *testing.T) {
 				return nil
 			},
 		}
-		if err := c.collect(t.Context(), nil); err != nil || pruned != (removed > 0) {
-			t.Fatalf("pruned=%v, %v", pruned, err)
+		if n, err := c.collect(t.Context(), nil); n != removed || err != nil || pruned != (removed > 0) {
+			t.Fatalf("removed=%d, pruned=%v, %v", n, pruned, err)
 		}
+	}
+}
+
+func TestStorageCleanupReportsPartialRemovalOnEachFailure(t *testing.T) {
+	for _, phase := range []struct {
+		name, causeLine string
+	}{
+		{"image", "storage cleanup stopped: remove image B: context canceled"},
+		{"cache", "prune unused build cache: context canceled"},
+		{"disk", "context canceled"},
+	} {
+		t.Run(phase.name, func(t *testing.T) {
+			for _, removed := range []int{0, 1, 2} {
+				read := 0
+				c := storageCollector{
+					disk: func() (storagegc.Disk, error) {
+						read++
+						if phase.name == "disk" && read == 2 {
+							return storagegc.Disk{}, context.Canceled
+						}
+						return storagegc.Disk{Total: 100, Available: 5}, nil
+					},
+					images: func(context.Context, []string) (int, error) {
+						if phase.name == "image" {
+							return removed, fmt.Errorf("remove image B: %w", context.Canceled)
+						}
+						return removed, nil
+					},
+					cache: func(context.Context, uint64) error {
+						if phase.name == "cache" {
+							return context.Canceled
+						}
+						return nil
+					},
+				}
+				want := phase.causeLine
+				switch removed {
+				case 1:
+					want += " (1 image already removed)"
+				case 2:
+					want += " (2 images already removed)"
+				}
+				n, err := c.collect(t.Context(), nil)
+				if n != removed || !errors.Is(err, context.Canceled) || err.Error() != want {
+					t.Errorf("removed %d: collect returned %d and %v, want %q wrapping cancellation", removed, n, err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestStorageBeforeBuildKeepsKnownRemovalsOnCallerCancellation(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		removed   int
+		during    string
+		cancelRun bool
+		want      string
+	}{
+		{"second image", 1, "image", true, "context canceled (1 image already removed)"},
+		{"cache after a removal", 1, "cache", true, "context canceled (1 image already removed)"},
+		{"first image", 0, "image", true, "context canceled"},
+		{"live caller", 1, "image", false, "storage cleanup stopped: remove image B: signal: killed (1 image already removed)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			defer bindCLITestLogger(t, io.Discard)()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			killed := errors.New("signal: killed")
+			stop := func() error {
+				if test.cancelRun {
+					cancel()
+				}
+				return killed
+			}
+			c := storageCollector{
+				disk: func() (storagegc.Disk, error) {
+					return storagegc.Disk{Total: 100, Available: 5}, nil
+				},
+				images: func(context.Context, []string) (int, error) {
+					if test.during == "image" {
+						return test.removed, fmt.Errorf("remove image B: %w", stop())
+					}
+					return test.removed, nil
+				},
+				cache: func(context.Context, uint64) error {
+					if test.during != "cache" {
+						t.Fatal("pruned after image removal failed")
+					}
+					return stop()
+				},
+			}
+			err := c.beforeBuild(ctx, nil, io.Discard)
+			wantCause := killed
+			if test.cancelRun {
+				wantCause = context.Canceled
+			}
+			if !errors.Is(err, wantCause) || err.Error() != test.want {
+				t.Fatalf("preflight error = %v, want %q wrapping %v", err, test.want, wantCause)
+			}
+			var stderr bytes.Buffer
+			if status := controllerInternalStatus(&stderr, err); status != exitRuntime || stderr.String() != "Error: "+test.want+"\n" {
+				t.Fatalf("worker status = %d, stderr = %q", status, stderr.String())
+			}
+		})
 	}
 }

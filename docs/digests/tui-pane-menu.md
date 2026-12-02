@@ -1,6 +1,6 @@
 # TUI pane menu
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; menu rows re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; menu rows re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior. Pane-menu refusal text re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 
 [FACT] The armed pane prefix shows the **pane menu**, a popup titled `panes`
 over the tab area. Its rows come from the key table, grouped: splits, zoom,
@@ -46,8 +46,9 @@ origin. [1](#source-1) [4](#source-4)
 
 [FACT] **Notices (D5):** a refusal while the menu is open, or while one of its
 actions runs (a split below the minimum, `already its own tab`, `no tab N`, a
-busy console for `c`, `nothing takes input here` for a double prefix on an
-exited pane, `no such pane key`), shows in the menu footer for at least 3 s
+busy console for `c`, “No input target here. Open the palette or focus a live
+pane.” for a double prefix without an input target, “Unbound key. Choose a pane
+shortcut from this menu.”), shows in the menu footer for at least 3 s
 and the menu stays open; then the hint `press a key or click`
 returns. Esc, a press outside or a completed action dismiss menu and notice
 together. Host blur, a tab switch or a paste close the menu but move a live

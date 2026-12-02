@@ -181,6 +181,10 @@ func TestFilteredPagingLoadsOlderOnlyOnRequest(t *testing.T) {
 	if out := view(m); len(shownIDs(m)) != 0 || !strings.Contains(out, "0 of 2 loaded messages · Page Up loads older history") || !strings.Contains(out, "✕ All messages") {
 		t.Fatalf("an empty filter must state its scope:\n%s", out)
 	}
+	press(m, tea.KeyUp, tea.ModAlt)
+	if m.notice != "No matches in loaded history. Page Up or clear the filter." {
+		t.Fatalf("no matching messages: %q", m.notice)
+	}
 	press(m, tea.KeyPgUp, 0)
 	if len(requests) != 1 || requests[0].Before != "q1" {
 		t.Fatalf("page before the oldest underlying message: %+v", requests)
