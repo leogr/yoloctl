@@ -32,7 +32,7 @@ listener flags are recorded in [22](#source-22).
 [FACT] A fresh session in an existing container refuses verified recipe-image
 drift before launch, with explicit inspect/recreate guidance. Existing live
 holders remain attachable; inspection failure is not evidence of stale image,
-and genuine agent exit statuses are preserved. [20](#source-20)
+and genuine agent exit statuses are preserved. A managed attach refused by an older holder shows the controller’s drift-specific remedy in its pane. [20](#source-20)
 
 [FACT] New sessions receive the launching host's bounded terminal name/version
 for application preferences. Reattaching preserves the running process's original

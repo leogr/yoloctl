@@ -14,7 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/term"
 )
 
-const rejectedViewMessage = "session build/core mismatch; quit the old agent session and attach again with the selected build, or explicitly restart its box"
+const rejectedViewMessage = "fixture subscription mismatch; quit the old agent session and attach again with the selected build, or explicitly restart its box"
 
 // Speak the real admission protocol over the inherited private descriptor.
 // The diagnostic never comes from PTY stdout or an injected model field.

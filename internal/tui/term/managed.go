@@ -17,6 +17,7 @@ import (
 
 const managedSnapshotFailSafe = 2 * time.Minute
 
+var mismatchExitFailSafe = 2 * time.Minute
 var managedDrainFailSafe = 2 * time.Minute
 var restoreManagedSnapshot = terminal.RestoreSnapshot
 
@@ -106,6 +107,21 @@ func (s *Session) startView(conn *os.File) {
 		})
 		var exit *session.ExitError
 		if err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) && !errors.As(err, &exit) {
+			// On an admission mismatch the relay independently reads the
+			// same refusal. Let the CLI print the controller's drift-based
+			// remedy on the setup PTY and exit with its own status.
+			if !v.active.Load() && errors.Is(err, session.ErrBuildMismatch) {
+				select {
+				case <-s.exited:
+					if s.cmd.ProcessState != nil && s.cmd.ProcessState.ExitCode() > 0 {
+						return
+					}
+				case <-ctx.Done():
+					return
+				case <-time.After(mismatchExitFailSafe):
+					// A broken relay never delivered its command result.
+				}
+			}
 			v.err = err
 			// A failed private stream must not leave a CLI worker waiting forever.
 			// Killing this local client only detaches; the persistent holder survives.

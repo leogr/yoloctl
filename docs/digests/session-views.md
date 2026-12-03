@@ -124,7 +124,7 @@ holder view are unaffected. [24](#source-24)
 8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L54) — private pollable socket pair and inherited descriptor validation.
 9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L378) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
 10. <a id="source-10"></a> [worker.go](../../internal/controller/worker.go#L27) — private worker descriptor and bounded output drain; request validation in `protocol.go`.
-11. <a id="source-11"></a> [managed.go](../../internal/tui/term/managed.go#L62) — private attachment and replica publication; PTY ownership in `session.go` and `emulator.go`.
+11. <a id="source-11"></a> [managed.go](../../internal/tui/term/managed.go#L63) — private attachment and replica publication; PTY ownership in `session.go` and `emulator.go`.
 12. <a id="source-12"></a> [view_test.go](../../internal/controller/view_test.go#L17) — real RPC/worker/PTY stream, status and cancellation tests.
 13. <a id="source-13"></a> [managed_process_test.go](../../internal/tui/term/managed_process_test.go#L23) — inherited-channel fixture, `TestManagedExitFitsLocalViewport`, PTY forgery and typeahead; state contracts in `managed_test.go`.
 14. <a id="source-14"></a> [controller_view_test.go](../../cmd/yoloctl/controller_view_test.go#L19) — shared CLI routing, flags and exit status.

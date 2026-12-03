@@ -59,7 +59,7 @@ command group. Leaving the overlay does not stop that command. [4](#source-4)
 [15](#source-15)
 [19](#source-19)
 
-[FACT] Private attachment failures appear as wrapped palette results. A busy
+[FACT] A managed build mismatch leaves the [resolved remedy](session-remedies.md) in the attach pane. Other private attachment failures appear as wrapped palette results. A busy
 palette command delays their display. Background failures mark their tabs
 without stealing focus. For `session.ErrSessionClosed`, the ended tab or pane
 shows “session ended without an exit status (the box stopped or restarted)” in

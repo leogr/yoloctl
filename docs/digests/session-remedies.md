@@ -85,6 +85,12 @@ owned-setup guard refusing at its fail-safe without launch work, and the offer's
 unavailable, unknown and workload cases. They use fakes; no
 live update was run. [5](#source-5) [6](#source-6)
 
+[FACT] On a managed admission mismatch, the frontend leaves the local attach
+client running to print the controller's remedy on its setup terminal. A normal
+nonzero client exit keeps that diagnostic and its status in the pane. If the
+client hangs after this rejection, the existing failed-stream cleanup takes
+over after a two-minute fail-safe. [12](#source-12) [13](#source-13)
+
 ## Sources
 
 1. <a id="source-1"></a> [View refusals](../../internal/session/view.go#L105-L222) — `Relay` first-frame check, `protocolMismatch`, `foreignHello`, `viewRefusal`; `attachView` at L229 and L298; `buildMismatch` and `holderMismatchReason` in stats.go.
@@ -99,3 +105,6 @@ live update was run. [5](#source-5) [6](#source-6)
 9. <a id="source-9"></a> [Shared diff](../../internal/agentbox/diff.go#L197-L233) — `Diff`, `imageRecreateReason`, `ImageRecreateReason`.
 10. <a id="source-10"></a> [Guard regressions](../../cmd/yoloctl/session_image_test.go#L1) — isolated resolver, live-holder and preserved exit status.
 11. <a id="source-11"></a> [Early recreation](../../cmd/yoloctl/recreate_offer.go#L52-L113) — `offerRecreate`, `boxRecreateOffer`; `refuseRecreateBeforeImageWork` in session_remedy.go; callers in agentbox.go (start, restart), session_client.go (`ensureAgentSession`), chat_runtime.go (`warmChatServer`), controller_client.go (`callControllerTerminal`), chat_open.go and chat.go; regressions in recreate_offer_test.go (main `3736b1c` and accompanying changes).
+
+12. <a id="source-12"></a> [Managed frontend](../../internal/tui/term/managed.go#L110) — `startView` (base `d8e881d3` and accompanying changes).
+13. <a id="source-13"></a> [Private-socket regressions](../../internal/tui/term/managed_process_test.go#L273) — `TestManagedMismatchPreservesAttachRemedy` and `TestPrivateHandshakeFailureDoesNotLeaveCLIHanging` (base `d8e881d3` and accompanying changes).

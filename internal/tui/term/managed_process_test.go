@@ -53,6 +53,27 @@ func TestManagedViewChild(t *testing.T) {
 		}
 		return header[0], p, nil
 	}
+	if mismatch := os.Getenv("YOLOCTL_TEST_VIEW_REMEDY"); mismatch != "" {
+		if mismatch == "protocol" {
+			send('h', []byte{1})
+		} else {
+			send('h', []byte{6})
+			if kind, _, err := recv(); err != nil || kind != 'v' {
+				os.Exit(89)
+			}
+			send('!', []byte("session build/core mismatch"))
+		}
+		// The relay has already observed the rejection. Its controller
+		// result can arrive after the private reader closes the socket.
+		_, _ = io.Copy(io.Discard, f)
+		// Read a byte from the test in place of waiting on the drift resolver.
+		fmt.Fprintln(os.Stderr, "Resolving box drift")
+		if _, err := io.ReadFull(os.Stdin, make([]byte, 1)); err != nil {
+			os.Exit(89)
+		}
+		fmt.Fprintln(os.Stderr, "Box api requires recreation (image: old -> new).")
+		os.Exit(2)
+	}
 	_, _ = os.Stdout.WriteString("untrusted progress\x1b]52;c;")
 	if gate := os.Getenv("YOLOCTL_TEST_VIEW_GATE"); gate != "" {
 		for {
@@ -249,7 +270,41 @@ func TestUnusedPrivateDescriptorDoesNotFailOrdinaryCommand(t *testing.T) {
 	}
 }
 
+func TestManagedMismatchPreservesAttachRemedy(t *testing.T) {
+	for _, mismatch := range []string{"protocol", "build"} {
+		t.Run(mismatch, func(t *testing.T) {
+			s, err := Start(Options{Argv: []string{os.Args[0], "-test.run=^TestManagedViewChild$"},
+				Env:         append(os.Environ(), "YOLOCTL_TEST_VIEW_CHILD=1", "YOLOCTL_TEST_VIEW_REMEDY="+mismatch),
+				TrustedView: true, Rows: 12, Cols: 80})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			awaitInput(t, "relay ready or child reaped", func() bool {
+				select {
+				case <-s.Done():
+					return true
+				default:
+					return strings.Contains(s.GridText(), "Resolving box drift")
+				}
+			})
+			_ = s.SendInput([]byte("r"))
+			<-s.Done()
+			grid := s.GridText()
+			if !strings.Contains(grid, "requires recreation (image: old -> new)") || !strings.Contains(grid, "exit 2") {
+				t.Fatalf("pane lost the attach result: %q", grid)
+			}
+			if err := s.TakeViewError(); err != nil {
+				t.Fatalf("raw refusal would cover the remedy in the palette: %v", err)
+			}
+		})
+	}
+}
+
 func TestPrivateHandshakeFailureDoesNotLeaveCLIHanging(t *testing.T) {
+	previous := mismatchExitFailSafe
+	mismatchExitFailSafe = 30 * time.Millisecond
+	t.Cleanup(func() { mismatchExitFailSafe = previous })
 	s, err := Start(Options{Argv: []string{os.Args[0], "-test.run=^TestManagedViewChild$"}, Env: append(os.Environ(), "YOLOCTL_TEST_VIEW_CHILD=1", "YOLOCTL_TEST_VIEW_BAD_PROTOCOL=1"), TrustedView: true, Rows: 8, Cols: 40})
 	if err != nil {
 		t.Fatal(err)

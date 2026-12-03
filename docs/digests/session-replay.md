@@ -94,11 +94,11 @@ These tests do not establish a live-VM pass or graphical parity.
 7. <a id="source-7"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L238-L326) — native `PassthroughHandler` and bounded control publication.
 8. <a id="source-8"></a> [passthrough_test.go](../../internal/terminal/passthrough_test.go#L11) — receiving-parser query suppression and byte-split UTF-8/control preservation.
 9. <a id="source-9"></a> [terminal_state.go](../../internal/session/terminal_state.go#L9) — evicted-prefix state, bell filter, replay and recovery.
-10. <a id="source-10"></a> [managed.go](../../internal/tui/term/managed.go#L137) — replica publication, canonical geometry and measured metadata.
+10. <a id="source-10"></a> [managed.go](../../internal/tui/term/managed.go#L153) — replica publication, canonical geometry and measured metadata.
 11. <a id="source-11"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L221) — snapshot, mixed-view, clipboard and query-burst regressions.
 12. <a id="source-12"></a> [holder_fanout_test.go](../../internal/session/holder_fanout_test.go#L160) — backpressure, order, queue ownership, exit and shutdown tests.
 13. <a id="source-13"></a> [terminal_state_test.go](../../internal/session/terminal_state_test.go#L73) — overflow, continuation and input-state comparisons.
-14. <a id="source-14"></a> [managed.go](../../internal/tui/term/managed.go#L137) — per-view history cap and typed hold release; native/local separation in `internal/terminal/frame.go:SetHistoryViewLimit`; regressions in `managed_test.go`.
+14. <a id="source-14"></a> [managed.go](../../internal/tui/term/managed.go#L153) — per-view history cap and typed hold release; native/local separation in `internal/terminal/frame.go:SetHistoryViewLimit`; regressions in `managed_test.go`.
 15. <a id="source-15"></a> [attach-mixed.py](../../scripts/smoke/attach-mixed.py#L143) — `prepare_python_probe`, `Driver.start_flood`, `check_live_rejoin`, `wait_audit` and `run`, invoked by `box-attach.sh`.
 16. <a id="source-16"></a> [test_attach_mixed.py](../../scripts/test_attach_mixed.py#L24) — local PTY driver/probe, fragmented repaint/rejoin, canonical/Readline startup and audit negative controls.
 17. <a id="source-17"></a> [attach-probe.py](../../scripts/smoke/attach-probe.py#L20) — guest `run`: raw input, paced output, resize and cursor-reply audit.
