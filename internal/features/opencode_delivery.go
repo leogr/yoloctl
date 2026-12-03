@@ -1,0 +1,39 @@
+package features
+
+import (
+	_ "embed"
+	"fmt"
+	"strings"
+)
+
+const openCodeDeliveryDir = "/usr/local/share/yoloctl/opencode-chat-delivery"
+
+// OpenCodeDeliveryServer is the chat-installed server plugin URI.
+const OpenCodeDeliveryServer = "file://" + openCodeDeliveryDir + "/server.mjs"
+
+//go:embed opencode-delivery-server.mjs
+var openCodeDeliveryServer []byte
+
+//go:embed opencode-delivery-sink.mjs
+var openCodeDeliverySink []byte
+
+//go:embed opencode-delivery.md
+var openCodeDeliveryRecipe []byte
+
+func openCodeDeliveryInstallDockerfile() string {
+	var recipe strings.Builder
+	fmt.Fprintf(&recipe, "RUN <<'OPENCODE_DELIVERY'\n#!/bin/sh\nset -eu\ninstall -d -m 0755 %s\n", openCodeDeliveryDir)
+	for _, file := range []struct {
+		name string
+		data []byte
+	}{
+		{"server.mjs", []byte(strings.Replace(string(openCodeDeliveryServer), "@managed-airc-state-dir@", ManagedAIRCStateDir, 1))},
+		{"sink.mjs", openCodeDeliverySink},
+		{"README.md", openCodeDeliveryRecipe},
+	} {
+		fmt.Fprintf(&recipe, "base64 -d > %s/%s <<'OPENCODE_FILE'\n%sOPENCODE_FILE\nchmod 0444 %s/%s\n",
+			openCodeDeliveryDir, file.name, aircBase64Lines(file.data), openCodeDeliveryDir, file.name)
+	}
+	recipe.WriteString("OPENCODE_DELIVERY")
+	return recipe.String()
+}

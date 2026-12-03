@@ -65,6 +65,22 @@ func TestAIRCReviewedSourceAndPackaging(t *testing.T) {
 	}
 }
 
+func TestAIRCPackagesOpenCodeDeliveryOnPreinstalledBases(t *testing.T) {
+	recipe, err := GenerateDockerfile("base", []string{"yolo.chat.skill", "opencode"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, install, found := strings.Cut(recipe, "ENV PATH="+aircLauncherDir+":$PATH\nRUN <<'OPENCODE_DELIVERY'\n")
+	if !found {
+		t.Fatal("OpenCode delivery install is missing outside the AIRC revision guard")
+	}
+	for _, name := range []string{"server.mjs", "sink.mjs", "README.md"} {
+		if !strings.Contains(install, "chmod 0444 "+openCodeDeliveryDir+"/"+name+"\n") {
+			t.Errorf("the packaged %s is missing or writable", name)
+		}
+	}
+}
+
 // Installing the client/recipe must not start an app server, subscriber or
 // select a new delivery route for an existing Codex session.
 func TestAIRCCodexDeliveryRemainsOptIn(t *testing.T) {

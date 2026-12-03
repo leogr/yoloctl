@@ -112,7 +112,7 @@ ENV PATH=%s:$PATH`, manifest.Revision, amd64.URL, amd64.SHA256, arm64.URL, arm64
 		aircClaudePlugin, aircClaudePlugin, aircClaudePlugin, aircClaudeSettingsJSON(), aircClaudeSettings,
 		manifest.Revision, aircLauncherDir, aircLauncherDir, aircBase64Lines([]byte(aircLauncherScript(aircBinary))), aircLauncherDir,
 		aircLauncherDir)
-	return install
+	return install + "\n" + openCodeDeliveryInstallDockerfile()
 }
 
 // aircBase64Lines wraps embedded file bytes for a Dockerfile heredoc.

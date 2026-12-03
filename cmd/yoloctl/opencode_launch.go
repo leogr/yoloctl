@@ -11,8 +11,12 @@ import (
 )
 
 func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool) *agentprofile.Profile {
-	if !observed || p.Session.RecordIDFormat() != agentprofile.SessionIDFormatOpenCode ||
-		p.PushFeature() != features.OpenCodeObserveFeature {
+	if p.Session.RecordIDFormat() != agentprofile.SessionIDFormatOpenCode {
+		return p
+	}
+	resume := observed && p.PushFeature() == features.OpenCodeObserveFeature
+	delivery := slices.Contains(cfg.Features, "yolo.chat.skill") || slices.Contains(p.RequiresFeatures, "yolo.chat.skill")
+	if !resume && !delivery {
 		return p
 	}
 	out := *p
@@ -21,20 +25,29 @@ func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observ
 		out.LaunchEnv = make(map[string]string)
 	}
 
-	const tui = "OPENCODE_TUI_CONFIG"
-	if _, set := cfg.Env[tui]; !set {
-		if _, set := out.LaunchEnv[tui]; !set {
-			out.LaunchEnv[tui] = features.OpenCodeTUIConfig
+	if resume {
+		const tui = "OPENCODE_TUI_CONFIG"
+		if _, set := cfg.Env[tui]; !set {
+			if _, set := out.LaunchEnv[tui]; !set {
+				out.LaunchEnv[tui] = features.OpenCodeTUIConfig
+			}
 		}
 	}
 	const config = "OPENCODE_CONFIG_CONTENT"
-	if merged, ok := openCodeConfigPlugin(out.LaunchEnv[config], features.OpenCodeResumeServer); ok {
+	var plugins []string
+	if resume {
+		plugins = append(plugins, features.OpenCodeResumeServer)
+	}
+	if delivery {
+		plugins = append(plugins, features.OpenCodeDeliveryServer)
+	}
+	if merged, ok := openCodeConfigPlugin(out.LaunchEnv[config], plugins...); ok {
 		out.LaunchEnv[config] = merged
 	}
 	return &out
 }
 
-func openCodeConfigPlugin(content, plugin string) (string, bool) {
+func openCodeConfigPlugin(content string, requested ...string) (string, bool) {
 	config := make(map[string]json.RawMessage)
 	if content != "" && (json.Unmarshal([]byte(content), &config) != nil || config == nil) {
 		return "", false
@@ -43,20 +56,25 @@ func openCodeConfigPlugin(content, plugin string) (string, bool) {
 	if raw, ok := config["plugin"]; ok && json.Unmarshal(raw, &plugins) != nil {
 		return "", false
 	}
-	entry, _ := json.Marshal(plugin)
-	if !slices.ContainsFunc(plugins, func(raw json.RawMessage) bool {
-		var uri string
-		if json.Unmarshal(raw, &uri) != nil {
-			var tuple []json.RawMessage
-			if json.Unmarshal(raw, &tuple) == nil && len(tuple) > 0 {
-				_ = json.Unmarshal(tuple[0], &uri)
-			}
+	for _, plugin := range requested {
+		if slices.ContainsFunc(plugins, func(raw json.RawMessage) bool { return openCodePluginURI(raw) == plugin }) {
+			continue
 		}
-		return uri == plugin
-	}) {
+		entry, _ := json.Marshal(plugin)
 		plugins = append(plugins, entry)
 	}
 	config["plugin"], _ = json.Marshal(plugins)
 	raw, err := json.Marshal(config)
 	return string(raw), err == nil
+}
+
+func openCodePluginURI(raw json.RawMessage) string {
+	var uri string
+	if json.Unmarshal(raw, &uri) != nil {
+		var tuple []json.RawMessage
+		if json.Unmarshal(raw, &tuple) == nil && len(tuple) > 0 {
+			_ = json.Unmarshal(tuple[0], &uri)
+		}
+	}
+	return uri
 }

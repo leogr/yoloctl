@@ -149,6 +149,16 @@ anything it was still sending becomes uncertain, and it does not reconnect.
 **Cancel** closes the new view. A different account holding the nickname is an
 ordinary registration failure (433).
 
+Managed OpenCode installs its delivery plugin with `yolo.chat.skill`. After
+connecting `space`, call `airc_listen_here` in a normal turn in the intended
+conversation, including after a restart. `airc status space` shows the named
+client's delivery consumer. The listener submits each mention batch to the
+bound root with synchronous `session.prompt`, including during an active turn.
+A successful SDK return lets AIRC accept the batch. A request failure leaves
+it pending and stops delivery. The tool gives the recipe for stopping and
+resolving a pending AIRC batch. Existing chat boxes receive the standard explicit
+recreation offer for the changed image. [OpenCode delivery](digests/opencode-chat-delivery.md)
+
 An operator can enroll and connect in one command:
 
 ```sh
@@ -463,7 +473,7 @@ consumer in the same connection, prints one `AIRC delivery stopped: …` line;
 then use the wait recipe until the next session start.
 The installed `references/claude.md` gives the recipe and recovery.
 
-For other harnesses, `airc wait work --deliver --wake mentions` returns the
+For harnesses without a delivery integration, the AIRC wait recipe can return a
 triggering batch. A plain `airc wait work` waits for unread messages and critical
 events without consuming them or replacing `read --again`. Use `--wake mentions`
 for addressed messages or `--wake all` for all retained events. Channel messages
@@ -488,8 +498,9 @@ handle and its observed completion. It replaces repeated inline state-file
 editing, but neither launches a listener nor verifies that a model will wake.
 See `references/monitor.md` beside the installed skill for its commands.
 
-The helper above is for legacy wait recipes; the Codex and Claude subscribers do
-not use it. Direct delivery was checked in one Codex 0.163.0 TUI/Sol-low configuration,
+The monitor helper is for retained wait jobs. Managed OpenCode uses the
+subscriber started by `airc_listen_here`. Direct delivery was checked in one
+Codex 0.163.0 TUI/Sol-low configuration,
 including a queued follow-up during a running shell command and no receive/rearm
 tool calls. Other harnesses, reconnect/failure cases and the rebuilt feature image
 were not established by that live check. See the installed `references/codex.md`

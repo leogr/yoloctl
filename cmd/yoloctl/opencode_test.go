@@ -224,6 +224,60 @@ func TestOpenCodeLaunchRequiresObservationAndReporter(t *testing.T) {
 	}
 }
 
+func TestOpenCodeLaunchAddsChatPluginIndependently(t *testing.T) {
+	profile, err := agentprofile.Lookup("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.LaunchEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
+	cfg := &agentbox.Config{Features: []string{"yolo.chat.skill"}}
+	for _, observed := range []bool{false, true} {
+		launch := openCodeLaunchProfile(profile, cfg, observed)
+		content := launch.LaunchEnv["OPENCODE_CONFIG_CONTENT"]
+		if !strings.Contains(content, `[["file:///owner.mjs",{"mode":"keep"}]`) ||
+			!strings.Contains(content, `"share":"disabled"`) || strings.Count(content, features.OpenCodeDeliveryServer) != 1 ||
+			strings.Contains(content, features.OpenCodeResumeServer) != observed {
+			t.Fatalf("observed %t config = %q", observed, content)
+		}
+		if again, ok := openCodeConfigPlugin(content, features.OpenCodeDeliveryServer); !ok || again != content {
+			t.Fatalf("composing already installed delivery changed the config: %q → %q", content, again)
+		}
+	}
+	if strings.Contains(profile.LaunchEnv["OPENCODE_CONFIG_CONTENT"], features.OpenCodeDeliveryServer) {
+		t.Fatal("modified the original profile")
+	}
+}
+
+func TestOpenCodeManualLaunchComposesChatDelivery(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	for _, chat := range []bool{false, true} {
+		cfg := &agentbox.Config{
+			Name: "open", Agent: "opencode", Account: "shared",
+			AgentSession:   &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual},
+			AgentExtraArgs: []string{"--session", "ses_0123456789abCdEf0123456789"},
+		}
+		if chat {
+			cfg.Features = []string{"yolo.chat.skill"}
+		}
+		tracking, _, err := sessionTrackingFor(cfg)
+		if err != nil || tracking != nil {
+			t.Fatalf("manual session should use the untracked launch: %v, %v", tracking, err)
+		}
+		argv, err := resolveSessionArgv("work", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		command := strings.Join(argv, " ")
+		pluginCount := strings.Count(command, features.OpenCodeDeliveryServer)
+		if (pluginCount == 1) != chat || pluginCount > 1 ||
+			strings.Contains(command, features.OpenCodeResumeServer) ||
+			strings.Contains(command, "OPENCODE_TUI_CONFIG=") ||
+			!slices.Equal(argv[len(argv)-len(cfg.AgentExtraArgs):], cfg.AgentExtraArgs) {
+			t.Fatalf("manual launch with chat=%t: %q", chat, argv)
+		}
+	}
+}
+
 func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	f := newObserveFixture(t)
 	cfg := &agentbox.Config{Name: "open", Space: "work", Agent: "opencode", Account: "shared", AgentExtraArgs: []string{"./project", "--model", "test/smoke"}}
