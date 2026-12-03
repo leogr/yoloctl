@@ -9,7 +9,7 @@ const (
 	Role         = "/usr/local/share/yoloctl/role"
 	RolePrompt   = Role + "/AGENTS.md"
 	TeamName     = "yolo-team"
-	OperatorName = "yolo-box-operator"
+	OperatorName = "yolo-space-operator"
 	TeamFeature  = "yolo.team.skill"
 )
 

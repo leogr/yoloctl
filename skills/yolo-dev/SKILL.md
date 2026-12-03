@@ -47,7 +47,7 @@ is unclear; **Build** is implementation, **binary build** is compilation.
 [Shared chat guidance](../../assets/team/yolo-team/references/chat.md) covers
 AIRC routing and quick replies. The installed `airc` skill owns the listener and
 transport procedures. Authorized operator work uses the installed
-`yolo-box-operator` skill and the [operator contract](../../docs/digests/operator.md).
+`yolo-space-operator` skill and the [operator contract](../../docs/digests/operator.md).
 
 Keep native VM/account state and necessary caches in their supported native
 locations. Retain development evidence in the coordinator's canonical task

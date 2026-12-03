@@ -56,6 +56,9 @@ func publishBoxSkills(root string) error {
 			if err := safepath.WriteFile(dest, "SKILL.md", []byte(assets.BoxOperatorSkill), 0o644); err != nil {
 				return err
 			}
+			if err := retireBoxOperatorSkill(folder); err != nil {
+				return err
+			}
 		}
 	}
 	prompt, err := assets.BoxTeamSkill.ReadFile("team/default-prompt/AGENTS.md")
@@ -73,6 +76,10 @@ func ensureBoxSkillDirectory(path string) error {
 	if err := os.Mkdir(path, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
+	return checkBoxSkillDirectory(path)
+}
+
+func checkBoxSkillDirectory(path string) error {
 	var st unix.Stat_t
 	if err := unix.Lstat(path, &st); err != nil {
 		return err
@@ -81,4 +88,20 @@ func ensureBoxSkillDirectory(path string) error {
 		return fmt.Errorf("unsafe box skills directory: %s", path)
 	}
 	return nil
+}
+
+// Remove the previous publication without replacing the mounted skill set.
+func retireBoxOperatorSkill(folder string) error {
+	old := filepath.Join(folder, "yolo-box-operator")
+	if err := checkBoxSkillDirectory(old); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	page := filepath.Join(old, "SKILL.md")
+	if err := unix.Unlink(page); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return &os.PathError{Op: "unlink", Path: page, Err: err}
+	}
+	return os.Remove(old)
 }

@@ -41,6 +41,25 @@ with tempfile.TemporaryDirectory() as temp:
             patch("os.access", return_value=True):
         exec(source, {})
         assert json.loads(settings.read_text()) == {"modelProvider":"gemini", "customSetting":True}
+    # Simulate the read-only helper projection without changing the host.
+    managed = pathlib.Path("/opt/yoloctl/helper/skill")
+    operator_home = home / "operator"
+    skills = operator_home / ".gemini/antigravity-cli/skills"
+    skills.mkdir(parents=True)
+    old = skills / "yolo-box-operator"
+    new = skills / "yolo-space-operator"
+    old.symlink_to(managed)
+    with patch("pathlib.Path.home", return_value=operator_home), patch("os.execv"), patch.object(sys, "argv", ["agy"]), \
+            patch.object(pathlib.Path, "is_file", lambda path: path == managed / "SKILL.md"):
+        new.mkdir()
+        exec(source, {})
+        assert new.is_dir() and old.readlink() == managed
+        new.rmdir()
+        exec(source, {})
+        assert new.readlink() == managed and not old.is_symlink()
+        old.symlink_to("local-skill")
+        exec(source, {})
+        assert old.readlink() == pathlib.Path("local-skill")
 `
 	if out, err := exec.Command(python, "-I", "-c", program).CombinedOutput(); err != nil {
 		t.Fatalf("agy launcher regression: %v\n%s", err, out)

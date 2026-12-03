@@ -65,7 +65,7 @@ you were granted or which team you belong to.
 | take, split or report work that other agents share, or change a ticket | [references/team.md](references/team.md) |
 | coordinate the team | [references/coordinator.md](references/coordinator.md) |
 | request, run or hand back a stage for a build, test or demo | [references/stage.md](references/stage.md) |
-| start, stop, inspect or drive another box | the separate `yolo-box-operator` skill. It is present only in a box that was given that authority; a `yoloctl` command on the path is not a grant |
+| start, stop, inspect or drive another box | the separate `yolo-space-operator` skill. It is present only in a box that was given that authority; a `yoloctl` command on the path is not a grant |
 
 Nothing else needs reading first. A chat being configured, or a role you were
 given, does not mean every page applies to the task in front of you.

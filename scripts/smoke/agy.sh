@@ -60,7 +60,7 @@ assert s["enableTelemetry"] is False and s["enableTerminalSandbox"] is False
 reporter = "/usr/local/libexec/yoloctl/agent-statusline-agy"
 assert os.access(reporter, os.X_OK)
 assert s["statusLine"] == {"type": "command", "command": reporter, "stack_with_default": True}
-skill = root / "antigravity-cli/skills/yolo-box-operator/SKILL.md"
+skill = root / "antigravity-cli/skills/yolo-space-operator/SKILL.md"
 assert skill.is_file()
 try:
     skill.open("a").close()

@@ -7,7 +7,7 @@ scope; a role, copied CLI or mounted socket alone is not a grant.
 
 An in-box DevOps executor must have the `yolo.space.operator` feature and
 current effective operator grant to control the development environment, and
-use the installed `yolo-box-operator` skill. The feature requires operator
+use the installed `yolo-space-operator` skill. The feature requires operator
 authority; the skill explains its use and grants none. An outside executor uses
 verified host authority for the selected host context and operation instead.
 If authority is missing, return that blocker to the coordinator for authorized

@@ -3,6 +3,7 @@
 Verification: `08f48ee0594d1f1543434d89bf948e4b28078d0a` and accompanying box skill delivery changes.
 Workflow pages verified at `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
 Channel setup workflow verified at `b7fc6130` and accompanying changes.
+Operator skill rename verified on `4a7f243c` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill and prompt pages under `/opt/yoloctl/box-skills`. Four
@@ -26,6 +27,13 @@ The account’s normal native state
 mount remains independent. AIRC continues to ship its own skill through
 `yolo.chat.skill`, and the team skill’s chat reference explains quick
 replies. [5](#source-5) [6](#source-6) [7](#source-7) [15](#source-15)
+
+[FACT] The controller publishes `yolo-space-operator` in the operator and
+combined sets and retires the previous name there. Existing operator boxes
+can read the renamed skill in the mounted set immediately after the controller
+update. Old images still point their discovery links at the retired name.
+Explicit recreation installs the new links through the changed image recipe.
+[2](#source-2) [5](#source-5) [15](#source-15) [18](#source-18)
 
 [FACT] The team skill's workflow pages define one default `BOARD.md` with
 In progress, To do and Done tables. The coordinator moves Done rows to
@@ -88,3 +96,4 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L158-L160) — protects the existing container before applying effects.
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L218-L233) — records the mount difference independently of the displayed reason.
+18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.

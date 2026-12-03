@@ -25,7 +25,7 @@ const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks));
-    sawSkill ||= JSON.stringify(body.messages).includes("yolo-box-operator");
+    sawSkill ||= JSON.stringify(body.messages).includes("yolo-space-operator");
     requests++;
     assert.ok(requests <= 2, "unexpected extra model request");
     if (requests === 1 && previousHistory) {

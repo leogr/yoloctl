@@ -86,7 +86,7 @@ can transfer a source declaration snapshot between running controllers.
 [FACT] The embedded guidance lives in the read-only yoloctl skill set of every
 box with the operator grant. Discovery links are installed in Codex's
 administrator skill location, Claude Code's managed skill location and
-`/home/sandbox/.agents/skills/yolo-box-operator`.
+`/home/sandbox/.agents/skills/yolo-space-operator`.
 [1](#source-1) These locations follow the cited upstream documentation;
 the live smoke checks directory writes and read-only guidance, not that
 every future agent release discovers or follows the skill. Guidance is advice;
@@ -106,9 +106,12 @@ controller restart, grant removal, offline errors and VM replacement.
 [3](#source-3) [12](#source-12) [13](#source-13)
 
 [FACT] The agy launcher links the mounted helper guidance into its global
-`~/.gemini/antigravity-cli/skills/yolo-box-operator` location as the sandbox user.
+`~/.gemini/antigravity-cli/skills/yolo-space-operator` location as the sandbox user.
+After installing the renamed link, the launcher removes the old account
+symlink if it points to the same managed guidance. The launcher is part of
+every agy image recipe, so the change also affects agy boxes without the grant.
 An absent helper after revocation leaves an inert link; it never grants authority.
-[15](#source-15)
+[15](#source-15) [31](#source-31) [32](#source-32)
 
 [FACT] Pi discovers the existing user `.agents/skills` mount. No Pi-specific
 mount or account-directory mutation is needed. Its local-provider runtime
@@ -157,3 +160,5 @@ continues to come from the controller grant. [17](#source-17)
 28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
 30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L98-L106) — inventory, exec and attach.
+31. <a id="source-31"></a> [Antigravity launcher](../../internal/features/agy-launch.py#L31) — native-account discovery link and its rename.
+32. <a id="source-32"></a> [Antigravity image recipe](../../internal/features/agy.go#L11-L22) — embeds the launcher.

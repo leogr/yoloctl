@@ -1,5 +1,5 @@
 ---
-name: yolo-box-operator
+name: yolo-space-operator
 description: Inspect, create, run, or manage yoloctl boxes and administer the current space's managed chat for the user's authorized task.
 ---
 

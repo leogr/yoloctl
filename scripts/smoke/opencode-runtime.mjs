@@ -40,7 +40,7 @@ const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks));
-    sawSkill ||= JSON.stringify(body).includes("yolo-box-operator");
+    sawSkill ||= JSON.stringify(body).includes("yolo-space-operator");
     sawPlugin ||= body.messages.some(m => m.role === "system" && JSON.stringify(m.content).includes("yoloctl-plugin-ok"));
     requests++;
     assert.ok(requests <= 2, "unexpected extra model request");

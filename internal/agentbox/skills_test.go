@@ -113,8 +113,12 @@ func TestOperatorSkillDiscoveryInRuntimeImage(t *testing.T) {
 				t.Fatalf("runtime recipe ref = %s, want %s", ref, want)
 			}
 			wantOperator := tc.feature || tc.grant
-			for _, path := range []string{operator.CodexSkill, operator.ClaudeSkill, operator.GeminiSkill} {
-				link := boxskills.Skills + "/" + boxskills.OperatorName + " " + path
+			for _, path := range []string{
+				"/etc/codex/skills/yolo-space-operator",
+				"/etc/claude-code/.claude/skills/yolo-space-operator",
+				"/home/sandbox/.agents/skills/yolo-space-operator",
+			} {
+				link := boxskills.Skills + "/yolo-space-operator " + path
 				if strings.Contains(recipe, link) != wantOperator {
 					t.Errorf("operator discovery link at %s, want present=%v", path, wantOperator)
 				}

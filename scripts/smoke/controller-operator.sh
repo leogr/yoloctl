@@ -42,15 +42,15 @@ native="/mnt/lima-${disk_name}/config"
 fstype="$("$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- findmnt -n -o FSTYPE -T "${native}/space.yaml")"
 [[ "$fstype" == ext4 ]] || smoke_fail "controller config is not on ext4"
 [[ ! -e "${SMOKE_CONFIG_ROOT}/spaces/${SMOKE_SPACE}/boxes/${OP}.yaml" ]] || smoke_fail "host box declaration exists"
-"$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- test -r /etc/codex/skills/yolo-box-operator/SKILL.md
-"$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- test -r /etc/claude-code/.claude/skills/yolo-box-operator/SKILL.md
-"$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- test -r /home/sandbox/.agents/skills/yolo-box-operator/SKILL.md
+"$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- test -r /etc/codex/skills/yolo-space-operator/SKILL.md
+"$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- test -r /etc/claude-code/.claude/skills/yolo-space-operator/SKILL.md
+"$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- test -r /home/sandbox/.agents/skills/yolo-space-operator/SKILL.md
 "$YOLOCTL" box exec "$OP" --space "$SMOKE_SPACE" -- sh -ec '
     mkdir /home/sandbox/.agents/skills/yoloctl-smoke-user
     rmdir /home/sandbox/.agents/skills/yoloctl-smoke-user
-    test ! -w /home/sandbox/.agents/skills/yolo-box-operator/SKILL.md
+    test ! -w /home/sandbox/.agents/skills/yolo-space-operator/SKILL.md
 '
-"$YOLOCTL" box exec "$PLAIN" --space "$SMOKE_SPACE" -- test ! -e /home/sandbox/.agents/skills/yolo-box-operator/SKILL.md
+"$YOLOCTL" box exec "$PLAIN" --space "$SMOKE_SPACE" -- test ! -e /home/sandbox/.agents/skills/yolo-space-operator/SKILL.md
 operator_diff="$("$YOLOCTL" box diff "$OP" --space "$SMOKE_SPACE")"
 [[ "$operator_diff" == "PLAN: no changes" ]] || smoke_fail "operator infrastructure mounts cause drift: $operator_diff"
 host_bundle="$("$YOLOCTL" version --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["bundle"])')"

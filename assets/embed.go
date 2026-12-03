@@ -15,7 +15,7 @@ var VMImageRecipe embed.FS
 
 // BoxOperatorSkill is mounted read-only only into enabled operator boxes.
 //
-//go:embed operator/yolo-box-operator/SKILL.md
+//go:embed operator/yolo-space-operator/SKILL.md
 var BoxOperatorSkill string
 
 // BoxTeamSkill ships the controller's skill pages and startup prompt.

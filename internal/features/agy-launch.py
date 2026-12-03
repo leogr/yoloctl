@@ -35,9 +35,18 @@ if not args or args[0] not in ("--help", "-h", "--version", "help", "update"):
     if (source / "SKILL.md").is_file():
         skills = state / "skills"
         skills.mkdir(exist_ok=True)
+        link = skills / "yolo-space-operator"
         try:
-            (skills / "yolo-box-operator").symlink_to(source, target_is_directory=True)
+            link.symlink_to(source, target_is_directory=True)
         except FileExistsError:
             pass
+        old_link = skills / "yolo-box-operator"
+        if link.is_symlink() and link.readlink() == source and old_link.is_symlink():
+            try:
+                if old_link.readlink() == source:
+                    old_link.unlink()
+            except FileNotFoundError:
+                # Another launcher using the same account has removed it.
+                pass
 
 os.execv("/home/sandbox/.local/share/yoloctl/agy/agy", ["agy", *args])

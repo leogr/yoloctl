@@ -68,7 +68,7 @@ project already set its own) asks the person's computer to open the page.
 ## What you must leave to them
 
 - Starting, stopping, recreating or changing boxes, accounts and the space,
-  unless your box was given that authority (then: the `yolo-box-operator`
+  unless your box was given that authority (then: the `yolo-space-operator`
   skill). Accounts and the space itself always stay with them.
 - Anything that publishes or cannot be undone, until they said yes to that
   thing. A yes for one case is not a yes for the next.

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/assets"
@@ -12,6 +13,15 @@ import (
 
 func TestPublishBoxSkillsKeepsMountedDirectories(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "box-skills")
+	for _, set := range []string{"operator", "both"} {
+		old := filepath.Join(root, set, "yolo-box-operator")
+		if err := os.MkdirAll(old, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(old, "SKILL.md"), []byte("old operator skill"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := publishBoxSkills(root); err != nil {
 		t.Fatal(err)
 	}
@@ -29,6 +39,13 @@ func TestPublishBoxSkillsKeepsMountedDirectories(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s contains %v, want %v", folder, got, want)
+		}
+	}
+	for _, set := range []string{"operator", "both"} {
+		page := filepath.Join(root, set, "yolo-space-operator", "SKILL.md")
+		got, err := os.ReadFile(page)
+		if err != nil || !strings.Contains(string(got), "\nname: yolo-space-operator\n") || string(got) != assets.BoxOperatorSkill {
+			t.Fatalf("%s lacks the embedded renamed operator skill: %v", set, err)
 		}
 	}
 	folder := filepath.Join(root, "both")

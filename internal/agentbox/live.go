@@ -155,8 +155,8 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			// Controller infrastructure, not a declared mount: a container
 			// without it never gains a recreate reason.
 			state.ObservationEnabled = true
-		case m.Destination == operator.HelperMount, m.Destination == operator.CodexSkill,
-			m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill:
+		case m.Destination == operator.HelperMount:
+		case m.Destination == operator.CodexSkill, m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill: // Legacy direct skill mounts.
 		case isBoxSkillMount(m):
 			state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case !c.Privileged && m.Destination == boxcache.Target:
