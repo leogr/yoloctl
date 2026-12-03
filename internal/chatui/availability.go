@@ -51,6 +51,12 @@ func (m *Model) availability(msg AvailabilityMsg) {
 		m.ownReason = ""
 	}
 	m.eachView(func() {
+		m.touch()
+		// Confirmation is followed by a roster for each joined channel.
+		// Keep its previous snapshot for observeMembers to see the change.
+		if msg.State != "unknown" && m.canSend() {
+			return
+		}
 		for i := range m.members {
 			member := &m.members[i]
 			if m.opts.Account != "" && member.Account == m.opts.Account && member.Nick == m.opts.Nick {
@@ -58,7 +64,6 @@ func (m *Model) availability(msg AvailabilityMsg) {
 				member.AwayReason = m.ownReason
 			}
 		}
-		m.touch()
 	})
 }
 

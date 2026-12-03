@@ -119,3 +119,32 @@ func TestOwnAvailabilityAcrossSnapshotsAndConnection(t *testing.T) {
 		t.Fatal("reconnect replayed away")
 	}
 }
+
+func TestOwnAwayAndBackRenderOnceInJoinedChannels(t *testing.T) {
+	m, _, _ := channelModel(t)
+	m.opts.Account = "mh"
+	own := Member{Account: m.opts.Account, Nick: m.opts.Nick}
+	rosters := func() {
+		for _, room := range []string{"#space", "#build"} {
+			m.Update(MembersMsg{Channel: room, Members: []Member{own}})
+		}
+	}
+	rosters()
+	// The driver confirms the command, then publishes each joined roster.
+	m.Update(AvailabilityMsg{State: "away", Reason: "lunch"})
+	own.Away, own.AwayReason = true, "lunch"
+	rosters()
+	m.Update(AvailabilityMsg{State: "back"})
+	own.Away, own.AwayReason = false, ""
+	rosters()
+	rosters()
+	for _, room := range []string{"#space", "#build"} {
+		m.switchTo(room)
+		screen := view(m)
+		for _, line := range []string{"• human is away: lunch", "• human is back"} {
+			if strings.Count(screen, line) != 1 {
+				t.Fatalf("%s: expected one %q in:\n%s", room, line, screen)
+			}
+		}
+	}
+}

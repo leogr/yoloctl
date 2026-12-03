@@ -46,7 +46,10 @@ reason), the first snapshot after connecting is no change, and 200 are kept.
 A connection reports the roster after NAMES (no accounts, nobody away) and
 again after WHO (accounts and away flags), so away and back are changes only
 between two rosters that both know the member's account: connecting writes
-none, and a member without an account gets none. Another connection of an account that stays connected (a
+none, and a member without an account gets none. The person's own confirmation
+precedes the new roster for each joined channel. The view keeps its previous
+roster until that update, so the same comparison writes the person's line.
+[21](#source-21) Another connection of an account that stays connected (a
 second chat view) is neither a join nor a departure; the panel still lists each
 connection. Notices follow the prior message only for scroll position: no
 selection or mention mark, and clicks select nothing. [2](#source-2)
@@ -119,3 +122,5 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 19. <a id="source-19"></a> [Collapsible lists](../../internal/chatui/roster.go#L1) — `panelHeading`, `toggleList`, `channelRail`, `panelTop`, `viewRows`, `participantRows`; panel_focus.go (Ctrl+G: `panelItems`, `focusPanel`, `panelKey`, `panelFollow`); view.go `hitPanelHead`; `panel_collapse_test.go`.
 
 20. <a id="source-20"></a> [Right-click routing](../../internal/chatui/mouse.go#L239-L257) — `details`; `TestRightClickNarrowPanelOverAuthor` in restyle_review_test.go.
+
+21. <a id="source-21"></a> [Own availability](../../internal/chatui/availability.go#L42) — `availability` and `TestOwnAwayAndBackRenderOnceInJoinedChannels` in availability_test.go. The stream order is in internal/chatstream/availability.go L61–83, `availabilityNumeric`. Verified at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
