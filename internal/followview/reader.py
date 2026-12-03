@@ -1,4 +1,4 @@
-# Fixed finite VM reader. Request data is JSON on stdin, never shell source.
+# Fixed VM reader. Request data is JSON on stdin, never shell source.
 import base64
 import hashlib
 import json
@@ -153,9 +153,7 @@ def listing(request):
         os.close(fd)
 
 
-try:
-    signal.alarm(5)
-    request = json.loads(sys.stdin.buffer.read(1 << 20))
+def handle(request):
     if request['op'] == 'read':
         result = read(request)
     elif request['op'] == 'probe':
@@ -186,6 +184,25 @@ try:
         result = read_image(request)
     else:
         raise ValueError('unknown follow operation')
-except Exception as error:
-    result = dict(error=f'{error}; use the direct path within a current grant (symlink components are refused)')
-json.dump(result, sys.stdout, separators=(',', ':'))
+    return result
+
+
+def answer(data, numbered):
+    try:
+        request = json.loads(data)
+        result = handle(request)
+    except Exception as error:
+        result = dict(error=f'{error}; use the direct path within a current grant (symlink components are refused)')
+    if numbered:
+        result['number'] = request['number']
+    return json.dumps(result, separators=(',', ':'))
+
+
+if sys.argv[1:] == ['--stream']:
+    for line in sys.stdin.buffer:
+        signal.alarm(5)
+        print(answer(line, True), flush=True)
+        signal.alarm(0)
+else:
+    signal.alarm(5)
+    sys.stdout.write(answer(sys.stdin.buffer.read(1 << 20), False))

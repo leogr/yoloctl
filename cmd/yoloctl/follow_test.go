@@ -77,9 +77,9 @@ func TestFollowPinsRelativeVMNameAndSpaceAtLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var readSpace string
-	followGrants = func(_ context.Context, space string) ([]string, string, error) {
+	followGrants = func(_ context.Context, space string) (followview.VMAccess, error) {
 		readSpace = space
-		return nil, "", errors.New("grant removed")
+		return followview.VMAccess{}, errors.New("grant removed")
 	}
 	if _, err := selected.Reader.Read(t.Context(), followview.Query{}); err == nil || readSpace != "first" {
 		t.Fatal("changed context redirected the view", readSpace, err)
@@ -89,9 +89,9 @@ func TestHostFollowNeverResolvesASpaceOrVM(t *testing.T) {
 	followSeams(t)
 	var selected followview.Options
 	followDefault = func(context.Context, string) (string, error) { t.Fatal("host read default workdir"); return "", nil }
-	followGrants = func(context.Context, string) ([]string, string, error) {
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
 		t.Fatal("host read grants")
-		return nil, "", nil
+		return followview.VMAccess{}, nil
 	}
 	followCommand = func(context.Context, string, ...string) *exec.Cmd { t.Fatal("host opened VM transport"); return nil }
 	followRun = func(_ context.Context, opts followview.Options) error { selected = opts; return nil }
@@ -144,7 +144,9 @@ func TestFollowCompletionUsesVMListAndNeverHostFallback(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "guest-not-really-host"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	followGrants = func(context.Context, string) ([]string, string, error) { return []string{root}, "", nil }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{root}}, nil
+	}
 	followCommand = func(ctx context.Context, space string, args ...string) *exec.Cmd {
 		if args[0] != "python3" || len(args) != 3 || args[1] != "-c" {
 			t.Fatal("not a fixed script request", args)
@@ -160,7 +162,9 @@ func TestFollowCompletionUsesVMListAndNeverHostFallback(t *testing.T) {
 	if len(out) != 1 || out[0] != root+"/guest-only" || directive&cobra.ShellCompDirectiveNoFileComp == 0 {
 		t.Fatal("not VM-based completion", out, directive)
 	}
-	followGrants = func(context.Context, string) ([]string, string, error) { return nil, "", errors.New("VM stopped") }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{}, errors.New("VM stopped")
+	}
 	out, directive = cmd.ValidArgsFunction(cmd, nil, root+"/g")
 	if len(out) != 0 || directive&cobra.ShellCompDirectiveNoFileComp == 0 {
 		t.Fatal("unavailable VM fell back to host", out, directive)
@@ -169,7 +173,9 @@ func TestFollowCompletionUsesVMListAndNeverHostFallback(t *testing.T) {
 func TestFollowCompletionKeepsGrantRootsWithoutWorkdirAndHostIsExplicit(t *testing.T) {
 	followSeams(t)
 	root := t.TempDir()
-	followGrants = func(context.Context, string) ([]string, string, error) { return []string{root}, "", nil }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{root}}, nil
+	}
 	followDefault = func(context.Context, string) (string, error) {
 		return "", errors.New("settings unavailable")
 	}
@@ -229,11 +235,11 @@ func TestFollowCompletionOpensWorkdirRelativePath(t *testing.T) {
 		}
 		return workdir, nil
 	}
-	followGrants = func(_ context.Context, space string) ([]string, string, error) {
+	followGrants = func(_ context.Context, space string) (followview.VMAccess, error) {
 		if space != "fixed" {
 			t.Fatalf("grants: unexpected space %q", space)
 		}
-		return []string{grant}, "", nil
+		return followview.VMAccess{Roots: []string{grant}}, nil
 	}
 	followCommand = func(ctx context.Context, space string, args ...string) *exec.Cmd {
 		if space != "fixed" {
@@ -311,7 +317,9 @@ func TestFollowCompletionOpensWorkdirRelativePath(t *testing.T) {
 func TestFollowRejectsRelativeVMPathWithoutAbsoluteWorkdir(t *testing.T) {
 	followSeams(t)
 	grant := t.TempDir()
-	followGrants = func(context.Context, string) ([]string, string, error) { return []string{grant}, "", nil }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{grant}}, nil
+	}
 	followCommand = func(context.Context, string, ...string) *exec.Cmd {
 		t.Fatal("invalid workdir reached the guest reader")
 		return nil
@@ -370,8 +378,8 @@ func TestFollowCompletionAdvancesFromGrantRootIntoGuestChildren(t *testing.T) {
 	root := t.TempDir()
 	// A nested grant must not turn selection of the parent root back into a
 	// grant-prefix suggestion instead of listing the selected directory.
-	followGrants = func(context.Context, string) ([]string, string, error) {
-		return []string{root, filepath.Join(root, "nested")}, "", nil
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{root, filepath.Join(root, "nested")}}, nil
 	}
 	calls := 0
 	followCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
@@ -388,7 +396,9 @@ func TestFollowCompletionAdvancesFromGrantRootIntoGuestChildren(t *testing.T) {
 	if calls != 1 || len(out) != 1 || out[0] != root+"/notes.md" || directive&cobra.ShellCompDirectiveNoFileComp == 0 {
 		t.Fatal("selected grant root did not list guest children", calls, out, directive)
 	}
-	followGrants = func(context.Context, string) ([]string, string, error) { return nil, "", errors.New("grant removed") }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{}, errors.New("grant removed")
+	}
 	out, directive = cmd.ValidArgsFunction(cmd, nil, root+"/")
 	if calls != 1 || len(out) != 0 || directive&cobra.ShellCompDirectiveNoFileComp == 0 {
 		t.Fatal("removed grant reached the reader or fell back to host completion", calls, out, directive)
@@ -544,5 +554,47 @@ func TestFollowOpensFileLinksThroughTheClaimedChannel(t *testing.T) {
 	result = followview.ActionResultMsg{}
 	if err := run(t.Context()); err != nil || result.Err == nil || result.Err.Error() != "open local files from the yoloctl TUI" {
 		t.Fatalf("follow outside the TUI: %v, open: %v", err, result.Err)
+	}
+}
+
+func TestFollowPollsReuseTheFirecrackerCommand(t *testing.T) {
+	followSeams(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "file")
+	if err := os.WriteFile(path, []byte("file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	followDefault = func(context.Context, string) (string, error) { return root, nil }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{root}, Disk: "D", Backend: "firecracker"}, nil
+	}
+	starts := 0
+	followCommand = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		starts++
+		return exec.CommandContext(ctx, args[0], args[1:]...)
+	}
+	followRun = func(ctx context.Context, opts followview.Options) error {
+		r := opts.Reader.(followview.VMReader)
+		defer r.Close()
+		r.ReadBudget = 2 * time.Minute
+		for range 3 {
+			s, err := r.Read(ctx, followview.Query{})
+			if err != nil {
+				return err
+			}
+			if s.Disk != "D" || string(s.Data) != "file" {
+				t.Fatalf("disk %q data %q", s.Disk, s.Data)
+			}
+		}
+		return nil
+	}
+	for _, args := range [][]string{{"--space", "dev", path}, {"--space", "dev", "--link-root", root, path}} {
+		starts = 0
+		if err := executeFollow(t, args...); err != nil || starts != 1 {
+			t.Fatalf("follow %v: starts %d err %v", args, starts, err)
+		}
 	}
 }

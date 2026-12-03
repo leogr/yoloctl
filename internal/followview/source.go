@@ -1,8 +1,9 @@
-// Package followview owns finite file reads and the live file viewer. It never
+// Package followview owns file reads and the live file viewer. It never
 // boots a VM or grants access; the CLI supplies the current grant authority.
 package followview
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -152,9 +153,13 @@ func trimWindow(data []byte, start, total int64) ([]byte, int64) {
 	return data, start
 }
 
-// Authority is reread before each finite VM read/list. Roots are declared
-// grants, not an inventory of anything that happens to remain mounted.
-type Authority func(context.Context) ([]string, error)
+// VMAccess describes the one space record selected for this operation.
+type VMAccess struct {
+	Roots   []string
+	Disk    string
+	Backend string
+}
+type Authority func(context.Context) (VMAccess, error)
 type Command func(context.Context, ...string) *exec.Cmd
 
 type VMReader struct {
@@ -162,9 +167,7 @@ type VMReader struct {
 	Path      string
 	Authority Authority
 	Command   Command
-	// Disk, when set, names the disk of the record Authority last read: the
-	// one a read's grants, and so the read, came from.
-	Disk func() string
+	session   *viewSession
 	// ReadBudget bounds one Read; zero means readTry. Tests that make single
 	// reads under load give it their own fail-safe instead.
 	ReadBudget time.Duration
@@ -175,6 +178,7 @@ type VMReader struct {
 const readTry = 7 * time.Second
 
 type guestRequest struct {
+	Number uint64 `json:"number,omitempty"`
 	Query
 	Op             string   `json:"op"`
 	Path           string   `json:"path"`
@@ -184,6 +188,7 @@ type guestRequest struct {
 	Paths          []string `json:"paths,omitempty"`
 }
 type guestResponse struct {
+	Number uint64 `json:"number,omitempty"`
 	Snapshot
 	Image   string            `json:"image,omitempty"` // read-image: the picture's bytes, base64
 	Entries []string          `json:"entries"`
@@ -198,31 +203,94 @@ func (r VMReader) Read(ctx context.Context, q Query) (Snapshot, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	result, err := r.call(ctx, guestRequest{Op: "read", Path: r.Path, Query: q})
-	if err != nil {
-		return Snapshot{}, err
+	if r.session != nil {
+		r.session.mu.Lock()
+		defer r.session.mu.Unlock()
+		if r.session.closed {
+			return Snapshot{}, os.ErrClosed
+		}
 	}
-	s := result.Snapshot
+	snapshot, retry, err := r.readOnce(ctx, q)
+	if retry && ctx.Err() == nil {
+		snapshot, _, err = r.readOnce(ctx, q)
+	}
+	return snapshot, err
+}
+
+func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error) {
+	access, err := r.Authority(ctx)
+	if err != nil {
+		if r.session != nil {
+			r.session.drop(ctx)
+		}
+		return Snapshot{}, false, err
+	}
+	conn := r.session
+	if conn != nil && conn.process != nil && (access.Backend != "firecracker" || access.Disk != conn.disk) {
+		conn.drop(ctx)
+	}
+	req := guestRequest{Op: "read", Path: r.Path, Query: q}
+	kept := conn != nil && access.Backend == "firecracker"
+	reused := kept && conn.process != nil
+	if kept {
+		conn.number++
+		req.Number = conn.number
+	}
+	input, err := r.requestBytes(req, access.Roots)
+	if err != nil {
+		return Snapshot{}, false, err
+	}
+	var result guestResponse
+	if kept {
+		if !reused {
+			conn.process, err = startViewProcess(r.Command, ctx)
+			if err != nil {
+				return Snapshot{}, false, err
+			}
+			conn.disk = access.Disk
+		}
+		result, err = conn.process.exchange(ctx, input, req.Number)
+	} else {
+		result, err = r.finite(ctx, input, replyLimit)
+	}
+	if err == nil && result.Error != "" {
+		return Snapshot{}, false, errors.New(result.Error)
+	}
+	if err == nil {
+		err = checkSnapshot(result.Snapshot, q)
+	}
+	if err != nil {
+		if kept {
+			process := conn.process
+			conn.drop(ctx)
+			if detail := strings.TrimSpace(process.diagnostic.String()); detail != "" && ctx.Err() == nil {
+				err = fmt.Errorf("%w: %s", err, detail)
+			}
+		}
+		return Snapshot{}, reused, err
+	}
+	result.Disk = access.Disk
+	return result.Snapshot, false, nil
+}
+
+func checkSnapshot(s Snapshot, q Query) error {
 	expectedKey := fmt.Sprintf("%d:%d:%d:%s", s.Start, s.End, boolInt(s.Large), s.Hash)
 	digest, decodeErr := hex.DecodeString(s.Hash)
 	if decodeErr != nil || len(digest) != sha256.Size || s.Key != expectedKey || (!s.Changed && s.Key != q.Previous) {
-		return Snapshot{}, errors.New("invalid follow change signature")
+		return errors.New("invalid follow change signature")
 	}
 	if s.Size < 0 || s.Start < 0 || s.End < s.Start || s.End > s.Size || s.End-s.Start > WholeBytes || (s.Large && s.End-s.Start > WindowBytes) {
-		return Snapshot{}, errors.New("invalid follow file bounds")
+		return errors.New("invalid follow file bounds")
 	}
 	if s.Changed {
 		sum := sha256.Sum256(s.Data)
 		if s.End-s.Start != int64(len(s.Data)) || hex.EncodeToString(sum[:]) != s.Hash {
-			return Snapshot{}, errors.New("follow payload hash/bounds mismatch")
+			return errors.New("follow payload hash/bounds mismatch")
 		}
 	} else if len(s.Data) != 0 {
-		return Snapshot{}, errors.New("unchanged follow response carried data")
+		return errors.New("unchanged follow response carried data")
 	}
-	if r.Disk != nil {
-		s.Disk = r.Disk() // the disk of the record this read's grants came from
-	}
-	return s, nil
+	return nil
 }
 func (r VMReader) List(ctx context.Context, path, prefix string) ([]string, error) {
 	result, err := r.call(ctx, guestRequest{Op: "list", Path: path, Prefix: prefix})
@@ -241,16 +309,29 @@ func (r VMReader) List(ctx context.Context, path, prefix string) ([]string, erro
 	return result.Entries, nil
 }
 func (r VMReader) call(ctx context.Context, req guestRequest) (guestResponse, error) {
-	return r.callLimit(ctx, req, 3<<20)
+	return r.callLimit(ctx, req, replyLimit)
 }
+
+const replyLimit = 3 << 20
 
 // callLimit is call with its own bound on the reply.
 func (r VMReader) callLimit(ctx context.Context, req guestRequest, limit int) (guestResponse, error) {
-	var result guestResponse
-	roots, err := r.Authority(ctx)
+	access, err := r.Authority(ctx)
 	if err != nil {
-		return result, err
+		return guestResponse{}, err
 	}
+	input, err := r.requestBytes(req, access.Roots)
+	if err != nil {
+		return guestResponse{}, err
+	}
+	result, err := r.finite(ctx, input, limit)
+	if err == nil && result.Error != "" {
+		err = errors.New(result.Error)
+	}
+	return result, err
+}
+
+func (r VMReader) requestBytes(req guestRequest, roots []string) ([]byte, error) {
 	allowed := false
 	paths := []string{req.Path}
 	if req.Op == "probe" {
@@ -265,24 +346,61 @@ func (r VMReader) callLimit(ctx context.Context, req guestRequest, limit int) (g
 		}
 	}
 	if !allowed {
-		return result, errors.New("path is outside the current space grants")
+		return nil, errors.New("path is outside the current space grants")
 	}
 	if r.Root != "" {
 		req.NavigationRoot = r.Root
 	}
 	if req.NavigationRoot != "" && (!Within(req.Path, req.NavigationRoot)) {
-		return result, errors.New("path is outside its navigation root")
+		return nil, errors.New("path is outside its navigation root")
 	}
 	req.Roots = roots
 	input, err := json.Marshal(req)
 	if err != nil {
-		return result, err
+		return nil, err
 	}
 	if len(input) > 1<<20 {
-		return result, errors.New("follow request too large")
+		return nil, errors.New("follow request too large")
 	}
+	return input, nil
+}
+
+func (r VMReader) finite(ctx context.Context, input []byte, limit int) (guestResponse, error) {
+	var result guestResponse
 	cmd := r.Command(ctx, "python3", "-c", guestReader)
-	// Own the finite shell/SSH client group; cancellation must not leave its
+	ownReaderGroup(cmd)
+	output := &boundedBuffer{limit: limit}
+	diagnostic := &boundedBuffer{limit: 4096}
+	err := runVMReaderCommand(ctx, cmd, input, output, diagnostic, vmReaderDrainFailSafe)
+	if ctx.Err() != nil {
+		return result, ctx.Err()
+	}
+	if err != nil {
+		return result, fmt.Errorf("VM file reader: %w: %s", err, strings.TrimSpace(diagnostic.String()))
+	}
+	if output.overflow {
+		return result, errors.New("VM file reader response too large")
+	}
+	return decodeResponse(output.text)
+}
+
+func decodeResponse(data []byte) (guestResponse, error) {
+	var result guestResponse
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&result); err != nil {
+		return result, fmt.Errorf("VM file reader response: %w", err)
+	}
+	result.ReceivedBytes = len(data)
+	var extra any
+	if dec.Decode(&extra) != io.EOF {
+		return result, errors.New("extra VM file reader response")
+	}
+	return result, nil
+}
+
+func ownReaderGroup(cmd *exec.Cmd) {
+	// Own the shell/SSH client group; cancellation must not leave its
 	// reader descendants holding the response pipes after this view closes.
 	attr := syscall.SysProcAttr{}
 	if cmd.SysProcAttr != nil {
@@ -300,32 +418,6 @@ func (r VMReader) callLimit(ctx context.Context, req guestRequest, limit int) (g
 		}
 		return err
 	}
-	output := &boundedBuffer{limit: limit}
-	diagnostic := &boundedBuffer{limit: 4096}
-	err = runVMReaderCommand(ctx, cmd, input, output, diagnostic, vmReaderDrainFailSafe)
-	if ctx.Err() != nil {
-		return result, ctx.Err()
-	}
-	if err != nil {
-		return result, fmt.Errorf("VM file reader: %w: %s", err, strings.TrimSpace(diagnostic.String()))
-	}
-	if output.overflow {
-		return result, errors.New("VM file reader response too large")
-	}
-	dec := json.NewDecoder(strings.NewReader(output.String()))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&result); err != nil {
-		return result, fmt.Errorf("VM file reader response: %w", err)
-	}
-	result.ReceivedBytes = len(output.text)
-	var extra any
-	if dec.Decode(&extra) != io.EOF {
-		return result, errors.New("extra VM file reader response")
-	}
-	if result.Error != "" {
-		return result, errors.New(result.Error)
-	}
-	return result, nil
 }
 func Within(path, root string) bool {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(root) {

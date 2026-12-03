@@ -33,7 +33,7 @@ func TestStoppedSpaceViewsUseSelectedFirecrackerInventory(t *testing.T) {
 	if err := firecracker.WriteConfig(dir, vm); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = currentFollowGrants(t.Context(), boot.Name)
+	_, err = currentFollowGrants(t.Context(), boot.Name)
 	var stopped vmapi.SpaceStoppedError
 	if !errors.As(err, &stopped) || string(stopped) != boot.Name {
 		t.Fatalf("follow did not use the stopped Firecracker instance: %v", err)

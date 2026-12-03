@@ -135,7 +135,7 @@ printf '%s\n' '{"name":"yolo-work","status":"Stopped"}' '{"name":"yolo-peer","st
 		t.Fatal(err)
 	}
 	var stopped vmapi.SpaceStoppedError
-	_, _, err := currentFollowGrants(t.Context(), boot.Name)
+	_, err := currentFollowGrants(t.Context(), boot.Name)
 	if !errors.As(err, &stopped) || string(stopped) != boot.Name {
 		t.Fatalf("follow grants should report the exact stopped Lima VM: %v", err)
 	}

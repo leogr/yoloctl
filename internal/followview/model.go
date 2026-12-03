@@ -421,7 +421,13 @@ func New(ctx context.Context, opts Options) *Model {
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, m.poll(), m.work(false, false), m.watchCommands())
 }
-func (m *Model) Close() { m.closed = true; m.jobs.close() }
+func (m *Model) Close() {
+	m.closed = true
+	m.jobs.close()
+	if r, ok := m.opts.Reader.(interface{ Close() }); ok {
+		r.Close()
+	}
+}
 func (m *Model) poll() tea.Cmd {
 	return tea.Tick(time.Second, func(time.Time) tea.Msg { return pollMsg{} })
 }

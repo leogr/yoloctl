@@ -30,7 +30,7 @@ func fixtureDir(t *testing.T) string {
 const readerFailSafe = 2 * time.Minute
 
 func pythonReader(path string, roots func() []string) VMReader {
-	return VMReader{Path: path, ReadBudget: readerFailSafe, Authority: func(context.Context) ([]string, error) { return roots(), nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
+	return VMReader{Path: path, ReadBudget: readerFailSafe, Authority: func(context.Context) (VMAccess, error) { return VMAccess{Roots: roots()}, nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, args[0], args[1:]...)
 	}}
 }
@@ -42,15 +42,12 @@ func writeFixture(t *testing.T, path string, data []byte) {
 }
 
 func TestHostAndVMFollowTheNameAndHashEveryRead(t *testing.T) {
-	for _, vm := range []bool{false, true} {
-		t.Run(map[bool]string{false: "host", true: "vm"}[vm], func(t *testing.T) {
+	for _, mode := range []string{"host", "lima", "firecracker"} {
+		t.Run(mode, func(t *testing.T) {
 			root := fixtureDir(t)
 			path := filepath.Join(root, "file.md")
 			writeFixture(t, path, []byte("middle\n"))
-			var reader Reader = HostReader{Path: path}
-			if vm {
-				reader = pythonReader(path, func() []string { return []string{root} })
-			}
+			reader := fixtureReader(t, mode, path, root)
 			read := func(q Query) Snapshot {
 				t.Helper()
 				s, err := reader.Read(context.Background(), q)
@@ -169,16 +166,13 @@ func TestHostRefusesNonregularWithoutWaitingForAWriter(t *testing.T) {
 }
 
 func TestLargeWindowsRefreshTheOlderRegionAndRespectUTF8(t *testing.T) {
-	for _, vm := range []bool{false, true} {
-		t.Run(map[bool]string{false: "host", true: "vm"}[vm], func(t *testing.T) {
+	for _, mode := range []string{"host", "lima", "firecracker"} {
+		t.Run(mode, func(t *testing.T) {
 			root := fixtureDir(t)
 			path := filepath.Join(root, "large.log")
 			data := bytes.Repeat([]byte("界"), WholeBytes/3+100)
 			writeFixture(t, path, data)
-			var r Reader = HostReader{Path: path}
-			if vm {
-				r = pythonReader(path, func() []string { return []string{root} })
-			}
+			r := fixtureReader(t, mode, path, root)
 			s, err := r.Read(context.Background(), Query{Tail: true})
 			if err != nil {
 				t.Fatal(err)
@@ -276,9 +270,9 @@ func waitForReaderSignal(t *testing.T, ready, done <-chan error) {
 func TestVMReaderReadPropagatesCallerCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	reader := VMReader{Authority: func(readCtx context.Context) ([]string, error) {
+	reader := VMReader{Authority: func(readCtx context.Context) (VMAccess, error) {
 		cancel()
-		return nil, readCtx.Err()
+		return VMAccess{}, readCtx.Err()
 	}}
 	// Cancel after Read has established its poll context, before any child
 	// starts. The operation must observe the caller's cancellation.
@@ -293,7 +287,7 @@ func TestCancellationReapsTheOwnedReader(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var cmd *exec.Cmd
-	r := VMReader{Path: filepath.Join(root, "file"), Authority: func(context.Context) ([]string, error) { return []string{root}, nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
+	r := VMReader{Path: filepath.Join(root, "file"), Authority: func(context.Context) (VMAccess, error) { return VMAccess{Roots: []string{root}}, nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
 		cmd = exec.CommandContext(ctx, "python3", "-c", "import os, signal; os.write(3, b'r'); os.close(3); signal.pause()")
 		cmd.ExtraFiles = []*os.File{notify}
 		return cmd

@@ -52,7 +52,7 @@ func zzStopped(t *testing.T) (*Model, *string) {
 	}
 	m, _ := fileModel(t, text.String(), Markdown)
 	m.opts.Space = "dev"
-	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) ([]string, error) { return nil, vmapi.SpaceStoppedError("dev") }}
+	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) (VMAccess, error) { return VMAccess{}, vmapi.SpaceStoppedError("dev") }}
 	applyWork(t, m, key(m, 'r', 0))
 	if m.stopped == "" || m.bodyHeight() >= m.height-1 {
 		t.Fatalf("fixture: not stopped, or the start command takes no row (body %d of %d)", m.bodyHeight(), m.height)

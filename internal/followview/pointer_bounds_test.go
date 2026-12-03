@@ -20,7 +20,7 @@ func TestFollowStoppedFooterIsNoClickTarget(t *testing.T) {
 	}
 	m, _ := fileModel(t, text.String(), Markdown)
 	m.opts.Space = "dev"
-	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) ([]string, error) { return nil, vmapi.SpaceStoppedError("dev") }}
+	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) (VMAccess, error) { return VMAccess{}, vmapi.SpaceStoppedError("dev") }}
 	applyWork(t, m, key(m, 'r', 0))
 	if m.stopped == "" {
 		t.Fatal("fixture is not stopped")

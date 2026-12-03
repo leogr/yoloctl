@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -164,7 +163,7 @@ Fragments open the file only. A failed read marks the last display stale.
 				workdir = ""
 			}
 			path, err = absoluteFollowPath(args[0], workdir)
-			reader = followVMReader(space, path)
+			reader = followVMReader(space, path).ForView()
 		}
 		if err != nil {
 			return asUserError(err)
@@ -200,7 +199,7 @@ Fragments open the file only. A failed read marks the last display stale.
 			} else {
 				r := followVMReader(space, path)
 				r.Root = linkRoot
-				reader = r
+				reader = r.ForView()
 			}
 		}
 		opts := followview.Options{Reader: reader, Path: path, Workdir: workdir, Space: space, Format: selectedFormat}
@@ -334,50 +333,39 @@ func absoluteFollowPath(value, base string) (string, error) {
 
 // currentFollowGrants is the space's granted roots and the disk of the
 // same host record, the one each read is routed by.
-func currentFollowGrants(ctx context.Context, space string) ([]string, string, error) {
+func currentFollowGrants(ctx context.Context, space string) (followview.VMAccess, error) {
 	boot, err := loadRequiredSpaceBootstrap(space)
 	if err != nil {
-		return nil, "", err
+		return followview.VMAccess{}, err
 	}
 	inst, found, err := vmhost.New().Lookup(ctx, space)
 	if err != nil {
-		return nil, "", err
+		return followview.VMAccess{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, "", err
+		return followview.VMAccess{}, err
 	}
 	if found && inst.Status == "Stopped" && boot.ImageUpdate == nil {
-		return nil, "", vmapi.SpaceStoppedError(boot.Name)
+		return followview.VMAccess{}, vmapi.SpaceStoppedError(boot.Name)
 	}
 	if !found {
-		return nil, "", fmt.Errorf("space %s is not running; start it explicitly", space)
+		return followview.VMAccess{}, fmt.Errorf("space %s is not running; start it explicitly", space)
 	}
 	if inst.Status != "Running" {
-		return nil, "", fmt.Errorf("space %s is not running", space)
+		return followview.VMAccess{}, fmt.Errorf("space %s is not running", space)
 	}
 	roots := make([]string, 0, len(boot.Mounts))
 	for _, mount := range boot.Mounts {
 		roots = append(roots, mount.Source)
 	}
-	return roots, boot.DiskID, nil
+	return followview.VMAccess{Roots: roots, Disk: boot.DiskID, Backend: boot.VM.Backend}, nil
 }
 func followVMReader(space, path string) followview.VMReader {
-	// The disk of the record each read's grants came from: a Run chip in
-	// what that read shows binds to it.
-	var mu sync.Mutex
-	disk := ""
-	return followview.VMReader{Path: path, Authority: func(ctx context.Context) ([]string, error) {
-		roots, d, err := followGrants(ctx, space)
-		mu.Lock()
-		disk = d
-		mu.Unlock()
-		return roots, err
-	}, Command: func(ctx context.Context, args ...string) *exec.Cmd { return followCommand(ctx, space, args...) },
-		Disk: func() string {
-			mu.Lock()
-			defer mu.Unlock()
-			return disk
-		}}
+	return followview.VMReader{
+		Path:      path,
+		Authority: func(ctx context.Context) (followview.VMAccess, error) { return followGrants(ctx, space) },
+		Command:   func(ctx context.Context, args ...string) *exec.Cmd { return followCommand(ctx, space, args...) },
+	}
 }
 
 // followCompletionBudget bounds Tab completion, which fails nothing and must
@@ -402,7 +390,8 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), followCompletionBudget)
 	defer cancel()
-	roots, _, err := followGrants(ctx, space)
+	access, err := followGrants(ctx, space)
+	roots := access.Roots
 	if err != nil || len(roots) == 0 {
 		return nil, directive
 	}

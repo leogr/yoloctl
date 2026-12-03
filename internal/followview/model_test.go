@@ -411,8 +411,8 @@ func TestFollowStoppedSpaceRetainsDisplayAndRecovers(t *testing.T) {
 	m, _ := fileModel(t, strings.Repeat("earlier line\n", 15)+text, Text)
 	reader := m.opts.Reader
 	m.opts.Space = "dev"
-	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) ([]string, error) {
-		return nil, vmapi.SpaceStoppedError("dev")
+	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) (VMAccess, error) {
+		return VMAccess{}, vmapi.SpaceStoppedError("dev")
 	}}
 	applyWork(t, m, key(m, 'r', 0))
 	if !strings.Contains(ansi.Strip(m.View().Content), text) {
@@ -440,8 +440,8 @@ func TestFollowStoppedSpaceCommandWrapsAtSplitWidth(t *testing.T) {
 	const space = "production-eu-west-1"
 	m, _ := fileModel(t, "last file line", Text)
 	m.opts.Space = space
-	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) ([]string, error) {
-		return nil, vmapi.SpaceStoppedError(space)
+	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) (VMAccess, error) {
+		return VMAccess{}, vmapi.SpaceStoppedError(space)
 	}}
 	applyWork(t, m, key(m, 'r', 0))
 	_, cmd := m.Update(tea.WindowSizeMsg{Width: 30, Height: 12})
