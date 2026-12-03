@@ -142,7 +142,7 @@ func TestSpaceUpgradeOldHelperUsesNamedConsent(t *testing.T) {
 			const reason = "OpenShell helper of an earlier yoloctl build"
 			if (err != nil) != (tt.probeErr != nil) || recreated != tt.wantRecreate ||
 				strings.Contains(prompts.String(), "recreate box older? [y/N]") != tt.wantPrompt ||
-				strings.Contains(prompts.String(), reason) != tt.wantPrompt ||
+				strings.Contains(prompts.String(), "notice: host>yoloctl: box runs the "+reason) != tt.wantPrompt ||
 				strings.Contains(logs.String(), reason) != tt.earlier {
 				t.Fatalf("upgrade error %v, replaced %v, prompts %q, logs %q", err, recreated, prompts.String(), logs.String())
 			}
@@ -462,36 +462,44 @@ func TestSpaceUpgradeSelectsThisBuildWithoutStartFlags(t *testing.T) {
 	}
 }
 
-func TestSpaceUpgradeRepeatsEffectsAtNamedPrompt(t *testing.T) {
+func TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt(t *testing.T) {
 	b := upgradeTestBox("sandbox", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	b.Config.Privileged = true
 	d := upgradeTestDrift(b, boxstate.DriftNeedsRecreate)
+	const helperReason = "uses the OpenShell helper of an earlier yoloctl build"
+	d.Reasons = []boxstate.Reason{{Code: boxstate.ReasonHelperRecreate, Message: helperReason}}
 	r := spaceUpgradeRow{box: b, drift: d, action: upgradeRecreate, confirm: true}
-	var out bytes.Buffer
-	consent, err := confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("y\n")), &out, r)
+	var screen bytes.Buffer
+	consent, err := confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("y\n")), &screen, r)
 	if err != nil || consent != upgradeAccepted {
 		t.Fatalf("affirmative answer: %v, %v", consent, err)
+	}
+	out := screen.String()
+	if !strings.Contains(out, "notice: host>yoloctl: "+helperReason) {
+		t.Fatalf("missing prefixed review: %s", out)
 	}
 	for _, want := range []string{
 		"Container-only files are lost", "Workdir, account state and separate cache are kept",
 		"space-VM root",
 	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("prompt lacks %q: %s", want, out.String())
+		if !strings.Contains(out, want) {
+			t.Errorf("prompt lacks %q: %s", want, out)
 		}
 	}
-	if !strings.HasSuffix(out.String(), "recreate box sandbox? [y/N]: ") {
-		t.Fatalf("wrong prompt: %s", out.String())
+	const prompt = "recreate box sandbox? [y/N]: "
+	if !strings.HasSuffix(out, prompt) {
+		t.Fatalf("wrong prompt: %s", out)
 	}
 	b.Config.Privileged = false
 	r.kind = chatServerSession
-	out.Reset()
-	if _, err := confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("n\n")), &out, r); err != nil {
-		t.Fatal(err)
+	screen.Reset()
+	consent, err = confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("n\n")), &screen, r)
+	if err != nil || consent != upgradeDeclined {
+		t.Fatalf("negative answer: %v, %v", consent, err)
 	}
-	if !strings.Contains(out.String(), "Connected clients must reconnect and re-arm") ||
-		strings.Contains(out.String(), "space-VM root") {
-		t.Fatalf("room prompt has the wrong warnings: %s", out.String())
+	out = screen.String()
+	if !strings.Contains(out, "Connected clients must reconnect and re-arm") || strings.Contains(out, "space-VM root") {
+		t.Fatalf("room prompt has the wrong warnings: %s", out)
 	}
 }
 

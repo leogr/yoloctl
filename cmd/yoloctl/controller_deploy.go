@@ -65,7 +65,7 @@ func nativeInfrastructure(ctx context.Context, space, action string, input any, 
 		}
 		cmd.Stdin = bytes.NewReader(raw)
 	}
-	stderr, flush := infraStderr(errw)
+	stderr, flush := infraStderr(errw, action)
 	defer flush()
 	cmd.Stdout, cmd.Stderr = out, stderr
 	return cmd.Run()

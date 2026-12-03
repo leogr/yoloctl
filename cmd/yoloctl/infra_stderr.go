@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -13,31 +14,28 @@ import (
 	"github.com/leogr/yoloctl/pkg/prettylog/stepview"
 )
 
-// infraStderr is where a VM-side controller-internal command's stderr goes.
-// While the interactive steps block is on the process terminal, that stderr
-// must not be written raw: a raw line would land glued to the block and push
-// it out of place. Each yoloctl record line (a level prefix and a yoloctl
-// actor, the child's own log format) is shown again through the process
-// Logger, in the pretty format above the block; any other line is written
-// unchanged above the block. Without a block, errw is returned unchanged.
-// flush writes a final line that has no newline.
-func infraStderr(errw io.Writer) (w io.Writer, flush func()) {
+// infraStderr moves VM-side diagnostics above the interactive steps block.
+// The stop-workloads helper also reports individual box errors on stderr,
+// including during replacement of a VM still running an earlier build.
+func infraStderr(errw io.Writer, action string) (w io.Writer, flush func()) {
 	view := stepview.Current()
-	if view == nil || errw != io.Writer(os.Stderr) {
+	stopWorkloads := action == "stop-workloads"
+	if errw != io.Writer(os.Stderr) || view == nil && !stopWorkloads {
 		return errw, func() {}
 	}
-	l := newInfraLines(view.Writer(os.Stderr))
+	l := &infraLines{
+		raw: view.Writer(errw), renderRecords: view != nil, stopWorkloads: stopWorkloads,
+	}
 	return l, l.flush
 }
 
-// newInfraLines shows record lines through the process Logger and writes
-// other lines to raw, one complete line at a time.
-func newInfraLines(raw io.Writer) *infraLines { return &infraLines{raw: raw} }
-
 type infraLines struct {
-	mu      sync.Mutex
-	raw     io.Writer
-	pending []byte
+	mu            sync.Mutex
+	raw           io.Writer
+	pending       []byte
+	renderRecords bool
+	stopWorkloads bool
+	inStopErrors  bool
 }
 
 func (l *infraLines) Write(p []byte) (int, error) {
@@ -49,7 +47,7 @@ func (l *infraLines) Write(p []byte) (int, error) {
 		if i < 0 {
 			return len(p), nil
 		}
-		line := string(l.pending[:i])
+		line := string(l.pending[:i+1])
 		l.pending = l.pending[i+1:]
 		l.emit(line)
 	}
@@ -65,18 +63,31 @@ func (l *infraLines) flush() {
 }
 
 func (l *infraLines) emit(line string) {
-	line = strings.TrimRight(line, "\r")
-	framed := line
-	if first, rest, ok := strings.Cut(line, " "); ok {
-		if _, err := time.Parse(time.RFC3339Nano, first); err == nil {
-			framed = rest
-		}
+	message := strings.TrimRight(line, "\r\n")
+	// The helper prints its final diagnostic last. Once it starts with a
+	// box failure, the rest is part of that diagnostic, including tool text.
+	if l.stopWorkloads && !l.inStopErrors && strings.HasPrefix(message, "Error: stop box ") {
+		l.inStopErrors = true
+		message = strings.TrimPrefix(message, "Error: ")
 	}
-	if ownedRecordFrame(framed) {
-		record := spaceLogRecord(line)
-		record.Time = time.Now()
-		_ = logging.L().Handler().Handle(context.Background(), record)
+	if l.inStopErrors {
+		cliLog(slog.LevelError, logging.Host, "%s", message)
 		return
 	}
-	_, _ = l.raw.Write([]byte(line + "\n"))
+	if l.renderRecords {
+		framed := message
+		if first, rest, ok := strings.Cut(message, " "); ok {
+			if _, err := time.Parse(time.RFC3339Nano, first); err == nil {
+				framed = rest
+			}
+		}
+		if ownedRecordFrame(framed) {
+			record := spaceLogRecord(message)
+			record.Time = time.Now()
+			_ = logging.L().Handler().Handle(context.Background(), record)
+			return
+		}
+		line = message + "\n"
+	}
+	_, _ = io.WriteString(l.raw, line)
 }

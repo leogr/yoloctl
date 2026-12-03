@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 
@@ -516,15 +517,21 @@ func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer
 	}
 	resume := suspendCLISteps()
 	defer resume()
+	// The reason and effects are part of the consent review. Keep them
+	// visible at every log level and keep output errors on the prompt path.
+	format, color := prettylog.DecideColor(out, logging.CurrentSettings().Color, os.Getenv, logging.IsTerminal)
+	review := prettylog.New(out, logging.Presentation(prettylog.Options{
+		Format: format, Color: color, Verbosity: prettylog.Normal,
+	}))
+	log := review.Slog()
 	if reason := upgradeDriftReason(r.drift, boxstate.ReasonHelperRecreate); reason != "" {
-		if _, err := fmt.Fprintln(out, reason); err != nil {
-			return upgradeUnanswered, err
-		}
+		log.LogAttrs(ctx, prettylog.LevelNotice, reason, prettylog.Actor(logging.Host))
 	}
 	for _, line := range spaceUpgradeEffects(r) {
-		if _, err := fmt.Fprintln(out, line); err != nil {
-			return upgradeUnanswered, err
-		}
+		log.LogAttrs(ctx, prettylog.LevelNotice, line, prettylog.Actor(logging.Host))
+	}
+	if err := review.Close(); err != nil {
+		return upgradeUnanswered, err
 	}
 	if _, err := fmt.Fprintf(out, "%s box %s? [y/N]: ", r.action, r.box.Name); err != nil {
 		return upgradeUnanswered, err

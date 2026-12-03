@@ -1,6 +1,7 @@
 # Upgrading a space
 
 Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes. Box review and selected-build messages re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
+Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
 Helper drift verified at `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes.
 Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes. A drain without its own bound verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
@@ -54,14 +55,16 @@ missing containers unmaterialized and reports unavailable state and orphans.
 [FACT] The upgrade drift read compares a confined container's verified
 OpenShell helper source and dependencies against this build. A mismatch
 gives `needs_recreate` and names the earlier-build helper in the plan and
-consent prompt. A stopped box gets the reason and a follow-up command.
-Unavailable helper evidence leaves the action outstanding.
+again before the consent question. A stopped box gets the reason and a
+follow-up command. Unavailable helper evidence leaves the action outstanding.
 [2](#source-2) [3](#source-3) [11](#source-11) [12](#source-12) [13](#source-13)
 
 [FACT] Invocation authorizes holder-bound restarts for compatible stale
 sessions. Container replacement and other running policy restarts require
-separate named, default-No answers on terminal input and terminal stderr. All
-answers are collected before the first box change. For running boxes with only
+separate named, default-No answers on terminal input and terminal stderr.
+The terminal review uses the CLI log format for the reason and effect lines,
+including when ordinary notices are filtered. The question stays interactive.
+All answers are collected before the first box change. For running boxes with only
 port drift, upgrade prints the named reconcile command. Stopped boxes with
 known drift stay stopped without a prompt. Upgrade prints the start command
 for saved policy or port changes, or the recreate command if replacement is
@@ -94,11 +97,11 @@ without a retry prompt. A later explicit invocation reads state again.
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`.
-2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L152) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox`, `runSpaceUpgrade`, `recheckSpaceUpgradeRow`.
+2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L153) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox`, `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`; space_upgrade_test.go `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L161) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L98) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L102) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
-6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L98) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
+6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L99) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
 7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2535) — `newAgentboxRestartCmd` and `recreateAgentbox`.
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L87) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.

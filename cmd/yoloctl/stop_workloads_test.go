@@ -254,25 +254,53 @@ func TestStopRecordsMalformedRecordIsNotCleanEnd(t *testing.T) {
 	}
 }
 
-// A box whose stop fails makes the stop-workloads helper exit 2 and name the
-// box on its stderr, which destroy's path forwards line by line (only stdout
-// is discarded there).
-func TestStopWorkloadsFailureNamesTheBoxOnForwardedStderr(t *testing.T) {
-	// The error stopSpaceBoxes returns for one failing box.
-	failed := errors.Join(fmt.Errorf("stop box %s: %w", "c01", unix.ENOENT), nil)
+// An older VM reports failing boxes as one raw error with joined lines.
+// The host logs each box failure and keeps the helper's exit status.
+func TestStopWorkloadsLogsFailuresFromOlderGuest(t *testing.T) {
+	// Inspect wraps nerdctl stderr in parentheses, preserving its final newline.
+	inspectErr := errors.New("inspect c01: exit status 1 (nerdctl: inspect failed\n)")
+	failed := errors.Join(
+		fmt.Errorf("stop box %s: %w", "c01", inspectErr),
+		fmt.Errorf("stop box %s: %w", "c02", unix.EPERM),
+	)
 	var helper bytes.Buffer
 	if status := controllerInternalStatus(&helper, failed); status != 2 {
 		t.Fatal("failing box stop does not exit 2", status)
 	}
-	want := "Error: stop box c01: no such file or directory\n"
-	if helper.String() != want {
-		t.Fatalf("helper stderr = %q, want %q", helper.String(), want)
+	stderr, err := os.CreateTemp(t.TempDir(), "vm-stderr")
+	if err != nil {
+		t.Fatal(err)
 	}
-	var host bytes.Buffer
-	lines := newInfraLines(&host)
-	_, _ = lines.Write(helper.Bytes())
-	lines.flush()
-	if host.String() != want {
-		t.Fatalf("forwarded stderr = %q, want %q", host.String(), want)
+	t.Cleanup(func() { _ = stderr.Close() })
+	originalStderr := os.Stderr
+	os.Stderr = stderr
+	t.Cleanup(func() { os.Stderr = originalStderr })
+
+	var logged bytes.Buffer
+	t.Cleanup(bindCLITestLogger(t, &logged))
+	host, flush := infraStderr(stderr, "stop-workloads")
+	const toolOutput = "Error: container tool is unavailable\r\n"
+	_, err = io.WriteString(host, toolOutput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, chunk := range [][]byte{helper.Bytes()[:12], helper.Bytes()[12:]} {
+		if _, err := host.Write(chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flush()
+	const wantLog = "error: host: stop box c01: inspect c01: exit status 1 (nerdctl: inspect failed\n" +
+		"error: host: )\n" +
+		"error: host: stop box c02: operation not permitted\n"
+	if logged.String() != wantLog {
+		t.Fatalf("logged stderr = %q, want %q", logged.String(), wantLog)
+	}
+	if _, err := stderr.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(stderr)
+	if err != nil || string(raw) != toolOutput {
+		t.Fatalf("raw stderr = %q, want %q (read error %v)", raw, toolOutput, err)
 	}
 }

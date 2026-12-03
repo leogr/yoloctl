@@ -28,7 +28,7 @@ func TestInfraStderrGoesThroughTheStepsBlock(t *testing.T) {
 	view := stepview.Install(l, &screen, stepview.Options{Interval: time.Hour})
 	defer view.Close()
 	step := l.StartStep("Exporting space yolo", prettylog.Actor(logging.Host))
-	w := newInfraLines(view.Writer(&screen))
+	w := &infraLines{raw: view.Writer(&screen), renderRecords: true}
 	_, _ = w.Write([]byte("notice: host: stopping box argon\nnotice: host: stopp"))
 	_, _ = w.Write([]byte("ing box devOpus2\nraw tool text\n2026-11-15T10:00:00Z warning: host: slow stop\ntrailing"))
 	w.flush()
