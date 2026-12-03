@@ -2,8 +2,11 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; v0.1.10 runtime and recorded releases at `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes, upstream v0.1.10 `152c59d3178039e3fbb4a5595f9fff7216a6be92` plus `third_party/openshell/patches/`; runtime selection `1d265df` and accompanying changes; mediated signal delivery at `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; its measurement and `signalOnce` at `658ead276` and accompanying changes; main-output backpressure at `fa7a6fe46880fd7232f8ed7eda0e81ccc934d389` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes.
 
+Signal logging verified at `dd108cb9` and accompanying changes. The packaged
+Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`.
+
 [FACT] A native space selects the embedded OpenShell v0.1.10 runtime
-(`github.com/ai-openshell/openshell`, with eight yoloctl patches) for every new
+(`github.com/ai-openshell/openshell`, with ten yoloctl patches) for every new
 ordinary (non-privileged) box and for an explicit `box recreate` of such a box; `restart` keeps a native box's runtime and
 refuses a pre-native one. The
 ordinary creation path validates an operator grant and, when enabled, creates
@@ -201,6 +204,18 @@ detection: the limit is documented, not fixed. The signal regressions send
 their one test signal with `signalOnce` (`tgkill` on Linux). [28](#source-28) [29](#source-29) [30](#source-30) [31](#source-31)
 [32](#source-32) [33](#source-33)
 
+[FACT] Patch 10 attempts one reply with the original errno for a
+`kill` target's confirmed `ESRCH`. A completed reply is logged at
+debug. A failed reply and errors from caller identity or other
+operations retain a warning. [39](#source-39)
+
+[FACT] In that comparison, a missing individual and empty group both kept
+`ESRCH` while their ordinary warnings went from one to zero per case. A
+refusal kept `EPERM` and its warning. On both legs the shutdown caller
+returned success and the child observed SIGTERM and exited zero. Repeat
+deliveries were unknown. The lost-reply path was exercised with a recording
+callback. [39](#source-39)
+
 [FACT] OpenShell (0.1.6 and v0.1.10) removes secret-provided `HTTP_PROXY`, `HTTPS_PROXY`,
 `ALL_PROXY` and `NO_PROXY` settings, including their lowercase forms, from the
 private workload environment even in unconfined boxes. Custom-profile secret
@@ -288,3 +303,4 @@ operator-box case was not rerun separately. [26](#source-26)
 36. <a id="source-36"></a> [Patch 7](../../third_party/openshell/patches/0007-main-output-backpressure.patch#L1) — `MainTailCapture`, `observe_main_exit`, owned boundary `output_reaper`, `finish_remote_with_timeout`, `publish_main`, `publish_paced`, `acquire_input_for_output`, finite capture/cursor-idle/SSH skip-status controls; `internal/openshell/release.go` `qualifiedPatch7Name`, `qualifiedPatchStack`; release_test.go `TestQualifiedPatchStackAcceptsOptionalSeventhAndEighthPatches`.
 37. <a id="source-37"></a> [internal/openshell/release.go](../../internal/openshell/release.go#L1) — `currentRelease`, `recordedReleases` (0.1.6), `LoadRecordedRelease`; callers `validateOpenShellRuntime` (internal/agentbox/openshell_native_linux.go) and `validateNativeHistoricalManifest`; `TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes`.
 38. <a id="source-38"></a> [Upstream process_sched.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/process_sched.rs#L1) — `mediate_process_sched` and `MEDIATED_PROCESS_SCHED_SYSCALLS`; patch 3 adds the sandbox-group rule and `named_target_is_allowed_unless_it_is_the_sandbox`.
+39. <a id="source-39"></a> [Signal logging patch](../../third_party/openshell/patches/0010-missing-signal-target-logs.patch#L5-L480) — target status, pidfd and process group results mark proven `kill` failures; `finish_notification_error` sends the original errno and keeps failed replies visible.

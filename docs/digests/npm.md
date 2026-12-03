@@ -43,8 +43,8 @@ separate applicable capabilities. [8](#source-8) [9](#source-9)
 
 [FACT] npm reuses DNS answers for five minutes, longer than the sandbox's
 policy DNS mappings. Later downloads of one install therefore connect to
-expired synthetic addresses; OpenShell patch 9 refreshes such mappings on
-connect instead of denying them with `EACCES`. [12](#source-12)
+expired synthetic addresses. OpenShell v0.1.10 (upstream #5650) refreshes
+an expired policy-backed mapping on connect. [12](#source-12)
 
 [FACT] `make smoke-npm` creates an isolated generic-shell box and exercises
 the confined SSH path: runtime/config/ownership, registry installation, offline
@@ -67,4 +67,4 @@ the smoke. Its existence is not evidence of a successful live run.
 9. <a id="source-9"></a> [npm policy golden](../../internal/agentbox/testdata/policy_golden/npm.yaml#L29-L41) — exact composed grant.
 10. <a id="source-10"></a> [scripts/smoke/npm.sh](../../scripts/smoke/npm.sh#L1) — complete isolated runtime gate.
 11. <a id="source-11"></a> [cmd/yoloctl/autoupdate_test.go](../../cmd/yoloctl/autoupdate_test.go#L16-L61) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`.
-12. <a id="source-12"></a> [Policy DNS digest](policy-dns.md) — mapping TTL, npm's 5-minute cache, patch 9 refresh on connect.
+12. <a id="source-12"></a> [Policy DNS digest](policy-dns.md) — mapping TTL, npm's 5-minute cache and DNS refresh on connect.

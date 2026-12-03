@@ -306,6 +306,22 @@ func TestQualifiedPatchStackAcceptsOptionalSeventhAndEighthPatches(t *testing.T)
 	if qualifiedPatchStack(nine) {
 		t.Fatal("0.1.6's ninth patch accepted for the current source")
 	}
+	nine.Patches[8].Name = readinessSSHLogsPatch
+	if !qualifiedPatchStack(nine) {
+		t.Fatal("readiness log patch refused")
+	}
+	ten := nine
+	ten.Patches = append(append([]SourcePatch(nil), nine.Patches...), SourcePatch{
+		missingSignalLogsPatch, sha256Hex([]byte("signal-log-fixture")), nine.ForkTree, strings.Repeat("a", 40),
+	})
+	ten.ForkTree = ten.Patches[9].Tree
+	if !qualifiedPatchStack(ten) {
+		t.Fatal("signal log patch refused")
+	}
+	ten.Patches[8].Name, ten.Patches[9].Name = ten.Patches[9].Name, ten.Patches[8].Name
+	if qualifiedPatchStack(ten) {
+		t.Fatal("reordered log patches accepted")
+	}
 }
 
 // An existing box's recorded manifest may name an earlier source: it loads

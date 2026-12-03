@@ -27,6 +27,8 @@ const (
 	qualifiedPatch7Name    = "main-output-backpressure.patch"
 	qualifiedPatch8Name    = "cargo-ca-bundle.patch"
 	qualifiedPatch9Name    = "dns-mapping-refresh.patch"
+	readinessSSHLogsPatch  = "readiness-ssh-logs.patch"
+	missingSignalLogsPatch = "missing-signal-target-logs.patch"
 	protocolFixtureVersion = "workspace-read-only-v2"
 )
 
@@ -144,6 +146,7 @@ var currentRelease = sourceRelease{
 		"unmediated-network.patch", "workspace-read-only.patch",
 		qualifiedPatch3Name, qualifiedPatch4Name, qualifiedPatch5Name,
 		qualifiedPatch6Name, qualifiedPatch7Name, qualifiedPatch8Name,
+		readinessSSHLogsPatch, missingSignalLogsPatch,
 	},
 	bootstrapSchema: BootstrapSchema, protocolFixtureVersion: protocolFixtureVersion,
 }

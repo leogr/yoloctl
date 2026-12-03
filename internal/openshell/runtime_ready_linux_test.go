@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -49,12 +50,14 @@ func TestRuntimeReadinessRequiresRespondingSSHAndTheGenerationKey(t *testing.T) 
 			_ = conn.Close()
 		}
 	}()
+	readinessPeers := make(chan string, 2)
 	go func() {
 		for {
 			conn, err := server.AcceptUnix()
 			if err != nil {
 				return
 			}
+			readinessPeers <- conn.RemoteAddr().String()
 			go func() {
 				defer func() { _ = conn.Close() }()
 				_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
@@ -82,6 +85,16 @@ func TestRuntimeReadinessRequiresRespondingSSHAndTheGenerationKey(t *testing.T) 
 	}
 	if ready, err := probeRuntimeReadyAt(context.Background(), dir, otherSigner.PublicKey(), os.Geteuid(), os.Getegid()); ready || !errors.Is(err, errRuntimeSSHKey) {
 		t.Fatal("wrong generation key accepted", ready, err)
+	}
+	firstPeer, secondPeer := <-readinessPeers, <-readinessPeers
+	for _, peer := range []string{firstPeer, secondPeer} {
+		suffix, ok := strings.CutPrefix(peer, runtimeReadinessAddressPrefix)
+		if !ok || len(suffix) != 26 || strings.Trim(suffix, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+			t.Fatalf("readiness connection has unexpected peer %q", peer)
+		}
+	}
+	if firstPeer == secondPeer {
+		t.Fatal("readiness reused a client address")
 	}
 	_ = server.Close()
 	// A bound Unix listener without an SSH responder can accept into its
@@ -138,6 +151,35 @@ func TestRuntimeReadinessRequiresRespondingSSHAndTheGenerationKey(t *testing.T) 
 	}
 	if ready, err := probeRuntimeReadyAt(t.Context(), dir, signer.PublicKey(), os.Geteuid(), os.Getegid()); ready || err != nil {
 		t.Fatal("a missing endpoint was not a definite answer", ready, err)
+	}
+}
+
+func TestRuntimeReadinessDialFallsBackWhenLabelIsOccupied(t *testing.T) {
+	dir := runtimeSocketFixture(t)
+	server, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir.Name(), "server.sock"), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Close() }()
+	name := runtimeReadinessAddressPrefix + rand.Text()
+	label, err := net.ListenUnix("unix", &net.UnixAddr{Name: name, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = label.Close() }()
+
+	conn, err := dialRuntimeReadiness(t.Context(), server.Addr().String(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	peer, err := server.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = peer.Close() }()
+	if addr := peer.RemoteAddr().String(); addr != "@" && addr != "" {
+		t.Fatalf("fallback has a named address %q", addr)
 	}
 }
 

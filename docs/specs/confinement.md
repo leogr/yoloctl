@@ -7,13 +7,18 @@ and long-lived auxiliary workloads must preserve the sandbox boundary.
 [1](#source-1) [19](#source-19)
 
 [FACT] The native OpenShell integration (v0.1.10; existing boxes keep their
-recorded 0.1.6 until recreated) refuses final images with
+recorded runtime until recreated) refuses final images with
 an inherited `ENTRYPOINT`; rebuild the base without it or move setup into a
 feature/`RUN` step. It also removes private secret-provided proxy environment
 settings, even for unconfined boxes. These accepted limits are documented
 together; new ordinary boxes in a native space select v0.1.10, and the legacy
 0.0.72 pins, Rego embed and `/opt/openshell` provisioning are retired.
 [15](#source-15)
+
+[FACT] Routine authenticated SSH readiness checks and completed replies
+for confirmed missing `kill` targets are debug events on the current
+runtime. User connections and broker failures keep their ordinary
+logging. [15](#source-15) [17](#source-17)
 
 [FACT] The patched canonical-main transport applies backpressure to a live
 process when its input-owning attachment is slow. Other viewers and absent
@@ -100,10 +105,11 @@ path. They run in different enforcement contexts. [1](#source-1) [19](#source-19
 downloads. [1](#source-1) [18](#source-18)
 
 [FACT] Granted host names resolve in a box to synthetic addresses whose
-mappings expire after at most 30 seconds. With OpenShell patch 9, a later
-connect to an expired policy-backed mapping refreshes it instead of failing
-with `EACCES`, so clients that cache DNS (npm) keep working; `box logs` names
-the reason of any remaining `NET:OPEN DENIED`. [20](#source-20)
+mappings expire after at most 30 seconds. OpenShell's DNS mapping refresh
+in v0.1.10 (upstream #5650) lets a later connect refresh an expired
+policy-backed mapping. This serves clients that cache DNS, including
+npm. `box logs` names the reason for a `NET:OPEN DENIED` event.
+[20](#source-20)
 
 [FACT] `yolo.space.operator` explicitly grants broad box authority in the current space:
 other existing accounts, granted projects, stronger capabilities and delegation.
@@ -214,5 +220,5 @@ includes the board format and archive rule, plus coordinator and chat guidance.
 17. <a id="source-17"></a> [Native main-exit observation](../digests/openshell-main-exit.md) — PID 1 marker, result and cleanup boundary.
 18. <a id="source-18"></a> [Image composition](../digests/image-composition.md).
 19. <a id="source-19"></a> [Agent maintenance](../digests/agent-maintenance.md).
-20. <a id="source-20"></a> [Policy DNS](../digests/policy-dns.md) — synthetic mappings, expiry and patch 9 refresh on connect.
+20. <a id="source-20"></a> [Policy DNS](../digests/policy-dns.md) — synthetic mappings, expiry and DNS refresh on connect.
 21. <a id="source-21"></a> [Box skills and startup prompt](../digests/box-skills.md).

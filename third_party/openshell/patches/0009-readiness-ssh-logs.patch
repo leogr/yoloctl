@@ -1,0 +1,365 @@
+diff --git a/crates/openshell-supervisor-process/src/ssh.rs b/crates/openshell-supervisor-process/src/ssh.rs
+index b69607d..7dff727 100644
+--- a/crates/openshell-supervisor-process/src/ssh.rs
++++ b/crates/openshell-supervisor-process/src/ssh.rs
+@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
+ use std::time::Duration;
+ use tokio::net::UnixListener;
+-use tracing::warn;
++use tracing::{debug, warn};
+ 
+ /// OCSF destination endpoint for events about this supervisor's SSH server,
+ /// which listens on a Unix socket rather than a network address.
+@@ -219,6 +219,7 @@ pub async fn run_ssh_server(
+     loop {
+         match listener.accept().await {
+             Ok((stream, _peer)) => {
++                let readiness = is_runtime_readiness_peer(&stream, 0, 1);
+                 consecutive_resource_errors = 0;
+                 consecutive_unknown_errors = 0;
+                 let config = config.clone();
+@@ -236,6 +237,7 @@ pub async fn run_ssh_server(
+                         main_session,
+                         server_endpoint.clone(),
+                         SSH_PEER_TIMEOUT,
++                        readiness,
+                     )
+                     .await
+                     {
+@@ -371,6 +373,39 @@ fn classify_ssh_accept_error(
+     }
+ }
+ 
++// A regular relay dials anonymously even though it also runs as root PID 1.
++// Readiness labelling affects logging only; socket admission is unchanged.
++#[cfg(target_os = "linux")]
++fn is_runtime_readiness_peer(
++    stream: &tokio::net::UnixStream,
++    expected_uid: u32,
++    expected_pid: i32,
++) -> bool {
++    // Mio's accept address discards Linux abstract names. Read the name
++    // directly from the accepted descriptor instead.
++    stream.peer_addr().is_ok_and(|peer| {
++        peer.as_abstract_name()
++            .and_then(|name| name.strip_prefix(b"yoloctl-readiness-"))
++            .is_some_and(|suffix| {
++                suffix.len() == 26
++                    && suffix
++                        .iter()
++                        .all(|byte| byte.is_ascii_uppercase() || (b'2'..=b'7').contains(byte))
++            })
++    }) && stream
++        .peer_cred()
++        .is_ok_and(|cred| cred.uid() == expected_uid && cred.pid() == Some(expected_pid))
++}
++
++#[cfg(not(target_os = "linux"))]
++fn is_runtime_readiness_peer(
++    _stream: &tokio::net::UnixStream,
++    _expected_uid: u32,
++    _expected_pid: i32,
++) -> bool {
++    false
++}
++
+ #[allow(clippy::too_many_arguments)]
+ async fn handle_connection(
+     stream: tokio::net::UnixStream,
+@@ -380,29 +415,50 @@ async fn handle_connection(
+     main_session: Option<Arc<MainSession>>,
+     server_endpoint: Arc<openshell_ocsf::Endpoint>,
+     peer_timeout: Duration,
++    readiness: bool,
+ ) -> Result<()> {
+     // Access is gated by the Unix-socket filesystem permissions (root-only),
+     // not by an application-level preface. The supervisor bridges the
+     // gateway's RelayStream directly into this socket.
+-    ocsf_emit!(
+-        SshActivityBuilder::new(openshell_ocsf::ctx::ctx())
+-            .dst_endpoint((*server_endpoint).clone())
+-            .activity(ActivityId::Open)
+-            .action(ActionId::Allowed)
+-            .disposition(DispositionId::Allowed)
+-            .severity(SeverityId::Informational)
+-            .status(StatusId::Success)
+-            .message("SSH connection accepted on supervisor Unix socket")
+-            .build()
+-    );
++    let readiness = readiness.then(|| Arc::new(peer_stream::ReadinessActivity::default()));
++    if readiness.is_some() {
++        debug!("SSH readiness connection accepted on supervisor Unix socket");
++    } else {
++        ocsf_emit!(
++            SshActivityBuilder::new(openshell_ocsf::ctx::ctx())
++                .dst_endpoint((*server_endpoint).clone())
++                .activity(ActivityId::Open)
++                .action(ActionId::Allowed)
++                .disposition(DispositionId::Allowed)
++                .severity(SeverityId::Informational)
++                .status(StatusId::Success)
++                .message("SSH connection accepted on supervisor Unix socket")
++                .build()
++        );
++    }
+ 
+-    let handler = SshHandler::new(port_forward, boundary_exec, main_session, server_endpoint);
+-    let stream = peer_stream::PeerStream::new(stream, peer_timeout);
+-    russh::server::run_stream(config, stream, handler)
++    let mut handler = SshHandler::new(port_forward, boundary_exec, main_session, server_endpoint);
++    handler.readiness = readiness.clone();
++    let stream = peer_stream::PeerStream::new(stream, peer_timeout, readiness.clone());
++    let result = russh::server::run_stream(config, stream, handler)
+         .await
+         .map_err(|err| miette::miette!("ssh stream error: {err}"))?
+-        .await
+-        .map_err(|err| miette::miette!("ssh session error: {err}"))?;
++        .await;
++    if let Err(err) = result {
++        if readiness
++            .as_ref()
++            .is_some_and(|activity| activity.authenticated_without_input())
++            && matches!(err.downcast_ref::<russh::Error>(), Some(russh::Error::IO(error))
++                if error.kind() == std::io::ErrorKind::UnexpectedEof)
++        {
++            debug!(
++                ?err,
++                "authenticated SSH readiness connection closed without a request"
++            );
++        } else {
++            return Err(miette::miette!("ssh session error: {err}"));
++        }
++    }
+     Ok(())
+ }
+ 
+@@ -471,6 +527,7 @@ struct SshHandler {
+     /// This server's endpoint, named on every SSH event it emits.
+     server_endpoint: Arc<openshell_ocsf::Endpoint>,
+     channels: HashMap<ChannelId, ChannelState>,
++    readiness: Option<Arc<peer_stream::ReadinessActivity>>,
+ }
+ 
+ impl Drop for SshHandler {
+@@ -505,6 +562,7 @@ impl SshHandler {
+             main_session,
+             server_endpoint,
+             channels: HashMap::new(),
++            readiness: None,
+         }
+     }
+ }
+@@ -524,6 +582,13 @@ impl russh::server::Handler for SshHandler {
+         Ok(Auth::Accept)
+     }
+ 
++    async fn auth_succeeded(&mut self, _session: &mut Session) -> Result<(), Self::Error> {
++        if let Some(readiness) = &self.readiness {
++            readiness.authenticate();
++        }
++        Ok(())
++    }
++
+     async fn channel_open_session(
+         &mut self,
+         channel: russh::Channel<russh::server::Msg>,
+@@ -1726,6 +1791,94 @@ mod tests {
+         }
+     }
+ 
++    #[cfg(target_os = "linux")]
++    #[tokio::test]
++    async fn recognizes_readiness_at_a_real_listener() {
++        use std::ffi::OsStr;
++        use std::os::unix::ffi::OsStrExt;
++        use tokio::net::UnixSocket;
++
++        let temp = tempfile::tempdir().unwrap();
++        let path = temp.path().join("ssh.sock");
++        let listener = UnixListener::bind(&path).unwrap();
++        let suffix: String = (0..26)
++            .map(|_| char::from(b'A' + rand::random_range(0..26)))
++            .collect();
++        let label = format!("\0yoloctl-readiness-{suffix}");
++        let client = UnixSocket::new_stream().unwrap();
++        client.bind(OsStr::from_bytes(label.as_bytes())).unwrap();
++        let _client = client.connect(&path).await.unwrap();
++        let (stream, _) = listener.accept().await.unwrap();
++        let uid = unsafe { libc::geteuid() };
++        let pid = i32::try_from(std::process::id()).unwrap();
++        assert!(
++            is_runtime_readiness_peer(&stream, uid, pid),
++            "the labelled peer was treated as an ordinary connection"
++        );
++        assert!(!is_runtime_readiness_peer(&stream, uid ^ 1, pid));
++        assert!(!is_runtime_readiness_peer(&stream, uid, pid + 1));
++
++        let _anonymous = tokio::net::UnixStream::connect(&path).await.unwrap();
++        let (stream, _) = listener.accept().await.unwrap();
++        assert!(!is_runtime_readiness_peer(&stream, uid, pid));
++    }
++
++    #[tokio::test]
++    async fn only_authenticated_idle_readiness_eof_is_quiet() {
++        use std::net::Shutdown;
++
++        for (readiness, authenticate, request, quiet) in [
++            (true, true, false, true),
++            (false, true, false, false),
++            (true, false, false, false),
++            (true, true, true, false),
++        ] {
++            let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
++            let fingerprint = key
++                .public_key()
++                .fingerprint(russh::keys::HashAlg::Sha256)
++                .to_string();
++            let temp = tempfile::tempdir().unwrap();
++            let socket = temp.path().join("ssh.sock");
++            let (listener, config, _) = ssh_server_init(&socket, &None, false, key).unwrap();
++            let client = tokio::net::UnixStream::connect(&socket).await.unwrap();
++            let (stream, _) = listener.accept().await.unwrap();
++            let close = client.into_std().unwrap();
++            let client_stream =
++                tokio::net::UnixStream::from_std(close.try_clone().unwrap()).unwrap();
++            let server = tokio::spawn(handle_connection(
++                stream,
++                config,
++                rpc_test::loopback(Arc::new(TestLoopbackConnector)),
++                rpc_test::exec(Arc::new(RejectingExec)),
++                None,
++                Arc::new(ssh_server_endpoint(&socket)),
++                SSH_PEER_TIMEOUT,
++                readiness,
++            ));
++            let mut client = russh::client::connect_stream(
++                Arc::new(russh::client::Config::default()),
++                client_stream,
++                PinnedServerKey(fingerprint),
++            )
++            .await
++            .unwrap();
++            if authenticate {
++                assert!(matches!(
++                    client.authenticate_none("sandbox").await.unwrap(),
++                    russh::client::AuthResult::Success
++                ));
++            }
++            if request {
++                // Refused forwarding is still a request, even with no channel.
++                assert!(client.tcpip_forward("127.0.0.1", 0).await.is_err());
++            }
++            close.shutdown(Shutdown::Both).unwrap();
++            let result = server.await.unwrap();
++            assert_eq!(result.is_ok(), quiet, "{result:?}");
++        }
++    }
++
+     pub(super) struct AcceptAnyServerKey;
+ 
+     struct PinnedServerKey(String);
+diff --git a/crates/openshell-supervisor-process/src/ssh/peer_stream.rs b/crates/openshell-supervisor-process/src/ssh/peer_stream.rs
+index 92af3eb..e08dcef 100644
+--- a/crates/openshell-supervisor-process/src/ssh/peer_stream.rs
++++ b/crates/openshell-supervisor-process/src/ssh/peer_stream.rs
+@@ -6,25 +6,58 @@
+ use std::future::Future;
+ use std::io;
+ use std::pin::Pin;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::task::{Context, Poll};
+ use std::time::Duration;
+ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+ use tokio::time::{Instant, Sleep};
+ 
++/// Track authentication and later input on the labelled readiness connection.
++/// Russh reads each packet separately before invoking the authentication hook.
++/// Any later bytes disqualify an idle close, even for requests Russh rejects.
++#[derive(Default)]
++pub(super) struct ReadinessActivity {
++    authenticated: AtomicBool,
++    later_input: AtomicBool,
++}
++
++impl ReadinessActivity {
++    pub(super) fn authenticate(&self) {
++        self.authenticated.store(true, Ordering::Relaxed);
++    }
++
++    fn receive(&self) {
++        if self.authenticated.load(Ordering::Relaxed) {
++            self.later_input.store(true, Ordering::Relaxed);
++        }
++    }
++
++    pub(super) fn authenticated_without_input(&self) -> bool {
++        self.authenticated.load(Ordering::Relaxed) && !self.later_input.load(Ordering::Relaxed)
++    }
++}
++
+ /// Only inbound bytes extend the deadline. SSH keepalive replies allow healthy
+ /// idle clients to retain their connections without sending application input.
+ pub(super) struct PeerStream<S> {
+     stream: S,
+     timeout: Duration,
+     deadline: Pin<Box<Sleep>>,
++    readiness: Option<Arc<ReadinessActivity>>,
+ }
+ 
+ impl<S> PeerStream<S> {
+-    pub(super) fn new(stream: S, timeout: Duration) -> Self {
++    pub(super) fn new(
++        stream: S,
++        timeout: Duration,
++        readiness: Option<Arc<ReadinessActivity>>,
++    ) -> Self {
+         Self {
+             stream,
+             timeout,
+             deadline: Box::pin(tokio::time::sleep(timeout)),
++            readiness,
+         }
+     }
+ 
+@@ -50,6 +83,9 @@ impl<S: AsyncRead + Unpin> AsyncRead for PeerStream<S> {
+         match Pin::new(&mut self.stream).poll_read(cx, buf) {
+             Poll::Ready(Ok(())) => {
+                 if buf.filled().len() > before {
++                    if let Some(readiness) = &self.readiness {
++                        readiness.receive();
++                    }
+                     let next = Instant::now() + self.timeout;
+                     self.deadline.as_mut().reset(next);
+                 }
+@@ -91,7 +127,7 @@ mod tests {
+     #[tokio::test(start_paused = true)]
+     async fn blocked_write_expires_at_receive_deadline() {
+         let (stream, _peer) = tokio::io::duplex(1);
+-        let mut stream = PeerStream::new(stream, Duration::from_mins(1));
++        let mut stream = PeerStream::new(stream, Duration::from_mins(1), None);
+         let started = Instant::now();
+         let error = stream.write_all(b"ab").await.unwrap_err();
+         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+@@ -101,7 +137,7 @@ mod tests {
+     #[tokio::test(start_paused = true)]
+     async fn only_received_bytes_extend_the_deadline() {
+         let (stream, mut peer) = tokio::io::duplex(1);
+-        let mut stream = PeerStream::new(stream, Duration::from_mins(1));
++        let mut stream = PeerStream::new(stream, Duration::from_mins(1), None);
+         let started = Instant::now();
+         tokio::time::advance(Duration::from_secs(40)).await;
+         peer.write_all(b"r").await.unwrap();
+diff --git a/crates/openshell-supervisor-process/src/ssh/reconnect_tests.rs b/crates/openshell-supervisor-process/src/ssh/reconnect_tests.rs
+index 3d8a2b1..d7182da 100644
+--- a/crates/openshell-supervisor-process/src/ssh/reconnect_tests.rs
++++ b/crates/openshell-supervisor-process/src/ssh/reconnect_tests.rs
+@@ -134,6 +134,7 @@ impl Connection {
+                 Some(main),
+                 server_endpoint,
+                 TEST_INTERVAL * 4,
++                false,
+             )
+             .await;
+         });

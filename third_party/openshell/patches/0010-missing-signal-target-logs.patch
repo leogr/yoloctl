@@ -1,0 +1,591 @@
+diff --git a/crates/openshell-sandbox/src/linux/proc_status.rs b/crates/openshell-sandbox/src/linux/proc_status.rs
+index 1be8830..d83fbcd 100644
+--- a/crates/openshell-sandbox/src/linux/proc_status.rs
++++ b/crates/openshell-sandbox/src/linux/proc_status.rs
+@@ -15,18 +15,22 @@ use std::io;
+ /// Returns ESRCH when the task is gone or its status file carries no usable
+ /// `Tgid:` line, since either case means no live thread group answers for it.
+ pub(crate) fn thread_group_id(tid: u32) -> io::Result<u32> {
+-    let status = std::fs::read_to_string(format!("/proc/{tid}/status")).map_err(|error| {
+-        if error.kind() == io::ErrorKind::NotFound {
+-            io::Error::from_raw_os_error(libc::ESRCH)
+-        } else {
+-            error
+-        }
+-    })?;
++    thread_group_id_if_present(tid)?.ok_or_else(|| io::Error::from_raw_os_error(libc::ESRCH))
++}
++
++/// Keep an absent status file distinct from an invalid status record.
++pub(crate) fn thread_group_id_if_present(tid: u32) -> io::Result<Option<u32>> {
++    let status = match std::fs::read_to_string(format!("/proc/{tid}/status")) {
++        Ok(status) => status,
++        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
++        Err(error) => return Err(error),
++    };
+     status
+         .lines()
+         .find_map(|line| {
+             line.strip_prefix("Tgid:")
+                 .and_then(|value| value.trim().parse::<u32>().ok())
+         })
++        .map(Some)
+         .ok_or_else(|| io::Error::from_raw_os_error(libc::ESRCH))
+ }
+diff --git a/crates/openshell-sandbox/src/linux/process_signal.rs b/crates/openshell-sandbox/src/linux/process_signal.rs
+index b464ed3..0e4aeb7 100644
+--- a/crates/openshell-sandbox/src/linux/process_signal.rs
++++ b/crates/openshell-sandbox/src/linux/process_signal.rs
+@@ -25,7 +25,7 @@ use std::io;
+ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+ use std::sync::atomic::{AtomicBool, Ordering};
+ 
+-use crate::linux::proc_status::thread_group_id;
++use crate::linux::proc_status::{thread_group_id, thread_group_id_if_present};
+ use crate::linux::seccomp_notify::{Notification, NotificationListener, scalar_int};
+ use crate::linux::task_memory;
+ 
+@@ -36,11 +36,13 @@ use crate::linux::task_memory;
+ /// cannot be reused. Group/broadcast signaling remains deliberately denied.
+ /// Plain kill is broker-originated; queued signals retain their supplied
+ /// siginfo. Kernel signal permission and siginfo checks still apply.
+-pub fn mediate_process_signal(
++/// Set `missing_target` only for a proven target-side ESRCH from kill.
++pub(crate) fn mediate_process_signal(
+     listener: &NotificationListener,
+     notification: Notification,
+     sandbox_tgid: u32,
+     workload_frozen: &AtomicBool,
++    missing_target: &mut bool,
+ ) -> io::Result<()> {
+     listener.validate_id(notification.id)?;
+     let target = scalar_int(notification.args[0]);
+@@ -59,6 +61,7 @@ pub fn mediate_process_signal(
+             signal,
+             sandbox_tgid,
+             workload_frozen,
++            missing_target,
+         );
+     }
+     if target <= 0 || !(0..=64).contains(&signal) {
+@@ -70,7 +73,9 @@ pub fn mediate_process_signal(
+     }
+     refuse_resume_while_frozen(signal, workload_frozen)?;
+     let target = u32::try_from(target).map_err(|_| io::Error::from_raw_os_error(libc::ESRCH))?;
+-    let (retained, target_group) = retain_signal_target(target, sandbox_tgid)?;
++    let (retained, target_group) = retain_signal_target(target, sandbox_tgid, |error| {
++        mark_target_error(notification.syscall, missing_target, error)
++    })?;
+     // SAFETY: all-zero siginfo consists of valid integer/pointer fields. A
+     // queued operation copies the entire object once before it is consumed.
+     let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+@@ -109,21 +114,29 @@ pub fn mediate_process_signal(
+     if target_group == thread_group_id(notification.tid)? {
+         return listener.respond_continue(notification.id);
+     }
+-    // SAFETY: retained owns a live pidfd; info is null or a complete trusted
+-    // copy. The kernel targets that process object, never a reused numeric PID.
+-    let result = unsafe {
+-        libc::syscall(
+-            libc::SYS_pidfd_send_signal,
+-            retained.as_raw_fd(),
+-            signal,
+-            info_ptr,
+-            0,
+-        )
+-    };
+-    if result < 0 {
+-        return Err(io::Error::last_os_error());
+-    }
+-    listener.respond_value(notification.id, 0)
++    deliver_signal_and_reply(
++        notification.syscall,
++        missing_target,
++        || {
++            // SAFETY: retained owns a live pidfd; info is null or a complete trusted
++            // copy. The kernel targets that process object, never a reused numeric PID.
++            let result = unsafe {
++                libc::syscall(
++                    libc::SYS_pidfd_send_signal,
++                    retained.as_raw_fd(),
++                    signal,
++                    info_ptr,
++                    0,
++                )
++            };
++            if result < 0 {
++                Err(io::Error::last_os_error())
++            } else {
++                Ok(())
++            }
++        },
++        || listener.respond_value(notification.id, 0),
++    )
+ }
+ 
+ /// yoloctl: deliver a process-group `kill` (PID zero means the caller's own
+@@ -139,6 +152,7 @@ fn mediate_group_signal(
+     signal: i32,
+     sandbox_tgid: u32,
+     workload_frozen: &AtomicBool,
++    missing_target: &mut bool,
+ ) -> io::Result<()> {
+     let group = if target == 0 {
+         let tid = i32::try_from(notification.tid)
+@@ -166,11 +180,36 @@ fn mediate_group_signal(
+     }
+     refuse_resume_while_frozen(signal, workload_frozen)?;
+     listener.validate_id(notification.id)?;
+-    // SAFETY: scalar arguments; the target is a validated process group.
+-    if unsafe { libc::kill(-group, signal) } < 0 {
+-        return Err(io::Error::last_os_error());
+-    }
+-    listener.respond_value(notification.id, 0)
++    deliver_signal_and_reply(
++        notification.syscall,
++        missing_target,
++        || {
++            // SAFETY: scalar arguments; the target is a validated process group.
++            if unsafe { libc::kill(-group, signal) } < 0 {
++                Err(io::Error::last_os_error())
++            } else {
++                Ok(())
++            }
++        },
++        || listener.respond_value(notification.id, 0),
++    )
++}
++
++/// Deliver before replying. A reply failure is never a target-side result.
++pub(crate) fn deliver_signal_and_reply(
++    syscall: i32,
++    missing_target: &mut bool,
++    deliver: impl FnOnce() -> io::Result<()>,
++    reply: impl FnOnce() -> io::Result<()>,
++) -> io::Result<()> {
++    deliver().map_err(|error| mark_target_error(syscall, missing_target, error))?;
++    reply()
++}
++
++fn mark_target_error(syscall: i32, missing_target: &mut bool, error: io::Error) -> io::Error {
++    *missing_target =
++        i64::from(syscall) == libc::SYS_kill && error.raw_os_error() == Some(libc::ESRCH);
++    error
+ }
+ 
+ /// Continue a thread-directed signal (`tkill`, `tgkill`,
+@@ -229,18 +268,23 @@ fn refuse_resume_while_frozen(signal: i32, workload_frozen: &AtomicBool) -> io::
+     Ok(())
+ }
+ 
+-fn retain_signal_target(tid: u32, sandbox_tgid: u32) -> io::Result<(OwnedFd, u32)> {
++fn retain_signal_target(
++    tid: u32,
++    sandbox_tgid: u32,
++    mut target_error: impl FnMut(io::Error) -> io::Error,
++) -> io::Result<(OwnedFd, u32)> {
+     if sandbox_tgid == 0 {
+         return Err(io::Error::from_raw_os_error(libc::EINVAL));
+     }
+-    let target_group = thread_group_id(tid)?;
++    let target_group = thread_group_id_if_present(tid)?
++        .ok_or_else(|| target_error(io::Error::from_raw_os_error(libc::ESRCH)))?;
+     if target_group == sandbox_tgid || target_group == 0 {
+         return Err(io::Error::from_raw_os_error(libc::EPERM));
+     }
+     // SAFETY: pidfd_open takes only scalar arguments and returns a new owned FD.
+     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, target_group, 0) };
+     if fd < 0 {
+-        return Err(io::Error::last_os_error());
++        return Err(target_error(io::Error::last_os_error()));
+     }
+     let fd = i32::try_from(fd).map_err(|_| io::Error::other("pidfd does not fit RawFd"))?;
+     // SAFETY: successful pidfd_open transferred this descriptor to the caller.
+@@ -375,6 +419,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         )
+         .unwrap_err();
+         assert_eq!(error.raw_os_error(), Some(libc::EPERM));
+@@ -449,6 +494,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         );
+         if let Err(error) = &mediation {
+             listener
+@@ -506,7 +552,7 @@ mod tests {
+             .spawn()
+             .unwrap();
+         let (retained, target_group) =
+-            retain_signal_target(child.id(), std::process::id()).unwrap();
++            retain_signal_target(child.id(), std::process::id(), std::convert::identity).unwrap();
+         assert_eq!(target_group, child.id());
+         // SAFETY: this pidfd owns the disposable child launched by this test.
+         assert_eq!(
+@@ -858,6 +904,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         )
+         .expect("self-directed mediation");
+ 
+@@ -926,6 +973,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         )
+         .expect("sibling-directed mediation");
+ 
+@@ -985,6 +1033,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         )
+         .expect("self-directed queued mediation");
+ 
+@@ -1028,6 +1077,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         )
+         .expect("self-directed queued mediation");
+ 
+@@ -1074,6 +1124,7 @@ mod tests {
+             notification,
+             std::process::id(),
+             &AtomicBool::new(false),
++            &mut false,
+         )
+         .expect("foreign mediation");
+ 
+@@ -1099,7 +1150,7 @@ mod tests {
+             let tid = u32::try_from(unsafe { libc::syscall(libc::SYS_gettid) }).unwrap();
+             assert_ne!(tid, sandbox_tgid);
+             assert_eq!(
+-                retain_signal_target(tid, sandbox_tgid)
++                retain_signal_target(tid, sandbox_tgid, std::convert::identity)
+                     .unwrap_err()
+                     .raw_os_error(),
+                 Some(libc::EPERM)
+@@ -1113,7 +1164,9 @@ mod tests {
+     fn rejects_leader_and_preserves_scalar_pid_semantics() {
+         let pid = std::process::id();
+         assert_eq!(
+-            retain_signal_target(pid, pid).unwrap_err().raw_os_error(),
++            retain_signal_target(pid, pid, std::convert::identity)
++                .unwrap_err()
++                .raw_os_error(),
+             Some(libc::EPERM)
+         );
+         assert_eq!(scalar_int(u64::MAX), -1);
+@@ -1121,12 +1174,12 @@ mod tests {
+     }
+ 
+     /// yoloctl: run one notified `kill` from a filtered worker thread and
+-    /// return (mediator errno, worker result, worker errno).
++    /// return (mediator errno, worker result, worker errno, target missing).
+     fn notified_kill(
+         target: i32,
+         signal: i32,
+         sandbox_tgid: u32,
+-    ) -> (Option<i32>, i64, Option<i32>) {
++    ) -> (Option<i32>, i64, Option<i32>, bool) {
+         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+         let worker = std::thread::spawn(move || {
+             let listener =
+@@ -1140,11 +1193,13 @@ mod tests {
+             .recv_timeout(std::time::Duration::from_secs(5))
+             .unwrap();
+         let notification = listener.receive().unwrap();
++        let mut missing_target = false;
+         let mediated = mediate_process_signal(
+             &listener,
+             notification,
+             sandbox_tgid,
+             &AtomicBool::new(false),
++            &mut missing_target,
+         );
+         let mediated_errno = match mediated {
+             Ok(()) => None,
+@@ -1155,7 +1210,7 @@ mod tests {
+             }
+         };
+         let (result, errno) = worker.join().unwrap();
+-        (mediated_errno, result, errno)
++        (mediated_errno, result, errno, missing_target)
+     }
+ 
+     fn own_group_sleeper() -> std::process::Child {
+@@ -1167,12 +1222,29 @@ mod tests {
+             .unwrap()
+     }
+ 
++    #[test]
++    fn only_a_missing_target_marks_esrch() {
++        // Linux PID_MAX_LIMIT is less than i32::MAX. Neither target can exist.
++        for target in [i32::MAX, -i32::MAX] {
++            assert_eq!(
++                notified_kill(target, 0, std::process::id()),
++                (Some(libc::ESRCH), -1, Some(libc::ESRCH), true)
++            );
++        }
++        // An unavailable sandbox group is different from an absent target.
++        assert_eq!(
++            notified_kill(-i32::MAX, 0, (i32::MAX - 1) as u32),
++            (Some(libc::ESRCH), -1, Some(libc::ESRCH), false)
++        );
++    }
++
+     #[test]
+     fn workload_killpg_reaches_its_own_group() {
+         let mut child = own_group_sleeper();
+         let group = i32::try_from(child.id()).unwrap();
+-        let (mediated, result, _) = notified_kill(-group, libc::SIGTERM, std::process::id());
+-        assert_eq!((mediated, result), (None, 0));
++        let (mediated, result, _, missing_target) =
++            notified_kill(-group, libc::SIGTERM, std::process::id());
++        assert_eq!((mediated, result, missing_target), (None, 0, false));
+         assert!(!child.wait().unwrap().success());
+     }
+ 
+@@ -1181,10 +1253,10 @@ mod tests {
+         // The "sandbox" here is a child in another group, so the caller's
+         // group (this test process's) is not the sandbox's.
+         let mut sandbox = own_group_sleeper();
+-        let (mediated, result, _) = notified_kill(0, 0, sandbox.id());
++        let (mediated, result, _, missing_target) = notified_kill(0, 0, sandbox.id());
+         sandbox.kill().unwrap();
+         let _ = sandbox.wait();
+-        assert_eq!((mediated, result), (None, 0));
++        assert_eq!((mediated, result, missing_target), (None, 0, false));
+     }
+ 
+     #[test]
+@@ -1192,10 +1264,11 @@ mod tests {
+         // SAFETY: getpgrp has no arguments or side effects.
+         let own_group = unsafe { libc::getpgrp() };
+         for target in [-own_group, 0, -1] {
+-            let (mediated, result, errno) = notified_kill(target, 0, std::process::id());
++            let (mediated, result, errno, missing_target) =
++                notified_kill(target, 0, std::process::id());
+             assert_eq!(
+-                (mediated, result, errno),
+-                (Some(libc::EPERM), -1, Some(libc::EPERM)),
++                (mediated, result, errno, missing_target),
++                (Some(libc::EPERM), -1, Some(libc::EPERM), false),
+                 "target {target}"
+             );
+         }
+diff --git a/crates/openshell-sandbox/src/network_broker.rs b/crates/openshell-sandbox/src/network_broker.rs
+index b905ae8..5ab8c24 100644
+--- a/crates/openshell-sandbox/src/network_broker.rs
++++ b/crates/openshell-sandbox/src/network_broker.rs
+@@ -314,27 +314,22 @@ impl NetworkBroker {
+                     // cannot silently kill the broker and hang every blocked
+                     // workload syscall. The failing syscall gets an error; the
+                     // broker keeps mediating the rest.
++                    let mut missing_signal_target = false;
+                     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                         dispatch_notification(
+                             Arc::clone(&broker_registry),
+                             Arc::clone(&listener),
+                             notification,
+                             queues.clone(),
++                            &mut missing_signal_target,
+                         )
+                     }));
+                     match outcome {
+                         Ok(Ok(())) => {}
+                         Ok(Err(error)) => {
+-                            tracing::warn!(
+-                                tid = notification.tid,
+-                                syscall = notification.syscall,
+-                                %error,
+-                                "sandbox network notification denied (tid={}, syscall={}): {error}",
+-                                notification.tid,
+-                                notification.syscall
+-                            );
+-                            let _ =
+-                                listener.respond_errno(notification.id, error_to_errno(&error));
++                            finish_notification_error(notification, &error, missing_signal_target, |id, errno| {
++                                listener.respond_errno(id, errno)
++                            });
+                         }
+                         Err(_) => {
+                             tracing::error!(
+@@ -686,11 +681,47 @@ fn serve_dns_tcp(mut stream: TcpStream, pending: mpsc::Sender<PendingDnsQuery>)
+     }
+ }
+ 
++fn finish_notification_error(
++    notification: Notification,
++    error: &io::Error,
++    missing_signal_target: bool,
++    reply: impl FnOnce(u64, i32) -> io::Result<()>,
++) {
++    if missing_signal_target {
++        match reply(notification.id, error_to_errno(error)) {
++            Ok(()) => tracing::debug!(
++                tid = notification.tid,
++                syscall = notification.syscall,
++                %error,
++                "sandbox signal target missing"
++            ),
++            Err(reply_error) => tracing::warn!(
++                tid = notification.tid,
++                syscall = notification.syscall,
++                %error,
++                %reply_error,
++                "sandbox signal target reply failed"
++            ),
++        }
++        return;
++    }
++    tracing::warn!(
++        tid = notification.tid,
++        syscall = notification.syscall,
++        %error,
++        "sandbox network notification denied (tid={}, syscall={}): {error}",
++        notification.tid,
++        notification.syscall
++    );
++    let _ = reply(notification.id, error_to_errno(error));
++}
++
+ fn dispatch_notification(
+     registry: Arc<Mutex<SocketRegistry>>,
+     listener: Arc<NotificationListener>,
+     notification: Notification,
+     queues: NotificationQueues,
++    missing_signal_target: &mut bool,
+ ) -> io::Result<()> {
+     let syscall = i64::from(notification.syscall);
+     if syscall == libc::SYS_openat || syscall == libc::SYS_openat2 {
+@@ -706,6 +737,7 @@ fn dispatch_notification(
+             notification,
+             std::process::id(),
+             &queues.workload_frozen,
++            missing_signal_target,
+         );
+     }
+     if matches!(
+@@ -1906,6 +1938,111 @@ mod tests {
+     use super::*;
+     use crate::linux::socket_confinement;
+ 
++    #[test]
++    fn lost_signal_reply_still_warns_and_later_notices_keep_their_errno() {
++        use crate::linux::process_signal::deliver_signal_and_reply;
++        use std::cell::RefCell;
++
++        #[derive(Clone, Default)]
++        struct Capture(Arc<Mutex<Vec<u8>>>);
++
++        impl io::Write for Capture {
++            fn write(&mut self, data: &[u8]) -> io::Result<usize> {
++                self.0.lock().unwrap().extend_from_slice(data);
++                Ok(data.len())
++            }
++
++            fn flush(&mut self) -> io::Result<()> {
++                Ok(())
++            }
++        }
++
++        // Two notifications. A completed reply is recorded separately from an
++        // attempt that returns ENOENT. Check both outcomes after the first loss,
++        // and a second case where the missing target's error reply is also lost.
++        for (next_target_exists, next_reply_completes) in
++            [(true, true), (false, true), (false, false)]
++        {
++            let capture = Capture::default();
++            let output = capture.clone();
++            let subscriber = tracing_subscriber::fmt()
++                .with_writer(move || output.clone())
++                .without_time()
++                .with_ansi(false)
++                .with_max_level(tracing::Level::DEBUG)
++                .finish();
++            let events = RefCell::new(Vec::new());
++            tracing::subscriber::with_default(subscriber, || {
++                for (id, target_exists, reply_completes) in [
++                    (1, true, false),
++                    (2, next_target_exists, next_reply_completes),
++                ] {
++                    let notification = Notification {
++                        id,
++                        tid: 42,
++                        syscall: i32::try_from(libc::SYS_kill).unwrap(),
++                        args: [0; 6],
++                    };
++                    let deliver = || {
++                        if !target_exists {
++                            return Err(io::Error::from_raw_os_error(libc::ESRCH));
++                        }
++                        events.borrow_mut().push((id, "delivery", 0));
++                        Ok(())
++                    };
++                    let reply = |id, errno| {
++                        events.borrow_mut().push((id, "attempt", errno));
++                        if !reply_completes {
++                            return Err(io::Error::from_raw_os_error(libc::ENOENT));
++                        }
++                        events.borrow_mut().push((id, "complete", errno));
++                        Ok(())
++                    };
++                    let mut missing_target = false;
++                    if let Err(error) = deliver_signal_and_reply(
++                        notification.syscall,
++                        &mut missing_target,
++                        deliver,
++                        || reply(id, 0),
++                    ) {
++                        finish_notification_error(notification, &error, missing_target, reply);
++                    }
++                }
++            });
++            let expected_errno = if next_target_exists { 0 } else { libc::ESRCH };
++            let mut expected = vec![
++                (1, "delivery", 0),
++                (1, "attempt", 0),
++                (1, "attempt", libc::ENOENT),
++            ];
++            if next_target_exists {
++                expected.push((2, "delivery", 0));
++            }
++            expected.push((2, "attempt", expected_errno));
++            if next_reply_completes {
++                expected.push((2, "complete", expected_errno));
++            }
++            assert_eq!(events.into_inner(), expected);
++            let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
++            assert_eq!(
++                log.lines().filter(|line| line.contains("WARN")).count(),
++                1 + usize::from(!next_reply_completes)
++            );
++            assert_eq!(
++                log.matches("sandbox network notification denied").count(),
++                1
++            );
++            assert_eq!(
++                log.matches("sandbox signal target missing").count(),
++                usize::from(!next_target_exists && next_reply_completes)
++            );
++            assert_eq!(
++                log.matches("sandbox signal target reply failed").count(),
++                usize::from(!next_reply_completes)
++            );
++        }
++    }
++
+     fn assert_listener_closed(address: SocketAddr, inode: u64) {
+         let table = if address.is_ipv4() {
+             "/proc/net/tcp"

@@ -3,6 +3,7 @@ package openshell
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -20,6 +21,10 @@ var errRuntimeSSHKey = errors.New("runtime SSH endpoint differs from the pinned 
 // endpoint neither answered nor failed. The monitor keeps its previous
 // readiness and tries again, so one slow try never closes SSH admission.
 var errRuntimeProbeTimedOut = errors.New("runtime readiness probe ran out of time")
+
+// The supervisor combines this abstract client address with the Unix peer's
+// root/PID 1 credentials. It affects logging only.
+const runtimeReadinessAddressPrefix = "@yoloctl-readiness-"
 
 // probeRuntimeReadyAt requires both the upstream's private readiness listener
 // (published after attach/confirm) and a responding SSH handshake with this
@@ -57,7 +62,7 @@ func probeRuntimeReadyAt(ctx context.Context, run *os.File, key ssh.PublicKey, u
 		return false, err
 	}
 	target := fmt.Sprintf("/proc/self/fd/%d/ssh/ssh.sock", run.Fd())
-	conn, err = (&net.Dialer{}).DialContext(ctx, "unix", target)
+	conn, err = dialRuntimeReadiness(ctx, target, runtimeReadinessAddressPrefix+rand.Text())
 	if err != nil {
 		return notReady(err)
 	}
@@ -95,6 +100,17 @@ func probeRuntimeReadyAt(ctx context.Context, run *os.File, key ssh.PublicKey, u
 		}
 	}
 	return true, nil
+}
+
+func dialRuntimeReadiness(ctx context.Context, target, local string) (net.Conn, error) {
+	dialer := net.Dialer{LocalAddr: &net.UnixAddr{Name: local, Net: "unix"}}
+	conn, err := dialer.DialContext(ctx, "unix", target)
+	var syscallErr *os.SyscallError
+	if errors.As(err, &syscallErr) && syscallErr.Syscall == "bind" {
+		// If the optional label cannot be bound, keep probing anonymously.
+		return (&net.Dialer{}).DialContext(ctx, "unix", target)
+	}
+	return conn, err
 }
 
 func checkRuntimePrivateSocket(root *os.File, name string, uid, gid int) error {

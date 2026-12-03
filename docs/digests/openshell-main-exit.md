@@ -4,6 +4,8 @@ Verification: `6e71f7dff5b841a32da02737b50dc206058ff225` and accompanying change
 with upstream OpenShell `ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`; upstream citations re-read at v0.1.10 `152c59d3178039e3fbb4a5595f9fff7216a6be92` (main `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes).
 Shutdown ordering at `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes.
 Activation waits verified at `c33648af` and accompanying changes.
+Readiness logging verified at `dd108cb9` and accompanying changes. The
+packaged Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`.
 
 [FACT] On a requested stop of a ready native box with both children alive,
 PID 1 sends TERM to the supervisor first, keeping the boundary available for
@@ -20,6 +22,23 @@ Existing boxes use their installed helper until explicit recreation.
 the authenticated exchange separate two-minute allowances. Both peers
 derive the exchange from the original caller, so an earlier caller end
 still stops either wait. [13](#source-13) [14](#source-14)
+
+[FACT] PID 1 opens a fresh pinned-key SSH connection for each readiness
+check. The supervisor reads the abstract client address from the accepted
+stream and verifies root PID 1 peer credentials. The recognized connection's open and
+authenticated, request-free EOF are debug events. Other failures remain
+visible. The public relay keeps its ordinary audit events. A bind failure
+falls back to the anonymous probe, and socket checks and admission still
+apply. [1](#source-1) [15](#source-15) [16](#source-16)
+
+[FACT] In the packaged comparison, a 15-second idle window had 14 ordinary
+readiness OPEN/FAIL pairs in each log view on the baseline and zero in both
+views on the candidate. An ordinary relay OPEN and a strict host-key
+failure remained visible. Over 300 seconds, PID 1 and the supervisor used
+1,310 and 350 ms of CPU on the baseline, and 1,170 and 290 ms on the candidate.
+The totals were 0.55% and 0.49% of one core. Sixteen equivalent boxes would
+use about 8.8% and 7.8% respectively. Completed probes and CPU per probe
+were unavailable. [1](#source-1) [15](#source-15) [16](#source-16)
 
 [FACT] Native PID 1 observes `main-exit` through its retained supervisor-run
 directory on the existing 100 ms monitor loop. Before starting children it
@@ -74,3 +93,5 @@ or status to a client. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-
 12. <a id="source-12"></a> [Existing helper pin](../../internal/openshell/helper_pins.go#L95-L113) — previously installed helper remains in use.
 13. <a id="source-13"></a> [Native client connection](../../internal/openshell/activation_client_linux.go#L58-L82) — `activate` hands its original context to the exchange.
 14. <a id="source-14"></a> [Shared activation wait](../../internal/openshell/activation_server_linux.go#L162-L191) — `acceptNativeActivation`, `beginActivationExchange`.
+15. <a id="source-15"></a> [Readiness probe](../../internal/openshell/runtime_ready_linux.go#L24-L114) — `probeRuntimeReadyAt`, `dialRuntimeReadiness`: pinned-key handshake, abstract client address, anonymous fallback and post-handshake checks.
+16. <a id="source-16"></a> [Readiness logging patch](../../third_party/openshell/patches/0009-readiness-ssh-logs.patch#L14-L163) — `is_runtime_readiness_peer`, `handle_connection`, `auth_succeeded` and the typed idle EOF.

@@ -51,6 +51,16 @@
       "file": "patches/0008-cargo-ca-bundle.patch",
       "sha256": "cd012810762ba98a21316195dea9820a7be410b13d075609eaeb94dd0d390035",
       "result_tree": "9e310ff9a8f58c80409f2d9b2802e9fc6781130b"
+    },
+    {
+      "file": "patches/0009-readiness-ssh-logs.patch",
+      "sha256": "a28c6ae328c724f4a7ac7c171f0c2a6cf71e3c8660fabc64394f49d87c5ff193",
+      "result_tree": "85413fb7321f27b61bd249d8c70c0f0533652e34"
+    },
+    {
+      "file": "patches/0010-missing-signal-target-logs.patch",
+      "sha256": "59a9602380c735521ac2552d18e48a56bc2062a78c3da71d83e09e37f6435708",
+      "result_tree": "9f7fdd3b972332a2c14756fbff8c37a7861a747b"
     }
   ],
   "source_dir": "openshell-0.1.10-patched",
