@@ -373,6 +373,9 @@ the writable layer require their tool's cache command or explicit recreation
 `box recreate --clear-cache NAME` requests clearing between removal and creation.
 [33](#source-33)
 
+[FACT] Human clock-only displays include the date for times outside today in
+the displayed timezone. [49](#source-49)
+
 ## Sources
 
 1. <a id="source-1"></a> [CLI, output and completion evidence](../digests/cli-state.md).
@@ -443,3 +446,4 @@ the writable layer require their tool's cache command or explicit recreation
 46. <a id="source-46"></a> [Recipe runs: screen steps](../digests/recipe-screens.md).
 47. <a id="source-47"></a> [Box templates and roles](../digests/box-templates-roles.md).
 48. <a id="source-48"></a> [Activity view](../digests/activity-view.md).
+49. <a id="source-49"></a> [Human display dates](../digests/human-display-dates.md).

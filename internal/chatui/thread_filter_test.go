@@ -200,7 +200,7 @@ func TestThreadViewReplacesAndIsReplaced(t *testing.T) {
 	if o == nil || o.kind != overlayFilter || !o.stagedThread || o.choices[o.index].label != "Thread" {
 		t.Fatalf("picker on the thread row: %+v", o)
 	}
-	if rows := ansi.Strip(strings.Join(m.filterPickerRows(100), "\n")); !strings.Contains(rows, "[x] Thread") || !strings.Contains(rows, "[ ] All messages") || !strings.Contains(rows, "with all its replies · shown") {
+	if rows := ansi.Strip(strings.Join(m.filterPickerRows(120), "\n")); !strings.Contains(rows, "[x] Thread") || !strings.Contains(rows, "[ ] All messages") || !strings.Contains(rows, "with all its replies · shown") {
 		t.Fatalf("picker rows:\n%s", rows)
 	}
 	press(m, tea.KeyEnter, 0)

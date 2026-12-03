@@ -79,7 +79,7 @@ file, and two windows. These tests are not native macOS proof. [7](#source-7)
 1. <a id="source-1"></a> [Named layout files](../../internal/tui/layout_named.go#L18) — `namedLayoutPath`, `lockNamedLayouts`, `createNamedLayout`, `renameNamedLayout`, `removeNamedLayout`, `listNamedLayouts`.
 2. <a id="source-2"></a> [Popup layouts and actions](../../internal/tui/layout_picker.go#L18) — `listSpaceLayouts`, `pickerRows`, `isCurrentRow`, `pickerWhy`, `pickerFooter`, `pickerSubmit`, `saveLayoutAs`, `pickerDelete`, `pickerReplaced`.
 3. <a id="source-3"></a> [Popup and switch](../../internal/tui/space_switch.go#L254) — `spacePickerKey`, `spacePickerOverlay`, `spacePickerClick`, `chooseSpace`, `acceptSpaceSwitch`, `switchTo`.
-4. <a id="source-4"></a> [Restore](../../internal/tui/layout_restore.go#L243) — `restoreLayoutAt`, `snapshotLayout`; `contextChip` in tui.go.
+4. <a id="source-4"></a> [Restore](../../internal/tui/layout_restore.go#L244) — `restoreLayoutAt`, `snapshotLayout`; `contextChip` in tui.go.
 5. <a id="source-5"></a> [Layout file](../../internal/tui/layout_file.go#L26) — `savedLayout.Name`, `writeLayoutFile`.
 6. <a id="source-6"></a> [Popup faces](../../internal/tui/popup.go#L36) — `BodyStyle`, `Disabled`.
 7. <a id="source-7"></a> [Regressions](../../internal/tui/layout_named_test.go#L98) — `TestNamedLayout*`, `TestSaveAs*`, `TestRename*`, `TestTheFolderLock*`, `TestThePopup*`, `TestSwitchWithinOneSpace`, `TestAReplacedSpace*`, `TestACaseOnly*`, `TestAnUnreadableNamedLayout`, `TestTwoWindowsOnOneSpace`; the picker golden in space_switch_test.go.

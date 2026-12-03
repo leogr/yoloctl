@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/timefmt"
 )
 
 // The VM's two disks. The system disk is rebuilt with the VM and fills with
@@ -234,7 +235,7 @@ func (d *data) diskEvents(s *spacetelemetry.Sample) []event {
 func (m *Model) openSystemDisk() {
 	p := &popup{icon: "▤", iconFG: m.theme.Label, title: "system disk", titleFG: m.theme.Label, kind: "space " + m.opts.Space,
 		command: []string{"space", "storage", m.opts.Space, "--json"}}
-	p.decode = func(m *Model, raw []byte) ([]line, error) { return m.storageLines(raw) }
+	p.decode = func(m *Model, raw []byte) ([]line, error) { return m.storageLines(raw, time.Now()) }
 	p.local = func(m *Model) []line { return m.systemDiskLines(p) }
 	m.show(p)
 }
@@ -307,7 +308,7 @@ type storageReport struct {
 
 // storageLines lists what fills the system disk, largest first. A part that
 // was not measured says so with its reason.
-func (m *Model) storageLines(raw []byte) ([]line, error) {
+func (m *Model) storageLines(raw []byte, now time.Time) ([]line, error) {
 	var r storageReport
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return nil, err
@@ -361,7 +362,7 @@ func (m *Model) storageLines(raw []byte) ([]line, error) {
 	if r.System != nil {
 		used = r.System.Used
 	}
-	out := []line{{txt("What fills it", t.Label).bold(), txt("  measured "+r.MeasuredAt.Local().Format("15:04:05"), t.Dim)}}
+	out := []line{{txt("What fills it", t.Label).bold(), txt("  measured "+timefmt.Clock(r.MeasuredAt.Local(), now, "15:04:05"), t.Dim)}}
 	for _, rw := range rows {
 		bar := ""
 		if used > 0 {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestLineAndObserved(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	now := time.Date(2026, 11, 28, 14, 30, 0, 0, time.UTC) // a Saturday
 	yes, no := true, false
 	r := Reading{Windows: []Window{
@@ -17,12 +18,12 @@ func TestLineAndObserved(t *testing.T) {
 		reset bool
 		want  string
 	}{
-		{r, true, "5h 29% (resets 18:00) · week 105% (Tue 09:00)"},
+		{r, true, "5h 29% (resets 18:00) · week 105% (2026-12-01 09:00)"},
 		{r, false, "5h 29% · week 105%"},
 		{Reading{Name: "pro", Windows: r.Windows[:1], Credits: &Credits{Unlimited: &yes}}, true, "pro · 5h 29% (resets 18:00) · credits unlimited"},
 		{Reading{Windows: r.Windows[:1], Credits: &Credits{Unlimited: &no, Balance: "12.5"}}, false, "5h 29% · credits 12.5"},
 		{Reading{Windows: []Window{{Name: "5h", Used: 90, ResetsAt: time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)}}}, true, "5h 90% (reset 10:00 passed)"},
-		{Reading{Windows: []Window{{Name: "week", Used: 3, ResetsAt: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}}}, true, "week 3% (resets Sat 12 Dec 09:00)"},
+		{Reading{Windows: []Window{{Name: "week", Used: 3, ResetsAt: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}}}, true, "week 3% (resets 2026-12-12 09:00)"},
 		{Reading{Windows: []Window{{Name: "1.5h", Used: 7}}}, true, "1.5h 7%"},
 	} {
 		if got := tc.r.Line(now, tc.reset); got != tc.want {

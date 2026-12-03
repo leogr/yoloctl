@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/leogr/yoloctl/internal/timefmt"
 )
 
 // Default limits, in bytes.
@@ -241,7 +243,7 @@ func (l *Logger) role(k Kind) (glyph, text Color, bold bool) {
 func (l *Logger) timestamp(t time.Time) string {
 	switch l.o.Time {
 	case TimeClock:
-		return t.Local().Format("15:04:05") + "  "
+		return timefmt.Clock(t.Local(), l.now(), "15:04:05") + "  "
 	case TimeRFC3339:
 		return t.UTC().Format("2006-01-02T15:04:05.000Z") + " "
 	}
@@ -433,13 +435,14 @@ func (l *Logger) renderPlain(st Structure, ts, indent, actor, msg, fields, took 
 	for _, e := range errLines {
 		b.WriteString("\n" + cont + e)
 	}
-	return line{text: b.String(), col: len(ts) + len(indent) + 2}
+	return line{text: b.String(), col: ansi.StringWidth(ts) + len(indent) + 2}
 }
 
 // summary renders a fold summary under a run's first line.
 func (l *Logger) summary(run *foldRun) string {
+	until := timefmt.Clock(run.last.Local(), l.now(), "15:04:05")
 	text := l.o.Glyphs.Repeat + " repeated " + strconv.Itoa(run.n) + " more " + plural(run.n, "time", "times") +
-		" until " + run.last.Local().Format("15:04:05")
+		" until " + until
 	ts := l.timestamp(run.last)
 	if l.o.Format == FormatPlain {
 		return ts + "  " + l.style(text, l.pal.Dim, false)

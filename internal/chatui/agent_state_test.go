@@ -24,7 +24,7 @@ func stateRow(m *Model, account string) string {
 }
 
 func stateTagOf(m *Model, account string) string {
-	tag, _ := m.stateTag(m.identify(account[1:], account), time.Now())
+	tag, _ := m.stateTag(m.identify(account[1:], account), m.now())
 	return tag
 }
 
@@ -34,8 +34,9 @@ func stateTagOf(m *Model, account string) string {
 func TestReportedStateRowAndTag(t *testing.T) {
 	m := presenceModel(t)
 	at := time.Date(2026, 10, 28, 14, 2, 0, 0, time.Local)
+	m.opts.Now = func() time.Time { return at.Add(time.Minute) }
 	report := func(kind string) {
-		m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
+		m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
 			"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, State: RuntimeState{Kind: kind, Source: SourceHook, At: at}},
 		}})
 	}
@@ -71,14 +72,14 @@ func TestReportedStateRowAndTag(t *testing.T) {
 	if row, tag := stateRow(m, "mopus"), stateTagOf(m, "mopus"); row == "" || tag == "" {
 		t.Fatalf("a failed read blanked the last good state: %q %q", row, tag)
 	}
-	m.Update(AgentsMsg{At: time.Now().Add(-3 * time.Minute), Runtime: map[string]AgentRuntime{
+	m.Update(AgentsMsg{At: m.now().Add(-3 * time.Minute), Runtime: map[string]AgentRuntime{
 		"mopus": {State: RuntimeState{Kind: StateWaitingPermission, Source: SourceHook, At: at}},
 	}})
 	if row, tag := stateRow(m, "mopus"), stateTagOf(m, "mopus"); row != "" || tag != "" {
 		t.Fatalf("an old read kept the state: %q %q", row, tag)
 	}
 	// A box without an agent has no state, whatever it reports.
-	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
+	m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
 		"msol": {State: RuntimeState{Kind: StateFailed, Source: SourceHook}},
 	}})
 	if row, tag := stateRow(m, "msol"), stateTagOf(m, "msol"); row != "" || tag != "" {
@@ -145,8 +146,9 @@ func TestParticipantsRendersUnclassifiedFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := presenceModel(t)
+			m.opts.Now = func() time.Time { return at.Add(time.Minute) }
 			m.opts.Identities["mopus"] = Identity{Name: "opus", Box: true, Agent: tc.agent}
-			m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
+			m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
 				"mopus": {Model: RuntimeValue{"example-model", SourceStatusLine}, State: RuntimeState{
 					Kind: StateFailed, Source: SourceHook, At: at, Category: tc.category,
 				}},
@@ -184,6 +186,7 @@ func TestParticipantsRendersUnclassifiedFailure(t *testing.T) {
 func TestParticipantsRendersClassifiedFailureAtSidebarWidths(t *testing.T) {
 	m := presenceModel(t)
 	at := time.Date(2026, 11, 30, 14, 2, 0, 0, time.Local)
+	m.opts.Now = func() time.Time { return at.Add(time.Minute) }
 	for _, tc := range []struct {
 		category      agentfailure.Category
 		short, detail string
@@ -194,7 +197,7 @@ func TestParticipantsRendersClassifiedFailureAtSidebarWidths(t *testing.T) {
 		{"cloud_credentials", "cred load err", "Cloud credentials unavailable"},
 		{"server_error", "server error", "Provider server error"},
 	} {
-		m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
+		m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
 			"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, State: RuntimeState{
 				Kind: StateFailed, Source: SourceHook, At: at, Category: tc.category,
 			}},

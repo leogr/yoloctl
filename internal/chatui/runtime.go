@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
+	"github.com/leogr/yoloctl/internal/timefmt"
 )
 
 // AgentRuntime is what the box agent reported of its model, effort, CLI
@@ -171,7 +172,7 @@ func (s RuntimeSession) text(now time.Time) string {
 		case s.CacheExpires.IsZero():
 			parts = append(parts, "cache warm")
 		case left > 24*time.Hour:
-			parts = append(parts, "cache warm until "+s.CacheExpires.In(now.Location()).Format("Mon 2 Jan 2006 15:04"))
+			parts = append(parts, "cache warm until "+timefmt.ClockWithToday(s.CacheExpires.In(now.Location()), now, "15:04", "Mon 2 Jan 2006 15:04"))
 		case left > 0:
 			mins := left / time.Minute
 			if left%time.Minute != 0 {
@@ -179,11 +180,7 @@ func (s RuntimeSession) text(now time.Time) string {
 			}
 			parts = append(parts, fmt.Sprintf("cache warm %d min", mins))
 		default:
-			at, layout := s.CacheExpires.In(now.Location()), "15:04"
-			if y, mo, d := at.Date(); y != now.Year() || mo != now.Month() || d != now.Day() {
-				layout = "Mon 2 Jan 15:04"
-			}
-			parts = append(parts, "cache expired "+at.Format(layout))
+			parts = append(parts, "cache expired "+timefmt.Clock(s.CacheExpires.In(now.Location()), now, "15:04"))
 		}
 	}
 	return strings.Join(parts, " · ")
@@ -407,7 +404,7 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 		}
 	}
 	if s, ok := m.stateOf(w, now); ok {
-		if text := stateText(s); text != "" {
+		if text := stateText(s, now); text != "" {
 			rows = append(rows, [2]string{"State", text + " (" + reportedBy(s.Source) + ")"})
 		}
 	}
@@ -424,13 +421,13 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 	}
 	switch {
 	case runtimeStale(rt, now):
-		rows = append(rows, [2]string{"Evidence", "stale: last read " + rt.at.Local().Format("15:04")})
+		rows = append(rows, [2]string{"Evidence", "stale: last read " + timefmt.Clock(rt.at.Local(), now, "15:04")})
 	case m.runtimeErr != "":
-		rows = append(rows, [2]string{"Evidence", "read " + rt.at.Local().Format("15:04:05") + "; the last refresh failed: " + m.runtimeErr})
+		rows = append(rows, [2]string{"Evidence", "read " + timefmt.Clock(rt.at.Local(), now, "15:04:05") + "; the last refresh failed: " + m.runtimeErr})
 	case rt.at.Before(m.runtimeAt):
-		rows = append(rows, [2]string{"Evidence", "read " + rt.at.Local().Format("15:04:05") + "; the last refresh could not read its reports"})
+		rows = append(rows, [2]string{"Evidence", "read " + timefmt.Clock(rt.at.Local(), now, "15:04:05") + "; the last refresh could not read its reports"})
 	default:
-		rows = append(rows, [2]string{"Evidence", "read " + rt.at.Local().Format("15:04:05")})
+		rows = append(rows, [2]string{"Evidence", "read " + timefmt.Clock(rt.at.Local(), now, "15:04:05")})
 	}
 	if rt.Note != "" {
 		// Keep the metadata safety bound stable across terminal reports.
@@ -468,10 +465,10 @@ func (m *Model) stateOf(w who, now time.Time) (RuntimeState, bool) {
 
 // stateText is the State row's value, such as "waiting for permission
 // since 14:02".
-func stateText(s RuntimeState) string {
+func stateText(s RuntimeState, now time.Time) string {
 	since := ""
 	if !s.At.IsZero() {
-		since = " since " + s.At.Local().Format("15:04")
+		since = " since " + timefmt.Clock(s.At.Local(), now, "15:04")
 	}
 	switch s.Kind {
 	case StateWaitingPermission:
@@ -483,7 +480,7 @@ func stateText(s RuntimeState) string {
 	case StateFailed:
 		labels := s.failureLabels()
 		if !s.At.IsZero() {
-			return labels.Detail + " · reported at " + s.At.Local().Format("15:04")
+			return labels.Detail + " · reported at " + timefmt.Clock(s.At.Local(), now, "15:04")
 		}
 		return labels.Detail
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -932,7 +931,7 @@ func (m *Model) cardRows(inner int, marked map[int]overlayFormatRow) []string {
 	if w.agent != "" {
 		rows = append(rows, field("Agent", w.agent, spaceview.Style{FG: t.Text}))
 	}
-	for _, r := range m.runtimeRows(w, time.Now()) {
+	for _, r := range m.runtimeRows(w, m.now()) {
 		// Values carry their provenance and may wrap under their label.
 		for i, line := range wrapText(m.widthMethod, r[1], max(inner-14, 10), spaceview.Style{FG: t.Text}) {
 			label := strings.Repeat(" ", 14)
@@ -1219,7 +1218,7 @@ func (m *Model) pinnedRows(width int, marked map[int]overlayFormatRow) ([]string
 		if index == m.overlay.index {
 			marker = "› "
 		}
-		runs := []run{deco(marker+item.Time.Local().Format("15:04")+"  ", dim)}
+		runs := []run{deco(marker+m.clock(item.Time, "15:04")+"  ", dim)}
 		sender := m.markedRuns(deco(oneLine(item.Sender), dim), true)
 		runs = append(runs, m.clipMarked(sender, max(width/3, 1))...)
 		runs = append(runs, deco("  ", dim))

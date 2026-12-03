@@ -69,7 +69,7 @@ func TestSpaceStorageSlowLayerDoesNotStarveOtherBoxes(t *testing.T) {
 			t.Fatal(string(raw), err)
 		}
 		var out bytes.Buffer
-		if err := writeSpaceStorage(&out, "dev", r); err != nil || !strings.Contains(out.String(), "unavailable: box opus") {
+		if err := writeSpaceStorage(&out, "dev", r, r.MeasuredAt); err != nil || !strings.Contains(out.String(), "unavailable: box opus") {
 			t.Fatal(out.String(), err)
 		}
 	})

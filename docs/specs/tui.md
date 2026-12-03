@@ -575,6 +575,9 @@ event's retained fields, labelled explicitly; timer delivery cannot redirect it
 to the next alert. Filter changes fence stale loads and emissions. Health/loss
 state remains visible even when event verbosity hides alerts. [51](#source-51)
 
+[FACT] Human clock-only displays include the date for times outside today in
+the displayed timezone. [88](#source-88)
+
 ## Sources
 
 1. <a id="source-1"></a> [Routing, keys, mouse and paste evidence](../digests/tui-input.md).
@@ -680,3 +683,4 @@ state remains visible even when event verbosity hides alerts. [51](#source-51)
 85. <a id="source-85"></a> [Chat back and forward](../digests/chat-back-forward.md).
 86. <a id="source-86"></a> [Chat Activity lines](../digests/chat-activity-lines.md).
 87. <a id="source-87"></a> [Chat SYSTEM records](../digests/chat-system-records.md).
+88. <a id="source-88"></a> [Human display dates](../digests/human-display-dates.md).

@@ -73,7 +73,7 @@ Source/PTy controls are not native graphical/macOS parity evidence.
 
 ## Sources
 
-1. <a id="source-1"></a> [Queue and dialog](../../internal/tui/notices.go#L17) — capture, arrival, repeat, geometry, keys, mouse and dismissal.
+1. <a id="source-1"></a> [Queue and dialog](../../internal/tui/notices.go#L18) — capture, arrival, repeat, geometry, keys, mouse and dismissal.
 2. <a id="source-2"></a> [History popup](../../internal/tui/notice_popup.go#L1) — timer, choice selection, popup focus, `attentionNoticeCount` and `noticeChipForCount`, `headerChipsStyled` emphasis and `noticeBellHit` geometry.
 3. <a id="source-3"></a> [TUI](../../internal/tui/tui.go#L1) — Init, Update expiry/paste, palette Ctrl+N, header/cursor. `TestNoticeBellCountsUnreadAttentionAndRetainsHistory` in notice_bell_test.go covers reading, closing, reopening and dismissal.
 4. <a id="source-4"></a> [Space popup lifecycle](../../internal/tui/space_switch.go#L125) — beginPopup, restorePopupFocus, openSpacePicker and closeSpacePicker.

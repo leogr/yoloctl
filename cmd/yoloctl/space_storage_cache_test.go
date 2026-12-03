@@ -57,7 +57,7 @@ func TestSpaceStorageCachesAreOutsideTheLayer(t *testing.T) {
 		t.Fatalf("cache counted more than once: %d != %d", sum, r.System.Used)
 	}
 	var out bytes.Buffer
-	if err := writeSpaceStorage(&out, "work", r); err != nil {
+	if err := writeSpaceStorage(&out, "work", r, r.MeasuredAt); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "    caches") != 3 || !strings.Contains(out.String(), "in the layer") {
@@ -95,7 +95,7 @@ func TestSpaceStorageUnknownCacheIsNotTheRemainder(t *testing.T) {
 				}
 			}
 			var out bytes.Buffer
-			if err := writeSpaceStorage(&out, "work", r); err != nil {
+			if err := writeSpaceStorage(&out, "work", r, r.MeasuredAt); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(out.String(), "not measured") {

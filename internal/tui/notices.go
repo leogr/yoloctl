@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/timefmt"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
@@ -259,7 +260,7 @@ func (m *model) toastLayout() toastRect {
 	}
 	field("Tab", n.tab)
 	field("Detail", n.text)
-	field("When", n.when.Format("15:04:05"))
+	field("When", timefmt.Clock(n.when, clock(), "15:04:05"))
 	compact := func() toastRect {
 		o.h = min(available, max(len(body)+1, 1))
 		o.y = top

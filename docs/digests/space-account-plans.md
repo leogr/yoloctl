@@ -50,8 +50,8 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L357-L360) — `openDisk`, reached through `tDisk` at L178–L179. `builder.popup` redraws the local content at L1040–L1041.
 3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L156) — width, layout, attribution and errors.
 4. <a id="source-4"></a> [Shared plan readings](plan-sharing.md) — telemetry fold and formatting.
-5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L45-L215) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
-6. <a id="source-6"></a> [Usage popup](../../internal/tui/spaceview/usage.go#L11) — local popup, missing readings and `usageParts` format quota and resets.
+5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L45-L216) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
+6. <a id="source-6"></a> [Usage popup](../../internal/tui/spaceview/usage.go#L12) — local popup, missing readings and `usageParts` format quota and resets.
 7. <a id="source-7"></a> [Usage key](../../internal/tui/spaceview/model.go#L532-L533) — `u` opens the comparison.
 8. <a id="source-8"></a> [Inventory freshness](../../internal/tui/spaceview/model.go#L428-L454) — connection changes and inventory admission.
 9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, provider units and labels, missing and unavailable readings, and reconnect.

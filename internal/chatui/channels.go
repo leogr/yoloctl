@@ -112,6 +112,7 @@ type channelView struct {
 		generation uint64
 		width      int
 		elsewhere  uint64 // otherLoaded when built: previews of other channels' messages
+		when       time.Time
 		rows       []transcriptRow
 		references []string // candidates only; dispatch checks the painted cells
 	}

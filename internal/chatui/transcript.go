@@ -118,8 +118,8 @@ func sameDay(a, b time.Time) bool {
 	return ay == by && am == bm && ad == bd
 }
 
-func dayLabel(t time.Time) string {
-	now := time.Now()
+func dayLabel(t, now time.Time) string {
+	now = now.Local()
 	switch {
 	case sameDay(t, now):
 		return "Today"
@@ -385,10 +385,10 @@ func (m *Model) transcript(width int) []transcriptRow {
 			rows = append(rows, transcriptRow{key: prevKey, line: len(m.bodyCache[prevKey].lines) + lineSpacer, kind: rowSpacer})
 		}
 		if (prev == nil || !sameDay(prev.Time, msg.Time)) && !msg.Time.IsZero() {
-			rows = append(rows, separator(m.widthMethod, key, lineDay, dayLabel(msg.Time), width, spaceview.Style{FG: t.Dim}, t))
+			rows = append(rows, separator(m.widthMethod, key, lineDay, dayLabel(msg.Time, m.now()), width, spaceview.Style{FG: t.Dim}, t))
 		}
 		if prev != nil && prev.Replay && !msg.Replay && !m.joinedAt.IsZero() {
-			rows = append(rows, separator(m.widthMethod, key, lineJoined, "joined "+m.joinedAt.Local().Format("15:04"), width, spaceview.Style{FG: t.Label}, t))
+			rows = append(rows, separator(m.widthMethod, key, lineJoined, "joined "+m.clock(m.joinedAt, "15:04"), width, spaceview.Style{FG: t.Label}, t))
 		}
 		if msg.eventLine() {
 			// One dim line, no header (restyle part 9); its body is laid
@@ -586,7 +586,7 @@ func (m *Model) header(msg *Message, key string, w who, mark run, width int, sel
 	case w.human:
 		label("human", spaceview.Style{FG: t.Dim})
 	}
-	label(msg.Time.Local().Format("15:04"), spaceview.Style{FG: t.Dim})
+	label(m.clock(msg.Time, "15:04"), spaceview.Style{FG: t.Dim})
 	switch msg.Delivery {
 	case Pending:
 		label("◌ sending", spaceview.Style{FG: t.Label})

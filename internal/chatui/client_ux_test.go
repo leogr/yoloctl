@@ -71,6 +71,7 @@ func TestTypedComposedAndPastedInputDisarmQuit(t *testing.T) {
 
 func TestIdentityMapNamesAuthorsAndSourceShowsAccounts(t *testing.T) {
 	m, _ := readyModel()
+	m.opts.Now = func() time.Time { return time.Unix(0, 0) }
 	m.opts.Identities = map[string]Identity{"mhuman": {Name: "leogr", Human: true}, "mopus": {Name: "opus"}}
 	m.Update(IncomingMsg{Message: Message{ID: "a", Account: "mopus", Nick: "opus", Text: "verified", Time: time.Unix(0, 0)}})
 	m.Update(IncomingMsg{Message: Message{ID: "b", Account: "mstranger", Nick: "opus", Text: "same nick", Time: time.Unix(0, 0), ReplyTo: "a"}})

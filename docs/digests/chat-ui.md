@@ -74,7 +74,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L36) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `historyPage`, `append`, `evict`.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L37) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `historyPage`, `append`, `evict`.
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L50-L607) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
@@ -93,6 +93,6 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 13. <a id="source-13"></a> [Chat notice](../../internal/chatui/reopen.go#L110) — rechecks after link loss and fences the result.
 
-14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L575-L578) — Cancel wording.
-15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L550) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.
-16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1244) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.
+14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L574-L577) — Cancel wording.
+15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L553) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.
+16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1246) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.

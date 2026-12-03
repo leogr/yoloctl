@@ -43,7 +43,8 @@ func diskPlanModel(t *testing.T, width, height int, inv *spacetelemetry.Inventor
 }
 
 func TestDiskAccountComparisonWidths(t *testing.T) {
-	const work = "pro · 5h 85% (resets 18:00) · week 16% (Tue 09:00) · credits 12.5"
+	t.Setenv("LC_ALL", "C")
+	const work = "pro · 5h 85% (resets 18:00) · week 16% (2026-10-20 09:00) · credits 12.5"
 	for _, tc := range []struct {
 		name  string
 		width int
@@ -78,7 +79,7 @@ func TestDiskAccountComparisonWidths(t *testing.T) {
 				}
 				return
 			}
-			for _, want := range []string{"pro", "5h 85% (resets 18:00)", "week 16% (Tue 09:00)", "credits 12.5", "observed 14:00 by docs-bot"} {
+			for _, want := range []string{"pro", "5h 85% (resets 18:00)", "week 16% (2026-10-20 09:00)", "credits 12.5", "observed 14:00 by docs-bot"} {
 				if !strings.Contains(screen, want) {
 					t.Errorf("narrow screen lacks %q:\n%s", want, screen)
 				}

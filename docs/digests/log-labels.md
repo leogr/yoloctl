@@ -44,7 +44,7 @@ terminal or live VM run is implied. [2](#source-2) [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Rendering](../../pkg/prettylog/format.go#L164-L387) — `shownFields`, `render`, `firstLineAppend`; `Options.Label`/`HideField` in logger.go, `Subject` in level.go.
+1. <a id="source-1"></a> [Rendering](../../pkg/prettylog/format.go#L166-L389) — `shownFields`, `render`, `firstLineAppend`; `Options.Label`/`HideField` in logger.go, `Subject` in level.go.
 2. <a id="source-2"></a> [Label regressions](../../pkg/prettylog/place_label_test.go#L1) — shapes, fallback, escaping, wrap indent, `HideField`; stepview_test.go `TestBlockUsesLabelAndHideField`.
 3. <a id="source-3"></a> [Vocabulary and presentation](../../internal/logging/logging.go#L58-L176) — `Label`, `ParseLabel`, `CutTool`, `Presentation`, `BeginCommand`, `NameSpace`, `HideNamedSpace`.
 4. <a id="source-4"></a> [Sinks](../../cmd/yoloctl/stepview.go#L33) — `installStepView`; controller_client.go, audit.go, audit_rules.go, internal/controller client.go and log_transport.go `plainLogSink`.

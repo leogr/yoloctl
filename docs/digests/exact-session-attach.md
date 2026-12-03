@@ -127,8 +127,8 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 ## Sources
 
 1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L223) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
-2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L62) — `LaunchIdentity`, `agents`; yourcall_terminal_test.go.
-3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/yourcall.go#L357) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1089–L1127).
+2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L63) — `LaunchIdentity`, `agents`; yourcall_terminal_test.go.
+3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/yourcall.go#L357) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1088–L1126).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L60) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L290) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.
 6. <a id="source-6"></a> [Direct dial](../../cmd/yoloctl/agentbox.go#L233) — the exact branch of `box attach`; `attachToSession` and `withExpectedHolder` in session_client.go (L114); `TestExactChatAttachNeverStartsASession`, `TestExactChatAttachCheckpointAndErrors`.

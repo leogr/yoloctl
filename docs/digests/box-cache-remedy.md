@@ -36,7 +36,7 @@ JSON remains the structured measurement alone. [7](#source-7) [8](#source-8) [9]
 
 ## Sources
 
-1. <a id="source-1"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L400) — `newSpaceStorageCmd` help and explicit remedies.
+1. <a id="source-1"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L401) — `newSpaceStorageCmd` help and explicit remedies.
 2. <a id="source-2"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2900) — `newAgentboxExecCmd` argv and confined command transport.
 3. <a id="source-3"></a> [Go clean](https://pkg.go.dev/cmd/go#hdr-Remove_object_files_and_cached_files) — `-cache` and `-modcache`.
 4. <a id="source-4"></a> [npm cache](https://docs.npmjs.com/cli/v11/commands/npm-cache/) — `clean` and required force flag.

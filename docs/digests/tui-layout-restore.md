@@ -68,11 +68,11 @@ read-only. [2](#source-2) [6](#source-6) [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [Config](../../internal/config/tui.go#L307) — `LayoutRestoreMode`, `TUI.LayoutRestore`, the template entry.
-2. <a id="source-2"></a> [Save and restore](../../internal/tui/layout_restore.go#L39) — `snapshotLayout`, `saveLayout`, `syncLayoutSave`, `restoreLayout`, `keptPane`, `reopenAll`, `reopenAllButton`; tests in layout_restore_test.go.
+2. <a id="source-2"></a> [Save and restore](../../internal/tui/layout_restore.go#L40) — `snapshotLayout`, `saveLayout`, `syncLayoutSave`, `restoreLayout`, `keptPane`, `reopenAll`, `reopenAllButton`; tests in layout_restore_test.go.
 3. <a id="source-3"></a> [Layout file](../../internal/tui/layout_file.go#L78) — `layoutFilePath`, `writeLayoutFile`, `readLayoutFile`, `checkOpener`.
 4. <a id="source-4"></a> [Closed view](../../internal/tui/term/kept.go#L24) — `Kept`, `Session.Kept`.
 5. <a id="source-5"></a> [Split shape](../../internal/tui/panes/shape.go#L1) — `Shape`, `Layout.Shape`, `FromShape`.
 6. <a id="source-6"></a> [Switch dialog](../../internal/tui/space_switch.go#L598) — `switchSummary`, the save in `acceptSpaceSwitch`, the restore in `switchTo` (through `switchSpace` too); `confirmCloseLabel` in confirm_close.go.
-7. <a id="source-7"></a> [Settings row](../../internal/chatui/overlay.go#L175) — `settingRows`: Layout restore.
+7. <a id="source-7"></a> [Settings row](../../internal/chatui/overlay.go#L174) — `settingRows`: Layout restore.
 8. <a id="source-8"></a> [Explicit Reopen all](../../internal/tui/reopen_all.go#L34) — `requestReopenAll`, `receiveReopenAll`, `startSpaceAndReopen` and `syncReopenStart`.
 9. <a id="source-9"></a> [Confirmed stopped VM](../../cmd/yoloctl/view_space_status.go#L52-L64) — `lookupStoppedSpace` verifies the selected VM status and data disk.

@@ -14,7 +14,8 @@ import (
 // and when; Session is the box's own totals, an estimated cost labelled as
 // API prices.
 func TestPlanAndSessionRows(t *testing.T) {
-	now := time.Now()
+	t.Setenv("LC_ALL", "C")
+	now := time.Date(2026, 12, 3, 22, 30, 0, 0, time.UTC)
 	m := versionModel(now)
 	cost, estimate, exact, added, removed, warm := 0.52, true, false, int64(120), int64(8), true
 	rt := m.runtime["mastra"]
@@ -24,14 +25,7 @@ func TestPlanAndSessionRows(t *testing.T) {
 		CacheWarm: &warm, CacheExpires: now.Add(47*time.Minute - time.Second)}
 	m.runtime["mastra"] = rt
 	rows := rowsOf(m, "mastra", now)
-	reset := now.Add(3 * time.Hour)
-	wantPlan := "5h 41% (resets " + reset.Format("15:04") + ") · observed " + now.Add(-2*time.Minute).Format("15:04") + " by sol"
-	if reset.Day() != now.Day() {
-		wantPlan = "5h 41% (resets " + reset.Format("Mon 15:04") + ") · observed " + now.Add(-2*time.Minute).Format("15:04") + " by sol"
-	}
-	if now.Add(-2*time.Minute).Day() != now.Day() {
-		t.Skip("the fixture's two minutes cross midnight")
-	}
+	wantPlan := "5h 41% (resets 2026-12-04 01:30) · observed 22:28 by sol"
 	if rows["Plan"] != wantPlan {
 		t.Errorf("Plan = %q, want %q", rows["Plan"], wantPlan)
 	}
@@ -112,6 +106,7 @@ func TestPlanRowNamesTheContainersIdentity(t *testing.T) {
 // Session shows each reported count, a zero too, and a far cache expiry
 // as its date.
 func TestSessionTextShowsOnlyReportedValues(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	now := time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)
 	twelve, zero, warm := int64(12), int64(0), true
 	for _, tc := range []struct {
@@ -121,10 +116,10 @@ func TestSessionTextShowsOnlyReportedValues(t *testing.T) {
 		{RuntimeSession{LinesAdded: &twelve}, "+12 lines"},
 		{RuntimeSession{LinesRemoved: &twelve}, "−12 lines"},
 		{RuntimeSession{LinesAdded: &zero, LinesRemoved: &twelve}, "+0/−12 lines"},
-		{RuntimeSession{CacheWarm: &warm, CacheExpires: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "cache warm until Fri 31 Dec 9999 23:59"},
+		{RuntimeSession{CacheWarm: &warm, CacheExpires: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "cache warm until 9999-12-31 23:59"},
 		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(90 * time.Second)}, "cache warm 2 min"},
 		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(-time.Hour)}, "cache expired 13:00"},
-		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(-71 * time.Hour)}, "cache expired Wed 25 Nov 15:00"},
+		{RuntimeSession{CacheWarm: &warm, CacheExpires: now.Add(-71 * time.Hour)}, "cache expired 2026-11-25 15:00"},
 	} {
 		if got := tc.s.text(now); got != tc.want {
 			t.Errorf("text = %q, want %q", got, tc.want)

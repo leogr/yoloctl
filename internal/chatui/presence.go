@@ -265,7 +265,7 @@ func (m *Model) presenceRows(key string, lines int, indent []run, width int) []t
 		case presenceGap, presenceGuide:
 			iconStyle.FG = t.Capability
 		}
-		at := deco("  "+ev.at.Local().Format("15:04"), spaceview.Style{FG: t.Faint})
+		at := deco("  "+m.clock(ev.at, "15:04"), spaceview.Style{FG: t.Faint})
 		if ev.kind != presenceGuide {
 			runs := append(slicesCloneRuns(indent), deco(icon+" ", iconStyle), deco(text, st), at)
 			rows = append(rows, transcriptRow{key: key, line: lines + linePresence + n, kind: rowEvent, runs: m.markLabels(runs)})

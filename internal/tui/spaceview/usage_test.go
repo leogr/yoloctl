@@ -277,6 +277,7 @@ func TestUsageWaitsForInventoryAfterReconnect(t *testing.T) {
 }
 
 func TestUsageProviderFormatting(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	now := time.Date(2026, 11, 30, 14, 8, 0, 0, time.FixedZone("PST", -8*60*60))
 	unlimited := true
 	for _, tc := range []struct {
@@ -309,6 +310,27 @@ func TestUsageProviderFormatting(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s parts = %q, want %q", tc.agent, got, tc.want)
 		}
+	}
+}
+
+func TestUsagePreservesDatedLayoutAndDatesClockOnlyResets(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.FixedZone("PST", -8*60*60))
+	style := &agentprofile.UsagePresentation{Reset: &agentprofile.UsageReset{
+		Clock: "15:04", Dated: "Jan 2, 15:04:05 MST", Upcoming: "Refreshes", Inline: true,
+	}}
+	reading := agentplan.Shared{Agent: "local-agent", Reading: agentplan.Reading{Windows: []agentplan.Window{
+		{Name: "5h", Used: 27, ResetsAt: now.Add(time.Hour + 4*time.Second)},
+		{Name: "week", Used: 50, ResetsAt: now.AddDate(0, 0, 1).Add(42 * time.Second)},
+	}}}
+	want := []string{"5h: 27% used (Refreshes 11:00)", "Weekly: 50% used (Refreshes Dec 4, 10:00:42 PST)"}
+	if got := usageParts(style, reading, now); !slices.Equal(got, want) {
+		t.Errorf("parts = %q, want %q", got, want)
+	}
+	style.Reset.Dated = ""
+	want[1] = "Weekly: 50% used (Refreshes 2026-12-04 10:00)"
+	if got := usageParts(style, reading, now); !slices.Equal(got, want) {
+		t.Errorf("clock-only parts = %q, want %q", got, want)
 	}
 }
 

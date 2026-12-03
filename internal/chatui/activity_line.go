@@ -85,7 +85,7 @@ func (m *Model) activityRow(msg *Message, key string, width int) transcriptRow {
 			mark, st = "✗", spaceview.Style{FG: t.Bad}
 		}
 	}
-	at := deco("  "+msg.Time.Local().Format("15:04"), spaceview.Style{FG: t.Faint})
+	at := deco("  "+m.clock(msg.Time, "15:04"), spaceview.Style{FG: t.Faint})
 	if msg.Time.IsZero() {
 		at = deco("", spaceview.Style{})
 	}

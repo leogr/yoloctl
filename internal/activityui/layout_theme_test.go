@@ -60,6 +60,7 @@ func TestActivityUsesSharedPalette(t *testing.T) {
 }
 
 func TestEarlierDayKeepsFailureAt60Columns(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	rows := sample()
 	old := rows[2]
 	old.ID = "op-yesterday"
@@ -71,7 +72,7 @@ func TestEarlierDayKeepsFailureAt60Columns(t *testing.T) {
 			list = append(rows, old)
 		}
 		_, out := render(t, newModel(Options{}), 60, 30, frame(list, true))
-		if strings.Contains(out, "Nov 30 14:06") != withEarlierDay {
+		if strings.Contains(out, "2026-11-30 14:06") != withEarlierDay {
 			t.Fatalf("earlier day %t: date in WHEN:\n%s", withEarlierDay, out)
 		}
 		if !strings.Contains(out, "✗ failed (exit 2)") {

@@ -209,8 +209,9 @@ func TestDiskGaugesHoverAndClick(t *testing.T) {
 }
 
 func TestStoragePopupKeepsUnknownBoxBytesUnknown(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	m := fixtureModel(t, 140, 60)
-	lines, err := m.storageLines([]byte(`{"boxes":[{"name":"slow-box","bytes":null},{"name":"shared-box","bytes":null,"shared_with":"known-box"},{"name":"known-box","bytes":0}],"images":null,"buildkit":null,"other":null}`))
+	lines, err := m.storageLines([]byte(`{"measured_at":"2026-12-02T23:58:00Z","boxes":[{"name":"slow-box","bytes":null},{"name":"shared-box","bytes":null,"shared_with":"known-box"},{"name":"known-box","bytes":0}],"images":null,"buildkit":null,"other":null}`), time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +224,8 @@ func TestStoragePopupKeepsUnknownBoxBytesUnknown(t *testing.T) {
 		rendered = append(rendered, row.String())
 	}
 	text := strings.Join(rendered, "\n")
-	if !strings.Contains(text, "slow-box  unavailable") || !strings.Contains(text, "shared-box  shared; counted with known-box") {
+	measured := time.Date(2026, 12, 2, 23, 58, 0, 0, time.UTC).Local().Format("2006-01-02 15:04:05")
+	if !strings.Contains(text, "measured "+measured) || !strings.Contains(text, "slow-box  unavailable") || !strings.Contains(text, "shared-box  shared; counted with known-box") {
 		t.Fatal(text)
 	}
 }

@@ -76,6 +76,7 @@ func storageFixture() storageSource {
 }
 
 func TestSpaceStoragePartitionsTheSystemDisk(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	at := time.Date(2026, 10, 27, 20, 0, 0, 0, time.UTC)
 	r := collectSpaceStorage(t.Context(), storageFixture(), at)
 	if len(r.Errors) != 0 {
@@ -117,11 +118,11 @@ func TestSpaceStoragePartitionsTheSystemDisk(t *testing.T) {
 		t.Fatal(r.MeasuredAt)
 	}
 	var out bytes.Buffer
-	if err := writeSpaceStorage(&out, "yolospace", r); err != nil {
+	if err := writeSpaceStorage(&out, "yolospace", r, r.MeasuredAt.AddDate(0, 0, 1)); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"boxes, images, build caches", "accounts & box settings (kept across VM rebuilds)",
-		"yolo-dev", "9.0GiB", "box, running", "box, stopped", "container (not a box of this space)", "guest OS and other"} {
+		"yolo-dev", "9.0GiB", "box, running", "box, stopped", "container (not a box of this space)", "guest OS and other", "measured " + at.Local().Format("2006-01-02 15:04:05")} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("text output lacks %q:\n%s", want, out.String())
 		}
@@ -195,7 +196,7 @@ func TestSpaceStorageWithoutDeclarations(t *testing.T) {
 		t.Fatalf("report: %+v", r)
 	}
 	var out bytes.Buffer
-	if err := writeSpaceStorage(&out, "s", r); err != nil {
+	if err := writeSpaceStorage(&out, "s", r, r.MeasuredAt); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "not a box") {

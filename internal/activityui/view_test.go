@@ -472,16 +472,17 @@ func TestTheEarlierRecordIsReadableAtEveryWidth(t *testing.T) {
 // archyFable (review of 5b946f9e): a record from an earlier day shows its day,
 // in the table and in its steps; today's keep the time alone.
 func TestARecordFromAnEarlierDayShowsItsDay(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	old := op("op-yesterday", "box.recreate", "", "complete", "14:06:02", "14:10:04", func(o *Operation) {
 		o.Scope = writes(boxRes("coder"))
 	})
 	old.Started, old.Finished = old.Started.AddDate(0, 0, -1), old.Finished.AddDate(0, 0, -1)
 	today := op("op-today", "box.stop", "", "complete", "14:06:02", "14:06:05", func(o *Operation) { o.Scope = writes(boxRes("web")) })
 	m, out := render(t, newModel(Options{Host: true, Operation: "op-yesterday"}), 120, 30, frame([]Operation{old, today}, true))
-	if !strings.Contains(out, "Nov 30 14:06  box recreate") || !strings.Contains(out, "14:06:02      box stop") {
+	if !strings.Contains(out, "2026-11-30 14:06  box recreate") || !strings.Contains(strings.Join(strings.Fields(out), " "), "14:06:02 box stop") {
 		t.Fatalf("WHEN does not tell the days apart:\n%s", out)
 	}
-	if steps := strings.Join(m.steps(old), "\n"); !strings.Contains(steps, "Nov 30 14:06  accepted by the controller") || !strings.Contains(steps, "Nov 30 14:10  ended: done") {
+	if steps := strings.Join(m.steps(old), "\n"); !strings.Contains(steps, "2026-11-30 14:06  accepted by the controller") || !strings.Contains(steps, "2026-11-30 14:10  ended: done") {
 		t.Fatalf("steps do not tell the day:\n%s", steps)
 	}
 }

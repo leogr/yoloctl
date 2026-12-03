@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 // layoutModel is a host TUI on space dev, with its layout file under a
@@ -653,5 +654,27 @@ func TestAFocusChangeIsSaved(t *testing.T) {
 	}
 	if m.syncLayoutSave() == nil {
 		t.Fatal("a focus change was not scheduled for saving")
+	}
+}
+
+func TestRestoredPaneAndNoticeShowAnOffDayDate(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	now := time.Date(2026, 12, 3, 0, 1, 0, 0, time.Local)
+	oldClock := clock
+	clock = func() time.Time { return now }
+	t.Cleanup(func() { clock = oldClock })
+	m := newTestModel(t, 120, 40)
+	at := now.Add(-3 * time.Minute)
+	pane := m.keptPane(attachCoder, at)
+	if pane == nil {
+		t.Fatal("kept pane")
+	}
+	if text := ansi.Strip(strings.Join(pane.Session.RenderLines(), "\n")); !strings.Contains(text, "kept from 2026-12-02 23:58") {
+		t.Errorf("pane: %s", text)
+	}
+	m.postNotice(prettylog.KindWarn, "a retained warning")
+	m.notices[0].when = at
+	if text := ansi.Strip(strings.Join(m.toastLayout().rows, "\n")); !strings.Contains(text, "2026-12-02 23:58:00") {
+		t.Errorf("notice: %s", text)
 	}
 }

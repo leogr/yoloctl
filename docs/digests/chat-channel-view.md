@@ -151,7 +151,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L45) — `channelView`, `offeredChannels`, `openCatalogChannels`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
 2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L275) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L786-L2315) — `Update`, `submit`, `slashCommand`.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L788-L2328) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L178) — `channelRail`.
 5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `keepPanelCursor`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L334-L989) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
@@ -169,7 +169,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 16. <a id="source-16"></a> [Rendering](../../internal/chatui/roster.go#L73) — `panelTop`: unobserved output and separate observed-pending wording under the channels.
 17. <a id="source-17"></a> [View wiring](../../cmd/yoloctl/chat_view.go#L35) — default/single/observed refresh and pre-JOIN route, local correlation and errors.
 18. <a id="source-18"></a> [Desired-read tests](../../cmd/yoloctl/chat_catalog_test.go#L44) — mode routing, coalescing, finite framing and stale-action refusal.
-19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L390) — `CatalogMsg`, `catalog`, clearing stale applied proof.
+19. <a id="source-19"></a> [UI discriminator](../../internal/chatui/channels.go#L391) — `CatalogMsg`, `catalog`, clearing stale applied proof.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
 21. <a id="source-21"></a> [Driver regression](../../internal/chatstream/catalog_unobserved_test.go#L5) — removal of applied/pending claims while preserving local read identity.
 

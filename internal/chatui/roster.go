@@ -399,7 +399,7 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	if w.me {
 		name = append(name, deco(" · you", spaceview.Style{FG: t.Dim, BG: bg}))
 	}
-	now := time.Now()
+	now := m.now()
 	if tag, ok := m.stateTag(w, now); ok {
 		name = append(name, deco(" "+tag, spaceview.Style{FG: t.Capability, BG: bg, Bold: true}))
 	}

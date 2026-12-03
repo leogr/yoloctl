@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/timefmt"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -462,7 +463,7 @@ func (m Model) stepsAt(o Operation, width int) []string {
 	stampWidth := 8
 	for _, it := range items {
 		if !it.at.IsZero() {
-			stampWidth = max(stampWidth, len(m.clock(it.at)))
+			stampWidth = max(stampWidth, ansi.StringWidth(m.clock(it.at)))
 		}
 	}
 	var lines []string
@@ -476,14 +477,8 @@ func (m Model) stepsAt(o Operation, width int) []string {
 	return lines
 }
 
-// clock is a record time as the view shows it: the time alone for today,
-// with its day ("Nov 30 14:06") for an earlier day.
 func (m Model) clock(t time.Time) string {
-	lt, now := t.Local(), m.opt.Now().Local()
-	if lt.Year() == now.Year() && lt.YearDay() == now.YearDay() {
-		return lt.Format("15:04:05")
-	}
-	return lt.Format("Jan 02 15:04")
+	return timefmt.ClockWithToday(t.Local(), m.opt.Now(), "15:04", "15:04:05")
 }
 
 // --- drawing ---------------------------------------------------------------
@@ -534,7 +529,7 @@ type columns struct{ when, what, on, by int }
 func (m Model) layout(width int, rows []Operation) columns {
 	c := columns{when: 8, what: len("WHAT"), on: len("ON"), by: len("BY")}
 	for _, o := range rows {
-		c.when = max(c.when, len(m.clock(o.Started)))
+		c.when = max(c.when, ansi.StringWidth(m.clock(o.Started)))
 		c.what = max(c.what, ansi.StringWidth(what(o)))
 		c.on = max(c.on, ansi.StringWidth(on(o)))
 		c.by = max(c.by, ansi.StringWidth(who(o)))

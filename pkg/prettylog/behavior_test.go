@@ -395,3 +395,22 @@ func TestRouteSendsStepsToSinkAndLinesToWriter(t *testing.T) {
 		t.Fatalf("routed %q original %q", routed.String(), orig.String())
 	}
 }
+
+func TestClockAndRepeatEndpointShowOffDayDates(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	now := time.Date(2026, 12, 3, 23, 59, 59, 0, time.Local)
+	l, b := newTest(Options{Format: FormatPretty, Time: TimeClock,
+		Now: func() time.Time { return now }, Fold: FoldOptions{Window: 10 * time.Second}})
+	old := now.AddDate(0, 0, -1)
+	_ = l.Handle(t.Context(), recAt(old.Add(-time.Second), LevelWarn, "first"))
+	_ = l.Handle(t.Context(), recAt(old, LevelWarn, "first"))
+	_ = l.Handle(t.Context(), recAt(now, LevelWarn, "second"))
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"2026-12-02 23:59:58", "until 2026-12-02 23:59:59", "\n23:59:59 "} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q:\n%s", want, b.String())
+		}
+	}
+}

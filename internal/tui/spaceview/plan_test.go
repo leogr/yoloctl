@@ -92,6 +92,7 @@ func TestBoxCardPlanRow(t *testing.T) {
 // box it was observed, so the drawn popup cuts nothing at 80 or 160
 // columns; unavailable readings are said, never shown as none.
 func TestAccountPopupPlanUsage(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	raw := `{"space":"dev","state_available":true,"name":"personal","secrets":[],"state_leaves":[{"agent":"claude","state_path":"/s/claude"},{"agent":"gemini","state_path":"/s/gemini"}],
 "plans":[{"agent":"claude","account":"personal","name":"max","windows":[{"name":"5h","used":35,"resets_at":"2026-10-16T18:00:00Z"},{"name":"week","used":16,"resets_at":"2026-10-20T09:00:00Z"}],"credits":{"unlimited":true},"at":"2026-10-16T13:48:00Z","read_at":"2026-10-16T13:49:00Z","observed_by":"conductor"}]}`
 	for _, width := range []int{80, 160} {
@@ -101,7 +102,7 @@ func TestAccountPopupPlanUsage(t *testing.T) {
 		m.Update(m.popup.cmd())
 		m.View()
 		canvas := m.last.c.plain()
-		for _, want := range []string{"Plan usage    ✳  claude    max", "5h 35% (resets 18:00)", "week 16% (Tue 09:00)", "credits unlimited",
+		for _, want := range []string{"Plan usage    ✳  claude    max", "5h 35% (resets 18:00)", "week 16% (2026-10-20 09:00)", "credits unlimited",
 			"observed 13:48 by conductor", "✦  gemini    not reported by this agent"} {
 			if !strings.Contains(canvas, want) {
 				t.Errorf("%d columns: the drawn popup lacks %q:\n%s", width, want, canvas)

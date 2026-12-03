@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/timefmt"
 )
 
 // Reports says whether agent reports its plan usage (its status line, or
@@ -46,7 +48,7 @@ func AgentLines(agents []string, plans []Shared, now time.Time) [][2]string {
 
 // Line is the reading as views show it, in now's time zone: the plan name,
 // each window's used percent with its reset, and the credits, such as
-// "pro · 5h 29% (resets 21:20) · week 16% (Tue 09:00) · credits 12.5".
+// "pro · 5h 29% (resets 21:20) · week 16% (2026-12-01 09:00) · credits 12.5".
 // withResets false leaves the resets out, for narrow views.
 func (r Reading) Line(now time.Time, withResets bool) string {
 	return strings.Join(r.Parts(now, withResets), " · ")
@@ -146,7 +148,7 @@ func when(at, now time.Time) string {
 	age := now.Sub(at)
 	switch {
 	case age < 0:
-		return at.Format("Mon 15:04")
+		return timefmt.ClockWithToday(at, now, "15:04", "Mon 15:04")
 	case age < time.Minute:
 		return "just now"
 	case age < time.Hour:
@@ -157,16 +159,7 @@ func when(at, now time.Time) string {
 	return fmt.Sprintf("%d days ago", int(age/(24*time.Hour)))
 }
 
-// clock is a time as a reset shows it in now's zone: the time alone today,
-// with the weekday within six days, else with the date.
+// clock displays a reset in the viewer's time zone.
 func clock(t, now time.Time) string {
-	t = t.In(now.Location())
-	ty, tm, td := t.Date()
-	if ty == now.Year() && tm == now.Month() && td == now.Day() {
-		return t.Format("15:04")
-	}
-	if d := t.Sub(now); d > -6*24*time.Hour && d < 6*24*time.Hour {
-		return t.Format("Mon 15:04")
-	}
-	return t.Format("Mon 2 Jan 15:04")
+	return timefmt.Clock(t.In(now.Location()), now, "15:04")
 }

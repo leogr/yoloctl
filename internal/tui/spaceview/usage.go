@@ -6,6 +6,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/timefmt"
 )
 
 func (m *Model) openUsage() {
@@ -112,10 +113,15 @@ func usageReset(style *agentprofile.UsageReset, window agentplan.Window, now tim
 	if layout == "" {
 		layout = "15:04"
 	}
-	if style.Dated != "" && (window.Name == "week" || reset.Year() != now.Year() || reset.YearDay() != now.YearDay()) {
-		layout = style.Dated
+	var stamp string
+	switch {
+	case style.Dated == "":
+		stamp = timefmt.Clock(reset, now, layout)
+	case window.Name == "week" || reset.Year() != now.Year() || reset.YearDay() != now.YearDay():
+		stamp = reset.Format(style.Dated)
+	default:
+		stamp = reset.Format(layout)
 	}
-	stamp := reset.Format(layout)
 	prefix := style.Upcoming
 	if passed {
 		prefix = style.Passed

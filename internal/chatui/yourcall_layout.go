@@ -134,7 +134,7 @@ func (m *Model) yourCallBody(width, height int) []transcriptRow {
 	o := m.yourCall
 	rows, gaps := m.yourCallDisplayRows()
 	sel, ok := m.yourCallSelected(rows)
-	reqs := m.yourCallRequests(rows, time.Now())
+	reqs := m.yourCallRequests(rows, m.now())
 	o.width, o.height, o.listW = width, height, 0
 	o.listRows, o.detailRows = nil, nil
 	o.focusRow = -1
@@ -377,7 +377,7 @@ func (m *Model) yourCallList(reqs []yourCallRequest, gaps []string, sel, width i
 			if a := q.row.reply; a != nil {
 				what = "you: " + oneLine(a.Text)
 				if !a.Time.IsZero() {
-					what += " · " + requestAge(time.Now(), a.Time)
+					what += " · " + requestAge(m.now(), a.Time)
 				}
 			}
 		}
@@ -446,7 +446,7 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 		}
 		if !r.wait.unavailable {
 			if !r.wait.state.At.IsZero() {
-				parts = append(parts, deco(" · reported at "+r.wait.state.At.Local().Format("15:04")+" ("+q.age+")", dim))
+				parts = append(parts, deco(" · reported at "+m.clock(r.wait.state.At, "15:04")+" ("+q.age+")", dim))
 			}
 		}
 	} else {

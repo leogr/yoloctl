@@ -3,7 +3,6 @@ package chatui
 import (
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -270,8 +269,8 @@ func (m *Model) hoverHint() []run {
 	case hitPanel:
 		account, nick, _ := strings.Cut(h.id, "\x00")
 		name, what = m.participantHint(account, nick)
-		if state, ok := m.stateOf(m.identify(nick, account), time.Now()); ok && state.Kind == StateFailed {
-			if detail := stateText(state); detail != "" {
+		if state, ok := m.stateOf(m.identify(nick, account), m.now()); ok && state.Kind == StateFailed {
+			if detail := stateText(state, m.now()); detail != "" {
 				what = detail + " · " + what
 			}
 		}

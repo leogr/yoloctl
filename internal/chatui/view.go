@@ -448,10 +448,13 @@ func (m *Model) View() tea.View {
 }
 
 // buildTranscript returns the transcript rows for width tw, rebuilt only
-// when they changed (see touch) or another channel's loaded messages did.
+// when their content, width, or the local day changes.
 func (m *Model) buildTranscript(tw int) []transcriptRow {
-	if elsewhere := m.otherLoaded(); m.built.rows == nil || m.built.generation != m.generation || m.built.width != tw || m.built.elsewhere != elsewhere {
+	now := m.now()
+	if elsewhere := m.otherLoaded(); m.built.rows == nil || m.built.generation != m.generation ||
+		m.built.width != tw || m.built.elsewhere != elsewhere || !sameDay(m.built.when, now) {
 		m.built.rows, m.built.generation, m.built.width, m.built.elsewhere = m.transcript(tw), m.generation, tw, elsewhere
+		m.built.when = now
 		m.built.references = transcriptReferences(m.built.rows, m.built.references[:0])
 	}
 	return m.built.rows
@@ -967,7 +970,7 @@ func (m *Model) footer(w, y int) string {
 	if m.actionsShown() && m.yourCall == nil {
 		msg := m.selectedMessage()
 		who := m.author(msg)
-		runs := []run{deco(" ", dim), deco(iconSlot(m.widthMethod, who.glyph), spaceview.Style{FG: who.color}), deco(who.name, spaceview.Style{FG: who.color, Bold: true}), deco(" "+msg.Time.Local().Format("15:04")+"  ", dim)}
+		runs := []run{deco(" ", dim), deco(iconSlot(m.widthMethod, who.glyph), spaceview.Style{FG: who.color}), deco(who.name, spaceview.Style{FG: who.color, Bold: true}), deco(" "+m.clock(msg.Time, "15:04")+"  ", dim)}
 		runs = m.markLabels(runs)
 		x := runsWidth(m.widthMethod, runs)
 		for i, a := range m.messageActions() {

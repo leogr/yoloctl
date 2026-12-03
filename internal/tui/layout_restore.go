@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/timefmt"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/internal/tui/term"
@@ -339,7 +340,7 @@ func (m *model) keptShape(n *savedNode, space string, saved time.Time, dropped *
 // keptPane is a closed pane for a saved opener: today's ended pane, with
 // its button, running nothing.
 func (m *model) keptPane(open []string, saved time.Time) *panes.Pane {
-	lines := []string{"\x1b[1myoloctl " + strings.Join(open, " ") + "\x1b[0m", "closed (kept from " + saved.Local().Format("15:04") + ")"}
+	lines := []string{"\x1b[1myoloctl " + strings.Join(open, " ") + "\x1b[0m", "closed (kept from " + timefmt.Clock(saved.Local(), clock(), "15:04") + ")"}
 	if box := openerBox(open); box != "" {
 		lines = append(lines, "reopens box "+box+" by name")
 	}

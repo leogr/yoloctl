@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/internal/storagegc"
+	"github.com/leogr/yoloctl/internal/timefmt"
 	"github.com/spf13/cobra"
 )
 
@@ -484,7 +485,7 @@ critical below 2 GiB (10%) or from 95%.
 				enc.SetIndent("", "  ")
 				return enc.Encode(report)
 			}
-			return writeSpaceStorage(cmd.OutOrStdout(), space, &report)
+			return writeSpaceStorage(cmd.OutOrStdout(), space, &report, time.Now())
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit JSON instead of the human-readable view")
@@ -492,7 +493,7 @@ critical below 2 GiB (10%) or from 95%.
 	return cmd
 }
 
-func writeSpaceStorage(w io.Writer, space string, r *storageReport) error {
+func writeSpaceStorage(w io.Writer, space string, r *storageReport, now time.Time) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	disk := func(label string, d *storageDisk, about string) {
 		if d == nil || d.Total == 0 {
@@ -571,6 +572,6 @@ func writeSpaceStorage(w io.Writer, space string, r *storageReport) error {
 	for _, e := range r.Errors {
 		_, _ = fmt.Fprintf(w, "unavailable: %s: %s\n", e.Item, e.Reason)
 	}
-	_, err := fmt.Fprintf(w, "cache remedies: %s\nmeasured %s\n", storageCacheRemedy, r.MeasuredAt.Local().Format("15:04:05"))
+	_, err := fmt.Fprintf(w, "cache remedies: %s\nmeasured %s\n", storageCacheRemedy, timefmt.Clock(r.MeasuredAt.Local(), now, "15:04:05"))
 	return err
 }

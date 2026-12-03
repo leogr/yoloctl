@@ -212,6 +212,8 @@ same CLI surface and lifecycle services for host and in-box clients.
 
 ## Images and terminal behavior
 
+When yoloctl shows a time from another day without a date, add the date beside it, even on each chat message beneath a day divider, using the system locale's date format or YYYY-MM-DD when no locale is set.
+
 Evidence: [composition](docs/digests/image-composition.md) and
 [TUI](docs/specs/tui.md).
 

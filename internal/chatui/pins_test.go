@@ -164,10 +164,12 @@ func TestPinsRefreshFloorGapAndNewerUpdateWithListClosed(t *testing.T) {
 }
 
 func TestPinnedViewOpensExactOlderMessageAndRefreshesExpiredEntry(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
 	for _, expiry := range []string{"lookup", "window"} {
 		t.Run(expiry, func(t *testing.T) {
 			expireInWindow := expiry == "window"
 			m, requests := pinsView(true, false)
+			m.opts.Now = func() time.Time { return time.Unix(3*86400, 0) }
 			m.Update(MembershipMsg{Channel: "#other", State: "joined"})
 			var lookups, windows []HistoryRequest
 			m.opts.LookupReference = func(r HistoryRequest) tea.Cmd { lookups = append(lookups, r); return nil }
@@ -184,7 +186,12 @@ func TestPinnedViewOpensExactOlderMessageAndRefreshesExpiredEntry(t *testing.T) 
 			for _, width := range []int{32, 120} {
 				m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 				frame := ansi.Strip(m.View().Content)
-				if !strings.Contains(frame, "PINNED IN #space") || !strings.Contains(frame, "Second decision") {
+				want := "Second decision"
+				if width == 32 {
+					want = "Secon…"
+				}
+				date := time.Unix(120, 0).Local().Format("2006-01-02 15:04")
+				if !strings.Contains(frame, "PINNED IN #space") || !strings.Contains(frame, date) || !strings.Contains(frame, want) {
 					t.Fatalf("missing list at %d columns\n%s", width, frame)
 				}
 			}

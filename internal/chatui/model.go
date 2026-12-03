@@ -13,6 +13,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/timefmt"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -227,6 +228,7 @@ type SessionMsg struct {
 // acceptance alone must not return Confirmed. Copy/OpenLink are explicit user
 // actions and must apply the outer host's clipboard/browser policy.
 type Options struct {
+	Now     func() time.Time // nil uses time.Now for display clocks
 	Context context.Context
 	// Commands gives each ```yoloctl command fence its card (the command as
 	// it would be typed, and a Show chip); nil keeps them as code cards. It
@@ -2093,13 +2095,24 @@ func (m *Model) runAction(id string) tea.Cmd {
 	return nil
 }
 
+func (m *Model) now() time.Time {
+	if m.opts.Now != nil {
+		return m.opts.Now()
+	}
+	return time.Now()
+}
+
+func (m *Model) clock(at time.Time, layout string) string {
+	return timefmt.Clock(at.Local(), m.now(), layout)
+}
+
 // messageName is how notices name a message: its author and time.
 func (m *Model) messageName(msg *Message) string {
 	w := m.author(msg)
 	if w.me {
-		return "your message from " + msg.Time.Local().Format("15:04")
+		return "your message from " + m.clock(msg.Time, "15:04")
 	}
-	return fmt.Sprintf("%s's message from %s", w.name, msg.Time.Local().Format("15:04"))
+	return fmt.Sprintf("%s's message from %s", w.name, m.clock(msg.Time, "15:04"))
 }
 
 func (m *Model) openLink(link string) tea.Cmd {

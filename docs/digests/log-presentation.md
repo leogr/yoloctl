@@ -1,12 +1,12 @@
 # Log presentation
 
-Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Place labels at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes.
+Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Place labels at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes. Clock dates at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
 
 Step records, the wire form and the live steps block are in
 [log steps](log-steps.md).
 
 [FACT] `pkg/prettylog` is a public package of the yoloctl module that renders
-`log/slog` records. It imports no yoloctl or UI package and reads no terminal.
+`log/slog` records. It uses the shared date formatter and reads no terminal. [Human display dates](human-display-dates.md).
 A record's presentation kind comes from one shared parse of its reserved
 top-level attributes: only the last occurrence of a reserved key counts, and
 if its value has the wrong type the key is absent and that value is an ordinary
@@ -32,7 +32,7 @@ derived handler. Writes are synchronous, write errors are remembered and
 never change results, and the writer is never closed.
 Consecutive identical records (same level, message and typed attributes, under
 a length-prefixed key) within the fold window print once, followed by
-`↳ repeated N more times until HH:MM:SS` when the run ends (different record,
+`↳ repeated N more times until …` with the local clock when the run ends (different record,
 timer, `Flush` or `Close`); outcomes, steps and details never fold. `Route`
 sends step records to a sink and other lines to another writer. [4](#source-4)
 [9](#source-9)
@@ -75,7 +75,7 @@ and the theme's `Warn` tone. [8](#source-8)
 
 1. <a id="source-1"></a> [Kinds and glyphs](../../pkg/prettylog/level.go#L115-L187) — `KindOf`, `kindOf`, `DefaultGlyphs`, `PlainPrefix`.
 2. <a id="source-2"></a> [Reserved parse](../../pkg/prettylog/structure.go#L26-L186) — `StructureOf`, `eachAttr`, `validReserved`, `apply`, `IsLossy`.
-3. <a id="source-3"></a> [Line grammar](../../pkg/prettylog/format.go#L50-L459) — `escape`, `cut`, `fieldsText`, `render`, `renderPlain`, `summary`.
+3. <a id="source-3"></a> [Line grammar](../../pkg/prettylog/format.go#L52-L462) — `escape`, `cut`, `fieldsText`, `render`, `renderPlain`, `summary`.
 4. <a id="source-4"></a> [Logger](../../pkg/prettylog/logger.go#L43-L475) — `Verbosity`, `allows`, `wireAllows`, `New`, `Route`, `Close`, `emit`, `arm`, `endRun`, `handler`.
 
 5. <a id="source-5"></a> [Colour](../../pkg/prettylog/color.go#L38-L140) — `ANSIPalette`, `sgr`, `DecideColor`, `BackgroundFrom`.

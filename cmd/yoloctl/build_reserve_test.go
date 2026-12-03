@@ -138,7 +138,7 @@ func TestBuildReserveWarningAndReportUseTheAdmissionFigure(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	var out bytes.Buffer
-	if err := writeSpaceStorage(&out, "test", r); err != nil || !strings.Contains(out.String(), "storage.build_reserve_max 0.0 GiB") {
+	if err := writeSpaceStorage(&out, "test", r, r.MeasuredAt); err != nil || !strings.Contains(out.String(), "storage.build_reserve_max 0.0 GiB") {
 		t.Fatal(out.String(), err)
 	}
 }

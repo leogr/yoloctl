@@ -101,5 +101,5 @@ Browser and image requests and real host rendering are not covered.
 10. <a id="source-10"></a> [Pixel conversion](../../internal/tui/mouse.go#L138-L179) — `deliverMouse`; `TestPixelChildInAnUnfocusedPaneGetsTheCellCentre` in pane_input_test.go.
 11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L581) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.
 
-12. <a id="source-12"></a> [Notice ownership](../../internal/tui/notices.go#L32) — `postTabNotice`, `postSurfaceNotice`; tabs.go `Select`; tui.go `tabStripLabels`.
+12. <a id="source-12"></a> [Notice ownership](../../internal/tui/notices.go#L33) — `postTabNotice`, `postSurfaceNotice`; tabs.go `Select`; tui.go `tabStripLabels`.
 13. <a id="source-13"></a> [View lookup](../../internal/tui/views.go#L26) — `viewKey`, `viewKeyOf`, `attachViewKey`, `repeatsAFlag`, `live`, `openView`, `findView`; `Pane.ID` in panes/layout.go, `Tab.ID` and `Model.Add` in tabs/tabs.go, `reattachPane` in reattach.go; tests in views_test.go and `TestEndedCopyReattachesInItsOwnSplit`.
