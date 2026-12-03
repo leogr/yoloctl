@@ -341,6 +341,8 @@ user-owned local inputs without a concrete reason: plans, reviews and findings
 must not require or invent such bounds, and "unbounded" is a finding only with
 a concrete harm shown.
 
+A check that refuses must also resolve what it found: recover or update to the correct state when it can, or name the one action that fixes it. A refusal that leaves the person or an agent stuck is a bug.
+
 Never let a command fail because a short fixed timeout expired. A wait follows
 its caller's deadline and Ctrl+C. A short limit is allowed only for one try
 inside a loop that keeps rechecking. Where nothing else can end a single wait
