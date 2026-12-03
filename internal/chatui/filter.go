@@ -152,10 +152,10 @@ func (m *Model) mentionToken(nick, account string) string {
 	return oneLine(nick)
 }
 
-// isTransport reports the notices a filter never hides: lost continuity,
-// this connection's own membership and guidance to act on.
+// isTransport identifies connection, continuity and guidance notices that
+// stay visible with a message filter.
 func (k presenceKind) isTransport() bool {
-	return k == presenceGap || k == presenceSelf || k == presenceGuide
+	return k == presenceGap || k == presenceSelf || k == presenceGuide || k == presenceDisconnect
 }
 
 // matches reports whether the visible view's filter keeps msg by itself: a

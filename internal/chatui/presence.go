@@ -21,6 +21,7 @@ const (
 	presenceTopic // names[0] is "setter\x00topic"
 	presenceSelf  // names[0] is the whole notice, about this connection
 	presenceGap   // names[0] describes lost continuity
+	presenceDisconnect
 	// presenceGuide is guidance that must stay readable, such as a host
 	// operation to inspect: unlike other notices it wraps to the width.
 	presenceGuide
@@ -198,6 +199,8 @@ func (ev presenceEvent) text() (string, string) {
 		return "→", who + " joined"
 	case presenceLeave:
 		return "←", who + " left"
+	case presenceDisconnect:
+		return "←", who
 	case presenceRename:
 		return "~", who
 	case presenceOp:
@@ -253,7 +256,7 @@ func (m *Model) presenceRows(key string, lines int, indent []run, width int) []t
 		st := spaceview.Style{FG: t.Dim}
 		iconStyle := spaceview.Style{FG: t.OK, Bold: true}
 		switch ev.kind {
-		case presenceLeave:
+		case presenceLeave, presenceDisconnect:
 			iconStyle.FG = t.Faint
 		case presenceOp, presenceDeop:
 			iconStyle.FG = t.OperatorFG

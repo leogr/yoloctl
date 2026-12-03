@@ -1246,14 +1246,11 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 	m.captureAnchor()
 	m.clearReference()
 	m.dropHistory() // positions read before a new stream may not mean the same
-	m.connected = msg.Connected
+	wasConnected := m.connected
+	m.connected, m.connectionEnded = msg.Connected, !msg.Connected
 	m.ownState, m.ownReason = "unknown", ""
 	if msg.Connected {
-		m.ownState = "back"
-	}
-	m.connectionEnded = !msg.Connected
-	if msg.Connected {
-		m.attachments = msg.Attachments
+		m.ownState, m.attachments = "back", msg.Attachments
 	}
 	m.eachView(func() {
 		if msg.Connected && msg.MaxBytes > 0 {
@@ -1263,6 +1260,9 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 			m.joinedAt = time.Now()
 		}
 		if !msg.Connected {
+			if wasConnected && m.canSend() {
+				m.addPresence(presenceDisconnect, "Chat disconnected")
+			}
 			// Unknown until the next stream lists the room again.
 			m.members, m.rosterSeen = nil, false
 			if m.reconnecting && msg.Err == nil {

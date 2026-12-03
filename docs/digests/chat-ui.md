@@ -1,6 +1,6 @@
 # Native chat UI component
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes. Display-history notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes. Display-history notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Disconnect line: `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
 
 Editing, submission, drafts and `/away` are in [composer](chat-composer.md);
 Markdown display, code cards, tables and widths in [message display](chat-display.md).
@@ -54,7 +54,10 @@ after a read gap, paging stays off and late history is discarded.
 [FACT] Logical line/offset anchors preserve reading position across resize, the
 participants panel, arrivals and eviction; in a wrapped table the row holding
 the anchor's cell byte wins, else the row showing the next cell text.
-Disconnects flag an uncertain last send and offer explicit Reopen when the caller supplies the reconnect callback. Otherwise they advise rerunning `yoloctl chat`.
+A live connection going offline adds one timed `← Chat disconnected` line to
+each joined channel's live transcript. [16](#source-16) Disconnects flag an
+uncertain last send and offer explicit Reopen when the caller supplies the
+reconnect callback. Otherwise they advise rerunning `yoloctl chat`.
 The Reopen notice says drafts stay in this view and uncertain sends stay marked, and the nickname-in-use prompt explains that Cancel closes the view. [11](#source-11) [14](#source-14)
 Host chat shows Disconnected immediately, then checks the pinned adapter with
 backoff until it confirms a stop or the link is replaced. The stopped notice
@@ -92,3 +95,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L575-L578) — Cancel wording.
 15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L550) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` and the `TestUIRules` header cases.
+16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1244) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.

@@ -66,8 +66,8 @@ ignore it. [1](#source-1) [10](#source-10) [13](#source-13)
 
 [FACT] Filtering hides transcript rows only. Messages, IDs, receipts, drafts,
 the reply, unread counts and the history cursor stay. Sends that are pending,
-refused or uncertain stay shown, as do gap, own-membership and guidance
-notices; roster and topic notices hide. Scope rows head the transcript:
+refused or uncertain stay shown, as do disconnect, gap, own-membership and
+guidance notices. Roster and topic notices hide. Scope rows head the transcript:
 `N of M loaded messages`, the history state (Page Up loads older, beginning
 of retained history, or not shown) with any gap count, and an `✕ All
 messages` target. Page Up at the top requests the page before the oldest
@@ -112,7 +112,7 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L630-L763) — `composerDivider`, `withChip`.
 9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L83-L85) — `channelView.filter`.
 10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1188-L2687) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
-11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L234-L248) — `presenceRows` keeps transport notices.
+11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L237-L251) — `presenceRows` keeps transport notices.
 12. <a id="source-12"></a> [Selection](../../internal/chatui/selection.go#L83-L138) — `selectedText` skips hidden messages.
 13. <a id="source-13"></a> [Filter regressions](../../internal/chatui/filter_test.go#L87-L892) — reply matching, filter controls and `TestReapplyingForMeByMouseUsesOnlyTheChip`; `TestOverlayControlsReceiveClicksAndHover` and `TestChatHeaderSharesDashboardStyle` keep card and band behavior.
 14. <a id="source-14"></a> [Host identity regression](../../cmd/yoloctl/chat_view_test.go#L34-L49) — `TestChatIdentitiesComeFromTheTrustedMap` asserts the saved nick.
