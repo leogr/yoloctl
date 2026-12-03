@@ -106,7 +106,7 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 14. <a id="source-14"></a> [Human channel selection](../../internal/chatui/channels.go#L310) — `selectChannel` and `cycle`; user routes in model.go, mouse.go and overlay.go; `channel_select_test.go` exercises commands and membership results.
 
 15. <a id="source-15"></a> [Reopen action](../../internal/chatui/reopen.go#L13) — `reopenOffered`, `reopen`, `reopenKey`, `reopenFooter`; `key`/`connection` in model.go, `footer` in view.go and `activate` in mouse.go; focused regressions in `reopen_test.go`.
-16. <a id="source-16"></a> [Existing stream owner](../../cmd/yoloctl/chat_view.go#L582) — `reconnect`.
+16. <a id="source-16"></a> [Existing stream owner](../../cmd/yoloctl/chat_view.go#L575) — `reconnect`.
 
 17. <a id="source-17"></a> [Labelled table actions](../../internal/chatui/table_fallback_test.go#L11) — `TestLabelledTableKeepsChatCopyAndQuote`; shared implementation in markdownview/table_fallback.go `labelledTable`.
 

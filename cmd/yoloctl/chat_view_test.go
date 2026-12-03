@@ -290,10 +290,8 @@ func TestEndedStreamReportsUnreadRequestsAsNotSent(t *testing.T) {
 	}
 }
 
-// Queued catalog snapshots coalesce only within one room identity: the
-// higher generation wins, an equal generation may only change its runtime
-// observation, and identity or equal-generation conflicts are reported while
-// the queued snapshot stays for the driver to judge.
+// Queued catalog snapshots coalesce within one room identity. The higher
+// generation wins, and the later read wins at an equal generation.
 func TestCatalogQueueCoalescesOnlyCompatibleSnapshots(t *testing.T) {
 	snap := func(room string, generation uint64, nick string, applied bool) chatstream.Catalog {
 		return chatstream.Catalog{RuntimeApplied: applied, Header: chatstream.Header{Nick: nick, Bootstrap: managedchat.Bootstrap{RoomID: room, DiskID: "d", SelfAccount: "me", Generation: generation}}}
@@ -315,14 +313,14 @@ func TestCatalogQueueCoalescesOnlyCompatibleSnapshots(t *testing.T) {
 		t.Fatal("the newer observation must win at an equal header")
 	}
 	_ = l.offerCatalog(snap("r", 7, "n", false))
-	if err := l.offerCatalog(snap("r", 7, "other", false)); err == nil {
-		t.Fatal("an equal generation with a different header must be reported")
+	if err := l.offerCatalog(snap("r", 7, "other", false)); err != nil {
+		t.Fatal("an equal generation with updated metadata must coalesce", err)
 	}
 	if err := l.offerCatalog(snap("foreign", 9, "n", false)); err == nil {
 		t.Fatal("a different room identity must be reported, not coalesced")
 	}
-	if got := <-l.catalogs; got.Header.RoomID != "r" || got.Header.Generation != 7 || got.Header.Nick != "n" {
-		t.Fatalf("a conflict replaced the queued snapshot: %+v", got.Header)
+	if got := <-l.catalogs; got.Header.RoomID != "r" || got.Header.Generation != 7 || got.Header.Nick != "other" {
+		t.Fatalf("coalescing did not keep the later same-room catalog: %+v", got.Header)
 	}
 	l.close()
 	if err := l.offerCatalog(snap("r", 9, "n", false)); err != nil || len(l.catalogs) != 0 {

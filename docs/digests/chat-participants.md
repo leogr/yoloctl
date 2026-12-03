@@ -99,7 +99,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L53) — `observeMembers`, `addPresence`, `presenceRows`; `TestConnectingWritesNoAwayLine` in restyle_fable_review_test.go.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1366) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L440) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
-5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L582-L1166) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
+5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L575-L1159) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L270) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 8. <a id="source-8"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
@@ -107,7 +107,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 10. <a id="source-10"></a> [Host forwarding](../../internal/tui/microfix_ui_test.go#L135) — `TestChatCtrlPForwardsThroughHostInput`.
 11. <a id="source-11"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.
 12. <a id="source-12"></a> [Lookup regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — bound and recheck.
-13. <a id="source-13"></a> [Attach lock wait](../../internal/spacelock/lock.go#L30-L73) — `AcquireWithWait`; the notice in cmd/yoloctl/space_operation.go L25-L32; the lookup in `callChatAttachTarget` (chat.go L122) and `resolveAttach` and `resolveAttachWith` (chat_view.go L1011 and L1048).
+13. <a id="source-13"></a> [Attach lock wait](../../internal/spacelock/lock.go#L30-L73) — `AcquireWithWait`; the notice in cmd/yoloctl/space_operation.go L25-L32; the lookup in `callChatAttachTarget` (chat.go L122) and `resolveAttach` and `resolveAttachWith` (chat_view.go L1004 and L1041).
 14. <a id="source-14"></a> [Opt-in live lookup](../../cmd/yoloctl/chat_attach_lock_live_test.go#L54) — `TestLiveChatAttachTargetAnswersWhileSpaceLockIsHeld`; run recipe in scripts/smoke/README.md.
 15. <a id="source-15"></a> [Nickname refresh](../../internal/chatui/overlay.go#L81-L88) — `refreshParticipantLabels` and suggest.go `refreshOpenSuggest` (L164–L192), called by `SessionMsg` (model.go L1143–L1184) and `catalog` (channels.go L481–L512); `TestNicknameSaveReconnectRefreshesOpenLabels` and `TestCatalogRenameRefreshesOpenCardAndSuggestions` in nickname_display_test.go; retained names in presence.go `observeMembers` and `addPresence`; the host reconnect in cmd/yoloctl/chat_view.go `reconnect` and chat_open.go `inspectOrEnsureChat`.
 16. <a id="source-16"></a> [Scrolling regressions](../../internal/chatui/participants_scroll_test.go#L1) — `TestParticipantsScrollInsteadOfShrinking`, `TestParticipantsFitWithoutScrolling`, `TestParticipantsTinyPanelWithChannelRail`, `TestParticipantsPageKeysNeverSkip`: many participants at small heights, side panel and overlay, rail-squeezed panels, gap-free paging.

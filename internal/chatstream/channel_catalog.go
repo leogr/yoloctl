@@ -3,7 +3,6 @@ package chatstream
 import (
 	"encoding/json"
 	"errors"
-	"reflect"
 	"slices"
 	"time"
 
@@ -85,8 +84,8 @@ func validateHeaderChannels(h Header) error {
 	return managedchat.ValidateDeletedChannels(h.DeletedChannels, seenIDs, h.Generation)
 }
 
-// normalizedHeader projects legacy metadata without writing it, so equal native
-// generations can be compared consistently to a read-only catalog refresh.
+// normalizedHeader projects legacy metadata to the same channel catalog shape
+// as a read-only refresh and copies the slices the driver retains.
 func normalizedHeader(h Header) Header {
 	h.Identities = slices.Clone(h.Identities)
 	if h.Schema == 1 {
@@ -133,15 +132,15 @@ func (d *channelDriver) refreshCatalog(c Catalog) error {
 	}
 	next := normalizedHeader(c.Header)
 	previous := normalizedHeader(d.catalog)
-	// Attachments is probed once on the confined client connection, not part
-	// of the native room generation. Catalog reads omit it; they must neither
-	// conflict with that probe nor change the capability on a live stream.
+	// Both capabilities come from the confined client at connection time.
+	// Catalog reads cannot change either live capability.
 	next.Attachments = d.wire.header.Attachments
+	next.SystemLocal = d.wire.header.SystemLocal
 	if next.RoomID != previous.RoomID || next.DiskID != previous.DiskID || next.SelfAccount != previous.SelfAccount || next.HumanAccount != previous.HumanAccount {
 		return errors.New("catalog identity changed; reconnect explicitly")
 	}
-	if next.Generation < previous.Generation || next.Generation == previous.Generation && !reflect.DeepEqual(next, previous) {
-		return errors.New("catalog generation is stale or has conflicting content")
+	if next.Generation < previous.Generation {
+		return errors.New("catalog generation is stale")
 	}
 	// Active and archived entries can exchange state under the same identity.
 	// An identity may disappear only with its own deletion record.

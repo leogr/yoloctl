@@ -149,9 +149,9 @@ func TestRunChannelsRefreshesEnrollmentAndRevocationWithoutReconnect(t *testing.
 	enrolled.Identities = append(enrolled.Identities, managedchat.BootstrapIdentity{ID: memberID, Account: account, Name: "new-worker", Nick: "worker", BoxID: managedchat.NewID(), Role: "member"})
 	enrolled.Channels[0].Members = append(enrolled.Channels[0].Members, memberID)
 	slices.Sort(enrolled.Channels[0].Members)
-	conflicting := normalizedHeader(enrolled)
-	conflicting.Identities[len(conflicting.Identities)-1].Name = "untrusted rename"
-	revoked := normalizedHeader(enrolled)
+	corrected := normalizedHeader(enrolled)
+	corrected.Identities[len(corrected.Identities)-1].Name = "updated-worker"
+	revoked := normalizedHeader(corrected)
 	revoked.Generation++
 	revoked.Identities[len(revoked.Identities)-1].Revoked = true
 	revoked.Channels[0].Members = slices.DeleteFunc(revoked.Channels[0].Members, func(id string) bool { return id == memberID })
@@ -190,7 +190,7 @@ func TestRunChannelsRefreshesEnrollmentAndRevocationWithoutReconnect(t *testing.
 		}
 	}()
 	catalogs := make(chan Catalog, 1)
-	updates := []Header{enrolled, initial, conflicting, revoked}
+	updates := []Header{enrolled, initial, corrected, revoked}
 	var accepted []Catalog
 	connected, refused, step := 0, 0, 0
 	err = RunChannels(ctx, hostRead, hostWrite, nil, nil, nil, catalogs, func(event Event) {
@@ -215,15 +215,18 @@ func TestRunChannelsRefreshesEnrollmentAndRevocationWithoutReconnect(t *testing.
 	if peerErr := <-peerDone; peerErr != nil {
 		t.Fatal(peerErr)
 	}
-	if err == nil || connected != 1 || refused != 2 || len(accepted) != 3 {
+	if err == nil || connected != 1 || refused != 1 || len(accepted) != 4 {
 		t.Fatalf("refresh did not complete on the open stream: connected=%d refused=%d accepted=%d err=%v", connected, refused, len(accepted), err)
 	}
 	member := accepted[1].Header.Identities[len(enrolled.Identities)-1]
 	if member.ID != memberID || member.Account != account || member.Name != "new-worker" || member.Revoked {
 		t.Fatal("new authenticated enrollment was not delivered to the open view")
 	}
-	member = accepted[2].Header.Identities[len(revoked.Identities)-1]
-	if member.ID != memberID || !member.Revoked || slices.Contains(accepted[2].Header.Channels[0].Members, memberID) {
+	if updated := accepted[2].Header.Identities[len(corrected.Identities)-1]; updated.Name != "updated-worker" {
+		t.Fatal("same-generation catalog did not replace the identity details")
+	}
+	member = accepted[3].Header.Identities[len(revoked.Identities)-1]
+	if member.ID != memberID || !member.Revoked || slices.Contains(accepted[3].Header.Channels[0].Members, memberID) {
 		t.Fatal("revoked identity/access survived the trusted replacement")
 	}
 }

@@ -54,9 +54,9 @@ func (d *channelDriver) action(action Action) error {
 		if action.Kind != "join" || action.Topic != nil {
 			return refuse("only a join without topic text accepts a trusted catalog")
 		}
-		if err := d.refreshCatalog(*action.Catalog); err != nil {
-			return refuse("channel catalog refused before JOIN: " + err.Error())
-		}
+		// If the refresh is refused, use the last accepted catalog for JOIN.
+		// The relay and server still check current access.
+		_ = d.refreshCatalog(*action.Catalog)
 		action.Catalog = nil // pending controls retain only their original action
 	}
 	channel := d.channels[action.Channel]

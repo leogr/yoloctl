@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Pre-JOIN read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
+Same-generation refresh, JOIN fallback and connection capabilities checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
 
 [FACT] `chat channel list/create/add/remove` use finite typed controller requests,
 ordinary admission/receipts and the existing verified host or operator principal.
@@ -91,8 +92,9 @@ quarantine or overwrite newer TOPIC. Set/clear requires exact self-prefix,
 channel and text. KICK never autojoins; a KICK during an action pending in that
 channel finishes it once as uncertain without ending the stream. Gaps
 invalidate membership/topic/roster.
-No reconnect/replay occurs. Trusted catalog refresh rejects stale or
-equal-conflicting generations and replaces identities without joining. Host
+No reconnect/replay occurs. Trusted catalog refresh rejects an older generation
+and accepts an equal or newer one after room, disk, account and channel
+identity checks. It replaces identities without joining. Host
 `chatSession.readCatalog` supplies default desired-only refreshes or explicitly
 selected observations; UI scheduling is separate. The driver preserves the
 unobserved discriminator and clears any applied/pending proof for those reads.
@@ -102,15 +104,16 @@ unobserved until a catalog read supplies its result. [31](#source-31)
 nicknames remain desired preferences: refresh retains the nick the stream
 connected with until reconnect for echo/TOPIC/numeric correlation;
 the stream's own catalog and generation comparison use the saved preference.
-Attachment support is a connection capability probed by
-the relay, not room-generation metadata: catalog refresh preserves the live
-probe result and cannot enable or disable it; a later image send still passes
-the shared exchange and relay filter. [19](#source-19) [24](#source-24) [25](#source-25)
+Attachment support and SYSTEM origin support (`system_local`) come from
+the relay's connection probe. Catalog refresh preserves both live values.
+A later image send still passes the shared exchange and relay filter.
+[19](#source-19) [24](#source-24) [25](#source-25) [31](#source-31)
 [12](#source-12) [13](#source-13) [14](#source-14) [16](#source-16)
 
 [FACT] Explicit host JOIN reads its own trusted catalog under the captured
-link's context and carries it in the same action envelope. The driver accepts
-the catalog before admission. Unknown names get create-first guidance
+link's context and carries it in the same action envelope. The driver checks
+the snapshot before admission and uses its last accepted catalog if the
+snapshot is refused. The relay and AIRC still check access. Unknown names get create-first guidance
 and no wire JOIN. Join refusal codes are `unknown-channel` and `acl-denied`
 (403). Authentic `422 No MOTD` is benign after server/recipient checks, never
 a history gap or unrelated control refusal.
@@ -141,14 +144,14 @@ Separate opt-in tests against real AIRC binaries are summarized in
 11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L112) — request decoding, `FilterChannels`.
 12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L63) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
 13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L31) — actions, membership and topic evidence.
-14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L116) — `receiveCatalog`, `refreshCatalog`.
+14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L115) — `receiveCatalog`, `refreshCatalog`.
 15. <a id="source-15"></a> [Stream regressions](../../internal/chatstream/channels_test.go#L46) — topic/control/history/ACL.
 16. <a id="source-16"></a> [History](../../internal/chatstream/channel_history.go#L30) — page and reference lookup queue/correlation.
 17. <a id="source-17"></a> [Open-stream regression](../../internal/chatstream/channels_loop_test.go#L139) — identity refresh.
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L70) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
-20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering/conflicts, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L959-L996) — `control` reads and queues JOIN on the captured link.
+20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering and fallback, create-first and real refusal correlation.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L952-L989) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
 24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L58-L67) — the confined-client feature probe sets attachment support independently of room metadata.
@@ -161,7 +164,7 @@ Separate opt-in tests against real AIRC binaries are summarized in
 29. <a id="source-29"></a> [Desired-read regressions](../../cmd/yoloctl/chat_catalog_test.go#L44) — one native read, concurrent replacement, strict errors, routing/coalescing and legacy list output.
 30. <a id="source-30"></a> [Operator regression](../../cmd/yoloctl/chat_catalog_operator_test.go#L24) — live grant/incarnation validation and one manifest read through controller framing.
 
-31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L131) — `refreshCatalog`, runtime-unobserved normalization.
+31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L130) — `refreshCatalog`, runtime-unobserved normalization.
 32. <a id="source-32"></a> [Operator authority](../../cmd/yoloctl/controller_operator.go#L31) — `operatorRuntime`, `checkOperatorPrincipal`.
 
 33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L138-L140) — header projection explicitly carries no runtime observation.

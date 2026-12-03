@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -398,12 +397,9 @@ func (l *chatLink) close() []tea.Msg {
 }
 
 // offerCatalog queues a refreshed catalog. A snapshot still waiting is
-// coalesced only with one of the same room, disk and self identity: the
-// higher generation wins, and at an equal generation the header must match
-// (only the runtime observed/unobserved result may differ, and the newer
-// read wins). Anything else is a conflict reported to the caller; the queued
-// snapshot stays. The driver validates whatever reaches it; holding mu stops
-// concurrent offers from restoring an older snapshot.
+// coalesced only with one of the same room, disk and self identity. The
+// higher generation wins, or the later offer if they are equal.
+// The driver validates the queued catalog before applying it.
 func (l *chatLink) offerCatalog(c chatstream.Catalog) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -419,9 +415,6 @@ func (l *chatLink) offerCatalog(c chatstream.Catalog) error {
 			return errors.New("the room catalog changed identity; reconnect explicitly")
 		case q.Generation > n.Generation:
 			c = queued
-		case q.Generation == n.Generation && !reflect.DeepEqual(q, n):
-			l.catalogs <- queued
-			return errors.New("two catalog reads of one generation disagree")
 		}
 	default:
 	}
@@ -953,8 +946,8 @@ func (s *chatSession) send(out chatui.Outgoing) tea.Cmd {
 }
 
 // control captures one link and queues one channel action. An explicit JOIN
-// carries a fresh trusted catalog in that same driver envelope, so catalog
-// acceptance precedes admission even when background refreshes are queued.
+// carries a fresh trusted catalog in that same driver envelope. The driver
+// checks it before admission, even when background refreshes are queued.
 // The driver answers with the original action ID; nothing is retried.
 func (s *chatSession) control(a chatui.Action, readCatalog func(context.Context) (chatstream.Catalog, error)) tea.Cmd {
 	l := s.current()

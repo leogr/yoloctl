@@ -1,6 +1,7 @@
 package chatstream
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,24 +96,25 @@ func TestChannelsJoinAppliesItsTrustedCatalogBeforeAdmission(t *testing.T) {
 	}
 }
 
-func TestChannelsJoinCatalogFailuresNeverReachWire(t *testing.T) {
-	for _, failure := range []string{"unknown-channel", "stale", "conflict", "foreign", "not-join"} {
+func TestChannelsJoinUsesOnlyAcceptedCatalogEntries(t *testing.T) {
+	for _, failure := range []string{"unknown-channel", "stale", "foreign", "not-join"} {
 		t.Run(failure, func(t *testing.T) {
 			d, events, requests := channelDriverFixture(t)
 			catalog := Catalog{Header: normalizedHeader(d.catalog)}
 			action := Action{ID: "join-new", Kind: "join", Channel: "#new", Catalog: &catalog}
-			code := ""
+			code := "unknown-channel"
 			switch failure {
-			case "unknown-channel":
-				code = failure
 			case "stale":
 				catalog.Header.Generation--
-			case "conflict":
-				catalog.Header.Identities[0].Name = "other-name"
 			case "foreign":
 				catalog.Header.DiskID = managedchat.NewID()
 			case "not-join":
 				action.Kind, action.Channel, code = "part", "#space", ""
+			}
+			if failure == "stale" || failure == "foreign" {
+				catalog.Header.Channels = append(catalog.Header.Channels, managedchat.Channel{
+					ID: managedchat.NewID(), Name: "#new", Members: catalog.Header.Channels[0].Members,
+				})
 			}
 			if err := d.action(action); err != nil {
 				t.Fatal(err)
@@ -126,6 +128,44 @@ func TestChannelsJoinCatalogFailuresNeverReachWire(t *testing.T) {
 			}
 			if failure == "unknown-channel" && !strings.Contains(last.Err.Error(), "yoloctl chat channel create new") {
 				t.Fatal("unknown managed channel lacks create-first guidance")
+			}
+		})
+	}
+}
+
+func TestChannelsJoinKnownChannelAfterCatalogRefusal(t *testing.T) {
+	for _, failure := range []string{"stale", "foreign", "invalid"} {
+		t.Run(failure, func(t *testing.T) {
+			d, events, requests := channelDriverFixture(t)
+			d.channels["#build"].membership = "left"
+			catalog := Catalog{Header: normalizedHeader(d.catalog)}
+			switch failure {
+			case "stale":
+				catalog.Header.Generation--
+			case "foreign":
+				catalog.Header.DiskID = managedchat.NewID()
+			case "invalid":
+				catalog.Header.Channels[1].Members = nil
+			}
+			catalog.Header.Identities[0].Name = "discard this snapshot"
+			action := Action{ID: "join-known", Kind: "join", Channel: "#build", Catalog: &catalog}
+			if err := d.action(action); err != nil {
+				t.Fatal(err)
+			}
+			if len(*requests) != 1 || (*requests)[0].Op != "join" || (*requests)[0].Channel != action.Channel {
+				t.Fatalf("refused catalog prevented JOIN of an accepted channel: %+v", *requests)
+			}
+			if d.catalog.Identities[0].Name == "discard this snapshot" {
+				t.Fatal("JOIN adopted metadata from a refused catalog")
+			}
+			if err := d.record(selfRecord(d, "JOIN", action.Channel)); err != nil {
+				t.Fatal(err)
+			}
+			confirmed := slices.ContainsFunc(*events, func(event Event) bool {
+				return event.Kind == "control" && event.ID == action.ID && event.State == "confirmed"
+			})
+			if d.control != nil || !confirmed {
+				t.Fatal("JOIN lost its correlated outcome")
 			}
 		})
 	}

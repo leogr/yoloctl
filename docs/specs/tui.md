@@ -269,7 +269,7 @@ screen and, by default, Act here for answering in place (`chat.terminal_peek`),
 with wheel panning over the screen frame in preview and during Act here
 [64](#source-64),
 explicit human channel selection that requests JOIN when needed (with drafts
-kept and fresh catalog/server ACL admission), and private per-channel draft
+kept and catalog/server ACL admission), and private per-channel draft
 restoration on reopen [76](#source-76), while background updates and
 explicit part never automatically rejoin [18](#source-18),
 a Manage channels dialog whose every confirmed step runs as the CLI command a
@@ -334,7 +334,9 @@ admission and link action boundaries. Fixture tests establish component/adapter 
 host/VM integration. [15](#source-15) [58](#source-58) [59](#source-59) [16](#source-16) [57](#source-57) [17](#source-17) [18](#source-18) [19](#source-19) [20](#source-20) [39](#source-39) [40](#source-40)
 [FACT] Catalog refresh and pre-JOIN reads use the same fixed mode. Ending the
 chat connection cancels its reads. Background refresh triggers coalesce per
-connection, while each JOIN reads its own catalog. The side panel says server application was not checked; `--catalog-read=observed`
+connection, while each JOIN reads its own catalog. If the driver refuses that
+snapshot, JOIN uses the last catalog it accepted. The side panel says server
+application was not checked; `--catalog-read=observed`
 retains observed application diagnostics without automatic fallback. Catalogs
 grant no action authority. [18](#source-18)
 

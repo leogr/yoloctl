@@ -331,20 +331,22 @@ func TestChannelsCatalogRefreshRejectsConflictsAndNeverJoins(t *testing.T) {
 }
 
 func TestChannelsCatalogRefreshPreservesConnectionCapabilities(t *testing.T) {
-	for _, attachments := range []bool{false, true} {
+	for _, supported := range []bool{false, true} {
 		d, events, requests := channelDriverFixture(t)
-		d.wire.header.Attachments = attachments
-		d.catalog.Attachments = attachments
+		d.wire.header.Attachments, d.wire.header.SystemLocal = supported, supported
+		d.catalog = normalizedHeader(d.wire.header)
 		next := normalizedHeader(d.catalog)
 		// Catalog metadata cannot enable or disable a capability negotiated
 		// by the connection, at either the same or a newer generation.
-		next.Attachments = !attachments
+		next.Attachments, next.SystemLocal = !supported, !supported
 		for range 2 {
 			if err := d.refreshCatalog(Catalog{Header: next}); err != nil {
-				t.Fatalf("attachments=%v: %v", attachments, err)
+				t.Fatalf("stream capabilities=%v: %v", supported, err)
 			}
-			if d.wire.header.Attachments != attachments || d.catalog.Attachments != attachments || (*events)[len(*events)-1].Catalog.Header.Attachments != attachments {
-				t.Fatal("catalog changed the connection's attachment capability")
+			for _, header := range []Header{d.wire.header, d.catalog, (*events)[len(*events)-1].Catalog.Header} {
+				if header.Attachments != supported || header.SystemLocal != supported {
+					t.Fatal("catalog changed a connection capability")
+				}
 			}
 			next.Generation++
 		}
@@ -373,10 +375,17 @@ func TestChannelsSavedNicknameRefreshPreservesLiveCorrelation(t *testing.T) {
 	if d.wire.header.Nick != liveNick || d.catalog.Nick != next.Nick || (*events)[len(*events)-1].Catalog.Header.Nick != next.Nick {
 		t.Fatal("saved preference replaced live protocol nick or was not published")
 	}
-	conflict := normalizedHeader(next)
-	conflict.Nick = "same-generation-conflict"
-	if err := d.refreshCatalog(Catalog{Header: conflict}); err == nil {
-		t.Fatal("nickname preference bypassed equal-generation conflict checks")
+	next.Nick = "same-generation-nick"
+	for i := range next.Identities {
+		if next.Identities[i].Account == account {
+			next.Identities[i].Nick = next.Nick
+		}
+	}
+	if err := d.refreshCatalog(Catalog{Header: next}); err != nil {
+		t.Fatal("same-generation nickname preference was refused", err)
+	}
+	if d.wire.header.Nick != liveNick || d.catalog.Nick != next.Nick {
+		t.Fatal("same-generation catalog changed the live nick or omitted the preference")
 	}
 	if err := d.send(Send{ID: "after-save", Channel: "#space", Text: "still live"}); err != nil {
 		t.Fatal(err)

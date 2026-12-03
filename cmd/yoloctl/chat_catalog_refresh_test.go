@@ -37,10 +37,11 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The stream probes the confined client's capabilities after building
-			// RoomHeader. Catalog reads do not carry that connection capability.
+			// RoomHeader. Catalog reads do not carry those connection capabilities.
 			// runControllerChatStream registers the saved nickname itself; a
 			// later save changes only the catalog until an explicit reconnect.
 			header.Attachments = true
+			header.SystemLocal = true
 			toCatalog := func(r *managedchat.Room) chatstream.Catalog {
 				t.Helper()
 				snapshot, err := channelSnapshot(managedchat.Status{Room: r})
@@ -112,8 +113,8 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 				if event.State == "refused" {
 					refused++
 				} else if event.Catalog != nil {
-					if !event.Catalog.Header.Attachments {
-						t.Error("catalog refresh dropped the stream's attachment capability")
+					if !event.Catalog.Header.Attachments || !event.Catalog.Header.SystemLocal {
+						t.Error("catalog refresh dropped the stream's connection capabilities")
 					}
 					if accepted == 0 && event.Catalog.Header.Nick != "live-before" {
 						t.Errorf("the stream's own catalog must carry the saved nickname, not %q", event.Catalog.Header.Nick)

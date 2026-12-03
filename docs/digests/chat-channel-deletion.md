@@ -78,7 +78,7 @@ refusal on older servers. None of these proves a VM or live room.
 7. <a id="source-7"></a> [Rendering](../../internal/managedchat/render.go#L76-L164) — `removed_channels`, `Bootstrap.DeletedChannels`; filled at L296.
 8. <a id="source-8"></a> [Stream header](../../internal/chatstream/protocol.go#L40-L69) — `RoomHeader`; catalog reads in `chatChannelCatalog` (chat_channels.go L350).
 9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L192-L243) — `chatStreamOrigin`, `authorizeChatStreamChannel`.
-10. <a id="source-10"></a> [Catalog](../../internal/chatstream/channel_catalog.go#L30-L222) — header ledger validation, `refreshCatalog`, `markDeleted`.
+10. <a id="source-10"></a> [Catalog](../../internal/chatstream/channel_catalog.go#L29-L221) — header ledger validation, `refreshCatalog`, `markDeleted`.
 11. <a id="source-11"></a> [Driver](../../internal/chatstream/channels_client.go#L19-L259) — `deleted`, `origin`, `send`; history refusal in channel_history.go.
 12. <a id="source-12"></a> [Controls](../../internal/chatstream/channel_events.go#L31-L359) — deleted refusals; `membershipEvent` finishes a pending action uncertain on a self-KICK.
 13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L72-L717) — `offeredChannels`, `deleted`, `canSend`, `membershipChanged`, `control`.
@@ -88,4 +88,4 @@ refusal on older servers. None of these proves a VM or live room.
 17. <a id="source-17"></a> [Driver regressions](../../internal/chatstream/channel_delete_test.go#L1-L281) — explicit removal, refusals before Write, pending outcomes, header records, KICK before/after the catalog.
 18. <a id="source-18"></a> [View regressions](../../internal/chatui/channel_deleted_test.go#L14) — read-only retention, reconnect, offered channel limit, focus, shortcuts and strip overflow.
 19. <a id="source-19"></a> [Real AIRC](../../internal/managedchat/airc_channel_integration_test.go#L351-L492) — opt-in deletion, restart and recreation; skipped on older servers.
-20. <a id="source-20"></a> [Host catalog](../../cmd/yoloctl/chat_view.go#L1291-L1311) — `chatCatalog` passes channel IDs and ledger IDs; view binding in `bindIdentities` (chatui/channels.go).
+20. <a id="source-20"></a> [Host catalog](../../cmd/yoloctl/chat_view.go#L1284-L1304) — `chatCatalog` passes channel IDs and ledger IDs; view binding in `bindIdentities` (chatui/channels.go).

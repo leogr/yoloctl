@@ -99,6 +99,6 @@ or live Lima validation. [3](#source-3) [8](#source-8) [10](#source-10)
 
 19. <a id="source-19"></a> [Canonical session state](session-replay.md) — query/color ownership, native snapshots and compatibility replay.
 20. <a id="source-20"></a> [colors_test.go](../../internal/tui/colors_test.go#L66-L249) — `TestHostPaletteBurstThroughHostInputLoop`, `TestHostPalettePartialRepliesFlushAtFixedDeadline`.
-21. <a id="source-21"></a> [chat_view.go](../../cmd/yoloctl/chat_view.go#L282) — standalone chat program without the host palette probe or focus reports.
+21. <a id="source-21"></a> [chat_view.go](../../cmd/yoloctl/chat_view.go#L281) — standalone chat program without the host palette probe or focus reports.
 22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L256-L306) — `Run` builds its program with `programOptions`.
 23. <a id="source-23"></a> [attach.go](../../internal/tui/attach.go#L21-L29) — `RunAttached` uses the same terminal program options.

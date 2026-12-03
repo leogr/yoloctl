@@ -1,6 +1,6 @@
 # Chat SYSTEM records
 
-Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
+Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes. Preserving `system_local` during refresh checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
 
 [FACT] The human stream reads AIRC's typed SYSTEM records only when the
 confined client's feature probe lists `system-messages`: then the fixed
@@ -22,6 +22,8 @@ the pin. [3](#source-3) [4](#source-4) [11](#source-11)
 
 [FACT] The stream header gains `system_local`, true only when the probe lists
 both `system-messages` and `system-local`; it is set where `attachments` is.
+Catalog reads omit this capability, and refresh keeps the live probe result.
+[12](#source-12)
 The drivers accept a typed `system` event only after a ready frame that says
 `system_messages`; before it, such an event is the unsupported-event frame
 error it always was. [1](#source-1) [5](#source-5)
@@ -74,8 +76,9 @@ reaching the view with origin `local`. [9](#source-9)
 4. <a id="source-4"></a> [Service translation](../../cmd/yoloctl/chat_service_connection.go#L94-L138) — `chatServiceClientOperation` maps the ninth argument to the field; `runChatServiceClient` keeps it only on the guest's answer; `TestChatServiceStreamOptInFollowsTheGuest` and `TestChatServiceTranslatesBothStreamForms` in chat_activity_test.go L98 and L146.
 5. <a id="source-5"></a> [Drivers](../../internal/chatstream/client.go#L729-L731) — `driver.record`; ready `SystemMessages` (L103–L104, L211); channel_events.go `record` L179; channels_client.go L122 and `addChannel` L189.
 6. <a id="source-6"></a> [Record checks](../../internal/chatstream/system.go#L42-L220) — `SystemRecord`, `systemMessage`, the shape helpers and both `systemRecord` methods; system_test.go `TestSystemRecordDecodeFollowsTheAIRCEnvelope` (L41), `TestSystemOriginIsReadOnlyWithTheHeaderFlag`, `TestSystemRecordsInTheSingleChannelDriver`, `TestSystemRecordsInTheChannelDriver`.
-7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1328; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L34 and L75.
+7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1321; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L34 and L75.
 8. <a id="source-8"></a> [Export](../../cmd/yoloctl/chat_export.go#L251-L253) — `writeChatExport`; `TestChatExportLeavesSystemRecordsOut` in chat_activity_test.go L170.
 9. <a id="source-9"></a> [Real AIRC](../../internal/chatstream/airc_system_integration_test.go#L16-L65) — `pairLists` (a test of what the server sends needs both programs to list the feature), `grantSystemPublisher`, `systemPublisher`; `TestRealAIRCSystemRecordsLiveAndOnAColdPage` (L71), `TestRealAIRCLocalSystemRecordsCarryTheirOrigin` (L120), `TestRealAIRCOptedInClientKeepsOrdinaryChat` (L166), `TestRealAIRCUnoptedStreamNeverReceivesSystemRecords` (L201).
 10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/src/lib.rs#L16-L47) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
 11. <a id="source-11"></a> [Capability query](../../internal/vmservice/chat.go#L109-L137) — `ChatClientSystemMessages`; an older init's refusals in service.go `unitRequestError` L237–L243; the init's answer in vmguest/units_linux.go L489–L496; `TestChatClientSystemMessagesAsksOnlyTheImagesInit` in chat_client_capability_test.go; on Lima `RunChatClient` runs vmwire `GuestBinary` (chat.go L157), the file the controller service runs (internal/controller/service.go L12).
+12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L138) — restores live connection capabilities before replacing the catalog and wire header.

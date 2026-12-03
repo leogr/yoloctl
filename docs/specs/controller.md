@@ -177,8 +177,9 @@ uncertain runtime evidence does not trigger automatic setup. [7](#source-7) [23]
 [FACT] Channel ACL mutations reuse that authority and require one verified
 pre-reload/acknowledgment/post-reload incarnation. The stream rechecks current
 native channel access before each channel operation. Trusted catalog refresh
-can replace identities in an open stream without changing membership; stale
-or equal-conflicting generations are rejected. List alone retries a concurrent
+can replace identities in an open stream without changing membership.
+An equal or newer generation can update the catalog after identity checks.
+An older generation leaves it in place. List alone retries a concurrent
 native change once within one five-second budget, retaining the initial room/disk/human
 identity and repeating authority checks; status stays single-attempt. This behavior
 requires deploying the controller with `space start --update-controller`. [9](#source-9)
