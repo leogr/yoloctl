@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Pre-release v0.4.0-rc.1 (source `a85ae6e12e9b12d61176f4493979ad9d7e23d3ba`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Pre-release v0.4.0-rc.1 (source `a85ae6e12e9b12d61176f4493979ad9d7e23d3ba`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -58,6 +58,19 @@ without IRC registration/worker. Reserved UUID/name/size/digest metadata survive
 history/named reads. Neither metadata nor `.png` proves image type, clipboard
 behavior or native UI validation. [19](#source-19)
 
+[FACT] An enrolled box has one client store, `/home/sandbox/.local/state/airc`
+(`features.ManagedAIRCStateDir`, container layer). The recipe installs
+`/usr/local/lib/airc/bin/airc` after the revision guard and puts its folder
+before `/usr/local/bin` on PATH. With the member `YOLOCTL_CHAT_CONFIG` and no
+`--state-dir` before the first `--`, it adds `--state-dir` for that store;
+otherwise it runs the pinned client as called. Arguments and environment pass
+unchanged, so OpenCode (whose `XDG_STATE_HOME` is in its shared account folder)
+reaches the controller's worker and a receiver keeps `XDG_STATE_HOME`. Every
+chat box gets a new image name. A running session still attaches, but a new
+agent session on the old image is refused until the box is recreated, on
+Claude and Codex boxes too, whose store was already right; only OpenCode
+needs the new image for chat to work. [28](#source-28) [29](#source-29) [30](#source-30)
+
 [FACT] Agentless `session_command` keeps ordered argv, no shell expansion;
 real agents, empty executables and NUL bytes are refused. Inspect/copy/set/reuse
 preserve/validate it. Set affects future launches; default is a login shell,
@@ -92,7 +105,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L31) — `aircInstallDockerfile` and source download.
+1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L69) — `aircInstallDockerfile` and source download.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L89) — feature registry; `Lookup` and `removedFeatures` at L290–L322.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
@@ -104,7 +117,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
 11. <a id="source-11"></a> [scripts/smoke/airc.sh](../../scripts/smoke/airc.sh#L1) — isolated deployment.
 12. <a id="source-12"></a> [internal/agentbox/session_command_test.go](../../internal/agentbox/session_command_test.go#L10) — argv validation boundaries.
-13. <a id="source-13"></a> [internal/features/airc_test.go](../../internal/features/airc_test.go#L15) — source pin, installation contract, removed names and multiline recipe regressions.
+13. <a id="source-13"></a> [internal/features/airc_test.go](../../internal/features/airc_test.go#L18) — source pin, installation contract, removed names and multiline recipe regressions.
 14. <a id="source-14"></a> [scripts/smoke/airc-attach.py](../../scripts/smoke/airc-attach.py#L14) — managed `aircd` session driver.
 
 15. <a id="source-15"></a> [scripts/smoke/airc-cross-box.py](../../scripts/smoke/airc-cross-box.py#L37) — bounded event waits, membership readiness and isolated cross-box collaboration driver.
@@ -124,3 +137,6 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
 27. <a id="source-27"></a> [AIRC v0.3.0 store](https://github.com/leogr/airc/blob/79e72428a691beb627c8d18c85f12d07dc8cb22f/src/store.rs#L91-L131) — transactional schema upgrades through 7 and newer-schema refusal.
+28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L48) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L104-L111.
+29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L190-L276) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
+30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L271-L291) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.

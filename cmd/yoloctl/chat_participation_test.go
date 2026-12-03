@@ -84,7 +84,8 @@ func TestChatParticipationConfinedArgumentsAndSeparateDiagnostics(t *testing.T) 
 			if err := executeChatParticipation(t.Context(), cfg, result, exec, &diagnostics); err != nil {
 				t.Fatal(err)
 			}
-			want := []string{"/usr/local/bin/airc", action}
+			// Both actions name the box-local store the image launcher uses.
+			want := []string{"/usr/local/bin/airc", action, "--state-dir", "/home/sandbox/.local/state/airc"}
 			if action == "connect" {
 				want = append(want, "--config", managedchat.IdentityMount+"/client.toml")
 			}

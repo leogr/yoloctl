@@ -7,7 +7,45 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/aircrelease"
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
+
+// ManagedAIRCStateDir is the box-local AIRC client store of an enrolled box:
+// its named worker, socket, local history and delivery state. The controller
+// names it when it connects or disconnects the box's client, and the image
+// launcher names it for every airc command the box runs, so both reach the
+// same worker whatever XDG_STATE_HOME an agent sets for itself. It is on the
+// container layer: no shipped account folder is at, above or below it.
+const ManagedAIRCStateDir = "/home/sandbox/.local/state/airc"
+
+// The launcher comes first on the image PATH; the pinned client stays at
+// aircBinary, where the controller calls it by its absolute path.
+const (
+	aircBinary      = "/usr/local/bin/airc"
+	aircLauncherDir = "/usr/local/lib/airc/bin"
+)
+
+// aircLauncherScript runs binary with --state-dir ManagedAIRCStateDir in a box
+// enrolled as a chat member, unless the caller chose a store itself. It reads
+// only the arguments before the first literal --, as the client does, and
+// passes every argument through unchanged, so a receiver's own arguments are
+// never inspected. Elsewhere it runs binary as called.
+func aircLauncherScript(binary string) string {
+	return fmt.Sprintf(`#!/bin/sh
+# yoloctl: in a box enrolled in managed chat every airc command uses the
+# box-local client store, whatever XDG_STATE_HOME the agent sets.
+if [ "${YOLOCTL_CHAT_CONFIG-}" = '%[1]s' ]; then
+    for arg do
+        case $arg in
+            --) break ;;
+            --state-dir|--state-dir=*) exec '%[2]s' "$@" ;;
+        esac
+    done
+    exec '%[2]s' --state-dir '%[3]s' "$@"
+fi
+exec '%[2]s' "$@"
+`, managedchat.IdentityMount+"/client.toml", binary, ManagedAIRCStateDir)
+}
 
 // Claude Code loads the upstream delivery plugin through an image-level
 // managed-settings drop-in, never through the shared account leaf. Its monitor
@@ -63,9 +101,17 @@ if [ "$(cat /usr/local/share/airc/revision 2>/dev/null)" != '%s' ]; then
     printf '%%s\n' '%s' > /usr/local/share/airc/revision
     rm -rf /tmp/yoloctl-airc
 fi
-AIRC_INSTALL`, manifest.Revision, amd64.URL, amd64.SHA256, arm64.URL, arm64.SHA256,
+# The launcher is installed on every base, also one that already holds the
+# pinned release.
+install -d -m 0755 %s
+base64 -d > %s/airc <<'AIRC_LAUNCHER'
+%sAIRC_LAUNCHER
+chmod 0755 %s/airc
+AIRC_INSTALL
+ENV PATH=%s:$PATH`, manifest.Revision, amd64.URL, amd64.SHA256, arm64.URL, arm64.SHA256,
 		aircClaudePlugin, aircClaudePlugin, aircClaudePlugin, aircClaudeSettingsJSON(), aircClaudeSettings,
-		manifest.Revision)
+		manifest.Revision, aircLauncherDir, aircLauncherDir, aircBase64Lines([]byte(aircLauncherScript(aircBinary))), aircLauncherDir,
+		aircLauncherDir)
 	return install
 }
 

@@ -1,6 +1,6 @@
 # Operator managed-chat administration
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior.
 
 [FACT] The server explicitly allows verified same-space operators to use
 `chat.ensure`, `.status`, `.enroll`, `.revoke`, `.connect` and `.disconnect`.
@@ -39,8 +39,9 @@ its current private chat binds, then invokes fixed packaged AIRC argv through
 confined SSH. Connect additionally requires exact current server proof and its
 live holder. Disconnect does not need a ready server and stops only the chosen
 named client. Requests accept a box and bounded client name, never config/state
-paths or credentials. `--` keeps a leading-hyphen client name positional. AIRC
-uses its default box-local state; no message, listener/wake harness, lifecycle
+paths or credentials. `--` keeps a leading-hyphen client name positional. Both
+actions pass `--state-dir /home/sandbox/.local/state/airc`, the box-local store
+the image's `airc` launcher names for the box's own commands; no message, listener/wake harness, lifecycle
 start, automatic reconnect or ACL change is implied. Bounded diagnostics use
 stderr and stdout contains one acknowledged action. [4](#source-4)
 
@@ -82,7 +83,7 @@ confinement or AIRC connection proof.
 1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L44) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
 3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L59) — `runControllerChatRuntime`, enrollment/apply/recreate.
-4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L90) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
+4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L91) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
 5. <a id="source-5"></a> [Protected target](../../cmd/yoloctl/chat_operator_server.go#L33) — `operatorManagedServerTarget`, `protectedManagedServerTarget`.
 6. <a id="source-6"></a> [Native admission](../../cmd/yoloctl/space_operation.go#L78) — `registerSpaceOperations`.
 7. <a id="source-7"></a> [Attachment](../../cmd/yoloctl/session_client.go#L51) — `prepareAutoAttach`, `selectSessionTransport`, `ensureAndAttachSession`.
@@ -94,7 +95,7 @@ confinement or AIRC connection proof.
 13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L300) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.
 15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L196) — `copyOptionsFromSource`.
-16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay.
+16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay; `chat_participation_airc_test.go` runs that argv with the pinned client beside OpenCode's environment.
 17. <a id="source-17"></a> [Server guard tests](../../cmd/yoloctl/chat_operator_server_test.go#L19) — protected targets, attachment intent and selection ordering.
 18. <a id="source-18"></a> [Combined identity and target selection](../../cmd/yoloctl/chat_attach_test.go#L87) — `TestChatAttachGuardedSelectionPinsValidatedIdentity`.
 19. <a id="source-19"></a> [Enrollment shortcut](../../cmd/yoloctl/chat_enroll_connect.go#L24) — `runChatEnrollCommand`, active acknowledgment, separate receipts and partial JSON.

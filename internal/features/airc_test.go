@@ -2,10 +2,13 @@ package features
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"maps"
+	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,5 +184,93 @@ func TestAIRCFeatureInstallsOnlyItsOwnSkill(t *testing.T) {
 	}
 	if !strings.Contains(recipe, "/skills/airc") || strings.Contains(recipe, "yolo-chat-choices") || strings.Contains(recipe, "yolo-team") {
 		t.Fatal("chat feature must only install the AIRC skill")
+	}
+}
+
+// In an enrolled box every airc command names the box-local store unless
+// the caller chose one; arguments after the first -- are the receiver's and
+// never inspected. Outside managed membership the command runs as typed.
+func TestAIRCLauncherNamesTheManagedStore(t *testing.T) {
+	dir := t.TempDir()
+	fake := dir + "/airc"
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nfor a do printf '%s\\n' \"$a\"; done\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launcher := dir + "/launcher"
+	if err := os.WriteFile(launcher, []byte(aircLauncherScript(fake)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	member := "YOLOCTL_CHAT_CONFIG=/run/yoloctl/chat/member/client.toml"
+	managed := []string{"--state-dir", "/home/sandbox/.local/state/airc"}
+	for _, tc := range []struct {
+		name string
+		env  []string
+		args []string
+		want []string
+	}{
+		{"named command", []string{member}, []string{"status", "space"}, append(slices.Clone(managed), "status", "space")},
+		{"connect", []string{member}, []string{"connect", "space", "--config", "/run/yoloctl/chat/member/client.toml"}, append(slices.Clone(managed), "connect", "space", "--config", "/run/yoloctl/chat/member/client.toml")},
+		{"receiver arguments", []string{member}, []string{"subscribe", "space", "--", "recv", "two words", "--state-dir", "--state-dir=x", "--"}, append(slices.Clone(managed), "subscribe", "space", "--", "recv", "two words", "--state-dir", "--state-dir=x", "--")},
+		{"explicit before", []string{member}, []string{"--state-dir", "/tmp/own", "status", "space"}, []string{"--state-dir", "/tmp/own", "status", "space"}},
+		{"explicit after", []string{member}, []string{"status", "--state-dir=/tmp/own", "space"}, []string{"status", "--state-dir=/tmp/own", "space"}},
+		{"explicit before receiver", []string{member}, []string{"subscribe", "--state-dir", "/tmp/own", "space", "--", "recv"}, []string{"subscribe", "--state-dir", "/tmp/own", "space", "--", "recv"}},
+		{"feature probe", []string{member}, []string{"features"}, append(slices.Clone(managed), "features")},
+		{"not enrolled", nil, []string{"status", "space"}, []string{"status", "space"}},
+		{"chat server", []string{"YOLOCTL_CHAT_CONFIG=/run/yoloctl/chat/human/client.toml"}, []string{"status", "space"}, []string{"status", "space"}},
+		{"OpenCode environment", []string{member, "XDG_STATE_HOME=/home/sandbox/.local/share/opencode/state"}, []string{"read", "space"}, append(slices.Clone(managed), "read", "space")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(launcher, tc.args...)
+			cmd.Env = append([]string{"PATH=/usr/bin:/bin"}, tc.env...)
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n"); !slices.Equal(got, tc.want) {
+				t.Fatalf("argv %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The launcher is installed on every base, also one already holding the
+// pinned release, and is first on PATH after the agent's own npm folder.
+// The recipe is the runtime's: a profile's npm package adds its managed
+// runtime feature (agentbox.RuntimeFeatures).
+func TestAIRCLauncherInstallAndPath(t *testing.T) {
+	recipe, _, _, err := InstallPlan("base", []string{"yolo.chat.skill", "opencode", AgentNpmRuntime("opencode-ai")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guardEnd := strings.Index(recipe, "\nfi\n# The launcher is installed on every base")
+	install := strings.Index(recipe, "base64 -d > /usr/local/lib/airc/bin/airc <<'AIRC_LAUNCHER'")
+	if guardEnd < 0 || install < guardEnd || strings.Index(recipe, "\nAIRC_INSTALL\n") < install {
+		t.Fatal("the launcher must be installed after the revision guard, inside the install script")
+	}
+	_, rest, _ := strings.Cut(recipe, "<<'AIRC_LAUNCHER'\n")
+	encoded, _, _ := strings.Cut(rest, "AIRC_LAUNCHER\n")
+	script, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(encoded, "\n", ""))
+	if err != nil || string(script) != aircLauncherScript("/usr/local/bin/airc") {
+		t.Fatalf("installed launcher differs: %v", err)
+	}
+	cmd := exec.Command("sh", "-n")
+	cmd.Stdin = strings.NewReader(string(script))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("invalid launcher: %v\n%s", err, out)
+	}
+	// Fold the recipe's PATH settings over the base image's own.
+	path := []string{"/home/sandbox/.npm-global/bin", "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"}
+	for line := range strings.SplitSeq(recipe, "\n") {
+		if dir, ok := strings.CutPrefix(line, "ENV PATH="); ok {
+			dir, ok = strings.CutSuffix(dir, ":$PATH")
+			if !ok {
+				t.Fatalf("unexpected PATH setting %q", line)
+			}
+			path = append([]string{dir}, path...)
+		}
+	}
+	launcher, pinned := slices.Index(path, "/usr/local/lib/airc/bin"), slices.Index(path, "/usr/local/bin")
+	if path[0] != "/opt/yoloctl/npm/bin" || launcher < 0 || launcher > pinned {
+		t.Fatalf("PATH = %v", path)
 	}
 }

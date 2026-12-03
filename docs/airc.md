@@ -122,7 +122,18 @@ Authenticated humans and currently authorized space operators receive real
 channel operator mode when joining; `@` reflects server role evidence.
 
 Enrolled agents discover their private config in `YOLOCTL_CHAT_CONFIG` and may
-explicitly connect a named AIRC client with it. The adjacent private `identity.json`
+explicitly connect a named AIRC client with it. In an enrolled box, `airc` keeps
+its client state in `/home/sandbox/.local/state/airc`, the same folder the
+controller's `chat connect` and `disconnect` use, also when the agent sets its
+own `XDG_STATE_HOME` (OpenCode does). A command that names its own
+`--state-dir` keeps it. This changes the image of every box with
+`yolo.chat.skill`: a running session still attaches, but a new agent session
+on the old image asks for `box recreate` first, also on Claude or Codex boxes,
+whose chat already worked. An OpenCode box needs the new image for chat:
+`box reconcile BOX --rebuild`. Before that, `airc --state-dir
+/home/sandbox/.local/state/airc status space` shows the client the controller
+connected. Recreation discards the box's local client store (receipts and
+cursors); server history and the account folder stay. The adjacent private `identity.json`
 maps authenticated accounts to the human/member identities; nicknames are display
 text. The human view uses a separate confined client and closing it leaves the
 server running. Its initial history is a bounded tail; PgUp or upward wheel

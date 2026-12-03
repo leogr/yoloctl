@@ -1,6 +1,6 @@
 # OpenCode adapter
 
-Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes.
+Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; AIRC client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes.
 Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
 Re-read cited sources when changing behavior.
 
@@ -34,6 +34,11 @@ sessions and agent settings therefore use the account mount. Temporary files
 under `/tmp/opencode` are disposable. Import copies only the entire credential
 file, including all stored providers; it does not copy host configuration.
 [1](#source-1) [11](#source-11) [12](#source-12) [13](#source-13) [23](#source-23)
+AIRC's default store would follow that `XDG_STATE_HOME` into the shared leaf.
+In an enrolled box the chat feature's `airc` launcher names the box-local
+`/home/sandbox/.local/state/airc` instead, the store the controller's connect
+uses. An OpenCode box created before the launcher needs a rebuild and
+recreation. [30](#source-30)
 
 [FACT] Image composition creates OpenCode's `.local` and `.local/share`
 parents with sandbox ownership. Bare exec can create `.local/state`. The smoke
@@ -115,3 +120,4 @@ when switching controller builds, see [OpenCode resume](opencode-resume.md).
 27. <a id="source-27"></a> [Upstream npm configuration](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm-config.ts#L13) — environment and npm settings.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
+30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L48) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.

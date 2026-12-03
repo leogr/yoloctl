@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -247,14 +248,16 @@ func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result 
 	if err := exec(ctx, cfg, []string{"/usr/local/bin/airc", "features"}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, probeNotice); err != nil {
 		return err
 	}
-	var features managedchat.Features
-	if json.Unmarshal(probe.Bytes(), &features) != nil {
+	var probed managedchat.Features
+	if json.Unmarshal(probe.Bytes(), &probed) != nil {
 		return errors.New("invalid AIRC participant feature probe")
 	}
-	if err := features.Require("client-unix", "named-multiline", "client-presence"); err != nil {
+	if err := probed.Require("client-unix", "named-multiline", "client-presence"); err != nil {
 		return err
 	}
-	argv := []string{"/usr/local/bin/airc", result.Action}
+	// The box-local store the image launcher also names, so the box's own
+	// airc commands reach this worker under any agent environment.
+	argv := []string{"/usr/local/bin/airc", result.Action, "--state-dir", features.ManagedAIRCStateDir}
 	if result.Action == "connect" {
 		argv = append(argv, "--config", managedchat.IdentityMount+"/client.toml")
 	}

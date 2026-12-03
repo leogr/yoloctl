@@ -76,7 +76,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L18) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L150) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
-6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L31) — upstream client, server and skill.
+6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L69) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — rule 8 in `SKILL.md` L53–L56. Under `assets/team/yolo-team/references/`: board, standing tasks, fingerprint and channel notes in `team.md` L93–L184. Startup and directives, migration, presence and delegation in `coordinator.md` L37–L56, L81–L95, L122–L131 and L153–L179. Quick start in `setup.md` L6–L40. Chat guidance in `chat.md` L8–L20 and L35–L63. Stage setup and reset in `stage.md` L1–L17.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L786) — wake, fallback and prompt composition.
