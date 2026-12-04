@@ -339,3 +339,47 @@ func TestChatPaneCloseFlushesAcceptedDraft(t *testing.T) {
 		t.Fatalf("reopened draft = %+v, err = %v", drafts, err)
 	}
 }
+
+// The production draft writer: a submitted /quit clears this channel's saved
+// draft before chat's shutdown drain, so the next chat opens with an empty
+// composer; another channel's draft stays.
+func TestChatSubmittedQuitLeavesNoDraft(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("YOLOCTL_HOME", "")
+	room, devID := managedchat.NewID(), managedchat.NewID()
+	const account = "alice"
+	header := chatstream.Header{RoomID: room, SelfAccount: account, Channel: "#space", Nick: "Alice",
+		Channels: []managedchat.Channel{{Name: "#dev", ID: devID}}}
+	if err := setChatDraft(room, account, "#dev", chatui.Draft{Text: "dev control", ChannelID: devID}); err != nil {
+		t.Fatal(err)
+	}
+	sends := 0
+	open := func(s *chatSession) *chatui.Model {
+		m := chatui.New(chatui.Options{RoomID: room, Account: account, Channel: "#space", Nick: "Alice",
+			Drafts: chatDrafts(s, header),
+			Send:   func(chatui.Outgoing) tea.Cmd { sends++; return nil }})
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		return m
+	}
+
+	s1 := &chatSession{}
+	m1 := open(s1)
+	for _, r := range "/quit" {
+		m1.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	m1.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	s1.finishDraftWrites(t.Context(), io.Discard)
+
+	saved, err := loadChatDrafts(room, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := saved["#space"]; kept || saved["#dev"].Text != "dev control" || sends != 0 {
+		t.Fatalf("after /quit: saved=%+v sends=%d", saved, sends)
+	}
+	s2 := &chatSession{}
+	if m2 := open(s2); m2.Draft() != "" {
+		t.Fatalf("reopened composer = %q", m2.Draft())
+	}
+	s2.finishDraftWrites(t.Context(), io.Discard)
+}

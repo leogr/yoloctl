@@ -2311,6 +2311,9 @@ func (m *Model) slashCommand(text string) (tea.Cmd, bool) {
 		clear()
 		m.toggleSource()
 	case len(fields) == 1 && fields[0] == "/quit":
+		// The submitted command is consumed like the others, so the draft
+		// sync of this same update clears this channel's remembered draft.
+		clear()
 		return tea.Quit, true
 	case fields[0] == "/away" || fields[0] == "/back":
 		return m.availabilityCommand(strings.TrimSpace(text), fields)

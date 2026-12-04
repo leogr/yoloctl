@@ -60,6 +60,6 @@ a late placement is released on arrival. [3](#source-3) [5](#source-5)
 4. <a id="source-4"></a> [Follow caption](../../internal/followview/pictures.go#L161) — `imagePolicy`; posted_picture_test.go checks supported and unsupported hosts.
 5. <a id="source-5"></a> [Transport provenance](../../cmd/yoloctl/chat_view.go#L1183) — `viewEvent`, `chatViewEventFor`, `chatViewMessage`; exact correlation in chatstream/channel_history.go; `chatPreviewFrame` in chat_image_preview.go checks the publication against the current header.
 6. <a id="source-6"></a> [Fresh artifact reads](../../internal/tui/image_broker.go#L303) — `answerPreview`, `finishImageJob`; standalone equivalents in cmd/yoloctl/chat_image_standalone.go; `readChatArtifactForPreview` in chat_artifact_host.go.
-7. <a id="source-7"></a> [Publication merge](../../internal/chatui/model.go#L2401) — `incoming` retains the matching echo's scope and attachments after delivery has settled.
+7. <a id="source-7"></a> [Publication merge](../../internal/chatui/model.go#L2404) — `incoming` retains the matching echo's scope and attachments after delivery has settled.
 8. <a id="source-8"></a> [Body layout](../../internal/chatui/transcript.go#L135) — `body` maps picture actions after chip placement or the fallback parse.
 9. <a id="source-9"></a> [Preview refit](../../internal/chatui/preview_image.go#L502) — `resizePreview`, `previewUpdate`; regressions cover two open occurrences and a hidden refit with a late ready or error.

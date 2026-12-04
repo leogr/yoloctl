@@ -265,3 +265,78 @@ func TestRestoredDraftKeepsLiteralThreadedReply(t *testing.T) {
 		}
 	}
 }
+
+// quits reports whether cmd, or a command batched in it, ends the program.
+func quits(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	switch msg := cmd().(type) {
+	case tea.QuitMsg:
+		return true
+	case tea.BatchMsg:
+		for _, c := range msg {
+			if quits(c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// A submitted /quit is a consumed command: chat exits, sends nothing and
+// forgets only this channel's draft. A /quit that was never submitted is the
+// person's draft and stays, like any other text.
+func TestChatDraftSubmittedQuitIsConsumed(t *testing.T) {
+	t.Run("submitted", func(t *testing.T) {
+		store := newMemoryDraftStore()
+		var sent []Outgoing
+		m1 := openChatForDraftTest(store, &sent)
+		m1.switchTo("#dev")
+		typeDraftText(m1, "dev control")
+		m1.switchTo("#space")
+		typeDraftText(m1, "/quit")
+		if store.drafts["#space"].Text != "/quit" {
+			t.Fatalf("fixture: typed command not remembered yet: %+v", store.drafts)
+		}
+		_, cmd := m1.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if !quits(cmd) {
+			t.Fatal("a submitted /quit did not quit")
+		}
+		if len(sent) != 0 {
+			t.Fatalf("/quit was sent: %+v", sent)
+		}
+		if _, kept := store.drafts["#space"]; kept || store.drafts["#dev"].Text != "dev control" {
+			t.Fatalf("stored drafts after /quit = %+v", store.drafts)
+		}
+
+		m2 := openChatForDraftTest(store, &sent)
+		if got := ansi.Strip(m2.View().Content); m2.Draft() != "" || strings.Contains(got, "/quit") {
+			t.Fatalf("reopened composer kept the command (draft=%q):\n%s", m2.Draft(), got)
+		}
+		typeDraftText(m2, "/quit")
+		if m2.Draft() != "/quit" {
+			t.Fatalf("typing /quit again gave %q", m2.Draft())
+		}
+		_, cmd = m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if !quits(cmd) || len(sent) != 0 {
+			t.Fatalf("second /quit: quit=%v sent=%+v", quits(cmd), sent)
+		}
+		m3 := openChatForDraftTest(store, &sent)
+		m3.switchTo("#dev")
+		if m3.Draft() != "dev control" {
+			t.Fatalf("other channel's draft = %q", m3.Draft())
+		}
+	})
+
+	t.Run("not submitted", func(t *testing.T) {
+		store := newMemoryDraftStore()
+		var sent []Outgoing
+		m1 := openChatForDraftTest(store, &sent)
+		typeDraftText(m1, "/quit")
+		m2 := openChatForDraftTest(store, &sent)
+		if m2.Draft() != "/quit" || len(sent) != 0 {
+			t.Fatalf("an unsubmitted /quit is a draft: draft=%q sent=%+v", m2.Draft(), sent)
+		}
+	})
+}
