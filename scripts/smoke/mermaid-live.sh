@@ -30,7 +30,7 @@ smoke_init
 REPORT="${MERMAID_LIVE_REPORT:-$(dirname "$SMOKE_ROOT")/mermaid-live-$(date -u +%Y%m%dT%H%M%SZ).md}"
 [[ ! -e "$REPORT" ]] || smoke_fail "report $REPORT already exists"
 POSTER=poster
-REQUIRED="1a 1b 1c 1d 1e 1f 1g 1h 1i 1j 1k 1l 2 2b 3a 3b 3c 3d 4"
+REQUIRED="1a 1b 1c 1d 1e 1f 1g 1h 1i 1j 1k 1l 1m 2 2b 3a 3b 3c 3d 4"
 PHASE=setup
 SPACE_ATTEMPTED=0
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -199,7 +199,15 @@ step "1. Chat in the TUI" "In the TUI palette type:  chat --space $SMOKE_SPACE  
      terminal choose Image, zoom toward a label with Ctrl-wheel, pan to the far edge,
      try Fit and Actual size, then choose Text. Switch tabs and close the Follow tab.
      Check that no tile remains on another tab. On a text-only terminal check that
-     Image is absent and Pan and Source still work. Record measured cell pixels."
+     Image is absent and Pan and Source still work. Record measured cell pixels.
+  m) In the Chat tab, reopen Image on the oversized sequence, zoom in and pan until
+     a label gives you a reference point. Change the terminal font size, then resize
+     the window, keeping the card visible for both changes. After each change the tile
+     should refit inside the card and keep its zoom and panned area, clamped to the new
+     bounds where needed. It should stay an image without choosing Image again.
+     On a text-only terminal, change font size and resize with the text drawing open.
+     Check that Pan still works and Image stays absent. Restore the original font size.
+     Note the font or cell pixel sizes and window sizes before and after the changes."
 run_ui ui-1 "the TUI" "$YOLOCTL"
 ask 1a "decision node is a shallow diamond with flat ends"
 ask 1b "subgraph edges cross borders, none runs along one"
@@ -213,6 +221,7 @@ ask 1i "Alt+Q on a whole drawing quotes the fence source"
 ask 1j "Ctrl+S toggles between source and drawings"
 ask 1k "the Follow tab pans with the keyboard and Esc restores document scrolling"
 ask 1l "Chat and Follow tabs qualify graphics, pan, zoom and clean up, or stay in text with an unqualified host"
+ask 1m "font-size change and window resize refit the open image with zoom and pan retained, or keep the Pan text fallback"
 
 step "2. Standalone chat" "This opens the chat view directly, outside the TUI. Check the same
 drawings, the oversized viewport and the two fallbacks. On a qualified terminal
