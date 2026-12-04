@@ -1,10 +1,12 @@
 # Account plan comparison in space view
 
-Verification: `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes.
+Verification: `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes. Data disk popup command re-read at `e6d57fc8a32e3af8e4393963960c35be223994d8` and accompanying changes.
 
 [FACT] The account-count chip and the data disk open `data disk & accounts`.
 The popup renders disk usage and the current telemetry inventory on each
-draw. Opening it issues no command or provider request. [1](#source-1)
+draw. Opening it runs one `space storage SPACE --disk data --json` for
+[what fills the disk](data-disk-usage.md) and no provider request; redraws
+run nothing, and accounts never wait for that report. [1](#source-1)
 [2](#source-2) [3](#source-3)
 
 [FACT] The scrollable Accounts section groups plans by account and agent.
@@ -47,16 +49,16 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 ## Sources
 
 1. <a id="source-1"></a> [Account chip](../../internal/tui/spaceview/layout.go#L640-L672) — `summaryChips` routes to `tDisk`.
-2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L357-L360) — `openDisk`, reached through `tDisk` at L178–L179. `builder.popup` redraws the local content at L1040–L1041.
-3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L156) — width, layout, attribution and errors.
+2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L357-L370) — `openDisk`, reached through `tDisk` at L178–L179. `builder.popup` redraws the local content at L1050–L1051.
+3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L162) — width, layout, attribution and errors.
 4. <a id="source-4"></a> [Shared plan readings](plan-sharing.md) — telemetry fold and formatting.
-5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L45-L216) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
+5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L46-L230) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
 6. <a id="source-6"></a> [Usage popup](../../internal/tui/spaceview/usage.go#L12) — local popup, missing readings and `usageParts` format quota and resets.
 7. <a id="source-7"></a> [Usage key](../../internal/tui/spaceview/model.go#L532-L533) — `u` opens the comparison.
 8. <a id="source-8"></a> [Inventory freshness](../../internal/tui/spaceview/model.go#L428-L454) — connection changes and inventory admission.
 9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, provider units and labels, missing and unavailable readings, and reconnect.
 10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1513) — clickable Usage fallback.
-11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1068-L1087) — title, remaining width and close target.
+11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1078-L1097) — title, remaining width and close target.
 12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L5-L46) — optional wording and local catalog snapshot.
 13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L177) — reset timestamps and eligibility.
 14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L130) — inline resets, credits and eligibility.

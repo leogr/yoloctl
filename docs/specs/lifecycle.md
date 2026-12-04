@@ -213,7 +213,9 @@ errors and cancellation remain unchanged; this is no quota. [26](#source-26)
 system disk into each container's writable layer, images, BuildKit cache and
 the remainder. It measures keyed boxes before global totals and delivers partial
 results within the enclosing deadline; unknown sizes stay unknown instead of
-folding into the remainder. Space view warns before either VM disk runs out. Neither frees
+folding into the remainder. `--disk data` instead ranks the data disk's
+account and agent leaves, declarations and remainder, crediting a shared file
+once. [33](#source-33) Space view warns before either VM disk runs out. Neither frees
 space. [16](#source-16)
 
 [FACT] `space storage` help names explicit in-box Go/npm/pip cache-cleaning
@@ -300,3 +302,4 @@ features place their caches inside this bind by default. [25](#source-25)
 30. <a id="source-30"></a> [Firecracker process and disk proof](../digests/firecracker-runtime.md).
 31. <a id="source-31"></a> [Native shutdown and main-exit observation](../digests/openshell-main-exit.md).
 32. <a id="source-32"></a> [Host-definition backup and review](../digests/space-host-definitions.md).
+33. <a id="source-33"></a> [Data disk usage](../digests/data-disk-usage.md).

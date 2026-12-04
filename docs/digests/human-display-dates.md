@@ -43,5 +43,5 @@ The RFC3339 log format remains available for stored records.
 8. <a id="source-8"></a> [Disk measurements](../../internal/tui/spaceview/disks.go#L311).
 9. <a id="source-9"></a> [Notices](../../internal/tui/notices.go#L194).
 10. <a id="source-10"></a> [Restored panes](../../internal/tui/layout_restore.go#L342).
-11. <a id="source-11"></a> [Storage](../../cmd/yoloctl/space_storage.go#L496) — `writeSpaceStorage`.
+11. <a id="source-11"></a> [Storage](../../cmd/yoloctl/space_storage.go#L529) — `writeSpaceStorage`.
 12. <a id="source-12"></a> [Log clock layouts](../../pkg/prettylog/format.go#L243) — `timestamp` and `summary`.

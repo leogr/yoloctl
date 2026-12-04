@@ -400,10 +400,12 @@ func runSpaceStorageView(ctx context.Context, space string, out io.Writer) error
 
 func newSpaceStorageCmd() *cobra.Command {
 	var asJSON bool
+	var disk string
 	cmd := &cobra.Command{
 		Use:   "storage [SPACE]",
 		Short: "Show what fills the VM's system and data disks",
 		Long: `Measures the space's two VM disks and what fills the system disk.
+With --disk data it measures only what fills the data disk instead.
 
 The system disk holds boxes, images and build caches: the guest OS, image
 layers, BuildKit's cache and every box's own files (its home, /tmp, /var/tmp
@@ -431,6 +433,15 @@ The rest is image layers and their downloaded blobs, BuildKit's cache, and
 ephemeral workdirs). A part that cannot be measured is reported as
 unavailable rather than folded into the remainder.
 
+--disk data ranks what fills the data disk: one row per account and agent
+whose native state is on it, whether or not a box uses it now, then the
+declarations (space, box and account settings) and "other data and
+filesystem reserve" (controller records, other files and ext4 overhead).
+It counts allocated blocks without following symlinks or leaving the disk.
+A file linked from two accounts counts once, for the first in name order
+whose measurement finished. It runs no container or BuildKit inventory.
+A part that cannot be measured says why; the remainder is then unavailable.
+
 Use the tool's cache command in the box that owns the bytes, for example:
 
   yoloctl box exec BOX -- go clean -cache
@@ -455,7 +466,8 @@ below 4 GiB free (15% of a smaller disk) or from 85% used, and marks the disk
 critical below 2 GiB (10%) or from 95%.
 
   yoloctl space storage
-  yoloctl space storage dev --json`,
+  yoloctl space storage dev --json
+  yoloctl space storage dev --disk data`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if operator, err := loadOperatorClient(); err != nil {
@@ -467,10 +479,30 @@ critical below 2 GiB (10%) or from 95%.
 			if err != nil {
 				return err
 			}
+			if disk != "system" && disk != spaceStorageDataDisk {
+				return asUserError(fmt.Errorf("--disk must be system or data, not %q", disk))
+			}
 			ctx := cmd.Context()
 			boot, err := checkControllerSpace(ctx, space)
 			if err != nil {
 				return err
+			}
+			if disk == spaceStorageDataDisk {
+				var report dataStorageReport
+				flags := map[string][]string{spaceStorageDiskFlag: {spaceStorageDataDisk}}
+				err = controllerJSON(ctx, boot, spaceStorageMethod, nil, flags, &report, cmd.ErrOrStderr())
+				if cause := ctx.Err(); cause != nil {
+					return cause
+				}
+				if err != nil {
+					return err
+				}
+				if asJSON {
+					enc := json.NewEncoder(cmd.OutOrStdout())
+					enc.SetIndent("", "  ")
+					return enc.Encode(report)
+				}
+				return writeDataStorage(cmd.OutOrStdout(), space, &report, time.Now())
 			}
 			var report storageReport
 			err = controllerJSON(ctx, boot, spaceStorageMethod, nil, nil, &report, cmd.ErrOrStderr())
@@ -489,6 +521,7 @@ critical below 2 GiB (10%) or from 95%.
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit JSON instead of the human-readable view")
+	cmd.Flags().StringVar(&disk, "disk", "system", "Disk to break down: system or data")
 	cmd.AddCommand(newSpaceStorageSetCmd())
 	return cmd
 }

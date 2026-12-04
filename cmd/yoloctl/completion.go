@@ -239,6 +239,7 @@ func registerFlagCompleters(root *cobra.Command) {
 		{[]string{"space", "set"}, "memory", completeVMMemory},
 		{[]string{"space", "set"}, "cpus", completeVMCPUs},
 		{[]string{"space", "set"}, "image-layer-compression", cobra.FixedCompletions([]string{"none", spaceenv.ImageLayerGzip}, cobra.ShellCompDirectiveNoFileComp)},
+		{[]string{"space", "storage"}, "disk", cobra.FixedCompletions([]string{"system", spaceStorageDataDisk}, cobra.ShellCompDirectiveNoFileComp)},
 		{[]string{"box", "create"}, "memory", completeBoxMemory},
 		{[]string{"box", "copy"}, "memory", completeBoxMemory},
 		{[]string{"box", "set"}, "memory", completeBoxMemory},

@@ -158,4 +158,4 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1409-L1434) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L186; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
-36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L930-L960) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.
+36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L940-L970) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.

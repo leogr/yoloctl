@@ -287,6 +287,13 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		}
 		return true, streamTelemetry(ctx, out, nativeTelemetrySource(req.Space), interval)
 	case spaceStorageMethod:
+		data, err := parseSpaceStorageFlags(req.Flags)
+		if err != nil {
+			return true, err
+		}
+		if data {
+			return true, dataStorageView(ctx, req.Space, out)
+		}
 		return true, runSpaceStorageView(ctx, req.Space, out)
 	case boxDriftMethod:
 		var view []boxDriftView

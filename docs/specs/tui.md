@@ -163,7 +163,10 @@ min(2 GiB, 10%) or from 95%, shown in the band, the title's warning slot and one
 crossing. Unknown usage is never shown as a healthy gauge. The system disk
 popup runs `space storage --json` on demand, showing completed measurements
 with unavailable sizes explicitly unknown when a walk exhausts its budget. [28](#source-28)
-The account-count chip opens `data disk & accounts`, where the current space's
+The account-count chip opens `data disk & accounts`. Opening it measures the
+data disk once and ranks each account and agent's native state, the
+declarations and the remainder by allocated size; account readings never wait
+for that report. [91](#source-91) There the current space's
 account and agent readings can be compared with their reset times, credits
 and observation times where reported. The `Usage` chip and `u` open a
 dedicated comparison with the agents' own wording from the same inventory.
@@ -700,3 +703,4 @@ the displayed timezone. [88](#source-88)
 88. <a id="source-88"></a> [Human display dates](../digests/human-display-dates.md).
 89. <a id="source-89"></a> [Running exec attachment](../digests/exec-attach.md).
 90. <a id="source-90"></a> [Mermaid graphics](../digests/mermaid-graphics.md).
+91. <a id="source-91"></a> [Data disk usage](../digests/data-disk-usage.md).

@@ -3,6 +3,7 @@ package spaceview
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,10 +65,23 @@ func TestDiskAccountComparisonWidths(t *testing.T) {
 			if row := strings.Split(m.last.c.plain(), "\n")[y]; !strings.Contains(row, "@ 2 accounts") {
 				t.Fatalf("first disk target is outside the account chip: %q", row)
 			}
-			if cmd := click(m, x, y, tea.MouseLeft); cmd != nil || calls != 0 || m.popup == nil || m.popup.command != nil {
-				t.Fatal("account chip should open the local popup directly")
+			cmd := click(m, x, y, tea.MouseLeft)
+			if cmd == nil || calls != 0 || m.popup == nil || !slices.Equal(m.popup.command, []string{"space", "storage", "dev", "--disk", "data", "--json"}) {
+				t.Fatal("account chip should open the popup and measure the data disk once")
+			}
+			// Plan readings do not wait for the measurement, nor depend on it.
+			if loading := m.last.c.plain(); !strings.Contains(loading, "measuring what fills it") || !strings.Contains(loading, "observed 16:05 by conductor") {
+				t.Fatalf("plan readings during the measurement:\n%s", loading)
+			}
+			m.Update(cmd())
+			m.View()
+			if calls != 1 {
+				t.Fatalf("measured %d times", calls)
 			}
 			screen := m.last.c.plain()
+			if !strings.Contains(screen, "unavailable: unexpected popup command") {
+				t.Fatalf("read error:\n%s", screen)
+			}
 			for _, want := range []string{"data disk & accounts", "18 of 64 GiB", "46 GiB free · 28% used", "@personal  ★ default", "@work", "5h 12% (resets 20:10)", "observed 16:05 by conductor", "observed 14:00 by docs-bot"} {
 				if !strings.Contains(screen, want) {
 					t.Errorf("screen lacks %q:\n%s", want, screen)

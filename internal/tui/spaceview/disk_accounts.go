@@ -18,7 +18,10 @@ const (
 	usagePlanFormat accountPlanFormat = "Usage"
 )
 
-func (m *Model) diskLines() []line {
+// diskLines is the data disk popup: live usage, what fills the disk, what it
+// holds, then each account's plan usage. Plan readings never wait for or
+// depend on the size report.
+func (m *Model) diskLines(p *popup, report *dataStorageReport) []line {
 	t := m.theme
 	width := popupWidth(m.w) - 4
 	out := m.usageLines(m.disks()[1].usage)
@@ -30,6 +33,9 @@ func (m *Model) diskLines() []line {
 		out = append(compact, out[1:]...)
 	}
 	out = append(out, nil)
+	if fill := m.dataFillLines(p, report, width); len(fill) > 0 {
+		out = append(append(out, fill...), nil)
+	}
 	for _, text := range []string{
 		"Holds accounts and box settings: declarations and native account state.",
 		"It is kept across VM rebuilds (space recreate); space destroy removes it.",

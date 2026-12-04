@@ -1,6 +1,6 @@
 # VM disks in space view and `space storage`
 
-Verification: `c96dca31f1075b7912859faab06c9a53b3c14b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl list source re-read at `fcd4a112` and accompanying changes. Storage deadlines re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `c96dca31f1075b7912859faab06c9a53b3c14b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl list source re-read at `fcd4a112` and accompanying changes. Storage deadlines re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Data disk selection re-read at `e6d57fc8a32e3af8e4393963960c35be223994d8` and accompanying changes.
 
 [FACT] Each telemetry sample reads `statfs` of the data disk mount (`disk`) and
 of the VM root `/` (`system_disk`): total and `Bavail` bytes. Failed reads leave the field absent. On Firecracker `/` is an overlay
@@ -64,6 +64,8 @@ bytes. One snapshot removed mid-walk fails that call. [14](#source-14)
 [FACT] The system disk popup shows live usage, what the disk holds and how to
 free it, then runs `space storage SPACE --json` on demand: rows largest first,
 unavailable parts and per-item reasons. [5](#source-5) [16](#source-16)
+`--disk data` and the data disk popup rank that disk's owners instead; see
+[data disk usage](data-disk-usage.md).
 
 [FACT] Tests cover the classifier, sample fields, parsers, partition sum,
 unknown/shared boxes, a blocked global scan, a slow keyed walk and delivery
@@ -82,7 +84,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 6. <a id="source-6"></a> [layout.go](../../internal/tui/spaceview/layout.go#L440-L450) — Disk hover hints; `tSystemDisk` at L32; click in `popup.go` at L182.
 7. <a id="source-7"></a> [disks.go](../../internal/tui/spaceview/disks.go#L169-L231) — `diskAlerts`, `diskEvents`; title slot in `layout.go` at L257-L272.
 8. <a id="source-8"></a> [data.go](../../internal/tui/spaceview/data.go#L169) — disk events per sample.
-9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L139) — `space.storage` entry; view in `controller_views.go` at L289–L290.
+9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L139) — `space.storage` entry; view in `controller_views.go` at L289–L297.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L401) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L49.
 11. <a id="source-11"></a> [collectSpaceStorage](../../cmd/yoloctl/space_storage.go#L150) — measurement budget and partial results.
 12. <a id="source-12"></a> [storage.go](../../internal/container/storage.go#L129-L245) — keyed/global snapshot measurements and strict parsers.

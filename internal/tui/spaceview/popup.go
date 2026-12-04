@@ -354,9 +354,19 @@ func (m *Model) openVM() {
 		local: func(m *Model) []line { return m.vmLines() }})
 }
 
+// openDisk measures what fills the data disk once, when the popup opens; the
+// report is drawn at the popup's current width.
 func (m *Model) openDisk() {
-	m.show(&popup{icon: "▤", iconFG: m.theme.Label, title: "data disk & accounts", titleFG: m.theme.Label, kind: "space " + m.opts.Space,
-		local: func(m *Model) []line { return m.diskLines() }})
+	var report *dataStorageReport
+	p := &popup{icon: "▤", iconFG: m.theme.Label, title: "data disk & accounts", titleFG: m.theme.Label, kind: "space " + m.opts.Space,
+		command: []string{"space", "storage", m.opts.Space, "--disk", "data", "--json"}}
+	p.decode = func(_ *Model, raw []byte) ([]line, error) {
+		r, err := decodeDataStorage(raw)
+		report = r
+		return nil, err
+	}
+	p.local = func(m *Model) []line { return m.diskLines(p, report) }
+	m.show(p)
 }
 
 func (m *Model) openUnconfined(name string) {

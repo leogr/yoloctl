@@ -77,7 +77,7 @@ breakdown from fixture cgroup files. They use fixtures, not a live VM.
 5. <a id="source-5"></a> [memory.go](../../internal/tui/spaceview/memory.go#L11-L207) — `boxMemory`, `working`, `Model.memory`, `memScale`, `memRow`, details.
 6. <a id="source-6"></a> [model.go](../../internal/tui/spaceview/model.go#L214-L228) — Memory sort; `sampleCurrent` at L298-L301.
 7. <a id="source-7"></a> [layout.go](../../internal/tui/spaceview/layout.go#L881-L901) — VM row; card stats in `metricRows`; compact VM and box rows in `compactBody`.
-8. <a id="source-8"></a> [popup.go](../../internal/tui/spaceview/popup.go#L975-L1024) — `vmLines`.
+8. <a id="source-8"></a> [popup.go](../../internal/tui/spaceview/popup.go#L985-L1034) — `vmLines`.
 9. <a id="source-9"></a> [data.go](../../internal/tui/spaceview/data.go#L158-L164) — aggregate OOM toast.
 10. <a id="source-10"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L55-L74) — `TestParseMemStat`; `TestCollectorNamesUnreadMemoryCounters` L341-L372.
 11. <a id="source-11"></a> [memory_view_test.go](../../internal/tui/spaceview/memory_view_test.go#L33-L160) — fill, stale and heat regressions.
