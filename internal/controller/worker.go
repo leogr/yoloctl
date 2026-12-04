@@ -30,11 +30,14 @@ type WorkerInput struct {
 	WorkerAssociationDigest string             `json:"worker_association_digest,omitempty"`
 	NativePhaseFD           int                `json:"native_phase_fd,omitempty"`
 	NativePhasePipe         *NativePhasePipeID `json:"native_phase_pipe,omitempty"`
-	// LogFD is the write end of the worker's structured log pipe. It is the
-	// LAST inherited descriptor, after every slot above, so it never moves
-	// the payload/checkpoint/view/phase/namespace layout.
+	// LogFD is the write end of the worker's structured log pipe. It
+	// follows every slot above so it never moves the payload, checkpoint,
+	// view, phase or namespace descriptors.
 	LogFD   int                `json:"log_fd,omitempty"`
 	LogPipe *NativePhasePipeID `json:"log_pipe,omitempty"`
+	// ExecFD is present only for the trusted worker payload of a routed exec.
+	ExecFD   int                `json:"exec_fd,omitempty"`
+	ExecPipe *NativePhasePipeID `json:"exec_pipe,omitempty"`
 }
 
 // WorkerPIDAnchor is supplied only by actual controller launch admission.
@@ -106,6 +109,14 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 	phaseFD, phasePipe, closePhaseWrite := prepareNativePhaseTransport(cmd, observation)
 	defer closePhaseWrite()
 	work := WorkerInput{Principal: p, Request: req, NativePhaseFD: phaseFD, NativePhasePipe: phasePipe, LogPipe: logPipe}
+	var execRead, execWrite *os.File
+	if streams.ExecPayload != nil {
+		execRead, execWrite, err = os.Pipe()
+		if err == nil {
+			defer func() { _ = execRead.Close(); _ = execWrite.Close() }()
+			work.ExecPipe, _ = nativePhasePipeIdentity(int(execWrite.Fd()))
+		}
+	}
 	var prepared workerPreparedHandoff
 	var privateInput []byte
 	if streams.WorkerHandoff != nil {
@@ -113,6 +124,9 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 		candidateWork.PIDNamespaceFD = 3 + len(cmd.ExtraFiles)
 		candidateWork.PIDNamespaceBootstrapFD = candidateWork.PIDNamespaceFD + 1
 		candidateWork.LogFD = candidateWork.PIDNamespaceBootstrapFD + 1
+		if work.ExecPipe != nil {
+			candidateWork.ExecFD = candidateWork.LogFD + 1
+		}
 		var phaseChild *os.File
 		if phaseFD != 0 {
 			phaseChild = observation.pipe()
@@ -148,8 +162,8 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 	if namespaceIndex != 0 {
 		work.PIDNamespaceFD = namespaceIndex
 	}
-	// The log pipe is appended last; a prepared handoff already fixed its slot
-	// in the canonical input after the transferred pair.
+	// A prepared handoff already fixed the log pipe slot after its
+	// transferred pair. The exec payload descriptor, if any, follows it.
 	logIndex := 3 + len(cmd.ExtraFiles)
 	if prepared != nil {
 		if work.LogFD != logIndex {
@@ -159,6 +173,12 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 		work.LogFD = logIndex
 	}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, logWrite)
+	if work.ExecPipe != nil {
+		if prepared == nil {
+			work.ExecFD = work.LogFD + 1
+		}
+		cmd.ExtraFiles = append(cmd.ExtraFiles, execWrite)
+	}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	var terminal *os.File
 	var stdinRead, stdinWrite *os.File
@@ -304,6 +324,27 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 			defer outputs.Done()
 			left := -1
 			_, _ = io.Copy(dst, drainSource{src, &expired, &heldOpen, &left})
+		}()
+	}
+	if work.ExecFD != 0 {
+		_ = execWrite.Close()
+		sources = append(sources, execRead)
+		outputs.Add(1)
+		go func() {
+			defer outputs.Done()
+			left := -1
+			wire := NewWire(drainSource{execRead, &expired, &heldOpen, &left}, nil)
+			for {
+				f, err := wire.Read()
+				if err != nil {
+					return
+				}
+				if streams.ExecPayload(f) != nil {
+					// Drain the original worker to avoid changing its SSH
+					// result after a disconnected primary client.
+					continue
+				}
+			}
 		}()
 	}
 	if terminal != nil {

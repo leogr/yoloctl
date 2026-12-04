@@ -106,7 +106,7 @@ when switching controller builds, see [OpenCode resume](opencode-resume.md).
 13. <a id="source-13"></a> [Import implementation](../../cmd/yoloctl/account_auth.go#L169) — defaultHostAuthPaths and import.
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L830) — validateAuth.
 15. <a id="source-15"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15) — declared keys and argv/label isolation.
-16. <a id="source-16"></a> [Confined exec](../../cmd/yoloctl/run.go#L101) — explicit argv through OpenShell SSH.
+16. <a id="source-16"></a> [Confined exec](../../cmd/yoloctl/run.go#L102) — explicit argv through OpenShell SSH.
 17. <a id="source-17"></a> [Upstream catalog](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/models-dev.ts#L217) — snapshot and fetch control.
 18. <a id="source-18"></a> [Upstream skills](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/skill/index.ts#L21) — external skills.
 19. <a id="source-19"></a> [Upstream config](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/config/config.ts#L482) — inline config merge.

@@ -67,4 +67,4 @@ still read locally. [7](#source-7) [8](#source-8)
 5. <a id="source-5"></a> [Firecracker v1.17.0 logger](https://github.com/firecracker-microvm/firecracker/blob/v1.17.0/src/vmm/src/logger/logging.rs) — line format, defaults and stdout target; `src/utils/src/time.rs` `LocalTime`.
 6. <a id="source-6"></a> [Box log view](../../cmd/yoloctl/box_log_render.go#L41) — `newBoxLogRecord`, `viewBoxLogs`; `controller_client.go` box.logs; `box_log_render_test.go` with real OpenShell output in `testdata/box-logs-openshell.txt`.
 7. <a id="source-7"></a> [Unit log view](../../cmd/yoloctl/space.go#L134) — `tailUnitLog`; `unit_log_render.go` `newUnitLogRecord`; `internal/vmservice/service.go` `LogCommand`, `logArgv`, `ErrControllerInVMLog`; `internal/vmwire/unit.go` `ManagedUnitName`; log_command_test.go, tcp_test.go `TestManagedUnitName`.
-8. <a id="source-8"></a> [Host box log routing](../../cmd/yoloctl/controller_client.go#L114) — checks for a confirmed stop after a lost log link.
+8. <a id="source-8"></a> [Host box log routing](../../cmd/yoloctl/controller_client.go#L118) — checks for a confirmed stop after a lost log link.

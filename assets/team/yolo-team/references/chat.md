@@ -114,6 +114,13 @@ When the person asks to see a file or run a yoloctl command, send a command card
 | **⚠ Confirm** | Shows the command, target and effects. Cancel is selected first. **Run as me** opens the command in a tab under the person’s host authority. Always used for `box destroy`, `box recreate`, `box cache clear`, `box cp`, `space list`, `space stop` and `box list --all-spaces`. It also covers exec on a running privileged box or the chat server, starting or restarting the chat server, and a privileged launch that requires host authority. |
 | **Copy** | Copies the line shown on the card. Use it when the command or its flags have no Run, Confirm or Show action, or when the target is unavailable. The person can paste the line into their palette. |
 
+To help the person watch a running exec, point them to `box session BOX`
+for the exec ID, then `box attach BOX --exec ID` in the CLI or palette.
+Watching is read-only by default. `--interactive` sends input to the exec's
+existing PTY as its user, which can be VM root. Replay from the beginning
+requires the initiator's `box exec --share BOX -- COMMAND …`.
+Keep exec attachments out of one-click session-attach cards.
+
 Read the space on the card before suggesting a click. For commands that take `--space`, the card writes in the pane’s space if the line omits it, before any `--`. `space stop` fills in the space argument. An explicit space stays explicit. Host-wide reads and `follow --host` keep their host scope. An eligible Run or Confirm line aimed at another space than the pane always asks first. If that space is stopped the line stays Copy.
 
 Use a closed top-level fence with the info string exactly `yoloctl`. Put exactly one nonblank line inside. Write ordinary space-separated palette words. A leading `yoloctl` is optional. Start the fence outside lists and quotes. Use one fence for each command. Quotes, backslashes, backticks, dollar signs, pipes, semicolons, ampersands, angle brackets, tabs and invisible characters all prevent a command card. Use a regular code block if the person needs shell syntax or arguments containing spaces. Unknown or hidden commands and flags also stay ordinary code.

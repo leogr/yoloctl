@@ -48,12 +48,14 @@ func summaryForRequest(r Request) BlockerSummary {
 }
 
 type AdvisoryNotice struct {
-	Action    string `json:"action"`
-	Token     string `json:"token,omitempty"`
-	Space     string `json:"space,omitempty"`
-	Exclusive bool   `json:"exclusive,omitempty"`
+	ExecTarget ExecTarget `json:"exec_target,omitzero"`
+	Action     string     `json:"action"`
+	Token      string     `json:"token,omitempty"`
+	Space      string     `json:"space,omitempty"`
+	Exclusive  bool       `json:"exclusive,omitempty"`
 }
 type AdvisoryReply struct {
+	Execs  []ExecInfo      `json:"execs"`
 	Holder *BlockerSummary `json:"holder,omitempty"`
 }
 type AdvisoryCall func(context.Context, AdvisoryNotice) (AdvisoryReply, error)

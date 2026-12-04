@@ -95,6 +95,9 @@ var controllerOperations = map[string]controller.Operation{
 	"box.show":              {BoxAllowed: true},
 	"box.session":           {BoxAllowed: true},
 	"box.inspect":           {BoxAllowed: true},
+	"box.exec-attach":       {BoxAllowed: true},
+	"box.exec-list":         {BoxAllowed: true},
+	"box.exec-mirror":       {BoxAllowed: true},
 	"box.exec":              {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox},
 	"box.attach":            {BoxAllowed: true, Mutates: true, EffectGated: true, OwnedSetup: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"box.logs":              {BoxAllowed: true},
@@ -432,6 +435,8 @@ func serveController(ctx context.Context) (result error) {
 			return err
 		},
 		CheckPrincipal: checkOperatorPrincipal,
+		ExecTarget:     checkExecTarget,
+		ExecSpoolDir:   meta,
 		DiskID:         c.DiskID,
 		RecoveryKey:    recoveryKey,
 		Observe: func(ctx context.Context, r controller.Receipt) ([]controller.BoxObservation, error) {
@@ -604,6 +609,9 @@ func runControllerWorker(ctx context.Context) error {
 	ctx = withControllerPrincipal(ctx, work.Principal)
 	ctx = context.WithValue(ctx, controllerSessionKey{}, work.Request.Session)
 	ctx = context.WithValue(ctx, controllerRequestKey{}, work.Request.ID)
+	if early.execOutput != nil {
+		ctx = context.WithValue(ctx, execOutputKey{}, controller.NewWire(nil, early.execOutput))
+	}
 	ctx = withPresentedRequest(ctx, work.Request.Present)
 	released, err := early.TakeCheckpoint()
 	if err != nil {
@@ -665,7 +673,12 @@ func runControllerWorker(ctx context.Context) error {
 	if finishErr := finish(); finishErr != nil && err == nil {
 		return finishErr
 	}
-	return finishMissingBoxWorker(workerLog, err)
+	err = finishMissingBoxWorker(workerLog, err)
+	if payload, ok := ctx.Value(execOutputKey{}).(*controller.Wire); ok && err != nil {
+		controllerInternalStatus(execPayloadWriter{payload, "exec-diagnostic"}, err)
+		return execStatusReported{err}
+	}
+	return err
 }
 
 // Direct worker returns bypass the ordinary Cobra outcome renderer. Publish
@@ -696,7 +709,15 @@ func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 	return err
 }
 
+// The private output stream already delivered the worker's diagnostic after
+// its command bytes. The process exit still carries the original status.
+type execStatusReported struct{ error }
+
 func controllerInternalStatus(stderr io.Writer, err error) int {
+	var reported execStatusReported
+	if errors.As(err, &reported) {
+		return classifyError(reported.error)
+	}
 	var missing *missingBoxError
 	var changed sessionChangedError
 	var exact exactSessionChangedError

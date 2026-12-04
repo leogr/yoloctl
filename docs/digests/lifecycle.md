@@ -132,7 +132,7 @@ physical power loss.
 7. <a id="source-7"></a> [Controller evidence](controller.md) — transport, editor revisions, receipt recovery and drain.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73-L286) — create/start/recreate/destroy orchestration.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L407-L438) — drain and bounded VM stop.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L412-L443) — drain and bounded VM stop.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L233) — verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L147) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
@@ -150,7 +150,7 @@ physical power loss.
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
-26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L798) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
+26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L813) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L24) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.

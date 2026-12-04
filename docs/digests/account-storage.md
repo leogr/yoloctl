@@ -73,7 +73,7 @@ through the operator helper mount. [16](#source-16)
 2. <a id="source-2"></a> [internal/accountstate/guest.py](../../internal/accountstate/guest.py#L1-L415) — `directory`, `regular`, `write`, `run`.
 3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L92) — ExecuteForDisk, verified disk-scoped native operations.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L389-L400) — pending identity publication before allocation.
-5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L185) — initialization and preserved disk verification.
+5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L190) — initialization and preserved disk verification.
 6. <a id="source-6"></a> [internal/lima/disk_blank.go](../../internal/lima/disk_blank.go#L23-L139) — `AccountDiskBlank` through `openAccountQCOW2`.
 7. <a id="source-7"></a> [internal/lima/disk_yaml.go](../../internal/lima/disk_yaml.go#L16-L86) — `setInstanceAccountDisk`.
 8. <a id="source-8"></a> [internal/lima/disk_qcow2_test.go](../../internal/lima/disk_qcow2_test.go#L1-L155) — `TestAccountDiskBlankQCOW2`, `TestAccountDiskBlankWithQEMUTools`.

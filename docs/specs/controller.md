@@ -43,6 +43,11 @@ flowchart TB
   Controller --> Holders
 ```
 
+[FACT] Exec discovery and attachment are tied to the initiating request and
+actual container run. Attach uses the same target authority as exec. The
+initiator’s secondary mirror feeds the controller’s live views and optional
+unlinked spool independently of command I/O and receipts. [25](#source-25)
+
 [FACT] Ordinary declaration/runtime commands require a running, matching
 controller; they never boot or perform offline declaration edits. `space start`
 and explicit import/update own deployment. Recreate retains the data disk;
@@ -229,3 +234,4 @@ image recreation. [18](#source-18)
 22. <a id="source-22"></a> [Managed chat membership application](../digests/chat-application.md).
 23. <a id="source-23"></a> [Managed chat human stream](../digests/chat-stream.md).
 24. <a id="source-24"></a> [Activity view](../digests/activity-view.md).
+25. <a id="source-25"></a> [Running exec attachment](../digests/exec-attach.md).

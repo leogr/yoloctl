@@ -51,6 +51,8 @@ type Request struct {
 	// Present marks a command a person ran from a ```yoloctl chip: it only
 	// adds refusals (see Present).
 	Present *Present `json:"present,omitempty"`
+
+	ExecMirror bool `json:"exec_mirror,omitempty"`
 }
 
 // The classes of a presented command: a one-click Run, capped to what a
@@ -128,6 +130,12 @@ type Frame struct {
 	// outcome is not known: "uncertain" or "command-uncertain"; or
 	// "interrupted" for a box start or stop that did not finish.
 	State string `json:"state,omitempty"`
+
+	Offset     uint64      `json:"offset,omitempty"`
+	ExecTarget *ExecTarget `json:"exec_target,omitempty"`
+	ExecID     string      `json:"exec_id,omitempty"`
+	ExecToken  string      `json:"exec_token,omitempty"`
+	PTY        bool        `json:"pty,omitempty"`
 }
 
 type Wire struct {
@@ -325,6 +333,9 @@ func Authorize(p Principal, req Request, space string, operations map[string]Ope
 }
 
 func (r Request) Validate() error {
+	if r.ExecMirror && r.Method != "box.exec" {
+		return errors.New("exec mirroring requires box exec")
+	}
 	if r.View && !ManagedSessionMethod(r.Method) {
 		return errors.New("session view requires a managed attach operation")
 	}

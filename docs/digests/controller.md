@@ -173,17 +173,17 @@ this test seam does not change server authorization. [19](#source-19)
 4. <a id="source-4"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings.
 5. <a id="source-5"></a> [internal/manifestio/io.go](../../internal/manifestio/io.go#L26) — Read, Write, Remove.
 6. <a id="source-6"></a> [internal/safepath/safepath.go](../../internal/safepath/safepath.go#L159) — WriteFile, ReadFileInfo, RemoveFile.
-7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L198) — framing, MatchHello, Authorize, Request.Validate.
-8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L51) — RunWorker process/PTY lifecycle.
+7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L206) — framing, MatchHello, Authorize, Request.Validate.
+8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L54) — RunWorker process/PTY lifecycle.
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L180-L256) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
-12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L145) — Drain, admission, recovery refusal, receipts and stream dispatch.
+12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L152) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L102) — authorizedCommand, interrupt, Recover, Begin, retention.
 14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L21) — recovery, framing, stream, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
 16. <a id="source-16"></a> [scripts/smoke/space-archive.sh](../../scripts/smoke/space-archive.sh#L1) — archive runtime smoke; controller-operator sibling covers live operator RPC.
-17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L161) — Call, methodHasInput.
+17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L164) — Call, methodHasInput.
 18. <a id="source-18"></a> [internal/controller/transport.go](../../internal/controller/transport.go#L39) — bounded graceful commandTransport.Close; subprocess regressions in transport_test.go.
 19. <a id="source-19"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L149) — stubOperatorClient and frontend guard/routing regressions; host-offline fixture in controller_test.go.
 20. <a id="source-20"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L44) — loadOperatorClient and selectControllerTarget; production metadata loader unchanged.
@@ -193,11 +193,11 @@ this test seam does not change server authorization. [19](#source-19)
 22. <a id="source-22"></a> [Guest supervisor](controller-supervision.md) — failure-only restart, verified cgroup cleanup, stop joining and VM-image rollout.
 23. <a id="source-23"></a> [Effect protocol](../../internal/controller/effects.go#L34) — trusted gate, checkpoints and completion.
 24. <a id="source-24"></a> [Effect regressions](../../internal/controller/effects_test.go#L18) — real workers, locks, malformed/stdout bytes, durable checkpoint failures, recovery, exec outcomes and retention.
-25. <a id="source-25"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L99) — `execInAgentboxInteractive`; `preflightBoxExec` in exec_preflight.go; production-registry and real SSH regressions in exec_receipt_test.go and exec_preflight_test.go.
+25. <a id="source-25"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L100) — `execInAgentboxInteractive`; `preflightBoxExec` in exec_preflight.go; production-registry and real SSH regressions in exec_receipt_test.go and exec_preflight_test.go.
 26. <a id="source-26"></a> [No acknowledgment](../../internal/controller/interrupted_test.go#L1) — `TestAcknowledgeMethodsAreGone`; CLI `newSpaceOperationCmd` and `TestSpaceOperationHasNoAcknowledgeOptions` in exec_receipt_test.go.
 27. <a id="source-27"></a> [Owned attach setup](attach-setup.md) — gate order, error-free output, held input and acknowledged handoff.
 
-28. <a id="source-28"></a> [Early worker intake](../../cmd/yoloctl/controller_worker_intake.go#L110) — pre-runtime capture; runtime/auth/effect checks still apply.
+28. <a id="source-28"></a> [Early worker intake](../../cmd/yoloctl/controller_worker_intake.go#L111) — pre-runtime capture; runtime/auth/effect checks still apply.
 29. <a id="source-29"></a> [Mandatory ownership](../../internal/controller/worker_private_input_linux.go#L120) — raw full-pair eligibility and unknown handles untouched.
 30. <a id="source-30"></a> [Canonical payload](../../internal/controller/worker_private_input.go#L33) — exact closed typed worker decoding.
 
@@ -209,18 +209,18 @@ this test seam does not change server authorization. [19](#source-19)
 
 34. <a id="source-34"></a> [SDK original source borrow](../../internal/openshell/worker_process_source_linux.go#L1) — concrete original handoff, sticky context selection, phase-bound parent checks before final local process view and owned-only observer cleanup; no source installer.
 
-35. <a id="source-35"></a> [Worker log pipe](../../internal/controller/worker.go#L76) — log pipe creation, last-slot `LogFD`/`LogPipe`, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
+35. <a id="source-35"></a> [Worker log pipe](../../internal/controller/worker.go#L76) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 36. <a id="source-36"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-37. <a id="source-37"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L377) — `controllerReadyTimeout`, `waitControllerReady`.
+37. <a id="source-37"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L382) — `controllerReadyTimeout`, `waitControllerReady`.
 38. <a id="source-38"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 39. <a id="source-39"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L455-L544) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
 40. <a id="source-40"></a> [Feature install planning](../../internal/features/features.go#L472-L501) — `ImageRenderer.InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 41. <a id="source-41"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L388) — `callControllerTerminal`.
-43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L108-L127) — `checkControllerSpace`.
-44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L340-L417) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L176), `drainSource` (L452), `pollableDup` (L515).
-45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L332-L360) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L935–L936), the cancellation before exit in finalization (L982–L987), the exit frame write (L1029).
+42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L405) — `callControllerTerminal`.
+43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L113-L132) — `checkControllerSpace`.
+44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L381-L458) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L196), `drainSource` (L493), `pollableDup` (L556).
+45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L339-L367) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L992–L936), the cancellation before exit in finalization (L1052–L1057), the exit frame write (L1102).
 46. <a id="source-46"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 47. <a id="source-47"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.

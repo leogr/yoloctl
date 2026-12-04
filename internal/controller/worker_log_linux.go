@@ -12,20 +12,28 @@ import (
 // tools never inherit it and EOF arrives when the worker exits. A missing or
 // mismatched descriptor is left untouched and logging falls back to stderr.
 func OpenWorkerLog(work WorkerInput) *os.File {
-	if work.LogFD <= 4 || work.LogPipe == nil {
+	return openWorkerPipe(work.LogFD, work.LogPipe, "worker-log")
+}
+
+func OpenWorkerExec(work WorkerInput) *os.File {
+	return openWorkerPipe(work.ExecFD, work.ExecPipe, "worker-exec")
+}
+
+func openWorkerPipe(fd int, expected *NativePhasePipeID, label string) *os.File {
+	if fd <= 4 || expected == nil {
 		return nil
 	}
-	actual, ok := nativePhasePipeIdentity(work.LogFD)
-	if !ok || *actual != *work.LogPipe {
+	actual, ok := nativePhasePipeIdentity(fd)
+	if !ok || *actual != *expected {
 		return nil
 	}
-	flags, err := unix.FcntlInt(uintptr(work.LogFD), unix.F_GETFD, 0)
+	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
 	if err == nil {
-		_, err = unix.FcntlInt(uintptr(work.LogFD), unix.F_SETFD, flags|unix.FD_CLOEXEC)
+		_, err = unix.FcntlInt(uintptr(fd), unix.F_SETFD, flags|unix.FD_CLOEXEC)
 	}
 	if err != nil {
-		_ = unix.Close(work.LogFD)
+		_ = unix.Close(fd)
 		return nil
 	}
-	return os.NewFile(uintptr(work.LogFD), "worker-log")
+	return os.NewFile(uintptr(fd), label)
 }

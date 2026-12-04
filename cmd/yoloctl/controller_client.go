@@ -62,7 +62,7 @@ func selectControllerTarget(ctx context.Context, cmd *cobra.Command) (controller
 	if err != nil {
 		return controllerTarget{}, err
 	}
-	if commandNeedsVMCompatibility(cmd) {
+	if ctx.Value(execViewTargetKey{}) == nil && commandNeedsVMCompatibility(cmd) {
 		if err := ensureCommandVMCompatibility(cmd, space); err != nil {
 			return controllerTarget{}, err
 		}
@@ -80,10 +80,14 @@ func operatorTarget(operator *controller.OperatorClient, space string) (controll
 		return controllerTarget{}, err
 	}
 	return controllerTarget{Space: space, Operator: true, Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
-		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", controller.OperatorSocket)
+		dial := func(ctx context.Context) (io.ReadWriteCloser, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", controller.OperatorSocket)
+		}
+		conn, err := dial(ctx)
 		if err != nil {
 			return fmt.Errorf("box operator endpoint unavailable: %w", err)
 		}
+		streams.DialExecMirror = dial
 		return controller.Call(ctx, conn, controller.Hello{Protocol: controller.ProtocolVersion, Bundle: identity, Space: space, Generation: operator.Generation}, req, streams)
 	}}, nil
 }
@@ -136,6 +140,19 @@ func routeControllerCommands(root *cobra.Command) {
 			preview, _ := cmd.Flags().GetBool("preview")
 			if preview {
 				method = templatePreviewMethod
+			}
+		}
+		if method == "box.attach" {
+			id, interactive, err := execAttachOptions(cmd)
+			if err != nil {
+				return err
+			}
+			if id != "" {
+				target, err := controllerTargetForCommand(context.WithValue(cmd.Context(), execViewTargetKey{}, true), cmd)
+				if err != nil {
+					return err
+				}
+				return callExecAttachment(cmd, target, args[0], id, interactive)
 			}
 		}
 		if cliRoutedOutcome(cmd, method) {

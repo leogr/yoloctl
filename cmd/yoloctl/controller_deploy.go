@@ -77,6 +77,11 @@ func callHostController(ctx context.Context, boot *spaceconfig.Bootstrap, req co
 	bridge := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "connect")
 	flush := attachControllerBridgeStderr(ctx, bridge, req, streams)
 	defer flush()
+	streams.DialExecMirror = func(ctx context.Context) (io.ReadWriteCloser, error) {
+		bridge := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "connect")
+		bridge.Stderr = io.Discard
+		return controller.StartTransport(bridge)
+	}
 	conn, err := controller.StartTransport(bridge)
 	if err != nil {
 		return err

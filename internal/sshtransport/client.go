@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -50,6 +51,26 @@ func RunClient(ctx context.Context, client *ssh.Client, command string, pty bool
 // A failed gate sends no exec/shell request; an error after it succeeds can
 // include a lost request reply and does not prove the command never ran.
 func RunClientWithStartGate(ctx context.Context, client *ssh.Client, command string, pty bool, stdin *os.File, stdout, stderr io.Writer, beforeStart func() error) error {
+	return RunClientObserved(ctx, client, command, pty, stdin, stdout, stderr, beforeStart, ExecObservation{})
+}
+
+// ExecObservation reports only geometry sent to SSH and an acknowledged start.
+type ExecObservation struct {
+	Started func(pty bool, cols, rows uint32)
+	Resized func(cols, rows uint32)
+}
+
+type afterExecStart struct {
+	io.Writer
+	ready <-chan struct{}
+}
+
+func (w afterExecStart) Write(p []byte) (int, error) {
+	<-w.ready
+	return w.Writer.Write(p)
+}
+
+func RunClientObserved(ctx context.Context, client *ssh.Client, command string, pty bool, stdin *os.File, stdout, stderr io.Writer, beforeStart func() error, observation ExecObservation) error {
 	stop := context.AfterFunc(ctx, func() { _ = client.Close() })
 	defer stop()
 	s, err := client.NewSession()
@@ -58,16 +79,25 @@ func RunClientWithStartGate(ctx context.Context, client *ssh.Client, command str
 	}
 	defer func() { _ = s.Close() }()
 	s.Stdout, s.Stderr = stdout, stderr
+	ready := make(chan struct{})
+	if observation.Started != nil {
+		s.Stdout, s.Stderr = afterExecStart{stdout, ready}, afterExecStart{stderr, ready}
+	}
 	input, err := s.StdinPipe()
 	if err != nil {
 		return err
 	}
-	if pty && term.IsTerminal(int(stdin.Fd())) {
+	pty = pty && term.IsTerminal(int(stdin.Fd()))
+	var window terminalWindow
+	var geometryMu sync.Mutex
+	var pending *terminalWindow
+	var started bool
+	if pty {
 		name := os.Getenv("TERM")
 		if name == "" {
 			name = "xterm-256color"
 		}
-		if err = requestPTY(s, stdin, name); err != nil {
+		if window, err = requestPTY(s, stdin, name); err != nil {
 			return err
 		}
 		state, err := term.MakeRaw(int(stdin.Fd()))
@@ -75,7 +105,18 @@ func RunClientWithStartGate(ctx context.Context, client *ssh.Client, command str
 			return err
 		}
 		defer func() { _ = term.Restore(int(stdin.Fd()), state) }()
-		stopResize := resizeSession(s, stdin)
+		stopResize := resizeSession(s, stdin, func(cols, rows uint32) {
+			if observation.Resized == nil {
+				return
+			}
+			geometryMu.Lock()
+			defer geometryMu.Unlock()
+			if !started {
+				pending = &terminalWindow{Cols: cols, Rows: rows}
+				return
+			}
+			observation.Resized(cols, rows)
+		})
 		defer stopResize()
 	}
 	if beforeStart != nil {
@@ -91,6 +132,16 @@ func RunClientWithStartGate(ctx context.Context, client *ssh.Client, command str
 	if err != nil {
 		return err
 	}
+	geometryMu.Lock()
+	if observation.Started != nil {
+		observation.Started(pty, window.Cols, window.Rows)
+	}
+	if pending != nil {
+		observation.Resized(pending.Cols, pending.Rows)
+	}
+	started = true
+	close(ready)
+	geometryMu.Unlock()
 	// A session can finish before stdin (an interactive terminal) reaches EOF.
 	// Polling a duplicated descriptor gives that copier its own cancellation.
 	copyCtx, cancelInput := context.WithCancel(ctx)

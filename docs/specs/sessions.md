@@ -41,6 +41,11 @@ drift before launch, with explicit inspect/recreate guidance. Existing live
 holders remain attachable; inspection failure is not evidence of stale image,
 and genuine agent exit statuses are preserved. A managed attach refused by an older holder shows the controller’s drift-specific remedy in its pane. [20](#source-20)
 
+[FACT] `box attach --exec ID` watches an already running exec named by
+`box session`. Shared exec replay and live-only viewing use the initiating
+client’s mirror. This path does not start a holder or change managed session
+state. [30](#source-30)
+
 [FACT] New sessions receive the launching host's bounded terminal name/version
 for application preferences. Reattaching preserves the running process's original
 environment; terminal identity does not change VT capability/query ownership.
@@ -248,3 +253,4 @@ a read showing it stopped (never after a lost or uncertain result).
 28. <a id="source-28"></a> [Agent state and failure labels](../digests/agent-state.md).
 
 29. <a id="source-29"></a> [OpenCode conversation resume](../digests/opencode-resume.md).
+30. <a id="source-30"></a> [Running exec attachment](../digests/exec-attach.md).

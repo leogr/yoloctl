@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -106,6 +107,11 @@ func execInAgentboxInteractive(ctx context.Context, env, agentbox string, cmdArg
 	if err := preflightBoxExec(ctx, env, agentbox); err != nil {
 		return err
 	}
+	payload, _ := ctx.Value(execOutputKey{}).(*controller.Wire)
+	var target controller.ExecTarget
+	if payload != nil {
+		target, _ = inspectExecTarget(ctx, env, agentbox)
+	}
 	var conn net.Conn
 	var err error
 	if spaceenv.Native() || !currentControllerPrincipal(ctx).Admin() {
@@ -137,11 +143,33 @@ func execInAgentboxInteractive(ctx context.Context, env, agentbox string, cmdArg
 		return fmt.Errorf("cannot prepare SSH connection to box %q in space %q; command was not started: %w", agentbox, env, err)
 	}
 	commandAttempted := false
-	err = sshtransport.RunClientWithStartGate(ctx, client, remoteCommandString(sessionTerminalIdentity(ctx).Command(cmdArgs)), execWantsPTY(os.Stdin, os.Stdout), os.Stdin, os.Stdout, os.Stderr, func() error {
+	pty := execWantsPTY(os.Stdin, os.Stdout)
+	var stdout, stderr io.Writer = os.Stdout, os.Stderr
+	var observation sshtransport.ExecObservation
+	if payload != nil {
+		stdout = execPayloadWriter{payload, "exec-out"}
+		stderr = execPayloadWriter{payload, "exec-err"}
+		if pty {
+			stderr = stdout
+		}
+		observation.Started = func(pty bool, cols, rows uint32) {
+			_ = payload.Write(controller.Frame{Type: "exec-start", ExecTarget: &target, PTY: pty, Cols: uint16(cols), Rows: uint16(rows)})
+		}
+		observation.Resized = func(cols, rows uint32) {
+			_ = payload.Write(controller.Frame{Type: "exec-size", Cols: uint16(cols), Rows: uint16(rows)})
+		}
+	}
+	err = sshtransport.RunClientObserved(ctx, client, remoteCommandString(sessionTerminalIdentity(ctx).Command(cmdArgs)), pty, os.Stdin, stdout, stderr, func() error {
 		// Handshake/channel/PTY setup cannot run the requested command. Keep
 		// their failures before permission, and retain setup until selection.
 		if err := conn.SetDeadline(time.Time{}); err != nil {
 			return err
+		}
+		if payload != nil {
+			current, _ := inspectExecTarget(ctx, env, agentbox)
+			if current != target {
+				target = controller.ExecTarget{}
+			}
 		}
 		if err := controller.BeginScopedEffects(ctx, execIntent(agentbox)); err != nil {
 			return err
@@ -151,7 +179,7 @@ func execInAgentboxInteractive(ctx context.Context, env, agentbox string, cmdArg
 		}
 		commandAttempted = true
 		return nil
-	})
+	}, observation)
 	if code, ok := sshtransport.ExitStatus(err); ok {
 		recordExecExit(ctx, code)
 		return passthroughExitError{err: err, code: code}

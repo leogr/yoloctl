@@ -1,6 +1,6 @@
 # Opt-in space operator authority
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes. Per-box secret selection verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Admission-only authorization re-read at `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes. Recipe access verified on `51e53844b4b6ed04cdb543040b2430f0f811fe99` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes. Per-box secret selection verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Admission-only authorization re-read at `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes. Recipe access verified on `51e53844b4b6ed04cdb543040b2430f0f811fe99` and accompanying changes. Exec view authority verified on `95999f3638861a27e429fe5bb3c6cb7cd0c8c5ae` and accompanying changes.
 
 [FACT] Feature `yolo.space.operator` installs a `yoloctl` PATH symlink and requires the
 same-name positive capability. That grant provides helper read access and the
@@ -122,16 +122,21 @@ fixture checks that the operator skill is advertised in the actual CLI model con
 mount. Its local-provider smoke checks discovery by the real CLI; authorization
 continues to come from the controller grant. [17](#source-17)
 
+[FACT] The same operator exec target checks apply to running exec discovery,
+completion and attachment. The protected managed chat server's exec inventory
+and viewers are unavailable to operators. Interactive input to a privileged
+box can act as VM root. [33](#source-33)
+
 ## Sources
 
 1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L125) — built-in operator installation recipe.
 2. <a id="source-2"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L146) — operator filesystem grant.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.
-5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L313) — `ServeConn`: trusted principal, request admission and execution cancellation.
+5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L320) — `ServeConn`: trusted principal, request admission and execution cancellation.
 6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L363-L380) — operator mounts and incarnation labels.
 7. <a id="source-7"></a> [internal/operator/endpoint.go](../../internal/operator/endpoint.go#L58) — registration lifecycle and endpoint provisioning.
-8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L103) — shared frontend routing and cross-space copy.
+8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L107) — shared frontend routing and cross-space copy.
 9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L19) — embedded BoxOperatorSkill.
 10. <a id="source-10"></a> [OpenAI skills documentation](https://learn.chatgpt.com/docs/build-skills) — administrator scope `/etc/codex/skills`, consulted 2026-09-30.
 11. <a id="source-11"></a> [Claude Code skills documentation](https://code.claude.com/docs/en/skills) — managed Linux skills path, consulted 2026-09-30.
@@ -147,7 +152,7 @@ continues to come from the controller grant. [17](#source-17)
 17. <a id="source-17"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 18. <a id="source-18"></a> [Box-use](box-use.md) — shared-agent interaction contract.
 19. <a id="source-19"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
-20. <a id="source-20"></a> [Create command](../../cmd/yoloctl/agentbox.go#L974-L1127) — shared handler, validation, workdir and flag registration.
+20. <a id="source-20"></a> [Create command](../../cmd/yoloctl/agentbox.go#L989-L1142) — shared handler, validation, workdir and flag registration.
 21. <a id="source-21"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
 22. <a id="source-22"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
 23. <a id="source-23"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.
@@ -155,10 +160,11 @@ continues to come from the controller grant. [17](#source-17)
 
 25. <a id="source-25"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
-26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L154) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
+26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L157) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
 28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
-30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L98-L106) — inventory, exec and attach.
+30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L101-L109) — inventory, exec and attach.
 31. <a id="source-31"></a> [Antigravity launcher](../../internal/features/agy-launch.py#L31) — native-account discovery link and its rename.
 32. <a id="source-32"></a> [Antigravity image recipe](../../internal/features/agy.go#L11-L22) — embeds the launcher.
+33. <a id="source-33"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.

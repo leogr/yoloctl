@@ -166,6 +166,11 @@ inventories must instead fail on uncertainty. JSON contracts are command-specifi
 exit codes preserve remote child status and otherwise use tagged-user/generic
 classification. [1](#source-1)
 
+[FACT] `box session BOX` lists authorized running exec IDs. Use `box attach BOX
+--exec ID` to watch one. `--interactive` sends input only to an exec that already
+has a PTY. Use `box exec --share BOX -- COMMAND …` to offer replay from the
+beginning. [51](#source-51)
+
 [FACT] `box attach --box-use` (also `attach --box-use`) accepts versioned JSON
 Lines interaction through a separate managed frontend. It is mutually exclusive
 with `--passthrough` and shares the existing controller authorization and attach
@@ -453,3 +458,4 @@ the displayed timezone. [49](#source-49)
 48. <a id="source-48"></a> [Activity view](../digests/activity-view.md).
 49. <a id="source-49"></a> [Human display dates](../digests/human-display-dates.md).
 50. <a id="source-50"></a> [OpenShell compatibility](../digests/openshell-compatibility.md) — ordinary helper selection, copy and verified inspection.
+51. <a id="source-51"></a> [Running exec attachment](../digests/exec-attach.md).

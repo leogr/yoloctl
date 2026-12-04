@@ -102,6 +102,7 @@ type earlyControllerWorker struct {
 	phase       earlyWorkerPhase
 	launch      *workerLaunchCandidate
 	log         *os.File
+	execOutput  *os.File
 	closed      bool
 	closeOnce   sync.Once
 	closeErr    error
@@ -170,6 +171,7 @@ func acquireEarlyControllerWorkerWith(ctx context.Context, ops earlyControllerWo
 	if ops.log != nil {
 		e.log = ops.log(e.work)
 	}
+	e.execOutput = controller.OpenWorkerExec(e.work)
 	if err := ops.load(ctx); err != nil {
 		return nil, err
 	}
@@ -206,6 +208,9 @@ func (e *earlyControllerWorker) Close() error {
 		launch, phase, mandatory, logFile := e.launch, e.phase, e.mandatory, e.log
 		e.mu.Unlock()
 		var err error
+		if e.execOutput != nil {
+			_ = e.execOutput.Close()
+		}
 		if logFile != nil {
 			_ = logFile.Close() // the worker Logger is closed first by its owner
 		}

@@ -184,6 +184,11 @@ saw last, unless agent_session.resume is never or manual. --new-session starts
 a new conversation instead and keeps the old ID in the box's history; it is
 refused while a session runs (use box restart --new-session to replace it).
 
+Use --exec ID with an ID from box session to watch an already running exec.
+The view starts live unless the initiating exec used --share. --interactive
+sends keystrokes to an existing exec PTY as the target user, which can be VM
+root in a privileged box. Closing the view detaches it.
+
 For an interactive bash shell, use ` + "`yoloctl box exec BOX -- bash`" + `.
 
 --box-use is a separate collaborative frontend for agents and scripts. Keep
@@ -222,6 +227,13 @@ session or space operation by request ID and never replay input.
   yoloctl box attach coder --space prod-untrusted`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			id, _, err := execAttachOptions(cmd)
+			if err != nil {
+				return err
+			}
+			if id != "" {
+				return errors.New("exec attach requires a running space controller")
+			}
 			name := args[0]
 			if err := resolveSpaceFlag(cmd, &spaceName); err != nil {
 				return err
@@ -262,6 +274,9 @@ session or space operation by request ID and never replay input.
 	_ = cmd.Flags().MarkHidden(chatViewFlag)
 	cmd.MarkFlagsMutuallyExclusive(chatViewFlag, "box-use", "passthrough")
 	addChatAttachFlags(cmd)
+	cmd.Flags().String("exec", "", "Attach to a running exec by ID from box session")
+	cmd.Flags().Bool("interactive", false, "Send input to the exec's existing PTY as its user")
+	_ = cmd.RegisterFlagCompletionFunc("exec", completeExecID)
 	return cmd
 }
 
@@ -2907,7 +2922,7 @@ func newAgentboxExecCmd() *cobra.Command {
 			"interactive shell while `box attach` joins the agent session. Captured or " +
 			"piped output (`out=$(yoloctl box exec BOX -- CMD)`) gets no PTY, so it " +
 			"keeps its exact bytes and a separate stderr. " +
-			"Uses the built-in SSH client.",
+			"Use --share to retain output from the beginning for authorized viewers. Uses the built-in SSH client.",
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			agentbox := args[0]
@@ -2922,6 +2937,7 @@ func newAgentboxExecCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")
+	cmd.Flags().Bool("share", false, "Allow authorized exec viewers to replay output from the beginning")
 	return cmd
 }
 

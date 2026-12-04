@@ -11,6 +11,8 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/timefmt"
 	"github.com/spf13/cobra"
 )
 
@@ -26,11 +28,13 @@ const (
 // boxSessionView is box session --json. Conversation is the same
 // agentsession.Status that box show and box list carry.
 type boxSessionView struct {
-	SchemaVersion int                  `json:"schema_version"`
-	Space         string               `json:"space"`
-	Box           string               `json:"box"`
-	Session       boxSessionState      `json:"session"`
-	Conversation  *agentsession.Status `json:"conversation,omitempty"`
+	Execs         *[]controller.ExecInfo `json:"execs,omitempty"`
+	ExecsError    string                 `json:"execs_error,omitempty"`
+	SchemaVersion int                    `json:"schema_version"`
+	Space         string                 `json:"space"`
+	Box           string                 `json:"box"`
+	Session       boxSessionState        `json:"session"`
+	Conversation  *agentsession.Status   `json:"conversation,omitempty"`
 }
 
 type boxSessionState struct {
@@ -55,7 +59,7 @@ switched), the conversation the agent last reported when it differs (the next
 start normally resumes it), whether the agent reports every in-app switch, the latest
 launch and resume request, agent-reported observations and the conversations
 it replaced. It reads only that record, the
-box declaration and the session holder's state. It never reads transcripts or
+box declaration, the session holder's state and authorized running exec IDs. It never reads transcripts or
 account state, and it changes nothing: no resume, launch or record update.
 
 A holder probe that cannot decide shows the session as unknown, never as not
@@ -119,6 +123,25 @@ func readBoxSession(ctx context.Context, c *container.Client, space, name string
 		return nil, asUserError(fmt.Errorf("box %q declaration is invalid: %s", name, resolved.ConfigError))
 	}
 	view := &boxSessionView{SchemaVersion: 1, Space: space, Box: name, Session: boxSessionState{State: boxSessionNotRunning}}
+	if call, ok := ctx.Value(controllerAdvisoryKey{}).(func(context.Context, controller.AdvisoryNotice) (controller.AdvisoryReply, error)); ok {
+		inventoryCtx, cancel := context.WithTimeout(ctx, observationViewBudget)
+		err := checkExecTarget(inventoryCtx, currentControllerPrincipal(ctx), space, name, func(target controller.ExecTarget) error {
+			reply, err := call(inventoryCtx, controller.AdvisoryNotice{Action: "exec-list", ExecTarget: target})
+			if err != nil {
+				return err
+			}
+			if reply.Execs == nil {
+				return fmt.Errorf("controller exec inventory unavailable")
+			}
+			view.Execs = &reply.Execs
+			return nil
+		})
+		cancel()
+		if err != nil {
+			view.ExecsError = err.Error()
+		}
+	}
+
 	token := ""
 	switch resolved.Runtime {
 	case boxstate.RuntimeRunning:
@@ -164,6 +187,17 @@ func probeBoxSession(ctx context.Context, c *container.Client, name string) (box
 
 func writeBoxSession(w io.Writer, v *boxSessionView) {
 	_, _ = fmt.Fprintf(w, "Box:          %s (space %s)\n", v.Box, v.Space)
+	if v.ExecsError != "" {
+		_, _ = fmt.Fprintf(w, "Execs unavailable: %s\n", v.ExecsError)
+	}
+	if v.Execs != nil && len(*v.Execs) > 0 {
+		_, _ = fmt.Fprintln(w, "Running execs")
+		now := time.Now()
+		for _, e := range *v.Execs {
+			_, _ = fmt.Fprintf(w, "  %s  %s  PTY=%t  replay=%t\n", e.ID, timefmt.Clock(e.Started.Local(), now, "15:04:05"), e.PTY, e.Replay)
+		}
+	}
+
 	session := v.Session.State
 	switch {
 	case v.Session.State == boxSessionRunning && v.Session.Tracked:

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 type Size struct{ Cols, Rows uint16 }
 
 type Streams struct {
+	ExecPayload    func(Frame) error
 	NativePhase    *WorkerObservation // optional diagnostic custody
 	WorkerHandoff  workerHandoffOwner // SAME original execution owner
 	PIDAnchor      WorkerPIDAnchor
@@ -61,6 +63,11 @@ type Streams struct {
 type Handler func(context.Context, Principal, Request, Streams) (int, error)
 
 type Server struct {
+	execs execRegistry
+	// ExecTarget checks the same target authority as box.exec, under the
+	// setup lock. The callback runs before the checked target is released.
+	ExecTarget           func(context.Context, Principal, string, string, func(ExecTarget) error) error
+	ExecSpoolDir         string
 	NativePhases         *NativePhaseStore
 	VMIncarnation        string
 	operatorPublications operatorPublicationClaims
@@ -500,6 +507,10 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		fail(err)
 		return
 	}
+	if req.Method == "box.attach" && (len(req.Flags["exec"]) != 0 || len(req.Flags["interactive"]) != 0) {
+		fail(errors.New("exec attachment must use the dedicated controller request"))
+		return
+	}
 	operation := s.Operations[req.Method]
 	release, receipt, err := s.admitOperation(req, principal, operation)
 	if err != nil {
@@ -507,11 +518,48 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		return
 	}
 	defer release()
+	switch req.Method {
+	case ExecAttachMethod, ExecListMethod, execMirrorMethod:
+		s.serveExecControl(connCtx, conn, wire, principal, req)
+		return
+	}
 	// The worker follows execCtx only. Before an owned setup is authorized,
 	// and for every other operation, the client's departure cancels it.
 	execCtx, cancelExec := context.WithCancel(parent)
 	defer cancelExec()
 	output := &clientOutput{onDetach: cancelConn}
+	var exec *execRun
+	var execPayload func(Frame) error
+	if req.Method == "box.exec" && req.ExecMirror {
+		exec = s.execs.prepare(connCtx, req, principal)
+		if exec != nil {
+			defer s.execs.remove(exec)
+			defer exec.finish(Frame{Type: "exit", Status: 2, State: "interrupted", Error: "exec ended without a final result"})
+			_ = wire.Write(Frame{Type: "exec-offer", ExecID: exec.info.ID, ExecToken: exec.token})
+		}
+		execPayload = func(f Frame) error {
+			switch f.Type {
+			case "exec-start":
+				if exec != nil && f.ExecTarget != nil {
+					exec.start(*f.ExecTarget, f.PTY, Size{f.Cols, f.Rows})
+				}
+				if !f.PTY {
+					return nil
+				}
+				f = Frame{Type: "exec-size", Cols: f.Cols, Rows: f.Rows}
+			case "exec-diagnostic":
+				f.Type = "stderr"
+				if req.Terminal {
+					f.Type = "stdout"
+					f.Data = bytes.ReplaceAll(f.Data, []byte("\n"), []byte("\r\n"))
+				}
+			case "exec-out", "exec-err", "exec-size":
+			default:
+				return errors.New("invalid worker exec payload")
+			}
+			return wire.Write(f)
+		}
+	}
 	owner := newSetupOwner(operation.OwnedSetup, connCtx, cancelExec, output)
 	go func() {
 		select {
@@ -603,6 +651,11 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 				return
 			}
 			switch f.Type {
+			case "exec-mirror-unavailable":
+				if exec == nil {
+					return
+				}
+				exec.mirrorUnavailable()
 			case "view-input":
 				if !req.View || len(f.Data) > 32768 {
 					return
@@ -771,6 +824,9 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	}()
 	defer s.clearAdvisory(req.ID)
 	advisoryCall := func(ctx context.Context, n AdvisoryNotice) (AdvisoryReply, error) {
+		if n.Action == "exec-list" && req.Method == "box.session" && len(req.Args) == 1 {
+			return AdvisoryReply{Execs: s.execs.list(req.Args[0], n.ExecTarget)}, nil
+		}
 		reply, err := s.advisory(ctx, req, n)
 		if n.Action == "acquired" && lastImageDigest != "" {
 			s.mu.Lock()
@@ -927,14 +983,28 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	workerExited, cancelledBeforeExit := false, false
 	status, runErr := s.Execute(execCtx, principal, req, Streams{
 		NativePhase: phase, WorkerHandoff: workerHandoff,
-		In: input, Out: clientSink{frameWriter{wire, "stdout"}, output}, Err: clientSink{frameWriter{wire, "stderr"}, output},
+		ExecPayload: execPayload,
+		In:          input, Out: clientSink{frameWriter{wire, "stdout"}, output}, Err: clientSink{frameWriter{wire, "stderr"}, output},
 		Log:    frameLog{clientSink{frameWriter{wire, "log"}, output}},
 		Resize: sizes, Signals: signals, Release: setupDone, View: viewWorker,
 		BeginEffects: beginEffects, RecordEvidence: evidence, Image: imageCall, Advisory: advisoryCall, NativeNonce: nativeNonceCall, OperatorRetire: operatorRetire,
 		PIDAnchor: pidAnchor, PIDAnchorCheck: pidAnchorCheck,
 		DrainDeadline: func(t time.Time) { _ = conn.SetWriteDeadline(t) },
-		Exited:        func() { workerExited, cancelledBeforeExit = true, execCtx.Err() != nil },
+		Exited: func() {
+			workerExited, cancelledBeforeExit = true, execCtx.Err() != nil
+			if exec != nil {
+				s.execs.remove(exec)
+			}
+		},
 	})
+	if exec != nil {
+		s.execs.remove(exec)
+	}
+	// The output joins have ended. Give the client the final byte boundary
+	// while the usual receipt is finalized. Neither side waits on the mirror.
+	if exec != nil && connCtx.Err() == nil {
+		_ = wire.Write(Frame{Type: "exec-end"})
+	}
 	nativeNonces.close() // actual Execute/RunWorker has ended: no retained allocation grant
 	imageProgressOutput.finish()
 	imageProgressOutput = nil
@@ -1026,6 +1096,9 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		exit.Error = runErr.Error()
 	}
 
+	if exec != nil {
+		exec.finish(exit)
+	}
 	_ = writeFrame(exit)
 }
 

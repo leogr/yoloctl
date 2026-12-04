@@ -108,7 +108,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../internal/features/agy-launch.py#L8-L30) — `OBSERVE`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../internal/features/agy_test.go#L8-L43) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
-10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L115) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L121.
+10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L115) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L124.
 11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest.py#L49-L127) — `strict_object`, `load_json`, `runs_command`, `status_line`; dispatch in `run` at L344-L346 and L393-L395; `StatusLine`, `Result.Outcome` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/testdata/test_guest.py#L374-L448) — set and restore, kept keys, refusals, links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L121) — request, outcomes, refusals, registry class, launcher match.

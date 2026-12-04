@@ -56,7 +56,7 @@ func reattachArgs(args []string) (out []string, box string, ok bool) {
 			out = append(out, rest[i:]...)
 			i = len(rest)
 			continue
-		case a == "--box-use" || strings.HasPrefix(a, "--box-use="):
+		case a == "--box-use" || strings.HasPrefix(a, "--box-use="), a == "--exec" || strings.HasPrefix(a, "--exec="):
 			return nil, "", false
 		case a == "--new-session" || strings.HasPrefix(a, "--new-session="):
 			continue

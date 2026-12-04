@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"sync"
 
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -14,12 +15,14 @@ import (
 )
 
 type ClientIO struct {
-	In      io.Reader
-	Out     io.Writer
-	Err     io.Writer
-	Resize  <-chan Size
-	Signals <-chan int
-	View    io.ReadWriteCloser
+	In             io.Reader
+	Out            io.Writer
+	Err            io.Writer
+	Resize         <-chan Size
+	Signals        <-chan int
+	View           io.ReadWriteCloser
+	DialExecMirror func(context.Context) (io.ReadWriteCloser, error)
+	ExecView       func(Frame) error
 	// Log renders relayed structured records; nil follows Err (see
 	// clientLogStreams).
 	Log LogSink
@@ -159,6 +162,9 @@ func (e *OutcomeUnknown) Unwrap() error { return e.Cause }
 // proof that a launch failed. A signal forwarded before an attach hands off
 // returns ClientDetached. EOF on stdin does not detach an output stream.
 func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Request, streams ClientIO) error {
+	if req.Method == "box.exec" && streams.DialExecMirror != nil {
+		req.ExecMirror = true
+	}
 	if req.Log == "" {
 		req.Log = LogSetting(logging.Verbosity())
 	}
@@ -190,8 +196,14 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 	if err := MatchHello(hello, *first.Hello); err != nil {
 		return err
 	}
-	if err := wire.Write(Frame{Type: "request", Request: &req}); err != nil {
+	streamFailure := func(err error) error {
+		if req.Method == ExecAttachMethod || req.Method == ExecListMethod {
+			return fmt.Errorf("exec view connection lost: %w", err)
+		}
 		return &OutcomeUnknown{ID: req.ID, Cause: err, Method: req.Method, Space: req.Space}
+	}
+	if err := wire.Write(Frame{Type: "request", Request: &req}); err != nil {
+		return streamFailure(err)
 	}
 	streams, localLogger := clientLogStreams(streams)
 	logSink := streams.Log
@@ -237,19 +249,49 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 			}
 		}()
 	}
-	if methodHasInput(req.Method) {
+	var mirror *execMirror
+	mirrorFinal := false
+	defer func() {
+		if mirror != nil {
+			mirror.cancel()
+		}
+	}()
+	var inputMu sync.Mutex
+	inputEOF := false
+	sendInput := func(data []byte) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-credits:
+		}
+		inputMu.Lock()
+		defer inputMu.Unlock()
+		if inputEOF {
+			credits <- struct{}{}
+			return false
+		}
+		return wire.Write(Frame{Type: "stdin", Data: data}) == nil
+	}
+	interactiveView := req.Method == ExecAttachMethod && len(req.Flags["interactive"]) == 1 && req.Flags["interactive"][0] == "true"
+	viewInputCredit := make(chan struct{}, 1)
+	viewInputCredit <- struct{}{}
+	startInput := func(view bool) {
 		go func() {
 			if streams.In != nil {
 				buf := make([]byte, 32768)
 				for {
 					n, err := streams.In.Read(buf)
 					if n > 0 {
-						select {
-						case <-ctx.Done():
-							return
-						case <-credits:
-						}
-						if err := wire.Write(Frame{Type: "stdin", Data: buf[:n]}); err != nil {
+						if view {
+							select {
+							case <-ctx.Done():
+								return
+							case <-viewInputCredit:
+							}
+							if wire.Write(Frame{Type: "stdin", Data: buf[:n]}) != nil {
+								return
+							}
+						} else if !sendInput(buf[:n]) {
 							return
 						}
 					}
@@ -261,8 +303,16 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 					}
 				}
 			}
-			_ = wire.Write(Frame{Type: "eof"})
+			if !view {
+				inputMu.Lock()
+				inputEOF = true
+				_ = wire.Write(Frame{Type: "eof"})
+				inputMu.Unlock()
+			}
 		}()
+	}
+	if methodHasInput(req.Method) {
+		startInput(false)
 		go func() {
 			sizes, signals := streams.Resize, streams.Signals
 			for {
@@ -292,9 +342,63 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 	for {
 		f, err := wire.Read()
 		if err != nil {
-			return &OutcomeUnknown{ID: req.ID, Cause: err, Method: req.Method, Space: req.Space}
+			return streamFailure(err)
 		}
 		switch f.Type {
+		case "exec-offer":
+			if req.Method == "box.exec" && streams.DialExecMirror != nil && mirror == nil {
+				mirror = startExecMirror(ctx, streams.DialExecMirror, hello, req, f.ExecID, f.ExecToken, sendInput, func() { _ = wire.Write(Frame{Type: "exec-mirror-unavailable"}) })
+			}
+		case "exec-end":
+			if req.Method != "box.exec" || !req.ExecMirror {
+				return errors.New("unexpected exec output boundary")
+			}
+			if mirror != nil && !mirrorFinal {
+				mirror.finish()
+				mirrorFinal = true
+			}
+		case "exec-input-result":
+			if !interactiveView {
+				return errors.New("unexpected exec input result")
+			}
+			if f.Status != 0 {
+				if streams.Err != nil {
+					_, _ = fmt.Fprintln(streams.Err, f.Error)
+				}
+				continue
+			}
+			select {
+			case viewInputCredit <- struct{}{}:
+			default:
+				return errors.New("invalid exec input flow control")
+			}
+		case "exec-ready", "exec-size", "exec-out", "exec-err":
+			if req.Method == ExecAttachMethod {
+				if streams.ExecView != nil {
+					if err := streams.ExecView(f); err != nil {
+						return err
+					}
+				}
+				if f.Type == "exec-ready" && interactiveView {
+					startInput(true)
+				}
+				continue
+			}
+			if req.Method != "box.exec" {
+				return errors.New("unexpected exec stream")
+			}
+			if mirror != nil {
+				mirror.capture(f)
+			}
+			dst := streams.Out
+			if f.Type == "exec-err" {
+				dst = streams.Err
+			}
+			if (f.Type == "exec-out" || f.Type == "exec-err") && dst != nil {
+				if err := writeAll(dst, f.Data); err != nil {
+					return err
+				}
+			}
 		case "view-ready":
 			select {
 			case viewCredits <- struct{}{}:
@@ -354,6 +458,12 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 				}
 			}
 		case "exit":
+			if mirror != nil && f.State == "" {
+				if !mirrorFinal {
+					mirror.finish()
+				}
+				mirror = nil
+			}
 			if f.ImageRetryJob != "" {
 				return &ImageInterrupted{JobID: f.ImageRetryJob, Retryable: true, Cause: errors.New(f.Error)}
 			}
@@ -388,7 +498,7 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 // does run a worker and keeps the ordinary streaming path.
 func methodHasInput(method string) bool {
 	switch method {
-	case "control.ping", "control.drain", "control.resume", "control.receipts", "control.receipts.watch", "control.status", "control.native-trace":
+	case ExecAttachMethod, ExecListMethod, "control.ping", "control.drain", "control.resume", "control.receipts", "control.receipts.watch", "control.status", "control.native-trace":
 		return false
 	default:
 		return true

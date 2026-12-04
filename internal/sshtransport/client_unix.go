@@ -27,10 +27,10 @@ func windowSize(input *os.File) (terminalWindow, error) {
 	return terminalWindow{uint32(w.Col), uint32(w.Row), uint32(w.Xpixel), uint32(w.Ypixel)}, nil
 }
 
-func requestPTY(s *ssh.Session, input *os.File, name string) error {
+func requestPTY(s *ssh.Session, input *os.File, name string) (terminalWindow, error) {
 	w, err := windowSize(input)
 	if err != nil {
-		return err
+		return w, err
 	}
 	var modes []byte
 	for _, mode := range []struct {
@@ -49,12 +49,12 @@ func requestPTY(s *ssh.Session, input *os.File, name string) error {
 	}{name, w.Cols, w.Rows, w.Width, w.Height, string(modes)}
 	ok, err := s.SendRequest("pty-req", true, ssh.Marshal(req))
 	if err == nil && !ok {
-		return errors.New("server rejected SSH PTY")
+		return w, errors.New("server rejected SSH PTY")
 	}
-	return err
+	return w, err
 }
 
-func resizeSession(s *ssh.Session, input *os.File) func() {
+func resizeSession(s *ssh.Session, input *os.File, observed func(uint32, uint32)) func() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGWINCH)
 	done := make(chan struct{})
@@ -66,7 +66,9 @@ func resizeSession(s *ssh.Session, input *os.File) func() {
 			case <-ch:
 				size, err := windowSize(input)
 				if err == nil {
-					_, _ = s.SendRequest("window-change", false, ssh.Marshal(size))
+					if _, err := s.SendRequest("window-change", false, ssh.Marshal(size)); err == nil {
+						observed(size.Cols, size.Rows)
+					}
 				}
 			}
 		}

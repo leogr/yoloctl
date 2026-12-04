@@ -94,6 +94,11 @@ Dialog buttons use raised backgrounds. The header control takes the dialog's
 close or cancel path. Key hints use middle-dot separators, and the visible
 close control replaces the repeated Escape hint. [77](#source-77)
 
+[FACT] A palette `box attach BOX --exec ID` opens a passive viewport for a
+running exec. The viewer’s window does not resize the exec PTY. The view
+accepts input only with `--interactive` and has no managed re-attach action.
+[89](#source-89)
+
 [FACT] Enter and **Close** dismiss an ended tab or pane. An ended
 `attach`/`box attach` view can re-attach in place. Pressing `r` or clicking
 **Re-attach** runs the same attach again (without `--new-session`) in the
@@ -686,3 +691,4 @@ the displayed timezone. [88](#source-88)
 86. <a id="source-86"></a> [Chat Activity lines](../digests/chat-activity-lines.md).
 87. <a id="source-87"></a> [Chat SYSTEM records](../digests/chat-system-records.md).
 88. <a id="source-88"></a> [Human display dates](../digests/human-display-dates.md).
+89. <a id="source-89"></a> [Running exec attachment](../digests/exec-attach.md).
