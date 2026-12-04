@@ -152,7 +152,7 @@ box can act as VM root. [33](#source-33)
 17. <a id="source-17"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 18. <a id="source-18"></a> [Box-use](box-use.md) — shared-agent interaction contract.
 19. <a id="source-19"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
-20. <a id="source-20"></a> [Create command](../../cmd/yoloctl/agentbox.go#L989-L1142) — shared handler, validation, workdir and flag registration.
+20. <a id="source-20"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1006-L1159) — shared handler, validation, workdir and flag registration.
 21. <a id="source-21"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
 22. <a id="source-22"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
 23. <a id="source-23"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.

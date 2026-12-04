@@ -297,3 +297,9 @@ func cleanupStoppedSessionState(ctx context.Context, c *container.Client, name s
 func stopManagedAgentboxContainer(ctx context.Context, c *container.Client, name string) error {
 	return (agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}).Stop(ctx, name)
 }
+
+// stopManagedAgentboxContainerRetiring is the same stop, returning the
+// completed retirement of a native run.
+func stopManagedAgentboxContainerRetiring(ctx context.Context, c *container.Client, name string) (*agentbox.NativeRetirement, error) {
+	return (agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}).StopRetiring(ctx, name)
+}

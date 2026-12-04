@@ -13,16 +13,33 @@ import (
 // Stop preserves the actual runtime's teardown route. Existing holder and
 // forward cleanup remain the enclosing lifecycle caller's responsibility.
 func (a LiveApplier) Stop(ctx context.Context, name string) error {
+	_, err := a.StopRetiring(ctx, name)
+	return err
+}
+
+// StopRetiring is Stop that also returns the completed retirement of the
+// stopped native run, for box restart's own start. It is nil on the legacy
+// route and on every error.
+func (a LiveApplier) StopRetiring(ctx context.Context, name string) (*NativeRetirement, error) {
 	if a.Client == nil {
-		return errors.New("runtime stop requires a container client")
+		return nil, errors.New("runtime stop requires a container client")
 	}
 	details, err := a.Client.Inspect(ctx, name)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return stopInspectedRuntime(ctx, details,
-		func(ctx context.Context) error { return a.stopNativeRuntime(ctx, name, details.ID) },
+	var retired *NativeRetirement
+	err = stopInspectedRuntime(ctx, details,
+		func(ctx context.Context) error {
+			var err error
+			retired, err = a.stopNativeRuntimeRetiring(ctx, name, details.ID)
+			return err
+		},
 		func(ctx context.Context) error { return sandbox.StopContainerID(ctx, a.Client, name, details.ID) })
+	if err != nil {
+		return nil, err
+	}
+	return retired, nil
 }
 
 // StopRuntimeForResult is `box stop`'s result-mode engine stop: one stop of

@@ -841,6 +841,14 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	if resolved.Runtime == boxstate.RuntimeUnavailable {
 		return asUserError(fmt.Errorf("box %q runtime is unavailable in space %q: %s", name, spaceName, boxStateReasonField(resolved)))
 	}
+	// A restart's start acts only on the run its own stop retired: anything
+	// else now behind the name ends the restart before any effect.
+	retiredRestart := restartRetirementPresent(cmd.Context())
+	if retiredRestart {
+		if err := checkRestartTarget(cmd.Context(), c, spaceName, name, resolved.Runtime); err != nil {
+			return err
+		}
+	}
 	tracking, _, err := sessionTrackingFor(cfg)
 	if err != nil {
 		return err
@@ -876,6 +884,11 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	if stopped {
 		// A pre-native box takes its own remedy before any drift refusal.
 		if err := legacyRuntimeFirst(cmd.Context(), c, spaceName, name); err != nil {
+			// The run a restart retired was native: a pre-native one is another.
+			var legacy *agentbox.LegacyRuntimeError
+			if errors.As(err, &legacy) && retiredRestart {
+				return asUserError(agentbox.RestartTargetChanged(spaceName, name))
+			}
 			return refuseLegacyRun(cmd.Context(), c, spaceName, name, errw, err, legacyStart)
 		}
 		if err := refuseRecreateBeforeImageWork(cmd.Context(), spaceName, cfg); err != nil {
@@ -897,6 +910,10 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 		qualify = func(check context.Context, declared *agentbox.Config) (bool, error) {
 			var err error
 			prepared, nativeStart, err = prepareNativeExistingStart(check, c, declared, false)
+			if err == nil && !nativeStart && retiredRestart {
+				// The run a restart retired was native: any other route is another run.
+				err = asUserError(agentbox.RestartTargetChanged(spaceName, name))
+			}
 			if err == nil && nativeStart {
 				err = withdrawNativeStartForwards(check, c, declared.Name)
 			}
@@ -2482,19 +2499,52 @@ func stopAgentboxRuntimeParts(ctx context.Context, c *container.Client, spaceNam
 // inferred from a failed Inspect. Such a missing row still needs its retained
 // holder, forwards and session-state cleanup.
 func stopAgentboxRuntimePartsObserved(ctx context.Context, c *container.Client, spaceName, name string, errw io.Writer, stopContainer, reap, runtimeAbsent bool) error {
+	_, err := stopAgentboxRuntimeRetiringParts(ctx, c, spaceName, name, errw, stopContainer, reap, runtimeAbsent)
+	return err
+}
+
+// checkRestartTarget is the restart start's first look at its box: one exact
+// read of the container now behind the name, compared with the run the
+// restart's stop retired.
+func checkRestartTarget(ctx context.Context, c *container.Client, space, name string, runtime boxstate.RuntimeState) error {
+	var d *container.Details
+	if runtime != boxstate.RuntimeMissing {
+		read, err := c.Inspect(ctx, name)
+		if err != nil && !isContainerGone(err) {
+			return err
+		}
+		d = read
+	}
+	return asUserError(restartTargetCheck(ctx, space, name, d, runtime == boxstate.RuntimeRunning))
+}
+
+// The restart start's retirement seams; only command tests replace them.
+var (
+	restartRetirementPresent = agentbox.HasNativeRetirement
+	restartTargetCheck       = agentbox.CheckRestartTarget
+)
+
+// stopAgentboxRuntimeRetiring is box restart's stop: stopAgentboxRuntime that
+// also returns the completed retirement of a native run, which only the same
+// restart's start may use.
+func stopAgentboxRuntimeRetiring(ctx context.Context, c *container.Client, spaceName, name string, errw io.Writer) (*agentbox.NativeRetirement, error) {
+	return stopAgentboxRuntimeRetiringParts(ctx, c, spaceName, name, errw, true, true, false)
+}
+
+func stopAgentboxRuntimeRetiringParts(ctx context.Context, c *container.Client, spaceName, name string, errw io.Writer, stopContainer, reap, runtimeAbsent bool) (*agentbox.NativeRetirement, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if !runtimeAbsent {
-		if native, err := lifecycleTryNativeStop(ctx, c, name, stopContainer); native || err != nil {
-			return err
+		if native, retired, err := lifecycleTryNativeStop(ctx, c, name, stopContainer); native || err != nil {
+			return retired, err
 		}
 	}
 	if err := lifecycleStopHolderUnit(ctx, c, name); err != nil {
 		cliWarn(logging.Box, "session holder cleanup for %s: %v", name, err)
 	}
 	if err := lifecycleUnforwardAgentbox(ctx, c, name); err != nil {
-		return fmt.Errorf("port forward cleanup for %s: %w", name, err)
+		return nil, fmt.Errorf("port forward cleanup for %s: %w", name, err)
 	}
 	if stopContainer {
 		if err := lifecycleStopAgentboxContainer(ctx, c, name); err != nil {
@@ -2503,7 +2553,7 @@ func stopAgentboxRuntimePartsObserved(ctx context.Context, c *container.Client, 
 					cliWarn(logging.Box, "session state cleanup for %s: %v", name, cleanErr)
 				}
 			}
-			return err
+			return nil, err
 		}
 	}
 	if err := lifecycleCleanupStoppedSessionState(ctx, c, name); err != nil {
@@ -2514,7 +2564,7 @@ func stopAgentboxRuntimePartsObserved(ctx context.Context, c *container.Client, 
 			cliWarn(logging.Box, "leaked netns cleanup for %s: %v", name, err)
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // Preflight while the original session and container still exist. The native
@@ -2626,7 +2676,10 @@ keep the installed version.
 			if _, err := c.CheckExpectedRun(cmd.Context(), name, "the restart's stop"); err != nil {
 				return err
 			}
-			if err := stopAgentboxRuntime(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr()); err != nil {
+			// A native stop that completed its whole sequence retires its run;
+			// the start below then acts only on that run, without retiring it again.
+			retired, err := stopAgentboxRuntimeRetiring(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
+			if err != nil {
 				if !isContainerGone(err) {
 					return err
 				}
@@ -2634,7 +2687,7 @@ keep the installed version.
 			}
 			var agentUpdated bool
 			previous := cmd.Context()
-			cmd.SetContext(restartCtx)
+			cmd.SetContext(agentbox.WithNativeRetirement(restartCtx, retired))
 			err = startAgentboxCore(cmd, spaceName, name, noAutoupdate, noAttach, newSession, &agentUpdated, false)
 			cmd.SetContext(previous)
 			if err != nil {

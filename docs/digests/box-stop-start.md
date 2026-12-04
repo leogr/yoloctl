@@ -3,6 +3,7 @@
 Verification: `54e0df18de728fadc88d0fae984ece2cee237083` and accompanying changes; result-policy users, storage failure and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited sources when changing behavior.
 Detached cleanup waits verified at `c33648af` and accompanying changes.
 Namespace pin recovery and the retirement worker source verified at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
+Restart's stop and `Stop` re-read at `bcb511e3` and accompanying changes.
 
 [FACT] `box stop` runs each step once, in order: read the box's exact container;
 withdraw the session holder; withdraw the box's forwards; one engine stop when the
@@ -69,6 +70,8 @@ wait under the same removal acknowledgement. [19](#source-19) [20](#source-20)
 
 [FACT] Restart, recreate, destroy, account and space teardown keep today's
 native stop with its forward precondition, endpoint removal and early returns.
+Restart's completed native stop spares its own start a second one, and that
+start acts only on the stopped run ([restart retirement](restart-retirement.md)).
 The `box start` command passes the result policy; the one other user is a
 recreate accepted from the pre-native recreation offer (hidden
 `--legacy-remedy`), whose failure after the replacement started stops only that
@@ -102,10 +105,10 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L42-L248) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
-2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2427-L2451) — `box stop` RunE calls `runBoxStop`.
-3. <a id="source-3"></a> [internal/agentbox/openshell_stop_linux.go](../../internal/agentbox/openshell_stop_linux.go#L24-L312) — `stopNativeRuntimeForResult`, `stopForResultWithStorageFallback`, `stopExactContainerWithoutStorage`, `stopNativeRuntimeMode`, `readNativeStopOwnership`. Endpoint removal is at L381–L455.
-4. <a id="source-4"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L814-L989) — `startAgentboxCore` `resultPolicy`; `startExistingAgentboxContainerPrepared`; the recreate's `legacyRemedyFlag` branch (legacy_runtime.go L137).
-5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L70) — `Stop` (today's mode), `StopRuntimeForResult` and `ResultLeftover`.
+2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2444-L2468) — `box stop` RunE calls `runBoxStop`.
+3. <a id="source-3"></a> [internal/agentbox/openshell_stop_linux.go](../../internal/agentbox/openshell_stop_linux.go#L24-L329) — `stopNativeRuntimeForResult`, `stopForResultWithStorageFallback`, `stopExactContainerWithoutStorage`, `stopNativeRuntimeMode`, `readNativeStopOwnership`. Endpoint removal is at L381–L455.
+4. <a id="source-4"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L814-L1006) — `startAgentboxCore` `resultPolicy`; `startExistingAgentboxContainerPrepared`; the recreate's `legacyRemedyFlag` branch (legacy_runtime.go L137).
+5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L87) — `Stop` (today's mode) and `StopRetiring`, `StopRuntimeForResult` and `ResultLeftover`.
 6. <a id="source-6"></a> [cmd/yoloctl/box_stop_result_test.go](../../cmd/yoloctl/box_stop_result_test.go#L61) — stop step failures, lost replies, reads, absent/exited, start leftovers and rollback.
 7. <a id="source-7"></a> [internal/agentbox/openshell_stop_endpoint_linux_test.go](../../internal/agentbox/openshell_stop_endpoint_linux_test.go#L52) — endpoint kept unless every check holds.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_start_test.go](../../cmd/yoloctl/agentbox_start_test.go#L24) — `TestBoxStartAndRestartPreserveExistingContainer`: start rollback, restart unchanged.

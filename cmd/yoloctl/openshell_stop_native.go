@@ -13,28 +13,49 @@ var lifecycleTryNativeStop = tryNativeAgentboxStop
 
 // Inspect before holder or forward effects. A native Stop has its own strict
 // endpoint/generation cleanup; it must not fall through to warning-only holder
-// handling, a second Stop or the generic orphan-netns reaper.
-func tryNativeAgentboxStop(ctx context.Context, c *container.Client, name string, stopContainer bool) (bool, error) {
+// handling, a second Stop or the generic orphan-netns reaper. The retirement
+// is returned only when the whole sequence, engine stop included, succeeded.
+func tryNativeAgentboxStop(ctx context.Context, c *container.Client, name string, stopContainer bool) (bool, *agentbox.NativeRetirement, error) {
 	if c == nil || !spaceenv.Native() {
-		return false, nil
+		return false, nil, nil
 	}
 	details, err := c.Inspect(ctx, name)
 	if err != nil {
 		if isContainerGone(err) {
-			return true, nil // old path: a missing container has nothing to stop
+			return true, nil, nil // old path: a missing container has nothing to stop
 		}
-		return false, err
+		return false, nil, err
 	}
 	native, err := agentbox.NativeRuntimeRoute(details)
 	if err != nil || !native {
-		return native, err
+		return native, nil, err
 	}
-	err = completeNativeCallerStop(ctx, stopContainer,
+	retired, err := completeNativeCallerStopRetiring(ctx, stopContainer,
 		func(check context.Context) error { return withdrawNativeHolder(check, c, name) },
 		func(check context.Context) error { return agentbox.WithdrawNativeForwards(check, c, name) },
-		func(check context.Context) error { return stopManagedAgentboxContainer(check, c, name) },
+		func(check context.Context) (*agentbox.NativeRetirement, error) {
+			return stopManagedAgentboxContainerRetiring(check, c, name)
+		},
 		func(check context.Context) error { return lifecycleCleanupStoppedSessionState(check, c, name) })
-	return true, err
+	return true, retired, err
+}
+
+// completeNativeCallerStopRetiring runs completeNativeCallerStop and keeps
+// the engine stop's retirement only when every step succeeded: a failed step
+// after the stop, or no stop at all, retires nothing.
+func completeNativeCallerStopRetiring(ctx context.Context, stopContainer bool, holder, forwards func(context.Context) error,
+	stop func(context.Context) (*agentbox.NativeRetirement, error), sessionState func(context.Context) error) (*agentbox.NativeRetirement, error) {
+	var retired *agentbox.NativeRetirement
+	err := completeNativeCallerStop(ctx, stopContainer, holder, forwards,
+		func(check context.Context) error {
+			var err error
+			retired, err = stop(check)
+			return err
+		}, sessionState)
+	if err != nil || !stopContainer {
+		return nil, err
+	}
+	return retired, nil
 }
 
 func completeNativeCallerStop(ctx context.Context, stopContainer bool, holder, forwards, stop, sessionState func(context.Context) error) error {

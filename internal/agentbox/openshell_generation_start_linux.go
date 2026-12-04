@@ -33,6 +33,9 @@ func (a LiveApplier) startNativeStoppedGeneration(ctx context.Context, c *Config
 // never closes/zeros it, never replaces its original environment and never
 // selects a different CID.
 func (a LiveApplier) startNativeStoppedGenerationWithCheckpoint(ctx context.Context, c *Config, policy []byte, checkpoint *openshell.NativeGeneration, id string) error {
+	// A restart's completed stop, taken once whatever happens next: no other
+	// start of the operation can use it.
+	retired := takeNativeRetirement(ctx)
 	if checkpoint == nil || !nativeLowerHex(id, 32) {
 		return errors.New("native generation Start requires its original checkpoint and fixed CID")
 	}
@@ -194,10 +197,8 @@ func (a LiveApplier) startNativeStoppedGenerationWithCheckpoint(ctx context.Cont
 			return err
 		},
 		stopPrevious: func(stop context.Context) error {
-			if _, err := verifyOldInactive(stop); err != nil {
-				return err
-			}
-			return a.stopNativeRuntime(stop, c.Name, id)
+			return stopPreviousNativeRun(stop, c, selected, id, retired, read,
+				func(stop context.Context) error { return a.stopNativeRuntime(stop, c.Name, id) })
 		},
 		prepare: func(prepare context.Context) (*nativeStartedGeneration, error) {
 			preparation, err := checkpoint.PrepareNextOwned(prepare, policy, verifyOldInactive)

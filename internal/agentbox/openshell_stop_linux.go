@@ -22,6 +22,17 @@ func (a LiveApplier) stopNativeRuntime(ctx context.Context, name, id string) err
 	return a.stopNativeRuntimeWithGeneration(ctx, name, id, nil)
 }
 
+// stopNativeRuntimeRetiring is stopNativeRuntime that also returns its
+// completed retirement of the run it selected: only when the whole route
+// succeeded, never on any error.
+func (a LiveApplier) stopNativeRuntimeRetiring(ctx context.Context, name, id string) (*NativeRetirement, error) {
+	var selected OpenShellRuntime
+	if err := a.stopNativeRuntimeMode(ctx, name, id, nil, nil, &selected); err != nil {
+		return nil, err
+	}
+	return newNativeRetirement(selected), nil
+}
+
 // stopNativeRuntimeForResult is the engine stop of `box stop`'s result mode:
 // the same ownership checks and the one engine stop (on unconfined_network
 // performed by the namespace retirement), without the forward precondition
@@ -38,7 +49,7 @@ func (a LiveApplier) stopNativeRuntime(ctx context.Context, name, id string) err
 func (a LiveApplier) stopNativeRuntimeForResult(ctx context.Context, name, id string) error {
 	return stopForResultWithStorageFallback(ctx, a.VerifyStorage,
 		func(ctx context.Context, verify func(context.Context) error, invoked func()) error {
-			return a.stopNativeRuntimeMode(ctx, name, id, nil, &nativeResultStop{verify: verify, invoked: invoked})
+			return a.stopNativeRuntimeMode(ctx, name, id, nil, &nativeResultStop{verify: verify, invoked: invoked}, nil)
 		},
 		func(ctx context.Context, cause error) error {
 			return stopExactContainerWithoutStorage(ctx, a.Client, name, id, cause)
@@ -113,7 +124,7 @@ func stopExactContainerWithoutStorage(ctx context.Context, client *container.Cli
 }
 
 func (a LiveApplier) stopNativeRuntimeWithGeneration(ctx context.Context, name, id string, attempt *nativeStartedGeneration) error {
-	return a.stopNativeRuntimeMode(ctx, name, id, attempt, nil)
+	return a.stopNativeRuntimeMode(ctx, name, id, attempt, nil, nil)
 }
 
 // nativeVMRootAdmitted is the native stop's admission: the VM controller's
@@ -123,8 +134,10 @@ var nativeVMRootAdmitted = func() bool { return spaceenv.Native() && os.Geteuid(
 // stopNativeRuntimeMode is today's native stop, or with result set the result
 // mode: no forward precondition, no endpoint removal, result.verify as the
 // storage verifier at every point and result.invoked marked right before the
-// engine stop.
-func (a LiveApplier) stopNativeRuntimeMode(ctx context.Context, name, id string, attempt *nativeStartedGeneration, result *nativeResultStop) error {
+// engine stop. With retired set, the ordinary stop of a selected run (neither
+// result mode nor a start's cleanup) writes that run there once its whole
+// route succeeded.
+func (a LiveApplier) stopNativeRuntimeMode(ctx context.Context, name, id string, attempt *nativeStartedGeneration, result *nativeResultStop, retired *OpenShellRuntime) error {
 	forResult := result != nil
 	if attempt != nil {
 		if err := attempt.cleanupIdentity(); err != nil {
@@ -267,13 +280,17 @@ func (a LiveApplier) stopNativeRuntimeMode(ctx context.Context, name, id string,
 		attempt.cleanupAttempted = true
 		return completeNativeGenerationStop(ctx, attempt.preparation, stop, checks.owned, checks.inactive, endpoint)
 	}
-	return completeNativeStopRoute(ctx, selected.Record.Launch.UnconfinedNetwork, stop, checks.inactive,
+	err = completeNativeStopRoute(ctx, selected.Record.Launch.UnconfinedNetwork, stop, checks.inactive,
 		func(retire context.Context) error {
 			// The SDK calls VerifyInactive after Stop ACK on its detached
 			// context, while its pre-effect checks still follow the caller.
 			return openshell.StopNativeNamespace(retire, selected.Record, selected.Release, id,
 				openshell.NativeNamespaceStop{VerifyOwned: checks.owned, Stop: stop, VerifyInactive: ownership(runRuntimeStep).inactive})
 		}, endpoint)
+	if err == nil && retired != nil && !forResult {
+		*retired = selected
+	}
+	return err
 }
 
 func (a LiveApplier) stopNativeRuntimeEngine(ctx context.Context, id string, detached bool) error {

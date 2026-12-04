@@ -166,7 +166,7 @@ physical power loss.
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
 37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L434) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
-38. <a id="source-38"></a> [Native engine stop](../../internal/agentbox/openshell_stop_linux.go#L279-L284) — exact container ID.
+38. <a id="source-38"></a> [Native engine stop](../../internal/agentbox/openshell_stop_linux.go#L296-L301) — exact container ID.
 39. <a id="source-39"></a> [PID 1 signal and cleanup](../../helpers/openshell-go/_src/internal/openshell/runtime_main_linux.go#L40-L80) — TERM handling, child reaping and final status.
 40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.
 41. <a id="source-41"></a> [Generation status](../../helpers/openshell-go/_src/internal/openshell/runtime_status_linux.go#L81-L114) — child wait results and the retained observation.

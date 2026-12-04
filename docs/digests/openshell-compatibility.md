@@ -341,7 +341,7 @@ operator-box case was not rerun separately. [26](#source-26)
 41. <a id="source-41"></a> [Managed allocation](../../cmd/yoloctl/managed_applier.go#L47-L177) — `Create`, `Recreate`; `qualifyDefaultNativeCreation` in openshell_default.go and `ForNativeCreation` in internal/agentbox/openshell_creation.go bind the selected release. `validateOpenShellRuntime` in internal/agentbox/openshell_native_linux.go reads the recorded one.
 42. <a id="source-42"></a> [Reconcile preparation](../../cmd/yoloctl/openshell_default.go#L65-L82) — `prepareReconcileRuntime` and `ReconcileWithPreflight` in internal/agentbox/reconcile.go. `TestReconcileUsesDeclaredHelperOnlyForAllocation` covers the inspected strategies.
 43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L219) — `printDryRun` reports helper-family changes beside the reconcile plan.
-44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1178) — `--manifest-only` saves the declaration for later materialization.
+44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1195) — `--manifest-only` saves the declaration for later materialization.
 45. <a id="source-45"></a> [Read-only box state](../../internal/boxstate/session_summary.go#L39) — `ResolveOneView` reports a helper change for the summary.
 46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L325-L336) — `buildInspectReport` uses the displayed runtime for its helper advice.
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.

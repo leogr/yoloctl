@@ -13,6 +13,12 @@ func (a LiveApplier) prepareNativeSavedStart(ctx context.Context, c *Config, obs
 	if err != nil {
 		return nil, err
 	}
+	// A restart whose stop retired another run refuses here, before the
+	// caller withdraws forwards or anything else.
+	if err := refuseChangedRetiredRun(ctx, c, selected); err != nil {
+		_ = checkpoint.Close()
+		return nil, err
+	}
 	// These callbacks close over the independently selected real SDK checkpoint
 	// and fixed CID. Neither metadata nor caller callbacks can construct them.
 	return retainNativePreparedStart(ctx, c, observedForwards, checkpoint, nativePreparedStartActions{

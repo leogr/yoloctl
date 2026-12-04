@@ -17,7 +17,10 @@ Start/restart preserves existing containers; starting an already-running box is
 a no-op. Starting a stopped box or restarting refuses changes requiring
 replacement, before teardown where detected. Post-start failures are returned
 without replacement; explicit reconcile/recreate applies replacement changes.
-Missing containers can still materialize on start/restart. When apply fails after
+Missing containers can still materialize on start/restart. A restart whose
+native stop completed lets its own start skip retiring that exact run again,
+and refuses before any effect a box that no longer holds that run; any other
+start retires it first. [34](#source-34) When apply fails after
 `box set` or `box edit` saved a declaration, the error says it is saved and
 applying it failed,
 with the cause and an explicit reconcile command. Inspect current state and
@@ -303,3 +306,4 @@ features place their caches inside this bind by default. [25](#source-25)
 31. <a id="source-31"></a> [Native shutdown and main-exit observation](../digests/openshell-main-exit.md).
 32. <a id="source-32"></a> [Host-definition backup and review](../digests/space-host-definitions.md).
 33. <a id="source-33"></a> [Data disk usage](../digests/data-disk-usage.md).
+34. <a id="source-34"></a> [Restart's completed native stop](../digests/restart-retirement.md).
