@@ -440,27 +440,12 @@ type agentLatestInfo struct {
 // because /latest doesn't return the per-version `time` map needed
 // for the published date.
 func fetchNpmLatest(ctx context.Context, pkg string) (*agentLatestInfo, error) {
-	url := "https://registry.npmjs.org/" + pkg
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := doAgentRegistryRequest(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("registry status %s", resp.Status)
-	}
 	var packument struct {
 		DistTags map[string]string    `json:"dist-tags"`
 		Time     map[string]time.Time `json:"time"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&packument); err != nil {
-		return nil, fmt.Errorf("parse registry response: %w", err)
+	if err := fetchNpmRegistryJSON(ctx, pkg, &packument); err != nil {
+		return nil, err
 	}
 	latest := packument.DistTags["latest"]
 	if latest == "" {
@@ -471,4 +456,39 @@ func fetchNpmLatest(ctx context.Context, pkg string) (*agentLatestInfo, error) {
 		info.Published = t
 	}
 	return info, nil
+}
+
+// fetchNpmLatestVersion reads only the version of the latest tagged release
+// for lifecycle autoupdate, which has no use for publication times.
+func fetchNpmLatestVersion(ctx context.Context, pkg string) (*agentLatestInfo, error) {
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := fetchNpmRegistryJSON(ctx, pkg+"/latest", &manifest); err != nil {
+		return nil, err
+	}
+	if manifest.Version == "" {
+		return nil, fmt.Errorf("registry response missing latest version")
+	}
+	return &agentLatestInfo{Latest: manifest.Version}, nil
+}
+
+func fetchNpmRegistryJSON(ctx context.Context, path string, result any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://registry.npmjs.org/"+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := doAgentRegistryRequest(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("registry status %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
+		return fmt.Errorf("parse registry response: %w", err)
+	}
+	return nil
 }

@@ -23,7 +23,7 @@ type npmProbeNeeded struct {
 
 func (e *npmProbeNeeded) Error() string { return "npm version probe required before apply" }
 
-var probeNpmLatest = fetchNpmLatest
+var probeNpmLatest = fetchNpmLatestVersion
 
 func npmProbeKey(p *agentprofile.Profile, snapshot string) string {
 	raw, _ := json.Marshal(p)
@@ -93,6 +93,9 @@ func preparedAgentLatest(ctx context.Context, p *agentprofile.Profile) (*agentLa
 	}
 	lookupCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
+	if p.NativeRelease == "" {
+		return probeNpmLatest(lookupCtx, p.NpmPackage)
+	}
 	return fetchAgentLatest(lookupCtx, p)
 }
 func npmProbeMethod(method string) bool {

@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,6 +13,49 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 )
+
+func TestNpmLifecycleUsesLatestAndStatusRetainsPublishTime(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	old := doAgentRegistryRequest
+	t.Cleanup(func() { doAgentRegistryRequest = old })
+	var requests []string
+	doAgentRegistryRequest = func(req *http.Request) (*http.Response, error) {
+		requests = append(requests, req.URL.Path)
+		if req.Method != http.MethodGet || req.URL.Host != "registry.npmjs.org" || req.Header.Get("Accept") != "application/json" {
+			t.Fatalf("unexpected registry request: %s %s", req.Method, req.URL)
+		}
+		body := `{"version":"1.0.1"}`
+		if req.URL.Path == "/@openai/codex" {
+			body = `{"dist-tags":{"latest":"1.0.1"},"time":{"1.0.1":"2026-01-02T03:04:05Z"}}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+
+	state := &imageWarmState{probeEnabled: true, snapshot: "snapshot"}
+	ctx := context.WithValue(t.Context(), warmKey{}, state)
+	var needed *npmProbeNeeded
+	if err := state.requireNpmProbe("codex"); !errors.As(err, &needed) {
+		t.Fatalf("expected a lifecycle probe, got %v", err)
+	}
+	if err := state.prepareNpmProbe(ctx, needed); err != nil {
+		t.Fatal(err)
+	}
+	for i, lookupCtx := range []context.Context{ctx, t.Context()} {
+		info, err := preparedAgentLatest(lookupCtx, &needed.profile)
+		if err != nil || info.Latest != "1.0.1" || !info.Published.IsZero() {
+			t.Fatalf("lifecycle lookup %d = %+v, %v", i, info, err)
+		}
+	}
+	info, err := fetchAgentLatest(t.Context(), &needed.profile)
+	published := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err != nil || info.Latest != "1.0.1" || !info.Published.Equal(published) {
+		t.Fatalf("status metadata = %+v, %v", info, err)
+	}
+	want := []string{"/@openai/codex/latest", "/@openai/codex/latest", "/@openai/codex"}
+	if !slices.Equal(requests, want) {
+		t.Fatalf("registry paths = %v, want %v", requests, want)
+	}
+}
 
 func TestNpmProbeBindsProfileSnapshotAndReusesFailure(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
