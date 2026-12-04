@@ -171,17 +171,12 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			})
 		}
 	}
-	policy, err := readInspectedRuntimePolicy(ctx, details,
-		func(read context.Context) ([]byte, error) {
-			return readNativeRuntimePolicy(read, i.Client, c.Name, details)
-		},
-		func(read context.Context) ([]byte, error) {
-			return i.Client.ReadFile(read, sandbox.AgentboxPolicyHostPath(c.Name))
-		})
+	policy, err := i.readRuntimePolicy(ctx, c.Name, details)
 	if err != nil {
 		return state, fmt.Errorf("read policy file: %w", err)
 	}
-	state.PolicyContent = policy
+	state.PolicyContent = policy.Content
+	state.InstalledHelper = policy.HelperFamily
 	specs, err := port.List(ctx, i.Client, c.Name)
 	if err != nil {
 		return state, fmt.Errorf("list port forwards: %w", err)

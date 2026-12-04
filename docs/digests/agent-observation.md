@@ -119,7 +119,7 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 3. <a id="source-3"></a> [Root mount](../../internal/agentsession/observe/root.go#L19-L137) — `rootOptions`, `EnsureRoot`, `RemoveRoot`, `openRoot`, `mounted`; the Linux mount and filesystem check in root_linux.go, host stubs in root_other.go.
 4. <a id="source-4"></a> [Box binding](../../internal/agentbox/observe.go#L1-L90) — `addObservationRunOptions`, `ObservationBound`, `PrepareObservationRuntime`, `RemoveObservationRuntime`.
 5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L128-L131) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
-6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2322-L2324) — `startExistingAgentboxContainer` remounts; destroy calls `RemoveObservationRuntime` after the container's VM state.
+6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2369-L2371) — `startExistingAgentboxContainer` remounts; `agentbox_destroy.go` calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L174) — status line, async hooks, interpreter resolution, wrappers and drop-in.
 9. <a id="source-9"></a> [Writer](../../internal/features/agent-observe.py#L1-L1112) — `record`, `statusline_record`, `codex_record`, `lock`, `append`, `write`, `main`.
@@ -128,4 +128,4 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1029) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1-L1276) — fields, payload shapes, absence, links, contention, rotation, full tmpfs, status line and hand-over, Codex mode and its daemon read; bounds and interpreter resolution in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
-15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L73) — optional enrichment after required box inventory.
+15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L96) — optional enrichment after required box inventory.

@@ -183,8 +183,8 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 		targets = map[string]upgradeTargetRead{}
 		each = func(ctx context.Context, b boxstate.Box) {
 			if upgradeTargetWanted(b) {
-				target, earlierHelper, err := readUpgradeTargetFn(ctx, b)
-				targets[b.Name] = upgradeTargetRead{target: target, earlierHelper: earlierHelper, err: err}
+				target, helperReason, err := readUpgradeTargetFn(ctx, b)
+				targets[b.Name] = upgradeTargetRead{target: target, helperReason: helperReason, err: err}
 			}
 		}
 	}
@@ -203,16 +203,16 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 				if !ok {
 					read.err = errors.New("upgrade target not read")
 				}
-				target, earlierHelper, targetErr := read.target, read.earlierHelper, read.err
+				target, helperReason, targetErr := read.target, read.helperReason, read.err
 				view[i].Upgrade = target
 				if targetErr != nil {
 					view[i].Error = targetErr.Error()
-				} else if earlierHelper {
+				} else if helperReason != "" {
 					switch view[i].Drift {
 					case boxstate.DriftInSync, boxstate.DriftNeedsRestart, boxstate.DriftLiveOnly, boxstate.DriftNeedsRecreate:
 						view[i].Drift = boxstate.DriftNeedsRecreate
 						view[i].Reasons = slices.Concat(view[i].Reasons, []boxstate.Reason{{
-							Code: boxstate.ReasonHelperRecreate, Message: "box runs the OpenShell helper of an earlier yoloctl build",
+							Code: boxstate.ReasonHelperRecreate, Message: helperReason,
 						}})
 					}
 				}
@@ -238,9 +238,9 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 
 // upgradeTargetRead is one box's upgrade target, read right after its drift.
 type upgradeTargetRead struct {
-	target        *upgradeTarget
-	earlierHelper bool
-	err           error
+	target       *upgradeTarget
+	helperReason string
+	err          error
 }
 
 // upgradeTargetWanted: only a declared box with a container has a target.

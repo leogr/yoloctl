@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,10 +15,13 @@ import (
 
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
+	"github.com/leogr/yoloctl/internal/openshellrelease"
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"golang.org/x/crypto/ssh"
 )
+
+func nativeFixtureHash(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
 
 // This fixture validates nonsecret observations only. The shared manifest is
 // fictional test data; no runtime, native activation, install or VM is executed.
@@ -27,18 +31,22 @@ func nativeRuntimeFixture(t *testing.T) (spaceenv.Context, *container.Details, [
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := func(raw []byte) string { h := sha256.Sum256(raw); return hex.EncodeToString(h[:]) }
-	release, err := openshell.LoadQualifiedRelease(manifest, hash(manifest))
+	release, err := openshell.LoadQualifiedRelease(manifest, nativeFixtureHash(manifest))
 	if err != nil {
 		t.Fatal(err)
 	}
+	return nativeRuntimeFixtureFor(t, release)
+}
+
+func nativeRuntimeFixtureFor(t *testing.T, release openshell.QualifiedRelease) (spaceenv.Context, *container.Details, []byte, []byte) {
+	t.Helper()
 	helper, err := release.Helper(runtime.GOARCH)
 	if err != nil {
 		t.Fatal(err)
 	}
 	current := spaceenv.Context{Space: "trial", DiskMount: "/var/lib/yoloctl/disks/fixture", DiskID: strings.Repeat("1", 32), DiskUUID: "filesystem-id", UID: 1000, GID: 1000, Generation: "new-controller"}
 	binding := openshell.Binding{Space: current.Space, DiskID: current.DiskID, DiskUUID: current.DiskUUID, Box: "fixture", Incarnation: strings.Repeat("2", 32),
-		ControllerGeneration: "old-controller", Qualification: release.Identity(), PolicySHA256: hash([]byte("policy-fixture"))}
+		ControllerGeneration: "old-controller", Qualification: release.Identity(), PolicySHA256: nativeFixtureHash([]byte("policy-fixture"))}
 	in := openshell.BootstrapInput{Binding: binding, UID: 1000, GID: 1000, Workdir: "/workdir/project", ReadOnlyWorkdir: true}
 	launch, err := openshell.NewLaunchConfig(in, release, helper.BinarySHA256, false)
 	if err != nil {
@@ -48,18 +56,10 @@ func nativeRuntimeFixture(t *testing.T) (spaceenv.Context, *container.Details, [
 	if err != nil {
 		t.Fatal(err)
 	}
-	var aux struct {
-		Pins struct {
-			RegoSHA256 string `json:"rego_sha256"`
-		} `json:"pins"`
-	}
-	if err := json.Unmarshal(manifest, &aux); err != nil {
-		t.Fatal(err)
-	}
 	// Fixed public contract fixture for the generation/session binding. The
 	// production validator is still exercised on every changed identity below.
 	bound, _ := json.Marshal(binding)
-	digest := hash(append([]byte("yoloctl-openshell-bootstrap-v2\x00"), bound...))
+	digest := nativeFixtureHash(append([]byte("yoloctl-openshell-bootstrap-v2\x00"), bound...))
 	session := "12345678-1234-4234-8234-123456789abc"
 	generationHash := sha256.Sum256([]byte(digest + "\x00" + session))
 	key, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)).Public())
@@ -68,10 +68,10 @@ func nativeRuntimeFixture(t *testing.T) (spaceenv.Context, *container.Details, [
 	}
 	record := openshell.RuntimeRecord{Launch: launch, Generation: "g" + hex.EncodeToString(generationHash[:24]), SessionID: session, Artifacts: platform, Files: map[string]string{}, SSHHostPublicKey: string(ssh.MarshalAuthorizedKey(key))}
 	for _, name := range []string{"boundary/bootstrap.json", "boundary/server.crt", "boundary/server.key", "supervisor/runtime-descriptor.json", "supervisor/auth.json", "supervisor/policy.yaml", "supervisor/sandbox-policy.rego", "status/activation.key"} {
-		record.Files[name] = hash([]byte("file-fixture-" + name))
+		record.Files[name] = nativeFixtureHash([]byte("file-fixture-" + name))
 	}
 	record.Files["supervisor/policy.yaml"] = binding.PolicySHA256
-	record.Files["supervisor/sandbox-policy.rego"] = aux.Pins.RegoSHA256
+	record.Files["supervisor/sandbox-policy.rego"] = release.RegoSHA256()
 	raw, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func nativeRuntimeFixture(t *testing.T) (spaceenv.Context, *container.Details, [
 		Mounts: []container.DetailMount{{Source: helperPath, Destination: openshell.HelperDirectory, ReadOnly: true}, {Source: runtimePath, Destination: openshell.ArtifactProjection, ReadOnly: true},
 			{Source: control, Destination: openshell.NativeProjection}, {Source: "/fixture/project", Destination: launch.Workdir, ReadOnly: true},
 			{Source: sandbox.SocketDirHost("fixture"), Destination: sandbox.SocketDirContainer}}}
-	return current, details, raw, manifest
+	return current, details, raw, release.Manifest()
 }
 
 func TestNativeRuntimeObservationPreservesExistingGenerationAcrossControllerUpdate(t *testing.T) {
@@ -98,11 +98,61 @@ func TestNativeRuntimeObservationPreservesExistingGenerationAcrossControllerUpda
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkEarlierHelperDrift(t, observed.Release)
 	if observed.Record.Launch.Binding.ControllerGeneration == current.Generation || observed.PID != 42 || observed.StartedAt.IsZero() {
 		t.Fatal("observation rewrote/guessed the recorded runtime instance")
 	}
 	if strings.Contains(observed.String(), "auth.json") || strings.Contains(observed.String(), "bootstrap.json") {
 		t.Fatal("metadata diagnostic exposed private authority paths")
+	}
+}
+
+// Use a recorded helper built from an earlier Rust source. Its on-disk
+// qualification and inspected binds suffice even in a plain, unbundled build.
+func TestNativeRuntimeObservesRecordedRustHelper(t *testing.T) {
+	goManifest, err := os.ReadFile("../openshell/testdata/qualification-fixture.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Pins          openshell.RustReleasePins     `json:"pins"`
+		Qualification openshell.QualificationRecord `json:"qualification"`
+	}
+	if err := json.Unmarshal(goManifest, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc.Pins.Helper.RustcVersion = "rustc recorded fixture"
+	doc.Pins.Helper.Inputs.DependenciesSHA256 = strings.Repeat("3", 64)
+	artifact := doc.Pins.Helper.Platforms[runtime.GOARCH]
+	artifact.BinarySHA256 = strings.Repeat("4", 64)
+	doc.Pins.Helper.Platforms[runtime.GOARCH] = artifact
+	subject, err := json.Marshal(doc.Pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Qualification.SubjectSHA256 = nativeFixtureHash(subject)
+	manifest, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := openshellrelease.LoadRecorded(manifest, nativeFixtureHash(manifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, details, raw, _ := nativeRuntimeFixtureFor(t, release)
+	for _, running := range []bool{true, false} {
+		details.Running = running
+		if !running {
+			details.PID, details.StartedAt = 0, ""
+		}
+		observed, err := validateOpenShellRuntime(current, "fixture", details, raw, manifest)
+		if err != nil || observed.Release.HelperFamily() != "rust" || !bytes.Equal(observed.Release.Manifest(), manifest) || observed.Running != running || observed.Launch.HelperSHA256 != artifact.BinarySHA256 {
+			t.Fatalf("recorded Rust observation, running %v: %v", running, err)
+		}
+		checkEarlierHelperDrift(t, observed.Release)
+	}
+	if _, err := validateOpenShellRuntime(current, "fixture", details, raw, goManifest); err == nil {
+		t.Fatal("Go selection substituted for the recorded Rust manifest")
 	}
 }
 
@@ -176,5 +226,24 @@ func TestNativeRuntimeObservationRejectsMixedDiskProcessBindAndManifest(t *testi
 				t.Fatal("mixed native runtime observation accepted")
 			}
 		})
+	}
+}
+
+// Family changes take precedence even when the installed build is also older.
+func checkEarlierHelperDrift(t *testing.T, release openshell.QualifiedRelease) {
+	t.Helper()
+	for _, saved := range []*HelperFamily{nil, new(HelperFamily("go")), new(HelperFamily("rust"))} {
+		cfg := Config{OpenShellHelper: saved}
+		desired, err := cfg.DeclaredHelperFamily()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "box runs the OpenShell helper of an earlier yoloctl build"
+		if installed := release.HelperFamily(); installed != desired {
+			want = fmt.Sprintf("box uses the %s OpenShell helper and its declaration selects %s", installed, desired)
+		}
+		if got, err := cfg.helperRecreateReason(release); err != nil || got != want {
+			t.Fatalf("upgrade of %s with declaration %v: %q, %v, want %q", release.HelperFamily(), saved, got, err, want)
+		}
 	}
 }

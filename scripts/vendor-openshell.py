@@ -125,7 +125,7 @@ def go_constant(root, name, filename='internal/openshell/release.go'):
 def validate_helper(value, root):
     p = fields(value, HELPER_FIELDS)
     identity = fields(p['inputs'], HELPER_INPUT_FIELDS)
-    recipe = decode(read_regular(root / 'scripts/openshell-helper-recipe.json'))
+    recipe = decode(read_regular(root / 'helpers/openshell-go/_src/scripts/openshell-helper-recipe.json'))
     require(p['protocol'] == go_constant(root, 'HelperProtocol', 'internal/openshell/helper.go'), 'helper protocol differs')
     require(type(identity['schema']) is int and identity['schema'] == recipe['schema'] == 1 and hex_string(identity['source_sha256'], 64), 'missing helper source identity')
     modules = [fields(m, MODULE_FIELDS) for m in identity['modules']]
@@ -407,11 +407,12 @@ def check_helper_proofs(root, helper):
     proof = decode(source_raw)
     require(proof['inputs'] == helper['inputs'] and proof['go_version'] == helper['go_version'] and
             hex_string(proof['toolchain_sha256'], 64), 'helper source/toolchain proof differs')
-    require(proof['recipe_sha256'] == sha(read_regular(root / 'scripts/openshell-helper-recipe.json')) and
+    require(proof['recipe_sha256'] == sha(read_regular(root / 'helpers/openshell-go/_src/scripts/openshell-helper-recipe.json')) and
             proof['builder_sha256'] == sha(read_regular(root / 'scripts/build-openshell-helper.py')) and
             proof['checker_sha256'] == sha(read_regular(root / 'scripts/check-helper-inputs.py')) and
-            proof['inspector_sha256'] == sha(read_regular(root / 'scripts/openshell-helper-inputs.go')), 'helper build recipe changed')
-    require(proof['mutations'] == 'PASS: added/edited production source bound; outside CLI edit unchanged; no make/generate',
+            proof['inspector_sha256'] == sha(read_regular(root / 'helpers/openshell-go/_src/scripts/openshell-helper-inputs.go')), 'helper build recipe changed')
+    require(proof['mutations'] in ('PASS: added/edited production source bound; outside CLI edit unchanged; no make/generate',
+                                   'PASS: plain build binds helper additions and edits and ignores controller and Rust changes'),
             'helper no-make source mutation qualification is missing')
     # Explicit vendor maintenance may compile the input inspector, never the
     # helper or Rust runtime. Ordinary builds/downloads do not invoke this.

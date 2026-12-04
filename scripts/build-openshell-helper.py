@@ -19,6 +19,8 @@ import subprocess
 import tarfile
 import tempfile
 
+from openshell_go_source import staged_source
+
 ROOT = Path(__file__).resolve().parent.parent
 MEMBER = 'yoloctl-openshell-helper'
 
@@ -71,7 +73,7 @@ def archive(binary, destination):
     return {'binary_sha256': sha(raw), 'archive_sha256': sha(destination.read_bytes())}
 
 
-def main():
+def main(source):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True, help='new evidence/output directory')
     parser.add_argument('--native-root', type=Path, required=True, help='verified VM/native filesystem for fresh build caches')
@@ -93,15 +95,15 @@ def main():
             raise ValueError('native root must exist and output must be a new path')
         if shutil.disk_usage(native).free < 4 << 30:
             raise ValueError('native build cache filesystem needs at least 4 GiB free')
-        version = go_run(ROOT, ['env', 'GOVERSION']).strip()
-        goroot = Path(go_run(ROOT, ['env', 'GOROOT']).strip()).resolve(strict=True)
+        version = go_run(source, ['env', 'GOVERSION']).strip()
+        goroot = Path(go_run(source, ['env', 'GOROOT']).strip()).resolve(strict=True)
         if version != args.go_version or toolchain_digest(goroot) != args.toolchain_sha256:
             raise ValueError('Go toolchain differs from frozen request')
         # Download/verify through the module checksum mechanism before reading
         # embedded source bytes. Never permit an unchecked local replacement.
-        go_run(ROOT, ['mod', 'verify'])
+        go_run(source, ['mod', 'verify'])
         cache_used = True
-        baseline = json.loads(go_run(ROOT, ['run', '-buildvcs=false', './scripts/openshell-helper-inputs.go']))
+        baseline = json.loads(go_run(source, ['run', '-buildvcs=false', './scripts/openshell-helper-inputs.go']))
         if baseline['source_sha256'] != args.source_sha256:
             raise ValueError('compiled helper production inputs differ from frozen request')
         output.mkdir(mode=0o700)
@@ -110,11 +112,13 @@ def main():
         checker = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(checker)
         source_proof = checker.check(ROOT, mutations=True)
+        if source_proof['inputs'] != baseline:
+            raise ValueError('helper source proof differs from the build inputs; freeze the current inputs and rerun')
         source_proof.update(go_version=version, toolchain_sha256=args.toolchain_sha256,
-                            recipe_sha256=sha((ROOT / 'scripts/openshell-helper-recipe.json').read_bytes()),
+                            recipe_sha256=sha((source / 'scripts/openshell-helper-recipe.json').read_bytes()),
                             builder_sha256=sha(Path(__file__).read_bytes()),
                             checker_sha256=sha((ROOT / 'scripts/check-helper-inputs.py').read_bytes()),
-                            inspector_sha256=sha((ROOT / 'scripts/openshell-helper-inputs.go').read_bytes()))
+                            inspector_sha256=sha((source / 'scripts/openshell-helper-inputs.go').read_bytes()))
         (output / 'source-proof.json').write_text(json.dumps(source_proof, indent=2, sort_keys=True) + '\n')
         for arch in ('amd64', 'arm64'):
             builds = []
@@ -127,9 +131,10 @@ def main():
                     cache = temporary / 'cache'
                     cache.mkdir(mode=0o700)
                     binary = temporary / MEMBER
-                    go_run(ROOT, ['build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=', '-o', str(binary), './cmd/yoloctl-openshell-helper'],
-                           output / f'{arch}-build-{number}.log', {'GOOS': 'linux', 'GOARCH': arch, 'GOCACHE': str(cache)})
-                    report = json.loads(go_run(ROOT, ['run', '-buildvcs=false', './scripts/openshell-helper-inputs.go', '--binary', str(binary), '--arch', arch],
+                    # Reproduce the build setting recorded in both shipping Go executables.
+                    go_run(source, ['build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=', '-o', str(binary), './cmd/yoloctl-openshell-helper'],
+                           output / f'{arch}-build-{number}.log', {'GOOS': 'linux', 'GOARCH': arch, 'GOCACHE': str(cache), 'GOEXPERIMENT': 'nodwarf5'})
+                    report = json.loads(go_run(source, ['run', '-buildvcs=false', './scripts/openshell-helper-inputs.go', '--binary', str(binary), '--arch', arch],
                                                output / f'{arch}-inspect-{number}.log'))
                     if report['inputs'] != baseline:
                         raise ValueError('helper input identity changed during release build')
@@ -142,9 +147,10 @@ def main():
                      'inputs': baseline, 'builds': builds, 'producer_reports': reports,
                      'source_proof_sha256': sha((output / 'source-proof.json').read_bytes())}
             (output / f'build-proof-{arch}.json').write_text(json.dumps(proof, indent=2, sort_keys=True) + '\n')
-        final = json.loads(go_run(ROOT, ['run', '-buildvcs=false', './scripts/openshell-helper-inputs.go']))
+        with staged_source(ROOT / 'helpers/openshell-go/_src') as current:
+            final = json.loads(go_run(current, ['run', '-buildvcs=false', './scripts/openshell-helper-inputs.go']))
         if final != baseline or toolchain_digest(goroot) != args.toolchain_sha256:
-            raise ValueError('source/toolchain changed during paired release build')
+            raise ValueError('source/toolchain changed during paired release build; freeze the current inputs and rerun')
         completed = True
     except BaseException as error:
         # KeyboardInterrupt/SystemExit and unexpected failures must not pass
@@ -156,7 +162,7 @@ def main():
         # Fresh native build directories above are exact tempfile-owned paths.
         if cache_used:
             try:
-                go_run(ROOT, ['clean', '-cache', '-testcache'], output / 'cache-clean.log' if owned_output else None)
+                go_run(source, ['clean', '-cache', '-testcache'], output / 'cache-clean.log' if owned_output else None)
             except BaseException as error:
                 failure = f'{failure or "build completed"}; cache cleanup failed: {error}'
                 if isinstance(error, KeyboardInterrupt):
@@ -170,4 +176,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    with staged_source() as module:
+        main(module)

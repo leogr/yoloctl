@@ -9,11 +9,12 @@ All mutated files live in one new private temporary source copy.
 import argparse
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+
+from openshell_go_source import staged_source
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -48,11 +49,10 @@ def identity(root):
     return json.loads(run(root, 'go', 'run', '-buildvcs=false', './scripts/openshell-helper-inputs.go'))
 
 
-def check(root, mutations=False):
+def producer_inputs(root):
     recipe = json.loads((root / 'scripts/openshell-helper-recipe.json').read_bytes())
     actual = identity(root)
     closure = {}
-    local_dirs = set()  # every local package directory in the actual closure
     for arch in recipe['architectures']:
         selected = packages(root, arch)
         modules = sorted({p['Module']['Path'] for p in selected if not p.get('Standard') and p.get('Module', {}).get('Path') != 'github.com/leogr/yoloctl'})
@@ -60,8 +60,6 @@ def check(root, mutations=False):
             raise ValueError(f'{arch}: actual helper dependency closure differs: {modules}')
         local = []
         for p in selected:
-            if p.get('Module', {}).get('Path') == 'github.com/leogr/yoloctl':
-                local_dirs.add(Path(p['Dir']).resolve().relative_to(root))
             if p.get('Module', {}).get('Path') != 'github.com/leogr/yoloctl':
                 continue
             directory = Path(p['Dir']).resolve()
@@ -73,105 +71,88 @@ def check(root, mutations=False):
             names = set(p.get('GoFiles', []) + p.get('CgoFiles', []) + p.get('SFiles', []) + p.get('HFiles', []) + p.get('SysoFiles', []))
             local.extend(str(relative / name) for name in names)
         closure[arch] = sorted(local)
-    result = {'inputs': actual, 'actual_local_build_inputs': closure, 'mutations': 'NOT RUN'}
+    return {'inputs': actual, 'actual_local_build_inputs': closure, 'mutations': 'NOT RUN'}
+
+
+def copy_controller_inputs(root, target):
+    # Ask Go for the actual source and embed closure, including any selection
+    # already on disk. No make target or release generator runs in this copy.
+    command = 'scripts/openshell-helper-inputs.go'
+    fields = 'Dir,GoFiles,EmbedFiles,CgoFiles,SFiles,HFiles,SysoFiles'
+    packages = json_stream(run(root, 'go', 'list', '-deps', '-json=' + fields, './' + command))
+    names = {Path(command), Path('go.mod'), Path('go.sum')}
+    for package in packages:
+        directory = Path(package['Dir'])
+        if not directory.is_relative_to(root):
+            continue
+        for key in fields.split(',')[1:]:
+            names.update((directory / f).relative_to(root) for f in package.get(key, []))
+    for name in sorted(names):
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / name, target / name)
+
+
+def check(root, mutations=False):
+    with staged_source(root / 'helpers/openshell-go/_src') as module:
+        result = producer_inputs(module)
+    baseline = result['inputs']
+    if identity(root) != baseline:
+        raise ValueError('controller and isolated helper identify different Go inputs')
     if not mutations:
         return result
     with tempfile.TemporaryDirectory(prefix='yoloctl-helper-inputs-') as temporary:
         target = Path(temporary) / 'source'
-        target.mkdir()
-        # Explicit maintained paths only; no ignored worktrees, caches, .git,
-        # account state or runtime records are copied or scanned.
-        for name in ('go.mod', 'go.sum'):
-            shutil.copyfile(root / name, target / name)
-        for path in root.glob('*.go'):
-            if not path.name.endswith('_test.go'):
-                shutil.copyfile(path, target / path.name)
-        # Exactly the local packages Go selected for the helper (both
-        # architectures), so a new helper import is copied automatically.
-        for relative in sorted(local_dirs):
-            if relative == Path('.'):
-                continue  # root package files are copied above
-            shutil.copytree(root / relative, target / relative, symlinks=True, dirs_exist_ok=True)
-        # Preserve unrelated local module replacements required by go.mod's
-        # graph, without folding their sources into the helper identity.
-        for name in ('third_party/ultraviolet', 'third_party/sftp-v2'):
-            shutil.copytree(root / name, target / name, symlinks=True)
-        (target / 'scripts').mkdir()
-        for name in ('openshell-helper-recipe.json', 'openshell-helper-inputs.go'):
-            shutil.copyfile(root / 'scripts' / name, target / 'scripts' / name)
-        executable = Path(temporary) / 'input-inspector'
+        copy_controller_inputs(root, target)
+        inspector = Path(temporary) / 'inspector'
+        source = target / 'helpers/openshell-go/_src'
+        qualified = (target / 'internal/nativeartifacts/embedded/selection/manifest.json').is_file()
 
-        def compile_identity():
-            run(target, 'go', 'build', '-buildvcs=false', '-o', str(executable), './scripts/openshell-helper-inputs.go')
-            return json.loads(run(target, str(executable)))
+        def compiled():
+            run(target, 'go', 'build', '-buildvcs=false', '-o', str(inspector), './scripts/openshell-helper-inputs.go')
+            actual = json.loads(run(target, str(inspector)))
+            current = None
+            if qualified:
+                check = subprocess.run([inspector, '--check-current'], capture_output=True, text=True)
+                if check.returncode not in (0, 1):
+                    raise ValueError(f'Go qualification check failed: {check.returncode} {check.stderr}')
+                current = check.returncode == 0
+            return actual, current
 
-        baseline = compile_identity()
-        if baseline != actual:
-            raise ValueError('plain build source copy differs from selected inputs')
-        added = target / 'internal/openshell/qualification_added_linux.go'
-        added.write_text('package openshell\nconst qualificationInputMutation = 1\n')
-        changed = compile_identity()
-        if changed == baseline:
-            raise ValueError('plain go build missed a newly added helper production source')
-        added.write_text('package openshell\nconst qualificationInputMutation = 2\n')
-        edited = compile_identity()
-        if edited == changed:
-            raise ValueError('plain go build missed an edited helper production source')
-        # The cold-operator reader imports this production package. Added
-        # files must enter the actual compiled closure without generating a
-        # snapshot, just as they do in the runtime package itself.
-        operator_added = target / 'internal/operator/qualification_operator_added_linux.go'
-        operator_added.write_text('package operator\nconst qualificationOperatorInputMutation = 1\n')
-        operator_changed = compile_identity()
-        if operator_changed == edited:
-            raise ValueError('plain go build missed a newly added operator production source')
-        operator_added.write_text('package operator\nconst qualificationOperatorInputMutation = 2\n')
-        operator_edited = compile_identity()
-        if operator_edited == operator_changed:
-            raise ValueError('plain go build missed an edited operator production source')
-        outside = target / 'cmd/yoloctl'
-        outside.mkdir()
-        (outside / 'qualification_outside.go').write_text('package main\nconst outsideHelperClosure = 1\n')
-        if compile_identity() != operator_edited:
-            raise ValueError('outside-closure CLI edit changed helper source identity')
-        # The production loader and its final manifest/helper hashes must not
-        # become inputs to the helper that the manifest describes. Copy actual
-        # outside source into this private checkout before mutating selection.
-        for name in ('assets/native_openshell.go', 'internal/openshellrelease/release.go'):
-            destination = target / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(root / name, destination)
-        if compile_identity() != operator_edited:
-            raise ValueError('outside release source entered the helper identity')
-        selector = target / 'assets/native_openshell.go'
-        selection = selector.read_text()
-        controls = []
-        for name in ('nativeOpenShellManifest', 'nativeOpenShellManifestSHA256', 'nativeOpenShellRego'):
-            # Source changes to this selection shape must deliberately update
-            # the audit; silently missing a new embed/selector is not proof.
-            pattern = r'(' + name + r'\s*=\s*)("(?:\\.|[^"\\])*"|`[^`]*`)'
-            changed, count = re.subn(pattern, lambda match: match[1] + '"outside-closure-audit"', selection)
-            if count != 1:
-                raise ValueError(f'cannot audit actual compiled selection {name}')
-            selector.write_text(changed)
-            if compile_identity() != operator_edited:
-                raise ValueError(f'outside {name} edit changed helper identity')
-            controls.append(name)
-        loader = target / 'internal/openshellrelease/release.go'
-        loader.write_text(loader.read_text() + '\nconst qualificationOutsideLoaderAudit = 1\n')
-        if compile_identity() != operator_edited:
-            raise ValueError('outside production-loader edit changed helper identity')
-        controls.append('actual production loader source')
-        # These are prospective outside data fixtures, not selected shipping
-        # assets. Final published bytes still need the same audit at release.
-        for name, contents in (('qualification-audit.json', '{"audit":"outside"}'),
-                               ('qualification-audit.rego', 'package outside_audit\n')):
-            (target / 'assets' / name).write_text(contents)
-            if compile_identity() != operator_edited:
-                raise ValueError(f'outside {name} data entered helper identity')
-            controls.append(name + ' (unselected data fixture)')
-        result['outside_release_controls'] = controls
-        result['mutations'] = 'PASS: runtime/operator added/edited production source bound; outside CLI/loader/manifest/hash/Rego edits unchanged; no make/generate'
+        # A previous release may still be selected while we build the next one.
+        # Removing a mutation must restore both the identity and the allocation result.
+        original = compiled()
+        original_inputs, initially_current = original
+        if original_inputs != baseline:
+            raise ValueError('plain build from copied controller inputs differs')
+        for package in ('openshell', 'operator'):
+            added = source / 'internal' / package / 'qualification_added_linux.go'
+            added.write_text(f'package {package}\nconst qualificationMutation = 1\n')
+            changed, accepts_added = compiled()
+            added.write_text(f'package {package}\nconst qualificationMutation = 2\n')
+            edited, accepts_edited = compiled()
+            added.unlink()
+            if initially_current and (accepts_added or accepts_edited):
+                raise ValueError(f'current Go qualification accepted changed {package} inputs')
+            if baseline == changed or edited in (baseline, changed) or compiled() != original:
+                raise ValueError(f'plain controller build missed a {package} source mutation')
+        # These files are part of the controller build. Only changes inside
+        # the Go producer may change its identity or invalidate its selection.
+        for name in ('internal/openshell/release.go', 'helpers/openshell-rust/src/lib.rs',
+                     'assets/native_openshell.go', 'internal/openshellrelease/release.go'):
+            with (target / name).open('a') as f:
+                f.write('\n// outside the Go helper build\n')
+            if compiled() != original:
+                raise ValueError(f'{name} changed the Go helper identity')
+        # A local replacement in the parent changes the controller's linked
+        # build info without downloading an alternative dependency version.
+        module = 'golang.org/x/mod'
+        location = run(root, 'go', 'list', '-m', '-f', '{{.Dir}}', module).strip()
+        run(target, 'go', 'mod', 'edit', f'-replace={module}={location}')
+        if compiled() != original:
+            raise ValueError('a controller module replacement changed the Go helper identity')
+        result['qualified_selection_checked'] = qualified
+        result['selection_current_at_baseline'] = initially_current
+        result['mutations'] = 'PASS: plain build binds helper additions and edits and ignores controller and Rust changes'
     return result
 
 

@@ -97,7 +97,7 @@ func prepareNative(ctx context.Context, in BootstrapInput, release QualifiedRele
 	if err != nil {
 		return prepared, err
 	}
-	if sha256Hex(policy) != in.Binding.PolicySHA256 || sha256Hex(rego) != release.document.Pins.RegoSHA256 {
+	if sha256Hex(policy) != in.Binding.PolicySHA256 || sha256Hex(rego) != release.pins.RegoSHA256 {
 		return prepared, errors.New("runtime policy/Rego differs from the selected launch qualification")
 	}
 	if err = launch.ValidateWorkspacePolicy(policy); err != nil {
@@ -332,7 +332,7 @@ func (r RuntimeRecord) Validate(release QualifiedRelease, helperSHA256 string) e
 			return errors.New("runtime file qualification is incomplete")
 		}
 	}
-	if r.Files["supervisor/policy.yaml"] != r.Launch.Binding.PolicySHA256 || r.Files["supervisor/sandbox-policy.rego"] != release.document.Pins.RegoSHA256 {
+	if r.Files["supervisor/policy.yaml"] != r.Launch.Binding.PolicySHA256 || r.Files["supervisor/sandbox-policy.rego"] != release.pins.RegoSHA256 {
 		return errors.New("runtime policy file identities differ from the selected launch")
 	}
 	key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(r.SSHHostPublicKey))

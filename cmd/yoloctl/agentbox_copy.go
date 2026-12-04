@@ -340,6 +340,11 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 	if changed("privileged") {
 		opts.Privileged = flags.Privileged
 	}
+	if changed("openshell-helper") {
+		opts.OpenShellHelper = flags.OpenShellHelper
+	} else if !opts.Privileged && src.OpenShellHelper != nil {
+		opts.OpenShellHelper = *src.OpenShellHelper
+	}
 	opts.CPUs = src.Resources.CPUs
 	if changed("cpus") {
 		opts.CPUs = flags.CPUs

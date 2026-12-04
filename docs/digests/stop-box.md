@@ -1,6 +1,7 @@
 # Stop-box: start modes, the main-process launch and old boxes
 
 Verification: `549d46495e13d1814aff3358c3a68fc7463211be` and accompanying changes; endpoint composition `fa98952c5e4b96e47b02211d14cfadaf76df66d0` and accompanying changes; re-read cited sources when changing behavior.
+Go producer references verified against `98fd14d8` and accompanying changes.
 
 [FACT] The fresh reservation that creates a current-runtime box writes a
 `launcher` record (`1\n`, private) beside `origin.json`; an existing box is
@@ -26,8 +27,8 @@ its record) runs the supervisor with `-i --main-exit-marker
 /.openshell/supervisor/run/main-exit --` and the fixed `LauncherScript`, run
 by the first of `/bin/bash --posix -c`, `/usr/bin/bash --posix -c`, `/bin/sh
 -c` that is an executable regular file in the container (upstream's shell
-order); others keep `sleep infinity`. The helper's source closure embeds
-`internal/mainlaunch`. [12](#source-12) [13](#source-13)
+order); others keep `sleep infinity`. The Go helper builds its launcher from
+`helpers/openshell-go/_src/internal/mainlaunch`. [12](#source-12) [13](#source-13)
 
 [FACT] The launcher (no `mkfifo` → `sleep infinity`) makes a 0700 directory
 and a 0600 FIFO in the box user's home, reads one record and removes both. It
@@ -118,7 +119,7 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 9. <a id="source-9"></a> [cmd/yoloctl/session_identity_test.go](../../cmd/yoloctl/session_identity_test.go#L1) — `TestTrackedStoppedBoxRecordsItsLostHolder`.
 10. <a id="source-10"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L1) — `LegacyDaemons`, `LegacyDaemonsNotice`.
 11. <a id="source-11"></a> [cmd/yoloctl/cli_logging.go](../../cmd/yoloctl/cli_logging.go#L1) — the per-load warning.
-12. <a id="source-12"></a> [internal/openshell/launch.go](../../internal/openshell/launch.go#L1) — `MainLauncher`, `SupervisorArgs`, `LauncherShells`, `SupervisorMainExitMarker`; `launch_test.go`.
-13. <a id="source-13"></a> [internal/openshell/launcher_shell_linux.go](../../internal/openshell/launcher_shell_linux.go#L1) — `launcherShell`; `runtime_exec_linux.go`, `prepare_linux.go`; `helperinputs.go`.
-14. <a id="source-14"></a> [internal/mainlaunch/mainlaunch.go](../../internal/mainlaunch/mainlaunch.go#L1) — `LauncherScript`, `HandoverScript`, `Record`, `NewToken`, statuses; `mainlaunch_linux_test.go`.
+12. <a id="source-12"></a> [internal/openshell/launch.go](../../helpers/openshell-go/_src/internal/openshell/launch.go#L1) — `MainLauncher`, `SupervisorArgs`, `LauncherShells`, `SupervisorMainExitMarker`; `launch_test.go`.
+13. <a id="source-13"></a> [internal/openshell/launcher_shell_linux.go](../../helpers/openshell-go/_src/internal/openshell/launcher_shell_linux.go#L1) — `launcherShell`; `runtime_exec_linux.go`, `prepare_linux.go`; `helperinputs.go`.
+14. <a id="source-14"></a> [internal/mainlaunch/mainlaunch.go](../../helpers/openshell-go/_src/internal/mainlaunch/mainlaunch.go#L121) — the Go producer’s `LauncherScript` and its shell tests in `mainlaunch_linux_test.go`.
 15. <a id="source-15"></a> [internal/session/handover.go](../../internal/session/handover.go#L1) — `openMainChannel`, `handOver`, `markMainSession`, `mainChannel.wait`, `mainExitFn`; `holder.go` `RunHolder` (status fallback); `holder_main_test.go` (`TestHolderMainStartStatusFallback`); `internal/openshell/main_exit_read_linux.go` `ReadMainExit` and its tests; `internal/agentbox/launcher_linux.go` `MainRecord`; the refusal record in `tombstone.go`, `unit.go` `ReadVMRefusal`, `cmd/yoloctl/session_client.go` `waitForAttachSocket`, `session_refusal_test.go`.

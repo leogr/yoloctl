@@ -38,7 +38,9 @@ func TestSavedDeclarationErrorExplainsEveryApplyFailure(t *testing.T) {
 func TestSavedReconcileTailExplainsPreflightFailure(t *testing.T) {
 	cause := errors.New("runtime inspection unavailable")
 	previous := preflightManagedReconcile
-	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config, bool) error { return cause }
+	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) {
+		return nil, cause
+	}
 	t.Cleanup(func() { preflightManagedReconcile = previous })
 	cfg := &agentbox.Config{Name: "coder", Space: "work"}
 	got := reconcileAndPrint(t.Context(), nil, io.Discard, nil, cfg, cfg.Name)
@@ -104,7 +106,9 @@ func TestBoxSetSavedPermissionRemovalFailure(t *testing.T) {
 	path := seedSetBox(t, "fs.workdir.write")
 	cause := errors.New("preflight unavailable")
 	previous := preflightManagedReconcile
-	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config, bool) error { return cause }
+	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) {
+		return nil, cause
+	}
 	t.Cleanup(func() { preflightManagedReconcile = previous })
 	readonly := true
 	err := runSet(t.Context(), io.Discard, "default", "coder", setOptions{ReadOnly: &readonly})
@@ -162,7 +166,9 @@ func TestBoxEditSavedPermissionRemovalFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			cause := errors.New("runtime preflight unavailable")
-			preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config, bool) error { return cause }
+			preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) {
+				return nil, cause
+			}
 			var err error
 			if native {
 				before, marshalErr := yaml.Marshal(f.cfg)

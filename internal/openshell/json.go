@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
+	"strings"
 )
 
 // checkJSONKeys closes encoding/json's duplicate-field last-value-wins path
@@ -67,6 +69,66 @@ func checkJSONKeys(raw []byte) error {
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("trailing OpenShell JSON data")
+	}
+	return nil
+}
+
+// Preserve the exact reviewed raw/pretty encoding while refusing case-folded
+// aliases at every structured manifest field. No decode-and-rewrite occurs.
+// Dynamic map keys retain their actual release schema validation in Load.
+func checkManifestFields(raw []byte, kind reflect.Type, depth int) error {
+	if depth > 32 {
+		return errors.New("qualification manifest exceeds field depth")
+	}
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return errors.New("null qualification manifest field")
+	}
+	switch kind.Kind() {
+	case reflect.Struct:
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+		allowed := map[string]reflect.Type{}
+		for _, field := range reflect.VisibleFields(kind) {
+			name := strings.Split(field.Tag.Get("json"), ",")[0]
+			if field.PkgPath != "" || name == "-" || (field.Anonymous && name == "") {
+				continue
+			}
+			if name == "" {
+				name = field.Name
+			}
+			allowed[name] = field.Type
+		}
+		for name, value := range fields {
+			field, ok := allowed[name]
+			if !ok {
+				return errors.New("unknown or aliased qualification manifest field")
+			}
+			if err := checkManifestFields(value, field, depth+1); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+		for _, value := range fields {
+			if err := checkManifestFields(value, kind.Elem(), depth+1); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		var values []json.RawMessage
+		if err := json.Unmarshal(raw, &values); err != nil {
+			return err
+		}
+		for _, value := range values {
+			if err := checkManifestFields(value, kind.Elem(), depth+1); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

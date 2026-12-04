@@ -149,7 +149,8 @@ func TestManagedRecreateQualifiesActualReplacementBeforeHolder(t *testing.T) {
 	for _, refusal := range []bool{false, true} {
 		t.Run(map[bool]string{false: "qualified", true: "refused"}[refusal], func(t *testing.T) {
 			want := errors.New("selected image or helper not qualified")
-			cfg := &agentbox.Config{Name: "coder"}
+			rust := agentbox.HelperFamily("rust")
+			cfg := &agentbox.Config{Name: "coder", OpenShellHelper: &rust}
 			policy := []byte("actual desired policy")
 			var calls []string
 			inner := &qualifiedRecreateInner{
@@ -172,7 +173,15 @@ func TestManagedRecreateQualifiesActualReplacementBeforeHolder(t *testing.T) {
 					return nil
 				},
 			}
-			a := managedApplier{inner: inner,
+			a := managedApplier{inner: &fakeManagedInner{},
+				selectCreation: func(c *agentbox.Config) (agentbox.Applier, error) {
+					family, err := c.DeclaredHelperFamily()
+					if err != nil || family != "rust" {
+						t.Fatal("wrong replacement selection", family, err)
+					}
+					calls = append(calls, family)
+					return inner, nil
+				},
 				prepareRecreate: func(context.Context) error { calls = append(calls, "pool"); return nil },
 				cleanup: func(context.Context, *agentbox.Config) (bool, error) {
 					calls = append(calls, "holder")
@@ -181,10 +190,10 @@ func TestManagedRecreateQualifiesActualReplacementBeforeHolder(t *testing.T) {
 			}
 			err := a.Recreate(t.Context(), cfg, policy)
 			if refusal {
-				if !errors.Is(err, want) || !slices.Equal(calls, []string{"pool", "qualify"}) {
+				if !errors.Is(err, want) || !slices.Equal(calls, []string{"rust", "pool", "qualify"}) {
 					t.Fatal("refusal ended holder or replaced runtime", err, calls)
 				}
-			} else if err != nil || !slices.Equal(calls, []string{"pool", "qualify", "holder", "replace"}) {
+			} else if err != nil || !slices.Equal(calls, []string{"rust", "pool", "qualify", "holder", "replace"}) {
 				t.Fatal("replacement ordering", err, calls)
 			}
 			if string(policy) != "actual desired policy" {
@@ -219,7 +228,15 @@ func TestManagedRecreateCreatesWhenContainerIsMissing(t *testing.T) {
 	inner := &fakeManagedInner{}
 	calls := []string{}
 	applier := managedApplier{
-		inner: inner,
+		inner: &fakeManagedInner{},
+		selectCreation: func(c *agentbox.Config) (agentbox.Applier, error) {
+			family, err := c.DeclaredHelperFamily()
+			if err != nil {
+				return nil, err
+			}
+			calls = append(calls, family)
+			return inner, nil
+		},
 		inspect: func(context.Context, string) (*container.Details, error) {
 			return nil, errors.New(`inspect coder: exit status 1 (time="..." level=fatal msg="1 errors:\nno such object: coder")`)
 		},
@@ -231,7 +248,7 @@ func TestManagedRecreateCreatesWhenContainerIsMissing(t *testing.T) {
 	if err := applier.Recreate(context.Background(), &agentbox.Config{Name: "coder"}, []byte("policy")); err != nil {
 		t.Fatal(err)
 	}
-	if calls = append(calls, inner.calls...); !slices.Equal(calls, []string{"cleanup:coder", "create"}) {
+	if calls = append(calls, inner.calls...); !slices.Equal(calls, []string{"go", "cleanup:coder", "create"}) {
 		t.Fatalf("calls = %v, want [cleanup:coder create]", calls)
 	}
 	// Any other inspect failure still stops the recreate before effects.

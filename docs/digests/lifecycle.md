@@ -1,6 +1,7 @@
 # Reconcile, native locks and space lifecycle
 
 Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes.
+Go producer references verified against `98fd14d8` and accompanying changes.
 
 Native stop and smoke verified against `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba`
 and accompanying changes.
@@ -122,9 +123,9 @@ physical power loss.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L197-L220) — Diff and recreateReason.
-2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L76-L232) — `Inspect` and `liveWorkdirMount`, lines 76–229.
-3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L278) — managed session cleanup.
+1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L204-L232) — Diff and recreateReason.
+2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L76-L227) — `Inspect` and `liveWorkdirMount`, lines 76–229.
+3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L274) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L40) — SSH readiness and container exit probe.
 5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native setup locks and streaming release.
 6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L17-L48) — stable lock, wait notification and cancellation.
@@ -142,13 +143,13 @@ physical power loss.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.
 18. <a id="source-18"></a> [internal/sandbox/stop_test.go](../../internal/sandbox/stop_test.go#L18) — SSH request, timeout and fallback tests.
 19. <a id="source-19"></a> [OpenShell v0.0.72 process runner](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/run.rs) — supervised entrypoint wait/cleanup.
-20. <a id="source-20"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2285) — `newAgentboxDestroyCmd` requires `RuntimeInventory` before teardown.
+20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L48-L54) — `newAgentboxDestroyCmd` requires `RuntimeInventory` before teardown.
 21. <a id="source-21"></a> [cmd/yoloctl/agentbox_test.go](../../cmd/yoloctl/agentbox_test.go#L30) — `TestAgentboxDestroyUncertainRuntimePreservesDeclaration`: inventory failures, force/keep-manifest combinations.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L20) — convergence, drift and refusal.
 23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L657-L768) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
-25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L91) — `ReconcileForStart`, `CheckStart`, shared planning.
+25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
 26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L798) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L24) — early/late drift refusal and teardown ordering.
 
@@ -159,13 +160,13 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L804) — `reconcileAndPrint`.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L815) — `reconcileAndPrint`.
 35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L256) — saved declaration enters the shared reconcile tail.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
-37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L423) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
+37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L435) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
 38. <a id="source-38"></a> [Native engine stop](../../internal/agentbox/openshell_stop_linux.go#L279-L284) — exact container ID.
-39. <a id="source-39"></a> [PID 1 signal and cleanup](../../internal/openshell/runtime_main_linux.go#L40-L80) — TERM handling, child reaping and final status.
-40. <a id="source-40"></a> [Helper exit code](../../internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.
-41. <a id="source-41"></a> [Generation status](../../internal/openshell/runtime_status_linux.go#L81-L114) — child wait results and the retained observation.
+39. <a id="source-39"></a> [PID 1 signal and cleanup](../../helpers/openshell-go/_src/internal/openshell/runtime_main_linux.go#L40-L80) — TERM handling, child reaping and final status.
+40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.
+41. <a id="source-41"></a> [Generation status](../../helpers/openshell-go/_src/internal/openshell/runtime_status_linux.go#L81-L114) — child wait results and the retained observation.

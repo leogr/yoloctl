@@ -47,24 +47,24 @@ func InspectOpenShellRuntime(ctx context.Context, client *container.Client, name
 	return inspectOpenShellRuntime(ctx, client, name, name)
 }
 
-// OpenShellHelperNeedsRecreate reads the helper identity for an upgrade's
-// already-inspected container. Pre-native and privileged boxes have no
-// separate OpenShell helper to compare.
-func OpenShellHelperNeedsRecreate(ctx context.Context, client *container.Client, details *container.Details) (bool, error) {
+// OpenShellHelperRecreateReason compares the inspected native release with
+// the saved declaration for an explicit upgrade. Pre-native and privileged
+// containers have no separate helper to compare.
+func (c *Config) OpenShellHelperRecreateReason(ctx context.Context, client *container.Client, details *container.Details) (string, error) {
 	if details == nil || !nativeLowerHex(details.ID, 32) {
-		return false, errors.New("OpenShell helper check lacks its inspected container ID")
+		return "", errors.New("OpenShell helper check lacks its inspected container ID")
 	}
 	if !hasOpenShellRuntimeSignals(details) {
-		return false, nil
+		return "", nil
 	}
 	observed, err := inspectOpenShellRuntime(ctx, client, details.Name, details.ID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if err := sameNativePolicyObservation(details, observed); err != nil {
-		return false, err
+		return "", err
 	}
-	return openshellrelease.EarlierHelper(observed.Release)
+	return c.helperRecreateReason(observed.Release)
 }
 
 // selector is the create acknowledgement CID in the startup transaction.
@@ -166,7 +166,7 @@ func validateOpenShellRuntime(current spaceenv.Context, name string, details *co
 		return OpenShellRuntime{}, errors.New("runtime container/control identity differs from native space/box")
 	}
 	// The box's own recorded release, which may be an earlier source.
-	release, err := openshell.LoadRecordedRelease(manifest, launch.Qualification)
+	release, err := openshellrelease.LoadRecorded(manifest, launch.Qualification)
 	if err != nil {
 		return OpenShellRuntime{}, err
 	}
@@ -237,3 +237,18 @@ func (r OpenShellRuntime) String() string {
 	return fmt.Sprintf("OpenShell runtime metadata %s/%s (not launch authority)", r.Record.Launch.Binding.Box, r.Record.Generation)
 }
 func (r OpenShellRuntime) GoString() string { return r.String() }
+
+func (c *Config) helperRecreateReason(installed openshell.QualifiedRelease) (string, error) {
+	desired, err := c.DeclaredHelperFamily()
+	if err != nil {
+		return "", err
+	}
+	if reason := HelperFamilyChange(desired, installed.HelperFamily()); reason != "" {
+		return reason, nil
+	}
+	earlier, err := openshellrelease.EarlierHelper(installed)
+	if err != nil || !earlier {
+		return "", err
+	}
+	return "box runs the OpenShell helper of an earlier yoloctl build", nil
+}

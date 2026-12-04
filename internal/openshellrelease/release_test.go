@@ -10,52 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	helperinputs "github.com/leogr/yoloctl"
 	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/nativeartifacts"
 	"github.com/leogr/yoloctl/internal/openshell"
 )
-
-func TestEarlierHelperMatchesCompiledSourceAndDependencies(t *testing.T) {
-	raw, hash, _ := fixtureSelection(t, nil)
-	release, err := openshell.LoadQualifiedRelease(raw, hash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pins, err := releasePins(release)
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous := compiledHelperInputs
-	t.Cleanup(func() { compiledHelperInputs = previous })
-	for _, tt := range []struct {
-		name string
-		edit func(*helperinputs.Identity)
-		old  bool
-	}{
-		{name: "same source and dependencies"},
-		{name: "different source", edit: func(id *helperinputs.Identity) { id.SourceSHA256 += "0" }, old: true},
-		{name: "different dependency", edit: func(id *helperinputs.Identity) { id.Modules[0].Version += "-other" }, old: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			current := pins.Helper.Inputs
-			current.Modules = append([]helperinputs.Module(nil), current.Modules...)
-			if tt.edit != nil {
-				tt.edit(&current)
-			}
-			compiledHelperInputs = func() (helperinputs.Identity, error) { return current, nil }
-			got, err := EarlierHelper(release)
-			if got != tt.old || err != nil {
-				t.Fatalf("earlier helper = %v, %v; want %v, nil", got, err, tt.old)
-			}
-		})
-	}
-	unavailable := errors.New("compiled inputs unavailable")
-	compiledHelperInputs = func() (helperinputs.Identity, error) { return helperinputs.Identity{}, unavailable }
-	if old, err := EarlierHelper(release); old || !errors.Is(err, unavailable) {
-		t.Fatalf("unavailable inputs classified as drift: %v, %v", old, err)
-	}
-}
 
 func testHash(raw []byte) string {
 	digest := sha256.Sum256(raw)
@@ -171,7 +129,7 @@ func TestCompiledNativeReleasePrivateSelectionChecksTrustRegoAndSource(t *testin
 			case "missing checker":
 				check = nil
 			}
-			release, paired, err := loadSelection(raw, hash, rego, check)
+			release, paired, err := loadSelection("go", raw, hash, rego, check)
 			if failure == "" {
 				if err != nil || release.Identity() != hash || !bytes.Equal(paired, rego) || sourceCalls != 1 {
 					t.Fatalf("paired selection failed: %q %v %v calls=%d", release.Identity(), paired, err, sourceCalls)
@@ -208,9 +166,47 @@ func TestCompiledNativeReleaseRefusesIncompletePlatformOrProtocol(t *testing.T) 
 	} {
 		raw, hash, rego := fixtureSelection(t, mutate)
 		check := func(openshell.QualifiedRelease) error { t.Fatal("source checked invalid release"); return nil }
-		release, paired, err := loadSelection(raw, hash, rego, check)
+		release, paired, err := loadSelection("go", raw, hash, rego, check)
 		if err == nil || release.Identity() != "" || paired != nil {
 			t.Fatal("incomplete release became qualified", err)
 		}
+	}
+}
+
+func TestLoadPublishedRustSelection(t *testing.T) {
+	raw, hash, rego, err := nativeartifacts.RustSelection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, paired, err := LoadForFamily("rust")
+	if len(raw) == 0 && hash == "" {
+		if !errors.Is(err, ErrUnavailable) || got.Identity() != "" || paired != nil {
+			t.Fatalf("missing Rust selection: %q, %v", got.Identity(), err)
+		}
+		return
+	}
+	selected, checkErr := openshell.LoadSelectedRelease(raw, hash, "rust", compiledRustInputs)
+	if checkErr != nil {
+		t.Fatal(checkErr)
+	}
+	old, checkErr := EarlierHelper(selected)
+	if checkErr != nil {
+		t.Fatal(checkErr)
+	}
+	if old {
+		if err == nil || got.Identity() != "" || paired != nil {
+			t.Fatal("selected stale Rust inputs for allocation")
+		}
+		return
+	}
+	if err != nil || got.HelperFamily() != "rust" || got.Identity() != hash || !bytes.Equal(paired, rego) || !bytes.Equal(got.Manifest(), raw) {
+		t.Fatalf("published Rust selection %q, error %v", got.Identity(), err)
+	}
+}
+
+func TestExplicitHelperFamilyRejectsUnknown(t *testing.T) {
+	release, rego, err := LoadForFamily("other")
+	if err == nil || release.Identity() != "" || rego != nil {
+		t.Fatal("unknown selection acquired a release")
 	}
 }

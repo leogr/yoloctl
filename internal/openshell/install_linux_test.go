@@ -173,11 +173,14 @@ func TestInstallFailureNeverPublishesOrLeaksStagedFiles(t *testing.T) {
 				rego = []byte("changed")
 			}
 			if failure == "wrong-hash" {
-				url := release.document.Pins.Platforms["amd64"].Supervisor.URL
+				url := release.pins.Platforms["amd64"].Supervisor.URL
 				archives[url] = append(append([]byte(nil), archives[url]...), 'x')
 			}
 			if failure == "wrong-architecture" {
-				d := release.document
+				var d releaseDocument
+				if err := json.Unmarshal(release.Manifest(), &d); err != nil {
+					t.Fatal(err)
+				}
 				amd64, arm64 := d.Pins.Platforms["amd64"], d.Pins.Platforms["arm64"]
 				amd64.Boundary = arm64.Boundary
 				d.Pins.Platforms["amd64"] = amd64

@@ -86,6 +86,7 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	cpuProbes := stubHostCPU(t, resources.HostCPU{Logical: 64}, nil)
 	opts := shellOpts("shell", "none")
 	opts.Space = "original"
+	opts.OpenShellHelper = "rust"
 	opts.Features = []string{"yolo.chat.skill"}
 	opts.SessionCommand = []string{"aircd", "serve", "--config", "/workdir/chat with spaces,commas/server.toml"}
 	opts.workdir, _, err = agentbox.NewHostWorkdir(old)
@@ -136,7 +137,7 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 		t.Fatal("mapping missing", boot, seed.Settings)
 	}
 	restored, err := agentbox.ParseManifest(seed.Boxes["shell"])
-	if err != nil || restored.Workdir.Canonical != next {
+	if err != nil || restored.Workdir.Canonical != next || restored.OpenShellHelper == nil || *restored.OpenShellHelper != "rust" {
 		t.Fatal("box mapping", restored, err)
 	}
 	if !slices.Equal(restored.Features, opts.Features) || !slices.Equal(restored.SessionCommand, opts.SessionCommand) {

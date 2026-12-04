@@ -27,7 +27,7 @@ func TestHelperProducerRealTrimpathBinaries(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 		defer cancel()
 		name := filepath.Join(t.TempDir(), "producer-fixture")
-		cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w -buildid=", "-o", name, target)
+		cmd := exec.CommandContext(ctx, "python3", "scripts/openshell_go_source.py", "go", "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w -buildid=", "-o", name, target)
 		cmd.Dir = root
 		for _, env := range os.Environ() {
 			key, _, _ := strings.Cut(env, "=")

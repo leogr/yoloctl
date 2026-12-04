@@ -2,8 +2,10 @@ package openshell
 
 import (
 	"encoding/json"
-	"strings"
+	"errors"
 	"testing"
+
+	helperinputs "github.com/leogr/yoloctl"
 )
 
 func TestHelperPinCannotBeOmittedEvenWithRewrittenSubject(t *testing.T) {
@@ -26,20 +28,12 @@ func TestHelperPinCannotBeOmittedEvenWithRewrittenSubject(t *testing.T) {
 	}
 }
 
-func TestCompiledSourceBindingRefusesStaleHelper(t *testing.T) {
+func TestQualifiedReleaseRetainsOwnManifest(t *testing.T) {
 	d := releaseFixture(t)
 	raw, _ := json.Marshal(d)
 	r, err := LoadQualifiedRelease(raw, sha256Hex(raw))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if err := r.validateHelperInputs(d.Pins.Helper.Inputs); err != nil {
-		t.Fatal(err)
-	}
-	changed := d.Pins.Helper.Inputs
-	changed.SourceSHA256 = strings.Repeat("c", 64)
-	if err := r.validateHelperInputs(changed); err == nil {
-		t.Fatal("stale helper source accepted")
 	}
 	copy := r.Manifest()
 	copy[0] = 'x'
@@ -91,5 +85,47 @@ func TestHelperSourceCheckForNewAndExistingBoxes(t *testing.T) {
 	}
 	if err := r.checkHelperSourceFor("chat"); err != nil || len(boxes) != 1 {
 		t.Fatal("existing box from an earlier build was refused", err, boxes)
+	}
+}
+
+func TestEarlierHelperMatchesCompiledSourceAndDependencies(t *testing.T) {
+	d := releaseFixture(t)
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := LoadQualifiedRelease(raw, sha256Hex(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pins := d.Pins
+	previous := compiledGoHelperInputs
+	t.Cleanup(func() { compiledGoHelperInputs = previous })
+	for _, tt := range []struct {
+		name string
+		edit func(*helperinputs.Identity)
+		old  bool
+	}{
+		{name: "same source and dependencies"},
+		{name: "different source", edit: func(id *helperinputs.Identity) { id.SourceSHA256 += "0" }, old: true},
+		{name: "different dependency", edit: func(id *helperinputs.Identity) { id.Modules[0].Version += "-other" }, old: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			current := pins.Helper.Inputs
+			current.Modules = append([]helperinputs.Module(nil), current.Modules...)
+			if tt.edit != nil {
+				tt.edit(&current)
+			}
+			compiledGoHelperInputs = func() (helperinputs.Identity, error) { return current, nil }
+			got, err := release.EarlierHelper()
+			if got != tt.old || err != nil {
+				t.Fatalf("earlier helper = %v, %v; want %v, nil", got, err, tt.old)
+			}
+		})
+	}
+	unavailable := errors.New("compiled inputs unavailable")
+	compiledGoHelperInputs = func() (helperinputs.Identity, error) { return helperinputs.Identity{}, unavailable }
+	if old, err := release.EarlierHelper(); old || !errors.Is(err, unavailable) {
+		t.Fatalf("unavailable inputs classified as drift: %v, %v", old, err)
 	}
 }

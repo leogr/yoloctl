@@ -10,17 +10,28 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-func (a LiveApplier) nativeCreationPrerequisite(ctx context.Context) error {
+var errNativeInfrastructure = errors.New("native runtime preparation requires admitted VM-root infrastructure")
+
+// CheckNativeStorage verifies the controller identity, space and disk before
+// preparing common box state for either an existing or a new container.
+func (a LiveApplier) CheckNativeStorage(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 || a.VerifyStorage == nil || a.Client == nil || a.nativeCreation == nil {
-		return errors.New("native creation qualification requires admitted VM-root infrastructure")
+	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 || a.VerifyStorage == nil || a.Client == nil {
+		return errNativeInfrastructure
 	}
 	if err := spaceenv.RequireSpace(a.Client.Env()); err != nil {
 		return err
 	}
-	if err := a.VerifyStorage(ctx); err != nil {
+	return a.VerifyStorage(ctx)
+}
+
+func (a LiveApplier) nativeCreationPrerequisite(ctx context.Context) error {
+	if a.nativeCreation == nil {
+		return errors.New("native creation release is missing")
+	}
+	if err := a.CheckNativeStorage(ctx); err != nil {
 		return err
 	}
 	if a.nativeCreation.release.Identity() == "" {

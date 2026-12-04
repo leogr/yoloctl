@@ -3,11 +3,9 @@ package openshell
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
-	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -223,13 +221,7 @@ func readNativeHistoricalManifest(file *os.File) ([]byte, error) {
 	return raw, nil
 }
 func validateNativeHistoricalManifest(raw []byte, origin containerOrigin) (QualifiedRelease, error) {
-	if err := checkJSONKeys(raw); err != nil {
-		return QualifiedRelease{}, err
-	}
-	if err := checkNativeHistoricalFields(raw, reflect.TypeFor[releaseDocument](), 0); err != nil {
-		return QualifiedRelease{}, err
-	}
-	release, err := LoadRecordedRelease(raw, origin.Qualification)
+	release, err := LoadRecordedRelease(raw, origin.Qualification, nil)
 	if err != nil {
 		return QualifiedRelease{}, err
 	}
@@ -249,66 +241,6 @@ func validateNativeHistoricalManifest(raw []byte, origin containerOrigin) (Quali
 	return release, nil // NO ValidateHelperSource/current HelperLaunch fabrication
 }
 
-// Preserve the exact reviewed raw/pretty encoding while refusing case-folded
-// aliases at every structured manifest field. No decode-and-rewrite occurs.
-// Dynamic map keys retain their actual release schema validation in Load.
-func checkNativeHistoricalFields(raw []byte, kind reflect.Type, depth int) error {
-	if depth > 32 {
-		return errors.New("historical manifest exceeds field depth")
-	}
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return errors.New("null historical manifest field")
-	}
-	switch kind.Kind() {
-	case reflect.Struct:
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			return err
-		}
-		allowed := map[string]reflect.Type{}
-		for i := 0; i < kind.NumField(); i++ {
-			field := kind.Field(i)
-			name := strings.Split(field.Tag.Get("json"), ",")[0]
-			if field.PkgPath != "" || name == "-" {
-				continue
-			}
-			if name == "" {
-				name = field.Name
-			}
-			allowed[name] = field.Type
-		}
-		for name, value := range fields {
-			field, ok := allowed[name]
-			if !ok {
-				return errors.New("unknown or aliased historical manifest field")
-			}
-			if err := checkNativeHistoricalFields(value, field, depth+1); err != nil {
-				return err
-			}
-		}
-	case reflect.Map:
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			return err
-		}
-		for _, value := range fields {
-			if err := checkNativeHistoricalFields(value, kind.Elem(), depth+1); err != nil {
-				return err
-			}
-		}
-	case reflect.Slice, reflect.Array:
-		var values []json.RawMessage
-		if err := json.Unmarshal(raw, &values); err != nil {
-			return err
-		}
-		for _, value := range values {
-			if err := checkNativeHistoricalFields(value, kind.Elem(), depth+1); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
 func (p *nativeHistoricalRelease) usable(ctx context.Context) error {
 	if p == nil || p.closed || p.lifetime == nil || p.verifyCurrent == nil || p.checkBoundary == nil {
 		return errors.New("historical document observation unavailable/closed")

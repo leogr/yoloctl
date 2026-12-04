@@ -2,6 +2,7 @@ package agentbox
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -596,4 +597,52 @@ func marshalForTest(c *Config) (string, error) {
 		return "", err
 	}
 	return string(out), nil
+}
+
+func TestDeclaredOpenShellHelperRoundTrip(t *testing.T) {
+	header := fmt.Sprintf("schema_version: %d\n", SchemaVersion)
+	for _, tc := range []struct {
+		input, family   string
+		explicit, valid bool
+	}{
+		{"", "go", false, true},
+		{"openshell_helper: go", "go", true, true},
+		{"openshell_helper: rust", "rust", true, true},
+		{"privileged: true", "", false, true},
+		{"openshell_helper: go\nprivileged: true", "", true, false},
+		{"openshell_helper: rust\nprivileged: true", "", true, false},
+		{"openshell_helper: null", "", false, false},
+		{"openshell_helper: ''", "", false, false},
+		{"openshell_helper: Rust", "", false, false},
+		{"openshell_helper: /bin/helper", "", false, false},
+		{"openshell_helper: [rust]", "", false, false},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			cfg, err := ParseManifest([]byte(header + tc.input))
+			if !tc.valid {
+				if err == nil {
+					t.Fatal("accepted invalid helper choice")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			family, err := cfg.DeclaredHelperFamily()
+			if err != nil || family != tc.family {
+				t.Fatalf("family = %q, error %v", family, err)
+			}
+			out, err := yaml.Marshal(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(out), "openshell_helper:") != tc.explicit {
+				t.Fatalf("field presence changed: %s", out)
+			}
+			again, err := ParseManifest(out)
+			if err != nil || !reflect.DeepEqual(cfg.OpenShellHelper, again.OpenShellHelper) {
+				t.Fatal("lost explicit selection on round trip", err)
+			}
+		})
+	}
 }

@@ -5,10 +5,11 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-// Only an actual new allocation/replacement selects the new default. Existing
+// Only an actual new allocation/replacement selects the declared family. Existing
 // containers continue through their inspected recorded-generation start path.
 func defaultCreationContext(ctx context.Context, cfg *agentbox.Config) context.Context {
 	if cfg != nil && !cfg.Privileged && spaceenv.Native() {
@@ -24,7 +25,8 @@ func qualifyDefaultNativeCreation(ctx context.Context, client *container.Client,
 	if err := checkDefaultNativeCreation(cfg); err != nil {
 		return true, err
 	}
-	a, err := defaultCreationApplier(client)
+	base := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+	a, err := base.ForNativeCreation(cfg)
 	if err != nil {
 		return true, err
 	}
@@ -45,4 +47,36 @@ func checkDefaultNativeCreation(cfg *agentbox.Config) error {
 	}
 	_, err := agentbox.OperatorEnabled(cfg)
 	return err
+}
+
+func checkAgentboxRuntimePreparation(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) (runtimePreparation, error) {
+	if err := agentbox.ValidateCacheDeclaration(cfg); err != nil {
+		return runtimePreparation{}, err
+	}
+	if err := warmBoxBeforeEffects(ctx, c, cfg, persisted); err != nil {
+		return runtimePreparation{}, err
+	}
+	return validateAgentboxRuntime(ctx, c, cfg, persisted)
+}
+
+// Normalize the declaration and retain the image before inspecting the box.
+// The resulting strategy determines whether common preparation needs a new
+// helper. Restart verifies its recorded generation through the managed applier.
+func prepareReconcileRuntime(ctx context.Context, c *container.Client, cfg *agentbox.Config, verifyExistingStorage func(context.Context) error) (func(bool) error, error) {
+	ctx = defaultCreationContext(ctx, cfg)
+	prep, err := checkAgentboxRuntimePreparation(ctx, c, cfg, true)
+	if err != nil {
+		return nil, err
+	}
+	return func(allocating bool) error {
+		return finishAgentboxRuntimePreparation(ctx, c, cfg, prep, func(check context.Context, declared *agentbox.Config) (bool, error) {
+			if allocating {
+				return qualifyDefaultNativeCreation(check, c, declared)
+			}
+			if declared.Privileged || !spaceenv.Native() {
+				return false, nil
+			}
+			return true, verifyExistingStorage(check)
+		})
+	}, nil
 }

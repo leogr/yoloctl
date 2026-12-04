@@ -102,7 +102,7 @@ func readProjectedQualification(launch HelperLaunch) (QualifiedRelease, error) {
 	if !ok {
 		return QualifiedRelease{}, errors.New("helper producer information is unavailable")
 	}
-	if err := validateStaticHelperBuild(info, release.document.Pins.Helper.GoVersion, runtime.GOARCH); err != nil {
+	if err := validateStaticHelperBuild(info, release.goHelper.GoVersion, runtime.GOARCH); err != nil {
 		return QualifiedRelease{}, err
 	}
 	return release, nil

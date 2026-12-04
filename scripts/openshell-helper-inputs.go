@@ -1,8 +1,6 @@
 //go:build ignore
 
-// Maintenance inspector only. It compiles the same dependency closure to read
-// its embedded production source identity; it neither launches a helper nor
-// installs/publishes an artifact. Ordinary builds never invoke this command.
+// Maintenance inspector for embedded producer inputs and qualified helper ELFs.
 package main
 
 import (
@@ -17,11 +15,13 @@ import (
 
 	helperinputs "github.com/leogr/yoloctl"
 	"github.com/leogr/yoloctl/internal/openshell"
+	"github.com/leogr/yoloctl/internal/openshellrelease"
 )
 
 func main() {
 	binary := flag.String("binary", "", "inspect a release binary without executing it")
 	arch := flag.String("arch", "", "expected Linux binary architecture")
+	current := flag.Bool("check-current", false, "verify the compiled Go selection against the controller inputs")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		_, _ = fmt.Fprintln(os.Stderr, "unexpected inspector argument")
@@ -31,6 +31,12 @@ func main() {
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if *current {
+		if _, _, err := openshellrelease.Load(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	if *binary != "" {
 		file, err := os.Open(*binary)

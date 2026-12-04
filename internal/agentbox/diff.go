@@ -108,6 +108,9 @@ type ActualState struct {
 	// restart, which is harmless and easier to reason about than
 	// semantic-equality.
 	PolicyContent []byte
+	// InstalledHelper is the family from the inspected native qualification.
+	// The reporting commands compare it separately from reconcile actions.
+	InstalledHelper string
 
 	// PortForwards enumerates active yoloctl-port-* systemd units
 	// targeting this agentbox, in the resolved Port shape.
@@ -130,6 +133,10 @@ type StateInspector interface {
 // the full set the Applier should end up with; when only live updates
 // are needed, they reflect the symmetric diff.
 type DiffPlan struct {
+	// HelperRecreateReason is reported by read-only views. The installed
+	// helper continues to serve until the person chooses replacement.
+	HelperRecreateReason string
+
 	// ImageRecreateReason independently records recipe-image drift, even when a
 	// stronger recreation reason (for example launch mode) is shown first.
 	ImageRecreateReason string
@@ -195,7 +202,12 @@ func (p DiffPlan) HasChanges() bool {
 // forward (the strategy will have torn them down; keeping the field
 // populated lets Reconcile and downstream callers act uniformly).
 func Diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []byte) DiffPlan {
-	return diff(c, actual, desiredImage, desiredPolicy, false)
+	plan := diff(c, actual, desiredImage, desiredPolicy, false)
+	if actual.InstalledHelper != "" {
+		desired, _ := c.DeclaredHelperFamily() // loaded declarations have passed validation
+		plan.HelperRecreateReason = HelperFamilyChange(desired, actual.InstalledHelper)
+	}
+	return plan
 }
 
 const secretInjectionRecreateReason = "account secret mappings changed; explicit box recreate required"

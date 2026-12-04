@@ -124,7 +124,12 @@ func helperTestRoot(t *testing.T, r QualifiedRelease) *os.File {
 	}
 	t.Cleanup(func() { _ = root.Close() })
 	t.Cleanup(func() {
-		for _, a := range r.document.Pins.Helper.Platforms {
+		for _, arch := range []string{"amd64", "arm64"} {
+			a, err := r.Helper(arch)
+			if err != nil {
+				t.Error(err)
+				continue
+			}
 			_ = os.Chmod(filepath.Join(root.Name(), a.BinarySHA256), 0o700)
 		}
 	})

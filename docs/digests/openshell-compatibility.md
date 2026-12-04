@@ -3,7 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; v0.1.10 runtime and recorded releases at `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes, upstream v0.1.10 `152c59d3178039e3fbb4a5595f9fff7216a6be92` plus `third_party/openshell/patches/`; runtime selection `1d265df` and accompanying changes; mediated signal delivery at `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; its measurement and `signalOnce` at `658ead276` and accompanying changes; main-output backpressure at `fa7a6fe46880fd7232f8ed7eda0e81ccc934d389` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes.
 
 Signal logging verified at `dd108cb9` and accompanying changes. The packaged
-Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`.
+Firecracker comparison used `3016d4e9` and candidate tree `179bfd13`. Helper build inputs verified at `98fd14d8` and accompanying changes.
 
 [FACT] A native space selects the embedded OpenShell v0.1.10 runtime
 (`github.com/ai-openshell/openshell`, with ten yoloctl patches) for every new
@@ -14,6 +14,20 @@ the box with a controller-served native registration (see the safety model below
 The active 0.0.72 pins, the legacy Rego embed and the Lima/Firecracker
 provisioning of `/opt/openshell` were retired with the move to 0.1.6.
 [1](#source-1) [2](#source-2) [17](#source-17) [18](#source-18) [19](#source-19)
+
+[FACT] Ordinary box declarations can select `openshell_helper: go` or
+`rust`. Omission on create selects Go. The create and copy commands accept
+`--openshell-helper`. An ordinary copy inherits the source choice. A privileged
+copy omits it. Changing an ordinary declaration to privileged with `box set`
+clears its helper choice. The template confirmation shows an explicit choice
+and its origin. New allocations and replacement preflight select the family’s
+compiled manifest and paired Rego. The selected applier carries that release
+through recreation. A policy restart, a port-only reconcile and an in-sync
+box can use the installed runtime with either catalog absent.
+The running or stopped container retains
+its recorded manifest and helper until replacement. Privileged and reserved
+chat-server declarations exclude the selector. Verified on `d8e881d3` and
+accompanying changes. [40](#source-40) [41](#source-41) [42](#source-42)
 
 [FACT] A box keeps the runtime it recorded until it is recreated. New creates
 and helper installs accept only the current v0.1.10 source; reads of an
@@ -49,10 +63,20 @@ wins over a literal of the same name. No image `ENV` or helper ambient variable
 is imported, and private values never appear in inspected ENV, argv or labels.
 An existing container takes the change only on explicit recreate. [23](#source-23)
 
-[FACT] Native `box inspect` reports the active policy digest of the qualified
-selected generation; when that native read fails the digest is omitted rather
-than taken from the stale legacy policy mirror. `--manifest-only` remains a
-controller declaration write, not a read-only view. [21](#source-21)
+[FACT] Native `box inspect` shows the helper selected for the next allocation,
+the installed family, its executable SHA-256 and the recorded qualification
+SHA-256. The generation read also supplies the active policy digest. If the
+policy file read fails after identity verification, the helper remains visible
+and the policy digest is omitted. A family change appears in ordinary `box diff`
+and `box inspect` with the explicit recreate command. Inspect derives its helper
+advice from the verified generation that supplied the displayed hashes, even
+when a replacement completes during inspect. If that qualification is unreadable,
+inspect reports the helper comparison as unavailable. Otherwise in-sync drift
+becomes `unknown`. Independent policy, image and port actions stay visible.
+Policy and port changes can still apply to the existing container. The read-only box summary also
+reports the pending recreation. [21](#source-21) [43](#source-43) [45](#source-45) [46](#source-46)
+
+[FACT] `--manifest-only` remains a controller declaration write. [44](#source-44)
 
 [FACT] The native path requires a final runtime image without an inherited
 `ENTRYPOINT`. For example, a base with `ENTRYPOINT ["/usr/local/bin/custom-init"]`
@@ -238,16 +262,15 @@ resulting Git tree and the stamped Cargo files against `pins.json`, pins the
 Rust toolchain through rustup, records zig/cargo-zigbuild versions, host and
 output hashes in the cache receipt, and caches the result by input hash under
 `bin/openshell/`. Output bytes are not required to equal the reviewed release
-archives; `native-qualify` then embeds the built archives and writes the
-qualification selection (manifest, its SHA-256, Rego) to the git-ignored
-`internal/nativeartifacts/embedded/selection/`, which the loader prefers over
-the committed empty default, so a plain `go build` refuses native boxes with
-"run make build". `make build` re-runs that qualification only when the embed
-key changes: the OpenShell cache key joined with a hash of the helper's real Go
-source closure for linux amd64 and arm64 (`go list -deps`), `go.mod`/`go.sum`,
-the Go version, the helper recipe and the qualify scripts. There is no
-fallback archive set: without a cached build, missing rustup, zig or
-cargo-zigbuild stops `native-embed` with the install hint.
+archives. `native-qualify` embeds the archives and writes the manifest, its
+SHA-256 and the policy under `internal/nativeartifacts/embedded/`, in
+`selection/` for Go and `selection-rust/` for Rust. A plain controller build
+reads the selections on disk. A missing selection for a new allocation gives
+the operator the `make build` remedy. The embed key combines the upstream
+cache key with the Go toolchain, module files, qualification scripts, isolated
+Go source tree and Rust producer inputs. A change to that key or a missing
+selection receipt triggers qualification for both families. Building the
+upstream pair on a cache miss requires rustup, Zig and cargo-zigbuild.
 [24](#source-24) [25](#source-25)
 
 [FACT] Withdrawing a box's port forwards (destroy, and the stop/recreate path
@@ -281,15 +304,15 @@ operator-box case was not rerun separately. [26](#source-26)
 14. <a id="source-14"></a> [nerdctl 2.4.2 dockercompat.Config](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L209-L229) — image configuration and omitted empty entrypoint field.
 15. <a id="source-15"></a> [cmd/yoloctl/controller_images.go](../../cmd/yoloctl/controller_images.go#L298-L328) — `imageWarmState.consume` returns the retained OCI target digest.
 16. <a id="source-16"></a> [nerdctl 2.4.2 ImageFromNative](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L717-L760) — target aliases, distinct platform configuration ID and bound image configuration.
-17. <a id="source-17"></a> [cmd/yoloctl/openshell_default.go](../../cmd/yoloctl/openshell_default.go#L13-L48) — `defaultCreationContext`, `qualifyDefaultNativeCreation`, `checkDefaultNativeCreation` (native space, not privileged; the operator grant is validated, no longer refused).
-18. <a id="source-18"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L405-L423) — `LiveApplier.Recreate` ends in `Create`, which takes the native selection when bound; `Restart` is native-only.
+17. <a id="source-17"></a> [cmd/yoloctl/openshell_default.go](../../cmd/yoloctl/openshell_default.go#L14-L50) — `defaultCreationContext`, `qualifyDefaultNativeCreation`, `checkDefaultNativeCreation` (native space, not privileged; the operator grant is validated, no longer refused).
+18. <a id="source-18"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L400-L418) — `LiveApplier.Recreate` ends in `Create`, which takes the native selection when bound; `Restart` is native-only.
 19. <a id="source-19"></a> [cmd/yoloctl/version.go](../../cmd/yoloctl/version.go#L1) — reports the runtime version, v0.1.10 (`assets/embed.go` `SandboxVersion`).
 20. <a id="source-20"></a> [internal/agentbox/openshell_legacy.go](../../internal/agentbox/openshell_legacy.go#L1) — `LegacyRuntimeError`, `LegacyRuntime`, `withoutLegacyOpenShellBinds` (privileged bind trimming).
-21. <a id="source-21"></a> [internal/agentbox/openshell_policy_read.go](../../internal/agentbox/openshell_policy_read.go#L1) — `LiveInspector.ReadRuntimePolicy`; `buildInspectRuntime` in cmd/yoloctl/agentbox_inspect.go (policy-view tree `ad168599`); `TestRuntimePolicyViewNeverHashesLegacyMirrorForNativeFailure`.
+21. <a id="source-21"></a> [internal/agentbox/openshell_policy_read.go](../../internal/agentbox/openshell_policy_read.go#L26) — `LiveInspector.ReadRuntimePolicy`, the native qualification and policy digest in `buildInspectRuntime` in cmd/yoloctl/agentbox_inspect.go; `TestRuntimePolicyViewNeverHashesLegacyMirrorForNativeFailure`.
 22. <a id="source-22"></a> [internal/controller](../../internal/controller/server.go#L1) — `ServeNativeOperator`, `CloseNativeOperators` in `operator_native_serve.go`, `retireOperatorListener` in `operator_retire.go`; `operator.ProvisionNative` in internal/operator/native_publisher_linux.go; warning-only operator cleanup steps in internal/agentbox/openshell_remove_linux.go.
 23. <a id="source-23"></a> [internal/agentbox/openshell_container_plan_linux.go](../../internal/agentbox/openshell_container_plan_linux.go#L1) — literal env snapshot merged under private/chat envelope values; `openshell_literal_environment_linux_test.go` (sol native-literal-env tree `e17b88f6`).
 24. <a id="source-24"></a> [scripts](../../scripts/guest-hashes.go#L1) — `scripts/openshell-build.py` (`toolchain`, `prepare_source`, `build`, `write_qualify_inputs`) and `third_party/openshell/pins.json`; Makefile `native-embed`.
-25. <a id="source-25"></a> [scripts](../../scripts/guest-hashes.go#L1) — `scripts/openshell-embed-key.py` (`closure_files`, `helper_hash`) and the Makefile `native-embed` rule.
+25. <a id="source-25"></a> [Helper cache key](../../scripts/openshell-embed-key.py#L16-L45) — `closure_files` and `helper_hash` supply the helper portion of the Makefile’s `native-embed` rule.
 26. <a id="source-26"></a> [internal/agentbox/openshell_withdraw.go](../../internal/agentbox/openshell_withdraw.go#L1) — `WithdrawNativeForwards` lost-reply rule, leftover warning, `vmservice.Collect`; `port.UnforwardAgentbox` in internal/port/port.go.
 27. <a id="source-27"></a> [third_party/openshell/patches/0003-v0072-syscall-parity.patch](../../third_party/openshell/patches/0003-v0072-syscall-parity.patch#L1) — restored calls (header) against upstream `crates/openshell-sandbox/src/linux/child_seccomp.rs` `prepare` and v0.0.72 `crates/openshell-supervisor-process/src/sandbox/linux/seccomp.rs`; `qualifiedPatchStack` in `internal/openshell/release.go`.
 28. <a id="source-28"></a> [Upstream seccomp_notify.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/seccomp_notify.rs#L186-L192) — `NotificationListener`: installed without `WAIT_KILLABLE_RECV`, interrupted syscalls restart; `install_workload_listener` notified syscalls L357-L384; `install_notification_filter` flags `NEW_LISTENER` only, L665-L692; `build_filter` notifies `tgkill`/`rt_tgsigqueueinfo` only for `SIGCONT`, L694-L775.
@@ -304,3 +327,10 @@ operator-box case was not rerun separately. [26](#source-26)
 37. <a id="source-37"></a> [internal/openshell/release.go](../../internal/openshell/release.go#L1) — `currentRelease`, `recordedReleases` (0.1.6), `LoadRecordedRelease`; callers `validateOpenShellRuntime` (internal/agentbox/openshell_native_linux.go) and `validateNativeHistoricalManifest`; `TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes`.
 38. <a id="source-38"></a> [Upstream process_sched.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/process_sched.rs#L1) — `mediate_process_sched` and `MEDIATED_PROCESS_SCHED_SYSCALLS`; patch 3 adds the sandbox-group rule and `named_target_is_allowed_unless_it_is_the_sandbox`.
 39. <a id="source-39"></a> [Signal logging patch](../../third_party/openshell/patches/0010-missing-signal-target-logs.patch#L5-L480) — target status, pidfd and process group results mark proven `kill` failures; `finish_notification_error` sends the original errno and keeps failed replies visible.
+40. <a id="source-40"></a> [Declaration](../../internal/agentbox/agentbox.go#L299-L339) — `HelperFamily`, `DeclaredHelperFamily`; `registerAgentboxCreateFlags` in cmd/yoloctl/agentbox.go, `applyTemplateSettings` in box_template.go, `copyOptionsFromSource` in agentbox_copy.go, `applySetOptions` in agentbox_reconcile.go and `ValidateChatServer` in internal/agentbox/chat.go.
+41. <a id="source-41"></a> [Managed allocation](../../cmd/yoloctl/managed_applier.go#L47-L177) — `Create`, `Recreate`; `qualifyDefaultNativeCreation` in openshell_default.go and `ForNativeCreation` in internal/agentbox/openshell_creation.go bind the selected release. `validateOpenShellRuntime` in internal/agentbox/openshell_native_linux.go reads the recorded one.
+42. <a id="source-42"></a> [Reconcile preparation](../../cmd/yoloctl/openshell_default.go#L65-L82) — `prepareReconcileRuntime` and `ReconcileWithPreflight` in internal/agentbox/reconcile.go. `TestReconcileUsesDeclaredHelperOnlyForAllocation` covers the inspected strategies.
+43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L218) — `printDryRun` reports helper-family changes beside the reconcile plan.
+44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1163) — `--manifest-only` saves the declaration for later materialization.
+45. <a id="source-45"></a> [Read-only box state](../../internal/boxstate/session_summary.go#L39) — `ResolveOneView` reports a helper change for the summary.
+46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L322-L332) — `buildInspectReport` uses the displayed runtime for its helper advice.

@@ -1148,6 +1148,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.CPUs, "cpus", "", "CPU time cap in CPUs, e.g. 2 or 0.5 (omit to share all VM CPUs without a box cap)")
 	cmd.Flags().StringVar(&opts.Memory, "memory", "shared", "Memory limit (shared uses the VM workload pool; e.g. 2g sets an additional box limit)")
 	cmd.Flags().BoolVar(&opts.ReadOnly, "read-only", false, "Drop the default fs.workdir.write capability so /workdir is mounted read-only (sugar for --drop-capability fs.workdir.write)")
+	cmd.Flags().Var(&opts.OpenShellHelper, "openshell-helper", "Select the built-in OpenShell helper for an ordinary box (go or rust, default go)")
 	cmd.Flags().BoolVar(&opts.UnconfinedNetwork, "unconfined-network", false, "Drop the network confinement layer: the agent gets the VM's OPEN outbound network — no egress allow-list, no L7 proxy (openshell --mode=process). Filesystem (Landlock), seccomp, and the VM boundary still apply, but a misaligned agent could exfiltrate to any reachable host. Opt-in for trusted workloads; declared network.* capabilities become moot.")
 	cmd.Flags().BoolVar(&opts.Privileged, "privileged", false, privilegedFlagHelp)
 	cmd.Flags().StringArrayVar(&opts.ExtraFeatures, "feature", nil, "Feature name or OCI reference (repeatable)")
@@ -1238,6 +1239,7 @@ type agentboxCreateOptions struct {
 	// with the network layer dropped (open egress). See the Config field for
 	// the full trade-off; all other confinement layers stay on.
 	UnconfinedNetwork bool
+	OpenShellHelper   agentbox.HelperFamily
 	// Privileged is the --privileged flag: the box declares privileged: true
 	// (Config.Privileged).
 	Privileged bool
@@ -1792,6 +1794,13 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		UnconfinedNetwork: opts.UnconfinedNetwork,
 		Privileged:        opts.Privileged,
 	}
+	if opts.OpenShellHelper != "" {
+		choice := opts.OpenShellHelper
+		cfg.OpenShellHelper = &choice
+		if _, err := cfg.DeclaredHelperFamily(); err != nil {
+			return nil, agentStateMount{}, asUserError(err)
+		}
+	}
 	if opts.AgentSessionResume != "" {
 		cfg.AgentSession = &agentbox.AgentSession{Resume: opts.AgentSessionResume}
 	}
@@ -2113,13 +2122,7 @@ func preflightAgentboxRuntime(ctx context.Context, c *container.Client, cfg *age
 // and pure runtime validation, BEFORE config/account/socket/workdir writes.
 // A native result leaves protected SSH directory preparation to the SDK.
 func preflightAgentboxRuntimeQualified(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, qualify func(context.Context, *agentbox.Config) (bool, error)) error {
-	if err := agentbox.ValidateCacheDeclaration(cfg); err != nil {
-		return err
-	}
-	if err := warmBoxBeforeEffects(ctx, c, cfg, persisted); err != nil {
-		return err
-	}
-	prep, err := validateAgentboxRuntime(ctx, c, cfg, persisted)
+	prep, err := checkAgentboxRuntimePreparation(ctx, c, cfg, persisted)
 	if err != nil {
 		return err
 	}

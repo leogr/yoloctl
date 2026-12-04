@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"reflect"
 
 	"github.com/leogr/yoloctl/internal/layout"
 )
@@ -48,9 +48,8 @@ type PlatformArtifacts struct {
 	SupervisorLoader string `json:"supervisor_loader"`
 }
 
-// ReleasePins is the complete reviewed supply-chain subject. Ordinary builds
-// consume these fixed assets; they never compile Rust or refresh qualification.
-type ReleasePins struct {
+// ReleaseSourcePins binds the reviewed OpenShell pair shared by both helpers.
+type ReleaseSourcePins struct {
 	Version                string                       `json:"version"`
 	UpstreamCommit         string                       `json:"upstream_commit"`
 	UpstreamTree           string                       `json:"upstream_tree"`
@@ -62,8 +61,17 @@ type ReleasePins struct {
 	BootstrapSchema        int                          `json:"bootstrap_schema"`
 	ProtocolFixtureVersion string                       `json:"protocol_fixture_version"`
 	ProtocolFixtureSHA256  string                       `json:"protocol_fixture_sha256"`
-	Helper                 HelperPins                   `json:"helper"`
 }
+
+// ReleaseSubject preserves the reviewed JSON field order, including the
+// family-specific helper evidence after the common source and platform pins.
+type ReleaseSubject[H any] struct {
+	ReleaseSourcePins
+	Helper H `json:"helper"`
+}
+
+type ReleasePins = ReleaseSubject[HelperPins]
+type RustReleasePins = ReleaseSubject[RustHelperPins]
 
 // QualificationRecord pins previously reviewed evidence. A subject digest is
 // not proof by itself: source reconstruction and two-build evidence must be
@@ -75,55 +83,195 @@ type QualificationRecord struct {
 	BuildProofSHA256  map[string]string `json:"build_proof_sha256"`
 }
 
-type releaseDocument struct {
-	Pins          ReleasePins         `json:"pins"`
+type releaseDocument = manifestOf[HelperPins]
+
+type manifestOf[H any] struct {
+	Pins          ReleaseSubject[H]   `json:"pins"`
 	Qualification QualificationRecord `json:"qualification"`
 }
 
 // QualifiedRelease is opaque so a runtime cannot turn arbitrary caller pins
 // into a qualified release by setting a boolean. Its zero value is unusable.
 type QualifiedRelease struct {
-	document       releaseDocument
+	pins           ReleaseSourcePins
+	goHelper       *HelperPins
+	rustHelper     *qualifiedRustHelper
 	manifestSHA256 string
 	manifest       []byte
 }
 
+type qualifiedRustHelper struct {
+	RustHelperPins
+	current func() (RustHelperInputs, error)
+}
+
 func (r QualifiedRelease) Identity() string { return r.manifestSHA256 }
+
+func (r QualifiedRelease) RegoSHA256() string { return r.pins.RegoSHA256 }
+
+func (r QualifiedRelease) HelperFamily() string {
+	if r.rustHelper != nil {
+		return "rust"
+	}
+	if r.goHelper != nil {
+		return "go"
+	}
+	return ""
+}
 
 // LoadQualifiedRelease verifies the complete checked-in manifest against the
 // binary's independently selected hash, then its qualification subject. Check
 // mode and runtime never fill missing fields or bless a modified subject.
 func LoadQualifiedRelease(raw []byte, reviewedSHA256 string) (QualifiedRelease, error) {
-	return loadRelease(raw, reviewedSHA256, []sourceRelease{currentRelease})
-}
-
-// LoadRecordedRelease is LoadQualifiedRelease for the manifest an existing box
-// recorded: it also accepts the earlier sources in recordedReleases, each
-// under its own complete rules. New boxes and helper installs never use it.
-func LoadRecordedRelease(raw []byte, reviewedSHA256 string) (QualifiedRelease, error) {
-	return loadRelease(raw, reviewedSHA256, append([]sourceRelease{currentRelease}, recordedReleases...))
-}
-
-func loadRelease(raw []byte, reviewedSHA256 string, sources []sourceRelease) (QualifiedRelease, error) {
-	if len(raw) > 1<<20 || !lowerHex(reviewedSHA256, 32) || sha256Hex(raw) != reviewedSHA256 {
-		return QualifiedRelease{}, errors.New("OpenShell manifest differs from the reviewed qualification")
-	}
-	if err := checkJSONKeys(raw); err != nil {
+	if err := checkManifestBytes(raw, reviewedSHA256); err != nil {
 		return QualifiedRelease{}, err
 	}
-	var document releaseDocument
+	document, err := decodeManifest[HelperPins](raw, []sourceRelease{currentRelease})
+	if err != nil {
+		return QualifiedRelease{}, err
+	}
+	return goRelease(raw, reviewedSHA256, document), nil
+}
+
+// LoadRecordedRelease resolves the family from an existing box's hash-bound
+// manifest. Historical Go releases retain their own source rules. Reading a
+// recorded manifest needs no current selection or compiled Rust inputs. The
+// inspector supplies rustSource for later drift checks. The origin reader
+// uses only the recorded pins.
+func LoadRecordedRelease(raw []byte, reviewedSHA256 string, rustSource func() (RustHelperInputs, error)) (QualifiedRelease, error) {
+	if err := checkManifestBytes(raw, reviewedSHA256); err != nil {
+		return QualifiedRelease{}, err
+	}
+	family, err := manifestHelperFamily(raw)
+	if err != nil {
+		return QualifiedRelease{}, err
+	}
+	if family == "go" {
+		document, err := decodeExactManifest[HelperPins](raw, append([]sourceRelease{currentRelease}, recordedReleases...))
+		if err != nil {
+			return QualifiedRelease{}, err
+		}
+		return goRelease(raw, reviewedSHA256, document), nil
+	}
+	return readRustRelease(raw, reviewedSHA256, rustSource)
+}
+
+func goRelease(raw []byte, reviewedSHA256 string, document releaseDocument) QualifiedRelease {
+	return QualifiedRelease{pins: document.Pins.ReleaseSourcePins, goHelper: &document.Pins.Helper,
+		manifestSHA256: reviewedSHA256, manifest: bytes.Clone(raw)}
+}
+
+func readRustRelease(raw []byte, reviewedSHA256 string, current func() (RustHelperInputs, error)) (QualifiedRelease, error) {
+	document, err := decodeExactManifest[RustHelperPins](raw, []sourceRelease{currentRelease})
+	if err != nil {
+		return QualifiedRelease{}, err
+	}
+	return QualifiedRelease{pins: document.Pins.ReleaseSourcePins, rustHelper: &qualifiedRustHelper{document.Pins.Helper, current},
+		manifestSHA256: reviewedSHA256, manifest: bytes.Clone(raw)}, nil
+}
+
+// LoadSelectedRelease verifies the exact shape of the helper requested by the
+// controller. Only the Rust selection needs the separately compiled crate inputs.
+func LoadSelectedRelease(raw []byte, reviewedSHA256, family string, rustSource func() (RustHelperInputs, error)) (QualifiedRelease, error) {
+	if err := checkManifestBytes(raw, reviewedSHA256); err != nil {
+		return QualifiedRelease{}, err
+	}
+	switch family {
+	case "go":
+		document, err := decodeExactManifest[HelperPins](raw, []sourceRelease{currentRelease})
+		if err != nil {
+			return QualifiedRelease{}, err
+		}
+		return goRelease(raw, reviewedSHA256, document), nil
+	case "rust":
+		release, err := readRustRelease(raw, reviewedSHA256, rustSource)
+		if err != nil {
+			return QualifiedRelease{}, err
+		}
+		if rustSource == nil {
+			return QualifiedRelease{}, errors.New("compiled Rust helper inputs unavailable")
+		}
+		compiled, err := rustSource()
+		if err != nil {
+			return QualifiedRelease{}, err
+		}
+		release.rustHelper.current = func() (RustHelperInputs, error) { return compiled, nil }
+		return release, nil
+	default:
+		return QualifiedRelease{}, fmt.Errorf("unknown OpenShell helper family %q", family)
+	}
+}
+
+// QualificationFamily identifies the helper in a current qualification. Release
+// tooling compares the result with the intended selection before publication.
+func QualificationFamily(raw []byte, reviewedSHA256 string) (string, error) {
+	if err := checkManifestBytes(raw, reviewedSHA256); err != nil {
+		return "", err
+	}
+	family, err := manifestHelperFamily(raw)
+	if err != nil {
+		return "", err
+	}
+	if family == "go" {
+		return validatedFamily[HelperPins](raw, family)
+	}
+	return validatedFamily[RustHelperPins](raw, family)
+}
+
+// manifestHelperFamily selects the decoder. Only the typed validation of the
+// complete document can qualify the family identified by the discriminator.
+func manifestHelperFamily(raw []byte) (string, error) {
+	var shape struct {
+		Pins struct {
+			Helper map[string]json.RawMessage `json:"helper"`
+		} `json:"pins"`
+	}
+	if err := json.Unmarshal(raw, &shape); err != nil {
+		return "", err
+	}
+	_, goVersion := shape.Pins.Helper["go_version"]
+	_, rustcVersion := shape.Pins.Helper["rustc_version"]
+	if goVersion == rustcVersion {
+		return "", errors.New("OpenShell qualification must select one helper family")
+	}
+	if goVersion {
+		return "go", nil
+	}
+	return "rust", nil
+}
+
+func validatedFamily[H interface{ validate() error }](raw []byte, family string) (string, error) {
+	if _, err := decodeExactManifest[H](raw, []sourceRelease{currentRelease}); err != nil {
+		return "", err
+	}
+	return family, nil
+}
+
+func decodeExactManifest[H interface{ validate() error }](raw []byte, sources []sourceRelease) (manifestOf[H], error) {
+	if err := checkManifestFields(raw, reflect.TypeFor[manifestOf[H]](), 0); err != nil {
+		return manifestOf[H]{}, err
+	}
+	return decodeManifest[H](raw, sources)
+}
+
+func checkManifestBytes(raw []byte, reviewedSHA256 string) error {
+	if len(raw) > 1<<20 || !lowerHex(reviewedSHA256, 32) || sha256Hex(raw) != reviewedSHA256 {
+		return errors.New("OpenShell manifest differs from the reviewed qualification")
+	}
+	return checkJSONKeys(raw)
+}
+
+func decodeManifest[H interface{ validate() error }](raw []byte, sources []sourceRelease) (manifestOf[H], error) {
+	var document manifestOf[H]
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&document); err != nil {
-		return QualifiedRelease{}, fmt.Errorf("OpenShell manifest: %w", err)
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return QualifiedRelease{}, errors.New("trailing OpenShell manifest data")
+		return manifestOf[H]{}, fmt.Errorf("OpenShell manifest: %w", err)
 	}
 	if err := validateQualification(document, sources); err != nil {
-		return QualifiedRelease{}, err
+		return manifestOf[H]{}, err
 	}
-	return QualifiedRelease{document: document, manifestSHA256: reviewedSHA256, manifest: bytes.Clone(raw)}, nil
+	return document, nil
 }
 
 // sourceRelease is one OpenShell source this build can read: its version, the
@@ -169,7 +317,7 @@ var recordedReleases = []sourceRelease{{
 	bootstrapSchema: 2, protocolFixtureVersion: "workspace-read-only-v1",
 }}
 
-func (r sourceRelease) matches(p ReleasePins) bool {
+func (p ReleaseSourcePins) matches(r sourceRelease) bool {
 	return p.Version == r.version && p.UpstreamCommit == r.upstreamCommit && p.UpstreamTree == r.upstreamTree &&
 		p.BootstrapSchema == r.bootstrapSchema && p.ProtocolFixtureVersion == r.protocolFixtureVersion
 }
@@ -177,7 +325,7 @@ func (r sourceRelease) matches(p ReleasePins) bool {
 // patchStack accepts the first two patches and a contiguous prefix of the
 // later patches. Each patch follows the previous tree and the last ends at the
 // fork tree.
-func (r sourceRelease) patchStack(p ReleasePins) bool {
+func (p ReleaseSourcePins) patchStack(r sourceRelease) bool {
 	if len(p.Patches) < 2 || len(p.Patches) > len(r.patchNames) {
 		return false
 	}
@@ -196,7 +344,7 @@ func (r sourceRelease) patchStack(p ReleasePins) bool {
 }
 
 // qualifiedPatchStack is the current source's patch rule.
-func qualifiedPatchStack(p ReleasePins) bool { return currentRelease.patchStack(p) }
+func qualifiedPatchStack(p ReleasePins) bool { return p.patchStack(currentRelease) }
 
 // Manifest returns the exact reviewed bytes for a read-only runtime projection.
 // Callers cannot mutate the retained qualification or reconstruct another JSON
@@ -208,7 +356,7 @@ func sha256Hex(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func validateQualification(document releaseDocument, sources []sourceRelease) error {
+func validateQualification[H interface{ validate() error }](document manifestOf[H], sources []sourceRelease) error {
 	p, q := document.Pins, document.Qualification
 	subject, err := json.Marshal(p)
 	if err != nil {
@@ -225,7 +373,7 @@ func validateQualification(document releaseDocument, sources []sourceRelease) er
 	}
 	var source *sourceRelease
 	for i := range sources {
-		if sources[i].matches(p) {
+		if p.matches(sources[i]) {
 			source = &sources[i]
 			break
 		}
@@ -234,7 +382,7 @@ func validateQualification(document releaseDocument, sources []sourceRelease) er
 		!lowerHex(p.ProtocolFixtureSHA256, 32) || !lowerHex(p.RegoSHA256, 32) {
 		return errors.New("unqualified OpenShell source, bootstrap or protocol fixture version")
 	}
-	if !source.patchStack(p) {
+	if !p.patchStack(*source) {
 		return errors.New("unqualified or reordered OpenShell patch stack")
 	}
 	if err := p.Helper.validate(); err != nil {
@@ -266,7 +414,7 @@ func (r QualifiedRelease) Platform(arch string) (PlatformArtifacts, error) {
 	if r.manifestSHA256 == "" {
 		return PlatformArtifacts{}, errors.New("OpenShell release is not qualified")
 	}
-	p, ok := r.document.Pins.Platforms[arch]
+	p, ok := r.pins.Platforms[arch]
 	if !ok {
 		return PlatformArtifacts{}, fmt.Errorf("OpenShell architecture %q is not qualified", arch)
 	}

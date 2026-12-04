@@ -37,6 +37,16 @@ var sessionSummaryAllowance = time.Minute
 // ResolveOneView keeps required details for one box when an optional
 // holder or live report source is unavailable.
 func (r Resolver) ResolveOneView(ctx context.Context, space, name string, depth Depth) (Box, error) {
+	box, err := r.ResolveOneWithSession(ctx, space, name, depth)
+	if err == nil && box.DiffPlan != nil {
+		box.AddHelperChange(box.DiffPlan.HelperRecreateReason)
+	}
+	return box, err
+}
+
+// ResolveOneWithSession includes optional session details and leaves the drift
+// plan as observed. Inspect adds helper advice from its detailed runtime read.
+func (r Resolver) ResolveOneWithSession(ctx context.Context, space, name string, depth Depth) (Box, error) {
 	baseCtx := context.WithValue(ctx, deferredInventoryDetailsKey{}, true)
 	box, err := r.ResolveOne(baseCtx, space, name, depth)
 	if err != nil {
@@ -47,6 +57,19 @@ func (r Resolver) ResolveOneView(ctx context.Context, space, name string, depth 
 		return Box{}, err
 	}
 	return boxes[0], nil
+}
+
+// AddHelperChange records a verified family change in a read-only view.
+// If another drift read failed, keep its error visible alongside the remedy.
+func (b *Box) AddHelperChange(reason string) {
+	if reason == "" {
+		return
+	}
+	b.Reasons = append(b.Reasons, Reason{Code: ReasonHelperRecreate, Message: reason})
+	if b.DiffPlan != nil {
+		b.Drift = DriftNeedsRecreate
+		b.State = deriveDisplay(*b)
+	}
 }
 
 // ResolveSpaceSummary enriches required inventory with optional live session

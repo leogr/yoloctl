@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 )
 
@@ -207,5 +211,193 @@ func TestBuildInspectPolicyListsExtraMount(t *testing.T) {
 	ro := p.YAML[strings.Index(p.YAML, "read_only:"):strings.Index(p.YAML, "read_write:")]
 	if !strings.Contains(ro, "- /mnt/x\n") {
 		t.Fatalf("computed policy does not grant the read-only mount:\n%s", p.YAML)
+	}
+}
+
+func TestInspectHelperFamilies(t *testing.T) {
+	sha, qualification := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, saved, first, installed string
+		otherDrift, strategy          string
+		wantDrift                     boxstate.DriftState
+		pending, qualificationFailed  bool
+	}{
+		{name: "default Go", first: "go", installed: "go", wantDrift: boxstate.DriftInSync},
+		{name: "default on recorded Rust", first: "rust", installed: "rust", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
+		{name: "Go replaced with desired Rust", saved: "rust", first: "go", installed: "rust", wantDrift: boxstate.DriftInSync},
+		{name: "Rust replaced with desired Go", saved: "go", first: "rust", installed: "go", wantDrift: boxstate.DriftInSync},
+		{name: "new mismatch", saved: "rust", first: "rust", installed: "go", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
+		{name: "unverified replacement", saved: "rust", first: "go", qualificationFailed: true, strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
+		{name: "unknown after matching Go", first: "go", qualificationFailed: true, strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
+		{name: "unknown with policy change", first: "rust", otherDrift: "policy", qualificationFailed: true, strategy: "restart", wantDrift: boxstate.DriftNeedsRestart},
+		{name: "unknown with port change", first: "rust", otherDrift: "port", qualificationFailed: true, strategy: "live (port forwards)", wantDrift: boxstate.DriftLiveOnly},
+		{name: "unknown with image change", first: "rust", otherDrift: "image", qualificationFailed: true, strategy: "recreate", wantDrift: boxstate.DriftNeedsRecreate},
+		{name: "both reads failed", otherDrift: "error", qualificationFailed: true, wantDrift: boxstate.DriftError},
+		{name: "container disappeared", first: "rust", otherDrift: "gone", strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
+		{name: "pre-native", wantDrift: boxstate.DriftInSync},
+		{name: "privileged", otherDrift: "privileged", wantDrift: boxstate.DriftInSync},
+		{name: "independent policy restart", first: "rust", installed: "go", otherDrift: "policy", strategy: "restart", wantDrift: boxstate.DriftNeedsRestart},
+		{name: "pending helper and forward", first: "go", installed: "rust", otherDrift: "port", strategy: "live (port forwards)", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
+		{name: "independent recreate", first: "rust", installed: "go", otherDrift: "image", strategy: "recreate", wantDrift: boxstate.DriftNeedsRecreate},
+		{name: "partial drift", installed: "rust", otherDrift: "error", wantDrift: boxstate.DriftError, pending: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := savedNoneBox(t, "coder")
+			cfg.Privileged = tc.otherDrift == "privileged"
+			if tc.saved != "" {
+				cfg.OpenShellHelper = new(agentbox.HelperFamily(tc.saved))
+			}
+			if tc.otherDrift == "port" {
+				cfg.Ports = []agentbox.Port{{Published: 2111, Target: 2222}}
+			}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			fakeDriftResolver(t, cfg, "Up", cfg.Image, cfg.Image)
+			resolver := newBoxStateResolver()
+			inspect := resolver.InspectActual
+			resolver.InspectActual = func(ctx context.Context, c *agentbox.Config) (agentbox.ActualState, error) {
+				a, err := inspect(ctx, c)
+				a.InstalledHelper = tc.first
+				switch tc.otherDrift {
+				case "policy":
+					a.PolicyContent = []byte("old policy")
+				case "image":
+					a.Image = "old-image"
+				case "error":
+					return a, errors.New("fixture drift unavailable")
+				case "privileged":
+					a.Runtime = agentbox.RuntimeEvidence{Mode: agentbox.RuntimeModePrivileged, Protocol: boxendpoint.ProtocolVersion}
+				}
+				return a, err
+			}
+			newBoxStateResolver = func() boxstate.Resolver { return resolver }
+			previous := readInspectRuntime
+			t.Cleanup(func() { readInspectRuntime = previous })
+			readInspectRuntime = func(context.Context, string, string, *inspectPolicy) (*inspectRuntime, string) {
+				if tc.otherDrift == "gone" {
+					return nil, "container disappeared"
+				}
+				rt := &inspectRuntime{OpenShellHelper: tc.installed, Image: cfg.Image}
+				if tc.qualificationFailed {
+					return rt, "native OpenShell helper qualification unavailable"
+				}
+				if tc.installed != "" {
+					rt.HelperSHA256, rt.QualificationSHA256 = sha, qualification
+				}
+				return rt, ""
+			}
+
+			desired, err := cfg.DeclaredHelperFamily()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			cmd := newAgentboxInspectCmd()
+			cmd.SetArgs([]string{cfg.Name, "--space", cfg.Space, "--json"})
+			cmd.SetOut(&out)
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			var r inspectReport
+			if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+				t.Fatal(err)
+			}
+			strategy := tc.strategy
+			if strategy == "" && tc.wantDrift != boxstate.DriftError {
+				strategy = "none (in sync)"
+				if tc.pending {
+					strategy = "explicit recreate for helper"
+				}
+			}
+			state := boxstate.DisplayRunning
+			if tc.wantDrift != boxstate.DriftInSync && tc.wantDrift != boxstate.DriftUnknown {
+				state = boxstate.DisplayDrifted
+			}
+			if r.Manifest == nil || r.Manifest.OpenShellHelper != desired || r.Identity.State != string(state) ||
+				r.Identity.DriftState != string(tc.wantDrift) || r.Drift.State != r.Identity.DriftState || r.Drift.Strategy != strategy {
+				t.Fatalf("manifest or drift: %+v, %+v, %+v", r.Manifest, r.Identity, r.Drift)
+			}
+			// Check omission as well as decoded values for the public JSON fields.
+			var fields struct{ Manifest, Runtime map[string]json.RawMessage }
+			if err := json.Unmarshal(out.Bytes(), &fields); err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range []struct {
+				obj       map[string]json.RawMessage
+				key, want string
+			}{
+				{fields.Manifest, "openshell_helper", desired}, {fields.Runtime, "openshell_helper", tc.installed},
+				{fields.Runtime, "openshell_helper_sha256", sha}, {fields.Runtime, "openshell_qualification_sha256", qualification},
+			} {
+				want := f.want
+				if f.key != "openshell_helper" && tc.installed == "" {
+					want = ""
+				}
+				raw, exists := f.obj[f.key]
+				if exists != (want != "") || exists && string(raw) != "\""+want+"\"" {
+					t.Fatalf("%s = %s, want %q", f.key, raw, want)
+				}
+			}
+			out.Reset()
+			if err := writeInspectHuman(&out, r); err != nil {
+				t.Fatal(err)
+			}
+			if tc.qualificationFailed {
+				if r.RuntimeError == "" || !strings.Contains(out.String(), r.RuntimeError) || !strings.Contains(out.String(), "Image:        "+cfg.Image) {
+					t.Fatalf("partial runtime missing error or observed image: %s", out.String())
+				}
+			}
+			if tc.wantDrift == boxstate.DriftUnknown && (r.Drift.Reason == "" || r.Drift.Reason != r.RuntimeError) {
+				t.Fatalf("unknown drift lacks its read error: %+v", r.Drift)
+			}
+			remedy := "Apply with yoloctl box recreate coder --space work."
+			reasons := strings.Join(r.Drift.Reasons, "\n")
+			if strings.Contains(reasons, remedy) != tc.pending || strings.Contains(out.String(), remedy) != tc.pending ||
+				(tc.pending && !strings.Contains(reasons, "box uses the "+tc.installed+" OpenShell helper and its declaration selects "+desired)) ||
+				strings.Contains(out.String(), "Installed OpenShell helper: "+tc.installed) != (tc.installed != "") ||
+				strings.Contains(out.String(), sha) != (tc.installed != "") || strings.Contains(out.String(), qualification) != (tc.installed != "") {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}
+
+func TestDiffHelperChoiceBesideReconcileActions(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := &agentbox.Config{Name: "trial", Space: "work", Agent: "none", Account: "none", Image: "ubuntu:24.04", Workdir: agentbox.NewEphemeralWorkdir("trial")}
+	image, _, err := agentbox.ResolvedImage(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := agentbox.ComposePolicy(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, installed, action string }{
+		{"matching", "go", "PLAN: no changes"}, {"unknown", "", "PLAN: no changes"}, {"pending", "rust", ""},
+		{"policy", "rust", "PLAN: restart container"}, {"forward", "rust", "PLAN: live port-forward updates only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			decl := *cfg
+			actual := agentbox.ActualState{Exists: true, Image: image, ReadOnlyWD: !decl.WorkdirWritable(), PolicyContent: policy, InstalledHelper: tc.installed}
+			switch tc.name {
+			case "policy":
+				actual.PolicyContent = []byte("previous policy")
+			case "forward":
+				decl.Ports = []agentbox.Port{{Published: 2111, Target: 2222}}
+			}
+			var buf bytes.Buffer
+			if err := printDryRun(&buf, &decl, actual); err != nil {
+				t.Fatal(err)
+			}
+			out := buf.String()
+			pending := tc.installed == "rust"
+			if strings.Contains(out, "box uses the rust OpenShell helper and its declaration selects go") != pending ||
+				strings.Contains(out, "yoloctl box recreate trial --space work") != pending ||
+				strings.Contains(out, "PLAN:") != (tc.action != "") || !strings.Contains(out, tc.action) {
+				t.Fatal(out)
+			}
+		})
 	}
 }

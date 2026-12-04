@@ -24,6 +24,22 @@ type installedHelperRecord struct {
 	GoVersion    string                `json:"go_version"`
 }
 
+type installedRustHelperRecord struct {
+	Architecture string           `json:"architecture"`
+	BinarySHA256 string           `json:"binary_sha256"`
+	Protocol     string           `json:"protocol"`
+	Inputs       RustHelperInputs `json:"inputs"`
+	RustcVersion string           `json:"rustc_version"`
+}
+
+func (r QualifiedRelease) helperRecord(arch, digest string) ([]byte, error) {
+	if p := r.rustHelper; p != nil {
+		return json.Marshal(installedRustHelperRecord{arch, digest, p.Protocol, p.Inputs, p.RustcVersion})
+	}
+	p := r.goHelper
+	return json.Marshal(installedHelperRecord{arch, digest, p.Protocol, p.Inputs, p.GoVersion})
+}
+
 // InstallNativeHelper is a preparation operation, before any destructive
 // replacement. It selects immutable qualified static bytes independently of
 // guestbinary.Resolve's valid dynamic CLI path. No runtime compiler is used.
@@ -68,12 +84,13 @@ func installHelperAt(ctx context.Context, root *os.File, release QualifiedReleas
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	selected := release.document.Pins.Helper
-	record, err := json.Marshal(installedHelperRecord{arch, artifact.BinarySHA256, selected.Protocol, selected.Inputs, selected.GoVersion})
+	record, err := release.helperRecord(arch, artifact.BinarySHA256)
 	if err != nil {
 		return err
 	}
-	verify := func(name string) error { return verifyInstalledHelperAt(root, name, record, artifact, arch, uid, gid) }
+	verify := func(name string) error {
+		return release.verifyInstalledHelperAt(root, name, record, artifact, arch, uid, gid)
+	}
 	if err := verify(artifact.BinarySHA256); err == nil {
 		if err := root.Sync(); err != nil {
 			return &atomicfile.CommitError{Err: err}
@@ -161,7 +178,7 @@ func installHelperAt(ctx context.Context, root *os.File, release QualifiedReleas
 	return nil
 }
 
-func verifyInstalledHelperAt(root *os.File, name string, record []byte, artifact Artifact, arch string, uid, gid int) error {
+func (r QualifiedRelease) verifyInstalledHelperAt(root *os.File, name string, record []byte, artifact Artifact, arch string, uid, gid int) error {
 	fd, err := unix.Openat(int(root.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
@@ -186,14 +203,13 @@ func verifyInstalledHelperAt(root *os.File, name string, record []byte, artifact
 	if err := verifyInstalledFile(dir, HelperMember, artifact.BinarySHA256, nil, "static", arch, 0o555, uid, gid); err != nil {
 		return err
 	}
-	var selected installedHelperRecord
-	if err := json.Unmarshal(record, &selected); err != nil {
-		return err
-	}
 	file, err := runtimeRegularAt(dir, HelperMember, 0o555, uid, gid, maxBinaryBytes)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	return CheckHelperProducer(file, HelperPins{Inputs: selected.Inputs, GoVersion: selected.GoVersion}, arch)
+	if r.rustHelper != nil {
+		return CheckRustHelperProducer(file, r.rustHelper.RustHelperPins, arch)
+	}
+	return CheckHelperProducer(file, *r.goHelper, arch)
 }

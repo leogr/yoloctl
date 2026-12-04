@@ -11,6 +11,10 @@ func (a LiveApplier) preflightQualifiedNativeCreation(context.Context, *Config, 
 	return errors.New("native creation qualification requires the Linux VM controller")
 }
 
+func (a LiveApplier) CheckNativeStorage(context.Context) error {
+	return errors.New("native runtime preparation requires the Linux VM controller")
+}
+
 func (a LiveApplier) nativeCreationPrerequisite(context.Context) error {
 	return errors.New("native creation qualification requires the Linux VM controller")
 }

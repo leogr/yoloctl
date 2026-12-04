@@ -133,7 +133,7 @@ cancellation; the orphan ledger is separate from receipt retention. See
 26. <a id="source-26"></a> [nerdctl 2.4.2 inspect](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L352-L365) — recorded digest with a mutable-name fallback.
 27. <a id="source-27"></a> [controller_storage_test.go](../../cmd/yoloctl/controller_storage_test.go#L19-L107) — scheduler/process tests.
 28. <a id="source-28"></a> [Lima 1.2 boot](https://github.com/lima-vm/lima/blob/v1.2.0/pkg/cidata/cidata.TEMPLATE.d/boot/40-install-containerd.sh#L44-L64) — overwrites config.
-29. <a id="source-29"></a> [Save](../../internal/agentbox/agentbox.go#L654) — persistence validation.
+29. <a id="source-29"></a> [Save](../../internal/agentbox/agentbox.go#L713) — persistence validation.
 30. <a id="source-30"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L119) — invalid-image repair.
 31. <a id="source-31"></a> [nerdctl 2.4 inspect](https://github.com/containerd/nerdctl/blob/v2.4.0/pkg/inspecttypes/dockercompat/dockercompat.go#L344-L369) — recorded digest.
 32. <a id="source-32"></a> [Guest builder](../../internal/vmguest/buildkit_linux.go#L1) — `configureBuilder`, shared policy before lazy startup.

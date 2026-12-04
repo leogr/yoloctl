@@ -722,3 +722,58 @@ func TestBuildAgentboxConfig_SkipDevcontainerPorts(t *testing.T) {
 		t.Errorf("ports = %v, want only the explicit %v (discovery off)", cfg.Ports, want)
 	}
 }
+
+func TestCopyOptionsPreserveOrOverrideHelperFamily(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	src := copySourceConfig(t, t.TempDir())
+	for _, choice := range []agentbox.HelperFamily{"", "go", "rust"} {
+		src.OpenShellHelper = nil
+		if choice != "" {
+			src.OpenShellHelper = &choice
+		}
+		opts, _, err := copyOptionsFromSource(copyChanged(), agentboxCreateOptions{}, src, "default", "dst")
+		if err != nil || opts.OpenShellHelper != choice {
+			t.Fatalf("copy %q: %q, %v", choice, opts.OpenShellHelper, err)
+		}
+		opts, _, err = copyOptionsFromSource(copyChanged("openshell-helper"), agentboxCreateOptions{OpenShellHelper: "go"}, src, "default", "dst")
+		if err != nil || opts.OpenShellHelper != "go" {
+			t.Fatalf("override %q: %q, %v", choice, opts.OpenShellHelper, err)
+		}
+	}
+}
+
+func TestPrivilegedCopyOfOrdinaryHelper(t *testing.T) {
+	for _, choice := range []agentbox.HelperFamily{"", "go", "rust"} {
+		t.Run("source-"+string(choice), func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			if err := account.New("default", "default").Save(); err != nil {
+				t.Fatal(err)
+			}
+			stubStoppedSpaceResolver(t)
+			src := copySourceConfig(t, canonicalTempDir(t))
+			if choice != "" {
+				src.OpenShellHelper = &choice
+			}
+			if err := src.Save(); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := execCmd(t, newAgentboxCopyCmd(), "", "src", "dst", "--manifest-only", "--privileged")
+			if err != nil {
+				t.Fatal(err)
+			}
+			dst, err := agentbox.Load("default", "dst")
+			if err != nil || !dst.Privileged || dst.OpenShellHelper != nil {
+				t.Fatalf("destination: %+v, %v", dst, err)
+			}
+			for _, flag := range []string{"go", "rust"} {
+				_, _, err = execCmd(t, newAgentboxCopyCmd(), "", "src", "refused", "--manifest-only", "--privileged", "--openshell-helper", flag)
+				if err == nil {
+					t.Fatalf("accepted privileged copy with explicit %s", flag)
+				}
+				if _, err := agentbox.Load("default", "refused"); !os.IsNotExist(err) {
+					t.Fatalf("refused copy published: %v", err)
+				}
+			}
+		})
+	}
+}

@@ -402,3 +402,57 @@ func TestPortCommandsRefuseAnUnresolvableManifestBeforeSave(t *testing.T) {
 		})
 	}
 }
+
+func TestBoxSetPrivilegedClearsStoredHelper(t *testing.T) {
+	for _, choice := range []agentbox.HelperFamily{"", "go", "rust"} {
+		t.Run("source-"+string(choice), func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			path := seedSetBox(t, capabilities.WorkdirWriteCapability)
+			if choice != "" {
+				source, err := agentbox.Load("default", "coder")
+				if err != nil {
+					t.Fatal(err)
+				}
+				source.OpenShellHelper = &choice
+				if err := source.Save(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := stubSetReconcile(t)
+			set := func(privileged bool) *agentbox.Config {
+				t.Helper()
+				flag := "--privileged=false"
+				if privileged {
+					flag = "--privileged"
+				}
+				if _, _, err := execCmd(t, newAgentboxSetCmd(), "", "coder", flag); err != nil {
+					t.Fatal(err)
+				}
+				saved, err := agentbox.Load("default", "coder")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if saved.Privileged != privileged {
+					t.Fatalf("saved privileged = %t, want %t", saved.Privileged, privileged)
+				}
+				return saved
+			}
+			before := readManifest(t, path)
+			set(false)
+			if readManifest(t, path) != before {
+				t.Fatal("repeating ordinary mode changed the declaration")
+			}
+			if set(true).OpenShellHelper != nil {
+				t.Fatal("privileged declaration retained its helper")
+			}
+			ordinary := set(false)
+			family, err := ordinary.DeclaredHelperFamily()
+			if err != nil || ordinary.OpenShellHelper != nil || family != "go" {
+				t.Fatalf("restored ordinary declaration: %+v, %v", ordinary.OpenShellHelper, err)
+			}
+			if len(*calls) != 3 {
+				t.Fatalf("reconcile calls = %d, want 3", len(*calls))
+			}
+		})
+	}
+}

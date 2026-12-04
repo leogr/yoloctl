@@ -423,3 +423,44 @@ func TestOptionalHolderSummaryKeepsResponsivePeer(t *testing.T) {
 		t.Fatalf("canceled summary = %v", err)
 	}
 }
+
+func TestHelperChangeInReadOnlyView(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	saveBox(t, "default", "coder")
+	for _, tc := range []struct {
+		name, policy, helper string
+		action               DriftState
+	}{
+		{"same", "policy", "go", DriftInSync}, {"unobserved", "policy", "", DriftInSync},
+		{"family", "policy", "rust", DriftInSync}, {"policy and family", "old", "rust", DriftNeedsRestart},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testResolver([]container.Container{{Name: "coder", Status: "Exited (0)"}})
+			inspect := r.InspectActual
+			r.InspectActual = func(ctx context.Context, cfg *agentbox.Config) (agentbox.ActualState, error) {
+				a, err := inspect(ctx, cfg)
+				a.PolicyContent, a.InstalledHelper = []byte(tc.policy), tc.helper
+				return a, err
+			}
+			b, err := r.ResolveOne(t.Context(), "default", "coder", FullDiff)
+			if err != nil || b.Drift != tc.action {
+				t.Fatalf("lifecycle: %s, %v", b.Drift, err)
+			}
+			b, err = r.ResolveOneView(t.Context(), "default", "coder", FullDiff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reason := false
+			for _, r := range b.Reasons {
+				if r.Code == ReasonHelperRecreate {
+					reason = r.Message == "box uses the rust OpenShell helper and its declaration selects go"
+				}
+			}
+			pending := tc.helper == "rust"
+			if reason != pending || (b.Drift == DriftNeedsRecreate) != pending || (b.State == DisplayDrifted) != pending ||
+				b.DiffPlan.NeedsRecreate || b.DiffPlan.NeedsRestart != (tc.action == DriftNeedsRestart) {
+				t.Fatalf("read-only view: %+v, plan %+v", b, b.DiffPlan)
+			}
+		})
+	}
+}

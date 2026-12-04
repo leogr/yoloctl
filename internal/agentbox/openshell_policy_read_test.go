@@ -35,28 +35,31 @@ func TestNativePolicyReadRouteNeverFallsBackAfterNativeSignalsOrFailure(t *testi
 				d = nil
 			}
 			native, legacy := 0, 0
-			policy, err := readInspectedRuntimePolicy(t.Context(), d, func(context.Context) ([]byte, error) {
+			policy, err := readInspectedRuntimePolicy(t.Context(), d, func(context.Context) (RuntimePolicy, error) {
 				native++
 				if kind == "native-read-failure" {
-					return nil, cause
+					return RuntimePolicy{}, cause
 				}
-				return []byte("native-selected-policy"), nil
+				return RuntimePolicy{Content: []byte("native-selected-policy"), HelperFamily: "rust"}, nil
 			}, func(context.Context) ([]byte, error) { legacy++; return []byte("legacy-policy"), nil })
+			if want := kind != "native" && kind != "legacy" && kind != "nil"; policy.HelperUnverified(d) != want {
+				t.Fatalf("unverified native helper = %t, want %t", policy.HelperUnverified(d), want)
+			}
 			switch kind {
 			case "native":
-				if err != nil || native != 1 || legacy != 0 || string(policy) != "native-selected-policy" {
+				if err != nil || native != 1 || legacy != 0 || string(policy.Content) != "native-selected-policy" || policy.HelperFamily != "rust" {
 					t.Fatal("native policy route lost selected data", err, native, legacy)
 				}
 			case "native-read-failure":
-				if !errors.Is(err, cause) || native != 1 || legacy != 0 || policy != nil {
+				if !errors.Is(err, cause) || native != 1 || legacy != 0 || policy.Content != nil || policy.HelperFamily != "" {
 					t.Fatal("native failure fell back to legacy policy", err, native, legacy)
 				}
 			case "legacy":
-				if err != nil || native != 0 || legacy != 1 || string(policy) != "legacy-policy" {
+				if err != nil || native != 0 || legacy != 1 || string(policy.Content) != "legacy-policy" || policy.HelperFamily != "" {
 					t.Fatal("legacy policy route changed", err, native, legacy)
 				}
 			default:
-				if err == nil || native != 0 || legacy != 0 || policy != nil {
+				if err == nil || native != 0 || legacy != 0 || policy.Content != nil || policy.HelperFamily != "" {
 					t.Fatal("mixed policy evidence authorized a fallback/read", err, native, legacy)
 				}
 			}
@@ -66,16 +69,18 @@ func TestNativePolicyReadRouteNeverFallsBackAfterNativeSignalsOrFailure(t *testi
 
 func TestNativePolicyReadRouteRequiresCompleteCallbacksAndLiveContext(t *testing.T) {
 	called := 0
-	read := func(context.Context) ([]byte, error) { called++; return nil, nil }
+	native := func(context.Context) (RuntimePolicy, error) { called++; return RuntimePolicy{}, nil }
+	legacy := func(context.Context) ([]byte, error) { called++; return nil, nil }
 	d := openShellDetailsFixture(t)
-	for _, callbacks := range [][2]func(context.Context) ([]byte, error){{nil, read}, {read, nil}} {
-		if _, err := readInspectedRuntimePolicy(t.Context(), d, callbacks[0], callbacks[1]); err == nil || called != 0 {
-			t.Fatal("incomplete policy route reached IO", err, called)
-		}
+	if _, err := readInspectedRuntimePolicy(t.Context(), d, nil, legacy); err == nil || called != 0 {
+		t.Fatal("incomplete native policy route reached IO", err, called)
+	}
+	if _, err := readInspectedRuntimePolicy(t.Context(), d, native, nil); err == nil || called != 0 {
+		t.Fatal("incomplete legacy policy route reached IO", err, called)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := readInspectedRuntimePolicy(ctx, d, read, read); !errors.Is(err, context.Canceled) || called != 0 {
+	if _, err := readInspectedRuntimePolicy(ctx, d, native, legacy); !errors.Is(err, context.Canceled) || called != 0 {
 		t.Fatal("cancelled policy route reached IO", err, called)
 	}
 }

@@ -3,6 +3,7 @@
 // Native-box artifacts the yoloctl build embeds (internal/nativeartifacts).
 //
 //	go run ./scripts/native-artifacts.go reproduce
+//	go run ./scripts/native-artifacts.go reproduce-rust
 //	go run ./scripts/native-artifacts.go qualify INPUTS ARCHIVE_DIR EVIDENCE_DIR
 //
 // reproduce builds every architecture twice into separate private outputs,
@@ -12,9 +13,8 @@
 // qualify prepares a build that can run native boxes: it copies the built
 // OpenShell sandbox/supervisor archives named in INPUTS from ARCHIVE_DIR into
 // the embed directory after checking their archive and binary hashes, builds
-// and packs both helper archives, assembles the qualification manifest from
-// INPUTS and the source's fixed constants, validates it with the real loader
-// and writes the selection to internal/nativeartifacts/embedded/selection/.
+// and packs both helper families for each architecture, and validates each
+// qualification before writing the Go and Rust selections in separate directories.
 package main
 
 import (
@@ -26,6 +26,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,8 +36,7 @@ import (
 	"time"
 
 	helperinputs "github.com/leogr/yoloctl"
-	// Linking the helper's own package gives this program the helper's module
-	// closure, which helperinputs.Current reads from its build information.
+	rustinputs "github.com/leogr/yoloctl/helpers/openshell-rust"
 	"github.com/leogr/yoloctl/internal/openshell"
 )
 
@@ -66,10 +66,12 @@ func main() {
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "reproduce":
 		err = reproduce()
+	case len(os.Args) == 2 && os.Args[1] == "reproduce-rust":
+		err = reproduceRust()
 	case len(os.Args) == 5 && os.Args[1] == "qualify":
 		err = qualify(os.Args[2], os.Args[3], os.Args[4])
 	default:
-		err = fmt.Errorf("usage: native-artifacts reproduce | qualify INPUTS ARCHIVE_DIR EVIDENCE_DIR")
+		err = fmt.Errorf("usage: native-artifacts reproduce | reproduce-rust | qualify INPUTS ARCHIVE_DIR EVIDENCE_DIR")
 	}
 	if err != nil {
 		fail(err)
@@ -123,6 +125,92 @@ func reproduce() error {
 	return nil
 }
 
+// The descriptor is the per-architecture build evidence used by qualification.
+// The archive basename identifies the family. Its only member has the same
+// projected name in both families.
+type rustHelperBuild struct {
+	Arch            string                     `json:"arch"`
+	RustcVersion    string                     `json:"rustc_version"`
+	Inputs          openshell.RustHelperInputs `json:"inputs"`
+	Artifact        openshell.Artifact         `json:"artifact"`
+	binary, archive []byte
+}
+
+func buildRustHelpers() ([]rustHelperBuild, error) {
+	work, err := os.MkdirTemp("", "yoloctl-rust-helper-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(work) }()
+	builder := exec.Command("python3", "helpers/openshell-rust/build-release.py", work)
+	builder.Stderr = os.Stderr
+	output, err := builder.Output()
+	if err != nil {
+		return nil, fmt.Errorf("build Rust helpers: %w", err)
+	}
+	compiler := strings.TrimSpace(string(output))
+	identity, err := rustinputs.Current()
+	if err != nil {
+		return nil, err
+	}
+	pins := openshell.RustHelperPins{Inputs: openshell.RustHelperInputs(identity), RustcVersion: compiler}
+	var builds []rustHelperBuild
+	for _, platform := range []struct{ arch, target string }{
+		{"amd64", "x86_64-unknown-linux-musl"}, {"arm64", "aarch64-unknown-linux-musl"},
+	} {
+		binary, err := os.ReadFile(filepath.Join(work, "target", platform.target, "release", openshell.HelperMember))
+		if err != nil {
+			return nil, err
+		}
+		if err := openshell.CheckRustHelperProducer(bytes.NewReader(binary), pins, platform.arch); err != nil {
+			return nil, fmt.Errorf("inspect Rust helper linux/%s: %w", platform.arch, err)
+		}
+		archive, err := packArchive(openshell.HelperMember, binary)
+		if err != nil {
+			return nil, err
+		}
+		artifact := openshell.Artifact{URL: openshell.EmbeddedArchivePrefix + "openshell-helper-rust-" + platform.arch + ".tar.gz",
+			ArchiveSHA256: sum(archive), BinarySHA256: sum(binary), Member: openshell.HelperMember}
+		builds = append(builds, rustHelperBuild{Arch: platform.arch, RustcVersion: compiler, Inputs: pins.Inputs,
+			Artifact: artifact, binary: binary, archive: archive})
+	}
+	return builds, nil
+}
+
+func reproduceRust() error {
+	first, err := buildRustHelpers()
+	if err != nil {
+		return err
+	}
+	second, err := buildRustHelpers()
+	if err != nil {
+		return err
+	}
+	for i, built := range first {
+		other := second[i]
+		if !bytes.Equal(built.binary, other.binary) || !bytes.Equal(built.archive, other.archive) {
+			return fmt.Errorf("Rust helper linux/%s did not reproduce: binary %s vs %s, archive %s vs %s", built.Arch,
+				built.Artifact.BinarySHA256, other.Artifact.BinarySHA256, built.Artifact.ArchiveSHA256, other.Artifact.ArchiveSHA256)
+		}
+		if err := openshell.VerifyArchive(bytes.NewReader(built.archive), built.Artifact, io.Discard); err != nil {
+			return fmt.Errorf("Rust helper archive linux/%s: %w", built.Arch, err)
+		}
+	}
+	descriptor, err := json.MarshalIndent(first, "", "  ")
+	if err != nil {
+		return err
+	}
+	other, err := json.MarshalIndent(second, "", "  ")
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(descriptor, other) {
+		return fmt.Errorf("Rust helper build descriptors differ")
+	}
+	fmt.Println(string(descriptor))
+	return nil
+}
+
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "native-artifacts:", err)
 	os.Exit(1)
@@ -134,7 +222,7 @@ func sum(raw []byte) string {
 }
 
 func buildHelper(dir string, env []string) ([]helperBuild, error) {
-	rawRecipe, err := os.ReadFile("scripts/openshell-helper-recipe.json")
+	rawRecipe, err := os.ReadFile("helpers/openshell-go/_src/scripts/openshell-helper-recipe.json")
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +244,9 @@ func buildHelper(dir string, env []string) ([]helperBuild, error) {
 		staged := base + ".tmp"
 		args := append([]string{"build"}, r.Flags...)
 		args = append(args, "-o", staged, "./"+r.Command)
-		cmd := exec.Command("go", args...)
-		cmd.Env = append(append(os.Environ(), "GOOS="+r.GOOS, "GOARCH="+arch, "CGO_ENABLED="+r.CGOEnabled, "GOFLAGS="), env...)
+		cmd := exec.Command("python3", append([]string{"scripts/openshell_go_source.py", "go"}, args...)...)
+		// Both shipping Go executables record GOEXPERIMENT=nodwarf5 in their build info.
+		cmd.Env = append(append(os.Environ(), "GOOS="+r.GOOS, "GOARCH="+arch, "CGO_ENABLED="+r.CGOEnabled, "GOFLAGS=", "GOEXPERIMENT=nodwarf5"), env...)
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 		if err := cmd.Run(); err != nil {
 			return nil, fmt.Errorf("build helper linux/%s: %w", arch, err)
@@ -389,7 +478,7 @@ func qualify(inputsPath, archiveDir, evidenceRoot string) error {
 	if err != nil {
 		return err
 	}
-	pins := openshell.ReleasePins{
+	common := openshell.ReleaseSourcePins{
 		Version: fixed["qualifiedVersion"], UpstreamCommit: fixed["qualifiedUpstreamCommit"], UpstreamTree: fixed["qualifiedUpstreamTree"],
 		ForkCommit: in.ForkCommit, ForkTree: in.ForkTree,
 		Patches:   patches,
@@ -424,7 +513,7 @@ func qualify(inputsPath, archiveDir, evidenceRoot string) error {
 			}
 			*role.out = artifact
 		}
-		pins.Platforms[arch] = pair
+		common.Platforms[arch] = pair
 	}
 	// Helper: this checkout's static helper for both architectures, packed as
 	// the single-member archive the installer verifies.
@@ -445,7 +534,7 @@ func qualify(inputsPath, archiveDir, evidenceRoot string) error {
 	if err != nil {
 		return err
 	}
-	pins.Helper = openshell.HelperPins{Protocol: openshell.HelperProtocol, Inputs: current, GoVersion: built[0].Toolchain,
+	goHelper := openshell.HelperPins{Protocol: openshell.HelperProtocol, Inputs: current, GoVersion: built[0].Toolchain,
 		SourceProofSHA256: sum(reproduction), BuildProofSHA256: map[string]string{}, Platforms: map[string]openshell.Artifact{}}
 	for _, d := range built {
 		binary, err := os.ReadFile(filepath.Join(temporary, d.Name+"-linux-"+d.Arch))
@@ -464,28 +553,60 @@ func qualify(inputsPath, archiveDir, evidenceRoot string) error {
 		if err != nil {
 			return err
 		}
-		pins.Helper.BuildProofSHA256[d.Arch] = sum(descriptor)
-		pins.Helper.Platforms[d.Arch] = openshell.Artifact{URL: openshell.EmbeddedArchivePrefix + name, ArchiveSHA256: sum(archive), BinarySHA256: d.BinarySHA256, Member: openshell.HelperMember}
+		goHelper.BuildProofSHA256[d.Arch] = sum(descriptor)
+		goHelper.Platforms[d.Arch] = openshell.Artifact{URL: openshell.EmbeddedArchivePrefix + name, ArchiveSHA256: sum(archive), BinarySHA256: d.BinarySHA256, Member: openshell.HelperMember}
 	}
+	rustBuilds, err := buildRustHelpers()
+	if err != nil {
+		return err
+	}
+	rustEvidence, err := json.Marshal(rustBuilds)
+	if err != nil {
+		return err
+	}
+	rustHelper := openshell.RustHelperPins{Protocol: openshell.HelperProtocol, Inputs: rustBuilds[0].Inputs,
+		RustcVersion: rustBuilds[0].RustcVersion, SourceProofSHA256: sum(rustEvidence),
+		BuildProofSHA256: map[string]string{}, Platforms: map[string]openshell.Artifact{}}
+	for _, built := range rustBuilds {
+		if err := writeEmbedded(strings.TrimPrefix(built.Artifact.URL, openshell.EmbeddedArchivePrefix), built.archive); err != nil {
+			return err
+		}
+		raw, err := json.Marshal(built)
+		if err != nil {
+			return err
+		}
+		rustHelper.BuildProofSHA256[built.Arch] = sum(raw)
+		rustHelper.Platforms[built.Arch] = built.Artifact
+	}
+	evidence := openshell.QualificationRecord{Revision: in.Revision, SourceProofSHA256: sourceProof, BuildProofSHA256: buildProofs}
+	if err := publishSelection("rust", openshell.RustReleasePins{ReleaseSourcePins: common, Helper: rustHelper}, evidence, rego); err != nil {
+		return err
+	}
+	return publishSelection("go", openshell.ReleasePins{ReleaseSourcePins: common, Helper: goHelper}, evidence, rego)
+}
+
+func publishSelection[H any](family string, pins openshell.ReleaseSubject[H], evidence openshell.QualificationRecord, rego []byte) error {
 	subject, err := json.Marshal(pins)
 	if err != nil {
 		return err
 	}
+	evidence.SubjectSHA256 = sum(subject)
 	manifest, err := json.Marshal(struct {
-		Pins          openshell.ReleasePins         `json:"pins"`
+		Pins          openshell.ReleaseSubject[H]   `json:"pins"`
 		Qualification openshell.QualificationRecord `json:"qualification"`
-	}{pins, openshell.QualificationRecord{Revision: in.Revision, SubjectSHA256: sum(subject), SourceProofSHA256: sourceProof, BuildProofSHA256: buildProofs}})
+	}{pins, evidence})
 	if err != nil {
 		return err
 	}
 	digest := sum(manifest)
-	if _, err := openshell.LoadQualifiedRelease(manifest, digest); err != nil {
+	actual, err := openshell.QualificationFamily(manifest, digest)
+	if err != nil {
 		return fmt.Errorf("assembled manifest is not a valid qualification: %w", err)
 	}
-	if bytes.ContainsRune(manifest, '`') {
-		return fmt.Errorf("manifest cannot be a raw string literal")
+	if actual != family {
+		return fmt.Errorf("assembled %s helper for %s selection", actual, family)
 	}
-	return writeSelection(manifest, digest, rego)
+	return writeSelection(family, manifest, digest, rego)
 }
 
 func writeEmbedded(name string, raw []byte) error {
@@ -519,11 +640,13 @@ func packArchive(member string, binary []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// writeSelection writes the qualified selection next to the embedded archives
-// (git-ignored internal/nativeartifacts/embedded/selection/), so make build
-// never rewrites a committed file. Each file is replaced atomically.
-func writeSelection(manifest []byte, digest string, rego []byte) error {
-	dir := filepath.Join("internal", "nativeartifacts", "embedded", "selection")
+// Each helper has a separate embedded selection. Keep the existing directory
+// for Go builds and recorded Go manifests. Each file is replaced atomically.
+func writeSelection(family string, manifest []byte, digest string, rego []byte) error {
+	dir := filepath.Join(embedDir, "selection")
+	if family == "rust" {
+		dir = filepath.Join(embedDir, "selection-rust")
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

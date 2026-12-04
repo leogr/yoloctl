@@ -21,7 +21,7 @@ func TestNativeCreateRouteDoesNotFallBackToLegacyAfterQualificationRefusal(t *te
 		return "sha256:" + strings.Repeat("a", 64), true, nil
 	})
 	err := a.Create(ctx, c, []byte("desired policy"))
-	if err == nil || !strings.Contains(err.Error(), "native creation qualification requires admitted VM-root infrastructure") || selections != 0 {
+	if !errors.Is(err, errNativeInfrastructure) || selections != 0 {
 		t.Fatal("ordinary create failed to select native qualification", err, selections)
 	}
 	if raw, readErr := os.ReadFile(log); !errors.Is(readErr, os.ErrNotExist) || len(raw) != 0 {

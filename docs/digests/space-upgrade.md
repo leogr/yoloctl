@@ -2,7 +2,7 @@
 
 Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes. Box review and selected-build messages re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
-Helper drift verified at `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes.
+Helper family and source drift verified at `d8e881d3` and accompanying changes.
 Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes. A drain without its own bound verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] Host-only `space upgrade [SPACE]` resolves the space like `space start`.
@@ -52,11 +52,13 @@ outstanding with its evidence unavailable; the others keep their rows. The plan 
 missing containers unmaterialized and reports unavailable state and orphans.
 [2](#source-2) [3](#source-3)
 
-[FACT] The upgrade drift read compares a confined container's verified
-OpenShell helper source and dependencies against this build. A mismatch
-gives `needs_recreate` and names the earlier-build helper in the plan and
-again before the consent question. A stopped box gets the reason and a
-follow-up command. Unavailable helper evidence leaves the action outstanding.
+[FACT] For a native box, upgrade compares the helper family in the inspected
+qualification with the saved choice. Omission selects Go. A family change names
+the installed and selected helpers. Within a family, an earlier source or
+dependency identity gives the existing earlier-build reason. A compiler-only
+change gives neither reason. Both replacement reasons appear as `needs_recreate`
+in the upgrade plan and at the named consent prompt. A stopped box gets its reason
+and follow-up command. Unavailable helper evidence leaves the action outstanding.
 [2](#source-2) [3](#source-3) [11](#source-11) [12](#source-12) [13](#source-13)
 
 [FACT] Invocation authorizes holder-bound restarts for compatible stale
@@ -77,6 +79,7 @@ refuses the old run, reporting the separate recreation remedy.
 
 [FACT] Upgrade rechecks each approved target and uses the ordinary explicit
 recreate path with a worker-side declaration, container and mode binding.
+Editing the helper selector after consent changes the declaration hash.
 Replacement loses container-only files and keeps workdir, account state and the
 separate cache. Privileged
 launches retain host-only authority. A previously active managed workload runs
@@ -102,12 +105,12 @@ without a retry prompt. A later explicit invocation reads state again.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L98) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L102) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L99) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
-7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2535) — `newAgentboxRestartCmd` and `recreateAgentbox`.
-8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L87) — `Recreate`.
+7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2538) — `newAgentboxRestartCmd` and `recreateAgentbox`.
+8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L79) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
 11. <a id="source-11"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L52) — `readUpgradeTarget` binds the helper check to the inspected container.
-12. <a id="source-12"></a> [openshell_native_linux.go](../../internal/agentbox/openshell_native_linux.go#L50) — `OpenShellHelperNeedsRecreate` verifies the native runtime record.
-13. <a id="source-13"></a> [release.go](../../internal/openshellrelease/release.go#L31) — `EarlierHelper` compares verified helper inputs.
+12. <a id="source-12"></a> [openshell_native_linux.go](../../internal/agentbox/openshell_native_linux.go#L53) — `OpenShellHelperRecreateReason` checks the inspected release and compares it with the saved choice.
+13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.

@@ -1,6 +1,7 @@
 # Terminal core compile cache
 
 Verification: `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes.
+Helper drift verified at `98fd14d8` and accompanying changes.
 
 [FACT] A process compiles the embedded libghostty-vt core once, for its first
 terminal. With a compile cache selected it first tries the folder
@@ -20,9 +21,9 @@ host for this cache: its endpoint gives children no `OPENSHELL_*` variable, and
 it has no VM context or operator client, so a terminal there uses the box
 user's own config root. [4](#source-4) [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8) [12](#source-12)
 
-[FACT] Both paths are defined in the CLI package, not in `internal/layout`:
-the OpenShell helper links that package, and in `space upgrade` a change to the
-helper's sources marks every confined box for recreation. [6](#source-6) [11](#source-11)
+[FACT] Both paths are defined in the CLI package. The Go OpenShell helper links
+its own copy of `internal/layout` under `helpers/openshell-go/_src`. A change to the Go helper’s sources makes `space upgrade`
+offer recreation for boxes using the earlier Go helper. [6](#source-6) [11](#source-11) [13](#source-13)
 
 [FACT] The cache holds native code that the process runs, and no ownership or
 permission check is made: yoloctl trusts whoever can write or replace the
@@ -56,5 +57,6 @@ and 10.8 ms and 2.0 MiB from a warm cache. [10](#source-10)
 8. <a id="source-8"></a> [Grant and host-only tests](../../cmd/yoloctl/vm_defaults_test.go#L58) — `TestHostGrantsCannotExposeTerminalCoreCache`, `TestHostTerminalCacheOnlyOnTheHost`.
 9. <a id="source-9"></a> [Cache tests](../../internal/terminal/cache_test.go#L39-L144) — cold/warm/in-memory parity, corrupt entry, unwritable entry folder, uncreatable folder, build key.
 10. <a id="source-10"></a> [Benchmark](../../internal/terminal/cache_test.go#L173) — `BenchmarkCoreStart` (`-benchtime=10x -count=10 -cpu=1`, GOMAXPROCS=2).
-11. <a id="source-11"></a> [Helper check](../../internal/openshellrelease/release.go#L31-L42) — `EarlierHelper` compares the helper source hash and modules.
+11. <a id="source-11"></a> [Helper check](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares the installed family’s source and dependencies.
 12. <a id="source-12"></a> [Privileged box child environment](../../internal/boxendpoint/boxendpoint.go#L151-L162) — `ChildEnvironment` (no `OPENSHELL_*` keys or sandbox marker).
+13. <a id="source-13"></a> [Go build inputs](../../helpers/openshell-go/source.go#L13) — the controller embeds the helper’s private source tree.

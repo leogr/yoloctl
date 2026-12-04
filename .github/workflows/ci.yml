@@ -54,8 +54,16 @@ jobs:
           path: bin/openshell/${{ steps.openshell-key.outputs.key }}
           key: openshell-${{ runner.os }}-${{ runner.arch }}-${{ steps.openshell-key.outputs.key }}-${{ hashFiles('scripts/ci-openshell-toolchain.sh') }}
       - run: make build
+      - name: Check Rust helper release reproduction with a shared Cargo build directory configured
+        run: |
+          work=$(mktemp -d)
+          export TMPDIR="$work"
+          mkdir "$work/.cargo"
+          printf '[build]\nbuild-dir = "%s/shared-intermediates"\n' "$work" > "$work/.cargo/config.toml"
+          go run -buildvcs=false ./scripts/native-artifacts.go reproduce-rust
+          test ! -e "$work/shared-intermediates"
       - run: go vet ./...
-      - run: go test ./...
+      - run: make test
 
   lint:
     runs-on: ubuntu-latest

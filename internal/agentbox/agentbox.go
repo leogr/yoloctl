@@ -160,6 +160,9 @@ type Config struct {
 	// capabilities are moot — there is no proxy to enforce them.
 	UnconfinedNetwork bool `yaml:"unconfined_network,omitempty"`
 
+	// OpenShellHelper selects the qualified native helper on the next allocation.
+	OpenShellHelper *HelperFamily `yaml:"openshell_helper,omitempty"`
+
 	// Privileged selects a privileged development box: a privileged container
 	// served by yoloctl's own endpoint instead of openshell-sandbox, where the
 	// sandbox user has sudo. That is space-VM root (PrivilegedAuthority);
@@ -293,6 +296,47 @@ func (e EnvVar) MarshalYAML() (any, error) {
 	return e.Literal, nil
 }
 
+// HelperFamily names a built-in OpenShell helper.
+type HelperFamily string
+
+func (h HelperFamily) validate() error {
+	if h != "go" && h != "rust" {
+		return fmt.Errorf("openshell_helper must be go or rust, got %q", h)
+	}
+	return nil
+}
+
+func (h *HelperFamily) Set(value string) error {
+	choice := HelperFamily(value)
+	if err := choice.validate(); err != nil {
+		return err
+	}
+	*h = choice
+	return nil
+}
+
+func (h HelperFamily) String() string                { return string(h) }
+func (h HelperFamily) Type() string                  { return "string" }
+func (h *HelperFamily) UnmarshalText(b []byte) error { return h.Set(string(b)) }
+
+// DeclaredHelperFamily resolves omission only for an ordinary declaration.
+// A privileged box has no OpenShell helper.
+func (c *Config) DeclaredHelperFamily() (string, error) {
+	if c.Privileged {
+		if c.OpenShellHelper != nil {
+			return "", errors.New("openshell_helper does not apply to a privileged box")
+		}
+		return "", nil
+	}
+	if c.OpenShellHelper == nil {
+		return "go", nil
+	}
+	if err := c.OpenShellHelper.validate(); err != nil {
+		return "", err
+	}
+	return string(*c.OpenShellHelper), nil
+}
+
 // Load reads the agentbox config with the given name from the given
 // space's subdir. Returns fs.ErrNotExist if no file is there (caller
 // decides whether to create or error).
@@ -335,8 +379,20 @@ func Open(path string) (*Config, error) {
 // ParseManifest accepts exactly one strict declaration, without resolving any
 // filesystem path. Validation against catalogs and grants is a separate step.
 func ParseManifest(raw []byte) (*Config, error) {
-	c := &Config{}
+	// yaml.v3 clears a pointer on explicit null and leaves it alone when
+	// omitted. Explicit scalars go through HelperFamily.UnmarshalText.
+	var omitted HelperFamily
+	c := &Config{OpenShellHelper: &omitted}
 	if err := strictyaml.Decode(raw, c); err != nil {
+		return nil, err
+	}
+	if c.OpenShellHelper == nil {
+		return nil, errors.New("openshell_helper must be go or rust")
+	}
+	if *c.OpenShellHelper == "" {
+		c.OpenShellHelper = nil
+	}
+	if _, err := c.DeclaredHelperFamily(); err != nil {
 		return nil, err
 	}
 	if c.SchemaVersion != SchemaVersion {
@@ -510,6 +566,9 @@ func (c *Config) validateAccount() error {
 //   - Mounts have absolute Source + Target
 //   - Env keys are non-empty (values are literal, non-secret by convention)
 func (c *Config) Validate() error {
+	if _, err := c.DeclaredHelperFamily(); err != nil {
+		return err
+	}
 	if err := c.DefaultRole.Validate(); err != nil {
 		return fmt.Errorf("default role: %w", err)
 	}

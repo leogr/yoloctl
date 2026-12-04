@@ -54,9 +54,9 @@ build-guests: build-linux-amd64 build-linux-arm64 build-vm-init
 # Native boxes need the qualified OpenShell archives embedded in yoloctl
 # (internal/nativeartifacts; git-ignored). native-qualify copies the built
 # sandbox/supervisor archives from NATIVE_ARCHIVES after checking their
-# hashes, builds and packs both static helpers, and writes the qualified
-# selection beside them (internal/nativeartifacts/embedded/selection/, also
-# git-ignored), so no committed file changes. make build runs it as needed; a
+# hashes, builds both helper families on amd64 and arm64, and writes the
+# qualified manifests under embedded/selection/ and embedded/selection-rust/.
+# These outputs are git-ignored. make build runs it as needed; a
 # plain go build without it refuses native boxes with "run make build".
 NATIVE_INPUTS ?= third_party/openshell/release-inputs.json
 .PHONY: native-qualify check-native-reproducible
@@ -69,7 +69,7 @@ native-qualify:
 # (part of `make build`) builds when that entry is missing and runs
 # native-qualify on it whenever the embedded key differs, so later builds reuse
 # both. The embedded key (scripts/openshell-embed-key.py) joins the cache key
-# with a hash of the Go helper's source closure, so a helper edit re-qualifies.
+# with the build inputs of both helper families, so helper edits only re-qualify.
 # native-qualify-local forces the qualify step.
 OPENSHELL_CACHE_ENTRY = $(shell python3 scripts/openshell-build.py path)
 OPENSHELL_EMBEDDED_KEY = bin/openshell/embedded.key
@@ -100,7 +100,8 @@ native-embed:
 	fi; \
 	python3 scripts/openshell-build.py build || exit 1; \
 	if [ "$$(cat $(OPENSHELL_EMBEDDED_KEY) 2>/dev/null)" != "$$(python3 scripts/openshell-embed-key.py)" ] || \
-		[ ! -f internal/nativeartifacts/embedded/selection/manifest.sha256 ]; then \
+		[ ! -f internal/nativeartifacts/embedded/selection/manifest.sha256 ] || \
+		[ ! -f internal/nativeartifacts/embedded/selection-rust/manifest.sha256 ]; then \
 		$(MAKE) native-qualify-local; \
 	fi
 
@@ -108,6 +109,7 @@ native-embed:
 # build cache, must be byte-identical; prints recipe/toolchain/source/hashes.
 check-native-reproducible:
 	GOOS=$(BUILD_HOST_OS) GOARCH=$(BUILD_HOST_ARCH) GOFLAGS= go run -buildvcs=false ./scripts/native-artifacts.go reproduce
+	GOOS=$(BUILD_HOST_OS) GOARCH=$(BUILD_HOST_ARCH) GOFLAGS= go run -buildvcs=false ./scripts/native-artifacts.go reproduce-rust
 
 # The Firecracker VM image identity hashes this init. Go's build ID hashes every
 # input of every linked package, including embedded files the init never uses,
@@ -132,7 +134,7 @@ release-openshell-helper:
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
 
-test:
+test: test-openshell-go
 	go test -timeout=30m $(GOFLAGS) $(PKG)
 
 # Strict core corpus plus host-input/PTY acceptance (also in ordinary tests).
@@ -453,3 +455,7 @@ dist: validate-dist-version build-guests
 
 validate-dist-version:
 	go run -buildvcs=false ./scripts/dist.go validate "$$VERSION"
+
+.PHONY: test-openshell-go
+test-openshell-go:
+	python3 scripts/openshell_go_source.py go test -timeout=30m $(GOFLAGS) ./ ./cmd/... ./internal/openshell ./internal/mainlaunch

@@ -72,7 +72,7 @@ generated policy or diagnose why a box is drifted.
 			if err := validateAgentboxName(name); err != nil {
 				return err
 			}
-			resolved, err := newBoxStateResolver().ResolveOneView(cmd.Context(), spaceName, name, boxstate.FullDiff)
+			resolved, err := newBoxStateResolver().ResolveOneWithSession(cmd.Context(), spaceName, name, boxstate.FullDiff)
 			if err != nil {
 				return err
 			}
@@ -169,7 +169,8 @@ type inspectEnv struct {
 }
 
 type inspectManifest struct {
-	Image string `json:"image,omitempty"`
+	OpenShellHelper string `json:"openshell_helper,omitempty"` // effective family for a new allocation
+	Image           string `json:"image,omitempty"`
 	// RuntimeImage is the image the box ACTUALLY runs: the base Image when the
 	// effective feature set installs nothing, else the content-addressed
 	// feature-composed ref (yoloctl/agentbox-composed:<hash>), build-or-selected
@@ -238,6 +239,9 @@ type inspectPolicy struct {
 }
 
 type inspectRuntime struct {
+	OpenShellHelper     string                    `json:"openshell_helper,omitempty"`
+	HelperSHA256        string                    `json:"openshell_helper_sha256,omitempty"`
+	QualificationSHA256 string                    `json:"openshell_qualification_sha256,omitempty"`
 	MemoryLimit         string                    `json:"memory_limit_bytes,omitempty"`
 	WorkloadMemory      *container.WorkloadMemory `json:"workload_memory,omitempty"`
 	WorkloadMemoryError string                    `json:"workload_memory_error,omitempty"`
@@ -275,14 +279,11 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 		Identity: inspectIdentity{
 			Space:         space,
 			Name:          name,
-			State:         string(b.State),
 			Declaration:   string(b.Declaration),
 			RuntimeState:  string(b.Runtime),
 			SessionState:  string(b.Session.State),
-			DriftState:    string(b.Drift),
 			LegacyRuntime: b.LegacyRuntime,
 		},
-		Drift: buildInspectDrift(b),
 	}
 	if b.ConfigError != "" {
 		r.ManifestError = b.ConfigError
@@ -311,20 +312,37 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 	// orphaned). All probes are best-effort; a failure annotates
 	// RuntimeError but never aborts inspect.
 	if b.Container != nil {
-		rt, rtErr := buildInspectRuntime(ctx, space, name, r.Policy)
+		rt, rtErr := readInspectRuntime(ctx, space, name, r.Policy)
 		r.Runtime = rt
 		if rtErr != "" {
 			r.RuntimeError = rtErr
 		}
 	}
+	// A replacement can finish after the drift read. Use the same verified
+	// generation for the installed hashes and any advice to replace it.
+	if r.Manifest != nil && r.Runtime != nil {
+		b.AddHelperChange(agentbox.HelperFamilyChange(r.Manifest.OpenShellHelper, r.Runtime.OpenShellHelper))
+	}
+	r.Drift = buildInspectDrift(b)
+	if b.Drift == boxstate.DriftInSync && r.Manifest != nil && r.Manifest.OpenShellHelper != "" && r.RuntimeError != "" {
+		r.Drift.State = string(boxstate.DriftUnknown)
+		r.Drift.Strategy, r.Drift.Reason = "unavailable", r.RuntimeError
+	}
+	r.Identity.State, r.Identity.DriftState = string(b.State), r.Drift.State
 	return r
 }
 
 func buildInspectDrift(b boxstate.Box) inspectDrift {
 	d := inspectDrift{State: string(b.Drift)}
+	helperChanged := false
 	for _, reason := range b.Reasons {
 		if reason.Message != "" {
-			d.Reasons = append(d.Reasons, fmt.Sprintf("%s: %s", reason.Code, reason.Message))
+			text := fmt.Sprintf("%s: %s", reason.Code, reason.Message)
+			if reason.Code == boxstate.ReasonHelperRecreate {
+				helperChanged = true
+				text += fmt.Sprintf(". Apply with yoloctl box recreate %s --space %s.", b.Name, b.Space)
+			}
+			d.Reasons = append(d.Reasons, text)
 		} else {
 			d.Reasons = append(d.Reasons, string(reason.Code))
 		}
@@ -340,6 +358,8 @@ func buildInspectDrift(b boxstate.Box) inspectDrift {
 			d.Strategy, d.Reason = "restart", p.RestartReason
 		case len(p.PortForwardsToAdd) > 0 || len(p.PortForwardsToRemove) > 0:
 			d.Strategy = "live (port forwards)"
+		case helperChanged:
+			d.Strategy = "explicit recreate for helper"
 		default:
 			d.Strategy = "none (in sync)"
 		}
@@ -348,7 +368,9 @@ func buildInspectDrift(b boxstate.Box) inspectDrift {
 }
 
 func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
+	family, _ := cfg.DeclaredHelperFamily() // loaded declarations have passed validation
 	m := &inspectManifest{
+		OpenShellHelper:   family,
 		Image:             cfg.Image,
 		WorkdirWrite:      cfg.WorkdirWritable(),
 		UnconfinedNetwork: cfg.UnconfinedNetwork,
@@ -462,6 +484,8 @@ func buildInspectEffectiveCaps(cfg *agentbox.Config) ([]inspectEffectiveCap, str
 	return out, ""
 }
 
+var readInspectRuntime = buildInspectRuntime
+
 func buildInspectRuntime(ctx context.Context, space, name string, computed *inspectPolicy) (*inspectRuntime, string) {
 	client := container.New(space)
 	d, err := client.Inspect(ctx, name)
@@ -491,12 +515,17 @@ func buildInspectRuntime(ctx context.Context, space, name string, computed *insp
 	}
 	// Use the same selected-generation policy as reconciliation. A native
 	// failure stays unavailable; its legacy mirror may describe an old policy.
-	if active, perr := (agentbox.LiveInspector{Client: client}).ReadRuntimePolicy(ctx, d); perr == nil {
-		rt.ActivePolicySHA256 = fmt.Sprintf("sha256:%x", sha256.Sum256(active))
+	active, perr := (agentbox.LiveInspector{Client: client}).ReadRuntimePolicy(ctx, d)
+	rt.OpenShellHelper, rt.HelperSHA256, rt.QualificationSHA256 = active.HelperFamily, active.HelperSHA256, active.QualificationSHA256
+	var runtimeError string
+	if perr == nil {
+		rt.ActivePolicySHA256 = fmt.Sprintf("sha256:%x", sha256.Sum256(active.Content))
 		if computed != nil {
 			matches := rt.ActivePolicySHA256 == computed.SHA256
 			rt.ActivePolicyMatches = &matches
 		}
+	} else if active.HelperUnverified(d) {
+		runtimeError = "native OpenShell helper qualification unavailable"
 	}
 	// Active port forwards (best-effort), in the resolved full form. The socat
 	// units carry only published+target, so host_ip/protocol resolve to their
@@ -513,7 +542,7 @@ func buildInspectRuntime(ctx context.Context, space, name string, computed *insp
 		}
 		sort.Slice(rt.Ports, func(i, j int) bool { return rt.Ports[i].Published < rt.Ports[j].Published })
 	}
-	return rt, ""
+	return rt, runtimeError
 }
 
 // ---- helpers ----------------------------------------------------------------
@@ -623,12 +652,12 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 	}
 
 	_, _ = fmt.Fprintln(w, "\nRuntime container")
-	switch {
-	case r.RuntimeError != "":
+	if r.RuntimeError != "" {
 		_, _ = fmt.Fprintf(w, "  ERROR: %s\n", r.RuntimeError)
-	case r.Runtime != nil:
+	}
+	if r.Runtime != nil {
 		writeInspectRuntime(w, r.Runtime)
-	default:
+	} else if r.RuntimeError == "" {
 		_, _ = fmt.Fprintln(w, "  (no container materialized)")
 	}
 
@@ -653,6 +682,9 @@ func writeInspectManifest(w io.Writer, m *inspectManifest) {
 	_, _ = fmt.Fprintln(w, "\nManifest (declared desired state)")
 	if m.Image != "" {
 		_, _ = fmt.Fprintf(w, "  Image:        %s  (base)\n", m.Image)
+	}
+	if m.OpenShellHelper != "" {
+		_, _ = fmt.Fprintf(w, "  OpenShell helper on creation: %s\n", m.OpenShellHelper)
 	}
 	if m.Composed {
 		_, _ = fmt.Fprintf(w, "  Runtime image: %s  (base + composed features, built on demand)\n", m.RuntimeImage)
@@ -754,6 +786,10 @@ func writeInspectRuntime(w io.Writer, rt *inspectRuntime) {
 		_, _ = fmt.Fprintf(w, "  Launch mode:  %s\n", rt.RuntimeMode)
 	case rt.RuntimeModeReason != "":
 		_, _ = fmt.Fprintf(w, "  Launch mode:  unknown (%s)\n", rt.RuntimeModeReason)
+	}
+	if rt.OpenShellHelper != "" {
+		_, _ = fmt.Fprintf(w, "  Installed OpenShell helper: %s (sha256:%s)\n  OpenShell qualification: sha256:%s\n",
+			rt.OpenShellHelper, rt.HelperSHA256, rt.QualificationSHA256)
 	}
 	if rt.Launcher != "" {
 		_, _ = fmt.Fprintf(w, "  Launcher:     %s  (binary sha256:%s at creation)\n", rt.Launcher, dash(rt.LauncherSHA256))

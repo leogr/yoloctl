@@ -28,6 +28,10 @@ progress, with a skip notice and retained exit event for a lagging owner.
 PID 1's separate post-marker bound can still cut output.
 This does not guarantee complete final output. [15](#source-15)
 
+[FACT] Ordinary boxes select Go by default. A declaration can select the
+qualified Rust OpenShell helper for the next allocation. An existing box
+starts and restarts with its recorded helper. [15](#source-15)
+
 [FACT] Policy comes from explicit positive capabilities plus requirements of
 effective features. `unconfined_network` is a separate process-mode setting that
 removes inner network/proxy confinement. UID/GID alignment makes host workdirs

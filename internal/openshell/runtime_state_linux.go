@@ -100,7 +100,7 @@ func readRuntimeMaterial(launch HelperLaunch, release QualifiedRelease) (runtime
 	}
 	// Verify the installed pair again in its selected container projection; a
 	// version label or native installation receipt alone cannot qualify a bind.
-	metadata, err := json.Marshal(installedRecord{release.Identity(), runtime.GOARCH, material.record.Artifacts, release.document.Pins.RegoSHA256})
+	metadata, err := json.Marshal(installedRecord{release.Identity(), runtime.GOARCH, material.record.Artifacts, release.pins.RegoSHA256})
 	if err != nil {
 		return runtimeMaterial{}, err
 	}

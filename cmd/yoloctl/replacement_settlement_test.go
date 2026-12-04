@@ -89,7 +89,7 @@ func newReplacementFixture(t *testing.T) *replacementFixture {
 			return true, nil
 		}}
 	}
-	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config, bool) error { return nil }
+	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) { return nil, nil }
 	t.Cleanup(func() { managedReconcileRuntime, preflightManagedReconcile = oldRuntime, oldPreflight })
 	return f
 }

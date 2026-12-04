@@ -1,6 +1,7 @@
 package openshell
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/nativeartifacts"
 )
 
 // Ordinary private filesystem seams ONLY. The fictional manifest is never
@@ -28,7 +31,11 @@ func nativeHistoricalReleaseFixture(t *testing.T) (string, containerOrigin, []by
 	if err != nil {
 		t.Fatal(err)
 	}
-	origin := containerOrigin{Space: "fixture", DiskID: "disk-id", DiskUUID: "disk-uuid", Box: "selected", Incarnation: strings.Repeat("a", 32), Qualification: release.Identity(), HelperSHA256: helper.BinarySHA256}
+	return nativeHistoricalReleaseFixtureFor(t, raw, helper.BinarySHA256)
+}
+func nativeHistoricalReleaseFixtureFor(t *testing.T, raw []byte, helperSHA256 string) (string, containerOrigin, []byte) {
+	t.Helper()
+	origin := containerOrigin{Space: "fixture", DiskID: "disk-id", DiskUUID: "disk-uuid", Box: "selected", Incarnation: strings.Repeat("a", 32), Qualification: sha256Hex(raw), HelperSHA256: helperSHA256}
 	root := t.TempDir()
 	nativeHistoricalReleaseWriteFixture(t, root, origin, raw)
 	// Restore only owned fixture permissions for normal TempDir cleanup.
@@ -81,7 +88,7 @@ func TestNativeHistoricalReleaseReadsRecordedPrettyHistoricalPair(t *testing.T) 
 	}
 	// Deliberately fictional source digest in releaseFixture is not replaced by
 	// CURRENT helper inputs; this primary reader must not call ValidateHelperSource.
-	if r.document.Pins.Helper.Inputs.SourceSHA256 != sha256Hex([]byte("helper-source-fixture")) {
+	if r.goHelper.Inputs.SourceSHA256 != sha256Hex([]byte("helper-source-fixture")) {
 		t.Fatal("historical inputs were refreshed")
 	}
 	manifest := r.Manifest()
@@ -92,6 +99,37 @@ func TestNativeHistoricalReleaseReadsRecordedPrettyHistoricalPair(t *testing.T) 
 	}
 	if string(again.Manifest()) != string(raw) {
 		t.Fatal("caller mutated retained manifest")
+	}
+}
+func TestNativeHistoricalReleaseReadsPublishedRust(t *testing.T) {
+	raw, reviewedHash, _, err := nativeartifacts.RustSelection()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) == 0 && reviewedHash == "" {
+		t.Skip("requires make native-embed")
+	}
+	var doc manifestOf[RustHelperPins]
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	helper := doc.Pins.Helper.Platforms[runtime.GOARCH]
+	root, origin, _ := nativeHistoricalReleaseFixtureFor(t, raw, helper.BinarySHA256)
+	p, err := captureNativeHistoricalReleaseWith(t.Context(), origin, os.Geteuid(), os.Getegid(), nativeHistoricalReleaseCurrentFixture, nativeHistoricalReleaseBoundaryFixture, nativeHistoricalReleaseOpenFixture(root, origin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	got, err := p.Release(t.Context())
+	if err != nil || got.Identity() != reviewedHash || got.HelperFamily() != "rust" || !bytes.Equal(raw, got.Manifest()) {
+		t.Fatal("recorded Rust origin did not resolve its own manifest", err)
+	}
+	if err := nativeOriginRecordRelease(origin, got); err != nil {
+		t.Fatal(err)
+	}
+	origin.HelperSHA256 = sha256Hex([]byte("other executable"))
+	if _, err := validateNativeHistoricalManifest(raw, origin); err == nil {
+		t.Fatal("origin accepted another executable")
 	}
 }
 func TestNativeHistoricalReleaseSameByteOriginalReplacementsStaySticky(t *testing.T) {

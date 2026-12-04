@@ -10,11 +10,30 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/openshell"
+	"github.com/leogr/yoloctl/internal/openshellrelease"
 )
 
 type nativeCreationRelease struct {
 	release openshell.QualifiedRelease
 	rego    []byte
+}
+
+// ForNativeCreation binds the declaration's built-in selection to one
+// allocation. A privileged allocation goes through its own launcher.
+func (a LiveApplier) ForNativeCreation(cfg *Config) (LiveApplier, error) {
+	family, err := cfg.DeclaredHelperFamily()
+	if err != nil {
+		return LiveApplier{}, err
+	}
+	if family == "" {
+		a.nativeCreation = nil
+		return a, nil
+	}
+	release, rego, err := openshellrelease.LoadForFamily(family)
+	if err != nil {
+		return LiveApplier{}, err
+	}
+	return a.WithNativeCreationRelease(release, rego), nil
 }
 
 // WithNativeCreationRelease binds the controller's independently reviewed

@@ -1,12 +1,9 @@
-// Package helperinputs binds the separately released OpenShell helper to this
-// checkout's production inputs. It is a leaf at the module root because Go
-// embed patterns cannot traverse to a parent directory. No generated copy or
-// make invocation is needed to notice an added or edited production file.
+// Package helperinputs identifies the Go OpenShell helper from its embedded
+// producer sources, module selection and checksums.
 package helperinputs
 
 import (
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -21,16 +18,11 @@ import (
 	"strconv"
 	"strings"
 
+	gosource "github.com/leogr/yoloctl/helpers/openshell-go"
 	"golang.org/x/mod/modfile"
 )
 
-// The directory patterns deliberately include new files and embed data. The
-// runtime walker selects production package inputs, not tests or an inventory
-// generated from a previous checkout. An import outside this embedded closure
-// refuses qualification until the embedding and the release proof are updated.
-//
-//go:embed *.go all:cmd/yoloctl-openshell-helper all:internal/openshell all:internal/vmanchor all:internal/workercheckpoint all:internal/operator all:internal/mainlaunch all:internal/atomicfile all:internal/buildinfo all:internal/layout all:internal/safepath all:internal/spaceenv scripts/openshell-helper-recipe.json go.mod go.sum
-var inputs embed.FS
+var inputs = gosource.Source()
 
 const (
 	Schema      = 1
@@ -62,16 +54,9 @@ type recipe struct {
 	Modules       []string `json:"modules"`
 }
 
-// Current reads only bytes embedded by this compilation and its module build
-// information. It never opens a checkout, invokes a compiler or refreshes pins.
-// The producer's Go version is separately pinned in helper build qualification;
-// an unrelated CLI/toolchain upgrade does not silently change helper bytes.
+// Current reads the isolated producer files embedded in the controller.
 func Current() (Identity, error) {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return Identity{}, errors.New("OpenShell helper source identity needs compiled module information")
-	}
-	return identify(inputs, info)
+	return identify(inputs)
 }
 
 // CheckModules compares the modules actually compiled into an executable with
@@ -95,7 +80,7 @@ func CheckModules(info *debug.BuildInfo, expected []Module) error {
 // helper recipe. Manifest shape checks use it without trusting runtime build
 // information or accepting a smaller caller-supplied dependency list.
 func ModulePaths() ([]string, error) {
-	raw, err := inputs.ReadFile("scripts/openshell-helper-recipe.json")
+	raw, err := fs.ReadFile(inputs, "scripts/openshell-helper-recipe.json")
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +91,7 @@ func ModulePaths() ([]string, error) {
 	return slices.Clone(selected.Modules), nil
 }
 
-func identify(tree fs.FS, info *debug.BuildInfo) (Identity, error) {
+func identify(tree fs.FS) (Identity, error) {
 	raw, err := fs.ReadFile(tree, "scripts/openshell-helper-recipe.json")
 	if err != nil {
 		return Identity{}, err
@@ -133,11 +118,7 @@ func identify(tree fs.FS, info *debug.BuildInfo) (Identity, error) {
 		return Identity{}, err
 	}
 	names = append(names, "scripts/openshell-helper-recipe.json")
-	modules, err := selectedModules(info, selected.Modules)
-	if err != nil {
-		return Identity{}, err
-	}
-	selection, checksums, err := dependencyInputs(tree, modules)
+	deps, err := dependencyInputs(tree, selected.Modules)
 	if err != nil {
 		return Identity{}, err
 	}
@@ -156,32 +137,38 @@ func identify(tree fs.FS, info *debug.BuildInfo) (Identity, error) {
 	for _, input := range []struct {
 		name string
 		body []byte
-	}{{"go.mod/helper-selection", selection}, {"go.sum/helper-selection", checksums}} {
+	}{{"go.mod/helper-selection", deps.selection}, {"go.sum/helper-selection", deps.checksums}} {
 		_, _ = fmt.Fprintf(hash, "%d:%s:%d:", len(input.name), input.name, len(input.body))
 		_, _ = hash.Write(input.body)
 	}
-	return Identity{Schema, hex.EncodeToString(hash.Sum(nil)), modules}, nil
+	return Identity{Schema, hex.EncodeToString(hash.Sum(nil)), deps.modules}, nil
 }
 
-// Module files are embedded directly, but only the helper's actual dependency
-// selection is part of its identity. An unrelated host-CLI dependency update
-// must not force a new static helper. Go/toolchain/default semantics and every
-// directive affecting a helper module remain bound alongside compiled sums.
-func dependencyInputs(tree fs.FS, modules []Module) ([]byte, []byte, error) {
+type moduleInputs struct {
+	modules   []Module
+	selection []byte
+	checksums []byte
+}
+
+// Hash the v1 projections of the isolated module files and extract exactly
+// the pins against which CheckModules verifies the linked helper executable.
+func dependencyInputs(tree fs.FS, paths []string) (moduleInputs, error) {
 	raw, err := fs.ReadFile(tree, "go.mod")
 	if err != nil {
-		return nil, nil, err
+		return moduleInputs{}, err
 	}
 	file, err := modfile.Parse("go.mod", raw, nil)
 	if err != nil {
-		return nil, nil, err
+		return moduleInputs{}, err
 	}
 	if file.Module == nil || file.Module.Mod.Path != modulePath || file.Go == nil {
-		return nil, nil, errors.New("helper source module/Go selection is incomplete")
+		return moduleInputs{}, errors.New("helper source module/Go selection is incomplete")
 	}
-	selected := map[string]string{}
-	for _, module := range modules {
-		selected[module.Path] = module.Version
+	modules := make([]Module, len(paths))
+	selected := make(map[string]*Module, len(paths))
+	for i, path := range paths {
+		modules[i].Path = path
+		selected[path] = &modules[i]
 	}
 	selection := struct {
 		Module    string   `json:"module"`
@@ -199,17 +186,24 @@ func dependencyInputs(tree fs.FS, modules []Module) ([]byte, []byte, error) {
 		selection.Godebug = append(selection.Godebug, entry.Key+"="+entry.Value)
 	}
 	for _, entry := range file.Require {
-		if _, ok := selected[entry.Mod.Path]; ok {
+		if module := selected[entry.Mod.Path]; module != nil {
+			module.Version = entry.Mod.Version
 			selection.Require = append(selection.Require, fmt.Sprintf("%s@%s indirect=%t", entry.Mod.Path, entry.Mod.Version, entry.Indirect))
 		}
 	}
 	for _, entry := range file.Exclude {
-		if _, ok := selected[entry.Mod.Path]; ok {
+		if module := selected[entry.Mod.Path]; module != nil {
+			if entry.Mod.Version == module.Version {
+				return moduleInputs{}, fmt.Errorf("excluded Go helper dependency %s@%s", module.Path, module.Version)
+			}
 			selection.Exclude = append(selection.Exclude, entry.Mod.Path+"@"+entry.Mod.Version)
 		}
 	}
 	for _, entry := range file.Replace {
-		if _, ok := selected[entry.Old.Path]; ok {
+		if module := selected[entry.Old.Path]; module != nil {
+			if entry.Old.Version == "" || entry.Old.Version == module.Version {
+				return moduleInputs{}, fmt.Errorf("replaced Go helper dependency %s", module.Path)
+			}
 			selection.Replace = append(selection.Replace, entry.Old.Path+"@"+entry.Old.Version+"=>"+entry.New.Path+"@"+entry.New.Version)
 		}
 	}
@@ -218,11 +212,11 @@ func dependencyInputs(tree fs.FS, modules []Module) ([]byte, []byte, error) {
 	slices.Sort(selection.Replace)
 	selectionRaw, err := json.Marshal(selection)
 	if err != nil {
-		return nil, nil, err
+		return moduleInputs{}, err
 	}
 	raw, err = fs.ReadFile(tree, "go.sum")
 	if err != nil {
-		return nil, nil, err
+		return moduleInputs{}, err
 	}
 	var sums []string
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -230,12 +224,25 @@ func dependencyInputs(tree fs.FS, modules []Module) ([]byte, []byte, error) {
 		if len(fields) != 3 {
 			continue
 		}
-		if version, ok := selected[fields[0]]; ok && (fields[1] == version || fields[1] == version+"/go.mod") {
-			sums = append(sums, strings.Join(fields, " "))
+		module := selected[fields[0]]
+		if module == nil || (fields[1] != module.Version && fields[1] != module.Version+"/go.mod") {
+			continue
+		}
+		sums = append(sums, strings.Join(fields, " "))
+		if fields[1] == module.Version {
+			if module.Sum != "" && module.Sum != fields[2] {
+				return moduleInputs{}, fmt.Errorf("conflicting Go helper checksums for %s@%s", module.Path, module.Version)
+			}
+			module.Sum = fields[2]
+		}
+	}
+	for _, module := range modules {
+		if !strings.HasPrefix(module.Version, "v") || !strings.HasPrefix(module.Sum, "h1:") {
+			return moduleInputs{}, fmt.Errorf("missing Go helper version or checksum for %s", module.Path)
 		}
 	}
 	slices.Sort(sums)
-	return selectionRaw, []byte(strings.Join(sums, "\n")), nil
+	return moduleInputs{modules, selectionRaw, []byte(strings.Join(sums, "\n"))}, nil
 }
 
 func selectedModules(info *debug.BuildInfo, paths []string) ([]Module, error) {

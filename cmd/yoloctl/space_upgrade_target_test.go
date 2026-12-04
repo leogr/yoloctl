@@ -126,6 +126,49 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 			}
 		})
 	}
+	t.Run("helper selector bound to consent", func(t *testing.T) {
+		cfg := agentbox.Config{
+			SchemaVersion: agentbox.SchemaVersion, Space: base.Space, Name: "ordinary", Agent: "none", Account: "none",
+			Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("ordinary"),
+		}
+		if err := cfg.Save(); err != nil {
+			t.Fatal(err)
+		}
+		choices := []*agentbox.HelperFamily{nil, new(agentbox.HelperFamily("go")), new(agentbox.HelperFamily("rust"))}
+		for i, approved := range choices {
+			cfg.OpenShellHelper = approved
+			hash, err := upgradeManifestHash(&cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := good.Target
+			target.ManifestHash = hash
+			raw, err := json.Marshal(upgradeRecreateBinding{Target: target})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := newAgentboxRecreateCmd()
+			cmd.SetContext(t.Context())
+			if err := cmd.Flags().Set(upgradeRecreateFlag, string(raw)); err != nil {
+				t.Fatal(err)
+			}
+			for j, saved := range choices {
+				cfg.OpenShellHelper = saved
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+				current, err := agentbox.Load(cfg.Space, cfg.Name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, guarded, err := readUpgradeRecreateBinding(cmd, current, true, true)
+				same := i == j
+				if guarded != same || (err == nil) != same {
+					t.Fatalf("approved %v, saved %v: guarded %v, error %v", approved, saved, guarded, err)
+				}
+			}
+		}
+	})
 	t.Run("workload-flag-needs-non-room-binding", func(t *testing.T) {
 		for _, bind := range []bool{false, true} {
 			cmd := newAgentboxRecreateCmd()

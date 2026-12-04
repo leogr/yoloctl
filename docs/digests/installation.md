@@ -1,6 +1,6 @@
 # Installation, releases and host homes
 
-Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes.
+Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
@@ -33,8 +33,11 @@ named `yoloctl-<os>-<arch>.tar.gz` without the version (so
 `yoloctl-<os>-<arch>/` folder containing both Linux companions, `LICENSE`,
 `NOTICES`, `INSTALL.txt`, `MANIFEST.json` and host `yoloctl`. Linux/amd64
 adds VM init. Main’s `native-embed` prepares
-OpenShell helper/runtime archives inside every CLI. The helper source closure
-includes `buildinfo`, imported by layout. Manifest payload hashes exclude
+OpenShell helper/runtime archives inside every CLI. The Go helper builds from a private copy of `helpers/openshell-go/_src`,
+with its original module paths. The controller embeds those sources and reads the
+helper’s dependency versions and checksums from the producer’s `go.mod` and `go.sum`. Qualification
+compares those pins with the modules linked into the helper executable.
+The Rust crate and launcher live under `helpers/openshell-rust`. Manifest payload hashes exclude
 itself; `SHA256SUMS` covers final archives. Verification rejects extra entries,
 symlinks, missing files and linked identity/hash mismatches. Schema 2
 requires `NOTICES` for new archives and install sources. The archive check
@@ -137,7 +140,8 @@ ends the remaining advice walk. [9](#source-9)
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L121), `BuildNotices`, `goToolchainRoot`;
    [native preparation](../../Makefile#L52-L119), `native-embed`;
-   [helper inputs](../../helperinputs.go#L27-L33), production closure.
+   [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
+   [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);
    [Workflow](../../.github/workflows/release.yml#L1-L214), OpenShell cache in `install-smoke`;
    [CI](../../.github/workflows/ci.yml#L16-L58), OpenShell cache in `build`;

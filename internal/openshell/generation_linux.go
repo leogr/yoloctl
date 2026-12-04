@@ -380,7 +380,7 @@ func (g *NativeGeneration) prepareNext(ctx context.Context, controller string, p
 	}
 	// No account resolution or image ENV reread: those creation-time values
 	// change only on explicit container recreation, not policy reload/start.
-	if sha256Hex(g.rego) != g.release.document.Pins.RegoSHA256 {
+	if sha256Hex(g.rego) != g.release.pins.RegoSHA256 {
 		return PreparedRuntime{}, errors.New("generation Rego differs from its qualified pair")
 	}
 	if err := verify(); err != nil {

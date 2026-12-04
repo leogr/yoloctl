@@ -85,14 +85,20 @@ type Applier interface {
 // owns the YAML file will acquire the lock around the
 // Load → mutate → Save → Reconcile cycle.
 func Reconcile(ctx context.Context, c *Config, inspector StateInspector, applier Applier) (ReconcileResult, error) {
-	return reconcile(ctx, c, inspector, applier, false)
+	return reconcile(ctx, c, inspector, applier, false, nil)
+}
+
+// ReconcileWithPreflight calls prepare once with the inspected strategy before
+// applying it. Only create and recreate allocate a new container.
+func ReconcileWithPreflight(ctx context.Context, c *Config, inspector StateInspector, applier Applier, prepare func(allocating bool) error) (ReconcileResult, error) {
+	return reconcile(ctx, c, inspector, applier, false, prepare)
 }
 
 // ReconcileForStart materializes missing containers and applies policy/port
 // changes, but never replaces an existing container. Start/restart must preserve
 // private container files even when an edit or faulty inspector reports drift.
 func ReconcileForStart(ctx context.Context, c *Config, inspector StateInspector, applier Applier) (ReconcileResult, error) {
-	return reconcile(ctx, c, inspector, applier, true)
+	return reconcile(ctx, c, inspector, applier, true, nil)
 }
 
 // CheckStart refuses recreate-only drift before a start/restart changes runtime
@@ -141,7 +147,7 @@ func planReconcile(ctx context.Context, c *Config, inspector StateInspector, sta
 	return diff(c, actual, desiredImage, desiredPolicy, starting), desiredPolicy, nil
 }
 
-func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier Applier, preserveContainer bool) (ReconcileResult, error) {
+func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier Applier, preserveContainer bool, prepare func(bool) error) (ReconcileResult, error) {
 	var result ReconcileResult
 	plan, desiredPolicy, err := planReconcile(ctx, c, inspector, preserveContainer)
 	if err != nil {
@@ -157,6 +163,11 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 	}
 	if plan.SkillMountsChanged && !ChatRecreateAllowed(ctx) {
 		return result, &SkillMountChange{Box: c.Name, Space: c.Space}
+	}
+	if prepare != nil {
+		if err := prepare(plan.NeedsCreate || plan.NeedsRecreate); err != nil {
+			return result, err
+		}
 	}
 	switch {
 	case plan.NeedsCreate:

@@ -303,6 +303,9 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	}
 	add("Space operator", yes(p.Operator), "operator")
 	add("Privileged", yes(p.Privileged), "privileged")
+	if p.OpenShellHelper != nil {
+		add("OpenShell helper", string(*p.OpenShellHelper), "openshell-helper")
+	}
 	add("Team skill", yes(!p.Skill.NoTeamSkill), "no-team-skill")
 	add("Default prompt", yes(!p.Skill.NoDefaultPrompt), "no-default-prompt")
 	role := p.Role.Mode

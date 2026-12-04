@@ -141,13 +141,13 @@ func installReleaseAt(ctx context.Context, root *os.File, release QualifiedRelea
 	if err != nil {
 		return err
 	}
-	if sha256Hex(rego) != release.document.Pins.RegoSHA256 || len(rego) > 1<<20 || fetch == nil || sha256Hex(release.manifest) != release.Identity() {
+	if sha256Hex(rego) != release.pins.RegoSHA256 || len(rego) > 1<<20 || fetch == nil || sha256Hex(release.manifest) != release.Identity() {
 		return errors.New("OpenShell installation lacks its matching qualified Rego or archive source")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	record, err := json.Marshal(installedRecord{release.Identity(), arch, platform, release.document.Pins.RegoSHA256})
+	record, err := json.Marshal(installedRecord{release.Identity(), arch, platform, release.pins.RegoSHA256})
 	if err != nil {
 		return err
 	}

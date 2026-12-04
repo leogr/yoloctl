@@ -35,6 +35,7 @@ type Settings struct {
 	Mounts            []agentbox.Mount               `yaml:"mounts"`
 	ReadOnly          bool                           `yaml:"read_only"`
 	UnconfinedNetwork bool                           `yaml:"unconfined_network"`
+	OpenShellHelper   agentbox.HelperFamily          `yaml:"openshell_helper"`
 	Privileged        bool                           `yaml:"privileged"`
 
 	fields map[string]any
@@ -61,6 +62,9 @@ func parseSettings(raw []byte) (Settings, error) {
 	}
 	if settings.fields == nil {
 		return Settings{}, errors.New("template manifest must be a mapping")
+	}
+	if settings.Has("openshell_helper") && settings.OpenShellHelper == "" {
+		return Settings{}, errors.New("openshell_helper must be go or rust")
 	}
 	if settings.Workdir.Mode != "" && settings.Workdir.Mode != agentbox.WorkdirModeHost && settings.Workdir.Mode != agentbox.WorkdirModeEphemeral {
 		return Settings{}, fmt.Errorf("unknown template workdir mode %q", settings.Workdir.Mode)

@@ -11,7 +11,6 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
-	"github.com/leogr/yoloctl/internal/openshellrelease"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
@@ -21,11 +20,11 @@ import (
 // before this call's cleanup, build, stop or removal; the inner applier's own
 // recovery starts belong to that one authorized operation.
 type managedApplier struct {
-	inner       agentbox.Applier
-	client      *container.Client
-	creationErr error
-	notice      io.Writer
-	inspect     func(context.Context, string) (*container.Details, error)
+	inner          agentbox.Applier
+	client         *container.Client
+	selectCreation func(*agentbox.Config) (agentbox.Applier, error)
+	notice         io.Writer
+	inspect        func(context.Context, string) (*container.Details, error)
 	// cleanup reports ended when the holder is positively stopped and its
 	// state (marker, tombstone, socket) removed; an error stops the operation.
 	cleanup         func(context.Context, *agentbox.Config) (ended bool, err error)
@@ -46,29 +45,21 @@ const (
 )
 
 func newManagedLiveApplier(c *container.Client, notice io.Writer) agentbox.Applier {
-	inner, selectionErr := defaultCreationApplier(c)
-	return managedApplier{
-		inner:           inner,
-		creationErr:     selectionErr,
-		client:          c,
-		notice:          notice,
-		prepareRecreate: c.RequireWorkloadPool,
+	base := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
+	a := managedApplier{inner: base, client: c, notice: notice, prepareRecreate: c.RequireWorkloadPool}
+	if spaceenv.Native() {
+		a.selectCreation = func(cfg *agentbox.Config) (agentbox.Applier, error) {
+			return base.ForNativeCreation(cfg)
+		}
 	}
+	return a
 }
 
-// Selection is compiled into the controller, never supplied by a box manifest.
-// An unavailable selection blocks new allocations without affecting the
-// inspected runtime's Start, Stop, policy-restart or privileged-box routes.
-func defaultCreationApplier(c *container.Client) (agentbox.LiveApplier, error) {
-	a := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
-	if !spaceenv.Native() {
-		return a, nil
+func (a managedApplier) allocationApplier(c *agentbox.Config) (agentbox.Applier, error) {
+	if a.selectCreation != nil {
+		return a.selectCreation(c)
 	}
-	release, rego, err := openshellrelease.Load()
-	if err != nil {
-		return a, err
-	}
-	return a.WithNativeCreationRelease(release, rego), nil
+	return a.inner, nil
 }
 
 func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy []byte) error {
@@ -78,10 +69,11 @@ func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy [
 	if err := checkDefaultNativeCreation(c); err != nil {
 		return err
 	}
-	if !c.Privileged && a.creationErr != nil {
-		return a.creationErr
+	inner, err := a.allocationApplier(c)
+	if err != nil {
+		return err
 	}
-	return a.inner.Create(ctx, c, policy)
+	return inner.Create(ctx, c, policy)
 }
 
 func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy []byte) error {
@@ -125,9 +117,13 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 		}
 		nativeReplacement = native
 	}
-	if !c.Privileged && a.creationErr != nil {
-		return a.creationErr
+	inner, err := a.allocationApplier(c)
+	if err != nil {
+		return err
 	}
+	// The value receiver keeps this selection for both preflight and create,
+	// including replacement of a native container after its holder ends.
+	a.inner = inner
 	if missing {
 		if a.notice != nil {
 			cliNotice(logging.Box, "box %s has no container; creating it", c.Name)

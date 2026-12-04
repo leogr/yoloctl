@@ -28,7 +28,7 @@ func (g *NativeGeneration) QualifyNativeArtifacts(ctx context.Context) error {
 	if err := verifyGenerationSelection(g.root, g.current, g.owners); err != nil {
 		return err
 	}
-	if sha256Hex(g.rego) != g.release.document.Pins.RegoSHA256 {
+	if sha256Hex(g.rego) != g.release.pins.RegoSHA256 {
 		return errors.New("generation artifact preflight has mismatched recorded Rego")
 	}
 	// The existing box's recorded pair is normally already installed and is

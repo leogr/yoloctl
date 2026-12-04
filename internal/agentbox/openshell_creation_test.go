@@ -1,12 +1,14 @@
 package agentbox
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/openshell"
+	"github.com/leogr/yoloctl/internal/openshellrelease"
 )
 
 func TestNativeCreationRequiresImmutablePreparedTarget(t *testing.T) {
@@ -48,5 +50,35 @@ func TestNativeCreationSelectionIsPrivateAndInvalidQualificationFailsBeforeEffec
 	a.Client, _ = nativeImageClientFixture(t, "[]", 97)
 	if _, err := a.PreflightNativeCreate(ctx, c, nil); !errors.Is(err, context.Canceled) {
 		t.Fatal("canceled preflight continued", err)
+	}
+}
+
+func TestNativeAllocationSelectsDeclaredRelease(t *testing.T) {
+	goFamily, rustFamily := HelperFamily("go"), HelperFamily("rust")
+	base := LiveApplier{}
+	for _, choice := range []*HelperFamily{nil, &rustFamily, &goFamily} {
+		cfg := &Config{OpenShellHelper: choice}
+		family := "go"
+		if choice != nil {
+			family = string(*choice)
+		}
+		expected, rego, err := openshellrelease.LoadForFamily(family)
+		got, selectErr := base.ForNativeCreation(cfg)
+		if err != nil {
+			if selectErr == nil || got.nativeCreation != nil {
+				t.Fatalf("used unavailable %s", family)
+			}
+			t.Logf("%s selection unavailable: %v", family, err)
+			continue
+		}
+		if selectErr != nil || got.nativeCreation == nil || got.nativeCreation.release.Identity() != expected.Identity() || got.nativeCreation.release.HelperFamily() != family || !bytes.Equal(got.nativeCreation.rego, rego) {
+			t.Fatalf("wrong allocation release for %s: %v", family, selectErr)
+		}
+		t.Logf("selected %s %s", family, expected.Identity())
+		base = got // a later allocation must choose its own release
+	}
+	got, err := base.ForNativeCreation(&Config{Privileged: true})
+	if err != nil || got.nativeCreation != nil {
+		t.Fatal("privileged route retained an ordinary release", err)
 	}
 }

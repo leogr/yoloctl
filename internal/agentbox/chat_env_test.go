@@ -47,6 +47,7 @@ func TestChatServerProjectionCannotBecomeAnotherWorkload(t *testing.T) {
 		"foreign image":        func(c *Config) { c.Image = "unrelated/server:1" },
 		"agent":                func(c *Config) { c.Agent = "codex"; c.Account = "shared" },
 		"operator":             func(c *Config) { c.Capabilities = []string{"yolo.space.operator"} },
+		"explicit helper":      func(c *Config) { h := HelperFamily("rust"); c.OpenShellHelper = &h },
 		"different executable": func(c *Config) { c.SessionCommand = []string{"sh"} },
 		"host workdir": func(c *Config) {
 			c.Workdir = Workdir{Mode: WorkdirModeHost, Source: "/home/project", Canonical: "/home/project"}

@@ -62,6 +62,11 @@ func Selection() (manifest []byte, reviewedHash string, rego []byte, err error) 
 	return selectionIn(embedded, "embedded/"+SelectionDir)
 }
 
+// RustSelection reads only the Rust helper's generated selection.
+func RustSelection() ([]byte, string, []byte, error) {
+	return selectionIn(embedded, "embedded/selection-rust")
+}
+
 func selectionIn(fsys fs.FS, dir string) ([]byte, string, []byte, error) {
 	var values [3][]byte
 	present := 0

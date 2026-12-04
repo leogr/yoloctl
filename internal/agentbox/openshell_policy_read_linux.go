@@ -9,18 +9,20 @@ import (
 	"github.com/leogr/yoloctl/internal/openshell"
 )
 
-func readNativeRuntimePolicy(ctx context.Context, client *container.Client, name string, details *container.Details) ([]byte, error) {
+func readNativeRuntimePolicy(ctx context.Context, client *container.Client, name string, details *container.Details) (RuntimePolicy, error) {
 	if details == nil || !nativeLowerHex(details.ID, 32) {
-		return nil, errors.New("native policy view lacks its observed fixed CID")
+		return RuntimePolicy{}, errors.New("native policy view lacks its observed fixed CID")
 	}
 	observed, err := inspectOpenShellRuntime(ctx, client, name, details.ID)
 	if err != nil {
-		return nil, err
+		return RuntimePolicy{}, err
 	}
 	if err := sameNativePolicyObservation(details, observed); err != nil {
-		return nil, err
+		return RuntimePolicy{}, err
 	}
-	return openshell.ReadNativePolicy(ctx, observed.Record, observed.Release)
+	content, err := openshell.ReadNativePolicy(ctx, observed.Record, observed.Release)
+	return RuntimePolicy{Content: content, HelperFamily: observed.Release.HelperFamily(),
+		HelperSHA256: observed.Launch.HelperSHA256, QualificationSHA256: observed.Release.Identity()}, err
 }
 func sameNativePolicyObservation(details *container.Details, observed OpenShellRuntime) error {
 	if details == nil || details.Name != observed.Record.Launch.Binding.Box || details.Labels[LabelAgentbox] != observed.Record.Launch.Binding.Box || details.Labels[LabelSpace] != observed.Record.Launch.Binding.Space || details.ID != observed.ContainerID || details.Running != observed.Running || details.PID != observed.PID || details.AmbiguousTaskStateObserved {

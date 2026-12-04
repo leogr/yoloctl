@@ -255,12 +255,12 @@ func TestUpgradeDriftReadsATargetBeforeASlowBoxUsesTheMinute(t *testing.T) {
 			ResolvedImage: func(cfg *agentbox.Config) (string, bool, error) { return cfg.Image, false, nil },
 		}
 	}
-	readUpgradeTargetFn = func(ctx context.Context, b boxstate.Box) (*upgradeTarget, bool, error) {
+	readUpgradeTargetFn = func(ctx context.Context, b boxstate.Box) (*upgradeTarget, string, error) {
 		if err := ctx.Err(); err != nil {
-			return nil, false, fmt.Errorf("inspect container %s: %w", b.Name, err)
+			return nil, "", fmt.Errorf("inspect container %s: %w", b.Name, err)
 		}
 		return &upgradeTarget{ManifestHash: "hash", Mode: agentbox.RuntimeModeConfined, Run: container.Run{ID: b.Container.ID},
-			Running: b.Runtime == boxstate.RuntimeRunning}, false, nil
+			Running: b.Runtime == boxstate.RuntimeRunning}, "", nil
 	}
 	view, err := collectBoxDriftView(t.Context(), "work", []string{"alpha", "beta"}, true)
 	if err != nil {

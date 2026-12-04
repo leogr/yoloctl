@@ -92,8 +92,8 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L446) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L39-L62) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L52) — resolved mounts on the confined container.
-14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L372-L374) — the same resolved mounts.
+14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L367-L369) — the same resolved mounts.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
-16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L158-L160) — protects the existing container before applying effects.
-17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L218-L233) — records the mount difference independently of the displayed reason.
+16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L164-L166) — protects the existing container before applying effects.
+17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L230-L245) — records the mount difference independently of the displayed reason.
 18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.

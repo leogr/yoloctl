@@ -2,15 +2,16 @@ package helperinputs
 
 import (
 	"encoding/json"
-	"runtime/debug"
+	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 )
 
-func inputFixture(t *testing.T) (fstest.MapFS, *debug.BuildInfo) {
+func inputFixture(t *testing.T) fstest.MapFS {
 	t.Helper()
-	raw, err := inputs.ReadFile("scripts/openshell-helper-recipe.json")
+	raw, err := fs.ReadFile(inputs, "scripts/openshell-helper-recipe.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,35 +20,35 @@ func inputFixture(t *testing.T) (fstest.MapFS, *debug.BuildInfo) {
 		"cmd/yoloctl-openshell-helper/main_linux.go": {Data: []byte("package main\nimport _ \"github.com/leogr/yoloctl/internal/openshell\"\n")},
 		"internal/openshell/runtime_linux.go":        {Data: []byte("package openshell\n")},
 		"go.mod":                                     {Data: []byte("module github.com/leogr/yoloctl\ngo 1.27\n")},
-		"go.sum":                                     {Data: []byte("fixture\n")},
+		"go.sum":                                     {Data: []byte("")},
 		"scripts/openshell-helper-recipe.json":       {Data: raw},
 	}
-	info := &debug.BuildInfo{}
-	for _, p := range []string{"golang.org/x/crypto", "golang.org/x/mod", "golang.org/x/sys", "gopkg.in/yaml.v3"} {
-		info.Deps = append(info.Deps, &debug.Module{Path: p, Version: "v1.0.0", Sum: "h1:fixture"})
+	for _, pin := range []string{"golang.org/x/crypto v1.0.0", "golang.org/x/mod v1.0.0", "golang.org/x/sys v1.0.0", "gopkg.in/yaml.v3 v3.0.0"} {
+		tree["go.mod"].Data = append(tree["go.mod"].Data, []byte("require "+pin+"\n")...)
+		tree["go.sum"].Data = append(tree["go.sum"].Data, []byte(pin+" h1:fixture\n")...)
 	}
-	return tree, info
+	return tree
 }
 
 func TestProductionInputsNoticeNewFilesAndIgnoreOutsideCLIAndTests(t *testing.T) {
-	tree, info := inputFixture(t)
-	before, err := identify(tree, info)
+	tree := inputFixture(t)
+	before, err := identify(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tree["internal/openshell/added_linux.go"] = &fstest.MapFile{Data: []byte("package openshell\nconst added = 1\n")}
-	after, err := identify(tree, info)
+	after, err := identify(tree)
 	if err != nil || before.SourceSHA256 == after.SourceSHA256 {
 		t.Fatal("new production input was missed", err)
 	}
 	tree["internal/openshell/added_linux.go"].Data = []byte("package openshell\nconst added = 2\n")
-	edited, err := identify(tree, info)
+	edited, err := identify(tree)
 	if err != nil || edited.SourceSHA256 == after.SourceSHA256 {
 		t.Fatal("changed production input was missed", err)
 	}
 	tree["cmd/yoloctl/unrelated.go"] = &fstest.MapFile{Data: []byte("package main\nconst unrelated = 1\n")}
 	tree["internal/openshell/added_test.go"] = &fstest.MapFile{Data: []byte("not even production Go source")}
-	unchanged, err := identify(tree, info)
+	unchanged, err := identify(tree)
 	if err != nil || unchanged.SourceSHA256 != edited.SourceSHA256 {
 		t.Fatal("unrelated CLI/test edit changed helper identity", err)
 	}
@@ -56,9 +57,9 @@ func TestProductionInputsNoticeNewFilesAndIgnoreOutsideCLIAndTests(t *testing.T)
 func TestSourceClosureRefusesUncapturedDependencyAndCgo(t *testing.T) {
 	for _, imported := range []string{"github.com/leogr/yoloctl/internal/newdependency", "example.com/unqualified/module", "C"} {
 		t.Run(imported, func(t *testing.T) {
-			tree, info := inputFixture(t)
+			tree := inputFixture(t)
 			tree["internal/openshell/runtime_linux.go"].Data = []byte("package openshell\nimport _ " + strconvQuote(imported) + "\n")
-			if _, err := identify(tree, info); err == nil {
+			if _, err := identify(tree); err == nil {
 				t.Fatal("uncaptured source dependency accepted")
 			}
 		})
@@ -68,44 +69,60 @@ func TestSourceClosureRefusesUncapturedDependencyAndCgo(t *testing.T) {
 func strconvQuote(s string) string { raw, _ := json.Marshal(s); return string(raw) }
 
 func TestSourceIdentityIncludesActualEmbedData(t *testing.T) {
-	tree, info := inputFixture(t)
+	tree := inputFixture(t)
 	tree["internal/openshell/runtime_linux.go"].Data = []byte("package openshell\nimport _ \"embed\"\n//go:embed \"testdata/data with spaces\"\nvar data string\n")
 	tree["internal/openshell/testdata/data with spaces"] = &fstest.MapFile{Data: []byte("one")}
-	before, err := identify(tree, info)
+	before, err := identify(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tree["internal/openshell/testdata/data with spaces"].Data = []byte("two")
-	after, err := identify(tree, info)
+	after, err := identify(tree)
 	if err != nil || before.SourceSHA256 == after.SourceSHA256 {
 		t.Fatal("build-selected embedded bytes were missed", err)
 	}
 	delete(tree, "internal/openshell/testdata/data with spaces")
-	if _, err := identify(tree, info); err == nil {
+	if _, err := identify(tree); err == nil {
 		t.Fatal("missing build-selected embed input accepted")
 	}
 }
 
 func TestModuleSelectionIgnoresUnrelatedAndRefusesReplacement(t *testing.T) {
-	tree, info := inputFixture(t)
-	before, err := identify(tree, info)
+	tree := inputFixture(t)
+	before, err := identify(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
-	info.Deps = append(info.Deps, &debug.Module{Path: "example.com/cli-only", Version: "v2.0.0", Sum: "h1:unrelated"})
-	after, err := identify(tree, info)
-	if err != nil || !equalIdentity(before, after) {
-		t.Fatal("unrelated CLI dependency contaminated helper module selection", err)
-	}
 	tree["go.mod"].Data = append(tree["go.mod"].Data, []byte("require example.com/cli-only v2.0.0+incompatible\n")...)
 	tree["go.sum"].Data = append(tree["go.sum"].Data, []byte("\nexample.com/cli-only v2.0.0+incompatible h1:unrelated\n")...)
-	withModuleEdit, err := identify(tree, info)
+	withModuleEdit, err := identify(tree)
 	if err != nil || !equalIdentity(before, withModuleEdit) {
 		t.Fatal("outside-closure module-file edit changed helper identity", err)
 	}
-	info.Deps[0].Replace = &debug.Module{Path: "../untracked"}
-	if _, err := identify(tree, info); err == nil {
+	tree["go.mod"].Data = append(tree["go.mod"].Data, []byte("replace golang.org/x/mod => ../untracked\n")...)
+	if _, err := identify(tree); err == nil {
 		t.Fatal("untracked replaced dependency accepted")
+	}
+}
+
+func TestProducerDependencyEditChangesTheExpectedHelper(t *testing.T) {
+	tree := inputFixture(t)
+	before, err := identify(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree["go.mod"].Data = []byte(strings.Replace(string(tree["go.mod"].Data), "golang.org/x/mod v1.0.0", "golang.org/x/mod v1.1.0", 1))
+	if _, err := identify(tree); err == nil {
+		t.Fatal("accepted the producer pin without its checksum")
+	}
+	tree["go.sum"].Data = append(tree["go.sum"].Data, []byte("golang.org/x/mod v1.1.0 h1:updated\n")...)
+	after, err := identify(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Module{"golang.org/x/mod", "v1.1.0", "h1:updated"}
+	if after.SourceSHA256 == before.SourceSHA256 || !slices.Contains(after.Modules, want) {
+		t.Fatalf("producer dependency update missing from identity: %+v", after)
 	}
 }
 
@@ -116,7 +133,7 @@ func equalIdentity(a, b Identity) bool {
 }
 
 func TestEmbeddedClosureCapturesCurrentCommandAndRuntime(t *testing.T) {
-	raw, err := inputs.ReadFile("scripts/openshell-helper-recipe.json")
+	raw, err := fs.ReadFile(inputs, "scripts/openshell-helper-recipe.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,28 +161,28 @@ func TestEmbeddedClosureCapturesCurrentCommandAndRuntime(t *testing.T) {
 }
 
 func TestProductionInputsFollowAddedOperatorDependencyAndItsNewFiles(t *testing.T) {
-	tree, info := inputFixture(t)
+	tree := inputFixture(t)
 	tree["internal/openshell/runtime_linux.go"].Data = []byte("package openshell\nimport _ \"github.com/leogr/yoloctl/internal/operator\"\n")
-	if _, err := identify(tree, info); err == nil {
+	if _, err := identify(tree); err == nil {
 		t.Fatal("missing imported operator source became qualified")
 	}
 	tree["internal/operator/endpoint.go"] = &fstest.MapFile{Data: []byte("package operator\n")}
-	before, err := identify(tree, info)
+	before, err := identify(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tree["internal/operator/added_linux.go"] = &fstest.MapFile{Data: []byte("package operator\nconst added = 1\n")}
-	added, err := identify(tree, info)
+	added, err := identify(tree)
 	if err != nil || equalIdentity(before, added) {
 		t.Fatal("added imported operator input missed", err)
 	}
 	tree["internal/operator/added_linux.go"].Data = []byte("package operator\nconst added = 2\n")
-	edited, err := identify(tree, info)
+	edited, err := identify(tree)
 	if err != nil || equalIdentity(added, edited) {
 		t.Fatal("edited imported operator input missed", err)
 	}
 	tree["internal/operator/added_test.go"] = &fstest.MapFile{Data: []byte("excluded test source")}
-	unchanged, err := identify(tree, info)
+	unchanged, err := identify(tree)
 	if err != nil || !equalIdentity(edited, unchanged) {
 		t.Fatal("imported operator test contaminated source identity", err)
 	}

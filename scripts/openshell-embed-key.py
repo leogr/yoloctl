@@ -2,9 +2,9 @@
 """Print the key that decides whether `make native-embed` must re-run native-qualify.
 
 It joins the OpenShell cache key (pins, patches, build script) with a hash of everything
-native-qualify builds the helpers from: the repository files of the helper's real Go
-dependency closure for linux/amd64 and linux/arm64 (from `go list -deps`, so new imports are
-covered without a hand-kept list), go.mod/go.sum, the Go version and the qualify scripts.
+native-qualify builds the helpers from: the embedded Go module, controller qualification inputs,
+and the Rust helper's embedded crate and build scripts (via go list on both targets),
+go.mod/go.sum, the Go version and the qualify scripts.
 Kept apart from openshell-build.py so editing it never changes the OpenShell cache key.
 """
 import hashlib
@@ -16,14 +16,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HELPER = './cmd/yoloctl-openshell-helper'
+HELPERS = ('./helpers/openshell-go', './internal/openshell', './helpers/openshell-rust')
 FIXED = ('go.mod', 'go.sum', 'scripts/native-artifacts.go', 'scripts/openshell-helper-inputs.go',
-         'scripts/openshell-helper-recipe.json', 'scripts/openshell-embed-key.py')
+         'scripts/openshell_go_source.py', 'scripts/openshell-embed-key.py')
 
 
 def closure_files(goarch):
     env = dict(os.environ, CGO_ENABLED='0', GOOS='linux', GOARCH=goarch, GOFLAGS='')
-    out = subprocess.run(['go', 'list', '-deps', '-json=Dir,Standard,GoFiles,EmbedFiles', HELPER], cwd=ROOT, env=env,
+    out = subprocess.run(['go', 'list', '-deps', '-json=Dir,Standard,GoFiles,EmbedFiles', *HELPERS], cwd=ROOT, env=env,
                          check=True, stdout=subprocess.PIPE, text=True).stdout
     files = set()
     for package in json.loads('[' + out.replace('}\n{', '},\n{') + ']'):

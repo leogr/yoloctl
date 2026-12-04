@@ -13,6 +13,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxtemplate"
+	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -44,7 +45,7 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(manifest, "agent: none\nworkdir: {mode: ephemeral}\nread_only: true\nports: [{published: 8080, target: 8080}]\n")
+	write(manifest, "agent: none\nopenshell_helper: rust\nworkdir: {mode: ephemeral}\nread_only: true\nports: [{published: 8080, target: 8080}]\n")
 	write(role, "Original role\n")
 	var method string
 	savedTarget := controllerTargetForCommand
@@ -86,6 +87,29 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 		preview.Origins["port"] != "override" {
 		t.Fatalf("incorrect preview route or overrides: %s %+v", method, preview)
 	}
+	if preview.OpenShellHelper == nil || *preview.OpenShellHelper != "rust" || preview.Origins["openshell-helper"] != "template" {
+		t.Fatal("template lost its helper selection")
+	}
+	override, err := run("--preview", "--json", "--openshell-helper=go")
+	if err != nil || override.OpenShellHelper == nil || *override.OpenShellHelper != "go" || override.Origins["openshell-helper"] != "override" || override.Digest == preview.Digest {
+		t.Fatal("helper override lost on controller preview", err)
+	}
+	for _, tc := range []struct {
+		preview       templatePreview
+		value, origin string
+	}{{preview, "rust", "template"}, {override, "go", "override"}} {
+		raw, err := json.Marshal(tc.preview)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dialog, err := templatePreviewLines(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(dialog.Lines, chatui.PreviewLine{Label: "OpenShell helper", Value: tc.value, Origin: tc.origin}) {
+			t.Fatalf("confirmation omitted %s from %s: %+v", tc.value, tc.origin, dialog.Lines)
+		}
+	}
 	assertAbsent := func() {
 		t.Helper()
 		if _, err := agentbox.Load("default", "ivy"); !errors.Is(err, fs.ErrNotExist) {
@@ -103,7 +127,7 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := agentbox.Load("default", "ivy")
-	if err != nil || len(cfg.Ports) != 0 || !cfg.WorkdirWritable() || cfg.DefaultRole == nil || cfg.DefaultRole.Text != "New role\n" {
+	if err != nil || cfg.OpenShellHelper == nil || *cfg.OpenShellHelper != "rust" || len(cfg.Ports) != 0 || !cfg.WorkdirWritable() || cfg.DefaultRole == nil || cfg.DefaultRole.Text != "New role\n" {
 		t.Fatalf("applied config differs from review: %+v (%v)", cfg, err)
 	}
 	if method != "box.create" {

@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/spf13/cobra"
@@ -228,6 +229,13 @@ func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualStat
 		desiredImage = actual.Image // forces "image unchanged" branch
 	}
 	plan := agentbox.Diff(cfg, actual, desiredImage, desired)
+
+	if plan.HelperRecreateReason != "" {
+		_, _ = fmt.Fprintf(out, "HELPER: %s. Apply with yoloctl box recreate %s --space %s.\n", plan.HelperRecreateReason, cfg.Name, cfg.Space)
+		if !plan.HasChanges() {
+			return nil
+		}
+	}
 
 	switch {
 	case plan.NeedsCreate:
@@ -558,7 +566,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().StringVar(&memory, "memory", "", "Memory limit (shared removes the box cap; e.g. 2g sets one; triggers a recreate)")
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Toggle the fs.workdir.write capability (true → /workdir read-only; triggers a recreate)")
 	cmd.Flags().BoolVar(&unconfinedNetwork, "unconfined-network", false, "Toggle the network confinement layer (true → open egress, no allow-list/L7 proxy via openshell --mode=process; false → re-confine). Other layers stay on. Triggers a recreate.")
-	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" box set saves the setting; apply it with box recreate.")
+	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" Switching to privileged clears the saved OpenShell helper choice. Apply the saved mode with box recreate.")
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")
 	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
 	cmd.Flags().BoolVar(&noTeamSkill, "no-team-skill", false, "Toggle the team's skill for this box. A skill mount change requires a recreate.")
@@ -723,9 +731,9 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		mutated = true
 	}
 	if opts.Privileged != nil && cfg.Privileged != *opts.Privileged {
-		// A launch-mode change: the reconcile refuses it, and only an
-		// explicit box recreate applies the saved setting.
-		cfg.Privileged = *opts.Privileged
+		// A privileged box has no OpenShell helper. Changing back uses the
+		// ordinary default. Applying either mode change requires recreation.
+		cfg.Privileged, cfg.OpenShellHelper = *opts.Privileged, nil
 		mutated = true
 	}
 	if opts.AgentExtraArgs != nil && !slices.Equal(cfg.AgentExtraArgs, *opts.AgentExtraArgs) {
@@ -794,7 +802,10 @@ var (
 	managedReconcileRuntime = func(c *container.Client, notice io.Writer) (agentbox.StateInspector, agentbox.Applier) {
 		return agentbox.LiveInspector{Client: c}, newManagedLiveApplier(c, notice)
 	}
-	preflightManagedReconcile = preflightAgentboxRuntime
+	preflightManagedReconcile = func(ctx context.Context, c *container.Client, cfg *agentbox.Config) (func(bool) error, error) {
+		base := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
+		return prepareReconcileRuntime(ctx, c, cfg, base.CheckNativeStorage)
+	}
 )
 
 // reconcileAndPrint runs Reconcile against the live VM via
@@ -816,7 +827,8 @@ func reconcileAndPrint(ctx context.Context, lock *agentsession.BoxLock, out io.W
 // known launched conversation closes and the next start resumes it. A failed
 // or absent replacement proves nothing; the next start judges the record.
 func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *container.Client, cfg *agentbox.Config, notice io.Writer) (agentbox.ReconcileResult, error) {
-	if err := preflightManagedReconcile(ctx, client, cfg, true); err != nil {
+	prepare, err := preflightManagedReconcile(ctx, client, cfg)
+	if err != nil {
 		return agentbox.ReconcileResult{}, err
 	}
 	tracking, _, err := sessionTrackingFor(cfg)
@@ -832,7 +844,7 @@ func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *c
 		m.onSessionEnded = func(detail string) error { return recordSessionEnded(lock, tracking, detail) }
 		applier = m
 	}
-	result, err := agentbox.Reconcile(ctx, cfg, inspector, applier)
+	result, err := agentbox.ReconcileWithPreflight(ctx, cfg, inspector, applier, prepare)
 	if err != nil {
 		return result, err
 	}

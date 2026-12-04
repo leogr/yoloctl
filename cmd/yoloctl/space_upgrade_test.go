@@ -77,20 +77,26 @@ func upgradeTestDrift(b boxstate.Box, drift boxstate.DriftState) boxDriftView {
 	return d
 }
 
-func TestSpaceUpgradeOldHelperUsesNamedConsent(t *testing.T) {
+func TestSpaceUpgradeHelperUsesNamedConsent(t *testing.T) {
 	oldResolver, oldTarget := resolveStaleSessionsFn, readUpgradeTargetFn
 	t.Cleanup(func() { resolveStaleSessionsFn, readUpgradeTargetFn = oldResolver, oldTarget })
+	const earlier = "box runs the OpenShell helper of an earlier yoloctl build"
+	const toRust = "box uses the go OpenShell helper and its declaration selects rust"
+	const toGo = "box uses the rust OpenShell helper and its declaration selects go"
 	for _, tt := range []struct {
 		name, answer string
 		runtime      boxstate.RuntimeState
-		earlier      bool
+		reason       string
 		probeErr     error
 		wantPrompt   bool
 		wantRecreate bool
 	}{
-		{name: "default no", answer: "\n", runtime: boxstate.RuntimeRunning, earlier: true, wantPrompt: true},
-		{name: "yes", answer: "y\n", runtime: boxstate.RuntimeRunning, earlier: true, wantPrompt: true, wantRecreate: true},
-		{name: "stopped", answer: "y\n", runtime: boxstate.RuntimeStopped, earlier: true},
+		{name: "default no", answer: "\n", runtime: boxstate.RuntimeRunning, reason: earlier, wantPrompt: true},
+		{name: "yes", answer: "y\n", runtime: boxstate.RuntimeRunning, reason: earlier, wantPrompt: true, wantRecreate: true},
+		{name: "stopped", answer: "y\n", runtime: boxstate.RuntimeStopped, reason: earlier},
+		{name: "choose Rust", answer: "y\n", runtime: boxstate.RuntimeRunning, reason: toRust, wantPrompt: true, wantRecreate: true},
+		{name: "decline Go", answer: "\n", runtime: boxstate.RuntimeRunning, reason: toGo, wantPrompt: true},
+		{name: "stopped Rust to Go", runtime: boxstate.RuntimeStopped, reason: toGo},
 		{name: "current helper", answer: "y\n", runtime: boxstate.RuntimeRunning},
 		{name: "unavailable", answer: "y\n", runtime: boxstate.RuntimeRunning, probeErr: errors.New("helper evidence unavailable")},
 	} {
@@ -103,14 +109,14 @@ func TestSpaceUpgradeOldHelperUsesNamedConsent(t *testing.T) {
 				}
 				return []boxstate.Box{box}, nil
 			}
-			readUpgradeTargetFn = func(_ context.Context, b boxstate.Box) (*upgradeTarget, bool, error) {
-				return upgradeTestDrift(b, b.Drift).Upgrade, tt.earlier, tt.probeErr
+			readUpgradeTargetFn = func(_ context.Context, b boxstate.Box) (*upgradeTarget, string, error) {
+				return upgradeTestDrift(b, b.Drift).Upgrade, tt.reason, tt.probeErr
 			}
 			checkDrift := func(ctx context.Context, names []string) ([]boxDriftView, error) {
 				return collectBoxDriftView(ctx, "test", names, true)
 			}
 			wantDrift := boxstate.DriftInSync
-			if tt.earlier {
+			if tt.reason != "" {
 				wantDrift = boxstate.DriftNeedsRecreate
 			}
 			rows, err := checkDrift(t.Context(), []string{box.Name})
@@ -139,11 +145,12 @@ func TestSpaceUpgradeOldHelperUsesNamedConsent(t *testing.T) {
 					return nil
 				},
 			})
-			const reason = "OpenShell helper of an earlier yoloctl build"
+			reviewed := tt.reason != "" && strings.Contains(prompts.String(), "notice: host>yoloctl: "+tt.reason)
 			if (err != nil) != (tt.probeErr != nil) || recreated != tt.wantRecreate ||
 				strings.Contains(prompts.String(), "recreate box older? [y/N]") != tt.wantPrompt ||
-				strings.Contains(prompts.String(), "notice: host>yoloctl: box runs the "+reason) != tt.wantPrompt ||
-				strings.Contains(logs.String(), reason) != tt.earlier {
+				reviewed != tt.wantPrompt ||
+				tt.reason != "" && !strings.Contains(logs.String(), tt.reason) ||
+				strings.Contains(logs.String(), earlier) != (tt.reason == earlier) {
 				t.Fatalf("upgrade error %v, replaced %v, prompts %q, logs %q", err, recreated, prompts.String(), logs.String())
 			}
 		})

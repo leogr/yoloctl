@@ -2,6 +2,7 @@ package openshell
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -21,13 +22,13 @@ func releaseFixture(t *testing.T) releaseDocument {
 		}
 		platforms[arch] = PlatformArtifacts{Boundary: artifact("openshell-sandbox"), Supervisor: artifact("openshell-supervisor"), BoundaryLoader: "test-only-static", SupervisorLoader: "test-only-static"}
 	}
-	d := releaseDocument{Pins: ReleasePins{
+	d := releaseDocument{Pins: ReleasePins{ReleaseSourcePins: ReleaseSourcePins{
 		Version: qualifiedVersion, UpstreamCommit: qualifiedUpstreamCommit, UpstreamTree: qualifiedUpstreamTree,
 		ForkCommit: strings.Repeat("a", 40), ForkTree: strings.Repeat("b", 40), BootstrapSchema: BootstrapSchema,
 		ProtocolFixtureVersion: protocolFixtureVersion, ProtocolFixtureSHA256: sha256Hex([]byte("fixture")), RegoSHA256: sha256Hex([]byte("rego-fixture")),
 		Patches: []SourcePatch{{"unmediated-network.patch", qualifiedPatch1SHA256, qualifiedUpstreamTree, qualifiedPatch1Tree},
 			{"workspace-read-only.patch", sha256Hex([]byte("patch2-fixture")), qualifiedPatch1Tree, strings.Repeat("b", 40)}},
-		Platforms: platforms,
+		Platforms: platforms},
 		Helper: HelperPins{Protocol: HelperProtocol, Inputs: helperinputs.Identity{Schema: helperinputs.Schema, SourceSHA256: sha256Hex([]byte("helper-source-fixture")),
 			Modules: []helperinputs.Module{{Path: "golang.org/x/crypto", Version: "v0.54.0", Sum: "h1:test-only"}, {Path: "golang.org/x/mod", Version: "v0.35.0", Sum: "h1:test-only"}, {Path: "golang.org/x/sys", Version: "v0.47.0", Sum: "h1:test-only"}, {Path: "gopkg.in/yaml.v3", Version: "v3.0.1", Sum: "h1:test-only"}}},
 			GoVersion: "go1.27.0", SourceProofSHA256: sha256Hex([]byte("helper-source-proof-fixture")),
@@ -363,7 +364,7 @@ func TestRecordedReleaseAcceptsAnEarlierSourceOnlyForExistingBoxes(t *testing.T)
 		return raw
 	}
 	raw := manifest(nil)
-	if _, err := LoadRecordedRelease(raw, sha256Hex(raw)); err != nil {
+	if _, err := LoadRecordedRelease(raw, sha256Hex(raw), nil); err != nil {
 		t.Fatalf("existing box's earlier source refused: %v", err)
 	}
 	if _, err := LoadQualifiedRelease(raw, sha256Hex(raw)); err == nil {
@@ -382,7 +383,7 @@ func TestRecordedReleaseAcceptsAnEarlierSourceOnlyForExistingBoxes(t *testing.T)
 		},
 	} {
 		raw := manifest(mutate)
-		if _, err := LoadRecordedRelease(raw, sha256Hex(raw)); err == nil {
+		if _, err := LoadRecordedRelease(raw, sha256Hex(raw), nil); err == nil {
 			t.Fatalf("%s: mixed source accepted", name)
 		}
 	}
@@ -391,7 +392,7 @@ func TestRecordedReleaseAcceptsAnEarlierSourceOnlyForExistingBoxes(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadRecordedRelease(raw, sha256Hex(raw)); err != nil {
+	if _, err := LoadRecordedRelease(raw, sha256Hex(raw), nil); err != nil {
 		t.Fatalf("current release refused for an existing box: %v", err)
 	}
 }
@@ -405,12 +406,12 @@ func TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := LoadRecordedRelease(raw, sha256Hex(raw))
+	r, err := LoadRecordedRelease(raw, sha256Hex(raw), nil)
 	if err != nil {
 		t.Fatalf("nine-patch 0.1.6 manifest refused for an existing box: %v", err)
 	}
-	if r.document.Pins.Version != "0.1.6" || len(r.document.Pins.Patches) != 9 {
-		t.Fatalf("unexpected recorded fixture %s/%d", r.document.Pins.Version, len(r.document.Pins.Patches))
+	if r.pins.Version != "0.1.6" || len(r.pins.Patches) != 9 {
+		t.Fatalf("unexpected recorded fixture %s/%d", r.pins.Version, len(r.pins.Patches))
 	}
 	if _, err := LoadQualifiedRelease(raw, sha256Hex(raw)); err == nil {
 		t.Fatal("0.1.6 manifest accepted for a new box")
@@ -438,10 +439,208 @@ func TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadRecordedRelease(four, sha256Hex(four)); err != nil {
+	if _, err := LoadRecordedRelease(four, sha256Hex(four), nil); err != nil {
 		t.Fatalf("four-patch 0.1.6 manifest refused for an existing box: %v", err)
 	}
 	if _, err := LoadQualifiedRelease(four, sha256Hex(four)); err == nil {
 		t.Fatal("four-patch 0.1.6 manifest accepted for a new box")
+	}
+}
+
+func TestQualificationFamilyValidatesTheSelectedSubject(t *testing.T) {
+	goDoc := releaseFixture(t)
+	goPins := goDoc.Pins.Helper
+	rust := manifestOf[RustHelperPins]{Pins: RustReleasePins{
+		ReleaseSourcePins: goDoc.Pins.ReleaseSourcePins,
+		Helper: RustHelperPins{Protocol: goPins.Protocol, RustcVersion: "rustc qualification fixture",
+			Inputs:            RustHelperInputs{Schema: 1, SourceSHA256: goPins.Inputs.SourceSHA256, DependenciesSHA256: sha256Hex([]byte("locked crates"))},
+			SourceProofSHA256: goPins.SourceProofSHA256, BuildProofSHA256: goPins.BuildProofSHA256, Platforms: goPins.Platforms},
+	}, Qualification: goDoc.Qualification}
+	encode := func(value any) []byte {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	manifest := func(pins any) []byte {
+		q := goDoc.Qualification
+		q.SubjectSHA256 = sha256Hex(encode(pins))
+		return encode(struct {
+			Pins          any                 `json:"pins"`
+			Qualification QualificationRecord `json:"qualification"`
+		}{pins, q})
+	}
+	good := manifest(rust.Pins)
+	for family, raw := range map[string][]byte{"rust": good, "go": encode(goDoc)} {
+		got, err := QualificationFamily(raw, sha256Hex(raw))
+		if err != nil || got != family {
+			t.Fatalf("valid %s manifest: %q, %v", family, got, err)
+		}
+	}
+	// Member order can differ in the selected file. The raw hash follows the
+	// file, while the subject digest follows the typed pins' canonical encoding.
+	var reordered map[string]any
+	if err := json.Unmarshal(good, &reordered); err != nil {
+		t.Fatal(err)
+	}
+	rawReordered := encode(reordered)
+	if string(rawReordered) == string(good) {
+		t.Fatal("fixture order did not change")
+	}
+	if family, err := QualificationFamily(rawReordered, sha256Hex(rawReordered)); family != "rust" || err != nil {
+		t.Fatalf("reordered Rust manifest: %q, %v", family, err)
+	}
+	// A recorded box retains its exact file even when the comparison source
+	// is unavailable. Only a later source-drift question consumes that input.
+	unavailable := errors.New("compiled inputs unavailable")
+	calls := 0
+	recorded, err := LoadRecordedRelease(rawReordered, sha256Hex(rawReordered), func() (RustHelperInputs, error) {
+		calls++
+		return RustHelperInputs{}, unavailable
+	})
+	if err != nil || recorded.HelperFamily() != "rust" || string(recorded.Manifest()) != string(rawReordered) || calls != 0 {
+		t.Fatalf("recorded Rust selection: family %q, source calls %d, error %v", recorded.HelperFamily(), calls, err)
+	}
+	if old, err := recorded.EarlierHelper(); old || !errors.Is(err, unavailable) || calls != 1 {
+		t.Fatalf("drift with unavailable inputs: %v, %v, calls %d", old, err, calls)
+	}
+	if _, err := LoadQualifiedRelease(good, sha256Hex(good)); err == nil {
+		t.Fatal("Go helper accepted a Rust manifest")
+	}
+	refuse := func(t *testing.T, data []byte, digest string) {
+		t.Helper()
+		if got, err := QualificationFamily(data, digest); got != "" || err == nil {
+			t.Fatalf("unexpected family %q, error %v", got, err)
+		}
+		if recorded, err := LoadRecordedRelease(data, digest, nil); err == nil || recorded.Identity() != "" {
+			t.Fatal("invalid recorded manifest acquired a family")
+		}
+	}
+	refuse(t, append(append([]byte(nil), good...), ' '), sha256Hex(good))
+	refuse(t, encode(rust), sha256Hex(encode(rust))) // Rust subject paired with the original Go subject digest.
+	for name, replace := range map[string][2]string{
+		"both compilers":              {`"rustc_version":`, `"go_version":null,"rustc_version":`},
+		"unknown compiler":            {`"rustc_version":`, `"compiler":`},
+		"case alias":                  {`"schema":1`, `"schema":1,"Schema":1`},
+		"duplicate helper member":     {`"protocol":"2"`, `"protocol":"2","protocol":"2"`},
+		"Go inputs in Rust selection": {`"dependencies_sha256":`, `"modules":[],"dependencies_sha256":`},
+		"common field alias":          {`"rego_sha256":`, `"REGO_SHA256":`},
+		"null version":                {`"rustc_version":"rustc qualification fixture"`, `"rustc_version":null`},
+		"Rust inputs in Go selection": {`"modules":`, `"dependencies_sha256":"unexpected","modules":`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := good
+			if name == "Rust inputs in Go selection" {
+				base = encode(goDoc)
+			}
+			raw := []byte(strings.Replace(string(base), replace[0], replace[1], 1))
+			if string(raw) == string(base) {
+				t.Fatal("fixture did not contain field")
+			}
+			refuse(t, raw, sha256Hex(raw))
+		})
+	}
+	for name, edit := range map[string]func(*RustReleasePins){
+		"wrong protocol":              func(p *RustReleasePins) { p.Helper.Protocol = "1" },
+		"missing source":              func(p *RustReleasePins) { p.Helper.Inputs.SourceSHA256 = "" },
+		"missing lock":                func(p *RustReleasePins) { p.Helper.Inputs.DependenciesSHA256 = "" },
+		"wrong schema":                func(p *RustReleasePins) { p.Helper.Inputs.Schema++ },
+		"missing source proof":        func(p *RustReleasePins) { p.Helper.SourceProofSHA256 = "" },
+		"missing compiler":            func(p *RustReleasePins) { p.Helper.RustcVersion = "" },
+		"missing helper architecture": func(p *RustReleasePins) { delete(p.Helper.Platforms, "arm64") },
+		"missing helper build proof":  func(p *RustReleasePins) { delete(p.Helper.BuildProofSHA256, "amd64") },
+		"wrong archive": func(p *RustReleasePins) {
+			a := p.Helper.Platforms["arm64"]
+			a.URL = "file:helper"
+			p.Helper.Platforms["arm64"] = a
+		},
+		"shared architecture archive": func(p *RustReleasePins) { p.Helper.Platforms["arm64"] = p.Helper.Platforms["amd64"] },
+		"wrong patch chain":           func(p *RustReleasePins) { p.Patches[1].ParentTree = p.UpstreamTree },
+		"missing boundary":            func(p *RustReleasePins) { delete(p.Platforms, "arm64") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var doc manifestOf[RustHelperPins]
+			if err := json.Unmarshal(good, &doc); err != nil {
+				t.Fatal(err)
+			}
+			edit(&doc.Pins)
+			raw := manifest(doc.Pins)
+			refuse(t, raw, sha256Hex(raw))
+		})
+	}
+}
+
+func TestSelectedRustHelperSourceAndFamily(t *testing.T) {
+	goDoc := releaseFixture(t)
+	base := goDoc.Pins.Helper
+	compiled := RustHelperInputs{Schema: 1, SourceSHA256: sha256Hex([]byte("crate")), DependenciesSHA256: sha256Hex([]byte("lock"))}
+	rustDoc := manifestOf[RustHelperPins]{Pins: RustReleasePins{ReleaseSourcePins: goDoc.Pins.ReleaseSourcePins,
+		Helper: RustHelperPins{Protocol: base.Protocol, Inputs: compiled, RustcVersion: "rustc fixture",
+			SourceProofSHA256: base.SourceProofSHA256, BuildProofSHA256: base.BuildProofSHA256, Platforms: base.Platforms}},
+		Qualification: goDoc.Qualification}
+	cases := []struct {
+		name    string
+		change  func(*RustHelperPins)
+		earlier bool
+	}{
+		{"matching", func(*RustHelperPins) {}, false},
+		{"source", func(p *RustHelperPins) { p.Inputs.SourceSHA256 = sha256Hex([]byte("older crate")) }, true},
+		{"dependencies", func(p *RustHelperPins) { p.Inputs.DependenciesSHA256 = sha256Hex([]byte("older lock")) }, true},
+		{"compiler", func(p *RustHelperPins) { p.RustcVersion = "another compiler" }, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := rustDoc
+			tc.change(&doc.Pins.Helper)
+			subject, err := json.Marshal(doc.Pins)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc.Qualification.SubjectSHA256 = sha256Hex(subject)
+			raw, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := LoadSelectedRelease(raw, sha256Hex(raw), "rust", func() (RustHelperInputs, error) { return compiled, nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.HelperFamily() != "rust" || r.Identity() != sha256Hex(raw) || r.RegoSHA256() != goDoc.Pins.RegoSHA256 {
+				t.Fatal("incorrect selection")
+			}
+			old, err := r.EarlierHelper()
+			if err != nil || old != tc.earlier || (r.ValidateHelperSource() != nil) != tc.earlier {
+				t.Fatalf("earlier %v (%v), want %v", old, err, tc.earlier)
+			}
+			previous := existingHelperNotice
+			t.Cleanup(func() { existingHelperNotice = previous })
+			var notices []string
+			existingHelperNotice = func(box string) { notices = append(notices, box) }
+			if err := r.checkHelperSourceFor("existing"); err != nil {
+				t.Fatalf("existing Rust box refused: %v", err)
+			}
+			if tc.earlier && (len(notices) != 1 || notices[0] != "existing") || !tc.earlier && len(notices) != 0 {
+				t.Fatalf("unexpected existing-box notices: %v", notices)
+			}
+			if _, err := LoadSelectedRelease(raw, sha256Hex(raw), "go", nil); err == nil {
+				t.Fatal("Rust manifest accepted for Go")
+			}
+			if _, err := LoadSelectedRelease(raw, sha256Hex(raw), "rust", nil); err == nil {
+				t.Fatal("accepted Rust selection without a compiled source")
+			}
+		})
+	}
+	graw, err := json.Marshal(goDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goRelease, err := LoadSelectedRelease(graw, sha256Hex(graw), "go", nil)
+	if err != nil || goRelease.HelperFamily() != "go" {
+		t.Fatal("Go selection required Rust inputs", err)
+	}
+	if _, err := LoadSelectedRelease(graw, sha256Hex(graw), "rust", func() (RustHelperInputs, error) { return compiled, nil }); err == nil {
+		t.Fatal("Go manifest accepted for Rust")
 	}
 }

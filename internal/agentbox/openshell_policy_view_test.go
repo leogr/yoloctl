@@ -48,10 +48,10 @@ esac
 				t.Fatal(readErr)
 			}
 			if kind == "legacy" {
-				if err != nil || string(got) != "old-legacy-policy" || strings.Count(string(commands), "sudo cat") != 1 {
+				if err != nil || string(got.Content) != "old-legacy-policy" || strings.Count(string(commands), "sudo cat") != 1 {
 					t.Fatal("legacy policy view changed", err, string(commands))
 				}
-			} else if err == nil || got != nil || strings.Contains(string(commands), "sudo cat") {
+			} else if err == nil || got.Content != nil || got.HelperFamily != "" || strings.Contains(string(commands), "sudo cat") {
 				t.Fatal("native unavailable state adopted stale legacy policy", err, string(commands))
 			}
 		})

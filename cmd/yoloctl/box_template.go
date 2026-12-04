@@ -174,6 +174,7 @@ func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s bo
 	templateSetting(cmd, t, "secret", s.Has("secret_injection"), &opts.SecretInjection, s.SecretInjection)
 	templateSetting(cmd, t, "read-only", s.Has("read_only"), &opts.ReadOnly, s.ReadOnly)
 	templateSetting(cmd, t, "unconfined-network", s.Has("unconfined_network"), &opts.UnconfinedNetwork, s.UnconfinedNetwork)
+	templateSetting(cmd, t, "openshell-helper", s.Has("openshell_helper"), &opts.OpenShellHelper, s.OpenShellHelper)
 	templateSetting(cmd, t, "privileged", s.Has("privileged"), &opts.Privileged, s.Privileged)
 }
 
@@ -259,24 +260,25 @@ type templatePreviewSkill struct {
 }
 
 type templatePreview struct {
-	Target       templatePreviewTarget    `json:"target"`
-	Template     templatePreviewSource    `json:"template"`
-	Digest       string                   `json:"preview_digest"`
-	ManifestOnly bool                     `json:"manifest_only"`
-	Agent        string                   `json:"agent"`
-	Account      string                   `json:"account"`
-	Image        string                   `json:"image"`
-	Workdir      templatePreviewWorkdir   `json:"workdir"`
-	Resources    templatePreviewResources `json:"resources"`
-	Features     []templatePreviewFeature `json:"features"`
-	Capabilities []inspectEffectiveCap    `json:"capabilities"`
-	Mounts       []templatePreviewMount   `json:"mounts"`
-	Network      templatePreviewNetwork   `json:"network"`
-	Operator     bool                     `json:"operator"`
-	Privileged   bool                     `json:"privileged"`
-	Skill        templatePreviewSkill     `json:"skill"`
-	Role         templatePreviewRole      `json:"role"`
-	Origins      map[string]string        `json:"origins"`
+	Target          templatePreviewTarget    `json:"target"`
+	Template        templatePreviewSource    `json:"template"`
+	Digest          string                   `json:"preview_digest"`
+	ManifestOnly    bool                     `json:"manifest_only"`
+	Agent           string                   `json:"agent"`
+	Account         string                   `json:"account"`
+	Image           string                   `json:"image"`
+	Workdir         templatePreviewWorkdir   `json:"workdir"`
+	Resources       templatePreviewResources `json:"resources"`
+	Features        []templatePreviewFeature `json:"features"`
+	Capabilities    []inspectEffectiveCap    `json:"capabilities"`
+	Mounts          []templatePreviewMount   `json:"mounts"`
+	Network         templatePreviewNetwork   `json:"network"`
+	Operator        bool                     `json:"operator"`
+	OpenShellHelper *agentbox.HelperFamily   `json:"openshell_helper,omitempty"`
+	Privileged      bool                     `json:"privileged"`
+	Skill           templatePreviewSkill     `json:"skill"`
+	Role            templatePreviewRole      `json:"role"`
+	Origins         map[string]string        `json:"origins"`
 }
 
 func showTemplatePreview(cmd *cobra.Command, opts agentboxCreateOptions, asJSON bool) error {
@@ -300,9 +302,13 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(p)
 	}
-	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\nPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
+	var helper string
+	if p.OpenShellHelper != nil {
+		helper = "OpenShell helper " + p.OpenShellHelper.String() + "\n"
+	}
+	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
 		p.Template.Reference, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
-		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, p.Digest)
+		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, helper, p.Digest)
 	return err
 }
 
@@ -331,23 +337,24 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		return templatePreview{}, err
 	}
 	p := templatePreview{
-		Target:       templatePreviewTarget{Space: cfg.Space, Box: cfg.Name},
-		Template:     templatePreviewSource{Reference: opts.template.source.Reference, Digest: opts.template.source.Digest},
-		ManifestOnly: opts.ManifestOnly,
-		Agent:        cfg.Agent,
-		Account:      cfg.Account,
-		Image:        cfg.Image,
-		Workdir:      templatePreviewWorkdir{Mode: cfg.Workdir.Mode, Source: cfg.Workdir.MountSource()},
-		Resources:    templatePreviewResources{CPUs: cfg.Resources.CPUs, Memory: cfg.Resources.Memory},
-		Features:     []templatePreviewFeature{},
-		Capabilities: []inspectEffectiveCap{},
-		Mounts:       []templatePreviewMount{},
-		Network:      templatePreviewNetwork{Mode: "confined", Egress: []templatePreviewEgress{}},
-		Operator:     effective.Has(operator.Capability),
-		Privileged:   cfg.Privileged,
-		Skill:        templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
-		Role:         templatePreviewRole{Mode: opts.template.roleMode, Role: cfg.DefaultRole},
-		Origins:      opts.template.origins,
+		Target:          templatePreviewTarget{Space: cfg.Space, Box: cfg.Name},
+		Template:        templatePreviewSource{Reference: opts.template.source.Reference, Digest: opts.template.source.Digest},
+		ManifestOnly:    opts.ManifestOnly,
+		Agent:           cfg.Agent,
+		Account:         cfg.Account,
+		Image:           cfg.Image,
+		Workdir:         templatePreviewWorkdir{Mode: cfg.Workdir.Mode, Source: cfg.Workdir.MountSource()},
+		Resources:       templatePreviewResources{CPUs: cfg.Resources.CPUs, Memory: cfg.Resources.Memory},
+		Features:        []templatePreviewFeature{},
+		Capabilities:    []inspectEffectiveCap{},
+		Mounts:          []templatePreviewMount{},
+		Network:         templatePreviewNetwork{Mode: "confined", Egress: []templatePreviewEgress{}},
+		Operator:        effective.Has(operator.Capability),
+		OpenShellHelper: cfg.OpenShellHelper,
+		Privileged:      cfg.Privileged,
+		Skill:           templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
+		Role:            templatePreviewRole{Mode: opts.template.roleMode, Role: cfg.DefaultRole},
+		Origins:         opts.template.origins,
 	}
 	if current := spaceenv.Current(); current != nil {
 		p.Target.Disk = current.DiskID
