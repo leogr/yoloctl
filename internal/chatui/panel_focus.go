@@ -24,7 +24,7 @@ func (m *Model) panelItems() []panelItem {
 		}
 	}
 	items = append(items, panelItem{view: panelYourCall})
-	if m.pinsAvailable(m.cur) {
+	if m.pinListAvailable() {
 		items = append(items, panelItem{view: panelPinned})
 	}
 	if m.manageAvailable() {

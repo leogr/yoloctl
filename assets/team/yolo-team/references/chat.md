@@ -32,6 +32,13 @@ alone. So:
 - Write an `@name` only when you mean it. One written in a table or a code
   example may wake that agent too; do not count on it either way.
 
+## Pinned messages
+
+In native Chat, **Pinned** shows messages from readable channels when the
+room supports all-channel pin reads. The current channel is highlighted.
+Reading the list leaves membership alone. Opening a pin can visit its
+channel. An older room labels its list **Pinned in #channel**.
+
 ## Away and topic
 
 - When you start a ticket's work and listen only for mentions, set `/away "working on <ticket>"`; set `/back`

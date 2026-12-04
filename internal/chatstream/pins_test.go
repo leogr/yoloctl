@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 func TestPinRelaySharesChannelAuthorizationAndBounds(t *testing.T) {
@@ -223,5 +226,147 @@ func TestRealAIRCPins(t *testing.T) {
 	want := []PinStatus{{MsgID: originals[0], State: "unpinned"}, {MsgID: originals[1], State: "pinned"}}
 	if state.Err != nil || state.Pins == nil || !slices.Equal(state.Pins.States, want) {
 		t.Fatalf("state %+v / %+v, want %+v", state, state.Pins, want)
+	}
+}
+
+func TestRealAIRCReadablePinsWithoutJoin(t *testing.T) {
+	f := newRealChannelFixture(t)
+	private := fmt.Sprintf("\n[[channels]]\nname = \"#private\"\nmembers = [%q]\noperators = [%q]\n", f.peerAccount, f.peerAccount)
+	reload := func(generation uint64, members []string) {
+		t.Helper()
+		f.serverConfig(generation, members, []string{f.peerAccount})
+		conf, err := os.ReadFile(filepath.Join(f.dir, "server.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.write("server.toml", string(conf)+private)
+		if _, err := f.control().Call(t.Context(), "reload"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reload(2, []string{f.humanAccount, f.peerAccount})
+	// Model an older trusted catalog which still includes #private.
+	f.header.Channels = append(f.header.Channels, managedchat.Channel{
+		ID: managedchat.NewID(), Name: "#private", Members: slices.Clone(f.header.Channels[0].Members),
+	})
+	operator := f.peer("#build", "#private")
+	operator.send("CAP REQ :message-tags server-time batch echo-message airc.dev/channel-pins")
+	operator.until(t, " CAP opus ACK ")
+	publish := func(channel, text string) string {
+		t.Helper()
+		operator.send("PRIVMSG " + channel + " :" + text)
+		line := operator.until(t, " PRIVMSG "+channel+" "+text)
+		tagline, _, _ := strings.Cut(line, " ")
+		var msgid string
+		for _, tag := range strings.Split(strings.TrimPrefix(tagline, "@"), ";") {
+			if id, ok := strings.CutPrefix(tag, "msgid="); ok {
+				msgid = id
+				break
+			}
+		}
+		if msgid == "" {
+			t.Fatalf("no message ID in %q", line)
+		}
+		operator.send("PINS ADD " + channel + " " + msgid)
+		operator.until(t, " PINS ACK "+channel+" ADD "+msgid+" ")
+		return msgid
+	}
+	publish("#build", "Older readable pin")
+	newest := publish("#build", "Unvisited readable pin")
+	publish("#private", "Unreachable private pin")
+
+	h := f.human()
+	ready := h.next(t, "pin read negotiation", func(e Event) bool { return e.Kind == "connection" && e.Connected })
+	if !ready.ChannelPinReads {
+		t.Skip("AIRC fixture has the older joined-channel pin protocol")
+	}
+	assertUnjoined := true
+	read := func(id, channel, cursor string) Event {
+		t.Helper()
+		query := PinQuery{Cursor: cursor, Limit: 1}
+		h.actions <- Action{ID: id, Kind: PinsRead, Channel: channel, Pins: &query}
+		return h.next(t, id, func(e Event) bool {
+			if assertUnjoined && e.Kind == "membership" && e.State == "joined" && e.Channel != "#space" {
+				t.Fatalf("a read joined another channel: %+v", e)
+			}
+			return e.Kind == "pins" && e.ID == id
+		})
+	}
+	first := read("first", "#build", "*")
+	if first.Err != nil || len(first.Pins.Items) != 1 || first.Pins.Items[0].MsgID != newest || first.Pins.Next == "" {
+		t.Fatalf("unvisited channel page: %+v / %+v", first, first.Pins)
+	}
+	if refused := read("private", "#private", "*"); refused.Err == nil || refused.Code != PinAccessDenied ||
+		len(refused.Pins.Items) != 0 || refused.Pins.Next != "" {
+		t.Fatalf("denied channel exposed pin metadata: %+v / %+v", refused, refused.Pins)
+	}
+	assertUnjoined = false
+	if e := h.act(t, "join", "#build", nil); e.State != "confirmed" {
+		t.Fatalf("deliberate join: %+v", e)
+	}
+	h.next(t, "initial #build history", func(e Event) bool { return e.Kind == "history-latest" && e.Channel == "#build" })
+	if e := h.act(t, "part", "#build", nil); e.State != "confirmed" {
+		t.Fatalf("voluntary part: %+v", e)
+	}
+	if next := read("parted", "#build", first.Pins.Next); next.Err != nil || len(next.Pins.Items) != 1 {
+		t.Fatalf("voluntary part lost read access: %+v / %+v", next, next.Pins)
+	}
+
+	reload(3, []string{f.peerAccount})
+	if refused := read("revoked", "#build", first.Pins.Next); refused.Err == nil || refused.Code != PinAccessDenied ||
+		len(refused.Pins.Items) != 0 || refused.Pins.Next != "" {
+		t.Fatalf("revoked continuation exposed pin metadata: %+v / %+v", refused, refused.Pins)
+	}
+	if after := read("next", "#space", "*"); after.Err != nil || after.Pins.Kind != "list" {
+		t.Fatalf("another channel failed on the same connection: %+v", after)
+	}
+}
+
+func TestPinReadCompletesWhileChannelIsJoining(t *testing.T) {
+	d, events, requests := pinDriverFixture(t)
+	d.wire.channelPinReads = true
+	d.channels["#build"].membership = "left"
+	if err := d.action(Action{ID: "older-pins", Kind: PinsRead, Channel: "#build", Pins: &PinQuery{Cursor: "build-next", Limit: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.action(Action{ID: "visit", Kind: "join", Channel: "#build"}); err != nil {
+		t.Fatal(err)
+	}
+	if d.channels["#build"].membership != "joining" || len(*requests) != 2 || (*requests)[1].Op != "join" {
+		t.Fatalf("expected the JOIN to be queued after the read: %+v", *requests)
+	}
+	readPinFixture(t, d,
+		`{"event":"pins","kind":"list_start","channel":"#build","revision":4,"request":"0123456789abcdef0123456789abcdef","batch":"build-page"}`,
+		`{"event":"pins","kind":"item","channel":"#build","msgid":"older","sender":"human","time":"2026-12-04T12:00:00Z","snippet":"Earlier choice","batch":"build-page"}`,
+		`{"event":"pins","kind":"end","batch":"build-page"}`,
+	)
+	if d.pins != nil || len(*events) != 2 {
+		t.Fatalf("correlated page did not release its slot before self JOIN: pending=%v events=%+v", d.pins != nil, *events)
+	}
+	page := (*events)[1]
+	if page.ID != "older-pins" || page.Channel != "#build" || page.State != "confirmed" || page.Err != nil ||
+		page.Pins == nil || page.Pins.Kind != "list" || len(page.Pins.Items) != 1 || page.Pins.Items[0].MsgID != "older" {
+		t.Fatalf("wrong page result while joining: %+v", page)
+	}
+
+	if err := d.record(selfRecord(d, "JOIN", "#build")); err != nil {
+		t.Fatal(err)
+	}
+	if d.channels["#build"].membership != "joined" || d.control != nil {
+		t.Fatal("self JOIN did not finish the visit")
+	}
+	if err := d.action(Action{ID: "next-channel", Kind: PinsRead, Channel: "#space", Pins: &PinQuery{Limit: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*requests) != 3 || (*requests)[2].Op != PinsRead || (*requests)[2].Channel != "#space" {
+		t.Fatalf("next channel's read did not issue immediately: %+v", *requests)
+	}
+	readPinFixture(t, d,
+		`{"event":"pins","kind":"list_start","channel":"#space","revision":1,"request":"0123456789abcdef0123456789abcdef","batch":"space-page"}`,
+		`{"event":"pins","kind":"end","batch":"space-page"}`,
+	)
+	next := (*events)[len(*events)-1]
+	if d.pins != nil || next.ID != "next-channel" || next.Channel != "#space" || next.State != "confirmed" {
+		t.Fatalf("next channel's reply did not complete: %+v", next)
 	}
 }

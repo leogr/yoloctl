@@ -93,7 +93,7 @@ They use fake callbacks, not a live room. [7](#source-7) [8](#source-8) [9](#sou
 2. <a id="source-2"></a> [Footer](../../internal/chatui/view.go#L933-L1076) — `noticeRuns`, `quoteChip`, highlight hints.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1368-L2096) — `quoteKey`, `messageActions`, `runAction` (`quote`); `clickHit` in mouse.go.
 4. <a id="source-4"></a> [Mouse mode](../../internal/chatui/view.go#L431) — all-motion reporting; `selectionTarget` (internal/tui/selection.go L58-L69) selects locally only when a live tab tracks no mouse.
-5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L111-L128) — Messages and Selecting text rows.
+5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L114-L131) — Messages and Selecting text rows.
 6. <a id="source-6"></a> [Shared line builders](../../internal/markdownview/body.go#L182) — `parseLines`, `TableLines`, `TableCells`; shared inline.go owns `InlineMarkdownMap`, quote.go owns `SourceMap`, `TableText` and fences, selection.go owns `SourceSelection.Exact`; chat selection.go retains `selectedParts`.
 7. <a id="source-7"></a> [Quote regressions](../../internal/chatui/quote_test.go#L1-L437) — nine tests, `TestQuoteInsertsTheSourceAndReplies` through `TestQuoteEveryHighlightIsExactOrRefused`; `TestTableSpacersCopyNothing` in table_spacing_test.go (L156-L223).
 8. <a id="source-8"></a> [Table Quote regressions](../../internal/chatui/quote_table_test.go#L1-L392) — eight table tests; markdown_improvements_test.go covers list drag/Quote, autolink and rule Quote.

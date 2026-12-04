@@ -30,7 +30,7 @@ func (d *channelDriver) finishControlCode(state, code string, err error) {
 
 func (d *channelDriver) action(action Action) error {
 	switch action.Kind {
-	case PinsList, PinsState, PinsAdd, PinsRemove:
+	case PinsList, PinsRead, PinsState, PinsAdd, PinsRemove:
 		return d.pinsAction(action)
 	}
 	refuseCode := func(code, message string) error {
@@ -343,7 +343,7 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 		id = d.control.ID
 	}
 	d.emit(Event{Kind: "membership", Channel: name, ID: id, State: state})
-	if state != "joined" {
+	if state != "joined" && (state != "left" || d.pins != nil && d.pins.action.Kind != PinsRead) {
 		d.cancelPins(name, errors.New("channel access ended before the pin reply"))
 	}
 	if matching {

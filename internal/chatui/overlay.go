@@ -51,6 +51,9 @@ type overlayState struct {
 }
 
 func (m *Model) openOverlay(o overlayState) {
+	if m.overlay != nil && m.overlay.kind == overlayPinned && o.kind != overlayPinned {
+		m.pins.list = nil
+	}
 	if m.reference != nil {
 		m.clearReference()
 	}
@@ -565,11 +568,14 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		}
 		hint = "↑↓ move · Space select · Enter apply"
 	case overlayPinned:
-		title = "Pinned in " + m.name
+		title = m.pinnedHeading()
 		rows, rowItems = m.pinnedRows(inner, marked)
 		hint = "Enter · Open message"
-		if strings.HasPrefix(m.pinRowID(o.index), "more:") {
+		switch id := m.pinRowID(o.index); {
+		case strings.HasPrefix(id, "more:"):
 			hint = "Enter · More pins"
+		case strings.HasPrefix(id, "retry:"):
+			hint = "Enter · Retry pins"
 		}
 	case overlayTakeOver:
 		title = "@" + m.opts.Nick + " is in use"
@@ -600,7 +606,11 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		visible = height - 5 - len(buttonLines)
 	}
 	visible = max(visible, 0)
-	if (o.kind == overlayPinned || o.followSelection && o.kind != overlayManage) && visible > 0 {
+	if o.kind == overlayPinned && visible > 0 {
+		if pos := slices.Index(rowItems, o.index); pos >= 0 {
+			o.scroll = max(min(o.scroll, pos), pos-visible+1)
+		}
+	} else if o.followSelection && o.kind != overlayManage && visible > 0 {
 		o.scroll = min(o.scroll, o.index)
 		o.scroll = max(o.scroll, o.index-visible+1)
 	}
@@ -716,21 +726,20 @@ func (m *Model) pinnedArea(base []string, width int) []string {
 	under := len(m.hits)
 	marked := map[int]overlayFormatRow{}
 	rows, rowItems := m.pinnedRows(max(w-2, 1), marked)
-	heading := "PINNED IN " + m.name
-	if n, ok := m.cur.pinCount(); ok {
-		heading += fmt.Sprintf(" %d", n)
-	}
+	heading := m.pinnedHeading()
 	hint := "Enter opens the message · Esc back to " + m.name
-	if strings.HasPrefix(m.pinRowID(o.index), "more:") {
+	switch id := m.pinRowID(o.index); {
+	case strings.HasPrefix(id, "more:"):
 		hint = "Enter loads more pins · Esc back to " + m.name
+	case strings.HasPrefix(id, "retry:"):
+		hint = "Enter retries the pin page · Esc back to " + m.name
 	}
 	if code := m.hoveredFormat(); code != 0 {
 		hint = markdownview.FormatMark + " " + formatHintText(code)
 	}
 	visible := max(height-3, 0) // the heading, a blank row and the hint
-	if visible > 0 {
-		o.scroll = min(o.scroll, o.index)
-		o.scroll = max(o.scroll, o.index-visible+1)
+	if pos := slices.Index(rowItems, o.index); pos >= 0 && visible > 0 {
+		o.scroll = max(min(o.scroll, pos), pos-visible+1)
 	}
 	o.scroll = max(min(o.scroll, max(len(rows)-visible, 0)), 0)
 	out := slicesClone(base)
@@ -1213,43 +1222,90 @@ func (m *Model) pinnedRows(width int, marked map[int]overlayFormatRow) ([]string
 	dim := spaceview.Style{FG: m.theme.Dim}
 	var rows []string
 	var rowItems []int
-	for index, item := range list.items {
-		marker := "  "
-		if index == m.overlay.index {
-			marker = "› "
-		}
-		runs := []run{deco(marker+m.clock(item.Time, "15:04")+"  ", dim)}
-		sender := m.markedRuns(deco(oneLine(item.Sender), dim), true)
-		runs = append(runs, m.clipMarked(sender, max(width/3, 1))...)
-		runs = append(runs, deco("  ", dim))
-		if left := width - runsWidth(m.widthMethod, runs); left > 0 {
-			snippet := m.markedRuns(deco(oneLine(item.Snippet), spaceview.Style{FG: m.theme.Text}), true)
-			runs = append(runs, m.clipMarked(snippet, left)...)
-		}
-		marked[len(rows)] = overlayFormatRow{runs: runs}
-		rows = append(rows, paint(m.widthMethod, runs, runsWidth(m.widthMethod, runs), 0, nil, spaceview.Style{}))
-		rowItems = append(rowItems, index)
+	index := 0
+	loading, failed := false, false
+	add := func(text string, item int) {
+		rows = append(rows, text)
+		rowItems = append(rowItems, item)
 	}
-	if list.next != "" {
-		marker := "  "
-		if len(list.items) == m.overlay.index {
-			marker = "› "
+	for _, g := range list.groups {
+		if g.denied {
+			continue
 		}
-		rows = append(rows, spaceview.StyleText(marker+"More pins", spaceview.Style{FG: m.theme.Brand}))
-		rowItems = append(rowItems, len(list.items))
+		loading = loading || g.ask != "" || m.pins.pending.matches(g)
+		failed = failed || g.error != ""
+		current := g.channel == list.channel
+		style := dim
+		marker := ""
+		if list.all && current {
+			style = spaceview.Style{FG: m.theme.Brand, Bold: true}
+			marker = "│ "
+		} else if list.all {
+			marker = "  "
+		}
+		if list.all && (len(g.items) != 0 || g.error != "") {
+			heading := g.channel
+			if current {
+				heading += " · current channel"
+			}
+			add(spaceview.StyleText(heading, style), -1)
+		}
+		for _, item := range g.items {
+			cursor := "  "
+			if index == m.overlay.index {
+				cursor = "› "
+			}
+			runs := []run{deco(cursor+marker+m.clock(item.Time, "15:04")+"  ", style)}
+			sender := m.markedRuns(deco(oneLine(item.Sender), style), true)
+			runs = append(runs, m.clipMarked(sender, max(width/3, 1))...)
+			runs = append(runs, deco("  ", dim))
+			if left := width - runsWidth(m.widthMethod, runs); left > 0 {
+				snippet := m.markedRuns(deco(oneLine(item.Snippet), spaceview.Style{FG: m.theme.Text}), true)
+				runs = append(runs, m.clipMarked(snippet, left)...)
+			}
+			marked[len(rows)] = overlayFormatRow{runs: runs}
+			add(paint(m.widthMethod, runs, runsWidth(m.widthMethod, runs), 0, nil, spaceview.Style{}), index)
+			index++
+		}
+		if g.error != "" {
+			add(m.overlayText(marked, len(rows), "", deco(g.error, spaceview.Style{FG: m.theme.Bad}), width), -1)
+		}
+		if g.next != "" || g.retry != "" {
+			cursor := "  "
+			if index == m.overlay.index {
+				cursor = "› "
+			}
+			text := "More pins"
+			if g.retry != "" {
+				text = "Retry pins in " + g.channel
+			} else if list.all {
+				text += " in " + g.channel
+			}
+			add(spaceview.StyleText(cursor+text, spaceview.Style{FG: m.theme.Brand}), index)
+			index++
+		}
 	}
 	switch {
-	case list.error != "":
-		rows = append(rows, m.overlayText(marked, len(rows), "", deco(list.error, spaceview.Style{FG: m.theme.Bad}), width))
-	case !list.loaded:
-		rows = append(rows, spaceview.StyleText("Loading pins…", dim))
-	case len(list.items) == 0:
-		rows = append(rows, spaceview.StyleText("No pinned messages", dim))
+	case loading:
+		add(spaceview.StyleText("Loading pins…", dim), -1)
+	case !failed && index == 0:
+		add(spaceview.StyleText("No pinned messages", dim), -1)
 	}
 	if m.notice == "Message unavailable" {
-		rows = append(rows, spaceview.StyleText(m.notice, spaceview.Style{FG: m.theme.Warn}))
+		add(spaceview.StyleText(m.notice, spaceview.Style{FG: m.theme.Warn}), -1)
 	}
 	return rows, rowItems
+}
+
+func (m *Model) pinnedHeading() string {
+	title := "PINNED"
+	if !m.pins.readAll {
+		title += " IN " + m.name
+	}
+	if n, ok := m.pinListCount(); ok {
+		title += fmt.Sprintf(" %d", n)
+	}
+	return title
 }
 
 // buttonRows lays out buttons in rows of at most inner columns: one row,

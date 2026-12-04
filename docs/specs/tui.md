@@ -251,9 +251,11 @@ a side panel at the left of the messages (channels with their counts, Your call
 and Pinned rows that open in the message area, Manage where available, then
 participants; Ctrl+G moves the keyboard to it, and no channel menu remains) under a
 top bar of space, channel, topic and state [17](#source-17),
-shared message pins in the panel's Pinned row, with the mark `⊡` on pinned messages,
-and for channel operators on a capable AIRC session a mark under the pointer
-and Alt+T to pin or unpin [78](#source-78),
+shared message pins in the panel's Pinned row, grouped across readable channels
+when AIRC supports all-channel reads, with the current group first and
+highlighted. Opening a pin can deliberately visit its channel. The mark `⊡`
+on pinned messages and Alt+T retain the operator's pin and unpin actions
+[78](#source-78),
 quick-reply questions (a final `choices` fence drawn as transcript chips, where
 an answer sends a literal reply without changing the composer, the local account's confirmed reply
 disables the choices, and Write a reply opens the composer)

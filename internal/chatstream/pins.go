@@ -15,9 +15,12 @@ import (
 
 const (
 	PinsList   = "pins_list"
+	PinsRead   = "pins_read"
 	PinsState  = "pins_state"
 	PinsAdd    = "pins_add"
 	PinsRemove = "pins_remove"
+
+	PinAccessDenied = "INVALID_TARGET"
 
 	// AIRC counts the operation and channel toward IRC's 15 parameters.
 	MaxPinStateIDs = 13
@@ -106,7 +109,7 @@ func PinStateRequestFits(channel string, ids []string) bool {
 
 func pinRequestFields(r Request) (string, bool) {
 	switch r.Op {
-	case PinsList:
+	case PinsList, PinsRead:
 		return " channel cursor limit", r.Limit > 0 && r.Limit <= MaxPinListRows &&
 			(r.Cursor == "" || pinID(r.Cursor)) && r.MsgID == "" && len(r.MsgIDs) == 0
 	case PinsState:
@@ -124,28 +127,41 @@ func (d *channelDriver) joinedForPins(name string) bool {
 	return ch != nil && !ch.deleted && ch.membership == "joined"
 }
 
+func (d *channelDriver) canUsePins(a Action, alreadyQueued bool) bool {
+	if a.Kind != PinsRead {
+		return d.joinedForPins(a.Channel)
+	}
+	ch := d.channels[a.Channel]
+	// A queued READ can finish before the self JOIN arrives.
+	return ch != nil && !ch.deleted && !ch.archived &&
+		(ch.membership == "joined" || ch.membership == "left" || alreadyQueued && ch.membership == "joining")
+}
+
 func (d *channelDriver) pinsAction(a Action) error {
-	refuse := func(reason string) error {
-		d.emit(Event{Kind: "pins", Channel: a.Channel, ID: a.ID, Action: a.Kind, State: "refused",
+	refuse := func(code, reason string) error {
+		d.emit(Event{Kind: "pins", Channel: a.Channel, ID: a.ID, Action: a.Kind, State: "refused", Code: code,
 			Pins: &PinEvent{Kind: "error"}, Err: errors.New(reason)})
 		return nil
 	}
-	if !d.wire.channelPins {
-		return refuse("shared pins are unavailable on this connection")
+	if !d.wire.channelPins || a.Kind == PinsRead && !d.wire.channelPinReads {
+		return refuse("", "shared pins are unavailable on this connection")
 	}
-	if !d.joinedForPins(a.Channel) || managedchat.ValidateChannelName(a.Channel) != nil {
-		return refuse("join the channel before using its pins")
+	if !d.canUsePins(a, false) || managedchat.ValidateChannelName(a.Channel) != nil {
+		if a.Kind == PinsRead {
+			return refuse(PinAccessDenied, "this channel's pins are unavailable on this connection")
+		}
+		return refuse("", "join the channel before using its pins")
 	}
 	if a.Pins == nil || !validReference(a.ID, 80) || a.Topic != nil || a.Reason != nil || a.Catalog != nil {
-		return refuse("invalid managed pin action")
+		return refuse("", "invalid managed pin action")
 	}
 	p := a.Pins
 	r := Request{Op: a.Kind, Channel: a.Channel, Cursor: p.Cursor, Limit: p.Limit, MsgID: p.MsgID, MsgIDs: p.MsgIDs}
 	if _, ok := pinRequestFields(r); !ok {
-		return refuse("invalid managed pin request")
+		return refuse("", "invalid managed pin request")
 	}
 	if d.pins != nil {
-		return refuse("another pin request is pending")
+		return refuse("", "another pin request is pending")
 	}
 	// A broken exchange after writing may already have reached the server.
 	until := d.partialTimeout
@@ -158,7 +174,11 @@ func (d *channelDriver) pinsAction(a Action) error {
 		return err
 	}
 	if !reply.OK {
-		d.finishPins(PinEvent{Kind: "error"}, "refused", "", errors.New("AIRC declined the pin request"))
+		code, reason := "", "AIRC declined the pin request"
+		if a.Kind == PinsRead && reply.Operation == a.Kind && reply.Channel == a.Channel && reply.Code == PinAccessDenied {
+			code, reason = reply.Code, "this channel's pins are unavailable on this connection"
+		}
+		d.finishPins(PinEvent{Kind: "error"}, "refused", code, errors.New(reason))
 		return nil
 	}
 	var queued struct {
@@ -208,7 +228,7 @@ func (d *channelDriver) pinRecord(r record) {
 		return
 	}
 	p := d.pins
-	if p == nil || !d.joinedForPins(p.action.Channel) {
+	if p == nil || !d.canUsePins(p.action, true) {
 		return
 	}
 	bad := func() { d.cancelPins("", errors.New("invalid or incomplete AIRC pin reply")) }
@@ -239,6 +259,9 @@ func (d *channelDriver) pinRecord(r record) {
 			}
 			d.finishPins(PinEvent{Kind: "ack", Revision: *r.Revision, MsgID: r.MsgID, Status: status}, "confirmed", "", nil)
 			return
+		}
+		if op == "read" {
+			op = "list"
 		}
 		if r.Kind != op+"_start" || p.batch != "" || !validReference(r.Batch, 128) || r.Next != "" && !pinID(r.Next) {
 			bad()
@@ -273,7 +296,7 @@ func (p *pendingPins) addRow(r record) bool {
 			return false
 		}
 		p.reply.States = append(p.reply.States, PinStatus{MsgID: r.MsgID, State: r.State})
-	case PinsList:
+	case PinsList, PinsRead:
 		at, err := time.Parse(time.RFC3339Nano, r.Time)
 		if r.Kind != "item" || uint64(len(p.reply.Items)) >= p.action.Pins.Limit || err != nil ||
 			!validReference(r.Sender, 128) || utf8.RuneCountInString(r.Snippet) > MaxPinSnippet ||

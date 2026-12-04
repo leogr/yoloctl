@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Pre-release v0.4.0-rc.1 (source `a85ae6e12e9b12d61176f4493979ad9d7e23d3ba`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Pre-release v0.4.0-rc.2 (source `af49a9587eaef682df893c23c2bcd1a9e8500d3c`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `b52ff712a5766efd111a5df0ba6895fb58e2527b` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -15,7 +15,7 @@ removed. After custom-feature lookup, either feature name fails with managed-roo
 `yolo.chat.skill` guidance, not an alias; custom features may reuse those names.
 [2](#source-2) [13](#source-13)
 
-[FACT] AIRC remains standalone: recipes fetch the published v0.4.0-rc.1 pre-release
+[FACT] AIRC remains standalone: recipes fetch the published v0.4.0-rc.2 pre-release
 archive for the build architecture (`uname -m`), verified by its pinned SHA-256
 before extraction, not embedded source. A shebang heredoc bounds installer
 Dockerfile lines and shell arguments.

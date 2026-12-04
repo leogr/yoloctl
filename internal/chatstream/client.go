@@ -73,12 +73,13 @@ type Event struct {
 	Refusal *AttachmentRefusal
 	// Attachments reports, on connection, that this stream may send staged
 	// attachments (the confined client has the AIRC feature).
-	Attachments bool
-	ChannelPins bool      // negotiated on this JSONL v2 connection
-	Pins        *PinEvent // whole reply, live update or invalidation
-	Connected   bool
-	Limits      Limits
-	Members     []Member
+	Attachments     bool
+	ChannelPins     bool      // negotiated on this JSONL v2 connection
+	ChannelPinReads bool      // authorized pages also work without joined membership
+	Pins            *PinEvent // whole reply, live update or invalidation
+	Connected       bool
+	Limits          Limits
+	Members         []Member
 	// Messages is a history-window page, oldest first.
 	Messages []Message
 	// Count of messages in a finished older page; 0 = no older history,
@@ -100,6 +101,10 @@ type envelope struct {
 	Epoch, Nick, Account string
 	Multiline            json.RawMessage `json:"multiline"`
 	ChannelPins          bool            `json:"channel_pins"`
+	ChannelPinReads      bool            `json:"channel_pin_reads"`
+	Operation            string          `json:"operation"`
+	Channel              string          `json:"channel"`
+	Code                 string          `json:"code"`
 	// SystemMessages: this connection negotiated typed SYSTEM records.
 	SystemMessages bool `json:"system_messages"`
 	// ServerError is a closed event's AIRC ERROR reason, if any.
@@ -169,6 +174,7 @@ type driver struct {
 	exchangeFn      func(Request) (envelope, error)
 	allowedChannel  func(string) bool
 	channelPins     bool
+	channelPinReads bool
 	systemMessages  bool // the ready frame's system_messages
 	replyTimeout    time.Duration
 	controlDeadline func() time.Time

@@ -119,6 +119,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	stopInitial()
 	d.wire.epoch = ready.Epoch
 	d.wire.channelPins = ready.ChannelPins
+	d.wire.channelPinReads = ready.ChannelPins && ready.ChannelPinReads
 	d.wire.systemMessages = ready.SystemMessages
 	d.origin = h.Generation
 	d.wire.allowedChannel = func(channel string) bool {
@@ -132,7 +133,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	d.channels[h.Channel].membership = "unknown"
 	d.channels[h.Channel].until = deadlineAfter(d.wire.replyTimeout)
 	limits.MaxBytes = min(limits.MaxBytes, MaxMessageBytes)
-	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins})
+	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins, ChannelPinReads: d.wire.channelPinReads})
 	d.availabilityKnown = true
 	d.emitAvailability()
 	// The header establishes identity, not whether the server applied the

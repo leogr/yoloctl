@@ -27,10 +27,13 @@ type referenceLookup struct {
 	// origin is the view the click (or the return) left, recorded when the
 	// move completes; back or forward is set when the fetch goes to an
 	// entry of that list.
-	origin  backEntry
-	back    *backEntry
-	forward *backEntry
-	pinned  bool
+	origin          backEntry
+	back            *backEntry
+	forward         *backEntry
+	pinned          bool
+	pinChannel      string
+	joinID          string
+	resumePinLookup bool
 }
 
 const (
@@ -73,10 +76,69 @@ func (m *Model) lookupReferenceFor(target string, pinned bool, via *linkVia) tea
 		channels = m.joinedReferenceChannels()
 	}
 	r := &referenceLookup{id: rand.Text(), target: target, channels: channels, origin: m.snapshot(), pinned: pinned}
+	if pinned {
+		r.pinChannel = m.name
+	}
 	r.origin.via = via // the clicked link, for the forward chip once back
 	m.reference = r
 	m.say(levelWait, noticeOpening)
 	return m.nextReference()
+}
+
+// openChannelPin visits an unjoined channel only after a pin is activated.
+// The joined channel becomes visible only if the exact message opens.
+func (m *Model) openChannelPin(channel, target string) tea.Cmd {
+	if m.reference != nil || m.opts.LookupReference == nil || m.opts.LoadWindow == nil {
+		m.say(levelWarn, "Can't open that pinned message in this view")
+		return nil
+	}
+	v := m.view(channel)
+	if v == nil || v.deleted || v.membership == "archived" || v.membership == "kicked" {
+		m.dropPinGroup(channel)
+		m.say(levelWarn, "Couldn't open that message: "+channel+" is unavailable")
+		return nil
+	}
+	r := &referenceLookup{
+		id: rand.Text(), target: target, channels: []string{channel}, origin: m.snapshot(),
+		pinned: true, pinChannel: channel,
+	}
+	if v.membership == "joined" {
+		m.overlay, m.reference = nil, r
+		m.say(levelWait, noticeOpening)
+		return m.nextReference()
+	}
+	cmd, started := m.control("join", channel, nil)
+	if !started {
+		return cmd
+	}
+	r.joinID = m.joinSwitch.id
+	m.joinSwitch = joinSwitch{} // this visit waits for the exact target
+	m.overlay, m.reference = nil, r
+	m.say(levelWait, noticeOpening)
+	return cmd
+}
+
+func (m *Model) pinReferenceMembership(msg MembershipMsg) {
+	r := m.reference
+	if r == nil || !r.pinned || r.pinChannel != msg.Channel {
+		return
+	}
+	if msg.State == "joined" && r.joinID != "" && msg.ID == r.joinID {
+		r.joinID, r.resumePinLookup = "", true
+		return
+	}
+	if msg.State == "left" && r.joinID == "" {
+		m.clearReference()
+		m.say(levelWarn, "Couldn't open that message: "+msg.Channel+" is no longer joined")
+	}
+}
+
+func (m *Model) settlePinReference() tea.Cmd {
+	if r := m.reference; r != nil && r.resumePinLookup {
+		r.resumePinLookup = false
+		return m.nextReference()
+	}
+	return nil
 }
 
 func (m *Model) joinedReferenceChannels() []string {
@@ -215,11 +277,13 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 
 func (m *Model) referenceMissing(r *referenceLookup) {
 	m.reference = nil
-	if r.pinned && m.pinsAvailable(m.cur) && m.pins.list != nil {
-		m.resetPinList(m.pins.list)
-		m.openOverlay(overlayState{kind: overlayPinned})
-		m.say(levelInfo, "Message unavailable")
-		return
+	if r.pinned && m.pinListAvailable() {
+		if g := m.pins.list.group(r.pinChannel); g != nil && !g.denied {
+			m.refreshPinGroup(g)
+			m.openOverlay(overlayState{kind: overlayPinned})
+			m.say(levelInfo, "Message unavailable")
+			return
+		}
 	}
 	m.say(levelNotice, noticeMissing)
 }

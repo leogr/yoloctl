@@ -277,7 +277,7 @@ The v0.3.0 server upgrades its SQLite database to schema 7 when it opens
 the room. The migration adds channel lifecycle state and stored system messages.
 A v0.2.0 server refuses schema 7. To preserve rollback, take a consistent room
 backup before its first open with v0.3.0 or later. Restoring the backup returns the
-room to that point. The selected v0.4.0-rc.1 keeps schema 7. See the
+room to that point. The selected v0.4.0-rc.2 keeps schema 7. See the
 [schema migration](digests/airc.md#source-27),
 [AIRC v0.3.0 release notes](https://github.com/leogr/airc/releases/tag/v0.3.0)
 and the [v0.4.0-rc.1 changelog](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/CHANGELOG.md#L3-L10).
@@ -581,7 +581,7 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected release (v0.4.0-rc.1, a pre-release, source `a85ae6e1`) uses rustls-webpki 0.103.16
+The selected release (v0.4.0-rc.2, a pre-release, source `af49a958`) uses rustls-webpki 0.103.16
 and webpki-roots 1.0.10. Its TLS verifier rejects compromised emSign
 intermediate keys even when a configured CA permits the chain. Unrelated
 private CAs remain supported. See [CA and verifier evidence](digests/trust-stores.md).

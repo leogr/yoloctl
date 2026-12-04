@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -145,6 +146,129 @@ func TestChatRelayReportsRefusalBeforeClientEOF(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "invalid or unsupported managed chat stream request") {
 			t.Fatalf("EOF-first client hid the refusal: %v", err)
 		}
+	}
+}
+
+func TestChatRelayRefusesOnlyRevokedPinPage(t *testing.T) {
+	store, inventory, room, _ := attachObserveFixture(t)
+	room, err := store.CreateChannel(room.ID, "#design", room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, requests, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	responses, output := io.Pipe()
+	t.Cleanup(func() { _ = requests.Close(); _ = responses.Close() })
+	forwarded := make(chan chatstream.Request, 3)
+	done := make(chan error, 1)
+	go func() {
+		err := relayManagedChatWithExec(t.Context(), nil, input, output, io.Discard,
+			store, room, "human", false, false, false,
+			func(_ context.Context, _ *agentbox.Config, _ []string, in *os.File, out io.Writer, _ io.Writer) error {
+				scanner := bufio.NewScanner(in)
+				for scanner.Scan() {
+					var request chatstream.Request
+					if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+						return err
+					}
+					forwarded <- request
+					if err := json.NewEncoder(out).Encode(map[string]any{"id": request.ID, "ok": true}); err != nil {
+						return err
+					}
+				}
+				return scanner.Err()
+			})
+		_ = output.CloseWithError(err)
+		done <- err
+	}()
+	type reply struct {
+		ID, Operation, Channel, Code string
+		OK                           bool
+	}
+	decoder := json.NewDecoder(responses)
+	read := func(id, channel, cursor string) reply {
+		t.Helper()
+		if err := json.NewEncoder(requests).Encode(chatstream.Request{
+			ID: id, Op: chatstream.PinsRead, Channel: channel, Cursor: cursor, Limit: 20,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var response reply
+		if err := decoder.Decode(&response); err != nil || response.ID != id {
+			t.Fatalf("exchange %s returned %+v, %v", id, response, err)
+		}
+		return response
+	}
+	if before := read("q1", "#design", "*"); !before.OK {
+		t.Fatalf("first page: %+v", before)
+	}
+	if _, err := store.DeleteChannel(room.ID, room.Channels[1].ID, room.Generation, inventory); err != nil {
+		t.Fatal(err)
+	}
+	if denied := read("q2", "#design", "continuation"); denied.OK ||
+		denied.Operation != chatstream.PinsRead || denied.Channel != "#design" || denied.Code != chatstream.PinAccessDenied {
+		t.Fatalf("native refusal: %+v", denied)
+	}
+	if after := read("q3", "#space", "*"); !after.OK {
+		t.Fatalf("unrelated page: %+v", after)
+	}
+	if err := requests.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal("channel refusal ended the stream:", err)
+	}
+	if len(forwarded) != 2 || (<-forwarded).ID != "q1" || (<-forwarded).ID != "q3" {
+		t.Fatal("denied page reached the client")
+	}
+}
+
+func TestChatRelayPinReadIdentityChangeEndsStream(t *testing.T) {
+	store, _, room, _ := attachObserveFixture(t)
+	stale := *room
+	stale.Human.ID = managedchat.NewID()
+	input, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = input.Close(); _ = write.Close() }()
+	if err := json.NewEncoder(write).Encode(chatstream.Request{
+		ID: "q1", Op: chatstream.PinsRead, Channel: "#space", Limit: 20,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var out, forwarded bytes.Buffer
+	err = relayManagedChatWithExec(t.Context(), nil, input, &out, io.Discard, store, &stale, "human", false, false, false,
+		func(_ context.Context, _ *agentbox.Config, _ []string, in *os.File, _, _ io.Writer) error {
+			_, err := io.Copy(&forwarded, in)
+			return err
+		})
+	if err == nil || !strings.Contains(err.Error(), "room/disk/identity changed") || forwarded.Len() != 0 || out.Len() != 0 {
+		t.Fatalf("identity loss should end stream: %v, forwarded=%q, output=%q", err, &forwarded, &out)
+	}
+}
+
+func TestChatRelayKeepsPinRefusalAndClientFramesIntact(t *testing.T) {
+	var out bytes.Buffer
+	writer := &chatStreamOutput{out: &out}
+	if _, err := io.WriteString(writer, `{"event":"clo`); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.refusePinRead(chatstream.Request{ID: "q1", Op: chatstream.PinsRead, Channel: "#space"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(writer, "sed\"}\n"); err != nil {
+		t.Fatal(err)
+	}
+	decoder := json.NewDecoder(&out)
+	var response, closed map[string]any
+	if err := decoder.Decode(&response); err != nil || response["id"] != "q1" {
+		t.Fatalf("refusal frame: %+v, %v", response, err)
+	}
+	if err := decoder.Decode(&closed); err != nil || closed["event"] != "closed" {
+		t.Fatalf("client frame: %+v, %v", closed, err)
 	}
 }
 

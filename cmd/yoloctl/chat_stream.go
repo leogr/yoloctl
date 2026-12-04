@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"sync"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/chatstream"
@@ -127,12 +128,13 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 		return err
 	}
 	defer func() { _ = filtered.Close(); _ = writer.Close() }()
+	output := &chatStreamOutput{out: out}
 	filteredDone := make(chan error, 1)
 	go func() {
 		origin := newChatStreamOrigin(room)
-		err := chatstream.FilterChannels(input, writer, func(channel string) error {
+		err := chatstream.FilterChannelsWithPinRefusals(input, writer, func(channel string) error {
 			return authorizeChatStreamChannel(ctx, store, origin, channel)
-		}, attachments)
+		}, attachments, output.refusePinRead)
 		// Publish before EOF: a client that exits successfully on EOF must
 		// not let cleanup discard the refusal that ended it.
 		filteredDone <- err
@@ -148,7 +150,7 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 	// system opts the client in to typed SYSTEM records, only when its probe
 	// lists the feature: an older client refuses the flag.
 	argv := chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nick, takeOver, system)
-	err = exec(ctx, cfg, argv, filtered, out, notice)
+	err = exec(ctx, cfg, argv, filtered, output, notice)
 	// Preserve a filter failure that already ended the client. Once the client
 	// has exited, closing its still-open input is cleanup; the resulting read
 	// error must not turn a successful client exit into a protocol failure.
@@ -168,7 +170,81 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 	if filterErr != nil && err == nil {
 		return filterErr
 	}
+	if err != nil {
+		return err
+	}
+	return output.finish()
+}
+
+// chatStreamOutput serializes the AIRC client's complete JSONL frames and
+// native replies, even if the confined process writes a frame in fragments.
+type chatStreamOutput struct {
+	mu      sync.Mutex
+	out     io.Writer
+	partial []byte
+}
+
+func (w *chatStreamOutput) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	last := bytes.LastIndexByte(p, '\n') + 1
+	remaining := len(p) - last
+	if last == 0 {
+		remaining += len(w.partial)
+	}
+	if remaining >= chatstream.ResponseLimit {
+		return 0, errors.New("oversized managed chat response")
+	}
+	if last != 0 {
+		if len(w.partial) != 0 {
+			first := bytes.IndexByte(p, '\n') + 1
+			if len(w.partial)+first > chatstream.ResponseLimit {
+				return 0, errors.New("oversized managed chat response")
+			}
+			if err := writeChatStreamBytes(w.out, append(w.partial, p[:first]...)); err != nil {
+				return 0, err
+			}
+			w.partial = w.partial[:0]
+			if err := writeChatStreamBytes(w.out, p[first:last]); err != nil {
+				return first, err
+			}
+		} else if err := writeChatStreamBytes(w.out, p[:last]); err != nil {
+			return 0, err
+		}
+	}
+	w.partial = append(w.partial, p[last:]...)
+	return len(p), nil
+}
+
+func writeChatStreamBytes(out io.Writer, data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	n, err := out.Write(data)
+	if err == nil && n != len(data) {
+		return io.ErrShortWrite
+	}
 	return err
+}
+
+func (w *chatStreamOutput) refusePinRead(request chatstream.Request) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return json.NewEncoder(w.out).Encode(struct {
+		ID        string `json:"id"`
+		OK        bool   `json:"ok"`
+		Operation string `json:"operation"`
+		Channel   string `json:"channel"`
+		Code      string `json:"code"`
+		Error     string `json:"error"`
+	}{
+		ID: request.ID, Operation: request.Op, Channel: request.Channel,
+		Code: chatstream.PinAccessDenied, Error: "channel is outside this human's current managed-room access",
+	})
+}
+
+func (w *chatStreamOutput) finish() error {
+	return writeChatStreamBytes(w.out, w.partial)
 }
 
 // The worker inherits a blocking stdin pipe. os.File.Close cannot interrupt a
@@ -220,7 +296,7 @@ func authorizeChatStreamChannel(ctx context.Context, store managedchat.Store, or
 	if r.ID != origin.RoomID || r.DiskID != origin.DiskID || r.Human.ID != origin.HumanID || !r.RuntimeEnabled || !r.Prepared {
 		return errors.New("managed stream room/disk/identity changed; reconnect explicitly")
 	}
-	deleted := errors.New("channel was deleted/recreated after this stream opened; open a new chat connection to use it")
+	deleted := chatstream.ChannelAccessDenied("channel was deleted/recreated after this stream opened; open a new chat connection to use it")
 	for _, record := range r.DeletedChannels {
 		if record.Name == channel && record.Generation > origin.Generation {
 			return deleted
@@ -239,5 +315,5 @@ func authorizeChatStreamChannel(ctx context.Context, store managedchat.Store, or
 			}
 		}
 	}
-	return errors.New("channel is outside this human's current managed-room access")
+	return chatstream.ChannelAccessDenied("channel is outside this human's current managed-room access")
 }

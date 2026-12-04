@@ -123,10 +123,10 @@ type ConnectionMsg struct {
 	// Negotiated per-message bounds; zero keeps the current limits.
 	MaxBytes, MaxLines int
 	// Attachments: this connection can send text and images as one message.
-	Attachments bool
-	ChannelPins bool
-	PinLink     uint64
-	Err         error
+	Attachments                  bool
+	ChannelPins, ChannelPinReads bool
+	PinLink                      uint64
+	Err                          error
 }
 
 // GapMsg makes bounded history loss visible without inventing missing
@@ -791,7 +791,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if before != m.cur {
 		m.pinChannelSelected()
 	}
-	return m, tea.Batch(cmd, m.settleReferencePreviews(), m.settlePins(), m.settleStatus())
+	return m, tea.Batch(cmd, m.settlePinReference(), m.settleReferencePreviews(), m.settlePins(), m.settleStatus())
 }
 
 func (m *Model) updateView(msg tea.Msg) tea.Cmd {

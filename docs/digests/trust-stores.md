@@ -96,9 +96,9 @@ boxes change only through an explicit rebuild/recreate.
 24. <a id="source-24"></a> [Refresh notice](../../cmd/yoloctl/image.go#L125).
 25. <a id="source-25"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L2714-L2734).
 26. <a id="source-26"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
-27. <a id="source-27"></a> [Pinned AIRC verifier](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/Cargo.lock#L1403-L1412) — rustls-webpki version/checksum.
-28. <a id="source-28"></a> [Pinned AIRC roots](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/Cargo.lock#L2073-L2080) — webpki-roots version/checksum.
-29. <a id="source-29"></a> [Pinned distrust controls](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.
+27. <a id="source-27"></a> [Pinned AIRC verifier](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/Cargo.lock#L1403-L1412) — rustls-webpki version/checksum.
+28. <a id="source-28"></a> [Pinned AIRC roots](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/Cargo.lock#L2073-L2080) — webpki-roots version/checksum.
+29. <a id="source-29"></a> [Pinned distrust controls](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.
 30. <a id="source-30"></a> [AIRC installer](../../internal/features/airc.go#L69-L116) — selected manifest, verified archive and locked build.
 31. <a id="source-31"></a> [Composed identity](../../internal/agentboximage/composed.go#L48-L86) — feature Dockerfile hashing and create/recreate selection.
 32. <a id="source-32"></a> [OpenShell CA environment patch](../../third_party/openshell/patches/0008-cargo-ca-bundle.patch#L5-L50) — `CARGO_HTTP_CAINFO` in `TLS_ENVIRONMENT_VARIABLES` and `tls_env_vars`, and the child environment regression.

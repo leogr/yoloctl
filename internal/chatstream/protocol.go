@@ -185,7 +185,7 @@ func decodeChannelRequest(line []byte, allowedChannel func(string) bool, attachm
 		}
 	case "back":
 	case "quit":
-	case PinsList, PinsState, PinsAdd, PinsRemove:
+	case PinsList, PinsRead, PinsState, PinsAdd, PinsRemove:
 		fields, valid := pinRequestFields(r)
 		if !allowedTarget(r.Channel) || !valid {
 			return r, bad
@@ -220,6 +220,18 @@ func Filter(in io.Reader, out io.Writer, channel string) error {
 // attachments forwards a send's attach list only when the confined client has
 // the AIRC message-attachments feature.
 func FilterChannels(in io.Reader, out io.Writer, authorize func(string) error, attachments bool) error {
+	return FilterChannelsWithPinRefusals(in, out, authorize, attachments, nil)
+}
+
+// ChannelAccessDenied is a verified channel-specific denial from the native
+// snapshot. Snapshot or connection identity errors never use this type.
+type ChannelAccessDenied string
+
+func (e ChannelAccessDenied) Error() string { return string(e) }
+
+// FilterChannelsWithPinRefusals can answer a denied pin read on the same
+// stream. The callback writes the pending exchange's response to the client.
+func FilterChannelsWithPinRefusals(in io.Reader, out io.Writer, authorize func(string) error, attachments bool, refuse func(Request) error) error {
 	if authorize == nil {
 		return errors.New("managed chat channel authorization is unavailable")
 	}
@@ -242,7 +254,14 @@ func FilterChannels(in io.Reader, out io.Writer, authorize func(string) error, a
 		}
 		if channel != "" {
 			if err := authorize(channel); err != nil {
-				return err
+				var denied ChannelAccessDenied
+				if request.Op != PinsRead || refuse == nil || !errors.As(err, &denied) {
+					return err
+				}
+				if err := refuse(request); err != nil {
+					return err
+				}
+				continue
 			}
 		}
 		if err := json.NewEncoder(out).Encode(request); err != nil {

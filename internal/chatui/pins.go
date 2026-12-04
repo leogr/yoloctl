@@ -50,21 +50,47 @@ func (v *channelView) pinCount() (int, bool) {
 }
 
 type pinList struct {
-	channel   string
-	items     []chatstream.PinItem
-	next, ask string
-	loaded    bool
-	error     string
+	channel string
+	all     bool
+	groups  []*pinGroup
+}
+
+type pinGroup struct {
+	channel          string
+	items            []chatstream.PinItem
+	next, ask, retry string
+	error            string
+	generation       uint64
+	revision         uint64
+	loaded, denied   bool
+}
+
+func (l *pinList) group(channel string) *pinGroup {
+	if l != nil {
+		for _, g := range l.groups {
+			if g.channel == channel {
+				return g
+			}
+		}
+	}
+	return nil
 }
 
 type pendingPin struct {
 	chatstream.Action
-	floor uint64 // revision floor when this request started
+	floor      uint64 // revision floor when this request started
+	group      *pinGroup
+	generation uint64
+}
+
+func (a *pendingPin) matches(g *pinGroup) bool {
+	return a != nil && g != nil && a.group == g && a.generation == g.generation
 }
 
 type pinView struct {
 	link    uint64
 	enabled bool
+	readAll bool
 	pending *pendingPin
 	list    *pinList
 }
@@ -73,7 +99,7 @@ const pinnedPageSize = 20
 
 func (m *Model) clearPins() {
 	m.resetPins()
-	m.pins.enabled = false
+	m.pins.enabled, m.pins.readAll = false, false
 }
 
 func (m *Model) resetPins() {
@@ -104,28 +130,43 @@ func (m *Model) pinConnection(msg ConnectionMsg) {
 		return
 	}
 	m.pins.enabled = msg.PinLink != 0
+	m.pins.readAll = m.pins.enabled && msg.ChannelPinReads
 }
 
 func (m *Model) pinsAvailable(v *channelView) bool {
 	return m.pins.enabled && m.connected && m.opts.Pins != nil && v != nil && !v.deleted && v.membership == "joined" && v.pins.joined
 }
 
+func (m *Model) pinListAvailable() bool {
+	return m.pinsAvailable(m.cur) || m.pins.readAll && m.connected && m.opts.Pins != nil
+}
+
 func (m *Model) pinMembership(msg MembershipMsg) {
-	v := m.views[strings.ToLower(msg.Channel)]
-	if v == nil {
-		return
-	}
-	if msg.State == "joined" && !v.deleted {
+	name := strings.ToLower(msg.Channel)
+	v := m.views[name]
+	if msg.State == "joined" && v != nil && !v.deleted {
 		v.pins.joined, v.pins.need, v.pins.failed = true, true, false
+		m.syncPinGroups()
+		if g := m.pins.list.group(name); g != nil && g.denied {
+			m.refreshPinGroup(g)
+		}
 		return
 	}
-	v.pins = channelPins{}
-	v.generation++
-	if m.pins.list != nil && m.pins.list.channel == v.name {
+	if v != nil {
+		v.pins = channelPins{}
+		v.generation++
+	}
+	if m.pins.readAll {
+		if msg.State == "kicked" || msg.State == "archived" || msg.State == "deleted" || msg.State == "unknown" {
+			m.dropPinGroup(name)
+		}
+		return
+	}
+	if m.pins.list != nil && m.pins.list.channel == name {
 		m.pins.list = nil
 		m.closePinned()
 	}
-	if a := m.pins.pending; a != nil && a.Channel == v.name {
+	if a := m.pins.pending; a != nil && a.Channel == name {
 		m.pins.pending = nil
 	}
 }
@@ -184,18 +225,33 @@ func (m *Model) setPin(v *channelView, id string, revision uint64, state string)
 
 func (m *Model) pinCall(kind, channel string, query chatstream.PinQuery) tea.Cmd {
 	a := chatstream.Action{ID: rand.Text(), Kind: kind, Channel: channel, Pins: &query}
-	m.pins.pending = &pendingPin{Action: a, floor: m.views[channel].pins.floor}
+	pending := &pendingPin{Action: a}
+	if v := m.views[channel]; v != nil {
+		pending.floor = v.pins.floor
+	}
+	m.pins.pending = pending
 	return m.opts.Pins(PinRequest{Link: m.pins.link, Action: a})
 }
 
 func (m *Model) settlePins() tea.Cmd {
-	if !m.pinsAvailable(m.cur) || m.pins.pending != nil {
+	if m.pins.pending != nil {
 		return nil
 	}
-	if list := m.pins.list; list != nil && list.ask != "" && list.channel == m.name && m.overlay != nil && m.overlay.kind == overlayPinned {
-		cursor := list.ask
-		list.ask = ""
-		return m.pinCall(chatstream.PinsList, list.channel, chatstream.PinQuery{Cursor: cursor, Limit: pinnedPageSize})
+	if list := m.pins.list; list != nil && list.channel == m.name && m.overlay != nil && m.overlay.kind == overlayPinned {
+		if group := list.nextRequest(); group != nil {
+			cursor := group.ask
+			group.ask = ""
+			kind := chatstream.PinsList
+			if list.all {
+				kind = chatstream.PinsRead
+			}
+			cmd := m.pinCall(kind, group.channel, chatstream.PinQuery{Cursor: cursor, Limit: pinnedPageSize})
+			m.pins.pending.group, m.pins.pending.generation = group, group.generation
+			return cmd
+		}
+	}
+	if !m.pinsAvailable(m.cur) {
+		return nil
 	}
 	v := m.cur
 	if !v.pins.need || v.pins.failed {
@@ -237,8 +293,27 @@ func (m *Model) pinResult(msg PinResultMsg) {
 		return
 	}
 	v := m.views[e.Channel]
-	if !m.pinsAvailable(v) {
-		return
+	if p.Kind == "update" || p.Kind == "invalidate" {
+		if !m.pinsAvailable(v) {
+			return
+		}
+	} else {
+		a := m.pins.pending
+		if a == nil || e.ID != a.ID || e.Channel != a.Channel || e.Action != a.Kind {
+			return
+		}
+		m.pins.pending = nil
+		if a.Kind == chatstream.PinsList || a.Kind == chatstream.PinsRead {
+			m.receivePinList(v, a, e)
+			return
+		}
+		if !m.pinsAvailable(v) {
+			return
+		}
+		if e.Err != nil {
+			m.pinRequestFailed(v, a, e)
+			return
+		}
 	}
 	switch p.Kind {
 	case "invalidate":
@@ -260,22 +335,11 @@ func (m *Model) pinResult(msg PinResultMsg) {
 		m.pinListChanged(v, p.Revision)
 		return
 	}
-	a := m.pins.pending
-	if a == nil || e.ID != a.ID || e.Channel != a.Channel || e.Action != a.Kind {
-		return
-	}
-	m.pins.pending = nil
-	if e.Err != nil {
-		m.pinRequestFailed(v, a, e)
-		return
-	}
 	switch p.Kind {
 	case "state":
 		for _, row := range p.States {
 			m.setPin(v, row.MsgID, p.Revision, row.State)
 		}
-	case "list":
-		m.receivePinList(v, &a.Action, p)
 	case "ack":
 		m.setPin(v, p.MsgID, p.Revision, p.Status)
 		m.pinListChanged(v, p.Revision)
@@ -297,14 +361,6 @@ func (m *Model) pinRequestFailed(v *channelView, a *pendingPin, e chatstream.Eve
 		if a.floor == v.pins.floor {
 			v.pins.failed = true
 		}
-	case chatstream.PinsList:
-		if list := m.pins.list; list != nil && list.channel == a.Channel {
-			if e.Code == "STALE_CURSOR" && a.Pins.Cursor != "*" {
-				m.resetPinList(list)
-			} else {
-				list.error = oneLine(e.Err.Error())
-			}
-		}
 	case chatstream.PinsAdd, chatstream.PinsRemove:
 		if e.State == "uncertain" {
 			delete(v.pins.marks, a.Pins.MsgID)
@@ -322,45 +378,134 @@ func (m *Model) pinListChanged(v *channelView, revision uint64) {
 		return
 	}
 	v.pins.latest = revision
-	if list := m.pins.list; list != nil && list.channel == v.name {
-		m.resetPinList(list)
+	if g := m.pins.list.group(v.name); g != nil && !g.denied {
+		m.refreshPinGroup(g)
 	}
 }
 
-func (m *Model) resetPinList(list *pinList) {
-	*list = pinList{channel: list.channel, ask: "*"}
-	if m.overlay != nil && m.overlay.kind == overlayPinned {
-		m.overlay.index, m.overlay.scroll = 0, 0
+func (l *pinList) nextRequest() *pinGroup {
+	for _, g := range l.groups {
+		if g.ask != "" && g.ask != "*" {
+			return g
+		}
+	}
+	for _, g := range l.groups {
+		if g.ask == "*" {
+			return g
+		}
+	}
+	return nil
+}
+
+func (m *Model) refreshPinGroup(g *pinGroup) {
+	restore := m.keepPinSelection()
+	*g = pinGroup{channel: g.channel, ask: "*", generation: g.generation + 1}
+	restore()
+}
+
+func (m *Model) dropPinGroup(channel string) {
+	if g := m.pins.list.group(channel); g != nil {
+		restore := m.keepPinSelection()
+		*g = pinGroup{channel: channel, denied: true, generation: g.generation + 1}
+		restore()
+	}
+	if r := m.reference; r != nil && r.pinned && r.pinChannel == channel {
+		m.clearReference()
+		m.say(levelWarn, "Couldn't open that message: "+channel+" is unavailable")
 	}
 }
 
-func (m *Model) receivePinList(v *channelView, a *chatstream.Action, p *chatstream.PinEvent) {
-	list := m.pins.list
-	if list == nil || list.channel != a.Channel || p.Revision < v.pins.latest || p.Revision < v.pins.floor {
+func (m *Model) receivePinList(v *channelView, a *pendingPin, e chatstream.Event) {
+	l := m.pins.list
+	g := l.group(a.Channel)
+	if !a.matches(g) {
 		return
 	}
-	if a.Pins.Cursor != "*" && a.Pins.Cursor != list.next {
+	cursor := a.Pins.Cursor
+	if e.Err != nil {
+		switch {
+		case e.Code == chatstream.PinAccessDenied && l.all:
+			m.dropPinGroup(a.Channel)
+		case e.Code == "STALE_CURSOR" && cursor != "*":
+			m.refreshPinGroup(g)
+		default:
+			restore := m.keepPinSelection()
+			g.error, g.retry = oneLine(e.Err.Error()), cursor
+			restore()
+		}
 		return
 	}
-	if a.Pins.Cursor == "*" {
-		list.items = nil
+	p := e.Pins
+	if p.Kind != "list" {
+		return
 	}
-	v.pins.latest = max(v.pins.latest, p.Revision)
-	list.items = append(list.items, p.Items...)
-	list.next, list.loaded, list.error = p.Next, true, ""
-	if list.next == "" {
-		v.pins.count, v.pins.countRev, v.pins.counted = len(list.items), v.pins.latest, true
+	if v != nil && (p.Revision < v.pins.latest || p.Revision < v.pins.floor) ||
+		cursor != "*" && (cursor != g.next || p.Revision != g.revision) {
+		m.refreshPinGroup(g)
+		return
 	}
+	restore := m.keepPinSelection()
+	if cursor == "*" {
+		g.items = nil
+	}
+	g.items = append(g.items, p.Items...)
+	g.next, g.loaded, g.error, g.retry, g.revision = p.Next, true, "", "", p.Revision
+	if m.pinsAvailable(v) {
+		v.pins.latest = max(v.pins.latest, p.Revision)
+		if !l.all && g.next == "" {
+			v.pins.count, v.pins.countRev, v.pins.counted = len(g.items), v.pins.latest, true
+		}
+	}
+	restore()
 }
 
 func (m *Model) openPinned() {
-	if !m.pinsAvailable(m.cur) {
+	if !m.pinListAvailable() {
 		return
 	}
 	m.yourCall = nil
 	m.cur.pins.need, m.cur.pins.failed = true, false
-	m.pins.list = &pinList{channel: m.name, ask: "*"}
+	list := &pinList{channel: m.name, all: m.pins.readAll}
+	if !list.all {
+		list.groups = []*pinGroup{{channel: m.name, ask: "*"}}
+	}
 	m.openOverlay(overlayState{kind: overlayPinned})
+	m.pins.list = list
+	m.syncPinGroups()
+}
+
+func (m *Model) syncPinGroups() {
+	list := m.pins.list
+	if list == nil || !list.all {
+		return
+	}
+	restore := m.keepPinSelection()
+	previous := list.groups
+	list.groups = nil
+	appendGroup := func(name string) {
+		if v := m.views[name]; v != nil && (v.deleted || v.membership == "kicked" || v.membership == "archived" || v.membership == "unknown") {
+			return
+		}
+		for _, g := range previous {
+			if g.channel == name {
+				list.groups = append(list.groups, g)
+				return
+			}
+		}
+		list.groups = append(list.groups, &pinGroup{channel: name, ask: "*"})
+	}
+	if _, ok := m.catalogInfo[list.channel]; ok || len(m.catalogOrder) == 0 {
+		appendGroup(list.channel)
+	}
+	for _, name := range m.catalogOrder {
+		if name != list.channel {
+			appendGroup(name)
+		}
+	}
+	if r := m.reference; r != nil && r.pinned && list.group(r.pinChannel) == nil {
+		m.clearReference()
+	}
+	restore()
 }
 
 func (m *Model) closePinned() {
@@ -463,42 +608,121 @@ func (m *Model) changePin(msg *Message, id string) tea.Cmd {
 	return m.pinCall(kind, m.name, chatstream.PinQuery{MsgID: msg.ID})
 }
 
-func (m *Model) pinRows() int {
-	list := m.pins.list
-	if list == nil {
+// pinGroupActions excludes headings and notices from keyboard and mouse actions.
+func pinGroupActions(g *pinGroup) int {
+	if g.denied {
 		return 0
 	}
-	n := len(list.items)
-	if list.next != "" {
+	n := len(g.items)
+	if g.next != "" || g.retry != "" {
 		n++
 	}
 	return n
 }
 
-func (m *Model) pinRowID(index int) string {
-	if list := m.pins.list; list != nil && index >= 0 {
-		if index < len(list.items) {
-			return "pin:" + list.items[index].MsgID
+func (m *Model) pinListCount() (int, bool) {
+	if !m.pins.readAll {
+		return m.cur.pinCount()
+	}
+	list := m.pins.list
+	if list == nil || m.overlay == nil || m.overlay.kind != overlayPinned {
+		return 0, false
+	}
+	count := 0
+	for _, g := range list.groups {
+		if g.denied {
+			continue
 		}
-		if index == len(list.items) && list.next != "" {
-			return "more:" + list.next
+		if !g.loaded || g.next != "" || g.error != "" || g.ask != "" || m.pins.pending.matches(g) {
+			return 0, false
+		}
+		count += len(g.items)
+	}
+	return count, true
+}
+
+func (m *Model) pinRows() int {
+	if list := m.pins.list; list != nil {
+		n := 0
+		for _, g := range list.groups {
+			n += pinGroupActions(g)
+		}
+		return n
+	}
+	return 0
+}
+
+func (m *Model) pinRow(index int) (*pinGroup, int) {
+	if list := m.pins.list; list != nil && index >= 0 {
+		for _, g := range list.groups {
+			n := pinGroupActions(g)
+			if index < n {
+				return g, index
+			}
+			index -= n
 		}
 	}
-	return ""
+	return nil, 0
+}
+
+func (m *Model) pinRowID(index int) string {
+	g, index := m.pinRow(index)
+	if g == nil {
+		return ""
+	}
+	key := g.channel + ":"
+	if index < len(g.items) {
+		return "pin:" + key + g.items[index].MsgID
+	}
+	if g.retry != "" {
+		return "retry:" + key + g.retry
+	}
+	return "more:" + key + g.next
+}
+
+func (m *Model) keepPinSelection() func() {
+	o := m.overlay
+	if o == nil || o.kind != overlayPinned {
+		return func() {}
+	}
+	old := m.pinRowID(o.index)
+	return func() {
+		if m.overlay != o {
+			return
+		}
+		n := m.pinRows()
+		for i := 0; old != "" && i < n; i++ {
+			if m.pinRowID(i) == old {
+				o.index = i
+				return
+			}
+		}
+		o.index = min(o.index, max(n-1, 0))
+	}
 }
 
 func (m *Model) activatePinned(index int) tea.Cmd {
-	list := m.pins.list
-	if list == nil || !m.pinsAvailable(m.cur) || list.channel != m.name || m.compact() || index < 0 {
+	l := m.pins.list
+	g, index := m.pinRow(index)
+	if l == nil || g == nil || !m.pinListAvailable() || l.channel != m.name || m.compact() {
 		return nil
 	}
-	if index < len(list.items) {
-		m.overlay = nil
-		return m.lookupReferenceFor(list.items[index].MsgID, true, nil)
+	if index < len(g.items) {
+		if !l.all {
+			m.overlay = nil
+			return m.lookupReferenceFor(g.items[index].MsgID, true, nil)
+		}
+		return m.openChannelPin(g.channel, g.items[index].MsgID)
 	}
-	if index == len(list.items) && list.next != "" {
-		list.ask = list.next
-		list.error = ""
+	if m.pins.pending.matches(g) {
+		return nil
 	}
+	restore := m.keepPinSelection()
+	g.ask = g.next
+	if g.retry != "" {
+		g.ask = g.retry
+	}
+	g.error, g.retry = "", ""
+	restore()
 	return nil
 }

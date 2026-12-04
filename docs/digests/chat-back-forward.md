@@ -47,7 +47,7 @@ does.
 ## Sources
 
 1. <a id="source-1"></a> [History lists](../../internal/chatui/back.go#L39-L182) — `pushBack`, `dropBack`, `dropHistory`, `goBack`, `goForward`, `cancelJump`, `move`; callers of `dropHistory` in channels.go `chooseChannel` and model.go (`SessionMsg`, `connection`, `jumpToLatest`); `dropBack` at the latest in model.go `Update`.
-2. <a id="source-2"></a> [Fetched moves](../../internal/chatui/reference_lookup.go#L153-L214) — `openPage` with `referenceLookup.back` and `forward`.
+2. <a id="source-2"></a> [Fetched moves](../../internal/chatui/reference_lookup.go#L215-L276) — `openPage` with `referenceLookup.back` and `forward`.
 3. <a id="source-3"></a> [Chips](../../internal/chatui/nav.go#L37-L214) — `navPlan`, `linkToken`, `linkTokenAt`, `linkEnd`, `navRuns` (chip targets in screen columns, after the panel at `transcriptX`; a header's fit counts an operator's blue `⊡` under the pointer, `hoverMarkWidth` in pins.go), `navBackChip`; view.go `composerDivider` ‹ before the jump; hover.go `hitNav` hint.
 4. <a id="source-4"></a> [Keys and buttons](../../internal/chatui/model.go#L1380) — `key` reads Ctrl+[ as Esc first; mouse.go side buttons (L197) and `hitNav` clicks; overlay.go help rows.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/nav_test.go#L1) — chatui nav_test.go.

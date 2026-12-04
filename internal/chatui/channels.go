@@ -547,6 +547,7 @@ func (m *Model) catalog(msg CatalogMsg) {
 			})
 		}
 	}
+	m.syncPinGroups()
 }
 
 // openCatalogChannels fills available slots from the accepted catalog without
@@ -643,6 +644,7 @@ func (m *Model) membershipChanged(msg MembershipMsg) {
 		}
 	})
 	m.pinMembership(msg)
+	m.pinReferenceMembership(msg)
 	if join && msg.State == "joined" {
 		m.showJoined(msg.Channel)
 	}
@@ -732,6 +734,9 @@ func (m *Model) controlDone(msg ControlMsg) {
 		return
 	}
 	pending := *m.pending
+	if r := m.reference; r != nil && r.joinID == msg.ID && msg.State != "confirmed" {
+		m.clearReference()
+	}
 	kind, channel := pending.Kind, pending.Channel
 	what := map[string]string{"join": "Joining " + channel, "part": "Leaving " + channel, "topic-read": "Reading the topic of " + channel, "topic-set": "Setting the topic of " + channel, "topic-clear": "Clearing the topic of " + channel, "away": "Setting away", "back": "Setting back"}[kind]
 	switch msg.State {

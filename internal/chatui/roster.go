@@ -127,9 +127,9 @@ func (m *Model) viewRows(width int) []panelRow {
 		count = fmt.Sprint(open)
 	}
 	rows := []panelRow{row(panelYourCall, "⏳", spaceview.Style{FG: t.Warn}, yourCallTitle, spaceview.Style{FG: t.Brand, Bold: true}, count, spaceview.Style{FG: t.Brand, Bold: true}, m.yourCall != nil)}
-	if m.pinsAvailable(m.cur) {
+	if m.pinListAvailable() {
 		pinned := ""
-		if n, ok := m.cur.pinCount(); ok {
+		if n, ok := m.pinListCount(); ok {
 			pinned = fmt.Sprint(n)
 		}
 		shown := m.overlay != nil && m.overlay.kind == overlayPinned
