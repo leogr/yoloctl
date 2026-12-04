@@ -5,6 +5,8 @@ or source. Code and tests establish current behavior; this KB records contracts,
 implemented constraints and investigation boundaries. It contains no roadmap
 or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 
+The root README.md describes the latest tagged release; change it only when preparing a release. Everything under docs/ describes the current main and changes with the code.
+
 ## Investigation map
 
 | Question | Entry spec | Implementation evidence |

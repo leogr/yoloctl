@@ -395,6 +395,8 @@ Immediately before a requested commit:
 If a commit bypassed that review, apply it promptly afterward as a recovery
 step. This does not require an extra docs commit after every normal commit.
 
+The root README.md describes the latest tagged release; change it only when preparing a release. Everything under docs/ describes the current main and changes with the code.
+
 The KB uses an index, high-level specs, and short implementation digests.
 Distinguish `[FACT]`, justified `[DERIVED]`, uncertain `[INFERENCE]`, and
 unverified `[ASSUMPTION]`. Digests retain directly verified facts; specs cite
