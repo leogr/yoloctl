@@ -1,6 +1,7 @@
 package mermaid
 
 import (
+	"bytes"
 	"io"
 	"strings"
 
@@ -32,6 +33,15 @@ func verifyGrid(text string, method ansi.Method) Result {
 }
 
 func writeWorkerReply(out io.Writer, reply response, natural bool) error {
+	if tile := reply.Result.raster; tile != nil {
+		reply.Raster = &tile.header
+		reply.Result = Result{Status: OK}
+		if err := writeFrame(out, reply, maxResponse); err != nil {
+			return err
+		}
+		_, err := io.Copy(out, bytes.NewReader(tile.png))
+		return err
+	}
 	if !natural || reply.Result.Status != OK {
 		return writeFrame(out, reply, maxResponse)
 	}

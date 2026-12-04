@@ -49,8 +49,11 @@ type standaloneImages struct {
 	ids          *chatimage.IDs
 	cellW, cellH int // CSI 16t; zero while unmeasured
 
-	job   *standaloneJob
-	cache chatimage.Cache
+	diagramRequest uint64
+	diagramRefit   chatimage.Frame
+	prepareDiagram func(context.Context, chatimage.Frame, int, int) (chatimage.Prepared, error)
+	job            *standaloneJob
+	cache          chatimage.Cache
 	// active are the shown previews, oldest first, at most limit
 	// (seams.image_previews).
 	active []chatimage.Placement
@@ -96,6 +99,7 @@ func newStandaloneImages(ctx context.Context, space string, read func(context.Co
 // configure installs the preview callbacks. Identities are captured when the
 // person asks, as for the TUI channel.
 func (img *standaloneImages) configure(s *chatSession, opts *chatui.Options) {
+	opts.DiagramControl = standaloneDiagramControl
 	opts.PreviewImage = func(req chatui.PreviewRequest) tea.Cmd {
 		s.mu.Lock()
 		header := s.header
@@ -134,9 +138,15 @@ func (c *standaloneChat) View() tea.View {
 }
 
 func (c *standaloneChat) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	generation := c.img.generation
 	imgCmd, handled := c.img.update(msg)
 	if handled {
-		return c, imgCmd
+		if _, measured := msg.(uv.CellSizeEvent); !measured || generation == c.img.generation {
+			return c, imgCmd
+		}
+		// Commit the measurement in the pane before a queued ready message
+		// can arrive for a tile rendered at the old cell size.
+		msg, imgCmd = c.img.capability(), nil
 	}
 	if c.translate != nil {
 		msg = c.translate(msg)
@@ -192,10 +202,13 @@ func (img *standaloneImages) update(msg tea.Msg) (tea.Cmd, bool) {
 		return img.checkProbe(), true
 	case standalonePreviewMsg:
 		return img.answer(msg), true
+	case standaloneDiagramMsg:
+		return img.diagram(chatimage.Frame(msg)), true
 	case standaloneReleaseMsg:
 		return img.release(string(msg)), true
 	case standaloneJobDone:
-		return img.finish(msg.job), true
+		finished := img.finish(msg.job)
+		return tea.Batch(finished, img.startDiagramRefit()), true
 	}
 	return nil, false
 }
@@ -225,9 +238,17 @@ func (img *standaloneImages) checkProbe() tea.Cmd {
 func (img *standaloneImages) advertise() tea.Cmd {
 	img.generation++
 	img.cache.Clear()
+	capability := img.capability()
+	return func() tea.Msg { return capability }
+}
+
+func (img *standaloneImages) capability() chatui.PreviewCapabilityMsg {
 	capability := chatui.PreviewCapabilityMsg{Supported: img.supported(), Generation: img.generation,
 		MaxCols: chatimage.MaxPreviewCells, MaxRows: chatimage.MaxPreviewCells}
-	return func() tea.Msg { return capability }
+	if capability.Supported {
+		capability.Pixels = chatimage.CellPixels{Width: img.cellW, Height: img.cellH}
+	}
+	return capability
 }
 
 // acceptCellSize records a measured cell size; a change after the probe is a
@@ -241,6 +262,11 @@ func (img *standaloneImages) acceptCellSize(w, h int) tea.Cmd {
 		return img.checkProbe()
 	}
 	if img.state == standaloneSupported {
+		img.diagramRefit = chatimage.Frame{}
+		if job := img.job; job != nil && job.frame.Op == chatimage.OpDiagram {
+			job.cancel()
+			img.job = nil
+		}
 		return img.advertise()
 	}
 	return nil
@@ -382,6 +408,9 @@ func (img *standaloneImages) finish(job *standaloneJob) tea.Cmd {
 	case job.err != nil:
 		return each("failed")
 	}
+	if job.frame.Op == chatimage.OpDiagram {
+		return img.showDiagram(job.frame, job.prepared)
+	}
 	if job.frame.Source == "" {
 		// A linked picture is read afresh at each Show.
 		img.cache.Put(chatimage.CacheKey(job.frame, job.cellW, job.cellH), job.prepared)
@@ -396,6 +425,10 @@ func (img *standaloneImages) finish(job *standaloneJob) tea.Cmd {
 // show deletes the previous image, transmits p under a new ID and answers
 // ready only after the transmit is written.
 func (img *standaloneImages) show(req chatui.PreviewRequest, p chatimage.Prepared) tea.Cmd {
+	return img.place(req, p, "")
+}
+
+func (img *standaloneImages) place(req chatui.PreviewRequest, p chatimage.Prepared, hash string) tea.Cmd {
 	id, ok := img.ids.Next()
 	if !ok {
 		return previewError(req, "failed")
@@ -405,7 +438,7 @@ func (img *standaloneImages) show(req chatui.PreviewRequest, p chatimage.Prepare
 	if issued := img.ids.Allocated(); order == 0 || order > issued {
 		order = issued
 	}
-	shown := chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text(), Order: order, Request: req.Request, Generation: img.generation}
+	shown := chatimage.Placement{ID: id, Rows: p.Rows, Cols: p.Cols, Token: rand.Text(), Order: order, Request: req.Request, Generation: img.generation, SourceHash: hash}
 	var evicted []chatimage.Placement
 	img.active, evicted = chatimage.PlacePreview(img.active, shown, img.limit)
 	var cmds []tea.Cmd
@@ -417,7 +450,7 @@ func (img *standaloneImages) show(req chatui.PreviewRequest, p chatimage.Prepare
 	}
 	seq.WriteString(chatimage.TransmitSequence(id, p))
 	ready := chatui.PreviewReadyMsg{Request: req.Request, Generation: img.generation, Token: shown.Token,
-		ID: id, Cols: p.Cols, Rows: p.Rows, Format: p.Format, Animated: p.Animated, Order: order}
+		ID: id, Cols: p.Cols, Rows: p.Rows, Format: p.Format, Animated: p.Animated, Order: order, Tile: p.Tile}
 	return tea.Sequence(append(cmds, tea.Raw(seq.String()), func() tea.Msg { return ready })...)
 }
 

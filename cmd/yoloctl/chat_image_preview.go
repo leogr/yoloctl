@@ -40,6 +40,14 @@ func (c *chatPreviews) configure(s *chatSession, opts *chatui.Options) {
 		return
 	}
 	conn := c.conn
+	opts.DiagramControl = func(f chatimage.Frame) tea.Cmd {
+		return func() tea.Msg {
+			if err := conn.Send(f); err != nil {
+				return chatui.PreviewErrorMsg{Request: f.Request, Code: "unavailable"}
+			}
+			return nil
+		}
+	}
 	opts.PreviewImage = func(req chatui.PreviewRequest) tea.Cmd {
 		s.mu.Lock()
 		header := s.header
@@ -78,9 +86,9 @@ func (c *chatPreviews) relay(send func(tea.Msg)) {
 			}
 			switch f.Op {
 			case chatimage.OpCapability:
-				send(chatui.PreviewCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows})
+				send(chatui.PreviewCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows, Pixels: f.Pixels})
 			case chatimage.OpReady:
-				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated, Order: f.Order})
+				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated, Order: f.Order, Tile: f.Tile})
 			case chatimage.OpError:
 				send(chatui.PreviewErrorMsg{Request: f.Request, Code: f.Code, Token: f.Token})
 			case chatimage.OpShown:

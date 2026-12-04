@@ -17,6 +17,7 @@ or session history. Repository working rules are in [AGENTS.md](../AGENTS.md).
 | How does the host run Mermaid diagrams (worker process, limits, failure reasons, cache)? | [TUI](specs/tui.md) | [Mermaid worker](digests/mermaid-worker.md) |
 | Which Mermaid fences are drawn (admitted syntax, caps, refusal reasons, fidelity corpus)? | [TUI](specs/tui.md) | [Mermaid admission](digests/mermaid-admission.md) |
 | How do follow and chat publish, fit and display Mermaid diagrams, including source fallback and Quote? | [TUI](specs/tui.md) | [Mermaid views](digests/mermaid-views.md) |
+| How do I open, pan and zoom an inline Mermaid image? | [TUI](specs/tui.md) | [Mermaid graphics](digests/mermaid-graphics.md) |
 | How are releases installed and verified, which home does each build use, what does install advise for spaces, and how does it set up PATH and completion? | [Model](specs/model.md), [CLI](specs/cli.md) | [Build identity and installation](digests/installation.md), [install shell setup](digests/install-shell-setup.md); [installation guide](install.md) |
 | Where do commands execute, how are exec targets checked, and how are compatibility/recovery/operator authority enforced? | [Controller and storage diagram](specs/controller.md) | [Controller](digests/controller.md), [operator](digests/operator.md) |
 | When does a crashed Firecracker controller restart, when does it stay failed, and how is that policy deployed? | [Controller](specs/controller.md), [Lifecycle](specs/lifecycle.md) | [Controller supervision](digests/controller-supervision.md) |

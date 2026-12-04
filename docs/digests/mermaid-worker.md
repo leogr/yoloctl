@@ -20,10 +20,11 @@ Natural layout verified on `94d5d5b4d421f6fa0248aa37749bb61f959b2e3d` and accomp
 [FACT] `yoloctl __mermaid-worker` is dispatched before any CLI, controller or
 terminal initialization. Outside the host CLI context (a controller context,
 its context file, or an agent box) it exits 2 before reading anything;
-otherwise it serves length-framed JSON requests on stdin until it closes. One wazero runtime with a 64 MiB guest limit compiles the embedded
-artifact once. One request has a 20 s render budget and uses fresh module
-instances with no environment, preopens or host handles, stdout bounded to 256 KiB
-and stderr to 4 KiB. The worker's Go heap targets 256 MiB (soft). Requests are
+otherwise it serves length-framed JSON requests on stdin until it closes.
+One wazero runtime with a 64 MiB guest limit compiles the text artifact once.
+One request has a 20 s render budget and uses fresh module instances with no
+environment, preopens or host handles. Text stdout is bounded to 256 KiB and
+stderr to 4 KiB. The worker's Go heap targets 256 MiB (soft). Requests are
 checked strictly (protocol version, artifact hash, request ID, width
 1–4096, width method, nonempty UTF-8 source without controls, and a 1 MiB
 transport frame bound). A separate reader accepts cancel frames for an active
@@ -105,11 +106,17 @@ policy, timeouts and renderer failures; busy, unavailable and internal outcomes 
 Under `-race` the tests that assert the real render deadline are skipped.
 [4](#source-4) [5](#source-5)
 
+[FACT] The same worker lazily compiles the pinned graphical module. Its
+raster operation checks its own artifact identity, the source admission and
+the viewport pixel bounds. A fresh guest renders just the crop. A successful
+raster reply has JSON metadata and up to 2 MiB of PNG bytes. Cancellation
+drains that reply under the existing exchange guard. [11](#source-11)
+
 ## Sources
 
 1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L55) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
 2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render`, `renderOnce` (`admit.RendererSource`, then `withStandIns`).
-3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L224) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
+3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L235) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
 4. <a id="source-4"></a> [Client and cache](../../internal/mermaid/client.go#L157) — `Render`, `exchange`, `startLocked` (L89), `onHost`; cache.go `resultCache` (L36).
 5. <a id="source-5"></a> [Regressions](../../internal/mermaid/client_test.go#L1) — client cache/timeout/busy/hung-worker/protocol/host/too-tall/LRU and cooperative cancellation and a blocked frame write; worker_test.go controlled trap, real-limit timeout, deadline and output bounds.
 6. <a id="source-6"></a> [Renderer width result](../../third_party/mermaid-text/patches/10-fit-strict-width-with-blank-margin.patch#L26) — `fit_strict_width`; internal/mermaid/half_width_test.go checks the embedded worker at follow pane widths.
@@ -117,3 +124,4 @@ Under `-race` the tests that assert the real render deadline are skipped.
 8. <a id="source-8"></a> [Fit regressions](../../internal/mermaid/worker_fit_test.go#L40) — labelled returns, width and height fallback; old v2 request and strict reply (L96); shared deadline and cancellation (L134).
 9. <a id="source-9"></a> [Grid frames](../../internal/mermaid/grid.go#L1) — `writeWorkerReply`, `readGrid`, dimension and byte checks.
 10. <a id="source-10"></a> [Viewport client](../../internal/mermaid/viewport.go#L1) — `RenderViewport` and `LookupViewport`; `RenderNatural` and `readWorkerResponse` in client.go; the chunk and interrupted-worker regressions in grid_test.go.
+11. <a id="source-11"></a> [Raster operation and exchange](../../internal/mermaid/raster.go#L1).

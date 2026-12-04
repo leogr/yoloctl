@@ -6,18 +6,34 @@ import (
 	"github.com/leogr/yoloctl/internal/markdownview"
 )
 
-func (m *Model) diagramAction(ref fenceRef, act action) {
+func (m *Model) diagramAction(ref fenceRef, act action) tea.Cmd {
 	s := &m.diagrams
 	card, ok := s.cards[ref]
 	if !ok || card.id != act.Value {
-		return
+		return nil
 	}
 	m.drag = dragState{}
 	m.holdReadingPosition()
 	if s.pan.ID != "" && s.panFence != ref {
 		m.dropBody(s.panFence.key)
 	}
+	var cmd tea.Cmd
 	switch act.Extra {
+	case "image":
+		body := m.bodyCache[ref.key]
+		if ref.occ >= len(body.fences) {
+			return nil
+		}
+		card.position.Source = false
+		s.pan = markdownview.DiagramPan{ID: card.id}
+		draft, _, _ := m.layoutDraft()
+		height := m.layoutTranscript(len(draft)).height
+		cmd = m.diagramImages.Open(card.id, body.fences[ref.occ], markdownview.DiagramWidth(m.textWidth()),
+			markdownview.DiagramImageRows(height), m.theme.Dark)
+	case "zoom-in", "zoom-out", "fit", "actual":
+		s.panFence = ref
+		s.pan = markdownview.DiagramPan{ID: card.id}
+		return m.diagramImages.Zoom(card.id, act.Extra, .5, .5)
 	case "pan":
 		if s.pan.ID == card.id {
 			s.pan = markdownview.DiagramPan{}
@@ -25,34 +41,40 @@ func (m *Model) diagramAction(ref fenceRef, act action) {
 			s.pan = markdownview.DiagramPan{ID: card.id}
 		}
 	case "source", "text":
+		cmd = m.diagramImages.Close(card.id)
 		card.position.Source = act.Extra == "source"
 		s.pan = markdownview.DiagramPan{ID: card.id}
 	}
 	s.panFence = ref
 	s.cards[ref] = card
 	m.dropBody(ref.key)
+	return cmd
 }
 
-func (m *Model) panDiagram(dx, dy int) {
+func (m *Model) panDiagram(dx, dy int) tea.Cmd {
 	if dx == 0 && dy == 0 {
-		return
+		return nil
 	}
 	s := &m.diagrams
 	card, ok := s.cards[s.panFence]
 	if !ok || card.id != s.pan.ID || card.position.Source {
-		return
+		return nil
+	}
+	if m.diagramImages.HasTile(card.id) {
+		return m.diagramImages.Pan(card.id, dx, dy)
 	}
 	card.position.Column += dx
 	card.position.Row += dy
 	s.cards[s.panFence] = card
 	m.holdReadingPosition()
 	m.dropBody(s.panFence.key)
+	return nil
 }
 
-func (m *Model) diagramMouse(msg tea.MouseMsg) bool {
+func (m *Model) diagramMouse(msg tea.MouseMsg) (tea.Cmd, bool) {
 	s := &m.diagrams
 	if s.pan.ID == "" {
-		return false
+		return nil, false
 	}
 	mo := msg.Mouse()
 	var id string
@@ -63,7 +85,14 @@ func (m *Model) diagramMouse(msg tea.MouseMsg) bool {
 		if ref, found := m.fenceOf(row); ok && found && col >= bodyIndent && col < runsWidth(m.widthMethod, row.runs) {
 			body := m.bodyCache[row.key]
 			id = body.outcomes[ref.occ].Controls.ID
-			canvas = body.lines[row.line].DiagramID == id && body.lines[row.line].Diagram > 0
+			line := body.lines[row.line]
+			canvas = line.DiagramID == id && line.Diagram > 0
+			if canvas && id == s.pan.ID && line.DiagramTileRow > 0 {
+				x := col - bodyIndent - markdownview.CardPad(body.drawWidth)
+				if cmd, ok := m.diagramImages.ZoomWheel(msg, id, x, line.DiagramTileRow-1); ok {
+					return cmd, true
+				}
+			}
 		}
 	}
 	before := s.pan.ID
@@ -73,19 +102,19 @@ func (m *Model) diagramMouse(msg tea.MouseMsg) bool {
 		m.dropBody(s.panFence.key)
 	}
 	if handled {
-		m.panDiagram(dx, dy)
+		return m.panDiagram(dx, dy), true
 	}
-	return handled
+	return nil, false
 }
 
-func (m *Model) diagramKey(key tea.KeyPressMsg) bool {
+func (m *Model) diagramKey(key tea.KeyPressMsg) (tea.Cmd, bool) {
 	if m.source || m.yourCall != nil || m.focus == focusPanel || m.pasting {
-		return false
+		return nil, false
 	}
 	s := &m.diagrams
 	stroke := key.Keystroke()
 	if s.pan.ID == "" && stroke != "alt+d" {
-		return false
+		return nil, false
 	}
 	rows := m.lastTranscript[min(m.scroll, len(m.lastTranscript)):min(m.scroll+m.lastBodyHeight, len(m.lastTranscript))]
 	if stroke == "alt+d" && !key.IsRepeat {
@@ -119,12 +148,14 @@ func (m *Model) diagramKey(key tea.KeyPressMsg) bool {
 			if nextControl.Source {
 				mode = "text"
 			}
-			m.diagramAction(next, action{Kind: markdownview.IntentDiagram, Value: nextControl.ID, Extra: mode})
-			return true
+			if nextControl.Range == "" && !nextControl.Image && nextControl.OfferImage && !nextControl.Source {
+				mode = "image"
+			}
+			return m.diagramAction(next, action{Kind: markdownview.IntentDiagram, Value: nextControl.ID, Extra: mode}), true
 		}
 	}
 	if s.pan.ID == "" {
-		return false
+		return nil, false
 	}
 	card := s.cards[s.panFence]
 	visible := false
@@ -138,19 +169,27 @@ func (m *Model) diagramKey(key tea.KeyPressMsg) bool {
 		s.pan = markdownview.DiagramPan{}
 		m.holdReadingPosition()
 		m.dropBody(s.panFence.key)
-		return visible && stroke == "esc"
+		return nil, visible && stroke == "esc"
 	}
 	if stroke == "s" && !key.IsRepeat {
 		mode := "source"
 		if card.position.Source {
 			mode = "text"
 		}
-		m.diagramAction(s.panFence, action{Kind: markdownview.IntentDiagram, Value: card.id, Extra: mode})
-		return true
+		return m.diagramAction(s.panFence, action{Kind: markdownview.IntentDiagram, Value: card.id, Extra: mode}), true
+	}
+	if zoom := markdownview.DiagramZoomKey(stroke); zoom != "" && m.diagramImages.HasTile(card.id) {
+		return m.diagramImages.Zoom(card.id, zoom, .5, .5), true
+	}
+	if stroke == "i" && !key.IsRepeat && m.diagramImagesEnabled() {
+		mode := "image"
+		if m.diagramImages.HasTile(card.id) {
+			mode = "text"
+		}
+		return m.diagramAction(s.panFence, action{Kind: markdownview.IntentDiagram, Value: card.id, Extra: mode}), true
 	}
 	if dx, dy, ok := markdownview.DiagramNudge(stroke); ok && !card.position.Source {
-		m.panDiagram(dx, dy)
-		return true
+		return m.panDiagram(dx, dy), true
 	}
-	return false
+	return nil, false
 }

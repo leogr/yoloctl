@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/chatimage"
 )
 
 const (
@@ -23,7 +24,7 @@ const (
 	MaxRows        = 120
 	// maxRequest bounds one request frame (a transport bound, not a diagram
 	// limit: chat and follow inputs are far smaller).
-	maxRequest  = 1 << 20
+	maxRequest  = chatimage.MaxDiagramSource
 	maxResponse = MaxDrawing + 4096
 	protocol    = 2
 )
@@ -50,7 +51,8 @@ type Result struct {
 	Lines         []string `json:"lines,omitempty"`
 	NeedCols      int      `json:"need_cols,omitempty"`
 	FittedTopDown bool     `json:"fitted_top_down,omitempty"`
-	Columns       int      `json:"-"` // measured width of a natural layout
+	raster        *rasterReply
+	Columns       int `json:"-"` // measured width of a natural layout
 }
 
 func (r Result) Note() string {
@@ -90,16 +92,18 @@ type request struct {
 	ID       uint64 `json:"id"`
 	Cancel   bool   `json:"cancel,omitempty"`
 	// Older v2 clients omit FitTopDown and receive their original reply shape.
-	FitTopDown bool `json:"fit_top_down,omitempty"`
-	Natural    bool `json:"natural,omitempty"`
+	FitTopDown bool        `json:"fit_top_down,omitempty"`
+	Natural    bool        `json:"natural,omitempty"`
+	Raster     *rasterCrop `json:"raster,omitempty"`
 }
 
 type response struct {
-	Version  int         `json:"v"`
-	Artifact string      `json:"artifact"`
-	Result   Result      `json:"result"`
-	ID       uint64      `json:"id"`
-	Grid     *gridHeader `json:"grid,omitempty"`
+	Version  int           `json:"v"`
+	Artifact string        `json:"artifact"`
+	Result   Result        `json:"result"`
+	ID       uint64        `json:"id"`
+	Grid     *gridHeader   `json:"grid,omitempty"`
+	Raster   *rasterHeader `json:"raster,omitempty"`
 }
 
 var moduleHash = sync.OnceValue(func() string {
@@ -141,11 +145,18 @@ func validSource(source string) bool {
 }
 
 func (r request) valid() bool {
-	if r.Version != protocol || r.Artifact != moduleHash() || r.ID == 0 {
+	if r.Version != protocol || r.ID == 0 {
 		return false
 	}
 	if r.Cancel {
-		return r.Width == 0 && r.Method == "" && r.Source == "" && !r.FitTopDown && !r.Natural
+		return (r.Artifact == moduleHash() || r.Artifact == graphicsHash()) && r.Width == 0 && r.Method == "" && r.Source == "" && !r.FitTopDown && !r.Natural && r.Raster == nil
+	}
+	if r.Raster != nil {
+		return r.Artifact == graphicsHash() && r.Width == 0 && r.Method == "" && !r.Natural && !r.FitTopDown &&
+			r.Raster.valid() && validSource(r.Source)
+	}
+	if r.Artifact != moduleHash() {
+		return false
 	}
 	_, method := widthMethod(r.Method)
 	if r.Natural {

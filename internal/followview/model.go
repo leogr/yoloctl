@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -39,16 +40,17 @@ func ParseFormat(value string) (Format, error) {
 }
 
 type Options struct {
-	Navigation   *filelink.Navigator
-	OpenFile     func(filelink.Target) tea.Cmd
-	OpenLink     func(string) tea.Cmd
-	ConfirmLinks bool
-	Reader       Reader
-	Path         string               // already absolute and pinned by the CLI
-	Workdir      string               // title base only; selected space workdir or host launch cwd
-	Space        string               // empty is explicit host mode
-	Format       Format               // auto has already been resolved from the selected name
-	Copy         func(string) tea.Cmd // caller applies the existing host clipboard policy
+	DiagramControl func(chatimage.Frame) tea.Cmd
+	Navigation     *filelink.Navigator
+	OpenFile       func(filelink.Target) tea.Cmd
+	OpenLink       func(string) tea.Cmd
+	ConfirmLinks   bool
+	Reader         Reader
+	Path           string               // already absolute and pinned by the CLI
+	Workdir        string               // title base only; selected space workdir or host launch cwd
+	Space          string               // empty is explicit host mode
+	Format         Format               // auto has already been resolved from the selected name
+	Copy           func(string) tea.Cmd // caller applies the existing host clipboard policy
 	// Mermaid draws admitted mermaid fences of Markdown files; nil
 	// (markdown.mermaid off) keeps them as code cards.
 	Mermaid Renderer
@@ -349,7 +351,8 @@ type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
 
 type Model struct {
-	pics pictures // pictures.go
+	diagramImages markdownview.DiagramImages
+	pics          pictures // pictures.go
 	// confirmChips are the ⚠ Confirm chips activated here whose popup may
 	// still be open (syncConfirm); confirmCount counts every activation.
 	confirmChips []followChip
@@ -457,6 +460,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	maps.Copy(requested, m.checking)
 	top, height, following := m.top, m.bodyHeight(), m.following
 	draw.height, draw.position = height, maps.Clone(m.diagramPosition)
+	draw.images, draw.dark = m.diagramImages.Snapshot(), m.dark
 	path := m.opts.Path
 	q.Previous = snapshot.Key
 	width, method, theme, source, format := m.width, m.method, m.theme, m.source, m.opts.Format
@@ -612,7 +616,7 @@ func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if c := m.syncConfirm(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
-	return model, cmd
+	return model, tea.Batch(cmd, m.syncDiagramImages())
 }
 
 func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
@@ -1362,7 +1366,7 @@ func (m *Model) View() tea.View {
 	// A Show chip's whole command and file, wrapped above the footer; the
 	// command alone when both do not fit.
 	detail, detailCommand := "", ""
-	if act.Value != "" {
+	if act.Value != "" && act.Kind != markdownview.IntentDiagram {
 		what := "not admitted as a readable local file"
 		if act.Kind == markdownview.IntentLocalFile {
 			what = "click to open a new follow tab"

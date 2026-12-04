@@ -35,7 +35,7 @@ The RFC3339 log format remains available for stored records.
 
 1. <a id="source-1"></a> [Shared display formatter](../../internal/timefmt/timefmt.go#L18) — `Clock`, `ClockWithToday`, `Date`, `systemDate`.
 2. <a id="source-2"></a> [Chat transcript](../../internal/chatui/transcript.go#L325) — `transcript`, `dayLabel` and `header`. `Model.clock` also formats presence, pins, actions and Activity lines.
-3. <a id="source-3"></a> [Chat transcript cache](../../internal/chatui/view.go#L454) — `buildTranscript`.
+3. <a id="source-3"></a> [Chat transcript cache](../../internal/chatui/view.go#L490) — `buildTranscript`.
 4. <a id="source-4"></a> [Chat participant detail](../../internal/chatui/runtime.go#L369) — `runtimeRows`, `stateText` and `RuntimeSession.text`.
 5. <a id="source-5"></a> [Activity](../../internal/activityui/view.go#L480) — `clock`.
 6. <a id="source-6"></a> [Usage](../../internal/tui/spaceview/usage.go#L99) — `usageReset`.

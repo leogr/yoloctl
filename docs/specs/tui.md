@@ -235,6 +235,9 @@ drawings have a **Pan** control and show their visible row and column range.
 Focus **Pan** with Tab and Enter in Follow, or Alt+D in Chat. Use arrows,
 wheel, Shift-wheel or drag to pan, and Esc to exit. Choose **Source** to
 read the fence and **Text** to return to its drawing position. [52](#source-52)
+On a qualified terminal, **Image** opens an inline Mermaid tile with Pan and
+zoom. **Text** restores the drawing and **Source** opens the fence.
+[90](#source-90)
 
 [FACT] The native chat component supplies multiline editing, bounded block and
 inline Markdown display, source/code copy, a sorted Participants panel with
@@ -696,3 +699,4 @@ the displayed timezone. [88](#source-88)
 87. <a id="source-87"></a> [Chat SYSTEM records](../digests/chat-system-records.md).
 88. <a id="source-88"></a> [Human display dates](../digests/human-display-dates.md).
 89. <a id="source-89"></a> [Running exec attachment](../digests/exec-attach.md).
+90. <a id="source-90"></a> [Mermaid graphics](../digests/mermaid-graphics.md).

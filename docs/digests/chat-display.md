@@ -57,7 +57,7 @@ switch from wcwidth to grapheme widths. [8](#source-8)
 ## Sources
 
 1. <a id="source-1"></a> [Shared renderer boundary](markdown-renderer.md).
-2. <a id="source-2"></a> [Shared body rendering](../../internal/markdownview/body.go#L23) — `DisplayLine`, `parseLines`, `bodyRows`, `CodeCards`, `TableLines`, `FitTable`, `WaterFill`; chat delegates through markdown.go and decorates in body.go.
+2. <a id="source-2"></a> [Shared body rendering](../../internal/markdownview/body.go#L24) — `DisplayLine`, `parseLines`, `bodyRows`, `CodeCards`, `TableLines`, `FitTable`, `WaterFill`; chat delegates through markdown.go and decorates in body.go.
 3. <a id="source-3"></a> [Inline Markdown](../../internal/markdownview/inline.go#L28) — `InlineMarkdown`, `InlineMarkdownMap`.
 4. <a id="source-4"></a> [Rows and wrapping](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`; chat transcript rows and anchors stay in chatui/rows.go.
 5. <a id="source-5"></a> [Table row dividers](../../internal/markdownview/table_row_rules.go#L14-L29) — `TableRowRule` styles body dividers; `internal/markdownview/body.go:1656` has the matching content style. `internal/chatui/table_row_rules_test.go:19` checks themes, widths and gaps, with copy and Quote coverage at L93.

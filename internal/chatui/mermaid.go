@@ -129,6 +129,7 @@ func (m *Model) diagramFor(ref fenceRef, source string, width int) (markdownview
 		if !position.Source {
 			diagram.Note = r.Note()
 		}
+		diagram = m.diagramImages.Present(id, diagram, key.width, markdownview.DiagramImageRows(m.lastBodyHeight), m.theme.Dark)
 		if diagram.Controls.ID != "" || card.grid.Status == mermaid.OK {
 			if s.cards == nil {
 				s.cards = make(map[fenceRef]diagramCard)

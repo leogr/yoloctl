@@ -51,13 +51,13 @@ func TestChatPreviewBridge(t *testing.T) {
 	// Host frames reach the chat model; the end of the channel withdraws support.
 	got := make(chan tea.Msg, 4)
 	c.relay(func(m tea.Msg) { got <- m })
-	_ = host.Send(chatimage.Frame{Op: chatimage.OpCapability, Generation: 3, Supported: true, MaxCols: 60, MaxRows: 12})
+	_ = host.Send(chatimage.Frame{Op: chatimage.OpCapability, Generation: 3, Supported: true, MaxCols: 60, MaxRows: 12, Pixels: chatimage.CellPixels{Width: 12, Height: 24}})
 	// The ready frame's format reaches the pane (archyFable, #9e slice 2).
 	_ = host.Send(chatimage.Frame{Op: chatimage.OpReady, Generation: 3, Request: 4, Token: "tok", ID: 9, Cols: 2, Rows: 1, Format: chatimage.FormatGIF, Animated: true})
 	_ = host.Send(chatimage.Frame{Op: chatimage.OpShown}) // the pane is visible again
 	_ = host.Close()
 	want := []tea.Msg{
-		chatui.PreviewCapabilityMsg{Supported: true, Generation: 3, MaxCols: 60, MaxRows: 12},
+		chatui.PreviewCapabilityMsg{Supported: true, Generation: 3, MaxCols: 60, MaxRows: 12, Pixels: chatimage.CellPixels{Width: 12, Height: 24}},
 		chatui.PreviewReadyMsg{Request: 4, Generation: 3, Token: "tok", ID: 9, Cols: 2, Rows: 1, Format: chatimage.FormatGIF, Animated: true},
 		chatui.PreviewShownMsg{},
 		chatui.PreviewCapabilityMsg{},

@@ -23,9 +23,10 @@ type DiagramPosition struct {
 }
 
 type DiagramControls struct {
-	ID, Range string
-	Panning   bool
-	Source    bool
+	ID, Range         string
+	Panning           bool
+	Source            bool
+	Image, OfferImage bool
 }
 
 // Crop limits an overflowing drawing to its card interior and half the body
@@ -104,9 +105,23 @@ func diagramControlLine(controls DiagramControls, theme spaceview.Theme) Display
 		if controls.Panning {
 			label = "▸ Pan"
 		}
-		add(label, "pan")
+		if controls.Image || controls.Range != "" {
+			add(label, "pan")
+		}
+		if controls.Image {
+			add("−", "zoom-out")
+			add("+", "zoom-in")
+			add("Fit", "fit")
+			add("Actual size", "actual")
+			add("Text", "text")
+		}
 		add("Source", "source")
-		add(controls.Range, "")
+		if controls.Range != "" {
+			add(controls.Range, "")
+		}
+	}
+	if controls.OfferImage {
+		add("Image", "image")
 	}
 	return line
 }

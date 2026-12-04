@@ -148,7 +148,7 @@ ends the remaining advice walk. [9](#source-9)
    [gate regressions](../../scripts/test_lima_stack.py#L1).
 5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
-   [notice assembler](../../internal/releasebundle/notices.go#L15-L121), `BuildNotices`, `goToolchainRoot`;
+   [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
    [native preparation](../../Makefile#L52-L119), `native-embed`;
    [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
    [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).

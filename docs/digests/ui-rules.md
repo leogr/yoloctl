@@ -59,7 +59,7 @@ Neutral `Notices` opens retained history when the count reaches zero. [5](#sourc
 3. <a id="source-3"></a> [Primary face and focus mark](../../internal/tui/spaceview/dialog.go#L82-L105).
 4. <a id="source-4"></a> [Chat-local status line](../../internal/chatui/status_line.go#L15-L253).
 5. <a id="source-5"></a> [Window history and attention](../../internal/tui/notice_popup.go#L146).
-6. <a id="source-6"></a> [Room header and topic layout](../../internal/chatui/view.go#L555).
+6. <a id="source-6"></a> [Room header and topic layout](../../internal/chatui/view.go#L591).
 7. <a id="source-7"></a> [Preview and input frame](../../internal/chatui/peek.go#L297-L463).
 8. <a id="source-8"></a> [Participant card](../../internal/chatui/roster.go#L385).
 9. <a id="source-9"></a> [Space view session label](../../internal/tui/spaceview/layout.go#L1217).

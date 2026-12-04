@@ -129,6 +129,74 @@ func (m *Model) steadyBodyHeight() int {
 // textWidth is the width of message text at the current size.
 func (m *Model) textWidth() int { return max(m.transcriptWidth()-bodyIndent-1, 1) }
 
+type transcriptLayout struct {
+	top, height                                            int
+	dividerRows, padRows, blankRows, inputRows, statusRows int
+	stopped                                                bool
+	stoppedRows, commandRows                               []string
+}
+
+func (m *Model) inlineChannelStrip() bool {
+	return m.transcriptWidth() == m.width && m.yourCall == nil && len(m.offeredChannels()) > 1
+}
+
+// layoutTranscript measures the real transcript including the current draft.
+// Graphics requests use these same rows even before the next paint.
+func (m *Model) layoutTranscript(draftRows int) transcriptLayout {
+	w, h := m.width, m.height
+	top := 1
+	if h >= 16 {
+		top++
+	}
+	if m.inlineChannelStrip() {
+		top++
+	}
+	yourCall := m.yourCall != nil
+	// boxRows are the composer's rows besides the draft: with room, a blank
+	// row above it; the reply being written; and usually a blank row below
+	// its last visible line. The divider holds ordinary chat notices.
+	// The stopped-space recovery keeps space for its reason and start command.
+	padRows, blankRows, statusRows := 0, 1, 0
+	if h >= 16 {
+		padRows = 1
+	}
+	stopped := m.stoppedRecoveryShown()
+	if stopped || yourCall && m.notice != "" && m.reopenOffered() {
+		statusRows = 1
+	}
+	if stopped {
+		blankRows = 0
+	}
+	boxRows := padRows + blankRows
+	if m.replyTo != "" && m.yourCall == nil {
+		boxRows++
+	}
+	dividerRows := 1
+	var stoppedRows, commandRows []string
+	if stopped {
+		// Leave the draft, reason and Reopen visible at the minimum pane size.
+		if h-top-boxRows-statusRows-3 < 1 {
+			dividerRows = 0
+		}
+		available := h - top - boxRows - dividerRows - 2
+		commandRows = m.stoppedSpace.StartCommandRows(w, available-1)
+		stoppedRows = m.stoppedNoticeLines(w, max(1, available-len(commandRows)))
+		statusRows = len(stoppedRows) + len(commandRows)
+	}
+	inputRows := min(max(draftRows, 1), 8, max(h-top-boxRows-statusRows-4, 1))
+	if yourCall {
+		dividerRows, boxRows, inputRows, padRows, blankRows = 0, 0, 0, 0, 0
+	}
+	bodyHeight := max(h-top-dividerRows-boxRows-statusRows-inputRows-1, 0)
+
+	return transcriptLayout{
+		top: top, height: bodyHeight,
+		dividerRows: dividerRows, padRows: padRows, blankRows: blankRows,
+		inputRows: inputRows, statusRows: statusRows, stopped: stopped,
+		stoppedRows: stoppedRows, commandRows: commandRows,
+	}
+}
+
 func (m *Model) View() tea.View {
 	m.replyButtons = m.replyButtons[:0]
 	if m.yourCall != nil && yourCallShareScan {
@@ -179,10 +247,9 @@ func (m *Model) View() tea.View {
 	if m.rosterOpen {
 		panel = panelWidth(w)
 	}
-	if panel == 0 && len(m.offeredChannels()) > 1 && !yourCall {
+	if m.inlineChannelStrip() {
 		lines = append(lines, m.channelStrip(w, len(lines)))
 	}
-	top := len(lines)
 	draft, cursorRow, cursorCol := m.layoutDraft()
 	if yourCall {
 		// The view takes every key: no draft is shown or edited under it.
@@ -190,42 +257,11 @@ func (m *Model) View() tea.View {
 	}
 	tw := m.transcriptWidth()
 	var transcript []transcriptRow
-	// boxRows are the composer's rows besides the draft: with room, a blank
-	// row above it; the reply being written; and usually a blank row below
-	// its last visible line. The divider holds ordinary chat notices.
-	// The stopped-space recovery keeps space for its reason and start command.
-	padRows, blankRows, statusRows := 0, 1, 0
-	if h >= 16 {
-		padRows = 1
-	}
-	stopped := m.stoppedRecoveryShown()
-	if stopped || yourCall && m.notice != "" && m.reopenOffered() {
-		statusRows = 1
-	}
-	if stopped {
-		blankRows = 0
-	}
-	boxRows := padRows + blankRows
-	if m.replyTo != "" && m.yourCall == nil {
-		boxRows++
-	}
-	dividerRows := 1
-	var stoppedRows, commandRows []string
-	if stopped {
-		// Leave the draft, reason and Reopen visible at the minimum pane size.
-		if h-top-boxRows-statusRows-3 < 1 {
-			dividerRows = 0
-		}
-		available := h - top - boxRows - dividerRows - 2
-		commandRows = m.stoppedSpace.StartCommandRows(w, available-1)
-		stoppedRows = m.stoppedNoticeLines(w, max(1, available-len(commandRows)))
-		statusRows = len(stoppedRows) + len(commandRows)
-	}
-	inputRows := min(max(len(draft), 1), 8, max(h-top-boxRows-statusRows-4, 1))
-	if yourCall {
-		dividerRows, boxRows, inputRows, padRows, blankRows = 0, 0, 0, 0, 0
-	}
-	bodyHeight := max(h-top-dividerRows-boxRows-statusRows-inputRows-1, 0)
+	layout := m.layoutTranscript(len(draft))
+	top, bodyHeight := layout.top, layout.height
+	dividerRows, padRows, blankRows := layout.dividerRows, layout.padRows, layout.blankRows
+	inputRows, statusRows, stopped := layout.inputRows, layout.statusRows, layout.stopped
+	stoppedRows, commandRows := layout.stoppedRows, layout.commandRows
 
 	var scroll int
 	if yourCall {

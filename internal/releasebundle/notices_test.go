@@ -41,6 +41,8 @@ func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 		"LICENSES/openshell-runtime/zig-0.15.2-musl-COPYRIGHT",
 		"internal/auditplugin/embedded/NOTICES.txt",
 		"third_party/mermaid-text/LICENSE",
+		"third_party/mermaid-graphics/fonts/OFL.txt",
+		"third_party/mermaid-graphics/licenses/mermaid-rs-renderer-0.3.1/LICENSE",
 		"third_party/mermaid-text/licenses/rust-1.95.0/COPYRIGHT-library.html",
 		"internal/terminal/wasm/LICENSE-ghostty",
 		"assets/vm/firecracker/kernel.LICENSE",

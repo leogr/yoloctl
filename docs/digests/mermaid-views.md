@@ -16,7 +16,7 @@ and the opener’s original-source copy control.
 Source mode, other fences and unclosed fences never call the lookup.
 [1](#source-1) [2](#source-2) [5](#source-5)
 
-[FACT] Drag copy takes the drawing's text. With source maps, every drawing row
+[FACT] Drag copy of a text drawing takes its visible text. With source maps, every drawing row
 maps to the whole fence content as one unit: a Quote selection that covers the
 whole uncropped drawing quotes the fence source. A clipped drawing requires
 the opener and closer for an exact Quote. [3](#source-3) [5](#source-5)
@@ -91,10 +91,14 @@ follow refresh or a new eligible chat screen. Smaller fences arriving after
 a current slow one begins can still wait for it. [4](#source-4) [9](#source-9)
 
 
+[FACT] Chat and Follow add **Image** to a drawn fence when their terminal
+owner qualifies graphics. The text drawing keeps its position when an
+image opens. **Source** or **Text** releases the tile. [15](#source-15)
+
 ## Sources
 
 1. <a id="source-1"></a> [Parse options](../../internal/markdownview/document.go#L98) — `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`, `IsMermaid`.
-2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L79) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
+2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L82) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
 3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L117-L230) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
 4. <a id="source-4"></a> [Follow drawing](../../internal/followview/mermaid.go#L22) — `drawBudget`, eligibility, attempt lifetimes, fallback timer and queue.
 5. <a id="source-5"></a> [Hook regressions](../../internal/markdownview/diagram_test.go#L1) — drawing rows and width, fallback note, lookup scope, whole/partial Quote; `FuzzDiagramSourceMap`.
@@ -103,7 +107,8 @@ a current slow one begins can still wait for it. [4](#source-4) [9](#source-9)
 8. <a id="source-8"></a> [Chat wiring](../../cmd/yoloctl/chat_view.go#L1) — `configureChatDiagrams`; `TestChatDiagramsFollowPreferenceAndHost` in chat_browser_test.go; `Client.Lookup`, `OnHost` in internal/mermaid/client.go.
 9. <a id="source-9"></a> [Chat drawing](../../internal/chatui/mermaid.go#L1) — `diagramFor`, `parseDiagrams`, `fenceLines`, `settleDiagrams`, `visibleFences`, `rebuildDiagramBodies`, `holdReadingPosition`, `carryLine`, `requestDiagram`, `diagramResult`; `body` in transcript.go, `buildTranscript` in view.go, Quote lookups in quote.go.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling, partly visible fences, tall drawings, resize, transient answers, reading position, fit with participants open/closed and no renderer; `FuzzCarryLine`.
-11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L436) — `work`, link admissions and result updates.
+11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L439) — `work`, link admissions and result updates.
 12. <a id="source-12"></a> [Viewport layout](../../internal/markdownview/diagram.go#L1) — `DiagramPosition.Crop`, `diagramCells` and the controls.
 13. <a id="source-13"></a> [Chat pan input](../../internal/chatui/diagram_input.go#L1) — `diagramAction`, `diagramMouse`, `diagramKey`.
 14. <a id="source-14"></a> [Follow pan input](../../internal/followview/diagram_input.go#L1) — `diagramAction`, `panDiagram`, `diagramMouse`, `diagramKey`.
+15. <a id="source-15"></a> [Shared graphics state](../../internal/markdownview/diagram_images.go#L1).

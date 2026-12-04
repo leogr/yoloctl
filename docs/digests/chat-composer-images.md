@@ -70,8 +70,8 @@ six captures sent together after eleven virtual minutes of composing. [6](#sourc
 1. <a id="source-1"></a> [Image drafts](../../internal/chatui/attachments.go#L19-L458) — `pasteImage`, `roomForImage`, `imagePrepared`, `dropImage`, `settleImages`, `uploadImage`, `imageUploaded`, `leadingBlank`, `imageUnresolved`, `lostImage`, `published`, `imageChipStyle`; wrapped notes in presence.go `presenceRows`.
 2. <a id="source-2"></a> [Image contract](../../internal/chatui/images.go#L1) — `ImageRequest`, `ImagePreparedMsg`, `ImageUpload`, `ImageUploadedMsg`, `ArtifactRef`; host wiring in `cmd/yoloctl/chat_image_host.go` (`configureChatImages`).
 3. <a id="source-3"></a> [Image folds](../../internal/chatui/editor.go#L23-L529) — `editState.remainder`, `fold`, `replace`, `remove`, `kill`, `restore`, `expandFold`, `insertImage`, `held`, `commit`, `forget`.
-4. <a id="source-4"></a> [Chips and clicks](../../internal/chatui/view.go#L862-L902) — `inputRow`; `chipLabel` in render.go, `hitFold` in mouse.go `clickHit`, `hoverHint` in hover.go.
-5. <a id="source-5"></a> [Ordered sends](../../internal/chatui/model.go#L788) — `Update` (settle and resume), `submit`, `sendDraft`, `slashCommand`, `delivery`.
+4. <a id="source-4"></a> [Chips and clicks](../../internal/chatui/view.go#L898-L938) — `inputRow`; `chipLabel` in render.go, `hitFold` in mouse.go `clickHit`, `hoverHint` in hover.go.
+5. <a id="source-5"></a> [Ordered sends](../../internal/chatui/model.go#L791) — `Update` (settle and resume), `submit`, `sendDraft`, `slashCommand`, `delivery`.
 6. <a id="source-6"></a> [Image regressions](../../internal/chatui/attachments_test.go#L83) — reads, bounds, ordered parts, in-flight protection, edits mid-send, uncertainty, artifact chips.
 7. <a id="source-7"></a> [Composer regressions](../../internal/chatui/composer_test.go#L13) — inline order, undo/redo and cuts, per-channel drafts, remainder provenance, confirmed-part history boundaries.
 8. <a id="source-8"></a> [Host snapshot regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.

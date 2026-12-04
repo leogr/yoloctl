@@ -257,6 +257,7 @@ type Diagram struct {
 	Note     string
 	Clipped  bool
 	Controls DiagramControls
+	Image    DiagramImage
 	// Pending hides the source rows during the view's drawing grace period.
 	// The fence's copy control keeps the original source.
 	Pending bool

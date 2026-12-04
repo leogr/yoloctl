@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "artifact_sha256": "48be557ee3da8ee45009155825267e1b421998d68675bdb0e83756c56057037c",
+  "artifact_bytes": 4958832,
+  "rust": "1.95.0",
+  "target": "wasm32-wasip1",
+  "renderer": {
+    "crate": "mermaid-rs-renderer",
+    "version": "0.3.1",
+    "revision": "2f993bd79a55235eb59a34d807852276ba25bea7",
+    "crate_sha256": "6cb5b469222ce6b9896edf0a969cf68464f5a028ef394fd6643f00bd943df117"
+  },
+  "font_revision": "ffebf8c1ee449e544955a7e813c54f9b73848eac",
+  "inputs": {
+    "third_party/mermaid-graphics/Cargo.toml": "2f7c74ffeb6bfed4d9495f5fac89740c49a6e75afd725183ed0cbd9e810a4d19",
+    "third_party/mermaid-graphics/Cargo.lock": "f776d77647d3d64bd174d7f2d637e01e948265d7f669029f9f8dcb8f6b5749a6",
+    "third_party/mermaid-graphics/src/main.rs": "2e1210c2d77bfa0eb7d10c9dc3660bffbc1445bc9be42ec8d6618176823b5d79",
+    "third_party/mermaid-graphics/fonts/NotoSans-Regular.ttf": "b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5",
+    "third_party/mermaid-graphics/fonts/OFL.txt": "0dab92d0544f7b233403f14b84a663bdbfa746982eda629e7f4f9ffe1b036feb",
+    "third_party/mermaid-graphics/rust-components.tsv": "52686588cc670b8da3c1f20501e1832c4723125307c22c8e0b03a984514ab50d",
+    "third_party/mermaid-graphics/licenses/manifest.json": "f46c453131b8e85512c99b22ec1ea7570ff995609bafd35ba7b9df21262a1deb",
+    "scripts/build-mermaid-graphics.sh": "f24e153bdc201a858bce3fe2dc8f7d505f0c8fbbc154cd3a541225c087c0e0e6"
+  }
+}

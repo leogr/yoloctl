@@ -135,9 +135,9 @@ func TestStandaloneFollowPictures(t *testing.T) {
 		t.Fatalf("request %+v", msg)
 	}
 	for in, want := range map[tea.Msg]tea.Msg{
-		chatui.PreviewCapabilityMsg{Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8}:                                   followview.PictureCapabilityMsg{Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8},
-		chatui.PreviewReadyMsg{Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true}: followview.PictureReadyMsg{Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true},
-		chatui.PreviewErrorMsg{Request: 3, Code: "busy"}:                                                                      followview.PictureErrorMsg{Request: 3, Code: "busy"},
+		chatui.PreviewCapabilityMsg{Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8, Pixels: chatimage.CellPixels{Width: 12, Height: 24}}: followview.PictureCapabilityMsg{Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8, Pixels: chatimage.CellPixels{Width: 12, Height: 24}},
+		chatui.PreviewReadyMsg{Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true}:                    followview.PictureReadyMsg{Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true},
+		chatui.PreviewErrorMsg{Request: 3, Code: "busy"}: followview.PictureErrorMsg{Request: 3, Code: "busy"},
 	} {
 		if got := followPictureMsg(in); got != want {
 			t.Errorf("%#v became %#v", in, got)
@@ -157,13 +157,40 @@ func TestStandaloneFollowPictures(t *testing.T) {
 // GIF's format and animation included.
 func TestFollowChannelFrames(t *testing.T) {
 	for in, want := range map[*chatimage.Frame]tea.Msg{
-		{Op: chatimage.OpCapability, Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8}:                                   followview.PictureCapabilityMsg{Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8},
-		{Op: chatimage.OpReady, Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true}: followview.PictureReadyMsg{Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true},
-		{Op: chatimage.OpError, Request: 3, Code: "too_large"}:                                                                 followview.PictureErrorMsg{Request: 3, Code: "too_large"},
+		{Op: chatimage.OpCapability, Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8, Pixels: chatimage.CellPixels{Width: 12, Height: 24}}: followview.PictureCapabilityMsg{Supported: true, Generation: 2, MaxCols: 9, MaxRows: 8, Pixels: chatimage.CellPixels{Width: 12, Height: 24}},
+		{Op: chatimage.OpReady, Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true}:                    followview.PictureReadyMsg{Request: 3, Generation: 2, Token: "t", ID: 7, Cols: 4, Rows: 2, Format: "gif", Animated: true},
+		{Op: chatimage.OpError, Request: 3, Code: "too_large"}:                                                                                    followview.PictureErrorMsg{Request: 3, Code: "too_large"},
 		{Op: chatimage.OpShown}: nil,
 	} {
 		if got := followFrameMsg(*in); got != want {
 			t.Errorf("%+v became %#v", *in, got)
 		}
+	}
+}
+
+func TestStandaloneDiagramRoutingAndFallback(t *testing.T) {
+	img := newFollowImages(t.Context(), filelink.Context{}, 2)
+	var follow followview.Options
+	var chat chatui.Options
+	img.configureFollow(&follow)
+	img.configure(nil, &chat)
+	request := chatimage.DiagramFrame(1, 7, 40, 10, "", "flowchart LR\nA-->B", chatimage.DiagramView{})
+	for _, control := range []func(chatimage.Frame) tea.Cmd{follow.DiagramControl, chat.DiagramControl} {
+		message, ok := control(request)().(standaloneDiagramMsg)
+		if !ok || chatimage.Frame(message).Diagram.Text != request.Diagram.Text {
+			t.Fatal("the view did not route its typed request to the standalone owner")
+		}
+	}
+	cmd, consumed := img.update(standaloneDiagramMsg(request))
+	_, messages := runStandalone(cmd)
+	if !consumed || len(messages) != 1 || messages[0] != (chatui.PreviewErrorMsg{Request: 7, Code: "stale"}) || img.job != nil {
+		t.Fatalf("an unqualified host started a tile: %+v", messages)
+	}
+	var nestedChat chatui.Options
+	var nestedFollow followview.Options
+	(&chatPreviews{}).configure(nil, &nestedChat)
+	(&followPictures{}).configure(&nestedFollow)
+	if nestedChat.DiagramControl != nil || nestedFollow.DiagramControl != nil {
+		t.Fatal("nested view without image channel can request graphics")
 	}
 }

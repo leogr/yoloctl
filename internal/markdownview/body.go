@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -69,7 +70,9 @@ type DisplayLine struct {
 	// of, 0 otherwise.
 	Diagram int
 	// DiagramID identifies a scrollable drawing or its controls.
-	DiagramID string
+	DiagramID      string
+	DiagramTileRow int // one-based for image cells, zero for ordinary rows
+	DiagramCopy    string
 }
 
 // drawDiagram replaces the code lines of the fence opened at out[opener]
@@ -86,7 +89,15 @@ func drawDiagram(out []DisplayLine, opener, fence int, diagram Diagram, theme sp
 	}
 	style := spaceview.Style{FG: theme.Text, BG: CodeCard(theme)}
 	for k, row := range diagram.Lines {
-		out = append(out, DisplayLine{Text: row, Code: true, Diagram: fence, DiagramID: diagram.Controls.ID, Pieces: []Piece{{End: len(row), Style: style}}})
+		display := DisplayLine{Text: row, Code: true, Diagram: fence, DiagramID: diagram.Controls.ID, Pieces: []Piece{{End: len(row), Style: style}}}
+		if id := diagram.Image.ID; id != 0 {
+			display.DiagramTileRow = k + 1
+			display.Pieces[0].Style.FG = spaceview.RGB(uint8(id>>16), uint8(id>>8), uint8(id))
+			if k == 0 {
+				display.DiagramCopy = chatimage.DiagramChip(out[opener].Block)
+			}
+		}
+		out = append(out, display)
 		if srcs != nil {
 			m := &SourceMap{Units: [][2]int{{start, end}}, Lo: start, Hi: end, At: make([]int, len(row))}
 			for i := range m.At {
@@ -132,6 +143,12 @@ const (
 // shown with generated format markers omitted. A preview it covers whole
 // is its reference token.
 func (dl DisplayLine) CopyText(lo, hi int) string {
+	if dl.DiagramTileRow > 0 {
+		if lo < hi {
+			return dl.DiagramCopy
+		}
+		return ""
+	}
 	var b strings.Builder
 	pieces := dl.Pieces
 	if !strings.Contains(dl.Text[lo:hi], FormatMark) {

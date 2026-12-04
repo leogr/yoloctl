@@ -30,7 +30,7 @@ smoke_init
 REPORT="${MERMAID_LIVE_REPORT:-$(dirname "$SMOKE_ROOT")/mermaid-live-$(date -u +%Y%m%dT%H%M%SZ).md}"
 [[ ! -e "$REPORT" ]] || smoke_fail "report $REPORT already exists"
 POSTER=poster
-REQUIRED="1a 1b 1c 1d 1e 1f 1g 1h 1i 1j 1k 2 3a 3b 3c 4"
+REQUIRED="1a 1b 1c 1d 1e 1f 1g 1h 1i 1j 1k 1l 2 2b 3a 3b 3c 3d 4"
 PHASE=setup
 SPACE_ATTEMPTED=0
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -194,7 +194,12 @@ step "1. Chat in the TUI" "In the TUI palette type:  chat --space $SMOKE_SPACE  
      (Ctrl+Z removes it).
   j) Ctrl+S shows the source fences; Ctrl+S again shows the drawings.
   k) Open Follow from the TUI palette with: follow --host $FIXTURES/diagrams.md
-     Tab to Pan, press Enter, pan with arrows, then press Esc and scroll the file."
+     Tab to Pan, press Enter, pan with arrows, then press Esc and scroll the file.
+  l) In Chat and Follow tabs, start with the text drawing. On a qualified graphics
+     terminal choose Image, zoom toward a label with Ctrl-wheel, pan to the far edge,
+     try Fit and Actual size, then choose Text. Switch tabs and close the Follow tab.
+     Check that no tile remains on another tab. On a text-only terminal check that
+     Image is absent and Pan and Source still work. Record measured cell pixels."
 run_ui ui-1 "the TUI" "$YOLOCTL"
 ask 1a "decision node is a shallow diamond with flat ends"
 ask 1b "subgraph edges cross borders, none runs along one"
@@ -207,21 +212,28 @@ ask 1h "drag copy gives the drawing; copy control gives the source"
 ask 1i "Alt+Q on a whole drawing quotes the fence source"
 ask 1j "Ctrl+S toggles between source and drawings"
 ask 1k "the Follow tab pans with the keyboard and Esc restores document scrolling"
+ask 1l "Chat and Follow tabs qualify graphics, pan, zoom and clean up, or stay in text with an unqualified host"
 
 step "2. Standalone chat" "This opens the chat view directly, outside the TUI. Check the same
-drawings, the oversized viewport and the two fallbacks, then quit."
+drawings, the oversized viewport and the two fallbacks. On a qualified terminal
+open Image, pan, zoom, restore Text and quit. On a text-only terminal check the
+text viewport without Image."
 run_ui ui-2 "standalone chat" "$YOLOCTL" chat --space "$SMOKE_SPACE"
 ask 2 "standalone chat draws the same diagrams and fallbacks"
+ask 2b "standalone Chat qualifies its own terminal, with pan and zoom or text fallback"
 
 step "3. Follow" "This follows a Markdown file with the same diagrams.
   a) The diagrams draw as in chat, with the two fallbacks.
   b) Resize the window: the oversized drawing shows its new row and column range.
   c) Pan the viewport with a drag across its edge. Esc returns to ordinary selection.
-     Source shows the fence and Text restores the drawing position. Quit with q."
+     Source shows the fence and Text restores the drawing position.
+  d) On a qualified terminal open Image, pan and zoom, then restore Text. On a
+     text-only terminal check that only text and source are offered. Quit with q."
 run_ui ui-3 "follow" "$YOLOCTL" follow --host "$FIXTURES/diagrams.md"
 ask 3a "follow draws the same diagrams and fallbacks"
 ask 3b "follow clamps the viewport on resize"
 ask 3c "follow retains pan through release and restores the position after Source"
+ask 3d "standalone Follow qualifies its own terminal, with pan and zoom or text fallback"
 
 printf 'markdown:\n  mermaid: false\n' >"$SMOKE_CONFIG_ROOT/tui.yaml"
 step "4. Preference off" "markdown.mermaid is now false in this fixture's tui.yaml. Open the chat view:

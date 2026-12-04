@@ -50,6 +50,7 @@ func (m *model) acceptHostCellSize(width, height int) {
 		return
 	}
 	h.width, h.height = width, height
+	m.diagramCellSizeChanged()
 	m.resizeSurfaces()
 }
 

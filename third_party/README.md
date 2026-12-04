@@ -226,3 +226,20 @@ The patches, in order:
 
 Drop each when upstream covers it, keeping its fixtures and goldens. Detailed artifact boundaries and source links:
 [Mermaid artifact](../docs/digests/mermaid-renderer.md).
+
+### Mermaid graphics
+
+The graphical worker embeds the checked-in
+[`mermaid-graphics.wasm`](../internal/mermaid/wasm/mermaid-graphics.wasm).
+Its [Cargo lockfile](mermaid-graphics/Cargo.lock) pins the registry crates.
+[Toolchain components](mermaid-graphics/rust-components.tsv) identify Rust
+1.95.0 and `wasm32-wasip1`. The [artifact manifest](../internal/mermaid/wasm/graphics-manifest.json)
+records the builder, lock, wrapper and font hashes. The font comes from
+Noto Sans Regular revision `ffebf8c1ee449e544955a7e813c54f9b73848eac`.
+The release notice includes the retained crate notices and the font's OFL.
+
+With Rust and Cargo 1.95.0, `wasm32-wasip1` and the locked crates cached,
+run `bash scripts/build-mermaid-graphics.sh /absolute/new-target-directory`
+to compare a fresh offline build against the checked-in bytes. For an
+intentional update, pass `--write` and update the artifact manifest and
+notices with the changed inputs.

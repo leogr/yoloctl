@@ -145,3 +145,40 @@ func TestPinnedWASICommand(t *testing.T) {
 		})
 	}
 }
+
+func TestGraphicsArtifactManifestMatchesPinnedInputs(t *testing.T) {
+	var manifest struct {
+		Schema int               `json:"schema"`
+		Hash   string            `json:"artifact_sha256"`
+		Size   int               `json:"artifact_bytes"`
+		Rust   string            `json:"rust"`
+		Target string            `json:"target"`
+		Inputs map[string]string `json:"inputs"`
+	}
+	raw, err := os.ReadFile("wasm/graphics-manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Schema != 1 || manifest.Hash != graphicsHash() || manifest.Size != len(graphicsArtifact) ||
+		manifest.Rust != "1.95.0" || manifest.Target != "wasm32-wasip1" || !bytes.HasPrefix(graphicsArtifact, []byte("\x00asm\x01\x00\x00\x00")) {
+		t.Fatal("embedded graphics artifact differs from its manifest")
+	}
+	for _, path := range []string{
+		"third_party/mermaid-graphics/Cargo.toml",
+		"third_party/mermaid-graphics/Cargo.lock",
+		"third_party/mermaid-graphics/src/main.rs",
+		"third_party/mermaid-graphics/fonts/NotoSans-Regular.ttf",
+		"third_party/mermaid-graphics/fonts/OFL.txt",
+		"third_party/mermaid-graphics/rust-components.tsv",
+		"third_party/mermaid-graphics/licenses/manifest.json",
+		"scripts/build-mermaid-graphics.sh",
+	} {
+		data, err := os.ReadFile(filepath.Join("..", "..", path))
+		if err != nil || hashBytes(data) != manifest.Inputs[path] {
+			t.Fatalf("%s changed without regenerating the graphics artifact: %v", path, err)
+		}
+	}
+}

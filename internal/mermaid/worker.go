@@ -48,7 +48,23 @@ func runWorker(ctx context.Context, in io.Reader, out io.Writer, limits workerLi
 	if err != nil {
 		return err
 	}
+	var graphics wazero.CompiledModule
 	return serveWorker(ctx, in, out, func(ctx context.Context, req request) Result {
+		if req.Raster != nil {
+			if !admit.Check(req.Source).Admitted() {
+				return Result{Status: NotDrawn}
+			}
+			drawCtx, cancel := context.WithTimeout(ctx, limits.deadline)
+			defer cancel()
+			if graphics == nil {
+				module, err := runtime.CompileModule(drawCtx, graphicsArtifact)
+				if err != nil {
+					return Result{Status: Failed}
+				}
+				graphics = module
+			}
+			return renderRaster(drawCtx, runtime, graphics, req)
+		}
 		method, _ := widthMethod(req.Method)
 		return render(ctx, runtime, compiled, req, method, limits)
 	})
@@ -97,6 +113,7 @@ func serveWorker(ctx context.Context, in io.Reader, out io.Writer, draw func(con
 	results := make(chan Result, 1)
 	var active, settled uint64
 	var activeNatural bool
+	var activeArtifact string
 	var cancel context.CancelFunc
 	defer func() {
 		if active != 0 {
@@ -138,6 +155,7 @@ func serveWorker(ctx context.Context, in io.Reader, out io.Writer, draw func(con
 			cancel = stop
 			active = req.ID
 			activeNatural = req.Natural
+			activeArtifact = req.Artifact
 			go func() {
 				defer stop()
 				result := draw(renderCtx, req)
@@ -149,7 +167,7 @@ func serveWorker(ctx context.Context, in io.Reader, out io.Writer, draw func(con
 		case result := <-results:
 			cancel()
 			settled, active = active, 0
-			reply := response{Version: protocol, Artifact: moduleHash(), Result: result, ID: settled}
+			reply := response{Version: protocol, Artifact: activeArtifact, Result: result, ID: settled}
 			if err := writeWorkerReply(out, reply, activeNatural); err != nil {
 				return err
 			}

@@ -36,6 +36,7 @@ type PictureCapabilityMsg struct {
 	Supported        bool
 	Generation       uint64
 	MaxCols, MaxRows int
+	Pixels           chatimage.CellPixels
 }
 
 // PictureReadyMsg places the picture of Request: Token releases it, ID
@@ -48,6 +49,7 @@ type PictureReadyMsg struct {
 	Cols, Rows          int
 	Format              string
 	Animated            bool
+	Tile                *chatimage.DiagramTile
 }
 
 // PictureErrorMsg answers Request with a reason code.
@@ -79,6 +81,7 @@ type pictures struct {
 	generation       uint64
 	maxCols, maxRows int
 	next             uint64
+	pixels           chatimage.CellPixels
 	byKey            map[string]*picture
 	refusalSaid      bool
 }
@@ -458,13 +461,21 @@ func (m *Model) picturesUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		// and this view has a request to send (a refused setting has none).
 		supported := msg.Supported && m.opts.PreviewImage != nil
 		changed := msg.Generation != m.pics.generation || supported != m.pics.supported
-		m.pics.supported, m.pics.generation, m.pics.maxCols, m.pics.maxRows = supported, msg.Generation, msg.MaxCols, msg.MaxRows
+		m.pics.supported, m.pics.generation, m.pics.maxCols, m.pics.maxRows, m.pics.pixels = supported, msg.Generation, msg.MaxCols, msg.MaxRows, msg.Pixels
 		if !changed {
 			return nil, true
 		}
 		// A new generation or withdrawn support: every picture collapses.
 		return tea.Batch(m.releasePictures(func(string) bool { return true }), m.work(false, true)), true
 	case PictureReadyMsg:
+		if markdownview.IsDiagramRequest(msg.Request) {
+			id, cmd := m.diagramImages.Ready(msg.Request, msg.Generation, msg.Token,
+				markdownview.DiagramImage{ID: msg.ID, Cols: msg.Cols, Rows: msg.Rows, Tile: msg.Tile})
+			if id != "" {
+				return tea.Batch(cmd, m.refreshDiagram()), true
+			}
+			return cmd, true
+		}
 		_, p := m.pictureByRequest(msg.Request)
 		if p == nil || msg.Generation != m.pics.generation {
 			// Hidden or replaced meanwhile: the late picture goes at once,
@@ -479,6 +490,16 @@ func (m *Model) picturesUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		// Asked for an area the view has left meanwhile: asked again.
 		return tea.Batch(m.work(false, true), m.refitPictures()), true
 	case PictureErrorMsg:
+		if markdownview.IsDiagramRequest(msg.Request) {
+			id, cmd := m.diagramImages.Fail(msg.Request, msg.Token)
+			if id != "" {
+				if msg.Code != "evicted" && msg.Code != "hidden" && msg.Code != "stale" {
+					m.notice = "Mermaid image could not be drawn"
+				}
+				return tea.Batch(cmd, m.refreshDiagram()), true
+			}
+			return cmd, true
+		}
 		if msg.Code == "evicted" {
 			for key, p := range m.pics.byKey {
 				if p.request == msg.Request && (p.token == "" || p.token == msg.Token) {

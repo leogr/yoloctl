@@ -77,4 +77,4 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 
 9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — UnsafeDestinations reuses the raw block/inline grammar and retains denial before Plain sanitization; linkview.Policy applies it to original native-view source.
 
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L358) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L359) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.

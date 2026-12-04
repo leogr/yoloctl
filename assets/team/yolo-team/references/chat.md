@@ -103,6 +103,8 @@ size and hash against the message before you use it.
 | a relative link to a file such as `docs/plan.md` | a link that opens the file in a viewer tab. The path is taken from the **space's default project folder**, which may not be your box's; absolute paths, `~` and `file:` links are refused |
 | a web link | a link that opens through the person's browser setting |
 
+Large Mermaid drawings have a Pan control. Use the arrows, wheel, Shift-wheel or drag to pan, and Esc to return to the transcript.
+
 ## Present a command or view
 
 When the person asks to see a file or run a yoloctl command, send a command card in chat with a short note about what it opens or does. The person chooses the action. Chat and Markdown Follow draw the card. **Run** and **Confirm** work in the host TUI.

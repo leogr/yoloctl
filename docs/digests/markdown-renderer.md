@@ -131,7 +131,7 @@ component parity, not native terminal, live-room or future file-view behavior.
 ## Sources
 
 1. <a id="source-1"></a> [Public document API](../../internal/markdownview/document.go#L1) — `ParseOptions`, `Parse`, `Layout`, `RenderText`, intents and default URL decoration.
-2. <a id="source-2"></a> [Logical lines and layout](../../internal/markdownview/body.go#L25) — `DisplayLine`, `parseLines`, `bodyRows`, `TableLines`, limits and code cards.
+2. <a id="source-2"></a> [Logical lines and layout](../../internal/markdownview/body.go#L26) — `DisplayLine`, `parseLines`, `bodyRows`, `TableLines`, limits and code cards.
 3. <a id="source-3"></a> [Rows and painting](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Sanitization and tabs](../../internal/markdownview/render.go#L10) — `Plain`, `ExpandTabsMap`, fence helpers; width.go owns selected-method clipping.
 5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L38) — `InlineMarkdownMap`; highlight.go holds the existing lexer.
@@ -143,7 +143,7 @@ component parity, not native terminal, live-room or future file-view behavior.
 11. <a id="source-11"></a> [Replacement geometry](../../internal/markdownview/preview.go#L5) — `TextSub`, `ReplacementBounds`, `ReplacementSourceMap`, `DrawnWhole`, `atomicIn`.
 12. <a id="source-12"></a> [Frozen chat parity](../../internal/chatui/markdown_parity_test.go#L1) — `TestMarkdownFrozenParity`, testdata/markdown-parity.json; no regeneration path.
 13. <a id="source-13"></a> [Plain-consumer regressions](../../internal/markdownview/document_test.go#L15) — generic render/layout, explicit maps, replacement copy/refusal and limit metadata; highlight_test.go retains the lexer corpus.
-14. <a id="source-14"></a> [Subset additions](../../internal/markdownview/improvements_test.go#L64-L320) — list alignment, wrapping, coverage, rules, autolinks, headings and separators against a naive reference. See body.go `parseLines` (L184), `HeadingColor`, `listRanges` (L1206) and `tableSeparators` (L1809), plus inline.go `autolinkEnd`, `listItem` and `alignOrdered`.
+14. <a id="source-14"></a> [Subset additions](../../internal/markdownview/improvements_test.go#L64-L320) — list alignment, wrapping, coverage, rules, autolinks, headings and separators against a naive reference. See body.go `parseLines` (L201), `HeadingColor`, `listRanges` (L1223) and `tableSeparators` (L1826), plus inline.go `autolinkEnd`, `listItem` and `alignOrdered`.
 
 15. <a id="source-15"></a> [Counted table fallbacks](../../internal/markdownview/table_fallback.go#L12) — `TableFitReason`, `labelledTable`, `fitTableInView`; body.go `TableLines`, `FitTableLayout`, `bodyRows`; table_fallback_test.go covers cutoffs, budgets, source/Quote and matched modes; wide_window_test.go covers widening and the widest admitted allocation.
 

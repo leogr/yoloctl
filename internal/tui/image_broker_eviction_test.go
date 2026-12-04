@@ -63,3 +63,38 @@ func TestBrokerClearsPlacementsWhenEvictionCannotBeQueued(t *testing.T) {
 		t.Fatal("an undelivered eviction left an active placement")
 	}
 }
+
+func TestDiagramZoomAndEvictionUseThePaneImageRegistry(t *testing.T) {
+	m, s := supportedBroker(t, nil)
+	limit := 2
+	if m.cfg == nil {
+		m.cfg = &config.TUI{}
+	}
+	m.cfg.Seams.ImagePreviews = &limit
+	ready := map[uint64]chatimage.Frame{}
+	m.images.queue = func(_ *term.Session, f chatimage.Frame) bool { ready[f.Request] = f; return true }
+	pixels, err := chatimage.Prepare(smallPNG(t), 10, 20, 60, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diagram := pixels
+	diagram.Tile = &chatimage.DiagramTile{Width: 10, Height: 20, View: chatimage.DiagramView{Scale: 1}}
+	frame := chatimage.DiagramFrame(1, 21, 60, 30, "", "flowchart LR\nA-->B", chatimage.DiagramView{})
+	rawOutput(m.showDiagram(s, frame, 1, diagram), m)
+	oldest := ready[21]
+	rawOutput(m.showPrepared(s, previewFrame(22), 1, pixels), m)
+
+	frame.Request, frame.Token = 23, oldest.Token
+	rawOutput(m.showDiagram(s, frame, 1, diagram), m)
+	if resized := ready[23]; resized.Op != chatimage.OpReady || resized.Token != oldest.Token || resized.Order != oldest.Order || resized.ID == oldest.ID || resized.Tile == nil {
+		t.Fatalf("refit created a new placement: %+v", resized)
+	}
+	rawOutput(m.showPrepared(s, previewFrame(24), 1, pixels), m)
+	if gone := ready[23]; gone.Code != "evicted" || gone.Token != oldest.Token {
+		t.Fatalf("third image did not evict the oldest diagram: %+v", gone)
+	}
+	active := m.imageRegistry.Active(s)
+	if len(active) != 2 || active[0].Request != 22 || active[1].Request != 24 {
+		t.Fatalf("wrong retained placements: %+v", active)
+	}
+}

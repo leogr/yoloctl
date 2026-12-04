@@ -38,7 +38,7 @@ face. The action labels stay on the rows that receive the mouse clicks.
 7. <a id="source-7"></a> [Native Chat browser prompt](../../internal/chatui/link_prompt.go#L18-L47) — `linkPromptKey`, `linkPromptView`.
 8. <a id="source-8"></a> [Native Follow browser prompt](../../internal/followview/links.go#L152-L187) — `browserKey`, `browserView`.
 9. <a id="source-9"></a> [TUI browser prompt](../../internal/tui/host_actions.go#L208-L313) — input, frame and close geometry.
-10. <a id="source-10"></a> [Chat browser mouse input](../../internal/chatui/mouse.go#L39-L50) — completes the header click.
-11. <a id="source-11"></a> [Follow browser mouse input](../../internal/followview/model.go#L870-L876) — completes the header click.
+10. <a id="source-10"></a> [Chat browser mouse input](../../internal/chatui/mouse.go#L39-L52) — completes the header click.
+11. <a id="source-11"></a> [Follow browser mouse input](../../internal/followview/model.go#L874-L880) — completes the header click.
 12. <a id="source-12"></a> [Command confirmation](../../internal/tui/present.go#L262-L307) — Escape cancels and Enter needs the selected, visible run action.
 13. <a id="source-13"></a> [Chat overlay dismissal](../../internal/chatui/overlay.go#L218-L313) — `overlayKey` hands keyboard input to a live nickname editor, while the header's mouse route calls `closeOverlay`.

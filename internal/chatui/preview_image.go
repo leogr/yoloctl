@@ -28,6 +28,7 @@ type PreviewCapabilityMsg struct {
 	Supported        bool
 	Generation       uint64
 	MaxCols, MaxRows int
+	Pixels           chatimage.CellPixels
 }
 
 // PreviewReadyMsg says the host transmitted the requested image under ID and
@@ -42,6 +43,7 @@ type PreviewReadyMsg struct {
 	// Animated says the GIF has more frames.
 	Format   string
 	Animated bool
+	Tile     *chatimage.DiagramTile
 }
 
 // PreviewErrorMsg says the host could not show the requested image.

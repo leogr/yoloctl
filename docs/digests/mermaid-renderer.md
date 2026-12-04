@@ -1,4 +1,4 @@
-# Pinned Mermaid WASI artifact
+# Pinned Mermaid WASI artifacts
 
 Verification: `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes.
 
@@ -91,6 +91,11 @@ return-edge corner and separated incoming ports against the real embedded
 module. Text-cell checks do not establish pixel continuity in every native
 terminal/font; that remains a visual check. [5](#source-5) [8](#source-8)
 
+[FACT] The graphical module is a second checked-in WASI artifact, built
+from pinned `mermaid-rs-renderer`, `resvg` and an embedded Noto Sans font.
+Its offline builder compares a fresh Cargo build with the checked-in bytes.
+[15](#source-15)
+
 ## Sources
 
 1. <a id="source-1"></a> [Embedding](../../internal/mermaid/artifact.go#L1).
@@ -108,3 +113,4 @@ terminal/font; that remains a visual check. [5](#source-5) [8](#source-8)
 12. <a id="source-12"></a> [Note order](../../third_party/mermaid-text/patches/13-notes-in-statement-order.patch#L1) — `NoteEvent::seq`, `Block::open_seq`/`close_seq`, `BlockBranch::seq`, `steps_at`, `note_overhang`, `frame_ranges`; tests/yolo_note_placement.rs.
 13. <a id="source-13"></a> [Return exits](../../third_party/mermaid-text/patches/14-spread-return-exits-along-their-side.patch#L1) — `spread_sources` (`below_or_above`); `lr_two_returns_leave_a_node_a_third_enters_below_its_border`.
 14. <a id="source-14"></a> [Return ends](../../third_party/mermaid-text/patches/15-own-cells-for-return-ends.patch#L1) — `Departure`, `departure_blocks`, `beside_corner`, `NOT_DRAWN`, `spread_sources` (`side_exit`), `Error::LayoutNotDrawn`; tests/yolo_return_ends.rs.
+15. <a id="source-15"></a> [Offline graphics builder and pins](../../scripts/build-mermaid-graphics.sh#L1).

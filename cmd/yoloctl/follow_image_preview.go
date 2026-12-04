@@ -37,6 +37,14 @@ func (c *followPictures) configure(opts *followview.Options) {
 		return
 	}
 	conn := c.conn
+	opts.DiagramControl = func(f chatimage.Frame) tea.Cmd {
+		return func() tea.Msg {
+			if err := conn.Send(f); err != nil {
+				return followview.PictureErrorMsg{Request: f.Request, Code: "unavailable"}
+			}
+			return nil
+		}
+	}
 	opts.PreviewImage = func(r followview.PictureRequest) tea.Cmd {
 		return func() tea.Msg {
 			f := chatimage.Frame{Op: chatimage.OpPreview, Generation: r.Generation, Request: r.Request, Source: chatimage.SourceFile,
@@ -74,9 +82,9 @@ func (c *followPictures) configure(opts *followview.Options) {
 func followFrameMsg(f chatimage.Frame) tea.Msg {
 	switch f.Op {
 	case chatimage.OpCapability:
-		return followview.PictureCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows}
+		return followview.PictureCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows, Pixels: f.Pixels}
 	case chatimage.OpReady:
-		return followview.PictureReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated}
+		return followview.PictureReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated, Tile: f.Tile}
 	case chatimage.OpError:
 		return followview.PictureErrorMsg{Request: f.Request, Code: f.Code, Token: f.Token}
 	}

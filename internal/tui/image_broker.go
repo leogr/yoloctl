@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -80,9 +81,10 @@ type imageJob struct {
 }
 
 type imageBroker struct {
-	mu      sync.Mutex
-	inbox   []imageMsg
-	pending []imageMsg // preview requests waiting for the probe
+	mu         sync.Mutex
+	inbox      []imageMsg
+	refitInbox []imageMsg // latest refit received from each pane before the next update
+	pending    []imageMsg // preview requests waiting for the probe
 	// queue hands a frame to a pane's writer; nil means
 	// (*term.Session).QueueImage. A seam for tests.
 	queue func(*term.Session, chatimage.Frame) bool
@@ -96,9 +98,12 @@ type imageBroker struct {
 	// hidden are panes answered hidden: told once they are shown.
 	hidden map[*term.Session]bool
 	// job is the single fetch/decode slot; deletes are image IDs to free.
-	job     *imageJob
-	deletes []uint32
-	cache   chatimage.Cache
+	job             *imageJob
+	deletes         []uint32
+	diagramRequests map[*term.Session]uint64
+	diagramRefits   []imageMsg // latest refit waiting for the worker in each pane
+	prepareDiagram  func(context.Context, chatimage.Frame, int, int) (chatimage.Prepared, error)
+	cache           chatimage.Cache
 }
 
 // imageHandler is OnImage for native chat panes: it only queues the frame
@@ -110,11 +115,27 @@ func (m *model) imageHandler() func(*term.Session, chatimage.Frame) {
 func (m *model) imageHandlerFor(space string, follow bool, nav *atomic.Pointer[filelink.Context]) func(*term.Session, chatimage.Frame) {
 	return func(s *term.Session, f chatimage.Frame) {
 		b := &m.images
+		msg := imageMsg{session: s, frame: f, space: space, follow: follow, nav: nav}
 		b.mu.Lock()
-		if len(b.inbox) < imageInboxCap {
-			b.inbox = append(b.inbox, imageMsg{session: s, frame: f, space: space, follow: follow, nav: nav})
+		queued := true
+		switch {
+		case f.Op == chatimage.OpDiagram && f.Token != "":
+			// A font change can reach every pane together. Keep each pane's
+			// latest refit even when the ordinary control inbox fills up.
+			if i := slices.IndexFunc(b.refitInbox, func(old imageMsg) bool { return old.session == s }); i < 0 {
+				b.refitInbox = append(b.refitInbox, msg)
+			} else if b.refitInbox[i].frame.Request < f.Request {
+				b.refitInbox[i] = msg
+			}
+		case len(b.inbox) < imageInboxCap:
+			b.inbox = append(b.inbox, msg)
+		default:
+			queued = false
 		}
 		b.mu.Unlock()
+		if !queued && f.Op == chatimage.OpDiagram {
+			s.QueueImage(chatimage.Frame{Op: chatimage.OpError, Generation: f.Generation, Request: f.Request, Code: "busy"})
+		}
 		m.wake()
 	}
 }
@@ -146,6 +167,7 @@ func (m *model) capabilityFrame() chatimage.Frame {
 	f := chatimage.Frame{Op: chatimage.OpCapability, Generation: a.generation, Supported: a.supported}
 	if a.supported {
 		f.MaxCols, f.MaxRows = chatimage.MaxPreviewCells, chatimage.MaxPreviewCells
+		f.Pixels = chatimage.CellPixels{Width: m.hostGeometry.width, Height: m.hostGeometry.height}
 	}
 	return f
 }
@@ -156,8 +178,8 @@ func (m *model) capabilityFrame() chatimage.Frame {
 func (m *model) syncImages() tea.Cmd {
 	b := &m.images
 	b.mu.Lock()
-	inbox := b.inbox
-	b.inbox = nil
+	inbox, refits := b.inbox, b.refitInbox
+	b.inbox, b.refitInbox = nil, nil
 	b.mu.Unlock()
 
 	var cmd tea.Cmd
@@ -209,8 +231,19 @@ func (m *model) syncImages() tea.Cmd {
 			}
 		}
 	}
+	for s := range b.diagramRequests {
+		if !live[s] {
+			delete(b.diagramRequests, s)
+		}
+	}
 	for _, msg := range inbox {
 		switch msg.frame.Op {
+		case chatimage.OpDiagram:
+			if live[msg.session] {
+				m.answerDiagram(msg)
+			}
+		case chatimage.OpDiagramCancel:
+			m.cancelDiagramImage(msg.session, msg.frame.Request)
 		case chatimage.OpRelease:
 			if p, ok := m.imageRegistry.ReleaseToken(msg.session, msg.frame.Token); ok {
 				b.deletes = append(b.deletes, p.ID)
@@ -228,13 +261,26 @@ func (m *model) syncImages() tea.Cmd {
 			shown = append(shown, m.answerPreview(msg))
 		}
 	}
+	for _, msg := range refits {
+		if live[msg.session] {
+			m.answerDiagram(msg)
+		}
+	}
 	if b.advertised.known && len(b.pending) > 0 {
 		for _, msg := range b.pending {
 			shown = append(shown, m.answerPreview(msg))
 		}
 		b.pending = nil
 	}
-	shown = append(shown, cmd, m.finishImageJob(live), m.flushImageDeletes())
+	if job := b.job; job != nil && job.msg.frame.Op == chatimage.OpDiagram && !m.paneShown(job.msg.session) {
+		job.cancel()
+		b.job = nil
+		m.sendImage(job.msg.session, chatimage.Frame{Op: chatimage.OpError, Generation: b.advertised.generation,
+			Request: job.msg.frame.Request, Code: "hidden"})
+	}
+	shown = append(shown, cmd, m.finishImageJob(live))
+	m.syncDiagramRefits(live)
+	shown = append(shown, m.flushImageDeletes())
 	return tea.Batch(shown...)
 }
 
@@ -365,6 +411,9 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 	switch {
 	case !live[s] && len(job.followers) == 0:
 		return nil
+	case f.Op == chatimage.OpDiagram && !m.paneShown(s):
+		reply("hidden")
+		return nil
 	case job.generation != b.advertised.generation || !m.imagesSupported() ||
 		job.cellW != m.hostGeometry.width || job.cellH != m.hostGeometry.height:
 		reply("stale")
@@ -378,6 +427,9 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 	case job.err != nil:
 		reply("failed")
 		return nil
+	}
+	if f.Op == chatimage.OpDiagram {
+		return m.showDiagram(s, f, job.generation, job.prepared)
 	}
 	if f.Source == "" {
 		// Only ordinary file chips use the cache. A reference asks for a
@@ -411,7 +463,7 @@ func (m *model) showPrepared(s *term.Session, f chatimage.Frame, generation uint
 		order = issued
 	}
 	placement := chatimage.Placement{ID: id, Rows: prepared.Rows, Cols: prepared.Cols, Token: token, Order: order, Request: f.Request, Generation: generation}
-	evicted, _ := m.imageRegistry.Activate(s, placement, f.Chip, m.previewLimit())
+	evicted, _ := m.imageRegistry.Activate(s, newDiagramPlacement(placement, f), f.Chip, m.previewLimit())
 	for _, old := range evicted {
 		b.deletes = append(b.deletes, old.ID)
 	}
@@ -421,7 +473,7 @@ func (m *model) showPrepared(s *term.Session, f chatimage.Frame, generation uint
 		}
 	}
 	ready := imageReadyMsg{session: s, frame: chatimage.Frame{Op: chatimage.OpReady, Generation: generation, Request: f.Request,
-		Token: token, ID: id, Cols: placement.Cols, Rows: placement.Rows, Format: prepared.Format, Animated: prepared.Animated, Order: order}}
+		Token: token, ID: id, Cols: placement.Cols, Rows: placement.Rows, Format: prepared.Format, Animated: prepared.Animated, Order: order, Tile: prepared.Tile}}
 	// The pane learns "ready" only after the transmit is written, so it
 	// never draws placeholder cells for an image the terminal lacks.
 	return tea.Sequence(tea.Raw(chatimage.TransmitSequence(id, prepared)), func() tea.Msg { return ready })
@@ -437,10 +489,18 @@ func (m *model) imageReady(msg imageReadyMsg) {
 	// If the image was evicted, activation of its successor already
 	// completed the displaced request.
 	for _, p := range m.imageRegistry.Active(msg.session) {
-		if p.Token == msg.frame.Token {
-			m.sendImagePlacement(msg.session, msg.frame)
+		if p.Token != msg.frame.Token || p.ID != msg.frame.ID {
+			continue
+		}
+		if p.SourceHash != "" && !m.paneShown(msg.session) {
+			m.imageRegistry.ReleaseToken(msg.session, p.Token)
+			m.images.deletes = append(m.images.deletes, p.ID)
+			m.sendImagePlacement(msg.session, chatimage.Frame{Op: chatimage.OpError, Generation: p.Generation,
+				Request: p.Request, Code: "hidden"})
 			return
 		}
+		m.sendImagePlacement(msg.session, msg.frame)
+		return
 	}
 }
 

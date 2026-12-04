@@ -28,8 +28,8 @@ socket-pair channel named by `YOLOCTL_TUI_IMAGE_FD`; other sessions get neither
 descriptor nor variable, which is removed even when the TUI's own environment
 has it. Frames are a 4-byte length plus strict JSON of at most
 16 KiB, version 1, with a closed set of operations: the host sends capability,
-ready, error and shown; the child sends preview and release (a host-issued
-token). A posted preview carries validated room, disk, human and channel
+ready, error and shown. The child sends preview, diagram controls and
+release (a host-issued token). A posted preview carries validated room, disk, human and channel
 identities, channel name, message, artifact UUID, hash and 1 B–4 MiB size.
 A linked file preview carries a clean absolute path and printable caption.
 Either preview may carry the previous placement order for a refit. Fields of
@@ -39,7 +39,7 @@ continues, and closing it never joins a blocked handler. The child claims the
 descriptor once and removes the variable. Frames carry no image bytes, URLs,
 argv or terminal sequences. [4](#source-4) [5](#source-5)
 
-[FACT] Only the outer TUI, which owns the host terminal, probes it, at most
+[FACT] The outer TUI probes its own host terminal at most
 once and never again after an outcome. It sends XTVERSION and a non-storing
 Kitty graphics query (one pixel, action query) with an ID from its own
 randomly seeded 24-bit sequence. Previews are supported only if, within 1 s,
@@ -78,14 +78,20 @@ presentation only: native cells, history and copy keep the original
 characters (copy maps them to chips, see the terminal selection digest).
 [1](#source-1) [2](#source-2)
 
+[FACT] Graphical Mermaid tiles use the same pane limit and 24-bit placeholder
+filter. The host gives a tile's replacement the same token and order. The
+private channel carries chunked source and crop controls. Raster bytes stay
+with the terminal owner. [10](#source-10)
+
 ## Sources
 
-1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L291) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
+1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L292) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
 2. <a id="source-2"></a> [frames.go](../../internal/tui/frames.go#L53-L122) — `consoleDisplayFrame`, `sessionFrame`, `filterImages`; `View` captures in tui.go.
 3. <a id="source-3"></a> [image_filter_test.go](../../internal/tui/image_filter_test.go#L1) — owner, forging pane, console, composed view, release and a placeholder title; `emulator.Title` and the browser popup URL use `NeutralizeText`.
-4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L370) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
+4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L416) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
 5. <a id="source-5"></a> [session.go](../../internal/tui/term/session.go#L666-L698) — `Options.OnImage`, channel setup in `Start`, reader, close in `pump`, `SendImage`, `QueueImage` and the per-pane writer; image_channel_test.go with a real child.
 6. <a id="source-6"></a> [detect.go](../../internal/chatimage/detect.go#L1) — `ParseTerminalVersion`, `Terminal.Supported`, `Probe`; ids.go `IDs`; detect_test.go.
 7. <a id="source-7"></a> [image_probe.go](../../internal/tui/image_probe.go#L1) — `startImageProbe`, `imageProbeMsg`, `checkImageProbe`, `imagesSupported`; image_probe_test.go.
 8. <a id="source-8"></a> [host_geometry.go](../../internal/tui/host_geometry.go#L40) — `acceptHostCellSize` re-checks the probe.
 9. <a id="source-9"></a> [image_broker.go](../../internal/tui/image_broker.go#L1) — `paneImageHandler` (config/tui.go `ImagesEnabled`), `imageHandler`, `sendImage`, `syncImages`, `answerPreview`; `Registry.ReleaseToken`; `Session.SendImage` deadline; chat_view.go claim; image_broker_test.go.
+10. <a id="source-10"></a> [Diagram broker](../../internal/tui/diagram_image.go#L1).

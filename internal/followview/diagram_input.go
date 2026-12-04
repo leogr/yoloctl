@@ -18,7 +18,16 @@ func (m *Model) diagramAction(action markdownview.Action) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	var cmd tea.Cmd
 	switch action.Extra {
+	case "image":
+		position.Source = false
+		m.diagramPan = markdownview.DiagramPan{ID: action.Value}
+		cmd = m.diagramImages.Open(action.Value, m.view.drawn.sources[action.Value], markdownview.DiagramWidth(m.width),
+			markdownview.DiagramImageRows(m.bodyHeight()), m.dark)
+	case "zoom-in", "zoom-out", "fit", "actual":
+		m.diagramPan = markdownview.DiagramPan{ID: action.Value}
+		return m.diagramImages.Zoom(action.Value, action.Extra, .5, .5)
 	case "pan":
 		if m.diagramPan.ID == action.Value {
 			m.diagramPan = markdownview.DiagramPan{}
@@ -26,11 +35,12 @@ func (m *Model) diagramAction(action markdownview.Action) tea.Cmd {
 			m.diagramPan = markdownview.DiagramPan{ID: action.Value}
 		}
 	case "source", "text":
+		cmd = m.diagramImages.Close(action.Value)
 		position.Source = action.Extra == "source"
 		m.diagramPan = markdownview.DiagramPan{ID: action.Value}
 	}
 	m.diagramPosition[action.Value] = position
-	return m.refreshDiagram()
+	return tea.Batch(cmd, m.refreshDiagram())
 }
 
 func (m *Model) panDiagram(dx, dy int) tea.Cmd {
@@ -41,6 +51,9 @@ func (m *Model) panDiagram(dx, dy int) tea.Cmd {
 	position, ok := m.diagramPosition[id]
 	if !ok || position.Source {
 		return nil
+	}
+	if m.diagramImages.HasTile(id) {
+		return m.diagramImages.Pan(id, dx, dy)
 	}
 	position.Column += dx
 	position.Row += dy
@@ -66,6 +79,9 @@ func (m *Model) diagramKey(key tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return m.diagramAction(markdownview.Action{Kind: markdownview.IntentDiagram, Value: id, Extra: mode}), true
 	}
+	if zoom := markdownview.DiagramZoomKey(stroke); zoom != "" && m.diagramImages.HasTile(id) {
+		return m.diagramImages.Zoom(id, zoom, .5, .5), true
+	}
 	if dx, dy, ok := markdownview.DiagramNudge(stroke); ok && !position.Source {
 		return m.panDiagram(dx, dy), true
 	}
@@ -86,6 +102,11 @@ func (m *Model) diagramMouse(msg tea.MouseMsg) (tea.Cmd, bool) {
 		if row.Line < len(m.view.doc.Lines) && mo.X >= 0 && mo.X < markdownview.RunsWidth(m.method, row.Runs) {
 			line := m.view.doc.Lines[row.Line]
 			id, canvas = line.DiagramID, line.Diagram > 0
+			if canvas && id == m.diagramPan.ID && line.DiagramTileRow > 0 {
+				if cmd, ok := m.diagramImages.ZoomWheel(msg, id, mo.X-markdownview.CardPad(m.width), line.DiagramTileRow-1); ok {
+					return cmd, true
+				}
+			}
 		}
 	}
 	dx, dy, handled := m.diagramPan.Mouse(msg, id, canvas)

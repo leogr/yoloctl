@@ -75,7 +75,7 @@ func probedImages(t *testing.T, read func(context.Context, string, chatimage.Fra
 	}
 	cmd, ok := img.update(uv.CellSizeEvent{Width: 10, Height: 20})
 	_, msgs := runStandalone(cmd)
-	want := chatui.PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: chatimage.MaxPreviewCells, MaxRows: chatimage.MaxPreviewCells}
+	want := chatui.PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: chatimage.MaxPreviewCells, MaxRows: chatimage.MaxPreviewCells, Pixels: chatimage.CellPixels{Width: 10, Height: 20}}
 	if !ok || len(msgs) != 1 || msgs[0] != want {
 		t.Fatalf("capability %v", msgs)
 	}

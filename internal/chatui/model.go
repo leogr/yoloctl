@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/timefmt"
@@ -228,8 +229,9 @@ type SessionMsg struct {
 // acceptance alone must not return Confirmed. Copy/OpenLink are explicit user
 // actions and must apply the outer host's clipboard/browser policy.
 type Options struct {
-	Now     func() time.Time // nil uses time.Now for display clocks
-	Context context.Context
+	DiagramControl func(chatimage.Frame) tea.Cmd
+	Now            func() time.Time // nil uses time.Now for display clocks
+	Context        context.Context
 	// Commands gives each ```yoloctl command fence its card (the command as
 	// it would be typed, and a Show chip); nil keeps them as code cards. It
 	// must not block or do I/O.
@@ -383,7 +385,8 @@ const (
 
 // Model implements tea.Model. Feed transport messages via the hosting program.
 type Model struct {
-	pins pinView
+	diagramImages markdownview.DiagramImages
+	pins          pinView
 	// commandGen counts redraws of the command cards' chips (their targets
 	// were read again), in every channel; it is part of each body's cache key.
 	commandGen uint64
@@ -791,12 +794,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if before != m.cur {
 		m.pinChannelSelected()
 	}
-	return m, tea.Batch(cmd, m.settlePinReference(), m.settleReferencePreviews(), m.settlePins(), m.settleStatus())
+	return m, tea.Batch(cmd, m.syncDiagramImages(), m.settlePinReference(), m.settleReferencePreviews(), m.settlePins(), m.settleStatus())
 }
 
 func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 	if !yourCallInert(msg) {
 		m.yourCallKept = nil // anything else may change what the scan reads
+	}
+	if cmd, handled := m.updateDiagramImages(msg); handled {
+		return cmd
 	}
 	answeredAuto := m.answersAutomatic(msg)
 	previewCmd, handled := m.previewUpdate(msg)
@@ -1450,8 +1456,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return cmd
 		}
 	}
-	if m.diagramKey(k) {
-		return nil
+	if cmd, handled := m.diagramKey(k); handled {
+		return cmd
 	}
 	// Text-only/extended events are committed data, including payloads that
 	// spell a command name. Printable text with Shift is data too.

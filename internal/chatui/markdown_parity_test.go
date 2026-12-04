@@ -51,7 +51,7 @@ func TestMarkdownFrozenParity(t *testing.T) {
 // Command marks the rows a ```yoloctl command card adds and Card names the
 // card a row belongs to; the frozen inputs have no card, so both are left
 // out while zero too.
-var mermaidFields = map[string]bool{"Diagram": true, "DiagramID": true, "DiagramClipped": true, "DiagramFirst": true, "DiagramLast": true, "QuoteDepth": true, "Hidden": true, "Breaks": true, "Command": true, "Card": true}
+var mermaidFields = map[string]bool{"Diagram": true, "DiagramID": true, "DiagramTileRow": true, "DiagramCopy": true, "DiagramClipped": true, "DiagramFirst": true, "DiagramLast": true, "QuoteDepth": true, "Hidden": true, "Breaks": true, "Command": true, "Card": true}
 
 // Snapshot field spelling is case-insensitive so exporting the same pure data
 // does not count as a rendering change. Numeric enums, nil/empty distinctions,

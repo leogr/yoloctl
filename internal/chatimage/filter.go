@@ -19,6 +19,7 @@ type Placement struct {
 	Order      uint64 // assigned when first placed and retained on refit
 	Request    uint64
 	Generation uint64
+	SourceHash string // set for a Mermaid diagram
 }
 
 // PlacePreview adds a placement to the owner's oldest-first list. When the
@@ -288,4 +289,31 @@ func NeutralizeText(s string) string {
 		out.WriteString(inert)
 	}
 	return out.String()
+}
+
+// ReplaceDiagram changes only the tile named by its host-issued token and
+// source identity. The replacement keeps its slot in the eviction order.
+func ReplaceDiagram(list []Placement, token, sourceHash string, next Placement) ([]Placement, Placement, bool) {
+	for i, old := range list {
+		if old.Token == token && old.SourceHash != "" && old.SourceHash == sourceHash {
+			next.Order, next.Token, next.SourceHash = old.Order, old.Token, old.SourceHash
+			out := slices.Clone(list)
+			out[i] = next
+			return out, old, true
+		}
+	}
+	return list, Placement{}, false
+}
+
+func (r *Registry) ReplaceDiagram(owner any, token, sourceHash string, next Placement, chip string) (Placement, bool) {
+	r.mu.Lock()
+	list, old, ok := ReplaceDiagram(r.active[owner], token, sourceHash, next)
+	if ok {
+		r.active[owner] = list
+	}
+	r.mu.Unlock()
+	if ok {
+		r.ledger.Remember(next.ID, chip)
+	}
+	return old, ok
 }

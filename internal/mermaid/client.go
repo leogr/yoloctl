@@ -331,6 +331,15 @@ func readWorkerResponse(in io.Reader, req request, method ansi.Method) (response
 	if resp.Version != protocol || resp.Artifact != req.Artifact || resp.ID != req.ID || resp.Result.FittedTopDown && !req.FitTopDown {
 		return resp, errProtocol
 	}
+	if resp.Raster != nil {
+		if req.Raster == nil {
+			return resp, errProtocol
+		}
+		return readRaster(in, req, resp)
+	}
+	if req.Raster != nil && resp.Result.Status == OK {
+		return resp, errProtocol
+	}
 	if req.Natural && resp.Result.Status == OK && resp.Grid != nil {
 		resp.Result, err = readGrid(in, resp, method)
 		return resp, err

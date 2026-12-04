@@ -45,8 +45,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if m.overlay == nil && m.yourCall == nil && !m.source && m.diagramMouse(msg) {
-		return nil
+	if m.overlay == nil && m.yourCall == nil && !m.source {
+		if cmd, handled := m.diagramMouse(msg); handled {
+			return cmd
+		}
 	}
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
@@ -345,7 +347,7 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		if act.Kind != actNone && act == d.act && d.generation == m.generation {
 			if act.Kind == markdownview.IntentDiagram {
 				if ref, ok := m.fenceOf(row); ok {
-					m.diagramAction(ref, act)
+					return m.diagramAction(ref, act)
 				}
 				return nil
 			}

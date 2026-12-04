@@ -79,7 +79,7 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 1. <a id="source-1"></a> [Layout](../../internal/tui/panes/layout.go#L1-L989) — `Pane`, `Layout`, `CanSplit`, `Split`, `Remove`, `ToggleZoom`, `Equalize`, `Resize`, `MoveFocus`, `FocusNext`, `SwapFocused`, `ResizeFocused`, `At`.
 2. <a id="source-2"></a> [Tabs](../../internal/tui/tabs/tabs.go#L1-L256) — `Tab.Layout`, `Focused`, `CloseCurrent`, `ClosePane`, `Owner`, `Select`.
 3. <a id="source-3"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L1) — geometry, refusal, focus, resize, removal, hit-testing.
-4. <a id="source-4"></a> [Per-pane geometry and focus](../../internal/tui/host_geometry.go#L60-L94) — `resizeSurfaces`, `laidOut` (pane rectangles on demand), `layoutTab` (also resizes sessions); `syncFocus` and `eachPane` in frames.go; `closeFocusedPane`, `startPane` in tui.go.
+4. <a id="source-4"></a> [Per-pane geometry and focus](../../internal/tui/host_geometry.go#L61-L95) — `resizeSurfaces`, `laidOut` (pane rectangles on demand), `layoutTab` (also resizes sessions); `syncFocus` and `eachPane` in frames.go; `closeFocusedPane`, `startPane` in tui.go.
 5. <a id="source-5"></a> [Pane composition](../../internal/tui/tui.go#L2075-L2126) — `composePanes` and the divided and undivided rendering paths in `View`.
 6. <a id="source-6"></a> [Composer](../../internal/tui/panes/compose.go#L1-L349) — `Compose`, `placeRow`, `drawBorders`, `renderRow`; goldens in panes/testdata via compose_test.go.
 7. <a id="source-7"></a> [Selection rows](../../internal/tui/selection.go#L124) — `selectionLines` per pane frame.

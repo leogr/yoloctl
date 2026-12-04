@@ -47,6 +47,7 @@ type Prepared struct {
 	Cols, Rows int
 	Format     string // what was decoded: FormatPNG, FormatJPEG or FormatGIF
 	Animated   bool   // a GIF with more than one frame; its first is shown
+	Tile       *DiagramTile
 }
 
 // Prepare checks the dimensions before a single full decode and fits the

@@ -60,6 +60,8 @@ type diagramWakeMsg struct{ wake *diagramWake }
 // drawing is an immutable diagram snapshot for the layout job. Layout can
 // consult the renderer cache, but only the model dispatches work.
 type drawing struct {
+	images   markdownview.DiagramImageSnapshot
+	dark     bool
 	renderer Renderer
 	attempts map[renderKey]diagramAttempt
 	now      func() time.Time
@@ -70,6 +72,7 @@ type drawing struct {
 }
 
 type drawResult struct {
+	sources     map[string]string
 	diagrams    []markdownview.Diagram // source occurrence order
 	attempts    map[renderKey]diagramAttempt
 	order       []renderKey // distinct, eligible keys in source order
@@ -80,6 +83,7 @@ type drawResult struct {
 func (d drawing) draw(sources []string, width int, method ansi.Method) drawResult {
 	out := drawResult{
 		diagrams: make([]markdownview.Diagram, len(sources)),
+		sources:  make(map[string]string),
 		attempts: make(map[renderKey]diagramAttempt),
 		position: make(map[string]markdownview.DiagramPosition),
 	}
@@ -141,9 +145,11 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 			if !position.Source {
 				diagram.Note = grid.Note()
 			}
+			diagram = d.images.Present(id, diagram, key.width, markdownview.DiagramImageRows(d.height), d.dark)
 			out.diagrams[i] = diagram
 			if diagram.Controls.ID != "" {
 				out.position[id] = position
+				out.sources[id] = source
 			}
 		default:
 			out.diagrams[i].Note = notePrefix + grid.Note() + noteSuffix

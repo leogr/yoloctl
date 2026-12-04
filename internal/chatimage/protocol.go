@@ -73,9 +73,10 @@ type Frame struct {
 	// capability: the largest preview area; preview: MaxCols×MaxRows is
 	// the area the pane can show, which the preview fits inside without
 	// enlarging the image.
-	Supported bool `json:"supported,omitempty"`
-	MaxCols   int  `json:"max_cols,omitempty"`
-	MaxRows   int  `json:"max_rows,omitempty"`
+	Supported bool       `json:"supported,omitempty"`
+	MaxCols   int        `json:"max_cols,omitempty"`
+	MaxRows   int        `json:"max_rows,omitempty"`
+	Pixels    CellPixels `json:"pixels,omitzero"`
 
 	// preview: the authenticated message's identities and artifact tuple.
 	RoomID    string `json:"room_id,omitempty"`
@@ -111,6 +112,10 @@ type Frame struct {
 	// view): a person's request ends an automatic read in flight.
 	Auto bool `json:"auto,omitempty"`
 
+	Diagram *DiagramTransfer `json:"diagram,omitempty"`
+	Chunk   *[]byte          `json:"chunk,omitempty"`
+	Tile    *DiagramTile     `json:"tile,omitempty"`
+
 	// error
 	Code string `json:"code,omitempty"`
 }
@@ -129,8 +134,9 @@ func (f Frame) Validate() error {
 	var allowed map[string]bool
 	switch f.Op {
 	case OpCapability:
-		allowed = set("Generation", "Supported", "MaxCols", "MaxRows")
-		if f.Generation == 0 || f.Supported && (f.MaxCols < 1 || f.MaxCols > 512 || f.MaxRows < 1 || f.MaxRows > 256) {
+		allowed = set("Generation", "Supported", "MaxCols", "MaxRows", "Pixels")
+		if f.Generation == 0 || f.Supported && (f.MaxCols < 1 || f.MaxCols > 512 || f.MaxRows < 1 || f.MaxRows > 256) ||
+			f.Pixels != (CellPixels{}) && (!f.Supported || !f.Pixels.Known()) {
 			return errors.New("invalid image capability")
 		}
 	case OpPreview:
@@ -172,11 +178,29 @@ func (f Frame) Validate() error {
 		if !validChip(f.Chip) {
 			return errors.New("image preview needs a printable chip of at most 512 bytes")
 		}
+	case OpDiagram:
+		allowed = set("Generation", "Request", "Token", "MaxCols", "MaxRows", "Diagram")
+		if f.Generation == 0 || f.Request == 0 || f.Token != "" && !validToken(f.Token) ||
+			f.MaxCols < 1 || f.MaxCols > MaxPreviewCells || f.MaxRows < 1 || f.MaxRows > MaxPreviewCells ||
+			f.Diagram == nil || f.Diagram.Size < 1 || f.Diagram.Size > MaxDiagramSource ||
+			!chatstream.ValidArtifactHash(f.Diagram.Hash) || !f.Diagram.View.Valid() {
+			return errors.New("invalid diagram request")
+		}
+	case OpDiagramChunk:
+		allowed = set("Request", "Chunk")
+		if f.Request == 0 || f.Chunk == nil || len(*f.Chunk) < 1 || len(*f.Chunk) > diagramChunkSize {
+			return errors.New("invalid diagram source chunk")
+		}
+	case OpDiagramEnd, OpDiagramCancel:
+		allowed = set("Request")
+		if f.Request == 0 {
+			return errors.New("diagram transfer needs a request")
+		}
 	case OpReady:
-		allowed = set("Generation", "Request", "Token", "ID", "Cols", "Rows", "Format", "Animated", "Order")
+		allowed = set("Generation", "Request", "Token", "ID", "Cols", "Rows", "Format", "Animated", "Order", "Tile")
 		if f.Generation == 0 || f.Request == 0 || !validToken(f.Token) || f.ID == 0 || f.ID > 0xffffff ||
 			f.Cols < 1 || f.Cols > 512 || f.Rows < 1 || f.Rows > 256 || !validFormat(f.Format) ||
-			f.Animated && f.Format != FormatGIF {
+			f.Animated && f.Format != FormatGIF || f.Tile != nil && (f.Format != FormatPNG || !f.Tile.Valid()) {
 			return errors.New("invalid image ready")
 		}
 	case OpError:
@@ -219,13 +243,14 @@ func set(names ...string) map[string]bool {
 func (f Frame) present() map[string]bool {
 	return map[string]bool{
 		"Generation": f.Generation != 0, "Request": f.Request != 0,
-		"Supported": f.Supported, "MaxCols": f.MaxCols != 0, "MaxRows": f.MaxRows != 0,
+		"Supported": f.Supported, "MaxCols": f.MaxCols != 0, "MaxRows": f.MaxRows != 0, "Pixels": f.Pixels != (CellPixels{}),
 		"RoomID": f.RoomID != "", "DiskID": f.DiskID != "", "HumanID": f.HumanID != "", "ChannelID": f.ChannelID != "",
 		"Channel": f.Channel != "", "MessageID": f.MessageID != "", "Artifact": f.Artifact != "",
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",
 		"Token": f.Token != "", "ID": f.ID != 0, "Cols": f.Cols != 0, "Rows": f.Rows != 0,
 		"Code": f.Code != "", "Format": f.Format != "", "Animated": f.Animated, "Auto": f.Auto,
 		"Source": f.Source != "", "Path": f.Path != "", "Order": f.Order != 0,
+		"Diagram": f.Diagram != nil, "Chunk": f.Chunk != nil, "Tile": f.Tile != nil,
 	}
 }
 
@@ -286,6 +311,15 @@ func NewConn(rw io.ReadWriter, host bool) *Conn {
 // Send validates and writes one frame this end may send.
 func (c *Conn) Send(f Frame) error {
 	f.V = ProtocolVersion
+	if f.Op == OpDiagram && !c.host {
+		return c.sendDiagram(f)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sendFrame(f)
+}
+
+func (c *Conn) sendFrame(f Frame) error {
 	if FromHost(f.Op) != c.host {
 		return fmt.Errorf("chatimage: %s is not sent by this end", f.Op)
 	}
@@ -301,9 +335,7 @@ func (c *Conn) Send(f Frame) error {
 	}
 	buf := make([]byte, 4, 4+len(raw))
 	binary.BigEndian.PutUint32(buf, uint32(len(raw)))
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	_, err = c.rw.Write(append(buf, raw...))
+	_, err = io.Copy(c.rw, bytes.NewReader(append(buf, raw...)))
 	return err
 }
 
@@ -311,6 +343,20 @@ func (c *Conn) Send(f Frame) error {
 // ErrFraming for anything malformed, oversized, of the wrong direction or
 // invalid.
 func (c *Conn) Receive() (Frame, error) {
+	f, err := c.receiveFrame()
+	if err != nil {
+		return Frame{}, err
+	}
+	switch f.Op {
+	case OpDiagram:
+		return c.readDiagram(f)
+	case OpDiagramChunk, OpDiagramEnd:
+		return Frame{}, ErrFraming
+	}
+	return f, nil
+}
+
+func (c *Conn) receiveFrame() (Frame, error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(c.rw, hdr[:]); err != nil {
 		if errors.Is(err, io.EOF) {

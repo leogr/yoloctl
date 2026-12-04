@@ -27,6 +27,7 @@ func newFollowImages(ctx context.Context, nav filelink.Context, limit int) *stan
 // configureFollow installs Follow's picture callbacks, the program's send
 // and the wrapper that sees every message first and filters every frame.
 func (img *standaloneImages) configureFollow(opts *followview.Options) {
+	opts.DiagramControl = standaloneDiagramControl
 	opts.PreviewImage = func(r followview.PictureRequest) tea.Cmd {
 		req := chatui.PreviewRequest{Request: r.Request, Generation: r.Generation, Path: r.Path, Chip: r.Caption, Cols: r.Cols, Rows: r.Rows}
 		return func() tea.Msg { return standalonePreviewRequest(chatstream.Header{}, req) }
@@ -44,9 +45,9 @@ func (img *standaloneImages) configureFollow(opts *followview.Options) {
 func followPictureMsg(msg tea.Msg) tea.Msg {
 	switch m := msg.(type) {
 	case chatui.PreviewCapabilityMsg:
-		return followview.PictureCapabilityMsg{Supported: m.Supported, Generation: m.Generation, MaxCols: m.MaxCols, MaxRows: m.MaxRows}
+		return followview.PictureCapabilityMsg{Supported: m.Supported, Generation: m.Generation, MaxCols: m.MaxCols, MaxRows: m.MaxRows, Pixels: m.Pixels}
 	case chatui.PreviewReadyMsg:
-		return followview.PictureReadyMsg{Request: m.Request, Generation: m.Generation, Token: m.Token, ID: m.ID, Cols: m.Cols, Rows: m.Rows, Format: m.Format, Animated: m.Animated}
+		return followview.PictureReadyMsg{Request: m.Request, Generation: m.Generation, Token: m.Token, ID: m.ID, Cols: m.Cols, Rows: m.Rows, Format: m.Format, Animated: m.Animated, Tile: m.Tile}
 	case chatui.PreviewErrorMsg:
 		return followview.PictureErrorMsg{Request: m.Request, Code: m.Code, Token: m.Token}
 	}

@@ -57,6 +57,7 @@ recipe are separate release materials.
 		"LICENSES/AIRC-MIT.txt",
 		"internal/auditplugin/embedded/NOTICES.txt",
 		"third_party/mermaid-text/LICENSE",
+		"third_party/mermaid-graphics/fonts/OFL.txt",
 		"internal/terminal/wasm/LICENSE-ghostty",
 		"internal/terminal/wasm/LICENSE-uucode",
 		"internal/terminal/wasm/LICENSE-zig",
@@ -73,12 +74,12 @@ recipe are separate release materials.
 			return nil, err
 		}
 	}
-	for _, dir := range []string{"third_party/mermaid-text/licenses", "LICENSES/openshell-runtime"} {
+	for _, dir := range []string{"third_party/mermaid-text/licenses", "third_party/mermaid-graphics/licenses", "LICENSES/openshell-runtime"} {
 		err := fs.WalkDir(project, dir, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
 			}
-			if name == "third_party/mermaid-text/licenses/manifest.json" {
+			if dir != "LICENSES/openshell-runtime" && path.Base(name) == "manifest.json" {
 				return nil
 			}
 			return writeSection(project, name, name)

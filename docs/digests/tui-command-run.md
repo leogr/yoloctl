@@ -81,10 +81,10 @@ and says nothing was run. [9](#source-9) [10](#source-10)
 1. <a id="source-1"></a> [The list](../../cmd/yoloctl/presenter_run.go#L124) — `runLines`, `checkRunLine`, `parseRunLine`, `runArgv`; tests in presenter_run_test.go.
 2. <a id="source-2"></a> [The card](../../cmd/yoloctl/presenter_observe.go#L238) — `presenterRun.card`, `presenterRun.shown`, `newPresenterRun`; `DisplayLine.Card` in internal/markdownview/body.go, `CommandsShown` in both views; tests in presenter_observe_test.go.
 3. <a id="source-3"></a> [Window disk](../../internal/tui/space_switch.go#L50) — `childEnv`, `termio.WindowDiskEnv`; tests in internal/tui/present_test.go.
-4. <a id="source-4"></a> [Snapshot disk](../../internal/followview/model.go#L121) — `commandsFor`, `Snapshot.Disk`, `VMAccess.Disk`; `followVMReader` in cmd/yoloctl/follow.go; tests in run_test.go.
+4. <a id="source-4"></a> [Snapshot disk](../../internal/followview/model.go#L123) — `commandsFor`, `Snapshot.Disk`, `VMAccess.Disk`; `followVMReader` in cmd/yoloctl/follow.go; tests in run_test.go.
 5. <a id="source-5"></a> [The verdict](../../cmd/yoloctl/presenter_run.go#L787) — `verdictRunTarget`, `observeRunTargets`, `runControllerRunTarget`; `runObservation` in presenter_observe.go.
 6. <a id="source-6"></a> [Request](../../internal/termio/tabrequest.go#L129) — `ValidatePresent`, `PresentRequestFits`.
 7. <a id="source-7"></a> [TUI](../../internal/tui/present.go#L51) — `handlePresentRequest`, `startPaneWith`; `viewActionForPane` in reattach.go; tests in present_test.go.
-8. <a id="source-8"></a> [Views](../../internal/chatui/model.go#L1898) — `runChipIn`, the run action; Follow's `activateChipAt` and release check; tests in internal/chatui/run_test.go and internal/followview/run_test.go.
+8. <a id="source-8"></a> [Views](../../internal/chatui/model.go#L1904) — `runChipIn`, the run action; Follow's `activateChipAt` and release check; tests in internal/chatui/run_test.go and internal/followview/run_test.go.
 9. <a id="source-9"></a> [CLI](../../cmd/yoloctl/presenter_run.go#L69) — `claimPresent`, `checkPresentedCommand`, `presentRequest`, `admitPresentedRequest`; `Request.Present`, `Authorize` in internal/controller/protocol.go.
 10. <a id="source-10"></a> [Exec under the lock](../../cmd/yoloctl/space_operation.go#L310) — `validatePresentedBox`, `presentedExecRefusal`; tests in presenter_run_test.go.
