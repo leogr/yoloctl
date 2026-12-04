@@ -115,6 +115,7 @@ type LineSource struct {
 	// [Start, End) as other text, so a highlight maps exactly only from the
 	// first row's start (DiagramFirst) or to the last row's end (DiagramLast).
 	Diagram, DiagramFirst, DiagramLast bool
+	DiagramClipped                     bool
 }
 
 // QuoteLine is one line Quote inserts: source, or the selected text of a

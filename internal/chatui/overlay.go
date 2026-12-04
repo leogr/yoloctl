@@ -128,6 +128,7 @@ var helpSections = []struct {
 		{"Alt+Q  ❝ Quote", "Quote the highlighted part of one message in the draft at the cursor, as > lines of its original Markdown, and reply to that message. Uses no clipboard. Ctrl+Z removes the quote; a highlight that cuts formatting the view adds is refused (source view, Ctrl+S, quotes any part). Table Quote keeps selected cell text, separates cells with TAB and rows with newlines; use source view for original Markdown."},
 		{"Alt+Y  Ctrl+Shift+C", "Copy the selected message's original text"},
 		{"Alt+C", "Copy its first fenced code block"},
+		{"Alt+D", "Pan a visible Mermaid card · S switches Text/Source · Esc exits"},
 		{"Ctrl+O  click a link", "Open a web link with the host browser policy (seams.browser)"},
 		{"Copy reference  m:…", "Copies the selected message's shared reference. Click a reference to go to its message in its channel, highlighted, also when it is older than the messages shown; Esc goes back to where you clicked. msgid: and the full ID work the same. Loaded targets show as ↗ author: text… or ↗ #channel · author: text…. Copy and Quote keep the reference."},
 	}},

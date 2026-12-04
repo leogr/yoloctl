@@ -68,13 +68,15 @@ type DisplayLine struct {
 	// Diagram is the fence (1-based) whose drawing this Code line is a row
 	// of, 0 otherwise.
 	Diagram int
+	// DiagramID identifies a scrollable drawing or its controls.
+	DiagramID string
 }
 
 // drawDiagram replaces the code lines of the fence opened at out[opener]
 // with its drawing rows. Each row maps to the fence's whole content as one
 // unit: a Quote that covers the drawing from its first row's start to its
 // last row's end quotes the exact fence; anything partial is inexact.
-func drawDiagram(out []DisplayLine, opener, fence int, rows []string, theme spaceview.Theme, srcs *[]LineSource, openerSrcs, closerAt int) []DisplayLine {
+func drawDiagram(out []DisplayLine, opener, fence int, diagram Diagram, theme spaceview.Theme, srcs *[]LineSource, openerSrcs, closerAt int) []DisplayLine {
 	out = out[:opener+1]
 	start, end := closerAt, closerAt
 	if srcs != nil {
@@ -83,14 +85,14 @@ func drawDiagram(out []DisplayLine, opener, fence int, rows []string, theme spac
 		end = max(start, closerAt-1)
 	}
 	style := spaceview.Style{FG: theme.Text, BG: CodeCard(theme)}
-	for k, row := range rows {
-		out = append(out, DisplayLine{Text: row, Code: true, Diagram: fence, Pieces: []Piece{{End: len(row), Style: style}}})
+	for k, row := range diagram.Lines {
+		out = append(out, DisplayLine{Text: row, Code: true, Diagram: fence, DiagramID: diagram.Controls.ID, Pieces: []Piece{{End: len(row), Style: style}}})
 		if srcs != nil {
 			m := &SourceMap{Units: [][2]int{{start, end}}, Lo: start, Hi: end, At: make([]int, len(row))}
 			for i := range m.At {
 				m.At[i] = -1
 			}
-			*srcs = append(*srcs, LineSource{Start: start, End: end, Src: m, Fence: fence, DiagramFirst: k == 0, DiagramLast: k == len(rows)-1, Diagram: true})
+			*srcs = append(*srcs, LineSource{Start: start, End: end, Src: m, Fence: fence, DiagramFirst: k == 0 && !diagram.Clipped, DiagramLast: k == len(diagram.Lines)-1 && !diagram.Clipped, Diagram: true, DiagramClipped: diagram.Clipped})
 		}
 	}
 	return out
@@ -392,7 +394,14 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 									*srcs = (*srcs)[:openerSrcs]
 								}
 							} else if len(d.Lines) > 0 {
-								out = drawDiagram(out, opener, fences, d.Lines, theme, srcs, openerSrcs, at)
+								out = drawDiagram(out, opener, fences, d, theme, srcs, openerSrcs, at)
+							}
+							if d.Controls.ID != "" {
+								out[opener].DiagramID, dl.DiagramID = d.Controls.ID, d.Controls.ID
+								out = append(out, diagramControlLine(d.Controls, theme))
+								if srcs != nil {
+									*srcs = append(*srcs, LineSource{Start: at, End: at, Fence: fences})
+								}
 							}
 						}
 					}
@@ -1103,7 +1112,7 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		switch {
 		case tbl != nil && fitted != nil:
 			rows = append(rows, fitted[n-first]...)
-		case dl.Command:
+		case dl.Command || dl.Fence == FenceNone && dl.Decor && dl.DiagramID != "":
 			// Wrapped, never cut; not copyable text; the chip keeps its action.
 			for _, r := range WrapRanges(wm, dl.Text, textWidth, true) {
 				runs := CloneRuns(prefix)
@@ -1226,7 +1235,7 @@ func CodeCards(wm ansi.Method, lines []DisplayLine, width int) []int {
 		if lines[n].Block != "" {
 			inner += CopyGap(lines[n].Text) + wm.StringWidth(CopyLabel)
 		}
-		for end < len(lines) && lines[end].Code {
+		for end < len(lines) && (lines[end].Code || lines[end].Fence == FenceNone && lines[end].Decor && lines[end].DiagramID != "") {
 			inner = max(inner, wm.StringWidth(lines[end].Text))
 			end++
 		}

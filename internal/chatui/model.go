@@ -1450,6 +1450,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	if m.diagramKey(k) {
+		return nil
+	}
 	// Text-only/extended events are committed data, including payloads that
 	// spell a command name. Printable text with Shift is data too.
 	if k.Text != "" && (k.Code == 0 || k.Code == tea.KeyExtended || k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModMeta|tea.ModHyper) == 0) {

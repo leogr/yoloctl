@@ -403,6 +403,8 @@ type Model struct {
 	diagramOrder    []renderKey
 	diagramActive   *diagramJob
 	diagramWake     *diagramWake
+	diagramPosition map[string]markdownview.DiagramPosition
+	diagramPan      markdownview.DiagramPan
 }
 
 // admissionsMsg carries link admissions that finished after their refresh
@@ -454,6 +456,8 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	maps.Copy(requested, m.observed)
 	maps.Copy(requested, m.checking)
 	top, height, following := m.top, m.bodyHeight(), m.following
+	draw.height, draw.position = height, maps.Clone(m.diagramPosition)
+	path := m.opts.Path
 	q.Previous = snapshot.Key
 	width, method, theme, source, format := m.width, m.method, m.theme, m.source, m.opts.Format
 	opened := map[followTableKey]bool{}
@@ -482,6 +486,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 				render = true
 			}
 			if render && (result.err == nil || snapshot.Key != "") {
+				draw.owner = fmt.Sprintf("%s\x00%d:%d:%d", path, result.snapshot.Device, result.snapshot.Inode, result.snapshot.Start)
 				// The view shows by its publish point even while links are
 				// still being checked; those stay inert until they are.
 				publishAt := m.now().Add(drawBudget)
@@ -649,7 +654,8 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.captureAnchor()
 		if markdownview.DiagramWidth(max(1, msg.Width)) != markdownview.DiagramWidth(max(1, m.width)) {
-			m.resetDiagrams()
+			m.cancelDiagram()
+			m.waitForDiagram(time.Time{})
 		}
 		m.width, m.height = width, height
 		m.gen++
@@ -755,9 +761,10 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.cancelDiagram()
-		attempt := m.diagramAttempts[msg.job.key]
-		attempt.result = msg.result
-		m.diagramAttempts[msg.job.key] = attempt
+		m.diagramAttempts[msg.job.key] = diagramAttempt{
+			fallback: m.diagramAttempts[msg.job.key].fallback,
+			result:   msg.result,
+		}
 		return m, tea.Batch(m.work(false, true), m.diagramCommands())
 	case diagramWakeMsg:
 		if msg.wake != m.diagramWake {
@@ -778,6 +785,9 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if m.linkPrompt != nil {
 			return m, m.browserKey(msg)
+		}
+		if cmd, ok := m.diagramKey(msg); ok {
+			return m, cmd
 		}
 		switch msg.String() {
 		case "q", "ctrl+c":
@@ -1004,7 +1014,7 @@ func (m *Model) commandChips() []markdownview.Action {
 	var chips []markdownview.Action
 	for _, row := range m.view.rows {
 		for _, run := range row.Runs {
-			if a := run.Act; (a.Kind == markdownview.IntentLocalFile && a.Extra != "" || a.Kind == markdownview.IntentImage || a.Kind == markdownview.IntentRun && a.Extra != "") && !slices.Contains(chips, a) {
+			if a := run.Act; (a.Kind == markdownview.IntentLocalFile && a.Extra != "" || a.Kind == markdownview.IntentImage || a.Kind == markdownview.IntentRun && a.Extra != "" || a.Kind == markdownview.IntentDiagram) && !slices.Contains(chips, a) {
 				chips = append(chips, a)
 			}
 		}
@@ -1179,6 +1189,9 @@ func (m *Model) pointAt(x, y int) (point, markdownview.Action, bool) {
 	return point{line: line, offset: min(lo, len(m.view.doc.Lines[line].Text))}, act, true
 }
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
+	if cmd, handled := m.diagramMouse(msg); handled {
+		return cmd
+	}
 	mouse := msg.Mouse()
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
@@ -1235,6 +1248,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			if ok && act == m.pressed && m.pressGen == m.gen && m.pressKey == m.snapshot.Key && m.selection.anchor == p && (act.Kind == markdownview.IntentURL || act.Kind == markdownview.IntentLocalFile || act.Kind == markdownview.IntentRun) {
 				return m.activateChipAt(act, p.line)
 			}
+			if ok && act.Kind == markdownview.IntentDiagram && act == m.pressed && m.selection.anchor == p {
+				return m.diagramAction(act)
+			}
 			if ok && act.Kind == markdownview.IntentImage && act == m.pressed && m.selection.anchor == p {
 				return m.togglePicture(act)
 			}
@@ -1268,6 +1284,10 @@ func (m *Model) View() tea.View {
 	a, b, selected := m.selectedBounds()
 	var shown []string // the command cards on screen
 	defer func() { m.reportShown(shown) }()
+	pan := markdownview.Action{Kind: markdownview.IntentDiagram, Value: m.diagramPan.ID, Extra: "pan"}
+	focused := func(run markdownview.Run) bool {
+		return run.Act.Kind != markdownview.IntentNone && (run.Act == m.chipFocus || run.Act == pan)
+	}
 	for y := range m.bodyHeight() {
 		i := m.top + y
 		var runs []markdownview.Run
@@ -1280,11 +1300,14 @@ func (m *Model) View() tea.View {
 					shown = append(shown, c)
 				}
 			}
-			if m.chipFocus.Kind != markdownview.IntentNone && slices.ContainsFunc(runs, func(run markdownview.Run) bool { return run.Act == m.chipFocus }) {
+			if (m.chipFocus.Kind != markdownview.IntentNone || m.diagramPan.ID != "") && slices.ContainsFunc(runs, focused) {
 				runs = slices.Clone(runs)
 				for j := range runs {
-					if runs[j].Act == m.chipFocus {
+					if focused(runs[j]) {
 						runs[j].Style.Bold, runs[j].Style.Underline = true, true
+					}
+					if runs[j].Act == pan {
+						runs[j].Style.BG = m.theme.Raised
 					}
 				}
 			}

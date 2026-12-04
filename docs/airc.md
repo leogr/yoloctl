@@ -72,6 +72,12 @@ and Ctrl+C twice quits. When the connection drops, the transcript shows a timed
 drafts and uncertain delivery marks. Resending is manual. Check history before
 resending anything marked uncertain.
 
+Large Mermaid drawings have an inline **Pan** control. Click it or use Alt+D
+to focus a visible card, then use the arrows, wheel, Shift-wheel or drag the
+drawing. Esc returns control to chat. **Source** shows that fence and **Text**
+restores its drawing position. `S` switches between them while focused.
+Copy code copies the original fence content.
+
 A shared `m:` reference in a message, or `msgid:` and the full ID, names one
 message for every client: clicking it shows that message if it is loaded in the
 current channel, or switches to the open channel that has it loaded and selects

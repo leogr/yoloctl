@@ -45,6 +45,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if m.overlay == nil && m.yourCall == nil && !m.source && m.diagramMouse(msg) {
+		return nil
+	}
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
 		m.answerClick = answerClick{}
@@ -340,6 +343,12 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		}
 		act := m.visibleReplyActionAt(m.transcriptAction(row, m.transcriptCol(mo.X)), mo.X, mo.Y)
 		if act.Kind != actNone && act == d.act && d.generation == m.generation {
+			if act.Kind == markdownview.IntentDiagram {
+				if ref, ok := m.fenceOf(row); ok {
+					m.diagramAction(ref, act)
+				}
+				return nil
+			}
 			if act.Kind == markdownview.IntentRun {
 				return m.runChipIn(act, row.key, row.line)
 			}

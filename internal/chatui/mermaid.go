@@ -53,8 +53,19 @@ type diagramState struct {
 	// transient are this viewport's busy/unavailable/internal outcomes by
 	// source and width: shown, not requested again until the next one.
 	transient map[diagramKey]mermaid.Result
+	cards     map[fenceRef]diagramCard
+	pan       markdownview.DiagramPan
+	panFence  fenceRef
 	at        viewport
 	moves     uint64 // counts the user's scrolls; layout changes never do
+}
+
+type diagramCard struct {
+	id       string
+	position markdownview.DiagramPosition
+	grid     mermaid.Result
+	method   ansi.Method
+	width    int // width at which the grid was resolved
 }
 
 type diagramKey struct {
@@ -96,15 +107,39 @@ func (m *Model) diagramFor(ref fenceRef, source string, width int) (markdownview
 		return markdownview.Diagram{}, false, false, class
 	}
 	key := diagramKey{source, markdownview.DiagramWidth(width)}
+	id := markdownview.DiagramID(ref.key, ref.occ, source)
+	card := s.cards[ref]
+	if card.id != id {
+		card = diagramCard{id: id}
+	}
 	r, ok := s.transient[key]
 	if !ok {
-		r, ok = m.opts.Mermaid.Lookup(source, key.width, m.widthMethod)
+		r, ok = mermaid.LookupViewport(m.opts.Mermaid, source, key.width, m.widthMethod)
+	}
+	pending := false
+	if !ok && card.grid.Status == mermaid.OK && card.method == m.widthMethod && (card.width == key.width || card.grid.Columns > 0) {
+		r, ok = card.grid, true
+		pending = card.width != key.width // show the retained crop while checking the new fit
 	}
 	switch {
 	case !ok:
 		return markdownview.Diagram{}, false, true, class
 	case r.Status == mermaid.OK:
-		return markdownview.Diagram{Lines: r.Lines, Note: r.Note()}, true, false, class
+		diagram, position := card.position.Crop(id, r.Lines, r.Columns, key.width, m.lastBodyHeight, m.widthMethod, s.pan.ID == id)
+		if !position.Source {
+			diagram.Note = r.Note()
+		}
+		if diagram.Controls.ID != "" || card.grid.Status == mermaid.OK {
+			if s.cards == nil {
+				s.cards = make(map[fenceRef]diagramCard)
+			}
+			card.grid, card.position = r, position
+			if !pending {
+				card.method, card.width = m.widthMethod, key.width
+			}
+			s.cards[ref] = card
+		}
+		return diagram, true, pending, class
 	default:
 		return markdownview.Diagram{Note: diagramPrefix + r.Note() + ")"}, true, false, class
 	}
@@ -115,6 +150,7 @@ func (m *Model) diagramFor(ref fenceRef, source string, width int) (markdownview
 func (m *Model) parseDiagrams(key, text string, width int, body *cachedBody, commandDisplay func(string) string) []displayLine {
 	body.fences, body.outcomes, body.pending, body.class, body.transient = nil, nil, nil, nil, nil
 	body.drawWidth = width
+	body.drawHeight = m.lastBodyHeight
 	lookup := func(source string) (markdownview.Diagram, bool) {
 		ref := fenceRef{key, len(body.fences)}
 		d, ok, pending, class := m.diagramFor(ref, source, width)
@@ -168,17 +204,20 @@ func diagramLookup(body cachedBody) func(string) (markdownview.Diagram, bool) {
 		}
 		d := body.outcomes[next]
 		next++
-		return d, d.Lines != nil || d.Note != ""
+		return d, d.Lines != nil || d.Note != "" || d.Controls.ID != ""
 	}
 }
 
 // diagramBySource shows a fragment's fences as the body drew them: a quoted
 // fence renders to the drawing its message shows.
 func diagramBySource(body cachedBody) func(string) (markdownview.Diagram, bool) {
+	next := 0
 	return func(source string) (markdownview.Diagram, bool) {
-		for i, s := range body.fences {
-			if s == source && body.outcomes[i].Lines != nil {
-				return body.outcomes[i], true
+		for i := next; i < len(body.fences); i++ {
+			if body.fences[i] == source {
+				next = i + 1
+				d := body.outcomes[i]
+				return d, d.Lines != nil || d.Controls.ID != ""
 			}
 		}
 		return markdownview.Diagram{}, false
@@ -232,6 +271,15 @@ func (m *Model) settleDiagrams() tea.Cmd {
 		s.eligible, s.tooMany = nil, nil
 	}
 	s.eligible, s.tooMany = m.visibleFences(rows[min(m.scroll, len(rows)):min(m.scroll+height, len(rows))], s.eligible, s.tooMany)
+	for ref, card := range s.cards {
+		body, exists := m.bodyCache[ref.key]
+		if !exists || ref.occ >= len(body.fences) || card.id != markdownview.DiagramID(ref.key, ref.occ, body.fences[ref.occ]) {
+			delete(s.cards, ref)
+		} else if !s.eligible[ref] && card.grid.Status != "" {
+			card.grid = mermaid.Result{}
+			s.cards[ref] = card
+		}
+	}
 	if m.rebuildDiagramBodies() {
 		return func() tea.Msg { return diagramSettleMsg{} }
 	}
@@ -295,7 +343,7 @@ func (m *Model) rebuildDiagramBodies() bool {
 			switch {
 			case stale:
 			case body.pending[occ]:
-				_, known := m.opts.Mermaid.Lookup(k.source, k.width, m.widthMethod)
+				_, known := mermaid.LookupViewport(m.opts.Mermaid, k.source, k.width, m.widthMethod)
 				stale = transient || known
 			case body.transient[occ]:
 				stale = !transient // its answer belongs to an earlier screen
@@ -422,7 +470,7 @@ func (m *Model) requestDiagram(rows []transcriptRow) tea.Cmd {
 		if ctx.Err() != nil {
 			return nil
 		}
-		return diagramResultMsg{job, renderer.Render(ctx, next.source, next.width, job.method)}
+		return diagramResultMsg{job, mermaid.RenderViewport(ctx, renderer, next.source, next.width, job.method)}
 	}
 	return func() tea.Msg {
 		if jobs == nil {

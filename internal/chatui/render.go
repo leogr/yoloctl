@@ -117,13 +117,14 @@ type cachedBody struct {
 	// shown, class when built, and whether an eligible drawing was missing;
 	// fenceAt maps display lines to occurrences; drawWidth is the body width
 	// the outcomes are for.
-	fences    []string
-	outcomes  []markdownview.Diagram
-	class     []int8
-	pending   []bool
-	transient []bool // showing a busy/unavailable/internal answer
-	fenceAt   []int
-	drawWidth int
+	fences     []string
+	outcomes   []markdownview.Diagram
+	class      []int8
+	pending    []bool
+	transient  []bool // showing a busy/unavailable/internal answer
+	fenceAt    []int
+	drawWidth  int
+	drawHeight int
 	// stale: rebuild at the next layout (dropBody); the old lines stay
 	// until then so a reading position can be carried over.
 	stale bool

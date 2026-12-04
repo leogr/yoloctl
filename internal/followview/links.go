@@ -20,6 +20,9 @@ type browserPrompt struct {
 // chip is remembered there, so the TUI's popup is withdrawn when that card
 // changes.
 func (m *Model) activateChipAt(a markdownview.Action, line int) tea.Cmd {
+	if a.Kind == markdownview.IntentDiagram {
+		return m.diagramAction(a)
+	}
 	if a.Kind == markdownview.IntentRun && m.opts.Run != nil {
 		if _, confirm := markdownview.RunConfirm(a.Extra); confirm {
 			m.confirmCount++

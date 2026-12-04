@@ -61,10 +61,10 @@ preparation so added integration tests are discoverable. Upstream and
 transitive notices, plus the pinned Rust standard-library notices, are retained
 beside the pins. [2](#source-2) [3](#source-3)
 
-[FACT] The fixed WASI command accepts one width argument from 1 through 4096
-and nonempty UTF-8 source read to the end of stdin (bounded only by the guest
-memory the Go owner grants). It delegates to
-`render_with_options` with strict width. An overflowing drawing shifts left by
+[FACT] The WASI command accepts a strict width from 1 through 4096 or
+`natural` for an unbudgeted layout in the authored direction. It reads nonempty
+UTF-8 source to the end of stdin under the guest memory budget and delegates to
+`render_with_options`. In strict-width mode, an overflowing drawing shifts left by
 only the missing columns if those columns are blank across its nonblank rows.
 Its rows and their relative positions are preserved. Exit 2 rejects
 input/arguments, 3 is a renderer error, 4 reports the width of the attempted

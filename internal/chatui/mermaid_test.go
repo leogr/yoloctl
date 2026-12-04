@@ -58,6 +58,53 @@ func (f *fakeDiagrams) Lookup(source string, width int, _ ansi.Method) (mermaid.
 
 func (f *fakeDiagrams) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.renders) }
 
+type resizeDiagrams struct {
+	fakeDiagrams
+	natural mermaid.Result
+}
+
+func (f *resizeDiagrams) Render(ctx context.Context, source string, width int, method ansi.Method) mermaid.Result {
+	result := f.fakeDiagrams.Render(ctx, source, width, method)
+	if width == 50 {
+		result = mermaid.Result{Status: mermaid.TooWide, NeedCols: 200}
+		f.cache[diagramKey{source, width}] = result
+	}
+	return result
+}
+
+func (f *resizeDiagrams) RenderNatural(context.Context, string, ansi.Method) mermaid.Result {
+	f.natural = mermaid.Result{Status: mermaid.OK, Columns: 200, Lines: []string{strings.Repeat("x", 200)}}
+	return f.natural
+}
+
+func (f *resizeDiagrams) LookupNatural(string, ansi.Method) (mermaid.Result, bool) {
+	return f.natural, f.natural.Status == mermaid.OK
+}
+
+func TestChatRefitsRetainedNaturalDiagramAfterResize(t *testing.T) {
+	f := &resizeDiagrams{}
+	m := diagramChat(t, &f.fakeDiagrams, 80, 24)
+	m.opts.Mermaid = f
+	arriveText(m, "a", chatFence(1))
+	settle(t, m, nil)
+	if body := m.bodyCache["server:a"]; !body.outcomes[0].Clipped || body.pending[0] {
+		t.Fatal("expected a settled crop at the first width")
+	}
+
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 140, Height: 24})
+	m.View()
+	preview := m.bodyCache["server:a"]
+	if !preview.pending[0] || !preview.outcomes[0].Clipped || len(preview.outcomes[0].Lines[0]) != 104 {
+		t.Fatalf("expected the resized crop during fitting: %+v", preview.outcomes[0])
+	}
+	settle(t, m, cmd)
+	body := m.bodyCache["server:a"]
+	if len(f.renders) != 2 || f.renders[1].width != 104 || body.pending[0] ||
+		body.outcomes[0].Clipped || !slices.Equal(body.outcomes[0].Lines, []string{"drawn n1"}) {
+		t.Fatalf("fit attempts %v, resized drawing %+v", f.renders, body.outcomes[0])
+	}
+}
+
 func chatFence(n int) string { return fmt.Sprintf("```mermaid\nflowchart LR\n n%d --> x\n```", n) }
 
 func diagramChat(t *testing.T, f *fakeDiagrams, width, height int) *Model {
@@ -231,7 +278,7 @@ func TestChatPartlyVisibleFenceCounts(t *testing.T) {
 	// A tall drawing at the bottom: the view follows; the fence is drawn.
 	drawings, _ := shownDiagrams(m)
 	body := m.bodyCache["server:a"]
-	if body.outcomes[0].Lines == nil || len(body.outcomes[0].Lines) != 30 {
+	if got := body.outcomes[0]; !got.Clipped || len(got.Lines) != max(1, m.lastBodyHeight/2) || !strings.Contains(got.Controls.Range, "/30") {
 		t.Fatalf("outcome %+v, drawings %q", body.outcomes[0], drawings)
 	}
 	// Scrolled to show only its first rows, it stays drawn.
@@ -239,6 +286,42 @@ func TestChatPartlyVisibleFenceCounts(t *testing.T) {
 	settle(t, m, cmd)
 	if body := m.bodyCache["server:a"]; body.outcomes[0].Lines == nil {
 		t.Fatal("a partly visible fence fell back")
+	}
+}
+
+func TestChatDiagramPansLocallyAndRestoresTextAfterSource(t *testing.T) {
+	f := &fakeDiagrams{rows: 30}
+	m := diagramChat(t, f, 100, 24)
+	arriveText(m, "a", chatFence(1))
+	settle(t, m, nil)
+	ref := fenceRef{"server:a", 0}
+	press := func(key tea.KeyPressMsg) {
+		_, cmd := m.Update(key)
+		settle(t, m, cmd)
+	}
+	press(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})
+	if m.diagrams.pan.ID != m.diagrams.cards[ref].id || m.diagrams.pan.ID == "" {
+		t.Fatal("Alt+D did not focus the displayed canvas")
+	}
+	// Lose the renderer cache while the card is open. Focused arrows affect
+	// only this occurrence and do not request work or move the transcript.
+	clear(f.cache)
+	start := m.scroll
+	press(tea.KeyPressMsg{Code: tea.KeyDown})
+	if got := m.diagrams.cards[ref]; got.position.Row != 1 || m.scroll != start || f.count() != 1 {
+		t.Fatalf("unexpected pan: row %d, transcript %d → %d, renders %d", got.position.Row, start, m.scroll, f.count())
+	}
+	press(tea.KeyPressMsg{Code: 's', Text: "s"})
+	if got := m.bodyCache[ref.key].outcomes[0]; !got.Controls.Source || got.Lines != nil {
+		t.Fatalf("source mode: %+v", got)
+	}
+	press(tea.KeyPressMsg{Code: 's', Text: "s"})
+	if got := m.bodyCache[ref.key].outcomes[0]; got.Controls.Source || !strings.HasPrefix(got.Controls.Range, "Rows 2–") {
+		t.Fatalf("text did not restore its position: %+v", got)
+	}
+	press(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.diagrams.pan.ID != "" || f.count() != 1 {
+		t.Fatalf("Esc left pan active or redrew the source: %q, %d renders", m.diagrams.pan.ID, f.count())
 	}
 }
 

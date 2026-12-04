@@ -1,5 +1,6 @@
 //! Fixed WASI command: UTF-8 source on stdin (read to its end), width in
-//! argv[1]. The Go owner supplies deadlines, guest-memory and output bounds;
+//! argv[1], or `natural` for a layout without a width budget. The Go owner
+//! supplies deadlines, guest-memory and output bounds;
 //! the guest memory limit also bounds the source this command can hold.
 #![forbid(unsafe_code)]
 
@@ -7,8 +8,12 @@ use std::io::{Read, Write};
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let width = match args.next().and_then(|s| s.parse::<usize>().ok()) {
-        Some(n @ 1..=4096) if args.next().is_none() => n,
+    let width = match args.next().as_deref() {
+        Some("natural") if args.next().is_none() => None,
+        Some(raw) if args.next().is_none() => match raw.parse::<usize>() {
+            Ok(n @ 1..=4096) => Some(n),
+            _ => std::process::exit(2),
+        },
         _ => std::process::exit(2),
     };
     let mut source = String::new();
@@ -16,8 +21,8 @@ fn main() {
         std::process::exit(2);
     }
     let options = mermaid_text::RenderOptions {
-        max_width: Some(width),
-        max_width_strict: true,
+        max_width: width,
+        max_width_strict: width.is_some(),
         ..Default::default()
     };
     match mermaid_text::render_with_options(&source, &options) {

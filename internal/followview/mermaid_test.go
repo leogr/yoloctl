@@ -105,6 +105,76 @@ func mermaidModel(t *testing.T, text string, r Renderer) *Model {
 	return m
 }
 
+func TestFollowDiagramDuplicateOccurrencesPanIndependently(t *testing.T) {
+	renderer := &fakeRenderer{rows: 30}
+	m := mermaidModel(t, fence(1)+"\n"+fence(1), renderer)
+	chips := m.commandChips()
+	if len(chips) != 4 || chips[0].Extra != "pan" || chips[2].Extra != "pan" || chips[0].Value == chips[2].Value {
+		t.Fatalf("two independent cards expected: %+v", chips)
+	}
+	press := func(key tea.KeyPressMsg) {
+		_, cmd := m.Update(key)
+		if cmd != nil {
+			applyWork(t, m, cmd)
+		}
+	}
+	press(tea.KeyPressMsg{Code: tea.KeyTab})
+	press(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.diagramPan.ID != chips[0].Value {
+		t.Fatal("first pan control was not keyboard reachable")
+	}
+	start := m.anchor
+	press(tea.KeyPressMsg{Code: tea.KeyDown})
+	if a, b := m.diagramPosition[chips[0].Value], m.diagramPosition[chips[2].Value]; a.Row != 1 || b.Row != 0 || renderer.freshRenders() != 1 || m.anchor != start {
+		t.Fatalf("pan moved both cards, the source anchor, or rendered again: %+v, %+v, %d → %d, %d renders", a, b, start, m.anchor, renderer.freshRenders())
+	}
+	press(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.diagramPan.ID != "" {
+		t.Fatal("Esc did not leave pan mode")
+	}
+}
+
+func TestFollowOutsidePressLeavesPanAndKeepsGesture(t *testing.T) {
+	for _, mode := range []string{"selection", "link"} {
+		t.Run(mode, func(t *testing.T) {
+			const prose = "select this text"
+			const url = "https://example.test/"
+			m := mermaidModel(t, fence(1)+"\n\n"+prose+"\n\n[open]("+url+")\n", &fakeRenderer{rows: 30})
+			var copied, opened string
+			m.opts.Copy = func(text string) tea.Cmd { copied = text; return nil }
+			m.opts.OpenLink = func(url string) tea.Cmd { opened = url; return nil }
+			applyWork(t, m, m.diagramAction(m.commandChips()[0]))
+
+			target := prose
+			if mode == "link" {
+				target = "open"
+			}
+			for y := range m.bodyHeight() {
+				r := m.top + y
+				if r >= len(m.view.rows) || m.view.doc.Lines[m.view.rows[r].Line].Text != target {
+					continue
+				}
+				m.mouse(tea.MouseClickMsg{X: 0, Y: y, Button: tea.MouseLeft})
+				if m.diagramPan.ID != "" || !m.drag {
+					t.Fatal("outside press did not leave Pan and start the ordinary gesture")
+				}
+				applyWork(t, m, m.work(false, true))
+				x := 0
+				if mode == "selection" {
+					x = len(prose)
+					m.mouse(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseLeft})
+				}
+				m.mouse(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+				if mode == "selection" && copied != prose || mode == "link" && opened != url {
+					t.Fatalf("outside gesture copied %q, opened %q", copied, opened)
+				}
+				return
+			}
+			t.Fatalf("missing visible fixture row %q", target)
+		})
+	}
+}
+
 type cachedWidthResults map[int]mermaid.Result
 
 func (r cachedWidthResults) Lookup(_ string, width int, _ ansi.Method) (mermaid.Result, bool) {
@@ -114,6 +184,31 @@ func (r cachedWidthResults) Lookup(_ string, width int, _ ansi.Method) (mermaid.
 
 func (r cachedWidthResults) Render(_ context.Context, _ string, width int, _ ansi.Method) mermaid.Result {
 	return r[width]
+}
+
+func TestFollowRefitsRetainedNaturalDiagramAfterResize(t *testing.T) {
+	const oldWidth, newWidth = 80, 140
+	const method = ansi.GraphemeWidth
+	source := "flowchart LR\n A --> B"
+	oldKey := renderKey{source, markdownview.DiagramWidth(oldWidth), method}
+	newKey := renderKey{source, markdownview.DiagramWidth(newWidth), method}
+	grid := mermaid.Result{Status: mermaid.OK, Columns: 200, Lines: []string{strings.Repeat("x", 200)}}
+	renderer := cachedWidthResults{}
+	d := drawing{renderer: renderer, now: time.Now, height: 12, attempts: map[renderKey]diagramAttempt{
+		oldKey: {result: grid},
+	}}
+	for range 2 {
+		resized := d.draw([]string{source}, newWidth, method)
+		if resized.attempts[newKey].result.Status != "" || !resized.diagrams[0].Clipped || len(resized.diagrams[0].Lines[0]) != newKey.width {
+			t.Fatalf("expected the resized crop with the fit still queued: %+v", resized)
+		}
+		d.attempts = resized.attempts
+	}
+	renderer[newKey.width] = mermaid.Result{Status: mermaid.OK, Lines: []string{"fit"}}
+	fitted := d.draw([]string{source}, newWidth, method)
+	if fitted.diagrams[0].Clipped || len(fitted.diagrams[0].Lines) != 1 || fitted.diagrams[0].Lines[0] != "fit" {
+		t.Fatalf("expected the ordinary fit to replace the crop: %+v", fitted.diagrams[0])
+	}
 }
 
 func TestFollowMermaidFitNoteFollowsPaneWidth(t *testing.T) {

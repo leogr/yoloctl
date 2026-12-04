@@ -190,13 +190,6 @@ func (m *Model) View() tea.View {
 	}
 	tw := m.transcriptWidth()
 	var transcript []transcriptRow
-	if !yourCall {
-		m.lastTextWidth = m.textWidth()
-		transcript = m.buildTranscript(tw)
-		// The footer is drawn from the actions as built now (a new width can
-		// rebuild a card): select the one the person selected, by its ID.
-		m.syncAction()
-	}
 	// boxRows are the composer's rows besides the draft: with room, a blank
 	// row above it; the reply being written; and usually a blank row below
 	// its last visible line. The divider holds ordinary chat notices.
@@ -248,7 +241,16 @@ func (m *Model) View() tea.View {
 		m.layout = viewLayout{bodyTop: top, bodyHeight: bodyHeight, transcriptX: tx}
 		m.reportShown(nil, false) // Your call covers the channel's cards
 	} else {
-		m.lastRows, m.lastBodyHeight = len(transcript), bodyHeight
+		if m.lastBodyHeight != bodyHeight {
+			m.holdReadingPosition()
+			m.lastBodyHeight = bodyHeight
+			m.touch()
+		}
+		m.lastTextWidth = m.textWidth()
+		transcript = m.buildTranscript(tw)
+		// A new layout can rebuild the selected card's actions.
+		m.syncAction()
+		m.lastRows = len(transcript)
 		m.place(transcript, bodyHeight)
 		m.keepOpenedChip(transcript, bodyHeight)
 		m.lastTranscript = transcript

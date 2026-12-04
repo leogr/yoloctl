@@ -215,7 +215,19 @@ func (q quoteSpans) blank(from, to int) bool {
 // starts or ends inside line la or lb; any other side takes whole source
 // lines, line breaks and markers included.
 func (q quoteSpans) exact(la, oa, lb, ob int, startEdge, endEdge bool) (string, string) {
-	text, ok := (markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, OmitFormat: q.omitFormat, Render: func(s string) string { return rendered(s, q.m.source, q.m, q.body) }}).Exact(la, oa, lb, ob, startEdge, endEdge)
+	body := q.body
+	first, last := len(body.fences), -1
+	for i := la; i <= lb && i < len(body.fenceAt); i++ {
+		if occ := body.fenceAt[i]; occ >= 0 {
+			first, last = min(first, occ), max(last, occ)
+		}
+	}
+	if last >= first {
+		body.fences, body.outcomes = body.fences[first:last+1], body.outcomes[first:last+1]
+	} else {
+		body.fences, body.outcomes = nil, nil
+	}
+	text, ok := (markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, OmitFormat: q.omitFormat, Render: func(s string) string { return rendered(s, q.m.source, q.m, body) }}).Exact(la, oa, lb, ob, startEdge, endEdge)
 	if !ok {
 		return "", quoteCut
 	}

@@ -37,6 +37,7 @@ type renderKey struct {
 type diagramAttempt struct {
 	fallback time.Time
 	result   mermaid.Result
+	preview  mermaid.Result // retained natural grid while this width's fit is pending
 }
 
 type diagramJob struct {
@@ -63,6 +64,9 @@ type drawing struct {
 	attempts map[renderKey]diagramAttempt
 	now      func() time.Time
 	fallback time.Time
+	owner    string
+	height   int
+	position map[string]markdownview.DiagramPosition
 }
 
 type drawResult struct {
@@ -70,14 +74,29 @@ type drawResult struct {
 	attempts    map[renderKey]diagramAttempt
 	order       []renderKey // distinct, eligible keys in source order
 	hiddenUntil time.Time   // earliest fallback still hidden by this layout
+	position    map[string]markdownview.DiagramPosition
 }
 
 func (d drawing) draw(sources []string, width int, method ansi.Method) drawResult {
 	out := drawResult{
 		diagrams: make([]markdownview.Diagram, len(sources)),
 		attempts: make(map[renderKey]diagramAttempt),
+		position: make(map[string]markdownview.DiagramPosition),
 	}
 	admitted := 0
+	natural := make(map[string]mermaid.Result)
+	for key, attempt := range d.attempts {
+		if key.method != method {
+			continue
+		}
+		grid := attempt.result
+		if grid.Status == "" {
+			grid = attempt.preview
+		}
+		if grid.Status == mermaid.OK && grid.Columns > 0 {
+			natural[key.source] = grid
+		}
+	}
 	for i, source := range sources {
 		if decision := admit.Check(source); !decision.Admitted() {
 			out.diagrams[i].Note = notePrefix + decision.Reason + noteSuffix
@@ -95,14 +114,21 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 				attempt.fallback = d.fallback
 			}
 			if attempt.result.Status == "" {
-				if cached, ok := d.renderer.Lookup(key.source, key.width, key.method); ok {
+				if cached, ok := mermaid.LookupViewport(d.renderer, key.source, key.width, key.method); ok {
 					attempt.result = cached
+					attempt.preview = mermaid.Result{}
+				} else {
+					attempt.preview = natural[source]
 				}
 			}
 			out.attempts[key] = attempt
 			out.order = append(out.order, key)
 		}
-		switch attempt.result.Status {
+		grid := attempt.result
+		if grid.Status == "" {
+			grid = attempt.preview
+		}
+		switch grid.Status {
 		case "":
 			pending := d.now().Before(attempt.fallback)
 			out.diagrams[i] = markdownview.Diagram{Note: noteDrawing, Pending: pending}
@@ -110,9 +136,17 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 				out.hiddenUntil = attempt.fallback
 			}
 		case mermaid.OK:
-			out.diagrams[i] = markdownview.Diagram{Lines: attempt.result.Lines, Note: attempt.result.Note()}
+			id := markdownview.DiagramID(d.owner, i, source)
+			diagram, position := d.position[id].Crop(id, grid.Lines, grid.Columns, key.width, d.height, method, false)
+			if !position.Source {
+				diagram.Note = grid.Note()
+			}
+			out.diagrams[i] = diagram
+			if diagram.Controls.ID != "" {
+				out.position[id] = position
+			}
 		default:
-			out.diagrams[i].Note = notePrefix + attempt.result.Note() + noteSuffix
+			out.diagrams[i].Note = notePrefix + grid.Note() + noteSuffix
 		}
 	}
 	return out
@@ -139,12 +173,16 @@ func (m *Model) acceptDiagrams(d drawResult) {
 		if old, exists := m.diagramAttempts[key]; exists {
 			attempt.fallback = old.fallback
 			if old.result.Status != "" {
-				attempt.result = old.result
+				attempt = old
 			}
 			d.attempts[key] = attempt
 		}
 	}
 	m.diagramAttempts, m.diagramOrder = d.attempts, d.order
+	m.diagramPosition = d.position
+	if _, ok := d.position[m.diagramPan.ID]; !ok {
+		m.diagramPan = markdownview.DiagramPan{}
+	}
 	if m.diagramActive != nil {
 		if _, wanted := d.attempts[m.diagramActive.key]; !wanted {
 			m.cancelDiagram()
@@ -192,7 +230,7 @@ func (m *Model) diagramCommands() tea.Cmd {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return diagramDoneMsg{job, renderer.Render(ctx, next.source, next.width, next.method)}
+			return diagramDoneMsg{job, mermaid.RenderViewport(ctx, renderer, next.source, next.width, next.method)}
 		})
 	})
 }

@@ -15,6 +15,8 @@ and accompanying changes. Request cancellation verified on
 `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Top-down
 fitting verified on `5d86629a11863f4f62a3c5cf955c87fcd0167217` and accompanying changes.
 
+Natural layout verified on `94d5d5b4d421f6fa0248aa37749bb61f959b2e3d` and accompanying changes.
+
 [FACT] `yoloctl __mermaid-worker` is dispatched before any CLI, controller or
 terminal initialization. Outside the host CLI context (a controller context,
 its context file, or an agent box) it exits 2 before reading anything;
@@ -47,6 +49,16 @@ original `too_wide` result and column count. Ordinary v2 requests omit the
 opt-in and get their original single-attempt reply shape from the same
 worker. The client accepts the marker only on an opted-in success.
 [2](#source-2) [3](#source-3) [4](#source-4) [8](#source-8)
+
+[FACT] A natural request has no width budget. The worker restores clusters,
+verifies the text under the same byte and runtime budgets and reports its
+intrinsic cell dimensions. Its success reply is a dimension and byte-length
+header followed by request-ID and offset-correlated chunks. A chunk can split
+a row. The client verifies the complete UTF-8 grid and its dimensions before
+caching or exposing it. An interrupted or invalid transfer exposes no part of
+the grid. Completed layouts use the existing LRU with a width-independent
+natural key. Ordinary draws keep their row limit and reply shape.
+[9](#source-9) [10](#source-10)
 
 [FACT] The pinned renderer sizes text by whole Unicode sequences but writes
 its grid one character at a time, so a cluster of several characters would
@@ -97,9 +109,11 @@ Under `-race` the tests that assert the real render deadline are skipped.
 
 1. <a id="source-1"></a> [Dispatch](../../cmd/yoloctl/main.go#L55) — early `mermaid.WorkerArgument`; internal/mermaid/worker_main.go `WorkerMain`.
 2. <a id="source-2"></a> [Worker](../../internal/mermaid/worker.go#L38) — `runWorker`, `serveWorker`, `render`, `renderOnce` (`admit.RendererSource`, then `withStandIns`).
-3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L198) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
+3. <a id="source-3"></a> [Protocol and checks](../../internal/mermaid/protocol.go#L224) — `verifyDrawing`, `Result.valid`, `request.valid`, frames.
 4. <a id="source-4"></a> [Client and cache](../../internal/mermaid/client.go#L157) — `Render`, `exchange`, `startLocked` (L89), `onHost`; cache.go `resultCache` (L36).
 5. <a id="source-5"></a> [Regressions](../../internal/mermaid/client_test.go#L1) — client cache/timeout/busy/hung-worker/protocol/host/too-tall/LRU and cooperative cancellation and a blocked frame write; worker_test.go controlled trap, real-limit timeout, deadline and output bounds.
 6. <a id="source-6"></a> [Renderer width result](../../third_party/mermaid-text/patches/10-fit-strict-width-with-blank-margin.patch#L26) — `fit_strict_width`; internal/mermaid/half_width_test.go checks the embedded worker at follow pane widths.
 7. <a id="source-7"></a> [Cluster stand-ins](../../internal/mermaid/standins.go#L1) — `standsIn`, `withStandIns`, `restoreStandIns`; cluster_width_test.go checks the real worker in both methods for VS16, keycap, ZWJ, skin-tone, wide, flag, CJK and accent labels, the screenshot flowchart, a mark after `:`, `--x` and `--o`, and a 👍🏽 run wrapped at 17 columns.
 8. <a id="source-8"></a> [Fit regressions](../../internal/mermaid/worker_fit_test.go#L40) — labelled returns, width and height fallback; old v2 request and strict reply (L96); shared deadline and cancellation (L134).
+9. <a id="source-9"></a> [Grid frames](../../internal/mermaid/grid.go#L1) — `writeWorkerReply`, `readGrid`, dimension and byte checks.
+10. <a id="source-10"></a> [Viewport client](../../internal/mermaid/viewport.go#L1) — `RenderViewport` and `LookupViewport`; `RenderNatural` and `readWorkerResponse` in client.go; the chunk and interrupted-worker regressions in grid_test.go.

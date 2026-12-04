@@ -71,10 +71,10 @@ chat view state. [7](#source-7) [8](#source-8) [9](#source-9)
 4. <a id="source-4"></a> [Native channel grant at the relay](../../cmd/yoloctl/chat_stream.go#L114-L319) — `relayManagedChatWithExec`, `refusePinRead`, `authorizeChatStreamChannel`.
 5. <a id="source-5"></a> [Real AIRC channel read and revocation](../../internal/chatstream/pins_test.go#L232).
 6. <a id="source-6"></a> [View scope, group scheduling and pin revisions](../../internal/chatui/pins.go#L123-L509).
-7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1217).
+7. <a id="source-7"></a> [List rendering and safe text](../../internal/chatui/overlay.go#L1218).
 8. <a id="source-8"></a> [Activating a channel pin](../../internal/chatui/reference_lookup.go#L90-L145).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L278-L289).
-10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L609-L616).
+10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L610-L617).
 11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L560) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go and restyle_fable_review_test.go (held Alt+T, the mark after rows move, the back chip beside it).
 
 12. <a id="source-12"></a> [Native pin refusal test](../../cmd/yoloctl/chat_stream_test.go#L152).

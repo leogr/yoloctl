@@ -101,7 +101,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 1. <a id="source-1"></a> [Participants](../../internal/chatui/roster.go#L17) — `sortedMembers`, `participantRows`, `scrollRoster`, `rosterShown`, `memberCard`; wheel routing `inRoster` in mouse.go, page keys in model.go `key`.
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L53) — `observeMembers`, `addPresence`, `presenceRows`; `TestConnectingWritesNoAwayLine` in restyle_fable_review_test.go.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1368) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
-4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L442) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
+4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L443) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
 5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L575-L1159) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L270) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
@@ -121,6 +121,6 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 
 19. <a id="source-19"></a> [Collapsible lists](../../internal/chatui/roster.go#L1) — `panelHeading`, `toggleList`, `channelRail`, `panelTop`, `viewRows`, `participantRows`; panel_focus.go (Ctrl+G: `panelItems`, `focusPanel`, `panelKey`, `panelFollow`); view.go `hitPanelHead`; `panel_collapse_test.go`.
 
-20. <a id="source-20"></a> [Right-click routing](../../internal/chatui/mouse.go#L239-L257) — `details`; `TestRightClickNarrowPanelOverAuthor` in restyle_review_test.go.
+20. <a id="source-20"></a> [Right-click routing](../../internal/chatui/mouse.go#L242-L260) — `details`; `TestRightClickNarrowPanelOverAuthor` in restyle_review_test.go.
 
 21. <a id="source-21"></a> [Own availability](../../internal/chatui/availability.go#L42) — `availability` and `TestOwnAwayAndBackRenderOnceInJoinedChannels` in availability_test.go. The stream order is in internal/chatstream/availability.go L61–83, `availabilityNumeric`. Verified at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.

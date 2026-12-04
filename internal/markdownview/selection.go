@@ -27,7 +27,15 @@ func (q SourceSelection) Exact(la, oa, lb, ob int, startEdge, endEdge bool) (str
 	}
 	var parts []string
 	var omitted [][2]int
+	var clippedFence int
 	for n := la; n <= lb; n++ {
+		ls := q.Sources[n]
+		if ls.DiagramClipped && ls.Fence != clippedFence {
+			clippedFence = ls.Fence
+			if FenceLine(q.Sources, clippedFence, true) < la || FenceLine(q.Sources, clippedFence, false) > lb {
+				return "", false
+			}
+		}
 		if q.Lines[n].Decor {
 			continue
 		}

@@ -222,7 +222,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	}
 	body, ok := m.bodyCache[key]
 	changed := false
-	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || body.outcome != outcome || len(body.fences) > 0 && body.drawWidth != width {
+	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || body.outcome != outcome || len(body.fences) > 0 && (body.drawWidth != width || body.drawHeight != m.lastBodyHeight) {
 		changed = true
 		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, outcome: outcome, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence

@@ -96,6 +96,7 @@ func serveWorker(ctx context.Context, in io.Reader, out io.Writer, draw func(con
 	requests := readWorkerRequests(in, done)
 	results := make(chan Result, 1)
 	var active, settled uint64
+	var activeNatural bool
 	var cancel context.CancelFunc
 	defer func() {
 		if active != 0 {
@@ -136,6 +137,7 @@ func serveWorker(ctx context.Context, in io.Reader, out io.Writer, draw func(con
 			renderCtx, stop := context.WithCancel(ctx)
 			cancel = stop
 			active = req.ID
+			activeNatural = req.Natural
 			go func() {
 				defer stop()
 				result := draw(renderCtx, req)
@@ -147,7 +149,8 @@ func serveWorker(ctx context.Context, in io.Reader, out io.Writer, draw func(con
 		case result := <-results:
 			cancel()
 			settled, active = active, 0
-			if err := writeFrame(out, response{protocol, moduleHash(), result, settled}, maxResponse); err != nil {
+			reply := response{Version: protocol, Artifact: moduleHash(), Result: result, ID: settled}
+			if err := writeWorkerReply(out, reply, activeNatural); err != nil {
 				return err
 			}
 		}
@@ -198,9 +201,13 @@ func renderOnce(ctx context.Context, runtime wazero.Runtime, compiled wazero.Com
 	out := boundedBuffer{limit: stdoutLimit}
 	diagnostic := boundedBuffer{limit: 4096}
 	source, standIns := withStandIns(admit.RendererSource(req.Source), method)
+	width := strconv.Itoa(req.Width)
+	if req.Natural {
+		width = "natural"
+	}
 	// No preopens, environment, filesystem, sockets or inherited host handles.
 	module, err := runtime.InstantiateModule(ctx, compiled, wazero.NewModuleConfig().
-		WithName("").WithArgs("mermaid", strconv.Itoa(req.Width)).
+		WithName("").WithArgs("mermaid", width).
 		WithStdin(strings.NewReader(source)).WithStdout(&out).WithStderr(&diagnostic))
 	if module != nil {
 		defer func() { _ = module.Close(ctx) }()
@@ -233,6 +240,12 @@ func renderOnce(ctx context.Context, runtime wazero.Runtime, compiled wazero.Com
 	drawing, whole := restoreStandIns(out.String(), standIns)
 	if !whole {
 		return Result{Status: Failed}
+	}
+	if req.Natural {
+		if len(drawing) > MaxDrawing {
+			return Result{Status: Failed}
+		}
+		return verifyGrid(strings.TrimSuffix(drawing, "\n"), method)
 	}
 	return verifyDrawing(drawing, req.Width, method)
 }

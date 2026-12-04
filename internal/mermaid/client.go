@@ -155,9 +155,18 @@ func (c *Client) Close() {
 // Render returns a verified drawing or a reason to show the source. width is
 // the card's inner width; method is the view's width method.
 func (c *Client) Render(ctx context.Context, source string, width int, method ansi.Method) Result {
+	return c.render(ctx, source, width, method, false)
+}
+
+// RenderNatural returns the authored layout independently of any card width.
+func (c *Client) RenderNatural(ctx context.Context, source string, method ansi.Method) Result {
+	return c.render(ctx, source, 0, method, true)
+}
+
+func (c *Client) render(ctx context.Context, source string, width int, method ansi.Method, natural bool) Result {
 	generation := c.generation.Load()
 	name := methodName(method)
-	if name == "" || width <= 0 || width > 4096 || !validSource(source) {
+	if name == "" || !natural && (width <= 0 || width > 4096) || !validSource(source) {
 		return Result{Status: Internal}
 	}
 	key := newCacheKey(source, width, name)
@@ -177,7 +186,7 @@ func (c *Client) Render(ctx context.Context, source string, width int, method an
 		<-c.slot
 		return Result{Status: Busy}
 	}
-	req := request{Version: protocol, Artifact: moduleHash(), Width: width, Method: name, Source: source, ID: c.requestID.Add(1), FitTopDown: true}
+	req := request{Version: protocol, Artifact: moduleHash(), Width: width, Method: name, Source: source, ID: c.requestID.Add(1), FitTopDown: !natural, Natural: natural}
 	deadline := c.now().Add(time.Duration(c.guard.Load()))
 	done := make(chan Result, 1)
 	go func() {
@@ -199,8 +208,19 @@ func (c *Client) Render(ctx context.Context, source string, width int, method an
 // Lookup returns the cached outcome of a rendering without rendering it:
 // it never waits for the worker, so a UI goroutine may call it.
 func (c *Client) Lookup(source string, width int, method ansi.Method) (Result, bool) {
+	if width <= 0 || width > 4096 {
+		return Result{}, false
+	}
+	return c.lookup(source, width, method)
+}
+
+func (c *Client) LookupNatural(source string, method ansi.Method) (Result, bool) {
+	return c.lookup(source, 0, method)
+}
+
+func (c *Client) lookup(source string, width int, method ansi.Method) (Result, bool) {
 	name := methodName(method)
-	if name == "" || width <= 0 || width > 4096 || !validSource(source) {
+	if name == "" || !validSource(source) {
 		return Result{}, false
 	}
 	return c.cache.get(newCacheKey(source, width, name))
@@ -256,10 +276,8 @@ func (c *Client) exchange(ctx context.Context, req request, deadline time.Time, 
 	if ctx.Err() != nil {
 		return Result{Status: Busy}
 	}
-	got, gaveUp := workerExchange(ctx, p, req, timer.C)
-	if got.err == nil && (got.resp.Version != protocol || got.resp.Artifact != req.Artifact ||
-		got.resp.ID != req.ID || !got.resp.Result.valid(req.Width, method) ||
-		got.resp.Result.FittedTopDown && !req.FitTopDown || got.resp.Result.Status == canceled && !gaveUp) {
+	got, gaveUp := workerExchange(ctx, p, req, method, timer.C)
+	if got.err == nil && got.resp.Result.Status == canceled && !gaveUp {
 		got.err = errProtocol
 	}
 	if got.err != nil {
@@ -292,23 +310,41 @@ func writeWorkerRequest(p *workerProcess, req request) <-chan error {
 	return done
 }
 
-func readWorkerReply(p *workerProcess) <-chan workerReply {
+func readWorkerReply(p *workerProcess, req request, method ansi.Method) <-chan workerReply {
 	done := make(chan workerReply, 1)
 	go func() {
-		frame, err := readFrame(p.stdout, maxResponse)
-		var resp response
-		if errors.Is(err, errFrameSize) || err == nil && strictJSON(frame, &resp) != nil {
-			err = errProtocol
-		}
+		resp, err := readWorkerResponse(p.stdout, req, method)
 		done <- workerReply{resp, err}
 	}()
 	return done
 }
 
+func readWorkerResponse(in io.Reader, req request, method ansi.Method) (response, error) {
+	frame, err := readFrame(in, maxResponse)
+	var resp response
+	if errors.Is(err, errFrameSize) || err == nil && strictJSON(frame, &resp) != nil {
+		return resp, errProtocol
+	}
+	if err != nil {
+		return resp, err
+	}
+	if resp.Version != protocol || resp.Artifact != req.Artifact || resp.ID != req.ID || resp.Result.FittedTopDown && !req.FitTopDown {
+		return resp, errProtocol
+	}
+	if req.Natural && resp.Result.Status == OK && resp.Grid != nil {
+		resp.Result, err = readGrid(in, resp, method)
+		return resp, err
+	}
+	if resp.Grid != nil || req.Natural && (resp.Result.Status == OK || resp.Result.Status == TooWide || resp.Result.Status == TooTall) || !resp.Result.valid(req.Width, method) {
+		return resp, errProtocol
+	}
+	return resp, nil
+}
+
 // workerExchange serializes writes and drains the terminal reply before the
 // slot can pass to another request. A blocked write and a blocked reply are
 // both covered by the original exchange guard, even after cancellation.
-func workerExchange(ctx context.Context, p *workerProcess, req request, guard <-chan time.Time) (workerReply, bool) {
+func workerExchange(ctx context.Context, p *workerProcess, req request, method ansi.Method, guard <-chan time.Time) (workerReply, bool) {
 	write := writeWorkerRequest(p, req)
 	var read <-chan workerReply
 	var got workerReply
@@ -323,7 +359,7 @@ func workerExchange(ctx context.Context, p *workerProcess, req request, guard <-
 			write = nil
 			if !sent {
 				sent = true
-				read = readWorkerReply(p)
+				read = readWorkerReply(p, req, method)
 			}
 		case got = <-read:
 			if got.err != nil {

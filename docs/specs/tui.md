@@ -230,7 +230,11 @@ row for any it does not draw. An `LR` flowchart that fits only top-down shows
 `drawn top-down to fit` below the drawing. Follow publishes prose while diagrams render
 and shows a pending fence's source by its five-second publish point. Chat
 shows source while its eligible diagrams render on the host. A finished
-drawing can replace the source within the 20 s render budget. [52](#source-52)
+drawing can replace the source within the 20 s render budget. Oversized
+drawings have a **Pan** control and show their visible row and column range.
+Focus **Pan** with Tab and Enter in Follow, or Alt+D in Chat. Use arrows,
+wheel, Shift-wheel or drag to pan, and Esc to exit. Choose **Source** to
+read the fence and **Text** to return to its drawing position. [52](#source-52)
 
 [FACT] The native chat component supplies multiline editing, bounded block and
 inline Markdown display, source/code copy, a sorted Participants panel with

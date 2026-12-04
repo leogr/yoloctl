@@ -30,7 +30,7 @@ smoke_init
 REPORT="${MERMAID_LIVE_REPORT:-$(dirname "$SMOKE_ROOT")/mermaid-live-$(date -u +%Y%m%dT%H%M%SZ).md}"
 [[ ! -e "$REPORT" ]] || smoke_fail "report $REPORT already exists"
 POSTER=poster
-REQUIRED="1a 1b 1c 1d 1e 1f 1g 1h 1i 1j 2 3a 3b 4"
+REQUIRED="1a 1b 1c 1d 1e 1f 1g 1h 1i 1j 1k 2 3a 3b 3c 4"
 PHASE=setup
 SPACE_ATTEMPTED=0
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -122,6 +122,10 @@ messages = [
     ("4-sequence", "Sequence:", "sequenceDiagram\n    participant U as User\n    participant C as Controller\n    participant B as Box\n    U->>C: box start coder\n    C->>B: launch holder\n    alt resume\n        B-->>C: SessionStart resume\n    else new\n        B-->>C: SessionStart startup\n    end\n    C-->>U: attached\n    Note right of C: holder answers terminal queries once"),
     ("5-unsupported", "Unsupported type (falls back to source):", "classDiagram\n    Animal <|-- Duck"),
     ("6-misplaced-note", "Misplaced note (falls back to source):", "sequenceDiagram\n    A->>B: request\n    alt ok\n        B-->>A: done\n    end\n    Note right of B: after the block"),
+    ("7-viewport", "Oversized sequence:", "sequenceDiagram\n"
+     "    participant A as Wide label 東京\n"
+     "    participant B as RightEdgeLabelLongEnoughToNeedHorizontalPan\n"
+     + "    A->>B: request\n" * 125 + "    B-->>A: Final row"),
 ]
 with open(f"{out}/diagrams.md", "w") as doc:
     doc.write("# Mermaid live check\n")
@@ -140,7 +144,7 @@ smoke_create_space "$SMOKE_SPACE" --workdir "$SMOKE_WORKDIR" --account default
     --workdir-mode ephemeral --features yolo.chat.skill --no-attach --no-autoupdate
 "$YOLOCTL" chat enroll "$POSTER" --space "$SMOKE_SPACE" --connect --client space --recreate
 in_poster() { "$YOLOCTL" box exec "$POSTER" --space "$SMOKE_SPACE" -- "$@"; }
-for message in "$FIXTURES"/[1-6]-*.txt; do
+for message in "$FIXTURES"/[1-7]-*.txt; do
     in_poster sh -c 'airc send space "#space" --stdin' <"$message"
     smoke_info "posted $(basename "$message" .txt)"
 done
@@ -181,13 +185,16 @@ step "1. Chat in the TUI" "In the TUI palette type:  chat --space $SMOKE_SPACE  
   d) Sequence: whole names, no grey bands in alt, solid lifelines joined to the arrows.
   e) Unsupported type: the code card stays, with 'mermaid: not drawn (…)' under it.
   f) Misplaced note: the code card stays, with its reason under it.
-  g) Narrow the window to about 50 columns: wide diagrams switch to their code with
-     'needs N columns'; widen again: the drawings come back.
+  g) Narrow the window to about 50 columns: check the Pan control and row and column
+     range of the oversized sequence. Focus Pan, reach the final row and rightmost
+     label, then press Esc. Widen again and check that the offsets clamp.
   h) Drag-select over a drawing: the pasted text is the drawing. The card's copy
      control copies the mermaid source.
   i) Highlight a whole drawing, Alt+Q: the draft quotes the mermaid fence source
      (Ctrl+Z removes it).
-  j) Ctrl+S shows the source fences; Ctrl+S again shows the drawings."
+  j) Ctrl+S shows the source fences; Ctrl+S again shows the drawings.
+  k) Open Follow from the TUI palette with: follow --host $FIXTURES/diagrams.md
+     Tab to Pan, press Enter, pan with arrows, then press Esc and scroll the file."
 run_ui ui-1 "the TUI" "$YOLOCTL"
 ask 1a "decision node is a shallow diamond with flat ends"
 ask 1b "subgraph edges cross borders, none runs along one"
@@ -195,23 +202,26 @@ ask 1c "fan-out is one trunk, a bar and drops"
 ask 1d "sequence: whole names, no grey bands, joined lifelines"
 ask 1e "unsupported type keeps its code with a reason"
 ask 1f "misplaced note keeps its code with a reason"
-ask 1g "narrow pane falls back to code with 'needs N columns' and recovers"
+ask 1g "narrow chat pans to the sequence's last row and rightmost label, and clamps on resize"
 ask 1h "drag copy gives the drawing; copy control gives the source"
 ask 1i "Alt+Q on a whole drawing quotes the fence source"
 ask 1j "Ctrl+S toggles between source and drawings"
+ask 1k "the Follow tab pans with the keyboard and Esc restores document scrolling"
 
-step "2. Standalone chat" "This opens the chat view directly, outside the TUI. Check that the same six
-messages show as in step 1 (drawings and the two fallbacks), then quit."
+step "2. Standalone chat" "This opens the chat view directly, outside the TUI. Check the same
+drawings, the oversized viewport and the two fallbacks, then quit."
 run_ui ui-2 "standalone chat" "$YOLOCTL" chat --space "$SMOKE_SPACE"
 ask 2 "standalone chat draws the same diagrams and fallbacks"
 
-step "3. Follow" "This follows a Markdown file with the same six diagrams.
+step "3. Follow" "This follows a Markdown file with the same diagrams.
   a) The diagrams draw as in chat, with the two fallbacks.
-  b) Resize the window: the drawings are redrawn for the new width (or fall back to
-     code with 'needs N columns' when too narrow). Quit with q."
+  b) Resize the window: the oversized drawing shows its new row and column range.
+  c) Pan the viewport with a drag across its edge. Esc returns to ordinary selection.
+     Source shows the fence and Text restores the drawing position. Quit with q."
 run_ui ui-3 "follow" "$YOLOCTL" follow --host "$FIXTURES/diagrams.md"
 ask 3a "follow draws the same diagrams and fallbacks"
-ask 3b "follow redraws or falls back on resize"
+ask 3b "follow clamps the viewport on resize"
+ask 3c "follow retains pan through release and restores the position after Source"
 
 printf 'markdown:\n  mermaid: false\n' >"$SMOKE_CONFIG_ROOT/tui.yaml"
 step "4. Preference off" "markdown.mermaid is now false in this fixture's tui.yaml. Open the chat view:

@@ -66,7 +66,7 @@ by default (`TestMain`). [4](#source-4)
 ## Sources
 
 1. <a id="source-1"></a> [Status line](../../internal/chatui/status_line.go#L15-L253) — `noticeLook`, `statusTarget`, `statusMinWidth`, `statusSteps`, `statusRoom`, `dismissID`, `statusRuns`, `settleStatus`, `statusAdvance`; model.go `say` and refresh.go `clearNotice` (quit disarm, `noticeSeq`); marquee.go `marqueeSteps`, `marqueeWindow`.
-2. <a id="source-2"></a> [Separator line](../../internal/chatui/view.go#L629-L765) — `composerDivider`; `View` and `footer` retain the Your call and stopped-space recovery placements. mouse.go `hitStatus` click; hover.go its hint.
+2. <a id="source-2"></a> [Separator line](../../internal/chatui/view.go#L631-L767) — `composerDivider`; `View` and `footer` retain the Your call and stopped-space recovery placements. mouse.go `hitStatus` click; hover.go its hint.
 3. <a id="source-3"></a> [Levels](../../internal/chatui/model.go#L371-L381) — `levelWait`, `levelNotice`; channels.go `membershipLevel`; attachments.go `imageLevel`; the heads-up and waiting `say` calls.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/status_line_test.go#L1) — status_line_test.go, level_glyph_test.go, status_progress_test.go, main_test.go.
 

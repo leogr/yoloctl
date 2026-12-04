@@ -36,6 +36,8 @@ func TestMain(m *testing.M) {
 			os.Exit(runSilentWorker())
 		case observedWorkerArgument:
 			os.Exit(runObservedWorker())
+		case interruptedGridArgument:
+			os.Exit(runInterruptedGrid())
 		}
 	}
 	os.Exit(m.Run())

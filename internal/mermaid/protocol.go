@@ -50,6 +50,7 @@ type Result struct {
 	Lines         []string `json:"lines,omitempty"`
 	NeedCols      int      `json:"need_cols,omitempty"`
 	FittedTopDown bool     `json:"fitted_top_down,omitempty"`
+	Columns       int      `json:"-"` // measured width of a natural layout
 }
 
 func (r Result) Note() string {
@@ -90,13 +91,15 @@ type request struct {
 	Cancel   bool   `json:"cancel,omitempty"`
 	// Older v2 clients omit FitTopDown and receive their original reply shape.
 	FitTopDown bool `json:"fit_top_down,omitempty"`
+	Natural    bool `json:"natural,omitempty"`
 }
 
 type response struct {
-	Version  int    `json:"v"`
-	Artifact string `json:"artifact"`
-	Result   Result `json:"result"`
-	ID       uint64 `json:"id"`
+	Version  int         `json:"v"`
+	Artifact string      `json:"artifact"`
+	Result   Result      `json:"result"`
+	ID       uint64      `json:"id"`
+	Grid     *gridHeader `json:"grid,omitempty"`
 }
 
 var moduleHash = sync.OnceValue(func() string {
@@ -142,9 +145,12 @@ func (r request) valid() bool {
 		return false
 	}
 	if r.Cancel {
-		return r.Width == 0 && r.Method == "" && r.Source == "" && !r.FitTopDown
+		return r.Width == 0 && r.Method == "" && r.Source == "" && !r.FitTopDown && !r.Natural
 	}
 	_, method := widthMethod(r.Method)
+	if r.Natural {
+		return r.Width == 0 && !r.FitTopDown && method && validSource(r.Source)
+	}
 	return r.Width > 0 && r.Width <= 4096 && method && validSource(r.Source)
 }
 
@@ -195,23 +201,35 @@ func strictJSON(p []byte, out any) error {
 	return nil
 }
 
-func verifyDrawing(p string, width int, method ansi.Method) Result {
+func validDrawing(p string) bool {
 	if len(p) == 0 || len(p) > MaxDrawing || !utf8.ValidString(p) {
-		return Result{Status: Failed}
+		return false
 	}
 	for _, r := range p {
 		if r != '\n' && unicode.IsControl(r) {
-			return Result{Status: Failed}
+			return false
 		}
+	}
+	return true
+}
+
+func drawingColumns(lines []string, method ansi.Method) int {
+	columns := 0
+	for _, line := range lines {
+		columns = max(columns, method.StringWidth(line))
+	}
+	return columns
+}
+
+func verifyDrawing(p string, width int, method ansi.Method) Result {
+	if !validDrawing(p) {
+		return Result{Status: Failed}
 	}
 	lines := strings.Split(strings.TrimSuffix(p, "\n"), "\n")
 	if len(lines) > MaxRows {
 		return Result{Status: TooTall}
 	}
-	needed := 0
-	for _, line := range lines {
-		needed = max(needed, method.StringWidth(line))
-	}
+	needed := drawingColumns(lines, method)
 	if needed > width {
 		return Result{Status: TooWide, NeedCols: needed}
 	}

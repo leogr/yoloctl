@@ -253,8 +253,10 @@ type CommandCard struct {
 // place of its code, copyable, never re-wrapped) and an optional note in one
 // row after the fence (never copied). A note can also accompany source rows.
 type Diagram struct {
-	Lines []string
-	Note  string
+	Lines    []string
+	Note     string
+	Clipped  bool
+	Controls DiagramControls
 	// Pending hides the source rows during the view's drawing grace period.
 	// The fence's copy control keeps the original source.
 	Pending bool
