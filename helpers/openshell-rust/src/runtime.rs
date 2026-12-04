@@ -2,14 +2,14 @@
 use crate::{
     activation_server,
     children::Children,
-    entry::{Launch, PROJECTION, Role},
+    entry::Launch,
     exit, fs,
     handoff::{SUPERVISOR_OWNER, Shared},
     material::Material,
     monitor::{self, Outcome},
     qualification::Qualified,
     readiness::STARTUP,
-    relay, signals,
+    relay, signals, spawn,
     status::StatusWriter,
 };
 use zeroize::Zeroize;
@@ -51,12 +51,11 @@ pub fn run(launch: &Launch, release: &Qualified) -> Result<Outcome, String> {
         SUPERVISOR_OWNER.0,
         SUPERVISOR_OWNER.1,
     )
-    .and_then(|()| fs::directory(PROJECTION, true));
+    .and_then(|()| {
+        spawn::start_children(|role, artifacts| children.start(&material, role, &shared, artifacts))
+    });
     let mut outcome = match prepared {
-        Ok(artifacts) => {
-            let started = [Role::Supervisor, Role::Boundary]
-                .into_iter()
-                .try_for_each(|role| children.start(&material, role, &shared, &artifacts));
+        Ok((artifacts, started)) => {
             let result = started.and_then(|()| {
                 for body in material.files.values_mut() {
                     body.as_mut_slice().zeroize();

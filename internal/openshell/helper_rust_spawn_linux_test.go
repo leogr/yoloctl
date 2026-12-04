@@ -116,3 +116,54 @@ func TestRustPrivateSpawn(t *testing.T) {
 		}
 	}
 }
+
+// Observe the parent's source selection through a real re-exec of both roles.
+// The older layout cases above start with the source files already selected.
+func TestRustPID1PassesRuntimePairFDToBothChildren(t *testing.T) {
+	peer := os.Getenv("YOLOCTL_RUST_SPAWN_TEST")
+	if peer == "" {
+		t.Skip("requires the standalone Rust spawn test executable")
+	}
+	root := t.TempDir()
+	for _, path := range []string{HelperDirectory, ArtifactProjection} {
+		if err := os.MkdirAll(filepath.Join(root, path), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stat, err := os.Stat(filepath.Join(root, ArtifactProjection))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := stat.Sys().(*syscall.Stat_t)
+	want := [2]uint64{uint64(st.Dev), st.Ino}
+	args, err := newMaterialFixture(t).record.Launch.HelperLaunch().Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), peer, append([]string{"--pid1-handoff"}, args[3:]...)...)
+	cmd.Dir = root
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("Rust PID 1 handoff: %v: %s", err, stderr.String())
+	}
+	decoder := json.NewDecoder(bytes.NewReader(out))
+	for _, role := range []runtimeChildRole{runtimeSupervisor, runtimeBoundary} {
+		t.Run(string(role), func(t *testing.T) {
+			var seen struct {
+				Argv  []string
+				Files [][2]uint64
+			}
+			if err := decoder.Decode(&seen); err != nil {
+				t.Fatal(err)
+			}
+			if len(seen.Argv) < 3 || seen.Argv[2] != string(role) || len(seen.Files) != 4 {
+				t.Fatalf("unexpected child observation %+v", seen)
+			}
+			if fd6 := seen.Files[3]; fd6 != want {
+				t.Errorf("FD 6 (device, inode) = %v, want installed runtime pair %v", fd6, want)
+			}
+		})
+	}
+}

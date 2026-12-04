@@ -64,6 +64,8 @@ jobs:
           test ! -e "$work/shared-intermediates"
       - run: go vet ./...
       - run: make test
+      - if: runner.os == 'Linux'
+        run: make test-openshell-handoff
 
   lint:
     runs-on: ubuntu-latest

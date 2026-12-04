@@ -128,3 +128,14 @@ pub(super) fn spawn_role(
     })?;
     Ok(pid)
 }
+
+// Keep the directory open through shutdown even if only the first child starts.
+pub(crate) fn start_children(
+    mut start: impl FnMut(Role, &File) -> Result<(), String>,
+) -> Result<(File, Result<(), String>), String> {
+    let artifacts = crate::fs::directory(crate::mounts::ARTIFACTS, true)?;
+    let started = [Role::Supervisor, Role::Boundary]
+        .into_iter()
+        .try_for_each(|role| start(role, &artifacts));
+    Ok((artifacts, started))
+}

@@ -459,3 +459,12 @@ validate-dist-version:
 .PHONY: test-openshell-go
 test-openshell-go:
 	python3 scripts/openshell_go_source.py go test -timeout=30m $(GOFLAGS) ./ ./cmd/... ./internal/openshell ./internal/mainlaunch
+
+# Run the Linux descriptor handoff through real Rust peers during the gate.
+# macOS release builds can cross-compile the peers but cannot execute them.
+ifeq ($(BUILD_HOST_OS),linux)
+check: test-openshell-handoff
+endif
+.PHONY: test-openshell-handoff
+test-openshell-handoff:
+	python3 scripts/test-openshell-handoff.py

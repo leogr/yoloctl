@@ -1,6 +1,6 @@
 //! A standalone fixture so the real /proc/self/exe call can re-exec the
 //! observer with the private argv. It runs only when driven by the Go test.
-use yoloctl_openshell_helper::{child_channel, entry, handoff, material};
+use yoloctl_openshell_helper::{child_channel, entry, handoff, material, mounts};
 
 // Compile the same private launch routine as this fixture's own executable.
 // Only the test can supply ordinary files in place of a sealed parent payload.
@@ -13,6 +13,20 @@ use std::fs::{File, metadata};
 use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
+
+// Map the parent's absolute infrastructure lookup under the Go test's working
+// directory. The choice of path, role order and FD actions come from spawn.rs.
+mod fs {
+    use std::{ffi::OsStr, fs::File, os::unix::ffi::OsStrExt, path::Path};
+
+    pub fn directory(name: &[u8], infrastructure: bool) -> Result<File, String> {
+        assert!(infrastructure);
+        let path = Path::new(OsStr::from_bytes(name))
+            .strip_prefix("/")
+            .unwrap();
+        File::open(path).map_err(|e| e.to_string())
+    }
+}
 
 fn observe(private_spawn: bool) {
     let last = if private_spawn { 6 } else { 2 };
@@ -59,11 +73,31 @@ fn observe(private_spawn: bool) {
     });
 }
 
+fn observe_pid1_handoff(flags: &[std::ffi::OsString]) {
+    let flags: Vec<_> = flags.iter().map(|s| s.as_bytes().to_vec()).collect();
+    let launch = Launch::from_flags(&flags).unwrap();
+    let authority = File::open("/dev/null").unwrap();
+    let shared = Shared {
+        control: File::open(".").unwrap(),
+        supervisor_run: File::open(".").unwrap(),
+    };
+    let (_artifacts, started) = spawn::start_children(|role, artifacts| {
+        let pid = spawn::spawn_role(&launch, role, &authority, &shared, artifacts)
+            .map_err(|e| e.to_string())?;
+        let expected = if role == Role::Supervisor { 23 } else { 37 };
+        assert_eq!(wait_child(pid), expected);
+        Ok(())
+    })
+    .unwrap();
+    started.unwrap();
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().collect();
     match args.get(1).map(|a| a.as_bytes()) {
         Some(entry::COMMAND) => observe(true),
         Some(b"launch-capability-free" | b"--backend-descriptor-file") => return observe(false),
+        Some(b"--pid1-handoff") => return observe_pid1_handoff(&args[2..]),
         Some(b"--parent") => (),
         _ => return,
     }
@@ -111,7 +145,10 @@ fn main() {
         assert!(result.is_err());
         return;
     }
-    let pid = result.unwrap();
+    std::process::exit(wait_child(result.unwrap()));
+}
+
+fn wait_child(pid: libc::pid_t) -> i32 {
     let mut status = 0;
     loop {
         let got = unsafe { libc::waitpid(pid, &mut status, 0) };
@@ -124,5 +161,5 @@ fn main() {
         );
     }
     assert!(libc::WIFEXITED(status));
-    std::process::exit(libc::WEXITSTATUS(status));
+    libc::WEXITSTATUS(status)
 }
