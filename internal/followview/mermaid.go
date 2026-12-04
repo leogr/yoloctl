@@ -37,7 +37,7 @@ type renderKey struct {
 type diagramAttempt struct {
 	fallback time.Time
 	result   mermaid.Result
-	preview  mermaid.Result // retained natural grid while this width's fit is pending
+	preview  mermaid.Result // retained grid while this width's fit is pending
 }
 
 type diagramJob struct {
@@ -88,7 +88,7 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 		position: make(map[string]markdownview.DiagramPosition),
 	}
 	admitted := 0
-	natural := make(map[string]mermaid.Result)
+	previous := make(map[string]mermaid.Result)
 	for key, attempt := range d.attempts {
 		if key.method != method {
 			continue
@@ -97,8 +97,8 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 		if grid.Status == "" {
 			grid = attempt.preview
 		}
-		if grid.Status == mermaid.OK && grid.Columns > 0 {
-			natural[key.source] = grid
+		if grid.Status == mermaid.OK {
+			previous[key.source] = grid
 		}
 	}
 	for i, source := range sources {
@@ -122,14 +122,17 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 					attempt.result = cached
 					attempt.preview = mermaid.Result{}
 				} else {
-					attempt.preview = natural[source]
+					attempt.preview = previous[source]
 				}
 			}
 			out.attempts[key] = attempt
 			out.order = append(out.order, key)
 		}
+		id := markdownview.DiagramID(d.owner, i, source)
 		grid := attempt.result
-		if grid.Status == "" {
+		if grid.Status == "" && (attempt.preview.Columns > 0 || d.images.HasTile(id)) {
+			// A fitted grid has no natural width, but an open image still
+			// needs its fence in the layout while the new width is pending.
 			grid = attempt.preview
 		}
 		switch grid.Status {
@@ -140,7 +143,6 @@ func (d drawing) draw(sources []string, width int, method ansi.Method) drawResul
 				out.hiddenUntil = attempt.fallback
 			}
 		case mermaid.OK:
-			id := markdownview.DiagramID(d.owner, i, source)
 			diagram, position := d.position[id].Crop(id, grid.Lines, grid.Columns, key.width, d.height, method, false)
 			if !position.Source {
 				diagram.Note = grid.Note()

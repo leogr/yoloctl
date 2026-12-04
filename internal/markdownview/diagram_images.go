@@ -57,24 +57,26 @@ func (d *DiagramImages) Present(id string, diagram Diagram, cols, rows int, dark
 	return (DiagramImageSnapshot{d.supported && d.Send != nil, d.images}).Present(id, diagram, cols, rows, dark)
 }
 
-// Present adds graphics controls and replaces the grid only after a tile for
-// the current geometry and theme is ready. Text offsets remain in the view.
+func (s DiagramImageSnapshot) HasTile(id string) bool { return s.images[id].Tile != nil }
+
+// Present keeps the last tile clipped to the available area while it refits.
+// Text offsets remain in the view.
 func (s DiagramImageSnapshot) Present(id string, diagram Diagram, cols, rows int, dark bool) Diagram {
 	if !s.supported {
 		return diagram
 	}
 	diagram.Controls.ID, diagram.Controls.OfferImage = id, true
 	state := s.images[id]
-	if diagram.Controls.Source || state.Tile == nil || state.Cols > cols || state.Rows > rows || state.Tile.View.Dark != dark {
+	if diagram.Controls.Source || state.Tile == nil || cols <= 0 || rows <= 0 || state.Tile.View.Dark != dark {
 		return diagram
 	}
 	diagram.Controls.OfferImage = false
 	diagram.Controls.Image = true
 	diagram.Controls.Range = ""
 	diagram.Image = state.DiagramImage
-	diagram.Lines = make([]string, state.Rows)
+	diagram.Lines = make([]string, min(rows, state.Rows))
 	for row := range diagram.Lines {
-		diagram.Lines[row] = chatimage.PlaceholderRow(row, state.Cols)
+		diagram.Lines[row] = chatimage.PlaceholderRow(row, min(cols, state.Cols))
 	}
 	diagram.Clipped = true // only the two fence boundaries prove an exact Quote
 	diagram.Pending = false

@@ -32,8 +32,12 @@ the tile's image ID and copy mapping in the placement's existing order.
 A new cell measurement in either host refits its visible diagram using the
 retained crop and scale. A refit of a visible placement waits while the host
 worker is busy. The latest request for a pane supersedes its older request.
-Fit refits the current area. [2](#source-2) [3](#source-3) [9](#source-9)
-[14](#source-14)
+Fit refits the current area. Standalone hosts request cell pixels on window
+resize and focus-in after qualification. Follow keeps the fence of an open
+image in the layout while it checks the new text width. The view clips the
+previous tile to the available area until its replacement arrives.
+[2](#source-2) [3](#source-3) [9](#source-9) [14](#source-14)
+[15](#source-15) [16](#source-16)
 
 [FACT] Chat sizes the tile against the current draft's visible transcript.
 The tab broker checks visibility again before publishing a transmitted tile.
@@ -59,3 +63,5 @@ recover the fence including its boundaries. [4](#source-4) [8](#source-8) [9](#s
 12. <a id="source-12"></a> [Chat transcript layout](../../internal/chatui/view.go#L145-L193).
 13. <a id="source-13"></a> [Tab ready handoff](../../internal/tui/image_broker.go#L488-L504).
 14. <a id="source-14"></a> [Standalone refit scheduling](../../cmd/yoloctl/diagram_image_standalone.go#L42-L86).
+15. <a id="source-15"></a> [Standalone focus and resize measurement](../../cmd/yoloctl/chat_image_standalone.go#L134-L166).
+16. <a id="source-16"></a> [Follow width relayout](../../internal/followview/mermaid.go#L83-L161).

@@ -134,6 +134,7 @@ func (c *standaloneChat) Init() tea.Cmd { return tea.Batch(c.inner.Init(), c.img
 func (c *standaloneChat) View() tea.View {
 	v := c.inner.View()
 	v.Content = c.img.filter(v.Content)
+	v.ReportFocus = v.ReportFocus || c.img.supported()
 	return v
 }
 
@@ -154,9 +155,12 @@ func (c *standaloneChat) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	c.inner, cmd = c.inner.Update(msg)
 	cmd = tea.Batch(imgCmd, cmd)
-	if _, focus := msg.(tea.FocusMsg); focus {
-		// A font change shows up as a new cell size; focus is when to ask.
-		cmd = tea.Batch(cmd, tea.Raw("\x1b[16t"))
+	switch msg.(type) {
+	case tea.FocusMsg, tea.WindowSizeMsg:
+		if c.img.supported() {
+			// Font changes can change cell pixels without changing the grid.
+			cmd = tea.Batch(cmd, tea.Raw("\x1b[16t"))
+		}
 	}
 	return c, cmd
 }
