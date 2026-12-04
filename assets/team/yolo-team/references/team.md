@@ -72,9 +72,12 @@ By default, in a folder of the project that is kept out of commits:
 ```
 
 - One folder per project. From a branch copy or a worktree, use that one; never start a second.
-- The coordinator writes `TEAM.md`, `BOARD.md`, `ARCHIVED.md`, `STANDING.md`
-  and `DIRECTIVES.md`. Everyone else writes under `tasks/<their ticket>/`
-  and reports the path.
+- The main coordinator writes the project's `TEAM.md`, `BOARD.md`,
+  `ARCHIVED.md`, `STANDING.md` and `DIRECTIVES.md`. Each channel's coordinator
+  writes that channel's team notes at the path linked from the project's
+  `TEAM.md`. Channel coordinators send the main coordinator changes that
+  belong in a project file, with the supporting receipt. Workers write under
+  `tasks/<their ticket>/` and report the path.
 - Nothing in it is thrown away because git ignores it. A new run goes in a new subfolder.
 - If your box cannot see the project folder, say so to the coordinator; do not keep a list of your own.
 
@@ -172,9 +175,34 @@ The main coordinator links channel notes from the project `TEAM.md` and
 shares that index in `#space`. Give each entry the space, room and channel
 IDs and a note path in the authorized project folder. Use the native room
 snapshot for current access, operators and lifecycle. The channel's
-coordinator keeps assignments, delegation message references, receipts and
-outstanding steps in the linked notes. Link the relevant tickets in the
-project board. A box in two channels can have a different role in each.
+coordinator records each active assignment in the channel's team notes with
+the ticket link, coordinator's name, the person's delegation message
+reference, receipts and outstanding steps. The main coordinator handles
+tickets without a current channel assignment. The board's Owner column names
+the agent doing the work.
+
+Before dispatching work raised in a channel, its coordinator checks the
+project board and linked channel notes. The channel coordinator forwards news
+of an existing ticket to its coordinator and routes new work according to the
+recorded delegation. The main coordinator resolves unclear or overlapping
+scope before dispatch.
+
+Workers report results and questions to their ticket's coordinator. If a newer
+receipt changes the stage, that coordinator sends it to the main coordinator.
+Quote the board row for status once it reflects the receipt. Only the ticket's
+coordinator sends a reminder, after checking the row and latest receipt to see
+whether action is still due.
+
+When transferring a ticket within the receiving channel's delegation, the
+sending coordinator gives the receiving coordinator the ticket link, latest
+receipt and next action. The sending coordinator remains responsible until the
+receiving coordinator accepts in chat. Each records that acceptance in their
+own notes. The sender ends the old assignment, the receiver records the new
+one, and the main coordinator updates the existing board row. When the main
+coordinator is one of the parties, the board row serves as the project-side
+record.
+
+A box in two channels can have a different role in each.
 
 Removing a member from a channel removes that channel's access. Destroying a
 box affects its other teams too. Archive keeps the channel's retained
