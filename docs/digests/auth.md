@@ -101,7 +101,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L131-L437) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L81) — authoritative consumer matching.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L222) — show, edit, deletion, secret commands.
-8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L214-L244) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
+8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L213-L243) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L237) — native import and profile digest validation.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L209) — caller secret capture and local editor.
 

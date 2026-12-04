@@ -222,13 +222,13 @@ func TestInspectHelperFamilies(t *testing.T) {
 		wantDrift                     boxstate.DriftState
 		pending, qualificationFailed  bool
 	}{
-		{name: "default Go", first: "go", installed: "go", wantDrift: boxstate.DriftInSync},
-		{name: "default on recorded Rust", first: "rust", installed: "rust", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
+		{name: "default Rust", first: "rust", installed: "rust", wantDrift: boxstate.DriftInSync},
+		{name: "default on recorded Go", first: "go", installed: "go", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
 		{name: "Go replaced with desired Rust", saved: "rust", first: "go", installed: "rust", wantDrift: boxstate.DriftInSync},
 		{name: "Rust replaced with desired Go", saved: "go", first: "rust", installed: "go", wantDrift: boxstate.DriftInSync},
 		{name: "new mismatch", saved: "rust", first: "rust", installed: "go", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
 		{name: "unverified replacement", saved: "rust", first: "go", qualificationFailed: true, strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
-		{name: "unknown after matching Go", first: "go", qualificationFailed: true, strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
+		{name: "unknown after matching Rust", first: "rust", qualificationFailed: true, strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
 		{name: "unknown with policy change", first: "rust", otherDrift: "policy", qualificationFailed: true, strategy: "restart", wantDrift: boxstate.DriftNeedsRestart},
 		{name: "unknown with port change", first: "rust", otherDrift: "port", qualificationFailed: true, strategy: "live (port forwards)", wantDrift: boxstate.DriftLiveOnly},
 		{name: "unknown with image change", first: "rust", otherDrift: "image", qualificationFailed: true, strategy: "recreate", wantDrift: boxstate.DriftNeedsRecreate},
@@ -236,10 +236,10 @@ func TestInspectHelperFamilies(t *testing.T) {
 		{name: "container disappeared", first: "rust", otherDrift: "gone", strategy: "unavailable", wantDrift: boxstate.DriftUnknown},
 		{name: "pre-native", wantDrift: boxstate.DriftInSync},
 		{name: "privileged", otherDrift: "privileged", wantDrift: boxstate.DriftInSync},
-		{name: "independent policy restart", first: "rust", installed: "go", otherDrift: "policy", strategy: "restart", wantDrift: boxstate.DriftNeedsRestart},
-		{name: "pending helper and forward", first: "go", installed: "rust", otherDrift: "port", strategy: "live (port forwards)", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
-		{name: "independent recreate", first: "rust", installed: "go", otherDrift: "image", strategy: "recreate", wantDrift: boxstate.DriftNeedsRecreate},
-		{name: "partial drift", installed: "rust", otherDrift: "error", wantDrift: boxstate.DriftError, pending: true},
+		{name: "independent policy restart", first: "go", installed: "rust", otherDrift: "policy", strategy: "restart", wantDrift: boxstate.DriftNeedsRestart},
+		{name: "pending helper and forward", first: "rust", installed: "go", otherDrift: "port", strategy: "live (port forwards)", wantDrift: boxstate.DriftNeedsRecreate, pending: true},
+		{name: "independent recreate", first: "go", installed: "rust", otherDrift: "image", strategy: "recreate", wantDrift: boxstate.DriftNeedsRecreate},
+		{name: "partial drift", installed: "go", otherDrift: "error", wantDrift: boxstate.DriftError, pending: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := savedNoneBox(t, "coder")
@@ -353,8 +353,13 @@ func TestInspectHelperFamilies(t *testing.T) {
 			}
 			remedy := "Apply with yoloctl box recreate coder --space work."
 			reasons := strings.Join(r.Drift.Reasons, "\n")
-			if strings.Contains(reasons, remedy) != tc.pending || strings.Contains(out.String(), remedy) != tc.pending ||
-				(tc.pending && !strings.Contains(reasons, "box uses the "+tc.installed+" OpenShell helper and its declaration selects "+desired)) ||
+			expectedReason := "box uses the " + tc.installed + " OpenShell helper and its declaration selects " + desired
+			defaultChange := tc.pending && tc.saved == ""
+			if defaultChange {
+				expectedReason = "This box uses the Go OpenShell helper. Rust is now the default because openshell_helper is omitted."
+			}
+			if r.Drift.DefaultHelperChange != defaultChange || strings.Contains(reasons, remedy) != tc.pending || strings.Contains(out.String(), remedy) != tc.pending ||
+				(tc.pending && !strings.Contains(reasons, expectedReason)) ||
 				strings.Contains(out.String(), "Installed OpenShell helper: "+tc.installed) != (tc.installed != "") ||
 				strings.Contains(out.String(), sha) != (tc.installed != "") || strings.Contains(out.String(), qualification) != (tc.installed != "") {
 				t.Fatal(out.String())
@@ -375,8 +380,8 @@ func TestDiffHelperChoiceBesideReconcileActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, installed, action string }{
-		{"matching", "go", "PLAN: no changes"}, {"unknown", "", "PLAN: no changes"}, {"pending", "rust", ""},
-		{"policy", "rust", "PLAN: restart container"}, {"forward", "rust", "PLAN: live port-forward updates only"},
+		{"matching", "rust", "PLAN: no changes"}, {"unknown", "", "PLAN: no changes"}, {"pending", "go", ""},
+		{"policy", "go", "PLAN: restart container"}, {"forward", "go", "PLAN: live port-forward updates only"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			decl := *cfg
@@ -392,8 +397,8 @@ func TestDiffHelperChoiceBesideReconcileActions(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := buf.String()
-			pending := tc.installed == "rust"
-			if strings.Contains(out, "box uses the rust OpenShell helper and its declaration selects go") != pending ||
+			pending := tc.installed == "go"
+			if strings.Contains(out, agentbox.DefaultHelperChange) != pending ||
 				strings.Contains(out, "yoloctl box recreate trial --space work") != pending ||
 				strings.Contains(out, "PLAN:") != (tc.action != "") || !strings.Contains(out, tc.action) {
 				t.Fatal(out)

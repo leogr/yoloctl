@@ -43,6 +43,9 @@ func TestChatServerProjectionCannotBecomeAnotherWorkload(t *testing.T) {
 	if err := ValidateChatServer(&c, reserved); err != nil {
 		t.Fatal(err)
 	}
+	if family, err := c.DeclaredHelperFamily(); err != nil || family != "rust" || c.OpenShellHelper != nil {
+		t.Fatalf("reserved server allocation: %q, %v", family, err)
+	}
 	for name, change := range map[string]func(*Config){
 		"foreign image":        func(c *Config) { c.Image = "unrelated/server:1" },
 		"agent":                func(c *Config) { c.Agent = "codex"; c.Account = "shared" },

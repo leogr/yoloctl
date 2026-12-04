@@ -605,7 +605,7 @@ func TestDeclaredOpenShellHelperRoundTrip(t *testing.T) {
 		input, family   string
 		explicit, valid bool
 	}{
-		{"", "go", false, true},
+		{"", "rust", false, true},
 		{"openshell_helper: go", "go", true, true},
 		{"openshell_helper: rust", "rust", true, true},
 		{"privileged: true", "", false, true},

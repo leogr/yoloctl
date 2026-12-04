@@ -248,7 +248,7 @@ func TestManagedRecreateCreatesWhenContainerIsMissing(t *testing.T) {
 	if err := applier.Recreate(context.Background(), &agentbox.Config{Name: "coder"}, []byte("policy")); err != nil {
 		t.Fatal(err)
 	}
-	if calls = append(calls, inner.calls...); !slices.Equal(calls, []string{"go", "cleanup:coder", "create"}) {
+	if calls = append(calls, inner.calls...); !slices.Equal(calls, []string{"rust", "cleanup:coder", "create"}) {
 		t.Fatalf("calls = %v, want [cleanup:coder create]", calls)
 	}
 	// Any other inspect failure still stops the recreate before effects.

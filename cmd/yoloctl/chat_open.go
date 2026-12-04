@@ -70,7 +70,7 @@ func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *control
 			if viewTarget == nil {
 				err = offerChatServerRecreate(cmd, last, input)
 			} else if chatServerRecreateOffered(cmd, last, input) {
-				err = offerRecreateWithin(ctx, cmd, *viewTarget, last.Room.Server.Name, offerChatServer, false, chatViewRequestTimeout)
+				err = offerRecreateWithin(ctx, cmd, *viewTarget, last.Room.Server.Name, offerChatServer, nil, chatViewRequestTimeout)
 			}
 			if err != nil {
 				return managedchat.Status{}, err
@@ -116,7 +116,7 @@ func offerChatServerRecreate(cmd *cobra.Command, status managedchat.Status, inpu
 	if err != nil {
 		return err
 	}
-	return offerRecreate(cmd, target, status.Room.Server.Name, offerChatServer, false)
+	return offerRecreate(cmd, target, status.Room.Server.Name, offerChatServer, nil)
 }
 
 func chatServerRecreateOffered(cmd *cobra.Command, status managedchat.Status, input chatRuntimeRequest) bool {

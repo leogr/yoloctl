@@ -112,7 +112,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 7. <a id="source-7"></a> [Bootstrap](../../internal/spaceconfig/bootstrap.go#L1) — `ImportState`, `ErrLegacySchema`, strict decoding.
 8. <a id="source-8"></a> [Archive regressions](../../internal/spacearchive/archive_test.go#L1) — round trip and unsafe archive tests.
 9. <a id="source-9"></a> [Archive runtime gate](../../scripts/smoke/space-archive.sh#L1) — isolated export, independent restore and lifecycle checks.
-10. <a id="source-10"></a> [Import mapping regression](../../cmd/yoloctl/space_archive_test.go#L56-L165) — canonical grants and a symlink destination exercise Firecracker-to-Lima mapping, preserving AIRC features and the resolved session argv.
+10. <a id="source-10"></a> [Import mapping regression](../../cmd/yoloctl/space_archive_test.go#L56-L187) — canonical grants and a symlink destination exercise Firecracker-to-Lima mapping, preserving AIRC features and the resolved session argv.
 11. <a id="source-11"></a> [Native export policy](../../internal/spacearchive/native_export.go#L35) — `nativeExportPolicy.skip`, `relativeLink`; bounded runtime exclusions and portable targets.
 12. <a id="source-12"></a> [Native export regressions](../../internal/spacearchive/native_export_test.go#L63) — Codex and custom-profile round trips, original bytes/links retained and unsafe targets rejected by name.
 13. <a id="source-13"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L43) — `state_archive_excludes` identifies disposable process state.

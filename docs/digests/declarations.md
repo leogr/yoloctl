@@ -124,7 +124,7 @@ rejected. This does not delete native state or change credential import.
 16. <a id="source-16"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L18) — host alias, disk identity, project-path and pre-dispatch command regressions.
 17. <a id="source-17"></a> [resolved_image.go](../../internal/agentbox/resolved_image.go#L12) — image validation at resolution.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.
-19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L713-L717) — image validation at persistence.
+19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L715-L719) — image validation at persistence.
 20. <a id="source-20"></a> [internal/vm/vm.go](../../internal/vm/vm.go#L1) — `Driver`, `ForSpace`
 21. <a id="source-21"></a> [bootstrap](../../internal/spaceconfig/bootstrap.go#L63) — `VMSettings`, `Validate`.
 22. <a id="source-22"></a> [assets/lima/yoloctl.yaml.tmpl](../../assets/lima/yoloctl.yaml.tmpl#L6) — image pins and system provisioning.
@@ -137,4 +137,4 @@ rejected. This does not delete native state or change credential import.
 29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L143) — `Config.SecretInjection` and `Save`.
 30. <a id="source-30"></a> [Box create/show](../../cmd/yoloctl/agentbox.go#L974) — create flags, Config construction and requested-name views.
 31. <a id="source-31"></a> [Copy declarations](../../cmd/yoloctl/agentbox_copy.go#L247) — inherit or replace reference pairs.
-32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L697) — append pairs with `applySetOptions`.
+32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L698) — append pairs with `applySetOptions`.

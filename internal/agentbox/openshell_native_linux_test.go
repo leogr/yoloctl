@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -242,8 +243,60 @@ func checkEarlierHelperDrift(t *testing.T, release openshell.QualifiedRelease) {
 		if installed := release.HelperFamily(); installed != desired {
 			want = fmt.Sprintf("box uses the %s OpenShell helper and its declaration selects %s", installed, desired)
 		}
+		if saved == nil && release.HelperFamily() == "go" {
+			want = DefaultHelperChange
+		}
 		if got, err := cfg.helperRecreateReason(release); err != nil || got != want {
 			t.Fatalf("upgrade of %s with declaration %v: %q, %v, want %q", release.HelperFamily(), saved, got, err, want)
 		}
+	}
+}
+
+// An explicit recreate selects from the saved declaration even if the
+// existing, qualified Go container was current when the operation began.
+func TestReplacementOfRecordedGoSelectsSavedHelper(t *testing.T) {
+	goRelease, _, err := openshellrelease.LoadForFamily("go")
+	if errors.Is(err, openshellrelease.ErrUnavailable) {
+		t.Skip("requires published Go qualification")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCtx, oldDetails, oldRecord, oldManifest := nativeRuntimeFixtureFor(t, goRelease)
+	old, err := validateOpenShellRuntime(oldCtx, "fixture", oldDetails, oldRecord, oldManifest)
+	if err != nil || old.Release.HelperFamily() != "go" {
+		t.Fatalf("existing Go fixture: %v", err)
+	}
+	for _, tc := range []struct {
+		name, want string
+		selector   *HelperFamily
+	}{
+		{"omitted", "rust", nil},
+		{"explicit Go", "go", new(HelperFamily("go"))},
+		{"explicit Rust", "rust", new(HelperFamily("rust"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{OpenShellHelper: tc.selector}
+			want, _, err := openshellrelease.LoadForFamily(tc.want)
+			if errors.Is(err, openshellrelease.ErrUnavailable) {
+				t.Skip("requires published " + tc.want + " qualification")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Start with an applier that carries the previous release. Run the
+			// allocation selection used by the explicit recreate path.
+			prior := (LiveApplier{}).WithNativeCreationRelease(old.Release, nil)
+			applier, err := prior.ForNativeCreation(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cur, details, record, manifest := nativeRuntimeFixtureFor(t, applier.nativeCreation.release)
+			actual, err := validateOpenShellRuntime(cur, "fixture", details, record, manifest)
+			if err != nil || actual.Release.HelperFamily() != tc.want || actual.Release.Identity() != want.Identity() || !bytes.Equal(manifest, want.Manifest()) {
+				t.Fatalf("replacement qualification: %v, want %s %s", err, tc.want, want.Identity())
+			}
+			t.Logf("recorded %s %s, selected and observed %s %s", old.Release.HelperFamily(), old.Release.Identity(), tc.want, actual.Release.Identity())
+		})
 	}
 }

@@ -426,7 +426,7 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 	// (the standalone view above re-enters here as its child), before any
 	// reader, view or raw mode starts.
 	if box, kind, ok := boxRecreateOffer(req); ok {
-		if err := offerRecreate(cmd, target, box, kind, flagTrue(req.Flags, "no-autoupdate")); err != nil {
+		if err := offerRecreate(cmd, target, box, kind, req.Flags); err != nil {
 			return err
 		}
 	}

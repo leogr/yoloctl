@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
@@ -231,7 +232,7 @@ func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualStat
 	plan := agentbox.Diff(cfg, actual, desiredImage, desired)
 
 	if plan.HelperRecreateReason != "" {
-		_, _ = fmt.Fprintf(out, "HELPER: %s. Apply with yoloctl box recreate %s --space %s.\n", plan.HelperRecreateReason, cfg.Name, cfg.Space)
+		_, _ = fmt.Fprintf(out, "HELPER: %s. Apply with yoloctl box recreate %s --space %s.\n", strings.TrimSuffix(plan.HelperRecreateReason, "."), cfg.Name, cfg.Space)
 		if !plan.HasChanges() {
 			return nil
 		}

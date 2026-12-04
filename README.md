@@ -487,25 +487,40 @@ The Go selection stays in `embedded/selection/`. The Rust selection goes in
 `embedded/selection-rust/` under `internal/nativeartifacts/`. Changes to a
 helper’s build inputs repeat qualification using the cached OpenShell pair.
 
-An ordinary box uses Go by default. To compare the helpers, create one box
-with `--openshell-helper rust` and another with the setting omitted. Templates
-can also set `openshell_helper: rust`. Use `box edit` to change the choice
-for a future allocation. An existing container starts and restarts with its
-recorded helper until you explicitly recreate it. `yoloctl box diff BOX`
-shows a pending change. In `yoloctl box inspect BOX --json`,
-`manifest.openshell_helper` is the desired family and `runtime.openshell_helper`
-is the verified installed family.
-
-Before downgrading to a controller that predates this field, remove
-`openshell_helper` from all box declarations and templates, including explicit
-Go choices. With the dual-family controller still running, explicitly recreate
-every materialized Rust box with the field omitted, including stopped boxes.
-Save any needed container-local changes first. Verify each resulting box
-shows `go` as its installed helper before switching controllers.
-
 The first build takes a while; its result is cached under `bin/openshell/` by
 the hash of the pins, patches and build script, and later builds reuse it.
 `make openshell-build` runs only that step.
+
+An ordinary box uses the Rust OpenShell helper by default. To keep Go, set
+`openshell_helper: go` in the declaration or template, or create the box with
+`--openshell-helper go`. Starts and restarts use the recorded helper. Any
+recreation installs the family selected by the saved declaration. Inspect and
+diff show a pending switch, and an interactive upgrade or new managed session
+offers recreation. Reattaching to a live session keeps its helper. In
+`yoloctl box inspect BOX --json`, `manifest.openshell_helper` is the desired
+family and `runtime.openshell_helper` is the verified installed family.
+
+### Downgrading controllers
+
+With a selector-aware Go-default controller
+(`95999f36`), omission selects Go for the next allocation. Existing Rust
+containers keep their recorded helper until recreation.
+
+Before selecting an older controller that predates the selector, save any
+needed container-only files. While the Rust-default controller is still
+running, set `openshell_helper: go` on every ordinary materialized Rust box,
+including stopped boxes. Explicitly recreate each and verify that
+`runtime.openshell_helper` is `go`. Then remove the selector from all ordinary
+declarations and templates, including explicit Go choices. Leave those
+containers in place until the controller switch.
+
+For a box-backed chat room with a Rust server, first select the selector-aware
+Go-default controller (`95999f36`). Leave the reserved server declaration
+omitted, review the interruption to the room, explicitly recreate the server
+and verify its installed Go qualification. Connected clients must reconnect and
+re-arm delivery. Once every materialized helper is Go and every selector is
+removed, the pre-selector controller can read the space.
+
 
 yoloctl is developed with yoloctl. The [yolo-dev skill](skills/yolo-dev/SKILL.md)
 helps a team of agents take assigned roles—coordinator, architect, dev,

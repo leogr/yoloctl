@@ -1148,7 +1148,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.CPUs, "cpus", "", "CPU time cap in CPUs, e.g. 2 or 0.5 (omit to share all VM CPUs without a box cap)")
 	cmd.Flags().StringVar(&opts.Memory, "memory", "shared", "Memory limit (shared uses the VM workload pool; e.g. 2g sets an additional box limit)")
 	cmd.Flags().BoolVar(&opts.ReadOnly, "read-only", false, "Drop the default fs.workdir.write capability so /workdir is mounted read-only (sugar for --drop-capability fs.workdir.write)")
-	cmd.Flags().Var(&opts.OpenShellHelper, "openshell-helper", "Select the built-in OpenShell helper for an ordinary box (go or rust, default go)")
+	cmd.Flags().Var(&opts.OpenShellHelper, "openshell-helper", "Select the built-in OpenShell helper for an ordinary box (go or rust). New boxes default to "+agentbox.DefaultOpenShellHelper+". Copies inherit the source choice")
 	cmd.Flags().BoolVar(&opts.UnconfinedNetwork, "unconfined-network", false, "Drop the network confinement layer: the agent gets the VM's OPEN outbound network — no egress allow-list, no L7 proxy (openshell --mode=process). Filesystem (Landlock), seccomp, and the VM boundary still apply, but a misaligned agent could exfiltrate to any reachable host. Opt-in for trusted workloads; declared network.* capabilities become moot.")
 	cmd.Flags().BoolVar(&opts.Privileged, "privileged", false, privilegedFlagHelp)
 	cmd.Flags().StringArrayVar(&opts.ExtraFeatures, "feature", nil, "Feature name or OCI reference (repeatable)")

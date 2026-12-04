@@ -58,7 +58,7 @@ func TestNativeAllocationSelectsDeclaredRelease(t *testing.T) {
 	base := LiveApplier{}
 	for _, choice := range []*HelperFamily{nil, &rustFamily, &goFamily} {
 		cfg := &Config{OpenShellHelper: choice}
-		family := "go"
+		family := "rust"
 		if choice != nil {
 			family = string(*choice)
 		}

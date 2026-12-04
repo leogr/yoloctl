@@ -447,7 +447,7 @@ func TestBoxSetPrivilegedClearsStoredHelper(t *testing.T) {
 			}
 			ordinary := set(false)
 			family, err := ordinary.DeclaredHelperFamily()
-			if err != nil || ordinary.OpenShellHelper != nil || family != "go" {
+			if err != nil || ordinary.OpenShellHelper != nil || family != "rust" {
 				t.Fatalf("restored ordinary declaration: %+v, %v", ordinary.OpenShellHelper, err)
 			}
 			if len(*calls) != 3 {

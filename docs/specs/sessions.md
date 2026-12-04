@@ -29,6 +29,13 @@ forwarded detach. The product is unchanged; the signal regressions send their
 one signal as a thread-directed `tgkill`, which arrives once. The mechanism and the unpatched
 listener flags are recorded in [22](#source-22).
 
+[FACT] When an ordinary box omits its helper selector and still runs Go, a new
+interactive managed session offers recreation with the saved declaration.
+Declining continues the request. Joining the live holder skips the question.
+A box that does not track conversations refuses `--new-session` without
+offering helper migration.
+[22](#source-22)
+
 [FACT] A fresh session in an existing container refuses verified recipe-image
 drift before launch, with explicit inspect/recreate guidance. Existing live
 holders remain attachable; inspection failure is not evidence of stale image,

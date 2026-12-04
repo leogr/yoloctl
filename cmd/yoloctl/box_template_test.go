@@ -110,6 +110,18 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 			t.Fatalf("confirmation omitted %s from %s: %+v", tc.value, tc.origin, dialog.Lines)
 		}
 	}
+	// The confirmation includes the effective default, while the template
+	// and declaration stay eligible for a future change in that default.
+	original, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(manifest, strings.Replace(string(original), "openshell_helper: rust\n", "", 1))
+	implicit, err := run("--preview", "--json")
+	if err != nil || implicit.OpenShellHelper == nil || *implicit.OpenShellHelper != "rust" || implicit.Origins["openshell-helper"] != "default" {
+		t.Fatalf("default missing from reviewed preview: %+v, %v", implicit, err)
+	}
+	write(manifest, string(original))
 	assertAbsent := func() {
 		t.Helper()
 		if _, err := agentbox.Load("default", "ivy"); !errors.Is(err, fs.ErrNotExist) {
@@ -132,6 +144,19 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 	}
 	if method != "box.create" {
 		t.Fatalf("apply used %s", method)
+	}
+	base[2] = "implicit"
+	write(manifest, strings.Replace(string(original), "openshell_helper: rust\n", "", 1))
+	implicit, err = run("--preview", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("--expect-preview", implicit.Digest); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = agentbox.Load("default", "implicit")
+	if err != nil || cfg.OpenShellHelper != nil {
+		t.Fatalf("template apply materialized an omitted selector: %+v, %v", cfg, err)
 	}
 }
 

@@ -102,6 +102,19 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	boxRaw, _ := yaml.Marshal(box)
 	accountRaw, _ := yaml.Marshal(account.New("original", "trial"))
 	seed := &controller.StoreBundle{Schema: 1, Settings: *settings, Accounts: map[string][]byte{"trial": accountRaw}, Boxes: map[string][]byte{"shell": boxRaw}}
+	for _, name := range []string{"omitted", "keep-go"} {
+		variant := *box
+		variant.Name, variant.ID = name, agentbox.NewIdentity()
+		variant.OpenShellHelper = nil
+		if name == "keep-go" {
+			variant.OpenShellHelper = new(agentbox.HelperFamily("go"))
+		}
+		raw, err := yaml.Marshal(&variant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed.Boxes[name] = raw
+	}
 	cmd := newSpaceImportCmd()
 	cmd.SetContext(t.Context())
 	if err := cmd.Flags().Set("backend", "lima"); err != nil {
@@ -139,6 +152,15 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	restored, err := agentbox.ParseManifest(seed.Boxes["shell"])
 	if err != nil || restored.Workdir.Canonical != next || restored.OpenShellHelper == nil || *restored.OpenShellHelper != "rust" {
 		t.Fatal("box mapping", restored, err)
+	}
+	for _, name := range []string{"omitted", "keep-go"} {
+		got, err := agentbox.ParseManifest(seed.Boxes[name])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "omitted" && got.OpenShellHelper != nil || name == "keep-go" && (got.OpenShellHelper == nil || *got.OpenShellHelper != "go") {
+			t.Fatalf("import of %s changed its helper selector", name)
+		}
 	}
 	if !slices.Equal(restored.Features, opts.Features) || !slices.Equal(restored.SessionCommand, opts.SessionCommand) {
 		t.Fatalf("cross-backend import lost AIRC features or literal session argv: %+v", restored)

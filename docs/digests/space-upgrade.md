@@ -2,7 +2,7 @@
 
 Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes. Box review and selected-build messages re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
-Helper family and source drift verified at `d8e881d3` and accompanying changes.
+Helper family and source drift verified at `95999f36` and accompanying changes.
 Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes. A drain without its own bound verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] Host-only `space upgrade [SPACE]` resolves the space like `space start`.
@@ -53,7 +53,7 @@ missing containers unmaterialized and reports unavailable state and orphans.
 [2](#source-2) [3](#source-3)
 
 [FACT] For a native box, upgrade compares the helper family in the inspected
-qualification with the saved choice. Omission selects Go. A family change names
+qualification with the saved choice. Omission selects Rust. The review explains that default when the recorded helper is Go. A family change names
 the installed and selected helpers. Within a family, an earlier source or
 dependency identity gives the existing earlier-build reason. A compiler-only
 change gives neither reason. Both replacement reasons appear as `needs_recreate`

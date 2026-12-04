@@ -123,7 +123,7 @@ physical power loss.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L204-L232) — Diff and recreateReason.
+1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L204-L231) — Diff and recreateReason.
 2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L76-L227) — `Inspect` and `liveWorkdirMount`, lines 76–229.
 3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L274) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L40) — SSH readiness and container exit probe.
@@ -160,12 +160,12 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L815) — `reconcileAndPrint`.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L816) — `reconcileAndPrint`.
 35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L256) — saved declaration enters the shared reconcile tail.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
-37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L435) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
+37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L434) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
 38. <a id="source-38"></a> [Native engine stop](../../internal/agentbox/openshell_stop_linux.go#L279-L284) — exact container ID.
 39. <a id="source-39"></a> [PID 1 signal and cleanup](../../helpers/openshell-go/_src/internal/openshell/runtime_main_linux.go#L40-L80) — TERM handling, child reaping and final status.
 40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.

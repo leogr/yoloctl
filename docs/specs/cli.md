@@ -78,6 +78,11 @@ account. Explicit flags replace the list, and `--secret=''` clears it.
 `box show` and its JSON show requested names. On an existing container, apply
 the changed list with `box recreate`. [40](#source-40)
 
+[FACT] An ordinary create with the helper omitted installs Rust. Explicit
+`--openshell-helper go` selects Go. A copy inherits the stored choice,
+including omission. Inspect distinguishes the desired and installed helpers.
+[50](#source-50)
+
 [FACT] `box create --template REF --preview --json` reviews a qualified
 template and its grants. Applying the same inputs with `--expect-preview`
 checks the current resolution before saving. Template creation supports
@@ -447,3 +452,4 @@ the displayed timezone. [49](#source-49)
 47. <a id="source-47"></a> [Box templates and roles](../digests/box-templates-roles.md).
 48. <a id="source-48"></a> [Activity view](../digests/activity-view.md).
 49. <a id="source-49"></a> [Human display dates](../digests/human-display-dates.md).
+50. <a id="source-50"></a> [OpenShell compatibility](../digests/openshell-compatibility.md) — ordinary helper selection, copy and verified inspection.

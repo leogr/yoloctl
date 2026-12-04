@@ -86,8 +86,13 @@ func TestReconcileUsesDeclaredHelperOnlyForAllocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, family := range []agentbox.HelperFamily{"go", "rust"} {
-		cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "existing", Space: "work", Agent: "none", Account: "none", Workdir: wd, Image: "local/runtime:fixture", OpenShellHelper: &family}
+	for _, family := range []agentbox.HelperFamily{"", "go", "rust"} {
+		cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "existing", Space: "work", Agent: "none", Account: "none", Workdir: wd, Image: "local/runtime:fixture"}
+		wantFamily := "rust"
+		if family != "" {
+			cfg.OpenShellHelper = &family
+			wantFamily = string(family)
+		}
 		image, _, err := agentbox.ResolvedImage(cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -118,7 +123,7 @@ func TestReconcileUsesDeclaredHelperOnlyForAllocation(t *testing.T) {
 					actual.PortForwards = []agentbox.Port{forward}
 					calls = []string{"remove-port"}
 				case "create", "recreate":
-					_, _, unavailable = openshellrelease.LoadForFamily(string(family))
+					_, _, unavailable = openshellrelease.LoadForFamily(wantFamily)
 					if unavailable == nil {
 						t.Skip("requested catalog is available; missing-catalog variant covers refusal")
 					}

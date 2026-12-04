@@ -319,6 +319,8 @@ func (h HelperFamily) String() string                { return string(h) }
 func (h HelperFamily) Type() string                  { return "string" }
 func (h *HelperFamily) UnmarshalText(b []byte) error { return h.Set(string(b)) }
 
+const DefaultOpenShellHelper = "rust"
+
 // DeclaredHelperFamily resolves omission only for an ordinary declaration.
 // A privileged box has no OpenShell helper.
 func (c *Config) DeclaredHelperFamily() (string, error) {
@@ -329,7 +331,7 @@ func (c *Config) DeclaredHelperFamily() (string, error) {
 		return "", nil
 	}
 	if c.OpenShellHelper == nil {
-		return "go", nil
+		return DefaultOpenShellHelper, nil
 	}
 	if err := c.OpenShellHelper.validate(); err != nil {
 		return "", err

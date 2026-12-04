@@ -304,7 +304,11 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 	}
 	var helper string
 	if p.OpenShellHelper != nil {
-		helper = "OpenShell helper " + p.OpenShellHelper.String() + "\n"
+		helper = "OpenShell helper " + p.OpenShellHelper.String()
+		if p.Origins["openshell-helper"] == "default" {
+			helper += " (default)"
+		}
+		helper += "\n"
 	}
 	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
 		p.Template.Reference, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
@@ -355,6 +359,11 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		Skill:           templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
 		Role:            templatePreviewRole{Mode: opts.template.roleMode, Role: cfg.DefaultRole},
 		Origins:         opts.template.origins,
+	}
+	// Bind the reviewed effective default in the preview digest. The saved
+	// declaration still omits the field.
+	if p.OpenShellHelper == nil && !p.Privileged {
+		p.OpenShellHelper = new(agentbox.HelperFamily(agentbox.DefaultOpenShellHelper))
 	}
 	if current := spaceenv.Current(); current != nil {
 		p.Target.Disk = current.DiskID

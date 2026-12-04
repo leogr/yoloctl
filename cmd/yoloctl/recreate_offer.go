@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -49,11 +50,11 @@ const recreateOfferInspectTimeout = 30 * time.Second
 // unchanged. A no, an unreadable inspect or any other strategy changes
 // nothing: the original request is sent and the worker refuses drift before
 // any image work.
-func offerRecreate(cmd *cobra.Command, target controllerTarget, box string, kind recreateOfferKind, noAutoupdate bool) error {
-	return offerRecreateWithin(cmd.Context(), cmd, target, box, kind, noAutoupdate, recreateOfferInspectTimeout)
+func offerRecreate(cmd *cobra.Command, target controllerTarget, box string, kind recreateOfferKind, flags map[string][]string) error {
+	return offerRecreateWithin(cmd.Context(), cmd, target, box, kind, flags, recreateOfferInspectTimeout)
 }
 
-func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, kind recreateOfferKind, noAutoupdate bool, inspectWait time.Duration) error {
+func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, kind recreateOfferKind, flags map[string][]string, inspectWait time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -63,6 +64,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	var report struct {
 		Identity inspectIdentity  `json:"identity"`
 		Manifest *inspectManifest `json:"manifest"`
+		Runtime  *inspectRuntime  `json:"runtime"`
 		Drift    inspectDrift     `json:"drift"`
 	}
 	raw := boundedBuffer{Limit: 4 << 20}
@@ -81,11 +83,30 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		// (stopping a running one first), and offerLegacyRecreate asks then.
 		return nil
 	}
+	if report.Drift.DefaultHelperChange && flagTrue(flags, newSessionFlag) && (report.Manifest == nil || !report.Manifest.TracksConversation) {
+		// The worker will refuse this new conversation before it can launch.
+		return nil
+	}
 	recreate := func() error {
-		return sendRecreateWithContext(ctx, cmd, target, box, noAutoupdate, false)
+		return sendRecreateWithContext(ctx, cmd, target, box, flagTrue(flags, "no-autoupdate"), false)
 	}
 	running := report.Identity.RuntimeState == string(boxstate.RuntimeRunning)
 	strategy := report.Drift.Strategy
+	roomServer := report.Runtime != nil && report.Runtime.Labels[managedchat.RoleLabel] == "server"
+	if report.Drift.DefaultHelperChange && (kind == offerChatServer || !roomServer && startsManagedSession(report.Identity, report.Manifest, kind)) {
+		review := agentbox.DefaultHelperChange + "\n" + recreationEffects
+		if kind == offerChatServer {
+			review += "\nRecreating the chat server interrupts the room. Connected clients must reconnect and re-arm their delivery consumers."
+		}
+		if report.Drift.Reason != "" {
+			review += "\n" + report.Drift.Reason
+		}
+		ok, err := promptRecreate(ctx, cmd, kind, fmt.Sprintf("%s\nRecreate box %s now using its saved declaration? [y/N]: ", review, box))
+		if err != nil || !ok {
+			return err
+		}
+		return recreate()
+	}
 	affirmative := strategy == "recreate" || (kind == offerChatServer && strategy == "restart")
 	if !affirmative || running && (kind == offerStart || kind == offerAttach) {
 		// Directive 56: a box created before the session launcher is offered its
@@ -232,6 +253,23 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 // legacyRecreatePrompt is the one confirmation for a pre-native box.
 func legacyRecreatePrompt(box string) string {
 	return "Recreation deletes files stored only in the container. Workdir, declared cache and account state are preserved. Recreate " + box + " now? [y/N]: "
+}
+
+// A stopped box can retire a lost holder's marker before starting fresh.
+// The same marker on a running box prevents a second launch.
+func startsManagedSession(id inspectIdentity, manifest *inspectManifest, kind recreateOfferKind) bool {
+	managed := id.Agent != "" && id.Agent != "none" || manifest != nil && len(manifest.SessionCommand) > 0
+	if !managed || kind == offerRestart {
+		return managed
+	}
+	switch boxstate.SessionState(id.SessionState) {
+	case boxstate.SessionNone, boxstate.SessionExited:
+		return true
+	case boxstate.SessionLost:
+		return id.RuntimeState == string(boxstate.RuntimeStopped)
+	default:
+		return false
+	}
 }
 
 // launcherRecreateOffered: the box carries the launcher_recreate reason

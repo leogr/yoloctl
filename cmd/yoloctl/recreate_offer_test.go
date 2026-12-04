@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,7 +151,11 @@ func TestRecreateOfferAsksOnceAndRecreatesOnlyOnYes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []offerCall
 			cmd, errw := offerCmd(tc.answer)
-			if err := offerRecreate(cmd, offerTarget(tc.report, &calls), "api", tc.kind, tc.noAutoupdate); err != nil {
+			var flags map[string][]string
+			if tc.noAutoupdate {
+				flags = map[string][]string{"no-autoupdate": {"true"}}
+			}
+			if err := offerRecreate(cmd, offerTarget(tc.report, &calls), "api", tc.kind, flags); err != nil {
 				t.Fatal(err)
 			}
 			if tc.prompt == "" && strings.Contains(errw.String(), "[y/N]") || tc.prompt != "" && (!strings.Contains(errw.String(), tc.prompt) || strings.Count(errw.String(), "[y/N]") != 1) {
@@ -167,7 +173,7 @@ func TestRecreateOfferAsksOnceAndRecreatesOnlyOnYes(t *testing.T) {
 	recreateOfferInteractive = func(*cobra.Command) bool { return false }
 	var calls []offerCall
 	cmd, errw := offerCmd("y\n")
-	if err := offerRecreate(cmd, offerTarget(stopped, &calls), "api", offerAttach, false); err != nil || len(calls) != 0 || errw.Len() != 0 {
+	if err := offerRecreate(cmd, offerTarget(stopped, &calls), "api", offerAttach, nil); err != nil || len(calls) != 0 || errw.Len() != 0 {
 		t.Fatal("non-terminal caller inspected or prompted", calls, errw.String(), err)
 	}
 }
@@ -283,7 +289,7 @@ func TestOfferedRecreateForwardsSignals(t *testing.T) {
 		return nil
 	}}
 	cmd, _ := offerCmd("y\n")
-	if err := offerRecreate(cmd, target, "api", offerAttach, false); err != nil || !withSignals {
+	if err := offerRecreate(cmd, target, "api", offerAttach, nil); err != nil || !withSignals {
 		t.Fatal("recreate request without a signal channel", err)
 	}
 }
@@ -457,7 +463,7 @@ func TestLauncherRecreateOfferForANewManagedSession(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []offerCall
 			cmd, errw := offerCmd(tc.answer)
-			if err := offerRecreate(cmd, offerTarget(tc.report, &calls), "api", tc.kind, false); err != nil {
+			if err := offerRecreate(cmd, offerTarget(tc.report, &calls), "api", tc.kind, nil); err != nil {
 				t.Fatal(err)
 			}
 			asked := strings.Contains(errw.String(), "Recreate now? [y/N]")
@@ -470,7 +476,7 @@ func TestLauncherRecreateOfferForANewManagedSession(t *testing.T) {
 	recreateOfferInteractive = func(*cobra.Command) bool { return false }
 	var calls []offerCall
 	cmd, errw := offerCmd("y\n")
-	if err := offerRecreate(cmd, offerTarget(report("stopped", "none", "claude", ""), &calls), "api", offerAttach, false); err != nil || len(calls) != 0 || errw.Len() != 0 {
+	if err := offerRecreate(cmd, offerTarget(report("stopped", "none", "claude", ""), &calls), "api", offerAttach, nil); err != nil || len(calls) != 0 || errw.Len() != 0 {
 		t.Fatal("a non-interactive caller was asked", calls, errw.String(), err)
 	}
 }
@@ -556,6 +562,134 @@ func TestChatRecreateRetryUsesViewLifetime(t *testing.T) {
 				}
 			case <-testWait.Done():
 				t.Fatal("recreate did not finish after the retry answer")
+			}
+		})
+	}
+}
+
+func TestDefaultHelperMigrationReview(t *testing.T) {
+	previous := recreateOfferInteractive
+	t.Cleanup(func() { recreateOfferInteractive = previous })
+	recreateOfferInteractive = func(*cobra.Command) bool { return true }
+	const prompt = "This box uses the Go OpenShell helper. Rust is now the default because openshell_helper is omitted.\nRecreation ends any current session and replaces the container. Container-only files are lost. Workdir, account state and separate cache are kept."
+	for _, tc := range []struct {
+		name, runtime, session, agent string
+		workload                      []string
+		kind                          recreateOfferKind
+		answer                        string
+		ask, replace                  bool
+	}{
+		{"new session accepts", "running", "none", "codex", nil, offerAttach, "y\n", true, true},
+		{"new session declines", "running", "none", "codex", nil, offerAttach, "\n", true, false},
+		{"start with auto attach", "running", "none", "codex", nil, offerStart, "y\n", true, true},
+		{"stopped managed workload", "stopped", "exited", "none", []string{"worker"}, offerStart, "n\n", true, false},
+		{"restart opens new session", "running", "running", "codex", nil, offerRestart, "n\n", true, false},
+		{"attach live holder", "running", "running", "codex", nil, offerAttach, "y\n", false, false},
+		{"start joins holder", "running", "running", "codex", nil, offerStart, "y\n", false, false},
+		{"lost holder", "running", "lost", "codex", nil, offerAttach, "y\n", false, false},
+		{"lost holder on stopped box", "stopped", "lost", "codex", nil, offerAttach, "n\n", true, false},
+		{"unknown session", "running", "unknown", "codex", nil, offerAttach, "y\n", false, false},
+		{"plain shell", "stopped", "none", "none", nil, offerAttach, "y\n", false, false},
+		{"room ensure", "running", "running", "none", agentbox.ChatServerCommand(), offerChatServer, "n\n", true, false},
+		{"room lifecycle", "stopped", "none", "none", agentbox.ChatServerCommand(), offerStart, "y\n", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := inspectReport{Identity: inspectIdentity{RuntimeState: tc.runtime, SessionState: tc.session, Agent: tc.agent},
+				Manifest: &inspectManifest{SessionCommand: tc.workload}, Drift: inspectDrift{DefaultHelperChange: true, Strategy: "explicit recreate for helper"}}
+			if tc.name == "room lifecycle" || tc.kind == offerChatServer {
+				report.Runtime = &inspectRuntime{Labels: map[string]string{managedchat.RoleLabel: "server"}}
+			}
+			raw, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var calls []offerCall
+			cmd, out := offerCmd(tc.answer)
+			if err := offerRecreate(cmd, offerTarget(string(raw), &calls), "coder", tc.kind, nil); err != nil {
+				t.Fatal(err)
+			}
+			text := out.String()
+			if (text != "") != tc.ask || tc.ask && (!strings.Contains(text, prompt) || !strings.HasSuffix(text, "Recreate box coder now using its saved declaration? [y/N]: ")) ||
+				strings.Contains(text, "reconnect and re-arm") != (tc.kind == offerChatServer) {
+				t.Fatalf("unexpected review %q", text)
+			}
+			if tc.replace {
+				if len(calls) != 2 || calls[1].method != "box.recreate" || !reflect.DeepEqual(calls[1].flags, map[string][]string{"force": {"true"}, "no-attach": {"true"}}) {
+					t.Fatalf("replacement must use the declaration saved at execution: %+v", calls)
+				}
+			} else if len(calls) != 1 {
+				t.Fatalf("unexpected calls: %+v", calls)
+			}
+		})
+	}
+}
+
+func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
+	t.Setenv("YOLOCTL_TUI", "1")
+	t.Setenv(termio.ViewFDEnv, "")
+	previous := recreateOfferInteractive
+	t.Cleanup(func() { recreateOfferInteractive = previous })
+	recreateOfferInteractive = func(*cobra.Command) bool { return true }
+
+	for _, tc := range []struct {
+		name, agent, policy string
+		extra, workload     []string
+		tracked             bool
+	}{
+		{name: "manual", agent: "codex", policy: "manual"},
+		{name: "implicit manual", agent: "codex", extra: []string{"resume", "existing"}},
+		{name: "unsupported profile", agent: "gemini"},
+		{name: "agentless workload", agent: "none", workload: []string{"worker"}},
+		{name: "tracked default", agent: "codex", tracked: true},
+		{name: "tracked last", agent: "claude", policy: "last", tracked: true},
+		{name: "tracked never", agent: "codex", policy: "never", tracked: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := savedNoneBox(t, "api")
+			cfg.Agent, cfg.AgentExtraArgs, cfg.SessionCommand = tc.agent, tc.extra, tc.workload
+			if cfg.HasAgent() {
+				cfg.Account = "person"
+			}
+			if tc.policy != "" {
+				cfg.AgentSession = &agentbox.AgentSession{Resume: tc.policy}
+			}
+			b := boxstate.Box{Config: cfg, DiffPlan: &agentbox.DiffPlan{}}
+			reason, err := cfg.HelperFamilyChange("go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.AddHelperChange(reason)
+			raw, err := json.Marshal(inspectReport{
+				Identity: inspectIdentity{Agent: cfg.Agent, RuntimeState: "running", SessionState: "none"},
+				Manifest: buildInspectManifest(cfg), Drift: buildInspectDrift(b),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, method := range []string{"box.attach", "box.start", "box.restart"} {
+				for _, answer := range []string{"n", "y"} {
+					t.Run(method+"/"+answer, func(t *testing.T) {
+						var calls []offerCall
+						target := offerTarget(string(raw), &calls)
+						cmd, out := offerCmd(answer + "\n")
+						req := controller.Request{ID: "test", Method: method, Space: target.Space, Args: []string{cfg.Name}, Flags: map[string][]string{newSessionFlag: {"true"}}, Dash: -1}
+						if err := callControllerTerminal(cmd, target, req); err != nil {
+							t.Fatal(err)
+						}
+						want := []string{"box.inspect"}
+						if tc.tracked && answer == "y" {
+							want = append(want, "box.recreate")
+						}
+						want = append(want, method)
+						var got []string
+						for _, c := range calls {
+							got = append(got, c.method)
+						}
+						if !slices.Equal(got, want) || !flagTrue(calls[len(calls)-1].flags, newSessionFlag) || strings.Contains(out.String(), "using its saved declaration?") != tc.tracked {
+							t.Fatalf("calls=%v, want %v; prompt=%q", calls, want, out.String())
+						}
+					})
+				}
 			}
 		})
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/port"
@@ -189,8 +190,9 @@ type inspectManifest struct {
 	Privileged bool `json:"privileged"`
 	// AgentExtraArgs are the box-owned args appended after the agent definition's
 	// default_args when a managed agent session is started.
-	AgentExtraArgs []string `json:"agent_extra_args,omitempty"`
-	SessionCommand []string `json:"session_command,omitempty"`
+	AgentExtraArgs     []string `json:"agent_extra_args,omitempty"`
+	SessionCommand     []string `json:"session_command,omitempty"`
+	TracksConversation bool     `json:"tracks_conversation,omitempty"`
 	// AgentState is the account-DERIVED native-state bind (not a manifest
 	// field): scope (space|host) + the host source dir + the in-container
 	// destination. Resolved from the box's account; absent for a generic-shell
@@ -265,11 +267,12 @@ type inspectRuntime struct {
 }
 
 type inspectDrift struct {
-	State    string   `json:"state"`
-	Strategy string   `json:"strategy,omitempty"`
-	Reason   string   `json:"reason,omitempty"`
-	Note     string   `json:"note,omitempty"`
-	Reasons  []string `json:"reasons,omitempty"`
+	DefaultHelperChange bool     `json:"default_helper_change,omitempty"`
+	State               string   `json:"state"`
+	Strategy            string   `json:"strategy,omitempty"`
+	Reason              string   `json:"reason,omitempty"`
+	Note                string   `json:"note,omitempty"`
+	Reasons             []string `json:"reasons,omitempty"`
 }
 
 // ---- report construction ---------------------------------------------------
@@ -320,8 +323,9 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 	}
 	// A replacement can finish after the drift read. Use the same verified
 	// generation for the installed hashes and any advice to replace it.
-	if r.Manifest != nil && r.Runtime != nil {
-		b.AddHelperChange(agentbox.HelperFamilyChange(r.Manifest.OpenShellHelper, r.Runtime.OpenShellHelper))
+	if b.Config != nil && r.Runtime != nil {
+		reason, _ := b.Config.HelperFamilyChange(r.Runtime.OpenShellHelper)
+		b.AddHelperChange(reason)
 	}
 	r.Drift = buildInspectDrift(b)
 	if b.Drift == boxstate.DriftInSync && r.Manifest != nil && r.Manifest.OpenShellHelper != "" && r.RuntimeError != "" {
@@ -340,7 +344,8 @@ func buildInspectDrift(b boxstate.Box) inspectDrift {
 			text := fmt.Sprintf("%s: %s", reason.Code, reason.Message)
 			if reason.Code == boxstate.ReasonHelperRecreate {
 				helperChanged = true
-				text += fmt.Sprintf(". Apply with yoloctl box recreate %s --space %s.", b.Name, b.Space)
+				d.DefaultHelperChange = reason.Message == agentbox.DefaultHelperChange
+				text = strings.TrimSuffix(text, ".") + fmt.Sprintf(". Apply with yoloctl box recreate %s --space %s.", b.Name, b.Space)
 			}
 			d.Reasons = append(d.Reasons, text)
 		} else {
@@ -399,6 +404,8 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 	// surface, this is the debug view).
 	if cfg.HasAgent() {
 		if profile, err := agentprofile.Lookup(cfg.Agent); err == nil {
+			policy, err := agentsession.EffectivePolicy(profile.Session, cfg)
+			m.TracksConversation = err == nil && policy.Tracked()
 			if st, err := resolveAgentStateMount(profile, cfg); err == nil && st.Enabled {
 				m.AgentState = &inspectAgentState{
 					Source:      st.Source,

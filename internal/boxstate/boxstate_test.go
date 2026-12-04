@@ -431,8 +431,8 @@ func TestHelperChangeInReadOnlyView(t *testing.T) {
 		name, policy, helper string
 		action               DriftState
 	}{
-		{"same", "policy", "go", DriftInSync}, {"unobserved", "policy", "", DriftInSync},
-		{"family", "policy", "rust", DriftInSync}, {"policy and family", "old", "rust", DriftNeedsRestart},
+		{"same", "policy", "rust", DriftInSync}, {"unobserved", "policy", "", DriftInSync},
+		{"family", "policy", "go", DriftInSync}, {"policy and family", "old", "go", DriftNeedsRestart},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testResolver([]container.Container{{Name: "coder", Status: "Exited (0)"}})
@@ -453,10 +453,10 @@ func TestHelperChangeInReadOnlyView(t *testing.T) {
 			reason := false
 			for _, r := range b.Reasons {
 				if r.Code == ReasonHelperRecreate {
-					reason = r.Message == "box uses the rust OpenShell helper and its declaration selects go"
+					reason = r.Message == agentbox.DefaultHelperChange
 				}
 			}
-			pending := tc.helper == "rust"
+			pending := tc.helper == "go"
 			if reason != pending || (b.Drift == DriftNeedsRecreate) != pending || (b.State == DisplayDrifted) != pending ||
 				b.DiffPlan.NeedsRecreate || b.DiffPlan.NeedsRestart != (tc.action == DriftNeedsRestart) {
 				t.Fatalf("read-only view: %+v, plan %+v", b, b.DiffPlan)

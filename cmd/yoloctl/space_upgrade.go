@@ -252,7 +252,7 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 		case needsRecreate:
 			r.reason = "recreation deferred until you want to use this box again"
 			if helperReason != "" {
-				r.reason = helperReason + "; " + r.reason
+				r.reason = strings.TrimSuffix(helperReason, ".") + ". " + r.reason
 			}
 			r.command = upgradeRecreateCommand(space, b.Name)
 		case d.Drift == boxstate.DriftNeedsRestart || d.Drift == boxstate.DriftLiveOnly:
@@ -485,11 +485,13 @@ func reportSpaceUpgradeRow(r spaceUpgradeRow) {
 	cliLogLines(prettylog.LevelNotice, logging.Host, fmt.Sprintf("Box %s (%s): %s. %s", r.box.Name, r.box.Runtime, action, r.reason), details)
 }
 
+const recreationEffects = "Recreation ends any current session and replaces the container. Container-only files are lost. Workdir, account state and separate cache are kept."
+
 func spaceUpgradeEffects(r spaceUpgradeRow) []string {
 	var details []string
 	switch r.action {
 	case upgradeRecreate:
-		details = append(details, "Recreation ends any current session and replaces the container. Container-only files are lost. Workdir, account state and separate cache are kept.")
+		details = append(details, recreationEffects)
 	case upgradeRestart:
 		details = append(details, "Restart ends the current session.")
 	}

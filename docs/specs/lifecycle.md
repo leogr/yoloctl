@@ -151,7 +151,7 @@ this build proves does not match it: a Firecracker image other than this
 build's default, or Lima container-stack pins other than this build's. It
 reports other Lima template differences as not detectable. It combines the
 controller update and holder-bound restarts with a full box drift plan, including
-earlier-build OpenShell helpers and changes to a box’s selected helper family.
+earlier-build OpenShell helpers and changes to a box’s selected helper family. A verified Go installation with the selector omitted gets the Rust-default replacement offer.
 Before box changes, named default-No
 questions cover each replacement and each running policy restart. A replacement
 drops container-only state, keeping the workdir, account state and separate

@@ -204,8 +204,7 @@ func (p DiffPlan) HasChanges() bool {
 func Diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []byte) DiffPlan {
 	plan := diff(c, actual, desiredImage, desiredPolicy, false)
 	if actual.InstalledHelper != "" {
-		desired, _ := c.DeclaredHelperFamily() // loaded declarations have passed validation
-		plan.HelperRecreateReason = HelperFamilyChange(desired, actual.InstalledHelper)
+		plan.HelperRecreateReason, _ = c.HelperFamilyChange(actual.InstalledHelper) // validated declaration
 	}
 	return plan
 }

@@ -50,6 +50,8 @@ project's team note for any defaults the owner authorized for that project.
 | Coordinator, or DevOps managing peers | Real agent + declared account; `--operator` only when those operations are authorized. The preset grants full box authority and, unless disabled, open networking. |
 | Architect, dev or researcher worker | Real agent + declared account + `yolo.chat.skill`; no operator grant merely for development or chat. |
 
+An ordinary box uses the Rust OpenShell helper by default. To keep Go for that box, set `openshell_helper: go` in its declaration, or create it with `--openshell-helper go`. An existing box switches to the Rust helper when it is recreated; until then it keeps its current helper. Recreation ends its sessions and loses files stored only in the container.
+
 Three setup steps are host-only: launching a privileged box when no running
 privileged runtime can be continued, adding space mount grants, and the human
 chat view/nickname. This is not the complete authorization list: account and

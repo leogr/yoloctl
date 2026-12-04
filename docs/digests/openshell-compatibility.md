@@ -16,7 +16,7 @@ provisioning of `/opt/openshell` were retired with the move to 0.1.6.
 [1](#source-1) [2](#source-2) [17](#source-17) [18](#source-18) [19](#source-19)
 
 [FACT] Ordinary box declarations can select `openshell_helper: go` or
-`rust`. Omission on create selects Go. The create and copy commands accept
+`rust`. Omission selects Rust on every allocation, including recreation. The create and copy commands accept
 `--openshell-helper`. An ordinary copy inherits the source choice. A privileged
 copy omits it. Changing an ordinary declaration to privileged with `box set`
 clears its helper choice. The template confirmation shows an explicit choice
@@ -26,7 +26,7 @@ through recreation. A policy restart, a port-only reconcile and an in-sync
 box can use the installed runtime with either catalog absent.
 The running or stopped container retains
 its recorded manifest and helper until replacement. Privileged and reserved
-chat-server declarations exclude the selector. Verified on `d8e881d3` and
+chat-server declarations exclude the selector. The reserved server therefore uses Rust on allocation. Verified on `95999f36` and
 accompanying changes. [40](#source-40) [41](#source-41) [42](#source-42)
 
 [FACT] A box keeps the runtime it recorded until it is recreated. New creates
@@ -74,7 +74,11 @@ when a replacement completes during inspect. If that qualification is unreadable
 inspect reports the helper comparison as unavailable. Otherwise in-sync drift
 becomes `unknown`. Independent policy, image and port actions stay visible.
 Policy and port changes can still apply to the existing container. The read-only box summary also
-reports the pending recreation. [21](#source-21) [43](#source-43) [45](#source-45) [46](#source-46)
+reports the pending recreation. With the selector omitted and Go verified, an
+interactive new managed session offers to replace the box using its saved
+declaration. Declining keeps the recorded helper. Reattaching to a live holder
+skips the question. With `--new-session`, the box must track conversations to
+receive the offer. An unsupported request goes directly to the session worker. [48](#source-48) [21](#source-21) [43](#source-43) [45](#source-45) [46](#source-46)
 
 [FACT] `--manifest-only` remains a controller declaration write. [44](#source-44)
 
@@ -333,14 +337,17 @@ operator-box case was not rerun separately. [26](#source-26)
 37. <a id="source-37"></a> [internal/openshell/release.go](../../internal/openshell/release.go#L1) — `currentRelease`, `recordedReleases` (0.1.6), `LoadRecordedRelease`; callers `validateOpenShellRuntime` (internal/agentbox/openshell_native_linux.go) and `validateNativeHistoricalManifest`; `TestRecordedOpenShell016ManifestsStayReadableForExistingBoxes`.
 38. <a id="source-38"></a> [Upstream process_sched.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/process_sched.rs#L1) — `mediate_process_sched` and `MEDIATED_PROCESS_SCHED_SYSCALLS`; patch 3 adds the sandbox-group rule and `named_target_is_allowed_unless_it_is_the_sandbox`.
 39. <a id="source-39"></a> [Signal logging patch](../../third_party/openshell/patches/0010-missing-signal-target-logs.patch#L5-L480) — target status, pidfd and process group results mark proven `kill` failures; `finish_notification_error` sends the original errno and keeps failed replies visible.
-40. <a id="source-40"></a> [Declaration](../../internal/agentbox/agentbox.go#L299-L339) — `HelperFamily`, `DeclaredHelperFamily`; `registerAgentboxCreateFlags` in cmd/yoloctl/agentbox.go, `applyTemplateSettings` in box_template.go, `copyOptionsFromSource` in agentbox_copy.go, `applySetOptions` in agentbox_reconcile.go and `ValidateChatServer` in internal/agentbox/chat.go.
+40. <a id="source-40"></a> [Declaration](../../internal/agentbox/agentbox.go#L299-L341) — `HelperFamily`, `DeclaredHelperFamily`; `registerAgentboxCreateFlags` in cmd/yoloctl/agentbox.go, `applyTemplateSettings` in box_template.go, `copyOptionsFromSource` in agentbox_copy.go, `applySetOptions` in agentbox_reconcile.go and `ValidateChatServer` in internal/agentbox/chat.go.
 41. <a id="source-41"></a> [Managed allocation](../../cmd/yoloctl/managed_applier.go#L47-L177) — `Create`, `Recreate`; `qualifyDefaultNativeCreation` in openshell_default.go and `ForNativeCreation` in internal/agentbox/openshell_creation.go bind the selected release. `validateOpenShellRuntime` in internal/agentbox/openshell_native_linux.go reads the recorded one.
 42. <a id="source-42"></a> [Reconcile preparation](../../cmd/yoloctl/openshell_default.go#L65-L82) — `prepareReconcileRuntime` and `ReconcileWithPreflight` in internal/agentbox/reconcile.go. `TestReconcileUsesDeclaredHelperOnlyForAllocation` covers the inspected strategies.
-43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L218) — `printDryRun` reports helper-family changes beside the reconcile plan.
+43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L219) — `printDryRun` reports helper-family changes beside the reconcile plan.
 44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1163) — `--manifest-only` saves the declaration for later materialization.
 45. <a id="source-45"></a> [Read-only box state](../../internal/boxstate/session_summary.go#L39) — `ResolveOneView` reports a helper change for the summary.
-46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L322-L332) — `buildInspectReport` uses the displayed runtime for its helper advice.
+46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L325-L336) — `buildInspectReport` uses the displayed runtime for its helper advice.
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.
     [Child check](../../helpers/openshell-rust/src/handoff.rs#L134-L150), `verify_artifacts`.
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
     [Linux gate](../../Makefile#L465-L470) and [peer selection](../../scripts/test-openshell-handoff.py#L12-L33).
+48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L86-L108) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
+    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L405-L408) and [session worker refusal](../../cmd/yoloctl/session_client.go#L417-L422).
+    [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.

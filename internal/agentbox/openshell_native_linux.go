@@ -239,12 +239,8 @@ func (r OpenShellRuntime) String() string {
 func (r OpenShellRuntime) GoString() string { return r.String() }
 
 func (c *Config) helperRecreateReason(installed openshell.QualifiedRelease) (string, error) {
-	desired, err := c.DeclaredHelperFamily()
-	if err != nil {
-		return "", err
-	}
-	if reason := HelperFamilyChange(desired, installed.HelperFamily()); reason != "" {
-		return reason, nil
+	if reason, err := c.HelperFamilyChange(installed.HelperFamily()); reason != "" || err != nil {
+		return reason, err
 	}
 	earlier, err := openshellrelease.EarlierHelper(installed)
 	if err != nil || !earlier {

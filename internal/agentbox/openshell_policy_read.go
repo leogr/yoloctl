@@ -66,11 +66,17 @@ func (p RuntimePolicy) HelperUnverified(details *container.Details) bool {
 	return p.HelperFamily == "" && details != nil && hasOpenShellRuntimeSignals(details)
 }
 
+const DefaultHelperChange = "This box uses the Go OpenShell helper. Rust is now the default because openshell_helper is omitted."
+
 // HelperFamilyChange describes the replacement needed to apply a saved
 // choice. Only a verified native helper and an ordinary selection can differ.
-func HelperFamilyChange(desired, installed string) string {
-	if desired == "" || installed == "" || desired == installed {
-		return ""
+func (c *Config) HelperFamilyChange(installed string) (string, error) {
+	desired, err := c.DeclaredHelperFamily()
+	if err != nil || desired == "" || installed == "" || desired == installed {
+		return "", err
 	}
-	return fmt.Sprintf("box uses the %s OpenShell helper and its declaration selects %s", installed, desired)
+	if c.OpenShellHelper == nil && installed == "go" {
+		return DefaultHelperChange, nil
+	}
+	return fmt.Sprintf("box uses the %s OpenShell helper and its declaration selects %s", installed, desired), nil
 }

@@ -45,6 +45,16 @@ matches its bytes against the assembled source texts on every platform.
 Verification of an existing schema 1 installation keeps its historical file
 set. [5](#source-5) [6](#source-6) [8](#source-8)
 
+[FACT] Both helper families ship. The controller selects Rust for a new ordinary
+allocation when the declaration omits its helper. The selector-aware
+Go-default controller at `95999f36` still reads both recorded families.
+Before selecting a pre-selector controller, verify Go in every materialized
+box (including stopped ones) and remove explicit selectors from declarations
+and templates. On the Rust-default controller, select Go explicitly before recreating
+ordinary boxes. Clear their selectors after verifying the installed family.
+For a reserved chat server, switch to the Go-default controller first, leave
+the selector omitted and review the room interruption before recreating. [13](#source-13)
+
 [FACT] Archive assembly and offline verification read toolchain notices from
 `go env GOROOT`. If `LICENSE` or `PATENTS` is missing, the error names the
 path and directs the release operator to the official Go distribution matching
@@ -164,3 +174,7 @@ ends the remaining advice walk. [9](#source-9)
 11. <a id="source-11"></a> [Checked main publication](../../scripts/push-main-checked.sh#L157-L182) — required jobs and per-job checkout/tree verification; fixtures in scripts/test_push_main_checked.py.
 
 12. <a id="source-12"></a> [CLI log routing](cli-logging.md) — installer presentation and data separation.
+
+13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L324) — `DeclaredHelperFamily`;
+    [recorded family](../../internal/agentbox/openshell_native_linux.go#L53) — `OpenShellHelperRecreateReason`;
+    [reserved server](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
