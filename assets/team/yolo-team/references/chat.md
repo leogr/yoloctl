@@ -58,7 +58,7 @@ alone. So:
 | ticket status | a copy of the board's rows, [in its format](team.md#the-board-format) |
 
 - in chat, draw flowcharts top-down (`flowchart TD`)
-- Driving another box over and over for the same reading (a quota panel, a status screen): use a recipe
+- Driving another box over and over for the same reading (a status screen): use a recipe
   (`yoloctl recipe run <name> <box>`) instead of typing into it.
 - No secrets, tokens or private data, ever.
 - What you posted in the chat, do not repeat in your own session's output.

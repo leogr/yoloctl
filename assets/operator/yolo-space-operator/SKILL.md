@@ -154,6 +154,16 @@ identity and private control files. Finite server lifecycle commands work and
 skip incidental attachment with a diagnostic. Use `chat ensure` to start and
 apply the managed service, and ordinary participant clients for conversation.
 
+## Read plan usage
+
+Read an agent's plan usage (quota) from `yoloctl box show BOX --json`, or
+`yoloctl box list --json` for every box: `conversation.observed.plan` gives
+each window's used percent and reset, and when the agent reported it.
+Each box shows its own report. When comparing boxes in the same space, use the
+newest report time for each account and agent. Do not type `/usage` or `/status` into a box
+or run a recipe to read it. A box whose agent has not reported a plan has no
+reading; say so.
+
 ## Interact with an existing agent
 
 Use this procedure when the user's task calls for sending prompts or keystrokes
