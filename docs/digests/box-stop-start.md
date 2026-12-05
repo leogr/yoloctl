@@ -122,6 +122,6 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 16. <a id="source-16"></a> [cmd/yoloctl/box_stop_beside_test.go](../../cmd/yoloctl/box_stop_beside_test.go#L1) — results, wrapper; controller `beside_test.go`.
 17. <a id="source-17"></a> [Failed-start result](../../internal/agentbox/openshell_generation_start_transaction_linux.go#L64-L85) — the original failure and lost cleanup reply retain their causes.
 18. <a id="source-18"></a> [Retirement worker wait](../../internal/openshell/namespace_retire_linux.go#L392-L413) — `runNativeRetirementChild`: the worker owns its deadline through its exit or reply.
-19. <a id="source-19"></a> [Removal ownership checks](../../internal/agentbox/openshell_remove_linux.go#L199-L217) — each detached read owns its wait.
+19. <a id="source-19"></a> [Removal ownership checks](../../internal/agentbox/openshell_remove_linux.go#L209-L227) — each detached read owns its wait.
 20. <a id="source-20"></a> [Removal acknowledgements](../../internal/openshell/container_remove_protocol_linux.go#L171-L216) — original Stop, CID removal and metadata stages.
 21. <a id="source-21"></a> [Namespace pin recovery](namespace-pin-recovery.md) — the stage table, proofs and verified start.

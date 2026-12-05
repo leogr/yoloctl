@@ -371,6 +371,9 @@ func serveController(ctx context.Context) (result error) {
 	fileLog := logging.InitFile(os.Stderr)
 	defer func() { _ = fileLog.Close() }()
 	log := fileLog.Slog().With(prettylog.Actor(logging.Controller))
+	// After the launch capture (which precedes descriptor allocation) and
+	// before any worker starts.
+	raiseControllerFileLimit()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := spaceenv.Current()

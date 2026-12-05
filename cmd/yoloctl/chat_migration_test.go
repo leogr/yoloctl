@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmservice"
@@ -378,5 +380,149 @@ func TestChatUpgradeRequiresExplicitRetryAfterResumedRollback(t *testing.T) {
 	}
 	if err := agentbox.CheckChatMigration(store, room); err != nil {
 		t.Fatalf("verified rollback retained its pending fence: %v", err)
+	}
+}
+
+// A stable refusal to remove the old chat box is reported before the pending
+// record, the writer stop and the declaration withdrawal: ordinary chat,
+// which refuses while a migration record exists, keeps working.
+func TestChatUpgradeRefusesBeforeAnyEffectWhenOldBoxCannotBeRemoved(t *testing.T) {
+	store, room, active := stoppedChatMigrationFixture(t)
+	previousObserve, previousAdmit := observeMigrationBox, admitChatBoxRemoval
+	t.Cleanup(func() { observeMigrationBox, admitChatBoxRemoval = previousObserve, previousAdmit })
+	observeMigrationBox = func(context.Context, *container.Client, *managedchat.Room) (*container.Details, error) {
+		return &container.Details{ID: strings.Repeat("b", 64), Name: room.Server.Name, Running: true}, nil
+	}
+	refusal := errors.New("native cleanup inventory exceeds bound")
+	admitted := 0
+	admitChatBoxRemoval = func(_ context.Context, _ *container.Client, _ *managedchat.Room, cid string) error {
+		if cid != strings.Repeat("b", 64) {
+			t.Fatal("admission was not bound to the observed container", cid)
+		}
+		admitted++
+		return refusal
+	}
+	before, err := store.VerifiedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := migrateChatRoom(t.Context(), "work", store, io.Discard)
+	if changed || !errors.Is(err, refusal) || admitted != 1 {
+		t.Fatalf("migration did not report the removal refusal first: changed=%v admitted=%d err=%v", changed, admitted, err)
+	}
+	if !strings.Contains(err.Error(), "was not started") || !strings.Contains(err.Error(), "Chat is unchanged") {
+		t.Fatalf("refusal does not say what happened: %v", err)
+	}
+	if record, err := readChatMigration(store, room); err != nil || record != nil {
+		t.Fatalf("a pending migration record was written: %v %v", record, err)
+	}
+	if _, err := os.Lstat(active); err != nil {
+		t.Fatalf("the chat server declaration was withdrawn: %v", err)
+	}
+	after, err := store.VerifiedManifest()
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("the room manifest changed: %v", err)
+	}
+}
+
+func TestChatMigrationRemovalFailureNamesTheResumeAction(t *testing.T) {
+	cause := errors.New("native removal leftover check")
+	err := describeChatBoxRemovalFailure("chat", cause)
+	if !errors.Is(err, cause) || !strings.HasPrefix(err.Error(), "retiring the old chat box chat failed: ") || !strings.HasSuffix(err.Error(), "Chat stays unavailable until the migration finishes; after the cause is fixed, yoloctl space upgrade resumes it") {
+		t.Fatalf("resume action: %v", err)
+	}
+	err = describeChatBoxRemovalFailure("chat", &openshell.RemovalInventoryBound{})
+	if !strings.HasSuffix(err.Error(), "On this version it refuses the same way") {
+		t.Fatalf("a stable size refusal does not say a retry refuses: %v", err)
+	}
+}
+
+// A lost rm reply or an uncertain metadata result can follow a successful rm:
+// the text must not say the old box survived.
+func TestChatMigrationUncertainRemovalDoesNotClaimTheOldBoxRemains(t *testing.T) {
+	uncertain := &openshell.NativeEffectsUncertain{Cause: errors.New("lost reply")}
+	err := describeChatBoxRemovalFailure("chat", uncertain)
+	if !errors.Is(err, uncertain) || !strings.HasPrefix(err.Error(), "the result of retiring the old chat box chat is unknown: ") {
+		t.Fatalf("uncertain outcome: %v", err)
+	}
+	if strings.Contains(err.Error(), "was not removed") || strings.Contains(err.Error(), "failed") {
+		t.Fatalf("uncertain outcome asserts a result: %v", err)
+	}
+	if !strings.HasSuffix(err.Error(), "after the cause is fixed, yoloctl space upgrade resumes it") {
+		t.Fatalf("uncertain outcome lost the resume action: %v", err)
+	}
+}
+
+type fakeChatRemovalCheck struct {
+	cid    string
+	closed *int
+}
+
+func (f fakeChatRemovalCheck) ContainerID() string { return f.cid }
+func (f fakeChatRemovalCheck) Close() error        { (*f.closed)++; return nil }
+
+// The admission checks the exact container the migration observed and will
+// record, not whatever now carries the chat server's name.
+func TestChatMigrationAdmissionIsBoundToTheObservedContainer(t *testing.T) {
+	previous := prepareChatBoxRemoval
+	t.Cleanup(func() { prepareChatBoxRemoval = previous })
+	observed, replacement := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	closed := 0
+	prepared := observed
+	prepareChatBoxRemoval = func(context.Context, *container.Client, string) (chatBoxRemovalCheck, bool, error) {
+		return fakeChatRemovalCheck{cid: prepared, closed: &closed}, true, nil
+	}
+	room := &managedchat.Room{}
+	room.Server.Name = "chat"
+	if err := admitMigratedChatBoxRemoval(t.Context(), nil, room, observed); err != nil || closed != 1 {
+		t.Fatal("the observed container was not admitted", err, closed)
+	}
+	prepared = replacement
+	if err := admitMigratedChatBoxRemoval(t.Context(), nil, room, observed); err == nil || !strings.Contains(err.Error(), "changed while it was checked") || closed != 2 {
+		t.Fatal("a replacement container was admitted for the observed one", err, closed)
+	}
+}
+
+// A replaced chat container stops a fresh migration before its pending
+// record, the writer stop and the declaration withdrawal.
+func TestChatUpgradeChangedOldBoxLeavesTheRoomUntouched(t *testing.T) {
+	store, room, active := stoppedChatMigrationFixture(t)
+	previousObserve, previousPrepare := observeMigrationBox, prepareChatBoxRemoval
+	t.Cleanup(func() { observeMigrationBox, prepareChatBoxRemoval = previousObserve, previousPrepare })
+	observeMigrationBox = func(context.Context, *container.Client, *managedchat.Room) (*container.Details, error) {
+		return &container.Details{ID: strings.Repeat("a", 64), Name: room.Server.Name, Running: true}, nil
+	}
+	closed := 0
+	prepareChatBoxRemoval = func(context.Context, *container.Client, string) (chatBoxRemovalCheck, bool, error) {
+		return fakeChatRemovalCheck{cid: strings.Repeat("b", 64), closed: &closed}, true, nil
+	}
+	changed, err := migrateChatRoom(t.Context(), "work", store, io.Discard)
+	if changed || err == nil || !strings.Contains(err.Error(), "changed while it was checked") || closed != 1 {
+		t.Fatalf("a changed old box was not refused first: changed=%v closed=%d err=%v", changed, closed, err)
+	}
+	if record, err := readChatMigration(store, room); err != nil || record != nil {
+		t.Fatalf("a pending migration record was written: %v %v", record, err)
+	}
+	if _, err := os.Lstat(active); err != nil {
+		t.Fatalf("the chat server declaration was withdrawn: %v", err)
+	}
+}
+
+// The resumed migration stopped the old box and withdrew its declaration
+// itself: its text names space upgrade only, never box start or "not touched".
+func TestChatMigrationRemovalTextCarriesNoBoxStageAdvice(t *testing.T) {
+	for _, cause := range []error{
+		&agentbox.RemovalAdmissionRefusal{Box: "chat", Err: errors.New("runtime folder entry refused")},
+		errors.New("native removal leftover check"),
+	} {
+		got := describeChatBoxRemovalFailure("chat", cause).Error()
+		for _, wrong := range []string{"box start", "box restart", "not touched", "was not removed"} {
+			if strings.Contains(got, wrong) {
+				t.Fatalf("chat migration text gives box advice %q: %s", wrong, got)
+			}
+		}
+		if !strings.HasSuffix(got, "yoloctl space upgrade resumes it") {
+			t.Fatalf("chat migration text lost its action: %s", got)
+		}
 	}
 }

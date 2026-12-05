@@ -82,7 +82,7 @@ are preserved.`,
 			if resolved.Runtime != boxstate.RuntimeMissing {
 				prepared, native, err = live.PrepareNativeContainerRemoval(cmd.Context(), name, force)
 				if err != nil {
-					return fmt.Errorf("prepare removal of %s: %w", name, err)
+					return fmt.Errorf("prepare removal of %s: %w", name, agentbox.DescribeBoxRemovalAdmission(err))
 				}
 			} else {
 				// Old-path cleanup decides below; native records only produce
@@ -99,7 +99,7 @@ are preserved.`,
 				if err := removePreparedNativeBox(cmd.Context(), prepared,
 					func(ctx context.Context) error { return withdrawNativeHolder(ctx, c, name) },
 					nativeDestroyForwardWithdrawal(c, name)); err != nil {
-					return err
+					return prepared.DescribeBoxFailure(cmd.Context(), err)
 				}
 			} else {
 				// The session dies with the box: stop the holder unit (its

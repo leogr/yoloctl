@@ -106,3 +106,18 @@ func RemoveNativeContainer(ctx context.Context, selected RuntimeRecord, release 
 	// error is uncertain.
 	return err
 }
+
+// AdmitNativeContainerRemoval opens and closes the same read scope that
+// RemoveNativeContainer opens first: the ownership read of every generation,
+// the namespace snapshot of an unconfined box (under the namespace lock,
+// released on return) and the scope's own check. It writes, renames, deletes
+// and signals nothing. Callers run it before their first effect so a stable
+// refusal (a size bound, a record cap, an unexpected stable member, a
+// namespace orphan) leaves the box as it was. Refusals that only the
+// complete read after Stop can see are still reported by the removal.
+func AdmitNativeContainerRemoval(ctx context.Context, selected RuntimeRecord, release QualifiedRelease, cid string, verifyOwned func(context.Context) error) error {
+	if verifyOwned == nil {
+		return errors.New("native removal admission requires the actual ownership callback")
+	}
+	return withNativeRemovalReadScope(ctx, selected, release, cid, verifyOwned, func(*nativeRemovalReadScope) error { return nil })
+}

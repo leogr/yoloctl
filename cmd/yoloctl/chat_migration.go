@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
@@ -96,9 +97,17 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	}
 	base, _ := layout.ChatRoomRelative(room.ID)
 	withdrawn := filepath.Join(store.Disk, base, chatMigrationBoxFile)
-	old, err := migrationBox(ctx, client, room)
+	old, err := observeMigrationBox(ctx, client, room)
 	if err != nil {
 		return false, err
+	}
+	if record == nil && old != nil {
+		// Before the pending record, the writer stop and the declaration
+		// withdrawal: a stable refusal to remove the old box leaves the room
+		// and ordinary chat as they are.
+		if err := admitChatBoxRemoval(ctx, client, room, old.ID); err != nil {
+			return false, fmt.Errorf("the chat migration was not started: the old chat box %s could not be removed afterwards: %w. Chat is unchanged", room.Server.Name, err)
+		}
 	}
 	if record == nil {
 		if room.Backend != "" {
@@ -204,12 +213,52 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 		return false, fmt.Errorf("verify authenticated chat readiness; %w: %w", agentbox.ErrMigrationPending, err)
 	}
 	if err := removeMigratedChatBox(ctx, client, room, record); err != nil {
-		return false, err
+		return false, describeChatBoxRemovalFailure(room.Server.Name, err)
 	}
 	if err := finishChatMigration(store, room); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// observeMigrationBox, admitChatBoxRemoval and prepareChatBoxRemoval are
+// replaced in tests.
+var (
+	observeMigrationBox   = migrationBox
+	admitChatBoxRemoval   = admitMigratedChatBoxRemoval
+	prepareChatBoxRemoval = prepareLiveChatBoxRemoval
+)
+
+// chatBoxRemovalCheck is the part of a prepared removal the admission uses.
+type chatBoxRemovalCheck interface {
+	ContainerID() string
+	Close() error
+}
+
+func prepareLiveChatBoxRemoval(ctx context.Context, client *container.Client, name string) (chatBoxRemovalCheck, bool, error) {
+	applier := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+	remove, native, err := applier.PrepareNativeContainerRemoval(ctx, name, false)
+	if remove == nil {
+		return nil, native, err
+	}
+	return remove, native, err
+}
+
+// admitMigratedChatBoxRemoval runs the removal's read-only admission for the
+// exact old chat container the migration observed, and closes it again; it
+// changes nothing. A different container under the same name is refused.
+func admitMigratedChatBoxRemoval(ctx context.Context, client *container.Client, room *managedchat.Room, cid string) error {
+	remove, native, err := prepareChatBoxRemoval(ctx, client, room.Server.Name)
+	if err != nil {
+		return err
+	}
+	if !native || remove == nil {
+		return errors.New("managed chat box does not have a native removal path")
+	}
+	if remove.ContainerID() != cid {
+		return errors.Join(errors.New("the old chat box changed while it was checked"), remove.Close())
+	}
+	return remove.Close()
 }
 
 func migrationBox(ctx context.Context, client *container.Client, room *managedchat.Room) (*container.Details, error) {
@@ -417,4 +466,21 @@ func verifyMigratedChat(ctx context.Context, space string, store managedchat.Sto
 		return errors.New("chat service did not authenticate the retained human identity")
 	}
 	return connection.Verify(ctx)
+}
+
+// describeChatBoxRemovalFailure says what a resumed migration's failed
+// removal of the old chat box leaves: the migration record stays, so chat
+// stays unavailable until space upgrade finishes it.
+func describeChatBoxRemovalFailure(name string, err error) error {
+	text := "retiring the old chat box %s failed: %w"
+	var uncertain *openshell.NativeEffectsUncertain
+	if errors.As(err, &uncertain) {
+		text = "the result of retiring the old chat box %s is unknown: %w"
+	}
+	text += ". Chat stays unavailable until the migration finishes; after the cause is fixed, yoloctl space upgrade resumes it"
+	var bound *openshell.RemovalInventoryBound
+	if errors.As(err, &bound) {
+		text += ". On this version it refuses the same way"
+	}
+	return fmt.Errorf(text, name, err)
 }

@@ -103,7 +103,7 @@ the standalone `smoke-attach-interrupt` stage is the live gate.
 11. <a id="source-11"></a> [scripts/smoke/attach-interrupt.sh](../../scripts/smoke/attach-interrupt.sh#L1) — live kill and closed-pipe gate with receipt-traced phases; opt-in after-handoff stage.
 12. <a id="source-12"></a> [cmd/yoloctl/attach_signal_test.go](../../cmd/yoloctl/attach_signal_test.go#L1) — CLI-path signal regressions before and after handoff; `reportClientDetached`, `exitDetached` in `controller_client.go`/`main.go`.
 13. <a id="source-13"></a> [cmd/yoloctl/signals.go](../../cmd/yoloctl/signals.go#L20) — `commandSignalContext`: first signal forwarded, second cancels.
-14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L639-L644) — owned attach budget selection.
+14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L642-L647) — owned attach budget selection.
 15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L12-L24) — all-box inventory and caller context.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L157-L184) — independent read; `readServiceInventory` in vmservice owns the two-minute capture.

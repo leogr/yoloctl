@@ -206,6 +206,14 @@ before any deletion, and after it the folder's cleanup stops at that entry.
 The error names the box and the quoted entry and says yoloctl has no
 automatic action for it yet. Earlier reads, such as the selected record's,
 keep their own errors. [36](#source-36)
+Removal reads each generation of a long-lived box under its own name budget,
+checks the whole read before its first effect, and describes a later failure
+from the exact container's state. [37](#source-37) [DERIVED] With 22–27 names
+per started generation, the shared root and generations listing still limits a
+box to about 1,020 starts, where one shared budget refused at about the 40th.
+[INFERENCE] Removal time grows with the square of the folder's size, because
+its cleanup re-reads the remaining folder before every unlink; local fixtures
+took about 2 minutes at 100 generations.
 
 [FACT] Explicit deployment configures bounded BuildKit cache retention; the
 running controller collects unreferenced composed images. Declarations and all existing
@@ -323,3 +331,4 @@ features place their caches inside this bind by default. [25](#source-25)
 34. <a id="source-34"></a> [Restart's completed native stop](../digests/restart-retirement.md).
 35. <a id="source-35"></a> [Browser peer rollout](../digests/host-integrations.md) — selected pair, launch and compatibility.
 36. <a id="source-36"></a> [Box removal after an interrupted preparation](../digests/interrupted-preparation.md).
+37. <a id="source-37"></a> [Removal of a box with a long runtime history](../digests/removal-history.md).

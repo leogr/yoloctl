@@ -363,7 +363,7 @@ func inventoryReservation(ctx context.Context, directory *os.File, path string, 
 // its role) and classifies each generation: a recordless one must be an exact
 // interrupted preparation, and a published one admits none of that.
 func inventoryContainer(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
-	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{container: true, classify: true})
+	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{container: true, classify: true, generationBudget: containerGenerationBudget})
 }
 
 // inventoryContainerDuringRemoval observes a runtime folder while removal
@@ -371,7 +371,7 @@ func inventoryContainer(ctx context.Context, directory *os.File, path string, de
 // so nothing is classified again: each observation must instead equal the
 // original classified inventory minus the acknowledged unlinks.
 func inventoryContainerDuringRemoval(ctx context.Context, directory *os.File, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
-	return inventoryReservationView(ctx, directory, "", device, owners, remaining, reservationView{container: true})
+	return inventoryReservationView(ctx, directory, "", device, owners, remaining, reservationView{container: true, generationBudget: containerGenerationBudget})
 }
 
 // Ownership capture never opens transient observation files of a still-live
@@ -381,13 +381,14 @@ func inventoryContainerDuringRemoval(ctx context.Context, directory *os.File, de
 // Every listing is kept whole, so a generation is classified from the names
 // actually present, including the observation files this view skips.
 func inventoryReservationOwnership(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
-	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{container: true, classify: true, ownership: true})
+	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{container: true, classify: true, ownership: true, generationBudget: containerGenerationBudget})
 }
 
 type reservationView struct {
-	container bool // a box's whole runtime folder, read for removal
-	classify  bool // classify each generation (every read but removal's own)
-	ownership bool // the pre-Stop view that skips changing observation files
+	container        bool // a box's whole runtime folder, read for removal
+	classify         bool // classify each generation (every read but removal's own)
+	ownership        bool // the pre-Stop view that skips changing observation files
+	generationBudget int  // when set, each generations/<g> subtree gets its own budget
 }
 
 func inventoryReservationView(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int, view reservationView) (_ *reservationNode, err error) {
@@ -411,7 +412,7 @@ func inventoryReservationView(ctx context.Context, directory *os.File, path stri
 		return nil, err
 	}
 	if len(names) > *remaining {
-		return nil, errors.New("native cleanup inventory exceeds bound")
+		return nil, &RemovalInventoryBound{text: "native cleanup inventory exceeds bound"}
 	}
 	*remaining -= len(names)
 	node.names = slices.Clone(names)
@@ -499,8 +500,13 @@ func inventoryReservationView(ctx context.Context, directory *os.File, path stri
 			if e != nil {
 				return nil, e
 			}
+			childRemaining := remaining
+			if view.generationBudget > 0 && generationSubtree(relative) {
+				budget := view.generationBudget
+				childRemaining = &budget
+			}
 			opened := os.NewFile(uintptr(childFD), name)
-			child, e = inventoryReservationView(ctx, opened, relative, device, owners, remaining, view)
+			child, e = inventoryReservationView(ctx, opened, relative, device, owners, childRemaining, view)
 			_ = opened.Close()
 			if e != nil {
 				return nil, e
@@ -545,4 +551,16 @@ func (n *reservationNode) remove(ctx context.Context) error {
 		}
 	}
 	return n.file.Sync()
+}
+
+// containerGenerationBudget bounds the names read below one generation
+// directory. The root and the generations listing share the caller's budget,
+// so a box started many times stays removable while every single listing
+// remains bounded.
+const containerGenerationBudget = 1024
+
+// generationSubtree reports whether relative names one generation directory.
+func generationSubtree(relative string) bool {
+	parent, name, ok := strings.Cut(relative, "/")
+	return ok && parent == "generations" && name != "" && !strings.Contains(name, "/")
 }

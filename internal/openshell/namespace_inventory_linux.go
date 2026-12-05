@@ -389,6 +389,15 @@ func sameAbandonedAndTemporaries(original, next *namespaceGenerationInventory) e
 // not open/adopt that leaf as a kernel namespace: the effect wrapper must use
 // the independent typed NSFS/persistent-infrastructure/actual-plan checks.
 func namespaceInventoryNames(ctx context.Context, directory *os.File, prefix string, members map[string]namespaceInventoryMember) ([]string, error) {
+	return namespaceInventoryNamesBounded(ctx, directory, prefix, members, namespaceListingBudget)
+}
+
+// namespaceListingBudget bounds the names of one namespace listing. Each
+// listing has its own bound, so an unconfined box started many times stays
+// removable while no single listing is read without a limit.
+const namespaceListingBudget = 1024
+
+func namespaceInventoryNamesBounded(ctx context.Context, directory *os.File, prefix string, members map[string]namespaceInventoryMember, budget int) ([]string, error) {
 	if directory == nil || members == nil {
 		return nil, errors.New("namespace inventory lacks its protected parent")
 	}
@@ -401,16 +410,13 @@ func namespaceInventoryNames(ctx context.Context, directory *os.File, prefix str
 	}
 	read := os.NewFile(uintptr(fd), "namespace-inventory")
 	defer func() { _ = read.Close() }()
-	remaining := 1024 - len(members)
-	if remaining < 0 {
-		return nil, errors.New("namespace inventory exceeds member bound")
-	}
+	remaining := budget
 	names, err := read.Readdirnames(remaining + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
 	if len(names) > remaining {
-		return nil, errors.New("namespace inventory exceeds member bound")
+		return nil, &RemovalInventoryBound{text: "namespace inventory exceeds member bound"}
 	}
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {

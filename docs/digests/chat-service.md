@@ -81,5 +81,5 @@ box. [Lima service provisioning and runtime](lima-chat-service.md)
 8. <a id="source-8"></a> [Ready-only restore](../../cmd/yoloctl/chat_open.go#L17) — `inspectOrEnsureChat`, `openChatHeader`; `reopenAll` in internal/tui/layout_restore.go; `TestChatPassiveRestoreLosingReadinessOffersReopen` in cmd/yoloctl/chat_passive_restore_test.go.
 
 9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom` is shared by the host seed and native restorer.
-10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L52) — `migrateChatRoom`, `verifyMigratedChat`.
+10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L53) — `migrateChatRoom`, `verifyMigratedChat`.
 11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L40) — `readChatMigration`, `backupMigrationChat`.

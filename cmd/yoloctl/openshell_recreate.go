@@ -24,12 +24,12 @@ func (a managedApplier) recreateNative(ctx context.Context, cfg *agentbox.Config
 	// or forward effects and keeps the handle through its actual settlement.
 	removal, native, err := inner.PrepareNativeContainerRemoval(ctx, cfg.Name, false)
 	if err != nil {
-		return err
+		return agentbox.DescribeBoxRemovalAdmission(err)
 	}
 	if !native || removal == nil {
 		return errors.New("native recreation lacks its prepared removal")
 	}
-	return completeNativeReplacement(ctx, removal,
+	err = completeNativeReplacement(ctx, removal,
 		func(check context.Context) error {
 			if err := a.endNativeReplacementSession(check, cfg); err != nil {
 				return err
@@ -37,6 +37,8 @@ func (a managedApplier) recreateNative(ctx context.Context, cfg *agentbox.Config
 			return agentbox.WithdrawNativeForwards(check, a.client, cfg.Name)
 		},
 		func(check context.Context) error { return a.inner.Create(check, cfg, policy) })
+	// Only a failed removal is described; a failed create after it is not.
+	return removal.DescribeBoxFailure(ctx, err)
 }
 
 // The native holder adapter requires the actual Stop ACK and complete bounded

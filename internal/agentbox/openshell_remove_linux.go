@@ -138,8 +138,17 @@ func (a LiveApplier) prepareNativeContainerRemoval(ctx context.Context, name, ci
 	if err = owned(ctx); err != nil {
 		return nil, err
 	}
-	result := &NativeContainerRemoval{close: closeOwned}
-	result.remove = func(removeCtx context.Context) error {
+	// The same read scope the removal opens first, now and with nothing
+	// withdrawn yet: a stable refusal leaves the holder, forwards, session
+	// and container as they are (bug-superseded-generations-block-removal).
+	if err = openshell.AdmitNativeContainerRemoval(ctx, selected.Record, selected.Release, cid, owned); err != nil {
+		return nil, &RemovalAdmissionRefusal{Box: name, Err: err}
+	}
+	result := &NativeContainerRemoval{cid: cid, close: closeOwned}
+	result.describe = func(c context.Context, failure error) error {
+		return describeRemovalFailure(c, a.Client.Inspect, name, cid, failure)
+	}
+	removeNativeContainer := func(removeCtx context.Context) error {
 		return openshell.RemoveNativeContainer(removeCtx, selected.Record, selected.Release, cid, openshell.NativeContainerRemoval{
 			VerifyOwned: owned,
 			Stop: func(stop context.Context) error {
@@ -193,6 +202,7 @@ func (a LiveApplier) prepareNativeContainerRemoval(ctx context.Context, name, ci
 			},
 		})
 	}
+	result.remove = removeNativeContainer
 	return result, nil
 }
 
