@@ -75,7 +75,7 @@ conversation resumes or validate login/provider behavior.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
 8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L644) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Native helper](../../internal/accountstate/guest.py#L239) — `resume_file_present`, `run`, descriptor helpers.
-10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L74-L84) — replacement reason, validation (L507), `retire` (L619), `save` (L601).
+10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L75-L85) — replacement reason, validation (L524), `retire` (L636), `save` (L618).
 11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L216) — `PreviousView.Text`, `Describe` note.
 12. <a id="source-12"></a> [Native fixtures](../../internal/accountstate/testdata/test_guest.py#L21) — read-only presence, permissions, links/types and incomplete search.
 13. <a id="source-13"></a> [Launch regressions](../../cmd/yoloctl/session_resume_file_test.go#L22) — pre-dispatch decisions, replay and explicit native outcomes.

@@ -38,15 +38,18 @@ func (r *Record) foldOpenCodePrompt(o *Observed, ob observe.Observation, rule Fo
 		}
 		r.OpenCodeUnsupported = p.Session == ""
 		if r.OpenCodeUnsupported {
+			o.clearOpenCodeValues()
 			return true
 		}
 		if r.Current == nil || r.Current.Generation != o.Generation || r.Current.ID != p.Session {
+			o.clearOpenCodeValues()
 			ob.Event, ob.Source = "SessionStart", "startup"
 			if r.Resume != nil && r.Resume.Requested == p.Session {
 				ob.Source = "resume"
 			}
 			r.applyLine(o, ob, rule)
 		}
+		r.publishOpenCodeRuntime(o)
 		return true
 	}
 	if len(o.OpenCodePrompts) >= maxDeferredPrompts {

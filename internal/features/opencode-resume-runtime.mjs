@@ -1,0 +1,147 @@
+const efforts = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
+const sessionID = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
+
+const providerModel = (api, selection) => api.state.provider
+  ?.find((provider) => provider.id === selection?.providerID)?.models?.[selection?.modelID];
+
+function modelValues(api, execution, submitted, saved) {
+  for (const [source, selection] of [["execution", execution], ["submitted", submitted], ["saved", saved]]) {
+    if (!selection?.providerID || !selection.modelID) continue;
+    const variant = selection.variant;
+    const settings = variant && variant !== "default" && providerModel(api, selection)?.variants?.[variant];
+    const thinkingLevel = settings?.thinkingConfig?.thinkingLevel;
+    const effort = settings?.reasoningEffort ?? settings?.effort ?? settings?.reasoning?.effort ??
+      settings?.reasoningConfig?.maxReasoningEffort ??
+      (typeof thinkingLevel === "string" ? thinkingLevel.toLowerCase() : undefined);
+    return {
+      model: `${selection.providerID}/${selection.modelID}`,
+      model_source: source,
+      effort: efforts.has(effort) ? effort : undefined,
+    };
+  }
+  return {};
+}
+
+function contextValues(api, messages) {
+  const assistant = messages.findLast((message) => message.role === "assistant" && message.tokens?.output > 0);
+  if (!assistant) return {};
+  const t = assistant.tokens;
+  const counts = [t.input, t.output, t.reasoning, t.cache?.read, t.cache?.write];
+  if (!counts.every((count) => Number.isSafeInteger(count) && count >= 0)) return {};
+  const used = counts.reduce((total, count) => total + count, 0);
+  if (!Number.isSafeInteger(used)) return {};
+  const size = providerModel(api, assistant)?.limit?.context;
+  return { ctx_used: used, ctx_size: Number.isSafeInteger(size) && size > 0 ? size : undefined };
+}
+
+function rootStatus(status) {
+  switch (status?.type) {
+    case "busy":
+    case "retry":
+      return "working";
+    case "idle":
+      return "idle";
+  }
+}
+
+function terminalFailure(error) {
+  return typeof error?.name === "string" && error.name !== "MessageAbortedError";
+}
+
+// The route and event sequence fence the one asynchronous workspace read.
+// Store changes supply display fields, but an empty local status map cannot
+// establish idle until a successful read or an explicit event.
+export function runtimeObserver(api, report, now = Date.now) {
+  let visit;
+  let sample = 0;
+  let disposed = false;
+
+  function selection() {
+    const route = api.route.current;
+    const id = route.name === "session" ? route.params?.sessionID : undefined;
+    const session = id && sessionID.test(id) ? api.state.session.get(id) : undefined;
+    const workspace = session?.workspaceID;
+    if (!visit || visit.id !== id || visit.workspace !== workspace) {
+      visit = { id, workspace, sequence: 0 };
+    }
+    return visit;
+  }
+
+  function root(current) {
+    if (!current.id || !sessionID.test(current.id)) return;
+    const session = api.state.session.get(current.id);
+    if (session?.id === current.id && !session.parentID) return session;
+  }
+
+  async function readStatus(current, sequence) {
+    try {
+      const result = await api.client.session.status({ workspace: current.workspace }, { throwOnError: true });
+      if (disposed || selection() !== current || current.sequence !== sequence || !root(current)) return;
+      const data = result.data;
+      if (!data || typeof data !== "object" || Array.isArray(data)) return;
+      const status = Object.hasOwn(data, current.id) ? data[current.id] : { type: "idle" };
+      current.status = rootStatus(status);
+      // A map read can supply status, while a later turn or live busy
+      // event is what clears a completed failure.
+      refresh();
+    } catch {
+      // Keep other observations when the workspace's status is unavailable.
+    }
+  }
+
+  function refresh(forceID) {
+    if (disposed) return;
+    const current = selection();
+    const session = root(current);
+    if (!session) return;
+    if (!current.requested) {
+      current.requested = true;
+      if (!current.sequence) void readStatus(current, current.sequence);
+    }
+
+    const messages = (api.state.session.messages(current.id) ?? []).filter((msg) => msg.sessionID === current.id);
+    const user = messages.findLast((msg) => msg.role === "user");
+    const assistant = messages.findLast((msg) => msg.role === "assistant" && (!user || msg.parentID === user.id));
+    if (user && current.user !== user.id) {
+      if (current.user) current.failed = false;
+      current.user = user.id;
+    }
+    if (assistant?.time?.completed && assistant.id !== current.completed) {
+      current.completed = assistant.id;
+      if (terminalFailure(assistant.error)) current.failed = true;
+    }
+
+    let state = current.failed ? "failed" : current.status;
+    if (api.state.session.permission(current.id)?.length) state = "waiting_permission";
+    else if (api.state.session.question(current.id)?.length) state = "waiting_input";
+    const values = {
+      ...modelValues(api, assistant, user?.model, session.model && { ...session.model, modelID: session.model.id }),
+      ...contextValues(api, messages),
+      version: api.app.version,
+      state,
+    };
+    const fingerprint = JSON.stringify(values);
+    if (current.fingerprint === fingerprint && forceID !== current.id) return;
+    current.fingerprint = fingerprint;
+    report({ event: "opencode_runtime", session_id: current.id, created: now(), sample: ++sample, ...values });
+  }
+
+  const stopStatus = api.event.on("session.status", ({ properties }) => {
+    const current = selection();
+    if (properties.sessionID !== current.id || !root(current)) return;
+    const status = rootStatus(properties.status);
+    if (!status) return;
+    current.sequence++;
+    current.status = status;
+    if (status === "working") current.failed = false;
+    refresh();
+  });
+
+  return {
+    refresh,
+    dispose: () => {
+      disposed = true;
+      stopStatus();
+    },
+  };
+}

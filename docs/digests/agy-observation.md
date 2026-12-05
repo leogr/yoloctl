@@ -113,7 +113,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/testdata/test_guest.py#L374-L448) — set and restore, kept keys, refusals, links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L121) — request, outcomes, refusals, registry class, launcher match.
 14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L26-L59) — `session`; `StatusLineIdentity`, `CarryArgs.Format` in profile.go.
-15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L401) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
+15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L404) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.
 18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L83-L119) — `plan_session` (documented format, unverified until a live line); reader `TestReadAcceptsTheAgyVectors`.

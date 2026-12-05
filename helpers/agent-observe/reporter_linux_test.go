@@ -475,6 +475,44 @@ func TestAgentObserveOpenCode(t *testing.T) {
 	}
 }
 
+func TestAgentObserveOpenCodeRuntime(t *testing.T) {
+	b := newBox(t)
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node.js is required for the OpenCode runtime adapter fixture")
+	}
+	cmd := exec.CommandContext(t.Context(), node, "../../internal/features/testdata/opencode-runtime.mjs", "--envelope")
+	envelope, err := cmd.Output()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			t.Fatalf("OpenCode runtime adapter: %v\n%s", err, exit.Stderr)
+		}
+		t.Fatal(err)
+	}
+	b.run("agent-observe-opencode", envelope, nil)
+	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"ctx_size":1000`), []byte(`"ctx_size":"invalid"`), 1), nil)
+	boundary := bytes.Replace(envelope, []byte(`"ctx_used":1050`), []byte(`"ctx_used":29000`), 1)
+	boundary = bytes.Replace(boundary, []byte(`"ctx_size":1000`), []byte(`"ctx_size":200000`), 1)
+	b.run("agent-observe-opencode", boundary, nil)
+	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"sample":`), []byte(`"prompt_id":"msg_0123456789abAbCdEfGhIjKlMn","sample":`), 1), nil)
+	obs := b.read()
+	if len(obs) != 3 {
+		t.Fatalf("observations: %s", describe(obs))
+	}
+	for i, o := range obs {
+		if o.Event != observe.OpenCodeRuntime || o.OpenCodeSample == 0 || o.Model != "test/executed" ||
+			o.Source != "execution" || o.Effort != "high" || o.Version != "1.19.6" || o.State != observe.StateWorking || o.PromptID != "" {
+			t.Fatalf("report %d: %+v", i, o)
+		}
+	}
+	if obs[0].Context == nil || *obs[0].Context != (observe.Context{Size: 1000, Used: 1050, Percent: 105}) || obs[1].Context != nil {
+		t.Fatalf("contexts: %+v, %+v", obs[0].Context, obs[1].Context)
+	}
+	if obs[2].Context == nil || *obs[2].Context != (observe.Context{Size: 200000, Used: 29000, Percent: 14}) {
+		t.Fatalf("sidebar rounding: %+v", obs[2].Context)
+	}
+}
+
 // The files: whole lines, two files kept, the lock's wait, no link followed.
 func TestAgentObserveFiles(t *testing.T) {
 	stop := []byte(`{"hook_event_name":"Stop","session_id":"` + session + `"}`)

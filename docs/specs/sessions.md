@@ -203,7 +203,8 @@ attempt or a retry supplies no cause. [28](#source-28)
 [FACT] OpenCode's default full TUI pairs an accepted user prompt with its
 foreground root in the box's own worker. The next tracked launch requests
 that root by exact ID. A bare picker change keeps the last saved target.
-[29](#source-29)
+The managed TUI also reports the paired root's state, selected model, effort,
+context and running version. [29](#source-29) [31](#source-31)
 
 [FACT] A managed launch reads its box's start mode from the box's record. A
 box created by this version runs a fixed launcher as its supervisor's main
@@ -254,3 +255,4 @@ a read showing it stopped (never after a lost or uncertain result).
 
 29. <a id="source-29"></a> [OpenCode conversation resume](../digests/opencode-resume.md).
 30. <a id="source-30"></a> [Running exec attachment](../digests/exec-attach.md).
+31. <a id="source-31"></a> [OpenCode foreground observation](../digests/opencode-observation.md).

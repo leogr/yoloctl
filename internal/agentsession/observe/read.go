@@ -191,6 +191,8 @@ type Observation struct {
 	// symbolic code from the failure hook. Neither carries prompt contents.
 	PromptID  string
 	ErrorCode string
+	// OpenCodeSample orders foreground snapshots from the same launch process.
+	OpenCodeSample uint64
 	// Plan and Session come from status line and query reports (plan.go).
 	Plan    *Plan
 	Session *Session
@@ -510,7 +512,11 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	var w wireEvent
-	if dec.Decode(&w) != nil || dec.InputOffset() != int64(len(line)-1) {
+	err := dec.Decode(&w)
+	if w.Event == OpenCodeRuntime {
+		return parseOpenCodeRuntime(line, gen, k, end, readAt)
+	}
+	if err != nil || dec.InputOffset() != int64(len(line)-1) {
 		return Observation{}, false
 	}
 	ts, err := time.Parse(time.RFC3339Nano, w.TS)

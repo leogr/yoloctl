@@ -76,7 +76,9 @@ single-link file owned by the sandbox, within 256 KiB.
 
 Each line is decoded strictly against the writer's schema:
 - canonical lowercase UUID session IDs in the standard reporters, with a separate
-  [OpenCode native prompt envelope](opencode-resume.md);
+  [OpenCode native prompt envelope](opencode-resume.md) and
+  [foreground runtime snapshot](opencode-observation.md); the runtime event permits
+  context above 100% when the token counts reproduce it;
 - `source` only on SessionStart: startup, resume, fork, clear or compact;
 - an enumerated effort (Claude's and Codex's named levels);
 - a model of at most 128 printable bytes;
@@ -130,9 +132,9 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L143) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
 9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L80) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L105-L109) — `yolo.agent.observe`.
-11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L582) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
+11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L588) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1094) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
-13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L717) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
+13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L755) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L96) — optional enrichment after required box inventory.
 16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L207-L253) — `sandboxImages.upload` and `reuse` run `python3 -c` with `imageReuseScript` and `imageUploadScript` (L285).

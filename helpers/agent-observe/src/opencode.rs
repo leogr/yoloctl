@@ -1,9 +1,10 @@
-//! OpenCode's prompt record: its plugin passes one prompt envelope, of
-//! exactly the keys `event`, `session_id`, `prompt_id` and `created`.
+//! OpenCode prompt evidence and foreground observations share the existing
+//! generation writer. Only the prompt events carry a prompt ID.
 
-use crate::writer;
+use crate::payload::{count, printable};
+use crate::writer::{self, Line};
 use crate::Run;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 const ENVELOPE_BYTES: usize = 1024;
 const EVENTS: &[&str] = &["opencode_candidate", "opencode_foreground"];
@@ -24,7 +25,22 @@ fn opencode_id(s: &str, prefix: &str) -> bool {
         && b[12..].iter().all(u8::is_ascii_alphanumeric)
 }
 
-/// `agent-observe-opencode`: one prompt envelope.
+const RUNTIME_EVENT: &str = "opencode_runtime";
+const RUNTIME_KEYS: &[&str] = &[
+    "event",
+    "session_id",
+    "created",
+    "sample",
+    "model",
+    "model_source",
+    "effort",
+    "version",
+    "state",
+    "ctx_used",
+    "ctx_size",
+];
+
+/// `agent-observe-opencode`: one small envelope from the installed plugin.
 pub fn hook(run: &Run) {
     let Some(gen) = writer::generation() else {
         return;
@@ -32,37 +48,87 @@ pub fn hook(run: &Run) {
     let Some(raw) = crate::read_stdin(ENVELOPE_BYTES).filter(|r| r.len() <= ENVELOPE_BYTES) else {
         return;
     };
-    let Ok(Value::Object(p)) = serde_json::from_slice::<Value>(&raw) else {
+    let Ok(Value::Object(payload)) = serde_json::from_slice::<Value>(&raw) else {
         return;
     };
-    if !p.keys().map(String::as_str).eq(KEYS.iter().copied()) {
-        return;
+    if let Some(record) = record(&payload, crate::parent_pid()) {
+        writer::write(run, &gen, record);
     }
-    let (Some(event), Some(session), Some(prompt)) = (
-        p["event"].as_str(),
-        p["session_id"].as_str(),
-        p["prompt_id"].as_str(),
-    ) else {
-        return;
-    };
-    let created = p["created"]
-        .as_u64()
-        .filter(|&c| c > 0 && c <= CREATED_LIMIT);
-    let session_ok = session.is_empty() || opencode_id(session, "ses_");
-    let Some(created) =
-        created.filter(|_| EVENTS.contains(&event) && session_ok && opencode_id(prompt, "msg_"))
-    else {
-        return;
-    };
+}
+
+fn record(payload: &Map<String, Value>, pid: i64) -> Option<Line> {
+    let event = payload.get("event")?.as_str()?;
+    let session = payload.get("session_id")?.as_str()?;
+    let created = count(payload.get("created"), CREATED_LIMIT).filter(|&n| n > 0)?;
     let ts = format!(
         "{}.{:03}Z",
         crate::civil((created / 1000) as i64),
         created % 1000
     );
-    let mut out = writer::line(event, crate::parent_pid(), &ts);
+    let mut out = writer::line(event, pid, &ts);
+    if event == RUNTIME_EVENT {
+        if !opencode_id(session, "ses_")
+            || payload.keys().any(|k| !RUNTIME_KEYS.contains(&k.as_str()))
+        {
+            return None;
+        }
+        let sample = payload.get("sample")?.as_u64().filter(|&n| n > 0)?;
+        out.insert("sample".into(), sample.into());
+        runtime_values(payload, &mut out);
+    } else {
+        if !EVENTS.contains(&event)
+            || !payload.keys().map(String::as_str).eq(KEYS.iter().copied())
+            || !session.is_empty() && !opencode_id(session, "ses_")
+        {
+            return None;
+        }
+        let prompt = payload
+            .get("prompt_id")?
+            .as_str()
+            .filter(|s| opencode_id(s, "msg_"))?;
+        out.insert("prompt_id".into(), prompt.into());
+    }
     out.insert("session_id".into(), session.into());
-    out.insert("prompt_id".into(), prompt.into());
-    writer::write(run, &gen, out);
+    Some(out)
+}
+
+fn runtime_values(payload: &Map<String, Value>, out: &mut Line) {
+    let source = payload.get("model_source").and_then(Value::as_str);
+    if let (Some(model), Some(source @ ("execution" | "submitted" | "saved"))) =
+        (printable(payload.get("model"), 128), source)
+    {
+        out.insert("model".into(), model.into());
+        out.insert("model_source".into(), source.into());
+        if let Some(effort) = crate::claude::effort(payload.get("effort").cloned()) {
+            out.insert("effort".into(), effort.into());
+        }
+    }
+    if let Some(version) = printable(payload.get("version"), 32) {
+        out.insert("version".into(), version.into());
+    }
+    if let Some(state @ ("working" | "idle" | "waiting_permission" | "waiting_input" | "failed")) =
+        payload.get("state").and_then(Value::as_str)
+    {
+        out.insert("state".into(), state.into());
+    }
+    if let Some(used) = count(payload.get("ctx_used"), crate::claude::CONTEXT_TOKENS) {
+        match payload.get("ctx_size") {
+            None => {
+                out.insert("ctx_used".into(), used.into());
+            }
+            Some(size) => {
+                if let Some(size) =
+                    count(Some(size), crate::claude::CONTEXT_TOKENS).filter(|&n| n > 0)
+                {
+                    out.insert("ctx_used".into(), used.into());
+                    out.insert("ctx_size".into(), size.into());
+                    // Match the OpenCode sidebar's operation order.
+                    let percent = ((used as f64 / size as f64) * 100.0).round() as u64;
+                    out.insert("ctx_pct".into(), percent.into());
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

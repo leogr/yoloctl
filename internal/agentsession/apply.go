@@ -184,9 +184,12 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 		if ob.Subagent {
 			continue
 		}
-		if r.IDFormat == agentprofile.SessionIDFormatOpenCode {
+		switch {
+		case r.IDFormat == agentprofile.SessionIDFormatOpenCode && ob.Event == observe.OpenCodeRuntime:
+			changed = r.foldOpenCodeRuntime(o, ob) || changed
+		case r.IDFormat == agentprofile.SessionIDFormatOpenCode:
 			changed = r.foldOpenCodePrompt(o, ob, rule) || changed
-		} else if !observe.IsOpenCodePromptEvent(ob.Event) {
+		case ob.Event != observe.OpenCodeRuntime && !observe.IsOpenCodePromptEvent(ob.Event):
 			changed = r.applyLine(o, ob, rule) || changed
 		}
 	}

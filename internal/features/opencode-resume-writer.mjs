@@ -6,12 +6,15 @@ const writer = "/usr/local/libexec/yoloctl/agent-observe-opencode";
 
 export function reportPrompt(event, message) {
   if (!process.env.YOLOCTL_AGENT_GEN || !promptID.test(message.id)) return;
-  const report = {
+  writeReport({
     event,
     session_id: message.sessionID.length === 30 && sessionID.test(message.sessionID) ? message.sessionID : "",
     prompt_id: message.id,
     created: message.time.created,
-  };
+  });
+}
+
+export function writeReport(report) {
   const child = spawn(writer, [], { stdio: ["pipe", "ignore", "ignore"] });
   // Missing support on an older image or a closed writer never blocks a turn.
   child.on("error", () => {});

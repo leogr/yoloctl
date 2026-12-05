@@ -12,10 +12,12 @@ Notification, PermissionRequest and final-turn lines carry state fields.
 A model, effort, source or context rejects them. As with efforts, any other value rejects the
 line; a writer drops values it does not know before writing. Context may come
 from `statusline`, `query` and PostModelRequest lines, and `ctx_used` alone is
-a context of unknown size (`Size` 0, `Percent` -1). [1](#source-1) [2](#source-2)
+a context of unknown size (`Size` 0, `Percent` -1). The
+[OpenCode runtime event](opencode-observation.md) carries both state and
+context for the paired root. [1](#source-1) [2](#source-2)
 
 [FACT] The fold keeps the launch's latest accepted state with its
-source (`hook`, `statusline` or `query`), the agent's time and the read time.
+source (`hook`, `statusline`, `query` or `opencode`), the agent's time and the read time.
 One rule resolves a wait: a `statusline` or `query` line without a state turns
 `waiting_*` into `working`, since Claude's status line hides while a prompt is
 open and runs on the next assistant message. Legacy Codex reports allow a
@@ -68,12 +70,12 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 
 ## Sources
 
-1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L483-L491, `wireEvent.context` at L454-L473, `parseLine` at L499-L565.
+1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L485-L493, `wireEvent.context` at L456-L475, `parseLine` at L501-L571.
 2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L1050-L1094) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
-3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L234-L392) — `applyLine`: the conversation reset, context and state.
-4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L650) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
+3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L237-L395) — `applyLine`: the conversation reset, context and state.
+4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L667) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L771-L1021) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L173-L205) — `StateView`, `StateText`; `ContextView.text` at L568, `Lines` at L529, `Line` at L581.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L173-L205) — `StateView`, `StateText`; `ContextView.text` at L571, `Lines` at L532, `Line` at L584.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L196) — `statusFixture`, `checkConversationShape` with the state keys.
 8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L36-L94) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L350, `runtimeRows` at L369, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L446-L517.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L472) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.

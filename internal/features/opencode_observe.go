@@ -26,6 +26,9 @@ var openCodeTUI []byte
 //go:embed opencode-resume-foreground.mjs
 var openCodeForeground []byte
 
+//go:embed opencode-resume-runtime.mjs
+var openCodeRuntime []byte
+
 //go:embed opencode-resume-writer.mjs
 var openCodeWriter []byte
 
@@ -39,6 +42,7 @@ func openCodeObserveInstall() string {
 		{"resume-tui.mjs", openCodeTUI},
 		{"resume-foreground.mjs", openCodeForeground},
 		{"resume-writer.mjs", openCodeWriter},
+		{"resume-runtime.mjs", openCodeRuntime},
 	} {
 		fmt.Fprintf(&tail, "base64 -d > %s/%s <<'OPENCODE_PLUGIN'\n%sOPENCODE_PLUGIN\n", openCodeSupportDir, file.name, aircBase64Lines(file.data))
 	}

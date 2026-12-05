@@ -475,7 +475,10 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 		st.Note = unlearnedNote(cfg, profile, rec)
 	}
 	if st.Note == "" && rec.IDFormat == agentprofile.SessionIDFormatOpenCode {
-		st.Note = "OpenCode remembers the selected conversation after an accepted prompt"
+		o := st.Observed
+		if o == nil || o.Model == nil && o.Version == nil && o.State == nil && o.Context == nil {
+			st.Note = "OpenCode remembers the selected conversation after an accepted prompt"
+		}
 	}
 	return st
 }

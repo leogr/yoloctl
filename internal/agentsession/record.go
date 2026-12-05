@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentfailure"
@@ -170,6 +171,7 @@ type Resume struct {
 type Observed struct {
 	OpenCodePrompts      map[string]openCodePrompt `yaml:"opencode_prompts,omitempty"`
 	OpenCodeLastPromptAt time.Time                 `yaml:"opencode_last_prompt_at,omitempty"`
+	OpenCodeRuntime      *openCodeRuntime          `yaml:"opencode_runtime,omitempty"`
 
 	ID         string         `yaml:"id,omitempty"`
 	At         time.Time      `yaml:"at,omitempty"`
@@ -348,6 +350,16 @@ func (c *ObservedContext) context() observe.Context {
 	return observe.Context{Size: c.Size, Used: used, Percent: percent}
 }
 
+func (r *Record) validObservedContext(c *ObservedContext) bool {
+	if c.Used != nil && *c.Used < 0 {
+		return false
+	}
+	if r.IDFormat == agentprofile.SessionIDFormatOpenCode && c.Source == sourceOpenCode {
+		return c.context().ValidOpenCode()
+	}
+	return c.context().Valid()
+}
+
 // ObservedState is the agent's reported state: one of the observe
 // package's states, with the report that set it.
 type ObservedState struct {
@@ -373,7 +385,9 @@ func (s ObservedState) valid() bool {
 }
 
 func validSource(s string) bool {
-	return s == "" || s == SourceHook || s == SourceStatusLine || s == SourceQuery
+	modelSource, found := strings.CutPrefix(s, sourceOpenCode+"_")
+	return s == "" || s == SourceHook || s == SourceStatusLine || s == SourceQuery ||
+		s == sourceOpenCode || found && observe.ValidOpenCodeModelSource(modelSource)
 }
 
 // Previous is a conversation a newer one replaced. A switched one names the
@@ -457,7 +471,7 @@ func (r *Record) Validate() error {
 			return fmt.Errorf("session record has an invalid observation health %q", o.Health)
 		}
 		if (o.Model != nil && !observe.ValidModel(o.Model.Value)) || (o.Effort != nil && !observe.ValidEffort(o.Effort.Value)) ||
-			(o.Version != nil && !observe.ValidVersion(o.Version.Value)) || (o.Context != nil && (o.Context.Used != nil && *o.Context.Used < 0 || !o.Context.context().Valid())) {
+			(o.Version != nil && !observe.ValidVersion(o.Version.Value)) || (o.Context != nil && !r.validObservedContext(o.Context)) {
 			return errors.New("session record has an invalid observed model, effort, version or context")
 		}
 		for _, v := range []*ObservedValue{o.Model, o.Effort, o.Version} {
@@ -477,6 +491,9 @@ func (r *Record) Validate() error {
 		if len(o.OpenCodePrompts) > maxDeferredPrompts || r.IDFormat != agentprofile.SessionIDFormatOpenCode &&
 			(len(o.OpenCodePrompts) != 0 || !o.OpenCodeLastPromptAt.IsZero()) {
 			return errors.New("session record has invalid OpenCode prompt evidence")
+		}
+		if s := o.OpenCodeRuntime; s != nil && (r.IDFormat != agentprofile.SessionIDFormatOpenCode || !s.valid()) {
+			return errors.New("session record has invalid OpenCode runtime evidence")
 		}
 		for id, prompt := range o.OpenCodePrompts {
 			if !prompt.valid(id) || !prompt.At.After(o.OpenCodeLastPromptAt) {
