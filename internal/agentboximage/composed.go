@@ -51,7 +51,7 @@ func composedImageRef(base string, candidates []string, uid, gid int, plans ...o
 	// Resolve against a prepared base stage so the small identity change runs
 	// before feature installers populate the sandbox home. Keep this wiring out
 	// of feature definitions, including user-provided Dockerfile fragments.
-	dockerfile, installing, hasInstall, err := imageRenderer(candidates).InstallPlan(preparedBaseStage, candidates, plans...)
+	dockerfile, installing, hasInstall, err := features.InstallPlan(preparedBaseStage, candidates, plans...)
 	if err != nil {
 		return "", "", false, err
 	}

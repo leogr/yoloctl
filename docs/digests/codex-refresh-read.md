@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
 Attempt budgets re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
+The Rust reporter's refresh mode at `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
 
 [FACT] The controller also reads each Codex box's daemon while someone looks.
 - **Trigger:** a finished `box.inventory` or `box.list` read wakes a
@@ -25,7 +26,8 @@ Attempt budgets re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accomp
   The pass continues to later boxes and yields to mutations. There is no
   overall time limit. The read creates no receipt and holds no box lock.
 - **Writer:** the generation, thread and optional turn come as validated
-  argv (a decimal generation and lowercase UUIDs); invalid arguments exit 2. The read keeps the peer
+  argv (a decimal generation and lowercase UUIDs); invalid arguments write nothing
+  and exit 0, like every other failure (the controller ignores the status). The read keeps the peer
   binding and the CURRENT-only rule and appends a `query` line with the state,
   labelled with the thread, to the existing generation directory; with no
   daemon it writes nothing. The fold applies it only while that thread is
@@ -55,10 +57,10 @@ its refusals. [3](#source-3) [5](#source-5) [6](#source-6) [7](#source-7) [8](#s
 
 1. <a id="source-1"></a> [Codex daemon read](../../cmd/yoloctl/controller_codex_observe.go#L1) — `scheduleCodexObserve`, `collectCodexObservation`, `codexObserveTargets`, `readCodexTargets`, `codexObserveExec`; `Server.ReadFinished` in internal/controller/server.go.
 2. <a id="source-2"></a> [Daemon read regressions](../../cmd/yoloctl/controller_codex_observe_test.go#L1) — coalesced inventory storm, uncertain controller, non-blocking read, live folded targets (first report, switch, exited holder), per-box fold budget and read budget.
-3. <a id="source-3"></a> [Writer refresh mode](../../internal/features/agent-observe.py#L1) — `codex_query_mode`, `CodexRead` (peer binding, current-only); launcher `AgentObserveCodexQuery` in internal/features/agent_observe.go.
+3. <a id="source-3"></a> [Writer refresh mode](../../helpers/agent-observe/src/codex.rs#L165-L212) — `query`; peer binding in `Client::peer` and `run`, `turn_result` at L587; the link `AgentObserveCodexQuery` in internal/features/agent_observe.go.
 4. <a id="source-4"></a> [Holder probe](../../cmd/yoloctl/box_session.go#L164-L181) — `probeBoxSession`; `resetObservationViewBudget` in cmd/yoloctl/session_observe.go.
 5. <a id="source-5"></a> [Conversation view](../../internal/agentsession/status.go#L387) — `Describe`: the read-time fold and `LiveLaunch`.
 6. <a id="source-6"></a> [App Server turn history and state](https://learn.chatgpt.com/docs/app-server#list-thread-turns) — `thread/turns/list` request and item-free view. The v0.172.0 schema exposes the typed result.
-7. <a id="source-7"></a> [Writer regressions](../../scripts/test_agent_observe.py#L909) — `test_codex_final_refresh_uses_exact_turn_without_items`, refusal controls and no provider plan read on refresh.
+7. <a id="source-7"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L398-L449) — `TestAgentObserveCodex`: the controller's read with an exact failed turn and its code, and invalid arguments writing nothing.
 8. <a id="source-8"></a> [Metadata fold](../../internal/agentsession/apply.go#L299-L313) — `applyLine` query branch.
 9. <a id="source-9"></a> [Metadata regression](../../internal/agentsession/apply_test.go#L1103) — `TestApplyKeepsNewerMetadataWhenOlderQueryAppendsLast`.

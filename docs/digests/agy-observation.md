@@ -1,6 +1,6 @@
 # Antigravity CLI status line reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; live observation and disable outcomes `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; Antigravity CLI status line, settings and hooks documentation read 2026-10-28; shared-code anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; statusline identity and resume on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and cost on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; live observation and disable outcomes `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; Antigravity CLI status line, settings and hooks documentation read 2026-10-28; shared-code anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; statusline identity and resume on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and cost on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
 
 [FACT] agy documents no system settings layer: user settings live in
 `~/.gemini/antigravity-cli/settings.json`, and its hooks are synchronous and
@@ -11,9 +11,9 @@ state changes, at most every 300 ms, and stops a run after 5 s.
 [1](#source-1) [2](#source-2)
 
 [FACT] The `yolo.agent.observe-agy` feature, required by the `agy` profile,
-installs the shared writer and the launcher
-`/usr/local/libexec/yoloctl/agent-statusline-agy`, which runs it in `agy`
-mode. It writes no image or account settings. [3](#source-3) [4](#source-4)
+installs one link, `/usr/local/libexec/yoloctl/agent-statusline-agy`, to the
+box's reporter `/opt/yoloctl/box-programs/agent-observe`; that name runs it in
+`agy` mode. It writes no image or account settings. [3](#source-3) [4](#source-4)
 
 [FACT] In `agy` mode the writer appends one `statusline` line per run:
 - `conversation_id` as `session_id` when it is a canonical UUID (lowered);
@@ -101,10 +101,10 @@ it is for Claude. [1](#source-1) [7](#source-7)
 
 1. <a id="source-1"></a> [Official status line docs](https://www.antigravity.google/docs/cli/statusline) — payload fields, `statusLine` keys, triggers, rate limit and timeout, read 2026-10-28.
 2. <a id="source-2"></a> [Official settings docs](https://www.antigravity.google/docs/cli/settings) — user settings path, hooks files; no system layer, read 2026-10-28.
-3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L46-L51) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L120.
-4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L139-L223) — `TestAgentObserveAgyInstall`; `STATES` against the reader in `TestAgentObserveWriterMatchesReaderBounds`.
-5. <a id="source-5"></a> [Writer](../../internal/features/agent-observe.py#L333-L393) — `AGY_STATES`, `agy_percent`, `agy_record`; `read_settings`, `chained_command`, `agy_command` at L898/L916/L926, `statusline` at L1067, `main` at L1102.
-6. <a id="source-6"></a> [Writer regressions](../../scripts/test_agent_observe.py#L595-L754) — `AgyWriterTests`, `AgyHandOverTests`.
+3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L45-L49) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L120.
+4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L113-L125) — `TestAgentObserveAgyInstall`.
+5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L137) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
+6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L251) — `TestAgentObserveFixtures` on the agy-docs-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../internal/features/agy-launch.py#L8-L30) — `OBSERVE`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../internal/features/agy_test.go#L8-L43) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
@@ -116,4 +116,4 @@ it is for Claude. [1](#source-1) [7](#source-7)
 15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L398) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.
-18. <a id="source-18"></a> [Plan and cost](../../internal/features/agent-observe.py#L224-L248) — `agy_plan_session` (documented format, unverified until a live line); scripts/test_agent_observe.py `test_agy_plan_and_cost`; reader `TestReadAcceptsTheAgyVectors`.
+18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L83-L119) — `plan_session` (documented format, unverified until a live line); reader `TestReadAcceptsTheAgyVectors`.

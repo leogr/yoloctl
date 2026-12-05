@@ -104,12 +104,12 @@ var registry = map[string]Feature{
 	},
 	"yolo.agent.observe": {
 		Name:        "yolo.agent.observe",
-		Description: "Claude Code status line and async hooks reporting session, model, effort, context and version to the launch's observation directory, then running the user's own status line; agent-reported, inert without a controller launch generation; needs Python 3.8+ (installed with apt when the base lacks it)",
+		Description: "Claude Code status line and async hooks reporting session, model, effort, context and version to the launch's observation directory, then running the user's own status line; agent-reported, inert without a controller launch generation",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveInstallDockerfile()},
 	},
 	"yolo.agent.observe-codex": {
 		Name:        "yolo.agent.observe-codex",
-		Description: "Codex System-layer hooks (SessionStart, Stop, SessionEnd, SubagentStart) reporting session and model to the launch's observation directory; agent-reported, inert without a controller launch generation; needs Python 3.8+ (installed with apt when the base lacks it)",
+		Description: "Codex System-layer hooks (SessionStart, Stop, SessionEnd, SubagentStart) reporting session and model to the launch's observation directory; agent-reported, inert without a controller launch generation",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveCodexInstallDockerfile()},
 	},
 	OpenCodeObserveFeature: {
@@ -119,7 +119,7 @@ var registry = map[string]Feature{
 	},
 	"yolo.agent.observe-agy": {
 		Name:        "yolo.agent.observe-agy",
-		Description: "Antigravity CLI status line launcher reporting model, effort, context and state to the launch's observation directory; enabled by the account's settings (seeded for new accounts, `yoloctl account observe` for existing ones); agent-reported, inert without a controller launch generation; needs Python 3.8+ (installed with apt when the base lacks it)",
+		Description: "Antigravity CLI status line launcher reporting model, effort, context and state to the launch's observation directory; enabled by the account's settings (seeded for new accounts, `yoloctl account observe` for existing ones); agent-reported, inert without a controller launch generation",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveAgyInstallDockerfile()},
 	},
 	operator.Capability: {
@@ -369,7 +369,7 @@ func validateOCIPlans(featureNames []string, plans []ocifeature.Plan) error {
 // (no Install) contribute nothing to the image.
 //
 // Output is deterministic for a given input (feature order preserved).
-func (r ImageRenderer) GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.Plan) (string, error) {
+func GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.Plan) (string, error) {
 	if base == "" {
 		return "", fmt.Errorf("base image is required")
 	}
@@ -377,12 +377,12 @@ func (r ImageRenderer) GenerateDockerfile(base string, featureNames []string, pl
 		return "", err
 	}
 	resolved := make([]Feature, 0, len(featureNames))
-	for i, n := range featureNames {
+	for _, n := range featureNames {
 		f, err := Lookup(n)
 		if err != nil {
 			return "", err
 		}
-		resolved = append(resolved, r.decorate(i, f))
+		resolved = append(resolved, f)
 	}
 
 	dockerfile, _, err := renderDockerfile(base, resolved, plans)
@@ -468,17 +468,17 @@ func renderDockerfile(base string, resolved []Feature, plans []ocifeature.Plan) 
 //
 // The on-demand feature-composed image builder keys a content-addressed image
 // off the returned dockerfile and gates the build on hasInstall.
-func (r ImageRenderer) InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (dockerfile string, installing []string, hasInstall bool, err error) {
+func InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (dockerfile string, installing []string, hasInstall bool, err error) {
 	if err := validateOCIPlans(featureNames, plans); err != nil {
 		return "", nil, false, err
 	}
 	resolved := make([]Feature, 0, len(featureNames))
-	for i, n := range featureNames {
+	for _, n := range featureNames {
 		f, err := lookupRuntime(n, loadSnapshot)
 		if err != nil {
 			return "", nil, false, err
 		}
-		resolved = append(resolved, r.decorate(i, f))
+		resolved = append(resolved, f)
 	}
 	renderBase := base
 	if renderBase == "" {
@@ -552,27 +552,4 @@ func npmPackageInstallDockerfile(pkg, version string) string {
     npm install -g %s@%s --prefix=%s --cache="/var/cache/yoloctl/npm/$(id -u)" --prefer-online \
     && if [ "$(id -u)" = 0 ] && id -u sandbox >/dev/null 2>&1 && getent group sandbox >/dev/null; then \
         find %s -xdev \( ! -user sandbox -o ! -group sandbox \) -exec chown -h sandbox:sandbox {} +; fi`, pkg, version, NPMGlobalPrefix, NPMGlobalPrefix)
-}
-
-// ImageRenderer renders an image recipe with optional per-feature decoration.
-// The decorator receives the resolved feature and its index in the input list.
-type ImageRenderer struct {
-	DecorateFeature func(index int, feature Feature) Feature
-}
-
-func (r ImageRenderer) decorate(index int, feature Feature) Feature {
-	if r.DecorateFeature == nil {
-		return feature
-	}
-	return r.DecorateFeature(index, feature)
-}
-
-// GenerateDockerfile renders a manual image recipe using the catalog installers.
-func GenerateDockerfile(base string, featureNames []string, plans ...ocifeature.Plan) (string, error) {
-	return (ImageRenderer{}).GenerateDockerfile(base, featureNames, plans...)
-}
-
-// InstallPlan resolves a runtime image recipe using the catalog installers.
-func InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (dockerfile string, installing []string, hasInstall bool, err error) {
-	return (ImageRenderer{}).InstallPlan(base, featureNames, plans...)
 }

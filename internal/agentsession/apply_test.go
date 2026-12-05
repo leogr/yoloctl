@@ -945,7 +945,7 @@ func TestApplyClearsACodexFailureOnlyOnACompletedRequest(t *testing.T) {
 
 	// Claude's StopFailure ends a turn: stateless and context-only reports
 	// keep it. (Its writer never records a model request; see
-	// test_agent_observe.py.)
+	// helpers/agent-observe/src/claude.rs.)
 	claude := resuming()
 	claude.applyDefault(result(3, observe.HealthOK,
 		line(3, 10, "SessionStart", start(convA, "resume")),

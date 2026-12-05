@@ -115,6 +115,82 @@ func TestBrowserBoundSetOpensBothNamesAfterAdditiveUpgrade(t *testing.T) {
 	}
 }
 
+// A set published before the reporter joined it has no agent-observe and no
+// observe hash in its receipt. Boxes still bound to it keep their browser.
+func TestBrowserBoundSetFromBeforeTheReporter(t *testing.T) {
+	root, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	target := map[string]string{"amd64": "x86_64-unknown-linux-musl", "arm64": "aarch64-unknown-linux-musl"}[runtime.GOARCH]
+	if target == "" {
+		t.Skip("browser peers are packaged for Linux amd64 and arm64")
+	}
+	bridge, shim := []byte("bridge"), []byte("shim")
+	record, err := json.Marshal(map[string]any{
+		"compiler":  "rust fixture",
+		"artifacts": map[string]artifact{runtime.GOARCH: {Target: target, Bridge: digest(bridge), Shim: digest(shim)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, identity, err := readReceipt(record, runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root.Name(), identity)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []member{{bridgeName, 0o555, bridge}, {"manifest.json", 0o444, record}, {shimName, 0o555, shim}} {
+		if err := writeMember(dir, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	current := browserPairFixture(t, bridge, shim, nil)
+	peers, err := verifyBoundPeers(root, identity, runtime.GOARCH, uint32(os.Geteuid()), uint32(os.Getegid()))
+	if err != nil || !peers.matches(current) {
+		t.Fatalf("a set without the reporter must keep its browser peers: %v", err)
+	}
+	if identity == current.identity {
+		t.Fatal("adding the reporter must publish a new set")
+	}
+}
+
+// The reporter's hash is checked like the peers' once the receipt lists it.
+func TestBrowserBoundSetChecksTheReporter(t *testing.T) {
+	root, first, _ := additiveBrowserSets(t, []byte("bridge"), []byte("shim"))
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	dir := filepath.Join(root.Name(), first.identity)
+	if _, err := verifyBoundPeers(root, first.identity, runtime.GOARCH, uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ObserveName)
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("changed!"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyBoundPeers(root, first.identity, runtime.GOARCH, uid, gid); err == nil {
+		t.Fatal("accepted a set whose reporter differs from its receipt")
+	}
+}
+
 func additiveBrowserSets(t *testing.T, bridge, shim []byte) (*os.File, pair, func() pair) {
 	t.Helper()
 	root, err := os.Open(t.TempDir())
@@ -161,9 +237,12 @@ func browserPairFixture(t *testing.T, bridge, shim []byte, extra map[string]stri
 	if target == "" {
 		t.Skip("browser peers are packaged for Linux amd64 and arm64")
 	}
+	observe := []byte("reporter")
 	receipt := map[string]any{
-		"compiler":  "rust fixture",
-		"artifacts": map[string]artifact{runtime.GOARCH: {Target: target, Bridge: digest(bridge), Shim: digest(shim)}},
+		"compiler": "rust fixture",
+		"artifacts": map[string]artifact{runtime.GOARCH: {
+			Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe),
+		}},
 	}
 	if extra != nil {
 		receipt["additional_programs"] = extra
@@ -176,7 +255,7 @@ func browserPairFixture(t *testing.T, bridge, shim []byte, extra map[string]stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pair{identity, bridge, shim, record}
+	return pair{identity: identity, bridge: bridge, shim: shim, observe: observe, record: record}
 }
 
 func exerciseBoundBridge(t *testing.T, source, endpoint string) {

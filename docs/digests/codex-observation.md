@@ -1,14 +1,13 @@
 # Codex hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
 
-[FACT] The `yolo.agent.observe-codex` feature installs the shared observation
-writer (the same interpreter check, `agent-observe.py` and build-time Python
-resolution as `yolo.agent.observe`) with its own launcher,
-`/usr/local/libexec/yoloctl/agent-observe-codex`, which runs the writer in
-`codex` mode. A separate launcher exists because the shared hook launcher
-passes no mode. The factoring leaves the Claude recipe byte for byte
-unchanged. [1](#source-1) [2](#source-2)
+[FACT] The `yolo.agent.observe-codex` feature installs two links to the
+box's reporter, `/opt/yoloctl/box-programs/agent-observe`:
+`/usr/local/libexec/yoloctl/agent-observe-codex`, which runs it in Codex hook
+mode, and `agent-observe-codex-query` for the controller's refresh read. The
+name a link is called by selects the mode. The build runs nothing and needs no
+interpreter. [1](#source-1) [2](#source-2)
 
 [FACT] It writes `/etc/codex/config.toml`, Codex's System configuration layer,
 with only a hooks table: one command hook per kept event, `SessionStart`,
@@ -51,7 +50,9 @@ own Codex app-server daemon:
 - **Where:** the directory `/tmp/codex-daemon-<uid>` opened without following
   links, owned by the user with mode 0700; at most 16 user-owned sockets in
   it, tried in name order.
-- **Bound:** 500 ms in total; a refused or resetting socket is skipped.
+- **Bound:** 500 ms in total. The connection never waits for an accept:
+  a daemon whose listen queue is full is skipped at once, like a refused or
+  resetting socket.
 - **Read:** SO_PEERCRED must name a process of this user whose argv is
   `codex app-server`; then one WebSocket upgrade of `/rpc`, `initialize`, and
   one `thread/read` with `includeTurns: false` for exactly the hook's thread.
@@ -100,15 +101,15 @@ result [10](#source-10).
 
 ## Sources
 
-1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L61) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`, `agentObserveWriterInstall`.
-2. <a id="source-2"></a> [Feature tests](../../internal/features/agent_observe_codex_test.go#L1) — Claude recipe golden, TOML schema and install.
+1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L59-L78) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`; `agentObserveLinks` at L127.
+2. <a id="source-2"></a> [Feature tests](../../internal/features/agent_observe_codex_test.go#L1) — Claude recipe golden, TOML schema and links.
 3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L110) — `yolo.agent.observe-codex`.
-4. <a id="source-4"></a> [Writer](../../internal/features/agent-observe.py#L1) — `codex_record`, `CodexRead`, `daemon_sockets`, `codex_query`, `codex_hook`.
+4. <a id="source-4"></a> [Writer](../../helpers/agent-observe/src/codex.rs#L41-L332) — `record`, `hook`, `query_daemon`, `daemon_sockets`, `identity`, `connect` (non-blocking); the WebSocket client `Client` at L335, its peer check `peer` at L492 and `run` at L524.
 5. <a id="source-5"></a> [Codex vectors](../../internal/agentsession/observe/testdata/codex-0.164-synthetic/expected.jsonl#L1-L8) — synthetic payload lines.
-6. <a id="source-6"></a> [Writer regressions](../../scripts/test_agent_observe.py#L1) — `CodexWriterTests`: fields, vectors, the daemon read and its refusals, a stale socket skipped.
+6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L398-L449) — `TestAgentObserveCodex` against a fake app-server: the thread's values, a peer that is not `codex app-server`, a slow daemon left at 500 ms; `TestAgentObserveCodexRead`: which hooks ask, a busy daemon with a full listen queue, a stale socket, a shared daemon directory, a failed or slow plan read; the 0.164 payloads in `TestAgentObserveFixtures`.
 7. <a id="source-7"></a> [Codex 0.165 daemon exclusion](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/daemon_startup.rs#L61) — overrides that run no daemon.
 8. <a id="source-8"></a> [Codex 0.165 `--no-daemon`](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/cli.rs#L87) — the explicit switch.
 9. <a id="source-9"></a> [Stop-box start modes](stop-box.md) — the reaper is gone.
 10. <a id="source-10"></a> [Codex refresh read](codex-refresh-read.md) — the controller's scheduler, targets and writer mode.
 11. <a id="source-11"></a> [State fold](../../internal/agentsession/apply.go#L366-L389) — legacy attempt recovery and the tracked turn dispatch; `applyCodexTurn` in prompt_state.go.
-12. <a id="source-12"></a> [Plan read](../../internal/features/agent-observe.py#L1) — `LIMITS_WAIT`, `CodexRead.run` (limits stage), `window_name`, `codex_plan`, `codex_hook`; scripts/test_agent_observe.py `test_a_main_stop_reads_the_plan_once`, `test_a_start_and_a_refresh_never_read_the_plan`, `test_a_failed_plan_read_keeps_the_thread_values`, `test_the_plan_read_has_its_own_wait`, `test_a_plan_read_past_its_wait_keeps_the_thread_values`, `test_codex_windows_are_named_by_length`; reader `PlanLine`, `TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan`; shared vector testdata/codex-0.172-plan-synthetic (`test_codex_0_172_plan_vectors`, `TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer` at 61 s and 119 s); field names from app-server-protocol `v2/account.rs` `GetAccountRateLimitsResponse` (rust-v0.172.0).
+12. <a id="source-12"></a> [Plan read](../../helpers/agent-observe/src/codex.rs#L685-L756) — `window_name`, `balance`, `codex_plan`; `LIMITS_WAIT` at L37, the limits stage of `run` at L524, the plan line in `hook` at L118; the `windows` unit test; reader `PlanLine`, `TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan`; testdata/codex-0.172-plan-synthetic read in `TestAgentObserveFixtures` and `TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer`.

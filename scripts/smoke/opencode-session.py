@@ -4,8 +4,10 @@
 Requires Python with PTYs and a disposable box or Linux host. The fixture
 uses a private home, one shared SQLite account and a synthetic local model.
 In a composed disposable box, pass the active controller-issued --generation.
-Pass --binary and --source to exercise the checkout's plugins with a stock
-binary and a writable fixture root.
+Pass --binary, --source and --reporter to exercise the checkout's plugins with
+a stock binary and a writable fixture root; --reporter is the reporter's test
+build (make test-agent-observe builds it as bin/agent-observe-target/release/
+agent-observe-harness), which writes under the fixture's own directories.
 """
 
 import argparse
@@ -20,7 +22,6 @@ import select
 import stat
 import struct
 import subprocess
-import sys
 import tempfile
 import termios
 import threading
@@ -150,18 +151,19 @@ class TUI:
         return records[0]["session_id"]
 
 
-def stage_plugins(source, fixture, observations):
+def stage_plugins(source, fixture, observations, reporter):
     dest = fixture / "plugins"
     dest.mkdir()
     writer = dest / "observe"
     for name in ("server", "tui", "foreground", "writer"):
         text = (source / f"internal/features/opencode-resume-{name}.mjs").read_text()
         (dest / f"resume-{name}.mjs").write_text(text.replace(WRITER, str(writer)))
-    text = (source / "internal/features/agent-observe.py").read_text()
-    (dest / "agent-observe.py").write_text(text.replace(str(OBSERVATION), str(observations)))
-    python_writer = dest / "agent-observe-opencode.py"
-    python_writer.write_bytes((source / "internal/features/agent-observe-opencode.py").read_bytes())
-    writer.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I -S "{python_writer}"\n')
+    # The test build picks the OpenCode mode by its name, as the image's link.
+    mode = dest / "agent-observe-opencode"
+    mode.symlink_to(reporter.resolve())
+    writer.write_text("#!/bin/sh\n"
+                      f'AGENT_OBSERVE_TEST_ROOT="{observations}" AGENT_OBSERVE_TEST_TMP="{fixture}" \\\n'
+                      f'AGENT_OBSERVE_TEST_DAEMON_DIR="{fixture}/codex-daemon-%d" exec "{mode}"\n')
     writer.chmod(0o700)
     (dest / "tui.json").write_text(json.dumps({"plugin": [(dest / "resume-tui.mjs").as_uri()]}))
     return dest
@@ -197,7 +199,10 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--source", type=Path)
     mode.add_argument("--generation", type=int)
+    parser.add_argument("--reporter", type=Path, help="the reporter's test build, with --source")
     args = parser.parse_args()
+    if args.source and args.reporter is None:
+        parser.error("--source needs --reporter")
     binary = args.binary
     if "/" in binary:
         binary = str(Path(binary).resolve())
@@ -207,7 +212,7 @@ def main():
         if args.source:
             observations = root / "observations"
             observations.mkdir()
-        support = stage_plugins(args.source, root, observations) if args.source else SUPPORT
+        support = stage_plugins(args.source, root, observations, args.reporter) if args.source else SUPPORT
         home, project = root / "home", root / "project"
         home.mkdir()
         project.mkdir()

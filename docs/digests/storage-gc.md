@@ -141,5 +141,5 @@ cancellation; the orphan ledger is separate from receipt retention. See
 34. <a id="source-34"></a> [controller_storage.go](../../cmd/yoloctl/controller_storage.go#L218-L225) — worker return publication, verified on `e05d46a4` and accompanying changes.
 35. <a id="source-35"></a> [Subprocess controls](../../cmd/yoloctl/controller_preflight_result_test.go#L1) — returned refusal and interrupted-result boundaries.
 36. <a id="source-36"></a> [Request regression](../../internal/controller/image_failure_test.go#L30) — known-failure propagation without build or retry advice.
-37. <a id="source-37"></a> [Explicit prune](../../cmd/yoloctl/image.go#L69) — `runImagePrune` logs removed refs at info and reports the total on success.
+37. <a id="source-37"></a> [Explicit prune](../../cmd/yoloctl/image.go#L70) — `runImagePrune` logs removed refs at info and reports the total on success.
 38. <a id="source-38"></a> [Worker stderr](../../cmd/yoloctl/controller_internal.go#L719-L733) — `controllerInternalStatus` reports the returned error and retains its classified exit status.

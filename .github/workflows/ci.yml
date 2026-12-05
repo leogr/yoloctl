@@ -65,7 +65,7 @@ jobs:
       - run: go vet ./...
       - run: make test
       - if: runner.os == 'Linux'
-        run: make test-openshell-handoff test-browser-bridge
+        run: make test-openshell-handoff test-browser-bridge test-agent-observe
 
   lint:
     runs-on: ubuntu-latest

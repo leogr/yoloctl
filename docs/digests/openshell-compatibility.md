@@ -347,7 +347,7 @@ operator-box case was not rerun separately. [26](#source-26)
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.
     [Child check](../../helpers/openshell-rust/src/handoff.rs#L134-L150), `verify_artifacts`.
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
-    [Linux gate](../../Makefile#L476-L483) and [peer selection](../../scripts/test-openshell-handoff.py#L12-L33).
+    [Linux gate](../../Makefile#L493-L500) and [peer selection](../../scripts/test-openshell-handoff.py#L12-L33).
 48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L86-L108) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
     [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L412-L415) and [session worker refusal](../../cmd/yoloctl/session_client.go#L417-L422).
     [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.

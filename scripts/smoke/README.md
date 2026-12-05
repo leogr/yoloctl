@@ -607,8 +607,9 @@ yoloctl box exec BOX --space SPACE -- python3 - --generation "$smoke_generation"
 The fixture writes through the installed reporters and separates the workers'
 evidence by PID within the controller's generation. Stop the disposable box
 after the run. The controller owns generation cleanup. To use a stock
-executable from a Linux checkout, run
-`python3 scripts/smoke/opencode-session.py --binary PATH --source .`.
+executable from a Linux checkout, build the reporter's test build with
+`make test-agent-observe`, then run
+`python3 scripts/smoke/opencode-session.py --binary PATH --source . --reporter "bin/agent-observe-target/$(uname -m)-unknown-linux-musl/release/agent-observe-harness"`.
 
 
 The separate `make smoke-airc` gate checks pinned AIRC image identity/home ownership,

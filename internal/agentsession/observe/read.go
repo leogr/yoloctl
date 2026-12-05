@@ -132,7 +132,7 @@ const Query = "query"
 const PlanLine = "plan"
 
 // PlanLineDurMS bounds a plan line's run time: its read has a two-minute
-// wait of its own (internal/features/agent-observe.py LIMITS_WAIT).
+// wait of its own (helpers/agent-observe/src/codex.rs LIMITS_WAIT).
 const PlanLineDurMS = 130_000
 
 // Cursor is the position after the last consumed line of one generation:
@@ -402,7 +402,7 @@ func lineStart(data []byte, end int64) int64 {
 	return int64(bytes.LastIndexByte(data[:end-1], '\n') + 1)
 }
 
-// wireEvent is the writer's line format; see internal/features/agent-observe.py.
+// wireEvent is the writer's line format; see helpers/agent-observe.
 // Wrapped, Handover and DurMS are the writer's own diagnostics: validated,
 // then dropped.
 type wireEvent struct {
@@ -493,6 +493,13 @@ var (
 	// is never written, so it stays unknown.
 	efforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
 )
+
+// ParseLine validates one line, its newline included, as Read does; the
+// observation's place and read time are left zero. The tests of the program
+// that writes the lines (helpers/agent-observe) read them through it.
+func ParseLine(line []byte) (Observation, bool) {
+	return parseLine(line, 0, 0, 0, time.Time{})
+}
 
 func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observation, bool) {
 	if len(line) > LineBytes {

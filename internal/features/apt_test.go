@@ -10,7 +10,7 @@ import (
 
 func TestBuiltinAptInstallersRetainDownloadsAndRefreshIndexes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, name := range []string{"codex", "pi", "opencode", "cargo", "python-3.12", "yolo.agent.observe", "yolo.agent.observe-codex", "yolo.agent.observe-agy"} {
+	for _, name := range []string{"codex", "pi", "opencode", "cargo", "python-3.12"} {
 		t.Run(name, func(t *testing.T) {
 			recipe, err := GenerateDockerfile("base", []string{name})
 			if err != nil {

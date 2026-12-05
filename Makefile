@@ -40,7 +40,7 @@ endef
 
 .DEFAULT_GOAL := build
 
-.PHONY: all build build-guests build-linux-arm64 build-linux-amd64 build-darwin-arm64 build-darwin-amd64 test test-scripts test-rego vet vet-darwin lint docs-check check smoke-live-vm smoke-space-lifecycle smoke-features smoke-agent-state smoke-image-ensure smoke-box-attach smoke-account-auth smoke-gemini smoke-agy smoke-pi smoke-opencode clean help
+.PHONY: all build build-guests build-linux-arm64 build-linux-amd64 build-darwin-arm64 build-darwin-amd64 test test-scripts test-agent-observe test-rego vet vet-darwin lint docs-check check smoke-live-vm smoke-space-lifecycle smoke-features smoke-agent-state smoke-image-ensure smoke-box-attach smoke-account-auth smoke-gemini smoke-agy smoke-pi smoke-opencode clean help
 
 all: build
 
@@ -179,8 +179,6 @@ test-scripts:
 	python3 -B -m unittest discover -s scripts -p test_helper_release.py
 	python3 -B -m unittest discover -s scripts -p test_release.py
 	python3 -B -m unittest discover -s scripts -p test_push_main_checked.py
-	python3 -B -m unittest discover -s scripts -p test_agent_observe.py
-	python3 -B -m unittest discover -s scripts -p test_opencode_observe.py
 	python3 -B -m unittest discover -s scripts -p test_image_cache_probe.py
 	python3 -B -m unittest discover -s scripts -p test_airc_runtime.py
 	python3 -B -m unittest discover -s scripts -p test_pty_run.py
@@ -224,7 +222,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge
+check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge test-agent-observe
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -472,6 +470,25 @@ validate-dist-version:
 .PHONY: test-openshell-go
 test-openshell-go:
 	python3 scripts/openshell_go_source.py go test -timeout=30m $(GOFLAGS) ./ ./cmd/... ./internal/openshell ./internal/mainlaunch
+
+# The box agent reporter (helpers/agent-observe): its unit tests, then the Go
+# tests that run its test build and read its lines with the observation
+# reader. Both are built as the program set builds the reporter: the host's
+# static musl target, linked by rust-lld. Needs rustup with the pinned Rust
+# and that target; the reporter runs only in Linux boxes.
+AGENT_OBSERVE_RUST = $(shell sed -n 's/^ *"rust": *"\([^"]*\)".*/\1/p' third_party/openshell/pins.json)
+AGENT_OBSERVE_TARGET = $(CURDIR)/bin/agent-observe-target
+AGENT_OBSERVE_MUSL = $(shell uname -m)-unknown-linux-musl
+AGENT_OBSERVE_CARGO = RUSTUP_TOOLCHAIN=$(AGENT_OBSERVE_RUST) CARGO_TARGET_DIR=$(AGENT_OBSERVE_TARGET) cargo
+AGENT_OBSERVE_BUILD = --locked --target $(AGENT_OBSERVE_MUSL) --config 'target.$(AGENT_OBSERVE_MUSL).linker="rust-lld"'
+test-agent-observe:
+	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		cd helpers/agent-observe && \
+		$(AGENT_OBSERVE_CARGO) test $(AGENT_OBSERVE_BUILD) && \
+		$(AGENT_OBSERVE_CARGO) build $(AGENT_OBSERVE_BUILD) --release --features harness --bin agent-observe-harness && \
+		cd ../.. && \
+		AGENT_OBSERVE_TEST_BINARY=$(AGENT_OBSERVE_TARGET)/$(AGENT_OBSERVE_MUSL)/release/agent-observe-harness go test -count=1 -run TestAgentObserve ./helpers/agent-observe; \
+	else echo "the agent reporter's tests require Linux"; fi
 
 # Run the Linux descriptor handoff through real Rust peers during the gate.
 # macOS release builds can cross-compile the peers but cannot execute them.

@@ -95,6 +95,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 	if err := verifyPeerHash(fd, shimName, info.Shim, uid, gid); err != nil {
 		return artifact{}, err
 	}
+	if info.Observe != "" {
+		if err := verifyPeerHash(fd, ObserveName, info.Observe, uid, gid); err != nil {
+			return artifact{}, err
+		}
+	}
 	return info, nil
 }
 
@@ -156,6 +161,7 @@ type member struct {
 
 func (p pair) members() []member {
 	return []member{
+		{ObserveName, 0o555, p.observe},
 		{bridgeName, 0o555, p.bridge},
 		{"manifest.json", 0o444, p.record},
 		{shimName, 0o555, p.shim},
@@ -259,8 +265,12 @@ func verifyPair(parent int, directory string, p pair, uid, gid uint32) error {
 		return err
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{bridgeName, "manifest.json", shimName}) {
-		return errors.New("installed browser peer directory has missing or unexpected members")
+	want := make([]string, 0, 4)
+	for _, entry := range p.members() {
+		want = append(want, entry.name)
+	}
+	if !slices.Equal(names, want) {
+		return errors.New("installed program set directory has missing or unexpected members")
 	}
 	for _, entry := range p.members() {
 		if err := verifyMember(fd, entry, uid, gid); err != nil {

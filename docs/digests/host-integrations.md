@@ -1,6 +1,6 @@
 # Explicit host image paste and browser requests
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior; the reporter in the set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
 
 [FACT] Managed tabs/standalone attachment offer local Ctrl+V PNG reads and
 confined HTTP(S) requests. The private session protocol carries bounded image
@@ -8,11 +8,13 @@ frames and targeted browser requests/results outside canonical VT sequencing,
 never via terminal output. Passthrough and ordinary exec exclude these actions.
 [1](#source-1) [2](#source-2) [3](#source-3) [12](#source-12)
 
-[FACT] The selected Linux companion supplies a static Rust bridge and URL shim.
-The controller installs the initial immutable set on the VM and binds it read-only at
+[FACT] The selected Linux companion supplies a static Rust bridge, URL shim
+and agent reporter (`agent-observe`, see [agent observation](agent-observation.md)).
+The controller installs the immutable set on the VM and binds it read-only at
 `/opt/yoloctl/box-programs` in confined, privileged and agentless boxes. A holder
 verifies the inspected read-only bind, the bound directory's receipt and its
-two peer files. It starts the bridge through a second workload SSH channel as
+two peer files, and the reporter when the receipt lists it; a set from before
+the reporter keeps its browser. It starts the bridge through a second workload SSH channel as
 the box user. Browser requests use the existing approval path.
 The statically linked mount supplies the browser executables for custom
 images as well. A change to the set selects a new digest directory. Existing
@@ -147,8 +149,8 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L157) — image transport ownership and endpoint check.
 27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L304) — withheld exec acknowledgement, expiry and detach.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
-29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L22) — verify and publish both companion artifacts.
-30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L40) — shared mount selection and runtime verification.
+29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L22) — verify and publish the companion's set (`members`, `verifyPair`); `readPair` requires the reporter in pair.go L48; built by helpers/browser-bridge/build.py; bound_linux_test.go `TestBrowserBoundSetFromBeforeTheReporter`.
+30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L42) — shared mount selection and runtime verification.
 31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L139) — fixed socket and shim request.

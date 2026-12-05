@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Plan and session report bounds, the writer's (internal/features/agent-observe.py).
+// Plan and session report bounds, the writer's (helpers/agent-observe/src/plan.rs).
 const (
 	// PercentLimit bounds a plan window's used percent: a reading may exceed
 	// 100 (Codex reports usage past the limit).

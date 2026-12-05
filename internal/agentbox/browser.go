@@ -10,7 +10,9 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-const browserMountRecreateReason = "the read-only browser peers are missing or out of date"
+// browserMountRecreateReason covers every member of the read-only box
+// program set: the browser peers and the agent reporter.
+const browserMountRecreateReason = "the read-only box program set is missing or out of date"
 
 // ValidateBrowserDeclaration leaves old declarations readable and editable;
 // the launch and replacement preflights reject their occupied target.

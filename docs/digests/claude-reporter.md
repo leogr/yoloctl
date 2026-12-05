@@ -1,6 +1,6 @@
 # Claude status line and hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Claude question correlation and recipe placement on `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Claude question correlation and recipe placement on `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes; the Rust reporter in the box program set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; re-read cited symbols when changing behavior.
 
 [FACT] The Claude profile requires `yolo.agent.observe` and names it as
 `session.observe.push`. A push feature must also appear in `requires_features`.
@@ -14,14 +14,16 @@ changes. No create-time prefill or opt-in remains. [1](#source-1) [2](#source-2)
 - a `statusLine` command, `agent-statusline`, without `refreshInterval` or
   `padding`;
 - SessionStart, SessionEnd, PostModelSwitch, Stop, UserPromptSubmit,
-  Notification and StopFailure command hooks, `agent-observe`. The image
-  renderer extends the resolved built-in installer with PermissionRequest,
-  plus PermissionDenied, PostToolUse and
-  PostToolUseFailure for AskUserQuestion only. All hooks are `async`.
+  Notification, StopFailure and PermissionRequest command hooks,
+  `agent-observe`, plus PermissionDenied, PostToolUse and PostToolUseFailure
+  for AskUserQuestion only. All hooks are `async`. The feature writes this
+  finished file itself; the build runs nothing.
 
-Both wrappers use the build-resolved interpreter with `-I -S`. The hook
-loads the shared writer through Claude's question reporter. The status line
-runs the writer directly. [3](#source-3) [13](#source-13) [15](#source-15)
+Both paths are links to the reporter, `/opt/yoloctl/box-programs/agent-observe`,
+a static program in the box's read-only program set. The name a link is called
+by selects the mode: `agent-observe` is the Claude hook with its question
+correlation, `agent-statusline` the status line. The image needs no
+interpreter. [3](#source-3) [13](#source-13) [15](#source-15)
 
 [FACT] Fields each line keeps; the writer drops anything else:
 
@@ -87,13 +89,16 @@ Claude's notification timing. [9](#source-9) [10](#source-10) [11](#source-11)
 2. looks up `statusLine.command` of type `command` in
    `$CLAUDE_CONFIG_DIR/settings.json`, or `~/.claude/settings.json` when that
    variable is not absolute. The file must be a regular file of at most
-   1 MiB, opened non-blocking. Anything else means no user command;
+   1 MiB, opened non-blocking, holding JSON after an optional UTF-8
+   byte-order mark. Anything else means no user command;
 3. stages the payload as fd 0: an unnamed `O_TMPFILE` in `/tmp` first, then a
    non-blocking pipe if the payload is under 64 KiB. Otherwise the hand-over
    is skipped with `handover` `too-large` or `unavailable`;
 4. records the line, then `exec /bin/sh -c` on the user command with
    `YOLOCTL_STATUSLINE_WRAPPED=1` set. The exit status and output are that
-   command's.
+   command's. The command gets the environment as received with only the
+   marker added, and the signals, descriptors and working directory as the
+   reporter received them.
 
 Without a user command it prints nothing and exits 0. A missing generation or
 a failed record still hands over. With the marker already set it does
@@ -112,25 +117,27 @@ and the wrapper cannot apply that trust decision. [4](#source-4) [6](#source-6)
 - PostModelSwitch needs `/model` and was not captured; its `to_model` is taken
   from the official hooks reference.
 
-The captured payloads are repository vectors: the Python writer test turns
-them into `expected.jsonl`, and the Go reader test parses that file. They are
+The captured payloads are repository fixtures: the reporter's test reads
+its lines for them as the reader reads `expected.jsonl`, and the Go reader
+test parses that file. The Stop line carries `prompt_id`, as the Claude hook
+writes it. They are
 facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source-8)
 
 ## Sources
 
 1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L236) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L685-L698; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L244-L273) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
-3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L12-L174) — `agentObserveEvents`, `agentObserveSettingsJSON`, `agentObservePython`, `agentObserveInstallDockerfile`; async-only regression in agent_observe_test.go `TestAgentObserveSettingsRegisterOnlyTheContractHooks`.
-4. <a id="source-4"></a> [Writer fields](../../internal/features/agent-observe.py#L75-L336) — `NOTIFICATION_STATES`, `EFFORTS`, `record`, `statusline_record`; `write` at L854, `user_command` L879, `stage` L944, `statusline` L1067, `main` L1102.
-5. <a id="source-5"></a> [Field regressions](../../scripts/test_agent_observe.py#L194-L487) — vectors, status line allowlist/context and real `/tmp` staging.
-6. <a id="source-6"></a> [Hand-over regressions](../../scripts/test_agent_observe.py#L489-L589) — settings lookup, record-then-exec, same bytes/status, no command, record failure, skipped hand-over and recursion.
+3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L80-L143) — `agentObserveEvents`, `agentObserveQuestionEnd`, `agentObserveSettingsJSON`, `agentObserveLinks`, `agentObserveInstallDockerfile`; the finished file in agent_observe_test.go `TestAgentObserveSettingsAreTheFinishedFile`, links in `TestAgentObserveInstall`.
+4. <a id="source-4"></a> [Reporter fields](../../helpers/agent-observe/src/claude.rs#L19-L134) — `EVENTS`, `EFFORTS`, `notification_state`, `record`; `statusline_record` L254, `used_tokens` L293; `write` and `locked` in src/writer.rs L67-L90, `user_command` in src/statusline.rs L68, `stage` L119, `pipe` L140, `run` L33, `hand_over` L165; the C `main` in src/main.rs.
+5. <a id="source-5"></a> [Field regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L251) — `TestAgentObserveFixtures`: the reporter's lines for the fixture payloads, read by the reader's own line check, give the observations of their expected lines; unit tests in src/claude.rs.
+6. <a id="source-6"></a> [Hand-over regressions](../../helpers/agent-observe/reporter_linux_test.go#L279-L395) — `TestAgentObserveStatusLine`: record then exec, same bytes, environment and directory, the command's output and status, the marker, input over 1 MiB, no generation, a line that cannot be written, input that is not JSON, pipe staging and refused staging; settings lookup in `TestAgentObserveSettingsLookup`; the short pipe in src/statusline.rs `a_short_pipe_is_unavailable_without_waiting`.
 7. <a id="source-7"></a> [S0 vectors](../../internal/agentsession/observe/testdata/claude-2.1.311/expected.jsonl#L1-L6) — payloads beside it, copied from the S0 capture (`.yolo-team/tasks/feat-runtime-metadata/S0/runE-final/payloads`, devOpUs, 2026-10-27).
-8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L706-L871) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L973.
-9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L140) — per-case capture provenance and synthetic boundaries; `test_claude_state_vectors`, privacy, unknown-notification, subagent and task-array regressions in scripts/test_agent_observe.py L206-L380.
+8. <a id="source-8"></a> [Reader vector tests](../../internal/agentsession/observe/observe_test.go#L707-L872) — `TestReadAcceptsTheClaudeVectors`, `TestReadAcceptsTheClaudeStateVectors`; context-only case `TestReadKeepsAContextWithoutUsedTokens` at L974.
+9. <a id="source-9"></a> [State fixtures](../../internal/agentsession/observe/testdata/claude-2.1.312-state/payloads.json#L1-L140) — per-case capture provenance and synthetic boundaries; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveFixtures`; values the hook does not use in `TestAgentObserveSkipsUnusedValues`.
 10. <a id="source-10"></a> [Official hooks reference](https://code.claude.com/docs/en/hooks#notification) — Notification timing/types, `stop-input` arrays and `stopfailure-input`, checked 2026-10-28.
 
 11. <a id="source-11"></a> [Capture limits](../../internal/agentsession/observe/testdata/claude-2.1.312-state/SOURCE.txt#L1-L17) — raw hashes, normalization, exec scope and remaining synthetic cases.
-12. <a id="source-12"></a> [Plan and session groups](../../internal/features/agent-observe.py#L124-L222) — `PLAN_KEYS`, `SESSION_KEYS`, `encode`, `used_percent`, `epoch`, `claude_plan_session`; scripts/test_agent_observe.py `test_statusline_plan_and_session_values`, `test_new_groups_are_left_out_before_a_line_is_too_long`.
-13. <a id="source-13"></a> [Claude-only image layer](../../internal/agentboximage/claude_observe.go#L18-L72) — `claudeObserveFragment`, `imageRenderer`, `GenerateDockerfile`, `EffectiveFeature`.
-14. <a id="source-14"></a> [Claude hook](../../internal/agentboximage/claude-observe.py#L23-L145) — `configure`, `prompt_key`, `correlate`, `write_correlated`, `record_prompt`, `hook`.
-15. <a id="source-15"></a> [Renderer decoration](../../internal/features/features.go#L557-L578) — `ImageRenderer.DecorateFeature` applies to a resolved feature before the Dockerfile is rendered.
+12. <a id="source-12"></a> [Plan and session groups](../../helpers/agent-observe/src/claude.rs#L306-L348) — `plan_session`; `SESSION_KEYS`, `PLAN_KEYS` and `encode` in src/writer.rs L23-L31 and L130; `used_percent`, `epoch` in src/plan.rs; drop order in writer.rs test `long_lines_lose_the_session_group_then_the_plan_group`.
+13. <a id="source-13"></a> [Program set](../../internal/browserbridge/pair.go#L18-L77) — `ObserveName`, `readPair`; `members` and `verifyPair` in install_linux.go L162-L281; built by helpers/browser-bridge/build.py.
+14. <a id="source-14"></a> [Claude hook](../../helpers/agent-observe/src/claude.rs#L136-L248) — `add_prompt`, `prompt_key`, `correlate`, `hook`; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveQuestion`.
+15. <a id="source-15"></a> [Mode by name](../../helpers/agent-observe/src/lib.rs#L59-L80) — `run` selects the mode by the name the program was called by.

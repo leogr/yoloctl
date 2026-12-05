@@ -10,10 +10,11 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 	files := fstest.MapFS{}
 	artifacts := map[string]artifact{}
 	for arch, target := range map[string]string{"amd64": "x86_64-unknown-linux-musl", "arm64": "aarch64-unknown-linux-musl"} {
-		bridge, shim := []byte("bridge for "+arch), []byte("shim for "+arch)
+		bridge, shim, observe := []byte("bridge for "+arch), []byte("shim for "+arch), []byte("reporter for "+arch)
 		files["embedded/"+arch+"/browser-bridge"] = &fstest.MapFile{Data: bridge}
 		files["embedded/"+arch+"/open-url"] = &fstest.MapFile{Data: shim}
-		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim)}
+		files["embedded/"+arch+"/agent-observe"] = &fstest.MapFile{Data: observe}
+		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
 	}
 	record, err := json.Marshal(map[string]any{"compiler": "rustc 1.95.0", "artifacts": artifacts})
 	if err != nil {
@@ -30,6 +31,19 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 	if err != nil || string(second.shim) != "shim for arm64" || string(second.bridge) != "bridge for arm64" || first.identity == second.identity {
 		t.Fatalf("arm64 selection: %q, %q, %v", second.shim, second.bridge, err)
 	}
+	if string(first.observe) != "reporter for amd64" || string(second.observe) != "reporter for arm64" {
+		t.Fatalf("reporter selection: %q, %q", first.observe, second.observe)
+	}
+	reporter := files["embedded/arm64/agent-observe"]
+	files["embedded/arm64/agent-observe"] = files["embedded/amd64/agent-observe"]
+	if _, err := readPair(files, "arm64"); err == nil {
+		t.Fatal("accepted a reporter from the other architecture")
+	}
+	delete(files, "embedded/arm64/agent-observe")
+	if _, err := readPair(files, "arm64"); err == nil {
+		t.Fatal("accepted a companion without the reporter")
+	}
+	files["embedded/arm64/agent-observe"] = reporter
 	files["embedded/arm64/open-url"] = files["embedded/amd64/open-url"]
 	if _, err := readPair(files, "arm64"); err == nil {
 		t.Fatal("accepted a shim from the other architecture")

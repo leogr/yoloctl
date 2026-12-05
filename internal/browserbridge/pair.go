@@ -1,5 +1,6 @@
-// Package browserbridge selects the two browser peers packaged in the Linux
-// companion and identifies the immutable VM directory a box must mount.
+// Package browserbridge selects the box programs packaged in the Linux
+// companion (the two browser peers and the agent reporter) and identifies the
+// immutable VM directory a box must mount.
 package browserbridge
 
 import (
@@ -17,16 +18,23 @@ import (
 const bridgeName = "browser-bridge"
 const shimName = "open-url"
 
+// ObserveName is the agent reporter. Each observe feature links its own
+// entry points under /usr/local/libexec/yoloctl to it.
+const ObserveName = "agent-observe"
+
 type artifact struct {
 	Target string `json:"target"`
 	Bridge string `json:"bridge_sha256"`
 	Shim   string `json:"shim_sha256"`
+	// Observe is absent from a set published before the reporter joined it.
+	Observe string `json:"observe_sha256,omitempty"`
 }
 
 type pair struct {
 	identity string
 	bridge   []byte
 	shim     []byte
+	observe  []byte
 	record   []byte
 }
 
@@ -57,7 +65,15 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(bridge) == 0 || info.Bridge != digest(bridge) || len(shim) == 0 || info.Shim != digest(shim) {
 		return pair{}, errors.New("browser peers differ from their build receipt")
 	}
-	return pair{identity, bridge, shim, record}, nil
+	// The current companion always packages the reporter.
+	observe, err := fs.ReadFile(files, "embedded/"+arch+"/"+ObserveName)
+	if err != nil {
+		return pair{}, err
+	}
+	if !isDigest(info.Observe) || len(observe) == 0 || info.Observe != digest(observe) {
+		return pair{}, errors.New("the agent reporter differs from its build receipt")
+	}
+	return pair{identity: identity, bridge: bridge, shim: shim, observe: observe, record: record}, nil
 }
 
 func readReceipt(record []byte, arch string) (artifact, string, error) {
@@ -73,7 +89,8 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 		return artifact{}, "", fmt.Errorf("decode browser peer receipt: %w", err)
 	}
 	info := manifest.Artifacts[arch]
-	if manifest.Compiler == "" || info.Target != want || !isDigest(info.Bridge) || !isDigest(info.Shim) {
+	if manifest.Compiler == "" || info.Target != want || !isDigest(info.Bridge) || !isDigest(info.Shim) ||
+		info.Observe != "" && !isDigest(info.Observe) {
 		return artifact{}, "", errors.New("browser peer receipt omits the selected architecture or executable hashes")
 	}
 	// The receipt covers the complete set. Browser peer compatibility is a

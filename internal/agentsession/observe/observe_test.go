@@ -702,7 +702,8 @@ func TestReadWithinStopsAtTheDeadline(t *testing.T) {
 }
 
 // The writer's lines for the Claude Code 2.1.311 payloads of the S0 capture
-// (scripts/test_agent_observe.py makes the same lines from the payloads).
+// (helpers/agent-observe TestAgentObserveFixtures: the reporter's lines for the
+// payloads read the same).
 func TestReadAcceptsTheClaudeVectors(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "claude-2.1.311", "expected.jsonl"))
 	if err != nil {
@@ -845,7 +846,7 @@ func TestReadDropsASessionLeftWithoutFields(t *testing.T) {
 }
 
 // Claude 2.1.312 D6/A+ capture-derived payloads and docs-backed input/dialog/failure fixtures;
-// scripts/test_agent_observe.py checks the writer against these same lines.
+// helpers/agent-observe TestAgentObserveFixtures reads the reporter's lines for them the same.
 func TestReadAcceptsTheClaudeStateVectors(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "claude-2.1.312-state", "expected.jsonl"))
 	if err != nil {
@@ -870,7 +871,7 @@ func TestReadAcceptsTheClaudeStateVectors(t *testing.T) {
 }
 
 // The writer's lines for the synthetic Codex 0.164 payloads
-// (scripts/test_agent_observe.py makes the same lines from them).
+// (helpers/agent-observe TestAgentObserveFixtures: the reporter's lines for them read the same).
 func TestReadAcceptsTheCodexVectors(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "codex-0.164-synthetic", "expected.jsonl"))
 	if err != nil {
@@ -900,7 +901,7 @@ func TestReadAcceptsTheCodexVectors(t *testing.T) {
 }
 
 // The writer's lines for a main Codex Stop with a synthetic plan read
-// (scripts/test_agent_observe.py makes the same lines), with the plan line's
+// (helpers/agent-observe TestAgentObserveFixtures: the reporter's lines read the same), with the plan line's
 // run time at 61 s and 119 s: a slow answer keeps the query's values and
 // the reports healthy.
 func TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer(t *testing.T) {
@@ -935,7 +936,7 @@ func TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer(t *testing.T) {
 }
 
 // The writer's lines for the synthetic agy status line payloads
-// (scripts/test_agent_observe.py makes the same lines from them).
+// (helpers/agent-observe TestAgentObserveFixtures: the reporter's lines for them read the same).
 func TestReadAcceptsTheAgyVectors(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "agy-docs-synthetic", "expected.jsonl"))
 	if err != nil {

@@ -103,7 +103,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 7. <a id="source-7"></a> [Dockerfile reference](https://docs.docker.com/reference/dockerfile/#arg) — cache mounts/GC, inherited ARGs and cache invalidation.
 8. <a id="source-8"></a> [Base Dockerfile](../../assets/containers/agentbox/Dockerfile#L28) — apt cache, retries and strict index refresh.
 9. <a id="source-9"></a> [Base recipe regression](../../assets/base_image_test.go#L11) — repository/index/install failure propagation.
-10. <a id="source-10"></a> [Apt installers](../../internal/features/apt.go#L3-L14) — shared locked metadata/archive mounts and strict refresh/install recipe; callers in codex.go, pi.go, opencode.go and features.go; conditional Python fallback in agent_observe.go.
+10. <a id="source-10"></a> [Apt installers](../../internal/features/apt.go#L3-L14) — shared locked metadata/archive mounts and strict refresh/install recipe; callers in codex.go, pi.go, opencode.go and features.go.
 11. <a id="source-11"></a> [Apt regressions](../../internal/features/apt_test.go#L11-L69) — builtin cache coverage and unavailable-index failure before installation.
 12. <a id="source-12"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L30) — ownership-layer measurement, forced rebuild/cache checks and maintenance.
 13. <a id="source-13"></a> [Image smoke probe](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity`; no account/project mounts or agent workload.
@@ -120,7 +120,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 24. <a id="source-24"></a> [GitHub CLI Linux install](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) — published fingerprints and keyring checksums, checked 2026-11-20.
 25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L31-L64) — selects setup for managed state.
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
-27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L472-L506) — `ImageRenderer.InstallPlan`; `lookup` at line 294 resolves OCI and privileged setup before custom Features.
+27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L471-L506) — `InstallPlan`; `lookup` at line 294 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
 29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L272-L288) — `github` and `github-actions-storage` grants.

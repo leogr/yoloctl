@@ -1,6 +1,6 @@
 # Agent state and used-only context
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; stale-read note `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; kept state across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; stopped fallback verified on `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; stale-read note `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; kept state across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; stopped fallback verified on `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes; the Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
 
 [FACT] A report may carry an enumerated `state`: `working`, `idle`,
 `waiting_permission`, `waiting_input`, `waiting_dialog` or `failed` (an API
@@ -69,7 +69,7 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 ## Sources
 
 1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L481-L489, `wireEvent.context` at L452-L471, `parseLine` at L497-L563.
-2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L985-L1029) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
+2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L986-L1030) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
 3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L234-L389) — `applyLine`: the conversation reset, context and state.
 4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L641) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L708-L958) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
@@ -79,7 +79,7 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L472) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L229) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, `TestParticipantsRendersUnclassifiedFailure` and `TestParticipantsRendersClassifiedFailureAtSidebarWidths`; used-only text in ui_package_test.go `TestRuntimeContextText`.
 11. <a id="source-11"></a> [Activity gate](../../internal/chatui/telemetry.go#L137-L152) — `boxActivity`: `participantBox`, `spacetelemetry.ActivityCurrent` and the tracker's `State`.
-12. <a id="source-12"></a> [Claude main prompt evidence](../../internal/agentboximage/claude-observe.py#L100-L131) — `record_prompt` and `hook`.
+12. <a id="source-12"></a> [Claude main prompt evidence](../../helpers/agent-observe/src/claude.rs#L136-L248) — `add_prompt` and `hook`.
 13. <a id="source-13"></a> [Claude failure mappings](../../internal/agentprofile/builtin/claude.yaml#L77-L87) — `session.observe.errors`.
 14. <a id="source-14"></a> [Category labels](../../internal/agentfailure/category.go#L7-L36) — `Category.Labels`, `ValidCode`.
 15. <a id="source-15"></a> [Prompt state fold](../../internal/agentsession/prompt_state.go#L10) — `applyReportedState`, `applyCodexTurn` and `classifyPromptFailure`.

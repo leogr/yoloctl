@@ -5,7 +5,8 @@ app-server protocol v2 types of Codex rust-v0.172.0
 (`app-server-protocol/src/protocol/v2/account.rs`: `GetAccountRateLimitsResponse`,
 `RateLimitSnapshot`, `RateLimitWindow`, `CreditsSnapshot`), with made-up
 values and identifiers. It is not a capture. `expected.jsonl` is what the
-writer appends for a main Stop with that reply (scripts/test_agent_observe.py
-checks it): the hook line, the `query` line written right after `thread/read`,
+writer appends for a main Stop with that reply (helpers/agent-observe
+TestAgentObserveFixtures reads the reporter's lines the same): the hook line,
+the `query` line written right after `thread/read`,
 and the `plan` line written when the reply arrived. The Go reader test reads
 the same lines with the plan line's run time at 61 s and 119 s.

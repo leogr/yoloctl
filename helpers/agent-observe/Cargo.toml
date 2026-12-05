@@ -1,0 +1,31 @@
+[package]
+name = "yoloctl-agent-observe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "agent-observe"
+path = "src/main.rs"
+
+# Test build only: the shipped modes on directories a test names.
+[[bin]]
+name = "agent-observe-harness"
+path = "src/bin/harness.rs"
+required-features = ["harness"]
+
+[features]
+harness = []
+
+[dependencies]
+libc = "0.2"
+serde_json = { version = "1", features = ["raw_value"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+strip = "debuginfo"
