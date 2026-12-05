@@ -103,7 +103,7 @@ func inspectOpenShellRuntime(ctx context.Context, client *container.Client, name
 	}
 	raw, err := readRuntimeMetadata(filepath.Join(control, "current.json"), 0o600)
 	if err != nil {
-		return OpenShellRuntime{}, err
+		return OpenShellRuntime{}, runtimeSelectionError(name, details.ID, err)
 	}
 	artifacts, err := openshell.RuntimeDirectory(launch.Qualification)
 	if err != nil {

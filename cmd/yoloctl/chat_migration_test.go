@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -524,5 +526,34 @@ func TestChatMigrationRemovalTextCarriesNoBoxStageAdvice(t *testing.T) {
 		if !strings.HasSuffix(got, "yoloctl space upgrade resumes it") {
 			t.Fatalf("chat migration text lost its action: %s", got)
 		}
+	}
+}
+
+// An old chat box whose first start was cut has no current.json. The
+// migration's admission is the same removal admission: an abandoned first
+// start is admitted and removed like destroy does; any other shape refuses
+// with what it found and the room is left untouched
+// (bug-first-prepare-cut-box-stuck).
+func TestChatUpgradeOldBoxWithoutCurrentJSONKeepsTheAdmissionRefusal(t *testing.T) {
+	store, room, active := stoppedChatMigrationFixture(t)
+	previousObserve, previousPrepare := observeMigrationBox, prepareChatBoxRemoval
+	t.Cleanup(func() { observeMigrationBox, prepareChatBoxRemoval = previousObserve, previousPrepare })
+	observeMigrationBox = func(context.Context, *container.Client, *managedchat.Room) (*container.Details, error) {
+		return &container.Details{ID: strings.Repeat("a", 64), Name: room.Server.Name}, nil
+	}
+	missing := &agentbox.NoRuntimeSelection{Box: room.Server.Name, ContainerID: strings.Repeat("a", 64), Err: fs.ErrNotExist}
+	refusal := &agentbox.RemovalAdmissionRefusal{Box: room.Server.Name, Err: fmt.Errorf("%w; it is not an interrupted first start: %w", missing, errors.New("its socket directory holds a session socket"))}
+	prepareChatBoxRemoval = func(context.Context, *container.Client, string) (chatBoxRemovalCheck, bool, error) {
+		return nil, true, refusal
+	}
+	changed, err := migrateChatRoom(t.Context(), "work", store, io.Discard)
+	if changed || !errors.Is(err, refusal) || !strings.Contains(err.Error(), "has no current.json") {
+		t.Fatal("the migration did not stop on the admission refusal", changed, err)
+	}
+	if record, err := readChatMigration(store, room); err != nil || record != nil {
+		t.Fatalf("a pending migration record was written: %v %v", record, err)
+	}
+	if _, err := os.Lstat(active); err != nil {
+		t.Fatalf("the chat server declaration was withdrawn: %v", err)
 	}
 }

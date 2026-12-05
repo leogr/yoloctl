@@ -205,7 +205,10 @@ entry in the runtime folder refuses: before the container's removal that is
 before any deletion, and after it the folder's cleanup stops at that entry.
 The error names the box and the quoted entry and says yoloctl has no
 automatic action for it yet. Earlier reads, such as the selected record's,
-keep their own errors. [36](#source-36)
+keep their own errors. [36](#source-36) A box whose create was cut before
+its first `current.json` is removed by destroy or recreate as an abandoned
+first start, with create's own cleanup, only when its folder holds nothing a
+started box writes; start names `box recreate` only then. [38](#source-38)
 Removal reads each generation of a long-lived box under its own name budget,
 checks the whole read before its first effect, and describes a later failure
 from the exact container's state. [37](#source-37) [DERIVED] With 22–27 names
@@ -332,3 +335,4 @@ features place their caches inside this bind by default. [25](#source-25)
 35. <a id="source-35"></a> [Browser peer rollout](../digests/host-integrations.md) — selected pair, launch and compatibility.
 36. <a id="source-36"></a> [Box removal after an interrupted preparation](../digests/interrupted-preparation.md).
 37. <a id="source-37"></a> [Removal of a box with a long runtime history](../digests/removal-history.md).
+38. <a id="source-38"></a> [Removal of a box whose first start was cut](../digests/abandoned-first-start.md).

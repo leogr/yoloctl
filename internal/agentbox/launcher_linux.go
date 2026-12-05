@@ -37,6 +37,10 @@ func BoxLauncher(ctx context.Context, client *container.Client, name string, det
 		return LauncherSupport{NeedsRestart: !ok, Privileged: true}, nil
 	case hasOpenShellRuntimeSignals(details):
 		runtime, err := inspectOpenShellRuntime(ctx, client, name, details.ID)
+		var missing *NoRuntimeSelection
+		if errors.As(err, &missing) {
+			return LauncherSupport{}, LiveApplier{Client: client}.describeMissingRuntimeSelection(ctx, missing)
+		}
 		if err != nil {
 			return LauncherSupport{}, err
 		}

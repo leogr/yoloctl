@@ -372,6 +372,10 @@ func (a LiveApplier) snapshotNativeGeneration(ctx context.Context, c *Config) (O
 		return OpenShellRuntime{}, nil, err
 	}
 	selected, err := inspectOpenShellRuntime(ctx, a.Client, c.Name, c.Name)
+	var missing *NoRuntimeSelection
+	if errors.As(err, &missing) {
+		return OpenShellRuntime{}, nil, a.describeMissingRuntimeSelection(ctx, missing)
+	}
 	if err != nil {
 		return OpenShellRuntime{}, nil, err
 	}

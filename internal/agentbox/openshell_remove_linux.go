@@ -34,6 +34,10 @@ func (a LiveApplier) prepareNativeContainerRemoval(ctx context.Context, name, ci
 		return nil, err
 	}
 	selected, err := inspectOpenShellRuntime(ctx, a.Client, name, cid)
+	var missing *NoRuntimeSelection
+	if errors.As(err, &missing) && missing.ContainerID == cid {
+		return a.prepareAbandonedFirstStartRemoval(ctx, name, cid, missing)
+	}
 	if err != nil {
 		return nil, err
 	}
