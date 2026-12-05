@@ -1,0 +1,308 @@
+package browserbridge
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/leogr/yoloctl/internal/spaceenv"
+	"golang.org/x/sys/unix"
+)
+
+// Install prepares both peers before a box can bind the selection. Published
+// directories are permanent while existing containers may still use them.
+func Install(ctx context.Context) (string, error) {
+	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
+		return "", errors.New("browser peer installation requires the native root controller")
+	}
+	current := selected()
+	if current.err != nil {
+		return "", current.err
+	}
+	root, err := openInstallRoot(true)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	if err := installPair(ctx, root, current.pair, 0, 0); err != nil {
+		return "", fmt.Errorf("install browser peers: %w", err)
+	}
+	return Source(), nil
+}
+
+// VerifyBound checks the inspected read-only set against its own receipt.
+func VerifyBound(source string) bool {
+	_, err := readBoundPeers(source)
+	return err == nil
+}
+
+// BrowserCompatible checks whether the bound peers can serve this holder.
+func BrowserCompatible(source string) bool {
+	current := selected()
+	if current.err != nil {
+		return false
+	}
+	bound, err := readBoundPeers(source)
+	return err == nil && bound.matches(current.pair)
+}
+
+func readBoundPeers(source string) (artifact, error) {
+	if !IsSource(source) || !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
+		return artifact{}, errors.New("browser peers require a managed bound set and the native root controller")
+	}
+	root, err := openInstallRoot(false)
+	if err != nil {
+		return artifact{}, err
+	}
+	defer func() { _ = root.Close() }()
+	return verifyBoundPeers(root, filepath.Base(source), runtime.GOARCH, 0, 0)
+}
+
+func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifact, error) {
+	dir, err := openSetDirectory(int(root.Fd()), name, uid, gid)
+	if err != nil {
+		return artifact{}, err
+	}
+	defer func() { _ = dir.Close() }()
+	fd := int(dir.Fd())
+	receipt, err := openSetMember(fd, "manifest.json", 0o444, uid, gid)
+	if err != nil {
+		return artifact{}, err
+	}
+	defer func() { _ = receipt.Close() }()
+	record, err := io.ReadAll(receipt)
+	if err != nil {
+		return artifact{}, err
+	}
+	info, identity, err := readReceipt(record, arch)
+	if err != nil {
+		return artifact{}, err
+	}
+	if identity != name {
+		return artifact{}, errors.New("the bound program set differs from its receipt identity")
+	}
+	if err := verifyPeerHash(fd, bridgeName, info.Bridge, uid, gid); err != nil {
+		return artifact{}, err
+	}
+	if err := verifyPeerHash(fd, shimName, info.Shim, uid, gid); err != nil {
+		return artifact{}, err
+	}
+	return info, nil
+}
+
+func verifyPeerHash(parent int, name, expected string, uid, gid uint32) error {
+	file, err := openSetMember(parent, name, 0o555, uid, gid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	hash := sha256.New()
+	n, err := io.Copy(hash, file)
+	if err != nil {
+		return err
+	}
+	if n == 0 || fmt.Sprintf("%x", hash.Sum(nil)) != expected {
+		return fmt.Errorf("installed program set member %s differs from its receipt", name)
+	}
+	return nil
+}
+
+func openInstallRoot(create bool) (*os.File, error) {
+	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	for name := range strings.SplitSeq(strings.TrimPrefix(InstallRoot, "/"), "/") {
+		if create {
+			if err := unix.Mkdirat(fd, name, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+				_ = unix.Close(fd)
+				return nil, err
+			}
+		}
+		next, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err == nil {
+			var st unix.Stat_t
+			if statErr := unix.Fstat(next, &st); statErr != nil || st.Uid != 0 || st.Gid != 0 || st.Mode&0o7022 != 0 {
+				err = errors.New("browser peer install path has an untrusted owner or writer")
+			} else if create {
+				err = unix.Fsync(fd)
+			}
+		}
+		_ = unix.Close(fd)
+		if err != nil {
+			if next >= 0 {
+				_ = unix.Close(next)
+			}
+			return nil, err
+		}
+		fd = next
+	}
+	return os.NewFile(uintptr(fd), InstallRoot), nil
+}
+
+type member struct {
+	name string
+	mode os.FileMode
+	data []byte
+}
+
+func (p pair) members() []member {
+	return []member{
+		{bridgeName, 0o555, p.bridge},
+		{"manifest.json", 0o444, p.record},
+		{shimName, 0o555, p.shim},
+	}
+}
+
+func installPair(ctx context.Context, root *os.File, p pair, uid, gid uint32) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	fd := int(root.Fd())
+	if err := verifyPair(fd, p.identity, p, uid, gid); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return root.Sync()
+	}
+	stagePath, err := os.MkdirTemp(root.Name(), ".stage-")
+	if err != nil {
+		return err
+	}
+	stage := filepath.Base(stagePath)
+	published := false
+	defer func() {
+		if !published {
+			err = errors.Join(err, os.Chmod(stagePath, 0o700), os.RemoveAll(stagePath))
+		}
+	}()
+	for _, entry := range p.members() {
+		if err := writeMember(stagePath, entry); err != nil {
+			return err
+		}
+	}
+	dir, err := os.Open(stagePath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	if err := dir.Chmod(0o555); err != nil {
+		return err
+	}
+	if err := dir.Sync(); err != nil {
+		return err
+	}
+	if err := verifyPair(fd, stage, p, uid, gid); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := unix.Renameat2(fd, stage, fd, p.identity, unix.RENAME_NOREPLACE); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+		if err := verifyPair(fd, p.identity, p, uid, gid); err != nil {
+			return err
+		}
+	} else {
+		published = true
+	}
+	return root.Sync()
+}
+
+func writeMember(directory string, entry member) (err error) {
+	file, err := os.OpenFile(filepath.Join(directory, entry.name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	if _, err := file.Write(entry.data); err != nil {
+		return err
+	}
+	if err := file.Chmod(entry.mode); err != nil {
+		return err
+	}
+	return file.Sync()
+}
+
+func openSetDirectory(parent int, directory string, uid, gid uint32) (*os.File, error) {
+	fd, err := unix.Openat(parent, directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil || st.Uid != uid || st.Gid != gid || st.Mode&0o7777 != 0o555 {
+		_ = unix.Close(fd)
+		return nil, errors.New("installed program set directory has unexpected ownership or mode")
+	}
+	return os.NewFile(uintptr(fd), directory), nil
+}
+
+func verifyPair(parent int, directory string, p pair, uid, gid uint32) error {
+	dir, err := openSetDirectory(parent, directory, uid, gid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	fd := int(dir.Fd())
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{bridgeName, "manifest.json", shimName}) {
+		return errors.New("installed browser peer directory has missing or unexpected members")
+	}
+	for _, entry := range p.members() {
+		if err := verifyMember(fd, entry, uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func openSetMember(parent int, name string, mode os.FileMode, uid, gid uint32) (*os.File, error) {
+	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("read installed program set member %s: %v", name, err)
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil || st.Uid != uid || st.Gid != gid ||
+		st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0o7777 != uint32(mode) {
+		_ = unix.Close(fd)
+		return nil, fmt.Errorf("installed program set member %s has unexpected ownership, type or mode", name)
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}
+
+func verifyMember(parent int, entry member, uid, gid uint32) error {
+	file, err := openSetMember(parent, entry.name, entry.mode, uid, gid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() != int64(len(entry.data)) {
+		return fmt.Errorf("installed program set member %s has unexpected length", entry.name)
+	}
+	data := make([]byte, len(entry.data))
+	if _, err := file.ReadAt(data, 0); err != nil {
+		return err
+	}
+	if !bytes.Equal(data, entry.data) {
+		return fmt.Errorf("installed program set member %s differs from its build receipt", entry.name)
+	}
+	return nil
+}

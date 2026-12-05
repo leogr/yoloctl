@@ -74,11 +74,11 @@ unit tests alone do not validate either backend's kernel enforcement.
 4. <a id="source-4"></a> [buildkit_gc.go](../../cmd/yoloctl/buildkit_gc.go#L21) — systemd deployment, activation hash and rollback.
 5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L78) — managed run placement, pool preflight and resource inspection.
 6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1086) — create CPU/memory defaults.
-7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L334-L346) — normalized limits and pool-version drift.
-8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L338) — create-time pool membership label.
-9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L151-L175) — preflight before session teardown (binding in `newManagedLiveApplier`).
+7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L340-L352) — normalized limits and pool-version drift.
+8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L349) — create-time pool membership label.
+9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L154-L178) — preflight before session teardown (binding in `newManagedLiveApplier`).
 10. <a id="source-10"></a> [container/memory.go](../../internal/container/memory.go#L16) — bounded aggregate counter reads.
-11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L496-L519) — JSON (L247-L249) and human diagnostics (L776-L787).
+11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L506-L529) — JSON (L247-L249) and human diagnostics (L786-L797).
 12. <a id="source-12"></a> [resources/workloads_test.go](../../internal/resources/workloads_test.go#L11) — budgets, worker configuration and units.
 13. <a id="source-13"></a> [vmguest/buildkit_linux_test.go](../../internal/vmguest/buildkit_linux_test.go#L14) — process recovery and bounded readiness.
 14. <a id="source-14"></a> [smoke/memory.sh](../../scripts/smoke/memory.sh#L1) — isolated runtime gate.

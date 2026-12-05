@@ -73,13 +73,13 @@ acceptance. [12](#source-12) [13](#source-13)
 1. <a id="source-1"></a> [callback.go](../../internal/hostintegration/callback.go#L41) — `ParseCallbackIntent`, `MatchCallback`, `CallbackResponseHeader`.
 2. <a id="source-2"></a> [host_actions.go](../../internal/tui/host_actions.go#L71) — `browserRequest`, `browserKey`, `browserPopup`.
 3. <a id="source-3"></a> [browser_reply.go](../../internal/tui/browser_reply.go#L70) — `verifyBrowserReply` and its notices.
-4. <a id="source-4"></a> [holder.go](../../internal/session/holder.go#L155) — run tick read at holder start.
+4. <a id="source-4"></a> [holder.go](../../internal/session/holder.go#L156) — run tick read at holder start.
 5. <a id="source-5"></a> [callback_owner_linux.go](../../internal/session/callback_owner_linux.go#L218) — `runTick`, `find`, `checkListener`, `checkConnection`, `tcpTable`.
 6. <a id="source-6"></a> [callback_owner.go](../../internal/session/callback_owner.go#L132) — `callbackVerify`, `callbackDecision`.
 7. <a id="source-7"></a> [host_actions.go](../../internal/session/host_actions.go#L108) — `openBrowserRequest`, `ReplyBrowserVerify`, `ReplyBrowserCallback`.
 8. <a id="source-8"></a> [callback_server.go](../../internal/tui/callback_server.go#L65) — `bindCallback`, `ServeHTTP`, `respond`.
 9. <a id="source-9"></a> [callback_relay.go](../../internal/session/callback_relay.go#L92) — `bridgeLine`, `callbackSubmit`, `callbackVerdict`, `callbackForward`.
-10. <a id="source-10"></a> [host_bridge.py](../../internal/session/host_bridge.py#L108) — `Delivery`: connect, verdict, GET and local redirects.
+10. <a id="source-10"></a> [callback.rs](../../helpers/browser-bridge/src/bin/browser-bridge/callback.rs#L114) — `Delivery`: connect, verdict, GET and local redirects.
 11. <a id="source-11"></a> [host.go](../../internal/hostintegration/host.go#L39) — `ValidateURL`, the rule an outward Location passes.
 12. <a id="source-12"></a> [callback_owner_linux_test.go](../../internal/session/callback_owner_linux_test.go#L1) — reader tests; also callback_decision_test.go, callback_relay_linux_test.go, host_bridge_callback_linux_test.go, callback_server_test.go and `TestBrowserCallbackDialogChoices`.
 13. <a id="source-13"></a> [browser-reply.sh](../../scripts/smoke/browser-reply.sh#L1) — the relay cases through a confined box.

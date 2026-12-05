@@ -80,13 +80,14 @@ type nativeStartCheckpoint interface {
 	Close() error
 }
 type nativePreparedStartActions struct {
-	qualify  func(context.Context, *Config, []byte) (*Config, error)
-	preserve func(context.Context) error
-	launch   func(context.Context, *Config, []byte) error
+	programSetVerified bool
+	qualify            func(context.Context, *Config, []byte) (*Config, error)
+	preserve           func(context.Context) error
+	launch             func(context.Context, *Config, []byte) error
 }
 
-// retainNativePreparedStart composes the saved desired policy exactly as
-// create and apply compose it; the checkpoint's recorded policy is never read.
+// retainNativePreparedStart composes the saved policy for this container's
+// mounts. The checkpoint's recorded policy is never read.
 func retainNativePreparedStart(ctx context.Context, c *Config, observed bool, checkpoint nativeStartCheckpoint, a nativePreparedStartActions) (*NativePreparedStart, error) {
 	if checkpoint == nil {
 		return nil, errors.New("prepared Start lacks its original checkpoint")
@@ -100,7 +101,7 @@ func retainNativePreparedStart(ctx context.Context, c *Config, observed bool, ch
 	if c == nil || a.qualify == nil || a.preserve == nil || a.launch == nil {
 		return nil, errors.New("prepared Start lacks complete original-call wiring")
 	}
-	policy, err := ComposePolicy(c)
+	policy, err := composePolicy(c, a.programSetVerified)
 	if err != nil {
 		return nil, err
 	}

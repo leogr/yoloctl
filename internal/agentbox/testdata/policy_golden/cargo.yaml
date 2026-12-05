@@ -13,6 +13,7 @@ filesystem_policy:
         - /etc
         - /app
         - /var/log
+        - /opt/yoloctl/box-programs
     read_write:
         - /tmp
         - /var/tmp

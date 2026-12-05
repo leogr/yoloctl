@@ -308,7 +308,14 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 		if cfg.Privileged {
 			r.PrivilegedAuthority = agentbox.PrivilegedAuthority
 		}
-		r.Policy, r.PolicyError = buildInspectPolicy(cfg)
+		switch {
+		case b.ResolvedPolicy != nil || b.Runtime == boxstate.RuntimeMissing:
+			r.Policy, r.PolicyError = buildInspectPolicy(cfg, b.ResolvedPolicy)
+		case b.DriftError != "":
+			r.PolicyError = b.DriftError
+		default:
+			r.PolicyError = "container policy unavailable: inspect again when the runtime is available"
+		}
 	}
 
 	// Runtime substrate: present whenever a container exists (declared or
@@ -458,10 +465,13 @@ func buildInspectProfile(cfg *agentbox.Config) (*inspectProfile, string) {
 	return out, ""
 }
 
-func buildInspectPolicy(cfg *agentbox.Config) (*inspectPolicy, string) {
-	raw, err := agentbox.ComposePolicy(cfg)
-	if err != nil {
-		return nil, err.Error()
+func buildInspectPolicy(cfg *agentbox.Config, raw []byte) (*inspectPolicy, string) {
+	if raw == nil {
+		var err error
+		raw, err = agentbox.ComposePolicy(cfg)
+		if err != nil {
+			return nil, err.Error()
+		}
 	}
 	// Policy is always a computed artifact now (no user-editable policy_file).
 	return &inspectPolicy{

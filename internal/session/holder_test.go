@@ -1024,6 +1024,30 @@ func TestHolderCancellationInterruptsInitialUnixDial(t *testing.T) {
 	}
 }
 
+func TestMissingBrowserMountDoesNotRequestBrowserSSH(t *testing.T) {
+	opts, _ := testPaths(t)
+	opts.HostIntegration = true
+	fs := startFakeSandbox(t, opts.SSHSocket)
+	res := runHolderAsync(t.Context(), opts)
+	a := attachWhenReady(t, opts.AttachSocket)
+	fs.emit("terminal works")
+	waitFor(t, "normal attached output", func() bool { return a.output() == "terminal works" })
+	fs.exit(0)
+	if err := a.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-res:
+	case <-time.After(pipeReadFailSafe):
+		t.Fatal("holder did not exit")
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if len(fs.execs) != 1 || !strings.HasPrefix(fs.execs[0], "'agent' ") {
+		t.Fatalf("holder attempted browser setup without the verified mount: %q", fs.execs)
+	}
+}
+
 func TestOptionalBrowserStartupDoesNotPreventAttach(t *testing.T) {
 	saved := browserBridgeSetupBudget
 	browserBridgeSetupBudget = 120 * time.Millisecond
@@ -1032,6 +1056,7 @@ func TestOptionalBrowserStartupDoesNotPreventAttach(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			opts, _ := testPaths(t)
 			opts.HostIntegration = true
+			opts.BrowserMount = true
 			bridgeRequested := make(chan struct{})
 			fs := startFakeSandbox(t, opts.SSHSocket, func(newChannel ssh.NewChannel) {
 				if mode != "silent READY" {
@@ -1045,6 +1070,11 @@ func TestOptionalBrowserStartupDoesNotPreventAttach(t *testing.T) {
 				req, ok := <-requests
 				if !ok {
 					return
+				}
+				var command struct{ Command string }
+				if err := ssh.Unmarshal(req.Payload, &command); req.Type != "exec" || err != nil ||
+					command.Command != "'/opt/yoloctl/box-programs/browser-bridge' '/tmp/yoloctl-browser'" {
+					t.Errorf("browser launch was %s %q: %v", req.Type, command.Command, err)
 				}
 				close(bridgeRequested)
 				if mode == "silent READY" {

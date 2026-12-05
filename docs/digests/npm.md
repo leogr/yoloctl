@@ -64,7 +64,7 @@ the smoke. Its existence is not evidence of a successful live run.
 6. <a id="source-6"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L41-L57) — `ComposedImageRef`, `composedImageRef`.
 7. <a id="source-7"></a> [internal/agentboximage/composed_test.go](../../internal/agentboximage/composed_test.go#L173-L188) — `TestComposedImageRef_NpmEnvironmentChangesImage`.
 8. <a id="source-8"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L303-L313) — `network.npm`.
-9. <a id="source-9"></a> [npm policy golden](../../internal/agentbox/testdata/policy_golden/npm.yaml#L29-L41) — exact composed grant.
+9. <a id="source-9"></a> [npm policy golden](../../internal/agentbox/testdata/policy_golden/npm.yaml#L30-L42) — exact composed grant.
 10. <a id="source-10"></a> [scripts/smoke/npm.sh](../../scripts/smoke/npm.sh#L1) — complete isolated runtime gate.
 11. <a id="source-11"></a> [cmd/yoloctl/autoupdate_test.go](../../cmd/yoloctl/autoupdate_test.go#L16-L61) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`.
 12. <a id="source-12"></a> [Policy DNS digest](policy-dns.md) — mapping TTL, npm's 5-minute cache and DNS refresh on connect.

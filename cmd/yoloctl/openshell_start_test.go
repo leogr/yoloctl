@@ -238,7 +238,11 @@ func TestNativeStartExplicitCallerLaunchesSavedPolicyThenReconcilesWithoutRestar
 			if err != nil {
 				t.Fatal(err)
 			}
-			inspector := &startCallerInspector{state: agentbox.ActualState{Exists: true, Image: image, PolicyContent: append([]byte("# A\n"), policy...), ReadOnlyWD: !cfg.WorkdirWritable(), WorkloadPoolKnown: true, WorkloadPool: true}}
+			inspector := &startCallerInspector{state: agentbox.ActualState{
+				Exists: true, Image: image, PolicyContent: append([]byte("# A\n"), policy...),
+				ReadOnlyWD: !cfg.WorkdirWritable(), WorkloadPoolKnown: true, WorkloadPool: true,
+				BrowserMountKnown: true, BrowserMountCurrent: true, BrowserMountVerified: true,
+			}}
 			cause := errors.New("lost start reply")
 			starts, restarts := 0, 0
 			prepared := &preparedStartFixture{start: func() error {

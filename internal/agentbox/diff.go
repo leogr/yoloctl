@@ -73,8 +73,11 @@ type ActualState struct {
 	CacheMounts []Mount
 	// Skill mounts are compared by source, target and mode. Page content is
 	// replaced inside those mounts and has no container identity cost.
-	SkillMountsKnown bool
-	SkillMounts      []Mount
+	SkillMountsKnown     bool
+	SkillMounts          []Mount
+	BrowserMountKnown    bool // the companion has a current set for upgrade advice
+	BrowserMountCurrent  bool
+	BrowserMountVerified bool
 
 	// Env is the container's full environment (KEY=VALUE), including
 	// image-baked entries. Diff compares only the yoloctl-managed keys
@@ -214,7 +217,7 @@ const secretInjectionRecreateReason = "account secret mappings changed; explicit
 // BlocksStart allows use of the original environment until explicit recreate
 // while preserving the start restrictions for other immutable drift.
 func (p DiffPlan) BlocksStart() bool {
-	return p.NeedsRecreate && p.RecreateReason != secretInjectionRecreateReason
+	return p.NeedsRecreate && p.RecreateReason != secretInjectionRecreateReason && p.RecreateReason != browserMountRecreateReason
 }
 
 func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []byte, starting bool) DiffPlan {
@@ -234,6 +237,9 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 	}
 	if reason == "" && secretInjectionChanged {
 		reason = secretInjectionRecreateReason
+	}
+	if reason == "" && !starting && actual.BrowserMountKnown && !actual.BrowserMountCurrent {
+		reason = browserMountRecreateReason
 	}
 	if reason != "" {
 		return DiffPlan{

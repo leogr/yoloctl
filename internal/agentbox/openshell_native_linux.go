@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/openshell"
@@ -28,15 +29,16 @@ import (
 // bootstrap/TLS/JWT secrets. Every caller still owns current storage/lifecycle
 // admission and, where applicable, independent native activation.
 type OpenShellRuntime struct {
-	ContainerID  string
-	PID          int
-	StartedAt    time.Time
-	Running      bool
-	ControlRoot  string
-	RecordSHA256 string
-	Launch       openshell.HelperLaunch
-	Record       openshell.RuntimeRecord
-	Release      openshell.QualifiedRelease
+	ContainerID        string
+	PID                int
+	StartedAt          time.Time
+	Running            bool
+	ControlRoot        string
+	RecordSHA256       string
+	Launch             openshell.HelperLaunch
+	Record             openshell.RuntimeRecord
+	Release            openshell.QualifiedRelease
+	programSetVerified bool
 }
 
 // InspectOpenShellRuntime reads only the current inspected container and fixed
@@ -225,7 +227,7 @@ func validateOpenShellRuntime(current spaceenv.Context, name string, details *co
 	}
 	hash := sha256.Sum256(raw)
 	return OpenShellRuntime{ContainerID: details.ID, PID: details.PID, StartedAt: started, Running: details.Running, ControlRoot: control,
-		RecordSHA256: hex.EncodeToString(hash[:]), Launch: launch, Record: record, Release: release}, nil
+		RecordSHA256: hex.EncodeToString(hash[:]), Launch: launch, Record: record, Release: release, programSetVerified: browserbridge.VerifyBound(browserMountSource(details))}, nil
 }
 
 func nativeLowerHex(value string, size int) bool {

@@ -57,7 +57,10 @@ func TestReconcileForStartKeepsCreatePolicyAndPortActions(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			c := validConfig()
 			c.Ports = []Port{{Published: 3000, Target: 3000}}
-			state := ActualState{Exists: true, Image: mustResolveImage(t, c), PolicyContent: mustCompose(t, c), PortForwards: c.Ports}
+			state := ActualState{
+				Exists: true, Image: mustResolveImage(t, c), PolicyContent: mustCompose(t, c), PortForwards: c.Ports,
+				BrowserMountKnown: true, BrowserMountCurrent: true, BrowserMountVerified: true,
+			}
 			switch action {
 			case "missing":
 				state = ActualState{}

@@ -123,9 +123,9 @@ physical power loss.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L204-L231) — Diff and recreateReason.
-2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L76-L227) — `Inspect` and `liveWorkdirMount`, lines 76–229.
-3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L274) — managed session cleanup.
+1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L207-L234) — Diff and recreateReason.
+2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L77-L235) — `Inspect` and `liveWorkdirMount`, lines 76–229.
+3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L277) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L40) — SSH readiness and container exit probe.
 5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native setup locks and streaming release.
 6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L17-L48) — stable lock, wait notification and cancellation.
@@ -151,7 +151,7 @@ physical power loss.
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
 26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L813) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
-27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L24) — early/late drift refusal and teardown ordering.
+27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L25) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.
 29. <a id="source-29"></a> [nerdctl v2.4.2 container walker](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/idutil/containerwalker/containerwalker.go#L47-L74) — `Walk` matches the name label or an ID prefix; `container inspect` returns every match.
@@ -165,7 +165,7 @@ physical power loss.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
-37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L434) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
+37. <a id="source-37"></a> [Environment drift](../../internal/agentbox/diff.go#L440) — `envRecreateReason`; verified at `ed0f79a6f4e9e03e8c0777ec612b58315cbf86b1` and accompanying changes.
 38. <a id="source-38"></a> [Native engine stop](../../internal/agentbox/openshell_stop_linux.go#L296-L301) — exact container ID.
 39. <a id="source-39"></a> [PID 1 signal and cleanup](../../helpers/openshell-go/_src/internal/openshell/runtime_main_linux.go#L40-L80) — TERM handling, child reaping and final status.
 40. <a id="source-40"></a> [Helper exit code](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L19-L34) — `projectedRuntimeResult`.

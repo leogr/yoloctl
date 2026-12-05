@@ -22,6 +22,7 @@ func (a LiveApplier) prepareNativeSavedStart(ctx context.Context, c *Config, obs
 	// These callbacks close over the independently selected real SDK checkpoint
 	// and fixed CID. Neither metadata nor caller callbacks can construct them.
 	return retainNativePreparedStart(ctx, c, observedForwards, checkpoint, nativePreparedStartActions{
+		programSetVerified: selected.programSetVerified,
 		qualify: func(check context.Context, cfg *Config, policy []byte) (*Config, error) {
 			return a.qualifyNativePolicyRestart(check, cfg, policy, selected, checkpoint)
 		},

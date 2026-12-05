@@ -18,6 +18,7 @@ import (
 
 	"github.com/containers/gvisor-tap-vsock/pkg/types"
 	"github.com/containers/gvisor-tap-vsock/pkg/virtualnetwork"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmshare"
@@ -452,11 +453,9 @@ print("CONFINED_BOX_OK",os.getuid(),os.getcwd())`
 		if out, e := os.ReadFile(filepath.Join(project, "box.txt")); e != nil || string(out) != "confined" {
 			t.Fatalf("confined write missing: %v %s", e, out)
 		}
-		bridgeScript, e := os.ReadFile("../../internal/session/host_bridge.py")
-		if e != nil {
-			t.Fatal(e)
-		}
-		if out, e := cli("box", "exec", "probe", "--space", "software", "--", "python3", "-u", "-c", string(bridgeScript), "/tmp/yoloctl-browser-preflight"); e != nil || !strings.Contains(string(out), `"directory"`) {
+		const endpoint = "/tmp/yoloctl-browser-preflight"
+		if out, e := cli("box", "exec", "probe", "--space", "software", "--", browserbridge.Command, endpoint); e != nil ||
+			!strings.Contains(string(out), `"directory":"`+endpoint+`"`) {
 			t.Fatalf("confined browser helper preflight: %v %s", e, out)
 		}
 		attach := exec.CommandContext(ctx, "python3", "../../scripts/smoke/pty-run.py", "--timeout", "180", "--output", filepath.Join(artifact, "attach.txt"), "--ready-text", "sandbox@", "--", bin, "box", "attach", "probe", "--space", "software", "--no-autoupdate")

@@ -105,11 +105,24 @@ native-embed:
 		$(MAKE) native-qualify-local; \
 	fi
 
+.PHONY: browser-embed test-browser-bridge
+browser-embed:
+	python3 helpers/browser-bridge/build.py
+
+# The fixture pair uses a private socket and shim path in each process test.
+test-browser-bridge:
+	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
+		python3 helpers/browser-bridge/build.py --fixture-out "$$out" && \
+		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge -run 'TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers'; \
+	else echo "browser peer process tests require Linux"; fi
+
 # Two builds of every embedded helper architecture, the second with a fresh
 # build cache, must be byte-identical; prints recipe/toolchain/source/hashes.
 check-native-reproducible:
 	GOOS=$(BUILD_HOST_OS) GOARCH=$(BUILD_HOST_ARCH) GOFLAGS= go run -buildvcs=false ./scripts/native-artifacts.go reproduce
 	GOOS=$(BUILD_HOST_OS) GOARCH=$(BUILD_HOST_ARCH) GOFLAGS= go run -buildvcs=false ./scripts/native-artifacts.go reproduce-rust
+	python3 helpers/browser-bridge/build.py --check
 
 # The Firecracker VM image identity hashes this init. Go's build ID hashes every
 # input of every linked package, including embedded files the init never uses,
@@ -118,10 +131,10 @@ check-native-reproducible:
 build-vm-init: $(BIN_DIR)
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS= go build -buildvcs=false -trimpath -ldflags "-s -w -buildid=" -o $(BIN_DIR)/yoloctl-vm-init-linux-amd64 ./cmd/yoloctl-vm-guest
 
-build-linux-amd64: native-embed $(BIN_DIR)
+build-linux-amd64: native-embed browser-embed $(BIN_DIR)
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS= go build -buildvcs=$(BUILDVCS) $(GUEST_GOFLAGS) -ldflags "$(GUEST_LDFLAGS)" -o $(BIN_DIR)/yoloctl-linux-amd64 $(MAIN)
 
-build-linux-arm64: native-embed $(BIN_DIR)
+build-linux-arm64: native-embed browser-embed $(BIN_DIR)
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOFLAGS= go build -buildvcs=$(BUILDVCS) $(GUEST_GOFLAGS) -ldflags "$(GUEST_LDFLAGS)" -o $(BIN_DIR)/yoloctl-linux-arm64 $(MAIN)
 
 # Release maintenance only: ordinary builds/downloads never compile the PID 1
@@ -211,7 +224,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible
+check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-

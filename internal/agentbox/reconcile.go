@@ -70,7 +70,7 @@ type Applier interface {
 //
 //  1. Validate(c). Fail fast on invalid input before any I/O.
 //  2. Inspect actual state from inspector.
-//  3. Compose desired policy via composePolicy(c).
+//  3. Compose desired policy for the inspected container or a new allocation.
 //  4. Diff(c, actual, desiredImage, desiredPolicy) selects the strategy.
 //     Account CONTENT is not a diff input — only an account
 //     RE-POINT (desired name vs recorded label) is, as a recreate reason.
@@ -136,7 +136,7 @@ func planReconcile(ctx context.Context, c *Config, inspector StateInspector, sta
 	if err != nil {
 		return DiffPlan{}, nil, fmt.Errorf("inspect actual state: %w", err)
 	}
-	desiredPolicy, err := ComposePolicy(c)
+	desiredPolicy, err := ComposePolicyForContainer(c, actual)
 	if err != nil {
 		return DiffPlan{}, nil, err
 	}
@@ -161,8 +161,17 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 			return result, err
 		}
 	}
+	if plan.RecreateReason == browserMountRecreateReason {
+		return result, browserRecreateError(c)
+	}
 	if plan.SkillMountsChanged && !ChatRecreateAllowed(ctx) {
 		return result, &SkillMountChange{Box: c.Name, Space: c.Space}
+	}
+	if plan.NeedsRecreate {
+		desiredPolicy, err = ComposePolicy(c)
+		if err != nil {
+			return result, err
+		}
 	}
 	if prepare != nil {
 		if err := prepare(plan.NeedsCreate || plan.NeedsRecreate); err != nil {

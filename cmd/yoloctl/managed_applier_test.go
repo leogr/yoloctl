@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -143,6 +144,32 @@ func (f *qualifiedRecreateInner) PreflightRecreate(ctx context.Context, c *agent
 }
 func (f *qualifiedRecreateInner) Recreate(ctx context.Context, c *agentbox.Config, policy []byte) error {
 	return f.recreate(ctx, c, policy)
+}
+
+func TestManagedRecreateRejectsBrowserMountCollisionBeforeRuntimeEffects(t *testing.T) {
+	for _, privileged := range []bool{false, true} {
+		for _, target := range []string{"/opt/yoloctl/box-programs", "/opt/yoloctl/box-programs/open-url"} {
+			cfg := &agentbox.Config{
+				Name: "coder", Space: "default", Privileged: privileged,
+				Mounts: []agentbox.Mount{{Source: "/workdir/shared", Target: target}},
+			}
+			a := managedApplier{
+				prepareRecreate: func(context.Context) error {
+					t.Fatal("attempted replacement preparation for a colliding mount")
+					return nil
+				},
+				cleanup: func(context.Context, *agentbox.Config) (bool, error) {
+					t.Fatal("ended the original holder before refusing the mount")
+					return false, nil
+				},
+			}
+			err := a.Recreate(t.Context(), cfg, nil)
+			if err == nil || !strings.Contains(err.Error(), target) ||
+				!strings.Contains(err.Error(), "box edit coder --space default") {
+				t.Fatalf("privileged=%v, target=%s: %v", privileged, target, err)
+			}
+		}
+	}
 }
 
 func TestManagedRecreateQualifiesActualReplacementBeforeHolder(t *testing.T) {

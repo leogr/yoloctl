@@ -11,7 +11,9 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
+	"github.com/leogr/yoloctl/internal/container"
 )
 
 const inspectSecretLiteral = "topsecret-literal-value"
@@ -117,7 +119,7 @@ func TestBuildInspectEffectiveCaps(t *testing.T) {
 // TestBuildInspectPolicy checks the computed-policy section carries the
 // generated YAML + a sha256, and is the "composed" source for a feature box.
 func TestBuildInspectPolicy(t *testing.T) {
-	p, errStr := buildInspectPolicy(inspectTestConfig())
+	p, errStr := buildInspectPolicy(inspectTestConfig(), nil)
 	if errStr != "" {
 		t.Fatalf("buildInspectPolicy error: %s", errStr)
 	}
@@ -139,7 +141,7 @@ func TestBuildInspectPolicy(t *testing.T) {
 // JSON that contains the env KEYS but never any env value.
 func TestInspectReportJSONNoSecretLeak(t *testing.T) {
 	cfg := inspectTestConfig()
-	policy, _ := buildInspectPolicy(cfg)
+	policy, _ := buildInspectPolicy(cfg, nil)
 	report := inspectReport{
 		Identity: inspectIdentity{Space: "default", Name: "coder", Agent: "claude", State: "configured"},
 		Manifest: buildInspectManifest(cfg),
@@ -168,7 +170,7 @@ func TestInspectReportJSONNoSecretLeak(t *testing.T) {
 // scaffolding is present and no secret leaked.
 func TestWriteInspectHumanSmoke(t *testing.T) {
 	cfg := inspectTestConfig()
-	policy, _ := buildInspectPolicy(cfg)
+	policy, _ := buildInspectPolicy(cfg, nil)
 	report := inspectReport{
 		Identity: inspectIdentity{
 			Space: "default", Name: "coder", Agent: "claude", State: "running",
@@ -204,7 +206,7 @@ func TestWriteInspectHumanSmoke(t *testing.T) {
 func TestBuildInspectPolicyListsExtraMount(t *testing.T) {
 	cfg := inspectTestConfig()
 	cfg.Mounts = append(cfg.Mounts, agentbox.Mount{Source: "/workdir/home/me/docs", Target: "/mnt/x", ReadOnly: true})
-	p, errStr := buildInspectPolicy(cfg)
+	p, errStr := buildInspectPolicy(cfg, nil)
 	if errStr != "" {
 		t.Fatalf("buildInspectPolicy error: %s", errStr)
 	}
@@ -385,7 +387,7 @@ func TestDiffHelperChoiceBesideReconcileActions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			decl := *cfg
-			actual := agentbox.ActualState{Exists: true, Image: image, ReadOnlyWD: !decl.WorkdirWritable(), PolicyContent: policy, InstalledHelper: tc.installed}
+			actual := agentbox.ActualState{Exists: true, Image: image, ReadOnlyWD: !decl.WorkdirWritable(), PolicyContent: policy, InstalledHelper: tc.installed, BrowserMountVerified: true}
 			switch tc.name {
 			case "policy":
 				actual.PolicyContent = []byte("previous policy")
@@ -402,6 +404,73 @@ func TestDiffHelperChoiceBesideReconcileActions(t *testing.T) {
 				strings.Contains(out, "yoloctl box recreate trial --space work") != pending ||
 				strings.Contains(out, "PLAN:") != (tc.action != "") || !strings.Contains(out, tc.action) {
 				t.Fatal(out)
+			}
+		})
+	}
+}
+
+func TestInspectPolicyNeedsObservedContainerOrKnownAbsence(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		container bool
+		inspectOK bool
+	}{
+		{name: "missing"},
+		{name: "retained with inspect error", container: true},
+		{name: "verified pre-mount", container: true, inspectOK: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			cfg := &agentbox.Config{
+				Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired",
+				Workdir: agentbox.NewEphemeralWorkdir("coder"),
+			}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			var containers []container.Container
+			if tc.container {
+				containers = []container.Container{{Name: cfg.Name, Image: cfg.Image, Status: "Up"}}
+			}
+			withCompletionResolver(t, containers)
+			resolver := newBoxStateResolver()
+			resolver.ComposePolicy = nil
+			inspectionError := errors.New("retained container mount inspection failed")
+			oldPolicy := preMountFixturePolicy(t, cfg)
+			resolver.InspectActual = func(context.Context, *agentbox.Config) (agentbox.ActualState, error) {
+				if !tc.inspectOK {
+					return agentbox.ActualState{}, inspectionError
+				}
+				return agentbox.ActualState{Exists: true, Image: cfg.Image, ReadOnlyWD: true, PolicyContent: oldPolicy}, nil
+			}
+			newBoxStateResolver = func() boxstate.Resolver { return resolver }
+			previous := readInspectRuntime
+			t.Cleanup(func() { readInspectRuntime = previous })
+			readInspectRuntime = func(context.Context, string, string, *inspectPolicy) (*inspectRuntime, string) {
+				return nil, ""
+			}
+			var output bytes.Buffer
+			cmd := newAgentboxInspectCmd()
+			cmd.SetArgs([]string{cfg.Name, "--space", cfg.Space, "--json"})
+			cmd.SetOut(&output)
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			var report inspectReport
+			if err := json.Unmarshal(output.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			if tc.container && !tc.inspectOK {
+				if report.Policy != nil || !strings.Contains(report.PolicyError, inspectionError.Error()) {
+					t.Fatalf("unverified container emitted policy %v with error %q", report.Policy != nil, report.PolicyError)
+				}
+				return
+			}
+			if report.Policy == nil || report.Policy.SHA256 == "" || report.PolicyError != "" {
+				t.Fatalf("policy unavailable for %s: %q", tc.name, report.PolicyError)
+			}
+			if got := strings.Contains(report.Policy.YAML, browserbridge.Mount); got == tc.container {
+				t.Fatalf("program grant present=%v for %s", got, tc.name)
 			}
 		})
 	}

@@ -57,6 +57,9 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 	if c == nil {
 		return errors.New("replacement qualification requires its declaration")
 	}
+	if _, err := prepareBrowserMount(ctx, c); err != nil {
+		return err
+	}
 	if c.Privileged || a.nativeCreation == nil {
 		return nil
 	}
@@ -70,6 +73,9 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 // route. The returned image is the retained OCI target, never a mutable tag.
 func (a LiveApplier) PreflightNativeCreate(ctx context.Context, c *Config, policy []byte) (string, error) {
 	if err := ValidateCacheDeclaration(c); err != nil {
+		return "", err
+	}
+	if err := ValidateBrowserDeclaration(c); err != nil {
 		return "", err
 	}
 	if c == nil || c.Privileged || a.nativeCreation == nil || a.Client == nil {

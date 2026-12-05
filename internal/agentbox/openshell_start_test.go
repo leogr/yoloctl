@@ -84,7 +84,12 @@ func TestNativeStartPostReconcileDoesNotReloadPolicyOrDuplicateForwards(t *testi
 	// the shared post-start reconcile must perform no second mutation.
 	cfg := validConfig()
 	cfg.Ports = []Port{{Published: 9000, Target: 7000}, {Published: 9100, Target: 7100}}
-	observed := ActualState{Exists: true, Image: mustResolveImage(t, cfg), PolicyContent: mustCompose(t, cfg), PortForwards: append([]Port(nil), cfg.Ports...), WorkloadPoolKnown: true, WorkloadPool: true, Runtime: RuntimeEvidence{Mode: RuntimeModeConfined, Protocol: openshell.HelperProtocol}}
+	observed := ActualState{
+		Exists: true, Image: mustResolveImage(t, cfg), PolicyContent: mustCompose(t, cfg),
+		PortForwards: append([]Port(nil), cfg.Ports...), WorkloadPoolKnown: true, WorkloadPool: true,
+		Runtime:           RuntimeEvidence{Mode: RuntimeModeConfined, Protocol: openshell.HelperProtocol},
+		BrowserMountKnown: true, BrowserMountCurrent: true, BrowserMountVerified: true,
+	}
 	inspector := &fakeInspector{state: observed}
 	applier := &fakeApplier{}
 	result, err := ReconcileForStart(t.Context(), cfg, inspector, applier)

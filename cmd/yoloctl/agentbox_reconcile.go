@@ -214,10 +214,10 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 }
 
 // printDryRun assembles the diff plan and writes a human-readable
-// summary. Calls the same ComposePolicy + Diff sequence Reconcile
+// summary. Calls the same policy composition and diff logic as Reconcile
 // uses, then stops before any Applier call.
 func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualState) error {
-	desired, err := agentbox.ComposePolicy(cfg)
+	desired, err := agentbox.ComposePolicyForContainer(cfg, actual)
 	if err != nil {
 		// Don't fail the dry-run on a missing policy — still useful
 		// to see the container-level diff. Just note it.

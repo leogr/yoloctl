@@ -108,5 +108,5 @@ the standalone `smoke-attach-interrupt` stage is the live gate.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L157-L184) — independent read; `readServiceInventory` in vmservice owns the two-minute capture.
 18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L574-L584) — reconcile before session launch.
-19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L133-L153) — checks before reservation.
-20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L515-L534) — owned inventory, retained and conflicting services.
+19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L136-L156) — checks before reservation.
+20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L518-L537) — owned inventory, retained and conflicting services.

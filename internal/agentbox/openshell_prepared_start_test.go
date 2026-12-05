@@ -61,11 +61,16 @@ func TestNativeStartLaunchesTheSavedPolicyNotTheRecordedOne(t *testing.T) {
 			t.Run(map[bool]string{false: "explicit", true: "revive"}[revive]+map[bool]string{true: "/empty", false: "/observed"}[len(observedPorts) == 0], func(t *testing.T) {
 				cfg := validConfig()
 				cfg.Ports = []Port{{Published: 9300, Target: 8300}}
-				saved := mustCompose(t, cfg)
+				programSetVerified := !revive
+				saved, err := composePolicy(cfg, programSetVerified)
+				if err != nil {
+					t.Fatal(err)
+				}
 				checkpoint := &startCheckpointFixture{recorded: append([]byte("# recorded A\n"), saved...)}
 				inventory := append([]Port(nil), observedPorts...)
 				calls, launches := 0, 0
 				prepared, err := retainNativePreparedStart(t.Context(), cfg, revive, checkpoint, nativePreparedStartActions{
+					programSetVerified: programSetVerified,
 					qualify: func(_ context.Context, _ *Config, p []byte) (*Config, error) {
 						calls++
 						if !bytes.Equal(p, saved) {
@@ -125,30 +130,49 @@ func TestNativeStartRejectedSavedPolicyLaunchesNothing(t *testing.T) {
 // the saved policy, so the reconcile restarts nothing. There is no second
 // launch from A to B (the parent ran the recorded A, then a policy restart).
 func TestNativeStartThenReconcileHasNoPolicyRestartLeg(t *testing.T) {
-	cfg := validConfig()
-	saved := mustCompose(t, cfg)
-	checkpoint := &startCheckpointFixture{recorded: append([]byte("# recorded A\n"), saved...)}
-	inspector := &fakeInspector{state: ActualState{Exists: true, Image: mustResolveImage(t, cfg), PolicyContent: checkpoint.OriginalPolicy(), WorkloadPoolKnown: true, WorkloadPool: true}}
-	prepared, err := retainNativePreparedStart(t.Context(), cfg, false, checkpoint, nativePreparedStartActions{
-		qualify:  func(context.Context, *Config, []byte) (*Config, error) { result := *cfg; return &result, nil },
-		preserve: func(context.Context) error { return nil },
-		launch: func(_ context.Context, _ *Config, p []byte) error {
-			inspector.state.PolicyContent = bytes.Clone(p) // the runtime now runs what was launched
-			return nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = prepared.Close() }()
-	if err := prepared.Start(t.Context(), cfg); err != nil {
-		t.Fatal(err)
-	}
-	applier := &fakeApplier{}
-	if _, err := ReconcileForStart(t.Context(), cfg, inspector, applier); err != nil {
-		t.Fatal(err)
-	}
-	if len(applier.restartCalls) != 0 || len(applier.recreateCalls) != 0 || !bytes.Equal(inspector.state.PolicyContent, saved) {
-		t.Fatal("start ran another policy and reconciled it afterwards", len(applier.restartCalls), len(applier.recreateCalls))
+	for _, tc := range []struct {
+		name     string
+		known    bool
+		verified bool
+	}{
+		{name: "pre-mount box", known: true},
+		{name: "pre-mount box without packaged peers"},
+		{name: "verified set with newer peers available", known: true, verified: true},
+		{name: "verified set without packaged peers", verified: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			saved, err := composePolicy(cfg, tc.verified)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkpoint := &startCheckpointFixture{recorded: append([]byte("# recorded A\n"), saved...)}
+			inspector := &fakeInspector{state: ActualState{
+				Exists: true, Image: mustResolveImage(t, cfg), PolicyContent: checkpoint.OriginalPolicy(),
+				WorkloadPoolKnown: true, WorkloadPool: true,
+				BrowserMountKnown: tc.known, BrowserMountVerified: tc.verified,
+			}}
+			prepared, err := retainNativePreparedStart(t.Context(), cfg, false, checkpoint, nativePreparedStartActions{
+				programSetVerified: tc.verified,
+				qualify:            func(_ context.Context, c *Config, _ []byte) (*Config, error) { return c, nil },
+				preserve:           func(context.Context) error { return nil },
+				launch: func(_ context.Context, _ *Config, p []byte) error {
+					inspector.state.PolicyContent = bytes.Clone(p) // the runtime now runs what was launched
+					return nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = prepared.Close() }()
+			if err := prepared.Start(t.Context(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			applier := &fakeApplier{}
+			result, err := ReconcileForStart(t.Context(), cfg, inspector, applier)
+			if err != nil || result.HasChanges() || !bytes.Equal(inspector.state.PolicyContent, saved) {
+				t.Fatalf("prepared start and reconcile disagreed on the saved policy: %+v, %v", result, err)
+			}
+		})
 	}
 }

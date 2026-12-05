@@ -32,6 +32,7 @@ func newSessionHoldCmd() *cobra.Command {
 		titleTemplate   string
 		titleStrip      string
 		hostIntegration bool
+		browserMount    bool
 		hostWorkdir     string
 		runContainer    string
 		runPID          int
@@ -102,6 +103,7 @@ func newSessionHoldCmd() *cobra.Command {
 				TitleTemplate:     titleTemplate,
 				TitleStrip:        titleStrip,
 				HostIntegration:   hostIntegration,
+				BrowserMount:      browserMount,
 				HostWorkdir:       hostWorkdir,
 				Run:               run,
 				StartMain:         startMain,
@@ -141,6 +143,7 @@ func newSessionHoldCmd() *cobra.Command {
 	cmd.Flags().StringVar(&titleStrip, "title-strip", "", "Agent icon stripped from the front of agent-set titles")
 	cmd.Flags().StringVar(&launchToken, "launch-token", "", "Launch correlation token written into the marker and tombstone (32 lowercase hex characters)")
 	cmd.Flags().BoolVar(&hostIntegration, "host-integration", false, "Enable session-scoped browser requests and sandbox image transfer")
+	cmd.Flags().BoolVar(&browserMount, "browser-mount", false, "Start the browser bridge from the verified read-only box mount")
 	cmd.Flags().StringVar(&hostWorkdir, "host-workdir", "", "Canonical host workdir for verified image reuse (empty for ephemeral boxes)")
 	cmd.Flags().StringVar(&runContainer, "run-container", "", "Box container ID of the run this holder serves")
 	cmd.Flags().IntVar(&runPID, "run-pid", 0, "VM PID of that run's task")

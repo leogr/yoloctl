@@ -299,7 +299,7 @@ operator-box case was not rerun separately. [26](#source-26)
 ## Sources
 
 1. <a id="source-1"></a> [assets/embed.go](../../assets/embed.go#L1) — embedded assets; the `SandboxVersion`/`SandboxSHA*` pins and the legacy Rego embed are removed by the retirement delta (tree `3cc5e841`).
-2. <a id="source-2"></a> [internal/agentbox/openshell_create_linux.go](../../internal/agentbox/openshell_create_linux.go#L28-L152) — private factory and preflight ordering.
+2. <a id="source-2"></a> [internal/agentbox/openshell_create_linux.go](../../internal/agentbox/openshell_create_linux.go#L28-L155) — private factory and preflight ordering.
 3. <a id="source-3"></a> [internal/agentbox/openshell_image.go](../../internal/agentbox/openshell_image.go#L1-L27) — `PreflightNativeImage`, caller contract and refusal wording.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L48-L83) — generated final image starts from the base.
 5. <a id="source-5"></a> [assets/containers/agentbox/Dockerfile](../../assets/containers/agentbox/Dockerfile#L103-L110) — default base startup configuration.
@@ -315,7 +315,7 @@ operator-box case was not rerun separately. [26](#source-26)
 15. <a id="source-15"></a> [cmd/yoloctl/controller_images.go](../../cmd/yoloctl/controller_images.go#L298-L328) — `imageWarmState.consume` returns the retained OCI target digest.
 16. <a id="source-16"></a> [nerdctl 2.4.2 ImageFromNative](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L717-L760) — target aliases, distinct platform configuration ID and bound image configuration.
 17. <a id="source-17"></a> [cmd/yoloctl/openshell_default.go](../../cmd/yoloctl/openshell_default.go#L14-L50) — `defaultCreationContext`, `qualifyDefaultNativeCreation`, `checkDefaultNativeCreation` (native space, not privileged; the operator grant is validated, no longer refused).
-18. <a id="source-18"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L400-L418) — `LiveApplier.Recreate` ends in `Create`, which takes the native selection when bound; `Restart` is native-only.
+18. <a id="source-18"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L414-L435) — `LiveApplier.Recreate` ends in `Create`, which takes the native selection when bound; `Restart` is native-only.
 19. <a id="source-19"></a> [cmd/yoloctl/version.go](../../cmd/yoloctl/version.go#L1) — reports the runtime version, v0.1.10 (`assets/embed.go` `SandboxVersion`).
 20. <a id="source-20"></a> [internal/agentbox/openshell_legacy.go](../../internal/agentbox/openshell_legacy.go#L1) — `LegacyRuntimeError`, `LegacyRuntime`, `withoutLegacyOpenShellBinds` (privileged bind trimming).
 21. <a id="source-21"></a> [internal/agentbox/openshell_policy_read.go](../../internal/agentbox/openshell_policy_read.go#L26) — `LiveInspector.ReadRuntimePolicy`, the native qualification and policy digest in `buildInspectRuntime` in cmd/yoloctl/agentbox_inspect.go; `TestRuntimePolicyViewNeverHashesLegacyMirrorForNativeFailure`.
@@ -338,16 +338,16 @@ operator-box case was not rerun separately. [26](#source-26)
 38. <a id="source-38"></a> [Upstream process_sched.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/linux/process_sched.rs#L1) — `mediate_process_sched` and `MEDIATED_PROCESS_SCHED_SYSCALLS`; patch 3 adds the sandbox-group rule and `named_target_is_allowed_unless_it_is_the_sandbox`.
 39. <a id="source-39"></a> [Signal logging patch](../../third_party/openshell/patches/0010-missing-signal-target-logs.patch#L5-L480) — target status, pidfd and process group results mark proven `kill` failures; `finish_notification_error` sends the original errno and keeps failed replies visible.
 40. <a id="source-40"></a> [Declaration](../../internal/agentbox/agentbox.go#L299-L341) — `HelperFamily`, `DeclaredHelperFamily`; `registerAgentboxCreateFlags` in cmd/yoloctl/agentbox.go, `applyTemplateSettings` in box_template.go, `copyOptionsFromSource` in agentbox_copy.go, `applySetOptions` in agentbox_reconcile.go and `ValidateChatServer` in internal/agentbox/chat.go.
-41. <a id="source-41"></a> [Managed allocation](../../cmd/yoloctl/managed_applier.go#L47-L177) — `Create`, `Recreate`; `qualifyDefaultNativeCreation` in openshell_default.go and `ForNativeCreation` in internal/agentbox/openshell_creation.go bind the selected release. `validateOpenShellRuntime` in internal/agentbox/openshell_native_linux.go reads the recorded one.
+41. <a id="source-41"></a> [Managed allocation](../../cmd/yoloctl/managed_applier.go#L47-L180) — `Create`, `Recreate`; `qualifyDefaultNativeCreation` in openshell_default.go and `ForNativeCreation` in internal/agentbox/openshell_creation.go bind the selected release. `validateOpenShellRuntime` in internal/agentbox/openshell_native_linux.go reads the recorded one.
 42. <a id="source-42"></a> [Reconcile preparation](../../cmd/yoloctl/openshell_default.go#L65-L82) — `prepareReconcileRuntime` and `ReconcileWithPreflight` in internal/agentbox/reconcile.go. `TestReconcileUsesDeclaredHelperOnlyForAllocation` covers the inspected strategies.
 43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L219) — `printDryRun` reports helper-family changes beside the reconcile plan.
 44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1195) — `--manifest-only` saves the declaration for later materialization.
 45. <a id="source-45"></a> [Read-only box state](../../internal/boxstate/session_summary.go#L39) — `ResolveOneView` reports a helper change for the summary.
-46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L325-L336) — `buildInspectReport` uses the displayed runtime for its helper advice.
+46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L332-L343) — `buildInspectReport` uses the displayed runtime for its helper advice.
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.
     [Child check](../../helpers/openshell-rust/src/handoff.rs#L134-L150), `verify_artifacts`.
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
-    [Linux gate](../../Makefile#L465-L470) and [peer selection](../../scripts/test-openshell-handoff.py#L12-L33).
+    [Linux gate](../../Makefile#L476-L483) and [peer selection](../../scripts/test-openshell-handoff.py#L12-L33).
 48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L86-L108) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
-    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L405-L408) and [session worker refusal](../../cmd/yoloctl/session_client.go#L417-L422).
+    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L412-L415) and [session worker refusal](../../cmd/yoloctl/session_client.go#L417-L422).
     [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.

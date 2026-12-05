@@ -1,6 +1,6 @@
 # Explicit host image paste and browser requests
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] Managed tabs/standalone attachment offer local Ctrl+V PNG reads and
 confined HTTP(S) requests. The private session protocol carries bounded image
@@ -8,18 +8,40 @@ frames and targeted browser requests/results outside canonical VT sequencing,
 never via terminal output. Passthrough and ordinary exec exclude these actions.
 [1](#source-1) [2](#source-2) [3](#source-3) [12](#source-12)
 
-[FACT] A holder runs a Python bridge through a second confined OpenShell SSH
-pipe, without a new PTY, host daemon, mount or capability. Private
-`/tmp/yoloctl-browser` retains `open-url`, `xdg-open` and its lock across holders.
-`BROWSER` defaults to `open-url`; PATH gains the directory. Entry points publish
-atomically. No-follow opens, ownership/mode checks and a stable native flock
-guard the endpoint; only its owner binds/removes the socket. EOF removes the
-socket; a successor recovers a crashed endpoint. Cached helper paths work with
-the new holder, but interrupted requests never retry. No live bridge means an
-explicit error. Missing Python leaves attachment available. The readiness read
-cancels independently of peer EOF; an unanswered optional bridge does not keep
-attachment waiting indefinitely.
-[4](#source-4) [5](#source-5) [13](#source-13) [14](#source-14) [16](#source-16)
+[FACT] The selected Linux companion supplies a static Rust bridge and URL shim.
+The controller installs the initial immutable set on the VM and binds it read-only at
+`/opt/yoloctl/box-programs` in confined, privileged and agentless boxes. A holder
+verifies the inspected read-only bind, the bound directory's receipt and its
+two peer files. It starts the bridge through a second workload SSH channel as
+the box user. Browser requests use the existing approval path.
+The statically linked mount supplies the browser executables for custom
+images as well. A change to the set selects a new digest directory. Existing
+containers keep their selected source through holder restart and get the new
+set at recreation. Start, diff, inspect and reconciliation preserve the
+confined policy grant for a bound set verified against its own receipt. Inspect
+shows the creation policy for a known-missing container and a policy error
+when it cannot verify the policy inputs for an existing container. A holder
+starts the browser bridge when
+that set supplies the same verified browser executables as its companion.
+[4](#source-4) [14](#source-14) [29](#source-29) [30](#source-30) [34](#source-34) [35](#source-35) [36](#source-36)
+
+[FACT] The owner-private `/tmp/yoloctl-browser` stores the lock, socket and
+two atomically published links, `open-url` and `xdg-open`, to the mounted shim.
+Both names connect to the same fixed socket from any working directory.
+The holder sets the PATH prefix and default BROWSER after readiness, preserving
+an explicit BROWSER setting even when empty. EOF removes the socket and a
+successor recovers a crashed endpoint. Cached paths keep working after holder
+restart, and interrupted requests are never retried. Attachment proceeds when
+the mount is missing or the optional SSH startup fails.
+[4](#source-4) [5](#source-5) [13](#source-13) [16](#source-16) [33](#source-33)
+
+[FACT] A missing or obsolete pair is a box recreation reason. The controller
+checks the mount target and prepares the pair before replacement. Move or
+remove a conflicting declaration mount with `box edit`. Applying that mount
+change retains the ordinary replacement behavior. A restart can keep the old
+container and its files. Browser setup is skipped if its bound set cannot
+supply the compatible peers.
+[30](#source-30) [31](#source-31) [32](#source-32) [34](#source-34)
 
 [FACT] A page that asks for one reply on its own loopback port (sign-ins)
 follows the browser reply relay: the prompt always asks, and only Receive
@@ -100,8 +122,8 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L87) — routing, HostClient lifecycle and bounded imageReceiver.
 2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L108-L130) — private admission/delivery.
 3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L30-L75) — prompts, approval and ordered image key ownership.
-4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L40) — startBrowserBridge and browserLaunch.
-5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L194) — optional integration setup.
+4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L38) — startBrowserBridge and browserLaunch.
+5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L195) — optional integration setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
 7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L278-L351) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L65) — Transform reserves ordered input.
@@ -109,10 +131,10 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L242) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.
 11. <a id="source-11"></a> [host-integration.py](../../scripts/smoke/host-integration.py#L1) — isolated transport driver.
 12. <a id="source-12"></a> [protocol.go](../../internal/session/protocol.go#L40-L83) — version and action frames.
-13. <a id="source-13"></a> [host_bridge.py](../../internal/session/host_bridge.py#L277) — serve and helper lifecycle; `helper_identity`, `Delivery`.
+13. <a id="source-13"></a> [endpoint.rs](../../helpers/browser-bridge/src/bin/browser-bridge/endpoint.rs#L26) — directory, lock, links and socket.
 14. <a id="source-14"></a> [OpenShell v0.0.72 ssh.rs](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/ssh.rs#L899-L971) — pipe exec confinement; source rather than live evidence.
 15. <a id="source-15"></a> [input_test.go](../../internal/tui/term/input_test.go#L1) — preparation ordering/cancellation.
-16. <a id="source-16"></a> [host_bridge_test.go](../../internal/session/host_bridge_test.go#L153) — bridge restart and filesystem regressions.
+16. <a id="source-16"></a> [host_bridge_test.go](../../internal/session/host_bridge_test.go#L156) — bridge restart and filesystem regressions.
 17. <a id="source-17"></a> [host_test.go](../../internal/hostintegration/host_test.go#L1) — desktop boundary tests.
 18. <a id="source-18"></a> [host-integration-probe.py](../../scripts/smoke/host-integration-probe.py#L1) — guest audit.
 19. <a id="source-19"></a> [test_host_integration.py](../../scripts/test_host_integration.py#L1) — local probe tests.
@@ -122,6 +144,14 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L16) — shared popup frame, wrapping and palette background.
 24. <a id="source-24"></a> [TUI pane requests](tui-pane-requests.md) — requests matched to panes, attention marks.
 25. <a id="source-25"></a> [host_failsafe_test.go](../../internal/tui/host_failsafe_test.go#L1) — paste cancel and fail-safes; hostintegration failsafe_test.go.
-26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L159) — image transport ownership and endpoint check.
+26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L157) — image transport ownership and endpoint check.
 27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L304) — withheld exec acknowledgement, expiry and detach.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
+29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L22) — verify and publish both companion artifacts.
+30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L40) — shared mount selection and runtime verification.
+31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
+32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
+33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L139) — fixed socket and shim request.
+34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L42) — bound-set verification and holder compatibility.
+35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L550) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L128, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L542.
+36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L311-L318) — report the resolved policy, creation preview or error.

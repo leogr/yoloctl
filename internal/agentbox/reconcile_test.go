@@ -161,9 +161,10 @@ func TestReconcile_RestartsOnPolicyChange(t *testing.T) {
 	c := validConfig()
 
 	insp := &fakeInspector{state: ActualState{
-		Exists:        true,
-		Image:         mustResolveImage(t, c),
-		PolicyContent: []byte("policy: OLD\n"), // differs from the composed policy
+		BrowserMountVerified: true,
+		Exists:               true,
+		Image:                mustResolveImage(t, c),
+		PolicyContent:        []byte("policy: OLD\n"), // differs from the composed policy
 	}}
 	app := &fakeApplier{}
 	res, err := Reconcile(context.Background(), c, insp, app)
@@ -186,10 +187,11 @@ func TestReconcile_LivePortForwardOnly(t *testing.T) {
 	c.Ports = []Port{{Target: 3000, Published: 3000}, {Target: 9090, Published: 9090}}
 
 	insp := &fakeInspector{state: ActualState{
-		Exists:        true,
-		Image:         mustResolveImage(t, c),
-		PolicyContent: mustCompose(t, c),
-		PortForwards:  []Port{{Target: 3000, Published: 3000}, {Target: 8080, Published: 8080}},
+		BrowserMountVerified: true,
+		Exists:               true,
+		Image:                mustResolveImage(t, c),
+		PolicyContent:        mustCompose(t, c),
+		PortForwards:         []Port{{Target: 3000, Published: 3000}, {Target: 8080, Published: 8080}},
 	}}
 	app := &fakeApplier{}
 	res, err := Reconcile(context.Background(), c, insp, app)
@@ -213,10 +215,11 @@ func TestReconcile_Idempotent(t *testing.T) {
 	c.Ports = []Port{{Target: 3000, Published: 3000}}
 
 	insp := &fakeInspector{state: ActualState{
-		Exists:        true,
-		Image:         mustResolveImage(t, c),
-		PolicyContent: mustCompose(t, c),
-		PortForwards:  []Port{{Target: 3000, Published: 3000}},
+		BrowserMountVerified: true,
+		Exists:               true,
+		Image:                mustResolveImage(t, c),
+		PolicyContent:        mustCompose(t, c),
+		PortForwards:         []Port{{Target: 3000, Published: 3000}},
 	}}
 	app := &fakeApplier{}
 	res, err := Reconcile(context.Background(), c, insp, app)
@@ -335,10 +338,11 @@ func TestReconcile_LiveOnly_RemoveBeforeAdd(t *testing.T) {
 	c.Ports = []Port{{Target: 4000, Published: 3000}}
 
 	insp := &fakeInspector{state: ActualState{
-		Exists:        true,
-		Image:         mustResolveImage(t, c),
-		PolicyContent: mustCompose(t, c),
-		PortForwards:  []Port{{Target: 3000, Published: 3000}},
+		BrowserMountVerified: true,
+		Exists:               true,
+		Image:                mustResolveImage(t, c),
+		PolicyContent:        mustCompose(t, c),
+		PortForwards:         []Port{{Target: 3000, Published: 3000}},
 	}}
 	app := &fakeApplier{}
 	_, err := Reconcile(context.Background(), c, insp, app)

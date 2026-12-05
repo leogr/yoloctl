@@ -170,9 +170,14 @@ func fixtureLiveInspector(t *testing.T, c *Config, command []string, mounts []co
 	if err != nil {
 		t.Fatal(err)
 	}
+	// These inspected containers predate the managed program mount.
+	policy, err := composePolicy(c, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, raw := range map[string][]byte{
 		"inspect.json": inspect,
-		"policy.yaml":  mustCompose(t, c),
+		"policy.yaml":  policy,
 		"limactl": []byte(`#!/bin/sh
 case "$*" in
   *'nerdctl ps'*) printf '{"Names":"coder","Status":"Up"}\n' ;;

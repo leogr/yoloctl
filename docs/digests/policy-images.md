@@ -76,10 +76,10 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L41-L292) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
+1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L42-L300) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L149) — `Feature`, builtin install and capability declarations.
-3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L316-L397) — `lintReadWriteDevSymlink` through `lintHostPattern`.
-4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L330) — runtime options, bind mounts and environment.
+3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L324-L405) — `lintReadWriteDevSymlink` through `lintHostPattern`.
+4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L341) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.
 
 6. <a id="source-6"></a> [assets/embed.go](../../assets/embed.go#L1) — embedded assets; the v0.0.72 `SandboxVersion` pins and legacy Rego embed are removed by the retirement (tree `3cc5e841`), the native runtime, its Rego and the generated qualification selection are embedded through `internal/nativeartifacts` (`embedded/selection/`, git-ignored, written by `make build`); `assets/native_openshell.go` keeps an empty default; `assets/sandbox/sandbox-policy.rego` stays only as a test fixture.
@@ -91,7 +91,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 12. <a id="source-12"></a> [Operator implementation](operator.md).
 
 13. <a id="source-13"></a> [Capability authoring](../../internal/capabilities/user.go#L59) — `EgressGrant`, `translate`, `toGrants`.
-14. <a id="source-14"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L466) — `toNetworkPolicyFromGrant`.
+14. <a id="source-14"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L474) — `toNetworkPolicyFromGrant`.
 15. <a id="source-15"></a> [Capability display](../../cmd/yoloctl/capability.go#L98) — text and JSON grants.
 16. <a id="source-16"></a> [OpenShell L7 config](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/l7/mod.rs#L164) — `parse_l7_config`, `expand_access_presets` at L1460.
 17. <a id="source-17"></a> [OpenShell policy preprocessing](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-network/src/opa.rs#L722) — validation and access expansion.
@@ -99,7 +99,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 18. <a id="source-18"></a> [OpenAI capability](../../internal/capabilities/capabilities.go#L173) — `network.openai` executable paths and endpoints.
 19. <a id="source-19"></a> [Codex egress regressions](../../internal/agentbox/codex_egress_test.go#L19) — `TestCodexEgressGlobScope` checks composed binary paths with OPA glob.match; skips without the optional OPA tool.
 20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L413) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
-21. <a id="source-21"></a> [Static composition regressions](../../internal/agentbox/compose_surface_test.go#L1) — `TestComposeExplicitNetworkCapabilitiesMatchGoldens`, `TestComposeUnconfinedNetworkKeepsFilesystemPolicy`, `TestComposeExtraReadOnlyMountDesiredPolicy`; `ComposePolicy` and `compilePolicy` in compose.go L41-L292.
-22. <a id="source-22"></a> [Baseline filesystem](../../internal/agentbox/compose.go#L446) — `baselineFilesystem`; `TestCompose_VarTmpReadWrite` in compose_var_tmp_test.go; the goldens in testdata/policy_golden.
+21. <a id="source-21"></a> [Static composition regressions](../../internal/agentbox/compose_surface_test.go#L1) — `TestComposeExplicitNetworkCapabilitiesMatchGoldens`, `TestComposeUnconfinedNetworkKeepsFilesystemPolicy`, `TestComposeExtraReadOnlyMountDesiredPolicy`; `ComposePolicy` and `compilePolicy` in compose.go L42-L300.
+22. <a id="source-22"></a> [Baseline filesystem](../../internal/agentbox/compose.go#L454) — `baselineFilesystem`; `TestCompose_VarTmpReadWrite` in compose_var_tmp_test.go; the goldens in testdata/policy_golden.
 23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L380-L421) — `validate_host_wildcard`.
 24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.10.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.

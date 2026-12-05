@@ -16,12 +16,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"golang.org/x/crypto/ssh"
 )
-
-//go:embed host_bridge.py
-var browserBridge string
 
 // Stable within the container, independent of account state and holder lifetime.
 // Agents may cache BROWSER/PATH in background processes across session restarts.
@@ -64,7 +62,7 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 	// must not keep a healthy holder from starting its command.
 	started := make(chan error, 1)
 	go func() {
-		started <- s.Start(shellJoin([]string{"python3", "-u", "-c", browserBridge, browserDirectory}))
+		started <- s.Start(shellJoin([]string{browserbridge.Command, browserDirectory}))
 	}()
 	select {
 	case err := <-started:
@@ -83,7 +81,7 @@ func (h *holder) startBrowserBridge(client *ssh.Client) (*browserBridgeSession, 
 		PID   int    `json:"pid"`
 		Start uint64 `json:"start"`
 	}
-	if err != nil || ctx.Err() != nil || decodeJSON(line, &ready) != nil || ready.Directory != browserDirectory {
+	if err != nil || ctx.Err() != nil || decodeJSON(line, &ready) != nil || ready.Directory != browserDirectory || ready.PID <= 0 || ready.Start == 0 {
 		return nil, errors.New("sandbox browser helper did not become ready")
 	}
 	readyBridge = true

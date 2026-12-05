@@ -51,7 +51,7 @@ and 10.8 ms and 2.0 MiB from a warm cache. [10](#source-10)
 2. <a id="source-2"></a> [Cached compile](../../internal/terminal/cache.go#L45-L78) — `compileCore`, `compileCached` (retry, in-memory fallback).
 3. <a id="source-3"></a> [Process core](../../internal/terminal/terminal.go#L41-L44) — `core`, `buildCore`.
 4. <a id="source-4"></a> [Host cache folder](../../cmd/yoloctl/terminal_cache.go#L31-L46) — `hostTerminalCacheDir`, selected at CLI start (main.go `UseCompilationCache`).
-5. <a id="source-5"></a> [Holder cache folder](../../cmd/yoloctl/session_hold.go#L81) — `session-hold`.
+5. <a id="source-5"></a> [Holder cache folder](../../cmd/yoloctl/session_hold.go#L82) — `session-hold`.
 6. <a id="source-6"></a> [Cache paths](../../cmd/yoloctl/terminal_cache.go#L11-L25) — `vmTerminalCacheDir`, `terminalCacheDir` (config root from `layout.ConfigRoot`).
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L35-L91) — `rejectManagedHostPathWith` (config root), `rejectSpaceHostPathWith` (`/var/lib/yoloctl`).
 8. <a id="source-8"></a> [Grant and host-only tests](../../cmd/yoloctl/vm_defaults_test.go#L58) — `TestHostGrantsCannotExposeTerminalCoreCache`, `TestHostTerminalCacheOnlyOnTheHost`.

@@ -1,0 +1,84 @@
+package agentbox
+
+import (
+	"context"
+	"fmt"
+	"path"
+
+	"github.com/leogr/yoloctl/internal/browserbridge"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+)
+
+const browserMountRecreateReason = "the read-only browser peers are missing or out of date"
+
+// ValidateBrowserDeclaration leaves old declarations readable and editable;
+// the launch and replacement preflights reject their occupied target.
+func ValidateBrowserDeclaration(c *Config) error {
+	if c != nil {
+		for _, mount := range c.Mounts {
+			if chatTargetsOverlap(path.Clean(mount.Target), browserbridge.Mount) {
+				return fmt.Errorf("mount target %s overlaps the managed browser mount at %s; move or remove it with yoloctl box edit %s --space %s before recreating the box",
+					mount.Target, browserbridge.Mount, c.Name, c.Space)
+			}
+		}
+	}
+	return nil
+}
+
+func prepareBrowserMount(ctx context.Context, c *Config) (string, error) {
+	if err := ValidateBrowserDeclaration(c); err != nil {
+		return "", err
+	}
+	if !spaceenv.Native() {
+		return "", nil
+	}
+	return browserbridge.Install(ctx)
+}
+
+func addBrowserMount(ctx context.Context, c *Config, opts *container.RunOptions) error {
+	source, err := prepareBrowserMount(ctx, c)
+	if err != nil || source == "" {
+		return err
+	}
+	opts.Mounts = append(opts.Mounts, container.Mount{Source: source, Destination: browserbridge.Mount, ReadOnly: true})
+	return nil
+}
+
+// BrowserMountReady verifies this run's bound peers and checks their
+// compatibility with the current holder.
+func BrowserMountReady(details *container.Details) bool {
+	return browserbridge.BrowserCompatible(browserMountSource(details))
+}
+
+func browserMountSource(details *container.Details) string {
+	if details == nil {
+		return ""
+	}
+	var source string
+	for _, mount := range details.Mounts {
+		target := path.Clean(mount.Destination)
+		if chatTargetsOverlap(target, browserbridge.Mount) {
+			if source != "" || mount.Destination != browserbridge.Mount ||
+				!mount.ReadOnly || !browserbridge.IsSource(mount.Source) {
+				return ""
+			}
+			source = mount.Source
+		}
+	}
+	return source
+}
+
+// A legacy declaration may itself have bound this destination. Only mounts
+// from the controller's installation root are excluded from user drift.
+func isManagedBrowserMount(m container.DetailMount) bool {
+	return m.Destination == browserbridge.Mount && browserbridge.IsSource(m.Source)
+}
+
+func browserRecreateError(c *Config) error {
+	if err := ValidateBrowserDeclaration(c); err != nil {
+		return err
+	}
+	return fmt.Errorf("box %q needs recreation because %s. Apply with yoloctl box recreate %s --space %s. Recreation removes files stored only in the container",
+		c.Name, browserMountRecreateReason, c.Name, c.Space)
+}

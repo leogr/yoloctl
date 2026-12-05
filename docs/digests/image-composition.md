@@ -125,4 +125,4 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L272-L288) — `github` and `github-actions-storage` grants.
 31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L207-L215) — required capability. The six profiles in `internal/agentprofile/builtin/` require this feature.
-32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L104-L110) — the byte comparison triggers a restart.
+32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L107-L113) — the byte comparison triggers a restart.

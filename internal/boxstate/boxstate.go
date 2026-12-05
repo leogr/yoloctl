@@ -160,7 +160,9 @@ type Box struct {
 	Container   *container.Container `json:"-"`
 	RuntimeText string               `json:"runtime_status,omitempty"`
 	DiffPlan    *agentbox.DiffPlan   `json:"-"`
-	DriftError  string               `json:"drift_error,omitempty"`
+	// ResolvedPolicy is the policy used for the current drift comparison.
+	ResolvedPolicy []byte `json:"-"`
+	DriftError     string `json:"drift_error,omitempty"`
 	// LegacyRuntime: the container runs the pre-native runtime and is never
 	// started or restarted again; recreation is its only route to a new run.
 	// Set from the launcher read, with its launcher_recreate reason.
@@ -234,7 +236,6 @@ func NewResolver() Resolver {
 		InspectActual: func(ctx context.Context, cfg *agentbox.Config) (agentbox.ActualState, error) {
 			return agentbox.LiveInspector{Client: container.New(cfg.Space)}.Inspect(ctx, cfg)
 		},
-		ComposePolicy: agentbox.ComposePolicy,
 		ResolvedImage: agentbox.ResolvedImage,
 	}
 }
@@ -317,7 +318,7 @@ func (r Resolver) ResolveSpace(ctx context.Context, space string, depth Depth) (
 // only those: per-box probes, drift and conversations never run for others.
 func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, selected func(string) bool) ([]Box, error) {
 	if r.ListSpaces == nil || r.ListContainers == nil || r.ProbeSession == nil ||
-		r.InspectActual == nil || r.ComposePolicy == nil {
+		r.InspectActual == nil {
 		def := NewResolver()
 		if r.ListSpaces == nil {
 			r.ListSpaces = def.ListSpaces
@@ -330,9 +331,6 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 		}
 		if r.InspectActual == nil {
 			r.InspectActual = def.InspectActual
-		}
-		if r.ComposePolicy == nil {
-			r.ComposePolicy = def.ComposePolicy
 		}
 	}
 
@@ -561,13 +559,19 @@ func (r Resolver) resolveDrift(ctx context.Context, b *Box) {
 		b.Reasons = append(b.Reasons, Reason{Code: ReasonDriftError, Message: err.Error()})
 		return
 	}
-	policy, err := r.ComposePolicy(b.Config)
+	var policy []byte
+	if r.ComposePolicy == nil {
+		policy, err = agentbox.ComposePolicyForContainer(b.Config, actual)
+	} else {
+		policy, err = r.ComposePolicy(b.Config)
+	}
 	if err != nil {
 		b.Drift = DriftError
 		b.DriftError = err.Error()
 		b.Reasons = append(b.Reasons, Reason{Code: ReasonDriftError, Message: err.Error()})
 		return
 	}
+	b.ResolvedPolicy = policy
 	desiredImage, _, err := r.ResolvedImage(b.Config)
 	if err != nil {
 		b.Drift = DriftError

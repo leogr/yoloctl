@@ -648,7 +648,7 @@ func managedServerPlan(ctx context.Context, c *container.Client, cfg *agentbox.C
 	if err != nil {
 		return agentbox.DiffPlan{}, nil, err
 	}
-	policy, err := agentbox.ComposePolicy(cfg)
+	policy, err := agentbox.ComposePolicyForContainer(cfg, actual)
 	if err != nil {
 		return agentbox.DiffPlan{}, nil, err
 	}

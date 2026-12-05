@@ -29,6 +29,13 @@ removed permissions, the previous container may retain them until reconcile,
 recreate or stop succeeds. The error does not imply rollback.
 [1](#source-1) [2](#source-2)
 
+[FACT] An older confined or privileged container can keep running without
+the current read-only browser pair. Space upgrade reports browser mount
+drift, and explicit box recreation installs the pair. A conflicting
+declaration mount must be moved or removed. Saving a mount correction through
+`box edit` uses the ordinary reconcile and replacement path.
+[35](#source-35)
+
 [FACT] `box stop` and `box start` decide only from a read of the container after
 one attempt: stop runs each cleanup step once and reports leftovers without
 failing; a start that submitted an engine start rolls a failure back with stop's
@@ -307,3 +314,4 @@ features place their caches inside this bind by default. [25](#source-25)
 32. <a id="source-32"></a> [Host-definition backup and review](../digests/space-host-definitions.md).
 33. <a id="source-33"></a> [Data disk usage](../digests/data-disk-usage.md).
 34. <a id="source-34"></a> [Restart's completed native stop](../digests/restart-retirement.md).
+35. <a id="source-35"></a> [Browser peer rollout](../digests/host-integrations.md) — selected pair, launch and compatibility.

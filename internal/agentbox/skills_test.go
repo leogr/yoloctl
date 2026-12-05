@@ -154,7 +154,11 @@ func TestLiveInspectorKeepsDeclaredSkillPathMounts(t *testing.T) {
 			if len(actual.SkillMounts) != 0 || len(actual.Mounts) != 1 || actual.Mounts[0] != cfg.Mounts[0] {
 				t.Fatalf("declared mount = %v, managed mounts = %v", actual.Mounts, actual.SkillMounts)
 			}
-			if plan := Diff(cfg, actual, mustResolveImage(t, cfg), mustCompose(t, cfg)); plan.HasChanges() {
+			policy, err := ComposePolicyForContainer(cfg, actual)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan := Diff(cfg, actual, mustResolveImage(t, cfg), policy); plan.HasChanges() {
 				t.Fatalf("unchanged box has drift: %+v", plan)
 			}
 		})

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/resources"
@@ -132,10 +133,7 @@ func setupExistingStartFixture(t *testing.T, drift string) string {
 			}
 		}
 	}
-	policy, err := agentbox.ComposePolicy(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	policy := preMountFixturePolicy(t, cfg)
 	if err := os.WriteFile(filepath.Join(bin, "policy.yaml"), policy, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -204,4 +202,39 @@ func recordStartFixtureStops(t *testing.T) *[]string {
 		lifecycleCleanupStoppedSessionState, lifecycleReapOrphanedNetns = oldSession, oldNetns
 	})
 	return &calls
+}
+
+func preMountFixturePolicy(t *testing.T, cfg *agentbox.Config) []byte {
+	t.Helper()
+	policy, err := agentbox.ComposePolicy(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	programGrant := []byte("        - " + browserbridge.Mount + "\n")
+	if bytes.Count(policy, programGrant) != 1 {
+		t.Fatal("expected one managed program grant in the creation policy")
+	}
+	return bytes.Replace(policy, programGrant, nil, 1)
+}
+
+func TestBoxDryRunRetainsPreMountPolicy(t *testing.T) {
+	cfg := &agentbox.Config{
+		Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired",
+		Workdir: agentbox.NewEphemeralWorkdir("coder"),
+	}
+	image, _, err := agentbox.ResolvedImage(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := agentbox.ActualState{
+		Exists: true, Image: image, ReadOnlyWD: !cfg.WorkdirWritable(),
+		PolicyContent: preMountFixturePolicy(t, cfg),
+	}
+	var out bytes.Buffer
+	if err := printDryRun(&out, cfg, actual); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "PLAN: no changes\n" {
+		t.Fatalf("unchanged pre-mount box: %s", got)
+	}
 }

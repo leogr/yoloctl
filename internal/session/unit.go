@@ -34,6 +34,7 @@ type UnitSpec struct {
 	// agent titles (ExpandBoxTitleTemplate's strip). Optional.
 	TitleStrip      string
 	HostIntegration bool
+	BrowserMount    bool
 	HostWorkdir     string // canonical host path; empty for ephemeral boxes
 	// Run is the box container run the holder serves; zero when unknown.
 	Run RunIdentity
@@ -118,6 +119,9 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 	}
 	if spec.HostIntegration {
 		args = append(args, "--host-integration")
+		if spec.BrowserMount {
+			args = append(args, "--browser-mount")
+		}
 		if spec.HostWorkdir != "" {
 			args = append(args, "--host-workdir", spec.HostWorkdir)
 		}

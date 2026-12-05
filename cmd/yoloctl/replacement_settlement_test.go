@@ -287,7 +287,7 @@ func TestInSyncReconcileDoesNotSettle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.actual = agentbox.ActualState{Exists: true, Image: image, PolicyContent: policy, ReadOnlyWD: true}
+	f.actual = agentbox.ActualState{Exists: true, Image: image, PolicyContent: policy, ReadOnlyWD: true, BrowserMountVerified: true}
 	if err := f.recreateMember(); err != nil {
 		t.Fatal(err)
 	}

@@ -58,11 +58,11 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L342-L544) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
 5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L284) — `launch`, `settle`.
-6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L60) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L277, L440.
-7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L35-L175) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L54-L56.
+6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L60) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L280, L443.
+7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L35-L179) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L54-L56.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L417) — `applySessionStart`, `recordSessionEnded`.
-9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L813) — `startAgentbox`; `recreateAgentbox` at L2799; `removeAgentboxConfig` at L2682.
+9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L813) — `startAgentbox`; `recreateAgentbox` at L2855; `removeAgentboxConfig` at L2738.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L830-L856) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L124-L331) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L618-L639.
-12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L247-L293) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
+12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L250-L296) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L253-L256) — `runControllerDocument` saves the box manifest and calls `reconcileAndPrint`.

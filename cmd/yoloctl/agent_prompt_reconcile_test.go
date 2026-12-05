@@ -32,7 +32,7 @@ func TestSetPromptPreferencePreservesContainerBeforeSkillRollout(t *testing.T) {
 			}
 			f.actual = agentbox.ActualState{
 				Exists: true, ReadOnlyWD: !f.cfg.WorkdirWritable(), Image: image,
-				PolicyContent: policy, SkillMountsKnown: true,
+				PolicyContent: policy, SkillMountsKnown: true, BrowserMountVerified: true,
 			}
 			if tc.imageDrift {
 				f.actual.Image = "img:before-skill-rollout"

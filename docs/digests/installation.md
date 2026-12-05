@@ -6,6 +6,11 @@ Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying change
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
 other stamps remain dev. VM init stays separately hash-verified. [1](#source-1)
 
+[FACT] Each Linux companion packages that architecture's static Rust browser
+bridge and URL shim, with source, compiler and per-peer hashes. The native
+reproducibility check compares both architectures across independent builds.
+The controller can install this pair without replacing the VM image. [5](#source-5)
+
 [FACT] Native `spaceenv` roots win. Otherwise an absolute, clean `YOLOCTL_HOME`
 selects config and `<home>/cache`; without it every build uses `yoloctl` under
 the XDG/OS bases, so existing development spaces stay visible and a separate
@@ -149,7 +154,8 @@ ends the remaining advice walk. [9](#source-9)
 5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
-   [native preparation](../../Makefile#L52-L119), `native-embed`;
+   [native preparation](../../Makefile#L52-L138), `native-embed` and `browser-embed`;
+   [browser build](../../helpers/browser-bridge/build.py#L32), two peers per Linux architecture;
    [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
    [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);
@@ -176,5 +182,5 @@ ends the remaining advice walk. [9](#source-9)
 12. <a id="source-12"></a> [CLI log routing](cli-logging.md) — installer presentation and data separation.
 
 13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L324) — `DeclaredHelperFamily`;
-    [recorded family](../../internal/agentbox/openshell_native_linux.go#L53) — `OpenShellHelperRecreateReason`;
+    [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.

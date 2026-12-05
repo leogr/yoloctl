@@ -77,13 +77,16 @@ func browserTestDirectory(t *testing.T) string {
 
 func browserTestCommand(t *testing.T, directory string) *exec.Cmd {
 	t.Helper()
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
+	if runtime.GOOS != "linux" {
+		t.Skip("the guest browser bridge uses Linux /proc and SO_PEERCRED")
 	}
-	// Readiness, requests and shutdown are signaled on the bridge's pipes.
-	// An aggregate deadline would make later subtests depend on earlier load.
-	return exec.CommandContext(t.Context(), python, "-u", "-c", browserBridge, directory)
+	pair := os.Getenv("YOLOCTL_BROWSER_FIXTURE_PAIR")
+	if pair == "" {
+		t.Skip("run make test-browser-bridge to build the private Rust fixture peers")
+	}
+	t.Setenv("YOLOCTL_FIXTURE_SHIM", filepath.Join(pair, "open-url"))
+	t.Setenv("YOLOCTL_FIXTURE_SOCKET", filepath.Join(directory, "browser.sock"))
+	return exec.CommandContext(t.Context(), filepath.Join(pair, "browser-bridge"), directory)
 }
 
 func startTestBrowserBridge(t *testing.T, directory string) *browserBridgeTest {
@@ -155,7 +158,14 @@ func TestBrowserBridgeWithoutTerminalOrInheritedOutput(t *testing.T) {
 	b := startTestBrowserBridge(t, dir)
 	value := "https://example.org/?a=$(id)&b='quoted'"
 	for _, helper := range []string{"open-url", "xdg-open"} {
-		child := exec.CommandContext(t.Context(), filepath.Join(dir, helper), value)
+		name := filepath.Join(dir, helper)
+		link, err := os.Readlink(name)
+		if err != nil || link != os.Getenv("YOLOCTL_FIXTURE_SHIM") {
+			t.Fatalf("%s link = %q, %v", helper, link, err)
+		}
+		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+		child := exec.CommandContext(t.Context(), helper, value)
+		child.Dir = t.TempDir()
 		child.Stdin, child.Stdout, child.Stderr = nil, io.Discard, io.Discard
 		if err := child.Start(); err != nil {
 			t.Fatal(err)
@@ -186,7 +196,11 @@ func TestBrowserBridgeRestartRetainsDaemonEnvironment(t *testing.T) {
 	b := startTestBrowserBridge(t, dir)
 	// Every wait below is one pipe read with its own fail-safe; the daemon
 	// itself has no aggregate deadline (see browserTestCommand).
-	daemon := exec.CommandContext(t.Context(), b.cmd.Path, "-u", "-c", `
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python is required for the daemon fixture")
+	}
+	daemon := exec.CommandContext(t.Context(), python, "-u", "-c", `
 import json, os, subprocess, sys
 for url in sys.stdin:
     result = subprocess.run([os.environ["BROWSER"], url.strip()], capture_output=True)

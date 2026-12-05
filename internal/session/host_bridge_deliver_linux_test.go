@@ -50,6 +50,8 @@ def serve():
         if status in (301, 302, 303, 307, 308):
             reply = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value.replace("PORT", str(port)))
             conn.sendall(reply.encode())
+        elif value == "CHUNKED":
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nsign\r\n2;name=value\r\ned\r\n0\r\nX-Trailer: yes\r\n\r\n")
         else:
             body = (value * 2097152 if value == "B" else value).encode()
             conn.sendall(b"HTTP/1.1 %d OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n" % (status, len(body)) + body)
@@ -196,6 +198,40 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 		o, seen := deliver(t, b, directory, map[string][2]any{"/x/y/cb": {302, "../success"}, "/x/success": {200, "ok"}}, "/x/y/cb?code=c", true, always)
 		if r := requests(seen); o.done["kind"] != "page" || len(r) != 2 || r[1] != "GET /x/success HTTP/1.1" {
 			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("escaped redirect path and query remain literal", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "/%2e%2e/success?state=%2f#ignored"}, "/%2e%2e/success": {200, "ok"}}, "/cb", true, always)
+		if r := requests(seen); o.done["kind"] != "page" || len(r) != 2 || r[1] != "GET /%2e%2e/success?state=%2f HTTP/1.1" {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("invalid redirect authority leaves the page unshown", func(t *testing.T) {
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "http://[127.0.0.1]:PORT/next"}}, "/cb", true, always)
+		if r := requests(seen); o.done["kind"] != "unshown" || o.connects != 1 || len(r) != 1 {
+			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("chunked page keeps body and content type", func(t *testing.T) {
+		o, _ := deliver(t, b, directory, map[string][2]any{"/cb": {200, "CHUNKED"}}, "/cb", true, always)
+		if o.done["kind"] != "page" || o.done["content_type"] != "text/plain" || string(o.body) != "signed" {
+			t.Fatalf("%+v body %q", o.done, o.body)
+		}
+	})
+
+	t.Run("relative redirects keep Python path-parameter semantics", func(t *testing.T) {
+		for _, tc := range []struct{ location, path string }{
+			{"done;", "/a/done"},
+			{"done;mode=1", "/a/done;mode=1"},
+			{"..;mode=1", "/;mode=1"},
+		} {
+			o, seen := deliver(t, b, directory, map[string][2]any{"/a/start": {302, tc.location}, tc.path: {200, "ok"}}, "/a/start", true, always)
+			if r := requests(seen); o.done["kind"] != "page" || len(r) != 2 || r[1] != "GET "+tc.path+" HTTP/1.1" {
+				t.Fatalf("Location %q: %+v %q", tc.location, o.done, r)
+			}
 		}
 	})
 

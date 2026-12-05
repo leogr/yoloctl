@@ -7,6 +7,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/strictyaml"
@@ -39,6 +40,10 @@ const workdirPath = "/workdir"
 // Exported so inspect, diff, reconciliation, and tests all use the exact policy
 // bytes covered by the policy-golden contract.
 func ComposePolicy(c *Config) ([]byte, error) {
+	return composePolicy(c, true)
+}
+
+func composePolicy(c *Config, browserMount bool) ([]byte, error) {
 	if err := refreshChatProjection(c); err != nil {
 		return nil, err
 	}
@@ -52,7 +57,7 @@ func ComposePolicy(c *Config) ([]byte, error) {
 	}
 	// The skill and prompt mounts are read-only and already covered by the
 	// baseline /usr read grant.
-	return compilePolicy(eff, c.Mounts, grants...)
+	return compilePolicy(eff, browserMount, c.Mounts, grants...)
 }
 
 // EffectiveCapabilities derives the positive capability set a schema-v1
@@ -200,13 +205,16 @@ func effectiveFeatures(c *Config) []string {
 // baseline paths is usable; a mount already covered by an equal or broader
 // entry (the account-state slot under /home/sandbox, for example) adds
 // nothing, which keeps those boxes' policy bytes unchanged.
-func compilePolicy(eff *capabilities.EffectiveSet, mounts []Mount, features ...FeatureGrant) ([]byte, error) {
+func compilePolicy(eff *capabilities.EffectiveSet, browserMount bool, mounts []Mount, features ...FeatureGrant) ([]byte, error) {
 	doc := policyDoc{
 		Version:          1,
 		FilesystemPolicy: baselineFilesystem(),
 		Landlock:         landlockBlock{Compatibility: "best_effort"},
 		Process:          processBlock{RunAsUser: "sandbox", RunAsGroup: "sandbox"},
 		NetworkPolicies:  map[string]networkPolicy{},
+	}
+	if browserMount {
+		doc.FilesystemPolicy.ReadOnly = append(doc.FilesystemPolicy.ReadOnly, browserbridge.Mount)
 	}
 	// /workdir placement: read-write when the workdir-write capability is
 	// granted, read-only otherwise. Appended last, matching the historical
@@ -535,4 +543,10 @@ type endpointSpec struct {
 
 type binarySpec struct {
 	Path string `yaml:"path"`
+}
+
+// ComposePolicyForContainer uses the verified program mount for a retained
+// container. A missing container will be created with the current set.
+func ComposePolicyForContainer(c *Config, actual ActualState) ([]byte, error) {
+	return composePolicy(c, !actual.Exists || actual.BrowserMountVerified)
 }

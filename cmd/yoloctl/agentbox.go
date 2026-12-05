@@ -2010,6 +2010,9 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	if err != nil {
 		return err
 	}
+	if err := agentbox.ValidateBrowserDeclaration(cfg); err != nil {
+		return asUserError(err)
+	}
 	if opts.template != nil {
 		preview, err := buildTemplatePreview(ctx, opts, cfg)
 		if err != nil {
@@ -2888,6 +2891,9 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 
 	if err := agentbox.ValidateCacheDeclaration(cfg); err != nil {
 		return err
+	}
+	if err := agentbox.ValidateBrowserDeclaration(cfg); err != nil {
+		return asUserError(err)
 	}
 
 	errw := cmd.ErrOrStderr()

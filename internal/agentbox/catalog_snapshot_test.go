@@ -98,7 +98,7 @@ func TestCatalogSnapshotParity(t *testing.T) {
 				r.retired = errors.Is(err, capabilities.ErrRetiredPrivileged)
 				if err == nil {
 					r.inOrder, r.origins = set.Capabilities(), set.Effective()
-					r.policy, err = compilePolicy(set, nil, featureGrants(plan, set, nil)...)
+					r.policy, err = compilePolicy(set, true, nil, featureGrants(plan, set, nil)...)
 					if err != nil {
 						t.Fatal(err)
 					}

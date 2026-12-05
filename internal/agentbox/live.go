@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxcache"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/openshell"
@@ -124,6 +125,11 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 	state.UnconfinedNetwork = ls.UnconfinedNetwork
 	state.Runtime = ClassifyRuntime(details)
 	state.SkillMountsKnown = true
+	currentBrowserSet := browserbridge.Source()
+	boundBrowserSet := browserMountSource(details)
+	state.BrowserMountKnown = spaceenv.Native() && currentBrowserSet != ""
+	state.BrowserMountVerified = browserbridge.VerifyBound(boundBrowserSet)
+	state.BrowserMountCurrent = state.BrowserMountVerified && boundBrowserSet == currentBrowserSet
 	_, newRuntime := openShellRuntimeEvidence(details)
 	newRuntime = newRuntime && state.Runtime.Mode == RuntimeModeConfined
 	workdirMount, err := liveWorkdirMount(details)
@@ -157,6 +163,8 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			state.ObservationEnabled = true
 		case m.Destination == operator.HelperMount:
 		case m.Destination == operator.CodexSkill, m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill: // Legacy direct skill mounts.
+		case isManagedBrowserMount(m):
+			// Controller-owned pair, never a user declaration mount.
 		case isBoxSkillMount(m):
 			state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case !c.Privileged && m.Destination == boxcache.Target:
@@ -300,6 +308,9 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := ValidateCacheDeclaration(c); err != nil {
 		return err
 	}
+	if err := ValidateBrowserDeclaration(c); err != nil {
+		return err
+	}
 	if c.Workdir.MountSource() == "" {
 		return errors.New("workdir is required to create an agentbox; the CLI fills this in at create time")
 	}
@@ -367,6 +378,9 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := addBoxSkillMounts(c, enabled, &runOpts); err != nil {
 		return err
 	}
+	if err := addBrowserMount(ctx, c, &runOpts); err != nil {
+		return err
+	}
 	var endpoint operator.Endpoint
 	if enabled {
 		endpoint, err = operator.Provision(ctx, c.Name)
@@ -398,6 +412,9 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 // create-only nerdctl property (image, resources, mounts, ...)
 // changed.
 func (a LiveApplier) Recreate(ctx context.Context, c *Config, policy []byte) error {
+	if _, err := prepareBrowserMount(ctx, c); err != nil {
+		return err
+	}
 	if err := a.Client.RequireWorkloadPool(ctx); err != nil {
 		return err
 	}

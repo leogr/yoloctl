@@ -50,6 +50,9 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if err := addBoxSkillMounts(c, operatorEnabled, &options); err != nil {
 		return err
 	}
+	if err := addBrowserMount(ctx, c, &options); err != nil {
+		return err
+	}
 	if err := addCacheRunOptions(c, &options); err != nil {
 		return err
 	}

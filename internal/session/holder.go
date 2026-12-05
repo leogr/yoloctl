@@ -50,9 +50,10 @@ type HolderOptions struct {
 	// each agent-set title: the agent icon when the template shows
 	// {agent-icon}. Empty strips nothing.
 	TitleStrip string
-	// HostIntegration installs a session-scoped confined browser helper and
-	// accepts image uploads. Host clients retain all desktop authorization.
+	// HostIntegration enables the optional mounted browser bridge and
+	// sandbox image uploads. Host clients retain all desktop authorization.
 	HostIntegration bool
+	BrowserMount    bool // the controller verified this run has its packaged read-only peers
 	// Canonical host workdir for optional image reuse; empty for ephemeral boxes.
 	HostWorkdir string
 	// Run is the box container run whose processes the browser reply
@@ -197,6 +198,8 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 		h.reuse = func(ctx context.Context, probe imageProbe) (string, error) {
 			return images.reuse(ctx, opts.HostWorkdir, probe)
 		}
+	}
+	if opts.HostIntegration && opts.BrowserMount {
 		bridge, err := h.startBrowserBridge(client)
 		if err != nil {
 			logf("browser integration unavailable: %v", err)

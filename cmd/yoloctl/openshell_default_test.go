@@ -104,7 +104,7 @@ func TestReconcileUsesDeclaredHelperOnlyForAllocation(t *testing.T) {
 		for _, action := range []string{"in-sync", "restart", "add-port", "remove-port", "create", "recreate"} {
 			t.Run(string(family)+"/"+action, func(t *testing.T) {
 				decl := *cfg
-				actual := agentbox.ActualState{Exists: true, Image: image, ReadOnlyWD: !decl.WorkdirWritable(), PolicyContent: policy}
+				actual := agentbox.ActualState{Exists: true, Image: image, ReadOnlyWD: !decl.WorkdirWritable(), PolicyContent: policy, BrowserMountVerified: true}
 				actual.InstalledHelper = "go"
 				if family == "go" {
 					actual.InstalledHelper = "rust"
