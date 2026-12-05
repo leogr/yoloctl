@@ -338,7 +338,14 @@ existing behavior is the bar. When a component is ported to another language,
 parity means its product behaviour: the inputs, outputs, files and effects
 that yoloctl or the person depend on. Do not reproduce the old language's
 runtime artifacts, such as its errors, limits, locale handling or formatting
-quirks. Any guarantee, proof or check beyond what the
+quirks. Product code, meaning what yoloctl ships or runs for the person, is
+written in Go or Rust: Go for the main executable, Rust usually for a small,
+self-contained binary, especially where performance matters. Other languages
+in product code need leogr's explicit exception. Standing exceptions: shell,
+where a container entrypoint, a launcher or an image build step needs it;
+JavaScript for OpenCode plugins, which OpenCode loads only in JavaScript; Zig
+for the Ghostty terminal bridge. Tests and maintenance tools may use another
+language when it helps. Any guarantee, proof or check beyond what the
 current implementation provides needs leogr's explicit approval, with its cost
 shown, before plans, contracts or reviews may make it a requirement.
 Choose the simplest design first, and add a limit, timeout, cap or guard only
