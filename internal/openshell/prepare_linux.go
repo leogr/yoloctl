@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -127,11 +126,11 @@ func prepareNative(ctx context.Context, in BootstrapInput, release QualifiedRele
 	if err != nil {
 		return prepared, err
 	}
-	err = publishPrivateOnce(containerRoot, "origin.json", originRaw, 0, 0)
-	if err != nil && !errors.Is(err, os.ErrExist) {
+	originCreated, err := ensureOrigin(containerRoot, originRaw, 0, 0)
+	if err != nil {
 		return prepared, err
 	}
-	if err == nil && strictSource {
+	if originCreated && strictSource {
 		// The creating build records that this box's supervisor runs the fixed
 		// launcher as its main process (stop-box route M-b, section 2). A box
 		// created before has no such record; later builds never add one.
@@ -179,39 +178,6 @@ func prepareNative(ctx context.Context, in BootstrapInput, release QualifiedRele
 		return prepared, readErr
 	}
 	generation := bootstrap.descriptor.Generation
-	generations := filepath.Join(containerRoot, "generations")
-	created, err := freshGenerationDirectory(generations, generation)
-	if !created {
-		return prepared, err
-	}
-	generationRoot := filepath.Join(generations, generation)
-	published := false
-	defer func() {
-		if err != nil && !published {
-			// The directory was freshly created above, is protected by root's
-			// private parent, and was never selected or exposed to a workload.
-			cleanup := os.RemoveAll(generationRoot)
-			if cleanup == nil {
-				cleanup = atomicfile.SyncDir(generations)
-			}
-			if cleanup != nil {
-				err = errors.Join(err, cleanup)
-			}
-		}
-	}()
-	if err != nil {
-		return prepared, err
-	}
-	for _, directory := range []struct {
-		name     string
-		uid, gid int
-	}{
-		{"boundary", int(in.UID), int(in.GID)}, {"supervisor", int(SupervisorUID), int(SupervisorGID)}, {"status", 0, 0},
-	} {
-		if err = safepath.PrivateDirectory(generationRoot, directory.name, directory.uid, directory.gid); err != nil {
-			return prepared, err
-		}
-	}
 	boundaryJSON, err := json.Marshal(bootstrap.boundary)
 	if err != nil {
 		return prepared, err
@@ -232,11 +198,12 @@ func prepareNative(ctx context.Context, in BootstrapInput, release QualifiedRele
 	}
 	record := RuntimeRecord{Launch: launch, Generation: generation, SessionID: bootstrap.descriptor.SessionID, Artifacts: artifacts,
 		Files: map[string]string{}, SSHHostPublicKey: string(bootstrap.sshPublicKey)}
-	for _, file := range []struct {
-		name     string
-		body     []byte
-		uid, gid int
-	}{
+	directories := []generationEntry{
+		{name: "boundary", uid: int(in.UID), gid: int(in.GID)},
+		{name: "supervisor", uid: int(SupervisorUID), gid: int(SupervisorGID)},
+		{name: "status", uid: 0, gid: 0},
+	}
+	files := []generationEntry{
 		{"boundary/bootstrap.json", boundaryJSON, int(in.UID), int(in.GID)},
 		{"boundary/server.crt", bootstrap.certificate, int(in.UID), int(in.GID)},
 		{"boundary/server.key", bootstrap.privateKey, int(in.UID), int(in.GID)},
@@ -245,36 +212,16 @@ func prepareNative(ctx context.Context, in BootstrapInput, release QualifiedRele
 		{"supervisor/policy.yaml", policy, int(SupervisorUID), int(SupervisorGID)},
 		{"supervisor/sandbox-policy.rego", rego, int(SupervisorUID), int(SupervisorGID)},
 		{"status/activation.key", activationKey, 0, 0},
-	} {
-		if err = safepath.WriteFileOwned(generationRoot, file.name, file.body, 0o600, file.uid, file.gid); err != nil {
-			return prepared, err
-		}
+	}
+	for _, file := range files {
 		record.Files[file.name] = sha256Hex(file.body)
 	}
-	if err = record.Validate(release, helperSHA256); err != nil {
-		return prepared, err
-	}
-	recordRaw, err := json.Marshal(record)
-	if err != nil {
-		return prepared, err
-	}
-	if err = safepath.WriteFileOwned(generationRoot, "record.json", recordRaw, 0o600, 0, 0); err != nil {
-		return prepared, err
-	}
-	if err = atomicfile.SyncDir(generationRoot); err != nil {
-		return prepared, err
-	}
-	if err = ctx.Err(); err != nil {
-		return prepared, err
-	}
-	// current.json is the last publication, after every credential and its
-	// parent have been fsynced. A lost directory fsync retains the generation
-	// for receipt reconciliation; it never deletes possibly selected material.
-	err = safepath.WriteFileOwned(containerRoot, "current.json", recordRaw, 0o600, 0, 0)
-	var uncertain *atomicfile.CommitError
-	if err == nil || errors.As(err, &uncertain) {
-		published = true
-	}
+	generationRoot, err := selectFreshGeneration(ctx, nativeGenerationIO(), containerRoot, generation, directories, files, 0, 0, func() ([]byte, error) {
+		if err := record.Validate(release, helperSHA256); err != nil {
+			return nil, err
+		}
+		return json.Marshal(record)
+	})
 	if err != nil {
 		return prepared, err
 	}
@@ -290,10 +237,13 @@ func freshGenerationDirectory(parent, name string) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = unix.Close(fd) }()
+	// No fsync here: writeGeneration syncs the parent with the generation's
+	// directory chain, before the record and long before any selection. A
+	// created directory therefore always comes with a nil error.
 	if err = unix.Mkdirat(fd, name, 0o700); err != nil {
 		return false, err
 	}
-	return true, unix.Fsync(fd)
+	return true, nil
 }
 
 // Validate checks the record's complete nonsecret contract. This does not
