@@ -1,6 +1,6 @@
 # OpenCode conversation resume
 
-Verification: `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; the Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; the runtime snapshot on `353c7c89b56a62abd57541c68bba4723c9011d01` and accompanying changes. The stock CLI smoke uses
+Verification: `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; the Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; the runtime snapshot on `353c7c89b56a62abd57541c68bba4723c9011d01` and accompanying changes; the new-session retirement and the delivery plugin's resume root on `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes. The stock CLI smoke uses
 OpenCode v1.19.6 with a local synthetic provider. [13](#source-13)
 
 [FACT] Managed OpenCode starts the default full TUI without an ID on its
@@ -47,6 +47,12 @@ shows “OpenCode selection cannot be saved for managed resume.” The prompt
 reports carry identity. A separate [foreground snapshot](opencode-observation.md)
 supplies state, model, effort, context and version for the paired root. [7](#source-7) [8](#source-8) [9](#source-9) [10](#source-10) [11](#source-11)
 
+[FACT] `--new-session` retires a record that has only a launch, too: a
+learn launch has no assigned or current root until its first report is
+folded, and that report may already be in the observation file. Retiring
+the launch leaves the next start nothing of it to fold, so it starts fresh
+with the declared arguments. [22](#source-22) [23](#source-23)
+
 [FACT] The session record keeps its active ID format and each previous
 entry's format. Omitted format means UUID, including records from older
 builds. Only the matching current box, agent, account and format supply argv.
@@ -67,7 +73,7 @@ records. [4](#source-4) [12](#source-12) [14](#source-14)
 3. <a id="source-3"></a> [Record scope](../../internal/agentsession/launch.go#L49) — matching and retirement.
 4. <a id="source-4"></a> [Launch and ownership scan](../../cmd/yoloctl/session_identity.go#L238) — inventory checks and dispatch.
 5. <a id="source-5"></a> [Feature composition](../../internal/features/opencode_observe.go#L35) — installs both plugins, the default TUI config and the OpenCode reporter link.
-6. <a id="source-6"></a> [Shared launch config](../../cmd/yoloctl/opencode_launch.go#L13) — preserving existing launch settings.
+6. <a id="source-6"></a> [Shared launch config](../../cmd/yoloctl/opencode_launch.go#L18) — preserving existing launch settings.
 7. <a id="source-7"></a> [Server hook](../../internal/features/opencode-resume-server.mjs#L1) — native prompt evidence.
 8. <a id="source-8"></a> [TUI reporter](../../internal/features/opencode-resume-tui.mjs#L1) — live route tracking.
 9. <a id="source-9"></a> [Foreground verification](../../internal/features/opencode-resume-foreground.mjs#L3) — selection and exact root check.
@@ -78,8 +84,10 @@ records. [4](#source-4) [12](#source-12) [14](#source-14)
 14. <a id="source-14"></a> [Compatible controller selection](controller-update-sessions.md) — recovery with existing records.
 15. <a id="source-15"></a> [Observation admission](../../cmd/yoloctl/session_observe.go#L168-L200) — observation bind and generation.
 16. <a id="source-16"></a> [Profile reporter](../../internal/agentprofile/builtin/opencode.yaml#L80) — names the feature that installs the reporters.
-17. <a id="source-17"></a> [Launch regression](../../cmd/yoloctl/opencode_test.go#L209) — reporter config requires observation and the declared feature.
+17. <a id="source-17"></a> [Launch regression](../../cmd/yoloctl/opencode_test.go#L210) — reporter config requires observation and the declared feature.
 18. <a id="source-18"></a> [Shared link installer](../../internal/features/agent_observe.go#L125-L138) — `agentObserveLinks`: directories, one link per entry point to `AgentObserveProgram`, then the feature's files.
 19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L50-L83) — recipe changes select a new tag.
 20. <a id="source-20"></a> [OpenCode writer mode](../../helpers/agent-observe/src/opencode.rs#L14-L142) — `opencode_id`, `hook`: prompt and runtime envelope checks and the shared `writer::write`; `TestAgentObserveOpenCode` in reporter_linux_test.go.
 21. <a id="source-21"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L271-L289) — resolves image drift before admitting a fresh managed launch.
+22. <a id="source-22"></a> [New-session retirement](../../cmd/yoloctl/session_identity.go#L399-L423) — `retireForNewSession`.
+23. <a id="source-23"></a> [Restart regression](../../cmd/yoloctl/opencode_test.go#L345) — an unfolded learned root after `applySessionStart` with a new session.

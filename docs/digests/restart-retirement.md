@@ -58,11 +58,11 @@ which the agentbox tests cover. No live VM measurement is established by them.
 
 ## Sources
 
-1. <a id="source-1"></a> [Restart stop](../../cmd/yoloctl/agentbox.go#L2530-L2535) — `stopAgentboxRuntimeRetiring`; `stopAgentboxRuntimeRetiringParts` follows.
+1. <a id="source-1"></a> [Restart stop](../../cmd/yoloctl/agentbox.go#L2532-L2537) — `stopAgentboxRuntimeRetiring`; `stopAgentboxRuntimeRetiringParts` follows.
 2. <a id="source-2"></a> [Caller stop](../../cmd/yoloctl/openshell_stop_native.go#L14-L59) — `tryNativeAgentboxStop`, `completeNativeCallerStopRetiring`; `stopManagedAgentboxContainerRetiring` in managed_applier.go at L304–L308.
 3. <a id="source-3"></a> [Applier](../../internal/agentbox/openshell_stop.go#L20-L43) — `StopRetiring`; `Stop` delegates to it.
 4. <a id="source-4"></a> [Native stop](../../internal/agentbox/openshell_stop_linux.go#L25-L34) — `stopNativeRuntimeRetiring`; `stopNativeRuntimeMode` writes the selected run after its route succeeds at L290–L292.
-5. <a id="source-5"></a> [Handoff](../../cmd/yoloctl/agentbox.go#L2682-L2693) — restart passes the retirement to `startAgentboxCore`'s context.
+5. <a id="source-5"></a> [Handoff](../../cmd/yoloctl/agentbox.go#L2684-L2695) — restart passes the retirement to `startAgentboxCore`'s context.
 6. <a id="source-6"></a> [Transport](../../internal/agentbox/openshell_retirement.go#L9-L86) — `NativeRetirement`, `WithNativeRetirement`, `HasNativeRetirement`, `RestartTargetChanged`, `takeNativeRetirement`; taken in `startNativeStoppedGenerationWithCheckpoint` at openshell_generation_start_linux.go L36–L38.
 7. <a id="source-7"></a> [First lookup](../../cmd/yoloctl/agentbox.go#L844-L851) — `startAgentboxCore`; `checkRestartTarget` at L2509–L2528; legacy and non-native refusals at L886–L893 and L913–L916.
 8. <a id="source-8"></a> [Target check](../../internal/agentbox/openshell_retirement_linux.go#L42-L66) — `CheckRestartTarget`.

@@ -95,6 +95,6 @@ Lima behavior. [5](#source-5) [9](#source-9)
 7. <a id="source-7"></a> [Native backend](../../internal/controller/image_backend.go#L223) — `Build`, `classifyImageSolveError`.
 8. <a id="source-8"></a> [Jobs](../../internal/controller/image_jobs.go#L217) — `acquireWithProgress`, `run` (job steps at L554-L556 and L673-L687), `endSteps`, unchanged `leave` and `abandonLocked`.
 9. <a id="source-9"></a> [View regression](../../cmd/yoloctl/controller_view_prepare_test.go#L1) — inherited view and queued input across preparation.
-10. <a id="source-10"></a> [Interactive client](../../cmd/yoloctl/controller_client.go#L405-L626) — `callControllerTerminal`, raw mode, stderr adapter, Logger routing and unmodified view/stdout routing.
+10. <a id="source-10"></a> [Interactive client](../../cmd/yoloctl/controller_client.go#L402-L623) — `callControllerTerminal`, raw mode, stderr adapter, Logger routing and unmodified view/stdout routing.
 11. <a id="source-11"></a> [Raw terminal diagnostics](../../cmd/yoloctl/controller_stderr.go#L8-L79) — `rawTerminalStderr.Write`, newline and partial-write handling.
 12. <a id="source-12"></a> [Host record routing](../../internal/controller/client.go#L70) — `clientLogStreams`; steps block in pkg/prettylog/stepview.

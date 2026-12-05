@@ -947,6 +947,7 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 			if err := applySessionStart(lock, tracking, true, newSession, errw); err != nil {
 				return err
 			}
+			connectStartedChatParticipantFn(ctx, cfg, errw)
 			return autoupdate(ctx)
 		}
 		if resultPolicy {
@@ -989,6 +990,7 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 		if err := applySessionStart(lock, tracking, stopped, newSession, errw); err != nil {
 			return err
 		}
+		connectStartedChatParticipantFn(ctx, cfg, errw)
 		return autoupdate(ctx)
 	}
 	if resultPolicy {
@@ -2949,6 +2951,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
 			return err
 		}
+		connectStartedChatParticipantFn(ctx, cfg, errw)
 		if !noAutoupdate {
 			if err := autoupdateAgentboxIfNeeded(ctx, c, name, cfg.Agent, updated); err != nil {
 				return fmt.Errorf("autoupdate %s: %w", name, err)

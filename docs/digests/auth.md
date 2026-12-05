@@ -102,7 +102,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L81) — authoritative consumer matching.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L222) — show, edit, deletion, secret commands.
 8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L216-L249) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
-9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L237) — native import and profile digest validation.
+9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L236) — native import and profile digest validation.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L226) — caller secret capture and local editor.
 
 11. <a id="source-11"></a> [Gemini adapter](gemini.md) — shipped profile and upstream auth selection.

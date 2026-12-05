@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, realpath, rmdir, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,12 @@ const clientState = join(storeRoot, "space");
 const recipe = "/usr/local/share/yoloctl/opencode-chat-delivery/README.md";
 const sink = fileURLToPath(new URL("./sink.mjs", import.meta.url));
 const aircArgs = ["--state-dir", storeRoot];
+// The chosen conversation survives restart and recreate on the box's own
+// cache mount; a copied, destroyed or cleared box has none.
+const savedChoice = join("@box-cache-dir@", "opencode-airc-listener.json");
+const connect = 'airc connect space --config "$YOLOCTL_CHAT_CONFIG"';
+const picker = "After changing models in the picker, send one normal prompt in this conversation. " +
+  "The next chat delivery uses its saved model.";
 
 function settings(agent, providerID, modelID, variant) {
   if (typeof agent !== "string" || !agent || typeof providerID !== "string" || !providerID ||
@@ -36,7 +42,106 @@ function data(reply, explanation) {
   return reply.data;
 }
 
-export default async function ({ client }) {
+// explain renders a failure as the text the agent sees: AIRC's own
+// diagnostic (printed as "! …") when there is one, with its remedy.
+// A stopped client: AIRC's "! session space is stopped" diagnostic, or the
+// status of an explicitly disconnected client, which starts "stopped;".
+function explain(error) {
+  const output = `${error?.stdout ?? ""}\n${error?.stderr ?? ""}`;
+  const diagnostic = [...output.matchAll(/^! (.+)$/gm)].at(-1)?.[1];
+  if (error?.stopped || /session space is stopped/.test(diagnostic ?? "")) {
+    return `The AIRC client space is stopped. Run ${connect}, then call airc_listen_here again.`;
+  }
+  const reason = diagnostic ?? (error instanceof Error ? error.message : String(error));
+  return `${reason} Then call airc_listen_here again.`;
+}
+
+// Every read, compare and write of the saved choice holds one exclusive
+// flock on a lock file beside it, across all OpenCode workers in the box.
+// Node has no flock, so a util-linux flock process holds it: once cat echoes
+// the probe byte, the lock is held; closing cat's input releases it, and so
+// does the end of this process.
+const choiceLock = `${savedChoice}.lock`;
+
+async function withChoiceLock(action) {
+  await mkdir(dirname(savedChoice), { recursive: true, mode: 0o700 });
+  const holder = spawn("flock", ["--exclusive", choiceLock, "cat"], { stdio: ["pipe", "pipe", "pipe"] });
+  const exited = new Promise(resolve => holder.once("close", (code, signal) => resolve({ code, signal })));
+  holder.on("error", () => {});
+  let stderr = "";
+  holder.stderr.setEncoding("utf8").on("data", chunk => { stderr = (stderr + chunk).slice(-1024); });
+  const locked = new Promise(resolve => holder.stdout.once("data", () => resolve(true)));
+  holder.stdin.write("x");
+  const acquired = await Promise.race([locked, exited.then(() => false)]);
+  try {
+    if (!acquired) {
+      const { code, signal } = await exited;
+      throw new Error(`The saved listener choice could not be locked (${signal ? `signal ${signal}` : `exit code ${code}`}${stderr ? `: ${stderr.trim()}` : ""}).`);
+    }
+    return await action();
+  } finally {
+    holder.stdin.end();
+    await exited;
+  }
+}
+
+async function loadChoice() {
+  let text;
+  try {
+    text = await readFile(savedChoice, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  }
+  let saved;
+  try {
+    saved = JSON.parse(text);
+  } catch {
+    saved = undefined;
+  }
+  if (typeof saved?.root !== "string" || !saved.root || typeof saved.directory !== "string" || !saved.directory) {
+    throw Object.assign(new Error(`${savedChoice} does not name a conversation and a directory.`), { malformed: true });
+  }
+  return saved;
+}
+
+// saveChoice publishes this binding as the box's saved choice, under the lock.
+async function saveChoice(job) {
+  await withChoiceLock(async () => {
+    const temporary = `${savedChoice}.${process.pid}.tmp`;
+    await unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; });
+    const file = await open(temporary, "wx", 0o600);
+    try {
+      await file.writeFile(JSON.stringify({ root: job.root, directory: job.directory }) + "\n");
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(temporary, savedChoice);
+  });
+}
+
+// forgetChoice removes the saved choice, under the lock, only when it names
+// this root and directory, and reports whether it did. No saved choice
+// returns false. A malformed choice can restore nothing and is removed; a
+// read error is thrown.
+async function forgetChoice(root, directory) {
+  return withChoiceLock(async () => {
+    let saved;
+    try {
+      saved = await loadChoice();
+    } catch (error) {
+      if (!error.malformed) throw error;
+      await unlink(savedChoice);
+      return true;
+    }
+    if (!saved || saved.root !== root || saved.directory !== directory) return false;
+    await unlink(savedChoice);
+    return true;
+  });
+}
+
+export default async function ({ client, directory }) {
   let binding;
   let disposed = false;
 
@@ -135,7 +240,12 @@ export default async function ({ client }) {
     await once(job.server, "listening");
     job.signal.throwIfAborted();
     job.child = spawn("airc", [...aircArgs, "subscribe", "space", "--wake", "mentions", "--sink-timeout", "0",
-      "--", "node", sink, filename], { stdio: "ignore" });
+      "--", "node", sink, filename], { stdio: ["ignore", "pipe", "pipe"] });
+    // Keep the subscriber's last diagnostic lines for an arming failure.
+    job.output = "";
+    for (const stream of [job.child.stdout, job.child.stderr]) {
+      stream.setEncoding("utf8").on("data", chunk => { job.output = (job.output + chunk).slice(-4096); });
+    }
     job.exited = new Promise(resolve => job.child.once("close", (code, signal) => resolve({ code, signal })));
     job.child.on("error", () => {});
     void job.exited.then(({ code, signal }) => {
@@ -144,7 +254,8 @@ export default async function ({ client }) {
         if (job.listening) {
           toast(`AIRC listening ended (${outcome}). Check airc status space and use airc deliveries space --show ID to read any pending batch.`);
         } else {
-          job.armingError = new Error(`The AIRC subscriber ended before arming (${outcome}). Check airc status space.`);
+          job.armingError = Object.assign(new Error(`The AIRC subscriber ended before arming (${outcome}). Check airc status space.`),
+            { stdout: job.output });
         }
       }
       return close(job);
@@ -152,15 +263,22 @@ export default async function ({ client }) {
     for (;;) {
       job.signal.throwIfAborted();
       const { stdout } = await run("airc", [...aircArgs, "status", "space"], { signal: job.signal });
+      if (stdout.startsWith("stopped;")) throw Object.assign(new Error("The AIRC client space is stopped."), { stopped: true });
       const consumer = /^delivery consumer: (.+)$/m.exec(stdout)?.[1];
       if (!consumer) throw new Error("Check that the box is enrolled and that airc status space works.");
       if (consumer.startsWith(`subscribe pid=${job.child.pid} `)) break;
-      if (consumer !== "none") throw new Error("Another AIRC consumer already holds this client.");
+      if (consumer !== "none") throw new Error(`Another AIRC consumer already holds this client (${consumer}).`);
       await sleep(100, undefined, { signal: job.signal });
     }
     job.signal.throwIfAborted();
     job.listening = true;
-    return `Listening in ${job.root} (${describe(selected)}). Recipe ${recipe}`;
+    let kept = "";
+    try {
+      await saveChoice(job);
+    } catch (error) {
+      kept = ` This choice could not be saved for a restart (${error.message}).`;
+    }
+    return `Listening in ${job.root} (${describe(selected)}).${kept} ${picker} Recipe ${recipe}`;
   }
 
   async function listen(context) {
@@ -193,25 +311,101 @@ export default async function ({ client }) {
     }
   }
 
+  // A resumed launch names its root; only that root, in this directory,
+  // gets the listener chosen before the restart back. A fresh launch names
+  // none and stays disarmed.
+  const resumed = process.env.YOLOCTL_OPENCODE_RESUME_ID;
+  // An explicit Stop in the resumed root supersedes a restore still pending.
+  let restoreStopped = false;
+  // A startup restore runs before the TUI connects, and a toast sent then is
+  // lost. Its warning is shown once both are known, in either order: the
+  // restore failed, and the TUI showed an event (the first prompt or the
+  // first idle session).
+  let startupWarning;
+  let tuiVisible = false;
+  function warnAtStartup(message) {
+    if (restoreStopped) return;
+    startupWarning = message;
+    if (tuiVisible) showStartupWarning();
+  }
+  function tuiShown() {
+    tuiVisible = true;
+    showStartupWarning();
+  }
+  function showStartupWarning() {
+    if (startupWarning === undefined) return;
+    const message = startupWarning;
+    startupWarning = undefined;
+    toast(message);
+  }
+  async function restore() {
+    let saved;
+    try {
+      saved = await withChoiceLock(loadChoice);
+    } catch (error) {
+      warnAtStartup(`The saved AIRC listener choice could not be read (${error.message}). Call airc_listen_here in the conversation that should receive mentions.`);
+      return;
+    }
+    if (restoreStopped || !saved || saved.root !== resumed || saved.directory !== directory || disposed || binding) return;
+    try {
+      await listen({ sessionID: saved.root, directory: saved.directory });
+    } catch (error) {
+      warnAtStartup(`AIRC listening was not restored in ${saved.root}. ${explain(error)}`);
+    }
+  }
+  if (resumed) void restore();
+
   return {
     tool: {
       airc_listen_here: {
         description: "Listen for AIRC mentions in this OpenCode root conversation.",
         args: {},
-        execute: (_args, context) => listen(context),
+        async execute(_args, context) {
+          try {
+            const reply = await listen(context);
+            startupWarning = undefined;
+            return reply;
+          } catch (error) {
+            return `AIRC listening is not active. ${explain(error)}`;
+          }
+        },
       },
       airc_stop_listening: {
         description: "Stop the AIRC listener in this conversation. Leave any pending batch in AIRC.",
         args: {},
         async execute(_args, context) {
-          if (!binding) return "This OpenCode worker has no AIRC listener.";
-          if (binding.root !== context.sessionID || binding.directory !== context.directory) {
-            throw new Error(`Stop AIRC listening from the bound conversation ${binding.root}.`);
+          if (context.sessionID === resumed && context.directory === directory) {
+            restoreStopped = true;
+            startupWarning = undefined;
           }
-          await close(binding);
-          return "AIRC listening stopped. Check airc deliveries space for a pending batch.";
+          try {
+            if (binding && (binding.root !== context.sessionID || binding.directory !== context.directory)) {
+              return `AIRC listening continues. Stop it from the bound conversation ${binding.root}.`;
+            }
+            const listening = binding;
+            if (listening) await close(listening);
+            let forgotten;
+            try {
+              forgotten = await forgetChoice(context.sessionID, context.directory);
+            } catch (error) {
+              return `${listening ? "AIRC listening stopped, but" : "This OpenCode worker has no AIRC listener, and"} the saved listener choice could not be checked (${error instanceof Error ? error.message : String(error)}). It may be restored after a restart; remove ${savedChoice} if it should not be.`;
+            }
+            if (!listening) {
+              return forgotten ? "This OpenCode worker has no AIRC listener. No listener is restored after a restart." :
+                "This OpenCode worker has no AIRC listener.";
+            }
+            return "AIRC listening stopped and is not restored after a restart. Check airc deliveries space for a pending batch.";
+          } catch (error) {
+            return `AIRC listening could not be stopped cleanly: ${error instanceof Error ? error.message : String(error)}`;
+          }
         },
       },
+    },
+    async event({ event }) {
+      if (event?.type === "session.idle") tuiShown();
+    },
+    async "chat.message"() {
+      tuiShown();
     },
     async dispose() {
       disposed = true;

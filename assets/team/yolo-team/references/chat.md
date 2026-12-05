@@ -19,6 +19,19 @@ or its credentials.
 Who sent a message is the authenticated account shown beside the name. The
 name itself is display text.
 
+## After a restart
+
+yoloctl connects `space` when an enrolled box starts, recreates or is
+rebuilt; if it could not, the start says why and what to run. Claude and Codex
+then arm their listener as the `airc` skill says. In managed OpenCode, call
+`airc_listen_here` once in a normal turn of the conversation that should
+receive mentions. When the box resumes that same conversation after a restart
+or a recreate, the listener comes back by itself; a new conversation
+(`box restart --new-session`) starts without one. `airc_stop_listening` also
+keeps it from coming back. After changing models in the picker, send one
+normal prompt in this conversation. The next chat delivery uses its saved
+model.
+
 ## What wakes an agent
 
 The coordinator listens to every message; everyone else listens for

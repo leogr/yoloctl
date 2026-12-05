@@ -110,6 +110,7 @@ The root README.md describes the latest tagged release; change it only when prep
 | What model, effort, context, state and failure reasons do chat participants show? | [TUI](specs/tui.md) | [Participant model and effort](digests/chat-participant-runtime.md), [agent state](digests/agent-state.md) |
 | How can optional AIRC delivery reach a busy Codex turn, and what prevents uncertain replay? | [Sessions](specs/sessions.md) | [AIRC packaging](digests/airc.md), [upstream delivery contracts](digests/airc-upstream.md) |
 | How does managed OpenCode receive AIRC mentions in its own conversation? | [Chat setup](airc.md) | [OpenCode chat delivery](digests/opencode-chat-delivery.md) |
+| What does a box start connect in chat, and what does box copy say about chat? | [Chat setup](airc.md), [Lifecycle](specs/lifecycle.md) | [Chat connect at start and on copy](digests/chat-start-connect.md) |
 | How do shared `m:` and `msgid:` references preview unloaded messages, and why is an `@N` number plain text? | [TUI](specs/tui.md) | [Chat message references](digests/chat-references.md) |
 | What does a click on a message reference show when the message is older than the chat holds, and where does Esc return? | [TUI](specs/tui.md) | [Chat jumps to messages](digests/chat-jumps.md) |
 | How do the chat's back and forward chips, keys and lists work after a jump? | [TUI](specs/tui.md) | [Chat back and forward](digests/chat-back-forward.md) |

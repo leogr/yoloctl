@@ -807,7 +807,7 @@ func resolveSessionArgv(_ string, cfg *agentbox.Config) ([]string, error) {
 	}
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
-	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false), argv), nil
+	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv), nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring

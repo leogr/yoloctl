@@ -126,8 +126,7 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		if err != nil {
 			return true, err
 		}
-		_, err = os.Stdout.Write(raw)
-		return true, err
+		return true, json.NewEncoder(os.Stdout).Encode(copySourceDocument{Manifest: raw, Chat: sourceChatEnrollment(req.Space, cfg)})
 	}
 	if req.Method == "account.auth.import" {
 		return true, applyControllerAuthImport(ctx, req)

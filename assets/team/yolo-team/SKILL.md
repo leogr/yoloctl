@@ -67,6 +67,11 @@ you were granted or which team you belong to.
 | request, run or hand back a stage for a build, test or demo | [references/stage.md](references/stage.md) |
 | start, stop, inspect or drive another box | the separate `yolo-space-operator` skill. It is present only in a box that was given that authority; a `yoloctl` command on the path is not a grant |
 
+**Chat stopped?** yoloctl connects your chat client when an enrolled box
+starts. If `airc status space` says the session `space` is stopped, run
+`airc connect space --config "$YOLOCTL_CHAT_CONFIG"`, then arm your listener
+again as [references/chat.md](references/chat.md) says for your agent.
+
 Nothing else needs reading first. A chat being configured, or a role you were
 given, does not mean every page applies to the task in front of you.
 

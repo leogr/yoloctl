@@ -158,8 +158,12 @@ ordinary registration failure (433).
 
 Managed OpenCode installs its delivery plugin with `yolo.chat.skill`. After
 connecting `space`, call `airc_listen_here` in a normal turn in the intended
-conversation, including after a restart. `airc status space` shows the named
-client's delivery consumer. The listener submits each mention batch to the
+conversation. The box's cache keeps that choice: a restart or recreate that
+resumes the same conversation arms it again, a fresh conversation
+(`--new-session`) or a copy does not, and `airc_stop_listening` clears it. A
+failed tool call or restore shows its reason and remedy. After changing models
+in the picker, send one normal prompt; the next delivery uses its saved model.
+`airc status space` shows the named client's delivery consumer. The listener submits each mention batch to the
 bound root with synchronous `session.prompt`, including during an active turn.
 A successful SDK return lets AIRC accept the batch. A request failure leaves
 it pending and stops delivery. The tool gives the recipe for stopping and
@@ -194,7 +198,7 @@ for the participant's current state:
 | Running, new enrollment or bind drift | The same combined command, with explicit replacement intent and a saved continuity handoff. |
 | Running, enrolled and bound; client stopped | `chat connect BOX --client space`; no replacement. |
 | Matching client connected | Keep it. Inspect `airc status` in the box; repeating `connect` is refused, not an ensure. |
-| Stopped, enrolled, in sync | `box start BOX --no-attach`, then connect. `--recreate` leaves an in-sync stopped container stopped. |
+| Stopped, enrolled, in sync | `box start BOX --no-attach`; the start connects `space`. `--recreate` leaves an in-sync stopped container stopped. |
 | Operator enrolling itself | Settings first, self-enroll without `--recreate` last, then peer replacement below. |
 | Missing or stopped privileged box | Host launch; an operator may only continue a verified running privileged launch. |
 | Unknown runtime, identity or binds, or an uncertain reply | Stop the sequence and inspect; never infer absence or retry from an error. |
@@ -203,6 +207,15 @@ Pass `--mount` an absolute host source. An operator's `/workdir` alias works
 only under its own granted binds; an unmapped alias is refused, which does not
 prove that a host grant is missing. `--manifest-only` saves the declaration
 and skips the live-grant preflight, so it is not a read-only probe.
+
+A box start, restart, recreate, rebuild or reconcile that starts or replaces
+an active enrolled participant connects its `space` client once, before its
+agent starts, with the same checks as `chat connect`. A recreation requested by
+`chat enroll --recreate` leaves connecting to its `--connect`. A failure leaves the box running and shows
+the reason and remedy once; only a room that did not answer adds `chat connect
+BOX`. An explicit disconnect lasts until the box's next start. `box copy` of an
+enrolled box copies no enrollment or channel access; it says so and shows the
+`chat enroll` and `chat channel add` commands for the copy.
 
 Standalone `yoloctl chat connect worker --client space` uses the participant's
 private config and default box-local AIRC state. `chat disconnect worker

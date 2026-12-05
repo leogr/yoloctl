@@ -72,4 +72,4 @@ surviving recreation. [4](#source-4) [8](#source-8) [9](#source-9)
 6. <a id="source-6"></a> [Native helper](../../internal/accountstate/guest.py#L1-L415) — auth_read/auth_status, account ownership and atomic no-follow writes.
 7. <a id="source-7"></a> [Native regressions](../../internal/accountstate/testdata/test_guest.py#L1-L448) — formats, bounds, links, private classifications and imported-directory ownership.
 8. <a id="source-8"></a> [Import shape](../../cmd/yoloctl/account_auth_anthropic.go#L1-L207) — bounded source reads, selection and destination validation.
-9. <a id="source-9"></a> [Controller import](../../cmd/yoloctl/controller_documents.go#L288) — applyControllerAuthImport, digest, scope and consumers; CLI help in `account_auth.go` states preservation order.
+9. <a id="source-9"></a> [Controller import](../../cmd/yoloctl/controller_documents.go#L287) — applyControllerAuthImport, digest, scope and consumers; CLI help in `account_auth.go` states preservation order.

@@ -204,13 +204,21 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 			return fmt.Errorf("recreate container: %w", err)
 		}
 		cliInfo(logging.Box, "Box %q: rebuilt composed image and recreated.", name)
-		return applySessionStart(lock, tracking, true, false, errw)
+		if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
+			return err
+		}
+		connectStartedChatParticipantFn(ctx, cfg, errw)
+		return nil
 	}
 	if err := applier.Create(ctx, cfg, policy); err != nil {
 		return fmt.Errorf("create container: %w", err)
 	}
 	cliInfo(logging.Box, "Box %q: built composed image and created.", name)
-	return applySessionStart(lock, tracking, true, false, errw)
+	if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
+		return err
+	}
+	connectStartedChatParticipantFn(ctx, cfg, errw)
+	return nil
 }
 
 // printDryRun assembles the diff plan and writes a human-readable
@@ -849,10 +857,23 @@ func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *c
 	if err != nil {
 		return result, err
 	}
+	return result, settleManagedReconcile(ctx, lock, tracking, cfg, result, notice)
+}
+
+// settleManagedReconcile records a created container for the box's
+// conversation, then gives any new run (created, recreated or restarted) the
+// start's one chat connect. A recreation that a chat command asked for is
+// left to that command, which connects explicitly when asked; a no-op or a
+// forwards-only change connects nothing.
+func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tracking *conversationTracking, cfg *agentbox.Config, result agentbox.ReconcileResult, notice io.Writer) error {
 	if err := applySessionStart(lock, tracking, result.ContainerCreated, false, notice); err != nil {
-		return result, fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
+		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
 	}
-	return result, nil
+	started := result.ContainerCreated || result.ContainerRecreated || result.ContainerRestarted
+	if started && !agentbox.ChatRecreateAllowed(ctx) {
+		connectStartedChatParticipantFn(ctx, cfg, notice)
+	}
+	return nil
 }
 
 // mutateAndReconcile is the standard YAML-driven mutation flow used

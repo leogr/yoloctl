@@ -161,3 +161,130 @@ func TestChatParticipationRejectsUntypedOrUnsafeRequestsBeforeRuntime(t *testing
 		}
 	}
 }
+
+// P1: a start connects only an active enrolled participant; the room server,
+// an ordinary box and a revoked member have nothing to connect.
+func TestChatStartConnectsOnlyActiveParticipants(t *testing.T) {
+	r, _ := participationFixture()
+	if !chatStartParticipant(r, "peer") {
+		t.Fatal("an enrolled participant was skipped")
+	}
+	for _, name := range []string{"chat", "ordinary"} {
+		if chatStartParticipant(r, name) {
+			t.Fatalf("%s was treated as a participant", name)
+		}
+	}
+	r.Members[0].Revoked = true
+	if chatStartParticipant(r, "peer") || chatStartParticipant(nil, "peer") {
+		t.Fatal("a revoked member or an absent room was treated as a participant")
+	}
+}
+
+// P1: a failed start connect shows the service's own reason once; only a
+// room that did not answer adds the explicit connect command for later.
+func TestChatStartConnectWarningKeepsTheServiceRemedy(t *testing.T) {
+	cfg := &agentbox.Config{Name: "peer", Space: "work"}
+	if got := startChatConnectWarning(cfg, nil); got != "" {
+		t.Fatalf("success warned: %q", got)
+	}
+	if got := startChatConnectWarning(cfg, errNotChatParticipant); got != "" {
+		t.Fatalf("an ordinary box warned: %q", got)
+	}
+	unanswered := startChatConnectWarning(cfg, chatRoomUnanswered{errors.New("dial unix: connection refused")})
+	if !strings.Contains(unanswered, "did not answer") || !strings.Contains(unanswered, "connection refused") ||
+		!strings.HasSuffix(unanswered, "run yoloctl chat connect peer --space work") {
+		t.Fatalf("unanswered room warning = %q", unanswered)
+	}
+	for _, reason := range []string{
+		"participant binds are not ready; inspect chat status and explicitly recreate the box if needed: missing",
+		"managed server is absent; run chat ensure explicitly",
+	} {
+		got := startChatConnectWarning(cfg, errors.New(reason))
+		if !strings.HasSuffix(got, reason) || strings.Contains(got, "chat connect") {
+			t.Fatalf("warning for %q = %q", reason, got)
+		}
+	}
+}
+
+// P1: at a start, a connect AIRC refused because the client is already
+// connected is the wanted state. Only AIRC's own answer decides: no answer
+// leaves the client's state unknown.
+func TestChatStartReadsTheClientStatusOnce(t *testing.T) {
+	cfg := &agentbox.Config{Name: "peer", Space: "work"}
+	for _, c := range []struct {
+		status string
+		err    error
+		want   chatClientState
+	}{
+		{"connected; peer(acct); epoch=e; unread=0\n", nil, chatClientIsConnected},
+		{"! session space is stopped; run airc connect space --config FILE. No request was sent.\n", errors.New("exit status 1"), chatClientIsStopped},
+		{"stopped; peer(acct); epoch=e; unread=5\nexplicitly disconnected\n", nil, chatClientIsStopped},
+		{"", errors.New("dial unix: connection refused"), chatClientUnknown},
+		{"connected; peer(acct)\n", errors.New("connection reset"), chatClientUnknown},
+	} {
+		var argv []string
+		calls := 0
+		exec := func(_ context.Context, _ *agentbox.Config, a []string, _ *os.File, out, _ io.Writer) error {
+			argv, calls = a, calls+1
+			_, _ = io.WriteString(out, c.status)
+			return c.err
+		}
+		if got := chatClientStatus(t.Context(), cfg, "space", exec); got != c.want || calls != 1 {
+			t.Fatalf("status %q, %v: state = %v after %d reads", c.status, c.err, got, calls)
+		}
+		if !reflect.DeepEqual(argv, []string{"/usr/local/bin/airc", "status", "--state-dir", "/home/sandbox/.local/state/airc", "--", "space"}) {
+			t.Fatalf("status argv = %q", argv)
+		}
+	}
+	warning := startChatConnectWarning(cfg, chatConnectUncertain{chatClientUnacknowledged{errors.New("named client connect was not acknowledged; inspect its AIRC status before another action: lost")}})
+	if !strings.Contains(warning, "whether its chat client \"space\" connected is unknown") ||
+		!strings.HasSuffix(warning, "inspect airc status space in the box before another action") || strings.Contains(warning, "is not connected") {
+		t.Fatalf("uncertain warning = %q", warning)
+	}
+}
+
+// P1: an actual creation or replacement through the managed reconcile gets
+// one connect; a no-op and a chat command's own recreation get none.
+func TestManagedReconcileConnectsOnlyAnActualCreation(t *testing.T) {
+	saved := connectStartedChatParticipantFn
+	t.Cleanup(func() { connectStartedChatParticipantFn = saved })
+	calls := 0
+	connectStartedChatParticipantFn = func(context.Context, *agentbox.Config, io.Writer) { calls++ }
+	cfg := &agentbox.Config{Name: "peer", Space: "work"}
+	forwards := []agentbox.Port{{Published: 8080, Target: 80}}
+	for name, c := range map[string]struct {
+		ctx    context.Context
+		result agentbox.ReconcileResult
+		want   int
+	}{
+		"created":       {t.Context(), agentbox.ReconcileResult{ContainerCreated: true}, 1},
+		"recreated":     {t.Context(), agentbox.ReconcileResult{ContainerRecreated: true}, 1},
+		"restarted":     {t.Context(), agentbox.ReconcileResult{ContainerRestarted: true}, 1},
+		"no-op":         {t.Context(), agentbox.ReconcileResult{}, 0},
+		"forwards only": {t.Context(), agentbox.ReconcileResult{PortForwardsAdded: forwards}, 0},
+		"chat recreate": {agentbox.WithChatRecreate(t.Context()), agentbox.ReconcileResult{ContainerRecreated: true}, 0},
+	} {
+		calls = 0
+		if err := settleManagedReconcile(c.ctx, nil, nil, cfg, c.result, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if calls != c.want {
+			t.Fatalf("%s: %d connects, want %d", name, calls, c.want)
+		}
+	}
+}
+
+// P1: a stopped box-backed server's own reason reaches the start warning
+// with chat ensure; other server errors keep their text.
+func TestChatStartStoppedServerGetsChatEnsure(t *testing.T) {
+	cfg := &agentbox.Config{Name: "peer", Space: "work"}
+	stopped := serverControlRemedy("work", &container.Details{Running: false}, errors.New("managed server container is stopped"))
+	warning := startChatConnectWarning(cfg, stopped)
+	if !strings.HasSuffix(warning, "is not connected: managed server container is stopped; run yoloctl chat ensure --space work") {
+		t.Fatalf("stopped server warning = %q", warning)
+	}
+	other := errors.New("participant binds differ")
+	if got := serverControlRemedy("work", &container.Details{Running: true}, other); got != other {
+		t.Fatalf("a running server's error changed: %v", got)
+	}
+}

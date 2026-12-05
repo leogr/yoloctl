@@ -352,7 +352,11 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		return err
 	}
 	argv = append(argv, agentsession.CarryArgs(l.profile, carried)...)
-	argv = applyLaunchEnv(openCodeLaunchProfile(profile, cfg, len(env) > 0), argv)
+	resumeID := ""
+	if kind == agentsession.KindResume {
+		resumeID = l.conversation()
+	}
+	argv = applyLaunchEnv(openCodeLaunchProfile(profile, cfg, len(env) > 0, resumeID), argv)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
 	}
@@ -394,7 +398,11 @@ func (l *trackedLaunch) settle(ctx context.Context, c *container.Client, generat
 // lock and has proven a fresh sandbox or a stopped holder.
 func retireForNewSession(l *agentsession.BoxLock, t *conversationTracking) error {
 	rec, err := agentsession.LoadLocked(l, t.scope, sessionNow())
-	if err != nil || rec == nil || (rec.Assigned == nil && rec.Current == nil) {
+	// A learn launch (OpenCode) has neither an assigned nor a current
+	// conversation until its first report is folded; that report may already
+	// be in the launch's observation file. The launch itself is retired too,
+	// so the next launch has no report of it left to fold and resume.
+	if err != nil || rec == nil || (rec.Assigned == nil && rec.Current == nil && rec.Launch == nil) {
 		return err
 	}
 	id := rec.Target()
@@ -405,6 +413,10 @@ func retireForNewSession(l *agentsession.BoxLock, t *conversationTracking) error
 	rec.Retire(why, sessionNow())
 	if err := agentsession.Save(l, rec); err != nil {
 		return err
+	}
+	if id == "" {
+		cliNotice(logging.Session, "the conversation of box %s is replaced; the next session starts a new one", l.Box())
+		return nil
 	}
 	cliNotice(logging.Session, "conversation %s of box %s is replaced; the next session starts a new one", id, l.Box())
 	return nil

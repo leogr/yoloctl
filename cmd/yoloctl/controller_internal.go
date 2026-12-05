@@ -881,11 +881,7 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 		if !work.Principal.Admin() {
 			return errors.New("box operators cannot import a cross-space source")
 		}
-		var raw []byte
-		if err := json.Unmarshal(work.Request.Payload, &raw); err != nil {
-			return err
-		}
-		source, err := agentbox.ParseManifest(raw)
+		source, chat, err := decodeCopySource(work.Request.Payload)
 		if err != nil {
 			return err
 		}
@@ -893,6 +889,7 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 			return errors.New("copy source identity mismatch")
 		}
 		ctx = context.WithValue(ctx, copySourceKey{}, source)
+		ctx = context.WithValue(ctx, copySourceChatKey{}, chat)
 	}
 	// Force the trusted scope even when the public command's space flag was
 	// omitted; a caller's persisted context has no authority inside this VM.

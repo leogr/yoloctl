@@ -4,9 +4,15 @@ import (
 	_ "embed"
 	"fmt"
 	"strings"
+
+	"github.com/leogr/yoloctl/internal/boxcache"
 )
 
 const openCodeDeliveryDir = "/usr/local/share/yoloctl/opencode-chat-delivery"
+
+// OpenCodeDeliveryChoiceDir holds the OpenCode listener choice on the box's
+// own cache mount, so it survives restart and recreate but not a copy.
+const OpenCodeDeliveryChoiceDir = boxcache.Target + "/yoloctl"
 
 // OpenCodeDeliveryServer is the chat-installed server plugin URI.
 const OpenCodeDeliveryServer = "file://" + openCodeDeliveryDir + "/server.mjs"
@@ -27,7 +33,10 @@ func openCodeDeliveryInstallDockerfile() string {
 		name string
 		data []byte
 	}{
-		{"server.mjs", []byte(strings.Replace(string(openCodeDeliveryServer), "@managed-airc-state-dir@", ManagedAIRCStateDir, 1))},
+		{"server.mjs", []byte(strings.NewReplacer(
+			`"@managed-airc-state-dir@"`, `"`+ManagedAIRCStateDir+`"`,
+			`"@box-cache-dir@"`, `"`+OpenCodeDeliveryChoiceDir+`"`,
+		).Replace(string(openCodeDeliveryServer)))},
 		{"sink.mjs", openCodeDeliverySink},
 		{"README.md", openCodeDeliveryRecipe},
 	} {

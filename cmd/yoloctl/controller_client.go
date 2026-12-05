@@ -231,11 +231,8 @@ func routeControllerCommands(root *cobra.Command) {
 				if err := callHostController(cmd.Context(), source, get, controller.ClientIO{Out: &raw, Err: cmd.ErrOrStderr()}); err != nil {
 					return err
 				}
-				// Source is YAML; keep it as JSON-encoded bytes on the wire.
-				req.Payload, err = json.Marshal(raw.Bytes())
-				if err != nil {
-					return err
-				}
+				// The source controller's document travels unchanged.
+				req.Payload = raw.Bytes()
 			}
 		}
 		err = callControllerTerminal(cmd, target, req)

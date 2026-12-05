@@ -94,7 +94,7 @@ categories to Chat Participants and Details.
 ## Sources
 
 1. <a id="source-1"></a> [Embedded profile](../../internal/agentprofile/builtin/opencode.yaml#L1) — launch, state and secrets.
-2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L20) — launch, install, import and completion.
+2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L21) — launch, install, import and completion.
 3. <a id="source-3"></a> [Upstream TUI CLI](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/cli/cmd/tui.ts#L108) — auto approval.
 4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L210) — OpenCode defaults.
 5. <a id="source-5"></a> [Feature recipe](../../internal/features/opencode.go#L3) — installation.

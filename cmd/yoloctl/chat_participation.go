@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -50,7 +52,7 @@ func addChatParticipationCommands(parent *cobra.Command) {
 			Long:  "Explicitly " + action + " one named AIRC client in a running enrolled box using its private managed config. Enrollment, credentials and other named clients are unchanged. This does not start or recreate a box, arm an agent wake listener, send a message or automatically reconnect. Inspect after an uncertain reply before trying another action.",
 			Args:  cobra.ExactArgs(1),
 		}
-		cmd.Flags().String("client", "space", "Named AIRC client for this action (1–32 ASCII letters, digits, underscores or hyphens)")
+		cmd.Flags().String("client", defaultChatClient, "Named AIRC client for this action (1–32 ASCII letters, digits, underscores or hyphens)")
 		cmd.Flags().Bool("json", false, "Print the acknowledged named-client action as JSON")
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			client, _ := cmd.Flags().GetString("client")
@@ -121,44 +123,158 @@ func runControllerChatParticipation(ctx context.Context, req controller.Request,
 	if err != nil {
 		return true, err
 	}
-	if err := agentbox.CheckChatMigration(store, r); err != nil {
-		return true, err
+	begin := func(member managedchat.Member) error {
+		return controller.BeginScopedEffects(ctx, chatIntent("", member.Name))
 	}
-	boxes, err := newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
+	result, err := applyChatParticipation(ctx, req.Space, store, r, input, req.Method[len("chat."):], notice, begin)
 	if err != nil {
-		return true, err
-	}
-	cfg, member, err := resolveChatParticipant(r, boxes, input.Box)
-	if err != nil {
-		return true, err
-	}
-	details, err := container.New(req.Space).Inspect(ctx, cfg.Name)
-	if err != nil {
-		return true, err
-	}
-	if !details.Running {
-		return true, errors.New("participant box stopped; start it explicitly before changing its named client")
-	}
-	// Each exec assumes this run; runManagedChatExec compares before it.
-	ctx = container.WithExpectedRuns(ctx)
-	container.ExpectedRunsFrom(ctx).Expect(cfg.Name, container.RunOf(details))
-	if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
-		return true, fmt.Errorf("participant binds are not ready; inspect chat status and explicitly recreate the box if needed: %w", err)
-	}
-	if req.Method == "chat.connect" {
-		if err := requireChatParticipationServer(ctx, store, r, boxes); err != nil {
-			return true, err
-		}
-	}
-	result := chatParticipationResult{RoomID: r.ID, MemberID: member.ID, BoxID: member.BoxID, Box: member.Name, Client: input.Client, Action: req.Method[len("chat."):]}
-	if err := controller.BeginScopedEffects(ctx, chatIntent("", member.Name)); err != nil {
-		return true, err
-	}
-	if err := executeChatParticipation(ctx, cfg, result, runManagedChatExec, notice); err != nil {
 		return true, err
 	}
 	return true, json.NewEncoder(out).Encode(result)
 }
+
+// applyChatParticipation runs one named-client action under the caller's
+// native space lock: the explicit chat connect/disconnect RPC, or the one
+// connect a box start gives an enrolled participant. begin runs before the
+// first effect.
+func applyChatParticipation(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, input chatParticipationRequest, action string, notice io.Writer, begin func(managedchat.Member) error) (chatParticipationResult, error) {
+	var result chatParticipationResult
+	if err := agentbox.CheckChatMigration(store, r); err != nil {
+		return result, err
+	}
+	boxes, err := newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeInventory)
+	if err != nil {
+		return result, err
+	}
+	cfg, member, err := resolveChatParticipant(r, boxes, input.Box)
+	if err != nil {
+		return result, err
+	}
+	details, err := container.New(space).Inspect(ctx, cfg.Name)
+	if err != nil {
+		return result, err
+	}
+	if !details.Running {
+		return result, errors.New("participant box stopped; start it explicitly before changing its named client")
+	}
+	// Each exec assumes this run; runManagedChatExec compares before it. A
+	// run the operation started itself stays the expected one.
+	ctx = container.WithExpectedRuns(ctx)
+	container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(details))
+	if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
+		return result, fmt.Errorf("participant binds are not ready; inspect chat status and explicitly recreate the box if needed: %w", err)
+	}
+	if action == "connect" {
+		if err := requireChatParticipationServer(ctx, store, r, boxes); err != nil {
+			return result, err
+		}
+	}
+	result = chatParticipationResult{RoomID: r.ID, MemberID: member.ID, BoxID: member.BoxID, Box: member.Name, Client: input.Client, Action: action}
+	if err := begin(member); err != nil {
+		return result, err
+	}
+	return result, executeChatParticipation(ctx, cfg, result, runManagedChatExec, notice)
+}
+
+// errNotChatParticipant marks a started box that is not an active enrolled
+// participant of the space's room: it has nothing to connect.
+var errNotChatParticipant = errors.New("box is not an enrolled chat participant")
+
+// chatRoomUnanswered marks a room server that did not answer its status
+// request; its text is the transport's own.
+type chatRoomUnanswered struct{ error }
+
+func (e chatRoomUnanswered) Unwrap() error { return e.error }
+
+// connectStartedChatParticipantFn is the start's chat connect; tests replace it.
+var connectStartedChatParticipantFn = connectStartedChatParticipant
+
+// connectStartedChatParticipant gives a box this command has just started
+// one connect of its named space client, before its managed agent starts,
+// when the box is an active enrolled participant. It runs under the start's
+// box and space locks and never fails the start: the started box stays
+// usable and the service's reason and remedy are shown once. Two minutes is
+// the fail-safe for a room or box that never answers when nothing else ends
+// the wait; the start's own cancellation ends it first.
+func connectStartedChatParticipant(ctx context.Context, cfg *agentbox.Config, notice io.Writer) {
+	if !spaceenv.Native() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if warning := startChatConnectWarning(cfg, connectChatParticipantOnStart(ctx, cfg, notice)); warning != "" {
+		cliWarn(logging.Chat, "%s", warning)
+	}
+}
+
+// startChatConnectWarning is the one line a start shows when its connect
+// failed: the service's own reason and remedy. Only a room that did not
+// answer gets the explicit connect command for later.
+func startChatConnectWarning(cfg *agentbox.Config, err error) string {
+	if err == nil || errors.Is(err, errNotChatParticipant) {
+		return ""
+	}
+	var unanswered chatRoomUnanswered
+	if errors.As(err, &unanswered) {
+		return fmt.Sprintf("box %s started, but the chat room did not answer, so its client %q is not connected: %v; once the room is available run yoloctl chat connect %s --space %s", cfg.Name, defaultChatClient, err, cfg.Name, cfg.Space)
+	}
+	var uncertain chatConnectUncertain
+	if errors.As(err, &uncertain) {
+		return fmt.Sprintf("box %s started, but whether its chat client %q connected is unknown: %v; inspect airc status %s in the box before another action", cfg.Name, defaultChatClient, err, defaultChatClient)
+	}
+	return fmt.Sprintf("box %s started, but its chat client %q is not connected: %v", cfg.Name, defaultChatClient, err)
+}
+
+// chatStartParticipant reports whether a started box is an active enrolled
+// participant of the room; the room server is not.
+func chatStartParticipant(r *managedchat.Room, name string) bool {
+	return r != nil && name != r.Server.Name && slices.ContainsFunc(r.Members, func(m managedchat.Member) bool { return !m.Revoked && m.Name == name })
+}
+
+// defaultChatClient is the named AIRC client a box's agent uses.
+const defaultChatClient = "space"
+
+func connectChatParticipantOnStart(ctx context.Context, cfg *agentbox.Config, notice io.Writer) error {
+	store, err := controller.NativeChatStore()
+	if err != nil {
+		return err
+	}
+	r, err := store.Load()
+	if errors.Is(err, os.ErrNotExist) {
+		return errNotChatParticipant
+	}
+	if err != nil {
+		return err
+	}
+	if !chatStartParticipant(r, cfg.Name) {
+		return errNotChatParticipant
+	}
+	input := chatParticipationRequest{Box: cfg.Name, Client: defaultChatClient}
+	// The start's own effect checkpoint already covers this box. Its
+	// diagnostics stay with the uncertain outcome below, shown once.
+	var diagnostics bytes.Buffer
+	_, err = applyChatParticipation(ctx, cfg.Space, store, r, input, "connect", &diagnostics, func(managedchat.Member) error { return nil })
+	var unacknowledged chatClientUnacknowledged
+	if errors.As(err, &unacknowledged) {
+		state := chatClientStatus(ctx, cfg, defaultChatClient, runManagedChatExec)
+		if state == chatClientIsConnected {
+			return nil
+		}
+		if detail := strings.TrimSpace(diagnostics.String()); detail != "" {
+			err = fmt.Errorf("%w (%s)", err, detail)
+		}
+		if state == chatClientUnknown {
+			return chatConnectUncertain{err}
+		}
+	}
+	return err
+}
+
+// chatConnectUncertain marks an unacknowledged connect whose follow-up
+// status could not be read either: the client may or may not be connected.
+type chatConnectUncertain struct{ error }
+
+func (e chatConnectUncertain) Unwrap() error { return e.error }
 
 func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name string) (*agentbox.Config, managedchat.Member, error) {
 	var member managedchat.Member
@@ -207,7 +323,7 @@ func requireChatParticipationServer(ctx context.Context, store managedchat.Store
 		}
 		applied, err := control.Call(ctx, "status")
 		if err != nil {
-			return err
+			return chatRoomUnanswered{err}
 		}
 		return applied.Matches(proof)
 	}
@@ -215,13 +331,13 @@ func requireChatParticipationServer(ctx context.Context, store managedchat.Store
 		if box.Name != r.Server.Name {
 			continue
 		}
-		control, _, err := managedServerControl(ctx, r, box.Config)
+		control, details, err := managedServerControl(ctx, r, box.Config)
 		if err != nil {
-			return err
+			return serverControlRemedy(box.Config.Space, details, err)
 		}
 		applied, err := control.Call(ctx, "status")
 		if err != nil {
-			return err
+			return chatRoomUnanswered{err}
 		}
 		if err := applied.Matches(proof); err != nil {
 			return err
@@ -232,6 +348,15 @@ func requireChatParticipationServer(ctx context.Context, store managedchat.Store
 		return nil
 	}
 	return errors.New("managed server is absent; run chat ensure explicitly")
+}
+
+// serverControlRemedy adds chat ensure to a box-backed server that is
+// stopped or gone: starting it again is that command's job.
+func serverControlRemedy(space string, details *container.Details, err error) error {
+	if (details != nil && !details.Running) || isContainerGone(err) {
+		return fmt.Errorf("%w; run yoloctl chat ensure --space %s", err, space)
+	}
+	return err
 }
 
 type chatParticipantExec func(context.Context, *agentbox.Config, []string, *os.File, io.Writer, io.Writer) error
@@ -267,7 +392,39 @@ func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result 
 	stdout := &boundedChatWriter{Out: notice, Remaining: managedchat.ControlLimit}
 	stderr := &boundedChatWriter{Out: notice, Remaining: managedchat.ControlLimit}
 	if err := exec(ctx, cfg, argv, nil, stdout, stderr); err != nil {
-		return fmt.Errorf("named client %s was not acknowledged; inspect its AIRC status before another action: %w", result.Action, err)
+		return chatClientUnacknowledged{fmt.Errorf("named client %s was not acknowledged; inspect its AIRC status before another action: %w", result.Action, err)}
 	}
 	return nil
+}
+
+// chatClientUnacknowledged marks a named-client action that ran in the box
+// without an acknowledgement; its outcome is uncertain.
+type chatClientUnacknowledged struct{ error }
+
+func (e chatClientUnacknowledged) Unwrap() error { return e.error }
+
+type chatClientState int
+
+const (
+	chatClientUnknown chatClientState = iota
+	chatClientIsConnected
+	chatClientIsStopped
+)
+
+// chatClientStatus reads the box's named client once. AIRC refuses connect
+// on a connected client; at a start that refusal is the wanted state. Only
+// AIRC's own answer counts: no answer leaves the state unknown.
+func chatClientStatus(ctx context.Context, cfg *agentbox.Config, client string, exec chatParticipantExec) chatClientState {
+	var out bytes.Buffer
+	argv := []string{"/usr/local/bin/airc", "status", "--state-dir", features.ManagedAIRCStateDir, "--", client}
+	err := exec(ctx, cfg, argv, nil, &boundedChatWriter{Out: &out, Remaining: managedchat.ControlLimit}, io.Discard)
+	switch {
+	case err == nil && strings.HasPrefix(out.String(), "connected;"):
+		return chatClientIsConnected
+	case strings.HasPrefix(out.String(), "! session "+client+" is stopped;"),
+		err == nil && strings.HasPrefix(out.String(), "stopped;"):
+		// The second form is an explicitly disconnected client.
+		return chatClientIsStopped
+	}
+	return chatClientUnknown
 }

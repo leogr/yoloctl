@@ -46,6 +46,9 @@ An operation that finds its box's expected run gone (absent, stopped, replaced
 or restarted) performs no further effect on it and never starts again a run it
 had started; a new native run (start or policy restart) launches only the saved
 policy and never restores the previous one. [23](#source-23)
+A start, restart, recreate or rebuild that starts an enrolled chat participant
+connects its `space` client once before the agent starts; a failure warns and
+leaves the box running. [40](#source-40)
 A pre-native box is never started or restarted: a restart or policy apply first
 stops its exact run through the session-aware stop (a start never stops), then
 returns the recreation remedy; only an explicit, separately confirmed recreate
@@ -345,3 +348,4 @@ features place their caches inside this bind by default. [25](#source-25)
 37. <a id="source-37"></a> [Removal of a box with a long runtime history](../digests/removal-history.md).
 38. <a id="source-38"></a> [Removal of a box whose first start was cut](../digests/abandoned-first-start.md).
 39. <a id="source-39"></a> [Retirement of superseded generations and unreferenced box folders](../digests/generation-retirement.md).
+40. <a id="source-40"></a> [Chat connect at box start](../digests/chat-start-connect.md).

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -191,7 +192,7 @@ func TestOpenCodeLaunchPreservesConfigAndUserTUIOverride(t *testing.T) {
 	}
 	cfg := &agentbox.Config{}
 	p.LaunchEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}]]}`
-	got := openCodeLaunchProfile(p, cfg, true)
+	got := openCodeLaunchProfile(p, cfg, true, "")
 	if got.LaunchEnv["OPENCODE_CONFIG_CONTENT"] != `{"instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}],"file:///usr/local/share/yoloctl/opencode/resume-server.mjs"],"share":"disabled"}` ||
 		got.LaunchEnv["OPENCODE_TUI_CONFIG"] != "/usr/local/share/yoloctl/opencode/tui.json" {
 		t.Fatalf("managed profile = %+v", got.LaunchEnv)
@@ -200,7 +201,7 @@ func TestOpenCodeLaunchPreservesConfigAndUserTUIOverride(t *testing.T) {
 		t.Fatal("modified original profile")
 	}
 	cfg.Env = map[string]agentbox.EnvVar{"OPENCODE_TUI_CONFIG": {Literal: "./custom/tui.json"}}
-	got = openCodeLaunchProfile(p, cfg, true)
+	got = openCodeLaunchProfile(p, cfg, true, "")
 	if _, present := got.LaunchEnv["OPENCODE_TUI_CONFIG"]; present || !strings.Contains(got.LaunchEnv["OPENCODE_CONFIG_CONTENT"], "resume-server.mjs") {
 		t.Fatalf("managed profile with user TUI override = %+v", got.LaunchEnv)
 	}
@@ -212,14 +213,14 @@ func TestOpenCodeLaunchRequiresObservationAndReporter(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &agentbox.Config{}
-	if got := openCodeLaunchProfile(profile, cfg, false); got != profile {
+	if got := openCodeLaunchProfile(profile, cfg, false, ""); got != profile {
 		t.Fatalf("launch without observation changed the profile: %+v", got.LaunchEnv)
 	}
 	custom := *profile
 	session := *profile.Session
 	session.Observe = nil
 	custom.Session = &session
-	if got := openCodeLaunchProfile(&custom, cfg, true); got != &custom {
+	if got := openCodeLaunchProfile(&custom, cfg, true, ""); got != &custom {
 		t.Fatalf("launch without the declared reporter changed the profile: %+v", got.LaunchEnv)
 	}
 }
@@ -232,7 +233,7 @@ func TestOpenCodeLaunchAddsChatPluginIndependently(t *testing.T) {
 	profile.LaunchEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
 	cfg := &agentbox.Config{Features: []string{"yolo.chat.skill"}}
 	for _, observed := range []bool{false, true} {
-		launch := openCodeLaunchProfile(profile, cfg, observed)
+		launch := openCodeLaunchProfile(profile, cfg, observed, "")
 		content := launch.LaunchEnv["OPENCODE_CONFIG_CONTENT"]
 		if !strings.Contains(content, `[["file:///owner.mjs",{"mode":"keep"}]`) ||
 			!strings.Contains(content, `"share":"disabled"`) || strings.Count(content, features.OpenCodeDeliveryServer) != 1 ||
@@ -333,5 +334,74 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	if third.Target() != "" || third.Launch.Generation != 3 || third.Launch.Kind != agentsession.KindLearn ||
 		third.Previous[len(third.Previous)-1].ID != id || slices.Contains(f.starts[2], "--session") {
 		t.Fatalf("new-session did not retire the saved target: %+v", third)
+	}
+}
+
+// P7 (check-opencode-chat-parity): box restart --new-session on an OpenCode
+// box whose learned root was reported by its last launch but not yet folded
+// into the record. The restart retires the conversation under its box lock
+// (applySessionStart with newSession); the next workload launch must start
+// fresh, never resume the old root.
+func TestOpenCodeRestartNewSessionRetiresAnUnfoldedRoot(t *testing.T) {
+	f := newObserveFixture(t)
+	cfg := &agentbox.Config{Name: "open", Space: "work", Agent: "opencode", Account: "shared", AgentExtraArgs: []string{"./project", "--model", "test/smoke"}}
+	f.names = []string{cfg.Name}
+	if _, err := f.launchOnce(cfg, sessionStartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	const id = "ses_0123456789abCdEf0123456789"
+	at := sessionNow()
+	candidate := observe.Observation{Event: observe.OpenCodeCandidate, PID: 13, SessionID: id, PromptID: "msg_0123456789abCdEf0123456789", AgentTS: at, Offset: 150, Generation: 1}
+	foreground := candidate
+	foreground.Event, foreground.Offset = observe.OpenCodeForeground, 300
+	// The accepted prompt reached the observation file; nothing folded it.
+	f.reports[1] = []observe.Observation{candidate, foreground}
+	f.exit(cfg.Name, 0)
+	// box restart --new-session: the stopped box starts again, then the
+	// start applies the session outcome under its box lock.
+	l := f.begin(cfg)
+	if err := applySessionStart(l.lock, l.conversationTracking, true, true, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	l.Release()
+	next, err := f.planObserved(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if argv := f.starts[len(f.starts)-1]; slices.Contains(argv, "--session") || slices.Contains(argv, id) {
+		t.Fatalf("restart --new-session resumed the old root: %q", argv)
+	}
+	if next.Launch.Kind != agentsession.KindLearn || next.Launch.Generation != 2 || next.Target() != "" || (next.Observed != nil && next.Observed.ID != "") {
+		t.Fatalf("the old launch was not retired: %+v", next)
+	}
+}
+
+// P2: the delivery plugin learns the root a launch resumes from the launch
+// itself: empty on a fresh (learn) launch, the exact --session ID on a
+// resume. It never reads an earlier record or the TUI.
+func TestOpenCodeLaunchNamesItsResumedRootForTheDeliveryPlugin(t *testing.T) {
+	f := newObserveFixture(t)
+	cfg := &agentbox.Config{Name: "open", Space: "work", Agent: "opencode", Account: "shared", Features: []string{"yolo.chat.skill"}, AgentExtraArgs: []string{"./project"}}
+	f.names = []string{cfg.Name}
+	if _, err := f.launchOnce(cfg, sessionStartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.starts[0], openCodeResumeEnv+"=") {
+		t.Fatalf("a fresh launch did not name an empty resume root: %q", f.starts[0])
+	}
+	const id = "ses_0123456789abCdEf0123456789"
+	at := sessionNow()
+	candidate := observe.Observation{Event: observe.OpenCodeCandidate, PID: 13, SessionID: id, PromptID: "msg_0123456789abCdEf0123456789", AgentTS: at, Offset: 150, Generation: 1}
+	foreground := candidate
+	foreground.Event, foreground.Offset = observe.OpenCodeForeground, 300
+	f.reports[1] = []observe.Observation{candidate, foreground}
+	f.exit(cfg.Name, 0)
+	f.noteExit(cfg)
+	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	argv := f.starts[1]
+	if !slices.Contains(argv, openCodeResumeEnv+"="+id) || !slices.Contains(argv, "--session") {
+		t.Fatalf("a resume did not name its root for the plugin: %q", argv)
 	}
 }

@@ -10,7 +10,12 @@ import (
 	"github.com/leogr/yoloctl/internal/features"
 )
 
-func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool) *agentprofile.Profile {
+// openCodeResumeEnv names, for the chat delivery plugin, the root this
+// launch resumes: the exact ID passed to opencode --session, or empty on a
+// fresh launch. The plugin restores a saved listener only for that root.
+const openCodeResumeEnv = "YOLOCTL_OPENCODE_RESUME_ID"
+
+func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string) *agentprofile.Profile {
 	if p.Session.RecordIDFormat() != agentprofile.SessionIDFormatOpenCode {
 		return p
 	}
@@ -40,6 +45,7 @@ func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observ
 	}
 	if delivery {
 		plugins = append(plugins, features.OpenCodeDeliveryServer)
+		out.LaunchEnv[openCodeResumeEnv] = resumeID
 	}
 	if merged, ok := openCodeConfigPlugin(out.LaunchEnv[config], plugins...); ok {
 		out.LaunchEnv[config] = merged

@@ -1,0 +1,57 @@
+# Chat connect at box start, and chat on box copy
+
+Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes. Unit tests only; no live
+run is recorded here.
+
+[FACT] After `box start`, `box restart`, `box recreate` or `box reconcile
+--rebuild` starts a box, and before its autoupdate and agent session, the start
+connects the named `space` client of an active enrolled participant once. A
+managed reconcile that creates, recreates or restarts the container does the
+same; a no-op or forwards-only change does not, nor does a recreation a chat
+command requested, which connects only when asked. The already-running no-op returns before it. The room server, a revoked member and
+a box outside the room have nothing to connect. Outside the native controller
+it does nothing. [1](#source-1) [2](#source-2) [3](#source-3) [13](#source-13)
+
+[FACT] The connect shares the explicit `chat connect` path: migration check,
+declaration ID, running container, expected run, live binds, server status
+and the confined `airc connect` exec. It runs under the start's locks and
+effect checkpoint rather than calling the locking RPC. [4](#source-4)
+[10](#source-10)
+
+[FACT] A failure never fails the start. It prints one warning with the
+service's own reason. Only a server whose status request failed adds `yoloctl
+chat connect BOX --space SPACE` for later; a stopped or missing server box adds
+`yoloctl chat ensure --space SPACE`. When the confined connect is not
+acknowledged, one status read decides: `connected;` counts as connected, AIRC's
+stopped answer (`! session … is stopped`, or `stopped;` after an explicit
+disconnect) keeps the warning with its diagnostics, and no answer reports
+the state as unknown with the status-inspection remedy. The start's cancellation ends
+the waits; two minutes is the fail-safe for the whole step. [1](#source-1)
+[5](#source-5) [11](#source-11)
+
+[FACT] `box copy` copies no chat enrollment or channel access. When the source
+declaration ID is an active member of its own space's room, a successful copy,
+including `--manifest-only`, prints a notice before any attach. It names the
+source's channels beyond the room default and gives `chat enroll` and a
+conditional `chat channel add` for the copy. For a cross-space copy the source
+controller sends that enrollment beside the manifest; the request frame, not
+the document limit, bounds that envelope, so the accepted declaration size is
+unchanged. A failed lookup prints
+nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
+[12](#source-12)
+
+## Sources
+
+1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L181-L277) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
+2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L950-L2954) — create at L950, existing start at L993, recreate at L2954.
+3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L210-L220).
+4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L140-L177) — `applyChatParticipation`.
+5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L402-L430) — `chatClientUnacknowledged`, `chatClientStatus`.
+6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
+7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L174) — the notice after success, before attach.
+8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
+9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L884-L893) — the destination decodes the document with `decodeCopySource`.
+10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L314-L360) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
+11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
+12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
+13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L868-L877) — `settleManagedReconcile`.

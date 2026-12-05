@@ -171,6 +171,9 @@ destination controller. Cross-space copying requires both spaces running.
 				return err
 			}
 			cliInfo(logging.Box, "copied box %q (space %s) to %q (space %s)", source, srcSpace, newName, opts.Space)
+			if notice := copyChatNotice(source, srcSpace, newName, opts.Space, copySourceChatFor(cmd.Context(), srcSpace, src)); notice != "" {
+				cliNotice(logging.Chat, "%s", notice)
+			}
 			if opts.ManifestOnly {
 				return nil
 			}

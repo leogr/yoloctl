@@ -114,7 +114,7 @@ holder view are unaffected. [24](#source-24)
 
 ## Sources
 
-1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L405) — `callControllerTerminal`, recursive frontend guard and request routing.
+1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L402) — `callControllerTerminal`, recursive frontend guard and request routing.
 2. <a id="source-2"></a> [attach.go](../../internal/tui/attach.go#L21) — `RunAttached`, standalone input; detach in `attachedKey` (L60), `isStandaloneDetachKey`/`isStandaloneCloseKey` (L110–L132); shared model in `tui.go`.
 3. <a id="source-3"></a> [attach_test.go](../../internal/tui/attach_test.go#L13) — standalone PTY key/mouse and notice regressions; `TestStandaloneTmuxStyleDetachKeys` (L61), `TestStandaloneDoubledCustomPrefixStillForwards` (L112).
 4. <a id="source-4"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L123) — shared attach help and `addPassthroughFlag`.
