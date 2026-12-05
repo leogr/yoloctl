@@ -6,9 +6,10 @@
 //! daemon's socket in /tmp/codex-daemon-<uid> (owned by this user, mode
 //! 0700, not a link), within 500 ms. It reads only after the socket's peer
 //! is a `codex app-server` process of this user, and writes what it read
-//! only when the peer is still that process afterwards. A Stop then also
-//! reads the plan limits, with its own two-minute wait; that reply is a line
-//! of its own, stamped when it arrived.
+//! only when the peer is still that process afterwards. A Stop whose exact
+//! thread the daemon has, idle or active, then also reads the plan limits
+//! once, even when the thread's values are incomplete, with its own
+//! two-minute wait; that reply is a line of its own, stamped when it arrived.
 
 use crate::claude::{CONTEXT_TOKENS, EFFORTS, PAYLOAD_BYTES};
 use crate::payload::{count, printable, Payload};
@@ -216,6 +217,8 @@ struct Found {
     thread: Option<Thread>,
     plan: Option<Line>,
     final_: Option<Line>,
+    /// The limits read was asked: no other socket is asked again.
+    limits_asked: bool,
 }
 
 /// Asks each of the user's daemon sockets in name order until one answers.
@@ -236,7 +239,11 @@ fn query_daemon(
         let found = c
             .run(&path, thread, limits, publish, turn)
             .unwrap_or_default();
-        if found.thread.is_some() || found.final_.is_some() || Instant::now() >= deadline {
+        if found.thread.is_some()
+            || found.final_.is_some()
+            || found.limits_asked
+            || Instant::now() >= deadline
+        {
             return found;
         }
     }
@@ -572,7 +579,10 @@ impl Client {
                 }
             }
         }
-        if found.thread.is_some() && limits {
+        // The exact thread, idle or active, is enough for the plan: Codex can
+        // give a thread's effort as null, which only leaves out its values.
+        if limits {
+            found.limits_asked = true;
             self.deadline = Instant::now() + LIMITS_WAIT;
             // The count alone: Codex then skips its reset credits' detail request.
             let params = json!({"excludeResetCreditDetails": true});

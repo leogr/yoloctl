@@ -617,8 +617,15 @@ func TestAgentObserveCodexRead(t *testing.T) {
 		return out
 	}
 	limits := json.RawMessage(fixture(t, "codex-0.172-plan-synthetic", "limits.json"))
-	thread := func(status map[string]any, model string) map[string]any {
-		return map[string]any{"thread": map[string]any{"id": session, "model": model, "reasoningEffort": "high", "status": status}}
+	thread := func(status map[string]any, model string, effort any) map[string]any {
+		return map[string]any{"thread": map[string]any{"id": session, "model": model, "reasoningEffort": effort, "status": status}}
+	}
+	// The cases that ask for the plan limits, and how often; the others never ask.
+	plans := map[string]int{
+		"the plan read has its own wait":                           1,
+		"a failed plan read keeps the thread's values":             1,
+		"a thread without an effort still reads the plan":          1,
+		"a refused plan read is not asked again on another socket": 1,
 	}
 	for _, tc := range []struct {
 		name   string
@@ -632,17 +639,33 @@ func TestAgentObserveCodexRead(t *testing.T) {
 		{"a prompt does not ask", daemon{}, "agent-observe-codex", hook("UserPromptSubmit"), nil, 0, []string{"UserPromptSubmit:working"}},
 		{"a start reads no plan", daemon{replies: map[string]any{"account/rateLimits/read": limits}}, "agent-observe-codex", hook("SessionStart"), nil, 0,
 			[]string{"SessionStart:", "query:idle"}},
-		{"a start gives the daemon's state", daemon{replies: map[string]any{"thread/read": thread(map[string]any{"type": "active", "activeFlags": []string{"waitingOnApproval"}}, "gpt-5.6-luna")}},
+		{"a start gives the daemon's state", daemon{replies: map[string]any{"thread/read": thread(map[string]any{"type": "active", "activeFlags": []string{"waitingOnApproval"}}, "gpt-5.6-luna", "high")}},
 			"agent-observe-codex", hook("SessionStart"), nil, 0, []string{"SessionStart:", "query:waiting_permission"}},
 		{"a busy daemon is skipped", daemon{busy: true}, "agent-observe-codex", hook("SessionStart"), nil, 0, []string{"SessionStart:", "query:idle"}},
 		{"a stale socket is skipped", daemon{stale: true}, "agent-observe-codex", hook("SessionStart"), nil, 0, []string{"SessionStart:", "query:idle"}},
 		{"the daemon directory must be private", daemon{}, "agent-observe-codex", hook("SessionStart"), nil, 0o755, []string{"SessionStart:"}},
+		{"a thread without an effort still reads the plan", daemon{replies: map[string]any{
+			"thread/read":             thread(map[string]any{"type": "idle"}, "gpt-5.6-luna", nil),
+			"account/rateLimits/read": limits}},
+			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle", "plan:"}},
+		{"a refused plan read is not asked again on another socket", daemon{second: true,
+			replies: map[string]any{"thread/read": thread(map[string]any{"type": "idle"}, "gpt-5.6-luna", nil)},
+			errors:  map[string]any{"account/rateLimits/read": map[string]any{"code": -32603, "message": "upstream"}}},
+			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle"}},
+		{"another thread reads no plan", daemon{second: true, replies: map[string]any{
+			"thread/read":             map[string]any{"thread": map[string]any{"id": prompt, "model": "gpt-5.6-luna", "status": map[string]any{"type": "idle"}}},
+			"account/rateLimits/read": limits}},
+			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle"}},
+		{"an unloaded thread reads no plan", daemon{replies: map[string]any{
+			"thread/read":             thread(map[string]any{"type": "notLoaded"}, "gpt-5.6-luna", "high"),
+			"account/rateLimits/read": limits}},
+			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle"}},
 		{"a failed plan read keeps the thread's values", daemon{omit: []string{"account/rateLimits/read"}}, "agent-observe-codex", hook("Stop"), nil, 0,
 			[]string{"Stop:idle", "query:"}},
 		{"the plan read has its own wait", daemon{replies: map[string]any{"account/rateLimits/read": limits}, delays: map[string]time.Duration{"account/rateLimits/read": time.Second}},
 			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle", "query:", "plan:"}},
 		{"a final turn without the thread's values", daemon{replies: map[string]any{
-			"thread/read":       thread(map[string]any{"type": "idle"}, ""),
+			"thread/read":       thread(map[string]any{"type": "idle"}, "", "high"),
 			"thread/turns/list": map[string]any{"data": []any{map[string]any{"id": prompt, "status": "completed"}}}}},
 			"agent-observe-codex-query", nil, []string{"3", session, prompt}, 0, []string{"codex_turn_final:idle"}},
 		{"another turn gives no final", daemon{replies: map[string]any{
@@ -658,6 +681,15 @@ func TestAgentObserveCodexRead(t *testing.T) {
 			b.run(tc.mode, tc.input, nil, tc.args...)
 			if got := events(b.read()); !slices.Equal(got, tc.expect) {
 				t.Fatalf("lines %v, want %v", got, tc.expect)
+			}
+			asked := 0
+			for _, r := range b.requests() {
+				if r.Method == "account/rateLimits/read" {
+					asked++
+				}
+			}
+			if asked != plans[tc.name] {
+				t.Fatalf("%d plan reads, want %d", asked, plans[tc.name])
 			}
 		})
 	}
@@ -723,6 +755,10 @@ type daemon struct {
 	// busy puts a listener whose queue is full, which never accepts,
 	// before the daemon's.
 	busy bool
+	// errors lists methods answered with this JSON-RPC error.
+	errors map[string]any
+	// second makes the daemon answer on a second socket after its first.
+	second bool
 }
 
 type daemonConfig struct {
@@ -773,6 +809,11 @@ func (b *box) start(d *daemon) {
 		must(t, err)
 		c.Replies[method] = data
 	}
+	for method, e := range d.errors {
+		data, err := json.Marshal(map[string]any{"id": requestIDs[method], "error": e})
+		must(t, err)
+		c.Replies[method] = data
+	}
 	config := filepath.Join(b.dir, "daemon.json")
 	data, err := json.Marshal(c)
 	must(t, err)
@@ -795,7 +836,11 @@ func (b *box) start(d *daemon) {
 	self, err := os.Executable()
 	must(t, err)
 	// The process's first argument names the program the peer check sees.
-	cmd := &exec.Cmd{Path: self, Args: []string{"/usr/bin/" + program, "app-server", config, filepath.Join(dir, "1")}}
+	args := []string{"/usr/bin/" + program, "app-server", config, filepath.Join(dir, "1")}
+	if d.second {
+		args = append(args, filepath.Join(dir, "2"))
+	}
+	cmd := &exec.Cmd{Path: self, Args: args}
 	stdin, err := cmd.StdinPipe()
 	must(t, err)
 	stdout, err := cmd.StdoutPipe()
