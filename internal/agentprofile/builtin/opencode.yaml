@@ -79,3 +79,26 @@ session:
   observe:
     push: yolo.agent.observe-opencode
     selection: unknown
+    errors:
+      source: opencode_root_failure
+      codes:
+        insufficientQuota:
+          category: plan_limit
+        opencodeUsageLimit:
+          category: plan_limit
+        contextOverflow:
+          category: context_limit
+        providerAuth:
+          category: authentication
+        headerTimeout:
+          category: timeout
+        connectionReset:
+          category: network
+        http401:
+          category: authentication
+        http408:
+          category: timeout
+        http429:
+          category: rate_limit
+        http5xx:
+          category: server_error

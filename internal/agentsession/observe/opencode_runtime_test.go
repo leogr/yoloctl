@@ -33,3 +33,25 @@ func TestOpenCodeRuntimeKeepsIndependentFields(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenCodeRuntimeFailureCode(t *testing.T) {
+	for _, tc := range []struct {
+		state, code string
+		accepted    bool
+	}{
+		{StateFailed, "", true},
+		{StateFailed, "http429", true},
+		{StateFailed, "futureCode", true},
+		{StateFailed, "429", false},
+		{StateFailed, "raw provider text", false},
+		{StateFailed, "abcdefghijklmnopqrstuvwxyzABCDEFG", false},
+		{StateWorking, "http429", false},
+		{StateIdle, "http429", false},
+	} {
+		line := fmt.Sprintf(`{"v":1,"event":"opencode_runtime","pid":20,"ts":"2026-12-05T00:00:00Z","session_id":"ses_0123456789abCdEf0123456789","sample":1,"state":%q,"error_code":%q}`+"\n", tc.state, tc.code)
+		ob, ok := ParseLine([]byte(line))
+		if ok != tc.accepted || ok && ob.ErrorCode != tc.code {
+			t.Errorf("state %q code %q: accepted %t, observation %+v", tc.state, tc.code, ok, ob)
+		}
+	}
+}

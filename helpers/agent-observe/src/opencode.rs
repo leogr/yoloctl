@@ -1,7 +1,7 @@
 //! OpenCode prompt evidence and foreground observations share the existing
 //! generation writer. Only the prompt events carry a prompt ID.
 
-use crate::payload::{count, printable};
+use crate::payload::{count, error_code, printable};
 use crate::writer::{self, Line};
 use crate::Run;
 use serde_json::{Map, Value};
@@ -36,6 +36,7 @@ const RUNTIME_KEYS: &[&str] = &[
     "effort",
     "version",
     "state",
+    "error_code",
     "ctx_used",
     "ctx_size",
 ];
@@ -110,6 +111,15 @@ fn runtime_values(payload: &Map<String, Value>, out: &mut Line) {
         payload.get("state").and_then(Value::as_str)
     {
         out.insert("state".into(), state.into());
+        if state == "failed" {
+            if let Some(code) = payload
+                .get("error_code")
+                .and_then(Value::as_str)
+                .filter(|c| error_code(c))
+            {
+                out.insert("error_code".into(), code.into());
+            }
+        }
     }
     if let Some(used) = count(payload.get("ctx_used"), crate::claude::CONTEXT_TOKENS) {
         match payload.get("ctx_size") {

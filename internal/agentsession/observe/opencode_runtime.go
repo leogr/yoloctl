@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
@@ -44,6 +45,7 @@ func parseOpenCodeRuntime(line []byte, gen, k uint64, end int64, readAt time.Tim
 		Effort      string          `json:"effort"`
 		Running     string          `json:"version"`
 		State       string          `json:"state"`
+		ErrorCode   string          `json:"error_code"`
 		Used        json.RawMessage `json:"ctx_used"`
 		Size        json.RawMessage `json:"ctx_size"`
 		Percent     json.RawMessage `json:"ctx_pct"`
@@ -56,11 +58,12 @@ func parseOpenCodeRuntime(line []byte, gen, k uint64, end int64, readAt time.Tim
 	at, err := time.Parse(time.RFC3339Nano, w.Time)
 	if err != nil || at.IsZero() || len(w.Time) > 40 || w.Version != 1 || w.Event != OpenCodeRuntime ||
 		w.PID < 1 || w.Sample == 0 || w.Duration < 0 || w.Duration > 60_000 ||
+		w.ErrorCode != "" && (w.State != StateFailed || !agentfailure.ValidCode(w.ErrorCode)) ||
 		!agentprofile.ValidSessionID(agentprofile.SessionIDFormatOpenCode, w.SessionID) {
 		return Observation{}, false
 	}
 	o := Observation{Generation: gen, K: k, Offset: end, PID: w.PID, Event: w.Event, SessionID: w.SessionID,
-		AgentTS: at, ReadAt: readAt, OpenCodeSample: w.Sample}
+		AgentTS: at, ReadAt: readAt, OpenCodeSample: w.Sample, ErrorCode: w.ErrorCode}
 	if ValidModel(w.Model) && ValidOpenCodeModelSource(w.ModelSource) {
 		o.Model, o.Source = w.Model, w.ModelSource
 		if ValidEffort(w.Effort) {

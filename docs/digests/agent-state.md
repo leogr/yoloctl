@@ -44,6 +44,12 @@ cannot replace the result. A new prompt starts a new turn; a final with an
 unknown code leaves its category unset. Success and interruption give idle.
 [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
 
+[FACT] The OpenCode runtime snapshot carries a symbolic code from a
+completed assistant error on the paired foreground root. Its profile
+maps known codes to the shared labels. Bare 403, excluded usage and
+content-filter failures show the generic stopped state with the built-in
+profile. Fresh activity clears the failure. [18](#source-18) [19](#source-19)
+
 [FACT] The public view adds `observed.state` (`{kind, source, at,
 read_at, category?}`); `context.size` and `context.percent` are omitted when unknown, so
 `box show`, `box list` and `box session` share one shape.
@@ -87,3 +93,5 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 15. <a id="source-15"></a> [Prompt state fold](../../internal/agentsession/prompt_state.go#L10) — `applyReportedState`, `applyCodexTurn` and `classifyPromptFailure`.
 16. <a id="source-16"></a> [Codex failure mappings](../../internal/agentprofile/builtin/codex.yaml#L93) — `session.observe.errors`.
 17. <a id="source-17"></a> [Codex refresh read](codex-refresh-read.md) — the exact-turn read.
+18. <a id="source-18"></a> [OpenCode failure mappings](../../internal/agentprofile/builtin/opencode.yaml#L83) — `opencode_root_failure` and its built-in categories.
+19. <a id="source-19"></a> [OpenCode fold regression](../../internal/agentsession/opencode_failure_test.go#L11) — prompt pair, record reload, unmapped codes, stale samples and fresh activity.

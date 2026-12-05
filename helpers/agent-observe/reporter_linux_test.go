@@ -475,13 +475,13 @@ func TestAgentObserveOpenCode(t *testing.T) {
 	}
 }
 
-func TestAgentObserveOpenCodeRuntime(t *testing.T) {
-	b := newBox(t)
+func openCodeEnvelope(t *testing.T, option string) []byte {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("Node.js is required for the OpenCode runtime adapter fixture")
 	}
-	cmd := exec.CommandContext(t.Context(), node, "../../internal/features/testdata/opencode-runtime.mjs", "--envelope")
+	cmd := exec.CommandContext(t.Context(), node, "../../internal/features/testdata/opencode-runtime.mjs", option)
 	envelope, err := cmd.Output()
 	if err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
@@ -489,6 +489,12 @@ func TestAgentObserveOpenCodeRuntime(t *testing.T) {
 		}
 		t.Fatal(err)
 	}
+	return envelope
+}
+
+func TestAgentObserveOpenCodeRuntime(t *testing.T) {
+	b := newBox(t)
+	envelope := openCodeEnvelope(t, "--envelope")
 	b.run("agent-observe-opencode", envelope, nil)
 	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"ctx_size":1000`), []byte(`"ctx_size":"invalid"`), 1), nil)
 	boundary := bytes.Replace(envelope, []byte(`"ctx_used":1050`), []byte(`"ctx_used":29000`), 1)
@@ -510,6 +516,20 @@ func TestAgentObserveOpenCodeRuntime(t *testing.T) {
 	}
 	if obs[2].Context == nil || *obs[2].Context != (observe.Context{Size: 200000, Used: 29000, Percent: 14}) {
 		t.Fatalf("sidebar rounding: %+v", obs[2].Context)
+	}
+}
+
+func TestAgentObserveOpenCodeFailure(t *testing.T) {
+	b := newBox(t)
+	envelope := openCodeEnvelope(t, "--failure-envelope")
+	b.run("agent-observe-opencode", envelope, nil)
+	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"http429"`), []byte(`"raw provider text"`), 1), nil)
+	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"failed"`), []byte(`"working"`), 1), nil)
+	obs := b.read()
+	if len(obs) != 3 || obs[0].State != observe.StateFailed || obs[0].ErrorCode != "http429" ||
+		obs[1].State != observe.StateFailed || obs[1].ErrorCode != "" ||
+		obs[2].State != observe.StateWorking || obs[2].ErrorCode != "" {
+		t.Fatalf("failure observations: %s", describe(obs))
 	}
 }
 

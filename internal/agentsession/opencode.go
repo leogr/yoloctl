@@ -49,7 +49,7 @@ func (r *Record) foldOpenCodePrompt(o *Observed, ob observe.Observation, rule Fo
 			}
 			r.applyLine(o, ob, rule)
 		}
-		r.publishOpenCodeRuntime(o)
+		r.publishOpenCodeRuntime(o, rule.Errors)
 		return true
 	}
 	if len(o.OpenCodePrompts) >= maxDeferredPrompts {

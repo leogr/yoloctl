@@ -33,14 +33,24 @@ arrives. The controller's usual observation views expose the values in box
 list, box show and Chat Participants. [3](#source-3) [4](#source-4)
 [5](#source-5) [6](#source-6) [7](#source-7)
 
+[FACT] The TUI supplies a symbolic code from the completed assistant's
+typed error. Provider text stays inside OpenCode. The native writer and reader
+accept the code on a failed snapshot, and the controller classifies it against
+the profile of the same observed root. A structured usage limit takes precedence
+over its HTTP status. A failed state with an unmapped code stays generic.
+[10](#source-10) [11](#source-11) [12](#source-12)
+
 ## Sources
 
-1. <a id="source-1"></a> [Foreground snapshot](../../internal/features/opencode-resume-runtime.mjs#L54) — scoped status, independent values, deduplication and pending requests.
+1. <a id="source-1"></a> [Foreground snapshot](../../internal/features/opencode-resume-runtime.mjs#L89) — scoped status, independent values, deduplication and pending requests.
 2. <a id="source-2"></a> [OpenCode sidebar](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/tui/src/feature-plugins/sidebar/context.tsx#L13-L35) — context arithmetic.
-3. <a id="source-3"></a> [Native writer](../../helpers/agent-observe/src/opencode.rs#L44) — prompt and runtime inputs share the writer.
-4. <a id="source-4"></a> [Runtime reader](../../internal/agentsession/observe/opencode_runtime.go#L25) — exact percentage and independently validated context.
-5. <a id="source-5"></a> [Runtime fold](../../internal/agentsession/opencode_runtime.go#L40) — generation and root publication, carried across reads by the native record.
+3. <a id="source-3"></a> [Native writer](../../helpers/agent-observe/src/opencode.rs#L45) — prompt and runtime inputs share the writer.
+4. <a id="source-4"></a> [Runtime reader](../../internal/agentsession/observe/opencode_runtime.go#L26) — exact percentage and independently validated context.
+5. <a id="source-5"></a> [Runtime fold](../../internal/agentsession/opencode_runtime.go#L43) — generation and root publication, carried across reads by the native record.
 6. <a id="source-6"></a> [Snapshot round trip](../../internal/agentsession/opencode_runtime_test.go#L13) — paired root, persistence, stale samples, 105% and used-only context.
 7. <a id="source-7"></a> [View regression](../../cmd/yoloctl/opencode_runtime_test.go#L19) — the same folded observation sent to all three view projections.
 8. <a id="source-8"></a> [OpenCode session state API](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/plugin/src/tui.ts#L375-L400) — synchronized session and pending-request getters.
 9. <a id="source-9"></a> [OpenCode completed error handling](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/processor.ts#L607-L637) — assistant completion and transient compaction errors.
+10. <a id="source-10"></a> [Plugin error code](../../internal/features/opencode-resume-runtime.mjs#L52) — typed and structured fields from the completed assistant.
+11. <a id="source-11"></a> [Provider error translation](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/provider/error.ts#L102-L195) — the structured stream body and HTTP status.
+12. <a id="source-12"></a> [Built-in mapping](../../internal/agentprofile/builtin/opencode.yaml#L83) — known codes from an OpenCode root failure.

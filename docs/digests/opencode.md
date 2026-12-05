@@ -88,6 +88,8 @@ separate checks. [8](#source-8) [20](#source-20)
 
 For the conversation saved per box, the bundled reporters, and compatibility
 when switching controller builds, see [OpenCode resume](opencode-resume.md).
+The [foreground observation](opencode-observation.md) supplies known failure
+categories to Chat Participants and Details.
 
 ## Sources
 

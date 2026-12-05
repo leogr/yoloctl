@@ -104,7 +104,7 @@ assert.equal(current().effort, "high");
 assert.equal(current().ctx_used, 1050);
 assert.equal(current().ctx_size, 1000);
 const integratedEnvelope = current();
-messages.push({ ...assistant, id: "child", sessionID: child, tokens: { ...assistant.tokens, input: 3 } });
+messages.push({ ...assistant, id: "child", sessionID: child, error: { name: "APIError", data: { statusCode: 429 } }, time: { completed: 2 }, tokens: { ...assistant.tokens, input: 3 } });
 observer.refresh();
 assert.equal(current(), integratedEnvelope);
 delete api.state.provider[0].models.executed.limit;
@@ -133,21 +133,35 @@ assistant.variant = "focused";
 observer.refresh();
 
 assert(!listeners.has("session.error"), "a transient overflow event does not establish a terminal failure");
-assistant.error = { name: "ApiError" };
+assistant.error = { name: "APIError", data: { statusCode: 429, message: "private provider message" } };
 observer.refresh();
 assert.equal(current().state, "working", "the assistant has not completed");
+assert.equal(current().error_code, undefined);
 assistant.time.completed = 3;
 observer.refresh();
 status("idle");
 assert.equal(current().state, "failed");
+assert.equal(current().error_code, "http429");
+assert(!JSON.stringify(current()).includes("private provider message"));
+const failureEnvelope = current();
 status("busy");
 assert.equal(current().state, "working");
+assert.equal(current().error_code, undefined);
 messages.push({ ...submitted, id: "next" }, {
   ...assistant, id: "aborted", parentID: "next", error: { name: "MessageAbortedError" },
 });
 observer.refresh();
 status("idle");
 assert.equal(current().state, "idle", "aborted is not a terminal failure");
+assert.equal(current().error_code, undefined);
+status("retry");
+messages.push({ ...submitted, id: "retried" }, {
+  ...assistant, id: "recovered", parentID: "retried", error: undefined,
+});
+observer.refresh();
+status("idle");
+assert.equal(current().error_code, undefined);
+messages.splice(-2);
 
 navigate();
 navigate(root);
@@ -190,8 +204,65 @@ assert.equal(current().version, "1.19.6");
 const beforeForce = reports.length;
 observer.refresh(root);
 assert.equal(reports.length, beforeForce + 1, "the prompt pair can republish unchanged fields");
+const apiError = (data) => ({ name: "APIError", data });
+const body = (error) => JSON.stringify({ type: "error", error });
+const errors = [
+  [apiError({ statusCode: 429, responseBody: body({ code: "insufficient_quota", message: "secret" }) }), "insufficientQuota"],
+  [apiError({ responseBody: body({ code: "usage_not_included" }) }), "usageNotIncluded"],
+  [apiError({ statusCode: 429, responseBody: body({ type: "FreeUsageLimitError" }) }), "opencodeUsageLimit"],
+  [apiError({ statusCode: 429, responseBody: body({ type: "GoUsageLimitError" }) }), "opencodeUsageLimit"],
+  [{ name: "ContextOverflowError" }, "contextOverflow"],
+  [{ name: "ContentFilterError" }, "contentFilter"],
+  [{ name: "ProviderAuthError" }, "providerAuth"],
+  [apiError({ metadata: { code: "ProviderHeaderTimeoutError" } }), "headerTimeout"],
+  [apiError({ metadata: { code: "ECONNRESET" } }), "connectionReset"],
+  [apiError({ statusCode: 401 }), "http401"],
+  [apiError({ statusCode: 403 }), "http403"],
+  [apiError({ statusCode: 408 }), "http408"],
+  [apiError({ statusCode: 420 }), "http420"],
+  [apiError({ statusCode: 500 }), "http5xx"],
+  [apiError({ statusCode: 429, responseBody: body({ message: "insufficient_quota" }) }), "http429"],
+  [apiError({ statusCode: 503, responseBody: "<html>" }), "http5xx"],
+  [apiError({ statusCode: 429.5 }), undefined],
+  [{ name: "UnknownError", data: { message: "FreeUsageLimitError" } }, undefined],
+];
+for (const [i, [error, code]] of errors.entries()) {
+  const turn = `turn-${i}`;
+  messages.push({ ...submitted, id: turn }, {
+    ...assistant, id: `assistant-${i}`, parentID: turn, error,
+  });
+  observer.refresh();
+  assert.equal(current().state, "failed");
+  assert.equal(current().error_code, code, JSON.stringify(error));
+}
+// OpenCode can publish completion and ContentFilterError in two updates
+// to the same assistant message.
+for (const lateError of [true, false]) {
+  const turn = `filter-${lateError}`;
+  const error = { name: "ContentFilterError" };
+  const completion = {
+    ...assistant, id: `assistant-${turn}`, parentID: turn, error: lateError ? undefined : error,
+  };
+  messages.push({ ...submitted, id: turn }, completion);
+  observer.refresh();
+  status("idle");
+  if (lateError) {
+    assert.equal(current().state, "idle", "completion without an error stays idle");
+    completion.error = error;
+    observer.refresh();
+  }
+  assert.equal(current().state, "failed", "a completed assistant's content-filter error must be observed");
+  assert.equal(current().error_code, "contentFilter");
+  status("busy");
+  assert.equal(current().state, "working", "fresh activity clears the failure");
+  observer.refresh();
+  assert.equal(current().state, "working", "refresh must not reapply the same error after busy");
+  assert.equal(current().error_code, undefined);
+}
 observer.dispose();
 assert.equal(listeners.size, 0);
 assert.deepEqual(reports.map((report) => report.sample), reports.map((_, index) => index + 1));
 
 if (process.argv.includes("--envelope")) console.log(JSON.stringify(integratedEnvelope));
+
+if (process.argv.includes("--failure-envelope")) console.log(JSON.stringify(failureEnvelope));

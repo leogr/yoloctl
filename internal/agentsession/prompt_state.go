@@ -19,7 +19,7 @@ type deferredPromptState struct {
 
 func (r *Record) applyReportedState(o *Observed, ob observe.Observation, rule Fold, source string) bool {
 	state := ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}
-	if rule.Errors == nil || rule.Errors.Source == agentprofile.CodexFailedTurnSource {
+	if rule.Errors == nil || rule.Errors.Source != agentprofile.StopFailureSource {
 		o.State = &state
 		return true
 	}
@@ -113,8 +113,11 @@ func (o *Observed) classifyPromptFailure(mapping *agentprofile.ErrorObservation)
 		version = o.Version.Value
 	}
 	source := agentprofile.StopFailureSource
-	if state.Source == SourceQuery {
+	switch state.Source {
+	case SourceQuery:
 		source = agentprofile.CodexFailedTurnSource
+	case sourceOpenCode:
+		source = agentprofile.OpenCodeRootFailureSource
 	}
 	category := mapping.Category(source, state.ErrorCode, version)
 	if state.Category == category {

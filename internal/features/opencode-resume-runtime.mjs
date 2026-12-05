@@ -48,6 +48,41 @@ function terminalFailure(error) {
   return typeof error?.name === "string" && error.name !== "MessageAbortedError";
 }
 
+// Keep only symbolic fields from the completed assistant's error.
+function failureCode(error) {
+  switch (error.name) {
+    case "ContextOverflowError": return "contextOverflow";
+    case "ContentFilterError": return "contentFilter";
+    case "ProviderAuthError": return "providerAuth";
+    case "APIError": break;
+    default: return;
+  }
+  const data = error.data;
+  if (typeof data?.responseBody === "string") {
+    let details;
+    try {
+      details = JSON.parse(data.responseBody)?.error;
+    } catch {
+      // A body without a structured provider code can still have an HTTP status.
+    }
+    switch (details?.code) {
+      case "insufficient_quota": return "insufficientQuota";
+      case "usage_not_included": return "usageNotIncluded";
+    }
+    if (details?.type === "FreeUsageLimitError" || details?.type === "GoUsageLimitError") {
+      return "opencodeUsageLimit";
+    }
+  }
+  switch (data?.metadata?.code) {
+    case "ProviderHeaderTimeoutError": return "headerTimeout";
+    case "ECONNRESET": return "connectionReset";
+  }
+  const status = data?.statusCode;
+  if (!Number.isInteger(status)) return;
+  if (status >= 400 && status < 500) return `http${status}`;
+  if (status >= 500 && status < 600) return "http5xx";
+}
+
 // The route and event sequence fence the one asynchronous workspace read.
 // Store changes supply display fields, but an empty local status map cannot
 // establish idle until a successful read or an explicit event.
@@ -103,15 +138,15 @@ export function runtimeObserver(api, report, now = Date.now) {
     const user = messages.findLast((msg) => msg.role === "user");
     const assistant = messages.findLast((msg) => msg.role === "assistant" && (!user || msg.parentID === user.id));
     if (user && current.user !== user.id) {
-      if (current.user) current.failed = false;
+      if (current.user) current.failure = undefined;
       current.user = user.id;
     }
-    if (assistant?.time?.completed && assistant.id !== current.completed) {
-      current.completed = assistant.id;
-      if (terminalFailure(assistant.error)) current.failed = true;
+    if (assistant?.time?.completed && assistant.id !== current.failedAssistant && terminalFailure(assistant.error)) {
+      current.failedAssistant = assistant.id;
+      current.failure = { code: failureCode(assistant.error) };
     }
 
-    let state = current.failed ? "failed" : current.status;
+    let state = current.failure ? "failed" : current.status;
     if (api.state.session.permission(current.id)?.length) state = "waiting_permission";
     else if (api.state.session.question(current.id)?.length) state = "waiting_input";
     const values = {
@@ -119,6 +154,7 @@ export function runtimeObserver(api, report, now = Date.now) {
       ...contextValues(api, messages),
       version: api.app.version,
       state,
+      error_code: state === "failed" ? current.failure.code : undefined,
     };
     const fingerprint = JSON.stringify(values);
     if (current.fingerprint === fingerprint && forceID !== current.id) return;
@@ -133,7 +169,7 @@ export function runtimeObserver(api, report, now = Date.now) {
     if (!status) return;
     current.sequence++;
     current.status = status;
-    if (status === "working") current.failed = false;
+    if (status === "working") current.failure = undefined;
     refresh();
   });
 

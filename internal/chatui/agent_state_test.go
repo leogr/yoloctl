@@ -227,3 +227,24 @@ func TestParticipantsRendersClassifiedFailureAtSidebarWidths(t *testing.T) {
 		}
 	}
 }
+
+func TestParticipantsRendersOpenCodeRateLimit(t *testing.T) {
+	m := presenceModel(t)
+	m.opts.Identities["mopus"] = Identity{Name: "opus", Box: true, Agent: "opencode"}
+	m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
+		"mopus": {
+			Model: RuntimeValue{"provider/model", "opencode_execution"},
+			State: RuntimeState{Kind: StateFailed, Source: "opencode", Category: "rate_limit"},
+		},
+	}})
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 25})
+	m.rosterOpen, m.rosterOverlay = true, true
+	if frame := view(m); !strings.Contains(frame, "rate limit") {
+		t.Fatalf("roster did not show the OpenCode label:\n%s", frame)
+	}
+	m.openCard("opus", "mopus")
+	card := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.cardRows(80, nil), "\n"))), " ")
+	if !strings.Contains(card, "Provider rate limit reached") {
+		t.Fatalf("Details did not show the OpenCode explanation: %q", card)
+	}
+}

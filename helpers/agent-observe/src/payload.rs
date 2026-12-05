@@ -70,6 +70,14 @@ pub fn non_empty_array(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::Array(a)) if !a.is_empty())
 }
 
+/// `[a-z][A-Za-z0-9_]{0,31}`
+pub fn error_code(c: &str) -> bool {
+    let b = c.as_bytes();
+    (1..=32).contains(&b.len())
+        && b[0].is_ascii_lowercase()
+        && b.iter().all(|&x| x.is_ascii_alphanumeric() || x == b'_')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

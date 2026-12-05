@@ -186,7 +186,7 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 		}
 		switch {
 		case r.IDFormat == agentprofile.SessionIDFormatOpenCode && ob.Event == observe.OpenCodeRuntime:
-			changed = r.foldOpenCodeRuntime(o, ob) || changed
+			changed = r.foldOpenCodeRuntime(o, ob, rule) || changed
 		case r.IDFormat == agentprofile.SessionIDFormatOpenCode:
 			changed = r.foldOpenCodePrompt(o, ob, rule) || changed
 		case ob.Event != observe.OpenCodeRuntime && !observe.IsOpenCodePromptEvent(ob.Event):

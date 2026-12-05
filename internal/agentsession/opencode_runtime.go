@@ -3,6 +3,7 @@ package agentsession
 import (
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 )
@@ -21,6 +22,7 @@ type openCodeRuntime struct {
 	Effort      string           `yaml:"effort,omitempty"`
 	Version     string           `yaml:"version,omitempty"`
 	State       string           `yaml:"state,omitempty"`
+	ErrorCode   string           `yaml:"error_code,omitempty"`
 	Context     *observe.Context `yaml:"context,omitempty"`
 }
 
@@ -34,14 +36,15 @@ func (s *openCodeRuntime) valid() bool {
 				(s.Effort == "" || observe.ValidEffort(s.Effort))) &&
 		(s.Version == "" || observe.ValidVersion(s.Version)) &&
 		(s.State == "" || observe.ValidState(s.State)) &&
+		(s.ErrorCode == "" || s.State == observe.StateFailed && agentfailure.ValidCode(s.ErrorCode)) &&
 		(s.Context == nil || s.Context.ValidOpenCode())
 }
 
-func (r *Record) foldOpenCodeRuntime(o *Observed, ob observe.Observation) bool {
+func (r *Record) foldOpenCodeRuntime(o *Observed, ob observe.Observation, rule Fold) bool {
 	s := &openCodeRuntime{
 		Session: ob.SessionID, PID: ob.PID, Sample: ob.OpenCodeSample, At: ob.AgentTS, ReadAt: ob.ReadAt,
 		Model: ob.Model, ModelSource: ob.Source, Effort: ob.Effort, Version: ob.Version,
-		State: ob.State, Context: ob.Context,
+		State: ob.State, ErrorCode: ob.ErrorCode, Context: ob.Context,
 	}
 	if !s.valid() {
 		return false
@@ -52,11 +55,11 @@ func (r *Record) foldOpenCodeRuntime(o *Observed, ob observe.Observation) bool {
 		}
 	}
 	o.OpenCodeRuntime = s
-	r.publishOpenCodeRuntime(o)
+	r.publishOpenCodeRuntime(o, rule.Errors)
 	return true
 }
 
-func (r *Record) publishOpenCodeRuntime(o *Observed) {
+func (r *Record) publishOpenCodeRuntime(o *Observed, mapping *agentprofile.ErrorObservation) {
 	s := o.OpenCodeRuntime
 	if s == nil || r.OpenCodeUnsupported || r.Current == nil ||
 		r.Current.Generation != o.Generation || r.Current.ID != s.Session {
@@ -73,7 +76,8 @@ func (r *Record) publishOpenCodeRuntime(o *Observed) {
 	o.Version = value(s.Version, sourceOpenCode)
 	o.State = nil
 	if s.State != "" {
-		o.State = &ObservedState{Kind: s.State, Source: sourceOpenCode, At: s.At, ReadAt: s.ReadAt}
+		o.State = &ObservedState{Kind: s.State, Source: sourceOpenCode, At: s.At, ReadAt: s.ReadAt, ErrorCode: s.ErrorCode}
+		o.classifyPromptFailure(mapping)
 	}
 	o.Context = nil
 	if c := s.Context; c != nil {

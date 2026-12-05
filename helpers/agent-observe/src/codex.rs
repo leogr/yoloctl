@@ -12,7 +12,7 @@
 //! two-minute wait; that reply is a line of its own, stamped when it arrived.
 
 use crate::claude::{CONTEXT_TOKENS, EFFORTS, PAYLOAD_BYTES};
-use crate::payload::{count, printable, Payload};
+use crate::payload::{count, error_code, printable, Payload};
 use crate::plan::{epoch, window, PERCENT_LIMIT};
 use crate::writer::{self, Line};
 use crate::Run;
@@ -628,14 +628,6 @@ impl Client {
         }
         Ok(Some(out))
     }
-}
-
-/// `[a-z][A-Za-z0-9_]{0,31}`
-fn error_code(c: &str) -> bool {
-    let b = c.as_bytes();
-    (1..=32).contains(&b.len())
-        && b[0].is_ascii_lowercase()
-        && b.iter().all(|&x| x.is_ascii_alphanumeric() || x == b'_')
 }
 
 fn thread_values(thread: &Value, kind: &str, init: &Value) -> Option<Thread> {
