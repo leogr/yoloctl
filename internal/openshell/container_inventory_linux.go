@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/leogr/yoloctl/internal/layout"
@@ -26,6 +27,9 @@ type NativeContainerInventory struct {
 	owners     runtimeOwners
 	records    []RuntimeRecord
 	rawRecords map[string][]byte
+	// interrupted lists, sorted, the recordless generations an interrupted
+	// preparation left; removal deletes them with the box.
+	interrupted []string
 }
 
 func (*NativeContainerInventory) String() string {
@@ -101,6 +105,7 @@ func inventoryNativeContainerAt(ctx context.Context, root *os.File, selected Run
 // It still inventories every immutable generation/record and role directory;
 // changing observation files are deliberately not a pre-Stop ownership grant.
 func readNativeContainerInventoryAt(ctx context.Context, root *os.File, selected RuntimeRecord, release QualifiedRelease, owners runtimeOwners, ownership bool) (_ *NativeContainerInventory, err error) {
+	defer func() { err = refusalForBox(err, selected.Launch.Binding.Box) }()
 	if root == nil {
 		return nil, errors.New("container inventory lacks its selected native directory")
 	}
@@ -129,7 +134,7 @@ func readNativeContainerInventoryAt(ctx context.Context, root *os.File, selected
 	if ownership {
 		i.tree, err = inventoryReservationOwnership(ctx, i.root, "", identity.device, owners, &remaining)
 	} else {
-		i.tree, err = inventoryReservation(ctx, i.root, "", identity.device, owners, &remaining)
+		i.tree, err = inventoryContainer(ctx, i.root, "", identity.device, owners, &remaining)
 	}
 	if err != nil {
 		return nil, err
@@ -156,30 +161,39 @@ func readNativeContainerInventoryAt(ctx context.Context, root *os.File, selected
 		if node.file == nil || !reservationGeneration(node.name) {
 			return nil, errors.New("container inventory contains an invalid generation directory")
 		}
+		if node.interrupted {
+			if node.name == selected.Generation {
+				return nil, runtimeFolderRefusal("generations/"+node.name, "is the selected generation but has no record")
+			}
+			i.interrupted = append(i.interrupted, node.name)
+			continue
+		}
+		member := "generations/" + node.name + "/record.json"
 		raw, err := runtimeReadAt(node.file, "record.json", owners.rootUID, owners.rootGID, 1<<20)
 		if err != nil {
-			return nil, err
+			return nil, runtimeFolderRefusalCause(member, "cannot be read as this generation's record", err)
 		}
 		if !json.Valid(raw) {
-			return nil, errors.New("container inventory generation record has trailing/invalid JSON")
+			return nil, runtimeFolderRefusal(member, "has trailing or invalid JSON")
 		}
 		record, err := decodeRuntimeRecord(raw, release, selected.Launch.HelperLaunch())
 		if err != nil {
-			return nil, err
+			return nil, runtimeFolderRefusalCause(member, "is not a valid record for this box", err)
 		}
 		if record.Generation != node.name || generationOrigin(record) != generationOrigin(selected) || record.Launch.UID != selected.Launch.UID || record.Launch.GID != selected.Launch.GID || record.Launch.WorkspaceReadOnly != selected.Launch.WorkspaceReadOnly || record.Launch.UnconfinedNetwork != selected.Launch.UnconfinedNetwork {
-			return nil, errors.New("container inventory generation belongs to another origin/launch intent")
+			return nil, runtimeFolderRefusal(member, "belongs to another origin or launch intent")
 		}
 		if record.Generation == selected.Generation {
 			expected, _ := json.Marshal(selected)
 			if !bytes.Equal(raw, expected) {
-				return nil, errors.New("container inventory immutable current record differs from selection")
+				return nil, runtimeFolderRefusal(member, "differs from the selected record")
 			}
 			foundCurrent = true
 		}
 		i.records = append(i.records, cloneRuntimeRecord(record))
 		i.rawRecords[node.name] = bytes.Clone(raw)
 	}
+	slices.Sort(i.interrupted)
 	if !foundCurrent {
 		return nil, errors.New("container inventory omits the selected generation")
 	}
@@ -203,13 +217,13 @@ func (i *NativeContainerInventory) Check(ctx context.Context) error {
 	defer func() { _ = current.Close() }()
 	identity := i.identity
 	remaining := 1024
-	next, err := inventoryReservation(ctx, current, "", identity.device, i.owners, &remaining)
+	next, err := inventoryContainer(ctx, current, "", identity.device, i.owners, &remaining)
 	if err != nil {
-		return err
+		return refusalForBox(err, i.current.Launch.Binding.Box)
 	}
 	defer next.close()
 	if err := verifyContainerInventoryMounts(next); err != nil {
-		return err
+		return refusalForBox(err, i.current.Launch.Binding.Box)
 	}
 	if !sameContainerInventory(i.tree, next) {
 		return errors.New("container inventory members changed")
@@ -218,7 +232,12 @@ func (i *NativeContainerInventory) Check(ctx context.Context) error {
 		if generation.name != "generations" {
 			continue
 		}
+		var interrupted []string
 		for _, node := range generation.children {
+			if node.interrupted {
+				interrupted = append(interrupted, node.name)
+				continue
+			}
 			raw, err := runtimeReadAt(node.file, "record.json", i.owners.rootUID, i.owners.rootGID, 1<<20)
 			if err != nil {
 				return err
@@ -226,6 +245,10 @@ func (i *NativeContainerInventory) Check(ctx context.Context) error {
 			if !bytes.Equal(raw, i.rawRecords[node.name]) {
 				return errors.New("container inventory immutable record changed")
 			}
+		}
+		slices.Sort(interrupted)
+		if !slices.Equal(interrupted, i.interrupted) {
+			return errors.New("container inventory interrupted generations changed")
 		}
 	}
 	return ctx.Err()
@@ -288,23 +311,27 @@ func verifyContainerInventoryMounts(root *reservationNode) error {
 	if base.Mask&unix.STATX_MNT_ID == 0 || base.Mnt_id == 0 {
 		return errors.New("container inventory lacks kernel mount identity")
 	}
-	var visit func(*reservationNode) error
-	visit = func(parent *reservationNode) error {
+	var visit func(string, *reservationNode) error
+	visit = func(path string, parent *reservationNode) error {
 		for _, child := range parent.children {
+			member := child.name
+			if path != "" {
+				member = path + "/" + member
+			}
 			var st unix.Statx_t
 			if err := unix.Statx(child.parent, child.name, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_MNT_ID, &st); err != nil {
 				return err
 			}
 			if st.Mask&unix.STATX_MNT_ID == 0 || st.Mnt_id != base.Mnt_id {
-				return errors.New("container inventory contains a mounted runtime leaf")
+				return runtimeFolderRefusal(member, "is on another mount")
 			}
 			if child.file != nil {
-				if err := visit(child); err != nil {
+				if err := visit(member, child); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
 	}
-	return visit(root)
+	return visit("", root)
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -124,6 +125,13 @@ func snapshotRuntimeCleanupAt(ctx context.Context, n *nativeNamespaceCleanup, pa
 	}
 	for _, key := range keys {
 		if err := add(key); err != nil {
+			return nil, err
+		}
+	}
+	// A recordless generation an interrupted preparation left goes after its
+	// own members and before every recorded generation.
+	for _, generation := range i.interrupted {
+		if err := add("generations/" + generation); err != nil {
 			return nil, err
 		}
 	}
@@ -254,13 +262,13 @@ func (p *nativeRuntimeCleanup) checkExpected(ctx context.Context) error {
 		return errors.New("private cleanup native incarnation mapping changed")
 	}
 	remaining := 1024
-	tree, err := inventoryReservation(ctx, p.full.root, "", p.full.identity.device, p.full.owners, &remaining)
+	tree, err := inventoryContainerDuringRemoval(ctx, p.full.root, p.full.identity.device, p.full.owners, &remaining)
 	if err != nil {
-		return err
+		return refusalForBox(err, p.full.current.Launch.Binding.Box)
 	}
 	defer tree.close()
 	if err := verifyContainerInventoryMounts(tree); err != nil {
-		return err
+		return refusalForBox(err, p.full.current.Launch.Binding.Box)
 	}
 	members := map[string]namespaceInventoryMember{}
 	nodes := map[string]*reservationNode{}
@@ -481,6 +489,9 @@ func (p *nativeRuntimeCleanup) removeWithCurrentVerifier(ctx context.Context, ac
 		}
 		delete(p.expected, step.key)
 		delete(p.raw, step.key)
+		if step.directory && step.parentKey == "generations" && slices.Contains(p.full.interrupted, step.name) {
+			nativeRemovedRecordlessGeneration(p.full.current.Launch.Binding.Box, step.name)
+		}
 		if step.key == "" {
 			p.rootRemoved = true
 			continue

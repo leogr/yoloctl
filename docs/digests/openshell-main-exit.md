@@ -85,7 +85,7 @@ or status to a client. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-
 4. <a id="source-4"></a> [runtime_status_linux.go](../../internal/openshell/runtime_status_linux.go#L1-L137) — `RuntimeStatus`, `DecodeRuntimeStatus`, phase/code validation.
 5. <a id="source-5"></a> [runtime_manifest_linux.go](../../helpers/openshell-go/_src/internal/openshell/runtime_manifest_linux.go#L1-L109) — `ProjectedRuntimeMain`, `projectedRuntimeResult`.
 6. <a id="source-6"></a> [upstream supervisor lib.rs](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-supervisor/src/lib.rs#L2070-L2118) — `persist_main_exit_marker`, `write_private_file_atomically`, main-exit atomic publication; the local attachment-ended extension is integrated separately.
-7. <a id="source-7"></a> [reservation_cleanup_linux.go](../../internal/openshell/reservation_cleanup_linux.go#L296-L460) — `runtimeReservationMember`, inventory ownership/mode checks; producer-name allowlist and inactive inventory.
+7. <a id="source-7"></a> [reservation_cleanup_linux.go](../../internal/openshell/reservation_cleanup_linux.go#L299-L510) — `runtimeReservationMember`, inventory ownership/mode checks; producer-name allowlist and inactive inventory.
 8. <a id="source-8"></a> [cleanup fixture](../../internal/openshell/reservation_runtime_cleanup_linux_test.go#L48-L80) — regular marker and temporary members survive strict inventory and are removed only in acknowledged cleanup.
 
 9. <a id="source-9"></a> [ordering controls](../../helpers/openshell-go/_src/internal/openshell/runtime_main_exit_ordering_linux_test.go#L1-L147) — fake-clock deadline/early end, invalid or unavailable completion evidence, stale markers and narrow cleanup inventory.

@@ -224,7 +224,7 @@ func readNamespaceGenerationInventoryWith(ctx context.Context, lock *namespacePi
 	}
 	for generation, kind := range groups {
 		if _, found := known[generation]; !found {
-			return nil, errors.New("namespace inventory has an orphan generation outside runtime records")
+			return nil, orphanGenerationRefusal(generation, kind)
 		}
 		if kind != 2 && kind != 3 && kind != 4 {
 			return nil, errors.New("namespace inventory has conflicting or incomplete origin/pin/no-init evidence")

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -200,6 +201,10 @@ type reservationNode struct {
 	name     string
 	identity unix.Stat_t
 	children []*reservationNode
+	// names is a directory's complete listing, including members a view
+	// skipped; interrupted marks a recordless generation removal may delete.
+	names       []string
+	interrupted bool
 }
 
 func (n *reservationNode) close() {
@@ -349,17 +354,43 @@ func runtimeReservationMember(path string) (runtimeReservationRule, bool) {
 }
 
 func inventoryReservation(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
-	return inventoryReservationView(ctx, directory, path, device, owners, remaining, false)
+	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{})
+}
+
+// inventoryContainer reads a box's whole runtime folder for removal. Beyond
+// the creator's reservation schema it admits what an interrupted preparation
+// leaves (writer temporaries; a role directory or temporary not yet given to
+// its role) and classifies each generation: a recordless one must be an exact
+// interrupted preparation, and a published one admits none of that.
+func inventoryContainer(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
+	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{container: true, classify: true})
+}
+
+// inventoryContainerDuringRemoval observes a runtime folder while removal
+// unlinks it. A half-removed generation is no longer a preparation prefix,
+// so nothing is classified again: each observation must instead equal the
+// original classified inventory minus the acknowledged unlinks.
+func inventoryContainerDuringRemoval(ctx context.Context, directory *os.File, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
+	return inventoryReservationView(ctx, directory, "", device, owners, remaining, reservationView{container: true})
 }
 
 // Ownership capture never opens transient observation files of a still-live
 // runtime. It retains immutable files, directory anchors and stable forward
 // locks. A complete strict inventory after original Stop/inactivity is still
 // required before removal; this filtered tree cannot supply that authority.
+// Every listing is kept whole, so a generation is classified from the names
+// actually present, including the observation files this view skips.
 func inventoryReservationOwnership(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int) (*reservationNode, error) {
-	return inventoryReservationView(ctx, directory, path, device, owners, remaining, true)
+	return inventoryReservationView(ctx, directory, path, device, owners, remaining, reservationView{container: true, classify: true, ownership: true})
 }
-func inventoryReservationView(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int, ownership bool) (_ *reservationNode, err error) {
+
+type reservationView struct {
+	container bool // a box's whole runtime folder, read for removal
+	classify  bool // classify each generation (every read but removal's own)
+	ownership bool // the pre-Stop view that skips changing observation files
+}
+
+func inventoryReservationView(ctx context.Context, directory *os.File, path string, device uint64, owners runtimeOwners, remaining *int, view reservationView) (_ *reservationNode, err error) {
 	// Duplicate with a new directory offset; the retained reservation FD must
 	// also work after an earlier refusal without relying on a consumed offset.
 	fd, err := unix.Openat(int(directory.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
@@ -383,6 +414,8 @@ func inventoryReservationView(ctx context.Context, directory *os.File, path stri
 		return nil, errors.New("native cleanup inventory exceeds bound")
 	}
 	*remaining -= len(names)
+	node.names = slices.Clone(names)
+	slices.Sort(node.names)
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -399,10 +432,13 @@ func inventoryReservationView(ctx context.Context, directory *os.File, path stri
 			isDir = rule.kind == unix.S_IFDIR
 			isSocket = rule.kind == unix.S_IFSOCK
 		}
-		if !allowed {
-			return nil, errors.New("unexpected native cleanup member")
+		if !allowed && view.container && preparationTemporaryMember(relative) {
+			allowed, isDir, isSocket = true, false, false
 		}
-		if ownership && !isDir && mutableRuntimeObservation(relative) {
+		if !allowed {
+			return nil, runtimeFolderRefusal(relative, "is not an entry yoloctl writes")
+		}
+		if view.ownership && !isDir && mutableRuntimeObservation(relative) {
 			continue
 		}
 		var stat unix.Stat_t
@@ -439,18 +475,32 @@ func inventoryReservationView(ctx context.Context, directory *os.File, path stri
 		}
 		ownerOK := stat.Uid == uint32(expectedUID) && stat.Gid == uint32(expectedGID)
 		modeOK := stat.Mode&mask == permissions
-		if stat.Dev != device || stat.Mode&unix.S_IFMT != mode || (!isDir && stat.Nlink != 1) || ((!ownerOK || !modeOK) && !partialRoot && !partialSupervisor) {
-			return nil, errors.New("native cleanup member has unexpected type/device/links/mode/role owner")
+		// A role directory or temporary that the writer had not yet given to
+		// its role; classifyRecordlessGeneration decides where it may stand.
+		notYetHandedOver := view.container && preparationRootOwned(relative, stat, owners)
+		if stat.Dev != device || stat.Mode&unix.S_IFMT != mode || (!isDir && stat.Nlink != 1) || ((!ownerOK || !modeOK) && !partialRoot && !partialSupervisor && !notYetHandedOver) {
+			return nil, runtimeFolderRefusal(relative, "has an unexpected type, device, link count, mode or owner")
 		}
 
 		child := &reservationNode{parent: fd, name: name, identity: stat}
 		if isDir {
-			childFD, e := unix.Openat2(fd, name, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV})
+			var childFD int
+			var e error
+			if openRuntimeFolderDirectoryForTest != nil {
+				childFD, e = openRuntimeFolderDirectoryForTest(fd, name)
+			} else {
+				childFD, e = unix.Openat2(fd, name, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV})
+			}
+			if errors.Is(e, unix.EXDEV) {
+				// A bind mount from the same filesystem keeps st_dev, so the
+				// open is where a mounted directory shows.
+				return nil, runtimeFolderRefusalCause(relative, "is on another mount", e)
+			}
 			if e != nil {
 				return nil, e
 			}
 			opened := os.NewFile(uintptr(childFD), name)
-			child, e = inventoryReservationView(ctx, opened, relative, device, owners, remaining, ownership)
+			child, e = inventoryReservationView(ctx, opened, relative, device, owners, remaining, view)
 			_ = opened.Close()
 			if e != nil {
 				return nil, e
@@ -459,6 +509,12 @@ func inventoryReservationView(ctx context.Context, directory *os.File, path stri
 			if !sameReservationNode(child.identity, stat) {
 				child.close()
 				return nil, errors.New("native cleanup directory changed during inventory")
+			}
+			if view.classify && generationPath(relative) {
+				if e = classifyGeneration(relative, child, owners); e != nil {
+					child.close()
+					return nil, e
+				}
 			}
 		}
 		node.children = append(node.children, child)

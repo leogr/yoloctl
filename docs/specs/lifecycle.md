@@ -198,7 +198,14 @@ show declarations when container runtime is unknown; stopped controllers cannot.
 Destructive operations require an authoritative inventory. `box destroy` retains
 the declaration and returns a runtime probe error even with `--force`; reusing a
 UI fallback for deletion would discard that safety distinction.
-[1](#source-1) [3](#source-3)
+[1](#source-1) [3](#source-3) Native removal deletes, with a warning, an
+unselected generation without its record whose entries match the exact
+creation order of a start; its history is unknown. Any other unrecognized
+entry in the runtime folder refuses: before the container's removal that is
+before any deletion, and after it the folder's cleanup stops at that entry.
+The error names the box and the quoted entry and says yoloctl has no
+automatic action for it yet. Earlier reads, such as the selected record's,
+keep their own errors. [36](#source-36)
 
 [FACT] Explicit deployment configures bounded BuildKit cache retention; the
 running controller collects unreferenced composed images. Declarations and all existing
@@ -315,3 +322,4 @@ features place their caches inside this bind by default. [25](#source-25)
 33. <a id="source-33"></a> [Data disk usage](../digests/data-disk-usage.md).
 34. <a id="source-34"></a> [Restart's completed native stop](../digests/restart-retirement.md).
 35. <a id="source-35"></a> [Browser peer rollout](../digests/host-integrations.md) — selected pair, launch and compatibility.
+36. <a id="source-36"></a> [Box removal after an interrupted preparation](../digests/interrupted-preparation.md).

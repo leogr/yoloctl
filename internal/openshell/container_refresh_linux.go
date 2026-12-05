@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -59,7 +60,41 @@ func compareRuntimeInventories(original, next *NativeContainerInventory) error {
 	if err := compareRuntimeOwnershipAnchors("", original.tree, next.tree); err != nil {
 		return err
 	}
+	// The original classification holds after the Stop: the same recordless
+	// generations, each with the same complete listing at every level.
+	if !slices.Equal(original.interrupted, next.interrupted) {
+		return errors.New("native status refresh changed interrupted generations")
+	}
+	for _, generation := range original.interrupted {
+		if !sameListing(generationNode(original.tree, generation), generationNode(next.tree, generation)) {
+			return errors.New("native status refresh changed an interrupted generation")
+		}
+	}
 	return nil
+}
+
+func generationNode(root *reservationNode, generation string) *reservationNode {
+	if generations := childNamed(root, "generations"); generations != nil {
+		return childNamed(generations, generation)
+	}
+	return nil
+}
+
+// sameListing compares complete directory listings, which also cover the
+// observation files the pre-Stop view skips.
+func sameListing(a, b *reservationNode) bool {
+	if a == nil || b == nil || !slices.Equal(a.names, b.names) {
+		return false
+	}
+	for _, child := range a.children {
+		if child.file == nil {
+			continue
+		}
+		if !sameListing(child, childNamed(b, child.name)) {
+			return false
+		}
+	}
+	return true
 }
 func (a *nativeContainerStopACK) coversInventory(i *NativeContainerInventory, cid string) error {
 	if a == nil || a.attempt == nil || i == nil || i.root == nil || len(i.records) != len(a.attempt.records) || i.current.Generation != a.attempt.currentGeneration {
