@@ -68,14 +68,16 @@ func configureRuntime() error {
 
 var executeRuntimeDisk = accountstate.ExecuteForDisk
 
-// runtimeStorageFailSafe bounds the controller's own storage check end to end,
-// output drain included: controller startup, the recovery verifier and the
-// worker source lease run it without a client. Tests shorten it.
+// runtimeStorageFailSafe bounds the controller's own storage check end to end:
+// a stalled read releases its caller. Controller startup, the recovery
+// verifier and the worker source lease run it without a client. Tests
+// shorten it.
 var runtimeStorageFailSafe = 2 * time.Minute
 
 // VerifyRuntimeStorage rechecks the current filesystem UUID, ownership marker
 // and live account-state bind without creating directories or mounting them.
-// The helper runs in a bounded child process, including at degraded retries.
+// The controller reads them itself (accountstate's native route), bounded by
+// the fail-safe, including at degraded retries.
 func VerifyRuntimeStorage(ctx context.Context) error {
 	return verifyRuntimeStorage(ctx, spaceenv.Current())
 }

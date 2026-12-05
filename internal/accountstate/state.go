@@ -114,6 +114,24 @@ func ExecuteForDisk(ctx context.Context, space, id, uuid string, uid, gid int, r
 	req.Mount = layout.AccountDiskMount(req.ID)
 	req.Root, _ = layout.AccountStateRoot()
 	req.UID, req.GID = uid, gid
+	// The native controller verifies its storage and creates account leaves
+	// itself; every other caller and action keeps the guest helper.
+	if spaceenv.Native() && nativeAction(req.Action) {
+		// The controller serves only its own space, as its command route
+		// requires, before any disk I/O.
+		err := spaceenv.RequireSpace(space)
+		var result Result
+		if err == nil {
+			result, err = executeNative(ctx, req)
+		}
+		if err == nil {
+			return result, nil
+		}
+		if req.Action == "verify" {
+			return Result{}, fmt.Errorf("space %s native account verification: account storage operation failed: %w", space, err)
+		}
+		return Result{}, fmt.Errorf("space %s native account state: account storage operation failed: %w", space, err)
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return result, err

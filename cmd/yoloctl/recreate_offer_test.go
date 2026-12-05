@@ -100,6 +100,43 @@ func TestEarlyRecreateRefusalNeedsAffirmativeDrift(t *testing.T) {
 	}
 }
 
+// The pre-image drift check reads no launcher; with or without one on the
+// shared resolver, its refusal and its clean result are the same.
+func TestEarlyRecreateRefusalReadsNoLauncher(t *testing.T) {
+	cfg := savedNoneBox(t, "api")
+	for _, tc := range []struct {
+		actual, desired string
+		refused         bool
+	}{{"yoloctl/agentbox-composed:old", "yoloctl/agentbox-composed:new", true}, {"same", "same", false}} {
+		fakeDriftResolver(t, cfg, "Exited (0)", tc.actual, tc.desired)
+		want := ""
+		if tc.refused {
+			want = agentbox.StartRecreateError(cfg, "image: "+tc.actual+" -> "+tc.desired).Error()
+		}
+		for _, support := range []agentbox.LauncherSupport{{}, {NeedsRecreate: true}, {NeedsRestart: true}} {
+			drift := newBoxStateResolver
+			launches := 0
+			newBoxStateResolver = func() boxstate.Resolver {
+				r := drift()
+				r.Launcher = func(context.Context, string, string) (agentbox.LauncherSupport, error) {
+					launches++
+					return support, nil
+				}
+				return r
+			}
+			err := refuseRecreateBeforeImageWork(t.Context(), cfg.Space, cfg)
+			newBoxStateResolver = drift
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != want || launches != 0 {
+				t.Fatalf("drift %s -> %s with launcher %+v: got %q after %d launcher reads, want %q", tc.actual, tc.desired, support, got, launches, want)
+			}
+		}
+	}
+}
+
 type offerCall struct {
 	method string
 	flags  map[string][]string

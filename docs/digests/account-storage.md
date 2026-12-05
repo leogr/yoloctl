@@ -1,6 +1,6 @@
 # Native data disk and integrity
 
-Verification: `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes.
+Verification: `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Native route linked at `b467b7db965825f46b0de9b3b48b992269595df8`.
 
 [FACT] Native account state and controller configuration share a dedicated
 space-owned native ext4 data disk. Layout
@@ -13,7 +13,8 @@ explicit initialization/deployment and archive restoration prepare a missing
 native bind only from the verified disk; service startup then verifies it again. [14](#source-14) [1](#source-1) [2](#source-2)
 
 [FACT] `ExecuteForDisk` validates requests and sends JSON on stdin to the guest
-Python helper (locally for native workers); file contents are not passed in argv. Guest operations use directory
+Python helper; file contents are not passed in argv. Native workers run verify
+and the leaf mkdir in Go instead ([native route](native-account-storage.md)). Guest operations use directory
 file descriptors and no-follow opens. Writes create an exclusive temporary
 0600 file, set its owner, fsync, rename and fsync the directory. Native removal
 uses symlink-resistant directory-relative traversal. [2](#source-2) [3](#source-3)

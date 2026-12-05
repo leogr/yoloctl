@@ -64,8 +64,9 @@ behind a killed process. [8](#source-8) [9](#source-9) [10](#source-10)
 
 [FACT] Recreate-only drift is refused before image work: `box start` and
 `box restart` of an existing container and an attach of a stopped box call
-`refuseRecreateBeforeImageWork` (shared resolver within its own 30 s bound;
-unreadable evidence decides nothing, so giving up fails no command) before warming, with the start/restart refusal text; a running
+`refuseRecreateBeforeImageWork` (shared resolver without its launcher read,
+within its own 30 s bound; unreadable evidence decides nothing, so giving up
+fails no command) before warming, with the start/restart refusal text; a running
 container without a holder runs `guardFreshSessionImage` before its effect gate;
 the chat server's own restart/recreate rule runs in `warmChatServer` before its
 warm. The later checks stay. Interactive `box start`/`restart`/`attach` and

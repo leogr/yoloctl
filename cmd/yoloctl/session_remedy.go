@@ -294,11 +294,15 @@ func guardFreshSessionImage(ctx context.Context, space, name string) error {
 // container before any image build, with the start/restart refusal text. It
 // reads through the shared box-state resolver (the same Diff as box diff and
 // agentbox.CheckStart). Evidence it cannot read decides nothing: the later
-// CheckStart after preparation stays the authoritative guard.
+// CheckStart after preparation stays the authoritative guard. It reads only
+// the DiffPlan, which drift computes before the launcher's display advice, so
+// its resolver reads no launcher.
 func refuseRecreateBeforeImageWork(ctx context.Context, space string, cfg *agentbox.Config) error {
 	ctx, cancel := context.WithTimeout(ctx, staleSessionInspectTimeout)
 	defer cancel()
-	b, err := newBoxStateResolver().ResolveOne(ctx, space, cfg.Name, boxstate.FullDiff)
+	resolver := newBoxStateResolver()
+	resolver.Launcher = nil
+	b, err := resolver.ResolveOne(ctx, space, cfg.Name, boxstate.FullDiff)
 	if err != nil || b.DiffPlan == nil || !b.DiffPlan.BlocksStart() {
 		return nil
 	}

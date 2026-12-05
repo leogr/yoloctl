@@ -3,7 +3,8 @@
 [FACT] The VM controller owns account manifests and secrets on the same dedicated
 native data disk as agent state. Account commands require a running controller.
 Only the selected account/agent leaf is mounted into a box. Access verifies
-ext4, UUID, owner marker and the live bind. A missing or inconsistent disk is an
+ext4, UUID, owner marker and the live bind; the controller does so, and creates
+leaves, in Go [12](#source-12). A missing or inconsistent disk is an
 error; normal reuse does not format or substitute empty state. Interrupted
 initialization permits formatting only through the guarded all-zero check.
 An explicit `space set --data-disk` grows the disk offline (Firecracker): the
@@ -97,3 +98,4 @@ writing it into account state. [11](#source-11)
 10. <a id="source-10"></a> [AWS secrets, CLI and user-owned Bedrock setup](../digests/bedrock.md).
 
 11. <a id="source-11"></a> [Box skills and startup prompt](../digests/box-skills.md).
+12. <a id="source-12"></a> [Native account-storage route](../digests/native-account-storage.md).

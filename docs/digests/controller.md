@@ -3,6 +3,7 @@
 Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes; re-read cited sources when changing behavior. Exec-preflight re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. A drain its caller ends verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. A rendered failure's message on `ExitError` at `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
 Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea8ad3c436d60c048356` and accompanying changes.
+Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
 
 Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
 
@@ -25,10 +26,11 @@ and secrets live in private `config/` directories on the existing ext4 data
 disk. Runtime loading verifies the selected executable, disk UUID/marker/live
 bind and directory ownership without preparing or repairing storage. Explicit
 deployment/import owns bind preparation. Native declaration I/O is bounded, no-follow and
-restricted to that store. Read-only storage verification bounds output capture. The
-controller's own checks end within a two-minute fail-safe; a direct host check
-(space recreate) follows its caller, with a two-minute bound only on the output
-drain after the helper exits. Incomplete output supplies no identity. [31](#source-31)
+restricted to that store. The controller reads its own storage in Go
+([native route](native-account-storage.md)) within a two-minute fail-safe. A
+direct host check (space recreate) runs the helper and follows its caller; its
+read-only verification bounds output capture, with a two-minute bound only on
+the output drain after the helper exits. Incomplete output supplies no identity. [31](#source-31)
 Writes flush the file, rename, then flush its parent;
 post-replacement flush failure reports an uncertain commit. Native deletion
 also flushes its directory. Host shares carry no declaration lock or write.
@@ -201,7 +203,7 @@ this test seam does not change server authorization. [19](#source-19)
 29. <a id="source-29"></a> [Mandatory ownership](../../internal/controller/worker_private_input_linux.go#L120) — raw full-pair eligibility and unknown handles untouched.
 30. <a id="source-30"></a> [Canonical payload](../../internal/controller/worker_private_input.go#L33) — exact closed typed worker decoding.
 
-31. <a id="source-31"></a> [Storage verification transport](../../internal/accountstate/verify.go#L53) — verify-only bounded output/pipe settlement and closed UUID response; other account actions keep their existing path.
+31. <a id="source-31"></a> [Storage verification transport](../../internal/accountstate/verify.go#L53) — the helper's verify-only bounded output/pipe settlement and closed UUID response; the controller's own route is `executeNative` in native_linux.go.
 
 32. <a id="source-32"></a> [Physical checkpoint owner](../../internal/workercheckpoint/channel.go#L97) — sole original File, closed operations, cancellation admission and complete-reply preservation; transport possession supplies no VM/SDK grant.
 
