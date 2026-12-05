@@ -140,7 +140,7 @@ box can act as VM root. [33](#source-33)
 9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L19) — embedded BoxOperatorSkill.
 10. <a id="source-10"></a> [OpenAI skills documentation](https://learn.chatgpt.com/docs/build-skills) — administrator scope `/etc/codex/skills`, consulted 2026-09-30.
 11. <a id="source-11"></a> [Claude Code skills documentation](https://code.claude.com/docs/en/skills) — managed Linux skills path, consulted 2026-09-30.
-12. <a id="source-12"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L306) — admitted-command survival, new-request refusal and explicit cancellation regressions.
+12. <a id="source-12"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L325) — admitted-command survival, new-request refusal and explicit cancellation regressions.
 13. <a id="source-13"></a> [scripts/smoke/controller-operator.sh](../../scripts/smoke/controller-operator.sh#L3) — isolated runtime gate.
 
 14. <a id="source-14"></a> [Gemini v0.62.0 skill discovery](https://github.com/google-gemini/gemini-cli/blob/v0.62.0/packages/core/src/skills/skillManager.ts#L71) — user skills and `.agents/skills` alias.

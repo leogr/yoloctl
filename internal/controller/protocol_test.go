@@ -213,16 +213,35 @@ func TestScopeAndCompatibilityBeforeExecution(t *testing.T) {
 	}
 }
 
+// invoke makes one call over an in-memory connection. The call follows its
+// test's context: go test's own deadline ends a hung call, never a short fixed
+// timeout that a loaded machine can outlast.
 func invoke(t *testing.T, s *Server, req Request, in io.Reader, out, stderr io.Writer) error {
 	t.Helper()
 	left, right := net.Pipe()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
+	ctx := t.Context()
 	done := make(chan struct{})
 	go func() { s.ServeConn(ctx, right, Principal{}); close(done) }()
 	err := Call(ctx, left, hello(), req, ClientIO{In: in, Out: out, Err: stderr})
 	<-done
 	return err
+}
+
+// A call that outlasts three seconds, as a loaded gate made one, still
+// returns its result (flake-controller-invoke-3s-deadline).
+func TestInvokeFollowsItsTestNotAFixedDeadline(t *testing.T) {
+	s := storeServer(t)
+	s.Execute = func(ctx context.Context, _ Principal, _ Request, _ Streams) (int, error) {
+		select {
+		case <-time.After(3200 * time.Millisecond):
+			return 0, nil
+		case <-ctx.Done():
+			return 1, ctx.Err()
+		}
+	}
+	if err := invoke(t, s, request("box.start"), nil, io.Discard, io.Discard); err != nil {
+		t.Fatal("a slow call lost its result:", err)
+	}
 }
 
 func TestControlCallsDoNotSendUnreadStreamFrames(t *testing.T) {
