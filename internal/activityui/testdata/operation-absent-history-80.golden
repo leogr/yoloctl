@@ -1,22 +1,22 @@
 ACTIVITY  /  yolospace   what the controller recorded: who, what, on what, how …
 ! the durable history is unavailable now; only the known records are shown
 
-  WHEN      WHAT               ON         BY       STATE
-  14:11:50  box restart        sol5       box opus ◐ preparing · 10 s
-  14:04:20  box attach         sol5       host     ◐ running · 7 m 40 s
-  14:11:40  box start          qa-1       box sol  ✗ failed (exit 2)
-  14:10:55  box exec           sol5       box opus ✓ done · 2 s
-  14:06:02  box recreate       coder      host     ✓ done · 4 m 02 s
-  14:06:01  image build        images     host     ✓ done · 3 m 40 s
-  13:58:41  box stop           qa-1       box opus ✗ failed (exit 3) · recovered
-  13:55:00  box recreate       qa-2       host     ! interrupted · nothing was …
-  13:51:07  account secret set account l… host     ! interrupted · account decl…
-  13:50:00  box destroy        old        host     ! interrupted · outcome unkn…
-  13:45:00  chat channel add   —          box yol… ✓ done · 2 s
-  13:40:00  box start          web        host     ! interrupted after its setup
-  13:30:00  box stop           web        host     ? acknowledged
-  13:20:00  image build        —          host     ! abandoned
-  13:10:00  box start          —          host     ? not recorded
+  WHEN      WHO       WHAT              ON         STATE
+  14:11:50  box opus  box restart       sol5       ◐ preparing · 10 s
+  14:04:20  host      box attach        sol5       ◐ running · 7 m 40 s
+  14:11:40  box sol   box start         qa-1       ✗ failed (exit 2)
+  14:10:55  box opus  box exec          sol5       ✓ done · 2 s
+  14:06:02  host      box recreate      coder      ✓ done · 4 m 02 s
+  14:06:01  host      image build       images     ✓ done · 3 m 40 s
+  13:58:41  box opus  box stop          qa-1       ✗ failed (exit 3) · recovered
+  13:55:00  host      box recreate      qa-2       ! interrupted · nothing was …
+  13:51:07  host      account secret s… account l… ! interrupted · account decl…
+  13:50:00  host      box destroy       old        ! interrupted · outcome unkn…
+  13:45:00  box yol…  chat channel add  —          ✓ done · 2 s
+  13:40:00  host      box start         web        ! interrupted after its setup
+  13:30:00  host      box stop          web        ? acknowledged
+  13:20:00  host      image build       —          ! abandoned
+  13:10:00  host      box start         —          ? not recorded
 
 
 

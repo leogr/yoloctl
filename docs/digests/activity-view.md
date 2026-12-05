@@ -1,6 +1,6 @@
 # Activity view
 
-Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
+Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Columns re-read at `c7d4475f11e654020dc1d8795ae1f6e71b21a40a` and accompanying changes.
 
 [FACT] `yoloctl activity [SPACE] [--operation ID]` is a live, read-only view
 of the operations the space's controller records. On the host, SPACE defaults
@@ -49,7 +49,7 @@ restarted controller's generation, and reopens the watch under a new request
 ID, one try at a time until the view closes. [1](#source-1)
 
 [FACT] Rows show WHEN (the time today, "Nov 30 14:06" for an earlier day, as
-in the steps), WHAT, ON, BY and STATE, running first, then by end time. ON is the recorded scope (an image build's tag when it names one), else
+in the steps), WHO, WHAT, ON and STATE, running first, then by end time. ON is the recorded scope (an image build's tag when it names one), else
 the target, else `—`. STATE comes only from typed facts: `preparing` (no
 permission yet), `running`, `done`, `failed (exit N)`, `recovered` for a result
 taken from a completion record, `nothing was changed` for not-applied,
@@ -64,7 +64,7 @@ hint. Steps wrap to the panel width. Short panes mark omitted details with
 tight, it shows an ellipsis and leaves room for an operation row and the footer.
 [9](#source-9)
 
-[FACT] Enter toggles the steps, `/` filters on WHAT, ON, BY and the shown
+[FACT] Enter toggles the steps, `/` filters on WHO, WHAT, ON and the shown
 STATE, and Esc clears a filter; only `q` closes the view. ▸ marks the selected
 row. A frame never
 changes the selected record (`--operation ID` names it first); only a key does.
@@ -74,7 +74,7 @@ a notice when the steps are closed, gives the history state: "not in the
 controller's list (running ones and up to 256 finished are kept)" or "not
 among the known records; the durable history is unavailable now"; ↑↓ picks
 another.
-STATE keeps 29 columns where it can. At tight widths, WHAT, ON and BY can
+STATE keeps 29 columns where it can. At tight widths, WHO, WHAT and ON can
 shrink to their headings to make room for the result. [9](#source-9)
 
 [FACT] The TUI opens `activity` in a tab (not for help). The same typed line
@@ -91,5 +91,5 @@ and completion offers running spaces. [10](#source-10)
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L308) — `Server.check` and the request space check in `ServeConn` (L381).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L62), `Receipts.List` (L310).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L331) — `state`, `stepsAt` (L388), `clock`, `wrapped`, `on` (L275), `visible` (L119), `selectedIndex`, `record`, `layout` (L529), `View` (L611), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L331) — `state`, `stepsAt` (L388), `clock`, `wrapped`, `on` (L275), `visible` (L119), `selectedIndex`, `record`, `layout` (L529), `View` (L614), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L552) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.

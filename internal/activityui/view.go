@@ -520,32 +520,34 @@ func pad(s string, n int) string {
 	return s + strings.Repeat(" ", n-w)
 }
 
-type columns struct{ when, what, on, by int }
+type columns struct{ when, who, what, on int }
 
-// layout fits WHAT, ON and BY to their content and leaves STATE the rest. On
-// a narrow terminal ON and BY give way before WHAT, so STATE keeps 29
+// layout fits WHO, WHAT and ON to their content and leaves STATE the rest. On
+// a narrow terminal ON and WHO give way before WHAT, so STATE keeps 29
 // columns where it can. At tight widths the other columns can shrink to
 // their headings to leave room for the result.
 func (m Model) layout(width int, rows []Operation) columns {
-	c := columns{when: 8, what: len("WHAT"), on: len("ON"), by: len("BY")}
+	c := columns{when: 8, who: len("WHO"), what: len("WHAT"), on: len("ON")}
 	for _, o := range rows {
 		c.when = max(c.when, ansi.StringWidth(m.clock(o.Started)))
 		c.what = max(c.what, ansi.StringWidth(what(o)))
 		c.on = max(c.on, ansi.StringWidth(on(o)))
-		c.by = max(c.by, ansi.StringWidth(who(o)))
+		c.who = max(c.who, ansi.StringWidth(who(o)))
 	}
-	c.what, c.on, c.by = min(c.what, 24), min(c.on, 18), min(c.by, 16)
+	c.what, c.on, c.who = min(c.what, 24), min(c.on, 18), min(c.who, 16)
 	c.when += 2
 	rest := max(0, width-2-c.when) // the marker and WHEN
-	room := rest - 3 - max(18, min(29, rest-30))
+	// The gaps: two after WHO, so it does not read into WHAT, and one each
+	// after WHAT and ON.
+	room := rest - 4 - max(18, min(29, rest-30))
 	for _, step := range []struct {
 		col   *int
 		floor int
 	}{
-		{&c.on, 10}, {&c.by, 8}, {&c.what, 12}, {&c.on, 8}, {&c.what, 10},
-		{&c.on, len("ON")}, {&c.by, len("BY")}, {&c.what, len("WHAT")},
+		{&c.on, 10}, {&c.who, 8}, {&c.what, 12}, {&c.on, 8}, {&c.what, 10},
+		{&c.on, len("ON")}, {&c.who, len("WHO")}, {&c.what, len("WHAT")},
 	} {
-		for c.what+c.on+c.by > room && *step.col > step.floor {
+		for c.what+c.on+c.who > room && *step.col > step.floor {
 			*step.col--
 		}
 	}
@@ -556,8 +558,9 @@ func (m Model) row(o Operation, c columns, selected bool) string {
 	t := m.theme
 	stateText, stateInk := m.state(o)
 	when := pad(m.clock(o.Started), c.when)
+	whoText := pad(who(o), c.who) + "  "
 	whatText := pad(what(o), c.what) + " "
-	rest := pad(on(o), c.on) + " " + pad(who(o), c.by) + " "
+	rest := pad(on(o), c.on) + " "
 	marker := "  "
 	if selected {
 		marker = m.ink(t.Brand, "▸ ")
@@ -565,10 +568,10 @@ func (m Model) row(o Operation, c columns, selected bool) string {
 	if selected || running(o) {
 		whatText = m.paint(spaceview.Style{FG: t.Bright, Bold: true}, whatText)
 	} else {
-		when, rest = m.ink(t.Dim, when), m.ink(t.Dim, rest)
+		when, whoText, rest = m.ink(t.Dim, when), m.ink(t.Dim, whoText), m.ink(t.Dim, rest)
 		whatText = m.ink(t.Dim, whatText)
 	}
-	return marker + when + whatText + rest + m.ink(stateInk, stateText)
+	return marker + when + whoText + whatText + rest + m.ink(stateInk, stateText)
 }
 
 func (m Model) detail(o Operation, width int) []string {
@@ -634,7 +637,7 @@ func (m Model) View() tea.View {
 	lines = append(lines, "")
 	rows := m.visible()
 	c := m.layout(width, rows)
-	lines = append(lines, m.ink(t.Dim, "  "+pad("WHEN", c.when)+pad("WHAT", c.what)+" "+pad("ON", c.on)+" "+pad("BY", c.by)+" STATE"))
+	lines = append(lines, m.ink(t.Dim, "  "+pad("WHEN", c.when)+pad("WHO", c.who)+"  "+pad("WHAT", c.what)+" "+pad("ON", c.on)+" STATE"))
 	selected := m.selectedIndex(rows)
 	var details []string
 	if m.details && m.loaded && m.selectedID != "" {

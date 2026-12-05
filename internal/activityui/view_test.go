@@ -479,10 +479,47 @@ func TestARecordFromAnEarlierDayShowsItsDay(t *testing.T) {
 	old.Started, old.Finished = old.Started.AddDate(0, 0, -1), old.Finished.AddDate(0, 0, -1)
 	today := op("op-today", "box.stop", "", "complete", "14:06:02", "14:06:05", func(o *Operation) { o.Scope = writes(boxRes("web")) })
 	m, out := render(t, newModel(Options{Host: true, Operation: "op-yesterday"}), 120, 30, frame([]Operation{old, today}, true))
-	if !strings.Contains(out, "2026-11-30 14:06  box recreate") || !strings.Contains(strings.Join(strings.Fields(out), " "), "14:06:02 box stop") {
+	if !strings.Contains(out, "2026-11-30 14:06  host  box recreate") || !strings.Contains(strings.Join(strings.Fields(out), " "), "14:06:02 host box stop") {
 		t.Fatalf("WHEN does not tell the days apart:\n%s", out)
 	}
 	if steps := strings.Join(m.steps(old), "\n"); !strings.Contains(steps, "2026-11-30 14:06  accepted by the controller") || !strings.Contains(steps, "2026-11-30 14:10  ended: done") {
 		t.Fatalf("steps do not tell the day:\n%s", steps)
+	}
+}
+
+// WHO is the asker, between WHEN and WHAT (leogr, ux-activity-who-column). At
+// any width it shrinks no further than its heading, as WHAT and ON do, and
+// two spaces separate it from WHAT, so a full-width asker does not read into
+// the operation.
+func TestWhoColumnFollowsWhen(t *testing.T) {
+	for _, width := range []int{120, 80, 60, 44, 36} {
+		_, out := render(t, newModel(Options{}), width, 30, frame(sample(), true))
+		lines := strings.Split(out, "\n")
+		at := -1
+		for i, line := range lines {
+			if strings.HasPrefix(strings.TrimSpace(line), "WHEN") {
+				at = i
+				break
+			}
+		}
+		if at < 0 || strings.Join(strings.Fields(lines[at]), " ") != "WHEN WHO WHAT ON STATE" {
+			t.Fatalf("width %d: no WHEN WHO WHAT ON STATE header:\n%s", width, out)
+		}
+		gap := []rune(lines[at])
+		whatAt := strings.Index(lines[at], "WHAT") // the header is ASCII
+		rows := 0
+		for _, line := range lines[at+1:] {
+			cells := []rune(line)
+			if len(cells) <= whatAt || strings.TrimSpace(line) == "" {
+				break
+			}
+			if string(cells[whatAt-2:whatAt]) != "  " || cells[whatAt] == ' ' {
+				t.Fatalf("width %d: WHO and WHAT are not two spaces apart:\n%s\n%s", width, string(gap), line)
+			}
+			rows++
+		}
+		if rows == 0 {
+			t.Fatalf("width %d: no rows under the header:\n%s", width, out)
+		}
 	}
 }
