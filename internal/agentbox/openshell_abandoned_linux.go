@@ -37,7 +37,12 @@ type abandonedFirstStartEnv struct {
 	verifyStorage     func(context.Context) error
 	removeContainerID func(context.Context, string) error
 	removeEndpoint    func(operator.Endpoint) error
-	notice            func(string)
+	removeFolders     func(context.Context, string) error
+	stopContainerID   func(context.Context, string) error
+	// operatorCleanup prepares the ordinary removal's operator steps with
+	// the given ownership check (prepareNativeOperatorCleanup).
+	operatorCleanup func(ctx context.Context, name, cid string, owned func(context.Context) error) (nativeOperatorSteps, error)
+	notice          func(string)
 }
 
 // abandonedFolder is the admitted runtime folder
@@ -126,7 +131,7 @@ func (s nativeSocketDirectory) Close() error {
 	return s.file.Close()
 }
 
-func (a LiveApplier) abandonedFirstStartEnv() (abandonedFirstStartEnv, error) {
+func (a LiveApplier) abandonedFirstStartEnv(force bool) (abandonedFirstStartEnv, error) {
 	current := spaceenv.Current()
 	if current == nil || os.Geteuid() != 0 || os.Getegid() != 0 || a.Client == nil {
 		return abandonedFirstStartEnv{}, errors.New("abandoned first start admission requires native VM-root infrastructure")
@@ -164,6 +169,11 @@ func (a LiveApplier) abandonedFirstStartEnv() (abandonedFirstStartEnv, error) {
 		verifyStorage:     a.VerifyStorage,
 		removeContainerID: a.Client.RemoveContainerID,
 		removeEndpoint:    operator.RemoveEndpoint,
+		removeFolders:     openshell.RemoveNativeIncarnationFolders,
+		stopContainerID: func(ctx context.Context, cid string) error {
+			return a.Client.StopContainerID(ctx, cid, force)
+		},
+		operatorCleanup: a.prepareNativeOperatorCleanup,
 		notice: func(text string) {
 			slog.Warn(text, slog.String("actor", "box"), slog.String("executor", "openshell"))
 		},
@@ -212,11 +222,10 @@ func admitAbandonedFirstStart(ctx context.Context, env abandonedFirstStartEnv, n
 	return admitted, nil
 }
 
-// abandonedFirstStartContainer checks the inspected container as
+// nativeBoxContainer checks the inspected container as
 // validateOpenShellRuntime does, without a record: this box's ordinary
-// native container, bound to its control folder and socket directory, and
-// inactive.
-func abandonedFirstStartContainer(current spaceenv.Context, name, cid string, d *container.Details) (openshell.HelperLaunch, error) {
+// native container, bound to its control folder and socket directory.
+func nativeBoxContainer(current spaceenv.Context, name, cid string, d *container.Details) (openshell.HelperLaunch, error) {
 	if d == nil || d.ID != cid || !nativeLowerHex(cid, 32) || d.Privileged == nil || *d.Privileged {
 		return openshell.HelperLaunch{}, errors.New("the box's container is not its exact ordinary native container")
 	}
@@ -240,6 +249,16 @@ func abandonedFirstStartContainer(current spaceenv.Context, name, cid string, d 
 	if sockets != 1 {
 		return openshell.HelperLaunch{}, errors.New("the box's container lacks its socket directory bind")
 	}
+	return launch, nil
+}
+
+// abandonedFirstStartContainer is nativeBoxContainer of an inactive
+// container: what create's cleanup after a failed first start finds.
+func abandonedFirstStartContainer(current spaceenv.Context, name, cid string, d *container.Details) (openshell.HelperLaunch, error) {
+	launch, err := nativeBoxContainer(current, name, cid, d)
+	if err != nil {
+		return launch, err
+	}
 	if !nativeInactiveCleanupObservation(d) {
 		return openshell.HelperLaunch{}, errors.New("the box's container is running or its state could not be confirmed")
 	}
@@ -257,12 +276,38 @@ func abandonedFirstStartRefusal(missing *NoRuntimeSelection, reason error) error
 // box without current.json. Its effects are create's cleanup after a failed
 // first start: the exact container, the operator endpoint, the socket and the
 // runtime folder. No holder, forward or namespace exists to withdraw.
-func (a LiveApplier) prepareAbandonedFirstStartRemoval(ctx context.Context, name, cid string, missing *NoRuntimeSelection) (*NativeContainerRemoval, error) {
-	env, err := a.abandonedFirstStartEnv()
+func (a LiveApplier) prepareAbandonedFirstStartRemoval(ctx context.Context, name, cid string, missing *NoRuntimeSelection, force bool) (*NativeContainerRemoval, error) {
+	env, err := a.abandonedFirstStartEnv(force)
 	if err != nil {
 		return nil, &RemovalAdmissionRefusal{Box: name, Err: abandonedFirstStartRefusal(missing, err)}
 	}
 	return prepareAbandonedFirstStartRemoval(ctx, env, name, cid, missing)
+}
+
+// prepareSelectionPlainRemoval is destroy's and recreate's route for a box
+// whose selection could not be read: the plain path when the container is
+// this box's, else the selection's own error.
+func (a LiveApplier) prepareSelectionPlainRemoval(ctx context.Context, name, cid string, force bool, cause error) (*NativeContainerRemoval, error) {
+	if ctx.Err() != nil {
+		return nil, cause
+	}
+	env, err := a.abandonedFirstStartEnv(force)
+	if err != nil {
+		return nil, cause
+	}
+	return prepareSelectionPlainRemoval(ctx, env, name, cid, cause)
+}
+
+func prepareSelectionPlainRemoval(ctx context.Context, env abandonedFirstStartEnv, name, cid string, cause error) (*NativeContainerRemoval, error) {
+	launch, _, err := abandonedPlainIdentity(ctx, env, name, cid)
+	if err != nil {
+		return nil, cause
+	}
+	removal, err := prepareNativePlainRemoval(ctx, env, name, cid, launch, cause)
+	if err != nil {
+		return nil, errors.Join(cause, err)
+	}
+	return removal, nil
 }
 
 // abandonedRemovalProgress records only what this call's own rm returned.
@@ -273,7 +318,23 @@ type abandonedRemovalProgress struct {
 func prepareAbandonedFirstStartRemoval(ctx context.Context, env abandonedFirstStartEnv, name, cid string, missing *NoRuntimeSelection) (*NativeContainerRemoval, error) {
 	admitted, err := admitAbandonedFirstStart(ctx, env, name, cid)
 	if err != nil {
-		return nil, &RemovalAdmissionRefusal{Box: name, Err: abandonedFirstStartRefusal(missing, err)}
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		// Destroy and recreate are the person's consent: unexpected contents
+		// of the folder or the socket directory are one warning and the
+		// plain path, once the exact container and the storage are this
+		// box's. An uncertain engine or storage identity still refuses.
+		launch, _, identity := abandonedPlainIdentity(ctx, env, name, cid)
+		if identity != nil {
+			return nil, &RemovalAdmissionRefusal{Box: name, Err: abandonedFirstStartRefusal(missing, errors.Join(err, identity))}
+		}
+		refusal := abandonedFirstStartRefusal(missing, err)
+		removal, err := prepareNativePlainRemoval(ctx, env, name, cid, launch, refusal)
+		if err != nil {
+			return nil, &RemovalAdmissionRefusal{Box: name, Err: errors.Join(refusal, err)}
+		}
+		return removal, nil
 	}
 	endpoint := operator.Endpoint{Box: name, Incarnation: admitted.details.Labels[operator.IncarnationLabel]}
 	var progress abandonedRemovalProgress
@@ -347,6 +408,110 @@ func prepareAbandonedFirstStartRemoval(ctx context.Context, env abandonedFirstSt
 	return result, nil
 }
 
+// abandonedPlainIdentity is what the plain path needs before any effect: the
+// storage verified and the exact container this box's native one, by its
+// own labels, launch evidence and binds. It may be running.
+func abandonedPlainIdentity(ctx context.Context, env abandonedFirstStartEnv, name, cid string) (openshell.HelperLaunch, *container.Details, error) {
+	if err := env.verifyStorage(ctx); err != nil {
+		return openshell.HelperLaunch{}, nil, err
+	}
+	d, err := env.inspect(ctx, cid)
+	if err != nil {
+		return openshell.HelperLaunch{}, nil, err
+	}
+	launch, err := nativeBoxContainer(env.current, name, cid, d)
+	return launch, d, err
+}
+
+// prepareNativePlainRemoval removes a box whose own folders could not be
+// read as expected (no current.json with unexpected contents, or a
+// selection that could not be read): one warning (at the removal, not at a
+// preflight), one engine stop and one engine removal of the exact
+// container, each confirmed, then the endpoint, the socket and both box
+// folders by the container's incarnation label. A stop or removal that is
+// not confirmed, a container that is not inactive after the stop, or
+// storage that cannot be verified after the removal ends it with no file
+// deleted.
+func prepareNativePlainRemoval(ctx context.Context, env abandonedFirstStartEnv, name, cid string, launch openshell.HelperLaunch, cause error) (*NativeContainerRemoval, error) {
+	// The ordinary removal's operator steps, owned by the container's own
+	// labels: its live listener is retired before the stop and its
+	// registrations are withdrawn after the rm.
+	owned := func(check context.Context) error {
+		observed, _, err := abandonedPlainIdentity(check, env, name, cid)
+		if err == nil && observed != launch {
+			err = errors.New("the box's container changed after it was checked")
+		}
+		return err
+	}
+	ops, err := env.operatorCleanup(ctx, name, cid, owned)
+	if err != nil {
+		return nil, err
+	}
+	var progress abandonedRemovalProgress
+	result := &NativeContainerRemoval{cid: cid, close: ops.Close}
+	result.describe = func(describeCtx context.Context, failure error) error {
+		return describeAbandonedRemovalFailure(describeCtx, env, name, cid, progress, failure)
+	}
+	result.remove = func(removeCtx context.Context) error {
+		nativePlainRemovalNotice(name, cause)
+		observed, d, err := abandonedPlainIdentity(removeCtx, env, name, cid)
+		if err != nil {
+			return err
+		}
+		if observed != launch {
+			return errors.New("the box's container changed after it was checked")
+		}
+		endpoint := operator.Endpoint{Box: name, Incarnation: d.Labels[operator.IncarnationLabel]}
+		if err := removeCtx.Err(); err != nil {
+			return err
+		}
+		cleanup := newDetachedCleanup(removeCtx)
+		ops.retireListener(cleanup.ctx)
+		if err := cleanup.step(func(step context.Context) error { return env.stopContainerID(step, cid) }); err != nil {
+			if cleanup.cutOff.Load() {
+				return &NativeEffectsUncertain{Cause: fmt.Errorf("native stop of box %s's container was not acknowledged; no retry: %w", name, err)}
+			}
+			return fmt.Errorf("native removal stop: %w", err)
+		}
+		var stopped *container.Details
+		if err := cleanup.step(func(step context.Context) (err error) { stopped, err = env.inspect(step, cid); return err }); err != nil {
+			return err
+		}
+		if again, err := nativeBoxContainer(env.current, name, cid, stopped); err != nil || again != launch || !nativeInactiveCleanupObservation(stopped) {
+			return errors.Join(errors.New("the box's container is not this box's stopped container after its stop"), err)
+		}
+		progress.removeAttempted = true
+		if err := cleanup.step(func(step context.Context) error { return env.removeContainerID(step, cid) }); err != nil {
+			if cleanup.cutOff.Load() {
+				return &NativeEffectsUncertain{Cause: fmt.Errorf("native removal of box %s's container was not acknowledged; no retry: %w", name, err)}
+			}
+			return fmt.Errorf("native removal CID removal: %w", err)
+		}
+		progress.removeAcknowledged = true
+		if err := cleanup.step(env.verifyStorage); err != nil {
+			return err
+		}
+		if err := ops.withdraw(cleanup.ctx, true, env.verifyStorage); err != nil {
+			return err
+		}
+		if endpoint.Incarnation != "" {
+			if err := env.removeEndpoint(endpoint); err != nil {
+				env.notice(fmt.Sprintf("box %s: operator endpoint was not removed: %v", name, err))
+			}
+		}
+		if socket, err := env.openSocket(name); err != nil {
+			env.notice(fmt.Sprintf("box %s: socket directory could not be opened: %v", name, err))
+		} else {
+			if err := socket.Remove(); err != nil {
+				env.notice(fmt.Sprintf("box %s: public SSH socket could not be removed: %v", name, err))
+			}
+			_ = socket.Close()
+		}
+		return cleanup.step(func(step context.Context) error { return env.removeFolders(step, launch.Incarnation) })
+	}
+	return result, nil
+}
+
 // describeAbandonedRemovalFailure says what a failed removal left, from this
 // call's own rm result, or from the exact container's state when the engine
 // refused the rm. A lost rm reply stays unknown and is returned as it is.
@@ -381,7 +546,7 @@ func abandonedFirstStartNotice(name string) string {
 // when the removal's own admission holds now; otherwise they keep what the
 // admission found.
 func (a LiveApplier) describeMissingRuntimeSelection(ctx context.Context, missing *NoRuntimeSelection) error {
-	env, err := a.abandonedFirstStartEnv()
+	env, err := a.abandonedFirstStartEnv(false)
 	if err != nil {
 		return abandonedFirstStartRefusal(missing, err)
 	}

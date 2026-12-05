@@ -91,6 +91,9 @@ type abandonedRecorder struct {
 	laterChange func(*container.Details) // applied from the second inspect on
 	inspectErr  func(call int) error
 	rm          func(context.Context) error
+	storages    int
+	stopErr     error
+	storageErr  func(call int) error
 	// socketOpen, when set, replaces the socket directory's open under the
 	// production socket handling (openAbandonedSocket).
 	socketOpen func(string) (*os.File, error)
@@ -109,6 +112,26 @@ func (f recordingFolder) RemoveAfterContainerRemoval(context.Context) error {
 	return nil
 }
 func (f recordingFolder) Close() error { f.r.record("folder close"); return nil }
+
+// recordingOperator records the ordinary removal's operator steps.
+type recordingOperator struct{ r *abandonedRecorder }
+
+func (o recordingOperator) retireListener(context.Context) { o.r.record("listener retire") }
+
+// withdraw checks storage through current before its unlink, as
+// PreparedEndpointRemoval does, and returns that check's failure.
+func (o recordingOperator) withdraw(ctx context.Context, removed bool, current func(context.Context) error) error {
+	if !removed {
+		o.r.t.Fatal("registrations withdrawn before the rm")
+	}
+	o.r.record("registrations withdraw")
+	if err := current(ctx); err != nil {
+		return err
+	}
+	o.r.record("registration unlink")
+	return nil
+}
+func (o recordingOperator) Close() error { o.r.record("operator close"); return nil }
 
 type recordingSocket struct{ r *abandonedRecorder }
 
@@ -150,7 +173,14 @@ func (r *abandonedRecorder) env() abandonedFirstStartEnv {
 			}
 			return recordingSocket{r}, nil
 		},
-		verifyStorage: func(context.Context) error { r.record("storage"); return nil },
+		verifyStorage: func(context.Context) error {
+			r.storages++
+			r.record("storage")
+			if r.storageErr != nil {
+				return r.storageErr(r.storages)
+			}
+			return nil
+		},
 		removeContainerID: func(ctx context.Context, _ string) error {
 			r.record("rm")
 			if r.rm != nil {
@@ -162,6 +192,21 @@ func (r *abandonedRecorder) env() abandonedFirstStartEnv {
 			r.record("endpoint " + e.Incarnation)
 			return nil
 		},
+		removeFolders: func(context.Context, string) error {
+			r.record("folders")
+			return nil
+		},
+		stopContainerID: func(context.Context, string) error {
+			r.record("stop")
+			return r.stopErr
+		},
+		operatorCleanup: func(ctx context.Context, _, _ string, owned func(context.Context) error) (nativeOperatorSteps, error) {
+			r.record("operator prepare")
+			if err := owned(ctx); err != nil {
+				return nil, err
+			}
+			return recordingOperator{r}, nil
+		},
 		notice: func(text string) { r.record("notice: " + text) },
 	}
 }
@@ -170,7 +215,7 @@ func abandonedMissing(t *testing.T) *NoRuntimeSelection {
 	return &NoRuntimeSelection{Box: "fixture", ContainerID: inactiveNativeFixture(t).ID, Err: fs.ErrNotExist}
 }
 
-var abandonedEffects = []string{"rm", "endpoint operator-incarnation", "socket remove", "folder remove"}
+var abandonedEffects = []string{"rm", "endpoint operator-incarnation", "socket remove", "folder remove", "folders", "stop", "listener retire", "registrations withdraw"}
 
 func hasAnyStep(steps []string, effects ...string) bool {
 	for _, effect := range effects {
@@ -186,17 +231,18 @@ func hasAnyStep(steps []string, effects ...string) bool {
 func TestAbandonedFirstStartStartAndRemovalAgree(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason string
+		plain        bool // the removal takes the plain path; start still refuses
 		set          func(r *abandonedRecorder)
 	}{
-		{"admitted", "", func(*abandonedRecorder) {}},
-		{"a session socket", "holds a session socket", func(r *abandonedRecorder) {
+		{"admitted", "", false, func(*abandonedRecorder) {}},
+		{"a session socket", "holds a session socket", true, func(r *abandonedRecorder) {
 			r.socketErr = errors.New("its socket directory holds a session socket, which only a started box has")
 		}},
-		{"a folder refusal", "runtime folder entry", func(r *abandonedRecorder) {
+		{"a folder refusal", "runtime folder entry", true, func(r *abandonedRecorder) {
 			r.admitErr = errors.New(`runtime folder entry "x" is not an entry yoloctl writes`)
 		}},
-		{"a running container", "is running", func(*abandonedRecorder) {}},
-		{"a failed read", "inspect failed", func(r *abandonedRecorder) {
+		{"a running container", "is running", true, func(*abandonedRecorder) {}},
+		{"a failed read", "inspect failed", false, func(r *abandonedRecorder) {
 			r.inspectErr = func(int) error { return errors.New("inspect failed") }
 		}},
 	} {
@@ -228,7 +274,12 @@ func TestAbandonedFirstStartStartAndRemovalAgree(t *testing.T) {
 				}
 			} else {
 				var refusal *RemovalAdmissionRefusal
-				if !errors.As(err, &refusal) || !strings.Contains(err.Error(), tc.reason) {
+				if tc.plain {
+					if err != nil || prepared == nil {
+						t.Fatalf("unexpected contents refused an owned, inactive box's removal: %v", err)
+					}
+					_ = prepared.Close()
+				} else if !errors.As(err, &refusal) || !strings.Contains(err.Error(), tc.reason) {
 					t.Fatalf("removal was not refused with %q: %v", tc.reason, err)
 				}
 				want := "box fixture has no current.json, the file that names the runtime it runs; it could not be confirmed as an interrupted first start: "
@@ -415,11 +466,13 @@ func TestAbandonedFirstStartWithoutASocketDirectory(t *testing.T) {
 		denied := func(string) (*os.File, error) { return nil, unix.EACCES }
 		start, removal := &abandonedRecorder{t: t, socketOpen: denied}, &abandonedRecorder{t: t, socketOpen: denied}
 		text := describeMissingRuntimeSelection(t.Context(), start.env(), abandonedMissing(t)).Error()
-		_, err := prepareAbandonedFirstStartRemoval(t.Context(), removal.env(), "fixture", abandonedMissing(t).ContainerID, abandonedMissing(t))
-		var refusal *RemovalAdmissionRefusal
-		if !strings.HasSuffix(text, "could not be confirmed as an interrupted first start: permission denied") || !errors.As(err, &refusal) || !strings.Contains(err.Error(), "permission denied") {
+		// Start names no recreate; destroy and recreate take the owned
+		// plain path, since the container and the storage are this box's.
+		prepared, err := prepareAbandonedFirstStartRemoval(t.Context(), removal.env(), "fixture", abandonedMissing(t).ContainerID, abandonedMissing(t))
+		if !strings.HasSuffix(text, "could not be confirmed as an interrupted first start: permission denied") || err != nil || prepared == nil {
 			t.Fatalf("start %q, removal %v", text, err)
 		}
+		_ = prepared.Close()
 	})
 }
 
@@ -438,5 +491,133 @@ func TestAbandonedFirstStartTexts(t *testing.T) {
 	}
 	if !errors.Is(refusal, fs.ErrNotExist) {
 		t.Fatal("the refusal lost the read it started from")
+	}
+}
+
+// archyNino r1 (2): unexpected contents of a cut first start's folder or
+// socket directory are one warning, at the removal and not at its
+// preparation, and the owned plain path: storage and the exact inactive
+// container again, the one engine removal, storage after it, then the
+// endpoint, the socket and both box folders. Storage that fails after the
+// removal deletes nothing more; a container that changed is not removed.
+func TestAbandonedFirstStartUnexpectedContentsTakeThePlainPath(t *testing.T) {
+	var warnings []string
+	old := nativePlainRemovalNotice
+	nativePlainRemovalNotice = func(name string, cause error) { warnings = append(warnings, name+": "+cause.Error()) }
+	t.Cleanup(func() { nativePlainRemovalNotice = old })
+	prepare := func(r *abandonedRecorder) *NativeContainerRemoval {
+		t.Helper()
+		r.admitErr = errors.New(`runtime folder entry "x" is not an entry yoloctl writes`)
+		removal, err := prepareAbandonedFirstStartRemoval(t.Context(), r.env(), "fixture", abandonedMissing(t).ContainerID, abandonedMissing(t))
+		if err != nil || len(warnings) != 0 || hasAnyStep(r.steps, abandonedEffects...) {
+			t.Fatal("the preparation refused, warned or had an effect", err, warnings, r.steps)
+		}
+		r.steps = nil
+		return removal
+	}
+
+	r := &abandonedRecorder{t: t}
+	if err := prepare(r).Remove(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"storage", "inspect", "listener retire", "stop", "inspect", "rm", "storage", "registrations withdraw", "storage", "registration unlink", "endpoint operator-incarnation", "socket open", "socket remove", "socket close", "folders"}
+	if !slices.Equal(r.steps, want) || len(warnings) != 1 || !strings.Contains(warnings[0], `runtime folder entry "x"`) {
+		t.Fatalf("steps %v, warnings %q", r.steps, warnings)
+	}
+
+	warnings = nil
+	r = &abandonedRecorder{t: t, storageErr: func(call int) error {
+		if call > 2 {
+			return errors.New("storage changed")
+		}
+		return nil
+	}}
+	err := prepare(r).Remove(t.Context())
+	if err == nil || slices.Contains(r.steps, "folders") || slices.Contains(r.steps, "endpoint operator-incarnation") || slices.Contains(r.steps, "registrations withdraw") {
+		t.Fatal("files were deleted after storage failed its check", err, r.steps)
+	}
+
+	// archyNino r3: storage passes right after the rm, then fails inside
+	// the registrations' withdrawal: nothing after it runs.
+	warnings = nil
+	r = &abandonedRecorder{t: t}
+	r.storageErr = func(int) error {
+		if len(r.steps) > 1 && r.steps[len(r.steps)-2] == "registrations withdraw" {
+			return errors.New("storage changed during the withdrawal")
+		}
+		return nil
+	}
+	err = prepare(r).Remove(t.Context())
+	if err == nil || slices.Contains(r.steps, "registration unlink") || slices.Contains(r.steps, "endpoint operator-incarnation") || slices.Contains(r.steps, "socket remove") || slices.Contains(r.steps, "folders") {
+		t.Fatal("effects ran after storage failed inside the withdrawal", err, r.steps)
+	}
+
+	warnings = nil
+	r = &abandonedRecorder{t: t}
+	removal := prepare(r)
+	r.laterChange = func(d *container.Details) { d.Labels[LabelAgentbox] = "other" }
+	if err := removal.Remove(t.Context()); err == nil || hasAnyStep(r.steps, abandonedEffects...) {
+		t.Fatal("a container that changed was removed", err, r.steps)
+	}
+
+	// A container still running after its stop, or a stop that was not
+	// confirmed, is not removed; only the one stop was made.
+	for name, set := range map[string]func(r *abandonedRecorder){
+		"still running": func(r *abandonedRecorder) {
+			r.laterChange = func(d *container.Details) {
+				if slices.Contains(r.steps, "stop") {
+					d.Running, d.PID, d.InactiveTaskFieldsObserved = true, 42, false
+				}
+			}
+		},
+		"refused stop": func(r *abandonedRecorder) { r.stopErr = errors.New("engine refused stop") },
+	} {
+		warnings = nil
+		r = &abandonedRecorder{t: t}
+		removal := prepare(r)
+		set(r)
+		if err := removal.Remove(t.Context()); err == nil || slices.Contains(r.steps, "rm") || slices.Contains(r.steps, "folders") || strings.Count(strings.Join(r.steps, " "), "stop") != 1 {
+			t.Fatal(name, "went past its stop", err, r.steps)
+		}
+	}
+}
+
+// archyFable r1 (3): a selection that could not be read is one warning and
+// the plain path when the exact container is this box's; a container that
+// cannot be read or is another box's keeps the selection's own error.
+func TestNativeSelectionFailureTakesThePlainPathOnTheContainersLabels(t *testing.T) {
+	var warnings []string
+	old := nativePlainRemovalNotice
+	nativePlainRemovalNotice = func(name string, cause error) { warnings = append(warnings, cause.Error()) }
+	t.Cleanup(func() { nativePlainRemovalNotice = old })
+	cause := errors.New("runtime generation does not match its native current selection")
+	cid := abandonedMissing(t).ContainerID
+
+	r := &abandonedRecorder{t: t}
+	removal, err := prepareSelectionPlainRemoval(t.Context(), r.env(), "fixture", cid, cause)
+	if err != nil || len(warnings) != 0 {
+		t.Fatal("an owned box's selection failure refused or warned early", err, warnings)
+	}
+	r.steps = nil
+	if err := removal.Remove(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || warnings[0] != cause.Error() || !slices.Equal(r.steps, []string{"storage", "inspect", "listener retire", "stop", "inspect", "rm", "storage", "registrations withdraw", "storage", "registration unlink", "endpoint operator-incarnation", "socket open", "socket remove", "socket close", "folders"}) {
+		t.Fatal("plain path", warnings, r.steps)
+	}
+
+	for name, set := range map[string]func(r *abandonedRecorder){
+		"unreadable container": func(r *abandonedRecorder) { r.inspectErr = func(int) error { return errors.New("inspect failed") } },
+		"another box": func(r *abandonedRecorder) {
+			r.laterChange = func(d *container.Details) { d.Labels[LabelAgentbox] = "other" }
+			r.inspects = 1
+		},
+		"unverified storage": func(r *abandonedRecorder) { r.storageErr = func(int) error { return errors.New("storage changed") } },
+	} {
+		r := &abandonedRecorder{t: t}
+		set(r)
+		if _, err := prepareSelectionPlainRemoval(t.Context(), r.env(), "fixture", cid, cause); err != cause || hasAnyStep(r.steps, abandonedEffects...) {
+			t.Fatal(name, "did not keep the selection's error", err, r.steps)
+		}
 	}
 }

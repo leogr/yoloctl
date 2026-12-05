@@ -77,19 +77,22 @@ type nativeCreateProgress struct {
 // undo of its own acknowledged effects, or return an error without adoption.
 type nativeCreateActions struct {
 	preflight func(context.Context) error
-	reserve   func(context.Context) error
-	create    func(context.Context) (string, error)
-	inspect   func(context.Context) (string, error)
-	prepare   func(context.Context) error
-	start     func(context.Context) error
-	activate  func(context.Context) error
-	ready     func(context.Context) error
-	forwards  func(context.Context) error
-	cleanup   func(*detachedCleanup, nativeCreateProgress) error
+	// sweep deletes the space's box folders that no container references,
+	// before this create reserves its own; it fails only when cancelled.
+	sweep    func(context.Context) error
+	reserve  func(context.Context) error
+	create   func(context.Context) (string, error)
+	inspect  func(context.Context) (string, error)
+	prepare  func(context.Context) error
+	start    func(context.Context) error
+	activate func(context.Context) error
+	ready    func(context.Context) error
+	forwards func(context.Context) error
+	cleanup  func(*detachedCleanup, nativeCreateProgress) error
 }
 
 func (a nativeCreateActions) complete() bool {
-	return a.preflight != nil && a.reserve != nil && a.create != nil && a.inspect != nil && a.prepare != nil &&
+	return a.preflight != nil && a.sweep != nil && a.reserve != nil && a.create != nil && a.inspect != nil && a.prepare != nil &&
 		a.start != nil && a.activate != nil && a.ready != nil && a.forwards != nil && a.cleanup != nil
 }
 
@@ -105,6 +108,11 @@ func completeNativeContainerCreation(ctx context.Context, actions nativeCreateAc
 		return err
 	}
 	if err := actions.preflight(ctx); err != nil {
+		return err
+	}
+	// A create its preflight refused has deleted nothing; the folder this
+	// create makes does not exist yet.
+	if err := actions.sweep(ctx); err != nil {
 		return err
 	}
 	progress := nativeCreateProgress{}

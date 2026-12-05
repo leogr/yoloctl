@@ -12,13 +12,16 @@ import (
 type nativeGenerationStartActions struct {
 	preflight    func(context.Context) error
 	stopPrevious func(context.Context) error
-	prepare      func(context.Context) (*nativeStartedGeneration, error)
-	beforeStart  func(context.Context, *nativeStartedGeneration) error
-	start        func(context.Context, *nativeStartedGeneration) error
-	activate     func(context.Context, *nativeStartedGeneration) error
-	ready        func(context.Context, *nativeStartedGeneration) error
-	forwards     func(context.Context, *nativeStartedGeneration) error
-	cleanup      func(*detachedCleanup, *nativeStartedGeneration) error
+	// retireSuperseded cleans the generations the new one supersedes; it
+	// fails only when the start is cancelled.
+	retireSuperseded func(context.Context) error
+	prepare          func(context.Context) (*nativeStartedGeneration, error)
+	beforeStart      func(context.Context, *nativeStartedGeneration) error
+	start            func(context.Context, *nativeStartedGeneration) error
+	activate         func(context.Context, *nativeStartedGeneration) error
+	ready            func(context.Context, *nativeStartedGeneration) error
+	forwards         func(context.Context, *nativeStartedGeneration) error
+	cleanup          func(*detachedCleanup, *nativeStartedGeneration) error
 }
 
 // Failed/lost preparation, Start or nested effect result halts every suffix.
@@ -26,7 +29,7 @@ type nativeGenerationStartActions struct {
 // step with its own fail-safe; no CID removal or automatic second launch is
 // supplied here.
 func completeNativeGenerationStart(ctx context.Context, a nativeGenerationStartActions) error {
-	if a.preflight == nil || a.stopPrevious == nil || a.prepare == nil || a.beforeStart == nil || a.start == nil || a.activate == nil || a.ready == nil || a.forwards == nil || a.cleanup == nil {
+	if a.preflight == nil || a.stopPrevious == nil || a.retireSuperseded == nil || a.prepare == nil || a.beforeStart == nil || a.start == nil || a.activate == nil || a.ready == nil || a.forwards == nil || a.cleanup == nil {
 		return errors.New("native generation Start requires complete admitted wiring")
 	}
 	if err := ctx.Err(); err != nil {
@@ -39,6 +42,14 @@ func completeNativeGenerationStart(ctx context.Context, a nativeGenerationStartA
 		return err
 	}
 	if err := a.stopPrevious(ctx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// The previous run is stopped and settled and no new generation exists
+	// yet: a start cut here has added nothing.
+	if err := a.retireSuperseded(ctx); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {

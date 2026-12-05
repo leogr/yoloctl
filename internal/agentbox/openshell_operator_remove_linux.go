@@ -3,6 +3,9 @@ package agentbox
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"os"
 	"slices"
 
 	"github.com/leogr/yoloctl/internal/operator"
@@ -111,6 +114,122 @@ func liveNativeOperatorIdentity(identities []operator.RegistrationIdentity, endp
 			id := identities[i]
 			return &id
 		}
+	}
+	return nil
+}
+
+// nativeOperatorSteps are a removed box's operator effects: the one retire
+// of its live listener before the engine stop, and the withdrawal of its
+// original registrations after the rm. Tests replace them.
+type nativeOperatorSteps interface {
+	retireListener(ctx context.Context)
+	// withdraw returns a failure of current, the storage check, which
+	// ends the removal; a registration's own failure is a notice.
+	withdraw(ctx context.Context, removed bool, current func(context.Context) error) error
+	Close() error
+}
+
+// nativeOperatorCleanup is what the ordinary removal has always prepared:
+// the container's operator projection, the registrations of the box, its
+// live listener, and their retained withdrawal. The ownership check is a
+// parameter: the ordinary removal passes its selection-based check, the
+// plain path its check of the container by its own labels.
+type nativeOperatorCleanup struct {
+	name            string
+	registrations   *operator.RegistrationInventory
+	retained        *nativeOperatorRegistrationRemoval
+	live            *operator.RegistrationIdentity
+	listenerRetired bool
+}
+
+func (a LiveApplier) prepareNativeOperatorCleanup(ctx context.Context, name, cid string, owned func(context.Context) error) (nativeOperatorSteps, error) {
+	projection, err := a.Client.NativeOperatorProjection(ctx, cid, name)
+	if err != nil {
+		return nil, err
+	}
+	choice, err := projection.Selection()
+	if err != nil {
+		return nil, err
+	}
+	// Keep the selected box/CID association before any lifecycle effects.
+	if choice.ContainerID != cid || choice.Box != name {
+		return nil, errors.New("native operator projection differs from original CID/box")
+	}
+	o := &nativeOperatorCleanup{name: name}
+	// Discover registrations to withdraw, without turning unavailable or missing
+	// bookkeeping into a cleanup fence. Each actual withdrawal still reports
+	// its own result; no post-cleanup census is required.
+	o.registrations, err = operator.ObserveRegistrationInventory(ctx, a.VerifyStorage)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			o.warn("operator registrations could not be listed for cleanup", err)
+		}
+		o.registrations = nil
+	}
+	if o.registrations != nil {
+		identities, e := o.registrations.IdentitiesForBox(name, "")
+		if e != nil {
+			o.warn("operator registrations could not be selected for cleanup", e)
+		} else {
+			if choice.Enabled {
+				o.live = liveNativeOperatorIdentity(identities, choice.Endpoint)
+			}
+			if len(identities) != 0 {
+				o.retained, e = prepareNativeOperatorRegistrationRemoval(ctx, identities, owned)
+				o.warn("operator registrations could not be prepared for cleanup", e)
+			}
+		}
+	}
+	return o, nil
+}
+
+func (o *nativeOperatorCleanup) warn(resource string, failure error) {
+	if failure != nil {
+		slog.Warn(fmt.Sprintf("box %s: %s: %v", o.name, resource, failure), slog.String("actor", "box"), slog.String("executor", "openshell"))
+	}
+}
+
+// retireListener retires the live listener once, never retried. As on the
+// old path, its own error is a notice and the removal continues.
+func (o *nativeOperatorCleanup) retireListener(ctx context.Context) {
+	if o.live == nil || o.listenerRetired {
+		return
+	}
+	o.listenerRetired = true
+	if err := operator.RetireNativeListener(ctx, *o.live); err != nil {
+		slog.Warn(fmt.Sprintf("box %s: operator listener %s was not retired: %v", o.name, o.live.Incarnation, err), slog.String("actor", "box"), slog.String("executor", "openshell"))
+	}
+}
+
+// withdraw withdraws the retained registrations; each one's own result
+// decides, and a leftover is named, never a re-scan condition. A failed
+// storage check (current) is returned instead: nothing may follow it.
+func (o *nativeOperatorCleanup) withdraw(ctx context.Context, removed bool, current func(context.Context) error) error {
+	if o.retained == nil {
+		return nil
+	}
+	var storage error
+	check := func(c context.Context) error {
+		if err := current(c); err != nil {
+			if storage == nil {
+				storage = err
+			}
+			return err
+		}
+		return nil
+	}
+	if err := o.retained.withdraw(ctx, removed, check); err != nil && storage == nil {
+		slog.Warn(fmt.Sprintf("box %s: operator registration was not fully removed: %v", o.name, err), slog.String("actor", "box"), slog.String("executor", "openshell"))
+	}
+	return storage
+}
+
+func (o *nativeOperatorCleanup) Close() error {
+	if o.registrations != nil {
+		o.warn("operator inventory observer could not be closed", o.registrations.Close())
+	}
+	if o.retained != nil {
+		o.warn("operator registration cleanup could not be closed", o.retained.Close())
 	}
 	return nil
 }

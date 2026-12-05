@@ -65,11 +65,11 @@ func TestNativeContainerRemovalStopsEverySuffixAfterFailedStage(t *testing.T) {
 			}
 			notices := captureNativeRemovalNotices(t)
 			err := completeNativeContainerRemoval(t.Context(), scope, a)
-			// Up to the rm ACK a failed step ends the removal with its own
-			// plain error. After it, "remaining" is a warning and cleanup goes
-			// on; failed namespace metadata keeps the dependent private
-			// metadata (no runtime-metadata call) and is a warning too.
-			afterRemove := map[string]bool{"remaining": true, "namespace-metadata": true, "runtime-metadata": true}
+			// Up to the rm ACK, and at the storage guard right after it, a
+			// failed step ends the removal with its own plain error. After
+			// that, failed namespace metadata keeps the dependent private
+			// metadata (no runtime-metadata call) and is a warning.
+			afterRemove := map[string]bool{"namespace-metadata": true, "runtime-metadata": true}
 			want := stages
 			for n, stage := range stages {
 				if stage == failure && (!afterRemove[stage] || stage == "namespace-metadata") {
@@ -394,5 +394,49 @@ func TestNativeContainerRemovalCutOffRemoveIsUncertainWithoutReplay(t *testing.T
 	var uncertain *NativeEffectsUncertain
 	if !errors.As(err, &uncertain) || removes != 1 || after != 0 {
 		t.Fatal("cut-off remove was not uncertain, or was replayed or followed", err, removes, after)
+	}
+}
+
+// archyNino r1 (2): once the retirement is prepared, a check before the
+// stop that fails is one warning, and the one confirmed stop reaches the
+// continuation exactly once; ownership still refuses with no stop; a lost
+// stop reply continues nothing and stops nothing again.
+func TestPreparedRemovalFeedsItsOneStopToTheContinuation(t *testing.T) {
+	var notices []error
+	old := nativeRemovalNotice
+	nativeRemovalNotice = func(err error) { notices = append(notices, err) }
+	t.Cleanup(func() { nativeRemovalNotice = old })
+	noop := func(context.Context) error { return nil }
+	for _, tc := range []struct {
+		name                   string
+		owned, check, stop     error
+		stops, continued, warn int
+		err                    bool
+	}{
+		{name: "a check fails before the stop", check: errors.New("unexpected stable member"), stops: 1, continued: 1, warn: 1},
+		{name: "ownership fails", owned: errors.New("binding changed"), err: true},
+		{name: "lost stop reply", stop: context.DeadlineExceeded, stops: 1, err: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			notices = nil
+			scope := nativeRemovalScopeFixture(t)
+			stops, continued := 0, 0
+			a := nativeContainerRemovalActions{
+				qualify:  warnBeforeStop(func(context.Context) error { return tc.owned }, func(context.Context) error { return tc.check }),
+				stop:     func(context.Context) error { stops++; return tc.stop },
+				inactive: noop, remove: noop, remaining: noop,
+				refresh: func(context.Context, *nativeContainerStopACK) error { return nil },
+				retire: func(_ context.Context, ack *nativeContainerStopACK) error {
+					continued++
+					return ack.covers(scope.records[0], scope.cid)
+				},
+				namespaceMetadata: func(context.Context, *nativeContainerRemoveACK) error { return nil },
+				runtimeMetadata:   func(context.Context, *nativeContainerRemoveACK) error { return nil },
+			}
+			err := completeNativeContainerRemoval(t.Context(), scope, a)
+			if (err != nil) != tc.err || stops != tc.stops || continued != tc.continued || len(notices) != tc.warn {
+				t.Fatalf("err %v, stops %d, continued %d, warnings %v", err, stops, continued, notices)
+			}
+		})
 	}
 }

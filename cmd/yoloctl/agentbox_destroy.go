@@ -84,16 +84,6 @@ are preserved.`,
 				if err != nil {
 					return fmt.Errorf("prepare removal of %s: %w", name, agentbox.DescribeBoxRemovalAdmission(err))
 				}
-			} else {
-				// Old-path cleanup decides below; native records only produce
-				// notices naming what was left in place.
-				notices, err := live.CheckMissingNativeRemoval(cmd.Context(), name)
-				if err != nil {
-					return err
-				}
-				for _, notice := range notices {
-					cliNotice(logging.Box, "%s", notice)
-				}
 			}
 			if native {
 				if err := removePreparedNativeBox(cmd.Context(), prepared,
@@ -171,6 +161,13 @@ are preserved.`,
 				// box with the same name. It only warns: the box is gone.
 				revokeDestroyedChat(cmd.Context(), spaceName, name, boxID, cmd.ErrOrStderr())
 				// The controller schedules image GC after releasing this mutation.
+			}
+			// A destroy ends with the sweep, with the container present or
+			// gone: every box folder no container references is deleted,
+			// this box's own when its container was already gone. It only
+			// warns; the box itself is destroyed.
+			if spaceenv.Native() {
+				_ = live.SweepNativeIncarnations(cmd.Context())
 			}
 			return nil
 		},

@@ -152,6 +152,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 			}
 			return a.preflightNativeCreateForwards(check, c)
 		},
+		sweep: a.sweepNativeIncarnations,
 		reserve: func(check context.Context) error {
 			var err error
 			reservation, err = openshell.ReserveOwnedNativeContainer(check, plan.binding, release, plan.launch.HelperSHA256)

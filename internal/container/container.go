@@ -617,6 +617,22 @@ func (c *Client) List(ctx context.Context, labelKey string) ([]Container, error)
 	return parseContainers(&stdout)
 }
 
+// ListAllFull returns every container of the engine's namespace, running,
+// stopped or unlabelled, with its full ID (`ps -a --no-trunc`). List stays
+// as it is: its short IDs are what its callers show and match.
+func (c *Client) ListAllFull(ctx context.Context) ([]Container, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := c.command(ctx, "sudo", "nerdctl", "ps", "-a", "--no-trunc", "--format", "json")
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	vmhost.WriteFilteredStderr(c.stderr, stderr.String())
+	if err != nil {
+		return nil, err
+	}
+	return parseContainers(&stdout)
+}
+
 // ListQuiet is List with remote stderr discarded — the probe variant for
 // best-effort callers (shell/TUI completion) where an unreachable or stopped
 // space VM is an expected answer to fall back from, not an error to surface on

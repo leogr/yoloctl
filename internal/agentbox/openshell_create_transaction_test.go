@@ -22,7 +22,7 @@ func nativeTransactionFixture(events *[]string, failed string, failure error) na
 		}
 	}
 	return nativeCreateActions{
-		preflight: step("preflight"), reserve: step("reserve"),
+		preflight: step("preflight"), sweep: step("sweep"), reserve: step("reserve"),
 		create:  func(ctx context.Context) (string, error) { return strings.Repeat("a", 64), step("create")(ctx) },
 		inspect: func(ctx context.Context) (string, error) { return strings.Repeat("a", 64), step("inspect")(ctx) },
 		prepare: step("prepare"), start: step("start"), activate: step("activate"), ready: step("ready"), forwards: step("forwards"),
@@ -33,7 +33,7 @@ func nativeTransactionFixture(events *[]string, failed string, failure error) na
 }
 
 func TestNativeCreateTransactionUnacknowledgedEffectsNeverRetryOrCleanup(t *testing.T) {
-	order := []string{"preflight", "reserve", "create", "inspect", "prepare", "start", "activate", "ready", "forwards"}
+	order := []string{"preflight", "sweep", "reserve", "create", "inspect", "prepare", "start", "activate", "ready", "forwards"}
 	for _, stage := range []string{"reserve", "create", "start"} {
 		t.Run(stage, func(t *testing.T) {
 			var events []string
@@ -162,7 +162,7 @@ func TestNativeCreateTransactionSuccessIsIndependentOfClientExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel()
-	if !slices.Equal(events, []string{"preflight", "reserve", "create", "inspect", "prepare", "start", "activate", "ready", "forwards"}) {
+	if !slices.Equal(events, []string{"preflight", "sweep", "reserve", "create", "inspect", "prepare", "start", "activate", "ready", "forwards"}) {
 		t.Fatal("success scheduled teardown or lost phase order", events)
 	}
 }

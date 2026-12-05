@@ -36,7 +36,7 @@ func TestNativeStartupDiagnosticIsCollectedBeforeOwnedCleanup(t *testing.T) {
 	if err == nil || errors.Unwrap(err) == nil || !strings.Contains(err.Error(), "the box's container stopped before its start finished") || !strings.Contains(err.Error(), "actual early error") {
 		t.Fatalf("err=%v", err)
 	}
-	want := []string{"preflight", "reserve", "create", "inspect", "prepare", "start", "activate", "diagnostic", "cleanup"}
+	want := []string{"preflight", "sweep", "reserve", "create", "inspect", "prepare", "start", "activate", "diagnostic", "cleanup"}
 	if !slices.Equal(events, want) {
 		t.Fatalf("events=%v want=%v", events, want)
 	}

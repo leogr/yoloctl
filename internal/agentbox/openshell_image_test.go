@@ -66,7 +66,7 @@ func TestNativeImagePreflightRejectsInheritedEntrypointBeforeTransactionEffects(
 						t.Fatal("refusal does not name the actual inherited wrapper", err)
 					}
 				}
-			} else if !slices.Equal(events, []string{"image-preflight", "reserve", "create", "inspect", "prepare", "start", "activate", "ready", "forwards"}) {
+			} else if !slices.Equal(events, []string{"image-preflight", "sweep", "reserve", "create", "inspect", "prepare", "start", "activate", "ready", "forwards"}) {
 				t.Fatal("empty ENTRYPOINT changed transaction ordering", events)
 			}
 			assertNativeImageReadOnlyCommand(t, log, image)

@@ -198,25 +198,32 @@ show declarations when container runtime is unknown; stopped controllers cannot.
 Destructive operations require an authoritative inventory. `box destroy` retains
 the declaration and returns a runtime probe error even with `--force`; reusing a
 UI fallback for deletion would discard that safety distinction.
-[1](#source-1) [3](#source-3) Native removal deletes, with a warning, an
+[1](#source-1) [3](#source-3) Every start of a stopped native box first
+retires every generation except the selected one: it detaches their mounts,
+deletes their namespace entries and moves and deletes their folders, with one
+warning for anything unexpected, so a box keeps its current and its previous
+generation. [39](#source-39) Native removal deletes, with a warning, an
 unselected generation without its record whose entries match the exact
-creation order of a start; its history is unknown. Any other unrecognized
-entry in the runtime folder refuses: before the container's removal that is
-before any deletion, and after it the folder's cleanup stops at that entry.
-The error names the box and the quoted entry and says yoloctl has no
-automatic action for it yet. Earlier reads, such as the selected record's,
-keep their own errors. [36](#source-36) A box whose create was cut before
-its first `current.json` is removed by destroy or recreate as an abandoned
-first start, with create's own cleanup, only when its folder holds nothing a
-started box writes; start names `box recreate` only then. [38](#source-38)
+creation order of a start; its history is unknown. Nothing in the box's own
+folders refuses a destroy: an unrecognized entry, a selection that cannot be
+read or a cut first start's unexpected contents is one warning, and the
+removal stops and removes the exact container once and deletes both of its
+folders whole. An unconfirmed engine stop or removal, a failed check of the
+container or of storage before the next effect, a container that cannot be
+confirmed as this box's, or a cancellation ends it with an error.
+[36](#source-36) [39](#source-39) A box whose create was cut before its first
+`current.json` and whose folder holds nothing a started box writes is
+removed with create's own cleanup; start names `box recreate` only then.
+[38](#source-38)
 Removal reads each generation of a long-lived box under its own name budget,
 checks the whole read before its first effect, and describes a later failure
-from the exact container's state. [37](#source-37) [DERIVED] With 22–27 names
-per started generation, the shared root and generations listing still limits a
-box to about 1,020 starts, where one shared budget refused at about the 40th.
-[INFERENCE] Removal time grows with the square of the folder's size, because
-its cleanup re-reads the remaining folder before every unlink; local fixtures
-took about 2 minutes at 100 generations.
+from the exact container's state. [37](#source-37) Every native create of a
+box's container and every destroy also delete the space's box folders that no
+container references by its incarnation label or a bind source; when the two
+container reads fail or disagree, this is skipped with a warning.
+[39](#source-39) [DERIVED] With 22–27 names per started generation and two
+generations kept between starts, a box uses about 55 of the 1,024 names its
+shared root and generations listing allow.
 
 [FACT] Explicit deployment configures bounded BuildKit cache retention; the
 running controller collects unreferenced composed images. Declarations and all existing
@@ -336,3 +343,4 @@ features place their caches inside this bind by default. [25](#source-25)
 36. <a id="source-36"></a> [Box removal after an interrupted preparation](../digests/interrupted-preparation.md).
 37. <a id="source-37"></a> [Removal of a box with a long runtime history](../digests/removal-history.md).
 38. <a id="source-38"></a> [Removal of a box whose first start was cut](../digests/abandoned-first-start.md).
+39. <a id="source-39"></a> [Retirement of superseded generations and unreferenced box folders](../digests/generation-retirement.md).

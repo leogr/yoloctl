@@ -18,7 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/openshell"
 )
 
-var generationStartSequence = []string{"preflight", "stop-previous", "prepare", "before-start", "start", "activate", "ready", "forwards"}
+var generationStartSequence = []string{"preflight", "stop-previous", "retire-superseded", "prepare", "before-start", "start", "activate", "ready", "forwards"}
 
 // Callback protocol fixtures do not provide actual root/preparation/kernel
 // authority. The separate real Client adapter test covers Start replies only.
@@ -34,8 +34,9 @@ func generationStartScript(t *testing.T, fail string, cause error, events *[]str
 		return nil
 	}
 	actions := nativeGenerationStartActions{
-		preflight:    func(context.Context) error { return step("preflight") },
-		stopPrevious: func(context.Context) error { return step("stop-previous") },
+		preflight:        func(context.Context) error { return step("preflight") },
+		stopPrevious:     func(context.Context) error { return step("stop-previous") },
+		retireSuperseded: func(context.Context) error { return step("retire-superseded") },
 		prepare: func(context.Context) (*nativeStartedGeneration, error) {
 			if err := step("prepare"); err != nil {
 				return nil, err
@@ -105,7 +106,7 @@ func TestNativeGenerationStartProtocolStopsAtEveryFailureAndRetainsUncertainty(t
 				if !errors.Is(err, original) || errors.As(err, &uncertain) != nested || !reflect.DeepEqual(events, want) {
 					t.Fatal("failed/lost stage continued/replayed/misclassified", err, events, want)
 				}
-				if g.startAcknowledged != (index > 4) {
+				if g.startAcknowledged != (index > 5) {
 					t.Fatal("failed Start manufactured acknowledgement", g.startAttempted, g.startAcknowledged, stage)
 				}
 			})
@@ -118,7 +119,7 @@ func TestNativeGenerationStartProtocolLostActivationHandleAndCleanupFailureWithh
 	actions.activate = func(context.Context, *nativeStartedGeneration) error { events = append(events, "activate"); return nil }
 	err := completeNativeGenerationStart(t.Context(), actions)
 	var uncertain *NativeEffectsUncertain
-	if !errors.As(err, &uncertain) || !reflect.DeepEqual(events, generationStartSequence[:6]) {
+	if !errors.As(err, &uncertain) || !reflect.DeepEqual(events, generationStartSequence[:7]) {
 		t.Fatal("lost activation result reached readiness/cleanup", err, events)
 	}
 	events = nil
@@ -136,7 +137,7 @@ func TestNativeGenerationStartProtocolLostActivationHandleAndCleanupFailureWithh
 	err = completeNativeGenerationStart(t.Context(), actions)
 	// A failed cleanup is one named warning; the start keeps its plain error
 	// and nothing is retried.
-	if errors.As(err, &uncertain) || !errors.Is(err, cause) || len(notices) != 1 || !errors.Is(notices[0], cleanupFailure) || !reflect.DeepEqual(events, append(append([]string(nil), generationStartSequence[:7]...), "cleanup")) {
+	if errors.As(err, &uncertain) || !errors.Is(err, cause) || len(notices) != 1 || !errors.Is(notices[0], cleanupFailure) || !reflect.DeepEqual(events, append(append([]string(nil), generationStartSequence[:8]...), "cleanup")) {
 		t.Fatal("failed original cleanup completed, retried or became uncertain", err, events, notices)
 	}
 }
@@ -152,6 +153,8 @@ func TestNativeGenerationStartProtocolCancellationDoesNotInventMutationUncertain
 				actions.preflight = func(context.Context) error { events = append(events, "preflight"); cancel(); return nil }
 			case "stop-previous":
 				actions.stopPrevious = func(context.Context) error { events = append(events, "stop-previous"); cancel(); return nil }
+			case "retire-superseded":
+				actions.retireSuperseded = func(context.Context) error { events = append(events, "retire-superseded"); cancel(); return nil }
 			case "prepare":
 				actions.prepare = func(context.Context) (*nativeStartedGeneration, error) {
 					events = append(events, "prepare")
@@ -201,7 +204,7 @@ func TestNativeGenerationStartProtocolCancellationDoesNotInventMutationUncertain
 			if !errors.Is(err, context.Canceled) || errors.As(err, &uncertain) {
 				t.Fatal("known cancellation became invented mutation uncertainty", stage, err)
 			}
-			if stage == "preflight" || stage == "stop-previous" {
+			if stage == "preflight" || stage == "stop-previous" || stage == "retire-superseded" {
 				if events[len(events)-1] == "cleanup" {
 					t.Fatal("preparation-free cancellation invoked cleanup", events)
 				}
@@ -255,7 +258,7 @@ esac
 			err := completeNativeGenerationStart(t.Context(), actions)
 			var uncertain *NativeEffectsUncertain
 			if status != 0 {
-				if err == nil || errors.As(err, &uncertain) || g.startAcknowledged || !reflect.DeepEqual(events, generationStartSequence[:5]) {
+				if err == nil || errors.As(err, &uncertain) || g.startAcknowledged || !reflect.DeepEqual(events, generationStartSequence[:6]) {
 					t.Fatal("actual failed Start reply reached cleanup/activation or manufactured ACK", err, events, g.startAcknowledged)
 				}
 			} else if err != nil || !g.startAcknowledged || !reflect.DeepEqual(events, generationStartSequence) {

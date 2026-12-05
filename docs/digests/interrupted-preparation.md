@@ -39,9 +39,9 @@ outside `status/` is still refused in a generation that has its record.
 [FACT] These reads refuse anything else, such as a recordless generation
 holding `status/runtime.json` (it ran), a gap, two temporaries, a temporary
 in the wrong directory, the selected generation without its record, a mounted
-member or an unknown entry. Before the container's removal no deletion has
-happened; after it, the leftover check reports the refusal and the cleanup's
-own read stops at that entry. The `RuntimeFolderRefusal` names the box and
+member or an unknown entry. Such a refusal no longer stops a destroy: it is
+one warning, and the plain path of
+[generation retirement](generation-retirement.md) removes the box. The `RuntimeFolderRefusal` names the box and
 the reason, Go-quotes the entry (no control characters) and quotes any cause,
 such as the `EXDEV` that a same-filesystem directory bind gives at its
 no-cross-mount open. It says only what holds at every stage: the entry was
@@ -82,7 +82,7 @@ VM run is established. [10](#source-10)
 4. <a id="source-4"></a> [Runtime folder walk](../../internal/openshell/reservation_cleanup_linux.go#L365-L529) — `inventoryContainer`, `inventoryContainerDuringRemoval`, `inventoryReservationOwnership`, `reservationView`; admission of temporaries at L436 and of root-owned stages at L481; the `EXDEV` refusal at L487–L499; classification at L519.
 5. <a id="source-5"></a> [Inventory and Check](../../internal/openshell/container_inventory_linux.go#L107-L255) — `readNativeContainerInventoryAt` (recordless generations at L164, selected refusal), `Check` compares the interrupted set; `compareRuntimeInventories` and `sameListing` in container_refresh_linux.go at L45–L99.
 6. <a id="source-6"></a> [Classification](../../internal/openshell/interrupted_generation_linux.go#L74-L286) — `preparationFiles`, `preparationTemporaryMember`, `preparationRootOwned`, `classifyGeneration`, `classifyRecordlessGeneration`.
-7. <a id="source-7"></a> [Refusals](../../internal/openshell/interrupted_generation_linux.go#L14-L62) — `RuntimeFolderRefusal`, `runtimeFolderRefusalCause`, `refusalForBox`; `orphanGenerationRefusal` at L291 is used at namespace_inventory_linux.go L227; the post-removal leftover check is in container_remove_client_linux.go at L92–L97.
+7. <a id="source-7"></a> [Refusals](../../internal/openshell/interrupted_generation_linux.go#L14-L62) — `RuntimeFolderRefusal`, `runtimeFolderRefusalCause`, `refusalForBox`; `orphanGenerationRefusal` at L291 is used at namespace_inventory_linux.go L227; the post-removal leftover check is in container_remove_client_linux.go at L102–L107.
 8. <a id="source-8"></a> [Cleanup plan](../../internal/openshell/runtime_cleanup_linux.go#L62-L159) — `snapshotRuntimeCleanupAt` adds interrupted generations at L133; `checkExpected` at L232 uses the unclassified view and names the box.
 9. <a id="source-9"></a> [Warning](../../internal/openshell/runtime_cleanup_linux.go#L419-L514) — `removeWithCurrentVerifier` calls `nativeRemovedRecordlessGeneration` at L493, after unlink and parent sync; `recordlessGenerationNotice` in interrupted_generation_linux.go at L64–L72.
 10. <a id="source-10"></a> [Tests](../../internal/openshell/interrupted_generation_linux_test.go#L72-L619) — `TestRemovalAfterAnInterruptedPreparation`, `TestRecordlessGenerationClassification`, `TestPreparationRootOwnership`, `TestRemovalProtocolRecoversInterruptedPreparations`, `TestARealPreparationWithoutItsRecordIsInterrupted`, `TestRuntimeFolderRefusalRendersAHostileNameSafely`, `TestRuntimeFolderRefusalAfterAnUnlink`, `TestRuntimeFolderRefusalKeepsAMountCause`, `TestRuntimeFolderRefusalNamesAMountedMember`, `TestNamespaceOrphanRefusalNamesItsEvidence`, `TestStatusRefreshKeepsTheInterruptedClassification`, `TestRemovalAdmitsAStatusWriterTemporary`, `TestStartAfterAnInterruptedPreparation`.

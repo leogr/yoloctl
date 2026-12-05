@@ -247,6 +247,7 @@ func TestChangedRunHasNoSubsequentEffect(t *testing.T) {
 						func(context.Context) (OpenShellRuntime, *container.Details, error) { return selected, d, nil },
 						func(context.Context) error { effect("stop"); return nil })
 				},
+				retireSuperseded: func(context.Context) error { return nil },
 				prepare: func(context.Context) (*nativeStartedGeneration, error) {
 					effect("prepare")
 					return nil, prepared

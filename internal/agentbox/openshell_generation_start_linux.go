@@ -200,6 +200,17 @@ func (a LiveApplier) startNativeStoppedGenerationWithCheckpoint(ctx context.Cont
 			return stopPreviousNativeRun(stop, c, selected, id, retired, read,
 				func(stop context.Context) error { return a.stopNativeRuntime(stop, c.Name, id) })
 		},
+		retireSuperseded: func(clean context.Context) error {
+			inactive := func(check context.Context) error {
+				_, err := verifyOldInactive(check)
+				return err
+			}
+			return openshell.RetireSupersededGenerations(clean, checkpoint, openshell.NativeNamespaceStop{
+				VerifyOwned:    inactive,
+				Stop:           func(stop context.Context) error { return a.Client.Stop(stop, id) },
+				VerifyInactive: inactive,
+			})
+		},
 		prepare: func(prepare context.Context) (*nativeStartedGeneration, error) {
 			preparation, err := checkpoint.PrepareNextOwned(prepare, policy, verifyOldInactive)
 			if err != nil {

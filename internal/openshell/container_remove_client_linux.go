@@ -36,6 +36,12 @@ func RemoveNativeContainer(ctx context.Context, selected RuntimeRecord, release 
 		return errors.New("native container removal requires complete actual owner/engine/remaining/endpoint callbacks")
 	}
 	err := withNativeRemovalReadScope(ctx, selected, release, cid, owner.VerifyOwned, func(scope *nativeRemovalReadScope) (err error) {
+		// The removal's own scope is checked before the retirement is
+		// prepared, so that nothing between the preparation and the stop
+		// can fail but a cancellation or the ownership of the container.
+		if _, err := newNativeContainerRemovalAttempt(nativeContainerRemovalScope{cid: cid, currentGeneration: selected.Generation, records: scope.ownership.records()}); err != nil {
+			return err
+		}
 		retirement, err := prepareNativeContainerRetirement(ctx, scope, owner.VerifyInactive)
 		if err != nil {
 			return err
@@ -45,7 +51,11 @@ func RemoveNativeContainer(ctx context.Context, selected RuntimeRecord, release 
 		var runtime *nativeRuntimeCleanup
 		original := nativeContainerRemovalScope{cid: cid, currentGeneration: selected.Generation, records: scope.ownership.records()}
 		actions := nativeContainerRemovalActions{
-			qualify:  scope.check,
+			// The retirement is prepared: a later check that fails is one
+			// warning and the removal goes on, so that its one Stop ACK
+			// still reaches the continuation (PLAN-r11 "Destroy"). The
+			// ownership of the exact container and the storage still refuse.
+			qualify:  warnBeforeStop(owner.VerifyOwned, scope.check),
 			stop:     owner.Stop,
 			inactive: owner.VerifyInactive,
 			refresh:  retirement.refreshAfterStop,
@@ -97,7 +107,12 @@ func RemoveNativeContainer(ctx context.Context, selected RuntimeRecord, release 
 						nativeRemovalNotice(fmt.Errorf("native removal leftover check: %w", err))
 					}
 				}
-				return errors.Join(owner.WithdrawEndpoints(c), runtime.removeAfterACK(c, ack, owner.VerifyRemaining))
+				// A failed endpoint withdrawal is its storage guard: the
+				// private metadata is not removed after it.
+				if err := owner.WithdrawEndpoints(c); err != nil {
+					return err
+				}
+				return runtime.removeAfterACK(c, ack, owner.VerifyRemaining)
 			},
 		}
 		return completeNativeContainerRemoval(ctx, original, actions)
@@ -120,4 +135,23 @@ func AdmitNativeContainerRemoval(ctx context.Context, selected RuntimeRecord, re
 		return errors.New("native removal admission requires the actual ownership callback")
 	}
 	return withNativeRemovalReadScope(ctx, selected, release, cid, verifyOwned, func(*nativeRemovalReadScope) error { return nil })
+}
+
+// warnBeforeStop is the check before a prepared removal's stop: ownership
+// (the exact container and the storage) is returned, and any other failure
+// of the full check is one warning, so that the stop and the continuation
+// of the prepared retirement still run.
+func warnBeforeStop(owned, check func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := owned(ctx); err != nil {
+			return err
+		}
+		if err := check(ctx); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			nativeRemovalNotice(fmt.Errorf("native removal check before its stop: %w; the removal goes on", err))
+		}
+		return nil
+	}
 }

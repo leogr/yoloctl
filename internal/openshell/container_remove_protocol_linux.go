@@ -112,8 +112,8 @@ func (a *nativeContainerRemoveACK) coversInventory(i *NativeContainerInventory, 
 // Exactly one fresh Stop and one nonforced full-CID Remove belong to this
 // invocation; no callback is retried. As on the old path, each step's own
 // result decides: a failure up to the rm ACK stops the removal with that plain
-// error, and after the rm ACK each cleanup step that fails is a warning naming
-// it while the remaining cleanup continues. A typed lost-result error
+// error, and so does the storage guard right after it; after that, each
+// metadata step that fails is a warning naming it. A typed lost-result error
 // (NativeEffectsUncertain) from any step still propagates unchanged.
 // Forwards/holders are the enclosing caller's separately acknowledged prefix.
 func completeNativeContainerRemoval(ctx context.Context, scope nativeContainerRemovalScope, a nativeContainerRemovalActions) error {
@@ -193,7 +193,9 @@ func completeNativeContainerRemoval(ctx context.Context, scope nativeContainerRe
 		return err
 	}
 	attempt.removeAcknowledged = true
-	if err := notice(step("remaining consumers", a.remaining)); err != nil {
+	// The storage guard after the rm is terminal: a failure ends the
+	// removal with its error, and no metadata step runs.
+	if err := step("remaining consumers", a.remaining); err != nil {
 		return err
 	}
 	removeACK := &nativeContainerRemoveACK{attempt}
