@@ -35,6 +35,7 @@ type UnitSpec struct {
 	TitleStrip      string
 	HostIntegration bool
 	BrowserMount    bool
+	ImagePasteMount bool
 	HostWorkdir     string // canonical host path; empty for ephemeral boxes
 	// Run is the box container run the holder serves; zero when unknown.
 	Run RunIdentity
@@ -121,6 +122,9 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 		args = append(args, "--host-integration")
 		if spec.BrowserMount {
 			args = append(args, "--browser-mount")
+		}
+		if spec.ImagePasteMount {
+			args = append(args, "--image-paste-mount")
 		}
 		if spec.HostWorkdir != "" {
 			args = append(args, "--host-workdir", spec.HostWorkdir)

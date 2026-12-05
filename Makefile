@@ -109,12 +109,12 @@ native-embed:
 browser-embed:
 	python3 helpers/browser-bridge/build.py
 
-# The fixture pair uses a private socket and shim path in each process test.
+# Browser fixtures use private sockets and shim paths. Image tests run the mounted helper's executable.
 test-browser-bridge:
 	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
 		out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
 		python3 helpers/browser-bridge/build.py --fixture-out "$$out" && \
-		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge -run 'TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers'; \
+		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge -run 'TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers|TestImage(Upload|Reuse)Helper'; \
 	else echo "browser peer process tests require Linux"; fi
 
 # Two builds of every embedded helper architecture, the second with a fresh

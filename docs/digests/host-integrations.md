@@ -1,6 +1,8 @@
 # Explicit host image paste and browser requests
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior; the reporter in the set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior.
+The agent reporter in the set and mounted image paste verified at `353c7c89`
+and accompanying changes.
 
 [FACT] Managed tabs/standalone attachment offer local Ctrl+V PNG reads and
 confined HTTP(S) requests. The private session protocol carries bounded image
@@ -8,13 +10,12 @@ frames and targeted browser requests/results outside canonical VT sequencing,
 never via terminal output. Passthrough and ordinary exec exclude these actions.
 [1](#source-1) [2](#source-2) [3](#source-3) [12](#source-12)
 
-[FACT] The selected Linux companion supplies a static Rust bridge, URL shim
-and agent reporter (`agent-observe`, see [agent observation](agent-observation.md)).
-The controller installs the immutable set on the VM and binds it read-only at
+[FACT] The selected Linux companion supplies a static Rust bridge, URL shim,
+`image-paste` helper and [agent reporter](agent-observation.md).
+The controller installs the initial immutable set on the VM and binds it read-only at
 `/opt/yoloctl/box-programs` in confined, privileged and agentless boxes. A holder
 verifies the inspected read-only bind, the bound directory's receipt and its
-two peer files, and the reporter when the receipt lists it; a set from before
-the reporter keeps its browser. It starts the bridge through a second workload SSH channel as
+declared programs. It starts the bridge through a second workload SSH channel as
 the box user. Browser requests use the existing approval path.
 The statically linked mount supplies the browser executables for custom
 images as well. A change to the set selects a new digest directory. Existing
@@ -37,8 +38,8 @@ restart, and interrupted requests are never retried. Attachment proceeds when
 the mount is missing or the optional SSH startup fails.
 [4](#source-4) [5](#source-5) [13](#source-13) [16](#source-16) [33](#source-33)
 
-[FACT] A missing or obsolete pair is a box recreation reason. The controller
-checks the mount target and prepares the pair before replacement. Move or
+[FACT] A missing or obsolete program set is a box recreation reason. The controller
+checks the mount target and prepares the set before replacement. Move or
 remove a conflicting declaration mount with `box edit`. Applying that mount
 change retains the ordinary replacement behavior. A restart can keep the old
 container and its files. Browser setup is skipped if its bound set cannot
@@ -75,6 +76,9 @@ targets, preferring a single local
 PNG file URI, then PNG pixels, then an absolute PNG pathname; macOS tries an
 alias before PNG. Alias-query expiry ends the paste. Missing images/backends
 preserve the encoded key pair.
+Image paste requires a compatible helper verified against the bound set's
+receipt. A holder on a set without it passes Ctrl+V through as ordinary
+input without reading the clipboard. Browser readiness is independent.
 There is no guest clipboard-read request. A successful image consumes its
 press/release and inserts a guest path, quoted where necessary, bracketed when
 requested, without Enter. Preparation reserves ordered input so later keys
@@ -84,20 +88,22 @@ interrupt reaches the guest in order, even while the clipboard tool unwinds.
 [25](#source-25) Text paste preserves PNG paths literally; Ctrl+Shift+V does
 not trigger image import. [3](#source-3) [6](#source-6) [8](#source-8)
 [10](#source-10)
-[15](#source-15) [20](#source-20)
+[15](#source-15) [20](#source-20) [34](#source-34)
 
 [FACT] Copied files resolve to canonical host paths. Only descendants of this
 box's declared host workdir qualify for reuse. A private probe sends path/size/
 SHA-256; confined SSH opens the workdir and walks relative components without
-following links, checking a regular readable file and matching bytes. A hit
-pastes the mirrored guest path without uploading or consuming upload budget;
-a miss copies the validated PNG. Reused files can subsequently change. Ephemeral
+following links with the mounted helper and checks a regular readable file and
+matching bytes. A hit pastes the mirrored guest path without uploading or
+consuming upload budget. A miss copies the validated PNG. Reused files can
+subsequently change. Ephemeral
 workdirs and unrelated mounts are not mapped. [1](#source-1) [4](#source-4)
 [20](#source-20) [21](#source-21) [22](#source-22)
 
 [FACT] PNGs decode within 16 MiB and 16 megapixels. The holder admits
-one upload per view and 64 MiB cumulatively per session. A confined SSH writer
-creates a random `/tmp/yoloctl-image-…/clipboard.png`, directory 0700/file 0600,
+one upload per view and 64 MiB cumulatively per session. The confined Rust helper
+copies the exact byte count from stdin and requires EOF. It creates a random
+`/tmp/yoloctl-image-…/clipboard.png`, directory 0700/file 0600,
 with exclusive/no-follow writes and file/directory fsync. There is no supplied
 destination. Caught partial-write failures are cleaned up; completed files remain in
 the container until removed or the box is replaced. They are not account state.
@@ -107,25 +113,27 @@ when the holder attached. At most two image operations run at once. Expiry or
 detach closes the operation's SSH transport and releases its slot. A file can
 remain after cancellation. Each new paste needs its own user action, and the
 holder's terminal and other views stay connected.
-[1](#source-1) [5](#source-5) [26](#source-26) [27](#source-27)
+[1](#source-1) [5](#source-5) [26](#source-26) [27](#source-27) [37](#source-37)
 
 [FACT] Local tests cover PTYs/private descriptors, image bytes/input ordering,
 real TUI prompt rendering across repeated decisions/cancellation/disconnect,
 and inherited BROWSER in a surviving process across clean/crashed bridges.
 The Linux smoke checks reconnect, holder restart and ask/default opening through
-VM/controller/holder/sandbox with substituted desktop reader/opener. Its presence
-does not prove a live pass. Native clipboard, provider image recognition and
+VM/controller/holder/sandbox with substituted desktop reader/opener.
+`SMOKE_IMAGE_PASTE_BASE` selects a Python-free custom base for the image cases.
+Those cases use a compiled guest probe to check both shared and private paths
+and their PNG bytes. Native clipboard, provider image recognition and
 OAuth need separate acceptance; macOS decoding tests are synthetic.
 [9](#source-9) [10](#source-10) [11](#source-11)
-[16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19)
+[16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19) [38](#source-38)
 
 ## Sources
 
 1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L87) — routing, HostClient lifecycle and bounded imageReceiver.
 2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L108-L130) — private admission/delivery.
 3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L30-L75) — prompts, approval and ordered image key ownership.
-4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L38) — startBrowserBridge and browserLaunch.
-5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L195) — optional integration setup.
+4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L37) — startBrowserBridge and browserLaunch.
+5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L180-L213) — independent image and browser setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
 7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L278-L351) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L65) — Transform reserves ordered input.
@@ -141,19 +149,21 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 18. <a id="source-18"></a> [host-integration-probe.py](../../scripts/smoke/host-integration-probe.py#L1) — guest audit.
 19. <a id="source-19"></a> [test_host_integration.py](../../scripts/test_host_integration.py#L1) — local probe tests.
 20. <a id="source-20"></a> [image_file.go](../../internal/hostintegration/image_file.go#L17) — single-file parsing, canonical reading and shell quoting.
-21. <a id="source-21"></a> [image_reuse.py](../../internal/session/image_reuse.py#L8) — confined read-only content verification.
+21. <a id="source-21"></a> [Image helper](../../helpers/image-paste/src/main.rs#L47-L72) — confined read-only content verification.
 22. <a id="source-22"></a> [image_file_test.go](../../internal/hostintegration/image_file_test.go#L19) — file references, aliases, special files and quoting tests.
 23. <a id="source-23"></a> [popup.go](../../internal/tui/popup.go#L16) — shared popup frame, wrapping and palette background.
 24. <a id="source-24"></a> [TUI pane requests](tui-pane-requests.md) — requests matched to panes, attention marks.
 25. <a id="source-25"></a> [host_failsafe_test.go](../../internal/tui/host_failsafe_test.go#L1) — paste cancel and fail-safes; hostintegration failsafe_test.go.
-26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L157) — image transport ownership and endpoint check.
-27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L304) — withheld exec acknowledgement, expiry and detach.
+26. <a id="source-26"></a> [host_bridge.go](../../internal/session/host_bridge.go#L156) — image transport ownership and endpoint check.
+27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L305) — withheld exec acknowledgement, expiry and detach.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
-29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L22) — verify and publish the companion's set (`members`, `verifyPair`); `readPair` requires the reporter in pair.go L48; built by helpers/browser-bridge/build.py; bound_linux_test.go `TestBrowserBoundSetFromBeforeTheReporter`.
-30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L42) — shared mount selection and runtime verification.
+29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L21) — verify and publish the companion programs; `readPair` in pair.go requires the reporter, and `TestBrowserBoundSetFromBeforeTheReporter` covers an older bound set.
+30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L41-L61) — shared mount selection and runtime verification.
 31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L139) — fixed socket and shim request.
-34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L42) — bound-set verification and holder compatibility.
+34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L41) — bound-set verification and holder compatibility.
 35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L550) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L128, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L542.
 36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L311-L318) — report the resolved policy, creation preview or error.
+37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
+38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"golang.org/x/crypto/ssh"
 )
@@ -357,11 +358,11 @@ func TestImageSSHExecStallReleasesPaste(t *testing.T) {
 				t.Helper()
 				select {
 				case command := <-execs:
-					want := "clipboard.png"
+					mode := "upload"
 					if image.Path != "" {
-						want = "copied.png"
+						mode = "reuse"
 					}
-					if !strings.Contains(command, want) {
+					if !strings.HasPrefix(command, shellJoin([]string{browserbridge.ImageCommand, mode})+" ") {
 						t.Fatalf("wrong image command: %s", command)
 					}
 				case <-ctx.Done():

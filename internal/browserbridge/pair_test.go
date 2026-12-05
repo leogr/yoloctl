@@ -16,6 +16,11 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/agent-observe"] = &fstest.MapFile{Data: observe}
 		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
 	}
+	image := []byte("image-paste for amd64")
+	info := artifacts["amd64"]
+	info.ImagePaste = digest(image)
+	artifacts["amd64"] = info
+	files["embedded/amd64/image-paste"] = &fstest.MapFile{Data: image}
 	record, err := json.Marshal(map[string]any{"compiler": "rustc 1.95.0", "artifacts": artifacts})
 	if err != nil {
 		t.Fatal(err)
@@ -24,12 +29,15 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/manifest.json"] = &fstest.MapFile{Data: record}
 	}
 	first, err := readPair(files, "amd64")
-	if err != nil || string(first.shim) != "shim for amd64" || string(first.bridge) != "bridge for amd64" {
+	if err != nil || string(first.shim) != "shim for amd64" || string(first.bridge) != "bridge for amd64" || !info.matchesImage(first) {
 		t.Fatalf("amd64 selection: %q, %q, %v", first.shim, first.bridge, err)
 	}
 	second, err := readPair(files, "arm64")
 	if err != nil || string(second.shim) != "shim for arm64" || string(second.bridge) != "bridge for arm64" || first.identity == second.identity {
 		t.Fatalf("arm64 selection: %q, %q, %v", second.shim, second.bridge, err)
+	}
+	if len(second.image) != 0 {
+		t.Fatal("enabled image paste on an older receipt")
 	}
 	if string(first.observe) != "reporter for amd64" || string(second.observe) != "reporter for arm64" {
 		t.Fatalf("reporter selection: %q, %q", first.observe, second.observe)
@@ -44,6 +52,10 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		t.Fatal("accepted a companion without the reporter")
 	}
 	files["embedded/arm64/agent-observe"] = reporter
+	files["embedded/amd64/image-paste"] = &fstest.MapFile{Data: []byte("wrong image-paste")}
+	if _, err := readPair(files, "amd64"); err == nil {
+		t.Fatal("accepted an image-paste helper with the wrong digest")
+	}
 	files["embedded/arm64/open-url"] = files["embedded/amd64/open-url"]
 	if _, err := readPair(files, "arm64"); err == nil {
 		t.Fatal("accepted a shim from the other architecture")

@@ -312,19 +312,25 @@ func TestBrowserBridgeRejectsUnsafeEndpoints(t *testing.T) {
 	}
 }
 
-func TestImageUploadScriptCreatesPrivateFileAndCleansPartialWrites(t *testing.T) {
+func imageTestProgram(t *testing.T) string {
+	t.Helper()
 	if runtime.GOOS != "linux" {
-		t.Skip("Linux guest filesystem contract (/tmp must not be a symlink)")
+		t.Skip("the image-paste helper targets Linux guests")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
+	programs := os.Getenv("YOLOCTL_BROWSER_FIXTURE_PAIR")
+	if programs == "" {
+		t.Skip("run make test-browser-bridge to build the private image-paste fixture")
 	}
+	return filepath.Join(programs, "image-paste")
+}
+
+func TestImageUploadHelperCreatesPrivateFileAndCleansPartialWrites(t *testing.T) {
+	program := imageTestProgram(t)
 	var data bytes.Buffer
 	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	for _, complete := range []bool{true, false} {
+	for _, delta := range []int{0, 1, -1} {
 		// Use a random basename chosen by the test/holder, never caller input.
 		dir, err := os.MkdirTemp("/tmp", "yoloctl-upload-test-")
 		if err != nil {
@@ -335,16 +341,13 @@ func TestImageUploadScriptCreatesPrivateFileAndCleansPartialWrites(t *testing.T)
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.RemoveAll(dir) })
-		want := data.Len()
-		if !complete {
-			want++
-		}
-		cmd := exec.Command(python, "-c", imageUploadScript, name, strconv.Itoa(want))
+		want := data.Len() + delta
+		cmd := exec.CommandContext(t.Context(), program, "upload", name, strconv.Itoa(want))
 		cmd.Stdin = bytes.NewReader(data.Bytes())
-		if out, err := cmd.CombinedOutput(); (err == nil) != complete {
-			t.Fatalf("complete=%t: %v %s", complete, err, out)
+		if out, err := cmd.CombinedOutput(); (err == nil) != (delta == 0) {
+			t.Fatalf("size delta %d: %v %s", delta, err, out)
 		}
-		if !complete {
+		if delta != 0 {
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				t.Fatal("partial upload was left behind")
 			}
@@ -363,10 +366,13 @@ func TestImageUploadScriptCreatesPrivateFileAndCleansPartialWrites(t *testing.T)
 		}
 		// A repeated operation cannot replace the previous file or follow a
 		// planted path. Retrying uncertain uploads requires a new user action.
-		cmd = exec.Command(python, "-c", imageUploadScript, name, strconv.Itoa(data.Len()))
-		cmd.Stdin = bytes.NewReader(data.Bytes())
+		cmd = exec.CommandContext(t.Context(), program, "upload", name, strconv.Itoa(data.Len()))
+		cmd.Stdin = bytes.NewReader(bytes.Repeat([]byte{'x'}, data.Len()))
 		if err := cmd.Run(); err == nil {
 			t.Fatal("reused existing upload directory")
+		}
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, data.Bytes()) {
+			t.Fatalf("collision changed the existing image: %v", err)
 		}
 	}
 }
@@ -404,11 +410,8 @@ func TestImageReuseOnlyMapsWorkdirDescendants(t *testing.T) {
 	}
 }
 
-func TestImageReuseScriptVerifiesBytesWithoutFollowingLinks(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
+func TestImageReuseHelperVerifiesBytesWithoutFollowingLinks(t *testing.T) {
+	program := imageTestProgram(t)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -433,23 +436,32 @@ func TestImageReuseScriptVerifiesBytesWithoutFollowingLinks(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "changed.png"), bytes.Repeat([]byte{'x'}, pngData.Len()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
+	type reuseCase struct {
 		path, digest string
 		size         int
 		hit          bool
-	}{
+	}
+	cases := []reuseCase{
 		{path, digest, pngData.Len(), true},
 		{path, digest, pngData.Len() + 1, false},
-		{path, "0" + digest[1:], pngData.Len(), false},
+		{path, strings.Repeat("0", sha256.Size*2), pngData.Len(), false},
 		{filepath.Join(dir, "missing.png"), digest, pngData.Len(), false},
 		{filepath.Join(dir, "link.png"), digest, pngData.Len(), false},
 		{filepath.Join(dir, "linkdir", filepath.Base(path)), digest, pngData.Len(), false},
 		{filepath.Join(dir, "pipe.png"), digest, pngData.Len(), false},
 		{filepath.Join(dir, "changed.png"), digest, pngData.Len(), false},
 		{dir, digest, pngData.Len(), false},
-	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		cmd := exec.CommandContext(ctx, python, "-c", imageReuseScript, dir, strings.TrimPrefix(tc.path, dir+"/"), strconv.Itoa(tc.size), tc.digest)
+	}
+	if os.Geteuid() != 0 {
+		unreadable := filepath.Join(dir, "unreadable.png")
+		if err := os.WriteFile(unreadable, pngData.Bytes(), 0); err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, reuseCase{unreadable, digest, pngData.Len(), false})
+	}
+	for _, tc := range cases {
+		ctx, cancel := context.WithTimeout(t.Context(), pipeReadFailSafe)
+		cmd := exec.CommandContext(ctx, program, "reuse", dir, strings.TrimPrefix(tc.path, dir+"/"), strconv.Itoa(tc.size), tc.digest)
 		out, err := cmd.CombinedOutput()
 		cancel()
 		if tc.hit {

@@ -13,4 +13,4 @@ func Install(context.Context) (string, error) {
 
 func VerifyBound(string) bool { return false }
 
-func BrowserCompatible(string) bool { return false }
+func Compatible(string) (bool, bool) { return false, false }

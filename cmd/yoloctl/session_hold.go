@@ -33,6 +33,7 @@ func newSessionHoldCmd() *cobra.Command {
 		titleStrip      string
 		hostIntegration bool
 		browserMount    bool
+		imagePasteMount bool
 		hostWorkdir     string
 		runContainer    string
 		runPID          int
@@ -104,6 +105,7 @@ func newSessionHoldCmd() *cobra.Command {
 				TitleStrip:        titleStrip,
 				HostIntegration:   hostIntegration,
 				BrowserMount:      browserMount,
+				ImagePasteMount:   imagePasteMount,
 				HostWorkdir:       hostWorkdir,
 				Run:               run,
 				StartMain:         startMain,
@@ -144,6 +146,7 @@ func newSessionHoldCmd() *cobra.Command {
 	cmd.Flags().StringVar(&launchToken, "launch-token", "", "Launch correlation token written into the marker and tombstone (32 lowercase hex characters)")
 	cmd.Flags().BoolVar(&hostIntegration, "host-integration", false, "Enable session-scoped browser requests and sandbox image transfer")
 	cmd.Flags().BoolVar(&browserMount, "browser-mount", false, "Start the browser bridge from the verified read-only box mount")
+	cmd.Flags().BoolVar(&imagePasteMount, "image-paste-mount", false, "Use the image-paste helper from the verified read-only box mount")
 	cmd.Flags().StringVar(&hostWorkdir, "host-workdir", "", "Canonical host workdir for verified image reuse (empty for ephemeral boxes)")
 	cmd.Flags().StringVar(&runContainer, "run-container", "", "Box container ID of the run this holder serves")
 	cmd.Flags().IntVar(&runPID, "run-pid", 0, "VM PID of that run's task")

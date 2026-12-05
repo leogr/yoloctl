@@ -54,6 +54,7 @@ type HolderOptions struct {
 	// sandbox image uploads. Host clients retain all desktop authorization.
 	HostIntegration bool
 	BrowserMount    bool // the controller verified this run has its packaged read-only peers
+	ImagePasteMount bool // the controller verified this run has its read-only image helper
 	// Canonical host workdir for optional image reuse; empty for ephemeral boxes.
 	HostWorkdir string
 	// Run is the box container run whose processes the browser reply
@@ -177,7 +178,8 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 	logf("terminal initialized; connecting sandbox")
 
 	var imageEndpoint os.FileInfo
-	if opts.HostIntegration {
+	imagesEnabled := opts.HostIntegration && opts.ImagePasteMount
+	if imagesEnabled {
 		imageEndpoint, _ = os.Stat(opts.SSHSocket)
 	}
 	connect, cancelConnect := context.WithTimeout(ctx, sandboxConnectTimeout)
@@ -192,7 +194,7 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 	// The main process's command is today's command made to replace the
 	// login shell; the browser launch already ends in exec.
 	mainCommand := "exec " + command
-	if opts.HostIntegration {
+	if imagesEnabled {
 		images := sandboxImages{socket: opts.SSHSocket, endpoint: imageEndpoint, slots: make(chan struct{}, 2)}
 		h.upload = images.upload
 		h.reuse = func(ctx context.Context, probe imageProbe) (string, error) {

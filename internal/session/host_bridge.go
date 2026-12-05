@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -209,7 +208,7 @@ func (images sandboxImages) upload(ctx context.Context, data []byte) (string, er
 		return "", err
 	}
 	dir := "yoloctl-image-" + rand.Text()
-	err := images.run(ctx, bytes.NewReader(data), []string{"python3", "-c", imageUploadScript, dir, fmt.Sprint(len(data))})
+	err := images.run(ctx, bytes.NewReader(data), []string{browserbridge.ImageCommand, "upload", dir, fmt.Sprint(len(data))})
 	if err != nil {
 		return "", fmt.Errorf("save image in sandbox: %w", err)
 	}
@@ -238,7 +237,7 @@ func (images sandboxImages) reuse(ctx context.Context, root string, probe imageP
 		return "", nil
 	}
 	guestRoot := path.Clean(imageGuestPath(root))
-	err := images.run(ctx, nil, []string{"python3", "-c", imageReuseScript, guestRoot, strings.TrimPrefix(guest, guestRoot+"/"), fmt.Sprint(probe.Size), probe.SHA256})
+	err := images.run(ctx, nil, []string{browserbridge.ImageCommand, "reuse", guestRoot, strings.TrimPrefix(guest, guestRoot+"/"), fmt.Sprint(probe.Size), probe.SHA256})
 	if err != nil {
 		var exit *ssh.ExitError
 		if errors.As(err, &exit) && exit.ExitStatus() == 3 {
@@ -248,9 +247,6 @@ func (images sandboxImages) reuse(ctx context.Context, root string, probe imageP
 	}
 	return guest, nil
 }
-
-//go:embed image_reuse.py
-var imageReuseScript string
 
 // Browser startup opens at most one channel per holder. The SSH package
 // has no cancellable channel open, so a late result is retired independently
@@ -281,35 +277,6 @@ func openBrowserSession(ctx context.Context, client *ssh.Client) (*ssh.Session, 
 		return nil, ctx.Err()
 	}
 }
-
-const imageUploadScript = `import os, sys
-name, size = sys.argv[1], int(sys.argv[2])
-root = os.open('/tmp', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-os.mkdir(name, 0o700, dir_fd=root)
-directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
-try:
-    fd = os.open('clipboard.png', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
-    with os.fdopen(fd, 'wb') as output:
-        while size:
-            data = sys.stdin.buffer.read(min(size, 65536))
-            if not data:
-                raise ValueError('incomplete image')
-            output.write(data)
-            size -= len(data)
-        if sys.stdin.buffer.read(1):
-            raise ValueError('excess image data')
-        output.flush()
-        os.fsync(output.fileno())
-    os.fsync(directory)
-except BaseException:
-    try: os.unlink('clipboard.png', dir_fd=directory)
-    except FileNotFoundError: pass
-    os.rmdir(name, dir_fd=root)
-    raise
-finally:
-    os.close(directory)
-    os.close(root)
-`
 
 func validImagePath(path string) bool {
 	name, ok := strings.CutPrefix(path, "/tmp/yoloctl-image-")

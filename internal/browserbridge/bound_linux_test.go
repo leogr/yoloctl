@@ -22,6 +22,9 @@ func TestBrowserBoundSetAllowsCompatibleOldSelection(t *testing.T) {
 		if err != nil || !peers.matches(second) {
 			t.Fatalf("same peers in set %s: %v", set.identity, err)
 		}
+		if got, want := peers.matchesImage(second), set.identity == second.identity; got != want {
+			t.Fatalf("image compatibility for set %s = %t, want %t", set.identity, got, want)
+		}
 	}
 	alias := filepath.Join(root.Name(), "lookalike")
 	if err := os.Symlink(first.identity, alias); err != nil {
@@ -107,10 +110,10 @@ func TestBrowserBoundSetOpensBothNamesAfterAdditiveUpgrade(t *testing.T) {
 	}
 	exerciseBoundBridge(t, source, endpoint)
 
-	if _, err := os.Stat(filepath.Join(source, "additional-program")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(source, imageName)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the old set gained the new program: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root.Name(), second.identity, "additional-program")); err != nil {
+	if _, err := os.Stat(filepath.Join(root.Name(), second.identity, imageName)); err != nil {
 		t.Fatalf("the new set lacks its extra program: %v", err)
 	}
 }
@@ -208,44 +211,30 @@ func additiveBrowserSets(t *testing.T, bridge, shim []byte) (*os.File, pair, fun
 		t.Helper()
 		// Simulate a later companion publishing a complete set with one more box
 		// program. The browser peer bytes and the original directory stay put.
-		added := member{"additional-program", 0o555, []byte("new program")}
-		second := browserPairFixture(t, bridge, shim, map[string]string{added.name: digest(added.data)})
-		stage, err := os.MkdirTemp(root.Name(), ".new-set-")
-		if err != nil {
+		second := browserPairFixture(t, bridge, shim, []byte("image-paste program"))
+		if err := installPair(t.Context(), root, second, uint32(os.Geteuid()), uint32(os.Getegid())); err != nil {
 			t.Fatal(err)
-		}
-		for _, entry := range append(second.members(), added) {
-			if err := writeMember(stage, entry); err != nil {
-				t.Fatal(err)
-			}
 		}
 		next := filepath.Join(root.Name(), second.identity)
-		if err := os.Rename(stage, next); err != nil {
-			t.Fatal(err)
-		}
 		t.Cleanup(func() { _ = os.Chmod(next, 0o700) })
-		if err := os.Chmod(next, 0o555); err != nil {
-			t.Fatal(err)
-		}
 		return second
 	}
 }
 
-func browserPairFixture(t *testing.T, bridge, shim []byte, extra map[string]string) pair {
+func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	t.Helper()
 	target := map[string]string{"amd64": "x86_64-unknown-linux-musl", "arm64": "aarch64-unknown-linux-musl"}[runtime.GOARCH]
 	if target == "" {
 		t.Skip("browser peers are packaged for Linux amd64 and arm64")
 	}
 	observe := []byte("reporter")
-	receipt := map[string]any{
-		"compiler": "rust fixture",
-		"artifacts": map[string]artifact{runtime.GOARCH: {
-			Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe),
-		}},
+	info := artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
+	if len(image) > 0 {
+		info.ImagePaste = digest(image)
 	}
-	if extra != nil {
-		receipt["additional_programs"] = extra
+	receipt := map[string]any{
+		"compiler":  "rust fixture",
+		"artifacts": map[string]artifact{runtime.GOARCH: info},
 	}
 	record, err := json.Marshal(receipt)
 	if err != nil {
@@ -255,7 +244,7 @@ func browserPairFixture(t *testing.T, bridge, shim []byte, extra map[string]stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pair{identity: identity, bridge: bridge, shim: shim, observe: observe, record: record}
+	return pair{identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
 }
 
 func exerciseBoundBridge(t *testing.T, source, endpoint string) {

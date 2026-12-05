@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -44,14 +43,17 @@ func VerifyBound(source string) bool {
 	return err == nil
 }
 
-// BrowserCompatible checks whether the bound peers can serve this holder.
-func BrowserCompatible(source string) bool {
+// Compatible checks which programs in the bound set can serve this holder.
+func Compatible(source string) (browser, imagePaste bool) {
 	current := selected()
 	if current.err != nil {
-		return false
+		return false, false
 	}
 	bound, err := readBoundPeers(source)
-	return err == nil && bound.matches(current.pair)
+	if err != nil {
+		return false, false
+	}
+	return bound.matches(current.pair), bound.matchesImage(current.pair)
 }
 
 func readBoundPeers(source string) (artifact, error) {
@@ -97,6 +99,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 	}
 	if info.Observe != "" {
 		if err := verifyPeerHash(fd, ObserveName, info.Observe, uid, gid); err != nil {
+			return artifact{}, err
+		}
+	}
+	if info.ImagePaste != "" {
+		if err := verifyPeerHash(fd, imageName, info.ImagePaste, uid, gid); err != nil {
 			return artifact{}, err
 		}
 	}
@@ -160,12 +167,16 @@ type member struct {
 }
 
 func (p pair) members() []member {
-	return []member{
+	members := []member{
 		{ObserveName, 0o555, p.observe},
 		{bridgeName, 0o555, p.bridge},
 		{"manifest.json", 0o444, p.record},
 		{shimName, 0o555, p.shim},
 	}
+	if len(p.image) != 0 {
+		members = append(members, member{imageName, 0o555, p.image})
+	}
+	return members
 }
 
 func installPair(ctx context.Context, root *os.File, p pair, uid, gid uint32) (err error) {
@@ -264,15 +275,11 @@ func verifyPair(parent int, directory string, p pair, uid, gid uint32) error {
 	if err != nil {
 		return err
 	}
-	slices.Sort(names)
-	want := make([]string, 0, 4)
-	for _, entry := range p.members() {
-		want = append(want, entry.name)
-	}
-	if !slices.Equal(names, want) {
+	members := p.members()
+	if len(names) != len(members) {
 		return errors.New("installed program set directory has missing or unexpected members")
 	}
-	for _, entry := range p.members() {
+	for _, entry := range members {
 		if err := verifyMember(fd, entry, uid, gid); err != nil {
 			return err
 		}

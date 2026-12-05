@@ -11,8 +11,8 @@ import (
 )
 
 // browserMountRecreateReason covers every member of the read-only box
-// program set: the browser peers and the agent reporter.
-const browserMountRecreateReason = "the read-only box program set is missing or out of date"
+// program set.
+const browserMountRecreateReason = "the read-only box program set (browser peers, agent reporter, and image-paste helper) is missing or out of date"
 
 // ValidateBrowserDeclaration leaves old declarations readable and editable;
 // the launch and replacement preflights reject their occupied target.
@@ -47,10 +47,17 @@ func addBrowserMount(ctx context.Context, c *Config, opts *container.RunOptions)
 	return nil
 }
 
-// BrowserMountReady verifies this run's bound peers and checks their
+// HostPrograms lists the host integration programs available to a holder.
+type HostPrograms struct {
+	Browser    bool
+	ImagePaste bool
+}
+
+// HostProgramsReady verifies the box's bound programs and checks their
 // compatibility with the current holder.
-func BrowserMountReady(details *container.Details) bool {
-	return browserbridge.BrowserCompatible(browserMountSource(details))
+func HostProgramsReady(details *container.Details) HostPrograms {
+	browser, imagePaste := browserbridge.Compatible(browserMountSource(details))
+	return HostPrograms{Browser: browser, ImagePaste: imagePaste}
 }
 
 func browserMountSource(details *container.Details) string {

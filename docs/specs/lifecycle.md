@@ -30,10 +30,9 @@ recreate or stop succeeds. The error does not imply rollback.
 [1](#source-1) [2](#source-2)
 
 [FACT] An older confined or privileged container can keep running without
-the current read-only program set (the browser pair and the agent reporter).
-Space upgrade reports that the read-only box program set is missing or out
-of date for any older set, and explicit box recreation installs the current
-one. A conflicting
+the current read-only program set. Space upgrade names the browser peers,
+agent reporter and image-paste helper in its advice. Explicit box recreation
+installs the current set. A conflicting
 declaration mount must be moved or removed. Saving a mount correction through
 `box edit` uses the ordinary reconcile and replacement path.
 [35](#source-35)

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Build the pinned static Linux box programs (the browser peers and the agent
-reporter) and record their exact identities."""
+"""Build the pinned static Linux box programs and record their exact identities."""
 
 import argparse
 import hashlib
@@ -14,7 +13,7 @@ import tempfile
 
 CRATE = Path(__file__).resolve().parent
 ROOT = CRATE.parents[1]
-# The agent reporter is its own crate; it joins the same program set.
+IMAGE_PASTE = ROOT / "helpers/image-paste"
 OBSERVE = ROOT / "helpers/agent-observe"
 PACKAGED = ROOT / "internal/browserbridge/embedded"
 PINS = ROOT / "third_party/openshell/pins.json"
@@ -26,21 +25,21 @@ def digest(data):
 
 
 def source_inputs():
-    paths = [CRATE / name for name in ("Cargo.toml", "Cargo.lock", "build.py")]
-    paths += [OBSERVE / name for name in ("Cargo.toml", "Cargo.lock")]
-    return {str(path.relative_to(ROOT)): digest(path.read_bytes())
-            for path in sorted([*paths, *CRATE.glob("src/**/*.rs"), *OBSERVE.glob("src/**/*.rs"), PINS, REMAP])}
+    paths = [CRATE / "build.py", PINS, REMAP]
+    for crate in (CRATE, IMAGE_PASTE, OBSERVE):
+        paths.extend([crate / "Cargo.toml", crate / "Cargo.lock", *crate.glob("src/**/*.rs")])
+    return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in sorted(paths)}
 
 
 def build(work, fixture_out=None):
     pins = json.loads(PINS.read_bytes())
     source = work / "source"
-    shutil.copytree(CRATE / "src", source / "src")
+    paste = work / "paste"
     observe = work / "observe"
-    shutil.copytree(OBSERVE / "src", observe / "src")
-    for name in ("Cargo.toml", "Cargo.lock"):
-        shutil.copyfile(CRATE / name, source / name)
-        shutil.copyfile(OBSERVE / name, observe / name)
+    for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe)):
+        shutil.copytree(crate / "src", staged / "src")
+        for name in ("Cargo.toml", "Cargo.lock"):
+            shutil.copyfile(crate / name, staged / name)
     env = os.environ.copy()
     for key in list(env):
         if key.startswith(("CARGO_PROFILE_", "CARGO_TARGET_")) or key in {
@@ -69,25 +68,29 @@ def build(work, fixture_out=None):
     for arch in arches:
         target = pins["targets"][arch]
         stage = target_dir / target / "release"
-        command = [cargo, "build", "--release", "--locked", "--target", target,
-                   "--config", f'target.{target}.linker="rust-lld"', "--bins"]
+        build_cmd = [cargo, "build", "--release", "--locked", "--target", target,
+                     "--config", f'target.{target}.linker="rust-lld"']
+        command = [*build_cmd, "--bins"]
         if fixture_out is not None:
             command.extend(["--features", "fixture"])
         subprocess.run(command, cwd=source, env=env, stdout=sys.stderr, check=True)
+        subprocess.run(build_cmd, cwd=paste, env=env, stdout=sys.stderr, check=True)
         if fixture_out is not None:
-            for name in ("open-url", "browser-bridge"):
+            for name in ("open-url", "browser-bridge", "image-paste"):
                 shutil.copy2(stage / name, fixture_out / name)
             return
-        subprocess.run([cargo, "build", "--release", "--locked", "--target", target,
-                        "--config", f'target.{target}.linker="rust-lld"', "--bin", "agent-observe"],
+        subprocess.run([*build_cmd, "--bin", "agent-observe"],
                        cwd=observe, env=env, stdout=sys.stderr, check=True)
         shim, bridge = (stage / "open-url").read_bytes(), (stage / "browser-bridge").read_bytes()
+        image = (stage / "image-paste").read_bytes()
         reporter = (stage / "agent-observe").read_bytes()
         receipt["artifacts"][arch] = {"target": target, "shim_sha256": digest(shim),
                                       "bridge_sha256": digest(bridge),
+                                      "image_paste_sha256": digest(image),
                                       "observe_sha256": digest(reporter)}
         payloads[f"{arch}/browser-bridge"] = bridge
         payloads[f"{arch}/open-url"] = shim
+        payloads[f"{arch}/image-paste"] = image
         payloads[f"{arch}/agent-observe"] = reporter
     return receipt, payloads
 
@@ -112,7 +115,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="compare two independent builds")
-    mode.add_argument("--fixture-out", type=Path, help="build the native Linux test pair into this directory")
+    mode.add_argument("--fixture-out", type=Path, help="build the native Linux test programs into this directory")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="yoloctl-browser-build-") as temp:
         if args.fixture_out is not None:
@@ -122,7 +125,7 @@ def main():
     if args.check:
         with tempfile.TemporaryDirectory(prefix="yoloctl-browser-repro-") as temp:
             if build(Path(temp)) != (receipt, payloads):
-                raise ValueError("a box program differs across independent builds")
+                raise ValueError("box program set differs across independent builds")
     else:
         publish(receipt, payloads)
     print(json.dumps(receipt, indent=2, sort_keys=True))

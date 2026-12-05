@@ -1,6 +1,5 @@
 // Package browserbridge selects the box programs packaged in the Linux
-// companion (the two browser peers and the agent reporter) and identifies the
-// immutable VM directory a box must mount.
+// companion and identifies the immutable VM directory a box must mount.
 package browserbridge
 
 import (
@@ -17,15 +16,17 @@ import (
 
 const bridgeName = "browser-bridge"
 const shimName = "open-url"
+const imageName = "image-paste"
 
 // ObserveName is the agent reporter. Each observe feature links its own
 // entry points under /usr/local/libexec/yoloctl to it.
 const ObserveName = "agent-observe"
 
 type artifact struct {
-	Target string `json:"target"`
-	Bridge string `json:"bridge_sha256"`
-	Shim   string `json:"shim_sha256"`
+	Target     string `json:"target"`
+	Bridge     string `json:"bridge_sha256"`
+	Shim       string `json:"shim_sha256"`
+	ImagePaste string `json:"image_paste_sha256,omitempty"`
 	// Observe is absent from a set published before the reporter joined it.
 	Observe string `json:"observe_sha256,omitempty"`
 }
@@ -34,6 +35,7 @@ type pair struct {
 	identity string
 	bridge   []byte
 	shim     []byte
+	image    []byte
 	observe  []byte
 	record   []byte
 }
@@ -73,7 +75,17 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if !isDigest(info.Observe) || len(observe) == 0 || info.Observe != digest(observe) {
 		return pair{}, errors.New("the agent reporter differs from its build receipt")
 	}
-	return pair{identity: identity, bridge: bridge, shim: shim, observe: observe, record: record}, nil
+	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, record: record}
+	if info.ImagePaste != "" {
+		result.image, err = fs.ReadFile(files, "embedded/"+arch+"/"+imageName)
+		if err != nil {
+			return pair{}, err
+		}
+		if !info.matchesImage(result) {
+			return pair{}, errors.New("image-paste helper differs from its build receipt")
+		}
+	}
+	return result, nil
 }
 
 func readReceipt(record []byte, arch string) (artifact, string, error) {
@@ -93,6 +105,9 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 		info.Observe != "" && !isDigest(info.Observe) {
 		return artifact{}, "", errors.New("browser peer receipt omits the selected architecture or executable hashes")
 	}
+	if info.ImagePaste != "" && !isDigest(info.ImagePaste) {
+		return artifact{}, "", errors.New("box program receipt has an invalid image-paste hash")
+	}
 	// The receipt covers the complete set. Browser peer compatibility is a
 	// separate decision so adding another program can leave both peers usable.
 	identity := digest([]byte(arch + "\n" + info.Bridge + "\n" + info.Shim + "\n" + digest(record)))
@@ -101,6 +116,10 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 
 func (a artifact) matches(p pair) bool {
 	return a.Bridge == digest(p.bridge) && a.Shim == digest(p.shim)
+}
+
+func (a artifact) matchesImage(p pair) bool {
+	return len(p.image) != 0 && a.ImagePaste == digest(p.image)
 }
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }

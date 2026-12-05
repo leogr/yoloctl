@@ -1,6 +1,6 @@
 # Agent observation substrate
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; reader schema `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query thread `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; query version `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; the Rust reporter on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; image paste and the default base on `c7d4475f11e654020dc1d8795ae1f6e71b21a40a` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; reader schema `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query thread `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; query version `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; the Rust reporter on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; the default base on `c7d4475f11e654020dc1d8795ae1f6e71b21a40a` and accompanying changes; mounted image paste on `353c7c89` and accompanying changes; re-read cited symbols when changing behavior.
 
 [FACT] Each agent box gets a tmpfs at
 `/run/yoloctl/controller/agent-observe/<box>`. It sits in the reserved
@@ -49,9 +49,10 @@ the Codex, agy and OpenCode features install their own entry points
 called by selects the mode. A feature links only its own names; the build runs
 nothing and the image needs no interpreter. [8](#source-8) [9](#source-9)
 
-[FACT] The observe features no longer install `python3`. Image paste still
-runs `python3 -c` in the box, so a custom base without Python must supply it
-for paste; the default base installs Python. [8](#source-8) [16](#source-16) [17](#source-17)
+[FACT] The observe features run without Python. Image paste uses the static
+`image-paste` helper from the same program set and works on a custom base
+without Python. The default base still installs Python.
+[8](#source-8) [16](#source-16) [17](#source-17)
 
 The writer:
 - needs `YOLOCTL_AGENT_GEN` and an existing `gen-<N>`, and only ever opens
@@ -137,5 +138,5 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L775) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L96) — optional enrichment after required box inventory.
-16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L207-L253) — `sandboxImages.upload` and `reuse` run `python3 -c` with `imageReuseScript` and `imageUploadScript` (L285).
+16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L206-L249) — `sandboxImages.upload` and `reuse` run the mounted `ImageCommand`.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.

@@ -119,13 +119,13 @@ echo-independent readiness and preserved shell state.
 
 1. <a id="source-1"></a> [internal/session/view.go](../../internal/session/view.go#L229) — `attachView`.
 2. <a id="source-2"></a> [internal/session/dial.go](../../internal/session/dial.go#L21) — `DialVM`.
-3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L119-L323) — `RunHolder`, initial title before output/admission.
+3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L120-L325) — `RunHolder`, initial title before output/admission.
 4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L114) — socket/state layout and ring/keepalive defaults.
 5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L351) — holder setup, tuning and finishAttach.
 6. <a id="source-6"></a> [internal/session/protocol.go](../../internal/session/protocol.go#L25-L157) — frame types, `readFrame`, `writeFrame`.
 7. <a id="source-7"></a> [internal/session/title.go](../../internal/session/title.go#L1-L312) — `titleRewriter`, `InitialTitle`, `ExpandBoxTitleTemplate`.
 8. <a id="source-8"></a> [scripts/smoke/native-large-append.py](../../scripts/smoke/native-large-append.py#L1-L86) — `record`, `verify`, `append_batch`, `main`.
-9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L146) — `StartHolderUnit`, holder unit probes and stop.
+9. <a id="source-9"></a> [internal/session/unit.go](../../internal/session/unit.go#L1-L150) — `StartHolderUnit`, holder unit probes and stop.
 10. <a id="source-10"></a> [internal/session/binary.go](../../internal/session/binary.go#L27) — `EnsureVMBinary`, transfer scripts and `guestBinary`.
 11. <a id="source-11"></a> [Makefile](../../Makefile#L16) — shared build identity and host/guest build targets.
 12. <a id="source-12"></a> [scripts/guest-hashes.go](../../scripts/guest-hashes.go#L1-L35) — native hash/linker-flag generation.
@@ -147,7 +147,7 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L904) — `waitForAttachSocket`, `startSessionHolder`.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L905) — `waitForAttachSocket`, `startSessionHolder`.
 30. <a id="source-30"></a> [session_startup_exit_test.go](../../cmd/yoloctl/session_startup_exit_test.go#L1) — the token proof, exit 0, the mkfifo order, the untracked token and tracked settlement.
 31. <a id="source-31"></a> [session_startup_exit_review_test.go](../../cmd/yoloctl/session_startup_exit_review_test.go#L1) — the worker reports a nonzero exit once; the no-attach restart keeps its failure; incomplete records.
 32. <a id="source-32"></a> [session_startup_exit_review2_test.go](../../cmd/yoloctl/session_startup_exit_review2_test.go#L1) — plain and `--box-use` attach through the controller, 0 and 23; absent or null status; the detached workload restart.

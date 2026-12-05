@@ -634,14 +634,14 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		}
 		mode := startExec
 		var run session.RunIdentity
-		var browserMount bool
+		var programs agentbox.HostPrograms
 		if managed {
 			var err error
-			if mode, run, browserMount, err = sessionStartModeFn(ctx, c, name); err != nil {
+			if mode, run, programs, err = sessionStartModeFn(ctx, c, name); err != nil {
 				return err
 			}
 		} else {
-			run, browserMount = runIdentityFn(ctx, c, name)
+			run, programs = runIdentityFn(ctx, c, name)
 		}
 		var mainRecord, mainRecordSHA string
 		if mode == startMain {
@@ -661,7 +661,8 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			TitleTemplate:    titleTemplate,
 			TitleStrip:       titleStrip,
 			HostIntegration:  true,
-			BrowserMount:     browserMount,
+			BrowserMount:     programs.Browser,
+			ImagePasteMount:  programs.ImagePaste,
 			HostWorkdir:      sessionHostWorkdir(cfg.Workdir),
 			Run:              run,
 			LaunchToken:      token,
@@ -1045,15 +1046,18 @@ const runIdentityFailSafe = 2 * time.Minute
 
 // runIdentityFn reads the run identity for a start that made no inspect of
 // its own (a plain shell); the session starts either way.
-var runIdentityFn = func(ctx context.Context, c *container.Client, name string) (session.RunIdentity, bool) {
+var runIdentityFn = func(ctx context.Context, c *container.Client, name string) (session.RunIdentity, agentbox.HostPrograms) {
 	ctx, cancel := context.WithTimeout(ctx, runIdentityFailSafe)
 	defer cancel()
 	d, err := c.Inspect(ctx, name)
 	if err != nil {
-		return session.RunIdentity{}, false
+		return session.RunIdentity{}, agentbox.HostPrograms{}
 	}
 	run := runIdentityOf(d)
-	return run, run.Valid() && agentbox.BrowserMountReady(d)
+	if !run.Valid() {
+		return run, agentbox.HostPrograms{}
+	}
+	return run, agentbox.HostProgramsReady(d)
 }
 
 var mainRecordFn = func(ctx context.Context, c *container.Client, name string) (string, string, error) {
@@ -1074,30 +1078,33 @@ var sessionStartModeFn = sessionStartModeOf
 // current run: the main process when it offers one; exec, with the
 // directive-56 warning, for a box that needs recreate or a privileged box
 // that needs restart. An unreadable record is an error, never "old".
-func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (sessionStartMode, session.RunIdentity, bool, error) {
+func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (sessionStartMode, session.RunIdentity, agentbox.HostPrograms, error) {
 	d, err := c.Inspect(ctx, name)
 	if err != nil {
-		return 0, session.RunIdentity{}, false, fmt.Errorf("read box %s before its session: %w", name, err)
+		return 0, session.RunIdentity{}, agentbox.HostPrograms{}, fmt.Errorf("read box %s before its session: %w", name, err)
 	}
 	run := runIdentityOf(d)
 	support, err := boxLauncherFn(ctx, c, name, d)
 	if err != nil {
-		return 0, run, false, fmt.Errorf("read how box %s starts a session: %w", name, err)
+		return 0, run, agentbox.HostPrograms{}, fmt.Errorf("read how box %s starts a session: %w", name, err)
 	}
-	browserMount := run.Valid() && agentbox.BrowserMountReady(d)
+	var programs agentbox.HostPrograms
+	if run.Valid() {
+		programs = agentbox.HostProgramsReady(d)
+	}
 	switch {
 	case support.NeedsRecreate:
 		warnStartModeOnce(ctx, agentbox.RecreateWarning(name))
-		return startExec, run, browserMount, nil
+		return startExec, run, programs, nil
 	case support.NeedsRestart:
 		warnStartModeOnce(ctx, agentbox.RestartWarning(name))
-		return startExec, run, browserMount, nil
+		return startExec, run, programs, nil
 	case support.Exec:
-		return startExec, run, browserMount, nil
+		return startExec, run, programs, nil
 	case support.Privileged:
-		return startMarked, run, browserMount, nil
+		return startMarked, run, programs, nil
 	}
-	return startMain, run, browserMount, nil
+	return startMain, run, programs, nil
 }
 
 // restartPrivilegedForMainSessionFn is the directive-56 automatic restart;

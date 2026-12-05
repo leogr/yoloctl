@@ -23,7 +23,13 @@ cleanup() {
 trap cleanup EXIT
 smoke_ensure_space
 smoke_destroy_box "$BOX"
-"$YOLOCTL" box create "$BOX" --space "$SMOKE_SPACE" --workdir "$SMOKE_WORKDIR" --no-attach --no-autoupdate
+image_args=()
+probe_args=()
+if [[ -n "${SMOKE_IMAGE_PASTE_BASE:-}" ]]; then
+    image_args=(--image "$SMOKE_IMAGE_PASTE_BASE" --agent none --account none)
+    probe_args=(--python-free)
+fi
+"$YOLOCTL" box create "$BOX" --space "$SMOKE_SPACE" --workdir "$SMOKE_WORKDIR" --no-attach --no-autoupdate "${image_args[@]}"
 python3 "$(dirname "${BASH_SOURCE[0]}")/host-integration.py" \
     --yoloctl "$YOLOCTL" --space "$SMOKE_SPACE" --box "$BOX" \
-    --output "$SMOKE_ROOT/host-integration" --workdir "$SMOKE_WORKDIR"
+    --output "$SMOKE_ROOT/host-integration" --workdir "$SMOKE_WORKDIR" "${probe_args[@]}"

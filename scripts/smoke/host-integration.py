@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import signal
 import struct
 import subprocess
@@ -36,7 +37,22 @@ def events(path):
     return [json.loads(line) for line in path.read_bytes().split(b"\n")[:-1]]
 
 
-def run(driver, workdir):
+def python_free_probe(driver, workdir, audit):
+    subprocess.run(
+        [driver.yoloctl, "box", "exec", driver.box, "--space", driver.space, "--",
+         "sh", "-c", "if command -v python3; then echo 'fixture box has Python' >&2; exit 1; fi"],
+        check=True,
+    )
+    probe = workdir / "host-image-probe"
+    source = Path(__file__).with_name("host-image-probe.go").resolve()
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}[os.uname().machine]
+    subprocess.run(["go", "build", "-trimpath", "-o", str(probe.resolve()), str(source)],
+                   cwd=source.parents[2], env=dict(os.environ, GOOS="linux", GOARCH=arch, CGO_ENABLED="0"),
+                   check=True)
+    return shlex.join(["exec", "/workdir" + str(probe.resolve()), audit.name, driver.token]).encode() + b"\r"
+
+
+def run(driver, workdir, python_free=False):
     root = driver.output
     clipboard = root / "clipboard.png"
     clipboard.write_bytes(png_fixture())
@@ -66,15 +82,16 @@ def run(driver, workdir):
     config = Path(json.loads(subprocess.check_output([driver.yoloctl, "version", "--json"]))["config_root"]) / "tui.yaml"
     config.write_text("seams:\n  browser: ask\n  clipboard: true\n")
     audit = workdir / "host-integration-audit.jsonl"
-    source = Path(__file__).with_name("host-integration-probe.py").read_bytes()
-    # The shell's cwd is the host project mirror; only this isolated workdir is
-    # read by the driver. Stage the probe through confined exec before attaching.
-    command = driver.prepare_probe(source, "host-integration-audit.jsonl", driver.token)
+    if python_free:
+        command = python_free_probe(driver, workdir, audit)
+    else:
+        source = Path(__file__).with_name("host-integration-probe.py").read_bytes()
+        command = driver.prepare_probe(source, audit.name, driver.token)
     managed = driver.start("managed", driver.attach)
     driver.wait("shell", lambda: b"sandbox@" in managed.tail, timeout=60)
     driver.send(managed, command)
     driver.wait("confined probe", lambda: any(e["event"] == "ready" for e in events(audit)))
-    if not events(audit)[0]["browser"]:
+    if not python_free and not events(audit)[0]["browser"]:
         raise mixed.Failure("session browser helper was not installed")
 
     tui = driver.start("tui", [driver.yoloctl])
@@ -108,6 +125,14 @@ def run(driver, workdir):
     clipboard.unlink()
     driver.send(tui, b"\x16")
     driver.wait("non-image Ctrl+V", lambda: any(e["event"] == "ctrl-v" for e in events(audit)))
+
+    if python_free:
+        driver.send(managed, b"q")
+        driver.wait("clean probe exit", lambda: managed.status is not None)
+        if managed.status != 0:
+            raise mixed.Failure("Python-free image probe failed")
+        print(">>> PASS: Python-free confined image upload, shared reuse and ordinary Ctrl+V", flush=True)
+        return
 
     print(">>> host integration: one chosen window, confirmation and rejection", flush=True)
     driver.send(tui, b"b")
@@ -208,6 +233,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("yoloctl", "space", "box", "output", "workdir"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--python-free", action="store_true", help="run only the image cases on a box without Python")
     args = parser.parse_args()
     driver = mixed.Driver(str(Path(args.yoloctl).resolve()), args.space, args.box, args.output)
     def stop(signum, _frame):
@@ -215,9 +241,9 @@ def main():
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop)
     try:
-        run(driver, Path(args.workdir))
+        run(driver, Path(args.workdir), args.python_free)
         return 0
-    except (mixed.Failure, OSError, ValueError) as error:
+    except (mixed.Failure, OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}; captures: {driver.output}", file=sys.stderr)
         for view in driver.views:
             print(f"{Path(view.capture.name).name}: {view.status}, tail={view.tail[-500:]!r}", file=sys.stderr)

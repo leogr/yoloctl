@@ -88,10 +88,9 @@ func TestBrowserMountUpgradeKeepsOldBoxUntilRecreationOrMountEdit(t *testing.T) 
 	if got, err := ReconcileForStart(t.Context(), cfg, inspector, applier); err != nil || got.HasChanges() {
 		t.Fatalf("starting with an older installed set changed the policy: %+v %v", got, err)
 	}
-	// The set may differ only in the agent reporter: the advice names the
-	// program set, not the browser peers.
+	// Any one executable can change. The advice identifies the complete set.
 	if got := Diff(cfg, inspector.state, desired, planned); !got.NeedsRecreate ||
-		got.RecreateReason != "the read-only box program set is missing or out of date" {
+		got.RecreateReason != "the read-only box program set (browser peers, agent reporter, and image-paste helper) is missing or out of date" {
 		t.Fatalf("upgrade advice did not offer the new set: %+v", got)
 	}
 	// Native prepared start uses the same verified-set fact, regardless

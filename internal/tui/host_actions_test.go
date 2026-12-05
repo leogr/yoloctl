@@ -84,7 +84,7 @@ func TestHostIntegrationChild(t *testing.T) {
 		os.Exit(76)
 	}
 	bundle, _ := controller.ExecutableIdentity()
-	meta, _ := json.Marshal(map[string]any{"Bundle": bundle, "Core": terminal.CoreIdentity(), "Session": "host-fixture", "Client": "client", "SnapshotBytes": len(snapshot), "ImagePaste": true})
+	meta, _ := json.Marshal(map[string]any{"Bundle": bundle, "Core": terminal.CoreIdentity(), "Session": "host-fixture", "Client": "client", "SnapshotBytes": len(snapshot), "ImagePaste": mode != "old-program-set"})
 	send('b', meta)
 	for len(snapshot) > 0 {
 		n := min(len(snapshot), 32768)
@@ -400,7 +400,8 @@ func hostIntegrationViewWithEvents(t *testing.T, mode string) (*model, *term.Ses
 	}
 	// The private view calls OnData after applying the snapshot. Other
 	// frame notifications can arrive too, so check all published state.
-	for !s.HolderView() || !s.Host().CanPasteImage() || !s.BracketedPaste() || s.KeyboardFlags() != wantFlags {
+	wantImage := mode != "old-program-set"
+	for !s.HolderView() || s.Host().CanPasteImage() != wantImage || !s.BracketedPaste() || s.KeyboardFlags() != wantFlags {
 		select {
 		case <-events.frames:
 		case <-s.Done():
@@ -491,6 +492,26 @@ func TestImagePasteKeepsOrderedKeysAndConsumesOnlyImageGesture(t *testing.T) {
 				t.Fatalf("input=%q want=%q", got, want)
 			}
 		})
+	}
+}
+
+func TestOldProgramSetCtrlVReachesSessionWithoutClipboardRead(t *testing.T) {
+	m, s, path, _, events := hostIntegrationViewWithEvents(t, "old-program-set")
+	old := readHostImage
+	t.Cleanup(func() { readHostImage = old })
+	var reads atomic.Int32
+	readHostImage = func(context.Context) (hostintegration.ClipboardImage, error) {
+		reads.Add(1)
+		return hostintegration.ClipboardImage{}, hostintegration.ErrNoImage
+	}
+	m.sendKey(s, tea.Key{Code: 'v', Mod: tea.ModCtrl}, false)
+	if err := s.SendInput([]byte("END")); err != nil {
+		t.Fatal(err)
+	}
+	events.waitForExit(t, s)
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "\x1b[118;5uEND" || reads.Load() != 0 {
+		t.Fatalf("ordinary input = %q, clipboard reads = %d, error = %v", got, reads.Load(), err)
 	}
 }
 

@@ -13,7 +13,7 @@ func TestInstallBrowserPairKeepsBothSelectionsAndReusesPublishedBytes(t *testing
 	}
 	defer func() { _ = root.Close() }()
 	first := pair{identity: "selection-a", bridge: []byte("bridge A"), shim: []byte("shim A"), observe: []byte("reporter A"), record: []byte("receipt A")}
-	second := pair{identity: "selection-b", bridge: []byte("bridge B"), shim: []byte("shim B"), observe: []byte("reporter B"), record: []byte("receipt B")}
+	second := pair{identity: "selection-b", bridge: []byte("bridge B"), shim: []byte("shim B"), observe: []byte("reporter B"), image: []byte("image paste B"), record: []byte("receipt B")}
 	install := func(p pair) error {
 		return installPair(t.Context(), root, p, uint32(os.Geteuid()), uint32(os.Getegid()))
 	}
