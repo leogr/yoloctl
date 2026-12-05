@@ -1,6 +1,7 @@
 # Retirement of superseded generations and unreferenced box folders
 
 Verification: `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
+Sweep warning wording verified at `f03e70a9` and accompanying changes.
 
 [FACT] Every start of a stopped native box runs a cleanup in its own worker,
 after `stopPrevious` and before `prepare`, while `current.json` still names
@@ -53,7 +54,8 @@ source that does not exist protects only the folder that its nearest existing
 folder lies in. A source that exists but cannot be opened skips the sweep. A
 missing `namespace-pins/` holds nothing to delete, and an entry that is not
 a folder is deleted as it is. Every other folder
-gets one warning, naming its origin's box when that is readable. Its mounts
+gets one warning before removal about runtime bookkeeping left by an earlier
+box, naming the box when the origin is readable. Its mounts
 are detached, then the namespace folder is deleted first and the runtime
 folder last, with `origin.json` removed after everything else.
 [7](#source-7)

@@ -166,6 +166,28 @@ func TestFailedStepExpandsItsOutput(t *testing.T) {
 	}
 }
 
+func TestProgressUpdatesTheRunningRow(t *testing.T) {
+	logger, view, screen, _ := setup(t, nil)
+	step := logger.StartStep("Exporting space dev", prettylog.Actor("host"))
+	view.Progress(step.ID(), "Writing archive · 48MiB / 120MiB (40%)")
+	view.Progress(step.ID(), "Writing archive · 60MiB / 120MiB (50%)")
+	if got := screen.text(); !strings.Contains(got, "Exporting space dev") {
+		t.Fatalf("progress drew outside the redraw cadence: %q", got)
+	}
+	view.mu.Lock()
+	view.updateLocked(false)
+	view.mu.Unlock()
+	got := screen.text()
+	if !strings.Contains(got, "Writing archive · 60MiB / 120MiB (50%)") || strings.Contains(got, "40%") || strings.Count(got, "\n") != 0 {
+		t.Fatalf("progress row = %q", got)
+	}
+	step.Done()
+	got = screen.text()
+	if !strings.Contains(got, "Exporting space dev") || strings.Contains(got, "Writing archive") {
+		t.Fatalf("completion row = %q", got)
+	}
+}
+
 func TestOtherLinesPrintAboveTheBlock(t *testing.T) {
 	l, _, scr, _ := setup(t, nil)
 	root := l.StartStep("Building image a1b2c3", prettylog.Actor("builder"))

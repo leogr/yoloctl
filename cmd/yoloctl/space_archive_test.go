@@ -1,21 +1,25 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/spacearchive"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 	"gopkg.in/yaml.v3"
 )
 
@@ -41,8 +45,14 @@ func TestArchivePublicationPrivateExclusiveAndFailureAtomic(t *testing.T) {
 		t.Fatal("replaced symlink")
 	}
 	failed := filepath.Join(dir, "failed")
-	if err := writeExclusiveArchive(failed, func(w io.Writer) error { _ = write(w); return errors.New("stream interrupted") }); err == nil {
-		t.Fatal("lost stream error")
+	streamErr := errors.New("stream interrupted")
+	var count int64
+	err = writeExclusiveArchive(failed, func(w io.Writer) error {
+		dst := spacearchive.CountWrites(interruptedArchiveWrite{w, streamErr}, func(n int64) { count += n })
+		return write(dst)
+	})
+	if !errors.Is(err, streamErr) || count != 3 {
+		t.Fatalf("partial stream write: count %d, error %v", count, err)
 	}
 	if _, err := os.Lstat(failed); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("published partial backup", err)
@@ -50,6 +60,48 @@ func TestArchivePublicationPrivateExclusiveAndFailureAtomic(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 2 {
 		t.Fatal("left temporary backup", entries, err)
+	}
+}
+
+type interruptedArchiveWrite struct {
+	io.Writer
+	err error
+}
+
+func (w interruptedArchiveWrite) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p[:min(len(p), 3)])
+	if err != nil {
+		return n, err
+	}
+	return n, w.err
+}
+
+func TestSpaceExportProgressPlainOutput(t *testing.T) {
+	var stderr bytes.Buffer
+	logger := prettylog.New(&stderr, prettylog.Options{Format: prettylog.FormatPlain, Verbosity: prettylog.Normal})
+	t.Cleanup(logging.SetLogger(logger))
+	step := logger.StartStep("Exporting space dev")
+	progress := spaceExportProgress{}
+	progress.report("Receiving space data", 321, 0)
+	progress.archive(spacearchive.Checking, 512, 2048)
+	progress.archive(spacearchive.Writing, 1024, 2048)
+	progress.archive(spacearchive.Writing, 2048, 2048)
+	progress.show("Publishing archive")
+	step.Done()
+	got := stderr.String()
+	for _, line := range []string{
+		"Receiving space data · 321B",
+		"Checking space data · 512B / 2.0KiB (25%)",
+		"Writing archive · 1.0KiB / 2.0KiB (50%)",
+		"Writing archive · 2.0KiB / 2.0KiB (100%)",
+		"Publishing archive",
+		"Exporting space dev: done",
+	} {
+		_, after, found := strings.Cut(got, line)
+		if !found {
+			t.Fatalf("missing %q in order:\n%s", line, stderr.String())
+		}
+		got = after
 	}
 }
 

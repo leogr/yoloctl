@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -268,7 +269,7 @@ func TestSpaceSetDataDiskRefusals(t *testing.T) {
 		{"old image", []string{"--data-disk", "20GiB"}, func(_ *spaceconfig.Bootstrap, f *fakeGrower) { f.supported = false }, "predates the data disk grow; run yoloctl space recreate dev --update-vm-image first"},
 		{"another filesystem", []string{"--data-disk", "20GiB"}, func(_ *spaceconfig.Bootstrap, f *fakeGrower) { f.sb.UUID = "other" }, "not as recorded"},
 		{"filesystem of another size", []string{"--data-disk", "20GiB"}, func(_ *spaceconfig.Bootstrap, f *fakeGrower) { f.sb.Size = 12 * diskGiB }, "not as recorded"},
-		{"no cheap copy", []string{"--data-disk", "20GiB"}, func(_ *spaceconfig.Bootstrap, f *fakeGrower) { f.noReflink = true }, "space export dev ARCHIVE first, then repeat with --no-backup"},
+		{"no instant copy", []string{"--data-disk", "20GiB"}, func(_ *spaceconfig.Bootstrap, f *fakeGrower) { f.noReflink = true }, "Growing the data disk needs a backup. This host filesystem cannot make an instant copy of the disk. Run yoloctl space export dev ARCHIVE first, then repeat the grow with --no-backup."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			boot, f := growFixture(t)
@@ -279,8 +280,12 @@ func TestSpaceSetDataDiskRefusals(t *testing.T) {
 				}
 			}
 			before, _ := readSpaceResourceSnapshot("dev")
-			if _, err := runSpaceSet(t, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
+			_, err := runSpaceSet(t, tc.args...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+			if f.noReflink && !errors.Is(err, vmapi.ErrNoReflink) {
+				t.Fatalf("lost no-reflink classification: %v", err)
 			}
 			after, _ := readSpaceResourceSnapshot("dev")
 			if !bytes.Equal(before.data, after.data) || len(f.extended) != 0 {

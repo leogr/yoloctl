@@ -93,13 +93,23 @@ func Write(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state
 // WriteWithHost publishes the verified state and host definitions as separate
 // archive members. An absent host part keeps the version-1 envelope.
 func WriteWithHost(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state, host *os.File) error {
-	digest, size, err := StateDigest(ctx, state)
+	return WriteWithProgress(ctx, out, boot, state, host, nil)
+}
+
+// WriteWithProgress writes the same archive with progress over the existing
+// checksum and compression passes.
+func WriteWithProgress(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state, host *os.File, progress Progress) error {
+	var checking func(int64)
+	if progress != nil {
+		checking = progress.begin(Checking, stagedPayloadSize(state, host))
+	}
+	digest, size, err := stateDigest(ctx, state, checking)
 	if err != nil {
 		return err
 	}
 	m := Manifest{Version: 1, Created: time.Now().UTC(), Bootstrap: boot, StateSize: size, StateSHA256: digest}
 	if host != nil {
-		digest, size, err := StateDigest(ctx, host)
+		digest, size, err := stateDigest(ctx, host, checking)
 		if err != nil {
 			return fmt.Errorf("host definitions: %w", err)
 		}
@@ -121,11 +131,16 @@ func WriteWithHost(ctx context.Context, out io.Writer, boot spaceconfig.Bootstra
 	if _, err := tw.Write(raw); err != nil {
 		return err
 	}
-	if err := writePart(ctx, tw, "state.tar", state, m.StateSize); err != nil {
+	total := m.StateSize
+	if m.HostDefinitions != nil {
+		total += m.HostDefinitions.Size
+	}
+	payload := CountWrites(tw, progress.begin(Writing, total))
+	if err := writePart(ctx, tw, payload, "state.tar", state, m.StateSize); err != nil {
 		return err
 	}
 	if host != nil {
-		if err := writePart(ctx, tw, "host-definitions.tar", host, m.HostDefinitions.Size); err != nil {
+		if err := writePart(ctx, tw, payload, "host-definitions.tar", host, m.HostDefinitions.Size); err != nil {
 			return err
 		}
 	}
@@ -135,14 +150,14 @@ func WriteWithHost(ctx context.Context, out io.Writer, boot spaceconfig.Bootstra
 	return gz.Close()
 }
 
-func writePart(ctx context.Context, tw *tar.Writer, name string, file *os.File, size int64) error {
+func writePart(ctx context.Context, tw *tar.Writer, payload io.Writer, name string, file *os.File, size int64) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
 	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: size, Typeflag: tar.TypeReg}); err != nil {
 		return err
 	}
-	_, err := io.Copy(tw, contextReader{ctx, file})
+	_, err := io.Copy(payload, contextReader{ctx, file})
 	return err
 }
 
@@ -257,11 +272,15 @@ func zeroTail(r io.Reader) error {
 }
 
 func StateDigest(ctx context.Context, f *os.File) (string, int64, error) {
+	return stateDigest(ctx, f, nil)
+}
+
+func stateDigest(ctx context.Context, f *os.File, count func(int64)) (string, int64, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", 0, err
 	}
 	h := sha256.New()
-	n, err := io.Copy(h, contextReader{ctx, io.LimitReader(f, MaxState+1)})
+	n, err := io.Copy(CountWrites(h, count), contextReader{ctx, io.LimitReader(f, MaxState+1)})
 	if err == nil && n > MaxState {
 		err = fmt.Errorf("space state exceeds %d bytes", MaxState)
 	}

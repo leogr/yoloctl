@@ -642,10 +642,10 @@ func (s *incarnationSweep) announce(name string, runtime bool) {
 		where = strconv.Quote(path.Join(s.controlPath, "namespace-pins", name))
 	}
 	if box := s.originBox(name); box != "" {
-		s.warn(fmt.Sprintf("box folder %s of box %s is used by no container; it is deleted", where, box))
+		s.warn(fmt.Sprintf("Removing runtime bookkeeping left by an earlier run of box %s (%s).", box, where))
 		return
 	}
-	s.warn(fmt.Sprintf("box folder %s is used by no container; it is deleted", where))
+	s.warn(fmt.Sprintf("Removing runtime bookkeeping left by an earlier box (%s).", where))
 }
 
 // originBox is the box a folder's origin names, when it can be read.

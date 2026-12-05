@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,9 +22,32 @@ func TestArchiveHostPart(t *testing.T) {
 	if _, err := host.WriteString(definitions); err != nil {
 		t.Fatal(err)
 	}
-	var encoded bytes.Buffer
-	if err := WriteWithHost(t.Context(), &encoded, *boot, source, host); err != nil {
+	wantNative, err := os.ReadFile(source.Name())
+	if err != nil {
 		t.Fatal(err)
+	}
+	total := int64(len(wantNative) + len(definitions))
+	var phases []ArchivePhase
+	var counts []int64
+	progress := func(phase ArchivePhase, processed, size int64) {
+		if size != total {
+			t.Fatalf("phase %d total = %d, want %d", phase, size, total)
+		}
+		phases = append(phases, phase)
+		counts = append(counts, processed)
+	}
+	var encoded bytes.Buffer
+	if err := WriteWithProgress(t.Context(), &encoded, *boot, source, host, progress); err != nil {
+		t.Fatal(err)
+	}
+	writing := slices.Index(phases, Writing)
+	if writing < 1 || !slices.IsSorted(phases) {
+		t.Fatalf("progress phases: %v", phases)
+	}
+	for _, steps := range [][]int64{counts[:writing], counts[writing:]} {
+		if len(steps) < 3 || steps[0] != 0 || !slices.IsSorted(steps) || steps[len(steps)-1] != total {
+			t.Fatalf("progress counts: %v, want 0 through %d", steps, total)
+		}
 	}
 	target := stateFile(t)
 	hostTarget := stateFile(t)
@@ -36,10 +60,6 @@ func TestArchiveHostPart(t *testing.T) {
 	}
 	if raw, err := io.ReadAll(hostTarget); err != nil || string(raw) != definitions {
 		t.Fatalf("wrong host bytes: %q, %v", raw, err)
-	}
-	wantNative, err := os.ReadFile(source.Name())
-	if err != nil {
-		t.Fatal(err)
 	}
 	if _, err := target.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)

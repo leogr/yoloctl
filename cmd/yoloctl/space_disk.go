@@ -144,6 +144,17 @@ func diskShown(current uint64, saved string) string {
 
 func diskBytesLabel(n uint64) string { return fmt.Sprintf("%d GiB", n/spaceconfig.GiB) }
 
+type diskGrowBackupError struct {
+	space string
+	cause error
+}
+
+func (e diskGrowBackupError) Error() string {
+	return fmt.Sprintf("Growing the data disk needs a backup. This host filesystem cannot make an instant copy of the disk. Run yoloctl space export %s ARCHIVE first, then repeat the grow with --no-backup.", e.space)
+}
+
+func (e diskGrowBackupError) Unwrap() error { return e.cause }
+
 const dataDiskFlagHelp = "Data disk for accounts and declarations, in whole GiB of at least 4GiB. The disk is preserved and can only grow"
 
 // Replaceable in tests.
@@ -221,7 +232,7 @@ func growSpaceDataDisk(boot *spaceconfig.Bootstrap, requested string, noBackup b
 			if serr := boot.Save(); serr != nil {
 				return errors.Join(err, serr)
 			}
-			return asUserError(fmt.Errorf("%w; nothing was changed. Run yoloctl space export %s ARCHIVE first, then repeat with --no-backup", err, boot.Name))
+			return asUserError(diskGrowBackupError{space: boot.Name, cause: err})
 		}
 		return fmt.Errorf("data disk grow requested but the disk was not extended; inspect, then repeat space set --data-disk %s: %w", requested, err)
 	}

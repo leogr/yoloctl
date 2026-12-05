@@ -120,9 +120,15 @@ func TestSweepDeletesOnlyUnreferencedBoxFolders(t *testing.T) {
 	if got := f.names("namespace-pins"); !slices.Equal(got, []string{labelled, bound}) {
 		t.Fatal("namespace-pins/ after the sweep", got)
 	}
-	text := strings.Join(warnings, "\n")
-	if len(warnings) != 5 || !strings.Contains(text, `of box "destroyed"`) || !strings.Contains(text, `of box "other"`) || !strings.Contains(text, `of box "cut"`) || !strings.Contains(text, filepath.Join(f.control, "namespace-pins", namespaceOnly)) {
-		t.Fatalf("want one warning per deleted folder, naming its box: %q", warnings)
+	want := []string{
+		fmt.Sprintf(`Removing runtime bookkeeping left by an earlier run of box "destroyed" (%q).`, filepath.Join(f.control, "containers", thisBox)),
+		fmt.Sprintf(`Removing runtime bookkeeping left by an earlier run of box "other" (%q).`, filepath.Join(f.control, "containers", otherBox)),
+		fmt.Sprintf(`Removing runtime bookkeeping left by an earlier box (%q).`, filepath.Join(f.control, "containers", noOrigin)),
+		fmt.Sprintf(`Removing runtime bookkeeping left by an earlier box (%q).`, filepath.Join(f.control, "namespace-pins", namespaceOnly)),
+		fmt.Sprintf(`Removing runtime bookkeeping left by an earlier run of box "cut" (%q).`, filepath.Join(f.control, "containers", cut)),
+	}
+	if !slices.Equal(warnings, want) {
+		t.Fatalf("warnings = %q, want %q", warnings, want)
 	}
 }
 

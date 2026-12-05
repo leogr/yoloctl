@@ -66,12 +66,13 @@ var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 // View is an inline steps block on one terminal writer. Its methods are
 // safe for concurrent use. Apply never calls back into a Logger.
 type View struct {
-	mu      sync.Mutex
-	out     io.Writer
-	o       Options
-	tracker *prettylog.Tracker
-	actors  map[string][2]string // root step id → actor, executor
-	active  []string             // root step ids in the block, in start order
+	mu       sync.Mutex
+	out      io.Writer
+	o        Options
+	tracker  *prettylog.Tracker
+	actors   map[string][2]string // root step id → actor, executor
+	progress map[string]string    // local running-row text by step id
+	active   []string             // root step ids in the block, in start order
 	// Child IDs are bounded by the Tracker. A zero completion order is a
 	// snapshot, which restores history without pretending the child just ended.
 	settled   map[string]int
@@ -138,6 +139,9 @@ func (v *View) Apply(r slog.Record) bool {
 		return false
 	}
 	if st.Step != "" && st.State != "" {
+		if st.State != string(prettylog.StepRunning) {
+			delete(v.progress, st.Step)
+		}
 		// Roots are recognised from the reconstructed step, not from the
 		// record: snapshot detail lines carry no parent either.
 		for _, s := range v.tracker.Steps() {
@@ -161,6 +165,24 @@ func (v *View) Apply(r slog.Record) bool {
 	}
 	v.updateLocked(st.Detail && st.State == "")
 	return applied
+}
+
+// Progress replaces a running step's displayed title at the next redraw.
+// The step and its final title remain owned by the logger.
+func (v *View) Progress(id, title string) {
+	if v == nil {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return
+	}
+	if v.progress == nil {
+		v.progress = make(map[string]string)
+	}
+	v.progress[id] = title
+	v.dirty = true
 }
 
 // updateLocked flushes terminal steps to the scrollback and redraws. A
@@ -575,6 +597,9 @@ func (v *View) blockRowsWith(x *stepIndex, showCompleted bool, expand func(prett
 		took := s.Took
 		if s.State == prettylog.StepRunning && !s.Started.IsZero() {
 			took = now.Sub(s.Started).Truncate(time.Second)
+			if title := v.progress[s.ID]; title != "" {
+				s.Title = title
+			}
 		}
 		r.step(s, v.actors[s.ID], took, false)
 		// A running leaf shows output lines and can expand: its rows are its.
@@ -873,6 +898,7 @@ func (v *View) Close() {
 		b.WriteString(v.summaryLocked(s, &x))
 	}
 	v.active = nil
+	v.progress = nil
 	v.closed = true
 	if b.Len() > 0 {
 		_, _ = v.out.Write(b.Bytes())

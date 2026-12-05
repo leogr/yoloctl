@@ -106,7 +106,7 @@ Lima; workloads in Lima host workdirs can still meet it.
 11. <a id="source-11"></a> [Mixed-home regressions](../../internal/lima/home_placement_test.go#L1).
 12. <a id="source-12"></a> [Schema](../../internal/spaceconfig/bootstrap.go#L63) — `VMSettings`, `Validate`.
 13. <a id="source-13"></a> [Bootstrap regressions](../../internal/spaceconfig/lima_home_test.go#L1).
-14. <a id="source-14"></a> [Import](../../cmd/yoloctl/space_archive.go#L229) — `importSpace`, `prepareImportedSpace`.
+14. <a id="source-14"></a> [Import](../../cmd/yoloctl/space_archive.go#L286) — `importSpace`, `prepareImportedSpace`.
 15. <a id="source-15"></a> [VM commands](../../internal/lima/lima.go#L40).
 16. <a id="source-16"></a> [Disk commands](../../internal/lima/disk.go#L20).
 17. <a id="source-17"></a> [Disk blankness](../../internal/lima/disk_blank.go#L23).

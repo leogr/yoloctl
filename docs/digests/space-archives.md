@@ -1,6 +1,7 @@
 # Space archives and restore
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
+Export progress verified at `f03e70a9` and accompanying changes.
 
 [FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-2
 manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
@@ -27,6 +28,13 @@ A previously running controller resumes admission without restarting workers;
 a previously stopped VM is stopped afterward. Boxes are never automatically
 restarted. Resume cannot clear uncertain receipts or a receipt-storage failure.
 [1](#source-1) [3](#source-3) [4](#source-4)
+
+[FACT] The export step shows bytes received while the guest state tar is
+streaming. After staging, both the checksum pass and the compression pass
+show processed bytes and a percentage of the combined uncompressed payload.
+After gzip closes, the step labels publication, which flushes and links the
+archive. Redirected stderr receives plain progress milestones.
+[20](#source-20) [21](#source-21)
 
 [FACT] `space import SPACE ARCHIVE.tar.gz` refuses an existing destination.
 It validates the complete compressed stream, bounded inventory, declarations,
@@ -119,7 +127,9 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L526) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L22) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L128-L130) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L130-L132) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom`.
+20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L194-L283) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
+21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.

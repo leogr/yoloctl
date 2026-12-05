@@ -27,6 +27,8 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/pkg/prettylog"
+	"github.com/leogr/yoloctl/pkg/prettylog/stepview"
 	"github.com/spf13/cobra"
 )
 
@@ -189,16 +191,71 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	if stopBoxes {
 		action = "export-store-stop-chat"
 	}
-	if err := nativeInfrastructure(cmd.Context(), name, action, nil, state, cmd.ErrOrStderr()); err != nil {
+	progress := spaceExportProgress{view: stepview.Current(), interval: 5 * time.Second}
+	if step, ok := cmd.Context().Value(cliStepContextKey{}).(*prettylog.Step); ok && progress.view != nil {
+		progress.stepID = step.ID()
+		progress.interval = 100 * time.Millisecond
+	}
+	const receiving = "Receiving space data"
+	progress.report(receiving, 0, 0)
+	var received int64
+	dst := spacearchive.CountWrites(state, func(n int64) {
+		received += n
+		progress.report(receiving, received, 0)
+	})
+	if err := nativeInfrastructure(cmd.Context(), name, action, nil, dst, cmd.ErrOrStderr()); err != nil {
 		return err
 	}
 	if err := writeExclusiveArchive(target, func(w io.Writer) error {
-		return spacearchive.WriteWithHost(cmd.Context(), w, *boot, state, host)
+		if err := spacearchive.WriteWithProgress(cmd.Context(), w, *boot, state, host, progress.archive); err != nil {
+			return err
+		}
+		progress.show("Publishing archive")
+		return nil
 	}); err != nil {
 		return err
 	}
 	cliInfo(logging.Host, "exported space %s to %s; archive includes account credentials", name, target)
 	return nil
+}
+
+// spaceExportProgress coalesces updates from the copy loops. Phase changes
+// and completion of each measured pass are visible without a timer tick.
+type spaceExportProgress struct {
+	view     *stepview.View
+	stepID   string
+	interval time.Duration
+	phase    string
+	last     time.Time
+}
+
+func (p *spaceExportProgress) archive(phase spacearchive.ArchivePhase, done, total int64) {
+	label := "Checking space data"
+	if phase == spacearchive.Writing {
+		label = "Writing archive"
+	}
+	p.report(label, done, total)
+}
+
+func (p *spaceExportProgress) report(phase string, done, total int64) {
+	now := time.Now()
+	if phase == p.phase && (total == 0 || done < total) && now.Sub(p.last) < p.interval {
+		return
+	}
+	p.phase, p.last = phase, now
+	label := phase + " · " + humanBytes(uint64(done))
+	if total > 0 {
+		label += fmt.Sprintf(" / %s (%d%%)", humanBytes(uint64(total)), 100*done/total)
+	}
+	p.show(label)
+}
+
+func (p *spaceExportProgress) show(label string) {
+	if p.stepID != "" {
+		p.view.Progress(p.stepID, label)
+		return
+	}
+	cliInfo(logging.Host, "%s", label)
 }
 
 func writeExclusiveArchive(path string, write func(io.Writer) error) error {
