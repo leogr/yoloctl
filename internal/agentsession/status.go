@@ -349,7 +349,8 @@ func planReading(p *ObservedPlan) *agentplan.Reading {
 	if p == nil {
 		return nil
 	}
-	r := &agentplan.Reading{Name: p.Name, Source: p.Source, At: p.At, ReadAt: p.ReadAt}
+	r := &agentplan.Reading{Name: p.Name, ResetCredits: p.ResetCredits, UsageAllowed: clonePtr(p.UsageAllowed),
+		Source: p.Source, At: p.At, ReadAt: p.ReadAt}
 	for _, w := range p.Windows {
 		// A conversion, so a field added to ObservedWindow fails to compile
 		// here until the view decides whether to show it.

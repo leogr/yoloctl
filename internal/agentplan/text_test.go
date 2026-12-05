@@ -25,6 +25,11 @@ func TestLineAndObserved(t *testing.T) {
 		{Reading{Windows: []Window{{Name: "5h", Used: 90, ResetsAt: time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)}}}, true, "5h 90% (reset 10:00 passed)"},
 		{Reading{Windows: []Window{{Name: "week", Used: 3, ResetsAt: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)}}}, true, "week 3% (resets 2026-12-12 09:00)"},
 		{Reading{Windows: []Window{{Name: "1.5h", Used: 7}}}, true, "1.5h 7%"},
+		{Reading{Name: "plus", Windows: r.Windows, Credits: &Credits{Unlimited: &no, Balance: "12.5"}, ResetCredits: 2}, true,
+			"plus · 5h 29% (resets 18:00) · week 105% (2026-12-01 09:00) · credits 12.5 · 2 reset credits"},
+		{Reading{Name: "plus", Windows: r.Windows[:1], ResetCredits: 1, UsageAllowed: &no}, false, "included usage blocked · plus · 5h 29% · 1 reset credit"},
+		{Reading{Windows: r.Windows[:1], UsageAllowed: &yes}, false, "5h 29%"},
+		{Reading{Windows: r.Windows[:1], ResetCredits: 0}, false, "5h 29%"},
 	} {
 		if got := tc.r.Line(now, tc.reset); got != tc.want {
 			t.Errorf("Line = %q, want %q", got, tc.want)

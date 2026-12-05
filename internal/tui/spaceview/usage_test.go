@@ -296,6 +296,9 @@ func TestUsageProviderFormatting(t *testing.T) {
 			[]string{"1 day: 107% used", "Weekly: 25% used (resets 14:08 on Dec 3)", "Credits: Unlimited"}},
 		{"codex", agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 20}}},
 			[]string{"5h: 20% used"}},
+		{"codex", agentplan.Reading{Name: "plus", Windows: []agentplan.Window{{Name: "5h", Used: 100}},
+			Credits: &agentplan.Credits{Balance: "12.5"}, ResetCredits: 2, UsageAllowed: new(bool)},
+			[]string{"Included usage blocked", "plus", "5h: 100% used", "Credits: 12.5", "Reset credits: 2"}},
 		{"agy", agentplan.Reading{Name: "Pro", Windows: []agentplan.Window{
 			{Name: "5h", Used: 27, ResetsAt: now.Add(222 * time.Minute).UTC()},
 			{Name: "week", Used: 100},
@@ -397,5 +400,55 @@ usage:
 	}
 	if loads != 2 {
 		t.Fatalf("reopening Usage loaded the catalog %d times, want 2", loads)
+	}
+}
+
+// Codex's reset credits and ordinary included usage not allowed show in each
+// view that shows a plan's credits: the Usage panel in the profile's wording,
+// the disk popup's account comparison and the account popup through the
+// shared renderer, narrow and wide.
+func TestResetCreditsAndUsageBlockedInEveryPlanView(t *testing.T) {
+	t.Setenv("LC_ALL", "C")
+	withValues := func() *spacetelemetry.Inventory {
+		inv := usageFixture()
+		p := &inv.Accounts[1].Plans[0]
+		p.ResetCredits, p.UsageAllowed = 2, new(bool)
+		return inv
+	}
+	for _, width := range []int{44, 100} {
+		m := usageModel(t, width, 60, withValues())
+		m.Update(tea.KeyPressMsg(tea.Key{Code: 'u', Text: "u"}))
+		screen := usageScreen(m)
+		for _, want := range []string{"Included usage blocked", "Reset credits: 2"} {
+			if !strings.Contains(screen, want) {
+				t.Errorf("Usage panel, %d columns, lacks %q:\n%s", width, want, screen)
+			}
+		}
+	}
+	for _, width := range []int{56, 120} {
+		m := diskPlanModel(t, width, 60, withValues())
+		m.openDisk()
+		m.View()
+		screen := m.last.c.plain()
+		for _, want := range []string{"included usage blocked", "2 reset credits"} {
+			if !strings.Contains(screen, want) {
+				t.Errorf("disk popup, %d columns, lacks %q:\n%s", width, want, screen)
+			}
+		}
+	}
+	raw := `{"space":"dev","state_available":true,"name":"work","secrets":[],"state_leaves":[{"agent":"codex","state_path":"/s/codex"}],
+"plans":[{"agent":"codex","account":"work","name":"plus","windows":[{"name":"5h","used":100}],"reset_credits":2,"usage_allowed":false,"at":"2026-10-16T13:48:00Z","read_at":"2026-10-16T13:49:00Z","observed_by":"docs-bot"}]}`
+	for _, width := range []int{60, 160} {
+		m := fixtureModelOf(t, width, 50, planFixture(), fixtureSample)
+		m.opts.Run = func(context.Context, ...string) ([]byte, error) { return []byte(raw), nil }
+		m.openAccount("work")
+		m.Update(m.popup.cmd())
+		m.View()
+		screen := m.last.c.plain()
+		for _, want := range []string{"included usage blocked", "2 reset credits"} {
+			if !strings.Contains(screen, want) {
+				t.Errorf("account popup, %d columns, lacks %q:\n%s", width, want, screen)
+			}
+		}
 	}
 }

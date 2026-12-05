@@ -336,7 +336,10 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	// replaces a newer reading; equal times follow the file order): a report
 	// without plan fields keeps the plan and the time it was observed.
 	if p := ob.Plan; p != nil && (o.Plan == nil || !ob.AgentTS.Before(o.Plan.At)) {
-		plan := &ObservedPlan{Name: p.Name, Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
+		plan := &ObservedPlan{Name: p.Name, ResetCredits: p.ResetCredits, Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
+		if p.UsageBlocked {
+			plan.UsageAllowed = new(bool)
+		}
 		if c := p.Credits; c != nil {
 			plan.Credits = &ObservedCredits{Unlimited: c.Unlimited, Balance: c.Balance}
 		}

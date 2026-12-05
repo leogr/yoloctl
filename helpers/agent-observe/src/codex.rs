@@ -574,7 +574,9 @@ impl Client {
         }
         if found.thread.is_some() && limits {
             self.deadline = Instant::now() + LIMITS_WAIT;
-            if let Ok(read) = self.call("limits-1", "account/rateLimits/read", None) {
+            // The count alone: Codex then skips its reset credits' detail request.
+            let params = json!({"excludeResetCreditDetails": true});
+            if let Ok(read) = self.call("limits-1", "account/rateLimits/read", Some(params)) {
                 if same() {
                     found.plan = codex_plan(&read);
                 }
@@ -752,6 +754,17 @@ fn codex_plan(result: &Value) -> Option<Line> {
             out.insert("credits".into(), kept.into());
         }
     }
+    // The reset credits the account has earned (Codex's availableCount, an
+    // i64), and ordinary usage only when it is not allowed.
+    let earned = result
+        .pointer("/rateLimitResetCredits/availableCount")
+        .and_then(Value::as_u64);
+    if let Some(n) = earned.filter(|&n| n > 0 && n <= i64::MAX as u64) {
+        out.insert("reset_credits".into(), n.into());
+    }
+    if result.get("ordinaryUsageAllowed") == Some(&Value::Bool(false)) {
+        out.insert("usage_allowed".into(), false.into());
+    }
     Some(out)
 }
 
@@ -844,6 +857,41 @@ mod tests {
         let unknown =
             json!({"model": "gpt", "reasoningEffort": "custom", "status": {"type": "idle"}});
         assert!(thread_values(&unknown, "idle", &json!({})).is_none());
+    }
+
+    #[test]
+    fn reset_credits_and_usage_allowed() {
+        let plan = |extra: Value| {
+            let mut r =
+                json!({"rateLimits": {"primary": {"usedPercent": 5, "windowDurationMins": 300}}});
+            r.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let out = codex_plan(&r).unwrap();
+            (
+                out.get("reset_credits").cloned(),
+                out.get("usage_allowed").cloned(),
+            )
+        };
+        let count = |n: Value| plan(json!({"rateLimitResetCredits": {"availableCount": n}})).0;
+        assert_eq!(count(json!(2)), Some(json!(2)));
+        assert_eq!(count(json!(i64::MAX)), Some(json!(i64::MAX)));
+        for none in [
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!("2"),
+            json!(true),
+            json!(u64::MAX),
+        ] {
+            assert_eq!(count(none), None);
+        }
+        assert_eq!(
+            plan(json!({"ordinaryUsageAllowed": false})).1,
+            Some(json!(false))
+        );
+        assert_eq!(plan(json!({"ordinaryUsageAllowed": true})).1, None);
+        assert_eq!(plan(json!({"ordinaryUsageAllowed": null})).1, None);
     }
 
     #[test]

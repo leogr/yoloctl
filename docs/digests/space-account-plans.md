@@ -10,8 +10,9 @@ run nothing, and accounts never wait for that report. [1](#source-1)
 [2](#source-2) [3](#source-3)
 
 [FACT] The scrollable Accounts section groups plans by account and agent.
-Each reading uses the shared formatter for plan name, usage, reset times
-and credits. At 72 or more content columns the plan fields share a row if
+Each reading uses the shared formatter for plan name, usage, reset times,
+credits and Codex's earned reset credits, after `included usage blocked`
+when the reading said so. At 72 or more content columns the plan fields share a row if
 they fit. Otherwise, each field starts on its own row. The observation time
 and reporting box get a separate row at both widths. Long names wrap, and
 the default marker gets its own row when it needs one. [3](#source-3)

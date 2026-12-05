@@ -57,10 +57,10 @@ its refusals. [3](#source-3) [5](#source-5) [6](#source-6) [7](#source-7) [8](#s
 
 1. <a id="source-1"></a> [Codex daemon read](../../cmd/yoloctl/controller_codex_observe.go#L1) — `scheduleCodexObserve`, `collectCodexObservation`, `codexObserveTargets`, `readCodexTargets`, `codexObserveExec`; `Server.ReadFinished` in internal/controller/server.go.
 2. <a id="source-2"></a> [Daemon read regressions](../../cmd/yoloctl/controller_codex_observe_test.go#L1) — coalesced inventory storm, uncertain controller, non-blocking read, live folded targets (first report, switch, exited holder), per-box fold budget and read budget.
-3. <a id="source-3"></a> [Writer refresh mode](../../helpers/agent-observe/src/codex.rs#L165-L212) — `query`; peer binding in `Client::peer` and `run`, `turn_result` at L587; the link `AgentObserveCodexQuery` in internal/features/agent_observe.go.
+3. <a id="source-3"></a> [Writer refresh mode](../../helpers/agent-observe/src/codex.rs#L165-L212) — `query`; peer binding in `Client::peer` and `run`, `turn_result` at L589; the link `AgentObserveCodexQuery` in internal/features/agent_observe.go.
 4. <a id="source-4"></a> [Holder probe](../../cmd/yoloctl/box_session.go#L164-L181) — `probeBoxSession`; `resetObservationViewBudget` in cmd/yoloctl/session_observe.go.
-5. <a id="source-5"></a> [Conversation view](../../internal/agentsession/status.go#L387) — `Describe`: the read-time fold and `LiveLaunch`.
+5. <a id="source-5"></a> [Conversation view](../../internal/agentsession/status.go#L388) — `Describe`: the read-time fold and `LiveLaunch`.
 6. <a id="source-6"></a> [App Server turn history and state](https://learn.chatgpt.com/docs/app-server#list-thread-turns) — `thread/turns/list` request and item-free view. The v0.172.0 schema exposes the typed result.
-7. <a id="source-7"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L398-L449) — `TestAgentObserveCodex`: the controller's read with an exact failed turn and its code, and invalid arguments writing nothing.
+7. <a id="source-7"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L414-L465) — `TestAgentObserveCodex`: the controller's read with an exact failed turn and its code, and invalid arguments writing nothing.
 8. <a id="source-8"></a> [Metadata fold](../../internal/agentsession/apply.go#L299-L313) — `applyLine` query branch.
-9. <a id="source-9"></a> [Metadata regression](../../internal/agentsession/apply_test.go#L1103) — `TestApplyKeepsNewerMetadataWhenOlderQueryAppendsLast`.
+9. <a id="source-9"></a> [Metadata regression](../../internal/agentsession/apply_test.go#L1166) — `TestApplyKeepsNewerMetadataWhenOlderQueryAppendsLast`.

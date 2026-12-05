@@ -426,6 +426,63 @@ func TestObservedViewCarriesPlanAndSession(t *testing.T) {
 	}
 }
 
+// Codex's reset credits and ordinary included usage not allowed are folded
+// into the plan with its windows, reach the view as copies and are saved
+// only when they say something, so a record whose plans never carried them
+// keeps the format an older controller loads. A later plan without them
+// replaces the group whole and clears them.
+func TestApplyCarriesResetCreditsAndUsageBlockedOnlyWhenPresent(t *testing.T) {
+	r := resuming()
+	r.applyDefault(result(3, observe.HealthOK, line(3, 10, "SessionStart", start(convA, "resume")),
+		line(3, 40, observe.PlanLine, func(o *observe.Observation) {
+			o.SessionID = convA
+			o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 100}}, Name: "plus", ResetCredits: 2, UsageBlocked: true}
+		})))
+	p := r.Observed.Plan
+	if p == nil || p.ResetCredits != 2 || p.UsageAllowed == nil || *p.UsageAllowed {
+		t.Fatalf("folded with the windows: %+v", p)
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := strictyaml.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "reset_credits: 2") || !strings.Contains(string(raw), "usage_allowed: false") {
+		t.Fatalf("saved:\n%s", raw)
+	}
+	var back Record
+	if err := strictyaml.Decode(raw, &back); err != nil || back.Validate() != nil ||
+		back.Observed.Plan.ResetCredits != 2 || *back.Observed.Plan.UsageAllowed {
+		t.Fatalf("the record saves and loads: %v %+v", err, back.Observed)
+	}
+	v := observedView(r.Observed)
+	if v.Plan == nil || v.Plan.ResetCredits != 2 || !v.Plan.UsageBlocked() {
+		t.Fatalf("view: %+v", v.Plan)
+	}
+	*r.Observed.Plan.UsageAllowed = true
+	if !v.Plan.UsageBlocked() {
+		t.Fatal("the view shares the record's value")
+	}
+	*r.Observed.Plan.UsageAllowed = false
+
+	r.applyDefault(result(3, observe.HealthOK, line(3, 50, observe.PlanLine, func(o *observe.Observation) {
+		o.SessionID = convA
+		o.Plan = &observe.Plan{Windows: []observe.PlanWindow{{Name: "5h", Used: 3}}, Name: "plus"}
+	})))
+	if p := r.Observed.Plan; p.ResetCredits != 0 || p.UsageAllowed != nil || p.Windows[0].Used != 3 {
+		t.Fatalf("replaced whole: %+v", p)
+	}
+	raw, err = strictyaml.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "reset_credits") || strings.Contains(string(raw), "usage_allowed") {
+		t.Fatalf("nothing saved without a value:\n%s", raw)
+	}
+}
+
 // A delayed older report never replaces a newer reading; the cursor still
 // advances past it.
 func TestApplyKeepsTheNewestPlanByObservedTime(t *testing.T) {
@@ -521,10 +578,16 @@ func TestValidateBoundsObservedPlanAndSession(t *testing.T) {
 		"used over limit": func(o *Observed) {
 			o.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "5h", Used: observe.PercentLimit + 1}}}
 		},
-		"plan name":            func(o *Observed) { o.Plan = &ObservedPlan{Name: "P\x07ro"} },
-		"plan source":          func(o *Observed) { o.Plan = &ObservedPlan{Name: "Pro", Source: "configured"} },
-		"empty credits":        func(o *Observed) { o.Plan = &ObservedPlan{Credits: &ObservedCredits{}} },
-		"credit balance":       func(o *Observed) { o.Plan = &ObservedPlan{Credits: &ObservedCredits{Balance: "lots"}} },
+		"plan name":      func(o *Observed) { o.Plan = &ObservedPlan{Name: "P\x07ro"} },
+		"plan source":    func(o *Observed) { o.Plan = &ObservedPlan{Name: "Pro", Source: "configured"} },
+		"empty credits":  func(o *Observed) { o.Plan = &ObservedPlan{Credits: &ObservedCredits{}} },
+		"credit balance": func(o *Observed) { o.Plan = &ObservedPlan{Credits: &ObservedCredits{Balance: "lots"}} },
+		"negative reset credits": func(o *Observed) {
+			o.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "5h", Used: 1}}, ResetCredits: -1}
+		},
+		"usage allowed saved": func(o *Observed) {
+			o.Plan = &ObservedPlan{Windows: []ObservedWindow{{Name: "5h", Used: 1}}, UsageAllowed: &yes}
+		},
 		"empty session":        func(o *Observed) { o.Session = &ObservedSession{} },
 		"estimate, no cost":    func(o *Observed) { o.Session = &ObservedSession{CostEstimate: &yes} },
 		"negative lines":       func(o *Observed) { o.Session = &ObservedSession{LinesAdded: &neg} },

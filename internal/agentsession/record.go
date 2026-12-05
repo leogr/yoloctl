@@ -250,11 +250,16 @@ type ObservedContext struct {
 // ObservedPlan is an agent's report of its account's plan: usage windows
 // and the plan's name, with the report that set it. A report without plan
 // fields keeps it and its time: the time says when a box observed it.
+// ResetCredits (above zero) and UsageAllowed (only false) are Codex's and
+// saved only when they say something: a controller older than these fields
+// refuses a record that holds one.
 type ObservedPlan struct {
-	Windows []ObservedWindow `yaml:"windows,omitempty"`
-	Name    string           `yaml:"name,omitempty"`
-	Credits *ObservedCredits `yaml:"credits,omitempty"`
-	Source  string           `yaml:"source,omitempty"`
+	Windows      []ObservedWindow `yaml:"windows,omitempty"`
+	Name         string           `yaml:"name,omitempty"`
+	Credits      *ObservedCredits `yaml:"credits,omitempty"`
+	ResetCredits int64            `yaml:"reset_credits,omitempty"`
+	UsageAllowed *bool            `yaml:"usage_allowed,omitempty"`
+	Source       string           `yaml:"source,omitempty"`
 	// Session is the conversation the report named, when valid.
 	Session string    `yaml:"session,omitempty"`
 	At      time.Time `yaml:"at"`
@@ -298,7 +303,11 @@ func (p *ObservedPlan) valid() bool {
 	if c := p.Credits; c != nil && (c.Unlimited == nil && c.Balance == "" || c.Balance != "" && !observe.ValidBalance(c.Balance)) {
 		return false
 	}
-	if len(p.Windows) == 0 && p.Name == "" && p.Credits == nil || p.Name != "" && !observe.ValidPlanName(p.Name) ||
+	if p.ResetCredits < 0 || p.UsageAllowed != nil && *p.UsageAllowed {
+		return false
+	}
+	if len(p.Windows) == 0 && p.Name == "" && p.Credits == nil && p.ResetCredits == 0 && p.UsageAllowed == nil ||
+		p.Name != "" && !observe.ValidPlanName(p.Name) ||
 		!validSource(p.Source) || p.Session != "" && !ValidID(p.Session) {
 		return false
 	}

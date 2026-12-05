@@ -1,11 +1,12 @@
 # Shared plan readings
 
-Verification: `45b2aa3a8c2d82896992014de05923ab5b274121` and accompanying changes; views on `a7c2965abda8761d67298fed757050172d7aea6f` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `45b2aa3a8c2d82896992014de05923ab5b274121` and accompanying changes; views on `a7c2965abda8761d67298fed757050172d7aea6f` and accompanying changes; reset credits and usage allowed on `f7c8ce674` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] A box's own plan and session reports reach its conversation view.
 - `observed.plan` holds the windows (name, used percent, reset time), the plan
-  name, Codex credits, the source, the agent's report time `at` and the
-  controller's `read_at`.
+  name, Codex credits, Codex `reset_credits` (only above zero) and
+  `usage_allowed` (only when false), the source, the agent's report time
+  `at` and the controller's `read_at`.
 - `observed.session` holds the cost with its estimate label, the lines changed,
   the prompt cache, the source and the same two times.
 - Neither shows the conversation the report named. The views are copies.
@@ -53,7 +54,9 @@ never an empty list. [3](#source-3) [6](#source-6) [7](#source-7)
 [FACT] Views show it in the viewer's time zone through one formatter. When
 the declaration names another agent or account than the reading's
 (`Shared.Owner`), the reading is labelled `claude @first:`.
-- **Chat card:** a Plan row: plan name, windows with resets, credits, then
+- **Chat card:** a Plan row: `included usage blocked` first when the
+  reading said so (it describes that moment only), plan name, windows with
+  resets, credits, `2 reset credits`, then
   `observed 14:00 by archy` (an age on another day, `just now` within a
   minute), in every case, also for a declaration edited to no agent; a refresh keeps launch values its reports missed, takes the new reading
   and renames an open card's agent. `no plan report yet` shows only beside
@@ -73,15 +76,15 @@ the declaration names another agent or account than the reading's
 
 ## Sources
 
-1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L98-L138) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L248 (set for a record matching the declaration, L452), `ContainerPlan` at L262, `planReading` at L348.
+1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L98-L138) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L248 (set for a record matching the declaration, L453), `ContainerPlan` at L262, `planReading` at L348.
 2. <a id="source-2"></a> [View regressions](../../internal/agentsession/apply_test.go#L404-L427) — `TestObservedViewCarriesPlanAndSession`; the JSON keys in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L111) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`, `plansUnavailable`, `telemetryBoxes`.
-4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L89) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.
+4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L98) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.
 5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L312-L334) — `box.inventory`; `controllerBoxView.Plan` at L35.
 6. <a id="source-6"></a> [Telemetry inventory](../../cmd/yoloctl/space_telemetry.go#L185-L199) — `inventory`, its `boxes` through `telemetryBoxes`; `Box.Plan` and `Account.Plans` in internal/spacetelemetry/telemetry.go.
 7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L271-L291) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
 8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L521) — real saved records: the three boxes and a reread, keys, declaration edits, the container's current reports, the inventory, telemetry and account replies.
-9. <a id="source-9"></a> [Plan text](../../internal/agentplan/text.go#L1-L165) — `Reports`, `AgentLines`, `Reading.Line`, `Shared.Observed` and `When`; regressions in text_test.go.
+9. <a id="source-9"></a> [Plan text](../../internal/agentplan/text.go#L1-L189) — `Reports`, `AgentLines`, `Reading.Line` and `Parts`, `UsageBlockedText`, `ResetCreditsText`, `Shared.Observed` and `When`; `Reading.UsageBlocked` in plan.go; regressions in text_test.go.
 10. <a id="source-10"></a> [Chat card rows](../../internal/chatui/runtime.go#L369-L405) — `runtimeRows`, `planText`, `RuntimeSession.text`; filled by cmd/yoloctl/chat_participant_runtime.go; regressions in plan_rows_test.go and cmd/yoloctl/plan_share_test.go.
 11. <a id="source-11"></a> [Space view plan row](../../internal/tui/spaceview/layout.go#L1238-L1283) — `planRow`; regressions in plan_test.go `TestBoxCardPlanRow` over every test size.
 12. <a id="source-12"></a> [Account views](../../cmd/yoloctl/account.go#L346-L370) — `writeAccountPlans`; the popup's `accountLines` in internal/tui/spaceview/popup.go; regressions `TestAccountShowTextCarriesPlanUsage`, `TestAccountPopupPlanUsage`.

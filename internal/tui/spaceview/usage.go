@@ -60,6 +60,9 @@ func usageParts(style *agentprofile.UsagePresentation, p agentplan.Shared, now t
 	if style.Heading != "" {
 		parts = append(parts, style.Heading)
 	}
+	if p.UsageBlocked() {
+		parts = append(parts, "Included usage blocked")
+	}
 	if p.Name != "" {
 		parts = append(parts, style.PlanPrefix+p.Name)
 	}
@@ -92,6 +95,9 @@ func usageParts(style *agentprofile.UsagePresentation, p agentplan.Shared, now t
 	}
 	if credits := p.Credits.UsageText(style.CreditsLabel); credits != "" {
 		parts = append(parts, credits)
+	}
+	if p.ResetCredits > 0 {
+		parts = append(parts, fmt.Sprintf("Reset credits: %d", p.ResetCredits))
 	}
 	return parts
 }

@@ -117,7 +117,8 @@ func statusFixture() *agentsession.Status {
 			State:    &agentsession.StateView{Kind: "waiting_permission", Source: "hook", At: at, ReadAt: at},
 			Diverged: &agentsession.DivergenceView{ID: "5d1c0000-0000-4000-8000-000000000001", Source: "clear", At: at, ReadAt: at, Pending: true},
 			Plan: &agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 35, ResetsAt: at}}, Name: "pro",
-				Credits: &agentplan.Credits{Unlimited: &unlimited, Balance: "12.5"}, Source: "statusline", At: at, ReadAt: at},
+				Credits: &agentplan.Credits{Unlimited: &unlimited, Balance: "12.5"}, ResetCredits: 2, UsageAllowed: new(bool),
+				Source: "statusline", At: at, ReadAt: at},
 			Session: &agentsession.SessionView{CostUSD: &cost, CostEstimate: &estimate, LinesAdded: &added, LinesRemoved: &removed,
 				CacheWarm: &warm, CacheExpires: at, Source: "statusline", At: at, ReadAt: at},
 			Live: "current", PendingOutcome: "mismatch"},
@@ -163,14 +164,19 @@ func checkConversationShape(t *testing.T, surface string, raw json.RawMessage) {
 	if got := keys(t, observed["diverged"]); !slices.Equal(got, []string{"at", "id", "pending", "read_at", "source"}) {
 		t.Errorf("%s conversation.observed.diverged keys = %v", surface, got)
 	}
-	if got := keys(t, observed["plan"]); !slices.Equal(got, []string{"at", "credits", "name", "read_at", "source", "windows"}) {
+	if got := keys(t, observed["plan"]); !slices.Equal(got, []string{"at", "credits", "name", "read_at", "reset_credits", "source", "usage_allowed", "windows"}) {
 		t.Errorf("%s conversation.observed.plan keys = %v", surface, got)
 	}
 	var plan struct {
-		Windows []json.RawMessage `json:"windows"`
-		Credits json.RawMessage   `json:"credits"`
+		Windows      []json.RawMessage `json:"windows"`
+		Credits      json.RawMessage   `json:"credits"`
+		ResetCredits json.RawMessage   `json:"reset_credits"`
+		UsageAllowed json.RawMessage   `json:"usage_allowed"`
 	}
 	_ = json.Unmarshal(observed["plan"], &plan)
+	if string(plan.ResetCredits) != "2" || string(plan.UsageAllowed) != "false" {
+		t.Errorf("%s conversation.observed.plan reset credits and usage allowed = %s", surface, observed["plan"])
+	}
 	if len(plan.Windows) != 1 || !slices.Equal(keys(t, plan.Windows[0]), []string{"name", "resets_at", "used"}) || !slices.Equal(keys(t, plan.Credits), []string{"balance", "unlimited"}) {
 		t.Errorf("%s conversation.observed.plan = %s", surface, observed["plan"])
 	}

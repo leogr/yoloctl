@@ -1,0 +1,3 @@
+{"v":1,"event":"Stop","pid":42,"ts":"2026-12-04T00:00:00Z","session_id":"0f8fad5b-d9cb-469f-a165-70867728950e","model":"gpt-5.6-luna","state":"idle"}
+{"v":1,"event":"query","pid":42,"ts":"2026-12-04T00:00:00Z","session_id":"0f8fad5b-d9cb-469f-a165-70867728950e","model":"gpt-5.6-luna","effort":"high","version":"0.165.0"}
+{"v":1,"event":"plan","pid":42,"ts":"2026-12-04T00:00:00Z","session_id":"0f8fad5b-d9cb-469f-a165-70867728950e","plan":[{"w":"5h","pct":100,"reset":1793136000},{"w":"week","pct":36,"reset":1793692800}],"plan_name":"plus","credits":{"unlimited":false,"balance":"12.5"},"reset_credits":2,"usage_allowed":false}

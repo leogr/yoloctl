@@ -1,6 +1,6 @@
 # Agent reports in conversation tracking
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Codex reset credits, usage allowed and the ownership scan on `f7c8ce674` and accompanying changes.
 
 [FACT] Each tracked launch prepares its generation directory after
 allocation and before the dispatching write.
@@ -90,7 +90,13 @@ says "record unavailable" and exits nonzero; starting a tracked session can
 fail before launch; the record stays on disk, also across a recreate. The
 way out is the newer build again. On an upgrade it cannot happen: the writer is
 embedded in the controller build, and a box gets it with its next recreate,
-from an image the new controller composed. [10](#source-10) [11](#source-11)
+from an image the new controller composed. Codex's `reset_credits` and
+`usage_allowed` are saved in the plan only when they say something (above
+zero; false). While one Codex box's record holds one, an older controller
+also refuses a **managed resume** in every other box of the space, whatever
+its agent or account, with `ownership inventory uncertain: box …`: the
+ownership scan decodes every other record first, stopped boxes included.
+A fresh conversation still starts. The way out is the same. [10](#source-10) [11](#source-11) [12](#source-12)
 
 [FACT] `box show`, `box list` and `box session` apply the current generation's
 unread reports to their loaded copy at read time. They follow the same rules
@@ -133,12 +139,13 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 
 1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L201) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
 2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L284-L364) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the never retirement and the never and --new-session retirement in `plan` at L171-L217.
-3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L675-L678) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L356–351 and L465–460).
-4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L389) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
-5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L744) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
+3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L673-L676) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L356–351 and L465–460).
+4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L392) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
+5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L807) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
 6. <a id="source-6"></a> [Profile requirement](../../internal/agentprofile/profile.go#L170-L236) — `ObserveSpec`, `SelectionReport`, `PushFeature`; builtin/claude.yaml `requires_features` and `session.observe`.
 7. <a id="source-7"></a> [Wiring regressions](../../cmd/yoloctl/session_observe_test.go#L1-L822) — bound and unobservable launches, previousGone, folded mismatch, the required reporter, resuming the reported conversation, failed resumes, never's fresh start, fail-closed root and bind, views without writes, other generations, live joins and the held ensure entry, box session text, slow live reads.
 8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L92-L334) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 9. <a id="source-9"></a> [Claude state reporter](claude-reporter.md) — hook state mapping, Notification allowlist and subagent exclusion.
-10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L163) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L253-L317, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestReadKeepsPlanReadingsAndPartialGroups`; writer embed internal/features/agent_observe.go L10.
-11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L508-L509) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; writer `//go:embed` in internal/features/agent_observe.go L10 and the recreate rule in docs/digests/claude-reporter.md.
+10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L179) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L250-L349, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestApplyCarriesResetCreditsAndUsageBlockedOnlyWhenPresent`, `TestReadKeepsPlanReadingsAndPartialGroups`, `TestReadChecksTheResetCreditsAndUsageAllowed`; writer embed internal/features/agent_observe.go L10.
+11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L510-L511) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; writer `//go:embed` in internal/features/agent_observe.go L10 and the recreate rule in docs/digests/claude-reporter.md.
+12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L238-L268) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.

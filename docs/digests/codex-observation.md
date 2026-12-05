@@ -1,6 +1,6 @@
 # Codex hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter, with reset credits and usage allowed, `f8465fa051bbebe154f5fa9d3ee4cee44a29be3e` and accompanying changes.
 
 [FACT] The `yolo.agent.observe-codex` feature installs two links to the
 box's reporter, `/opt/yoloctl/box-programs/agent-observe`:
@@ -70,16 +70,20 @@ own Codex app-server daemon:
   active.
 - **Plan, after a main `Stop` only:** the `query` line is written as soon as
   that `thread/read` succeeds; then the same connection sends one
-  `account/rateLimits/read` (no `params`) under its own two-minute wait: the
+  `account/rateLimits/read` with `excludeResetCreditDetails: true` (Codex
+  skips its reset-credit detail request) under its own two-minute wait: the
   hook is async, so no turn waits, and Codex asks OpenAI (534-602 ms
   measured). A reply with a usable window becomes a separate `plan` line,
   stamped when it arrived and carrying only the thread and its plan:
   `rateLimits` `primary`/`secondary` as windows named by length (300 min
   `5h`, 10080 `week`, else `1.5h`, `1 day`) with `usedPercent` (over 100
-  too) and `resetsAt`, `planType`, and `credits` `unlimited` and a decimal
-  `balance`; nothing else. A failed, refused, slow or windowless reply, or a
+  too) and `resetsAt`, `planType`, `credits` `unlimited` and a decimal
+  `balance`, `reset_credits` from `rateLimitResetCredits.availableCount`
+  (any positive count of its i64; absent at zero) and `usage_allowed: false` when
+  `ordinaryUsageAllowed` is false (absent otherwise); nothing else. yoloctl
+  never spends a credit. A failed, refused, slow or windowless reply, or a
   changed peer, writes no `plan` line, so the stored plan keeps its time.
-  [12](#source-12)
+  [12](#source-12) [13](#source-13)
 
 Nothing else is written. The socket name is not pinned: a daemon that moves
 its directory makes Codex boxes report the hook's model only, silently. A
@@ -106,10 +110,11 @@ result [10](#source-10).
 3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L110) — `yolo.agent.observe-codex`.
 4. <a id="source-4"></a> [Writer](../../helpers/agent-observe/src/codex.rs#L41-L332) — `record`, `hook`, `query_daemon`, `daemon_sockets`, `identity`, `connect` (non-blocking); the WebSocket client `Client` at L335, its peer check `peer` at L492 and `run` at L524.
 5. <a id="source-5"></a> [Codex vectors](../../internal/agentsession/observe/testdata/codex-0.164-synthetic/expected.jsonl#L1-L8) — synthetic payload lines.
-6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L398-L449) — `TestAgentObserveCodex` against a fake app-server: the thread's values, a peer that is not `codex app-server`, a slow daemon left at 500 ms; `TestAgentObserveCodexRead`: which hooks ask, a busy daemon with a full listen queue, a stale socket, a shared daemon directory, a failed or slow plan read; the 0.164 payloads in `TestAgentObserveFixtures`.
+6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L414-L465) — `TestAgentObserveCodex` against a fake app-server: the thread's values, a peer that is not `codex app-server`, a slow daemon left at 500 ms; `TestAgentObserveCodexRead`: which hooks ask, a stale socket, a shared daemon directory, a failed or slow plan read; the 0.164 payloads in `TestAgentObserveFixtures`.
 7. <a id="source-7"></a> [Codex 0.165 daemon exclusion](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/daemon_startup.rs#L61) — overrides that run no daemon.
 8. <a id="source-8"></a> [Codex 0.165 `--no-daemon`](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/cli.rs#L87) — the explicit switch.
 9. <a id="source-9"></a> [Stop-box start modes](stop-box.md) — the reaper is gone.
 10. <a id="source-10"></a> [Codex refresh read](codex-refresh-read.md) — the controller's scheduler, targets and writer mode.
-11. <a id="source-11"></a> [State fold](../../internal/agentsession/apply.go#L366-L389) — legacy attempt recovery and the tracked turn dispatch; `applyCodexTurn` in prompt_state.go.
-12. <a id="source-12"></a> [Plan read](../../helpers/agent-observe/src/codex.rs#L685-L756) — `window_name`, `balance`, `codex_plan`; `LIMITS_WAIT` at L37, the limits stage of `run` at L524, the plan line in `hook` at L118; the `windows` unit test; reader `PlanLine`, `TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan`; testdata/codex-0.172-plan-synthetic read in `TestAgentObserveFixtures` and `TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer`.
+11. <a id="source-11"></a> [State fold](../../internal/agentsession/apply.go#L369-L392) — legacy attempt recovery and the tracked turn dispatch; `applyCodexTurn` in prompt_state.go.
+12. <a id="source-12"></a> [Plan read](../../helpers/agent-observe/src/codex.rs#L687-L769) — `window_name`, `balance`, `codex_plan`; `LIMITS_WAIT` at L37, the limits stage of `run` at L524, the plan line in `hook` at L118; the `windows` unit test; reader `PlanLine`, `TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan`; testdata/codex-0.172-plan-synthetic read in `TestAgentObserveFixtures` and `TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer`.
+13. <a id="source-13"></a> [Reset credits](../../helpers/agent-observe/src/codex.rs#L758-L767) — `codex_plan`'s `reset_credits` and `usage_allowed`; the read's `excludeResetCreditDetails` at L578, unit test `reset_credits_and_usage_allowed` at L863; `PLAN_KEYS` in src/writer.rs L31 with `long_lines_lose_the_session_group_then_the_plan_group`; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveFixtures` on testdata/codex-0.174-plan-synthetic with the request's parameters; reader `TestReadAcceptsTheCodexResetCreditVectors`; field names from app-server-protocol `v2/account.rs` `GetAccountRateLimitsParams`, `GetAccountRateLimitsResponse`, `RateLimitResetCreditsSummary` (rust-v0.174.0).

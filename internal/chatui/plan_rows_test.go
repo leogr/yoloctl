@@ -103,6 +103,31 @@ func TestPlanRowNamesTheContainersIdentity(t *testing.T) {
 	}
 }
 
+// Codex's reset credits and ordinary included usage not allowed reach the
+// participant card's Plan row through the shared renderer, also when the
+// card is narrow and the row wraps.
+func TestPlanRowShowsResetCreditsAndUsageBlocked(t *testing.T) {
+	now := time.Now()
+	m := versionModel(now)
+	rt := m.runtime["mastra"]
+	rt.Plan = &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "astra", Reading: agentplan.Reading{
+		Name: "plus", Windows: []agentplan.Window{{Name: "5h", Used: 100}}, ResetCredits: 2, UsageAllowed: new(bool), At: now}}
+	m.runtime["mastra"] = rt
+	want := "included usage blocked · plus · 5h 100% · 2 reset credits · observed " + now.Format("15:04") + " by astra"
+	if got := rowsOf(m, "mastra", now)["Plan"]; got != want {
+		t.Fatalf("plan row: %q, want %q", got, want)
+	}
+	m.openCard("astra", "mastra")
+	for _, width := range []int{40, 100} {
+		card := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.cardRows(width, nil), " "))), " ")
+		for _, part := range []string{"included usage blocked", "2 reset credits"} {
+			if !strings.Contains(card, part) {
+				t.Errorf("%d columns: the card lacks %q:\n%s", width, part, strings.Join(m.cardRows(width, nil), "\n"))
+			}
+		}
+	}
+}
+
 // Session shows each reported count, a zero too, and a far cache expiry
 // as its date.
 func TestSessionTextShowsOnlyReportedValues(t *testing.T) {

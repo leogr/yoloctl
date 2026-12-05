@@ -429,6 +429,8 @@ type wireEvent struct {
 	Plan         []wirePlanWindow `json:"plan"`
 	PlanName     string           `json:"plan_name"`
 	Credits      *wireCredits     `json:"credits"`
+	ResetCredits *int64           `json:"reset_credits"`
+	UsageAllowed *bool            `json:"usage_allowed"`
 	CostUSD      *float64         `json:"cost_usd"`
 	CostEst      *bool            `json:"cost_est"`
 	LinesAdded   *int64           `json:"lines_added"`

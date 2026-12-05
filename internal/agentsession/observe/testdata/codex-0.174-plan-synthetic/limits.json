@@ -1,0 +1,8 @@
+{"ordinaryUsageAllowed": false, "accountId": 987654321, "rateLimitsByLimitId": {"acct-dyn-key": {"limitId": "x"}},
+ "rateLimits": {"limitId": "codex", "limitName": "Codex", "planType": "plus",
+  "primary": {"usedPercent": 100, "windowDurationMins": 300, "resetsAt": 1793136000},
+  "secondary": {"usedPercent": 36, "windowDurationMins": 10080, "resetsAt": 1793692800},
+  "credits": {"hasCredits": true, "unlimited": false, "balance": "12.5"},
+  "spendControlReached": false},
+ "rateLimitResetCredits": {"availableCount": 2, "credits": null},
+ "rateLimitUpsell": {"banner_id": "upsell-key"}}

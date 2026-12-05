@@ -210,6 +210,10 @@ func TestAgentObserveFixtures(t *testing.T) {
 		mode  string
 		input [][]byte
 	}
+	stop := []byte(`{"hook_event_name":"Stop","session_id":"` + session + `","model":"gpt-5.6-luna"}`)
+	planDaemon := func(dir string) *daemon {
+		return &daemon{replies: map[string]any{"account/rateLimits/read": json.RawMessage(fixture(t, dir, "limits.json"))}}
+	}
 	for _, tc := range []struct {
 		dir    string
 		steps  []step
@@ -223,9 +227,8 @@ func TestAgentObserveFixtures(t *testing.T) {
 			"SubagentStart", "SessionStart-resume", "SessionEnd", "UserPromptSubmit", "PostModelRequest", "PermissionRequest")}}, nil},
 		{"agy-docs-synthetic", []step{{"agent-statusline-agy",
 			payloads("agy-docs-synthetic", strings.Fields(string(fixture(t, "agy-docs-synthetic", "ORDER")))...)}}, nil},
-		{"codex-0.172-plan-synthetic", []step{{"agent-observe-codex",
-			[][]byte{[]byte(`{"hook_event_name":"Stop","session_id":"` + session + `","model":"gpt-5.6-luna"}`)}}},
-			&daemon{replies: map[string]any{"account/rateLimits/read": json.RawMessage(fixture(t, "codex-0.172-plan-synthetic", "limits.json"))}}},
+		{"codex-0.172-plan-synthetic", []step{{"agent-observe-codex", [][]byte{stop}}}, planDaemon("codex-0.172-plan-synthetic")},
+		{"codex-0.174-plan-synthetic", []step{{"agent-observe-codex", [][]byte{stop}}}, planDaemon("codex-0.174-plan-synthetic")},
 	} {
 		t.Run(tc.dir, func(t *testing.T) {
 			b := newBox(t)
@@ -245,6 +248,19 @@ func TestAgentObserveFixtures(t *testing.T) {
 			must(t, os.WriteFile(filepath.Join(want, "gen-3", "events.0.jsonl"), fixture(t, tc.dir, "expected.jsonl"), 0o600))
 			if expected := comparable(readRoot(t, want)); describe(got) != describe(expected) {
 				t.Fatalf("observations differ\nwant: %s\ngot:  %s", describe(expected), describe(got))
+			}
+			if tc.daemon != nil {
+				// The plan read asks for the count alone: Codex skips the
+				// reset credits' detail request.
+				var params []string
+				for _, r := range b.requests() {
+					if r.Method == "account/rateLimits/read" {
+						params = append(params, string(r.Params))
+					}
+				}
+				if !slices.Equal(params, []string{`{"excludeResetCreditDetails":true}`}) {
+					t.Fatalf("plan reads: %q", params)
+				}
 			}
 		})
 	}
@@ -719,6 +735,25 @@ type daemonConfig struct {
 var requestIDs = map[string]string{"initialize": "initialize", "thread/read": "read-1",
 	"thread/turns/list": "turn-1", "account/rateLimits/read": "limits-1"}
 
+// requests are the requests the fake daemon received, in order.
+func (b *box) requests() []request {
+	data, _ := os.ReadFile(filepath.Join(b.dir, "daemon.json.requests"))
+	var out []request
+	for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
+		var r request
+		if len(line) > 0 {
+			must(b.t, json.Unmarshal(line, &r))
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+type request struct {
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
 func (b *box) start(d *daemon) {
 	t := b.t
 	replies := map[string]any{
@@ -800,6 +835,7 @@ func fakeCodex(configPath string, sockets []string) {
 			}
 		}()
 	}
+	requests = configPath + ".requests"
 	fmt.Println("READY")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
@@ -863,7 +899,7 @@ func (c *daemonConfig) answer(conn net.Conn) {
 			ID     *string `json:"id"`
 			Method string  `json:"method"`
 		}
-		if json.Unmarshal(payload, &msg) != nil {
+		if json.Unmarshal(payload, &msg) != nil || logRequest(payload) != nil {
 			return
 		}
 		if msg.ID == nil {
@@ -875,6 +911,19 @@ func (c *daemonConfig) answer(conn net.Conn) {
 			return
 		}
 	}
+}
+
+// requests is the file each text frame the fake daemon receives is
+// appended to, one per line.
+var requests string
+
+func logRequest(payload []byte) error {
+	f, err := os.OpenFile(requests, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(append([]byte{}, payload...), '\n'))
+	return errors.Join(err, f.Close())
 }
 
 func readFrame(r *bufio.Reader) (byte, []byte, error) {

@@ -46,10 +46,11 @@ func AgentLines(agents []string, plans []Shared, now time.Time) [][2]string {
 	return out
 }
 
-// Line is the reading as views show it, in now's time zone: the plan name,
-// each window's used percent with its reset, and the credits, such as
-// "pro · 5h 29% (resets 21:20) · week 16% (2026-12-01 09:00) · credits 12.5".
-// withResets false leaves the resets out, for narrow views.
+// Line is the reading as views show it, in now's time zone: "included usage
+// blocked" when the reading said so, the plan name, each window's used
+// percent with its reset, the credits and the earned reset credits, such as
+// "pro · 5h 29% (resets 21:20) · week 16% (2026-12-01 09:00) · credits 12.5 ·
+// 2 reset credits". withResets false leaves the resets out, for narrow views.
 func (r Reading) Line(now time.Time, withResets bool) string {
 	return strings.Join(r.Parts(now, withResets), " · ")
 }
@@ -57,6 +58,9 @@ func (r Reading) Line(now time.Time, withResets bool) string {
 // Parts are Line's parts, for views that put one per line.
 func (r Reading) Parts(now time.Time, withResets bool) []string {
 	var parts []string
+	if r.UsageBlocked() {
+		parts = append(parts, UsageBlockedText)
+	}
 	if r.Name != "" {
 		parts = append(parts, r.Name)
 	}
@@ -70,7 +74,27 @@ func (r Reading) Parts(now time.Time, withResets bool) []string {
 	if credits := r.Credits.UsageText(""); credits != "" {
 		parts = append(parts, credits)
 	}
+	if text := ResetCreditsText(r.ResetCredits); text != "" {
+		parts = append(parts, text)
+	}
 	return parts
+}
+
+// UsageBlockedText leads a reading whose provider did not allow ordinary
+// included usage at that moment. It does not say whether paid usage or
+// another action lets work continue.
+const UsageBlockedText = "included usage blocked"
+
+// ResetCreditsText counts earned reset credits, "2 reset credits", or is
+// empty at zero.
+func ResetCreditsText(n int64) string {
+	switch {
+	case n <= 0:
+		return ""
+	case n == 1:
+		return "1 reset credit"
+	}
+	return fmt.Sprintf("%d reset credits", n)
 }
 
 // UsageText gives the generic usage text for one window.

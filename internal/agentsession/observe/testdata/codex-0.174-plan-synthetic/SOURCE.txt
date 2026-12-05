@@ -1,0 +1,14 @@
+# Codex 0.174 synthetic plan read with reset credits
+
+`limits.json` is a synthetic `account/rateLimits/read` result built from the
+app-server protocol v2 types of Codex rust-v0.174.0
+(`app-server-protocol/src/protocol/v2/account.rs`: `GetAccountRateLimitsResponse`
+with `ordinaryUsageAllowed` and `rateLimitResetCredits`,
+`RateLimitResetCreditsSummary` with `availableCount` and `credits` null, as a
+read with `excludeResetCreditDetails` returns it), with made-up values and
+identifiers. It is not a capture. `expected.jsonl` is what the Codex
+reporter appends for a main Stop with that reply (helpers/agent-observe
+`TestAgentObserveFixtures` reads the reporter's lines the same): the hook
+line, the `query`
+line and the `plan` line with `reset_credits` and `usage_allowed`. The Go
+reader test reads the same lines.

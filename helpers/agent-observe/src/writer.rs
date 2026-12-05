@@ -28,7 +28,13 @@ const SESSION_KEYS: &[&str] = &[
     "cache_warm",
     "cache_expires",
 ];
-pub const PLAN_KEYS: &[&str] = &["plan", "plan_name", "credits"];
+pub const PLAN_KEYS: &[&str] = &[
+    "plan",
+    "plan_name",
+    "credits",
+    "reset_credits",
+    "usage_allowed",
+];
 
 const DIR_FLAGS: libc::c_int =
     libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
@@ -248,11 +254,15 @@ mod tests {
                 && !kept.contains_key("lines_added")
         );
         out.insert("plan".into(), "q".repeat(600).into());
+        out.insert("reset_credits".into(), 2.into());
+        out.insert("usage_allowed".into(), false.into());
         let kept: Line = serde_json::from_slice(&encode(&out).unwrap()).unwrap();
         assert!(
             kept.contains_key("model")
                 && !kept.contains_key("plan")
                 && !kept.contains_key("plan_name")
+                && !kept.contains_key("reset_credits")
+                && !kept.contains_key("usage_allowed")
         );
         out.insert("model".into(), "m".repeat(5000).into());
         assert!(encode(&out).is_none());

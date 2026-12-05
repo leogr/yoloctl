@@ -29,15 +29,24 @@ type Credits struct {
 // Reading is one box's plan report: At is when the box observed it (the
 // agent's report time), which a later read never advances, so freshness is
 // At; ReadAt is when the controller read the report, later on a view's
-// reread of a report not yet folded into the record.
+// reread of a report not yet folded into the record. ResetCredits is the
+// number of reset credits the account has earned (Codex), present above
+// zero; UsageAllowed is present only when false: the provider did not allow
+// ordinary included usage at the reading (Codex).
 type Reading struct {
-	Windows []Window  `json:"windows,omitempty"`
-	Name    string    `json:"name,omitempty"`
-	Credits *Credits  `json:"credits,omitempty"`
-	Source  string    `json:"source,omitempty"`
-	At      time.Time `json:"at"`
-	ReadAt  time.Time `json:"read_at"`
+	Windows      []Window  `json:"windows,omitempty"`
+	Name         string    `json:"name,omitempty"`
+	Credits      *Credits  `json:"credits,omitempty"`
+	ResetCredits int64     `json:"reset_credits,omitempty"`
+	UsageAllowed *bool     `json:"usage_allowed,omitempty"`
+	Source       string    `json:"source,omitempty"`
+	At           time.Time `json:"at"`
+	ReadAt       time.Time `json:"read_at"`
 }
+
+// UsageBlocked says the reading reported ordinary included usage as not
+// allowed. It describes the moment of the reading only.
+func (r Reading) UsageBlocked() bool { return r.UsageAllowed != nil && !*r.UsageAllowed }
 
 // Key is what a reading counts for: the space, the account the box's
 // container was created with, and the agent the reading describes.

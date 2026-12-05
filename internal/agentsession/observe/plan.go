@@ -29,11 +29,16 @@ type PlanWindow struct {
 }
 
 // Plan is an agent's report of its account's plan: usage windows, the
-// plan's name and its credits (Codex). Any may be absent.
+// plan's name and its credits (Codex). Any may be absent. ResetCredits is
+// the number of reset credits the account has earned (Codex), reported only
+// above zero; UsageBlocked says the provider did not allow ordinary
+// included usage at the reading (Codex ordinaryUsageAllowed false).
 type Plan struct {
-	Windows []PlanWindow
-	Name    string
-	Credits *Credits
+	Windows      []PlanWindow
+	Name         string
+	Credits      *Credits
+	ResetCredits int64
+	UsageBlocked bool
 }
 
 // Credits is a plan's credit report: whether it is unlimited and the
@@ -89,7 +94,9 @@ type wirePlanWindow struct {
 }
 
 // hasPlan reports whether w carries any plan field.
-func (w wireEvent) hasPlan() bool { return w.Plan != nil || w.PlanName != "" || w.Credits != nil }
+func (w wireEvent) hasPlan() bool {
+	return w.Plan != nil || w.PlanName != "" || w.Credits != nil || w.ResetCredits != nil || w.UsageAllowed != nil
+}
 
 // hasSession reports whether w carries any session field.
 func (w wireEvent) hasSession() bool {
@@ -106,7 +113,16 @@ func (w wireEvent) plan() (p *Plan, ok bool) {
 	if w.PlanName != "" && !ValidPlanName(w.PlanName) || w.Plan != nil && len(w.Plan) == 0 {
 		return nil, false
 	}
-	p = &Plan{Name: w.PlanName}
+	// The writer sends the reset credits only above zero (Codex's count is an
+	// i64, so the int64 decode holds any of them) and the usage permission
+	// only when it is false.
+	if w.ResetCredits != nil && *w.ResetCredits < 1 || w.UsageAllowed != nil && *w.UsageAllowed {
+		return nil, false
+	}
+	p = &Plan{Name: w.PlanName, UsageBlocked: w.UsageAllowed != nil}
+	if w.ResetCredits != nil {
+		p.ResetCredits = *w.ResetCredits
+	}
 	if c := w.Credits; c != nil {
 		if c.Unlimited == nil && c.Balance == "" || c.Balance != "" && !ValidBalance(c.Balance) {
 			return nil, false

@@ -104,7 +104,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L45-L49) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L120.
 4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L113-L125) — `TestAgentObserveAgyInstall`.
 5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L137) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
-6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L251) — `TestAgentObserveFixtures` on the agy-docs-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
+6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L267) — `TestAgentObserveFixtures` on the agy-docs-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../internal/features/agy-launch.py#L8-L30) — `OBSERVE`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../internal/features/agy_test.go#L8-L43) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
@@ -113,7 +113,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/testdata/test_guest.py#L374-L448) — set and restore, kept keys, refusals, links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L121) — request, outcomes, refusals, registry class, launcher match.
 14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L26-L59) — `session`; `StatusLineIdentity`, `CarryArgs.Format` in profile.go.
-15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L398) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
+15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L401) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.
 18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L83-L119) — `plan_session` (documented format, unverified until a live line); reader `TestReadAcceptsTheAgyVectors`.

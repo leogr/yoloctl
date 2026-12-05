@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -931,6 +932,69 @@ func TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer(t *testing.T) {
 			p.Plan.Windows[0] != (PlanWindow{Name: "5h", Used: 41, ResetsAt: time.Unix(1793136000, 0).UTC()}) ||
 			p.Plan.Credits == nil || p.Plan.Credits.Balance != "12.5" {
 			t.Fatalf("the plan line: %+v %+v", p, p.Plan)
+		}
+	}
+}
+
+// The Codex launchers' lines for a main Stop with a synthetic 0.174 plan
+// read (helpers/agent-observe TestAgentObserveFixtures: the reporter's lines
+// read the same): the plan line
+// adds the earned reset credits and ordinary included usage not allowed.
+// A line from today's writer, without them, still reads as before.
+func TestReadAcceptsTheCodexResetCreditVectors(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "codex-0.174-plan-synthetic", "expected.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := preparedGen(t, 1)
+	writeEvents(t, f, 1, 0, string(raw))
+	res := read(t, f, 1, Cursor{})
+	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 3 {
+		t.Fatalf("every line accepted: %+v", res)
+	}
+	p := res.Observations[2]
+	if p.Event != PlanLine || p.Plan == nil || p.Plan.Name != "plus" || len(p.Plan.Windows) != 2 ||
+		p.Plan.ResetCredits != 2 || !p.Plan.UsageBlocked || p.Plan.Credits == nil || p.Plan.Credits.Balance != "12.5" {
+		t.Fatalf("the plan line: %+v %+v", p, p.Plan)
+	}
+	if source, err := os.ReadFile(filepath.Join("testdata", "codex-0.174-plan-synthetic", "SOURCE.txt")); err != nil || !strings.Contains(string(source), "It is not a capture") {
+		t.Fatalf("the vectors must stay labelled synthetic: %v", err)
+	}
+}
+
+// The two Codex plan fields are read as the writer sends them: a count of
+// reset credits above zero within Codex's i64, and usage_allowed only
+// false. Anything else refuses the line, like any malformed plan field.
+func TestReadChecksTheResetCreditsAndUsageAllowed(t *testing.T) {
+	f := preparedGen(t, 1)
+	plan := `,"session_id":"` + sidA + `","plan":[{"w":"5h","pct":41}]`
+	good := []string{
+		event(PlanLine, plan+`,"reset_credits":1`),
+		event(PlanLine, plan+fmt.Sprintf(`,"reset_credits":%d,"usage_allowed":false`, int64(math.MaxInt64))),
+		event(PlanLine, plan+`,"usage_allowed":false`),
+		event(PlanLine, plan),
+	}
+	bad := []string{
+		event(PlanLine, plan+`,"reset_credits":0`),
+		event(PlanLine, plan+`,"reset_credits":-1`),
+		event(PlanLine, plan+`,"reset_credits":9223372036854775808`),
+		event(PlanLine, plan+`,"reset_credits":"2"`),
+		event(PlanLine, plan+`,"reset_credits":2.5`),
+		event(PlanLine, plan+`,"usage_allowed":true`),
+		event(PlanLine, plan+`,"usage_allowed":"false"`),
+	}
+	writeEvents(t, f, 1, 0, append(good, bad...)...)
+	res := read(t, f, 1, Cursor{})
+	if res.Rejected != len(bad) || len(res.Observations) != len(good) {
+		t.Fatalf("plan lines: rejected %d, kept %d: %+v", res.Rejected, len(res.Observations), res)
+	}
+	want := []struct {
+		credits int64
+		blocked bool
+	}{{1, false}, {math.MaxInt64, true}, {0, true}, {0, false}}
+	for i, w := range want {
+		if p := res.Observations[i].Plan; p == nil || p.ResetCredits != w.credits || p.UsageBlocked != w.blocked {
+			t.Fatalf("line %d: %+v", i, p)
 		}
 	}
 }
