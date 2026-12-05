@@ -334,7 +334,11 @@ commit messages in the Conventional Commits format (`type(scope): summary`,
 for example `fix(lima): pin the full container stack`).
 
 When replacing or upgrading an implementation, functional parity with the
-existing behavior is the bar. Any guarantee, proof or check beyond what the
+existing behavior is the bar. When a component is ported to another language,
+parity means its product behaviour: the inputs, outputs, files and effects
+that yoloctl or the person depend on. Do not reproduce the old language's
+runtime artifacts, such as its errors, limits, locale handling or formatting
+quirks. Any guarantee, proof or check beyond what the
 current implementation provides needs leogr's explicit approval, with its cost
 shown, before plans, contracts or reviews may make it a requirement.
 Choose the simplest design first, and add a limit, timeout, cap or guard only
