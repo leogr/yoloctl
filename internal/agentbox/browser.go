@@ -66,6 +66,11 @@ func browserMountSource(details *container.Details) string {
 	return source
 }
 
+// ErrProgramMountConflict is observed evidence that a container's mounts are
+// not the managed program set yoloctl binds. Recreation binds it again; a
+// declaration that still overlaps it names its own remedy then.
+var ErrProgramMountConflict = errors.New("an unexpected mount overlaps the managed program set")
+
 func inspectedProgramSource(details *container.Details) (string, error) {
 	if details == nil {
 		return "", fmt.Errorf("box program mounts are unavailable")
@@ -76,7 +81,7 @@ func inspectedProgramSource(details *container.Details) (string, error) {
 		if chatTargetsOverlap(target, browserbridge.Mount) {
 			if source != "" || mount.Destination != browserbridge.Mount ||
 				!mount.ReadOnly || !browserbridge.IsSource(mount.Source) {
-				return "", fmt.Errorf("unexpected mount at %s overlaps the managed program set", mount.Destination)
+				return "", fmt.Errorf("%w at %s", ErrProgramMountConflict, mount.Destination)
 			}
 			source = mount.Source
 		}

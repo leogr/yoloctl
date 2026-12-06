@@ -49,11 +49,12 @@ with the box name the caller passes; a probe that fails keeps the npm error. [8]
 [11](#source-11) [12](#source-12)
 
 [FACT] Native maintenance verifies the mounted installer in the exact
-container's program set. When its verified receipt predates the installer,
-automatic update warns once and continues with the installed agent. Explicit
-update gives the box recreation command and explains the loss of files stored
-only in the container. Inspection and installer failures retain their own
-diagnostics. [9](#source-9) [10](#source-10)
+container's program set. When the reported mounts show no installer (no set,
+a receipt that predates it, or another mount at the set's place), automatic
+update warns once and continues with the installed agent. Explicit update gives
+the box recreation command and explains the loss of files stored only in the
+container. Inspection and installer failures, including an inspect without a
+mount list, retain their own diagnostics. [9](#source-9) [10](#source-10)
 
 [FACT] Bulk `agent update AGENT` selects the exact agent label from one
 container inventory. It reports matching boxes confirmed stopped by the
@@ -103,7 +104,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L400-L465) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L150) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
 8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L111-L188) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
-9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L115-L156) — `nativeInstallArgs` uses the shared exec builder.
+9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L115-L160) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L16-L69) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
 11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L68-L215) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
 12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.

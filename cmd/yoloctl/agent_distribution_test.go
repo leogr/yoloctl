@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 )
 
@@ -216,5 +217,23 @@ func TestNativeInstallUnreportedMountsKeepsInspectionDiagnostic(t *testing.T) {
 		if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
 			t.Fatalf("Mounts %q: an unchecked set must not execute a command: %v", mounts, got)
 		}
+	}
+}
+
+// A mount yoloctl never binds over the program set is observed evidence;
+// recreation binds the managed set again, so it gets that remedy.
+func TestNativeInstallConflictingProgramMountGivesRecreateRemedy(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	mounts := `,"Mounts":[{"Source":"/srv/other","Destination":"` + browserbridge.Mount + `","RW":true}]`
+	c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"native-box"`+mounts+`}]`)
+	err := installAgentLatest(t.Context(), c, id, "native-box", &agentprofile.Profile{NativeRelease: "antigravity"})
+	if !errors.Is(err, errNativeInstallerAbsent) || errors.Is(err, errNativeInstallerUnchecked) ||
+		!strings.Contains(err.Error(), "unexpected mount overlaps the managed program set at "+browserbridge.Mount) ||
+		!strings.Contains(err.Error(), "yoloctl box recreate native-box --space "+c.Env()) ||
+		!strings.Contains(err.Error(), "removes files stored only in the container") {
+		t.Fatalf("conflicting mount: %v", err)
+	}
+	if got := calls(); len(got) != 1 {
+		t.Fatalf("a conflicting set must not execute a command: %v", got)
 	}
 }

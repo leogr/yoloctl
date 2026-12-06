@@ -48,9 +48,10 @@ program set. A recipe naming its build-context file, under any feature name,
 records the selected installer's digest; the root controller adds its own
 verified bytes, which the image binds only while the installer runs. Custom
 native-release profiles can use the updater from their mounted set without the
-agy feature. An older box whose inspect lists no such member keeps its
-installed agent on automatic update and gets a recreation remedy on explicit
-update; an inspect without a mount list gets the inspection diagnostic. [3](#source-3) [14](#source-14) [19](#source-19) [20](#source-20)
+agy feature. An older box whose inspect lists no such member, or another mount
+there, keeps its installed agent on automatic update and gets a recreation
+remedy on explicit update; an inspect without a mount list gets the inspection
+diagnostic. [3](#source-3) [14](#source-14) [19](#source-19) [20](#source-20)
 
 [FACT] The agy image links its public `agy` to a static Rust launcher in the
 mounted box program set. It skips first-use setup for leading help, version,
@@ -115,5 +116,5 @@ or interactive terminal behavior; those require separate live validation. [5](#s
 16. <a id="source-16"></a> [Launcher regression](../../helpers/agy-launch/src/main.rs#L168) — atomic first-use seed and preservation of existing settings.
 17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L5-L12) — the public symlink.
 18. <a id="source-18"></a> [Program set](../../internal/browserbridge/pair.go#L57-L147) — `readPair`, `readReceipt` and receipt identity. Launcher evidence verified at 982646ba and accompanying changes.
-19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L115-L156) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
+19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L115-L160) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
 20. <a id="source-20"></a> [Installer context](../../internal/agentboximage/feature_context.go#L13-L48) — `FeatureBuildFiles`, `WithNativeReleaseInstaller`; `writeBuildContext` in internal/controller/image_backend.go and the digest line in `renderDockerfile`, internal/features/features.go. Verified at 77b9f2cd and accompanying changes.
