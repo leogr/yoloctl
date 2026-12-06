@@ -222,7 +222,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge test-agent-observe
+check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -476,18 +476,18 @@ test-openshell-go:
 # reader. Both are built as the program set builds the reporter: the host's
 # static musl target, linked by rust-lld. Needs rustup with the pinned Rust
 # and that target; the reporter runs only in Linux boxes.
-AGENT_OBSERVE_RUST = $(shell sed -n 's/^ *"rust": *"\([^"]*\)".*/\1/p' third_party/openshell/pins.json)
+BOX_PROGRAM_RUST = $(shell sed -n 's/^ *"rust": *"\([^"]*\)".*/\1/p' third_party/openshell/pins.json)
 AGENT_OBSERVE_TARGET = $(CURDIR)/bin/agent-observe-target
-AGENT_OBSERVE_MUSL = $(shell uname -m)-unknown-linux-musl
-AGENT_OBSERVE_CARGO = RUSTUP_TOOLCHAIN=$(AGENT_OBSERVE_RUST) CARGO_TARGET_DIR=$(AGENT_OBSERVE_TARGET) cargo
-AGENT_OBSERVE_BUILD = --locked --target $(AGENT_OBSERVE_MUSL) --config 'target.$(AGENT_OBSERVE_MUSL).linker="rust-lld"'
+BOX_PROGRAM_MUSL = $(shell uname -m)-unknown-linux-musl
+AGENT_OBSERVE_CARGO = RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR=$(AGENT_OBSERVE_TARGET) cargo
+BOX_PROGRAM_TEST_BUILD = --locked --target $(BOX_PROGRAM_MUSL) --config 'target.$(BOX_PROGRAM_MUSL).linker="rust-lld"'
 test-agent-observe:
 	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
 		cd helpers/agent-observe && \
-		$(AGENT_OBSERVE_CARGO) test $(AGENT_OBSERVE_BUILD) && \
-		$(AGENT_OBSERVE_CARGO) build $(AGENT_OBSERVE_BUILD) --release --features harness --bin agent-observe-harness && \
+		$(AGENT_OBSERVE_CARGO) test $(BOX_PROGRAM_TEST_BUILD) && \
+		$(AGENT_OBSERVE_CARGO) build $(BOX_PROGRAM_TEST_BUILD) --release --features harness --bin agent-observe-harness && \
 		cd ../.. && \
-		AGENT_OBSERVE_TEST_BINARY=$(AGENT_OBSERVE_TARGET)/$(AGENT_OBSERVE_MUSL)/release/agent-observe-harness go test -count=1 -run TestAgentObserve ./helpers/agent-observe; \
+		AGENT_OBSERVE_TEST_BINARY=$(AGENT_OBSERVE_TARGET)/$(BOX_PROGRAM_MUSL)/release/agent-observe-harness go test -count=1 -run TestAgentObserve ./helpers/agent-observe; \
 	else echo "the agent reporter's tests require Linux"; fi
 
 # Run the Linux descriptor handoff through real Rust peers during the gate.
@@ -498,3 +498,11 @@ endif
 .PHONY: test-openshell-handoff
 test-openshell-handoff:
 	python3 scripts/test-openshell-handoff.py
+
+
+.PHONY: test-agy-launch
+test-agy-launch:
+	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		cd helpers/agy-launch && \
+		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CURDIR)/bin/agy-launch-target" cargo test $(BOX_PROGRAM_TEST_BUILD); \
+	else echo "agy launcher tests require Linux"; fi

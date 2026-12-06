@@ -43,6 +43,12 @@ in `~/.gemini/antigravity-cli/settings.json`. A key alone does not select it.
 Google documents configuration migration from Gemini CLI to Antigravity.
 [1](#source-1) [10](#source-10) [11](#source-11)
 
+[FACT] The agy image links its public `agy` to a static Rust launcher in the
+mounted box program set. It skips first-use setup for leading help, version,
+and update arguments, then replaces itself with the native agy with auto-update
+disabled. Existing containers retain their image launcher and mounted set
+until recreation. [6](#source-6) [17](#source-17) [18](#source-18)
+
 [FACT] The image's `agy` launcher atomically seeds a missing settings file with
 `enableTelemetry: false` and `enableTerminalSandbox: false`, plus the
 reporter's `statusLine` when its launcher is installed; existing settings
@@ -86,7 +92,7 @@ or interactive terminal behavior; those require separate live validation. [5](#s
 3. <a id="source-3"></a> [Native distribution](../../internal/nativerelease/release.go#L1) — reviewed source, verification and replacement.
 4. <a id="source-4"></a> [Distribution dispatch](../../cmd/yoloctl/agent_distribution.go#L1) — latest, installed version and maintenance.
 5. <a id="source-5"></a> [Adapter regressions](../../cmd/yoloctl/agy_test.go#L16) — launch, account leaf, nested import and completion.
-6. <a id="source-6"></a> [Launcher](../../internal/features/agy-launch.py#L1) — defaults and operator link.
+6. <a id="source-6"></a> [Launcher](../../helpers/agy-launch/src/main.rs#L36-L125) — defaults and operator link.
 7. <a id="source-7"></a> [Policy golden](../../internal/agentbox/testdata/policy_golden/agy.yaml#L1) — complete compiled grants.
 8. <a id="source-8"></a> [Official amd64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json) — release 1.2.17 archive SHA512 beginning `d0ebe612f7cfc21c`; confined help/startup and synthetic-token probes against that artifact.
 9. <a id="source-9"></a> [Installer regressions](../../internal/nativerelease/install_test.py#L1) — corrupt hash, symlink member and foreign URL preservation.
@@ -97,4 +103,6 @@ or interactive terminal behavior; those require separate live validation. [5](#s
 
 14. <a id="source-14"></a> [Native installer](../../internal/nativerelease/install.py#L1) — verified download and atomic replacement.
 15. <a id="source-15"></a> [Lifecycle autoupdate](../../cmd/yoloctl/autoupdate.go#L18) — distribution dispatch.
-16. <a id="source-16"></a> [Launcher regression](../../internal/features/agy_test.go#L8) — seed values at the exec boundary and preservation of existing settings.
+16. <a id="source-16"></a> [Launcher regression](../../helpers/agy-launch/src/main.rs#L168) — atomic first-use seed and preservation of existing settings.
+17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L5-L12) — the public symlink.
+18. <a id="source-18"></a> [Program set](../../internal/browserbridge/pair.go#L51-L131) — `readPair`, `readReceipt` and receipt identity. Launcher evidence verified at 982646ba and accompanying changes.

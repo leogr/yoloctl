@@ -118,8 +118,4 @@ func TestAgentObserveAgyInstall(t *testing.T) {
 	if strings.Contains(recipe, "/home/sandbox") || strings.Contains(recipe, ".gemini") || strings.Contains(recipe, "/etc/") {
 		t.Fatal("the build writes no agy or account settings")
 	}
-	// The agy launcher seeds the same path in a new account's settings.
-	if !strings.Contains(agyLaunch, "'"+AgentObserveAgyStatusLine+"'") {
-		t.Fatal("agy-launch.py must seed the feature's link path")
-	}
 }

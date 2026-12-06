@@ -15,6 +15,7 @@ CRATE = Path(__file__).resolve().parent
 ROOT = CRATE.parents[1]
 IMAGE_PASTE = ROOT / "helpers/image-paste"
 OBSERVE = ROOT / "helpers/agent-observe"
+AGY = ROOT / "helpers/agy-launch"
 PACKAGED = ROOT / "internal/browserbridge/embedded"
 PINS = ROOT / "third_party/openshell/pins.json"
 REMAP = ROOT / "helpers/openshell-rust/rustc-remap.py"
@@ -26,7 +27,7 @@ def digest(data):
 
 def source_inputs():
     paths = [CRATE / "build.py", PINS, REMAP]
-    for crate in (CRATE, IMAGE_PASTE, OBSERVE):
+    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY):
         paths.extend([crate / "Cargo.toml", crate / "Cargo.lock", *crate.glob("src/**/*.rs")])
     return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in sorted(paths)}
 
@@ -36,7 +37,8 @@ def build(work, fixture_out=None):
     source = work / "source"
     paste = work / "paste"
     observe = work / "observe"
-    for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe)):
+    agy = work / "agy"
+    for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe), (AGY, agy)):
         shutil.copytree(crate / "src", staged / "src")
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copyfile(crate / name, staged / name)
@@ -81,17 +83,21 @@ def build(work, fixture_out=None):
             return
         subprocess.run([*build_cmd, "--bin", "agent-observe"],
                        cwd=observe, env=env, stdout=sys.stderr, check=True)
+        subprocess.run(build_cmd, cwd=agy, env=env, stdout=sys.stderr, check=True)
+        launcher = (stage / "agy-launch").read_bytes()
         shim, bridge = (stage / "open-url").read_bytes(), (stage / "browser-bridge").read_bytes()
         image = (stage / "image-paste").read_bytes()
         reporter = (stage / "agent-observe").read_bytes()
         receipt["artifacts"][arch] = {"target": target, "shim_sha256": digest(shim),
                                       "bridge_sha256": digest(bridge),
                                       "image_paste_sha256": digest(image),
-                                      "observe_sha256": digest(reporter)}
+                                      "observe_sha256": digest(reporter),
+                                      "agy_launch_sha256": digest(launcher)}
         payloads[f"{arch}/browser-bridge"] = bridge
         payloads[f"{arch}/open-url"] = shim
         payloads[f"{arch}/image-paste"] = image
         payloads[f"{arch}/agent-observe"] = reporter
+        payloads[f"{arch}/agy-launch"] = launcher
     return receipt, payloads
 
 

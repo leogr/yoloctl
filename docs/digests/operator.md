@@ -165,6 +165,6 @@ box can act as VM root. [33](#source-33)
 28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
 30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L101-L109) — inventory, exec and attach.
-31. <a id="source-31"></a> [Antigravity launcher](../../internal/features/agy-launch.py#L31) — native-account discovery link and its rename.
-32. <a id="source-32"></a> [Antigravity image recipe](../../internal/features/agy.go#L11-L22) — embeds the launcher.
+31. <a id="source-31"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
+32. <a id="source-32"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L12) — links the mounted launcher.
 33. <a id="source-33"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.

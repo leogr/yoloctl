@@ -14,7 +14,9 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/browser-bridge"] = &fstest.MapFile{Data: bridge}
 		files["embedded/"+arch+"/open-url"] = &fstest.MapFile{Data: shim}
 		files["embedded/"+arch+"/agent-observe"] = &fstest.MapFile{Data: observe}
-		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
+		agy := []byte("agy launcher for " + arch)
+		files["embedded/"+arch+"/"+agyName] = &fstest.MapFile{Data: agy}
+		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy)}
 	}
 	image := []byte("image-paste for amd64")
 	info := artifacts["amd64"]
@@ -42,6 +44,15 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 	if string(first.observe) != "reporter for amd64" || string(second.observe) != "reporter for arm64" {
 		t.Fatalf("reporter selection: %q, %q", first.observe, second.observe)
 	}
+	if string(first.agy) != "agy launcher for amd64" || string(second.agy) != "agy launcher for arm64" {
+		t.Fatalf("agy launcher selection: %q, %q", first.agy, second.agy)
+	}
+	launcher := files["embedded/arm64/"+agyName]
+	files["embedded/arm64/"+agyName] = files["embedded/amd64/"+agyName]
+	if _, err := readPair(files, "arm64"); err == nil {
+		t.Fatal("accepted an agy launcher from the other architecture")
+	}
+	files["embedded/arm64/"+agyName] = launcher
 	reporter := files["embedded/arm64/agent-observe"]
 	files["embedded/arm64/agent-observe"] = files["embedded/amd64/agent-observe"]
 	if _, err := readPair(files, "arm64"); err == nil {

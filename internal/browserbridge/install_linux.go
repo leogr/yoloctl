@@ -107,6 +107,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 			return artifact{}, err
 		}
 	}
+	if info.AgyLaunch != "" {
+		if err := verifyPeerHash(fd, agyName, info.AgyLaunch, uid, gid); err != nil {
+			return artifact{}, err
+		}
+	}
 	return info, nil
 }
 
@@ -172,6 +177,9 @@ func (p pair) members() []member {
 		{bridgeName, 0o555, p.bridge},
 		{"manifest.json", 0o444, p.record},
 		{shimName, 0o555, p.shim},
+	}
+	if len(p.agy) != 0 {
+		members = append(members, member{agyName, 0o555, p.agy})
 	}
 	if len(p.image) != 0 {
 		members = append(members, member{imageName, 0o555, p.image})

@@ -43,16 +43,39 @@ assert any(r["agent"] == "agy" and r["installed_version"] == sys.argv[1] for r i
 PY
 
 smoke_info "checking launcher defaults and read-only operator guidance before native startup"
-# Observe the installed launcher's setup at its exec boundary. The native CLI
-# owns settings.json afterward: 1.2.17 removes enableTelemetry and omits a false
-# enableTerminalSandbox when saving. Retained JSON keys are not a runtime contract.
+# Temporarily replace the native executable in this disposable box. Observe
+# setup before native agy can rewrite its settings, then restore its binary.
 in_box python3 -I -c '
-import json, os, pathlib, runpy, sys
-from unittest.mock import patch
-with patch("os.execv") as launch, patch.object(sys, "argv", ["agy", "--sandbox=false"]):
-    runpy.run_path("/usr/local/lib/yoloctl/agy-launch.py")
-launch.assert_called_once_with("/home/sandbox/.local/share/yoloctl/agy/agy", ["agy", "--sandbox=false"])
-assert os.environ["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
+import json, os, pathlib, subprocess, tempfile
+native = pathlib.Path("/home/sandbox/.local/share/yoloctl/agy/agy")
+temp = pathlib.Path(tempfile.mkdtemp(prefix=".launch-fixture-", dir=native.parent))
+saved = temp / "agy"
+native.rename(saved)
+try:
+    # A Python stand-in observes the arguments, inherited environment and
+    # cwd at exec. The launcher keeps the native program’s exit code.
+    native.write_text("""#!/usr/bin/python3 -I
+import json, os, sys
+print(json.dumps([sys.argv[1:], os.environ["AGY_CLI_DISABLE_AUTO_UPDATE"],
+              os.environ["AGY_LAUNCH_FIXTURE"], os.getcwd()]))
+sys.exit(37)
+""")
+    native.chmod(0o755)
+    env = dict(os.environ, AGY_LAUNCH_FIXTURE="inherited", AGY_CLI_DISABLE_AUTO_UPDATE="false")
+    settings = pathlib.Path.home() / ".gemini/antigravity-cli/settings.json"
+    assert not settings.exists()
+    for option in ("--help", "-h", "--version", "help", "update"):
+        result = subprocess.run(["agy", option], env=env, capture_output=True, text=True)
+        assert result.returncode == 37 and not result.stderr, result
+        assert json.loads(result.stdout) == [[option], "true", "inherited", os.getcwd()]
+        assert not settings.exists()
+    args = ["--sandbox=false", "--help", "two words"]
+    result = subprocess.run(["agy", *args], env=env, capture_output=True, text=True)
+    assert result.returncode == 37 and not result.stderr, result
+    assert json.loads(result.stdout) == [args, "true", "inherited", os.getcwd()]
+finally:
+    saved.replace(native)
+temp.rmdir()
 root = pathlib.Path.home() / ".gemini"
 s = json.loads((root / "antigravity-cli/settings.json").read_text())
 assert s["enableTelemetry"] is False and s["enableTerminalSandbox"] is False
