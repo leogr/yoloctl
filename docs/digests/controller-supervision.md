@@ -1,6 +1,6 @@
 # Controller process supervision
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
 
 [FACT] Firecracker PID 1 supervises the fixed root controller launcher separately
 from session holders, port units and lazy BuildKit. An unrequested nonzero or
@@ -79,7 +79,7 @@ VM restart, or recovery guarantee for PID 1/VM death or unkillable workers.
 3. <a id="source-3"></a> [Supervisor tests](../../internal/vmguest/controller_linux_test.go#L1) — virtual-clock transitions, episode boundaries, cleanup failures, concurrent stop/start and owned real children.
 4. <a id="source-4"></a> [Guest dispatch](../../internal/vmguest/init_linux.go#L504) — `service`, `shutdown`.
 5. <a id="source-5"></a> [Deployment guard](../../cmd/yoloctl/controller_deploy.go#L143) — `drainControllerForDeployment`.
-6. <a id="source-6"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L370) — `serveController`.
+6. <a id="source-6"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L380) — `serveController`.
 7. <a id="source-7"></a> [Recovery proof rules](controller-recovery.md) — permitted evidence and holds.
 8. <a id="source-8"></a> [VM image selection](vm-images.md) — explicit replacement and retained media.
 9. <a id="source-9"></a> [Lima controller unit](../../internal/controller/service.go#L5) — `ServiceUnit`.
@@ -91,4 +91,4 @@ VM restart, or recovery guarantee for PID 1/VM death or unkillable workers.
 14. <a id="source-14"></a> [Lazy BuildKit](../../internal/vmguest/buildkit_linux.go#L79) — independent service ownership.
 15. <a id="source-15"></a> [Image recipe](../../internal/firecracker/recipe_linux.go#L24) — `defaultRecipe` hashes init bytes.
 
-16. <a id="source-16"></a> [Service entry](../../cmd/yoloctl/controller_internal.go#L319) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`, internal/accountstate/guest.py:`run` and testdata/test_guest.py absent/present/identity controls.
+16. <a id="source-16"></a> [Service entry](../../cmd/yoloctl/controller_internal.go#L319) — `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle`, internal/accountstate/guest_linux.go:`bindAccountState` and guest_linux_test.go absent/present/identity controls.

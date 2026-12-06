@@ -12,7 +12,7 @@ home = Path(os.environ['LIMA_HOME'])
 home.mkdir(parents=True, exist_ok=True)
 args = sys.argv[1:]
 with (home / 'calls').open('a') as out:
-    # Do not record the embedded guest program or secret request body.
+    # Do not record the secret request body.
     out.write(' '.join(args[:3]) + '\n')
 # Optional mutation oracle: record only operation names, never env/secret argv.
 mutation_log = os.environ.get('FAKE_LIMA_BOX_MUTATIONS')
@@ -86,10 +86,11 @@ elif args[0] == 'delete':
     if not os.environ.get('FAKE_KEEP_VM'):
         shutil.rmtree(home / args[-1])
 elif args[0] == 'shell':
-    if 'python3' in args:
+    if args[-2:] == ['controller-internal', 'account-state']:
         request = json.load(sys.stdin)
-        # Match guest.py's verify response exactly; its decoder deliberately
-        # rejects unrelated account-list fields rather than ignoring them.
+        # Match the account-state action's verify response exactly; its
+        # decoder deliberately rejects unrelated fields rather than ignoring
+        # them.
         if request.get('action') == 'verify':
             print(json.dumps(dict(uuid='fake-filesystem-uuid')))
         else:

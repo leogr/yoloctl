@@ -1,6 +1,6 @@
 # Claude profile storage and local credential status
 
-Verification: `cae7f0d106ee85c3193168becc12a3ee8fdc25c6` and accompanying changes.
+Verification: `cae7f0d106ee85c3193168becc12a3ee8fdc25c6` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
 
 [FACT] Claude keeps its original native leaf bound at `/home/sandbox/.claude`.
 Managed sessions prefix both `CLAUDE_CONFIG_DIR=/home/sandbox/.claude` and
@@ -27,7 +27,7 @@ external-profile selection or new drift rule is added. [4](#source-4)
 
 [FACT] `auth.format` selects bounded native recognition (`claude` or `codex`);
 blank retains ordinary file-presence status. Claude declares
-`auth.profiles_dir: anthropic` relative to the native leaf. The helper reads at
+`auth.profiles_dir: anthropic` relative to the native leaf. The account-state action reads at
 most 1 MiB per credential/config and 256 bytes for the active selector without
 following links. Legacy recognition requires nonempty
 `claudeAiOauth.accessToken`. Anthropic recognition uses `active_config` (or
@@ -35,7 +35,7 @@ following links. Legacy recognition requires nonempty
 `authentication.type=user_oauth`, and `credentials/<name>.json` with
 `type=oauth_token` and nonempty `access_token`. Configuration alone is not
 credential material; external/unknown formats remain unverified. Only source
-labels/classifications leave the helper; storage errors remain unavailable.
+labels/classifications leave the action; storage errors remain unavailable.
 Neither expiry nor provider acceptance is checked. [1](#source-1)
 [6](#source-6) [7](#source-7)
 
@@ -69,7 +69,7 @@ surviving recreation. [4](#source-4) [8](#source-8) [9](#source-9)
 3. <a id="source-3"></a> [Source-swap regression](../../internal/agentbox/account_state_source_test.go#L1-L46) — runtime mount source remains the whole leaf after its child is replaced; CLI normalization control in `account_auth_profiles_test.go`.
 4. <a id="source-4"></a> [Launch prefix](../../cmd/yoloctl/launchenv.go#L1-L42) — applyLaunchEnv; ordinary session path in `session_client.go` and tracked initial/resumed path in `session_identity.go`.
 5. <a id="source-5"></a> [Launch regressions](../../cmd/yoloctl/launchenv_test.go#L1-L134) — managed/explicit selection fixture and bare-exec limit; tracked resume coverage in `session_identity_test.go`.
-6. <a id="source-6"></a> [Native helper](../../internal/accountstate/guest.py#L1-L415) — auth_read/auth_status, account ownership and atomic no-follow writes.
-7. <a id="source-7"></a> [Native regressions](../../internal/accountstate/testdata/test_guest.py#L1-L448) — formats, bounds, links, private classifications and imported-directory ownership.
+6. <a id="source-6"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L733-L915) — `authSpec`, `authRead`, `authObject`, `authStatus`; account ownership and atomic no-follow writes in `accountOperation` and `guestWrite`.
+7. <a id="source-7"></a> [Action regressions](../../internal/accountstate/guest_linux_test.go#L1) — `TestGuestAuthMaterialIsClassifiedWithoutValues`, `TestGuestAnthropicActiveProfileAndConfigAreRequired`, `TestGuestAuthReadsFailOnLinksAndAccessErrors`, `TestGuestImportOwnership`: formats, bounds, links, private classifications and imported-directory ownership.
 8. <a id="source-8"></a> [Import shape](../../cmd/yoloctl/account_auth_anthropic.go#L1-L207) — bounded source reads, selection and destination validation.
 9. <a id="source-9"></a> [Controller import](../../cmd/yoloctl/controller_documents.go#L287) — applyControllerAuthImport, digest, scope and consumers; CLI help in `account_auth.go` states preservation order.

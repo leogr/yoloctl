@@ -186,6 +186,43 @@ type controllerDeploymentVM interface {
 var newDeploymentVM = func() controllerDeploymentVM { return vmhost.New() }
 var lookupDeploymentVM = findSpaceInstance
 
+// Seams for the deployment's companion install and its first account-storage
+// request, which runs in that companion.
+var (
+	installControllerBinary = func(ctx context.Context, space string) error {
+		return session.EnsureVMBinary(ctx, container.New(space))
+	}
+	initializeAccountDisk = accountstate.ExecuteForDisk
+)
+
+// installAndInitializeDisk installs this build's companion in the started VM,
+// then initializes a data disk whose UUID is not known yet through it: the
+// companion serves the request. The UUID is saved, with the format permission
+// revoked first, only once the disk reported it.
+func installAndInitializeDisk(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM) error {
+	if boot.DiskUUID == "" && !boot.Initializing {
+		return errors.New("data disk has no initialization authority")
+	}
+	if err := cliRunStep(ctx, "Installing controller binary", func(ctx context.Context) error { return installControllerBinary(ctx, boot.Name) }); err != nil {
+		return err
+	}
+	if boot.DiskUUID != "" {
+		return nil
+	}
+	disk, err := initializeAccountDisk(ctx, boot.Name, boot.DiskID, boot.DiskUUID, boot.UID, boot.GID, accountstate.Request{Action: "initialize"})
+	if err != nil {
+		return err
+	}
+	if disk.UUID == "" {
+		return errors.New("data disk did not report its UUID")
+	}
+	if err := vm.SetAccountDisk(boot.Name, boot.DiskID, false); err != nil {
+		return err
+	}
+	boot.DiskUUID, boot.Initializing = disk.UUID, false
+	return boot.Save()
+}
+
 // Only the explicit image-update transaction may deploy a selected checkpoint.
 func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, update bool, initialize *controller.StoreBundle, errw io.Writer) error {
 	if err := vmhost.ValidateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
@@ -308,26 +345,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 			return err
 		}
 	}
-	if boot.DiskUUID == "" {
-		if !boot.Initializing {
-			return errors.New("data disk has no initialization authority")
-		}
-		disk, err := accountstate.ExecuteForDisk(ctx, boot.Name, boot.DiskID, boot.DiskUUID, boot.UID, boot.GID, accountstate.Request{Action: "initialize"})
-		if err != nil {
-			return err
-		}
-		if disk.UUID == "" {
-			return errors.New("data disk did not report its UUID")
-		}
-		if err := vm.SetAccountDisk(boot.Name, boot.DiskID, false); err != nil {
-			return err
-		}
-		boot.DiskUUID, boot.Initializing = disk.UUID, false
-		if err := boot.Save(); err != nil {
-			return err
-		}
-	}
-	if err := cliRunStep(ctx, "Installing controller binary", func(ctx context.Context) error { return session.EnsureVMBinary(ctx, container.New(boot.Name)) }); err != nil {
+	if err := installAndInitializeDisk(ctx, boot, vm); err != nil {
 		return err
 	}
 	if boot.VM.Backend == "lima" || boot.VM.Backend == "" {

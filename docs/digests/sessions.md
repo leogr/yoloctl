@@ -120,7 +120,7 @@ echo-independent readiness and preserved shell state.
 1. <a id="source-1"></a> [internal/session/view.go](../../internal/session/view.go#L229) — `attachView`.
 2. <a id="source-2"></a> [internal/session/dial.go](../../internal/session/dial.go#L21) — `DialVM`.
 3. <a id="source-3"></a> [internal/session/holder.go](../../internal/session/holder.go#L120-L325) — `RunHolder`, initial title before output/admission.
-4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L114) — socket/state layout and ring/keepalive defaults.
+4. <a id="source-4"></a> [internal/session/session.go](../../internal/session/session.go#L1-L116) — socket/state layout and ring/keepalive defaults.
 5. <a id="source-5"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L351) — holder setup, tuning and finishAttach.
 6. <a id="source-6"></a> [internal/session/protocol.go](../../internal/session/protocol.go#L25-L157) — frame types, `readFrame`, `writeFrame`.
 7. <a id="source-7"></a> [internal/session/title.go](../../internal/session/title.go#L1-L312) — `titleRewriter`, `InitialTitle`, `ExpandBoxTitleTemplate`.
@@ -130,7 +130,7 @@ echo-independent readiness and preserved shell state.
 11. <a id="source-11"></a> [Makefile](../../Makefile#L16) — shared build identity and host/guest build targets.
 12. <a id="source-12"></a> [scripts/guest-hashes.go](../../scripts/guest-hashes.go#L1-L35) — native hash/linker-flag generation.
 13. <a id="source-13"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L29) — side-effect-free loader check before CLI initialization.
-14. <a id="source-14"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L190) — explicit selected bundle deployment.
+14. <a id="source-14"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L227) — explicit selected bundle deployment.
 15. <a id="source-15"></a> [scripts/smoke/pty-run.py](../../scripts/smoke/pty-run.py#L27) — `diagnostic_output`, `read_pty`, `drain_pty`, `main`.
 16. <a id="source-16"></a> [scripts/test_pty_run.py](../../scripts/test_pty_run.py#L39) — shared smoke fixture, scheduled race, unmocked output/exit, control leakage and timeout regressions.
 17. <a id="source-17"></a> [Authoritative state and compatibility replay](session-replay.md) — canonical snapshots, compatibility limits, output queues and tests.

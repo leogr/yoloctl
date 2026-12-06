@@ -1,6 +1,6 @@
 # VM controller, transport and recovery
 
-Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes; re-read cited sources when changing behavior. Exec-preflight re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes.
+Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes; re-read cited sources when changing behavior. Exec-preflight re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. A drain its caller ends verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. A rendered failure's message on `ExitError` at `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
 Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea8ad3c436d60c048356` and accompanying changes.
 Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
@@ -28,9 +28,10 @@ bind and directory ownership without preparing or repairing storage. Explicit
 deployment/import owns bind preparation. Native declaration I/O is bounded, no-follow and
 restricted to that store. The controller reads its own storage in Go
 ([native route](native-account-storage.md)) within a two-minute fail-safe. A
-direct host check (space recreate) runs the helper and follows its caller; its
+direct host check (space recreate) runs the installed companion's
+account-state action and follows its caller; its
 read-only verification bounds output capture, with a two-minute bound only on
-the output drain after the helper exits. Incomplete output supplies no identity. [31](#source-31)
+the output drain after the action exits. Incomplete output supplies no identity. [31](#source-31)
 Writes flush the file, rename, then flush its parent;
 post-replacement flush failure reports an uncertain commit. Native deletion
 also flushes its directory. Host shares carry no declaration lock or write.
@@ -170,7 +171,7 @@ this test seam does not change server authorization. [19](#source-19)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L30) — newClientRootCmd.
-2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L44) — controllerOperations, runControllerWorker, controllerCommandArgs.
+2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L45) — controllerOperations, runControllerWorker, controllerCommandArgs.
 3. <a id="source-3"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L18) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`, `PrivateDir`.
 4. <a id="source-4"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings.
 5. <a id="source-5"></a> [internal/manifestio/io.go](../../internal/manifestio/io.go#L26) — Read, Write, Remove.
@@ -203,7 +204,7 @@ this test seam does not change server authorization. [19](#source-19)
 29. <a id="source-29"></a> [Mandatory ownership](../../internal/controller/worker_private_input_linux.go#L120) — raw full-pair eligibility and unknown handles untouched.
 30. <a id="source-30"></a> [Canonical payload](../../internal/controller/worker_private_input.go#L33) — exact closed typed worker decoding.
 
-31. <a id="source-31"></a> [Storage verification transport](../../internal/accountstate/verify.go#L53) — the helper's verify-only bounded output/pipe settlement and closed UUID response; the controller's own route is `executeNative` in native_linux.go.
+31. <a id="source-31"></a> [Storage verification transport](../../internal/accountstate/verify.go#L53) — the host route's verify-only bounded output/pipe settlement and closed UUID response; the controller's own route is `executeNative` in native_linux.go.
 
 32. <a id="source-32"></a> [Physical checkpoint owner](../../internal/workercheckpoint/channel.go#L97) — sole original File, closed operations, cancellation admission and complete-reply preservation; transport possession supplies no VM/SDK grant.
 
@@ -214,7 +215,7 @@ this test seam does not change server authorization. [19](#source-19)
 35. <a id="source-35"></a> [Worker log pipe](../../internal/controller/worker.go#L76) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 36. <a id="source-36"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-37. <a id="source-37"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L382) — `controllerReadyTimeout`, `waitControllerReady`.
+37. <a id="source-37"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L400) — `controllerReadyTimeout`, `waitControllerReady`.
 38. <a id="source-38"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 39. <a id="source-39"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L455-L544) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
 40. <a id="source-40"></a> [Feature install planning](../../internal/features/features.go#L477-L512) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.

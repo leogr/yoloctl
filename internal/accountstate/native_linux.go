@@ -17,14 +17,19 @@ import (
 )
 
 // The native controller's own account-storage route: verify and the account
-// leaf mkdir run here, in Go, with guest.py's checks (its run, regular and
-// directory). Every other action keeps the guest helper, and a host never
-// takes this route. It creates nothing but the requested account and leaf,
-// and it never mounts or repairs.
+// leaf mkdir run here, in the controller's process, with the checks every
+// account operation makes (guest_linux.go). Every other action runs in the
+// private account-state action, and a host never takes this route. It
+// creates nothing but the requested account and leaf, and it never mounts or
+// repairs.
 
 const nativeDirFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
 
-var errNativeNotExt4 = errors.New("account disk is not a mounted ext4 filesystem")
+var (
+	errNativeNotExt4      = errors.New("account disk is not a mounted ext4 filesystem")
+	errNativeOwnerMissing = errors.New("account disk ownership marker is missing")
+	errNotRegular         = errors.New("expected regular file")
+)
 
 // Kernel views the mount check reads; tests point them at fixtures, and
 // substitute the mount check and root ownership as the guest tests do.
@@ -115,24 +120,18 @@ func runNative(ctx context.Context, req Request, call *nativeCall) (Result, erro
 	return Result{}, nativeMkdir(ctx, root, req)
 }
 
-// openNativeAccountState is guest.py run's common prefix: the filesystem
-// mounted exactly at the disk mount is ext4 with the declared UUID, the disk
-// carries this space's ownership marker, and the public account-state root is
-// the live bind of the disk's account-state directory. It returns that
-// directory, opened from the disk without following links.
+// openNativeAccountState is every account operation's common prefix (see
+// runGuest): the filesystem mounted exactly at the disk mount is ext4 with
+// the declared UUID, the disk carries this space's ownership marker, and the
+// public account-state root is the live bind of the disk's account-state
+// directory. It returns that directory, opened from the disk without
+// following links.
 func openNativeAccountState(req Request) (int, string, error) {
-	disk, err := unix.Open(req.Mount, nativeDirFlags, 0)
-	if err != nil {
-		return -1, "", fmt.Errorf("open account disk: %w", err)
-	}
-	defer func() { _ = unix.Close(disk) }()
-	uuid, err := nativeMountedExt4At(disk, req.Mount)
+	disk, uuid, err := openAccountDisk(req)
 	if err != nil {
 		return -1, "", err
 	}
-	if req.UUID != "" && req.UUID != uuid {
-		return -1, "", errors.New("account disk filesystem identity does not match declaration")
-	}
+	defer func() { _ = unix.Close(disk) }()
 	if err := checkNativeOwner(disk, req.ID); err != nil {
 		return -1, "", err
 	}
@@ -140,20 +139,46 @@ func openNativeAccountState(req Request) (int, string, error) {
 	if err != nil {
 		return -1, "", fmt.Errorf("open account-state: %w", err)
 	}
-	// All operations require the managed bind to be live, never a fallback dir.
-	var public, opened unix.Stat_t
-	err = unix.Lstat(req.Root, &public)
-	if err == nil {
-		err = unix.Fstat(root, &opened)
-	}
-	if err == nil && (public.Dev != opened.Dev || public.Ino != opened.Ino) {
-		err = errors.New("account state mount is unavailable")
-	}
-	if err != nil {
+	if err := checkLiveBind(root, req.Root); err != nil {
 		_ = unix.Close(root)
 		return -1, "", err
 	}
 	return root, uuid, nil
+}
+
+// openAccountDisk opens the disk mount without following links and checks
+// that the filesystem mounted exactly there is ext4 with the declared UUID,
+// when one is declared. It returns the opened mount and the UUID.
+func openAccountDisk(req Request) (int, string, error) {
+	disk, err := unix.Open(req.Mount, nativeDirFlags, 0)
+	if err != nil {
+		return -1, "", fmt.Errorf("open account disk: %w", err)
+	}
+	uuid, err := nativeMountedExt4At(disk, req.Mount)
+	if err == nil && req.UUID != "" && req.UUID != uuid {
+		err = errors.New("account disk filesystem identity does not match declaration")
+	}
+	if err != nil {
+		_ = unix.Close(disk)
+		return -1, "", err
+	}
+	return disk, uuid, nil
+}
+
+// checkLiveBind requires the public account-state root to be the opened disk
+// directory itself, the live bind, never a fallback directory.
+func checkLiveBind(root int, public string) error {
+	var bind, opened unix.Stat_t
+	if err := unix.Lstat(public, &bind); err != nil {
+		return fmt.Errorf("check account state mount: %w", err)
+	}
+	if err := unix.Fstat(root, &opened); err != nil {
+		return err
+	}
+	if bind.Dev != opened.Dev || bind.Ino != opened.Ino {
+		return errors.New("account state mount is unavailable")
+	}
+	return nil
 }
 
 // checkNativeOwner compares the first 100 bytes of the disk's ownership
@@ -162,7 +187,7 @@ func openNativeAccountState(req Request) (int, string, error) {
 func checkNativeOwner(disk int, id string) error {
 	fd, err := unix.Openat(disk, ".yoloctl-owner", unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {
-		return errors.New("account disk ownership marker is missing")
+		return errNativeOwnerMissing
 	}
 	if err != nil {
 		return fmt.Errorf("open account disk ownership marker: %w", err)
@@ -173,7 +198,7 @@ func checkNativeOwner(disk int, id string) error {
 		return err
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFREG {
-		return errors.New("expected regular file")
+		return errNotRegular
 	}
 	marker := make([]byte, 100)
 	n := 0
@@ -193,10 +218,10 @@ func checkNativeOwner(disk int, id string) error {
 	return nil
 }
 
-// nativeMkdir is guest.py's mkdir: the account directory (root:root) and
+// nativeMkdir is the mkdir action: the account directory (root:root) and
 // the agent leaf (the box user), each mode 0700 when created and kept as it
 // is when present, opened without following links. An account or leaf that
-// vanishes during the call reads as absent, as there. Once begun, it runs
+// vanishes during the call reads as absent, as for every action. Once begun, it runs
 // within its caller's wait; a context that ends between the two creates no
 // leaf.
 func nativeMkdir(ctx context.Context, root int, req Request) error {
@@ -226,15 +251,24 @@ func nativeMkdir(ctx context.Context, root int, req Request) error {
 }
 
 func nativeDirectory(fd int, name string, uid, gid int) (int, error) {
+	return openDirectory(fd, name, true, uid, gid)
+}
+
+// openDirectory opens directory name in fd without following a link. With
+// create, a missing one is made first, mode 0700 and owned by uid:gid; one
+// already present is kept as it is.
+func openDirectory(fd int, name string, create bool, uid, gid int) (int, error) {
 	if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
 		return -1, errors.New("invalid path component")
 	}
-	if err := unix.Mkdirat(fd, name, 0o700); err == nil {
-		if err := nativeChown(fd, name, uid, gid, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return -1, fmt.Errorf("own %s: %w", name, err)
+	if create {
+		if err := unix.Mkdirat(fd, name, 0o700); err == nil {
+			if err := nativeChown(fd, name, uid, gid, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+				return -1, fmt.Errorf("own %s: %w", name, err)
+			}
+		} else if !errors.Is(err, unix.EEXIST) {
+			return -1, fmt.Errorf("create %s: %w", name, err)
 		}
-	} else if !errors.Is(err, unix.EEXIST) {
-		return -1, fmt.Errorf("create %s: %w", name, err)
 	}
 	child, err := unix.Openat(fd, name, nativeDirFlags, 0)
 	if err != nil {

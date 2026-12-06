@@ -67,7 +67,7 @@ such as a pending profile for an older pin, has the same remedy. `space logs
 8. <a id="source-8"></a> [Journal argv](../../internal/vmservice/service.go#L39) — `LogCommand`.
 9. <a id="source-9"></a> [Replacement preflight](../../cmd/yoloctl/chat_lima_replacement.go#L20-L63) — `quiesceLimaChatForReplacement` and the recovery commands used by the host lifecycle.
 10. <a id="source-10"></a> [Teardown](../../cmd/yoloctl/space_lifecycle.go#L268-L293) — `deleteSpaceRuntime` stops the VM and proves process exit before removing non-stopped stale runtime metadata.
-11. <a id="source-11"></a> [Provisioning failure](../../cmd/yoloctl/controller_deploy.go#L333-L336) — `startControllerSpaceImpl` reports the stop and recreate remedy.
+11. <a id="source-11"></a> [Provisioning failure](../../cmd/yoloctl/controller_deploy.go#L351-L354) — `startControllerSpaceImpl` reports the stop and recreate remedy.
 12. <a id="source-12"></a> [Controller launch](../../internal/controller/service.go#L10-L17) — `ServiceUnit` supplies the private umask.
 13. <a id="source-13"></a> [Projection scaffold](../../internal/vmguest/chat_sandbox_linux.go#L129-L186) — `mountChatSandbox` and `makeChatSandboxMountDirectory`.
 14. <a id="source-14"></a> [Published file read](../../internal/vmguest/chat_client_linux.go#L187-L204) — `readChatClientFile`.

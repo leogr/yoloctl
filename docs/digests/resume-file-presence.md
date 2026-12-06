@@ -28,7 +28,7 @@ another presence check. Ordinary live-holder, uncertain-launch and other-owner
 refusals remain; manual/never, explicit new-session and profiles without this
 field retain their paths. [6](#source-6) [7](#source-7) [8](#source-8)
 
-[FACT] The native helper verifies the ext4 disk UUID, ownership marker and
+[FACT] The account-state action verifies the ext4 disk UUID, ownership marker and
 live account-state bind before opening the selected leaf. Its probe creates
 nothing. Directory traversal and candidate opens use no-follow descriptors;
 matching candidates must be readable regular files and are closed without
@@ -73,10 +73,10 @@ conversation resumes or validate login/provider behavior.
 5. <a id="source-5"></a> [Restricted pattern](../../internal/agentprofile/resume_file.go#L11) — `validateResumeFile`.
 6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L284) — `launch`, owner/preflight ordering and ordinary allocation/settlement.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
-8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L644) — worker context marks owned attach setup.
-9. <a id="source-9"></a> [Native helper](../../internal/accountstate/guest.py#L239) — `resume_file_present`, `run`, descriptor helpers.
+8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L654) — worker context marks owned attach setup.
+9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L917) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.
 10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L75-L85) — replacement reason, validation (L524), `retire` (L636), `save` (L618).
 11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L216) — `PreviousView.Text`, `Describe` note.
-12. <a id="source-12"></a> [Native fixtures](../../internal/accountstate/testdata/test_guest.py#L21) — read-only presence, permissions, links/types and incomplete search.
+12. <a id="source-12"></a> [Action fixtures](../../internal/accountstate/guest_linux_test.go#L1) — `TestGuestResumeFile*`: read-only presence, permissions, links/types and incomplete search.
 13. <a id="source-13"></a> [Launch regressions](../../cmd/yoloctl/session_resume_file_test.go#L22) — pre-dispatch decisions, replay and explicit native outcomes.
 14. <a id="source-14"></a> [Pattern regressions](../../internal/agentprofile/resume_file_test.go#L1) — valid/invalid grammar and state/argv requirements.

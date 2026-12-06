@@ -33,6 +33,8 @@ package session
 import (
 	"fmt"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/vmbinary"
 )
 
 // VM-side filesystem layout. Everything here is root-owned and — unlike
@@ -58,7 +60,7 @@ const (
 
 	// VMBinaryPath is where EnsureVMBinary installs the yoloctl binary
 	// inside the VM (mirrors /opt/openshell/bin for the sandbox binary).
-	VMBinaryPath = "/opt/yoloctl/bin/yoloctl"
+	VMBinaryPath = vmbinary.Path
 
 	// unitPrefix namespaces the holder service inventory.
 	unitPrefix = "yoloctl-session-"

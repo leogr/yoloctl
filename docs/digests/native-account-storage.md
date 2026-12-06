@@ -1,16 +1,20 @@
 # Native account-storage route
 
-Verification: `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
+Verification: `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
 
 [FACT] In the native controller and its workers, `ExecuteForDisk` runs the
 `verify` and `mkdir` actions in Go after its usual request validation and the
 command route's own-space check (`spaceenv.RequireSpace`), before any disk I/O. Every
-other action, and every caller outside the controller (host space recreate
-included), still sends the request to the guest helper. Errors keep the
-helper's prefixes: `native account verification` or `native account state`,
+other action starts the running build's own private action directly,
+`/proc/self/exe controller-internal account-state`, after the same check: no
+sudo, and never a lookup of the installed path, which an update may have
+replaced. A caller outside the controller (host space recreate and
+deployment) runs the installed companion instead. Errors keep the
+prefixes `native account verification` or `native account state`,
 then `account storage operation failed`. [1](#source-1) [2](#source-2)
 
-[FACT] The Go route follows guest.py's `run` and adds no check of its own.
+[FACT] The route shares the account-state action's checks (`openAccountDisk`,
+`checkNativeOwner`, `checkLiveBind`) and adds none of its own.
 It opens the disk mount as a no-follow directory. The descriptor's mount ID
 must name a kernel mountinfo entry for exactly that mountpoint, with
 filesystem type ext4. The entry's device number is resolved through
@@ -30,7 +34,7 @@ root. It creates, mounts and repairs nothing. [2](#source-2) [3](#source-3)
   parent.
 - An existing directory keeps its mode, owner and contents.
 - A directory that vanishes during the call reads as absent, as in the
-  helper.
+  action.
 - Creation starts only while the caller is still waiting. [4](#source-4)
 
 [FACT] A call runs on its own goroutine:
@@ -40,7 +44,7 @@ root. It creates, mounts and repairs nothing. [2](#source-2) [3](#source-3)
   on its own and creates nothing.
 - **Once creation starts:** the caller waits for it to finish, but no leaf is
   started after cancellation.
-- **When the context ended:** the result is discarded, as the helper's
+- **When the context ended:** the result is discarded, as the host
   verifier transport does.
 
 The controller keeps its two-minute fail-safe around `VerifyRuntimeStorage`.
@@ -49,8 +53,8 @@ The controller keeps its two-minute fail-safe around `VerifyRuntimeStorage`.
 [FACT] Tests:
 
 - **Parity:** 21 disk cases, each run through `verify` and `mkdir`, compare
-  the Go route with guest.py's `run`. findmnt and root ownership are
-  substituted as in `test_guest.py`. Both must agree on success and UUID,
+  the route with the action's `runGuest`, the mount check and root
+  ownership substituted alike. Both must agree on success and UUID,
   the resulting tree (types, modes, bytes, link targets) and the ownership
   requested. The cases cover a matching disk, existing and missing leaves,
   a wrong UUID or filesystem, wrong, longer, missing, linked or FIFO
@@ -58,7 +62,9 @@ The controller keeps its two-minute fail-safe around `VerifyRuntimeStorage`.
   linked or non-directory accounts and leaves.
 - **Mount check:** against kernel entries and sysfs fixtures. A cleared UUID
   is refused, both in a synthetic superblock and in mkfs images.
-- **Routing:** by action inside a configured controller; another space is refused before any disk read.
+- **Routing:** by action inside a configured controller, the other actions to
+  `/proc/self/exe`; a host call to the installed companion through sudo;
+  another space is refused before any disk read.
 - **Cancellation:** a canceled caller is released from a stalled read. A
   result ready after cancellation is discarded. An account creation under
   way finishes before the call returns.
@@ -74,10 +80,10 @@ launcher, and it makes no launcher read. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Dispatch](../../internal/accountstate/state.go#L117-L134) — `ExecuteForDisk` native branch.
-2. <a id="source-2"></a> [Native route](../../internal/accountstate/native_linux.go#L25-L157) — `nativeAction`, `nativeCall`, `executeNative`, `runNative`, `openNativeAccountState`; `native_other.go` refuses off Linux.
-3. <a id="source-3"></a> [Mount and marker](../../internal/accountstate/native_linux.go#L159-L194) — `checkNativeOwner`; `mountedExt4UUID`, `findNativeMount`, `blockDeviceUUID` and `ext4UUID` at L246–L383.
-4. <a id="source-4"></a> [Leaf creation](../../internal/accountstate/native_linux.go#L196-L244) — `nativeMkdir`, `nativeDirectory`.
+1. <a id="source-1"></a> [Dispatch](../../internal/accountstate/state.go#L127-L149) — `ExecuteForDisk` native branch and the guest command selection (`nativeGuestCommand`, `accountStateCommand`).
+2. <a id="source-2"></a> [Native route](../../internal/accountstate/native_linux.go#L26-L182) — `nativeAction`, `nativeCall`, `executeNative`, `runNative`, `openNativeAccountState`, `openAccountDisk`, `checkLiveBind`; `native_other.go` refuses off Linux.
+3. <a id="source-3"></a> [Mount and marker](../../internal/accountstate/native_linux.go#L184-L219) — `checkNativeOwner`; `mountedExt4UUID`, `findNativeMount`, `blockDeviceUUID` and `ext4UUID` at L280–L417.
+4. <a id="source-4"></a> [Leaf creation](../../internal/accountstate/native_linux.go#L221-L279) — `nativeMkdir`, `nativeDirectory`, `openDirectory`.
 5. <a id="source-5"></a> [Controller check](../../internal/controller/runtime.go#L71-L99) — `runtimeStorageFailSafe`, `VerifyRuntimeStorage`.
-6. <a id="source-6"></a> [Tests](../../internal/accountstate/native_linux_test.go#L174-L603) — parity, release, routing, mount, cancellation and UUID checks; leaf requests in cmd/yoloctl/openshell_runtime_preparation_test.go.
+6. <a id="source-6"></a> [Tests](../../internal/accountstate/native_linux_test.go#L143-L594) — parity, release, routing, mount, cancellation and UUID checks; leaf requests in cmd/yoloctl/openshell_runtime_preparation_test.go.
 7. <a id="source-7"></a> [Pre-image refusal](../../cmd/yoloctl/session_remedy.go#L293-L309) — `refuseRecreateBeforeImageWork`; `TestEarlyRecreateRefusalReadsNoLauncher` in recreate_offer_test.go.

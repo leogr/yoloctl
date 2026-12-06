@@ -1,20 +1,30 @@
 # Native data disk and integrity
 
-Verification: `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Native route linked at `b467b7db965825f46b0de9b3b48b992269595df8`.
+Verification: `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Native route linked at `b467b7db965825f46b0de9b3b48b992269595df8`. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
 
 [FACT] Native account state and controller configuration share a dedicated
 space-owned native ext4 data disk. Layout
 helpers derive the disk mount and `/var/lib/yoloctl/account-state/<account>/<agent>`
-leaf. The guest helper verifies filesystem type, recorded UUID, ownership marker,
-and the live root bind's device/inode identity. Account access does not fall
+leaf. Every account-storage operation verifies filesystem type, recorded UUID,
+ownership marker, and the live root bind's device/inode identity. Account access does not fall
 back to an empty directory when those checks fail. Controller workers and
 recovery use read-only verification. Fixed root controller service startup,
 explicit initialization/deployment and archive restoration prepare a missing
 native bind only from the verified disk; service startup then verifies it again. [14](#source-14) [1](#source-1) [2](#source-2)
 
-[FACT] `ExecuteForDisk` validates requests and sends JSON on stdin to the guest
-Python helper; file contents are not passed in argv. Native workers run verify
-and the leaf mkdir in Go instead ([native route](native-account-storage.md)). Guest operations use directory
+[FACT] `ExecuteForDisk` validates requests and sends JSON on stdin to
+`controller-internal account-state`, a private VM-root action of the yoloctl
+companion that needs no controller context; file contents are not passed in
+argv. A host runs the installed `/opt/yoloctl/bin/yoloctl` through the VM
+adapter and sudo. A native process starts its own running build
+(`/proc/self/exe`) directly, except that it runs verify and the leaf mkdir
+in-process ([native route](native-account-storage.md)). Deployment installs
+the companion before a fresh disk's first `initialize`; a space that selects
+another build is refused before either, naming `space start
+--update-controller`. Initialize alone writes a missing ownership marker
+(no declared UUID yet) and the disk's `account-state`; initialize and prepare
+bind it over the public root (mount(2) `MS_BIND`), keep an exact bind and refuse
+another mount there. Operations use directory
 file descriptors and no-follow opens. Writes create an exclusive temporary
 0600 file, set its owner, fsync, rename and fsync the directory. Native removal
 uses symlink-resistant directory-relative traversal. [2](#source-2) [3](#source-3)
@@ -22,7 +32,7 @@ uses symlink-resistant directory-relative traversal. [2](#source-2) [3](#source-
 [FACT] Managed Claude sessions relocate their Anthropic profile tree into the
 ordinary anthropic subtree of the existing selected native leaf. There is no
 second bind or host share. Native import creates subdirectories for the account
-UID/GID using the same verified helper; archives preserve the subtree. Bare
+UID/GID using the same verified action; archives preserve the subtree. Bare
 manual invocations require explicit config-path environment prefixes.
 [15](#source-15)
 
@@ -71,10 +81,10 @@ through the operator helper mount. [16](#source-16)
 ## Sources
 
 1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L428-L477) — `AccountStateRoot` through `AccountDiskDir`.
-2. <a id="source-2"></a> [internal/accountstate/guest.py](../../internal/accountstate/guest.py#L1-L415) — `directory`, `regular`, `write`, `run`.
-3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L92) — ExecuteForDisk, verified disk-scoped native operations.
+2. <a id="source-2"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1-L246) — `ServeGuest`, `runGuest`, `openGuestAccountState`, `bindAccountState`, `isMountpoint`, `removeTree`; `openRegular` and `guestWrite` at L385–L436; `openDirectory`, `openAccountDisk` and `checkLiveBind` in native_linux.go; the action in cmd/yoloctl/controller_internal.go `runControllerInternal`.
+3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L102) — `ExecuteForDisk`, `accountStateCommand`, `nativeGuestCommand`; `vmbinary.Path`.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L389-L400) — pending identity publication before allocation.
-5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L190) — initialization and preserved disk verification.
+5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L189-L227) — `installAndInitializeDisk` (companion before initialization), `startControllerSpaceImpl`; controller_disk_bootstrap_test.go.
 6. <a id="source-6"></a> [internal/lima/disk_blank.go](../../internal/lima/disk_blank.go#L23-L139) — `AccountDiskBlank` through `openAccountQCOW2`.
 7. <a id="source-7"></a> [internal/lima/disk_yaml.go](../../internal/lima/disk_yaml.go#L16-L86) — `setInstanceAccountDisk`.
 8. <a id="source-8"></a> [internal/lima/disk_qcow2_test.go](../../internal/lima/disk_qcow2_test.go#L1-L155) — `TestAccountDiskBlankQCOW2`, `TestAccountDiskBlankWithQEMUTools`.
@@ -85,7 +95,7 @@ through the operator helper mount. [16](#source-16)
 
 13. <a id="source-13"></a> [Firecracker disks](../../internal/firecracker/disk_linux.go#L1) — `AccountDiskBlank`, `blank`, `formatDisk`.
 
-14. <a id="source-14"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L19) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`; `runControllerInternal` selects preparation only for `serve` at its shared loader; deployController and restoreNativeSpace retain their explicit preparation paths. Runtime and guest helper tests cover sequencing, absent/present binds and refused identities.
+14. <a id="source-14"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L19) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`; `runControllerInternal` selects preparation only for `serve` at its shared loader; deployController and restoreNativeSpace retain their explicit preparation paths. Runtime and guest action tests cover sequencing, absent/present binds and refused identities.
 
 15. <a id="source-15"></a> [Claude profile relocation](claude-auth.md) — launch paths, native helper, import and manual-exec boundary.
 16. <a id="source-16"></a> [Box skills](box-skills.md) — discovery links and separate mount sources.

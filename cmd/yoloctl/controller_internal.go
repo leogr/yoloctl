@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/leogr/yoloctl/internal/accountstate"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/boxskills"
@@ -171,6 +172,15 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		ctx = context.WithValue(ctx, controllerLaunchCandidateKey{}, candidate)
 	}
 	switch args[0] {
+	case accountstate.GuestAction:
+		// One account-storage request. It needs no controller context: a
+		// fresh space initializes its disk with it before any exists.
+		if err := accountstate.ServeGuest(os.Stdin, os.Stdout); err != nil {
+			// Never print the request, its data or native file contents.
+			_, _ = fmt.Fprintln(os.Stderr, "account storage operation failed:", err)
+			return execStatusReported{err}
+		}
+		return nil
 	case "restore-store":
 		return restoreNativeSpace(ctx, os.Stdin)
 	case "deploy":

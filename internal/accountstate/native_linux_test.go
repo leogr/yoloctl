@@ -3,7 +3,6 @@ package accountstate
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,33 +19,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
-
-// parityDriver runs guest.py's run on one request with findmnt and root
-// ownership substituted exactly as testdata/test_guest.py substitutes them.
-// It is the oracle the native route is compared with; it runs only here.
-const parityDriver = `
-import importlib.util, json, os, sys
-from unittest.mock import patch
-sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location('guest', sys.argv[1])
-guest = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(guest)
-req = json.load(sys.stdin)
-fs = req.pop('fs')
-owned = []
-real = os.chown
-def chown(path, uid, gid, **kw):
-    owned.append([path, uid, gid])
-    return real(path, os.getuid(), os.getgid(), **kw)
-with patch.object(guest.subprocess, 'check_output', return_value=json.dumps({'filesystems': [fs]}).encode()), \
-     patch.object(guest.os, 'chown', side_effect=chown):
-    try:
-        out = {'ok': True, 'uuid': guest.run(req).get('uuid', '')}
-    except Exception as exc:
-        out = {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)}
-out['owned'] = owned
-print(json.dumps(out))
-`
 
 type parityFS struct {
 	FSType string `json:"fstype"`
@@ -65,7 +37,7 @@ const parityID = "0123456789abcdef0123456789abcdef"
 
 // parityDisk is a disposable account disk: its marker, its account-state
 // directory, and that directory standing in for the live bind, as in the
-// guest tests. setup then changes it for one case.
+// guest action's tests. setup then changes it for one case.
 func parityDisk(t *testing.T, setup func(t *testing.T, disk string)) (disk, root string) {
 	t.Helper()
 	disk = t.TempDir()
@@ -119,29 +91,28 @@ func parityRequest(action, disk, root string) Request {
 		UID: 1234, GID: 5678}
 }
 
+// runParityGuest runs the private guest action's implementation on one
+// request with the mount check and root ownership substituted as the native
+// route's are.
 func runParityGuest(t *testing.T, req Request, mount parityFS) parityOutcome {
 	t.Helper()
-	body, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(body, &doc); err != nil {
-		t.Fatal(err)
-	}
-	doc["fs"] = mount
-	body, _ = json.Marshal(doc)
-	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", parityDriver, "guest.py")
-	cmd.Stdin = bytes.NewReader(body)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	raw, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("guest oracle: %v: %s", err, stderr.String())
+	oldMount, oldChown := nativeMountedExt4At, nativeChown
+	t.Cleanup(func() { nativeMountedExt4At, nativeChown = oldMount, oldChown })
+	nativeMountedExt4At = func(int, string) (string, error) {
+		if mount.FSType != "ext4" || mount.UUID == "" {
+			return "", errNativeNotExt4
+		}
+		return mount.UUID, nil
 	}
 	var out parityOutcome
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatalf("guest oracle reply %q: %v", raw, err)
+	nativeChown = func(fd int, name string, uid, gid, flags int) error {
+		out.Owned = append(out.Owned, []any{name, float64(uid), float64(gid)})
+		return unix.Fchownat(fd, name, os.Getuid(), os.Getgid(), flags)
+	}
+	result, err := runGuest(req)
+	out.OK, out.UUID = err == nil, result.UUID
+	if err != nil {
+		out.Error = err.Error()
 	}
 	return out
 }
@@ -169,13 +140,10 @@ func runParityNative(t *testing.T, req Request, mount parityFS) parityOutcome {
 	return out
 }
 
-// The native verify and mkdir give guest.py's outcome on the same disk:
-// success and UUID or failure, the same tree afterwards, and the same
+// The native verify and mkdir give the guest action's outcome on the same
+// disk: success and UUID or failure, the same tree afterwards, and the same
 // ownership requested for what they create.
-func TestNativeAccountStorageMatchesTheGuestHelper(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("the guest helper oracle needs python3")
-	}
+func TestNativeAccountStorageMatchesTheGuestAction(t *testing.T) {
 	ext4 := parityFS{FSType: "ext4", UUID: "native-uuid"}
 	symlink := func(name, target string) func(*testing.T, string) {
 		return func(t *testing.T, disk string) {
@@ -275,7 +243,7 @@ func TestNativeAccountStorageMatchesTheGuestHelper(t *testing.T) {
 				guest, native := run(false), run(true)
 				if guest.OK != native.OK || guest.UUID != native.UUID || !slices.Equal(guest.Tree, native.Tree) ||
 					fmt.Sprint(guest.Owned) != fmt.Sprint(native.Owned) {
-					t.Fatalf("guest helper: ok %t uuid %q %s owned %v tree %q\nnative:       ok %t uuid %q %s owned %v tree %q",
+					t.Fatalf("guest action: ok %t uuid %q %s owned %v tree %q\nnative:       ok %t uuid %q %s owned %v tree %q",
 						guest.OK, guest.UUID, guest.Error, guest.Owned, guest.Tree, native.OK, native.UUID, native.Error, native.Owned, native.Tree)
 				}
 			})
@@ -327,21 +295,32 @@ func TestNativeAccountStorageReleasesItsCaller(t *testing.T) {
 }
 
 // Inside the native controller, verify and mkdir take the native route and
-// select no guest command; every other action, and every call outside the
-// controller, keeps the guest helper.
+// select no guest command; every other action starts the running build's own
+// guest action directly. Every call outside the controller runs the space's
+// installed companion through the VM adapter and sudo.
 func TestNativeControllerRoutesOnlyVerifyAndMkdir(t *testing.T) {
 	const child = "YOLOCTL_TEST_NATIVE_ACCOUNT_ROUTE"
-	selected := 0
-	old := accountStateCommand
-	t.Cleanup(func() { accountStateCommand = old })
-	accountStateCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+	selected, self := 0, 0
+	old, oldSelf := accountStateCommand, nativeGuestCommand
+	t.Cleanup(func() { accountStateCommand, nativeGuestCommand = old, oldSelf })
+	accountStateCommand = func(ctx context.Context, space string, args ...string) *exec.Cmd {
+		if space != "fixture" || !slices.Equal(args, []string{"sudo", "/opt/yoloctl/bin/yoloctl", "controller-internal", "account-state"}) {
+			t.Fatalf("host command %s %q", space, args)
+		}
 		selected++
+		return exec.CommandContext(ctx, "false")
+	}
+	nativeGuestCommand = func(ctx context.Context) *exec.Cmd {
+		self++
 		return exec.CommandContext(ctx, "false")
 	}
 	id := strings.Repeat("a", 32)
 	if os.Getenv(child) == "" {
-		if _, err := ExecuteForDisk(t.Context(), "fixture", id, "uuid", 1000, 1000, Request{Action: "mkdir", Account: "personal", Agent: "codex"}); err == nil || selected != 1 {
-			t.Fatalf("a host mkdir left the guest helper: %v after %d commands", err, selected)
+		if _, err := ExecuteForDisk(t.Context(), "fixture", id, "uuid", 1000, 1000, Request{Action: "mkdir", Account: "personal", Agent: "codex"}); err == nil || selected != 1 || self != 0 {
+			t.Fatalf("a host mkdir left the installed companion: %v after %d/%d commands", err, selected, self)
+		}
+		if cmd := oldSelf(t.Context()); cmd.Path != "/proc/self/exe" || !slices.Equal(cmd.Args, []string{"/proc/self/exe", "controller-internal", "account-state"}) {
+			t.Fatalf("the native guest command is %q %q", cmd.Path, cmd.Args)
 		}
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestNativeControllerRoutesOnlyVerifyAndMkdir$")
 		cmd.Env = append(os.Environ(), child+"=1")
@@ -367,12 +346,12 @@ func TestNativeControllerRoutesOnlyVerifyAndMkdir(t *testing.T) {
 	} {
 		// The fixture has no account disk: the native route reports the
 		// missing mount itself, without a guest command.
-		if _, err := ExecuteForDisk(t.Context(), "fixture", id, "uuid", 1000, 1000, tc.req); err == nil || !strings.HasPrefix(err.Error(), tc.prefix) || selected != 0 {
-			t.Fatalf("%s: %v after %d guest commands", tc.req.Action, err, selected)
+		if _, err := ExecuteForDisk(t.Context(), "fixture", id, "uuid", 1000, 1000, tc.req); err == nil || !strings.HasPrefix(err.Error(), tc.prefix) || selected+self != 0 {
+			t.Fatalf("%s: %v after %d/%d guest commands", tc.req.Action, err, selected, self)
 		}
 	}
-	if _, err := ExecuteForDisk(t.Context(), "fixture", id, "uuid", 1000, 1000, Request{Action: "list", Account: "personal"}); err == nil || selected != 1 {
-		t.Fatalf("list left the guest helper: %v after %d commands", err, selected)
+	if _, err := ExecuteForDisk(t.Context(), "fixture", id, "uuid", 1000, 1000, Request{Action: "list", Account: "personal"}); err == nil || self != 1 || selected != 0 {
+		t.Fatalf("list left the running build's guest action: %v after %d/%d commands", err, selected, self)
 	}
 	// Another space is refused before any disk I/O, as the command route
 	// refuses it.
@@ -380,10 +359,10 @@ func TestNativeControllerRoutesOnlyVerifyAndMkdir(t *testing.T) {
 	oldMount := nativeMountedExt4At
 	t.Cleanup(func() { nativeMountedExt4At = oldMount })
 	nativeMountedExt4At = func(int, string) (string, error) { opened = true; return "uuid", nil }
-	for _, action := range []string{"verify", "mkdir"} {
+	for _, action := range []string{"verify", "mkdir", "list"} {
 		_, err := ExecuteForDisk(t.Context(), "other", id, "uuid", 1000, 1000, Request{Action: action, Account: "personal", Agent: "codex"})
-		if err == nil || !strings.Contains(err.Error(), `controller is scoped to space "fixture", not "other"`) || opened || selected != 1 {
-			t.Fatalf("%s for another space: %v (disk read %t, %d guest commands)", action, err, opened, selected)
+		if err == nil || !strings.Contains(err.Error(), `controller is scoped to space "fixture", not "other"`) || opened || selected+self != 1 {
+			t.Fatalf("%s for another space: %v (disk read %t, %d/%d guest commands)", action, err, opened, selected, self)
 		}
 	}
 }

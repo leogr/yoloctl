@@ -1,6 +1,6 @@
 # Data disk usage by account and agent
 
-Verification: `e6d57fc8a32e3af8e4393963960c35be223994d8` and accompanying changes.
+Verification: `e6d57fc8a32e3af8e4393963960c35be223994d8` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
 
 [FACT] `space storage [SPACE] --disk data [--json]` sends `space.storage`
 with the single flag `disk=data`. The controller accepts no flag (the system
@@ -77,10 +77,10 @@ No live VM measurement is established by them. [16](#source-16)
 
 1. <a id="source-1"></a> [Selection](../../cmd/yoloctl/space_storage_data.go#L54-L67) — `dataStorageView`, `parseSpaceStorageFlags`; dispatch in `controller_views.go` at L289–L297.
 2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_storage.go#L482-L524) — `--disk` validation, data request and rendering; help at L436–L443; completion in `completion.go` at L242.
-3. <a id="source-3"></a> [Host-only entry](../../cmd/yoloctl/controller_internal.go#L139) — `space.storage` has no box scope.
+3. <a id="source-3"></a> [Host-only entry](../../cmd/yoloctl/controller_internal.go#L140) — `space.storage` has no box scope.
 4. <a id="source-4"></a> [Non-Linux stub](../../cmd/yoloctl/space_storage_data_other.go#L12) — `runDataStorageView`.
 5. <a id="source-5"></a> [Source](../../cmd/yoloctl/space_storage_data_linux.go#L22-L72) — `accountStateDir`, `nativeDataStorageSource` from `spaceenv.Current`.
-6. <a id="source-6"></a> [Physical tree](../../internal/accountstate/guest.py#L312-L325) — `account-state` on the disk and its bind; `AccountStateRoot` in `layout.go` at L428.
+6. <a id="source-6"></a> [Physical tree](../../internal/accountstate/guest_linux.go#L120-L172) — `account-state` on the disk and its bind (`openGuestAccountState`, `bindAccountState`); `AccountStateRoot` in `layout.go` at L428.
 7. <a id="source-7"></a> [Declaration paths](../../internal/layout/layout.go#L335-L402) — `SpaceConfigPath`, `BoxesDir`, `AccountsDir`; `ConfigDir` checked in `spaceenv/trusted.go` at L64–L65.
 8. <a id="source-8"></a> [Enumeration](../../cmd/yoloctl/space_storage_data_linux.go#L273-L400) — `subdirs`, `leaves`, `leaf`, `declarationTrees`.
 9. <a id="source-9"></a> [Walker](../../cmd/yoloctl/space_storage_data_linux.go#L82-L271) — `dataStatAt`, `dataOpenAt`, errors, the checked `stat`/`open`, `dirNames`, `entry`.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -35,7 +36,7 @@ func selectedAccountVerification(t *testing.T, ctx context.Context, script strin
 	t.Helper()
 	original := accountStateCommand
 	accountStateCommand = func(selected context.Context, space string, args ...string) *exec.Cmd {
-		if space != "fixture" || len(args) != 4 || args[0] != "sudo" || args[1] != "python3" || args[2] != "-c" || args[3] != guestScript {
+		if space != "fixture" || !slices.Equal(args, []string{"sudo", "/opt/yoloctl/bin/yoloctl", "controller-internal", "account-state"}) {
 			t.Fatal("verification changed selected adapter/command")
 		}
 		// The verifier runs under its caller's context: a direct host call

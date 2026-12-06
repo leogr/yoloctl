@@ -4,9 +4,9 @@ package accountstate
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"fmt"
+	"os/exec"
 	"path"
 	"strings"
 
@@ -14,13 +14,23 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmbinary"
 )
 
-//go:embed guest.py
-var guestScript string
+// GuestAction is the private VM-root action of the yoloctl companion that
+// serves one account-storage request (ServeGuest).
+const GuestAction = "account-state"
 
-// Private selected-command seam; production retains the shared VM adapter.
-var accountStateCommand = vmhost.ShellCommand
+// Private selected-command seams. A host reaches the space's installed
+// companion through the shared VM adapter and sudo; a native process is
+// already VM root and starts its own running build directly, even when the
+// installed one was replaced since it started.
+var (
+	accountStateCommand = vmhost.ShellCommand
+	nativeGuestCommand  = func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, "/proc/self/exe", "controller-internal", GuestAction)
+	}
+)
 
 type Request struct {
 	Action  string `json:"action"`
@@ -115,28 +125,32 @@ func ExecuteForDisk(ctx context.Context, space, id, uuid string, uid, gid int, r
 	req.Root, _ = layout.AccountStateRoot()
 	req.UID, req.GID = uid, gid
 	// The native controller verifies its storage and creates account leaves
-	// itself; every other caller and action keeps the guest helper.
-	if spaceenv.Native() && nativeAction(req.Action) {
+	// itself; every other caller and action runs the private guest action.
+	var cmd *exec.Cmd
+	if spaceenv.Native() {
 		// The controller serves only its own space, as its command route
 		// requires, before any disk I/O.
-		err := spaceenv.RequireSpace(space)
-		var result Result
-		if err == nil {
-			result, err = executeNative(ctx, req)
+		if err := spaceenv.RequireSpace(space); err != nil {
+			return Result{}, err
 		}
-		if err == nil {
-			return result, nil
+		if nativeAction(req.Action) {
+			result, err := executeNative(ctx, req)
+			if err == nil {
+				return result, nil
+			}
+			if req.Action == "verify" {
+				return Result{}, fmt.Errorf("space %s native account verification: account storage operation failed: %w", space, err)
+			}
+			return Result{}, fmt.Errorf("space %s native account state: account storage operation failed: %w", space, err)
 		}
-		if req.Action == "verify" {
-			return Result{}, fmt.Errorf("space %s native account verification: account storage operation failed: %w", space, err)
-		}
-		return Result{}, fmt.Errorf("space %s native account state: account storage operation failed: %w", space, err)
+		cmd = nativeGuestCommand(ctx)
+	} else {
+		cmd = accountStateCommand(ctx, space, "sudo", vmbinary.Path, "controller-internal", GuestAction)
 	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return result, err
 	}
-	cmd := accountStateCommand(ctx, space, "sudo", "python3", "-c", guestScript)
 	cmd.Stdin = bytes.NewReader(body)
 	if req.Action == "verify" {
 		result, err := runAccountVerification(ctx, cmd)

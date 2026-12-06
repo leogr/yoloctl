@@ -95,7 +95,7 @@ the session section. [8](#source-8) [9](#source-9) [11](#source-11) [12](#source
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L172) — `recipeSessionPrecheck`, `recipeAttachResult`; `recipeBoxFields` reads `verifiedLaunch`.
 2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L631) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L134) — `validateChatAttachCommand`, `errExactSessionChanged`, `ExactSessionRefusalKey`, `chatAttachNamesRoom`.
-4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L706) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
+4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L716) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L89) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L120) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
 7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L432) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.

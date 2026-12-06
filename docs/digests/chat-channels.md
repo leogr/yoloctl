@@ -133,7 +133,7 @@ Separate opt-in tests against real AIRC binaries are summarized in
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60) — command construction, immutable resolution, catalog refresh.
 2. <a id="source-2"></a> [Controller](../../cmd/yoloctl/chat_channels_runtime.go#L22) — strict requests, authority, apply transaction.
-3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L44) — `controllerOperations`, channel dispatcher.
+3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L45) — `controllerOperations`, channel dispatcher.
 4. <a id="source-4"></a> [Catalog](../../internal/managedchat/channels.go#L85-L143) — validation, mutation (L300), enrollment (L283) and remapping (L265).
 5. <a id="source-5"></a> [Native regressions](../../internal/managedchat/channels_test.go#L21) — legacy, ACL, interruption and publication.
 6. <a id="source-6"></a> [Rendering](../../internal/managedchat/render.go#L209) — `buildRender`, `renderChannels`.
