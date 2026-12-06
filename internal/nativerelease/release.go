@@ -3,8 +3,6 @@
 package nativerelease
 
 import (
-	_ "embed"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 )
@@ -43,21 +41,19 @@ func (r Release) ManifestURL(arch string) (string, error) {
 
 func (r Release) MetadataPath() string { return r.Binary + ".json" }
 
-//go:embed install.py
-var installer string
+const InstallerContextFile = "yoloctl-native-release-install"
 
-// InstallArgs returns a bounded, controller-owned maintenance program. Python
-// isolated mode ignores user imports and PYTHON* environment variables. The
-// downloaded binary is verified and installed, never executed here.
-func (r Release) InstallArgs() []string {
-	b, _ := json.Marshal(r)
-	return []string{"/usr/bin/python3", "-I", "-c", installer, string(b)}
+const imageInstaller = "/usr/local/libexec/yoloctl/native-release-install"
+
+// InstallArgs invokes the mounted program using only the reviewed distribution data.
+func (r Release) InstallArgs(installer string) []string {
+	body, _ := json.Marshal(r)
+	return []string{installer, string(body)}
 }
 
-// Dockerfile installs through the same program used for runtime maintenance.
-// Base64 keeps source newlines out of Dockerfile's instruction parser.
-func (r Release) Dockerfile() string {
-	b, _ := json.Marshal(r)
-	return fmt.Sprintf("RUN /usr/bin/python3 -I -c 'import base64; exec(base64.b64decode(\"%s\"))' '%s'\nRUN chown -R sandbox:sandbox /home/sandbox/.local\n",
-		base64.StdEncoding.EncodeToString([]byte(installer)), string(b))
+// Dockerfile includes the selected context file's digest in the recipe identity.
+func (r Release) Dockerfile(digest string) string {
+	argv, _ := json.Marshal(r.InstallArgs(imageInstaller))
+	return fmt.Sprintf("# native release installer sha256: %s\nCOPY --chmod=0755 %s %s\nRUN %s\nRUN chown -R sandbox:sandbox /home/sandbox/.local\n",
+		digest, InstallerContextFile, imageInstaller, argv)
 }

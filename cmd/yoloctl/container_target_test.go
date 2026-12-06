@@ -66,6 +66,9 @@ sys.exit(97)
 const wantAgentMaintenancePath = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 func TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer(t *testing.T) {
+	before := inspectNativeInstaller
+	t.Cleanup(func() { inspectNativeInstaller = before })
+	inspectNativeInstaller = func(*container.Details) (bool, error) { return true, nil }
 	id := strings.Repeat("f", 64)
 	valid := `[{"Id":"c1` + strings.Repeat("0", 62) + `","Name":"peer"},{"Id":"` + id + `","Name":"c1"}]`
 	operations := map[string]func(*container.Client, string) error{
@@ -119,8 +122,14 @@ func TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer(t *testing.T) 
 					t.Fatal(err)
 				}
 				if state == "name" {
-					if len(got) != 2 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "c1"}) {
+					if len(got) == 0 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", "c1"}) {
 						t.Fatal("maintenance lookup missing or repeated", got)
+					}
+					got = got[1:]
+				}
+				if op == "native-install" {
+					if len(got) != 2 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
+						t.Fatal("native installer must verify the exact container's program set", got)
 					}
 					got = got[1:]
 				}

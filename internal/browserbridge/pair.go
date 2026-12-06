@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -18,6 +19,9 @@ const bridgeName = "browser-bridge"
 const shimName = "open-url"
 const imageName = "image-paste"
 const agyName = "agy-launch"
+
+// NativeReleaseInstallName is the native updater in the mounted program set.
+const NativeReleaseInstallName = "native-release-install"
 
 // ObserveName is the agent reporter. Each observe feature links its own
 // entry points under /usr/local/libexec/yoloctl to it.
@@ -29,18 +33,20 @@ type artifact struct {
 	Shim       string `json:"shim_sha256"`
 	ImagePaste string `json:"image_paste_sha256,omitempty"`
 	// Observe is absent from a set published before the reporter joined it.
-	Observe   string `json:"observe_sha256,omitempty"`
-	AgyLaunch string `json:"agy_launch_sha256,omitempty"`
+	Observe              string `json:"observe_sha256,omitempty"`
+	AgyLaunch            string `json:"agy_launch_sha256,omitempty"`
+	NativeReleaseInstall string `json:"native_release_install_sha256,omitempty"`
 }
 
 type pair struct {
-	identity string
-	bridge   []byte
-	shim     []byte
-	image    []byte
-	observe  []byte
-	agy      []byte
-	record   []byte
+	identity             string
+	bridge               []byte
+	shim                 []byte
+	image                []byte
+	observe              []byte
+	agy                  []byte
+	nativeReleaseInstall []byte
+	record               []byte
 }
 
 var selected = sync.OnceValue(loadPackagedPair)
@@ -85,7 +91,14 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(agy) == 0 || info.AgyLaunch != digest(agy) {
 		return pair{}, errors.New("agy launcher differs from its build receipt")
 	}
-	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, record: record}
+	installer, err := fs.ReadFile(files, "embedded/"+arch+"/"+NativeReleaseInstallName)
+	if err != nil {
+		return pair{}, err
+	}
+	if len(installer) == 0 || info.NativeReleaseInstall != digest(installer) {
+		return pair{}, errors.New("native release installer differs from its build receipt")
+	}
+	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, nativeReleaseInstall: installer, record: record}
 	if info.ImagePaste != "" {
 		result.image, err = fs.ReadFile(files, "embedded/"+arch+"/"+imageName)
 		if err != nil {
@@ -114,6 +127,9 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 	if manifest.Compiler == "" || info.Target != want || !isDigest(info.Bridge) || !isDigest(info.Shim) ||
 		info.Observe != "" && !isDigest(info.Observe) {
 		return artifact{}, "", errors.New("browser peer receipt omits the selected architecture or executable hashes")
+	}
+	if info.NativeReleaseInstall != "" && !isDigest(info.NativeReleaseInstall) {
+		return artifact{}, "", errors.New("box program receipt has an invalid native release installer hash")
 	}
 	if info.AgyLaunch != "" && !isDigest(info.AgyLaunch) {
 		return artifact{}, "", errors.New("box program receipt has an invalid agy launcher hash")
@@ -156,4 +172,22 @@ func Source() string {
 		return ""
 	}
 	return path.Join(InstallRoot, current.pair.identity)
+}
+
+// NativeReleaseInstaller returns the current companion's verified build-context bytes.
+func NativeReleaseInstaller() ([]byte, error) {
+	current := selected()
+	if current.err != nil {
+		return nil, current.err
+	}
+	return slices.Clone(current.pair.nativeReleaseInstall), nil
+}
+
+// NativeReleaseInstallerDigest identifies the bytes selected for the image build.
+func NativeReleaseInstallerDigest() string {
+	current := selected()
+	if current.err != nil {
+		return "unavailable"
+	}
+	return digest(current.pair.nativeReleaseInstall)
 }

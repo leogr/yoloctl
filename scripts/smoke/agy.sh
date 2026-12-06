@@ -29,6 +29,10 @@ smoke_info "building latest native agy and inspecting managed version metadata"
 	--features yolo.space.operator --workdir-mode ephemeral --no-attach --no-autoupdate
 in_box() { "$YOLOCTL" box exec "$BOX" --space "$SMOKE_SPACE" -- "$@"; }
 version="$(in_box agy --version)"
+# The image build and mounted updater use the same installer bytes.
+in_box cmp /usr/local/libexec/yoloctl/native-release-install /opt/yoloctl/box-programs/native-release-install
+"$YOLOCTL" agent update agy --space "$SMOKE_SPACE" --agentbox "$BOX" --force
+version="$(in_box agy --version)"
 in_box python3 -c '
 import json, os, pathlib, sys
 p = pathlib.Path("/home/sandbox/.local/share/yoloctl/agy/agy.json")

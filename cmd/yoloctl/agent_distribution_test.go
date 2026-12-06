@@ -50,7 +50,7 @@ func TestNativeMaintenanceUsesSandboxAndNeverRunsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := nativeInstallArgs("native-box", r)
-	want := []string{"sudo", "nerdctl", "exec", "--user", "sandbox", "--env", wantAgentMaintenancePath, "native-box", "/usr/bin/python3", "-I", "-c"}
+	want := []string{"sudo", "nerdctl", "exec", "--user", "sandbox", "--env", wantAgentMaintenancePath, "native-box", "/opt/yoloctl/box-programs/native-release-install"}
 	if !slices.Equal(args[:len(want)], want) {
 		t.Fatalf("unsafe native maintenance argv prefix: %v", args[:len(want)])
 	}
@@ -182,4 +182,18 @@ func TestAgentRegistryCancellationStopsDial(t *testing.T) {
 			t.Fatal("dial continued after the request was canceled")
 		}
 	})
+}
+
+func TestNativeInstallMissingSetGivesRecreateRemedy(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"native-box"}]`)
+	err := installAgentLatest(t.Context(), c, id, "native-box", &agentprofile.Profile{NativeRelease: "antigravity"})
+	if !errors.Is(err, errNativeInstallerAbsent) || !strings.Contains(err.Error(), "yoloctl box recreate native-box --space "+c.Env()) ||
+		!strings.Contains(err.Error(), "removes files stored only in the container") {
+		t.Fatalf("pre-set native installer outcome: %v", err)
+	}
+	got := calls()
+	if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
+		t.Fatalf("an absent installer must not execute a command: %v", got)
+	}
 }

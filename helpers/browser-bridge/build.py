@@ -16,6 +16,7 @@ ROOT = CRATE.parents[1]
 IMAGE_PASTE = ROOT / "helpers/image-paste"
 OBSERVE = ROOT / "helpers/agent-observe"
 AGY = ROOT / "helpers/agy-launch"
+NATIVE_RELEASE = ROOT / "helpers/native-release-install"
 PACKAGED = ROOT / "internal/browserbridge/embedded"
 PINS = ROOT / "third_party/openshell/pins.json"
 REMAP = ROOT / "helpers/openshell-rust/rustc-remap.py"
@@ -27,7 +28,7 @@ def digest(data):
 
 def source_inputs():
     paths = [CRATE / "build.py", PINS, REMAP]
-    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY):
+    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE):
         paths.extend([crate / "Cargo.toml", crate / "Cargo.lock", *crate.glob("src/**/*.rs")])
     return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in sorted(paths)}
 
@@ -38,7 +39,9 @@ def build(work, fixture_out=None):
     paste = work / "paste"
     observe = work / "observe"
     agy = work / "agy"
-    for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe), (AGY, agy)):
+    installer = work / "native-release-install"
+    for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe),
+                          (AGY, agy), (NATIVE_RELEASE, installer)):
         shutil.copytree(crate / "src", staged / "src")
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copyfile(crate / name, staged / name)
@@ -77,13 +80,25 @@ def build(work, fixture_out=None):
             command.extend(["--features", "fixture"])
         subprocess.run(command, cwd=source, env=env, stdout=sys.stderr, check=True)
         subprocess.run(build_cmd, cwd=paste, env=env, stdout=sys.stderr, check=True)
+        # TLS uses ring's C and assembly sources. Use the same pinned
+        # cross-toolchain that builds the OpenShell Rust helper.
+        native_build = [cargo, "zigbuild", "--release", "--locked", "--target", target]
+        subprocess.run(native_build, cwd=installer, env=env, stdout=sys.stderr, check=True)
         if fixture_out is not None:
-            for name in ("open-url", "browser-bridge", "image-paste"):
+            for name in ("open-url", "browser-bridge", "image-paste", "native-release-install"):
                 shutil.copy2(stage / name, fixture_out / name)
+            output = subprocess.check_output(
+                [*native_build, "--tests", "--message-format=json"],
+                cwd=installer, env=env, text=True)
+            for line in output.splitlines():
+                event = json.loads(line)
+                if event.get("executable") and event["profile"]["test"]:
+                    shutil.copy2(event["executable"], fixture_out / "native-release-install-tests")
             return
         subprocess.run([*build_cmd, "--bin", "agent-observe"],
                        cwd=observe, env=env, stdout=sys.stderr, check=True)
         subprocess.run(build_cmd, cwd=agy, env=env, stdout=sys.stderr, check=True)
+        native = (stage / "native-release-install").read_bytes()
         launcher = (stage / "agy-launch").read_bytes()
         shim, bridge = (stage / "open-url").read_bytes(), (stage / "browser-bridge").read_bytes()
         image = (stage / "image-paste").read_bytes()
@@ -92,12 +107,14 @@ def build(work, fixture_out=None):
                                       "bridge_sha256": digest(bridge),
                                       "image_paste_sha256": digest(image),
                                       "observe_sha256": digest(reporter),
-                                      "agy_launch_sha256": digest(launcher)}
+                                      "agy_launch_sha256": digest(launcher),
+                                      "native_release_install_sha256": digest(native)}
         payloads[f"{arch}/browser-bridge"] = bridge
         payloads[f"{arch}/open-url"] = shim
         payloads[f"{arch}/image-paste"] = image
         payloads[f"{arch}/agent-observe"] = reporter
         payloads[f"{arch}/agy-launch"] = launcher
+        payloads[f"{arch}/native-release-install"] = native
     return receipt, payloads
 
 

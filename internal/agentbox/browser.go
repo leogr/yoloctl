@@ -61,8 +61,13 @@ func HostProgramsReady(details *container.Details) HostPrograms {
 }
 
 func browserMountSource(details *container.Details) string {
+	source, _ := inspectedProgramSource(details)
+	return source
+}
+
+func inspectedProgramSource(details *container.Details) (string, error) {
 	if details == nil {
-		return ""
+		return "", fmt.Errorf("box program mounts are unavailable")
 	}
 	var source string
 	for _, mount := range details.Mounts {
@@ -70,12 +75,21 @@ func browserMountSource(details *container.Details) string {
 		if chatTargetsOverlap(target, browserbridge.Mount) {
 			if source != "" || mount.Destination != browserbridge.Mount ||
 				!mount.ReadOnly || !browserbridge.IsSource(mount.Source) {
-				return ""
+				return "", fmt.Errorf("unexpected mount at %s overlaps the managed program set", mount.Destination)
 			}
 			source = mount.Source
 		}
 	}
-	return source
+	return source, nil
+}
+
+// NativeReleaseInstallerReady distinguishes pre-set boxes from failed set verification.
+func NativeReleaseInstallerReady(details *container.Details) (bool, error) {
+	source, err := inspectedProgramSource(details)
+	if err != nil || source == "" {
+		return false, err
+	}
+	return browserbridge.BoundNativeReleaseInstaller(source)
 }
 
 // A legacy declaration may itself have bound this destination. Only mounts

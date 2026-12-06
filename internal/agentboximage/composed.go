@@ -139,7 +139,7 @@ func EnsureComposedImage(ctx context.Context, c Client, base string, candidates 
 	} else {
 		notice(ctx, opts.Notice, "composed image %s not present in space; building from %s + features (this may take several minutes)", ref, base)
 	}
-	files, err := opts.FeaturePlan.BuildFiles(ctx)
+	files, err := FeatureBuildFiles(ctx, candidates, opts.FeaturePlan)
 	if err != nil {
 		return "", err
 	}

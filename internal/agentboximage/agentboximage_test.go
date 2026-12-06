@@ -11,9 +11,11 @@ import (
 
 	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/nativerelease"
+	"github.com/leogr/yoloctl/internal/ocifeature"
 )
 
 func TestAgentboxContextExists(t *testing.T) {
@@ -78,10 +80,11 @@ type fakeClient struct {
 }
 
 type fakeBuild struct {
-	Tag        string
-	NoCache    bool
-	BuildArgs  map[string]string
-	Dockerfile string
+	Tag             string
+	NoCache         bool
+	BuildArgs       map[string]string
+	Dockerfile      string
+	NativeInstaller []byte
 }
 
 func (f *fakeClient) ImagePresent(_ context.Context, ref string) (bool, error) {
@@ -93,6 +96,7 @@ func (f *fakeClient) ImagePresent(_ context.Context, ref string) (bool, error) {
 
 func (f *fakeClient) Build(_ context.Context, opts container.BuildOptions) error {
 	var dockerfile string
+	var nativeInstaller []byte
 	if opts.ContextTar != nil {
 		tr := tar.NewReader(opts.ContextTar)
 		for {
@@ -110,12 +114,18 @@ func (f *fakeClient) Build(_ context.Context, opts container.BuildOptions) error
 				}
 				dockerfile = string(raw)
 			}
+			if h.Name == nativerelease.InstallerContextFile {
+				nativeInstaller, err = io.ReadAll(tr)
+				if err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if f.buildErr != nil {
 		return f.buildErr
 	}
-	f.builds = append(f.builds, fakeBuild{Tag: opts.Tag, NoCache: opts.NoCache, BuildArgs: opts.BuildArgs, Dockerfile: dockerfile})
+	f.builds = append(f.builds, fakeBuild{Tag: opts.Tag, NoCache: opts.NoCache, BuildArgs: opts.BuildArgs, Dockerfile: dockerfile, NativeInstaller: nativeInstaller})
 	if f.imagesPresent == nil {
 		f.imagesPresent = map[string]bool{}
 	}
@@ -291,8 +301,32 @@ func TestProfileNativeReleaseMatchesFeature(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(recipe, release.Dockerfile()) {
+		if !strings.Contains(recipe, release.Dockerfile(browserbridge.NativeReleaseInstallerDigest())) {
 			t.Fatalf("profile %s installs a different native distribution from its updater", p.Name)
 		}
+	}
+}
+
+func TestNativeInstallerContextMatchesAcrossImageBuildRoutes(t *testing.T) {
+	installer, err := browserbridge.NativeReleaseInstaller()
+	if err != nil {
+		t.Skip("run make browser-embed to package the native installer")
+	}
+	candidates := []string{"agy"}
+	manual, err := FeatureBuildFiles(t.Context(), candidates, ocifeature.Plan{})
+	if err != nil || !bytes.Equal(manual[nativerelease.InstallerContextFile], installer) {
+		t.Fatalf("manual install context differs from packaged bytes: %v", err)
+	}
+	prepared, err := PrepareComposed(t.Context(), RefAgentbox, candidates, Options{})
+	if err != nil || !bytes.Equal(prepared.Recipe.Files[nativerelease.InstallerContextFile], installer) {
+		t.Fatalf("prepared context differs from packaged bytes: %v", err)
+	}
+	fake := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true}}
+	if _, err := EnsureComposedImage(t.Context(), fake, RefAgentbox, candidates, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.builds) != 1 || !bytes.Equal(fake.builds[0].NativeInstaller, installer) ||
+		!strings.Contains(fake.builds[0].Dockerfile, browserbridge.NativeReleaseInstallerDigest()) {
+		t.Fatal("direct composition omitted the selected installer bytes or recipe digest")
 	}
 }

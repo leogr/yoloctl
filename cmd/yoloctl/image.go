@@ -411,7 +411,7 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 			if err := ensureSpaceRunning(cmd.Context(), spaceName); err != nil {
 				return fmt.Errorf("ensure space %s: %w", spaceName, err)
 			}
-			files, err := plan.BuildFiles(cmd.Context())
+			files, err := agentboximage.FeatureBuildFiles(cmd.Context(), featureNames, plan)
 			if err != nil {
 				return err
 			}

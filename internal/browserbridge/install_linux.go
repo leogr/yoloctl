@@ -56,6 +56,12 @@ func Compatible(source string) (browser, imagePaste bool) {
 	return bound.matches(current.pair), bound.matchesImage(current.pair)
 }
 
+// BoundNativeReleaseInstaller inspects the bound set's own verified receipt.
+func BoundNativeReleaseInstaller(source string) (bool, error) {
+	info, err := readBoundPeers(source)
+	return info.NativeReleaseInstall != "", err
+}
+
 func readBoundPeers(source string) (artifact, error) {
 	if !IsSource(source) || !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
 		return artifact{}, errors.New("browser peers require a managed bound set and the native root controller")
@@ -109,6 +115,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 	}
 	if info.AgyLaunch != "" {
 		if err := verifyPeerHash(fd, agyName, info.AgyLaunch, uid, gid); err != nil {
+			return artifact{}, err
+		}
+	}
+	if info.NativeReleaseInstall != "" {
+		if err := verifyPeerHash(fd, NativeReleaseInstallName, info.NativeReleaseInstall, uid, gid); err != nil {
 			return artifact{}, err
 		}
 	}
@@ -177,6 +188,9 @@ func (p pair) members() []member {
 		{bridgeName, 0o555, p.bridge},
 		{"manifest.json", 0o444, p.record},
 		{shimName, 0o555, p.shim},
+	}
+	if len(p.nativeReleaseInstall) != 0 {
+		members = append(members, member{NativeReleaseInstallName, 0o555, p.nativeReleaseInstall})
 	}
 	if len(p.agy) != 0 {
 		members = append(members, member{agyName, 0o555, p.agy})

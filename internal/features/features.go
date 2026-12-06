@@ -181,7 +181,7 @@ var registry = map[string]Feature{
 	"agy": {
 		Name:                 "agy",
 		Description:          "Antigravity CLI (Google), installed from verified native releases",
-		Install:              &Install{Kind: InstallDockerfile, Dockerfile: agyInstallDockerfile()},
+		Install:              &Install{Kind: InstallDockerfile, render: agyInstallDockerfile},
 		RequiresCapabilities: []string{"network.agy"},
 	},
 	"gemini": {

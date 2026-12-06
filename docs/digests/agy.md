@@ -43,6 +43,13 @@ in `~/.gemini/antigravity-cli/settings.json`. A key alone does not select it.
 Google documents configuration migration from Gemini CLI to Antigravity.
 [1](#source-1) [10](#source-10) [11](#source-11)
 
+[FACT] The pinned Linux Rust installer is a member of the read-only box
+program set. agy image composition uses the same bytes from its build context
+and puts their digest in the recipe. Custom native-release profiles can use
+the updater from their mounted set without the agy feature. An older box
+without that member keeps its installed agent on automatic update and gets a
+recreation remedy on explicit update. [3](#source-3) [14](#source-14) [19](#source-19)
+
 [FACT] The agy image links its public `agy` to a static Rust launcher in the
 mounted box program set. It skips first-use setup for leading help, version,
 and update arguments, then replaces itself with the native agy with auto-update
@@ -95,14 +102,15 @@ or interactive terminal behavior; those require separate live validation. [5](#s
 6. <a id="source-6"></a> [Launcher](../../helpers/agy-launch/src/main.rs#L36-L125) — defaults and operator link.
 7. <a id="source-7"></a> [Policy golden](../../internal/agentbox/testdata/policy_golden/agy.yaml#L1) — complete compiled grants.
 8. <a id="source-8"></a> [Official amd64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json) — release 1.2.17 archive SHA512 beginning `d0ebe612f7cfc21c`; confined help/startup and synthetic-token probes against that artifact.
-9. <a id="source-9"></a> [Installer regressions](../../internal/nativerelease/install_test.py#L1) — corrupt hash, symlink member and foreign URL preservation.
+9. <a id="source-9"></a> [Installer regressions](../../helpers/native-release-install/test-install.py#L1) — corrupt hash, symlink member and foreign URL preservation.
 10. <a id="source-10"></a> [Official installation/auth guide](https://www.antigravity.google/docs/cli/install/) — remote login and API-key selection, accessed 2026-10-05.
 11. <a id="source-11"></a> [Official Gemini migration guide](https://www.antigravity.google/docs/cli/gcli-migration/) — configuration migration, accessed 2026-10-05.
 12. <a id="source-12"></a> [Official skills guide](https://www.antigravity.google/docs/skills/) — global `~/.gemini/antigravity-cli/skills`, accessed 2026-10-05.
 13. <a id="source-13"></a> [Isolated smoke](../../scripts/smoke/agy.sh#L1) — default synthetic checks and optional real personal OAuth/tool gate.
 
-14. <a id="source-14"></a> [Native installer](../../internal/nativerelease/install.py#L1) — verified download and atomic replacement.
+14. <a id="source-14"></a> [Native installer](../../helpers/native-release-install/src/main.rs#L102-L212) — verified download and atomic replacement.
 15. <a id="source-15"></a> [Lifecycle autoupdate](../../cmd/yoloctl/autoupdate.go#L18) — distribution dispatch.
 16. <a id="source-16"></a> [Launcher regression](../../helpers/agy-launch/src/main.rs#L168) — atomic first-use seed and preservation of existing settings.
-17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L5-L12) — the public symlink.
+17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L8-L15) — the public symlink.
 18. <a id="source-18"></a> [Program set](../../internal/browserbridge/pair.go#L51-L131) — `readPair`, `readReceipt` and receipt identity. Launcher evidence verified at 982646ba and accompanying changes.
+19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L115-L150) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.

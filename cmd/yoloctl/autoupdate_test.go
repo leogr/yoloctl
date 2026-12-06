@@ -143,3 +143,30 @@ with socket.socket(socket.AF_UNIX) as ready:
 		}
 	})
 }
+
+func TestNativeAutoUpdateWarnsOnceAndKeepsInstalledAgentWithoutHelper(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"old-agy"}]`)
+	wire, logger := captureCLIRecords(t)
+	updated := false
+	if err := updateAgentInRun(t.Context(), c, "old-agy", &agentprofile.Profile{NativeRelease: "antigravity"}, "9.0.0", &updated); err != nil || updated {
+		t.Fatalf("autoupdate should continue with the installed agent: updated=%v, err=%v", updated, err)
+	}
+	if err := logger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	warnings := 0
+	for _, record := range readCLIRecords(t, wire) {
+		if strings.Contains(record.Message, "program set has no native release installer") {
+			warnings++
+		}
+	}
+	if warnings != 1 {
+		t.Fatalf("got %d missing installer warnings", warnings)
+	}
+	for _, call := range calls() {
+		if slices.Contains(call, "/opt/yoloctl/box-programs/native-release-install") {
+			t.Fatalf("old box attempted a native install: %v", call)
+		}
+	}
+}

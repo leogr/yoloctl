@@ -16,7 +16,9 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/agent-observe"] = &fstest.MapFile{Data: observe}
 		agy := []byte("agy launcher for " + arch)
 		files["embedded/"+arch+"/"+agyName] = &fstest.MapFile{Data: agy}
-		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy)}
+		installer := []byte("native release installer for " + arch)
+		files["embedded/"+arch+"/"+NativeReleaseInstallName] = &fstest.MapFile{Data: installer}
+		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), NativeReleaseInstall: digest(installer)}
 	}
 	image := []byte("image-paste for amd64")
 	info := artifacts["amd64"]

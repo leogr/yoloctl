@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,7 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/callerhttp"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/nativerelease"
@@ -122,9 +125,26 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 	if err != nil {
 		return err
 	}
+	details, err := c.Inspect(ctx, id)
+	if err != nil {
+		return fmt.Errorf("inspect the box program set: %w", err)
+	}
+	ready, err := inspectNativeInstaller(details)
+	if err != nil {
+		return fmt.Errorf("verify the box program set: %w", err)
+	}
+	if !ready {
+		return fmt.Errorf("%w. Run yoloctl box recreate %s --space %s to update this box's program set. Recreation removes files stored only in the container",
+			errNativeInstallerAbsent, name, c.Env())
+	}
 	return c.Shell(ctx, nativeInstallArgs(id, r)...)
 }
 
+var inspectNativeInstaller = agentbox.NativeReleaseInstallerReady
+
+var errNativeInstallerAbsent = errors.New("the box's program set has no native release installer")
+
 func nativeInstallArgs(containerID string, r nativerelease.Release) []string {
-	return agentMaintenanceExecArgs(containerID, r.InstallArgs()...)
+	installer := browserbridge.Mount + "/" + browserbridge.NativeReleaseInstallName
+	return agentMaintenanceExecArgs(containerID, r.InstallArgs(installer)...)
 }

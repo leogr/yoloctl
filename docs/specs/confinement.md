@@ -155,7 +155,8 @@ remain opt-in.
 [FACT] Antigravity (`agy`) uses verified native releases, executable-scoped
 egress and OpenShell confinement with its nested sandbox disabled. It adds no
 PTY grant. Its static launcher runs from the mounted box program set. Existing
-account settings survive launcher initialization. [4](#source-4)
+account settings survive launcher initialization. Native maintenance uses
+the verified installer from the mounted program set. [4](#source-4)
 
 [FACT] Pi uses Node-scoped grants for Anthropic, OpenAI/ChatGPT, Gemini API and
 OpenRouter. Managed launches suppress automatic downloads and telemetry, while

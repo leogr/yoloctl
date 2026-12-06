@@ -46,7 +46,7 @@ func PrepareComposed(ctx context.Context, base string, candidates []string, opts
 	if !install {
 		return PreparedContext{DesiredRef: base, BaseRef: base}, nil
 	}
-	files, err := opts.FeaturePlan.BuildFiles(ctx)
+	files, err := FeatureBuildFiles(ctx, candidates, opts.FeaturePlan)
 	if err != nil {
 		return PreparedContext{}, err
 	}
