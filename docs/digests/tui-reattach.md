@@ -67,7 +67,7 @@ The end banner says `Press Enter to close` and appends any `EndHint`
 
 ## Sources
 
-1. <a id="source-1"></a> [Re-attach](../../internal/tui/reattach.go#L1) — `reattachArgs`, `viewEndAction`, `viewActionForPane`, `reattachHint`, `reattachable`, `reattachPane`, `endedButtonSlots`, `applyEndedButtons`, `endedButtonClick`, `closeEndedPane`.
+1. <a id="source-1"></a> [Re-attach](../../internal/tui/reattach.go#L1) — `reattachArgs`, `viewEndAction`, `viewActionForPane`, `reattachHint`, `reattachable`, `reattachPane`, `endedButtonSlots`, `applyEndedButtons`, `endedButtonAt` (shared with the pane swap drag), `endedButtonClick`, `closeEndedPane`.
 2. <a id="source-2"></a> [Pane start and keys](../../internal/tui/tui.go#L1856) — `handleExitedTabKey`. `startPane` (L949) sets `Args` and `EndHint`. See `Pane.Args` in panes/layout.go.
 3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L306-L309) — `handleMouse` calls `endedButtonClick` after popups and before chrome.
 4. <a id="source-4"></a> [Drawing order](../../internal/tui/tui.go#L2128-L2129) — `applyEndedButtons` before `applyOverlay`.

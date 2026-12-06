@@ -261,11 +261,15 @@ func (m *model) endDock(g *chromeGesture) {
 
 // swapTarget is the pane a swap drag would exchange with under a screen
 // cell: another visible pane of the gesture's tab, by its content or its
-// bar's title or band. The source, a button, a border, the strip and the
+// bar's title or band. The source, a button (an ended view's Close or
+// Reopen on its last content row included), a border, the strip and the
 // palette are no target.
 func (m *model) swapTarget(g *chromeGesture, mo tea.Mouse) (*panes.Pane, bool) {
 	top := m.tabTop()
 	if m.tabs.Current() != g.tab || mo.Y < top {
+		return nil, false
+	}
+	if _, ok := m.endedButtonAt(mo); ok {
 		return nil, false
 	}
 	l := m.laidOut(g.tab)

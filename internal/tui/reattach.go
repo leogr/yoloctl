@@ -215,6 +215,17 @@ func (m *model) applyEndedButtons(base []string) {
 	}
 }
 
+// endedButtonAt is the ended view's button drawn under a screen cell.
+func (m *model) endedButtonAt(mo tea.Mouse) (endedButtonSlot, bool) {
+	y := mo.Y - m.tabTop()
+	for _, s := range m.endedButtonSlots() {
+		if y == s.y && mo.X >= s.x && mo.X < s.x+ansi.StringWidth(s.label) {
+			return s, true
+		}
+	}
+	return endedButtonSlot{}, false
+}
+
 // endedButtonClick takes a left press on an ended view's button and keeps
 // the gesture chrome-owned through its release.
 func (m *model) endedButtonClick(msg tea.Msg, mo tea.Mouse) bool {
@@ -222,12 +233,7 @@ func (m *model) endedButtonClick(msg tea.Msg, mo tea.Mouse) bool {
 	if !ok || click.Button != tea.MouseLeft {
 		return false
 	}
-	mo = m.mouseHit(mo)
-	y := mo.Y - m.tabTop()
-	for _, s := range m.endedButtonSlots() {
-		if y != s.y || mo.X < s.x || mo.X >= s.x+ansi.StringWidth(s.label) {
-			continue
-		}
+	if s, ok := m.endedButtonAt(m.mouseHit(mo)); ok {
 		if m.mouseOwners == nil {
 			m.mouseOwners = make(map[tea.MouseButton]mouseOwner)
 		}

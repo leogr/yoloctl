@@ -1,6 +1,6 @@
 # TUI pane chrome
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. The swap drag re-read at `44ce0a3c77b7618acf0d7f9df2878f14f1a12c66` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. The swap drag re-read at `1f1ef9c465a984b8c1ff2745281beb40f4901165` and accompanying changes.
 
 [FACT] In a tab with two or more panes, zoomed or not, every visible pane has
 a **bar**: the row below its content, across its width.
@@ -98,7 +98,7 @@ degradation order and wide titles.
 4. <a id="source-4"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L221-L365) — `TestCanSplitCountsBars`, `TestBarAndBorderHitTesting`, `TestPreviewClampsAndCommitsOnce`, `TestPreviewKeepsEveryPaneAtSkewedRatios`.
 5. <a id="source-5"></a> [Composer tests](../../internal/tui/panes/compose_test.go#L74-L387) — goldens in panes/testdata.
 6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2704-L2894) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
-7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L382) — `chromeAt` (the Ctrl/Alt grab at L76-L83), `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
+7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L386) — `chromeAt` (the Ctrl/Alt grab at L76-L83), `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
 8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L423-L482) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
 9. <a id="source-9"></a> [Gesture tests](../../internal/tui/chrome_gestures_test.go#L1-L599) — `TestStripCloseAndReleaseActivation`, `TestResizeDragPreviewsThenCommitsOnce`, `TestSeparatorBarIsASplitHandle` and the others.
 10. <a id="source-10"></a> [Tab removal](../../internal/tui/tabs/tabs.go#L92-L129) — `ClosePane`, `remove`, and `Select`; `remove_test.go` covers selection and acknowledgement.

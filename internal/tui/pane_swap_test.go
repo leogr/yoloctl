@@ -406,3 +406,59 @@ func TestSwapDeliversNothingToChildren(t *testing.T) {
 		t.Fatalf("the application's own drag got %q, want %q", got, want)
 	}
 }
+
+// An ended view's Close and Re-attach buttons sit on its last content row:
+// they are buttons, not swap targets. Moving onto one clears the target, and
+// a release there swaps nothing, also straight after a motion over valid
+// content. The content beside them stays a target.
+func TestSwapSkipsEndedViewButtons(t *testing.T) {
+	old := executable
+	t.Cleanup(func() { executable = old })
+	executable = func() (string, error) { return truePath(t), nil } // never the test binary
+	m := newTestModel(t, 100, 26)
+	ended := endedAttach(t, "box", "attach", "api")
+	tab, live := splitWithEnded(t, m, ended)
+	slots := m.endedButtonSlots()
+	if len(slots) != 2 || slots[0].label != endedCloseButton || slots[1].label != reattachButton {
+		t.Fatalf("precondition: Close and Re-attach: %+v", slots)
+	}
+	top := m.tabTop()
+	ex, ey := contentCell(m, ended)
+	last := slots[1]
+	beside := [2]int{last.x + len(last.label) + 1, top + last.y}
+	x, y := barCell(t, m, tab, live, panes.BarTitle)
+	for _, s := range slots {
+		bx, by := s.x+1, top+s.y
+		// Moving onto the button clears the target; the release there
+		// swaps nothing.
+		_, _ = m.Update(modPress(t, sgrCtrl, x, y))
+		_, _ = m.Update(modMotion(t, sgrCtrl, ex, ey))
+		if shownSwapTarget(t, tab) != ended {
+			t.Fatalf("%q: precondition: the ended view's content is a target", s.label)
+		}
+		_, _ = m.Update(modMotion(t, sgrCtrl, bx, by))
+		if tab.Layout.Dropping() {
+			t.Fatalf("%q clears the target", s.label)
+		}
+		_, _ = m.Update(modRelease(t, sgrCtrl, bx, by))
+		if tab.Layout.Panes()[0] != live || !ended.Exited {
+			t.Fatalf("a release on %q swaps nothing and runs nothing", s.label)
+		}
+		// A release on the button straight after valid content.
+		_, _ = m.Update(modPress(t, sgrCtrl, x, y))
+		_, _ = m.Update(modMotion(t, sgrCtrl, ex, ey))
+		_, _ = m.Update(modRelease(t, sgrCtrl, bx, by))
+		if tab.Layout.Panes()[0] != live || tab.Layout.Dropping() || m.chrome != nil {
+			t.Fatalf("a release on %q after a target swaps nothing", s.label)
+		}
+	}
+	_, _ = m.Update(modPress(t, sgrCtrl, x, y))
+	_, _ = m.Update(modMotion(t, sgrCtrl, beside[0], beside[1]))
+	if shownSwapTarget(t, tab) != ended {
+		t.Fatal("the content beside the buttons is a target")
+	}
+	_, _ = m.Update(modRelease(t, sgrCtrl, beside[0], beside[1]))
+	if tab.Layout.Panes()[0] != ended || tab.Focused() != live {
+		t.Fatal("a release beside the buttons swaps")
+	}
+}
