@@ -31,6 +31,16 @@ func (s *fakeExportStream) run(t *testing.T, channels ...string) ([]ExportResult
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
+	s.serve(ctx)
+	var results []ExportResult
+	err := Export(ctx, s.events, s.older, s.actions, "#space", channels, func(r ExportResult) { results = append(results, r) })
+	if len(results) != len(channels) {
+		t.Fatalf("%d results for %d channels: %+v", len(results), len(channels), results)
+	}
+	return results, err
+}
+
+func (s *fakeExportStream) serve(ctx context.Context) {
 	go func() {
 		for {
 			select {
@@ -47,12 +57,6 @@ func (s *fakeExportStream) run(t *testing.T, channels ...string) ([]ExportResult
 			}
 		}
 	}()
-	var results []ExportResult
-	err := Export(ctx, s.events, s.older, s.actions, "#space", channels, func(r ExportResult) { results = append(results, r) })
-	if len(results) != len(channels) {
-		t.Fatalf("%d results for %d channels: %+v", len(results), len(channels), results)
-	}
-	return results, err
 }
 
 func msg(channel, id, text string, older bool) Event {
@@ -273,5 +277,74 @@ func TestExportStopsWithItsContext(t *testing.T) {
 	err := Export(ctx, s.events, s.older, s.actions, "#space", []string{"#space", "#ux"}, func(r ExportResult) { results = append(results, r) })
 	if !errors.Is(err, context.Canceled) || len(results) != 2 || results[0].Err == nil || results[1].Err == nil {
 		t.Fatalf("err %v results %v", err, fmt.Sprint(results))
+	}
+}
+
+func TestExportWithSaveCancelsFinalChannel(t *testing.T) {
+	for _, end := range []string{"connection", "caller"} {
+		t.Run(end, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			stream := newFakeExportStream(startup()...)
+			stream.onPage = pages("#ux")
+			stream.onAct = joins(map[string][]string{"#ux": {"u1"}})
+			stream.serve(ctx)
+			streamLost := errors.New("shared transport lost")
+			var results []ExportResult
+			want, wantChannel := error(context.Canceled), errExportInterrupted
+			if end == "connection" {
+				want, wantChannel = streamLost, errExportConnection
+			}
+			err := ExportWithSave(ctx, stream.events, stream.older, stream.actions, "#space", []string{"#space", "#ux"},
+				func(saveCtx context.Context, r ExportResult) error {
+					if r.Channel == "#space" {
+						return nil
+					}
+					if r.PartErr != nil || !r.Joined {
+						return fmt.Errorf("channel did not leave before save: %+v", r)
+					}
+					if end == "caller" {
+						cancel()
+					} else {
+						stream.events <- Event{Kind: "connection", Err: streamLost}
+					}
+					<-saveCtx.Done()
+					return saveCtx.Err()
+				},
+				func(r ExportResult) { results = append(results, r) })
+			if !errors.Is(err, want) || len(results) != 2 || results[0].Err != nil ||
+				results[0].Channel != "#space" || !errors.Is(results[1].Err, wantChannel) {
+				t.Fatalf("results %+v, error %v, want %v", results, err, want)
+			}
+		})
+	}
+}
+
+func TestExportWithSaveContinuesAfterAChannelFails(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	catalog := &Catalog{}
+	stream := newFakeExportStream(append([]Event{{Kind: "catalog", Catalog: catalog}}, startup()...)...)
+	stream.onPage = pages("#space")
+	stream.onAct = joins(nil)
+	stream.serve(ctx)
+	var saved []string
+	var results []ExportResult
+	hashMismatch := errors.New("attachment hash mismatch")
+	err := ExportWithSave(ctx, stream.events, stream.older, stream.actions, "#space", []string{"#space", "#design", "#ux"},
+		func(_ context.Context, r ExportResult) error {
+			if r.Catalog != catalog || r.Channel != "#space" && (!r.Joined || r.PartErr != nil) {
+				return fmt.Errorf("bad catalog or membership: %+v", r)
+			}
+			saved = append(saved, r.Channel)
+			if r.Channel == "#design" {
+				return hashMismatch
+			}
+			return nil
+		},
+		func(r ExportResult) { results = append(results, r) })
+	if err != nil || len(results) != 3 || strings.Join(saved, ",") != "#space,#design,#ux" ||
+		results[0].Err != nil || !errors.Is(results[1].Err, hashMismatch) || results[2].Err != nil {
+		t.Fatalf("results %+v, saves %v, error %v", results, saved, err)
 	}
 }

@@ -289,8 +289,9 @@ agents or auto-join clients. An interrupted result needs inspection. [9](#source
 one file per channel (`--format text|jsonl`, `--channel`, `--since`/`--until`,
 `-o`, `--force`), over the human's own stream: it joins only channels it needs
 and parts them again, pages each channel to its start and writes a channel only
-once complete. An open chat view must be closed or taken over (`--take-over`).
-[30](#source-30)
+once complete. `--attachments` writes one ZIP per selected channel with the
+transcript and verified available files. An open chat view must be closed or
+taken over (`--take-over`). [30](#source-30)
 
 [DERIVED] Review validation, space selection, controller authorization, resolver
 depth, writers and completion together. A correct host-only RunE change is

@@ -33,6 +33,7 @@ type Meta struct {
 	// within Since and Until.
 	Received     []chatstream.Message
 	Since, Until time.Time
+	files        map[chatstream.Artifact]string
 }
 
 // Select returns the messages with since ≤ time < until, in their order. A
@@ -68,7 +69,7 @@ func Write(w io.Writer, format string, meta Meta, messages []chatstream.Message)
 	case FormatText:
 		return WriteText(w, meta, messages)
 	case FormatJSONL:
-		return WriteJSONL(w, messages)
+		return writeJSONL(w, messages, meta.files)
 	}
 	return fmt.Errorf("unknown export format %q (use text or jsonl)", format)
 }
@@ -102,9 +103,9 @@ func WriteText(w io.Writer, meta Meta, messages []chatstream.Message) error {
 		byID[messages[i].ID] = &messages[i]
 	}
 	for _, m := range messages {
-		text := body(m)
+		text := body(m, meta.files, true)
 		if m.ReplyTo != "" {
-			text = replyLabel(byID[m.ReplyTo], m.ReplyTo) + " " + text
+			text = replyLabel(byID[m.ReplyTo], m.ReplyTo, meta.files) + " " + text
 		}
 		lines := strings.Split(clean(text), "\n")
 		_, _ = fmt.Fprintf(b, "%s  %s: %s\n", stamp(m.Time), cleanLine(m.Nick), lines[0])
@@ -115,12 +116,21 @@ func WriteText(w io.Writer, meta Meta, messages []chatstream.Message) error {
 	return b.Flush()
 }
 
-// body is a message's text with its published files as [file NAME, SIZE]:
-// a standalone artifact replaces the announcement text, and each staged
-// attachment its marker, at its recorded offset.
-func body(m chatstream.Message) string {
+// body renders file labels for plain transcripts and for stored ZIP entries.
+// A ZIP leaves the original message or marker in place when its file was omitted.
+func body(m chatstream.Message, files map[chatstream.Artifact]string, includePath bool) string {
+	label := func(artifact chatstream.Artifact, original string) string {
+		path, saved := files[artifact]
+		if files != nil && !saved {
+			return original
+		}
+		if !includePath {
+			path = ""
+		}
+		return fileLabel(artifact, path)
+	}
 	if m.Artifact != nil {
-		return fileLabel(m.Artifact.Name, m.Artifact.Bytes)
+		return label(*m.Artifact, m.Text)
 	}
 	if len(m.Attachments) == 0 {
 		return m.Text
@@ -133,15 +143,19 @@ func body(m chatstream.Message) string {
 			return m.Text // not where the record says: keep the text as sent
 		}
 		b.WriteString(m.Text[last:a.At])
-		b.WriteString(fileLabel(a.Name, a.Bytes))
+		b.WriteString(label(a.Artifact, marker))
 		last = a.At + len(marker)
 	}
 	b.WriteString(m.Text[last:])
 	return b.String()
 }
 
-func fileLabel(name string, bytes int64) string {
-	return "[file " + cleanLine(name) + ", " + size(bytes) + "]"
+func fileLabel(artifact chatstream.Artifact, path string) string {
+	label := "[file " + cleanLine(artifact.Name) + ", " + size(artifact.Bytes)
+	if path != "" {
+		label += " — " + path
+	}
+	return label + "]"
 }
 
 func size(n int64) string {
@@ -156,11 +170,11 @@ func size(n int64) string {
 
 // replyLabel names the answered message: its sender and first words when it
 // is in this export, otherwise only its ID. Nothing else is fetched for it.
-func replyLabel(parent *chatstream.Message, id string) string {
+func replyLabel(parent *chatstream.Message, id string, files map[chatstream.Artifact]string) string {
 	if parent == nil {
 		return "(reply to " + cleanLine(id) + ")"
 	}
-	first, _, _ := strings.Cut(body(*parent), "\n")
+	first, _, _ := strings.Cut(body(*parent, files, false), "\n")
 	first = cleanLine(first)
 	if utf8.RuneCountInString(first) > 40 {
 		first = string([]rune(first)[:40]) + "…"
@@ -188,6 +202,7 @@ type jsonFile struct {
 	Name   string `json:"name"`
 	Bytes  int64  `json:"bytes"`
 	SHA256 string `json:"sha256"`
+	Path   string `json:"path,omitempty"`
 }
 
 type jsonAttachment struct {
@@ -210,16 +225,26 @@ type jsonMessage struct {
 // WriteJSONL writes one JSON object per message with every field of its
 // record, the time in RFC 3339 UTC, and the text exactly as sent.
 func WriteJSONL(w io.Writer, messages []chatstream.Message) error {
+	return writeJSONL(w, messages, nil)
+}
+
+func writeJSONL(w io.Writer, messages []chatstream.Message, files map[chatstream.Artifact]string) error {
 	b := bufio.NewWriter(w)
 	enc := json.NewEncoder(b)
 	enc.SetEscapeHTML(false)
 	for _, m := range messages {
 		out := jsonMessage{Channel: m.Channel, ID: m.ID, Time: m.Time.UTC().Format(time.RFC3339Nano), Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo}
 		if a := m.Artifact; a != nil {
-			out.Artifact = &jsonFile{ID: a.ID, Name: a.Name, Bytes: a.Bytes, SHA256: a.SHA256}
+			path, saved := files[*a]
+			if files == nil || saved {
+				out.Artifact = &jsonFile{ID: a.ID, Name: a.Name, Bytes: a.Bytes, SHA256: a.SHA256, Path: path}
+			}
 		}
 		for _, a := range m.Attachments {
-			out.Attachments = append(out.Attachments, jsonAttachment{At: a.At, jsonFile: jsonFile{ID: a.ID, Name: a.Name, Bytes: a.Bytes, SHA256: a.SHA256}})
+			path, saved := files[a.Artifact]
+			if files == nil || saved {
+				out.Attachments = append(out.Attachments, jsonAttachment{At: a.At, jsonFile: jsonFile{ID: a.ID, Name: a.Name, Bytes: a.Bytes, SHA256: a.SHA256, Path: path}})
+			}
 		}
 		if err := enc.Encode(out); err != nil {
 			return err

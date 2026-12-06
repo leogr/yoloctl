@@ -241,7 +241,11 @@ func TestChatArtifactExportFramesAndFinalStatus(t *testing.T) {
 		}
 	}
 	raw := chatArtifactReadPayload(req)
-	for _, bad := range [][]byte{bytes.Replace(raw, []byte(`"bytes":0,`), nil, 1), bytes.Replace(raw, []byte(`"bytes":0`), []byte(`"bytes":null`), 1)} {
+	for _, bad := range [][]byte{
+		bytes.Replace(raw, []byte(`"bytes":0,`), nil, 1),
+		bytes.Replace(raw, []byte(`"bytes":0`), []byte(`"bytes":null`), 1),
+		bytes.Replace(raw, []byte(`"bytes":0`), []byte(`"bytes":"0"`), 1),
+	} {
 		if _, err := decodeChatArtifactReadRequest(controller.Request{Method: "chat.artifact.read", Payload: bad}); err == nil {
 			t.Fatalf("accepted %s", bad)
 		}

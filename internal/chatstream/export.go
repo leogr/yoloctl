@@ -12,6 +12,7 @@ import (
 type ExportResult struct {
 	Channel  string
 	Messages []Message
+	Catalog  *Catalog // the verified stream header observed while reading the channel
 	// Joined reports that the export joined the channel for the read, and
 	// PartErr why leaving it again failed, if it did.
 	Joined  bool
@@ -29,6 +30,7 @@ const setupRetry = 100 * time.Millisecond
 
 // errExportConnection ends every channel not yet exported.
 var errExportConnection = errors.New("the chat connection ended")
+var errExportInterrupted = errors.New("export interrupted")
 
 // Export reads the retained history of each channel over a running
 // RunChannels stream whose only consumer it is: events are that stream's
@@ -45,6 +47,16 @@ var errExportConnection = errors.New("the chat connection ended")
 // it ended or never opened (ErrNickHeld when another session holds the
 // nickname).
 func Export(ctx context.Context, events <-chan Event, older chan<- HistoryRequest, actions chan<- Action, defaultChannel string, channels []string, done func(ExportResult)) error {
+	return exportChannels(ctx, events, older, actions, defaultChannel, channels, nil, done)
+}
+
+// ExportWithSave saves each completed channel after its temporary part, while
+// still consuming the shared stream. A canceled save must quiesce before return.
+func ExportWithSave(ctx context.Context, events <-chan Event, older chan<- HistoryRequest, actions chan<- Action, defaultChannel string, channels []string, save func(context.Context, ExportResult) error, done func(ExportResult)) error {
+	return exportChannels(ctx, events, older, actions, defaultChannel, channels, save, done)
+}
+
+func exportChannels(ctx context.Context, events <-chan Event, older chan<- HistoryRequest, actions chan<- Action, defaultChannel string, channels []string, save func(context.Context, ExportResult) error, done func(ExportResult)) error {
 	x := &exporter{ctx: ctx, events: events, older: older, actions: actions, membership: map[string]string{defaultChannel: "unknown"}, latest: map[string]*latestPage{}}
 	finishRest := func(from int, err error) {
 		for _, channel := range channels[from:] {
@@ -57,6 +69,10 @@ func Export(ctx context.Context, events <-chan Event, older chan<- HistoryReques
 	}
 	for i, channel := range channels {
 		result := x.channel(channel)
+		if save != nil && result.Err == nil {
+			result.Catalog = x.catalog
+			result.Err = x.save(result, save)
+		}
 		done(result)
 		if x.connErr != nil {
 			finishRest(i+1, errExportConnection)
@@ -68,6 +84,48 @@ func Export(ctx context.Context, events <-chan Event, older chan<- HistoryReques
 		}
 	}
 	return nil
+}
+
+func (x *exporter) save(result ExportResult, save func(context.Context, ExportResult) error) error {
+	if x.connErr != nil {
+		return x.connErr
+	}
+	ctx, cancel := context.WithCancel(x.ctx)
+	defer cancel()
+	saved := make(chan error, 1)
+	go func() { saved <- save(ctx, result) }()
+	stop := func(reason error) error {
+		cancel()
+		return explainSaveInterruption(<-saved, reason)
+	}
+	for {
+		select {
+		case err := <-saved:
+			if x.ctx.Err() != nil {
+				return explainSaveInterruption(err, errExportInterrupted)
+			}
+			return err
+		case <-x.ctx.Done():
+			return stop(errExportInterrupted)
+		case e, ok := <-x.events:
+			if ok {
+				x.observe(e)
+			} else {
+				x.connErr = errExportConnection
+			}
+			if x.connErr != nil {
+				return stop(errExportConnection)
+			}
+		}
+	}
+}
+
+// Keep a completed save and any independent failure that the writer observed.
+func explainSaveInterruption(err, reason error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return reason
+	}
+	return err
 }
 
 type latestPage struct {
@@ -90,6 +148,7 @@ type exporter struct {
 	page       []Message // the open older page of active
 	pageID     string
 	connected  bool
+	catalog    *Catalog
 }
 
 func (x *exporter) id(kind string) string {
@@ -100,6 +159,8 @@ func (x *exporter) id(kind string) string {
 // observe records one event's effect on the export's state.
 func (x *exporter) observe(e Event) {
 	switch e.Kind {
+	case "catalog":
+		x.catalog = e.Catalog
 	case "connection":
 		if e.Connected {
 			x.connected = true

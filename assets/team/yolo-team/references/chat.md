@@ -107,6 +107,12 @@ allowed. It appears as a file chip. A PNG up to 4 MiB can be previewed in
 place on a terminal that supports pictures. When you download one, check its
 size and hash against the message before you use it.
 
+The person can run `yoloctl chat export --attachments --space SPACE` on the
+host to save one ZIP per selected channel. Repeat `--channel` to pick
+channels and use `-o` for a file for one channel or an existing directory for
+several. Each ZIP holds the transcript and the files that could be read.
+An expired file is omitted and its message stays in the transcript.
+
 ## What the person's chat draws
 
 | You write | They see |

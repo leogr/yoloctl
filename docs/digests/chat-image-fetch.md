@@ -21,7 +21,8 @@ stored only in the container.
 [FACT] `chat.artifact.read` is a host-only, read-only controller operation (no
 effect gate, not box- or operator-allowed). It accepts only typed metadata of
 at most 2 KiB: room, disk, human and channel identities, channel name, message
-ID and the artifact UUID, byte count and SHA-256 (preview accepts 1 B–4 MiB). Under the request context
+ID and the artifact UUID, explicit numeric byte count and SHA-256 (preview
+accepts 1 B–4 MiB). Under the request context
 it opens the verified managed chat connection, requires the room, disk and human
 to match and the human to be a current member of that channel, requires the
 client's `artifact-cli` feature, re-verifies the peer and the room, then runs

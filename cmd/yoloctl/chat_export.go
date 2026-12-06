@@ -25,13 +25,14 @@ func newChatExportCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "export", Short: "Export the room's chat history to files on this host", Long: "Export the chat history the server still keeps, as the human, one file per channel (mode 0600). " +
 		"Every channel of the room by default; channels this session has not joined are joined for the export and left again, which other participants see. " +
 		"Paging runs from each channel's newest message back to the oldest one the server keeps; --since and --until then select by message time. " +
-		"Direct messages, join/part events and attachment files are not exported; published files appear as their name and size. " +
+		"Direct messages and join/part events are omitted. Published files appear as names and sizes in plain exports. Use --attachments to write one ZIP per channel with its selected files. " +
 		"Your open chat view holds your nickname: close it first, or use --take-over, which closes it. " + chatexport.Retention, Args: cobra.NoArgs}
 	cmd.Flags().StringArray("channel", nil, "Channel to export (repeatable; default every channel of the room)")
 	cmd.Flags().String("since", "", "Only messages at or after this time (RFC 3339, or YYYY-MM-DD as 00:00 UTC)")
 	cmd.Flags().String("until", "", "Only messages before this time (RFC 3339, or YYYY-MM-DD as 00:00 UTC)")
 	cmd.Flags().String("format", chatexport.FormatText, "Output format: text (a readable transcript) or jsonl (one JSON object per message)")
 	cmd.Flags().StringP("output", "o", "", "File for one channel, existing directory for several, or - for standard output (one channel); default the current directory")
+	cmd.Flags().Bool("attachments", false, "Write one ZIP per channel with its transcript and attachment files")
 	cmd.Flags().Bool("force", false, "Replace existing files; an old file is replaced only once its channel's export succeeded")
 	cmd.Flags().Bool("take-over", false, "Close your open chat view, which holds your nickname, and export")
 	cmd.RunE = runChatExport
@@ -40,13 +41,16 @@ func newChatExportCmd() *cobra.Command {
 
 // chatExportPlan is a validated export request and where each channel goes.
 type chatExportPlan struct {
-	space        string
-	channels     []string
-	targets      map[string]string // channel → file; "-" is standard output
-	format       string
-	since, until time.Time
-	force        bool
-	exported     time.Time
+	space         string
+	channels      []string
+	targets       map[string]string // channel → file; "-" is standard output
+	format        string
+	since, until  time.Time
+	force         bool
+	exported      time.Time
+	attachments   bool
+	room          *managedchat.Room
+	fetchArtifact func(context.Context, chatArtifactReadRequest) ([]byte, error)
 }
 
 func parseExportTime(flag, value string) (time.Time, error) {
@@ -66,7 +70,7 @@ func parseExportTime(flag, value string) (time.Time, error) {
 // decides every target before anything is read: an existing file is refused
 // unless --force.
 func planChatExport(cmd *cobra.Command, space string, room *managedchat.Room, now time.Time) (chatExportPlan, error) {
-	p := chatExportPlan{space: space, targets: map[string]string{}, exported: now.UTC()}
+	p := chatExportPlan{space: space, targets: map[string]string{}, exported: now.UTC(), room: room}
 	p.format, _ = cmd.Flags().GetString("format")
 	if p.format != chatexport.FormatText && p.format != chatexport.FormatJSONL {
 		return p, fmt.Errorf("--format %q: use text or jsonl", p.format)
@@ -84,6 +88,7 @@ func planChatExport(cmd *cobra.Command, space string, room *managedchat.Room, no
 		return p, errors.New("--since must be before --until")
 	}
 	p.force, _ = cmd.Flags().GetBool("force")
+	p.attachments, _ = cmd.Flags().GetBool("attachments")
 	channels := room.ChannelCatalog()
 	catalog := make([]string, 0, len(channels))
 	for _, channel := range channels {
@@ -105,7 +110,9 @@ func planChatExport(cmd *cobra.Command, space string, room *managedchat.Room, no
 		p.channels = slices.Clone(catalog)
 	}
 	ext := ".txt"
-	if p.format == chatexport.FormatJSONL {
+	if p.attachments {
+		ext = ".zip"
+	} else if p.format == chatexport.FormatJSONL {
 		ext = ".jsonl"
 	}
 	name := func(channel string) string {
@@ -115,6 +122,9 @@ func planChatExport(cmd *cobra.Command, space string, room *managedchat.Room, no
 	dir := ""
 	switch output {
 	case "-":
+		if p.attachments {
+			return p, errors.New("--attachments requires file output, for example -o chat.zip for one channel")
+		}
 		if len(p.channels) != 1 {
 			return p, errors.New("-o - writes one channel; name it with --channel")
 		}
@@ -170,6 +180,11 @@ func runChatExport(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	if plan.attachments {
+		plan.fetchArtifact = func(ctx context.Context, request chatArtifactReadRequest) ([]byte, error) {
+			return fetchChatExportArtifact(ctx, target, request)
+		}
+	}
 	takeOver, _ := cmd.Flags().GetBool("take-over")
 	return exportChat(ctx, plan, header.Channel, func(ctx context.Context, in io.Reader, out io.Writer) error {
 		return callChatStream(ctx, target, takeOver, in, out)
@@ -200,11 +215,19 @@ func exportChat(parent context.Context, plan chatExportPlan, defaultChannel stri
 		_ = chatstream.RunChannels(ctx, responseRead, requestWrite, nil, older, actions, nil, func(e chatstream.Event) { events <- e })
 	}()
 	var failed []string
-	err := chatstream.Export(ctx, events, older, actions, defaultChannel, plan.channels, func(r chatstream.ExportResult) {
+	finish := func(r chatstream.ExportResult) {
 		if !finishChatExportChannel(plan, r, stdout, stderr) {
 			failed = append(failed, r.Channel)
 		}
-	})
+	}
+	var err error
+	if plan.attachments {
+		err = chatstream.ExportWithSave(ctx, events, older, actions, defaultChannel, plan.channels, func(ctx context.Context, r chatstream.ExportResult) error {
+			return writeChatExportZIP(ctx, plan, r, stderr)
+		}, finish)
+	} else {
+		err = chatstream.Export(ctx, events, older, actions, defaultChannel, plan.channels, finish)
+	}
 	cancel()
 	for range events { // let the stopped driver finish its last events
 	}
@@ -230,9 +253,12 @@ func exportChat(parent context.Context, plan chatExportPlan, defaultChannel stri
 // for a file target too, goes to stderr, where it is a log record when that
 // is the process stderr. It returns false when the channel failed.
 func finishChatExportChannel(plan chatExportPlan, r chatstream.ExportResult, stdout, stderr io.Writer) bool {
-	ok := true
-	if err := writeChatExport(plan, r, stdout, stderr); err != nil {
-		ok = false
+	err := r.Err
+	if !plan.attachments {
+		err = writeChatExport(plan, r, stdout, stderr)
+	}
+	ok := err == nil
+	if err != nil {
 		cliReportTo(stderr, slog.LevelError, logging.Chat, "%s: export failed: %v", r.Channel, err)
 	}
 	if r.Joined && r.PartErr != nil {
@@ -248,9 +274,7 @@ func writeChatExport(plan chatExportPlan, r chatstream.ExportResult, stdout, rep
 	if r.Err != nil {
 		return r.Err
 	}
-	// The stream reads typed SYSTEM records for the chat view; an export
-	// keeps the room's messages only, as before the stream read them.
-	r.Messages = slices.DeleteFunc(slices.Clone(r.Messages), func(m chatstream.Message) bool { return m.System != nil })
+	r.Messages = chatExportMessages(r.Messages)
 	selected := chatexport.Select(r.Messages, plan.since, plan.until)
 	meta := chatexport.Meta{Space: plan.space, Channel: r.Channel, Exported: plan.exported, Received: r.Messages, Since: plan.since, Until: plan.until}
 	var buf bytes.Buffer
@@ -279,6 +303,11 @@ func writeChatExport(plan chatExportPlan, r chatstream.ExportResult, stdout, rep
 	}
 	cliReportTo(report, slog.LevelInfo, logging.Chat, "%s: %d messages written to %s (received %d, oldest %s, newest %s)", r.Channel, len(selected), where, len(r.Messages), exportTime(oldest), exportTime(newest))
 	return nil
+}
+
+// chatExportMessages keeps exported room history free of local SYSTEM records.
+func chatExportMessages(messages []chatstream.Message) []chatstream.Message {
+	return slices.DeleteFunc(slices.Clone(messages), func(m chatstream.Message) bool { return m.System != nil })
 }
 
 func exportTime(t time.Time) string {

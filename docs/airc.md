@@ -53,8 +53,12 @@ one file per channel in the current directory (`--channel`, `--since`,
 `--until`, `--format text|jsonl`, `-o`, `--force`). It reads as you, over its
 own connection: close your chat view first or pass `--take-over`. Channels you
 have not joined are joined for the export and left again, which participants
-see. Published files appear as their name and size; their bytes are not
-exported. See [chat export](digests/chat-export.md).
+see. Plain transcripts include file names and sizes. Add `--attachments` to
+save the files alongside the transcript in one ZIP per channel. Repeat
+`--channel` to pick several channels, or omit it to export every channel.
+With ZIPs, `-o` takes a filename for a single channel or an existing directory
+for several. If a file has expired, the ZIP keeps the original message and omits the file.
+See [chat export](digests/chat-export.md).
 
 In the view, Enter sends and Shift+Enter, Alt+Enter or Ctrl+J adds a line; pasted text never
 sends. `/help` lists every key and what it acts on. Typing `@` suggests

@@ -44,7 +44,8 @@ func ValidArtifactHash(hash string) bool {
 
 func lowerHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' }
 
-func validArtifactName(name string) bool {
+// ValidArtifactName accepts the base filename under the AIRC attachment contract.
+func ValidArtifactName(name string) bool {
 	if name == "" || len(name) > 100 || name == "." || name == ".." {
 		return false
 	}
@@ -65,7 +66,7 @@ func artifactFromTags(tags map[string]string) *Artifact {
 	a := Artifact{ID: tags["airc-artifact"], Name: tags["airc-artifact-name"], SHA256: tags["airc-artifact-sha256"]}
 	size := tags["airc-artifact-bytes"]
 	n, err := strconv.ParseInt(size, 10, 64)
-	if !ValidArtifactID(a.ID) || !validArtifactName(a.Name) || !ValidArtifactHash(a.SHA256) || err != nil || n < 0 || strconv.FormatInt(n, 10) != size {
+	if !ValidArtifactID(a.ID) || !ValidArtifactName(a.Name) || !ValidArtifactHash(a.SHA256) || err != nil || n < 0 || strconv.FormatInt(n, 10) != size {
 		return nil
 	}
 	a.Bytes = n

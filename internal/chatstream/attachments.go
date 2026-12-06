@@ -67,7 +67,7 @@ func attachmentsFromTags(tags map[string]string, text string) []Attachment {
 		}
 		size, err := strconv.ParseInt(parts[1], 10, 64)
 		at, atErr := strconv.Atoi(parts[3])
-		if err != nil || atErr != nil || size < 0 || strconv.FormatInt(size, 10) != parts[1] || strconv.Itoa(at) != parts[3] || !ValidArtifactHash(parts[2]) || !validArtifactName(parts[4]) {
+		if err != nil || atErr != nil || size < 0 || strconv.FormatInt(size, 10) != parts[1] || strconv.Itoa(at) != parts[3] || !ValidArtifactHash(parts[2]) || !ValidArtifactName(parts[4]) {
 			return nil
 		}
 		out = append(out, Attachment{Artifact: Artifact{ID: parts[0], Bytes: size, SHA256: parts[2], Name: parts[4]}, At: at})

@@ -21,7 +21,6 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
-	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/vmservice"
 )
 
@@ -202,10 +201,7 @@ func executeChatArtifactRead(ctx context.Context, space string, input chatArtifa
 	}
 	if input.Export && features.Require("artifact-download-unavailable") != nil {
 		if room.Backend.IsService() {
-			if native := spaceenv.Current(); native != nil && native.ServiceManager == "microvm" {
-				return nil, fmt.Errorf("the Firecracker chat client lacks attachment export support; run yoloctl space recreate %s --update-vm-image", shellQuote(space))
-			}
-			return nil, fmt.Errorf("the Lima chat client lacks attachment export support; run yoloctl space recreate %s to install the current chat profile", shellQuote(space))
+			return nil, fmt.Errorf("artifact export needs a newer AIRC client in the VM chat service; use a compatible yoloctl build and run yoloctl space upgrade %s", shellQuote(space))
 		}
 		return nil, fmt.Errorf("the chat server's AIRC client lacks attachment export support; run yoloctl box reconcile %s --space %s --rebuild. Recreation removes files stored only in that container", shellQuote(room.Server.Name), shellQuote(space))
 	}
