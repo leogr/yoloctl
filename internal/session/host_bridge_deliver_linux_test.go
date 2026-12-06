@@ -5,10 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"mime"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/hostintegration"
 )
 
 // deliverFixture plays the program that opened the page: it serves argv[2]'s routes
@@ -47,7 +50,9 @@ def serve():
         if status == 0:
             conn.close()
             continue
-        if status in (301, 302, 303, 307, 308):
+        if status == -1:
+            conn.sendall(value.encode("latin-1"))
+        elif status in (301, 302, 303, 307, 308):
             reply = "HTTP/1.1 %d Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % (status, value.replace("PORT", str(port)))
             conn.sendall(reply.encode())
         elif value == "CHUNKED":
@@ -112,7 +117,7 @@ func deliverWith(t *testing.T, b *browserBridgeTest, directory string, routes ma
 	_, _ = b.in.Write(append(req, '\n'))
 	var o deliverOutcome
 	for o.done == nil {
-		line, err := b.reader.ReadBytes('\n')
+		line, err := b.reader.ReadSlice('\n')
 		if err != nil {
 			t.Fatalf("bridge: %v; %s", err, b.err.String())
 		}
@@ -165,6 +170,8 @@ func requests(seen []map[string]any) []string {
 func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 	directory := browserTestDirectory(t)
 	b := startTestBrowserBridge(t, directory)
+	// Read each bridge record with the production holder's buffer and delimiter.
+	b.reader = bufio.NewReaderSize(b.reader, 2*hostintegration.MaxURLBytes+2048)
 	always := func(int) bool { return true }
 
 	t.Run("codex success redirect stays in the box", func(t *testing.T) {
@@ -191,6 +198,47 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, "https://idp.example/done?x=1"}}, "/cb?code=c", true, always)
 		if o.connects != 1 || o.done["kind"] != "outward" || o.done["location"] != "https://idp.example/done?x=1" || len(requests(seen)) != 1 {
 			t.Fatalf("%+v %q", o.done, requests(seen))
+		}
+	})
+
+	t.Run("redirect ignores the intermediate content type", func(t *testing.T) {
+		const response = "HTTP/1.1 302 Found\r\nLocation: /done\r\nContent-Type: text/plain; title=\"café\"\r\n\r\n"
+		o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {-1, response}, "/done": {200, "ok"}}, "/cb", true, always)
+		if got := requests(seen); len(got) != 2 || got[1] != "GET /done HTTP/1.1" || o.done["kind"] != "page" || string(o.body) != "ok" {
+			t.Fatalf("outcome %v, requests %q", o.done, got)
+		}
+	})
+
+	t.Run("final page with an opaque content type parameter", func(t *testing.T) {
+		for _, title := range []string{"café", strings.Repeat("é", 80)} {
+			response := "HTTP/1.1 200 OK\r\nContent-Type: text/plain; title=\"" + title + "\"; charset=utf-8\r\nContent-Length: 2\r\n\r\nok"
+			o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {-1, response}}, "/cb", true, always)
+			if got := requests(seen); len(got) != 1 || got[0] != "GET /cb HTTP/1.1" || o.done["kind"] != "page" || o.done["status"] != float64(200) || string(o.body) != "ok" {
+				t.Fatalf("outcome %v, body %q, requests %q", o.done, o.body, got)
+			}
+			contentType, _ := o.done["content_type"].(string)
+			mediaType, params, err := mime.ParseMediaType(contentType)
+			if err != nil || mediaType != "text/plain" || params["charset"] != "utf-8" || len(contentType) > 256 {
+				t.Fatalf("unusable content type %q: %v", contentType, err)
+			}
+		}
+	})
+
+	t.Run("outward URL size and subsequent delivery", func(t *testing.T) {
+		const prefix = "https://idp.example/"
+		for _, size := range []int{hostintegration.MaxURLBytes + 1, hostintegration.MaxURLBytes} {
+			location := prefix + strings.Repeat("x", size-len(prefix))
+			o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {302, location}}, "/cb", true, always)
+			if o.connects != 1 || len(requests(seen)) != 1 {
+				t.Fatalf("size %d: %d connections, requests %q", size, o.connects, requests(seen))
+			}
+			if size > hostintegration.MaxURLBytes {
+				if o.done["kind"] != "unshown" || o.done["location"] != nil || len(o.body) != 0 {
+					t.Fatalf("size %d: got %v, want the page withheld", size, o.done["kind"])
+				}
+			} else if o.done["kind"] != "outward" || o.done["location"] != location {
+				t.Fatalf("size %d: got %v, want the original outward location", size, o.done["kind"])
+			}
 		}
 	})
 
@@ -222,11 +270,13 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 		}
 	})
 
-	t.Run("relative redirects keep Python path-parameter semantics", func(t *testing.T) {
+	t.Run("relative redirects preserve literal path segments", func(t *testing.T) {
 		for _, tc := range []struct{ location, path string }{
-			{"done;", "/a/done"},
+			{"done;", "/a/done;"},
 			{"done;mode=1", "/a/done;mode=1"},
-			{"..;mode=1", "/;mode=1"},
+			{"..;mode=1", "/a/..;mode=1"},
+			{"x//done", "/a/x//done"},
+			{"x//../done", "/a/x/done"},
 		} {
 			o, seen := deliver(t, b, directory, map[string][2]any{"/a/start": {302, tc.location}, tc.path: {200, "ok"}}, "/a/start", true, always)
 			if r := requests(seen); o.done["kind"] != "page" || len(r) != 2 || r[1] != "GET "+tc.path+" HTTP/1.1" {
@@ -278,6 +328,32 @@ func TestBridgeDeliversOneVerifiedReply(t *testing.T) {
 		// The first hop reached the program: delivered, its page not shown.
 		if r := requests(seen); o.done["kind"] != "unshown" || len(r) != 1 || o.connects != 2 {
 			t.Fatalf("%+v %q", o.done, r)
+		}
+	})
+
+	t.Run("response headers and informational status", func(t *testing.T) {
+		const ok = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok"
+		for _, tc := range []struct {
+			name, response, kind string
+		}{
+			{"continue before final response", "HTTP/1.1 100 Continue\r\n\r\n" + ok, "page"},
+			{"early hints is unshown", "HTTP/1.1 103 Early Hints\r\n\r\n" + ok, "unshown"},
+			{"malformed field after status", "HTTP/1.1 200 OK\r\ninvalid field\r\nContent-Type: text/html\r\n\r\n", "unshown"},
+			{"folded field after status", "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n continuation\r\n\r\n", "unshown"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				o, seen := deliver(t, b, directory, map[string][2]any{"/cb": {-1, tc.response}}, "/cb", true, always)
+				if got := requests(seen); len(got) != 1 || o.connects != 1 || o.done["kind"] != tc.kind {
+					t.Fatalf("requests %q, outcome %+v", got, o)
+				}
+				if tc.kind == "page" {
+					if string(o.body) != "ok" || o.done["content_type"] != "text/plain" {
+						t.Fatalf("page %+v, body %q", o.done, o.body)
+					}
+				} else if len(o.body) != 0 {
+					t.Fatalf("unshown body %q", o.body)
+				}
+			})
 		}
 	})
 

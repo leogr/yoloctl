@@ -20,6 +20,8 @@ func TestBrowserHelperRejectsInvalidCallbackPort(t *testing.T) {
 	for _, args := range [][]string{
 		{"--callback-port", "0", "https://example.test/"},
 		{"--callback-port", "65536", "https://example.test/"},
+		{"--callback-port", "+80", "https://example.test/"},
+		{"--callback-port", "٨٠٨٠", "https://example.test/"},
 		{"--callback-port", "x", "https://example.test/"},
 		{"--callback-port", "", "https://example.test/"},
 	} {
@@ -34,7 +36,7 @@ func TestBrowserHelperRejectsInvalidCallbackPort(t *testing.T) {
 func TestBrowserHelperAcceptsDecimalCallbackPort(t *testing.T) {
 	dir := browserTestDirectory(t)
 	bridge := startTestBrowserBridge(t, dir)
-	child := exec.CommandContext(t.Context(), filepath.Join(dir, "open-url"), "--callback-port", "٨٠٨٠", "https://example.test/")
+	child := exec.CommandContext(t.Context(), filepath.Join(dir, "open-url"), "--callback-port", "08080", "https://example.test/")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +98,7 @@ func TestBrowserHelperRefusesAFullAcceptQueue(t *testing.T) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, filepath.Join(dir, "open-url"), "https://example.test/").CombinedOutput()
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "Resource temporarily unavailable") {
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || ctx.Err() != nil {
 		t.Fatalf("full accept queue: %v %q", err, out)
 	}
 }

@@ -7,7 +7,6 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use unicode_general_category::{get_general_category, GeneralCategory};
 
 const WAIT: Duration = Duration::from_secs(180);
 
@@ -36,29 +35,10 @@ fn request(args: &[OsString]) -> Result<Value, &'static str> {
 }
 
 fn parse_port(value: &str) -> Option<u16> {
-    let mut port = 0u16;
-    for digit in value.chars() {
-        let digit = if let Some(decimal) = digit.to_digit(10) {
-            decimal as u16
-        } else {
-            if get_general_category(digit) != GeneralCategory::DecimalNumber {
-                return None;
-            }
-            // Decimal digits in Unicode are consecutive ordered sets of ten.
-            let end = digit as u32;
-            let first = (0..end)
-                .rev()
-                .take_while(|code| {
-                    char::from_u32(*code)
-                        .is_some_and(|c| get_general_category(c) == GeneralCategory::DecimalNumber)
-                })
-                .last()
-                .unwrap_or(end);
-            ((end - first) % 10) as u16
-        };
-        port = port.checked_mul(10)?.checked_add(digit)?;
+    if !value.bytes().all(|digit| digit.is_ascii_digit()) {
+        return None;
     }
-    (port != 0).then_some(port)
+    value.parse().ok().filter(|&port| port != 0)
 }
 
 fn connect(path: &Path) -> io::Result<UnixStream> {
@@ -77,8 +57,7 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
     for (slot, byte) in address.sun_path.iter_mut().zip(name) {
         *slot = *byte as libc::c_char;
     }
-    // Start nonblocking so a full accept queue returns EAGAIN immediately,
-    // as it does for the former timeout-mode socket.
+    // Stream timeouts take effect only after connect. A full queue must not stall the shim.
     let fd = unsafe {
         libc::socket(
             libc::AF_UNIX,
@@ -149,7 +128,9 @@ fn open_url() -> Result<(), Box<dyn std::error::Error>> {
         {
             return Err("no active managed session for this box".into());
         }
-        Err(err) if err.kind() == io::ErrorKind::WouldBlock => return Err(err.to_string().into()),
+        Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+            return Err("browser socket queue is full".into());
+        }
         result => result?,
     };
     // Publish the complete request in one write when the socket has room.

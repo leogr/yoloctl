@@ -1,13 +1,13 @@
 # Browser reply relay
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes. Shim and response handling checked on `982646ba` with the accompanying cleanup.
 
 [FACT] A page a box program opens can ask for one reply back on its own
 loopback port, as sign-ins do (Codex, AWS SSO). The window decides from the
 page: an explicit `open-url --callback-port P URL`, or a `redirect_uri` naming
 `http://127.0.0.1:P` or `http://localhost:P`. IPv6, https, a missing port,
 two addresses or a port differing from the flag cannot be received; those
-prompts offer only Open or Cancel. [1](#source-1) [2](#source-2)
+prompts offer only Open or Cancel. The shim accepts ASCII decimal ports from 1 through 65535. [1](#source-1) [2](#source-2)
 
 [FACT] Such a page always asks, also with `seams.browser: on`. The prompt
 shows the site origin, never the URL; localhost and no-state warnings come
@@ -53,11 +53,17 @@ unknown" on the page and in the notice; once the program answered, a later
 failure is delivered with its page not shown. A replaced listener is refused with zero bytes
 written; an exited caller gets no delivery. Plain-HTTP redirects to the same
 `127.0.0.1:P` are followed in the box (ten hops, no loops), so a local
-redirect URL never leaves it; any other Location returns to the browser only
-if it passes the browser URL rule. A page over 1 MiB is withheld (the
+redirect URL stays in the box. An intermediate response’s Content-Type does
+not affect its redirect. On a final page, opaque bytes in a quoted parameter
+do not prevent the browser from receiving the body and its media type.
+Before sending an outward Location to the holder, the bridge checks that
+it fits the 8,192-byte printable-ASCII URL field.
+The host validates the destination. A relative path preserves semicolons and
+empty segments. An explicit port zero never selects the approved port. A page over 1 MiB is withheld (the
 reply still reached the program); others return with `Cache-Control:
-no-store` and a sandbox Content-Security-Policy. An informational answer
-(1xx) is delivered with its page not shown and never reaches the browser. [9](#source-9) [10](#source-10)
+no-store` and a sandbox Content-Security-Policy. The bridge reads past 100 Continue.
+Any other 1xx response is delivered with its page withheld. A malformed field
+after a final status also withholds the page. [9](#source-9) [10](#source-10)
 [11](#source-11)
 
 [FACT] Tests cover parsing and matching, the holder's reads against fake
@@ -71,6 +77,7 @@ acceptance. [12](#source-12) [13](#source-13)
 ## Sources
 
 1. <a id="source-1"></a> [callback.go](../../internal/hostintegration/callback.go#L41) — `ParseCallbackIntent`, `MatchCallback`, `CallbackResponseHeader`.
+   [Shim port argument](../../helpers/browser-bridge/src/bin/open-url.rs#L37), `parse_port`.
 2. <a id="source-2"></a> [host_actions.go](../../internal/tui/host_actions.go#L71) — `browserRequest`, `browserKey`, `browserPopup`.
 3. <a id="source-3"></a> [browser_reply.go](../../internal/tui/browser_reply.go#L70) — `verifyBrowserReply` and its notices.
 4. <a id="source-4"></a> [holder.go](../../internal/session/holder.go#L157) — run tick read at holder start.
@@ -79,7 +86,8 @@ acceptance. [12](#source-12) [13](#source-13)
 7. <a id="source-7"></a> [host_actions.go](../../internal/session/host_actions.go#L108) — `openBrowserRequest`, `ReplyBrowserVerify`, `ReplyBrowserCallback`.
 8. <a id="source-8"></a> [callback_server.go](../../internal/tui/callback_server.go#L65) — `bindCallback`, `ServeHTTP`, `respond`.
 9. <a id="source-9"></a> [callback_relay.go](../../internal/session/callback_relay.go#L92) — `bridgeLine`, `callbackSubmit`, `callbackVerdict`, `callbackForward`.
-10. <a id="source-10"></a> [callback.rs](../../helpers/browser-bridge/src/bin/browser-bridge/callback.rs#L114) — `Delivery`: connect, verdict, GET and local redirects.
+10. <a id="source-10"></a> [callback.rs](../../helpers/browser-bridge/src/bin/browser-bridge/callback.rs#L178) — `Transfer::get` and `exchange`.
+    [Local redirect resolution](../../helpers/browser-bridge/src/bin/browser-bridge/redirect.rs#L36) and [response header parsing](../../helpers/browser-bridge/src/bin/browser-bridge/response.rs#L32).
 11. <a id="source-11"></a> [host.go](../../internal/hostintegration/host.go#L39) — `ValidateURL`, the rule an outward Location passes.
 12. <a id="source-12"></a> [callback_owner_linux_test.go](../../internal/session/callback_owner_linux_test.go#L1) — reader tests; also callback_decision_test.go, callback_relay_linux_test.go, host_bridge_callback_linux_test.go, callback_server_test.go and `TestBrowserCallbackDialogChoices`.
 13. <a id="source-13"></a> [browser-reply.sh](../../scripts/smoke/browser-reply.sh#L1) — the relay cases through a confined box.

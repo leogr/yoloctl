@@ -45,16 +45,11 @@ impl Endpoint {
             publish_shim(name)?;
         }
         remove_socket()?;
-        let endpoint = Self {
+        Ok(Self {
             listener: UnixListener::bind(SOCKET)?,
             _socket: BoundSocket,
             _lock: lock,
-        };
-        // Retain the Python bridge's listen backlog.
-        if unsafe { libc::listen(endpoint.listener.as_raw_fd(), 4) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(endpoint)
+        })
     }
 }
 

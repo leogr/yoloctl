@@ -161,7 +161,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L41-L61) — shared mount selection and runtime verification.
 31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
-33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L139) — fixed socket and shim request.
+33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L118) — fixed socket and shim request.
 34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L41) — bound-set verification and holder compatibility.
 35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L550) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L128, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L542.
 36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L311-L318) — report the resolved policy, creation preview or error.

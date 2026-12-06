@@ -53,28 +53,25 @@ impl Address {
             return Ok(None);
         }
         let (path, query) = path_query(tail);
-        let (path, params) = path_params(path);
         if !authority.is_empty() {
             return Ok(local(authority, port).then(|| {
                 (
                     Self {
                         authority: authority.into(),
-                        path: with_params(path.into(), params),
+                        path: path.into(),
                         query: query.unwrap_or_default().into(),
                     },
                     Some(authority.into()),
                 )
             }));
         }
-        let (base_path, base_params) = path_params(&self.path);
         let mut next = self.clone();
-        if path.is_empty() && params.is_empty() {
-            next.path = with_params(base_path.into(), base_params);
+        if path.is_empty() {
             if let Some(query) = query.filter(|query| !query.is_empty()) {
                 next.query = query.into();
             }
         } else {
-            next.path = with_params(merge_path(base_path, path), params);
+            next.path = merge_path(&self.path, path);
             next.query = query.unwrap_or_default().into();
         }
         Ok(Some((next, None)))
@@ -96,24 +93,6 @@ fn path_query(url: &str) -> (&str, Option<&str>) {
         Some((path, query)) => (path, Some(query)),
         None => (url, None),
     }
-}
-
-// urljoin separates the last segment's legacy path parameters before resolving
-// dot segments. An empty parameter list does not reproduce the delimiter.
-fn path_params(path: &str) -> (&str, &str) {
-    let start = path.rfind('/').map_or(0, |slash| slash + 1);
-    match path[start..].find(';') {
-        Some(offset) => (&path[..start + offset], &path[start + offset + 1..]),
-        None => (path, ""),
-    }
-}
-
-fn with_params(mut path: String, params: &str) -> String {
-    if !params.is_empty() {
-        path.push(';');
-        path.push_str(params);
-    }
-    path
 }
 
 fn check_authority(authority: &str) -> io::Result<()> {
@@ -160,10 +139,7 @@ fn local(authority: &str, port: u16) -> bool {
     let parsed = if value.is_empty() {
         Some(80)
     } else if value.bytes().all(|byte| byte.is_ascii_digit()) {
-        value
-            .parse::<u16>()
-            .ok()
-            .map(|value| if value == 0 { 80 } else { value })
+        value.parse::<u16>().ok().filter(|&port| port != 0)
     } else {
         None
     };
@@ -171,23 +147,14 @@ fn local(authority: &str, port: u16) -> bool {
 }
 
 fn merge_path(base: &str, path: &str) -> String {
-    let mut segments: Vec<_> = if path.starts_with('/') {
-        path.split('/').collect()
+    let path = if path.starts_with('/') {
+        path.to_owned()
     } else {
-        let mut segments: Vec<_> = base.split('/').collect();
-        segments.pop();
-        segments.extend(path.split('/'));
-        let last = segments.len() - 1;
-        let mut i = 0;
-        segments.retain(|part| {
-            i += 1;
-            i == 1 || i > last || !part.is_empty()
-        });
-        segments
+        let parent = base.rsplit_once('/').map_or("", |(parent, _)| parent);
+        format!("{parent}/{path}")
     };
-    let ends_directory = matches!(segments.last(), Some(&"." | &".."));
     let mut resolved = Vec::new();
-    for part in segments.drain(..) {
+    for part in path[1..].split('/') {
         match part {
             ".." => {
                 resolved.pop();
@@ -196,15 +163,22 @@ fn merge_path(base: &str, path: &str) -> String {
             _ => resolved.push(part),
         }
     }
-    if ends_directory {
+    if path.ends_with("/.") || path.ends_with("/..") {
         resolved.push("");
     }
-    let path = resolved.join("/");
-    if path.is_empty() {
-        "/".into()
-    } else if path.starts_with('/') {
-        path
-    } else {
-        format!("/{path}")
+    format!("/{}", resolved.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_approved_http_port_is_local() {
+        let start = Address::initial(80, "/cb");
+        for (port, local) in [("", true), (":80", true), (":0", false), (":8080", false)] {
+            let location = format!("http://127.0.0.1{port}/next");
+            assert_eq!(start.follow(&location, 80).unwrap().is_some(), local);
+        }
     }
 }

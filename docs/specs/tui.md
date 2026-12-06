@@ -432,9 +432,10 @@ do, always asks. Receive first has the holder check from the VM that the
 program which opened the page holds the port; only then does the window
 listen on the host port and open the page. It relays the one matching
 request after checking each box connection, and returns the program's
-answer. Local redirects stay in the box. An end after the request was
-written is reported as outcome unknown, never as not delivered, and nothing
-is sent twice; a waiting reply keeps its Cancel. [73](#source-73)
+answer. Local redirects stay in the box. A request written without a final
+answer has an unknown outcome. If the program answers but its page cannot
+be read, the view reports delivery. The bridge sends each request once. A
+waiting reply keeps its Cancel. [73](#source-73)
 
 [DERIVED] A clipboard image failure must be investigated separately from key
 encoding and copy-out. A guest application's clipboard reader cannot receive

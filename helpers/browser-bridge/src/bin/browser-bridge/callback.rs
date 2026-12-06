@@ -10,10 +10,13 @@ use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{emit, redirect::Address, response::Response};
+use crate::{
+    emit,
+    redirect::Address,
+    response::{read_status, Response, ANSWER_LIMIT},
+};
 
 const WAIT: Duration = Duration::from_secs(120);
-const ANSWER_LIMIT: usize = 1 << 20;
 const CHUNK: usize = 8192;
 const MAX_LOCAL_HOPS: usize = 10;
 
@@ -188,10 +191,20 @@ impl Transfer {
                 "GET {target} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n"
             )?;
             let mut input = BufReader::new(stream);
-            let response = Response::read(&mut input)?;
-            self.answered = true;
-            let location = response.header("Location");
-            let body = if redirect(response.status) && !location.is_empty() {
+            let response = loop {
+                let status = read_status(&mut input)?;
+                if status != 100 {
+                    self.answered = true;
+                    break Response::read_headers(status, &mut input)?;
+                }
+                Response::read_headers(status, &mut input)?;
+            };
+            let location = if redirect(response.status) {
+                response.header("Location")?
+            } else {
+                String::new()
+            };
+            let body = if !location.is_empty() {
                 Vec::new()
             } else {
                 response.body(&mut input)?
@@ -219,8 +232,13 @@ impl Transfer {
                     json!({"kind":"unshown", "reason":"the program answered with an unusable status"}),
                 );
             }
-            if redirect(status) && !location.is_empty() {
+            if !location.is_empty() {
                 let Some((next, new_authority)) = address.follow(&location, port)? else {
+                    if !request_token(&location) {
+                        return Ok(
+                            json!({"kind":"unshown", "reason":"the program redirected to an address the browser may not open"}),
+                        );
+                    }
                     return Ok(json!({"kind":"outward", "status":status, "location":location}));
                 };
                 if visited.contains(&next) {
@@ -246,12 +264,12 @@ impl Transfer {
                     json!({"kind":"page", "status":status, "content_type":"", "too_large":true}),
                 );
             }
+            let content_type: String = response.header("Content-Type")?.chars().take(256).collect();
             for chunk in body.chunks(CHUNK) {
                 emit(
                     &json!({"op":"body", "id":self.request.id, "data":base64::engine::general_purpose::STANDARD.encode(chunk)}),
                 )?;
             }
-            let content_type: String = response.header("Content-Type").chars().take(256).collect();
             return Ok(json!({"kind":"page", "status":status, "content_type":content_type}));
         }
     }
