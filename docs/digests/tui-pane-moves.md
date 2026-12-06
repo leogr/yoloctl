@@ -95,9 +95,9 @@ break, a join and dock drags.
 7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L336-L403) — `CanGraft`, `Graft`, `graft`, `fits`.
 8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L256) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
 9. <a id="source-9"></a> [Join picker](../../internal/tui/tab_picker.go#L47-L250) — `openJoinPicker`, `checkPicker`, `pickerOverlay`, `pickTab`; `joinTab`, `canJoin`, `breakPane` in placeholder.go (L105-L175); `popup.Dimmed`.
-10. <a id="source-10"></a> [Dock and swap gestures](../../internal/tui/chrome_gestures.go#L120-L329) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`, `swapTarget`, `swapMotion`, `swapRelease`, `cancelChrome`; `endedButtonAt` in reattach.go (L218-L228); the reversed label in `tabStrip`.
+10. <a id="source-10"></a> [Dock and swap gestures](../../internal/tui/chrome_gestures.go#L120-L327) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`, `swapTarget`, `swapMotion`, `swapRelease`, `cancelChrome`; `endedButtonAt` in reattach.go (L218-L228); the reversed label in `tabStrip`.
 11. <a id="source-11"></a> [Drop drawing](../../internal/tui/panes/compose.go#L43-L158) — `drawDrop`, the orange target border in `Compose`.
 12. <a id="source-12"></a> [Layout tests](../../internal/tui/panes/move_test.go#L1-L220) — graft, replace, drop (whole drop in `TestComposeDrop`) and bar tests; goldens `drop-tint`, `drop-hatch`; `TestSwapAnyTwoPanes` in layout_test.go.
 13. <a id="source-13"></a> [Model tests](../../internal/tui/pane_moves_test.go#L1-L479) — moves, picker, break, audit, dock; `TestEmptyPaneTransitions` in pane_input_test.go; `TestPanesAcceptanceDriver`.
-14. <a id="source-14"></a> [Pane exchange](../../internal/tui/panes/layout.go#L636-L676) — `SwapFocused`, `Swap`.
+14. <a id="source-14"></a> [Pane exchange](../../internal/tui/panes/layout.go#L635-L670) — `SwapFocused`, `Swap`.
 15. <a id="source-15"></a> [Swap drag tests](../../internal/tui/pane_swap_test.go#L1-L464) — decoded SGR helpers, `fourPanes`, the swap tests.
