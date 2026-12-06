@@ -77,7 +77,7 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 ## Sources
 
 1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L485-L493, `wireEvent.context` at L456-L475, `parseLine` at L501-L571.
-2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L1050-L1094) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
+2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L1086-L1130) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
 3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L237-L395) — `applyLine`: the conversation reset, context and state.
 4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L667) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L771-L1021) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
