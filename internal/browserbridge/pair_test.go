@@ -2,6 +2,7 @@ package browserbridge
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -72,5 +73,17 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 	files["embedded/arm64/open-url"] = files["embedded/amd64/open-url"]
 	if _, err := readPair(files, "arm64"); err == nil {
 		t.Fatal("accepted a shim from the other architecture")
+	}
+}
+
+func TestNamedInstallerRefusesOtherBytesWithItsRemedy(t *testing.T) {
+	installer := []byte("native release installer")
+	if got, err := namedInstaller(installer, digest(installer)); err != nil || string(got) != string(installer) {
+		t.Fatalf("matching installer: %q, %v", got, err)
+	}
+	other := digest([]byte("an earlier installer"))
+	if _, err := namedInstaller(installer, other); err == nil || !strings.Contains(err.Error(), other) ||
+		!strings.Contains(err.Error(), "run the command again") {
+		t.Fatalf("changed installer: %v", err)
 	}
 }

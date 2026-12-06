@@ -411,11 +411,11 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 			if err := ensureSpaceRunning(cmd.Context(), spaceName); err != nil {
 				return fmt.Errorf("ensure space %s: %w", spaceName, err)
 			}
-			files, err := agentboximage.FeatureBuildFiles(cmd.Context(), featureNames, plan)
+			files, installer, err := agentboximage.FeatureBuildFiles(cmd.Context(), dockerfile, plan)
 			if err != nil {
 				return err
 			}
-			return buildImageInVM(cmd.Context(), spaceName, tag, baseImage, dockerfile, files)
+			return buildImageInVM(cmd.Context(), spaceName, tag, baseImage, dockerfile, files, installer)
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space to build the image in")
@@ -433,13 +433,16 @@ With --dry-run, the generated Dockerfile is printed and no build runs.
 // VM-side "stage temp dir + extract + nerdctl build" dance to
 // container.Client.Build, which is shared with the on-demand image
 // builder in internal/agentboximage.
-func buildImageInVM(ctx context.Context, env, tag, baseImage, dockerfile string, files ...map[string][]byte) error {
-	var entries map[string][]byte
-	if len(files) > 0 {
-		entries = files[0]
-	}
-	prep := agentboximage.PreparedContext{DesiredRef: tag, BaseRef: baseImage, Recipe: imagejob.Recipe{Builder: "manual/1", Dockerfile: []byte(dockerfile), Files: entries}}
+// installer is the digest of the native release installer the Dockerfile
+// needs, or empty: the controller supplies those bytes to a prepared recipe,
+// and the local context tar below carries them.
+func buildImageInVM(ctx context.Context, env, tag, baseImage, dockerfile string, files map[string][]byte, installer string) error {
+	prep := agentboximage.PreparedContext{DesiredRef: tag, BaseRef: baseImage, Recipe: imagejob.Recipe{Builder: "manual/1", Dockerfile: []byte(dockerfile), Files: files, NativeReleaseInstaller: installer}}
 	if handled, err := warmManualImage(ctx, prep); handled {
+		return err
+	}
+	entries, err := agentboximage.WithNativeReleaseInstaller(files, installer)
+	if err != nil {
 		return err
 	}
 	tarBuf, err := agentboximage.TarDockerfile(dockerfile, entries)

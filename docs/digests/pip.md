@@ -53,7 +53,7 @@ versions are pinned. The smoke's existence does not establish a live pass.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L217-L249) — `pypi`, `pip` and `python-3.12` definitions.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L219-L251) — `pypi`, `pip` and `python-3.12` definitions.
 2. <a id="source-2"></a> [internal/features/pip.go](../../internal/features/pip.go#L12-L28) — `pipInstallDockerfile` validation, launchers and writable directories.
 3. <a id="source-3"></a> [assets/containers/agentbox/Dockerfile](../../assets/containers/agentbox/Dockerfile#L58-L67) — Python PPA, venv package, ensurepip and default aliases.
 4. <a id="source-4"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L28-L46) — UID/GID and home ownership alignment.

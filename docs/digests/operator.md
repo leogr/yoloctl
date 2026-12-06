@@ -129,7 +129,7 @@ box can act as VM root. [33](#source-33)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L125) — built-in operator installation recipe.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L127) — built-in operator installation recipe.
 2. <a id="source-2"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L146) — operator filesystem grant.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.

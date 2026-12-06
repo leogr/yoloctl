@@ -172,7 +172,7 @@ earlier. [32](#source-32)
 12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L26) — publication/teardown/boot boundaries, recovery and admission.
 13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L101) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
-15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L138) — host, Linux companions, init hash linkage and cgo settings.
+15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L140) — host, Linux companions, init hash linkage and cgo settings.
 16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L164-L173) — pending-image gate, drain/state proof and start.
 17. <a id="source-17"></a> [Recipe tests](../../internal/firecracker/recipe_linux_test.go#L16) — all inputs, default isolation and retained media.
 18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L57) — `kernel`, `verify_image`, `smoke`; two object-directory builds via `--reproduce`.
@@ -186,7 +186,7 @@ earlier. [32](#source-32)
 26. <a id="source-26"></a> [Retired inputs](../../internal/firecracker/recipe_linux.go#L21) — `imageRecipeVersion` 4; retired paths in assemble_linux.go; `assets/vm/firecracker/pins.json` without `openshell.tgz`; Lima template without the download/Rego sections (retirement tree `3cc5e841`).
 27. <a id="source-27"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `checkSpaceOpenShellImage` in `space_openshell_image.go`, called from `controller_deploy.go` (sol2 space-old-image-refusal tree `f9260ea0`).
 28. <a id="source-28"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `space_vm_compatibility.go`, `internal/lima/openshell_compatibility.go`, Lima template marker (sol lima-vm-preflight tree `84a754b7`; nftables package and marker v2 from lima-nft-package tree `f018d8b8`).
-29. <a id="source-29"></a> [Init link](../../Makefile#L127-L132) — `build-vm-init` with `-buildid=`, the same flags in `scripts/vm/firecracker/build.py`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
+29. <a id="source-29"></a> [Init link](../../Makefile#L129-L134) — `build-vm-init` with `-buildid=`, the same flags in `scripts/vm/firecracker/build.py`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
 30. <a id="source-30"></a> [Lima hostname provisioning](../../assets/lima/yoloctl.yaml.tmpl#L49-L74) — `add_local_hostname`.
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.

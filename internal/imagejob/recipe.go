@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/leogr/yoloctl/internal/nativerelease"
 	digest "github.com/opencontainers/go-digest"
 )
 
@@ -31,6 +32,10 @@ type Recipe struct {
 	NoCache       bool              `json:"no_cache,omitempty"`
 	Args          map[string]string `json:"args,omitempty"`
 	Force         bool              `json:"force,omitempty"`
+	// NativeReleaseInstaller names by SHA-256 the installer the context needs
+	// as nativerelease.InstallerContextFile. The root controller adds those
+	// bytes from its own verified program set, so the request stays small.
+	NativeReleaseInstaller string `json:"native_release_installer,omitempty"`
 }
 
 func hashField(h hash.Hash, b []byte) {
@@ -109,6 +114,17 @@ func (r Recipe) Identity() (string, error) {
 		hashField(h, []byte("arg"))
 		hashField(h, []byte(name))
 		hashField(h, []byte(r.Args[name]))
+	}
+	if r.NativeReleaseInstaller != "" {
+		if raw, err := hex.DecodeString(r.NativeReleaseInstaller); err != nil || len(raw) != sha256.Size || hex.EncodeToString(raw) != r.NativeReleaseInstaller {
+			return "", errors.New("invalid native release installer digest")
+		}
+		if _, ok := r.Files[nativerelease.InstallerContextFile]; ok {
+			return "", errors.New("the native release installer comes from the controller, not the recipe files")
+		}
+		// Hashed only when present, so every other identity is unchanged.
+		hashField(h, []byte("native release installer"))
+		hashField(h, []byte(r.NativeReleaseInstaller))
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

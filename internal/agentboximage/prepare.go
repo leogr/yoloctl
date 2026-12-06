@@ -46,7 +46,7 @@ func PrepareComposed(ctx context.Context, base string, candidates []string, opts
 	if !install {
 		return PreparedContext{DesiredRef: base, BaseRef: base}, nil
 	}
-	files, err := FeatureBuildFiles(ctx, candidates, opts.FeaturePlan)
+	files, installer, err := FeatureBuildFiles(ctx, dockerfile, opts.FeaturePlan)
 	if err != nil {
 		return PreparedContext{}, err
 	}
@@ -54,7 +54,7 @@ func PrepareComposed(ctx context.Context, base string, candidates []string, opts
 	if err != nil {
 		return PreparedContext{}, err
 	}
-	r := imagejob.Recipe{Builder: "composed/" + builderVersion, Dockerfile: []byte(dockerfile + composedLabels(base)), Files: files, Force: opts.Force, NoCache: noCache}
+	r := imagejob.Recipe{Builder: "composed/" + builderVersion, Dockerfile: []byte(dockerfile + composedLabels(base)), Files: files, NativeReleaseInstaller: installer, Force: opts.Force, NoCache: noCache}
 	return PreparedContext{DesiredRef: ref, BaseRef: base, Recipe: imagejob.Copy(r), Features: slices.Sorted(slices.Values(candidates))}, nil
 }
 

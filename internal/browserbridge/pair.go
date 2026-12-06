@@ -183,6 +183,24 @@ func NativeReleaseInstaller() ([]byte, error) {
 	return slices.Clone(current.pair.nativeReleaseInstall), nil
 }
 
+// NativeReleaseInstallerFor returns the current companion's verified installer
+// when it is the one a recipe names. The recipe's preparer and the controller
+// run the same build, so a difference means yoloctl changed in between.
+func NativeReleaseInstallerFor(want string) ([]byte, error) {
+	installer, err := NativeReleaseInstaller()
+	if err != nil {
+		return nil, err
+	}
+	return namedInstaller(installer, want)
+}
+
+func namedInstaller(installer []byte, want string) ([]byte, error) {
+	if got := digest(installer); got != want {
+		return nil, fmt.Errorf("yoloctl's box programs changed while this image was prepared (native release installer %s, now %s); run the command again", want, got)
+	}
+	return installer, nil
+}
+
 // NativeReleaseInstallerDigest identifies the bytes selected for the image build.
 func NativeReleaseInstallerDigest() string {
 	current := selected()

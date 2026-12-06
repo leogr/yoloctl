@@ -106,7 +106,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 ## Sources
 
 1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L69) — `aircInstallDockerfile` and source download.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L89) — feature registry; `Lookup` and `removedFeatures` at L290–L322.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L91) — feature registry; `Lookup` and `removedFeatures` at L290–L322.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
 5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L111) — `SessionCommand`; `Config.Validate` at L570.

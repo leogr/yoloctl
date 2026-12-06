@@ -28,6 +28,8 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/browserbridge"
+	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/operator"
 )
@@ -181,7 +183,7 @@ var registry = map[string]Feature{
 	"agy": {
 		Name:                 "agy",
 		Description:          "Antigravity CLI (Google), installed from verified native releases",
-		Install:              &Install{Kind: InstallDockerfile, render: agyInstallDockerfile},
+		Install:              &Install{Kind: InstallDockerfile, Dockerfile: agyInstallDockerfile()},
 		RequiresCapabilities: []string{"network.agy"},
 	},
 	"gemini": {
@@ -431,6 +433,10 @@ func renderDockerfile(base string, resolved []Feature, plans []ocifeature.Plan) 
 		}
 		installing = append(installing, f.Name)
 		fmt.Fprintf(&b, "# Feature: %s — %s\n", f.Name, f.Description)
+		if nativerelease.NeedsInstaller(frag) {
+			// By content, so a copied agy feature under any name gets it too.
+			b.WriteString(nativerelease.DigestLine(browserbridge.NativeReleaseInstallerDigest()))
+		}
 		b.WriteString(frag)
 		b.WriteString("\n\n")
 	}

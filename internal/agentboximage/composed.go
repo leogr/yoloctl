@@ -139,7 +139,11 @@ func EnsureComposedImage(ctx context.Context, c Client, base string, candidates 
 	} else {
 		notice(ctx, opts.Notice, "composed image %s not present in space; building from %s + features (this may take several minutes)", ref, base)
 	}
-	files, err := FeatureBuildFiles(ctx, candidates, opts.FeaturePlan)
+	files, installer, err := FeatureBuildFiles(ctx, dockerfile, opts.FeaturePlan)
+	if err == nil {
+		// A local context tar carries the bytes; it is not a checkpoint.
+		files, err = WithNativeReleaseInstaller(files, installer)
+	}
 	if err != nil {
 		return "", err
 	}

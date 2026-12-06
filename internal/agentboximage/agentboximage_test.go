@@ -301,7 +301,7 @@ func TestProfileNativeReleaseMatchesFeature(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(recipe, release.Dockerfile(browserbridge.NativeReleaseInstallerDigest())) {
+		if !strings.Contains(recipe, release.Dockerfile()) {
 			t.Fatalf("profile %s installs a different native distribution from its updater", p.Name)
 		}
 	}
@@ -312,21 +312,44 @@ func TestNativeInstallerContextMatchesAcrossImageBuildRoutes(t *testing.T) {
 	if err != nil {
 		t.Skip("run make browser-embed to package the native installer")
 	}
-	candidates := []string{"agy"}
-	manual, err := FeatureBuildFiles(t.Context(), candidates, ocifeature.Plan{})
-	if err != nil || !bytes.Equal(manual[nativerelease.InstallerContextFile], installer) {
-		t.Fatalf("manual install context differs from packaged bytes: %v", err)
-	}
-	prepared, err := PrepareComposed(t.Context(), RefAgentbox, candidates, Options{})
-	if err != nil || !bytes.Equal(prepared.Recipe.Files[nativerelease.InstallerContextFile], installer) {
-		t.Fatalf("prepared context differs from packaged bytes: %v", err)
-	}
-	fake := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true}}
-	if _, err := EnsureComposedImage(t.Context(), fake, RefAgentbox, candidates, Options{}); err != nil {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	agy, err := features.Lookup("agy")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(fake.builds) != 1 || !bytes.Equal(fake.builds[0].NativeInstaller, installer) ||
-		!strings.Contains(fake.builds[0].Dockerfile, browserbridge.NativeReleaseInstallerDigest()) {
-		t.Fatal("direct composition omitted the selected installer bytes or recipe digest")
+	agy.Name = "team-agy"
+	if err := features.SaveUser(agy); err != nil {
+		t.Fatal(err)
+	}
+	digest := browserbridge.NativeReleaseInstallerDigest()
+	// The copy has another name; the recipe names the context file all the same.
+	for _, name := range []string{"agy", "team-agy"} {
+		candidates := []string{name}
+		dockerfile, err := features.GenerateDockerfile(RefAgentbox, candidates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		manual, named, err := FeatureBuildFiles(t.Context(), dockerfile, ocifeature.Plan{})
+		if err != nil || named != digest || manual[nativerelease.InstallerContextFile] != nil {
+			t.Fatalf("%s: manual context names %q (want %q), carries bytes %t: %v", name, named, digest, manual[nativerelease.InstallerContextFile] != nil, err)
+		}
+		local, err := WithNativeReleaseInstaller(manual, named)
+		if err != nil || !bytes.Equal(local[nativerelease.InstallerContextFile], installer) {
+			t.Fatalf("%s: a local context tar lacks the packaged bytes: %v", name, err)
+		}
+		// The prepared recipe crosses the worker checkpoint: digest only.
+		prepared, err := PrepareComposed(t.Context(), RefAgentbox, candidates, Options{})
+		if err != nil || prepared.Recipe.NativeReleaseInstaller != digest || prepared.Recipe.Files[nativerelease.InstallerContextFile] != nil ||
+			!strings.Contains(string(prepared.Recipe.Dockerfile), nativerelease.DigestLine(digest)) {
+			t.Fatalf("%s: prepared recipe: installer %q, bytes %t: %v", name, prepared.Recipe.NativeReleaseInstaller, prepared.Recipe.Files[nativerelease.InstallerContextFile] != nil, err)
+		}
+		fake := &fakeClient{imagesPresent: map[string]bool{RefAgentbox: true}}
+		if _, err := EnsureComposedImage(t.Context(), fake, RefAgentbox, candidates, Options{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(fake.builds) != 1 || !bytes.Equal(fake.builds[0].NativeInstaller, installer) ||
+			!strings.Contains(fake.builds[0].Dockerfile, nativerelease.DigestLine(digest)) {
+			t.Fatalf("%s: direct composition omitted the selected installer bytes or recipe digest", name)
+		}
 	}
 }

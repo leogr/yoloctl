@@ -5,6 +5,7 @@ package nativerelease
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 const AgyBinary = "/home/sandbox/.local/share/yoloctl/agy/agy"
@@ -43,7 +44,9 @@ func (r Release) MetadataPath() string { return r.Binary + ".json" }
 
 const InstallerContextFile = "yoloctl-native-release-install"
 
-const imageInstaller = "/usr/local/libexec/yoloctl/native-release-install"
+// imageInstaller is where the image build binds the context file, only for
+// the RUN that installs; the image keeps no copy.
+const imageInstaller = "/tmp/yoloctl-native-release-install"
 
 // InstallArgs invokes the mounted program using only the reviewed distribution data.
 func (r Release) InstallArgs(installer string) []string {
@@ -51,9 +54,23 @@ func (r Release) InstallArgs(installer string) []string {
 	return []string{installer, string(body)}
 }
 
-// Dockerfile includes the selected context file's digest in the recipe identity.
-func (r Release) Dockerfile(digest string) string {
+// Dockerfile runs the installer from the image build context. It is static
+// text, so a feature can be shown and copied; the renderer adds the selected
+// installer's digest (DigestLine) wherever a recipe names the context file.
+func (r Release) Dockerfile() string {
 	argv, _ := json.Marshal(r.InstallArgs(imageInstaller))
-	return fmt.Sprintf("# native release installer sha256: %s\nCOPY --chmod=0755 %s %s\nRUN %s\nRUN chown -R sandbox:sandbox /home/sandbox/.local\n",
-		digest, InstallerContextFile, imageInstaller, argv)
+	return fmt.Sprintf("RUN --mount=type=bind,source=%s,target=%s,ro %s\nRUN chown -R sandbox:sandbox /home/sandbox/.local\n",
+		InstallerContextFile, imageInstaller, argv)
+}
+
+// NeedsInstaller reports whether a Dockerfile names the installer's context
+// file, whatever the feature that wrote it is called.
+func NeedsInstaller(dockerfile string) bool {
+	return strings.Contains(dockerfile, InstallerContextFile)
+}
+
+// DigestLine records the selected installer in a recipe, so its identity, and
+// the composed image name hashed from it, change with the installer bytes.
+func DigestLine(digest string) string {
+	return "# native release installer sha256: " + digest + "\n"
 }

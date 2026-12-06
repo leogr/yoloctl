@@ -63,7 +63,7 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Makefile](../../Makefile#L155) — `test-terminal-fidelity`.
+1. <a id="source-1"></a> [Makefile](../../Makefile#L157) — `test-terminal-fidelity`.
 2. <a id="source-2"></a> [fidelity_test.go](../../internal/tui/term/fidelity_test.go#L47-L128) — `TestTerminalFidelity`, independent expectations and chunk schedules.
 3. <a id="source-3"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L19-L152) — raw peer, input harness, literal wire and palette cases.
 4. <a id="source-4"></a> [Kitty text events](https://sw.kovidgoyal.net/kitty/keyboard-protocol/#text-as-code-points) — text-only key 0 and associated codepoints; accessed 2026-10-06.

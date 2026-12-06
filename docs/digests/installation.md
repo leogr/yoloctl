@@ -154,8 +154,8 @@ ends the remaining advice walk. [9](#source-9)
 5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
-   [native preparation](../../Makefile#L52-L138), `native-embed` and `browser-embed`;
-   [box program build](../../helpers/browser-bridge/build.py#L34), two browser peers, the agent reporter and the image-paste helper per Linux architecture;
+   [native preparation](../../Makefile#L52-L140), `native-embed` and `browser-embed`;
+   [box program build](../../helpers/browser-bridge/build.py#L35), two browser peers, the agent reporter and the image-paste helper per Linux architecture;
    [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
    [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);

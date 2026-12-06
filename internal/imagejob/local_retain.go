@@ -63,7 +63,7 @@ func (r Recipe) ValidateLocalRetain() error {
 	if r.Builder != LocalRetainBuilder || r.LocalTarget == nil {
 		return errors.New("local image retention requires its closed recipe and target")
 	}
-	if len(r.Dockerfile) != 0 || len(r.Images) != 0 || len(r.Files) != 0 || len(r.FileModes) != 0 || len(r.Args) != 0 || r.Force || r.NoCache {
+	if len(r.Dockerfile) != 0 || len(r.Images) != 0 || len(r.Files) != 0 || len(r.FileModes) != 0 || len(r.Args) != 0 || r.NativeReleaseInstaller != "" || r.Force || r.NoCache {
 		return errors.New("local image retention does not accept build or refresh inputs")
 	}
 	canonical, err := CanonicalReference(r.BaseReference)

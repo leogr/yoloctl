@@ -158,7 +158,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L305) — withheld exec acknowledgement, expiry and detach.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
 29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L21) — verify and publish the companion programs; `readPair` in pair.go requires the reporter, and `TestBrowserBoundSetFromBeforeTheReporter` covers an older bound set.
-30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L41-L61) — shared mount selection and runtime verification.
+30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L42-L62) — shared mount selection and runtime verification.
 31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L118) — fixed socket and shim request.
