@@ -1,0 +1,13 @@
+# Antigravity CLI 1.5.25 status line payloads, synthetic
+
+The keys and JSON types are those of the sanitized agy 1.5.25 status line
+capture (2026-12-06): no account values were captured, so every value here is
+made up. startup has only the first run's keys (no quota, no plan_tier);
+quota adds the four quota buckets (gemini-5h, gemini-weekly, 3p-5h,
+3p-weekly), with whole and fractional remaining_fraction values; tier adds
+plan_tier. disabled adds the optional per-bucket disabled flag that the
+Antigravity CLI status line reference documents and the capture did not
+contain. reset_time is spelled as UTC with Z, as in that reference; the
+capture recorded only that it is a string.
+ORDER lists the payloads in the order the writer runs them; expected.jsonl
+holds its lines, with pid, ts and dur_ms normalized.

@@ -1,6 +1,6 @@
 # Antigravity CLI status line reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; live observation and disable outcomes `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; Antigravity CLI status line, settings and hooks documentation read 2026-10-28; shared-code anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; statusline identity and resume on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and cost on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; live observation and disable outcomes `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; Antigravity CLI status line, settings and hooks documentation read 2026-10-28; shared-code anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; statusline identity and resume on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and cost on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes. Quota pools on `44ce0a3c77b7618acf0d7f9df2878f14f1a12c66` and accompanying changes; the 1.5.25 capture is a team member's, not re-executed.
 
 [FACT] agy documents no system settings layer: user settings live in
 `~/.gemini/antigravity-cli/settings.json`, and its hooks are synchronous and
@@ -28,14 +28,25 @@ box's reporter `/opt/yoloctl/box-programs/agent-observe`; that name runs it in
   is `idle`, `error` is `failed`. `initializing`, `authenticating` and any
   other value write no state.
 
-It also keeps agy's documented plan and cost, **not yet seen live**:
-`quota.weekly` and `quota.five_hour` as windows `week` and `5h`, used =
-100 × (1 − `remaining_fraction`), with `reset_time`; `plan_tier` as the plan
-name; `cost.total_usd` with agy's own `estimated`. A wrong guess about that
-format costs only these: agy's plan and cost lines are absent, nothing else
-changes. Queued input (`pending_input_count`), email, paths, titles,
-subagents and everything else are dropped. Docs-backed synthetic vectors pin
-the lines; the reader accepts them. [5](#source-5) [6](#source-6) [7](#source-7) [18](#source-18)
+It also keeps agy's plan and cost. `quota` maps bucket IDs to buckets; the
+writer keeps, in this order, `gemini-5h`, `gemini-weekly`, `3p-5h` and
+`3p-weekly` as windows `gemini 5h`, `gemini week`, `3p 5h` and `3p week`
+(`3p` is the third-party, Claude/GPT, pool, separate from Gemini's), then the
+older `five_hour` and `weekly` as `5h` and `week`. Used = 100 ×
+(1 − `remaining_fraction`), whole or fractional, with `reset_time` when it is
+UTC ending in `Z` (another spelling drops only the reset); a bucket with
+`disabled: true` gives no window. `plan_tier` is the plan name;
+`cost.total_usd` keeps agy's own `estimated`. A narrow space card shows only
+the first window. Queued input (`pending_input_count`), email, paths, titles,
+subagents and everything else are dropped. [1](#source-1) [5](#source-5) [18](#source-18)
+
+[FACT — attributed] A sanitized agy 1.5.25 capture (keys and types only,
+2026-12-06) showed the four bucket IDs on status-line stdin from startup,
+`quota` before `plan_tier`, both absent from the first runs. It had no
+`disabled` and gave `reset_time` only as a string: live resets, the disabled
+flag and cost are unverified. Synthetic vectors in the documented and the
+captured shapes pin the lines; the reader accepts them. [6](#source-6)
+[7](#source-7) [19](#source-19)
 
 [FACT] Recording comes first; the writer then runs the status line command
 that `account observe` replaced, if one was saved in
@@ -99,12 +110,12 @@ it is for Claude. [1](#source-1) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Official status line docs](https://www.antigravity.google/docs/cli/statusline) — payload fields, `statusLine` keys, triggers, rate limit and timeout, read 2026-10-28.
+1. <a id="source-1"></a> [Official status line docs](https://www.antigravity.google/docs/cli/statusline) — payload fields, `statusLine` keys, triggers, rate limit and timeout, read 2026-10-28; `quota` buckets and their optional `disabled` reread 2026-12-06.
 2. <a id="source-2"></a> [Official settings docs](https://www.antigravity.google/docs/cli/settings) — user settings path, hooks files; no system layer, read 2026-10-28.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L45-L49) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L120.
 4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L113-L121) — `TestAgentObserveAgyInstall`.
-5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L137) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
-6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L267) — `TestAgentObserveFixtures` on the agy-docs-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
+5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L151) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
+6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L269) — `TestAgentObserveFixtures` on the agy-docs-synthetic and agy-1.5.25-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../helpers/agy-launch/src/main.rs#L36-L63) — `seed_settings`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../helpers/agy-launch/src/main.rs#L168) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
@@ -116,4 +127,5 @@ it is for Claude. [1](#source-1) [7](#source-7)
 15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L404) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.
-18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L83-L119) — `plan_session` (documented format, unverified until a live line); reader `TestReadAcceptsTheAgyVectors`.
+18. <a id="source-18"></a> [Plan and cost](../../helpers/agent-observe/src/agy.rs#L83-L133) — `BUCKETS`, `plan_session`; unit test `quota_pools`; the first-window fallback in internal/tui/spaceview/layout.go `planRow` L1257-L1281.
+19. <a id="source-19"></a> [1.5.25 vectors](../../internal/agentsession/observe/testdata/agy-1.5.25-synthetic/SOURCE.txt#L1) — startup, quota, tier and disabled payloads; read in observe_test.go `TestReadAcceptsTheAgyQuotaPools`.

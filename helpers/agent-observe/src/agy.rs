@@ -80,16 +80,30 @@ pub fn record(p: &Payload, ts: &str, pid: i64, wrapped: bool, handover: Option<&
     out
 }
 
-/// agy's documented plan and cost: quota five_hour as 5h and weekly as
-/// week, used = 100 x (1 - remaining_fraction); plan_tier; cost.total_usd
-/// with its own estimated flag.
+/// agy's quota buckets and the windows they become: the Gemini pool, the
+/// third-party (Claude/GPT) pool, then the documented five_hour and weekly.
+const BUCKETS: [(&str, &str); 6] = [
+    ("gemini-5h", "gemini 5h"),
+    ("gemini-weekly", "gemini week"),
+    ("3p-5h", "3p 5h"),
+    ("3p-weekly", "3p week"),
+    ("five_hour", "5h"),
+    ("weekly", "week"),
+];
+
+/// agy's plan and cost: each quota bucket in BUCKETS that is not disabled,
+/// used = 100 x (1 - remaining_fraction); plan_tier; cost.total_usd with its
+/// own estimated flag.
 fn plan_session(p: &Payload, out: &mut Line) {
     let mut windows = Vec::new();
     if let Some(quota) = p.get("quota") {
-        for (key, name) in [("five_hour", "5h"), ("weekly", "week")] {
+        for (key, name) in BUCKETS {
             let Some(w) = quota.get(key).filter(|w| w.is_object()) else {
                 continue;
             };
+            if w.get("disabled") == Some(&Value::Bool(true)) {
+                continue;
+            }
             if let Some(left) =
                 number(w.get("remaining_fraction")).filter(|n| (0.0..=1.0).contains(n))
             {
@@ -179,5 +193,49 @@ mod tests {
             Some("waiting_permission".into())
         );
         assert_eq!(state(r#"{"agent_state":"initializing"}"#), None);
+    }
+
+    #[test]
+    fn quota_pools() {
+        let plan = |raw: &str| {
+            let out = record(
+                &Payload::parse(raw.as_bytes()).unwrap(),
+                "t",
+                1,
+                false,
+                None,
+            );
+            (out.get("plan").cloned(), out.get("plan_name").cloned())
+        };
+        // The four buckets in agy's order of keys, whole and fractional.
+        let (windows, tier) = plan(
+            r#"{"quota":{"3p-5h":{"remaining_fraction":1,"reset_in_seconds":60,"reset_time":"2026-11-02T00:00:00Z"},"3p-weekly":{"remaining_fraction":0,"reset_in_seconds":60,"reset_time":"2026-11-03T00:00:00.25Z"},"gemini-5h":{"remaining_fraction":0.25,"reset_in_seconds":60,"reset_time":"2026-11-02T05:00:00Z"},"gemini-weekly":{"remaining_fraction":0.875,"reset_in_seconds":60,"reset_time":"2026-11-04T00:00:00Z"}}}"#,
+        );
+        assert_eq!(
+            windows,
+            Some(serde_json::json!([
+                {"w": "gemini 5h", "pct": 75, "reset": 1793595600},
+                {"w": "gemini week", "pct": 13, "reset": 1793750400},
+                {"w": "3p 5h", "pct": 0, "reset": 1793577600},
+                {"w": "3p week", "pct": 100, "reset": 1793664000}
+            ]))
+        );
+        assert_eq!(tier, None);
+        // A disabled bucket gives no window, even with a fraction; the others
+        // and the tier stay. A reset agy spells otherwise drops only the reset.
+        let (windows, tier) = plan(
+            r#"{"quota":{"3p-5h":{"remaining_fraction":0.5,"disabled":true},"gemini-5h":{"remaining_fraction":0.5,"disabled":false,"reset_time":"2026-11-02T05:00:00+00:00"},"weekly":{"remaining_fraction":0.5,"disabled":true}},"plan_tier":"pro"}"#,
+        );
+        assert_eq!(
+            windows,
+            Some(serde_json::json!([{"w": "gemini 5h", "pct": 50}]))
+        );
+        assert_eq!(tier, Some("pro".into()));
+        // Startup: no quota yet, or only disabled buckets, gives no plan.
+        assert_eq!(plan(r#"{"agent_state":"initializing"}"#), (None, None));
+        assert_eq!(
+            plan(r#"{"quota":{"3p-weekly":{"remaining_fraction":0.5,"disabled":true}}}"#),
+            (None, None)
+        );
     }
 }

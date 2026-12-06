@@ -1035,6 +1035,42 @@ func TestReadAcceptsTheAgyVectors(t *testing.T) {
 	}
 }
 
+// The writer's lines for synthetic agy 1.5.25 status line payloads, in the
+// captured shape: the Gemini and third-party (3p) quota pools are four named
+// windows, quota arrives before the plan tier, and a disabled bucket gives no
+// window (helpers/agent-observe TestAgentObserveFixtures: the reporter's lines
+// for them read the same).
+func TestReadAcceptsTheAgyQuotaPools(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "agy-1.5.25-synthetic", "expected.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := preparedGen(t, 1)
+	writeEvents(t, f, 1, 0, string(raw))
+	res := read(t, f, 1, Cursor{})
+	if res.Health != HealthOK || res.Rejected != 0 || len(res.Observations) != 4 {
+		t.Fatalf("every agy line is accepted: %+v", res)
+	}
+	if p := res.Observations[0].Plan; p != nil {
+		t.Fatalf("startup carries no plan: %+v", p)
+	}
+	at := func(s int64) time.Time { return time.Unix(s, 0).UTC() }
+	four := []PlanWindow{
+		{Name: "gemini 5h", Used: 75, ResetsAt: at(1796587200)},
+		{Name: "gemini week", Used: 40, ResetsAt: at(1796889600)},
+		{Name: "3p 5h", Used: 0, ResetsAt: at(1796592600)},
+		{Name: "3p week", Used: 100, ResetsAt: at(1796980500)},
+	}
+	for i, name := range []string{"", "Pro"} {
+		if p := res.Observations[1+i].Plan; p == nil || p.Name != name || !slices.Equal(p.Windows, four) {
+			t.Fatalf("line %d: agy quota pools: %+v", 1+i, p)
+		}
+	}
+	if p := res.Observations[3].Plan; p == nil || p.Name != "Pro" || !slices.Equal(p.Windows, four[:1]) {
+		t.Fatalf("a disabled bucket gives no window: %+v", p)
+	}
+}
+
 func TestReadKeepsAContextWithoutUsedTokens(t *testing.T) {
 	f := preparedGen(t, 1)
 	writeEvents(t, f, 1, 0, event(StatusLine, `,"wrapped":false,"handover":"unavailable","ctx_size":200000,"ctx_pct":0,"dur_ms":0.2`))

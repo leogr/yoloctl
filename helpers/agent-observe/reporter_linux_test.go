@@ -227,6 +227,8 @@ func TestAgentObserveFixtures(t *testing.T) {
 			"SubagentStart", "SessionStart-resume", "SessionEnd", "UserPromptSubmit", "PostModelRequest", "PermissionRequest")}}, nil},
 		{"agy-docs-synthetic", []step{{"agent-statusline-agy",
 			payloads("agy-docs-synthetic", strings.Fields(string(fixture(t, "agy-docs-synthetic", "ORDER")))...)}}, nil},
+		{"agy-1.5.25-synthetic", []step{{"agent-statusline-agy",
+			payloads("agy-1.5.25-synthetic", strings.Fields(string(fixture(t, "agy-1.5.25-synthetic", "ORDER")))...)}}, nil},
 		{"codex-0.172-plan-synthetic", []step{{"agent-observe-codex", [][]byte{stop}}}, planDaemon("codex-0.172-plan-synthetic")},
 		{"codex-0.174-plan-synthetic", []step{{"agent-observe-codex", [][]byte{stop}}}, planDaemon("codex-0.174-plan-synthetic")},
 	} {

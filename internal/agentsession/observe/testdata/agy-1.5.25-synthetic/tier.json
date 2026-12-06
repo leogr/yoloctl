@@ -1,0 +1,58 @@
+{
+  "agent_state": "idle",
+  "context_window": {
+    "context_window_size": 1048576,
+    "current_usage": null,
+    "remaining_percentage": 97,
+    "total_input_tokens": 31000,
+    "total_output_tokens": 400,
+    "used_percentage": 3
+  },
+  "conversation_id": "5f0c2a7e-3b1d-4c8e-9a6f-2d4b7e1c9a30",
+  "cwd": "/workdir/project",
+  "email": "someone@example.com",
+  "exceeds_200k_tokens": null,
+  "model": {
+    "display_name": "Gemini 3.8 Pro",
+    "id": "gemini-3.8-pro",
+    "effort": "high"
+  },
+  "plan_tier": "Pro",
+  "product": "antigravity",
+  "quota": {
+    "3p-5h": {
+      "remaining_fraction": 1,
+      "reset_in_seconds": 12600,
+      "reset_time": "2026-12-06T21:30:00Z"
+    },
+    "3p-weekly": {
+      "remaining_fraction": 0,
+      "reset_in_seconds": 422100,
+      "reset_time": "2026-12-11T09:15:00Z"
+    },
+    "gemini-5h": {
+      "remaining_fraction": 0.25,
+      "reset_in_seconds": 7200,
+      "reset_time": "2026-12-06T20:00:00Z"
+    },
+    "gemini-weekly": {
+      "remaining_fraction": 0.6,
+      "reset_in_seconds": 331200,
+      "reset_time": "2026-12-10T08:00:00Z"
+    }
+  },
+  "sandbox": {
+    "enabled": false
+  },
+  "session_id": "5f0c2a7e-3b1d-4c8e-9a6f-2d4b7e1c9a30",
+  "terminal_width": 120,
+  "transcript_path": "/home/sandbox/.gemini/antigravity-cli/conversations/x.jsonl",
+  "vcs": {
+    "type": "git"
+  },
+  "version": "1.5.25",
+  "workspace": {
+    "current_dir": "/workdir/project",
+    "project_dir": "/workdir/project"
+  }
+}
