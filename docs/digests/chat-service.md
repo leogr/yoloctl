@@ -1,6 +1,6 @@
 # VM chat service
 
-Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes. Stream opt-in re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
+Verification: `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes. Stream opt-in re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
 
 [FACT] An explicit human open selects the service backend for a fresh room on
 a qualified Firecracker image. New service declarations use `vm-service` on the native disk. Existing
@@ -26,12 +26,15 @@ Unix endpoints. A stream nickname override lives in owner-only tmpfs. Network
 and syscall restrictions match the daemon's confinement. [2](#source-2)
 [3](#source-3) [4](#source-4)
 
-[FACT] Features, JSONL stream, artifact upload and artifact download are the
-four client operations. The guest adds `--system-messages` to the stream's
+[FACT] Client operations cover features, JSONL stream, artifact upload,
+preview download and export download. The guest adds `--system-messages` to the stream's
 fixed arguments only when the request asks, which the controller does only for a
 guest that accepts it ([SYSTEM records](chat-system-records.md)). The controller keeps the same typed message and
 artifact checks used for box rooms. The guest verifies downloaded bytes before
-writing a frame. A client exits on controller disconnect. The unit owns the
+writing a frame. Export downloads use a separate guest capability on Firecracker.
+An older image needs `yoloctl space recreate SPACE --update-vm-image` for
+attachment exports. Lima uses the updated companion and a compatible AIRC
+profile. [12](#source-12) A client exits on controller disconnect. The unit owns the
 lifetime of their shared cgroup; it is retired before another launch can use
 the endpoints. The daemon is independent of client and controller restarts.
 Its output is available through `space logs --unit` with its exact unit name.
@@ -83,3 +86,4 @@ box. [Lima service provisioning and runtime](lima-chat-service.md)
 9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom` is shared by the host seed and native restorer.
 10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L53) — `migrateChatRoom`, `verifyMigratedChat`.
 11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L40) — `readChatMigration`, `backupMigrationChat`.
+12. <a id="source-12"></a> [Export capability](../../internal/vmservice/chat.go#L122-L151) — `RequireChatExportDownload` and `chatClientSupports`.

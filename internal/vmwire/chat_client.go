@@ -10,19 +10,22 @@ import (
 )
 
 const (
-	GuestChatClientControl = "/run/yoloctl-vm/chat-client.sock"
-	ChatClientAction       = "chat-client"
-	ChatClientFeatures     = "features"
-	ChatClientStream       = "stream"
-	ChatClientUpload       = "upload"
-	ChatClientDownload     = "download"
-	ChatArtifactLimit      = 4 << 20
+	GuestChatClientControl   = "/run/yoloctl-vm/chat-client.sock"
+	ChatClientAction         = "chat-client"
+	ChatClientFeatures       = "features"
+	ChatClientStream         = "stream"
+	ChatClientUpload         = "upload"
+	ChatClientDownload       = "download"
+	ChatClientExportDownload = "export-download"
+	ChatArtifactLimit        = 4 << 20
 
 	// ChatClientCapabilityAction asks the guest init whether its stream
 	// accepts SystemMessages. An older init refuses the action before any
 	// effect, so its controller never sends the field there.
 	ChatClientCapabilityAction = "chat-client-capability"
 	ChatClientCapability       = "yoloctl-chat-client/system-messages"
+	ChatExportCapabilityAction = "chat-export-capability"
+	ChatExportCapability       = "yoloctl-chat-client/export-download"
 )
 
 // ChatClientRequest is data for a fixed AIRC operation. The controller cannot
@@ -43,7 +46,7 @@ type ChatClientRequest struct {
 	Name           string `json:"name,omitempty"`
 	Stage          bool   `json:"stage,omitempty"`
 	Artifact       string `json:"artifact,omitempty"`
-	Bytes          int64  `json:"bytes,omitempty"`
+	Bytes          *int64 `json:"bytes,omitempty"`
 	SHA256         string `json:"sha256,omitempty"`
 }
 
@@ -77,9 +80,9 @@ func (r ChatClientRequest) Validate() error {
 			return errors.New("invalid chat artifact upload")
 		}
 		want.Channel, want.Name, want.Stage = r.Channel, r.Name, r.Stage
-	case ChatClientDownload:
+	case ChatClientDownload, ChatClientExportDownload:
 		if len(r.Artifact) != 36 || r.Artifact[8] != '-' || r.Artifact[13] != '-' || r.Artifact[18] != '-' || r.Artifact[23] != '-' ||
-			!lowerHex(strings.ReplaceAll(r.Artifact, "-", ""), 32) || r.Bytes <= 0 || r.Bytes > ChatArtifactLimit || !lowerHex(r.SHA256, 64) {
+			!lowerHex(strings.ReplaceAll(r.Artifact, "-", ""), 32) || r.Bytes == nil || *r.Bytes < 0 || *r.Bytes > ChatArtifactLimit || (*r.Bytes == 0 && r.Operation != ChatClientExportDownload) || !lowerHex(r.SHA256, 64) {
 			return errors.New("invalid chat artifact download")
 		}
 		want.Artifact, want.Bytes, want.SHA256 = r.Artifact, r.Bytes, r.SHA256

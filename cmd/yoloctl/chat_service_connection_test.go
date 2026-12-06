@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -26,10 +27,11 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 		{[]string{client, "features"}, vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}},
 		{stream, vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", TakeOver: true}},
 		{upload, vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: "#space", Name: "paste-1.png", Stage: true}},
-		{download, vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: artifact, Bytes: 6, SHA256: sha}},
+		{[]string{browserbridge.RelayCommand, config, artifact, "0", sha, "--report-unavailable"}, vmwire.ChatClientRequest{Operation: vmwire.ChatClientExportDownload, Artifact: artifact, Bytes: new(int64(0)), SHA256: sha}},
+		{download, vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: artifact, Bytes: new(int64(6)), SHA256: sha}},
 	} {
 		got, err := chatServiceClientOperation(tc.argv)
-		if err != nil || got != tc.want {
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("operation %s not preserved: %+v %v", tc.want.Operation, got, err)
 		}
 		got.DiskID, got.RoomID, got.LaunchID = strings.Repeat("1", 32), strings.Repeat("2", 32), strings.Repeat("3", 32)
@@ -47,8 +49,8 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 			t.Fatalf("accepted preview size %q", count)
 		}
 	}
-	if _, err := chatServiceClientOperation(append(slices.Clone(download), "--report-unavailable")); err == nil {
-		t.Fatal("accepted export mode")
+	if _, err := chatServiceClientOperation(append(slices.Clone(download), "--other")); err == nil {
+		t.Fatal("accepted unknown download mode")
 	}
 	download[1] = "/tmp/credentials"
 	for _, args := range [][]string{{client, "features", "--other"}, other, upload, download, {"sh", "-c", "echo"}} {

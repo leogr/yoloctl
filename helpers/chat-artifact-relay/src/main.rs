@@ -15,6 +15,7 @@ const OUTPUT_LIMIT: usize = 8 << 10;
 type Result<T> = std::result::Result<T, &'static str>;
 
 struct Request {
+    export: bool,
     config: String,
     artifact: String,
     size: usize,
@@ -27,7 +28,11 @@ fn lower_hex(c: u8) -> bool {
 
 impl Request {
     fn parse(args: &[String]) -> Result<Self> {
-        let [config, artifact, count, digest] = args else {
+        let (fields, export) = match args {
+            [fields @ .., flag] if flag == "--report-unavailable" => (fields, true),
+            _ => (args, false),
+        };
+        let [config, artifact, count, digest] = fields else {
             return Err("usage");
         };
         if !Path::new(config).is_absolute() {
@@ -42,13 +47,14 @@ impl Request {
             return Err("invalid artifact id");
         }
         let size = count.parse::<usize>().map_err(|_| "invalid size")?;
-        if !(1..=MAX_BYTES).contains(&size) || size.to_string() != *count {
+        if size > MAX_BYTES || (!export && size == 0) || size.to_string() != *count {
             return Err("invalid size");
         }
         if digest.len() != 64 || !digest.bytes().all(lower_hex) {
             return Err("invalid hash");
         }
         Ok(Self {
+            export,
             config: config.clone(),
             artifact: artifact.clone(),
             size,
@@ -56,9 +62,22 @@ impl Request {
         })
     }
 
-    fn verify(&self, path: &Path, reply: &[u8]) -> Result<Vec<u8>> {
+    fn verify(&self, path: &Path, reply: &[u8]) -> Result<Option<Vec<u8>>> {
         let receipt: serde_json::Value =
             serde_json::from_slice(reply).map_err(|_| "invalid download reply")?;
+        if receipt.get("unavailable").is_some() {
+            if self.export
+                && reply
+                    .iter()
+                    .copied()
+                    .filter(|c| !c.is_ascii_whitespace())
+                    .eq(br#"{"unavailable":true}"#.iter().copied())
+                && fs::symlink_metadata(path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+            {
+                return Ok(None);
+            }
+            return Err("invalid unavailable download reply");
+        }
         if receipt["bytes"].as_u64() != Some(self.size as u64)
             || receipt["sha256"].as_str() != Some(&self.digest)
         {
@@ -85,7 +104,7 @@ impl Request {
         if data.len() != self.size || format!("{:x}", Sha256::digest(&data)) != self.digest {
             return Err("downloaded bytes do not match the artifact");
         }
-        Ok(data)
+        Ok(Some(data))
     }
 }
 
@@ -187,11 +206,14 @@ fn download(client: &str, req: &Request, path: &Path, deadline: Instant) -> Resu
         &req.config,
         &req.artifact,
     ])
-    .arg(path)
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped())
-    .process_group(0);
+    .arg(path);
+    if req.export {
+        cmd.arg("--report-unavailable");
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
     unsafe {
         cmd.pre_exec(|| {
             let lim = libc::rlimit {
@@ -305,10 +327,11 @@ fn run(req: Request, client: &str, wait: Duration) -> std::result::Result<(), St
             dir.display()
         ));
     }
-    let data = result?;
-    #[cfg(feature = "fixture")]
-    CLOCK_ADVANCED.store(true, std::sync::atomic::Ordering::Relaxed);
-    send(&data, now() + wait)?;
+    if let Some(data) = result? {
+        #[cfg(feature = "fixture")]
+        CLOCK_ADVANCED.store(true, std::sync::atomic::Ordering::Relaxed);
+        send(&data, now() + wait)?;
+    }
     Ok(())
 }
 

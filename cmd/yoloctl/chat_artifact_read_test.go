@@ -33,7 +33,7 @@ func readFixture(t *testing.T) ([]byte, chatArtifactReadRequest, *managedchat.Ro
 func localRelay(t *testing.T, fakeAirc string, runs *int) func([]string, *os.File, io.Writer, io.Writer) error {
 	return func(argv []string, in *os.File, out, notice io.Writer) error {
 		*runs++
-		if len(argv) != 5 || argv[0] != browserbridge.RelayCommand ||
+		if (len(argv) != 5 && (len(argv) != 6 || argv[5] != "--report-unavailable")) || argv[0] != browserbridge.RelayCommand ||
 			argv[1] != managedchat.HumanMount+"/client.toml" || argv[2] != relayArtifact {
 			t.Fatalf("unexpected relay argv %q", argv)
 		}
@@ -71,14 +71,14 @@ func TestChatArtifactReadRunsTheRelayOnceAndVerifiesItsFrame(t *testing.T) {
 	data, input, room := readFixture(t)
 	runs := 0
 	conn := &imageTestConnection{features: `"artifact-cli"`, run: localRelay(t, fakeDownload(string(data), ""), &runs)}
-	got, err := executeChatArtifactRead(t.Context(), input, room, conn, func() error { return nil })
+	got, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil })
 	if err != nil || string(got) != string(data) || runs != 1 {
 		t.Fatalf("read %d bytes, runs %d, err %v", len(got), runs, err)
 	}
 	// The relay's own failure reason reaches the caller.
 	runs = 0
 	conn.run = localRelay(t, fakeDownload("other", ""), &runs)
-	if _, err := executeChatArtifactRead(t.Context(), input, room, conn, func() error { return nil }); err == nil || !strings.Contains(err.Error(), "does not match") {
+	if _, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil }); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -89,14 +89,14 @@ func TestChatArtifactReadRefusesBeforeRunningAnything(t *testing.T) {
 	conn := &imageTestConnection{features: `"artifact-cli"`, run: func([]string, *os.File, io.Writer, io.Writer) error { runs++; return nil }}
 	changed := *room
 	changed.Human.ID = managedchat.NewID()
-	if _, err := executeChatArtifactRead(t.Context(), input, &changed, conn, func() error { return nil }); err == nil {
+	if _, err := executeChatArtifactRead(t.Context(), "work", input, &changed, conn, func() error { return nil }); err == nil {
 		t.Fatal("changed human accepted")
 	}
-	if _, err := executeChatArtifactRead(t.Context(), input, room, conn, func() error { return io.ErrUnexpectedEOF }); err == nil {
+	if _, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return io.ErrUnexpectedEOF }); err == nil {
 		t.Fatal("failed authorization accepted")
 	}
 	conn.features = `"artifact-metadata"`
-	if _, err := executeChatArtifactRead(t.Context(), input, room, conn, func() error { return nil }); err == nil {
+	if _, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil }); err == nil {
 		t.Fatal("client without artifact-cli accepted")
 	}
 	if runs != 0 {
@@ -126,7 +126,7 @@ func TestChatArtifactReadRejectsMalformedFrames(t *testing.T) {
 			}
 			return nil
 		}}
-		if _, err := executeChatArtifactRead(t.Context(), input, room, conn, func() error { return nil }); err == nil {
+		if _, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil }); err == nil {
 			t.Errorf("%s accepted", name)
 		}
 	}
@@ -139,7 +139,7 @@ func TestChatArtifactReadCancellationStopsTheRelay(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(300*time.Millisecond, cancel)
 	start := time.Now()
-	if _, err := executeChatArtifactRead(ctx, input, room, conn, func() error { return nil }); err == nil {
+	if _, err := executeChatArtifactRead(ctx, "work", input, room, conn, func() error { return nil }); err == nil {
 		t.Fatal("canceled read succeeded")
 	}
 	if took := time.Since(start); took > 4*time.Second {
@@ -151,7 +151,7 @@ func TestChatArtifactReadOldServerAndExistingGuest(t *testing.T) {
 	_, _, room := readFixture(t)
 	room.Server.Name = "pictures"
 	conn := managedChatConnection{Room: room, details: &container.Details{}}
-	err := conn.checkArtifactRelay("work")
+	err := conn.checkArtifactRelay(t.Context(), "work", false)
 	var missing missingChatRelay
 	if !errors.As(err, &missing) || missing.box != "pictures" || missing.space != "work" {
 		t.Fatal(err)
@@ -184,11 +184,86 @@ func TestChatArtifactReadOldServerAndExistingGuest(t *testing.T) {
 		}
 	}
 	conn.details = nil // A failed inspection is a different result.
-	if err := conn.checkArtifactRelay("work"); err == nil || errors.As(err, &missing) {
+	if err := conn.checkArtifactRelay(t.Context(), "work", false); err == nil || errors.As(err, &missing) {
 		t.Fatal(err)
 	}
 	conn.service = &vmwire.UnitProcess{}
-	if err := conn.checkArtifactRelay("work"); err != nil {
+	if err := conn.checkArtifactRelay(t.Context(), "work", false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestChatArtifactExportFramesAndFinalStatus(t *testing.T) {
+	_, req, room := readFixture(t)
+	req.Export = true
+	req.Bytes = 0
+	req.SHA256 = chatImageHash(nil)
+	const features = `"artifact-cli","artifact-download-unavailable"`
+	for _, tc := range []struct {
+		name, child     string
+		missing, failed bool
+	}{
+		{"empty", fakeDownload("", `[ "$7" = "--report-unavailable" ] || exit 3`), false, false},
+		{"expired", `[ "$7" = "--report-unavailable" ] && echo '{"unavailable":true}'`, true, false},
+		{"failed completion", `echo '{"unavailable":true}'; exit 3`, false, true},
+		{"empty failed completion", `exit 1`, false, true},
+		{"dangling destination", `ln -s missing "$6"; echo '{"unavailable":true}'`, false, true},
+		{"additional metadata", `echo '{"unavailable":true,"bytes":0}'`, false, true},
+		{"missing count", strings.Replace(fakeDownload("", ""), `"bytes":0,`, "", 1), false, true},
+		{"null count", strings.Replace(fakeDownload("", ""), `"bytes":0`, `"bytes":null`, 1), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := 0
+			conn := &imageTestConnection{features: features, run: localRelay(t, tc.child, &runs)}
+			data, err := executeChatArtifactRead(t.Context(), "work", req, room, conn, func() error { return nil })
+			if runs != 1 || (err != nil) != tc.failed {
+				t.Fatalf("runs=%d data=%x err=%v", runs, data, err)
+			}
+			if tc.failed {
+				return
+			}
+			var wire bytes.Buffer
+			if err := writeChatArtifactResult(&wire, req, data); err != nil {
+				t.Fatal(err)
+			}
+			if tc.missing && wire.Len() != 0 || !tc.missing && !bytes.Equal(wire.Bytes(), []byte{0, 0, 0, 0}) {
+				t.Fatalf("wire %x", wire.Bytes())
+			}
+			body, err := verifyChatArtifactFrame(wire.Bytes(), req)
+			if err != nil || (body == nil) != tc.missing {
+				t.Fatalf("body=%#v err=%v", body, err)
+			}
+		})
+	}
+	for _, bad := range [][]byte{{0}, {0, 0, 0}, {0, 0, 0, 0, 9}, {0xff, 0xff, 0xff, 0xff}} {
+		if _, err := verifyChatArtifactFrame(bad, req); err == nil {
+			t.Fatalf("accepted %x", bad)
+		}
+	}
+	raw := chatArtifactReadPayload(req)
+	for _, bad := range [][]byte{bytes.Replace(raw, []byte(`"bytes":0,`), nil, 1), bytes.Replace(raw, []byte(`"bytes":0`), []byte(`"bytes":null`), 1)} {
+		if _, err := decodeChatArtifactReadRequest(controller.Request{Method: "chat.artifact.read", Payload: bad}); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+	if _, err := decodeChatArtifactReadRequest(controller.Request{Method: "chat.artifact.read", Payload: raw}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChatArtifactExportRejectsFailedWorkerAfterOutput(t *testing.T) {
+	data, req, room := readFixture(t)
+	req.Export = true
+	frame := append(binary.BigEndian.AppendUint32(nil, uint32(len(data))), data...)
+	for _, raw := range [][]byte{nil, frame} {
+		conn := &imageTestConnection{features: `"artifact-cli","artifact-download-unavailable"`, run: func(_ []string, _ *os.File, out, _ io.Writer) error {
+			if _, err := out.Write(raw); err != nil {
+				t.Fatal(err)
+			}
+			return io.ErrUnexpectedEOF
+		}}
+		if got, err := executeChatArtifactRead(t.Context(), "work", req, room, conn, func() error { return nil }); err == nil || got != nil {
+			t.Fatalf("failed worker produced data=%x err=%v", got, err)
+		}
 	}
 }

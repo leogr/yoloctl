@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -91,6 +93,32 @@ func TestChatClientSystemMessagesAsksOnlyTheImagesInit(t *testing.T) {
 				t.Fatal("lost the query's cause", err)
 			}
 		})
+	}
+	export := vmwire.ChatExportCapabilityAction
+	for _, tc := range []struct {
+		answer  string
+		problem error
+		remedy  bool
+	}{
+		{vmwire.ChatExportCapability, nil, false},
+		{"", unitRequestError(export, oldExit, "microVM: unknown guest service action "+strconv.Quote(export)), true},
+		{"", unitRequestError(export, oldExit, "microVM: invalid managed service identity"), true},
+		{"", syscall.ECONNRESET, false},
+		{vmwire.ChatClientCapability, nil, false},
+	} {
+		chatClientCapabilityRequest = func(_ context.Context, _ *container.Client, req vmwire.UnitRequest) (string, error) {
+			if req.Action != export || !reflect.DeepEqual(req.Unit, Unit{Name: chat.Name}) {
+				t.Fatal(req)
+			}
+			return tc.answer, tc.problem
+		}
+		err := RequireChatExportDownload(t.Context(), container.New("test"), chat.Name)
+		if (err == nil) != (tc.answer == vmwire.ChatExportCapability) || (err != nil && strings.Contains(err.Error(), "--update-vm-image")) != tc.remedy {
+			t.Fatal(tc, err)
+		}
+		if tc.problem == syscall.ECONNRESET && !errors.Is(err, tc.problem) {
+			t.Fatal(err)
+		}
 	}
 	// A host-side transport error with the same words is not an older init.
 	if err := unitRequestError(action, syscall.ECONNRESET, "microVM: invalid managed service identity"); errors.Is(err, errChatClientCapabilityUnknown) {

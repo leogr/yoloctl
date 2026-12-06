@@ -103,7 +103,7 @@ func runChatClientChild(args []string) error {
 	if err != nil {
 		return err
 	}
-	if req.Operation == vmwire.ChatClientDownload {
+	if req.Operation == vmwire.ChatClientDownload || req.Operation == vmwire.ChatClientExportDownload {
 		return downloadChatArtifact(req)
 	}
 	return unix.Exec(chatSandboxProgram, append([]string{chatSandboxProgram}, argv...), os.Environ())
@@ -164,7 +164,7 @@ func chatClientArgv(req vmwire.ChatClientRequest, account string) ([]string, err
 			argv = append(argv, "--stage")
 		}
 		return argv, nil
-	case vmwire.ChatClientDownload:
+	case vmwire.ChatClientDownload, vmwire.ChatClientExportDownload:
 		return nil, nil // the fixed reader stages and verifies its own file
 	default:
 		return nil, errors.New("unknown chat client operation")
@@ -228,10 +228,19 @@ func downloadChatArtifact(req vmwire.ChatClientRequest) error {
 		cancel()
 	}()
 
+	return runChatDownload(ctx, req, chatSandboxProgram, chatPublishedConfig, "/tmp/artifact", os.Stdout)
+}
+
+// Inside the admitted client sandbox these paths name the mounted AIRC
+// binary, the selected human's config and the launch's own private tmpfs.
+func runChatDownload(ctx context.Context, req vmwire.ChatClientRequest, client, config, path string, out *os.File) error {
 	download, stop := context.WithTimeout(ctx, guestWaitTimeout)
 	defer stop()
-	const path = "/tmp/artifact"
-	cmd := exec.CommandContext(download, chatSandboxProgram, "artifact", "download", "--config", chatPublishedConfig, req.Artifact, path)
+	argv := []string{"artifact", "download", "--config", config, req.Artifact, path}
+	if req.Operation == vmwire.ChatClientExportDownload {
+		argv = append(argv, "--report-unavailable")
+	}
+	cmd := exec.CommandContext(download, client, argv...)
 	// os/exec otherwise opens /dev/null, which is outside this mount root.
 	input, closeInput, err := os.Pipe()
 	if err != nil {
@@ -245,16 +254,35 @@ func downloadChatArtifact(req vmwire.ChatClientRequest) error {
 	if err := cmd.Run(); err != nil {
 		return errors.New("chat artifact download failed")
 	}
+	return finishChatDownload(ctx, req, reply.buffer.Bytes(), path, out)
+}
+
+func finishChatDownload(ctx context.Context, req vmwire.ChatClientRequest, reply []byte, path string, out *os.File) error {
 	var metadata struct {
-		Bytes  int64  `json:"bytes"`
-		SHA256 string `json:"sha256"`
+		Bytes       *int64          `json:"bytes"`
+		SHA256      string          `json:"sha256"`
+		Unavailable json.RawMessage `json:"unavailable"`
 	}
-	if json.Unmarshal(reply.buffer.Bytes(), &metadata) != nil || metadata.Bytes != req.Bytes || metadata.SHA256 != req.SHA256 {
+	if err := json.Unmarshal(reply, &metadata); err != nil {
+		return errors.New("invalid chat artifact download reply")
+	}
+	if metadata.Unavailable != nil {
+		// Accept only the client's single-field result, including no duplicate key.
+		var compact bytes.Buffer
+		if req.Operation != vmwire.ChatClientExportDownload || json.Compact(&compact, reply) != nil || compact.String() != `{"unavailable":true}` {
+			return errors.New("invalid unavailable download reply")
+		}
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("unavailable download has an unexpected destination")
+		}
+		return ctx.Err()
+	}
+	if metadata.Bytes == nil || *metadata.Bytes != *req.Bytes || metadata.SHA256 != req.SHA256 {
 		return errors.New("chat artifact reply does not match the request")
 	}
-	data, err := readChatClientFile(path, req.Bytes)
+	data, err := readChatClientFile(path, *req.Bytes)
 	sum := sha256.Sum256(data)
-	if err != nil || int64(len(data)) != req.Bytes || hex.EncodeToString(sum[:]) != req.SHA256 {
+	if err != nil || int64(len(data)) != *req.Bytes || hex.EncodeToString(sum[:]) != req.SHA256 {
 		return errors.New("chat artifact bytes do not match the request")
 	}
 	if err := os.Remove(path); err != nil {
@@ -263,7 +291,7 @@ func downloadChatArtifact(req vmwire.ChatClientRequest) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return writeChatArtifact(ctx, os.Stdout, binary.BigEndian.AppendUint32(nil, uint32(len(data))), data)
+	return writeChatArtifact(ctx, out, binary.BigEndian.AppendUint32(nil, uint32(len(data))), data)
 }
 
 func writeChatArtifact(ctx context.Context, output *os.File, header, data []byte) error {

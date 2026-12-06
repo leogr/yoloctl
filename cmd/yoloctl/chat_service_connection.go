@@ -85,7 +85,7 @@ func (c *managedChatConnection) verifyChatServiceConnection(ctx context.Context,
 }
 
 // The legacy box path already uses these fixed arguments. Translate its
-// four operations at this boundary, without carrying argv into the guest.
+// operations at this boundary, without carrying argv into the guest.
 func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error) {
 	const client = "/usr/local/bin/airc"
 	const config = managedchat.HumanMount + "/client.toml"
@@ -100,12 +100,17 @@ func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error)
 			return vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: nick, TakeOver: takeOver, SystemMessages: system}, nil
 		}
 	}
-	if len(argv) == 5 && argv[0] == browserbridge.RelayCommand && argv[1] == config {
+	export := len(argv) == 6 && argv[5] == "--report-unavailable"
+	if (len(argv) == 5 || export) && argv[0] == browserbridge.RelayCommand && argv[1] == config {
 		size, err := strconv.ParseInt(argv[3], 10, 64)
-		if err != nil || size <= 0 || strconv.FormatInt(size, 10) != argv[3] {
+		if err != nil || size < 0 || (size == 0 && !export) || strconv.FormatInt(size, 10) != argv[3] {
 			return vmwire.ChatClientRequest{}, errors.New("invalid chat artifact size")
 		}
-		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: argv[2], Bytes: size, SHA256: argv[4]}, nil
+		operation := vmwire.ChatClientDownload
+		if export {
+			operation = vmwire.ChatClientExportDownload
+		}
+		return vmwire.ChatClientRequest{Operation: operation, Artifact: argv[2], Bytes: &size, SHA256: argv[4]}, nil
 	}
 	if (len(argv) == 10 || len(argv) == 11 && argv[10] == "--stage") &&
 		slices.Equal(argv[:6], []string{client, "artifact", "upload", "--config", config, "--channel"}) && argv[7] == "--name" && argv[9] == "--stdin" {

@@ -22,7 +22,7 @@ import (
 
 const relayArtifact = "01234567-89ab-cdef-0123-456789abcdef"
 
-// Production accepts only the four preview arguments. The separately built
+// Production accepts the preview arguments and an optional export flag. The
 // fixture also takes a test child and timeout, and advances its clock
 // between verification and reply to exercise the independent reply deadline.
 type relayFixture struct{ program, client, wait string }

@@ -234,10 +234,10 @@ func unitRequestError(action string, err error, stderr string) error {
 			return fmt.Errorf("%w: %w: %s", ErrAuditUnsupported, err, diagnostic)
 		}
 	}
-	if action == vmwire.ChatClientCapabilityAction && errors.As(err, &exit) && exit.ExitCode() == 1 {
+	if (action == vmwire.ChatClientCapabilityAction || action == vmwire.ChatExportCapabilityAction) && errors.As(err, &exit) && exit.ExitCode() == 1 {
 		// An init without the query refuses it before any effect.
 		switch strings.TrimSpace(stderr) {
-		case "microVM: invalid managed service identity", "microVM: unknown guest service action " + strconv.Quote(vmwire.ChatClientCapabilityAction):
+		case "microVM: invalid managed service identity", "microVM: unknown guest service action " + strconv.Quote(action):
 			return fmt.Errorf("%w: %w: %s", errChatClientCapabilityUnknown, err, strings.TrimSpace(stderr))
 		}
 	}

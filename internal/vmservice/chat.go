@@ -116,11 +116,25 @@ var chatClientCapabilityRequest = request
 // binary. On Firecracker it is the image's init: an older one refuses the
 // read-only query before any effect and gets requests without the field.
 func ChatClientSystemMessages(ctx context.Context, c *container.Client, unit string) (bool, error) {
+	return chatClientSupports(ctx, c, unit, vmwire.ChatClientCapabilityAction, vmwire.ChatClientCapability)
+}
+
+// RequireChatExportDownload runs only when a service export fetches a file.
+// Lima runs the current companion. A Firecracker guest must advertise the operation.
+func RequireChatExportDownload(ctx context.Context, c *container.Client, unit string) error {
+	ok, err := chatClientSupports(ctx, c, unit, vmwire.ChatExportCapabilityAction, vmwire.ChatExportCapability)
+	if err == nil && !ok {
+		return fmt.Errorf("the Firecracker guest lacks attachment export support; run yoloctl space recreate %s --update-vm-image", c.Env())
+	}
+	return err
+}
+
+func chatClientSupports(ctx context.Context, c *container.Client, unit, action, capability string) (bool, error) {
 	native, err := microvm(c)
 	if err != nil || !native {
 		return err == nil, err
 	}
-	answer, err := chatClientCapabilityRequest(ctx, c, vmwire.UnitRequest{Action: vmwire.ChatClientCapabilityAction, Unit: Unit{Name: unit}})
+	answer, err := chatClientCapabilityRequest(ctx, c, vmwire.UnitRequest{Action: action, Unit: Unit{Name: unit}})
 	if cause := ctx.Err(); cause != nil {
 		return false, cause
 	}
@@ -130,8 +144,8 @@ func ChatClientSystemMessages(ctx context.Context, c *container.Client, unit str
 	if err != nil {
 		return false, err
 	}
-	if answer != vmwire.ChatClientCapability {
-		return false, fmt.Errorf("cannot confirm the guest chat client's stream options (capability %q)", answer)
+	if answer != capability {
+		return false, fmt.Errorf("cannot confirm the guest chat client's %s (capability %q)", action, answer)
 	}
 	return true, nil
 }

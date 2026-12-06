@@ -1,6 +1,7 @@
 package vmguest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -216,6 +217,10 @@ func TestChatClientStreamOptsInOnlyWhenAsked(t *testing.T) {
 	if err != nil || reply != vmwire.ChatClientCapability {
 		t.Fatal(reply, err)
 	}
+	reply, err = manageUnit(vmwire.UnitRequest{Action: vmwire.ChatExportCapabilityAction, Unit: vmwire.Unit{Name: chat.Name}})
+	if err != nil || reply != vmwire.ChatExportCapability {
+		t.Fatal(reply, err)
+	}
 	unitManager.Lock()
 	after := len(unitManager.units)
 	unitManager.Unlock()
@@ -226,5 +231,73 @@ func TestChatClientStreamOptsInOnlyWhenAsked(t *testing.T) {
 		if _, err := manageUnit(vmwire.UnitRequest{Action: vmwire.ChatClientCapabilityAction, Unit: unit}); err == nil {
 			t.Fatal("an unbounded capability query", unit)
 		}
+	}
+}
+
+func TestChatClientExportDownload(t *testing.T) {
+	const emptySHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	req := clientRequest()
+	req.Operation, req.Artifact, req.Bytes, req.SHA256 = vmwire.ChatClientExportDownload, "01234567-89ab-cdef-0123-456789abcdef", new(int64(0)), emptySHA
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseChatClient(raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{"", `"bytes":null,`} {
+		if _, err := parseChatClient([]byte(strings.Replace(string(raw), `"bytes":0,`, change, 1))); err == nil {
+			t.Fatal("accepted missing or null byte count")
+		}
+	}
+	const emptyReceipt = `echo '{"bytes":0,"sha256":"` + emptySHA + `"}'`
+	for _, tc := range []struct {
+		name, body string
+		frame      []byte
+		fail       bool
+	}{
+		{"empty", `umask 077; : > "$6"; ` + emptyReceipt, []byte{0, 0, 0, 0}, false},
+		{"found", `umask 077; printf x > "$6"; echo '{"bytes":1,"sha256":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}'`, []byte{0, 0, 0, 1, 'x'}, false},
+		{"expired", `echo '{"unavailable":true}'`, nil, false},
+		{"503", `echo '503 Service Unavailable' >&2; exit 1`, nil, true},
+		{"failed child", `echo '{"unavailable":true}'; exit 1`, nil, true},
+		{"residue", `ln -s nowhere "$6"; echo '{"unavailable":true}'`, nil, true},
+		{"extra field", `echo '{"unavailable":true,"bytes":0}'`, nil, true},
+		{"wrong hash", `umask 077; : > "$6"; echo '{"bytes":0,"sha256":"other"}'`, nil, true},
+		{"missing count", `umask 077; : > "$6"; echo '{"sha256":"` + emptySHA + `"}'`, nil, true},
+		{"null count", `umask 077; : > "$6"; echo '{"bytes":null,"sha256":"` + emptySHA + `"}'`, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := req
+			if tc.name == "found" {
+				in.Bytes = new(int64(1))
+				in.SHA256 = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+			}
+			dir := t.TempDir()
+			client := filepath.Join(dir, "client")
+			path := filepath.Join(dir, "artifact")
+			if err := os.WriteFile(client, []byte("#!/bin/sh\n"+`[ "$1 $2 $3 $4 $5 $7" = "artifact download --config /config `+req.Artifact+` --report-unavailable" ] || exit 4`+"\n"+tc.body), 0700); err != nil {
+				t.Fatal(err)
+			}
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Close() }()
+			err = runChatDownload(t.Context(), in, client, "/config", path, w)
+			_ = w.Close()
+			if (err != nil) != tc.fail {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(r)
+			if err != nil || !bytes.Equal(data, tc.frame) {
+				t.Fatalf("frame %x error %v", data, err)
+			}
+			if !tc.fail {
+				if _, err := os.Lstat(path); !os.IsNotExist(err) {
+					t.Fatalf("stage remained: %v", err)
+				}
+			}
+		})
 	}
 }
