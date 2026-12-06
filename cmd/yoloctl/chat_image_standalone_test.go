@@ -253,6 +253,17 @@ func TestStandaloneAnswersBusyStaleAndFailures(t *testing.T) {
 	}
 }
 
+func TestStandaloneChatRelayRecreationNotice(t *testing.T) {
+	advice := chatimage.RecreateNotice(missingChatRelay{box: "pictures", space: "work"}.Error())
+	img, sent := probedImages(t, func(context.Context, string, chatimage.Frame) ([]byte, error) { return nil, advice })
+	img.update(standaloneRequest(1))
+	cmd, _ := img.update(<-sent)
+	_, msgs := runStandalone(cmd)
+	if result := msgs[0].(chatui.PreviewErrorMsg); result.Code != "failed" || result.Recreate != advice {
+		t.Fatal(result)
+	}
+}
+
 func TestStandaloneFramesShowOnlyTheShownPreview(t *testing.T) {
 	data := standalonePNG(t)
 	img, sent := probedImages(t, func(context.Context, string, chatimage.Frame) ([]byte, error) { return data, nil })

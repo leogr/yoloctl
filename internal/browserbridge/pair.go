@@ -17,6 +17,7 @@ import (
 
 const bridgeName = "browser-bridge"
 const shimName = "open-url"
+const relayName = "chat-artifact-relay"
 const imageName = "image-paste"
 const agyName = "agy-launch"
 
@@ -31,6 +32,7 @@ type artifact struct {
 	Target     string `json:"target"`
 	Bridge     string `json:"bridge_sha256"`
 	Shim       string `json:"shim_sha256"`
+	Relay      string `json:"chat_artifact_relay_sha256,omitempty"`
 	ImagePaste string `json:"image_paste_sha256,omitempty"`
 	// Observe is absent from a set published before the reporter joined it.
 	Observe              string `json:"observe_sha256,omitempty"`
@@ -43,6 +45,7 @@ type pair struct {
 	bridge               []byte
 	shim                 []byte
 	image                []byte
+	relay                []byte
 	observe              []byte
 	agy                  []byte
 	nativeReleaseInstall []byte
@@ -98,7 +101,14 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(installer) == 0 || info.NativeReleaseInstall != digest(installer) {
 		return pair{}, errors.New("native release installer differs from its build receipt")
 	}
-	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, nativeReleaseInstall: installer, record: record}
+	relay, err := fs.ReadFile(files, "embedded/"+arch+"/"+relayName)
+	if err != nil {
+		return pair{}, err
+	}
+	if len(relay) == 0 || info.Relay != digest(relay) {
+		return pair{}, errors.New("chat artifact relay differs from its build receipt")
+	}
+	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, relay: relay, nativeReleaseInstall: installer, record: record}
 	if info.ImagePaste != "" {
 		result.image, err = fs.ReadFile(files, "embedded/"+arch+"/"+imageName)
 		if err != nil {
@@ -133,6 +143,9 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 	}
 	if info.AgyLaunch != "" && !isDigest(info.AgyLaunch) {
 		return artifact{}, "", errors.New("box program receipt has an invalid agy launcher hash")
+	}
+	if info.Relay != "" && !isDigest(info.Relay) {
+		return artifact{}, "", errors.New("invalid chat artifact relay hash")
 	}
 	if info.ImagePaste != "" && !isDigest(info.ImagePaste) {
 		return artifact{}, "", errors.New("box program receipt has an invalid image-paste hash")

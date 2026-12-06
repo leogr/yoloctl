@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmwire"
@@ -17,7 +18,7 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	sha := strings.Repeat("a", 64)
 	stream := chatstream.ClientArgv(managedChatPython, client, config, "person", true, false)
 	upload := []string{client, "artifact", "upload", "--config", config, "--channel", "#space", "--name", "paste-1.png", "--stdin", "--stage"}
-	download := []string{"python3", "-c", chatArtifactRelay, config, artifact, "6", sha}
+	download := []string{browserbridge.RelayCommand, config, artifact, "6", sha}
 	for _, tc := range []struct {
 		argv []string
 		want vmwire.ChatClientRequest
@@ -39,7 +40,17 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	other := slices.Clone(stream)
 	other[3] = "print(1)"
 	upload[10] = "--other"
-	download[3] = "/tmp/credentials"
+	for _, count := range []string{"0", "+1", "01"} {
+		bad := slices.Clone(download)
+		bad[3] = count
+		if _, err := chatServiceClientOperation(bad); err == nil {
+			t.Fatalf("accepted preview size %q", count)
+		}
+	}
+	if _, err := chatServiceClientOperation(append(slices.Clone(download), "--report-unavailable")); err == nil {
+		t.Fatal("accepted export mode")
+	}
+	download[1] = "/tmp/credentials"
 	for _, args := range [][]string{{client, "features", "--other"}, other, upload, download, {"sh", "-c", "echo"}} {
 		if _, err := chatServiceClientOperation(args); err == nil {
 			t.Fatal("noncanonical argv gained a guest operation")

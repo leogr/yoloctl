@@ -41,10 +41,20 @@ func readChatArtifactForPreview(ctx context.Context, space string, f chatimage.F
 		Err: &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit},
 	})
 	if err != nil {
-		return nil, err
+		return nil, chatArtifactPreviewError(err)
 	}
 	if int64(out.Len()) != req.Bytes || chatImageHash(out.Bytes()) != req.SHA256 {
 		return nil, errors.New("artifact read returned other bytes than the message names")
 	}
 	return out.Bytes(), nil
+}
+
+// Only the verified worker outcome carries the recreation remedy. Child stderr
+// and generic controller errors cannot supply a host notice.
+func chatArtifactPreviewError(err error) error {
+	var exit *controller.ExitError
+	if errors.As(err, &exit) && exit.State == "" && exit.Remedy == recreateChatRelayRemedy && exit.Outcome != "" {
+		return chatimage.RecreateNotice(exit.Outcome)
+	}
+	return err
 }

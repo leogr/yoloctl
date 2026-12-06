@@ -22,6 +22,9 @@ func TestBrowserBoundSetAllowsCompatibleOldSelection(t *testing.T) {
 		if err != nil || !peers.matches(second) {
 			t.Fatalf("same peers in set %s: %v", set.identity, err)
 		}
+		if (peers.Relay != "") != (set.identity == second.identity) {
+			t.Fatal("wrong bound relay availability")
+		}
 		if got, want := peers.matchesImage(second), set.identity == second.identity; got != want {
 			t.Fatalf("image compatibility for set %s = %t, want %t", set.identity, got, want)
 		}
@@ -229,7 +232,10 @@ func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	}
 	observe := []byte("reporter")
 	info := artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
+	var relay []byte
 	if len(image) > 0 {
+		relay = []byte("chat relay")
+		info.Relay = digest(relay)
 		info.ImagePaste = digest(image)
 	}
 	receipt := map[string]any{
@@ -244,7 +250,7 @@ func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pair{identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
+	return pair{relay: relay, identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
 }
 
 func exerciseBoundBridge(t *testing.T, source, endpoint string) {

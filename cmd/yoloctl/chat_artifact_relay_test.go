@@ -22,24 +22,26 @@ import (
 
 const relayArtifact = "01234567-89ab-cdef-0123-456789abcdef"
 
-// relayUnderTest runs the embedded relay with a fake AIRC client and short
-// timings; the program text is otherwise unchanged.
-func relayUnderTest(t *testing.T, fakeAirc string, deadline string) string {
+// Production accepts only the four preview arguments. The separately built
+// fixture also takes a test child and timeout, and advances its clock
+// between verification and reply to exercise the independent reply deadline.
+type relayFixture struct{ program, client, wait string }
+
+func relayUnderTest(t *testing.T, fakeAirc, deadline string) relayFixture {
 	t.Helper()
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 unavailable")
+	fixtures := os.Getenv("YOLOCTL_BROWSER_FIXTURE_PAIR")
+	if fixtures == "" {
+		t.Skip("compiled chat artifact relay fixture: make test-browser-bridge")
 	}
-	dir := t.TempDir()
-	airc := filepath.Join(dir, "airc")
+	airc := filepath.Join(t.TempDir(), "airc")
 	if err := os.WriteFile(airc, []byte("#!/bin/sh\n"+fakeAirc), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	script := strings.Replace(chatArtifactRelay, `AIRC = "/usr/local/bin/airc"`, `AIRC = "`+airc+`"`, 1)
-	script = strings.Replace(script, "WAIT_LIMIT = 120.0", "WAIT_LIMIT = "+deadline, 1)
-	if script == chatArtifactRelay {
-		t.Fatal("substitution failed")
-	}
-	return script
+	return relayFixture{filepath.Join(fixtures, "chat-artifact-relay"), airc, deadline}
+}
+
+func (f relayFixture) command(ctx context.Context, args []string) *exec.Cmd {
+	return exec.CommandContext(ctx, f.program, append([]string{f.client, f.wait}, args...)...)
 }
 
 type relayRun struct {
@@ -50,9 +52,9 @@ type relayRun struct {
 
 // runRelay runs the relay; closeInput ends its cancel channel after delay
 // (negative: keep it open until the relay exits).
-func runRelay(t *testing.T, script string, args []string, closeInput time.Duration) relayRun {
+func runRelay(t *testing.T, fixture relayFixture, args []string, closeInput time.Duration) relayRun {
 	t.Helper()
-	cmd := exec.Command("python3", append([]string{"-c", script}, args...)...)
+	cmd := fixture.command(t.Context(), args)
 	cmd.Dir = t.TempDir()
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -121,6 +123,39 @@ func TestRelayReturnsVerifiedBytesAndCleansUp(t *testing.T) {
 	}
 }
 
+func TestRelayPrivateDirectoryModeWithRestrictiveUmask(t *testing.T) {
+	f := relayUnderTest(t, fakeDownload("ok", `test "$(stat -c %a "${6%/*}")" = 700 || exit 3`), "5")
+	cmd := exec.CommandContext(t.Context(), "sh", append([]string{"-c", `umask 777; exec "$@"`, "sh", f.program, f.client, f.wait}, relayArgs([]byte("ok"))...)...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close() }()
+	out, err := cmd.CombinedOutput()
+	if err != nil || !bytes.Equal(out, []byte{0, 0, 0, 2, 'o', 'k'}) {
+		t.Fatalf("frame %q: %v", out, err)
+	}
+}
+
+func TestRelayReportsPrivateDirectoryOnCleanupFailure(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "directory")
+	t.Setenv("YOLOCTL_TEST_RELAY_DIRECTORY", marker)
+	child := fakeDownload("ok", `dir=${6%/*}; touch "$dir/leftover"; printf '%s' "$dir" > "$YOLOCTL_TEST_RELAY_DIRECTORY"`)
+	run := runRelay(t, relayUnderTest(t, child, "5"), relayArgs([]byte("ok")), -1)
+	raw, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := string(raw)
+	if filepath.Dir(dir) != "/tmp" || !strings.HasPrefix(filepath.Base(dir), "yolo-artifact-") {
+		t.Fatalf("unexpected directory %q", dir)
+	}
+	t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, "leftover")); _ = os.Remove(dir) })
+	if run.code == 0 || len(run.stdout) != 0 || !strings.Contains(string(run.stderr), "private download left at "+dir) {
+		t.Fatalf("%+v", run)
+	}
+}
+
 func TestRelayRefusesAndNeverWritesAFrame(t *testing.T) {
 	data := "good"
 	for name, c := range map[string]struct {
@@ -128,6 +163,11 @@ func TestRelayRefusesAndNeverWritesAFrame(t *testing.T) {
 		args  []string
 		input time.Duration
 	}{
+		"missing bytes":     {strings.Replace(fakeDownload(data, ""), `"bytes":4,`, "", 1), relayArgs([]byte(data)), -1},
+		"wrong file hash":   {fakeDownload(data, `printf evil > "$6"`), relayArgs([]byte(data)), -1},
+		"fifo":              {fakeDownload(data, `rm "$6"; mkfifo "$6"`), relayArgs([]byte(data)), -1},
+		"stderr flood":      {"head -c 8193 /dev/zero >&2", relayArgs([]byte(data)), -1},
+		"zero size":         {fakeDownload(data, ""), relayArgs(nil), -1},
 		"hash mismatch":     {fakeDownload("evil", ""), relayArgs([]byte(data)), -1},
 		"size mismatch":     {fakeDownload(data+"x", ""), relayArgs([]byte(data)), -1},
 		"symlink":           {fakeDownload(data, `rm "$6"; ln -s /etc/passwd "$6"`), relayArgs([]byte(data)), -1},
@@ -167,21 +207,6 @@ func TestRelayReplyHasOwnWaitAndStillHonorsCancel(t *testing.T) {
 	download := fmt.Sprintf(`umask 077; head -c %d /dev/zero > "$6"
 printf '{"bytes":%d,"sha256":"%x"}\n'
 `, len(data), len(data), sum)
-	// Advance only the relay's test clock after the real download and
-	// verification. A reply that reuses the download deadline has already
-	// expired. A fresh reply can proceed without a real-time sleep.
-	const mainGuard = `if __name__ == "__main__":`
-	const advanceAfterVerify = `
-fixture_verify = verify
-fixture_monotonic = time.monotonic
-
-def verify(*args):
-    data = fixture_verify(*args)
-    time.monotonic = lambda: fixture_monotonic() + 2 * WAIT_LIMIT
-    return data
-
-`
-
 	for _, cancelReply := range []bool{false, true} {
 		name := "downloads and replies within separate waits"
 		if cancelReply {
@@ -189,13 +214,9 @@ def verify(*args):
 		}
 		t.Run(name, func(t *testing.T) {
 			script := relayUnderTest(t, download, "120.0")
-			if strings.Count(script, mainGuard) != 1 {
-				t.Fatal("cannot install the relay test clock")
-			}
-			script = strings.Replace(script, mainGuard, advanceAfterVerify+mainGuard, 1)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, "python3", append([]string{"-c", script}, relayArgs(data)...)...)
+			cmd := script.command(ctx, relayArgs(data))
 			in, err := cmd.StdinPipe()
 			if err != nil {
 				t.Fatal(err)

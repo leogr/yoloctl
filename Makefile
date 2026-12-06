@@ -116,7 +116,7 @@ test-browser-bridge:
 		python3 helpers/browser-bridge/build.py --fixture-out "$$out" && \
 		"$$out/native-release-install-tests" && \
 		python3 helpers/native-release-install/test-install.py "$$out/native-release-install" && \
-		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge -run 'TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers|TestImage(Upload|Reuse)Helper'; \
+		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge ./cmd/yoloctl -run 'TestRelay|TestChatArtifactRead|TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers|TestImage(Upload|Reuse)Helper'; \
 	else echo "browser peer process tests require Linux"; fi
 
 # Two builds of every embedded helper architecture, the second with a fresh

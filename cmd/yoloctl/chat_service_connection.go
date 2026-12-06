@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -99,12 +100,12 @@ func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error)
 			return vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: nick, TakeOver: takeOver, SystemMessages: system}, nil
 		}
 	}
-	if len(argv) == 7 && slices.Equal(argv[:4], []string{"python3", "-c", chatArtifactRelay, config}) {
-		size, err := strconv.ParseInt(argv[5], 10, 64)
-		if err != nil {
+	if len(argv) == 5 && argv[0] == browserbridge.RelayCommand && argv[1] == config {
+		size, err := strconv.ParseInt(argv[3], 10, 64)
+		if err != nil || size <= 0 || strconv.FormatInt(size, 10) != argv[3] {
 			return vmwire.ChatClientRequest{}, errors.New("invalid chat artifact size")
 		}
-		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: argv[4], Bytes: size, SHA256: argv[6]}, nil
+		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: argv[2], Bytes: size, SHA256: argv[4]}, nil
 	}
 	if (len(argv) == 10 || len(argv) == 11 && argv[10] == "--stage") &&
 		slices.Equal(argv[:6], []string{client, "artifact", "upload", "--config", config, "--channel"}) && argv[7] == "--name" && argv[9] == "--stdin" {

@@ -19,7 +19,9 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/"+agyName] = &fstest.MapFile{Data: agy}
 		installer := []byte("native release installer for " + arch)
 		files["embedded/"+arch+"/"+NativeReleaseInstallName] = &fstest.MapFile{Data: installer}
-		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), NativeReleaseInstall: digest(installer)}
+		relay := []byte("relay for " + arch)
+		files["embedded/"+arch+"/"+relayName] = &fstest.MapFile{Data: relay}
+		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), Relay: digest(relay), NativeReleaseInstall: digest(installer)}
 	}
 	image := []byte("image-paste for amd64")
 	info := artifacts["amd64"]
@@ -56,6 +58,11 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		t.Fatal("accepted an agy launcher from the other architecture")
 	}
 	files["embedded/arm64/"+agyName] = launcher
+	files["embedded/amd64/"+relayName], files["embedded/arm64/"+relayName] = files["embedded/arm64/"+relayName], files["embedded/amd64/"+relayName]
+	if _, err := readPair(files, "amd64"); err == nil {
+		t.Fatal("accepted relay from other architecture")
+	}
+	files["embedded/amd64/"+relayName], files["embedded/arm64/"+relayName] = files["embedded/arm64/"+relayName], files["embedded/amd64/"+relayName]
 	reporter := files["embedded/arm64/agent-observe"]
 	files["embedded/arm64/agent-observe"] = files["embedded/amd64/agent-observe"]
 	if _, err := readPair(files, "arm64"); err == nil {

@@ -13,6 +13,10 @@ func Install(context.Context) (string, error) {
 
 func VerifyBound(string) bool { return false }
 
+func HasRelay(string) (bool, error) {
+	return false, errors.New("chat relay inspection requires a Linux guest")
+}
+
 func Compatible(string) (bool, bool) { return false, false }
 
 func BoundNativeReleaseInstaller(string) (bool, error) {

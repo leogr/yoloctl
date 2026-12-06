@@ -6,12 +6,15 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -109,7 +112,10 @@ func runControllerChatArtifactRead(ctx context.Context, req controller.Request, 
 		if err != nil {
 			return err
 		}
-		return input.matchesRoom(current)
+		if err := input.matchesRoom(current); err != nil {
+			return err
+		}
+		return conn.checkArtifactRelay(req.Space)
 	})
 	if err != nil {
 		return err
@@ -117,6 +123,30 @@ func runControllerChatArtifactRead(ctx context.Context, req controller.Request, 
 	_, err = out.Write(data)
 	return err
 }
+
+// A verified service uses its typed guest reader. Only legacy box reads need
+// the executable in the inspected server container's immutable mount.
+func (c *managedChatConnection) checkArtifactRelay(space string) error {
+	if c.service != nil {
+		return nil
+	}
+	available, err := agentbox.ChatRelayAvailable(c.details)
+	if err != nil {
+		return err
+	}
+	if !available {
+		return missingChatRelay{box: c.Room.Server.Name, space: space}
+	}
+	return nil
+}
+
+type missingChatRelay struct{ box, space string }
+
+func (e missingChatRelay) Error() string {
+	return fmt.Sprintf("To read this image, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", e.box, e.space)
+}
+
+const recreateChatRelayRemedy = "recreate-chat-relay"
 
 // executeChatArtifactRead is everything after the connection: identity and
 // feature checks, one relay run with a cancel-only input pipe, and strict
@@ -169,7 +199,7 @@ func runChatArtifactRelay(ctx context.Context, conn chatImageConnection, input c
 	defer func() { _ = reader.Close(); _ = writer.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = writer.Close() })
 	defer stop()
-	argv := []string{"python3", "-c", chatArtifactRelay, managedchat.HumanMount + "/client.toml",
+	argv := []string{browserbridge.RelayCommand, managedchat.HumanMount + "/client.toml",
 		input.Artifact, strconv.FormatInt(input.Bytes, 10), input.SHA256}
 	var out, notice bytes.Buffer
 	err = conn.Run(ctx, argv, reader,

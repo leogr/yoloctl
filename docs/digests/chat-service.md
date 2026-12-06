@@ -71,7 +71,7 @@ box. [Lima service provisioning and runtime](lima-chat-service.md)
 ## Sources
 
 1. <a id="source-1"></a> [Selection and control](../../cmd/yoloctl/chat_service.go#L29) — `selectChatRoomBackend`, `chatServiceControlForProcess`, `ensureManagedChatService`; `chatEnsurePayload` in chat_runtime.go.
-2. <a id="source-2"></a> [Controller peer](../../cmd/yoloctl/chat_service_connection.go#L21) — `openChatServiceConnection`, `verifyChatServiceConnection`, `chatServiceClientOperation`.
+2. <a id="source-2"></a> [Controller peer](../../cmd/yoloctl/chat_service_connection.go#L22) — `openChatServiceConnection`, `verifyChatServiceConnection`, `chatServiceClientOperation`.
 3. <a id="source-3"></a> [Client admission](../../internal/vmguest/chat_client_control_linux.go#L191) — `runChatClient`, `serveChatClient`; unit cgroup cleanup in units_linux.go.
 4. <a id="source-4"></a> [Private client](../../internal/vmguest/chat_client_linux.go#L86) — `runChatClientChild`, `chatClientArgv`, `downloadChatArtifact`; `enterChatSandbox` in chat_sandbox_linux.go.
 5. <a id="source-5"></a> [Service logs](../../internal/vmservice/service.go#L39) — `LogCommand` and `logArgv`.

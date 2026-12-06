@@ -25,6 +25,7 @@ type managedChatConnection struct {
 	Room                     *managedchat.Room
 	Config                   *agentbox.Config
 	store                    managedchat.Store
+	details                  *container.Details // inspected container pinned to this connection
 	client                   *ssh.Client
 	containerID, incarnation string
 	applied                  managedchat.Applied
@@ -86,7 +87,7 @@ func openManagedChatConnectionWith(ctx context.Context, space string, store mana
 	if err != nil {
 		return nil, err
 	}
-	result := &managedChatConnection{Room: room, Config: cfg, store: store, client: client,
+	result := &managedChatConnection{Room: room, Config: cfg, details: details, store: store, client: client,
 		containerID: details.ID, incarnation: details.Labels[managedchat.IncarnationLabel], applied: applied, ops: ops}
 	result.stop = context.AfterFunc(ctx, func() { _ = client.Close() })
 	if err := result.Verify(ctx); err != nil {

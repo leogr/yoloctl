@@ -690,11 +690,14 @@ func runControllerWorker(ctx context.Context) error {
 // client shows it once as the outcome.
 func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 	var missing *missingBoxError
+	var relay missingChatRelay
 	var changed sessionChangedError
 	var exact exactSessionChangedError
 	switch {
 	case log == nil:
 		return err
+	case errors.As(err, &relay):
+		log.Outcome(prettylog.OutcomeFailed, relay.Error(), prettylog.Actor(logging.Box), slog.String(prettylog.KeyRemedy, recreateChatRelayRemedy))
 	case errors.As(err, &missing):
 		log.Outcome(prettylog.OutcomeFailed, missing.Error(), prettylog.Actor(logging.Box),
 			slog.String(prettylog.KeyRemedy, controller.MissingBoxRemedy))

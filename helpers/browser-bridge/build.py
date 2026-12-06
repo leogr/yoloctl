@@ -14,6 +14,7 @@ import tempfile
 CRATE = Path(__file__).resolve().parent
 ROOT = CRATE.parents[1]
 IMAGE_PASTE = ROOT / "helpers/image-paste"
+RELAY = ROOT / "helpers/chat-artifact-relay"
 OBSERVE = ROOT / "helpers/agent-observe"
 AGY = ROOT / "helpers/agy-launch"
 NATIVE_RELEASE = ROOT / "helpers/native-release-install"
@@ -28,7 +29,7 @@ def digest(data):
 
 def source_inputs():
     paths = [CRATE / "build.py", PINS, REMAP]
-    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE):
+    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE, RELAY):
         paths.extend([crate / "Cargo.toml", crate / "Cargo.lock", *crate.glob("src/**/*.rs")])
     return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in sorted(paths)}
 
@@ -41,7 +42,7 @@ def build(work, fixture_out=None):
     agy = work / "agy"
     installer = work / "native-release-install"
     for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe),
-                          (AGY, agy), (NATIVE_RELEASE, installer)):
+                          (AGY, agy), (NATIVE_RELEASE, installer), (RELAY, work / "relay")):
         shutil.copytree(crate / "src", staged / "src")
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copyfile(crate / name, staged / name)
@@ -80,12 +81,14 @@ def build(work, fixture_out=None):
             command.extend(["--features", "fixture"])
         subprocess.run(command, cwd=source, env=env, stdout=sys.stderr, check=True)
         subprocess.run(build_cmd, cwd=paste, env=env, stdout=sys.stderr, check=True)
+        relay_cmd = build_cmd if fixture_out is None else [*build_cmd, "--features", "fixture"]
+        subprocess.run(relay_cmd, cwd=work / "relay", env=env, stdout=sys.stderr, check=True)
         # TLS uses ring's C and assembly sources. Use the same pinned
         # cross-toolchain that builds the OpenShell Rust helper.
         native_build = [cargo, "zigbuild", "--release", "--locked", "--target", target]
         subprocess.run(native_build, cwd=installer, env=env, stdout=sys.stderr, check=True)
         if fixture_out is not None:
-            for name in ("open-url", "browser-bridge", "image-paste", "native-release-install"):
+            for name in ("open-url", "browser-bridge", "image-paste", "native-release-install", "chat-artifact-relay"):
                 shutil.copy2(stage / name, fixture_out / name)
             output = subprocess.check_output(
                 [*native_build, "--tests", "--message-format=json"],
@@ -103,9 +106,12 @@ def build(work, fixture_out=None):
         shim, bridge = (stage / "open-url").read_bytes(), (stage / "browser-bridge").read_bytes()
         image = (stage / "image-paste").read_bytes()
         reporter = (stage / "agent-observe").read_bytes()
+        relay = (stage / "chat-artifact-relay").read_bytes()
+        payloads[f"{arch}/chat-artifact-relay"] = relay
         receipt["artifacts"][arch] = {"target": target, "shim_sha256": digest(shim),
                                       "bridge_sha256": digest(bridge),
                                       "image_paste_sha256": digest(image),
+                                      "chat_artifact_relay_sha256": digest(relay),
                                       "observe_sha256": digest(reporter),
                                       "agy_launch_sha256": digest(launcher),
                                       "native_release_install_sha256": digest(native)}

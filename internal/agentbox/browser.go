@@ -61,6 +61,24 @@ func HostProgramsReady(details *container.Details) HostPrograms {
 	return HostPrograms{Browser: browser, ImagePaste: imagePaste}
 }
 
+// ChatRelayAvailable checks only the inspected chat server's mount. A box
+// from before program sets has no mount; a conflicting mount is an error.
+func ChatRelayAvailable(details *container.Details) (bool, error) {
+	if details == nil {
+		return false, fmt.Errorf("chat server inspection unavailable")
+	}
+	source := browserMountSource(details)
+	if source != "" {
+		return browserbridge.HasRelay(source)
+	}
+	for _, mount := range details.Mounts {
+		if chatTargetsOverlap(path.Clean(mount.Destination), browserbridge.Mount) {
+			return false, fmt.Errorf("invalid chat server program mount")
+		}
+	}
+	return false, nil
+}
+
 func browserMountSource(details *container.Details) string {
 	source, _ := inspectedProgramSource(details)
 	return source

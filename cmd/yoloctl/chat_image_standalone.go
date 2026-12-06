@@ -397,8 +397,12 @@ func (img *standaloneImages) finish(job *standaloneJob) tea.Cmd {
 	}
 	each := func(code string) tea.Cmd {
 		var cmds []tea.Cmd
+		var advice chatimage.RecreateNotice
+		if code == "failed" {
+			errors.As(job.err, &advice)
+		}
 		for _, r := range reqs {
-			cmds = append(cmds, previewError(r, code))
+			cmds = append(cmds, func() tea.Msg { return chatui.PreviewErrorMsg{Request: r.Request, Code: code, Recreate: advice} })
 		}
 		return tea.Batch(cmds...)
 	}

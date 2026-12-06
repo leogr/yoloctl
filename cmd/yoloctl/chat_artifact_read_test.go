@@ -1,17 +1,23 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
+	"github.com/leogr/yoloctl/internal/chatimage"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 func readFixture(t *testing.T) ([]byte, chatArtifactReadRequest, *managedchat.Room) {
@@ -27,11 +33,11 @@ func readFixture(t *testing.T) ([]byte, chatArtifactReadRequest, *managedchat.Ro
 func localRelay(t *testing.T, fakeAirc string, runs *int) func([]string, *os.File, io.Writer, io.Writer) error {
 	return func(argv []string, in *os.File, out, notice io.Writer) error {
 		*runs++
-		if len(argv) != 7 || argv[0] != "python3" || argv[1] != "-c" || argv[2] != chatArtifactRelay ||
-			argv[3] != managedchat.HumanMount+"/client.toml" || argv[4] != relayArtifact {
-			t.Fatalf("unexpected relay argv %q", argv[3:])
+		if len(argv) != 5 || argv[0] != browserbridge.RelayCommand ||
+			argv[1] != managedchat.HumanMount+"/client.toml" || argv[2] != relayArtifact {
+			t.Fatalf("unexpected relay argv %q", argv)
 		}
-		cmd := exec.Command("python3", append([]string{"-c", relayUnderTest(t, fakeAirc, "5.0")}, argv[3:]...)...)
+		cmd := relayUnderTest(t, fakeAirc, "5.0").command(t.Context(), argv[1:])
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, notice
 		return cmd.Run()
 	}
@@ -138,5 +144,51 @@ func TestChatArtifactReadCancellationStopsTheRelay(t *testing.T) {
 	}
 	if took := time.Since(start); took > 4*time.Second {
 		t.Fatalf("cancel took %s", took)
+	}
+}
+
+func TestChatArtifactReadOldServerAndExistingGuest(t *testing.T) {
+	_, _, room := readFixture(t)
+	room.Server.Name = "pictures"
+	conn := managedChatConnection{Room: room, details: &container.Details{}}
+	err := conn.checkArtifactRelay("work")
+	var missing missingChatRelay
+	if !errors.As(err, &missing) || missing.box != "pictures" || missing.space != "work" {
+		t.Fatal(err)
+	}
+	const advice = "To read this image, run yoloctl box recreate pictures --space work. Recreation removes files stored only in that container."
+	if missing.Error() != advice {
+		t.Fatal(missing)
+	}
+	var wire bytes.Buffer
+	log := prettylog.New(&wire, prettylog.Options{Format: prettylog.FormatWire, Verbosity: prettylog.Normal})
+	_ = finishMissingBoxWorker(log, err)
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	records := readCLIRecords(t, &wire)
+	if len(records) != 1 || records[0].Message != advice || prettylog.StructureOf(records[0]).Remedy != recreateChatRelayRemedy {
+		t.Fatalf("worker outcome %v", records)
+	}
+	for _, tc := range []struct {
+		exit *controller.ExitError
+		want bool
+	}{
+		{&controller.ExitError{Status: 1, Outcome: advice, Remedy: recreateChatRelayRemedy}, true},
+		{&controller.ExitError{Status: 1, Message: advice}, false},
+		{&controller.ExitError{Status: 1, Outcome: advice, Remedy: recreateChatRelayRemedy, State: "interrupted"}, false},
+	} {
+		var notice chatimage.RecreateNotice
+		if got := errors.As(chatArtifactPreviewError(tc.exit), &notice); got != tc.want || got && string(notice) != advice {
+			t.Fatal(tc)
+		}
+	}
+	conn.details = nil // A failed inspection is a different result.
+	if err := conn.checkArtifactRelay("work"); err == nil || errors.As(err, &missing) {
+		t.Fatal(err)
+	}
+	conn.service = &vmwire.UnitProcess{}
+	if err := conn.checkArtifactRelay("work"); err != nil {
+		t.Fatal(err)
 	}
 }

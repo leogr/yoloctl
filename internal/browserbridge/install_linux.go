@@ -62,6 +62,12 @@ func BoundNativeReleaseInstaller(source string) (bool, error) {
 	return info.NativeReleaseInstall != "", err
 }
 
+// HasRelay distinguishes a verified older set from an unreadable or damaged set.
+func HasRelay(source string) (bool, error) {
+	info, err := readBoundPeers(source)
+	return info.Relay != "", err
+}
+
 func readBoundPeers(source string) (artifact, error) {
 	if !IsSource(source) || !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
 		return artifact{}, errors.New("browser peers require a managed bound set and the native root controller")
@@ -102,6 +108,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 	}
 	if err := verifyPeerHash(fd, shimName, info.Shim, uid, gid); err != nil {
 		return artifact{}, err
+	}
+	if info.Relay != "" {
+		if err := verifyPeerHash(fd, relayName, info.Relay, uid, gid); err != nil {
+			return artifact{}, err
+		}
 	}
 	if info.Observe != "" {
 		if err := verifyPeerHash(fd, ObserveName, info.Observe, uid, gid); err != nil {
@@ -194,6 +205,9 @@ func (p pair) members() []member {
 	}
 	if len(p.agy) != 0 {
 		members = append(members, member{agyName, 0o555, p.agy})
+	}
+	if len(p.relay) != 0 {
+		members = append(members, member{relayName, 0o555, p.relay})
 	}
 	if len(p.image) != 0 {
 		members = append(members, member{imageName, 0o555, p.image})

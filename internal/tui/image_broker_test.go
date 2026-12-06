@@ -277,6 +277,18 @@ func TestBrokerFetchesPreparesTransmitsAndRegisters(t *testing.T) {
 	}
 }
 
+func TestBrokerShowsChatServerRecreationForClickedPreview(t *testing.T) {
+	const advice = "To read this image, run yoloctl box recreate pictures --space work. Recreation removes files stored only in that container."
+	m, s := supportedBroker(t, func(context.Context, string, chatimage.Frame) ([]byte, error) {
+		return nil, chatimage.RecreateNotice(advice)
+	})
+	m.imageHandler()(s, previewFrame(1))
+	pump(t, m, s, func() bool { _ = m.syncImages(); return strings.Contains(s.GridText(), `"code":"failed"`) })
+	if !m.noticeVisible || m.noticeText() != advice {
+		t.Fatalf("shown notice %q", m.noticeText())
+	}
+}
+
 func TestBrokerAnswersBusyStaleAndFailures(t *testing.T) {
 	release := make(chan struct{})
 	m, s := supportedBroker(t, func(ctx context.Context, _ string, f chatimage.Frame) ([]byte, error) {

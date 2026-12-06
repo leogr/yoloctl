@@ -224,6 +224,18 @@ func chipActionsAt(m *Model, width int) map[string]string {
 	return out
 }
 
+func TestClickedPreviewShowsChatServerRecreation(t *testing.T) {
+	m, h := previewModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+	runCmd(m.activate(chipAction(previewMsgID, 0)))
+	const advice = "To read this image, run yoloctl box recreate pictures --space work. Recreation removes files stored only in that container."
+	m.Update(PreviewErrorMsg{Request: h.requests[0].Request, Code: "failed", Recreate: advice})
+	if screen := ansi.Strip(m.View().Content); !strings.Contains(screen, advice) || m.onlyPreview() != nil {
+		t.Fatal(screen)
+	}
+}
+
 func TestClickingTheFileChipTogglesThePreview(t *testing.T) {
 	m, h := previewModel(t)
 	if got := chipActions(m); len(got) != 0 {
