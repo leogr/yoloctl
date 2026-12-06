@@ -117,6 +117,7 @@ try {
   const armed = await call("airc_listen_here");
   assert.match(armed, /variant low/);
   assert.match(armed, /After changing models in the picker, send one normal prompt in this conversation\. The next chat delivery uses its saved model\./);
+  assert.doesNotMatch(armed, /could not be saved/, `the listening choice was not saved: ${armed}`);
   assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
   assert.equal((await stat(choice)).mode & 0o777, 0o600);
   const originalLease = await readFile(join(store, "consumer"), "utf8");

@@ -85,6 +85,11 @@ func TestExecViewRefusesManagedFlagsBeforeConnecting(t *testing.T) {
 	}
 }
 
+// The view paints two frames into a real 24x80 PTY. A reader drains the
+// master from before the first paint, because nothing else can consume an
+// undrained PTY's output while the paint blocks (macOS's small PTY buffer).
+// The test holds the five-second budget itself; it does not rely on read
+// deadlines, which a blocking PTY descriptor may not support.
 func TestExecViewPaintsFirstLiveLineOnPTY(t *testing.T) {
 	master, slave, err := pty.Open()
 	if err != nil {
@@ -95,33 +100,95 @@ func TestExecViewPaintsFirstLiveLineOnPTY(t *testing.T) {
 	if err := pty.Setsize(slave, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
 		t.Fatal(err)
 	}
+	markers := []string{"live from attachment", "first live line"}
+	seen := make([]chan struct{}, len(markers))
+	for i := range seen {
+		seen[i] = make(chan struct{})
+	}
+	// The reader owns output until it publishes it on exit: when the slave
+	// closes, or the master on failure.
+	captured := make(chan []byte, 1)
+	go func() {
+		var output bytes.Buffer
+		buf := make([]byte, 4096)
+		found := make([]bool, len(markers))
+		for {
+			n, err := master.Read(buf)
+			output.Write(buf[:n])
+			for i, m := range markers {
+				if !found[i] && bytes.Contains(output.Bytes(), []byte(m)) {
+					found[i] = true
+					close(seen[i])
+				}
+			}
+			if err != nil {
+				captured <- output.Bytes()
+				return
+			}
+		}
+	}()
+	budget := time.NewTimer(5 * time.Second)
+	defer budget.Stop()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	cmd := &cobra.Command{}
-	cmd.SetContext(t.Context())
+	cmd.SetContext(ctx)
 	cmd.SetIn(strings.NewReader(""))
 	cmd.SetOut(slave)
 	cmd.SetErr(io.Discard)
 	target := controllerTarget{Call: func(_ context.Context, _ controller.Request, streams controller.ClientIO) error {
-		if err := streams.ExecView(controller.Frame{Type: "exec-ready", Error: "live from attachment", PTY: true, Cols: 80, Rows: 24}); err != nil {
+		if err := streams.ExecView(controller.Frame{Type: "exec-ready", Error: markers[0], PTY: true, Cols: 80, Rows: 24}); err != nil {
 			return err
 		}
-		return streams.ExecView(controller.Frame{Type: "exec-out", Data: []byte("first live line")})
+		return streams.ExecView(controller.Frame{Type: "exec-out", Data: []byte(markers[1])})
 	}}
-	if err := callExecAttachment(cmd, target, "worker", "execution", false); err != nil {
-		t.Fatal(err)
+	written := make(chan error, 1)
+	go func() { written <- callExecAttachment(cmd, target, "worker", "execution", false) }()
+	missing := func() []string {
+		var out []string
+		for i, m := range markers {
+			select {
+			case <-seen[i]:
+			default:
+				out = append(out, m)
+			}
+		}
+		return out
 	}
-	if err := master.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatal(err)
+	// On failure, tear the PTY down so the reader and the writer return.
+	fail := func(format string, args ...any) {
+		t.Helper()
+		cancel()
+		_ = slave.Close()
+		_ = master.Close()
+		t.Fatalf(format, args...)
 	}
-	var output bytes.Buffer
-	buf := make([]byte, 4096)
-	for !bytes.Contains(output.Bytes(), []byte("first live line")) {
-		n, err := master.Read(buf)
-		output.Write(buf[:n])
-		if err != nil {
-			t.Fatalf("reading first exec line: %v (output %q)", err, output.Bytes())
+	writing := true
+	for i := 0; writing || i < len(seen); {
+		var next <-chan struct{}
+		if i < len(seen) {
+			next = seen[i]
+		}
+		select {
+		case err := <-written:
+			if err != nil {
+				fail("exec view: %v", err)
+			}
+			writing = false
+		case <-next:
+			i++
+		case out := <-captured:
+			fail("the PTY closed before the exec view finished; missing %q in %q", missing(), out)
+		case <-budget.C:
+			fail("after 5s: writer finished %v, missing %q", !writing, missing())
 		}
 	}
-	if !bytes.Contains(output.Bytes(), []byte("live from attachment")) {
-		t.Fatalf("missing live indication in %q", output.Bytes())
+	// Both lines arrived and the writer finished: closing the slave ends
+	// the reader, which has kept draining any teardown output.
+	_ = slave.Close()
+	select {
+	case <-captured:
+	case <-budget.C:
+		fail("the PTY reader did not stop within 5s after the slave closed")
 	}
 }
