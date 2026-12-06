@@ -125,13 +125,16 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 	if err != nil {
 		return err
 	}
+	ready := false
 	details, err := c.Inspect(ctx, id)
-	if err != nil {
-		return fmt.Errorf("inspect the box program set: %w", err)
+	if err == nil {
+		ready, err = inspectNativeInstaller(details)
 	}
-	ready, err := inspectNativeInstaller(details)
 	if err != nil {
-		return fmt.Errorf("verify the box program set: %w", err)
+		// Unknown is not absent: only observed evidence earns the advice to
+		// recreate, which costs the files stored only in the container.
+		return fmt.Errorf("%w: %v. Nothing was installed. Check the box with yoloctl box inspect %s --space %s, then run the update again",
+			errNativeInstallerUnchecked, err, name, c.Env())
 	}
 	if !ready {
 		return fmt.Errorf("%w. Run yoloctl box recreate %s --space %s to update this box's program set. Recreation removes files stored only in the container",
@@ -142,7 +145,10 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 
 var inspectNativeInstaller = agentbox.NativeReleaseInstallerReady
 
-var errNativeInstallerAbsent = errors.New("the box's program set has no native release installer")
+var (
+	errNativeInstallerAbsent    = errors.New("the box's program set has no native release installer")
+	errNativeInstallerUnchecked = errors.New("the box's program set could not be checked")
+)
 
 func nativeInstallArgs(containerID string, r nativerelease.Release) []string {
 	installer := browserbridge.Mount + "/" + browserbridge.NativeReleaseInstallName

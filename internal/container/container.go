@@ -708,6 +708,9 @@ type Details struct {
 	Command                    []string // inspect Path + Args: recorded OCI launch argv
 	CPUs                       string   // normalized observed limit; empty means unavailable
 	Memory                     string   // observed bytes, including "0" for no per-box limit
+	// MountsObserved is true when inspect reported a mount list, even an
+	// empty one. A missing or null list is no evidence about the mounts.
+	MountsObserved bool `json:"-"`
 	// Privileged is the runtime's record of --privileged, nil when inspect
 	// omitted it. nerdctl 2.3.5 derives HostConfig.Privileged from its
 	// internal nerdctl/privileged label, which only --privileged sets and
@@ -884,6 +887,7 @@ func (e inspectEntry) details(name string) (*Details, error) {
 		InactiveTaskFieldsObserved: e.inactiveTaskFieldsObserved,
 		AmbiguousTaskStateObserved: e.ambiguousTaskStateObserved,
 		Labels:                     e.Config.Labels,
+		MountsObserved:             e.Mounts != nil,
 		Mounts:                     mounts,
 		Env:                        e.Config.Env,
 	}

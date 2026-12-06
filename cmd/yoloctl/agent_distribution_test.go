@@ -186,7 +186,8 @@ func TestAgentRegistryCancellationStopsDial(t *testing.T) {
 
 func TestNativeInstallMissingSetGivesRecreateRemedy(t *testing.T) {
 	id := strings.Repeat("f", 64)
-	c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"native-box"}]`)
+	// An observed mount list without the managed set: a box from before it.
+	c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"native-box","Mounts":[]}]`)
 	err := installAgentLatest(t.Context(), c, id, "native-box", &agentprofile.Profile{NativeRelease: "antigravity"})
 	if !errors.Is(err, errNativeInstallerAbsent) || !strings.Contains(err.Error(), "yoloctl box recreate native-box --space "+c.Env()) ||
 		!strings.Contains(err.Error(), "removes files stored only in the container") {
@@ -195,5 +196,25 @@ func TestNativeInstallMissingSetGivesRecreateRemedy(t *testing.T) {
 	got := calls()
 	if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
 		t.Fatalf("an absent installer must not execute a command: %v", got)
+	}
+}
+
+// A mount list inspect did not report is unknown, not absent: the person is
+// told how to check the box, never to recreate it and lose its files.
+func TestNativeInstallUnreportedMountsKeepsInspectionDiagnostic(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	for _, mounts := range []string{"", `,"Mounts":null`} {
+		c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"native-box"`+mounts+`}]`)
+		err := installAgentLatest(t.Context(), c, id, "native-box", &agentprofile.Profile{NativeRelease: "antigravity"})
+		if !errors.Is(err, errNativeInstallerUnchecked) || errors.Is(err, errNativeInstallerAbsent) ||
+			!strings.Contains(err.Error(), "did not report the box's mounts") ||
+			!strings.Contains(err.Error(), "yoloctl box inspect native-box --space "+c.Env()) ||
+			strings.Contains(err.Error(), "recreate") {
+			t.Fatalf("Mounts %q: %v", mounts, err)
+		}
+		got := calls()
+		if len(got) != 1 || !slices.Equal(got[0], []string{"sudo", "nerdctl", "inspect", id}) {
+			t.Fatalf("Mounts %q: an unchecked set must not execute a command: %v", mounts, got)
+		}
 	}
 }

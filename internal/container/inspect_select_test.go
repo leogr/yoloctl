@@ -97,3 +97,26 @@ func TestInspectNameLabelAndEmptyIP(t *testing.T) {
 		t.Fatalf("empty IP: %q, %v", ip, err)
 	}
 }
+
+// Only a reported list, even an empty one, observes the mounts. A missing or
+// null list is no evidence that a mount is absent.
+func TestInspectObservesMountsOnlyWhenReported(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		mounts   string
+		observed bool
+	}{
+		{"", false},
+		{`,"Mounts":null`, false},
+		{`,"Mounts":[]`, true},
+		{`,"Mounts":[{"Source":"/w","Destination":"/workdir","RW":true}]`, true},
+	} {
+		d, err := parseInspect([]byte(`[{"Id":"`+id+`","Name":"box"`+tc.mounts+`}]`), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.MountsObserved != tc.observed {
+			t.Errorf("Mounts %q: observed %v, want %v", tc.mounts, d.MountsObserved, tc.observed)
+		}
+	}
+}

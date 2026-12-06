@@ -144,29 +144,43 @@ with socket.socket(socket.AF_UNIX) as ready:
 	})
 }
 
+// Both diagnoses keep the installed agent with one warning each: an observed
+// list without the set advises recreation, an unreported list does not.
 func TestNativeAutoUpdateWarnsOnceAndKeepsInstalledAgentWithoutHelper(t *testing.T) {
 	id := strings.Repeat("f", 64)
-	c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"old-agy"}]`)
-	wire, logger := captureCLIRecords(t)
-	updated := false
-	if err := updateAgentInRun(t.Context(), c, "old-agy", &agentprofile.Profile{NativeRelease: "antigravity"}, "9.0.0", &updated); err != nil || updated {
-		t.Fatalf("autoupdate should continue with the installed agent: updated=%v, err=%v", updated, err)
-	}
-	if err := logger.Close(); err != nil {
-		t.Fatal(err)
-	}
-	warnings := 0
-	for _, record := range readCLIRecords(t, wire) {
-		if strings.Contains(record.Message, "program set has no native release installer") {
-			warnings++
+	for _, tc := range []struct {
+		mounts, warning string
+		recreate        bool
+	}{
+		{`,"Mounts":[]`, "program set has no native release installer", true},
+		{"", "did not report the box's mounts", false},
+		{`,"Mounts":null`, "did not report the box's mounts", false},
+	} {
+		c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"old-agy"`+tc.mounts+`}]`)
+		wire, logger := captureCLIRecords(t)
+		updated := false
+		if err := updateAgentInRun(t.Context(), c, "old-agy", &agentprofile.Profile{NativeRelease: "antigravity"}, "9.0.0", &updated); err != nil || updated {
+			t.Fatalf("Mounts %q: autoupdate should continue with the installed agent: updated=%v, err=%v", tc.mounts, updated, err)
 		}
-	}
-	if warnings != 1 {
-		t.Fatalf("got %d missing installer warnings", warnings)
-	}
-	for _, call := range calls() {
-		if slices.Contains(call, "/opt/yoloctl/box-programs/native-release-install") {
-			t.Fatalf("old box attempted a native install: %v", call)
+		if err := logger.Close(); err != nil {
+			t.Fatal(err)
+		}
+		warnings := 0
+		for _, record := range readCLIRecords(t, wire) {
+			if strings.Contains(record.Message, tc.warning) {
+				warnings++
+				if strings.Contains(record.Message, "box recreate") != tc.recreate {
+					t.Errorf("Mounts %q: recreation advice %v in %q", tc.mounts, !tc.recreate, record.Message)
+				}
+			}
+		}
+		if warnings != 1 {
+			t.Fatalf("Mounts %q: got %d installer warnings", tc.mounts, warnings)
+		}
+		for _, call := range calls() {
+			if slices.Contains(call, "/opt/yoloctl/box-programs/native-release-install") {
+				t.Fatalf("Mounts %q: old box attempted a native install: %v", tc.mounts, call)
+			}
 		}
 	}
 }

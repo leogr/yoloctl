@@ -2,6 +2,7 @@ package agentbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 
@@ -83,8 +84,14 @@ func inspectedProgramSource(details *container.Details) (string, error) {
 	return source, nil
 }
 
-// NativeReleaseInstallerReady distinguishes pre-set boxes from failed set verification.
+// NativeReleaseInstallerReady distinguishes pre-set boxes from failed set
+// verification. False without an error is evidence: an observed mount list
+// without the managed set, or a verified set whose receipt has no installer.
+// A mount list inspect did not report is an error, never that evidence.
 func NativeReleaseInstallerReady(details *container.Details) (bool, error) {
+	if details != nil && !details.MountsObserved {
+		return false, errors.New("the container runtime did not report the box's mounts")
+	}
 	source, err := inspectedProgramSource(details)
 	if err != nil || source == "" {
 		return false, err
