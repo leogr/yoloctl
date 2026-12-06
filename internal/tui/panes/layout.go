@@ -403,16 +403,18 @@ func (l *Layout) graft(n *node, d Dir, sub *node) (undo func()) {
 	}
 }
 
-// Drop is a dock drag's target as the composer draws it: the half of a pane
+// Drop is a drag's target as the composer draws it: the half of a pane
 // on one side, or the whole of an empty pane, tinted when the drop would be
-// taken and hatched when it would be refused.
+// taken and hatched when it would be refused. A whole drop (a pane swap's
+// target) covers all of the pane's content whatever its side.
 type Drop struct {
-	Pane *Pane
-	Side Dir
-	OK   bool
+	Pane  *Pane
+	Side  Dir
+	OK    bool
+	Whole bool
 }
 
-// SetDrop shows a dock drag's target; ClearDrop removes it. Neither changes
+// SetDrop shows a drag's target; ClearDrop removes it. Neither changes
 // any rectangle.
 func (l *Layout) SetDrop(d Drop) { l.drop = &d }
 
@@ -422,6 +424,14 @@ func (l *Layout) ClearDrop() { l.drop = nil }
 // Dropping reports a shown drop target: the tab is composed to draw it,
 // even undivided.
 func (l *Layout) Dropping() bool { return l.drop != nil }
+
+// ShownDrop is the drop target shown, if any.
+func (l *Layout) ShownDrop() (Drop, bool) {
+	if l.drop == nil {
+		return Drop{}, false
+	}
+	return *l.drop, true
+}
 
 // DropAt is the drop target under a tab-area cell: the visible pane whose
 // content holds it and the side whose edge is nearest, a column counting
@@ -449,9 +459,9 @@ func (l *Layout) DropAt(x, y int) (*Pane, Dir, bool) {
 }
 
 // dropRect is the drawn target: the pane's content half on the drop's side,
-// or all of it for an empty pane.
+// or all of it for an empty pane or a whole drop.
 func (d Drop) rect(r Rect) Rect {
-	if d.Pane.Empty() {
+	if d.Whole || d.Pane.Empty() {
 		return r
 	}
 	switch d.Side {
@@ -636,7 +646,22 @@ func (l *Layout) SwapFocused(next bool) bool {
 	if next {
 		j = (i + 1) % len(ps)
 	}
-	a, b := l.leaf(ps[i]), l.leaf(ps[j])
+	return l.Swap(ps[i], ps[j])
+}
+
+// Swap exchanges two panes of this layout, wherever they are in the tree.
+// The panes trade places, not sizes: each takes the other's cell
+// rectangle, and the split ratios stay with their slots. Focus is not
+// changed. While zoomed, or for one pane or a pane not in the layout,
+// nothing moves.
+func (l *Layout) Swap(p, q *Pane) bool {
+	if l.zoomed != nil || p == q {
+		return false
+	}
+	a, b := l.leaf(p), l.leaf(q)
+	if a == nil || b == nil {
+		return false
+	}
 	a.pane, b.pane = b.pane, a.pane
 	l.preview = nil
 	l.gen++

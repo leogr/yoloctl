@@ -182,6 +182,17 @@ func TestComposeDrop(t *testing.T) {
 	if got := Compose(l, rows); strings.Contains(strings.Join(got, ""), "╱") || strings.Contains(strings.Join(got, ""), "48;5;94") {
 		t.Fatal("ClearDrop removes the target")
 	}
+	// A whole drop (a swap target) tints every content row of a live pane.
+	l.SetDrop(Drop{Pane: b, Side: Up, OK: true, Whole: true})
+	if d, ok := l.ShownDrop(); !ok || d.Pane != b || !d.Whole {
+		t.Fatal("ShownDrop reports the target")
+	}
+	swap := Compose(l, rows)
+	for y := 0; y < 7; y++ {
+		if !strings.Contains(swap[y], "48;5;94") {
+			t.Fatalf("row %d of a whole drop is tinted", y)
+		}
+	}
 	b.Session = nil
 	l.SetDrop(Drop{Pane: b, Side: Left, OK: true})
 	whole := Compose(l, rows)

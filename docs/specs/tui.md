@@ -82,7 +82,12 @@ selects its right neighbour, or its left neighbour if it was last, and clears
 the newly selected tab's attention indicators. Strip, bar and border presses
 are chrome gestures: a tab activates on release, a button acts only on a release
 over itself, and a border or separator-bar drag previews and resizes the
-sessions once on release. [34](#source-34) Closing ends a pane's local client: an established
+sessions once on release. [34](#source-34) With Ctrl or Alt held at the
+press, a bar's title or band (a separator bar included) instead drags its
+pane: the other pane under the pointer is tinted whole and the release swaps
+the two, neighbours or not; their slots keep their sizes and focus follows the
+dragged pane. A terminal that keeps both chords for itself leaves the pane
+menu's swaps and prefix `{`/`}`. [37](#source-37) Closing ends a pane's local client: an established
 holder-backed view keeps its session running and closes at once, read-only
 views (`space view`, `follow`, followed logs, `audit`) and `chat` also close at
 once, while any other live command asks first in a popup bound to the commands

@@ -100,7 +100,7 @@ proof.
 11. <a id="source-11"></a> [Space use](../../cmd/yoloctl/space.go#L1574) — global write and resolved-source display.
 12. <a id="source-12"></a> [Standalone attachment](../../internal/tui/attach.go#L21-L32) — `RunAttached` creates the standalone model.
 13. <a id="source-13"></a> [Pane menu](../../internal/tui/pane_menu.go#L45) — `menuRows`, `bindingWhy`.
-14. <a id="source-14"></a> [Normal teardown](../../internal/tui/chrome_gestures.go#L291) — `detachTab`.
+14. <a id="source-14"></a> [Normal teardown](../../internal/tui/chrome_gestures.go#L365) — `detachTab`.
 15. <a id="source-15"></a> [Startup isolation](../../internal/tui/tui_test.go#L947) — `TestTUIPinsStartupSpace`.
 16. <a id="source-16"></a> [Resolver regressions](../../internal/config/context_test.go#L142) — `TestResolveSpaceEnvironment`.
 17. <a id="source-17"></a> [Created-space follow](../../internal/tui/space_follow.go#L1) — `recordConsoleRun`, `syncCreated`, `followCreated`.

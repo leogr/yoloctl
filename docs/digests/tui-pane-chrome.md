@@ -1,6 +1,6 @@
 # TUI pane chrome
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. The swap drag re-read at `44ce0a3c77b7618acf0d7f9df2878f14f1a12c66` and accompanying changes.
 
 [FACT] In a tab with two or more panes, zoomed or not, every visible pane has
 a **bar**: the row below its content, across its width.
@@ -59,11 +59,17 @@ with its objects (`*Tab`, `*Pane`, split) captured at the press.
   is over the same object's current button or label; anything else cancels.
 - **Title:** a press on a bar's title or marker focuses its pane at once.
 - **Dock:** a label moved by a cell docks its tab ([moves](tui-pane-moves.md)).
-- **Resize:** a press on a border, or on a bar between stacked panes except
-  its buttons, drags that split and focuses its pane (a click only focuses); a
-  bottom-edge bar never resizes. The preview, in orange, takes the nearest
+- **Resize:** a plain press on a border, or on a bar between stacked panes
+  except its buttons, drags that split and focuses its pane (a click only
+  focuses); a bottom-edge bar never resizes. The preview, in orange, takes the nearest
   position where a trial layout keeps every pane at the minimum; sizes commit
   once on release; the grab offset is kept; a host resize reruns the trial.
+- **Swap:** Ctrl or Alt, read from the press's mouse report, on any bar's
+  title, marker or band (a separator bar included) grabs its pane instead and
+  focuses it; buttons keep their action. Its first held-left motion, even in
+  the press cell, starts a swap drag ([moves](tui-pane-moves.md)). The kind is
+  chosen once at the press: a modifier pressed or released mid-drag changes
+  neither a resize nor a swap.
 - **Cancel:** Esc (consumed), host focus loss, a tab switch, its objects
   disappearing, any other layout change (`Layout.Generation`; not a host
   resize), or another button's press (consumed).
@@ -75,22 +81,25 @@ with its objects (`*Tab`, `*Pane`, split) captured at the press.
 [FACT] Tests cover `CanSplit` with bars, hit-testing and the preview's trial
 clamp. PTY model tests cover the buttons, the strip ✕, release activation, the
 same-object rule, pixel mode, drags with every cancel, other buttons' and
-legacy releases, the separator-bar handle and a child drag crossing a bar.
+legacy releases, the separator-bar handle and a child drag crossing a bar;
+swap tests drive decoded SGR reports: plain, Ctrl and Alt presses on the same
+separator cell, with the swap cases listed in [moves](tui-pane-moves.md).
 Goldens through the real terminal core cover three panes (colours, `│` and
 `▌` on bar rows), five panes (`▐` and `▌` around the focused bar), a stacked
 column with the focused pane in the middle, a short frame, zoom, the mark and `exited`, the preview, the
 degradation order and wide titles.
-[4](#source-4) [5](#source-5) [9](#source-9)
+[4](#source-4) [5](#source-5) [9](#source-9) [11](#source-11)
 
 ## Sources
 
-1. <a id="source-1"></a> [Layout geometry](../../internal/tui/panes/layout.go#L226-L564) — `CanSplit`, `Split`, `Resize`, `place`; `Pane.Rect`/`Bar` at L67-L74.
-2. <a id="source-2"></a> [Bar layout](../../internal/tui/panes/layout.go#L706-L834) — `BarPart`, `barButtons`, `barSegs`, `BarAt`.
+1. <a id="source-1"></a> [Layout geometry](../../internal/tui/panes/layout.go#L226-L574) — `CanSplit`, `Split`, `Resize`, `place`; `Pane.Rect`/`Bar` at L67-L74.
+2. <a id="source-2"></a> [Bar layout](../../internal/tui/panes/layout.go#L731-L859) — `BarPart`, `barButtons`, `barSegs`, `BarAt`.
 3. <a id="source-3"></a> [Composer](../../internal/tui/panes/compose.go#L11-L321) — `barColors`, `Compose`, `drawBorders`, `drawBar`.
 4. <a id="source-4"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L221-L365) — `TestCanSplitCountsBars`, `TestBarAndBorderHitTesting`, `TestPreviewClampsAndCommitsOnce`, `TestPreviewKeepsEveryPaneAtSkewedRatios`.
 5. <a id="source-5"></a> [Composer tests](../../internal/tui/panes/compose_test.go#L74-L387) — goldens in panes/testdata.
 6. <a id="source-6"></a> [Strip](../../internal/tui/tui.go#L2704-L2894) — `tabCloseW`, `tabSegments`, `tabStrip`, `tabCloseAt`.
-7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L308) — `chromeAt`, `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
+7. <a id="source-7"></a> [Chrome gestures](../../internal/tui/chrome_gestures.go#L1-L382) — `chromeAt` (the Ctrl/Alt grab at L76-L83), `startChrome`, `chromeMotion`, `chromeRelease`, `cancelChrome`, `checkChrome`, `detachPane`, `detachTab`; `tabs.Model.CloseTab`.
 8. <a id="source-8"></a> [Mouse routing](../../internal/tui/mouse.go#L423-L482) — `chromeMouse`; Esc and focus loss in tui.go `Update`.
 9. <a id="source-9"></a> [Gesture tests](../../internal/tui/chrome_gestures_test.go#L1-L599) — `TestStripCloseAndReleaseActivation`, `TestResizeDragPreviewsThenCommitsOnce`, `TestSeparatorBarIsASplitHandle` and the others.
 10. <a id="source-10"></a> [Tab removal](../../internal/tui/tabs/tabs.go#L92-L129) — `ClosePane`, `remove`, and `Select`; `remove_test.go` covers selection and acknowledgement.
+11. <a id="source-11"></a> [Swap press tests](../../internal/tui/pane_swap_test.go#L105-L145) — `TestSeparatorPlainResizesModifiedSwaps`.

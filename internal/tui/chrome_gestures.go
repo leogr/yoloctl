@@ -22,6 +22,8 @@ const (
 	chromeBarSplitBelow                   // ─: an empty pane opens below, on release
 	chromeDock                            // a tab label dragged: drops the tab on a pane
 	chromeBarBreak                        // ↑: breaks the pane out into its own tab on release
+	chromeBarGrab                         // Ctrl/Alt on a bar's title or band: focuses on press, swaps once moved
+	chromeSwap                            // a grabbed bar moved: drops its pane onto another pane
 )
 
 // dockStatus is the ephemeral hint while a dock drag has no refused target.
@@ -73,6 +75,12 @@ func (m *model) chromeAt(mo tea.Mouse) (chromeGesture, bool) {
 	g.tab, g.gen = cur, l.Generation()
 	if p, part := l.BarAt(x, y); p != nil {
 		g.pane = p
+		if mo.Mod&(tea.ModCtrl|tea.ModAlt) != 0 && (part == panes.BarNone || part == panes.BarTitle) {
+			// Ctrl or Alt on a bar's title or band grabs its pane to swap
+			// it, a separator bar included; its buttons stay buttons.
+			g.kind = chromeBarGrab
+			return g, true
+		}
 		if s, ok := l.SplitBelow(p); ok && (part == panes.BarNone || part == panes.BarTitle) {
 			// A bar between two stacked panes is their split's handle along
 			// its whole width, buttons aside: the drag starts at the press.
@@ -97,10 +105,10 @@ func (m *model) chromeAt(mo tea.Mouse) (chromeGesture, bool) {
 }
 
 // startChrome takes a left press as a chrome gesture. A press on a bar's
-// title, or anywhere on a separator bar, focuses its pane at once (D2:
-// nothing is delivered).
+// title, anywhere on a separator bar, or with Ctrl or Alt on any bar's
+// title or band, focuses its pane at once (D2: nothing is delivered).
 func (m *model) startChrome(g chromeGesture) {
-	if g.kind == chromeBarTitle || g.kind == chromeResize && g.pane != nil {
+	if g.kind == chromeBarTitle || g.kind == chromeBarGrab || g.kind == chromeResize && g.pane != nil {
 		if m.focusPalette {
 			m.focusView()
 		}
@@ -110,9 +118,18 @@ func (m *model) startChrome(g chromeGesture) {
 }
 
 // chromeMotion follows a held chrome gesture: a resize previews its border;
-// a tab label moved by a cell becomes a dock drag, which shows its target.
+// a tab label moved by a cell becomes a dock drag, which shows its target;
+// a grabbed bar's first motion, even within its press cell, becomes a swap
+// drag, which shows its target.
 func (m *model) chromeMotion(mo tea.Mouse) {
 	g := m.chrome
+	if g.kind == chromeBarGrab {
+		g.kind = chromeSwap
+	}
+	if g.kind == chromeSwap {
+		m.swapMotion(mo)
+		return
+	}
 	if g.kind == chromeTabLabel && (mo.X != g.x || mo.Y != g.y) {
 		g.kind = chromeDock
 	}
@@ -139,6 +156,13 @@ func (m *model) chromeRelease(mo tea.Mouse) {
 	if g.kind == chromeDock {
 		m.dockRelease(g, mo)
 		return
+	}
+	if g.kind == chromeSwap {
+		m.swapRelease(g, mo)
+		return
+	}
+	if g.kind == chromeBarGrab {
+		return // a grab released without motion only focused its pane
 	}
 	if g.kind == chromeResize {
 		if g.tab.Layout.CommitPreview() {
@@ -235,6 +259,53 @@ func (m *model) endDock(g *chromeGesture) {
 	}
 }
 
+// swapTarget is the pane a swap drag would exchange with under a screen
+// cell: another visible pane of the gesture's tab, by its content or its
+// bar's title or band. The source, a button, a border, the strip and the
+// palette are no target.
+func (m *model) swapTarget(g *chromeGesture, mo tea.Mouse) (*panes.Pane, bool) {
+	top := m.tabTop()
+	if m.tabs.Current() != g.tab || mo.Y < top {
+		return nil, false
+	}
+	l := m.laidOut(g.tab)
+	x, y := mo.X, mo.Y-top
+	p, _, _ := l.At(x, y)
+	if p == nil {
+		q, part := l.BarAt(x, y)
+		if part == panes.BarNone || part == panes.BarTitle {
+			p = q
+		}
+	}
+	if p == nil || p == g.pane {
+		return nil, false
+	}
+	return p, true
+}
+
+// swapMotion tints the whole of the swap drag's target, or nothing.
+func (m *model) swapMotion(mo tea.Mouse) {
+	g := m.chrome
+	g.tab.Layout.ClearDrop()
+	if p, ok := m.swapTarget(g, mo); ok {
+		g.tab.Layout.SetDrop(panes.Drop{Pane: p, OK: true, Whole: true})
+	}
+}
+
+// swapRelease exchanges the dragged pane with the target under the
+// release, which is looked up again; focus follows the dragged pane and
+// the panes' sessions take their new sizes once. Anywhere else nothing
+// changes.
+func (m *model) swapRelease(g chromeGesture, mo tea.Mouse) {
+	g.tab.Layout.ClearDrop()
+	p, ok := m.swapTarget(&g, mo)
+	if !ok || !g.tab.Layout.Swap(g.pane, p) {
+		return
+	}
+	g.tab.Layout.SetFocus(g.pane)
+	m.layoutTab(g.tab)
+}
+
 // cancelChrome drops a held chrome gesture; a dragged border returns to
 // its committed position. The button's consumed owner stays until its
 // release, which is then swallowed.
@@ -244,6 +315,9 @@ func (m *model) cancelChrome() {
 	}
 	if g := m.chrome; g != nil && g.kind == chromeDock {
 		m.endDock(g)
+	}
+	if g := m.chrome; g != nil && g.kind == chromeSwap && g.tab != nil {
+		g.tab.Layout.ClearDrop()
 	}
 	m.chrome = nil
 }

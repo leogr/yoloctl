@@ -76,7 +76,7 @@ without a PTY (`fs.pty.allocate`). [3](#source-3) [6](#source-6) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Layout](../../internal/tui/panes/layout.go#L1-L989) — `Pane`, `Layout`, `CanSplit`, `Split`, `Remove`, `ToggleZoom`, `Equalize`, `Resize`, `MoveFocus`, `FocusNext`, `SwapFocused`, `ResizeFocused`, `At`.
+1. <a id="source-1"></a> [Layout](../../internal/tui/panes/layout.go#L1-L1014) — `Pane`, `Layout`, `CanSplit`, `Split`, `Remove`, `ToggleZoom`, `Equalize`, `Resize`, `MoveFocus`, `FocusNext`, `SwapFocused`, `Swap`, `ResizeFocused`, `At`.
 2. <a id="source-2"></a> [Tabs](../../internal/tui/tabs/tabs.go#L1-L256) — `Tab.Layout`, `Focused`, `CloseCurrent`, `ClosePane`, `Owner`, `Select`.
 3. <a id="source-3"></a> [Layout tests](../../internal/tui/panes/layout_test.go#L1) — geometry, refusal, focus, resize, removal, hit-testing.
 4. <a id="source-4"></a> [Per-pane geometry and focus](../../internal/tui/host_geometry.go#L61-L95) — `resizeSurfaces`, `laidOut` (pane rectangles on demand), `layoutTab` (also resizes sessions); `syncFocus` and `eachPane` in frames.go; `closeFocusedPane`, `startPane` in tui.go.

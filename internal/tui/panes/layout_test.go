@@ -174,6 +174,31 @@ func TestFocusNextAndSwap(t *testing.T) {
 	}
 }
 
+// Swap exchanges any two panes of the tree, neighbours or not: they trade
+// rectangles while the split ratios stay with their slots, and focus is
+// left alone. While zoomed, for one pane, or for a pane not in the layout,
+// nothing moves.
+func TestSwapAnyTwoPanes(t *testing.T) {
+	l, left, top, bottom := three(t)
+	l.SetFocus(top)
+	lr, br, tr := left.Rect(), bottom.Rect(), top.Rect()
+	gen := l.Generation()
+	if !l.Swap(left, bottom) || left.Rect() != br || bottom.Rect() != lr || top.Rect() != tr {
+		t.Fatalf("left and bottom trade rectangles: %+v %+v", left.Rect(), bottom.Rect())
+	}
+	if l.Focus() != top || l.Generation() == gen || l.Panes()[0] != bottom || l.Panes()[2] != left {
+		t.Fatal("the swap keeps focus and changes the generation")
+	}
+	gen = l.Generation()
+	if l.Swap(left, left) || l.Swap(left, &Pane{}) || l.Generation() != gen {
+		t.Fatal("one pane, or a pane outside the layout, moves nothing")
+	}
+	l.ToggleZoom()
+	if l.Swap(left, bottom) {
+		t.Fatal("nothing moves while zoomed")
+	}
+}
+
 func TestRemoveGivesTheSpaceToTheSibling(t *testing.T) {
 	l, left, top, bottom := three(t)
 	l.SetFocus(top)

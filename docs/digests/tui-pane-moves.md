@@ -1,6 +1,6 @@
 # TUI empty panes, tab moves and docking
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Attach reuse and paste refusal re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Attach reuse and paste refusal re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. The swap drag re-read at `44ce0a3c77b7618acf0d7f9df2878f14f1a12c66` and accompanying changes.
 
 [FACT] An **empty pane** is a pane with no session (`Pane.Empty`); a tab
 holds at most one. The pane prefix with `|` or `-` splits the focused pane at
@@ -63,17 +63,30 @@ cancels`. Borders, bars, the strip and the palette are no target; the active
 tab gets `drop needs another tab`. The release re-resolves and re-checks; a refusal becomes a persistent global toast. Esc, host blur, a tab switch, another button, the
 dragged tab going or its layout changing cancel. No child receives it. [2](#source-2) [10](#source-10) [11](#source-11)
 
+[FACT] **Swap drag**, a chrome gesture begun by Ctrl or Alt on a bar's
+title or band: the target is another visible pane of the tab under the
+pointer, by its content or bar title or band, an empty pane included, tinted
+whole (`Drop.Whole`). The source, buttons, borders, the strip and the palette
+are none. The release re-resolves it in the current rectangles and calls
+`Layout.Swap`, as prefix `{`/`}` do but without adjacency: slots keep their
+sizes, focus follows the dragged pane, sessions resize once. The dock drag's
+cancels apply, plus the dragged pane going. No child receives it. A terminal
+that keeps both chords never reports the press; the pane menu and `{`/`}`
+remain. [2](#source-2) [10](#source-10) [14](#source-14)
+
 [FACT] Tests cover graft sides, filling, refusal, drop sides and drawing
-(goldens) and the bars; PTY model tests cover the transitions, the audit,
-`j`, `!`, the picker, a held key and a gesture across a move, and dock
-targets and cancels. The acceptance driver adds the empty pane, a break, a
-join and dock drags.
-[12](#source-12) [13](#source-13)
+(goldens) and the bars, `Swap` and a whole drop; PTY model tests cover the
+transitions, the audit, `j`, `!`, the picker, a held key and a gesture across
+a move, dock targets and cancels, and swap drags from decoded SGR reports
+(non-neighbours, first motion, modifiers, cancels, resize, close, buttons,
+empty target, child input). The acceptance driver adds the empty pane, a
+break, a join and dock drags.
+[12](#source-12) [13](#source-13) [15](#source-15)
 
 ## Sources
 
 1. <a id="source-1"></a> [Empty pane](../../internal/tui/placeholder.go#L1-L102) — `openPlaceholder`, `fillPlaceholder`, `inChooser`, `syncPlaceholder`, `placeholderRows`.
-2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L304-L470) — `Pane.Empty` at L65; `Layout.Empty`, `Replace`, `barButtons` at L736, `barSegs`, `DropAt`, `SetDrop`.
+2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L304-L480) — `Pane.Empty` at L65; `Layout.Empty`, `Replace`, `barButtons` at L761, `barSegs`, `Drop`, `DropAt`, `SetDrop`, `ShownDrop`, `Drop.rect`.
 3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L2077-L2174) — `View`, `hostCursor` (L2290); `handleKey` (L1620), `handleChromeClick` (L1500), paste in `Update` (L1379).
 4. <a id="source-4"></a> [Pane keys](../../internal/tui/pane_prefix.go#L406-L480) — `splitAct`, the `!` and `j` rows of `paneKeys`.
 5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L71-L110) — `handleTabRequest`; `dispatch` in tui.go.
@@ -81,7 +94,9 @@ join and dock drags.
 7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L336-L403) — `CanGraft`, `Graft`, `graft`, `fits`.
 8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L256) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
 9. <a id="source-9"></a> [Join picker](../../internal/tui/tab_picker.go#L47-L250) — `openJoinPicker`, `checkPicker`, `pickerOverlay`, `pickTab`; `joinTab`, `canJoin`, `breakPane` in placeholder.go (L105-L175); `popup.Dimmed`.
-10. <a id="source-10"></a> [Dock gesture](../../internal/tui/chrome_gestures.go#L112-L238) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`; the reversed label in `tabStrip`.
+10. <a id="source-10"></a> [Dock and swap gestures](../../internal/tui/chrome_gestures.go#L120-L325) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`, `swapTarget`, `swapMotion`, `swapRelease`, `cancelChrome`; the reversed label in `tabStrip`.
 11. <a id="source-11"></a> [Drop drawing](../../internal/tui/panes/compose.go#L43-L158) — `drawDrop`, the orange target border in `Compose`.
-12. <a id="source-12"></a> [Layout tests](../../internal/tui/panes/move_test.go#L1-L209) — graft, replace, drop and bar tests; goldens `drop-tint`, `drop-hatch`.
+12. <a id="source-12"></a> [Layout tests](../../internal/tui/panes/move_test.go#L1-L220) — graft, replace, drop (whole drop in `TestComposeDrop`) and bar tests; goldens `drop-tint`, `drop-hatch`; `TestSwapAnyTwoPanes` in layout_test.go.
 13. <a id="source-13"></a> [Model tests](../../internal/tui/pane_moves_test.go#L1-L479) — moves, picker, break, audit, dock; `TestEmptyPaneTransitions` in pane_input_test.go; `TestPanesAcceptanceDriver`.
+14. <a id="source-14"></a> [Pane exchange](../../internal/tui/panes/layout.go#L636-L676) — `SwapFocused`, `Swap`.
+15. <a id="source-15"></a> [Swap drag tests](../../internal/tui/pane_swap_test.go#L1-L408) — decoded SGR helpers, `fourPanes`, the swap tests.
