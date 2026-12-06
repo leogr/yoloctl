@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/browserbridge"
+	"github.com/leogr/yoloctl/internal/container"
 )
 
 func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
@@ -144,43 +146,97 @@ with socket.socket(socket.AF_UNIX) as ready:
 	})
 }
 
-// Both diagnoses keep the installed agent with one warning each: an observed
-// list without the set advises recreation, an unreported list does not.
+// An observed old set keeps the installed agent with one warning that advises
+// recreation. An unreported list fails instead (see the test below).
 func TestNativeAutoUpdateWarnsOnceAndKeepsInstalledAgentWithoutHelper(t *testing.T) {
 	id := strings.Repeat("f", 64)
-	for _, tc := range []struct {
-		mounts, warning string
-		recreate        bool
-	}{
-		{`,"Mounts":[]`, "program set has no native release installer", true},
-		{"", "did not report the box's mounts", false},
-		{`,"Mounts":null`, "did not report the box's mounts", false},
+	// Observed old sets only: no set at all, or another mount in its place.
+	for _, mounts := range []string{
+		`,"Mounts":[]`,
+		`,"Mounts":[{"Source":"/srv/other","Destination":"` + browserbridge.Mount + `","RW":true}]`,
 	} {
-		c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"old-agy"`+tc.mounts+`}]`)
+		c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"old-agy"`+mounts+`}]`)
 		wire, logger := captureCLIRecords(t)
 		updated := false
 		if err := updateAgentInRun(t.Context(), c, "old-agy", &agentprofile.Profile{NativeRelease: "antigravity"}, "9.0.0", &updated); err != nil || updated {
-			t.Fatalf("Mounts %q: autoupdate should continue with the installed agent: updated=%v, err=%v", tc.mounts, updated, err)
+			t.Fatalf("Mounts %q: autoupdate should continue with the installed agent: updated=%v, err=%v", mounts, updated, err)
 		}
 		if err := logger.Close(); err != nil {
 			t.Fatal(err)
 		}
 		warnings := 0
 		for _, record := range readCLIRecords(t, wire) {
-			if strings.Contains(record.Message, tc.warning) {
+			if strings.Contains(record.Message, "Auto-update skipped") {
 				warnings++
-				if strings.Contains(record.Message, "box recreate") != tc.recreate {
-					t.Errorf("Mounts %q: recreation advice %v in %q", tc.mounts, !tc.recreate, record.Message)
+				if !strings.Contains(record.Message, "box recreate old-agy") {
+					t.Errorf("Mounts %q: no recreation advice in %q", mounts, record.Message)
 				}
 			}
 		}
 		if warnings != 1 {
-			t.Fatalf("Mounts %q: got %d installer warnings", tc.mounts, warnings)
+			t.Fatalf("Mounts %q: got %d installer warnings", mounts, warnings)
 		}
 		for _, call := range calls() {
 			if slices.Contains(call, "/opt/yoloctl/box-programs/native-release-install") {
-				t.Fatalf("Mounts %q: old box attempted a native install: %v", tc.mounts, call)
+				t.Fatalf("Mounts %q: old box attempted a native install: %v", mounts, call)
 			}
 		}
+	}
+}
+
+// A set that could not be checked is not an old set: automatic update fails
+// with the inspection diagnosis and its cause, and a caller's cancellation
+// stays a cancellation. Nothing is installed.
+func TestNativeAutoUpdatePropagatesUncheckedProgramSet(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	for _, scenario := range []string{"mounts-missing", "mounts-null", "inspect-exit", "receipt", "canceled"} {
+		t.Run(scenario, func(t *testing.T) {
+			mounts := `,"Mounts":[]`
+			switch scenario {
+			case "mounts-missing":
+				mounts = ""
+			case "mounts-null":
+				mounts = `,"Mounts":null`
+			}
+			c, calls := maintenanceTargetFixture(t, `[{"Id":"`+id+`","Name":"old-agy"`+mounts+`}]`)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			receipt := errors.New("box program set differs from its build receipt")
+			old := inspectNativeInstaller
+			t.Cleanup(func() { inspectNativeInstaller = old })
+			switch scenario {
+			case "inspect-exit":
+				t.Setenv("YOLOCTL_TEST_MAINTENANCE_INSPECT_EXIT", "17")
+			case "receipt":
+				inspectNativeInstaller = func(*container.Details) (bool, error) { return false, receipt }
+			case "canceled":
+				inspectNativeInstaller = func(*container.Details) (bool, error) { cancel(); return false, ctx.Err() }
+			}
+			updated := false
+			// By exact ID, so the version read passes and the installer check runs.
+			err := updateAgentInRun(ctx, c, id, &agentprofile.Profile{NativeRelease: "antigravity"}, "9.0.0", &updated)
+			if err == nil || updated {
+				t.Fatalf("autoupdate continued: updated=%v, err=%v", updated, err)
+			}
+			switch scenario {
+			case "canceled":
+				if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "box inspect") {
+					t.Fatalf("cancellation: %v", err)
+				}
+			default:
+				if !errors.Is(err, errNativeInstallerUnchecked) || errors.Is(err, errNativeInstallerAbsent) ||
+					!strings.Contains(err.Error(), "yoloctl box inspect "+id) || strings.Contains(err.Error(), "recreate") {
+					t.Fatalf("unchecked set: %v", err)
+				}
+				if scenario == "receipt" && !errors.Is(err, receipt) {
+					t.Fatalf("lost the receipt cause: %v", err)
+				}
+			}
+			for _, call := range calls() {
+				if slices.Contains(call, "/opt/yoloctl/box-programs/native-release-install") {
+					t.Fatalf("an unchecked set ran the installer: %v", call)
+				}
+			}
+		})
 	}
 }

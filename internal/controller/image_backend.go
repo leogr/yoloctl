@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -746,24 +745,20 @@ func (s Receipts) LegacyImageAliases(disk, boot string) ([]string, error) {
 // writeBuildContext writes the recipe's Dockerfile and files. A named native
 // release installer comes from this controller's own verified program set,
 // not from the recipe, which keeps the worker's request under its checkpoint
-// size limit.
+// size limit. The installer is always 0755, whatever the umask or the
+// recipe's FileModes, which the recipe identity does not cover for it.
 func writeBuildContext(dir string, df []byte, r ImageRecipe) error {
+	var installer []byte
+	if r.NativeReleaseInstaller != "" {
+		var err error
+		if installer, err = nativeReleaseInstallerFor(r.NativeReleaseInstaller); err != nil {
+			return &ImageBuildFailure{Cause: err}
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dir, "Dockerfile"), df, 0644); err != nil {
 		return err
 	}
-	files := r.Files
-	if r.NativeReleaseInstaller != "" {
-		installer, err := browserbridge.NativeReleaseInstallerFor(r.NativeReleaseInstaller)
-		if err != nil {
-			return &ImageBuildFailure{Cause: err}
-		}
-		files = maps.Clone(r.Files)
-		if files == nil {
-			files = map[string][]byte{}
-		}
-		files[nativerelease.InstallerContextFile] = installer
-	}
-	for name, data := range files {
+	for name, data := range r.Files {
 		dest := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
 			return err
@@ -776,5 +771,16 @@ func writeBuildContext(dir string, df []byte, r ImageRecipe) error {
 			return err
 		}
 	}
-	return nil
+	if installer == nil {
+		return nil
+	}
+	// Last, so neither a recipe file nor its mode can replace it.
+	dest := filepath.Join(dir, nativerelease.InstallerContextFile)
+	if err := os.WriteFile(dest, installer, 0755); err != nil {
+		return err
+	}
+	return os.Chmod(dest, 0755)
 }
+
+// nativeReleaseInstallerFor is the verified installer source; tests replace it.
+var nativeReleaseInstallerFor = browserbridge.NativeReleaseInstallerFor

@@ -96,7 +96,8 @@ func updateAgentInRun(ctx context.Context, c *container.Client, agentboxName str
 		return nil
 	}
 	if err := installAgentLatest(ctx, c, id, agentboxName, profile); err != nil {
-		if errors.Is(err, errNativeInstallerAbsent) || errors.Is(err, errNativeInstallerUnchecked) {
+		// Only an observed old set continues; an unchecked set is a failure.
+		if errors.Is(err, errNativeInstallerAbsent) {
 			cliNotice(logging.Box, "Auto-update skipped: %v. Continuing with the installed agent.", err)
 			return nil
 		}

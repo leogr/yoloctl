@@ -130,14 +130,17 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 	if err == nil {
 		ready, err = inspectNativeInstaller(details)
 	}
+	if cause := ctx.Err(); cause != nil {
+		return cause
+	}
 	if errors.Is(err, agentbox.ErrProgramMountConflict) {
-		return fmt.Errorf("%w: %v. Run yoloctl box recreate %s --space %s to restore this box's program set. Recreation removes files stored only in the container",
+		return fmt.Errorf("%w: %w. Run yoloctl box recreate %s --space %s to restore this box's program set. Recreation removes files stored only in the container",
 			errNativeInstallerAbsent, err, name, c.Env())
 	}
 	if err != nil {
 		// Unknown is not absent: only observed evidence earns the advice to
 		// recreate, which costs the files stored only in the container.
-		return fmt.Errorf("%w: %v. Nothing was installed. Check the box with yoloctl box inspect %s --space %s, then run the update again",
+		return fmt.Errorf("%w: %w. Nothing was installed. Check the box with yoloctl box inspect %s --space %s, then run the update again",
 			errNativeInstallerUnchecked, err, name, c.Env())
 	}
 	if !ready {
