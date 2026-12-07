@@ -62,6 +62,15 @@ type service struct {
 }
 
 func main() {
+	// accountstate starts this running build for its account-state action
+	// (as the yoloctl companion serves it) once the native context is set.
+	if len(os.Args) == 3 && os.Args[1] == "controller-internal" && os.Args[2] == accountstate.GuestAction {
+		if err := accountstate.ServeGuest(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "account storage operation failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if os.Getpid() != 1 || os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, "this executable only runs as root PID 1 inside the disposable PoC VM")
 		os.Exit(2)

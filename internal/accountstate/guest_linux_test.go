@@ -1016,3 +1016,30 @@ func TestGuestRemoveFailureHidesPrivateNames(t *testing.T) {
 		t.Fatalf("diagnostic %q", err)
 	}
 }
+
+// Nesting up to the JSON encoder's own limit (10000 levels, the settings
+// object included) is kept; one more is refused, never a crash.
+func TestGuestStatusLineNestingLimit(t *testing.T) {
+	f := newGuestFixture(t)
+	f.must("write", withAgent("agy"), withPath("antigravity-cli/settings.json"), withData([]byte("{}")))
+	settings := filepath.Join(f.root, "personal/agy/antigravity-cli/settings.json")
+	nested := func(levels int) string { // the object plus levels-1 arrays
+		return `{"deep":` + strings.Repeat("[", levels-1) + strings.Repeat("]", levels-1) + `}`
+	}
+	if err := os.WriteFile(settings, []byte(nested(strictJSONDepth)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.mustStatusLine(true); got != "enabled" {
+		t.Fatal(got)
+	}
+	deeper := nested(strictJSONDepth + 1)
+	if err := os.WriteFile(settings, []byte(deeper), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.statusLine(true); err == nil || !strings.Contains(err.Error(), "not strict JSON") {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(settings); string(raw) != deeper {
+		t.Fatal("a refused file was rewritten")
+	}
+}

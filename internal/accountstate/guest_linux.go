@@ -560,7 +560,7 @@ func objectMembers(raw json.RawMessage) (jsonObject, error) {
 }
 
 func strictValue(dec *json.Decoder, depth int) error {
-	if depth > strictJSONDepth {
+	if depth >= strictJSONDepth {
 		return errors.New("JSON nesting is too deep")
 	}
 	tok, err := dec.Token()

@@ -83,8 +83,9 @@ func runAccountVerification(ctx context.Context, cmd *exec.Cmd) (Result, error) 
 	return result, nil
 }
 
-// guest.py's verify branch returns ONLY uuid. Keep ordinary Python whitespace,
-// while refusing aliases, duplicate/missing fields and additional documents.
+// The account-state action's verify reply is ONLY uuid. Accept ordinary JSON
+// whitespace, while refusing aliases, duplicate/missing fields and additional
+// documents.
 func decodeAccountVerification(raw []byte) (Result, error) {
 	invalid := errors.New("invalid native account verification response")
 	d := json.NewDecoder(bytes.NewReader(raw))
