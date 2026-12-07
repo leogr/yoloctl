@@ -105,6 +105,48 @@ func TestAccountObserveRefusesWithoutWriting(t *testing.T) {
 	}
 }
 
+func TestAccountObserveNamesTheNativeFileAndRepair(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	fakeNativeAccounts(t)
+	mustCreate(t, "personal")
+	for _, tc := range []struct {
+		flag, file string
+		refusal    *accountstate.StatusLineFileError
+	}{
+		{"--enable", "settings.json", &accountstate.StatusLineFileError{Reason: "file is not strict JSON", Repair: "repair the settings as a strict JSON object and retry"}},
+		{"--disable", "yoloctl-statusline.json", &accountstate.StatusLineFileError{Saved: true, EditSettings: true, Reason: "the saved status line is unreadable", Repair: "restore statusLine by hand"}},
+		{"--enable", "yoloctl-statusline.json", &accountstate.StatusLineFileError{Saved: true, EditSettings: true, Reason: "saved status line would exceed 1 MiB", Repair: "shorten the existing statusLine, then retry"}},
+		{"--enable", "yoloctl-statusline.json", &accountstate.StatusLineFileError{Saved: true, Reason: "file is a directory", Repair: "move the directory aside and retry"}},
+	} {
+		accountStateOperation = func(context.Context, string, accountstate.Request) (accountstate.Result, error) {
+			return accountstate.Result{}, tc.refusal
+		}
+		_, _, err := execAccount(t, newAccountObserveCmd(), "", "personal", "agy", tc.flag)
+		if err == nil || !IsUserError(err) {
+			t.Fatalf("%s: %v", tc.flag, err)
+		}
+		for _, want := range []string{
+			"/var/lib/yoloctl/account-state/personal/agy/antigravity-cli/" + tc.file,
+			"yoloctl space ssh default --root", "boxes stopped", tc.refusal.Reason, tc.refusal.Repair,
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: error %q missing %q", tc.flag, err, want)
+			}
+		}
+		const edit = "edit /var/lib/yoloctl/account-state/personal/agy/antigravity-cli/settings.json to "
+		if strings.Contains(err.Error(), edit+tc.refusal.Repair) != tc.refusal.EditSettings {
+			t.Errorf("%s: wrong settings edit destination in %q", tc.flag, err)
+		}
+	}
+	storageErr := errors.New("native disk unavailable")
+	accountStateOperation = func(context.Context, string, accountstate.Request) (accountstate.Result, error) {
+		return accountstate.Result{}, storageErr
+	}
+	if _, _, err := execAccount(t, newAccountObserveCmd(), "", "personal", "agy", "--disable"); err != storageErr {
+		t.Fatalf("unrelated storage error: %v", err)
+	}
+}
+
 // The controller owns the mutation, as for native import; the profile names
 // the launcher the feature installs.
 func TestAccountObserveIsAControllerMutation(t *testing.T) {

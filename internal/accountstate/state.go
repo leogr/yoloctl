@@ -21,6 +21,8 @@ import (
 // serves one account-storage request (ServeGuest).
 const GuestAction = "account-state"
 
+const statusLineStash = "yoloctl-statusline.json"
+
 // Private selected-command seams. A host reaches the space's installed
 // companion through the shared VM adapter and sudo; a native process is
 // already VM root and starts its own running build directly
@@ -61,7 +63,8 @@ type Result struct {
 	Leaves  []string      `json:"leaves"`
 	// Outcome of statusline (enabled/restored/removed/unchanged/absent), or
 	// resume-file (present/absent). An empty resume-file result is not absence.
-	Outcome string `json:"outcome,omitempty"`
+	Outcome             string               `json:"outcome,omitempty"`
+	StatusLineFileError *StatusLineFileError `json:"status_line_file_error,omitempty"`
 }
 
 // StatusLine is the Data of a statusline action: set Command as the
@@ -70,6 +73,24 @@ type Result struct {
 type StatusLine struct {
 	Enable  bool   `json:"enable"`
 	Command string `json:"command"`
+}
+
+// StatusLineFileError reports a repairable observation-file refusal without
+// sending a path or any file contents from the guest.
+type StatusLineFileError struct {
+	Saved        bool   `json:"saved,omitempty"`
+	EditSettings bool   `json:"edit_settings,omitempty"` // a backup refusal whose repair edits settings
+	Reason       string `json:"reason"`
+	Repair       string `json:"repair"`
+}
+
+func (e *StatusLineFileError) Error() string { return e.Reason + "; " + e.Repair }
+
+func (e *StatusLineFileError) FilePath(settings string) string {
+	if e.Saved {
+		return path.Join(path.Dir(settings), statusLineStash)
+	}
+	return settings
 }
 
 func Execute(ctx context.Context, space string, req Request) (Result, error) {
@@ -166,6 +187,9 @@ func ExecuteForDisk(ctx context.Context, space, id, uuid string, uid, gid int, r
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return result, fmt.Errorf("decode account-state response: %w", err)
+	}
+	if req.Action == "statusline" && result.StatusLineFileError != nil {
+		return Result{}, result.StatusLineFileError
 	}
 	return result, nil
 }

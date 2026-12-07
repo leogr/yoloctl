@@ -80,7 +80,7 @@ launcher, and it makes no launcher read. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Dispatch](../../internal/accountstate/state.go#L126-L148) — `ExecuteForDisk` native branch and the guest command selection (`nativeGuestCommand`, `accountStateCommand`).
+1. <a id="source-1"></a> [Dispatch](../../internal/accountstate/state.go#L147-L169) — `ExecuteForDisk` native branch and the guest command selection (`nativeGuestCommand`, `accountStateCommand`).
 2. <a id="source-2"></a> [Native route](../../internal/accountstate/native_linux.go#L27-L191) — `nativeAction`, `selfGuestCommand`, `nativeCall`, `executeNative`, `runNative`, `openNativeAccountState`, `openAccountDisk`, `checkLiveBind`; `native_other.go` refuses off Linux.
 3. <a id="source-3"></a> [Mount and marker](../../internal/accountstate/native_linux.go#L193-L228) — `checkNativeOwner`; `mountedExt4UUID`, `findNativeMount`, `blockDeviceUUID` and `ext4UUID` at L289–L426.
 4. <a id="source-4"></a> [Leaf creation](../../internal/accountstate/native_linux.go#L230-L288) — `nativeMkdir`, `nativeDirectory`, `openDirectory`.

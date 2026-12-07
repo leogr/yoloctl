@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/accountstate"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/spf13/cobra"
 )
@@ -32,6 +34,8 @@ status line command already there is saved beside the settings and runs
 after each report, with the same input and layout; without one, agy's own
 line stays (stack_with_default). --disable restores the saved statusLine,
 or removes the reporter's. A statusLine changed since enabling is left alone.
+If disable cannot restore your status line, put it back in the settings file
+named in the error, or remove statusLine if you want no replacement.
 
 An account without settings is refused: the agent's launcher creates them,
 with the reporter, at the account's first start. The settings' contents are
@@ -86,6 +90,17 @@ no running box may use the account.
 			}
 			result, err := accountStateOperation(cmd.Context(), space, accountstate.Request{Action: "statusline", Account: name, Agent: profile.Name, Path: line.Settings, Data: data})
 			if err != nil {
+				var refusal *accountstate.StatusLineFileError
+				if errors.As(err, &refusal) {
+					if leaf, pathErr := layout.AccountStatePath(name, profile.Name); pathErr == nil {
+						settings := path.Join(leaf, line.Settings)
+						file, repair := refusal.FilePath(settings), refusal.Repair
+						if refusal.EditSettings {
+							repair = fmt.Sprintf("edit %s to %s", settings, repair)
+						}
+						return asUserError(fmt.Errorf("%s (%s). With the account's boxes stopped, run 'yoloctl space ssh %s --root' and %s", file, refusal.Reason, space, repair))
+					}
+				}
 				return err
 			}
 			where := path.Join(profile.StateContainerPath, line.Settings)

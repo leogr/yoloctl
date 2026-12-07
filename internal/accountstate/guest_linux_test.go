@@ -2,10 +2,13 @@ package accountstate
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -369,7 +372,16 @@ func TestGuestAuthMaterialIsClassifiedWithoutValues(t *testing.T) {
 				t.Fatalf("%s %v: %s", tc.format, body.data, raw)
 			}
 		}
-		f.put(tc.file, bytes.Repeat([]byte(" "), settingsBytes+1))
+		doc, err := json.Marshal(tc.good)
+		if err != nil {
+			t.Fatal(err)
+		}
+		atLimit := append(bytes.Repeat([]byte(" "), (1<<20)-len(doc)), doc...)
+		f.put(tc.file, atLimit)
+		if got := f.auth(tc.format, "")[0].Outcome; got != "credentials-present" {
+			t.Fatal("credential at the 1 MiB limit", got)
+		}
+		f.put(tc.file, append(atLimit, '\n'))
 		if got := f.auth(tc.format, "")[0].Outcome; got != "invalid" {
 			t.Fatal("oversized material", got)
 		}
@@ -872,12 +884,13 @@ func TestGuestStatusLineRefusesWhatItCannotKeep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, content := range []string{`{"a":1,"a":2}`, `{"a":{"b":1,"b":2}}`, `[]`, `{"a":NaN}`, `{`, `{} {}`, strings.Repeat(" ", 1<<20) + `{}`} {
+	for _, content := range []string{`{"a":1,"a":2}`, `{"a":{"b":1,"b":2}}`, `[]`, `{"a":NaN}`, `{"synthetic-private-value":`, `{} {}`} {
 		if err := os.WriteFile(settings, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.statusLine(false); err == nil {
-			t.Fatalf("%.20q accepted", content)
+		var refusal *StatusLineFileError
+		if _, err := f.statusLine(false); !errors.As(err, &refusal) || refusal.Saved || strings.Contains(err.Error(), "synthetic-private-value") {
+			t.Fatalf("malformed settings diagnostic: %v", err)
 		}
 		if raw, _ := os.ReadFile(settings); string(raw) != content {
 			t.Fatal("a refused file was rewritten")
@@ -887,12 +900,13 @@ func TestGuestStatusLineRefusesWhatItCannotKeep(t *testing.T) {
 		t.Fatal(err)
 	}
 	stash := filepath.Join(filepath.Dir(settings), statusLineStash)
-	for _, saved := range []string{`{"v":2}`, `{"v":1}`, `{"previous":null}`} {
+	for _, saved := range []string{`{"v":2}`, `{"v":1}`, `{"previous":null}`, `{"synthetic-private-value":`} {
 		if err := os.WriteFile(stash, []byte(saved), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.statusLine(false); err == nil || !strings.Contains(err.Error(), "restore statusLine by hand") {
-			t.Fatal(saved, err)
+		var refusal *StatusLineFileError
+		if _, err := f.statusLine(false); !errors.As(err, &refusal) || !refusal.Saved || !refusal.EditSettings || !strings.Contains(err.Error(), "restore statusLine by hand") || strings.Contains(err.Error(), "synthetic-private-value") {
+			t.Fatalf("damaged backup diagnostic: %v", err)
 		}
 		if raw, _ := os.ReadFile(settings); !bytes.Equal(raw, before) {
 			t.Fatal("an unreadable stash rewrote the settings")
@@ -925,6 +939,73 @@ func TestGuestStatusLineRefusesWhatItCannotKeep(t *testing.T) {
 	if exists(filepath.Join(f.root, "other")) {
 		t.Fatal("a statusline created the account")
 	}
+}
+
+func TestGuestStatusLineRefusalTraversesGuestReply(t *testing.T) {
+	f := newGuestFixture(t)
+	const private = "synthetic-private-value"
+	writeStatusLineFixture(t, f, `{"`+private+`":`)
+	req := f.req
+	req.Action, req.Agent, req.Path = "statusline", "agy", fixtureSettingsPath
+	req.Data = []byte(`{"enable":true,"command":"` + agyStatusLine + `"}`)
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply bytes.Buffer
+	if err := ServeGuest(bytes.NewReader(body), &reply); err != nil || strings.Contains(reply.String(), private) || strings.Contains(reply.String(), req.Path) {
+		t.Fatalf("guest refusal %q, err=%v", reply.String(), err)
+	}
+	old := accountStateCommand
+	t.Cleanup(func() { accountStateCommand = old })
+	accountStateCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "sh", "-c", `printf '%s' "$1"`, "sh", reply.String())
+	}
+	_, err = ExecuteForDisk(t.Context(), "fixture", req.ID, req.UUID, req.UID, req.GID, req)
+	var refusal *StatusLineFileError
+	if !errors.As(err, &refusal) || refusal.Saved || refusal.Reason != "file is not strict JSON" {
+		t.Fatalf("decoded refusal: %v", err)
+	}
+}
+
+func TestStatusLineEntryTypes(t *testing.T) {
+	f := newGuestFixture(t)
+	const original = `{"statusLine":{"command":"printf kept"}}`
+	settings, stash := writeStatusLineFixture(t, f, original)
+	if err := os.Remove(settings); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(filepath.Dir(settings))
+	socket, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Base(settings), Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.statusLine(false)
+	if closeErr := socket.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	var refusal *StatusLineFileError
+	if !errors.As(err, &refusal) || refusal.Saved || !strings.Contains(refusal.Reason, "socket") || !strings.Contains(refusal.Repair, "regular") {
+		t.Errorf("settings socket: %v", err)
+	}
+
+	writeStatusLineFixture(t, f, original)
+	if err := os.Mkdir(stash, 0700); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.statusLine(true)
+	if !errors.As(err, &refusal) || !refusal.Saved || !strings.Contains(refusal.Reason, "directory") || !strings.Contains(refusal.Repair, "move") {
+		t.Errorf("backup directory: %v", err)
+	}
+	assertStatusLineFile(t, settings, original)
+	if err := os.Rename(stash, stash+".old"); err != nil {
+		t.Fatal(err)
+	}
+	f.mustStatusLine(true)
+	if got := f.mustStatusLine(false); got != "restored" {
+		t.Fatal(got)
+	}
+	assertStatusLineFile(t, settings, original+"\n")
 }
 
 // Request data never appears in an error: a failed write names no bytes.
@@ -1034,13 +1115,144 @@ func TestParseStrictObjectNestingLimit(t *testing.T) {
 	}
 }
 
-// An ordinary settings file keeps two-space indentation, as before the port.
-func TestGuestStatusLineKeepsIndentation(t *testing.T) {
+func TestGuestStatusLineKeepsRawValuesCompact(t *testing.T) {
 	f := newGuestFixture(t)
-	f.must("write", withAgent("agy"), withPath("antigravity-cli/settings.json"), withData([]byte(`{"model":"gemini"}`)))
+	deep := strings.Repeat("[", 750) + "1.50" + strings.Repeat("]", 750)
+	const retained = `"z":{"b":"\u0061", "a":2.00},"a":`
+	original := "{" + retained + deep + "}\n"
+	settings, stash := writeStatusLineFixture(t, f, original)
 	f.mustStatusLine(true)
-	raw, err := os.ReadFile(filepath.Join(f.root, "personal/agy/antigravity-cli/settings.json"))
-	if err != nil || !strings.HasPrefix(string(raw), "{\n  \"model\": \"gemini\",\n  \"statusLine\": {\n    \"type\"") || !strings.HasSuffix(string(raw), "}\n") {
-		t.Fatalf("%q, %v", raw, err)
+	if got := f.mustStatusLine(false); got != "removed" || exists(stash) {
+		t.Fatal(got)
 	}
+	assertStatusLineFile(t, settings, original)
+	f.mustStatusLine(true)
+	assertStatusLineFile(t, settings, "{"+retained+deep+`,`+fixtureReporterMember+"}\n")
+
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, []byte(original), "", "  "); err != nil || pretty.Len() <= 1<<20 {
+		t.Fatalf("previous-format fixture: %d bytes, %v", pretty.Len(), err)
+	}
+	old, err := parseStrictObject(pretty.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStatusLineFixture(t, f, pretty.String())
+	f.mustStatusLine(true)
+	f.mustStatusLine(false)
+	assertStatusLineFile(t, settings, string(old.compact())+"\n")
+}
+
+const fixtureSettingsPath = "antigravity-cli/settings.json"
+const fixtureReporterMember = `"statusLine":{"type":"command","command":"` + agyStatusLine + `","stack_with_default":true}`
+
+func writeStatusLineFixture(t *testing.T, f *guestFixture, raw string) (string, string) {
+	t.Helper()
+	f.must("write", withAgent("agy"), withPath(fixtureSettingsPath), withData([]byte(raw)))
+	settings := filepath.Join(f.root, "personal", "agy", fixtureSettingsPath)
+	return settings, filepath.Join(filepath.Dir(settings), statusLineStash)
+}
+
+func assertStatusLineFile(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != want {
+		t.Fatalf("%s: expected %d bytes with the original content, got %d bytes, err=%v", filepath.Base(path), len(want), len(got), err)
+	}
+}
+
+func TestGuestStatusLineChecksFinishedBackupBeforeWriting(t *testing.T) {
+	const maxBackup = 1 << 20
+	const head, tail = `{"command":"printf kept","metadata":"`, `"}`
+	const backupHead = `{"v":1,"previous":`
+	const settingsHead = `{"statusLine":`
+	for _, tc := range []struct {
+		name string
+		size int
+	}{
+		{"exact backup limit", maxBackup},
+		{"one byte over backup limit", maxBackup + 1},
+		{"exact old settings limit", maxBackup + len(backupHead) - len(settingsHead)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newGuestFixture(t)
+			previous := head + strings.Repeat("x", tc.size-len(backupHead)-len(head)-len(tail)-1) + tail
+			original := settingsHead + previous + "}"
+			settings, stash := writeStatusLineFixture(t, f, original)
+			const prior = `{"v":1,"previous":null}`
+			if err := os.WriteFile(stash, []byte(prior), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.size > maxBackup {
+				var refusal *StatusLineFileError
+				if _, err := f.statusLine(true); !errors.As(err, &refusal) || !refusal.Saved || !refusal.EditSettings || !strings.Contains(err.Error(), "shorten") {
+					t.Errorf("oversized backup: %v", err)
+				}
+				assertStatusLineFile(t, settings, original)
+				assertStatusLineFile(t, stash, prior)
+				return
+			}
+			f.mustStatusLine(true)
+			assertStatusLineFile(t, stash, backupHead+previous+"}")
+			f.mustStatusLine(false)
+			assertStatusLineFile(t, settings, original+"\n")
+		})
+	}
+}
+
+func TestGuestStatusLineChecksFinishedSettingsBeforeWriting(t *testing.T) {
+	const limit = 10 << 20
+	f := newGuestFixture(t)
+	const prefix = `{"value":"`
+	const tail = `",` + fixtureReporterMember + "}\n"
+	value := strings.Repeat("x", limit-len(prefix)-len(tail))
+	before := prefix + value + `x"}`
+	settings, stash := writeStatusLineFixture(t, f, before)
+	if _, err := f.statusLine(true); err == nil || !strings.Contains(err.Error(), "would exceed 10 MiB") {
+		t.Errorf("oversized settings output: %v", err)
+	}
+	assertStatusLineFile(t, settings, before)
+	if exists(stash) {
+		t.Fatal("enable wrote the backup before checking settings")
+	}
+	tooLarge := strings.Repeat(" ", limit+1-len("{}")) + "{}"
+	writeStatusLineFixture(t, f, tooLarge)
+	if _, err := f.statusLine(true); err == nil || !strings.Contains(err.Error(), "file exceeds 10 MiB") {
+		t.Errorf("oversized settings input: %v", err)
+	}
+	assertStatusLineFile(t, settings, tooLarge)
+	writeStatusLineFixture(t, f, prefix+value+`"}`)
+	f.mustStatusLine(true)
+	assertStatusLineFile(t, settings, prefix+value+tail)
+	if got := f.mustStatusLine(false); got != "removed" {
+		t.Fatal(got)
+	}
+	assertStatusLineFile(t, settings, prefix+value+"\"}\n")
+}
+
+func TestGuestStatusLineRestoresOlderLargeBackupAfterRepair(t *testing.T) {
+	const limit = 10 << 20
+	const head, tail = `{"v":1,"previous":{"command":"printf kept","metadata":"`, `"}}`
+	saved := head + strings.Repeat("x", limit-len(head)-len(tail)) + tail
+	f := newGuestFixture(t)
+	const before = `{"another":1,` + fixtureReporterMember + `}`
+	settings, stash := writeStatusLineFixture(t, f, before)
+	for _, tc := range []struct{ content, want string }{
+		{saved + "\n", "exceeds 10 MiB"},
+		{saved, "would exceed 10 MiB"},
+	} {
+		if err := os.WriteFile(stash, []byte(tc.content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.statusLine(false); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("disable: %v, want %s", err, tc.want)
+		}
+		assertStatusLineFile(t, settings, before)
+		assertStatusLineFile(t, stash, tc.content)
+	}
+	writeStatusLineFixture(t, f, "{"+fixtureReporterMember+"}")
+	if got := f.mustStatusLine(false); got != "restored" || exists(stash) {
+		t.Fatal(got)
+	}
+	assertStatusLineFile(t, settings, `{"statusLine":`+strings.TrimPrefix(saved, `{"v":1,"previous":`)+"\n")
 }

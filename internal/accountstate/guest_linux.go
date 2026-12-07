@@ -32,13 +32,12 @@ import (
 // carry request data, file contents or credential names.
 
 const (
-	// settingsBytes bounds every JSON file read: settings, the saved
-	// statusLine and native credentials.
-	settingsBytes = 1 << 20
-	// statusLineStash, beside the settings, keeps the statusLine that
-	// `account observe --enable` replaced.
-	statusLineStash = "yoloctl-statusline.json"
-	ownerMarker     = ".yoloctl-owner"
+	settingsBytes   = 10 << 20
+	credentialBytes = 1 << 20
+	// The installed agy reporter reads at most SETTINGS_BYTES from the stash
+	// (helpers/agent-observe/src/statusline.rs). Disable also reads older stashes.
+	statusLineStashWriteBytes = 1 << 20
+	ownerMarker               = ".yoloctl-owner"
 	// strictJSONDepth bounds nested containers, as the standard encoder
 	// and decoder do.
 	strictJSONDepth = 10000
@@ -75,7 +74,11 @@ func ServeGuest(in io.Reader, out io.Writer) error {
 	}
 	result, err := runGuest(req)
 	if err != nil {
-		return err
+		var refusal *StatusLineFileError
+		if !errors.As(err, &refusal) {
+			return err
+		}
+		result.StatusLineFileError = refusal
 	}
 	if req.Action == "verify" {
 		return json.NewEncoder(out).Encode(struct {
@@ -251,6 +254,12 @@ func removeEntry(dir int, name string) error {
 // create; a missing account, leaf or directory is absence for the others.
 func accountOperation(root int, req Request) (Result, error) {
 	create := req.Action == "mkdir" || req.Action == "write"
+	pathError := func(err error) error {
+		if req.Action == "statusline" {
+			return statusLineAccessError(err, false)
+		}
+		return err
+	}
 	// A missing account, leaf or directory is a missing settings file.
 	var absent Result
 	var auth AuthStatusSpec
@@ -277,7 +286,7 @@ func accountOperation(root int, req Request) (Result, error) {
 		return missing(), nil
 	}
 	if err != nil {
-		return Result{}, err
+		return Result{}, pathError(err)
 	}
 	defer func() { _ = unix.Close(acct) }()
 	if req.Action == "list" {
@@ -298,7 +307,7 @@ func accountOperation(root int, req Request) (Result, error) {
 		return Result{Auth: absent.Auth, Outcome: absent.Outcome}, nil
 	}
 	if err != nil {
-		return Result{}, err
+		return Result{}, pathError(err)
 	}
 	defer func() { _ = unix.Close(leaf) }()
 	switch req.Action {
@@ -327,7 +336,7 @@ func accountOperation(root int, req Request) (Result, error) {
 			return Result{Auth: absent.Auth, Outcome: absent.Outcome}, nil
 		}
 		if err != nil {
-			return Result{}, err
+			return Result{}, pathError(err)
 		}
 		defer func() { _ = unix.Close(next) }()
 		dir = next
@@ -504,17 +513,6 @@ func (o jsonObject) compact() []byte {
 	return buf.Bytes()
 }
 
-// indented is the object as a settings file: two-space indentation and a
-// final newline; values keep their text, large numbers included.
-func (o jsonObject) indented() []byte {
-	var buf bytes.Buffer
-	if err := json.Indent(&buf, o.compact(), "", "  "); err != nil {
-		panic(err) // every member was validated when it was read
-	}
-	buf.WriteByte('\n')
-	return buf.Bytes()
-}
-
 var (
 	errJSONDuplicate = errors.New("duplicate key")
 	errJSONNotObject = errors.New("not a JSON object")
@@ -601,13 +599,21 @@ func strictValue(dec *json.Decoder, depth int) error {
 
 // loadSettings reads a JSON object file in dir; present is false when it is
 // absent. Anything but a strict object of at most settingsBytes fails.
-func loadSettings(dir int, name string) (obj jsonObject, present bool, err error) {
+func loadSettings(dir int, name string, saved bool) (jsonObject, bool, error) {
 	f, err := openRegular(dir, name)
 	if errors.Is(err, unix.ENOENT) {
 		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, err
+		// Linux rejects an open of a Unix socket before openRegular can stat
+		// its descriptor. Confirm the entry type without following links.
+		if errors.Is(err, unix.ENXIO) {
+			var st unix.Stat_t
+			if unix.Fstatat(dir, name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil && st.Mode&unix.S_IFMT == unix.S_IFSOCK {
+				return nil, false, &StatusLineFileError{Saved: saved, Reason: "file is a Unix socket", Repair: "replace the socket with a readable, regular account-owned file and retry"}
+			}
+		}
+		return nil, false, statusLineAccessError(err, saved)
 	}
 	raw, err := readBounded(f, settingsBytes)
 	_ = f.Close()
@@ -615,18 +621,51 @@ func loadSettings(dir int, name string) (obj jsonObject, present bool, err error
 		return nil, false, storageErr("read file", err)
 	}
 	if len(raw) > settingsBytes {
-		return nil, false, errors.New("settings file is too large")
+		return nil, false, statusLineReadRefusal(saved, "file exceeds 10 MiB", "compact or reduce the settings file to 10 MiB or less and retry")
 	}
-	obj, err = parseStrictObject(raw)
+	obj, err := parseStrictObject(raw)
+	reason := "file is not strict JSON"
 	switch {
+	case err == nil:
+		return obj, true, nil
 	case errors.Is(err, errJSONDuplicate):
-		return nil, false, errors.New("settings file has a duplicate key")
+		reason = "file has a duplicate key"
 	case errors.Is(err, errJSONNotObject):
-		return nil, false, errors.New("settings file is not a JSON object")
-	case err != nil:
-		return nil, false, errors.New("settings file is not strict JSON")
+		reason = "file is not a JSON object"
 	}
-	return obj, true, nil
+	return nil, false, statusLineReadRefusal(saved, reason, "repair the settings as a strict JSON object and retry")
+}
+
+func statusLineReadRefusal(saved bool, reason, repair string) *StatusLineFileError {
+	if saved {
+		repair = "restore statusLine by hand"
+	}
+	return &StatusLineFileError{Saved: saved, EditSettings: saved, Reason: reason, Repair: repair}
+}
+
+func statusLineAccessError(err error, saved bool) error {
+	switch {
+	case errors.Is(err, errNotRegular), errors.Is(err, unix.ELOOP), errors.Is(err, unix.ENOTDIR),
+		errors.Is(err, unix.EACCES), errors.Is(err, unix.EPERM):
+		return &StatusLineFileError{Saved: saved, Reason: err.Error(), Repair: "restore a readable, regular account-owned file through real directories and retry"}
+	default:
+		return err
+	}
+}
+
+func statusLineWriteError(err error, saved bool) error {
+	if errors.Is(err, unix.EISDIR) {
+		return &StatusLineFileError{Saved: saved, Reason: err.Error(), Repair: "move the directory aside and retry"}
+	}
+	return err
+}
+
+func prepareSettings(settings jsonObject) ([]byte, error) {
+	data := append(settings.compact(), '\n')
+	if len(data) > settingsBytes {
+		return nil, &StatusLineFileError{Reason: "updated settings would exceed 10 MiB", Repair: "reduce the settings file to leave room for statusLine and retry"}
+	}
+	return data, nil
 }
 
 // stringMember is a member of a JSON object value that is a string.
@@ -668,7 +707,7 @@ func runsCommand(line json.RawMessage) bool {
 // in statusLineStash. A missing file is never created: the agent's launcher
 // seeds a new account. A line changed since it was enabled is the user's.
 func statusLine(dir int, name string, spec StatusLine, uid, gid int) (string, error) {
-	settings, present, err := loadSettings(dir, name)
+	settings, present, err := loadSettings(dir, name, false)
 	if err != nil {
 		return "", err
 	}
@@ -703,19 +742,27 @@ func statusLine(dir int, name string, spec StatusLine, uid, gid int) (string, er
 			line.set("stack_with_default", json.RawMessage("true"))
 		}
 		stash := jsonObject{{"v", json.RawMessage("1")}, {"previous", previous}}
-		if err := guestWrite(dir, statusLineStash, stash.compact(), uid, gid); err != nil {
-			return "", err
+		saved := stash.compact()
+		if len(saved) > statusLineStashWriteBytes {
+			return "", &StatusLineFileError{Saved: true, EditSettings: true, Reason: "saved status line would exceed 1 MiB", Repair: "shorten the existing statusLine, then retry"}
 		}
 		settings.set("statusLine", line.compact())
-		if err := guestWrite(dir, name, settings.indented(), uid, gid); err != nil {
+		updated, err := prepareSettings(settings)
+		if err != nil {
 			return "", err
+		}
+		if err := guestWrite(dir, statusLineStash, saved, uid, gid); err != nil {
+			return "", statusLineWriteError(err, true)
+		}
+		if err := guestWrite(dir, name, updated, uid, gid); err != nil {
+			return "", statusLineWriteError(err, false)
 		}
 		return "enabled", nil
 	}
 	if !ours {
 		return "unchanged", nil
 	}
-	saved, stashed, err := loadSettings(dir, statusLineStash)
+	saved, stashed, err := loadSettings(dir, statusLineStash, true)
 	if err != nil {
 		return "", err
 	}
@@ -724,7 +771,7 @@ func statusLine(dir int, name string, spec StatusLine, uid, gid int) (string, er
 		var version float64
 		raw, ok := saved.get("v")
 		if !ok || json.Unmarshal(raw, &version) != nil || version != 1 || !hasPrevious {
-			return "", errors.New("the saved status line is unreadable; restore statusLine by hand")
+			return "", statusLineReadRefusal(true, "the saved status line is unreadable", "")
 		}
 	}
 	restored := stashed && string(bytes.TrimSpace(previous)) != "null"
@@ -733,8 +780,12 @@ func statusLine(dir int, name string, spec StatusLine, uid, gid int) (string, er
 	} else {
 		settings.del("statusLine")
 	}
-	if err := guestWrite(dir, name, settings.indented(), uid, gid); err != nil {
+	updated, err := prepareSettings(settings)
+	if err != nil {
 		return "", err
+	}
+	if err := guestWrite(dir, name, updated, uid, gid); err != nil {
+		return "", statusLineWriteError(err, false)
 	}
 	if err := unix.Unlinkat(dir, statusLineStash, 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		return "", fmt.Errorf("remove the saved status line: %w", err)
@@ -815,7 +866,7 @@ func authObject(raw []byte, present bool) (map[string]any, string) {
 	if !present {
 		return nil, "missing"
 	}
-	if len(raw) > settingsBytes {
+	if len(raw) > credentialBytes {
 		return nil, "invalid"
 	}
 	if _, err := parseStrictObject(raw); err != nil {
@@ -846,7 +897,7 @@ func authStatus(leaf int, relative string, spec AuthStatusSpec) (Result, error) 
 		return authRead(leaf, name, limit)
 	}
 	finding := func(source, outcome string) AuthFinding { return AuthFinding{Source: source, Outcome: outcome} }
-	limit := settingsBytes
+	limit := credentialBytes
 	if spec.Format == "" {
 		limit = -1
 	}
@@ -898,11 +949,11 @@ func authStatus(leaf int, relative string, spec AuthStatusSpec) (Result, error) 
 			return Result{Auth: append(results, finding(profiles, "invalid"))}, nil
 		}
 	}
-	cfgRaw, cfgPresent, err := read(profiles+"/configs/"+name+".json", settingsBytes)
+	cfgRaw, cfgPresent, err := read(profiles+"/configs/"+name+".json", credentialBytes)
 	if err != nil {
 		return Result{}, err
 	}
-	credsRaw, credsPresent, err := read(profiles+"/credentials/"+name+".json", settingsBytes)
+	credsRaw, credsPresent, err := read(profiles+"/credentials/"+name+".json", credentialBytes)
 	if err != nil {
 		return Result{}, err
 	}

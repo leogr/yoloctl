@@ -1,6 +1,6 @@
 # Antigravity CLI status line reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; live observation and disable outcomes `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; Antigravity CLI status line, settings and hooks documentation read 2026-10-28; shared-code anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; statusline identity and resume on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and cost on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes. Quota pools on `44ce0a3c77b7618acf0d7f9df2878f14f1a12c66` and accompanying changes; the 1.5.25 capture is a team member's, not re-executed. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; live observation and disable outcomes `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; Antigravity CLI status line, settings and hooks documentation read 2026-10-28; shared-code anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; statusline identity and resume on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and cost on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes. Quota pools on `44ce0a3c77b7618acf0d7f9df2878f14f1a12c66` and accompanying changes; the 1.5.25 capture is a team member's, not re-executed. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes. Settings size and repair verified on `f9c9257f4b354b160240a78c79908c8b40fccfcf` and accompanying changes.
 
 [FACT] agy documents no system settings layer: user settings live in
 `~/.gemini/antigravity-cli/settings.json`, and its hooks are synchronous and
@@ -50,9 +50,9 @@ captured shapes pin the lines; the reader accepts them. [6](#source-6)
 
 [FACT] Recording comes first; the writer then runs the status line command
 that `account observe` replaced, if one was saved in
-`~/.gemini/antigravity-cli/yoloctl-statusline.json` (`{"v": 1, "previous":
-…}`), with the same stdin and the Claude hand-over rules. It runs only a
-`previous` of type `command` (the default) that is not disabled. Without one
+`~/.gemini/antigravity-cli/yoloctl-statusline.json`, with the same stdin and
+the Claude hand-over rules. It runs only a saved line of type `command`
+(the default) that is not disabled. Without one
 it prints nothing. [5](#source-5) [6](#source-6)
 
 [FACT] Route A: the agy launcher seeds `statusLine: {type: command, command:
@@ -66,15 +66,26 @@ profile declaring `session.observe.account_status_line` (agy:
 the account lock, requires the account and a running controller, and refuses
 while a running box uses the account. A privileged guest action edits the file
 inside the VM; its contents never leave it:
-- reads without following links, at most 1 MiB, a strict JSON object (a
-  duplicate key, `NaN` or another type refuses);
+- reads settings and older saved lines without following links, up to 10 MiB
+  each. Both files require strict JSON objects. Settings are written compactly
+  with retained values verbatim, member order preserved and one final LF;
 - `--enable` saves the current `statusLine` verbatim, then sets the reporter,
   keeping every other key and the previous line's `padding` and
   `stack_with_default`, or `stack_with_default: true` when nothing would run;
+- checks both finished files before the first enable write: settings may be
+  up to 10 MiB including the LF, and the saved line up to 1 MiB including
+  its envelope, so the installed reporter can read it. If the saved file
+  would exceed 1 MiB, shorten the existing `statusLine` before retrying;
 - `--enable` refuses an account with no settings file and creates nothing:
   the launcher seeds a new account, with its defaults, at the first start;
-- `--disable` restores the saved line, or removes the reporter's, then removes
-  the saved file; a `statusLine` changed since enabling is left alone;
+- `--disable` checks the same 10 MiB settings write limit before restoring
+  the saved line or removing the reporter's. It removes the saved file after
+  replacing settings. A `statusLine` changed since enabling is left alone;
+- a file refusal names the native path and the repair to make with consumers
+  stopped using `yoloctl space ssh SPACE --root`. If a damaged or oversized
+  backup requires editing settings, the error also names the settings file.
+  Replace a socket with a readable regular file or move a directory blocking
+  replacement aside before retrying;
 - writes are atomic with file and directory fsync, mode 0600.
 [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13)
 
@@ -119,10 +130,10 @@ it is for Claude. [1](#source-1) [7](#source-7)
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../helpers/agy-launch/src/main.rs#L36-L63) — `seed_settings`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../helpers/agy-launch/src/main.rs#L168) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
-10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L115) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L124.
-11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L518-L749) — `parseStrictObject`, `strictValue`, `loadSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `Result.Outcome` in state.go.
-12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — `TestGuestStatusLineIsSetAndRestoredKeepingOtherKeys`, `TestGuestStatusLineRefusesWhatItCannotKeep`: set and restore, kept keys, order and numbers, refusals, links.
-13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L121) — request, outcomes, refusals, registry class, launcher match.
+10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L130) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L124.
+11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L516-L800) — `parseStrictObject`, `strictValue`, `loadSettings`, `prepareSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `StatusLineFileError` in state.go.
+12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — set and restore, raw bytes and member order, both size limits, the legacy stash, refusals and links.
+13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L163) — request, outcomes, native repair paths, refusals, registry class, launcher match.
 14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L26-L59) — `session`; `StatusLineIdentity`, `CarryArgs.Format` in profile.go.
 15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L404) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
