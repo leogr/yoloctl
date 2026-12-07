@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path"
 	"strconv"
 	"strings"
@@ -42,6 +43,14 @@ var (
 )
 
 func nativeAction(action string) bool { return action == "verify" || action == "mkdir" }
+
+// selfGuestCommand starts this running build's account-state action. The
+// kernel resolves /proc/self/exe to the executing file even after the
+// installed path was replaced. It is started directly: behind sudo it would
+// name sudo itself.
+func selfGuestCommand(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "/proc/self/exe", "controller-internal", GuestAction)
+}
 
 // nativeCall settles, once, whether a call's caller left during its reads or
 // its mutation began: the two never both happen.
@@ -264,15 +273,15 @@ func openDirectory(fd int, name string, create bool, uid, gid int) (int, error) 
 	if create {
 		if err := unix.Mkdirat(fd, name, 0o700); err == nil {
 			if err := nativeChown(fd, name, uid, gid, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-				return -1, fmt.Errorf("own %s: %w", name, err)
+				return -1, fmt.Errorf("own directory: %w", err)
 			}
 		} else if !errors.Is(err, unix.EEXIST) {
-			return -1, fmt.Errorf("create %s: %w", name, err)
+			return -1, fmt.Errorf("create directory: %w", err)
 		}
 	}
 	child, err := unix.Openat(fd, name, nativeDirFlags, 0)
 	if err != nil {
-		return -1, fmt.Errorf("open %s: %w", name, err)
+		return -1, fmt.Errorf("open directory: %w", err)
 	}
 	return child, nil
 }

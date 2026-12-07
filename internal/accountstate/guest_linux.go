@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"regexp"
@@ -210,9 +211,9 @@ func removeAccount(root int, name string) error {
 func removeTree(parent int, name string) error {
 	fd, err := unix.Openat(parent, name, nativeDirFlags, 0)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", name, err)
+		return storageErr("open directory", err)
 	}
-	dir := os.NewFile(uintptr(fd), name)
+	dir := os.NewFile(uintptr(fd), "directory")
 	entries, err := dir.ReadDir(-1)
 	if err == nil {
 		for _, entry := range entries {
@@ -223,10 +224,10 @@ func removeTree(parent int, name string) error {
 	}
 	_ = dir.Close()
 	if err != nil {
-		return err
+		return storageErr("remove directory contents", err)
 	}
 	if err := unix.Unlinkat(parent, name, unix.AT_REMOVEDIR); err != nil {
-		return fmt.Errorf("remove %s: %w", name, err)
+		return storageErr("remove directory", err)
 	}
 	return nil
 }
@@ -234,13 +235,13 @@ func removeTree(parent int, name string) error {
 func removeEntry(dir int, name string) error {
 	var st unix.Stat_t
 	if err := unix.Fstatat(dir, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return fmt.Errorf("inspect %s: %w", name, err)
+		return storageErr("inspect entry", err)
 	}
 	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
 		return removeTree(dir, name)
 	}
 	if err := unix.Unlinkat(dir, name, 0); err != nil {
-		return fmt.Errorf("remove %s: %w", name, err)
+		return storageErr("remove entry", err)
 	}
 	return nil
 }
@@ -366,13 +367,13 @@ func directoryLeaves(dir int) ([]string, error) {
 	defer func() { _ = f.Close() }()
 	entries, err := f.ReadDir(-1)
 	if err != nil {
-		return nil, fmt.Errorf("list account: %w", err)
+		return nil, storageErr("list account", err)
 	}
 	leaves := []string{}
 	for _, entry := range entries {
 		var st unix.Stat_t
 		if err := unix.Fstatat(dir, entry.Name(), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return nil, fmt.Errorf("inspect %s: %w", entry.Name(), err)
+			return nil, storageErr("inspect entry", err)
 		}
 		if st.Mode&unix.S_IFMT == unix.S_IFDIR {
 			leaves = append(leaves, entry.Name())
@@ -387,7 +388,7 @@ func directoryLeaves(dir int) ([]string, error) {
 func openRegular(dir int, name string) (*os.File, error) {
 	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", name, err)
+		return nil, storageErr("open file", err)
 	}
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil {
@@ -398,7 +399,7 @@ func openRegular(dir int, name string) (*os.File, error) {
 		_ = unix.Close(fd)
 		return nil, errNotRegular
 	}
-	return os.NewFile(uintptr(fd), name), nil
+	return os.NewFile(uintptr(fd), "file"), nil
 }
 
 // guestWrite replaces name in dir with data, as written: a private exclusive
@@ -412,10 +413,10 @@ func guestWrite(dir int, name string, data []byte, uid, gid int) error {
 	tmp := ".yoloctl-" + hex.EncodeToString(suffix[:])
 	fd, err := unix.Openat(dir, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", name, err)
+		return storageErr("create temporary file", err)
 	}
 	defer func() { _ = unix.Unlinkat(dir, tmp, 0) }()
-	f := os.NewFile(uintptr(fd), tmp)
+	f := os.NewFile(uintptr(fd), "temporary file")
 	_, err = f.Write(data)
 	if err == nil {
 		err = guestFchown(fd, uid, gid)
@@ -427,12 +428,26 @@ func guestWrite(dir int, name string, data []byte, uid, gid int) error {
 		err = closeErr
 	}
 	if err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
+		return storageErr("write file", err)
 	}
 	if err := unix.Renameat(dir, tmp, dir, name); err != nil {
-		return fmt.Errorf("replace %s: %w", name, err)
+		return storageErr("replace file", err)
 	}
-	return unix.Fsync(dir)
+	if err := unix.Fsync(dir); err != nil {
+		return storageErr("sync directory", err)
+	}
+	return nil
+}
+
+// storageErr names a failed operation and its filesystem reason, never a
+// path: a component may be private (an Anthropic profile selector, a
+// project name). A wrapped errno still matches errors.Is.
+func storageErr(op string, err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		err = pathErr.Err
+	}
+	return fmt.Errorf("%s: %w", op, err)
 }
 
 // readBounded reads at most limit+1 bytes, so a longer file shows as one.
@@ -594,7 +609,7 @@ func loadSettings(dir int, name string) (obj jsonObject, present bool, err error
 	raw, err := readBounded(f, settingsBytes)
 	_ = f.Close()
 	if err != nil {
-		return nil, false, fmt.Errorf("read %s: %w", name, err)
+		return nil, false, storageErr("read file", err)
 	}
 	if len(raw) > settingsBytes {
 		return nil, false, errors.New("settings file is too large")

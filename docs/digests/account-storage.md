@@ -25,7 +25,8 @@ another build is refused before either, naming `space start
 (no declared UUID yet) and the disk's `account-state`; initialize and prepare
 bind it over the public root (mount(2) `MS_BIND`), keep an exact bind and refuse
 another mount there. Operations use directory
-file descriptors and no-follow opens. Writes create an exclusive temporary
+file descriptors and no-follow opens. A failure names the operation and its
+filesystem reason, never a path component, request data or file contents. Writes create an exclusive temporary
 0600 file, set its owner, fsync, rename and fsync the directory. Native removal
 uses symlink-resistant directory-relative traversal. [2](#source-2) [3](#source-3)
 
@@ -81,8 +82,8 @@ through the operator helper mount. [16](#source-16)
 ## Sources
 
 1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L428-L477) — `AccountStateRoot` through `AccountDiskDir`.
-2. <a id="source-2"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1-L246) — `ServeGuest`, `runGuest`, `openGuestAccountState`, `bindAccountState`, `isMountpoint`, `removeTree`; `openRegular` and `guestWrite` at L385–L436; `openDirectory`, `openAccountDisk` and `checkLiveBind` in native_linux.go; the action in cmd/yoloctl/controller_internal.go `runControllerInternal`.
-3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L102) — `ExecuteForDisk`, `accountStateCommand`, `nativeGuestCommand`; `vmbinary.Path`.
+2. <a id="source-2"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1-L247) — `ServeGuest`, `runGuest`, `openGuestAccountState`, `bindAccountState`, `isMountpoint`, `removeTree`; `openRegular`, `guestWrite` and `storageErr` at L386–L451; `openDirectory`, `openAccountDisk` and `checkLiveBind` in native_linux.go; the action in cmd/yoloctl/controller_internal.go `runControllerInternal`.
+3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L101) — `ExecuteForDisk`, `accountStateCommand`, `nativeGuestCommand`; `vmbinary.Path`.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L389-L400) — pending identity publication before allocation.
 5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L189-L227) — `installAndInitializeDisk` (companion before initialization), `startControllerSpaceImpl`; controller_disk_bootstrap_test.go.
 6. <a id="source-6"></a> [internal/lima/disk_blank.go](../../internal/lima/disk_blank.go#L23-L139) — `AccountDiskBlank` through `openAccountQCOW2`.

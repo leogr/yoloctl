@@ -23,13 +23,12 @@ const GuestAction = "account-state"
 
 // Private selected-command seams. A host reaches the space's installed
 // companion through the shared VM adapter and sudo; a native process is
-// already VM root and starts its own running build directly, even when the
-// installed one was replaced since it started.
+// already VM root and starts its own running build directly
+// (selfGuestCommand, Linux only), even when the installed one was replaced
+// since it started.
 var (
 	accountStateCommand = vmhost.ShellCommand
-	nativeGuestCommand  = func(ctx context.Context) *exec.Cmd {
-		return exec.CommandContext(ctx, "/proc/self/exe", "controller-internal", GuestAction)
-	}
+	nativeGuestCommand  = selfGuestCommand
 )
 
 type Request struct {

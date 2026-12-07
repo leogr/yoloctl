@@ -960,3 +960,59 @@ func TestGuestMountpointTest(t *testing.T) {
 		t.Fatal("a missing root")
 	}
 }
+
+// A failed write to a selected Anthropic profile (the destination is a
+// directory, so the rename fails) reports the operation and its reason,
+// never the selector or the credential bytes; so does the action's whole
+// stderr line through ServeGuest.
+func TestGuestWriteFailureHidesPrivateNames(t *testing.T) {
+	f := newGuestFixture(t)
+	const selector = "synthetic-private-selector"
+	secret := []byte(`{"access_token":"synthetic-secret-token"}`)
+	f.must("mkdir")
+	if err := os.MkdirAll(filepath.Join(f.leaf(), "anthropic/credentials", selector+".json", "occupied"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	req := f.req
+	req.Action, req.Path, req.Data = "write", "anthropic/credentials/"+selector+".json", secret
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err = ServeGuest(bytes.NewReader(raw), &out)
+	if err == nil || out.Len() != 0 {
+		t.Fatalf("a write over a directory: %q, %v", out.String(), err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "replace file") || strings.Contains(msg, selector) || strings.Contains(msg, "synthetic-secret") ||
+		strings.Contains(msg, base64.StdEncoding.EncodeToString(secret)) {
+		t.Fatalf("diagnostic %q", msg)
+	}
+	if !errors.Is(err, unix.EISDIR) && !errors.Is(err, unix.ENOTEMPTY) && !errors.Is(err, unix.EEXIST) {
+		t.Fatalf("the filesystem reason is kept: %v", err)
+	}
+	leftovers, _ := filepath.Glob(filepath.Join(f.leaf(), "anthropic/credentials/.yoloctl-*"))
+	if len(leftovers) != 0 {
+		t.Fatal("the temporary file was left", leftovers)
+	}
+}
+
+// A removal that fails below the account names no entry it met.
+func TestGuestRemoveFailureHidesPrivateNames(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission fixture requires unprivileged execution")
+	}
+	f := newGuestFixture(t)
+	const project = "synthetic-private-project"
+	f.put("projects/"+project+"/session.jsonl", []byte("x"))
+	locked := filepath.Join(f.leaf(), "projects", project)
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	err := f.refuse("remove")
+	if strings.Contains(err.Error(), project) || strings.Contains(err.Error(), "session.jsonl") || !errors.Is(err, unix.EACCES) {
+		t.Fatalf("diagnostic %q", err)
+	}
+}

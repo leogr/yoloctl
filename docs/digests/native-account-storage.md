@@ -80,10 +80,10 @@ launcher, and it makes no launcher read. [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Dispatch](../../internal/accountstate/state.go#L127-L149) — `ExecuteForDisk` native branch and the guest command selection (`nativeGuestCommand`, `accountStateCommand`).
-2. <a id="source-2"></a> [Native route](../../internal/accountstate/native_linux.go#L26-L182) — `nativeAction`, `nativeCall`, `executeNative`, `runNative`, `openNativeAccountState`, `openAccountDisk`, `checkLiveBind`; `native_other.go` refuses off Linux.
-3. <a id="source-3"></a> [Mount and marker](../../internal/accountstate/native_linux.go#L184-L219) — `checkNativeOwner`; `mountedExt4UUID`, `findNativeMount`, `blockDeviceUUID` and `ext4UUID` at L280–L417.
-4. <a id="source-4"></a> [Leaf creation](../../internal/accountstate/native_linux.go#L221-L279) — `nativeMkdir`, `nativeDirectory`, `openDirectory`.
+1. <a id="source-1"></a> [Dispatch](../../internal/accountstate/state.go#L126-L148) — `ExecuteForDisk` native branch and the guest command selection (`nativeGuestCommand`, `accountStateCommand`).
+2. <a id="source-2"></a> [Native route](../../internal/accountstate/native_linux.go#L27-L191) — `nativeAction`, `selfGuestCommand`, `nativeCall`, `executeNative`, `runNative`, `openNativeAccountState`, `openAccountDisk`, `checkLiveBind`; `native_other.go` refuses off Linux.
+3. <a id="source-3"></a> [Mount and marker](../../internal/accountstate/native_linux.go#L193-L228) — `checkNativeOwner`; `mountedExt4UUID`, `findNativeMount`, `blockDeviceUUID` and `ext4UUID` at L289–L426.
+4. <a id="source-4"></a> [Leaf creation](../../internal/accountstate/native_linux.go#L230-L288) — `nativeMkdir`, `nativeDirectory`, `openDirectory`.
 5. <a id="source-5"></a> [Controller check](../../internal/controller/runtime.go#L71-L99) — `runtimeStorageFailSafe`, `VerifyRuntimeStorage`.
 6. <a id="source-6"></a> [Tests](../../internal/accountstate/native_linux_test.go#L143-L594) — parity, release, routing, mount, cancellation and UUID checks; leaf requests in cmd/yoloctl/openshell_runtime_preparation_test.go.
 7. <a id="source-7"></a> [Pre-image refusal](../../cmd/yoloctl/session_remedy.go#L293-L309) — `refuseRecreateBeforeImageWork`; `TestEarlyRecreateRefusalReadsNoLauncher` in recreate_offer_test.go.
