@@ -163,7 +163,7 @@ were not run. [28](#source-28)
 6. <a id="source-6"></a> [nerdctl v2.4.2 run_security_linux.go](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/cmd/container/run_security_linux.go#L43-L48) — spec options; `dockercompat.go#L690` and `create.go#L999` record it and reserve its label.
 7. <a id="source-7"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L158-L209) — binary verification.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2101-L2108) — runtime preflight.
-9. <a id="source-9"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L37-L41) — early dispatch.
+9. <a id="source-9"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L38-L42) — early dispatch.
 10. <a id="source-10"></a> [internal/boxendpoint/server_linux.go](../../internal/boxendpoint/server_linux.go#L93-L1178) — server, children, reaper, PID 1 and socket.
 11. <a id="source-11"></a> [internal/boxendpoint/boxendpoint.go](../../internal/boxendpoint/boxendpoint.go#L24-L251) — main-session request, limits, argv and environment.
 12. <a id="source-12"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L64-L156) — `ClassifyRuntime`.

@@ -33,7 +33,7 @@ func TestReadImage(t *testing.T) {
 	readers := map[string]func(string) ([]byte, error){
 		"host": func(p string) ([]byte, error) { return HostReader{Root: root}.ReadImage(context.Background(), p) },
 		"vm": func(p string) ([]byte, error) {
-			r := pythonReader(p, func() []string {
+			r := guestReader(p, func() []string {
 				if granted {
 					return []string{root, outside}
 				}

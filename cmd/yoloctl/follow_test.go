@@ -20,6 +20,8 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/spf13/cobra"
 )
@@ -45,6 +47,63 @@ func executeFollow(t *testing.T, args ...string) error {
 	cmd.SetErr(io.Discard)
 	return cmd.ExecuteContext(t.Context())
 }
+
+func TestFollowRemedyRequiresSelectedBundle(t *testing.T) {
+	followSeams(t)
+	boot := saveSpaceLookupFixture(t, "work")
+	boot.VM.LimaHome = t.TempDir()
+	root := t.TempDir()
+	boot.Mounts = []spaceconfig.Mount{{Source: root}}
+	instance, err := layout.LimaInstanceDir(boot.VM.LimaHome, boot.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(instance, 0700); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	const list = "#!/bin/sh\nprintf '%s\\n' '{\"name\":\"yolo-work\",\"status\":\"Running\"}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte(list), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("LIMA_HOME", boot.VM.LimaHome)
+	followGrants = currentFollowGrants
+	followCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, "/bin/sh", "-c", "echo guest unavailable >&2; exit 1")
+	}
+	oldIdentity := followExecutableIdentity
+	t.Cleanup(func() { followExecutableIdentity = oldIdentity })
+	for _, tc := range []struct {
+		bundle  string
+		lookups int
+	}{
+		{"", 0},
+		{"other-build", 1},
+	} {
+		boot.Bundle = tc.bundle
+		if err := boot.Save(); err != nil {
+			t.Fatal(err)
+		}
+		lookups := 0
+		followExecutableIdentity = func() (string, error) {
+			lookups++
+			return "local-id", nil
+		}
+		r := followVMReader(boot.Name, filepath.Join(root, "file"))
+		_, err := r.Read(t.Context(), followview.Query{})
+		if err == nil || !strings.Contains(err.Error(), "guest unavailable") {
+			t.Fatalf("bundle %q lost the reader diagnostic: %v", tc.bundle, err)
+		}
+		if got := strings.Contains(err.Error(), "yoloctl space start work --update-controller"); got != (tc.bundle != "") {
+			t.Errorf("bundle %q wrong remedy: %v", tc.bundle, err)
+		}
+		if lookups != tc.lookups {
+			t.Errorf("bundle %q resolved identity %d times, want %d", tc.bundle, lookups, tc.lookups)
+		}
+	}
+}
+
 func TestFollowPinsRelativeVMNameAndSpaceAtLaunch(t *testing.T) {
 	followSeams(t)
 	root := t.TempDir()
@@ -148,10 +207,10 @@ func TestFollowCompletionUsesVMListAndNeverHostFallback(t *testing.T) {
 		return followview.VMAccess{Roots: []string{root}}, nil
 	}
 	followCommand = func(ctx context.Context, space string, args ...string) *exec.Cmd {
-		if args[0] != "python3" || len(args) != 3 || args[1] != "-c" {
-			t.Fatal("not a fixed script request", args)
+		if want := append([]string{session.VMBinaryPath}, followview.GuestReaderArgs(false)...); !slices.Equal(args, want) {
+			t.Fatal("not the companion reader's fixed request", args)
 		}
-		return exec.CommandContext(ctx, "python3", "-c", `print('{"entries":["guest-only"]}')`)
+		return exec.CommandContext(ctx, "sh", "-c", `echo '{"entries":["guest-only"]}'`)
 	}
 	cmd := newFollowCmd()
 	cmd.SetContext(t.Context())
@@ -245,7 +304,7 @@ func TestFollowCompletionOpensWorkdirRelativePath(t *testing.T) {
 		if space != "fixed" {
 			t.Fatalf("guest reader: unexpected space %q", space)
 		}
-		return exec.CommandContext(ctx, args[0], args[1:]...)
+		return localFollowGuest(t, ctx, args...)
 	}
 
 	cases := []struct {
@@ -384,7 +443,7 @@ func TestFollowCompletionAdvancesFromGrantRootIntoGuestChildren(t *testing.T) {
 	calls := 0
 	followCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
 		calls++
-		return exec.CommandContext(ctx, "python3", "-c", `print('{"entries":["notes.md"]}')`)
+		return exec.CommandContext(ctx, "sh", "-c", `echo '{"entries":["notes.md"]}'`)
 	}
 	cmd := newFollowCmd()
 	cmd.SetContext(t.Context())
@@ -574,7 +633,7 @@ func TestFollowPollsReuseTheFirecrackerCommand(t *testing.T) {
 	starts := 0
 	followCommand = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		starts++
-		return exec.CommandContext(ctx, args[0], args[1:]...)
+		return localFollowGuest(t, ctx, args...)
 	}
 	followRun = func(ctx context.Context, opts followview.Options) error {
 		r := opts.Reader.(followview.VMReader)

@@ -20,7 +20,7 @@ func TestLinkedReadersRejectReplacementAndRevokedGrants(t *testing.T) {
 		target := filelink.Target{Mode: mode, Path: path, Root: root}
 		var probe filelink.Probe = HostProbe
 		grants := []string{root}
-		vm := pythonReader(path, func() []string { return grants })
+		vm := guestReader(path, func() []string { return grants })
 		vm.Root = root
 		var reader Reader = HostReader{Path: path, Root: root}
 		if mode == "vm" {
@@ -83,7 +83,7 @@ func TestVMProbeKeepsOtherGrantedTargetsWhenFirstWasRevoked(t *testing.T) {
 	first := filelink.Target{Mode: "vm", Space: "dev", Root: root, Path: filepath.Join(left, "a.md")}
 	second := first
 	second.Path = filepath.Join(right, "a.md")
-	reader := pythonReader(first.Path, func() []string { return []string{right} })
+	reader := guestReader(first.Path, func() []string { return []string{right} })
 	got := reader.Probe(context.Background(), []filelink.Target{first, second})
 	if got[first] == nil || got[second] != nil {
 		t.Fatalf("mixed current grant results: %v", got)

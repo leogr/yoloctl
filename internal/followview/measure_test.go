@@ -103,7 +103,7 @@ func BenchmarkFollow(b *testing.B) {
 				runtime.KeepAlive(changedView)
 				// Actual finite guest script, locally: reports its own read/hash time and
 				// real encoded response size. Excludes SSH/hypervisor latency by design.
-				guest := pythonReader(path, func() []string { return []string{root} })
+				guest := guestReader(path, func() []string { return []string{root} })
 				remote, err := guest.Read(context.Background(), Query{Tail: true})
 				if err != nil {
 					b.Fatal(err)

@@ -56,7 +56,7 @@ func startViewProcess(command Command, ctx context.Context) (*viewProcess, error
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cmd := command(context.WithoutCancel(ctx), "python3", "-c", guestReader, "--stream")
+	cmd := command(context.WithoutCancel(ctx), GuestReaderArgs(true)...)
 	ownReaderGroup(cmd)
 	input, err := cmd.StdinPipe()
 	if err != nil {

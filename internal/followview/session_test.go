@@ -20,7 +20,7 @@ func TestFirecrackerReadsShareOneCommand(t *testing.T) {
 	root := fixtureDir(t)
 	path := filepath.Join(root, "file")
 	writeFixture(t, path, []byte("hello"))
-	reader := pythonReader(path, func() []string { return []string{root} })
+	reader := guestReader(path, func() []string { return []string{root} })
 	reader = reader.ForView()
 	reader.Authority = func(context.Context) (VMAccess, error) {
 		return VMAccess{Roots: []string{root}, Backend: "firecracker", Disk: "A"}, nil
@@ -47,7 +47,7 @@ func fixtureReader(t *testing.T, backend, path, root string) Reader {
 	if backend == "host" {
 		return HostReader{Path: path}
 	}
-	r := pythonReader(path, nil).ForView()
+	r := guestReader(path, nil).ForView()
 	r.Authority = func(context.Context) (VMAccess, error) {
 		return VMAccess{Roots: []string{root}, Disk: "disk", Backend: backend}, nil
 	}
@@ -69,8 +69,7 @@ func TestViewSelectsCurrentGuest(t *testing.T) {
 			r.Command = func(ctx context.Context, args ...string) *exec.Cmd {
 				guest := fmt.Sprintf("%s-%s", access.Disk, access.Backend)
 				writeFixture(t, path+guest, []byte(guest))
-				args[2] = strings.Replace(args[2], "fd = open_selected(request)", "fd = open_selected(dict(request, path=request['path']+"+fmt.Sprintf("%q", guest)+"))", 1)
-				cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+				cmd := guestCommand(ctx, guestFixture{PathSuffix: guest}, args...)
 				commands = append(commands, cmd)
 				return cmd
 			}
@@ -108,12 +107,10 @@ func TestViewReadRechecksGrantAndSymlink(t *testing.T) {
 	access := VMAccess{Roots: []string{root}, Backend: "firecracker"}
 	r.Authority = func(context.Context) (VMAccess, error) { return access, nil }
 	calls := path + ".calls"
-	command := r.Command
 	starts := 0
 	r.Command = func(ctx context.Context, args ...string) *exec.Cmd {
 		starts++
-		args[2] = strings.Replace(args[2], "result = handle(request)", fmt.Sprintf("with open(%q, 'a') as calls: calls.write('x')\n        result = handle(request)", calls), 1)
-		return command(ctx, args...)
+		return guestCommand(ctx, guestFixture{Calls: calls}, args...)
 	}
 	if _, err := r.Read(t.Context(), Query{}); err != nil {
 		t.Fatal(err)
@@ -138,9 +135,8 @@ func TestViewReadRechecksGrantAndSymlink(t *testing.T) {
 	if _, err := r.Read(t.Context(), Query{}); err != nil {
 		t.Fatal(err)
 	}
-	seen, err := os.ReadFile(calls)
-	if err != nil || string(seen) != "xxx" || starts != 1 {
-		t.Fatalf("starts %d; guest saw %q (%v)", starts, seen, err)
+	if seen := guestCalls(t, calls); seen != 3 || starts != 1 {
+		t.Fatalf("starts %d; guest saw %d requests", starts, seen)
 	}
 }
 
@@ -161,10 +157,7 @@ func TestViewReadRetiresStaleConnection(t *testing.T) {
 			}
 			r.Command = func(ctx context.Context, args ...string) *exec.Cmd {
 				starts++
-				if how == "extra-line" && starts == 1 {
-					args[2] = strings.Replace(args[2], "print(answer(line, True), flush=True)", "reply = answer(line, True)\n        print(reply, reply, sep='\\n', flush=True)", 1)
-				}
-				return exec.CommandContext(ctx, args[0], args[1:]...)
+				return guestCommand(ctx, guestFixture{Duplicate: how == "extra-line" && starts == 1}, args...)
 			}
 			first, err := r.Read(t.Context(), Query{})
 			if err != nil || string(first.Data) != "old" {
@@ -193,10 +186,14 @@ func TestViewReadRetiresStaleConnection(t *testing.T) {
 }
 
 func TestViewReadDropsInvalidReplies(t *testing.T) {
-	for _, test := range []struct{ name, reply, want string }{
-		{"malformed", "print('{', flush=True)", "reader response"},
-		{"hash", "print(json.dumps(dict(number=1,hash='bad')), flush=True)", "signature"},
-		{"oversize", "print('x'*(3<<20)+ 'x', flush=True)", "too large"},
+	for _, test := range []struct {
+		name, reply string
+		fill        int
+		want        string
+	}{
+		{"malformed", "{", 0, "reader response"},
+		{"hash", `{"number":1,"hash":"bad"}`, 0, "signature"},
+		{"oversize", "", 3<<20 + 1, "too large"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := fixtureDir(t)
@@ -205,10 +202,11 @@ func TestViewReadDropsInvalidReplies(t *testing.T) {
 			r := fixtureReader(t, "firecracker", path, root).(VMReader)
 			var commands []*exec.Cmd
 			r.Command = func(ctx context.Context, args ...string) *exec.Cmd {
+				var fx guestFixture
 				if len(commands) == 0 {
-					args[2] = strings.Replace(args[2], "print(answer(line, True), flush=True)", test.reply, 1)
+					fx.Reply, fx.ReplyFill = test.reply, test.fill
 				}
-				cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+				cmd := guestCommand(ctx, fx, args...)
 				commands = append(commands, cmd)
 				return cmd
 			}
@@ -230,10 +228,11 @@ func TestViewReadDeadlineRetiresCommand(t *testing.T) {
 	r := fixtureReader(t, "firecracker", path, root).(VMReader)
 	var commands []*exec.Cmd
 	r.Command = func(ctx context.Context, args ...string) *exec.Cmd {
+		var fx guestFixture
 		if len(commands) == 0 {
-			args[2] = strings.Replace(args[2], "result = handle(request)", "if request.get('number') == 2: signal.pause()\n        result = handle(request)", 1)
+			fx.HangNumber = 2
 		}
-		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd := guestCommand(ctx, fx, args...)
 		commands = append(commands, cmd)
 		return cmd
 	}
@@ -269,8 +268,7 @@ func TestGuestStreamClosesDescriptorsAndEndsOnEOF(t *testing.T) {
 	starts := 0
 	r.Command = func(ctx context.Context, args ...string) *exec.Cmd {
 		starts++
-		args[2] = "import resource\nresource.setrlimit(resource.RLIMIT_NOFILE,(32,32))\n" + args[2]
-		return exec.CommandContext(ctx, args[0], args[1:]...)
+		return guestCommand(ctx, guestFixture{NoFile: 32}, args...)
 	}
 	var previous string
 	for i := range 300 {

@@ -95,7 +95,8 @@ func (r VMReader) Probe(ctx context.Context, targets []filelink.Target) map[file
 	if len(paths) == 0 {
 		return out
 	}
-	response, err := r.call(ctx, guestRequest{Op: "probe", Path: pathsFirst(paths, root), Paths: paths, NavigationRoot: root})
+	response, access, err := r.call(ctx, guestRequest{Op: "probe", Path: pathsFirst(paths, root), Paths: paths, NavigationRoot: root}, replyLimit)
+	var missing error
 	for _, t := range targets {
 		if _, done := out[t]; done {
 			continue
@@ -104,7 +105,10 @@ func (r VMReader) Probe(ctx context.Context, targets []filelink.Target) map[file
 		if e == nil {
 			v, ok := response.Probes[t.Path]
 			if !ok {
-				e = errors.New("readability was not measured")
+				if missing == nil {
+					missing = withRemedy(ctx, errors.New("readability was not measured"), access)
+				}
+				e = missing
 			} else if v != "" {
 				e = errors.New(v)
 			}

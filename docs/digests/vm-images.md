@@ -173,7 +173,7 @@ earlier. [32](#source-32)
 13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L101) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L140) — host, Linux companions, init hash linkage and cgo settings.
-16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L164-L173) — pending-image gate, drain/state proof and start.
+16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L170-L179) — pending-image gate, drain/state proof and start.
 17. <a id="source-17"></a> [Recipe tests](../../internal/firecracker/recipe_linux_test.go#L16) — all inputs, default isolation and retained media.
 18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L57) — `kernel`, `verify_image`, `smoke`; two object-directory builds via `--reproduce`.
 19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L23) — Landlock, controllers and telemetry before the full gate.

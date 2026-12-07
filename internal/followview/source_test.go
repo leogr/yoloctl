@@ -26,13 +26,13 @@ func fixtureDir(t *testing.T) string {
 }
 
 // readerFailSafe replaces the per-try read budget in tests: each read is one
-// local Python process, which a loaded machine can start slowly.
+// local test guest process, which a loaded machine can start slowly.
 const readerFailSafe = 2 * time.Minute
 
-func pythonReader(path string, roots func() []string) VMReader {
-	return VMReader{Path: path, ReadBudget: readerFailSafe, Authority: func(context.Context) (VMAccess, error) { return VMAccess{Roots: roots()}, nil }, Command: func(ctx context.Context, args ...string) *exec.Cmd {
-		return exec.CommandContext(ctx, args[0], args[1:]...)
-	}}
+// guestReader reads through the real reader in a local test guest.
+func guestReader(path string, roots func() []string) VMReader {
+	return VMReader{Path: path, ReadBudget: readerFailSafe, Authority: func(context.Context) (VMAccess, error) { return VMAccess{Roots: roots()}, nil },
+		Command: guestCommandWith(guestFixture{})}
 }
 func writeFixture(t *testing.T, path string, data []byte) {
 	t.Helper()
@@ -111,7 +111,7 @@ func TestVMReadAndCompletionStayInsideCurrentGrants(t *testing.T) {
 	writeFixture(t, path, []byte("ok"))
 	writeFixture(t, filepath.Join(outside, "secret"), []byte("outside"))
 	roots := []string{root}
-	r := pythonReader(path, func() []string { return roots })
+	r := guestReader(path, func() []string { return roots })
 	if _, err := r.Read(context.Background(), Query{}); err != nil {
 		t.Fatal(err)
 	}
@@ -210,12 +210,12 @@ func TestVMUnchangedResponseHasNoPayloadOnTheWire(t *testing.T) {
 	root := fixtureDir(t)
 	path := filepath.Join(root, "file")
 	writeFixture(t, path, bytes.Repeat([]byte("z"), WholeBytes))
-	r := pythonReader(path, func() []string { return []string{root} })
+	r := guestReader(path, func() []string { return []string{root} })
 	first, err := r.Read(context.Background(), Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := r.call(context.Background(), guestRequest{Op: "read", Path: path, Query: Query{Previous: first.Key}})
+	response, _, err := r.call(context.Background(), guestRequest{Op: "read", Path: path, Query: Query{Previous: first.Key}}, replyLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,10 @@ func TestCancellationReapsTheOwnedReader(t *testing.T) {
 	}}
 	done := make(chan error, 1)
 	// Exercise the owned process without the public Read polling budget.
-	go func() { _, err := r.call(ctx, guestRequest{Op: "read", Path: r.Path}); done <- err }()
+	go func() {
+		_, _, err := r.call(ctx, guestRequest{Op: "read", Path: r.Path}, replyLimit)
+		done <- err
+	}()
 	waitForReaderSignal(t, ready, done)
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) || cmd.ProcessState == nil {

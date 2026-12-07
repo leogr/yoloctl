@@ -144,8 +144,8 @@ ends the remaining advice walk. [9](#source-9)
    [Make flags](../../Makefile#L12-L62).
 2. <a id="source-2"></a> [Roots](../../internal/layout/layout.go#L118-L172), `ConfigRoot`, `CacheRoot`, `selectedHome`;
    [matrix](../../internal/layout/homes_test.go#L1-L92); test-binary isolation in [testhome.go](../../internal/layout/testhome.go#L1), sentinel regression in [home_isolation_test.go](../../internal/layout/home_isolation_test.go#L1).
-3. <a id="source-3"></a> [Startup](../../cmd/yoloctl/main.go#L88-L126), `main`;
-   [routing](../../cmd/yoloctl/main.go#L285-L296), `readOnlyStartup`;
+3. <a id="source-3"></a> [Startup](../../cmd/yoloctl/main.go#L94-L132), `main`;
+   [routing](../../cmd/yoloctl/main.go#L291-L302), `readOnlyStartup`;
    [bounded probe](../../cmd/yoloctl/version.go#L89-L108).
 4. <a id="source-4"></a> [Smoke roots](../../scripts/smoke/common.sh#L146-L194), `smoke_init`;
    [sentinel regression](../../scripts/test_vm_smoke.py#L101-L130);

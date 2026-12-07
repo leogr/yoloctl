@@ -11,7 +11,7 @@ func TestVMSnapshotKeepsTheGrantsDisk(t *testing.T) {
 		root := fixtureDir(t)
 		path := filepath.Join(root, "steps.md")
 		disk := "D1"
-		reader := pythonReader(path, nil)
+		reader := guestReader(path, nil)
 		reader.Authority = func(context.Context) (VMAccess, error) {
 			if change {
 				disk = "D2"

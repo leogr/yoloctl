@@ -11,16 +11,19 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/config"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/termio"
@@ -331,6 +334,9 @@ func absoluteFollowPath(value, base string) (string, error) {
 	return expandUserPath(value)
 }
 
+// An unstamped executable needs a full hash. Resolve it once, on demand.
+var followExecutableIdentity = sync.OnceValues(controller.ExecutableIdentity)
+
 // currentFollowGrants is the space's granted roots and the disk of the
 // same host record, the one each read is routed by.
 func currentFollowGrants(ctx context.Context, space string) (followview.VMAccess, error) {
@@ -358,13 +364,30 @@ func currentFollowGrants(ctx context.Context, space string) (followview.VMAccess
 	for _, mount := range boot.Mounts {
 		roots = append(roots, mount.Source)
 	}
-	return followview.VMAccess{Roots: roots, Disk: boot.DiskID, Backend: boot.VM.Backend}, nil
+	access := followview.VMAccess{Roots: roots, Disk: boot.DiskID, Backend: boot.VM.Backend}
+	if boot.Bundle == "" {
+		return access, nil
+	}
+	// Use the bundle from this grant lookup if the reader fails to reply.
+	access.Remedy = func() string {
+		identity, err := followExecutableIdentity()
+		if err != nil || identity == "" || boot.Bundle == identity {
+			return ""
+		}
+		return selectedBuildRemedy(boot.Name, boot.Bundle, identity)
+	}
+	return access, nil
 }
+
+// followVMReader reads through the reader of the yoloctl companion
+// installed in the VM, run as the ordinary VM user.
 func followVMReader(space, path string) followview.VMReader {
 	return followview.VMReader{
 		Path:      path,
 		Authority: func(ctx context.Context) (followview.VMAccess, error) { return followGrants(ctx, space) },
-		Command:   func(ctx context.Context, args ...string) *exec.Cmd { return followCommand(ctx, space, args...) },
+		Command: func(ctx context.Context, args ...string) *exec.Cmd {
+			return followCommand(ctx, space, append([]string{session.VMBinaryPath}, args...)...)
+		},
 	}
 }
 

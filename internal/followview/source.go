@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -26,9 +25,6 @@ import (
 
 const WholeBytes = 2 << 20
 const WindowBytes = 1 << 20
-
-//go:embed reader.py
-var guestReader string
 
 type Query struct {
 	Offset   int64  `json:"offset"`
@@ -89,6 +85,22 @@ func (r HostReader) Read(ctx context.Context, q Query) (Snapshot, error) {
 	if !info.Mode().IsRegular() {
 		return Snapshot{}, errors.New("select a readable regular file")
 	}
+	s, err := snapshotOpen(f, info, q, started)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	return s, nil
+}
+
+// snapshotOpen reads the window q asks for from an opened regular file:
+// the whole file up to WholeBytes, else one WindowBytes window at the
+// clamped offset or the tail, trimmed to UTF-8 edges. Its key names exactly
+// the bytes returned; only a changed read carries them. Both the host and
+// the VM reader use it.
+func snapshotOpen(f *os.File, info os.FileInfo, q Query, started time.Time) (Snapshot, error) {
 	s := Snapshot{Size: info.Size(), Large: info.Size() > WholeBytes, MtimeNS: info.ModTime().UnixNano()}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
 		s.Device, s.Inode = uint64(st.Dev), uint64(st.Ino)
@@ -107,9 +119,6 @@ func (r HostReader) Read(ctx context.Context, q Query) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	data = data[:n]
-	if err := ctx.Err(); err != nil {
-		return Snapshot{}, err
-	}
 	if s.Large {
 		data, s.Start = trimWindow(data, s.Start, s.Size)
 	}
@@ -154,11 +163,27 @@ func trimWindow(data []byte, start, total int64) ([]byte, int64) {
 }
 
 // VMAccess describes the one space record selected for this operation.
+// Remedy, when set, resolves the selected-build remedy after an attempt
+// without a valid reply. It returns an empty string if no mismatch is known.
 type VMAccess struct {
 	Roots   []string
 	Disk    string
 	Backend string
+	Remedy  func() string
 }
+
+// withRemedy adds access's build remedy to a reader attempt that ended
+// without a valid reply. A caller's cancellation stays itself.
+func withRemedy(ctx context.Context, err error, access VMAccess) error {
+	if err == nil || access.Remedy == nil || ctx.Err() != nil {
+		return err
+	}
+	if remedy := access.Remedy(); remedy != "" && ctx.Err() == nil {
+		return fmt.Errorf("%w; %s", err, remedy)
+	}
+	return err
+}
+
 type Authority func(context.Context) (VMAccess, error)
 type Command func(context.Context, ...string) *exec.Cmd
 
@@ -267,7 +292,7 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 				err = fmt.Errorf("%w: %s", err, detail)
 			}
 		}
-		return Snapshot{}, reused, err
+		return Snapshot{}, reused, withRemedy(ctx, err, access)
 	}
 	result.Disk = access.Disk
 	return result.Snapshot, false, nil
@@ -293,42 +318,43 @@ func checkSnapshot(s Snapshot, q Query) error {
 	return nil
 }
 func (r VMReader) List(ctx context.Context, path, prefix string) ([]string, error) {
-	result, err := r.call(ctx, guestRequest{Op: "list", Path: path, Prefix: prefix})
+	result, access, err := r.call(ctx, guestRequest{Op: "list", Path: path, Prefix: prefix}, replyLimit)
 	if err != nil {
 		return nil, err
 	}
 	if len(result.Entries) > 512 {
-		return nil, errors.New("too many follow completion entries")
+		return nil, withRemedy(ctx, errors.New("too many follow completion entries"), access)
 	}
 	for _, entry := range result.Entries {
 		if entry == "" || strings.ContainsAny(strings.TrimSuffix(entry, "/"), "/\t\r\n") || !strings.HasPrefix(entry, prefix) {
-			return nil, errors.New("invalid follow completion entry")
+			return nil, withRemedy(ctx, errors.New("invalid follow completion entry"), access)
 		}
 	}
 	sort.Strings(result.Entries)
 	return result.Entries, nil
 }
-func (r VMReader) call(ctx context.Context, req guestRequest) (guestResponse, error) {
-	return r.callLimit(ctx, req, replyLimit)
-}
 
 const replyLimit = 3 << 20
 
-// callLimit is call with its own bound on the reply.
-func (r VMReader) callLimit(ctx context.Context, req guestRequest, limit int) (guestResponse, error) {
+// call returns the grant lookup with a decoded reply so the operation can
+// use the same remedy if its payload validation fails.
+func (r VMReader) call(ctx context.Context, req guestRequest, limit int) (guestResponse, VMAccess, error) {
 	access, err := r.Authority(ctx)
 	if err != nil {
-		return guestResponse{}, err
+		return guestResponse{}, VMAccess{}, err
 	}
 	input, err := r.requestBytes(req, access.Roots)
 	if err != nil {
-		return guestResponse{}, err
+		return guestResponse{}, VMAccess{}, err
 	}
 	result, err := r.finite(ctx, input, limit)
-	if err == nil && result.Error != "" {
-		err = errors.New(result.Error)
+	if err != nil {
+		return guestResponse{}, VMAccess{}, withRemedy(ctx, err, access)
 	}
-	return result, err
+	if result.Error != "" {
+		return guestResponse{}, VMAccess{}, errors.New(result.Error)
+	}
+	return result, access, nil
 }
 
 func (r VMReader) requestBytes(req guestRequest, roots []string) ([]byte, error) {
@@ -367,7 +393,7 @@ func (r VMReader) requestBytes(req guestRequest, roots []string) ([]byte, error)
 
 func (r VMReader) finite(ctx context.Context, input []byte, limit int) (guestResponse, error) {
 	var result guestResponse
-	cmd := r.Command(ctx, "python3", "-c", guestReader)
+	cmd := r.Command(ctx, GuestReaderArgs(false)...)
 	ownReaderGroup(cmd)
 	output := &boundedBuffer{limit: limit}
 	diagnostic := &boundedBuffer{limit: 4096}

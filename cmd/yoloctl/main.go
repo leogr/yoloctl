@@ -8,6 +8,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/buildinfo"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/openshell"
@@ -50,6 +51,11 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == openshell.NetworkWorkerCommand {
 		os.Exit(openshell.NetworkWorkerMain(os.Args[2:]))
+	}
+	// The VM Follow reader, started as the ordinary VM user in the installed
+	// companion. Only its two exact forms; it never initializes the CLI.
+	if followview.IsGuestReader(os.Args[1:]) {
+		os.Exit(followview.GuestMain(os.Args[3:]))
 	}
 	// The host-only Mermaid renderer worker, started by chat/follow views.
 	if len(os.Args) == 2 && os.Args[1] == mermaid.WorkerArgument {

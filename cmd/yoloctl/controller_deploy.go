@@ -105,9 +105,15 @@ func controllerSpaceBootstrap(space string) (*spaceconfig.Bootstrap, error) {
 		return nil, err
 	}
 	if boot.Bundle != identity {
-		return nil, asUserError(fmt.Errorf("space %s selects controller bundle %s; this CLI is %s; use the selected build, run yoloctl space upgrade %s, or select this controller with yoloctl space start %s --update-controller", space, boot.Bundle, identity, space, space))
+		return nil, asUserError(errors.New(selectedBuildRemedy(space, boot.Bundle, identity)))
 	}
 	return boot, nil
+}
+
+// selectedBuildRemedy says that a space selects another controller build
+// than this CLI, and how to use the selected one or select this one.
+func selectedBuildRemedy(space, bundle, identity string) string {
+	return fmt.Sprintf("space %s selects controller bundle %s; this CLI is %s; use the selected build, run yoloctl space upgrade %s, or select this controller with yoloctl space start %s --update-controller", space, bundle, identity, space, space)
 }
 
 func checkControllerSpace(ctx context.Context, space string) (*spaceconfig.Bootstrap, error) {

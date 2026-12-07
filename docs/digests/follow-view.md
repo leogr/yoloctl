@@ -1,6 +1,6 @@
 # Live file view
 
-Verification: `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; header-free layout re-read at `e46f7d4ced29695669ca5c30544a53752557c872` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Viewport restoration verified at `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes. Workdir-relative completion checked at `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes. Linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`. VM reader routing and lifetime verified on `468407a07cb59ffffc2da579f121885c7a354418` and accompanying changes.
+Verification: `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; header-free layout re-read at `e46f7d4ced29695669ca5c30544a53752557c872` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Viewport restoration verified at `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes. Workdir-relative completion checked at `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes. Linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`. VM reader routing and lifetime verified on `468407a07cb59ffffc2da579f121885c7a354418` and accompanying changes. Go companion reader on `b6026b0a821a5981783bc1b0d2ba0f65bb74bf4a` and accompanying changes.
 
 [FACT] Host-only `yoloctl follow PATH [--space SPACE] [--format auto|text|markdown]`
 opens one live pane. Default mode pins the selected space and absolute VM path;
@@ -24,8 +24,28 @@ relative VM target still requires its default workdir. [12](#source-12)
 Auto mode recognizes `.md` and `.markdown` regardless
 of case. [1](#source-1) [2](#source-2)
 
-[FACT] A Firecracker Follow pane keeps one `vm.ShellCommand` running the Python
-reader. It sends JSON on stdin without sudo. Each poll rechecks VM status and takes grants, disk and backend from
+[FACT] The VM reader is the installed companion, `/opt/yoloctl/bin/yoloctl
+follow --internal-vm-reader [--stream]`, run through `vm.ShellCommand` as the
+ordinary VM user without sudo, with the request as JSON on stdin. Only those
+two exact forms are dispatched, before any CLI setup; the flag is not public.
+A companion of another build without the reader rejects the flag in
+Follow's read-only startup and creates nothing. When a reader attempt ends
+without a valid reply and the space's bootstrap selects another bundle than
+this CLI, the error adds the selected-build remedy (`yoloctl space start
+SPACE --update-controller`). Follow first resolves the CLI identity on a
+failed-reply path with a known selected bundle. It compares with the bundle
+from that attempt's grant lookup. Reply failures include invalid snapshot,
+picture, listing or probe payloads. Successful replies, structured refusals
+and caller cancellation skip identity resolution. Matching or unknown identities
+carry only the original diagnostic.
+The reader ignores unknown request fields and
+refuses an unknown operation. Its own watchdog ends it when one request
+outlives five seconds (read, listing) or two minutes (link probe, picture);
+the Python reader it replaces stopped every non-picture request at five
+seconds, so a link check on a stalled mount now waits up to two minutes. A
+retained reader waiting for its next request has none.
+[3](#source-3) [16](#source-16) A Firecracker Follow pane keeps one such
+`--stream` reader. Each poll rechecks VM status and takes grants, disk and backend from
 the current space record. A different disk or backend retires the command.
 Requests and replies carry matching numbers. An invalid reply or transport
 failure retires the reader. A previously answering connection gets one fresh
@@ -40,7 +60,8 @@ semantics but refuses nonregular files. VM completion with an empty token offers
 workdir as relative paths, followed by the absolute grant roots. Typed
 relative prefixes keep their spelling, and a leading dot in the current
 component reveals hidden names. Selecting an absolute grant root lists
-its guest children. Completion uses up to 512 guest directory entries, a
+its guest children. A directory read error fails the listing. Completion uses
+up to 512 guest directory entries, a
 two-second timeout and `NoFileComp` on success or error. Workdir resolution
 when starting the command follows its caller. VM polling uses short attempts
 and retries. A file-link check can wait up to two minutes, canceled with
@@ -116,9 +137,9 @@ and light themes. [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L73) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
-2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L27) — limits, `HostReader.Read`, `VMReader.readOnce`, `VMReader.call`, `Within`.
-3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/reader.py#L16) — `open_directory`, `open_selected`, `read`, `listing`, `answer`.
+1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L76) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
+2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L26) — limits, `HostReader.Read`, `VMReader.readOnce`, `VMReader.call`, `Within`.
+3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/guest.go#L1) — `IsGuestReader`, `guestBudget`, `watchdog`, `serveGuest`, `guestAnswer`, `guestOpen`, `guestList`, `guestProbe`; `snapshotOpen` in source.go is shared with `HostReader.Read`; dispatch in cmd/yoloctl/main.go; guest_test.go.
 4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L171) — `renderFile`, `jobs`, `Model.Update`, `scroll`, `sameTopRow`, `captureAnchor`, `placeAnchor`, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
 5. <a id="source-5"></a> [Source regressions](../../internal/followview/source_test.go#L44) — temporary-file and fixed-reader transport tests; model_test.go covers rendering/input/state and cmd/yoloctl/follow_test.go covers selection/completion.
 6. <a id="source-6"></a> [Shared layout option](../../internal/markdownview/document.go#L1) — `LayoutOptions.UnlimitedRows`; internal/tui/confirm_close.go `closeEffect` and tui.go `opensLiveSurface` own pane routing/closing.
@@ -133,3 +154,4 @@ and light themes. [7](#source-7) [8](#source-8)
 13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L590) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.
 14. <a id="source-14"></a> [Firecracker reader lifetime](../../internal/followview/session.go#L15) — `ForView`, `exchange`, `stop`.
 15. <a id="source-15"></a> [Connection regressions](../../internal/followview/session_test.go#L19) — reselection, retry, reply framing and cleanup.
+16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L342) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
