@@ -120,7 +120,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 8. <a id="source-8"></a> [Launcher seed](../../helpers/agy-launch/src/main.rs#L36-L63) — `seed_settings`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../helpers/agy-launch/src/main.rs#L168) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
 10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L115) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L124.
-11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L518-L746) — `parseStrictObject`, `strictValue`, `loadSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `Result.Outcome` in state.go.
+11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L518-L749) — `parseStrictObject`, `strictValue`, `loadSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `Result.Outcome` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — `TestGuestStatusLineIsSetAndRestoredKeepingOtherKeys`, `TestGuestStatusLineRefusesWhatItCannotKeep`: set and restore, kept keys, order and numbers, refusals, links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L121) — request, outcomes, refusals, registry class, launcher match.
 14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L26-L59) — `session`; `StatusLineIdentity`, `CarryArgs.Format` in profile.go.

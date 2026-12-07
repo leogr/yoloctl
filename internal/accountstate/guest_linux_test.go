@@ -1017,29 +1017,30 @@ func TestGuestRemoveFailureHidesPrivateNames(t *testing.T) {
 	}
 }
 
-// Nesting up to the JSON encoder's own limit (10000 levels, the settings
-// object included) is kept; one more is refused, never a crash.
-func TestGuestStatusLineNestingLimit(t *testing.T) {
+// The parser takes up to 10000 nested containers, a scalar inside the
+// deepest one included, as the library does; one container more is
+// refused.
+func TestParseStrictObjectNestingLimit(t *testing.T) {
+	doc := func(containers int, leaf string) []byte { // the object plus containers-1 arrays
+		return []byte(`{"deep":` + strings.Repeat("[", containers-1) + leaf + strings.Repeat("]", containers-1) + `}`)
+	}
+	for _, leaf := range []string{"1", `"x"`, ""} {
+		if _, err := parseStrictObject(doc(strictJSONDepth, leaf)); err != nil {
+			t.Fatalf("%d containers around %q: %v", strictJSONDepth, leaf, err)
+		}
+		if _, err := parseStrictObject(doc(strictJSONDepth+1, leaf)); err == nil {
+			t.Fatalf("%d containers around %q accepted", strictJSONDepth+1, leaf)
+		}
+	}
+}
+
+// An ordinary settings file keeps two-space indentation, as before the port.
+func TestGuestStatusLineKeepsIndentation(t *testing.T) {
 	f := newGuestFixture(t)
-	f.must("write", withAgent("agy"), withPath("antigravity-cli/settings.json"), withData([]byte("{}")))
-	settings := filepath.Join(f.root, "personal/agy/antigravity-cli/settings.json")
-	nested := func(levels int) string { // the object plus levels-1 arrays
-		return `{"deep":` + strings.Repeat("[", levels-1) + strings.Repeat("]", levels-1) + `}`
-	}
-	if err := os.WriteFile(settings, []byte(nested(strictJSONDepth)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.mustStatusLine(true); got != "enabled" {
-		t.Fatal(got)
-	}
-	deeper := nested(strictJSONDepth + 1)
-	if err := os.WriteFile(settings, []byte(deeper), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.statusLine(true); err == nil || !strings.Contains(err.Error(), "not strict JSON") {
-		t.Fatal(err)
-	}
-	if raw, _ := os.ReadFile(settings); string(raw) != deeper {
-		t.Fatal("a refused file was rewritten")
+	f.must("write", withAgent("agy"), withPath("antigravity-cli/settings.json"), withData([]byte(`{"model":"gemini"}`)))
+	f.mustStatusLine(true)
+	raw, err := os.ReadFile(filepath.Join(f.root, "personal/agy/antigravity-cli/settings.json"))
+	if err != nil || !strings.HasPrefix(string(raw), "{\n  \"model\": \"gemini\",\n  \"statusLine\": {\n    \"type\"") || !strings.HasSuffix(string(raw), "}\n") {
+		t.Fatalf("%q, %v", raw, err)
 	}
 }

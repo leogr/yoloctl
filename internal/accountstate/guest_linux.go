@@ -39,8 +39,8 @@ const (
 	// `account observe --enable` replaced.
 	statusLineStash = "yoloctl-statusline.json"
 	ownerMarker     = ".yoloctl-owner"
-	// strictJSONDepth stops a pathologically nested document before it
-	// exhausts the walker's stack, as the standard decoder does.
+	// strictJSONDepth bounds nested containers, as the standard encoder
+	// and decoder do.
 	strictJSONDepth = 10000
 )
 
@@ -559,13 +559,16 @@ func objectMembers(raw json.RawMessage) (jsonObject, error) {
 	return obj, nil
 }
 
+// strictValue walks one value whose enclosing containers number depth; at
+// most strictJSONDepth containers may nest, the encoder's own limit, and a
+// scalar inside the deepest one is accepted.
 func strictValue(dec *json.Decoder, depth int) error {
-	if depth >= strictJSONDepth {
-		return errors.New("JSON nesting is too deep")
-	}
 	tok, err := dec.Token()
 	if err != nil {
 		return err
+	}
+	if (tok == json.Delim('{') || tok == json.Delim('[')) && depth >= strictJSONDepth {
+		return errors.New("JSON nesting is too deep")
 	}
 	switch tok {
 	case json.Delim('{'):
