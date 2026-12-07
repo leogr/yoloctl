@@ -493,6 +493,11 @@ func TestSpaceReviewCancelRetainsFocusedPaneOnSameTabReuse(t *testing.T) {
 				m.openSpacePicker()
 			}
 			_, _ = m.Update(tabRequestMsg{generation: m.spaceGeneration, from: a.Session, req: termio.TabRequest{Op: "attach", Space: "a", Box: "coder"}})
+			for _, t2 := range m.tabs.Tabs {
+				for _, p := range t2.Layout.Panes() {
+					t.Cleanup(p.Session.Close)
+				}
+			}
 			if (confirm && m.confirm == nil) || (!confirm && m.spacePicker == nil) || tab.Focused() != a || m.focusPalette {
 				t.Fatal("queued attach stole pane focus during modal review")
 			}
@@ -503,11 +508,6 @@ func TestSpaceReviewCancelRetainsFocusedPaneOnSameTabReuse(t *testing.T) {
 			}
 			if m.tabs.Current() != tab || tab.Focused() != a || m.focusPalette {
 				t.Fatal("cancel returned to the wrong pane")
-			}
-			for _, t2 := range m.tabs.Tabs {
-				for _, p := range t2.Layout.Panes() {
-					p.Session.Close()
-				}
 			}
 		})
 	}

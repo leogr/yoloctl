@@ -3,9 +3,11 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/tui/yoloctlcli"
 )
 
@@ -26,7 +28,11 @@ func TestUnsetProgramLaunchesNothing(t *testing.T) {
 	if _, err := executable(); !errors.Is(err, errTestLaunch) {
 		t.Fatalf("the default program is not refused: %v", err)
 	}
-	if items, _ := completeCLI(t.Context(), nil, "", nil); items != nil {
+	// Were the default the real completion, this environment would make
+	// the child answer from TestMain's space-switch mode with "probe"
+	// instead of running the suite again.
+	env := append(os.Environ(), "YOLOCTL_SPACE_SWITCH_CHILD=1", config.SpaceEnv+"=probe")
+	if items, _ := completeCLI(t.Context(), nil, "", env); items != nil {
 		t.Fatalf("the default completion ran: %v", items)
 	}
 	m := newTestModel(t, 80, 24)
