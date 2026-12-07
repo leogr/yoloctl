@@ -164,7 +164,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L431-L496) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
 32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1439-L1478) — `reportViewErrors` routes private attachment diagnostics.
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L571) — `switchTo` (also through `switchSpace`) changes `ctxSpace`; `initSpace` initializes it.
-34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L48) — `TestSpaceSwitchConfirmationAndWarnings`.
+34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L49) — `TestSpaceSwitchConfirmationAndWarnings`.
 35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2160-L2168) — `View` uses the selected or attached space and current tab title.
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L470) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L733) — `View` formats its title using `opts.Space`.

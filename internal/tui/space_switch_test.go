@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	executable, completeCLI = refuseTestLaunch, refuseTestCompletion
 	testhome.Run(m)
 }
 
@@ -267,9 +268,9 @@ func TestSpacePinActualChildrenAndCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := executable
-	executable = func() (string, error) { return self, nil }
-	t.Cleanup(func() { executable = old })
+	old, oldComplete := executable, completeCLI
+	executable, completeCLI = func() (string, error) { return self, nil }, yoloctlcli.Complete
+	t.Cleanup(func() { executable, completeCLI = old, oldComplete })
 	m := newTestModel(t, 80, 24)
 	m.ctxSpace = "first"
 	p := m.startPane([]string{"space", "view"}, 10, 60)
@@ -477,6 +478,9 @@ func TestSpaceReviewKeepsFocusAcrossValidTabRequests(t *testing.T) {
 func TestSpaceReviewCancelRetainsFocusedPaneOnSameTabReuse(t *testing.T) {
 	for _, confirm := range []bool{false, true} {
 		t.Run(fmt.Sprint("confirmation=", confirm), func(t *testing.T) {
+			old := executable
+			t.Cleanup(func() { executable = old })
+			executable = func() (string, error) { return truePath(t), nil } // the queued attach opens a tab
 			m, tab, a, b := confirmModel(t)
 			m.ctxSpace = "a"
 			a.Command = "space view"
@@ -499,6 +503,11 @@ func TestSpaceReviewCancelRetainsFocusedPaneOnSameTabReuse(t *testing.T) {
 			}
 			if m.tabs.Current() != tab || tab.Focused() != a || m.focusPalette {
 				t.Fatal("cancel returned to the wrong pane")
+			}
+			for _, t2 := range m.tabs.Tabs {
+				for _, p := range t2.Layout.Panes() {
+					p.Session.Close()
+				}
 			}
 		})
 	}
