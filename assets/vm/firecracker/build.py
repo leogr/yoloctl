@@ -295,7 +295,7 @@ def rebuild_trust_store(stage):
 def verify_runtime(stage):
     required = ["/usr/sbin/sshd", "/usr/bin/ssh", "/usr/bin/sshfs", "/usr/bin/sudo", "/usr/bin/socat",
                 "/usr/sbin/ip", "/usr/sbin/iptables", "/usr/sbin/ip6tables", "/usr/sbin/iptables-save",
-                "/usr/sbin/nft", "/usr/bin/python3", "/usr/bin/findmnt", "/usr/bin/nsenter",
+                "/usr/sbin/nft", "/usr/bin/findmnt", "/usr/bin/nsenter",
                 "/usr/bin/setsid", "/usr/bin/flock", "/usr/bin/curl", "/usr/sbin/blkid", "/usr/sbin/fstrim", "/bin/bash"]
     seen = set()
     search = ["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64", "/lib", "/usr/libexec/sudo"]

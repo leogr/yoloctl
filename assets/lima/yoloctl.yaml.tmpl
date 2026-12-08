@@ -104,7 +104,7 @@ provision:
       dpkg-query -W -f='${Version}' ca-certificates 2>/dev/null || true
     }
     missing=()
-    for package in ca-certificates curl socat python3; do
+    for package in ca-certificates curl socat; do
       if [ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)" != "install ok installed" ]; then
         missing+=("$package")
       elif [ "$package" = ca-certificates ] && ! dpkg --compare-versions "$(ca_current)" ge "$ca_minimum"; then

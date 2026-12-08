@@ -138,7 +138,7 @@ func (t imageTree) verifyRuntime() error {
 	if _, installed := t["usr/local/bin/buildg"]; installed {
 		return errors.New("guest image contains excluded buildg executable")
 	}
-	needed := []string{"/usr/sbin/sshd", "/usr/bin/ssh", "/usr/bin/sshfs", "/usr/bin/sudo", "/usr/bin/socat", "/usr/sbin/ip", "/usr/sbin/iptables", "/usr/sbin/ip6tables", "/usr/sbin/iptables-save", "/usr/sbin/nft", "/usr/bin/python3", "/usr/bin/findmnt", "/usr/bin/nsenter", "/usr/bin/setsid", "/usr/bin/flock", "/usr/bin/curl", "/usr/sbin/blkid", "/usr/sbin/fstrim", "/usr/sbin/e2fsck", "/usr/sbin/resize2fs", "/bin/bash"}
+	needed := []string{"/usr/sbin/sshd", "/usr/bin/ssh", "/usr/bin/sshfs", "/usr/bin/sudo", "/usr/bin/socat", "/usr/sbin/ip", "/usr/sbin/iptables", "/usr/sbin/ip6tables", "/usr/sbin/iptables-save", "/usr/sbin/nft", "/usr/bin/findmnt", "/usr/bin/nsenter", "/usr/bin/setsid", "/usr/bin/flock", "/usr/bin/curl", "/usr/sbin/blkid", "/usr/sbin/fstrim", "/usr/sbin/e2fsck", "/usr/sbin/resize2fs", "/bin/bash"}
 	search := []string{"/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64", "/lib", "/usr/libexec/sudo"}
 	seen := map[string]bool{}
 	for len(needed) > 0 {

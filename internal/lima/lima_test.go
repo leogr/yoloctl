@@ -66,6 +66,10 @@ func TestDefaultTemplateRenders(t *testing.T) {
 			t.Errorf("rendered template still provisions retired runtime %q", retired)
 		}
 	}
+	// yoloctl runs no Python in the VM; boxes keep their image's own.
+	if strings.Contains(s, "python") {
+		t.Error("rendered template still requires Python in the VM")
+	}
 }
 
 func TestTemplateAddsLocalHostnameOnce(t *testing.T) {

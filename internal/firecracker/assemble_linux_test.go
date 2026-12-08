@@ -218,3 +218,24 @@ func verifyImageContents(t *testing.T, rootfs string) {
 		t.Fatalf("store has %d roots, %d bundle entries, %d links and %d hash links", len(links), roots, len(pems), len(hashes))
 	}
 }
+
+// The guest runtime needs no Python: yoloctl runs none in the VM. Each missing
+// program the check names is added as a non-ELF stand-in until it passes.
+func TestGuestRuntimeNeedsNoPython(t *testing.T) {
+	tree := imageTree{}
+	for range 64 {
+		err := tree.verifyRuntime()
+		if err == nil {
+			return
+		}
+		name, missing := strings.CutPrefix(err.Error(), "missing guest dependency ")
+		if !missing {
+			t.Fatal(err)
+		}
+		if strings.Contains(name, "python") {
+			t.Fatalf("guest runtime requires %s", name)
+		}
+		tree.put(strings.TrimPrefix(name, "/"), 0755, []byte("stand-in"))
+	}
+	t.Fatal("guest runtime check never completed")
+}

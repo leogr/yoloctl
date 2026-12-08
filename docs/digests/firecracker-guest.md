@@ -19,6 +19,10 @@ has a disposable ext4 upper filesystem. Containerd/BuildKit bind separate direct
 Landlock ABI >= 3 is mandatory; the shared OpenShell launch and policy paths
 remain authoritative for workloads. [1](#source-1) [5](#source-5)
 
+[FACT] yoloctl runs no Python in the VM itself, outside boxes: the image's
+runtime dependency check requires no interpreter, and Lima provisioning installs
+none. [18](#source-18)
+
 [FACT] Lima uses
 systemd; Firecracker uses root-only fixed supervisor requests for controller,
 holder and port services. Holders have fixed names and never automatically
@@ -66,3 +70,4 @@ not Firecracker/KVM behavior. The adapter boots fresh; snapshots remain experime
 15. <a id="source-15"></a> [experiment](../../scripts/experiments/firecracker/poc.py#L1) .
 16. <a id="source-16"></a> [Port withdrawal](../../internal/agentbox/openshell_withdraw.go#L28) — `WithdrawNativeForwards`.
 17. <a id="source-17"></a> [Box filter](../../internal/port/inventory.go#L43) — `parseForwardInventory`.
+18. <a id="source-18"></a> [No Python in the VM](../../internal/firecracker/assemble_linux.go#L137-L202) — `verifyRuntime`, with `TestGuestRuntimeNeedsNoPython`; the package loop in `assets/lima/yoloctl.yaml.tmpl` L107 and `TestDefaultTemplateRenders` in internal/lima/lima_test.go; verified at `90bde993` and accompanying changes.
