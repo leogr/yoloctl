@@ -137,13 +137,10 @@ class Linux7Tests(unittest.TestCase):
     def test_live_gate_refuses_a_space_that_boots_another_kernel(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            image = root / 'config/yoloctl/vm-images/firecracker/selected'
-            image.mkdir(parents=True)
+            images = root / 'config/yoloctl/vm-images/firecracker'
+            plain, quoted = images / 'selected', images / "trial #1's image"
             bootstrap = root / 'home/spaces/smoke-linux7/space.yaml'
             bootstrap.parent.mkdir(parents=True)
-            # The layout of the host bootstrap, as strictyaml writes it.
-            bootstrap.write_text(f'name: smoke-linux7\nvm:\n    backend: firecracker\n    image: {image}\n'
-                                 '    cpus: 4\n    memory: 4GiB\nimage_update:\n    previous: /elsewhere\n')
             cli = root / 'yoloctl'
             # The space reports the expected release, so only the digest differs.
             cli.write_text('#!/bin/sh\ncase "$*" in\n  "space start smoke-linux7") exit 0 ;;\n'
@@ -151,13 +148,21 @@ class Linux7Tests(unittest.TestCase):
             cli.chmod(0o755)
             env = dict(os.environ, YOLOCTL=str(cli), SMOKE_SPACE='smoke-linux7', SMOKE_CONFIG_ROOT=str(root / 'home'),
                        SMOKE_EXPECT_KERNEL_RELEASE=linux7.VERSION, SMOKE_EXPECT_KERNEL_SHA256='a' * 64)
-            for kernel_sha256, ok in [('a' * 64, True), ('b' * 64, False)]:
-                with self.subTest(kernel_sha256=kernel_sha256):
+            # Each image line exactly as strictyaml.Marshal writes it: a path with
+            # " #" is single-quoted, with its apostrophe doubled.
+            for name, image, line, kernel_sha256, ok in [
+                    ('plain path', plain, f'    image: {plain}', 'a' * 64, True),
+                    ('quoted path', quoted, "    image: '" + str(quoted).replace("'", "''") + "'", 'a' * 64, True),
+                    ('another kernel', plain, f'    image: {plain}', 'b' * 64, False)]:
+                with self.subTest(name):
+                    image.mkdir(parents=True, exist_ok=True)
                     (image / 'image.json').write_text(json.dumps({'schema': 1, 'kernel_sha256': kernel_sha256}))
+                    bootstrap.write_text(f'name: smoke-linux7\nvm:\n    backend: firecracker\n{line}\n'
+                                         '    cpus: 4\n    memory: 4GiB\nimage_update:\n    previous: /elsewhere\n')
                     result = subprocess.run(
                         ['bash', '-euo', 'pipefail', '-c', 'source "$1"; smoke_ensure_space; smoke_expect_image_kernel',
                          'test', str(linux7.REPO / 'scripts/smoke/common.sh')],
-                        env=env, capture_output=True, text=True, timeout=30)
+                        env=env, capture_output=True, text=True, timeout=300)
                     if ok:
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertEqual(result.stdout.splitlines()[-1], str(image))
@@ -165,7 +170,6 @@ class Linux7Tests(unittest.TestCase):
                         self.assertEqual(result.returncode, 1, result.stderr)
                         self.assertIn(f'boots kernel {"b" * 64}, not the checked {"a" * 64}', result.stderr)
                         self.assertIn('build the CLI from this tree and pass it with --yoloctl', result.stderr)
-
 
 if __name__ == '__main__':
     unittest.main()

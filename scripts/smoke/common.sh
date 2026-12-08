@@ -218,7 +218,8 @@ smoke_ensure_space() {
 # when its manifest names the kernel SMOKE_EXPECT_KERNEL_SHA256.
 smoke_expect_image_kernel() {
 	local manifest="${SMOKE_CONFIG_ROOT}/spaces/${SMOKE_SPACE}/space.yaml" image kernel
-	image="$(sed -n '/^vm:$/,/^[^ ]/s/^    image: //p' "$manifest")"
+	# Decoded as written: the bootstrap quotes a path such as "trial #1".
+	image="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && go run scripts/smoke/space-image.go "$manifest")" || image=
 	[[ -n "$image" && -f "${image}/image.json" ]] || smoke_fail "${manifest} records no prepared image"
 	kernel="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["kernel_sha256"])' "${image}/image.json")" || return
 	[[ "$kernel" == "$SMOKE_EXPECT_KERNEL_SHA256" ]] ||
