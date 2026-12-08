@@ -14,12 +14,12 @@ provisioned Unix endpoint. Workers execute the same services locally, scoped by
 a fixed root-owned context. There is no host controller daemon or generic
 shell/filesystem RPC. Ordinary routed reads and the selected VM lookup follow
 the command context. The local terminal stays interruptible before controller
-hello and during the read. [1](#source-1) [2](#source-2) [3](#source-3) [42](#source-42) [43](#source-43)
+hello and during the read. [1](#source-1) [2](#source-2) [3](#source-3) [41](#source-41) [42](#source-42)
 
 [FACT] After checking the bootstrap and selected bundle, preflight reports a
 confirmed stop with `yoloctl space start SPACE`. The user-error exit class is
 unchanged. A declared space without a VM keeps its start command. A VM that
-is still starting supplies no start hint. [43](#source-43) [47](#source-47)
+is still starting supplies no start hint. [42](#source-42) [46](#source-46)
 
 [FACT] The host stores schema-3 boot authority; defaults, box/account declarations
 and secrets live in private `config/` directories on the existing ext4 data
@@ -42,7 +42,7 @@ in total. Each ping retains the ordinary ten-second guest diagnostic bound;
 caller cancellation or an earlier deadline wins, including over a simultaneous
 successful reply. Failed pings do not renew the total budget or imply process
 death, and the loop does not redeploy or restart the controller.
-[37](#source-37)
+[36](#source-36)
 
 [FACT] Protocol 3 uses bounded length-prefixed JSON frames. Handshake requires
 matching bundle, protocol, space and supplied generation. Methods and flags are
@@ -61,10 +61,7 @@ leave active exchanges untouched. Fully received parent uncertainty survives
 concurrent cancellation. [32](#source-32) Untouched local cancellation also
 leaves the original handoff reusable; active stream loss and original pin loss
 remain sticky. Classification ignores nested caller-supplied error markers.
-[33](#source-33) The SDK process-view borrow retains that same
-handoff and full post-setup native context. One OS-thread lock spans independent
-namespace comparison, real process observations, final checks and observer Close;
-original handoff/channel Close remains with their existing owners. [34](#source-34)
+[33](#source-33)
 Control-only requests send no stdin/EOF frames.
 A worker's structured log records use one more private pipe, appended after
 every other inherited descriptor and recorded by pipe identity; intake claims
@@ -77,7 +74,7 @@ a partial or corrupt tail is reported, not parsed. An exit frame names an
 whether it already rendered a failed/unknown outcome record, on `ExitError`;
 for a known failure it rendered, the record's message (`Outcome`; the
 exit's own text is unchanged).
-[35](#source-35) [36](#source-36)
+[34](#source-34) [35](#source-35)
 
 [FACT] A pipe-mode worker writes into pipes the controller owns, so waiting for
 it ends at its exit. The controller then kills the worker's group and joins the
@@ -89,7 +86,7 @@ After an expired output join a source that has nothing to read and no end is
 held by a process outside the group: the PTY master is read through a
 pollable duplicate, so that wait ends too, and the command is reported
 interrupted. Each wait of the opening exchange (hello read and write, request
-read) has its own two-minute fail-safe. [44](#source-44) [45](#source-45) [46](#source-46)
+read) has its own two-minute fail-safe. [43](#source-43) [44](#source-44) [45](#source-45)
 Bridge closure permits a bounded graceful exit before killing a stuck process.
 [17](#source-17) [18](#source-18) [2](#source-2) [7](#source-7) [8](#source-8)
 
@@ -112,7 +109,7 @@ lifetime. Without an installed snapshot those paths read the live catalogs.
 Effective sets borrow the nested slices of cached capabilities as read-only
 data for the worker's lifetime.
 The cache lives outside the OpenShell helper's compiled source inputs.
-[38](#source-38) [39](#source-39) [40](#source-40) [41](#source-41)
+[37](#source-37) [38](#source-38) [39](#source-39) [40](#source-40)
 
 [FACT] A drain persists maintenance before waiting for admitted setup and a
 running recovery check. It waits as long as its client does, with no bound of
@@ -210,20 +207,19 @@ this test seam does not change server authorization. [19](#source-19)
 
 33. <a id="source-33"></a> [Original handoff checkpoint](../../internal/vmanchor/worker_checkpoint_binding_linux.go#L76) — local cancellation versus sticky original source/stream failure; physical channel classification is outermost-only.
 
-34. <a id="source-34"></a> [SDK original source borrow](../../helpers/openshell-go/_src/internal/openshell/worker_process_source_linux.go#L1) — concrete original handoff, sticky context selection, phase-bound parent checks before final local process view and owned-only observer cleanup; no source installer.
 
-35. <a id="source-35"></a> [Worker log pipe](../../internal/controller/worker.go#L76) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
-36. <a id="source-36"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
+34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L76) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
+35. <a id="source-35"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-37. <a id="source-37"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L406) — `controllerReadyTimeout`, `waitControllerReady`.
-38. <a id="source-38"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
-39. <a id="source-39"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L455-L544) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
-40. <a id="source-40"></a> [Feature install planning](../../internal/features/features.go#L477-L512) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
-41. <a id="source-41"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
+36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L406) — `controllerReadyTimeout`, `waitControllerReady`.
+37. <a id="source-37"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
+38. <a id="source-38"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L455-L544) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
+39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L477-L512) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
+40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L402) — `callControllerTerminal`.
-43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L119-L138) — `checkControllerSpace`.
-44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L381-L458) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L196), `drainSource` (L493), `pollableDup` (L556).
-45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L335-L363) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L988–L994), the cancellation before exit in finalization (L1048–L1053), the exit frame write (L1098).
-46. <a id="source-46"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
-47. <a id="source-47"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
+41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L402) — `callControllerTerminal`.
+42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L119-L138) — `checkControllerSpace`.
+43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L381-L458) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L196), `drainSource` (L493), `pollableDup` (L556).
+44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L335-L363) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L988–L994), the cancellation before exit in finalization (L1048–L1053), the exit frame write (L1098).
+45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
+46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
