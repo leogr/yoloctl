@@ -187,7 +187,7 @@ earlier. [32](#source-32)
 18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L50-L92) — `check_recipe`, `verify_bundled` at L65, `kernel`, `smoke` at L78 with no image selector and the checked digest; two object-directory builds via `--reproduce`; the guard in scripts/smoke/linux7.sh L6-L10 and its comparison at L26 through `smoke_expect_image_kernel` (common.sh L219, the image in the space's `vm.image`), with `test_live_gate_refuses_a_space_that_boots_another_kernel`; verified at `fec8b391` and accompanying changes.
 19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L28) — Landlock, controllers and telemetry before the full gate.
 20. <a id="source-20"></a> [Per-phase kernel check](../../scripts/smoke/common.sh#L196-L215) — `smoke_ensure_space`.
-21. <a id="source-21"></a> [Bundled recipe](../../assets/vm/firecracker/inputs.py#L24) — `REQUIRED`, `KERNEL_EXTRAS`, `kernel`, `publish_kernel`; exact qualified tool packages in kernel-tools.json.
+21. <a id="source-21"></a> [Bundled recipe](../../assets/vm/firecracker/inputs.py#L23) — `REQUIRED`, `KERNEL_EXTRAS`, `kernel`, `publish_kernel`; exact qualified tool packages in kernel-tools.json.
 22. <a id="source-22"></a> [Bundled provenance](../../assets/vm/firecracker/kernel.json#L1) — source, configuration and compiler identities.
 23. <a id="source-23"></a> [Effective configuration](../../assets/vm/firecracker/kernel.config#L718-L725) — built-in KVM/Intel/AMD; `X86_FRED` at L371.
 24. <a id="source-24"></a> [CA trust stores](trust-stores.md) — package pin and store regeneration.

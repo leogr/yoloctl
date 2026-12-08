@@ -8,8 +8,7 @@ required. Lima remains available on supported platforms.
 
 New Linux amd64 spaces default to this adapter. Other hosts default to Lima;
 `--backend lima` explicitly selects it. Empty backend records in existing spaces
-remain Lima. The adapter boots fresh; snapshot experiments remain in
-[the PoC harness](../../experiments/firecracker/README.md).
+remain Lima. The adapter boots each VM fresh; there is no snapshot restore.
 
 ## Current limits
 
@@ -23,7 +22,7 @@ every host. The linked evidence describes the current code and contracts.
 | Project files and ports | Host shares use SSHFS; absolute/escaping symlinks are unsupported. Published ports bind to host loopback. [Runtime evidence](../../../docs/digests/firecracker-runtime.md), [share limits](../../../docs/digests/vm-shares.md). |
 | Disk capacity | Sparse disks and TRIM reclaim host allocation; maximum guest capacity stays fixed. No public disk-resize command exists. [Storage details](#storage-and-compatibility). |
 | Backups | Export requires stopped workloads and captures declarations/account state. Host projects, catalogs, VM/container images, ephemeral workdirs and sessions are excluded. It is not a live workload snapshot. [Archive contract](../../../docs/digests/space-archives.md). |
-| Snapshot restore | The integrated adapter boots fresh. Restore remains in the experiment harness. [Guest evidence](../../../docs/digests/firecracker-guest.md). |
+| Snapshot restore | None: the adapter boots each VM fresh. [Guest evidence](../../../docs/digests/firecracker-guest.md). |
 | Artifact distribution | Local preparation and explicit image bundles are supported. There is no unified OCI artifact resolver/publisher. [Image evidence](../../../docs/digests/vm-images.md). |
 
 ## First use and local storage

@@ -7,7 +7,6 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import urllib.request
 
@@ -109,17 +108,6 @@ def download(name, destination, cache=None):
         finally:
             Path(temporary).unlink(missing_ok=True)
     return target
-
-
-def tar_file(archive, member, destination):
-    # Never extract archive-supplied paths or links onto the host.
-    with tarfile.open(archive, "r:gz") as tar:
-        entry = tar.getmember(member)
-        if not entry.isfile():
-            raise RuntimeError(f"not a regular archive member: {member}")
-        with tar.extractfile(entry) as src, destination.open("xb") as dst:
-            shutil.copyfileobj(src, dst)
-    destination.chmod(0o755)
 
 
 def require_platform():

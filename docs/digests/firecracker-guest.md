@@ -55,7 +55,9 @@ command readiness); implementation alone proves no timing target. [10](#source-1
 
 [FACT] The QEMU TCG gate uses TCP and a 90-second holder bound, not production vsock
 and 10 seconds. It tests local/derived/composed builds and confined execution,
-not Firecracker/KVM behavior. The adapter boots fresh; snapshots remain experimental. [13](#source-13) [14](#source-14) [15](#source-15)
+not Firecracker/KVM behavior. [13](#source-13) [14](#source-14) The adapter
+boots each VM fresh from its kernel and disks; it restores no snapshot.
+[15](#source-15)
 
 ## Sources
 
@@ -73,7 +75,7 @@ not Firecracker/KVM behavior. The adapter boots fresh; snapshots remain experime
 12. <a id="source-12"></a> [Benchmark](../../scripts/vm/firecracker/benchmark.py#L1) — interactive and exec readiness endpoints, stop timings and memory accounting.
 13. <a id="source-13"></a> [Software gate](../../internal/firecracker/software_linux_test.go#L1) — `TestSoftwareVM`
 14. <a id="source-14"></a> [test-only carrier](../../internal/vmguest/transport_software_linux.go#L1).
-15. <a id="source-15"></a> [experiment](../../scripts/experiments/firecracker/poc.py#L1) .
+15. <a id="source-15"></a> [Fresh boot](../../internal/firecracker/helper_linux.go#L416-L451) — `runHelper` configures the machine, `/boot-source`, the drives and vsock, then sends `InstanceStart`; no Firecracker snapshot request exists in the tree; verified at `34221c0d` and accompanying changes.
 16. <a id="source-16"></a> [Port withdrawal](../../internal/agentbox/openshell_withdraw.go#L28) — `WithdrawNativeForwards`.
 17. <a id="source-17"></a> [Box filter](../../internal/port/inventory.go#L43) — `parseForwardInventory`.
 18. <a id="source-18"></a> [No Python in the VM](../../internal/firecracker/assemble_linux.go#L159-L224) — `verifyRuntime`, with `TestGuestRuntimeNeedsNoPython`; the package loop in `assets/lima/yoloctl.yaml.tmpl` L107 and `TestDefaultTemplateRenders` in internal/lima/lima_test.go; verified at `90bde993` and accompanying changes.

@@ -124,7 +124,7 @@ with open(path, 'w') as output:
     json.dump([dict(name=name, root=root, prefix=[cli, 'box', 'exec', box, '--space', space, '--'])
                for name, box in [('a', first), ('b', peer)]], output)
 PYEND
-python3 "$(dirname "${BASH_SOURCE[0]}")/../experiments/storage-contract.py" --endpoints "$ENDPOINTS"
+python3 "$(dirname "${BASH_SOURCE[0]}")/storage-contract.py" --endpoints "$ENDPOINTS"
 "$YOLOCTL" box exec "$BOX" --space "$SMOKE_SPACE" -- rmdir "$PROBE_ROOT"
 smoke_info "large synthetic history survives exit and resumes in a fresh process"
 history_probe "$BOX" init 0
