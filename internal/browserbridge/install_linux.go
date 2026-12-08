@@ -69,17 +69,33 @@ func HasRelay(source string) (bool, error) {
 }
 
 // HasChatClientLaunch distinguishes a verified older set, whose chat server
-// must be recreated before chat opens, from an unreadable or damaged set. A
-// failed check of the set this build binds now is a DamagedCurrentSet, unless
-// the set or its root is absent: then a box recreate installs it, by the
-// installer's own condition (installPair).
+// must be recreated before chat opens, from an unreadable or damaged set. What
+// the check of the set this build binds now observed wrong is a
+// DamagedCurrentSet (damage); an absent set, which a box recreate installs, and
+// a read that failed keep their error.
 func HasChatClientLaunch(source string) (bool, error) {
 	info, err := readBoundPeers(source)
 	return info.ChatClientLaunch != "", currentSetError(source, Source(), err)
 }
 
 func currentSetError(source, current string, err error) error {
-	if err != nil && !errors.Is(err, os.ErrNotExist) && source != "" && source == current {
+	if source != "" && source == current {
+		return damage(err)
+	}
+	return err
+}
+
+// observed marks what a check read in this VM's copy and found wrong, as
+// opposed to a read that failed.
+type observed struct{ error }
+
+func (e observed) Unwrap() error { return e.error }
+
+// damage is the one rule for a DamagedCurrentSet: what the installer's checks
+// observed. An absent folder, which the installer makes, and a read that failed
+// keep their own error.
+func damage(err error) error {
+	if errors.As(err, new(observed)) && !errors.As(err, new(DamagedCurrentSet)) {
 		return DamagedCurrentSet{Err: err}
 	}
 	return err
@@ -115,10 +131,10 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 	}
 	info, identity, err := readReceipt(record, arch)
 	if err != nil {
-		return artifact{}, err
+		return artifact{}, observed{err}
 	}
 	if identity != name {
-		return artifact{}, errors.New("the bound program set differs from its receipt identity")
+		return artifact{}, observed{errors.New("the bound program set differs from its receipt identity")}
 	}
 	if err := verifyPeerHash(fd, bridgeName, info.Bridge, uid, gid); err != nil {
 		return artifact{}, err
@@ -171,17 +187,26 @@ func verifyPeerHash(parent int, name, expected string, uid, gid uint32) error {
 		return err
 	}
 	if n == 0 || fmt.Sprintf("%x", hash.Sum(nil)) != expected {
-		return fmt.Errorf("installed program set member %s differs from its receipt", name)
+		return observed{fmt.Errorf("installed program set member %s differs from its receipt", name)}
 	}
 	return nil
 }
 
 func openInstallRoot(create bool) (*os.File, error) {
-	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	return openInstallPath("/", 0, 0, create)
+}
+
+// openInstallPath walks InstallRoot below base, making each absent folder when
+// create is set. A folder that uid and gid do not own alone, or a name that is
+// not a folder, is damage. Tests walk from a temporary folder as themselves.
+func openInstallPath(base string, uid, gid uint32, create bool) (*os.File, error) {
+	fd, err := unix.Open(base, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
+	walked := base
 	for name := range strings.SplitSeq(strings.TrimPrefix(InstallRoot, "/"), "/") {
+		walked = filepath.Join(walked, name)
 		if create {
 			if err := unix.Mkdirat(fd, name, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
 				_ = unix.Close(fd)
@@ -189,12 +214,17 @@ func openInstallRoot(create bool) (*os.File, error) {
 			}
 		}
 		next, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
+			err = damage(observed{fmt.Errorf("browser peer install path %s is not a folder", walked)})
+		}
 		if err == nil {
 			var st unix.Stat_t
-			if statErr := unix.Fstat(next, &st); statErr != nil || st.Uid != 0 || st.Gid != 0 || st.Mode&0o7022 != 0 {
-				err = errors.New("browser peer install path has an untrusted owner or writer")
-			} else if create {
-				err = unix.Fsync(fd)
+			if err = unix.Fstat(next, &st); err == nil {
+				if st.Uid != uid || st.Gid != gid || st.Mode&0o7022 != 0 {
+					err = damage(observed{fmt.Errorf("browser peer install path %s has an untrusted owner or writer", walked)})
+				} else if create {
+					err = unix.Fsync(fd)
+				}
 			}
 		}
 		_ = unix.Close(fd)
@@ -206,7 +236,7 @@ func openInstallRoot(create bool) (*os.File, error) {
 		}
 		fd = next
 	}
-	return os.NewFile(uintptr(fd), InstallRoot), nil
+	return os.NewFile(uintptr(fd), filepath.Join(base, InstallRoot)), nil
 }
 
 type member struct {
@@ -247,7 +277,7 @@ func installPair(ctx context.Context, root *os.File, p pair, uid, gid uint32) (e
 	fd := int(root.Fd())
 	if err := verifyPair(fd, p.identity, p, uid, gid); !errors.Is(err, os.ErrNotExist) {
 		if err != nil {
-			return err
+			return damage(err)
 		}
 		return root.Sync()
 	}
@@ -284,17 +314,21 @@ func installPair(ctx context.Context, root *os.File, p pair, uid, gid uint32) (e
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := unix.Renameat2(fd, stage, fd, p.identity, unix.RENAME_NOREPLACE); err != nil {
-		if !errors.Is(err, os.ErrExist) {
-			return err
-		}
-		if err := verifyPair(fd, p.identity, p, uid, gid); err != nil {
-			return err
-		}
-	} else {
-		published = true
+	if published, err = publishStage(fd, stage, p, uid, gid); err != nil {
+		return err
 	}
 	return root.Sync()
+}
+
+// publishStage gives the checked stage the set's name. A set published there
+// meanwhile is checked as installPair's first check checks it, so its damage
+// is the same DamagedCurrentSet on this attempt and on the next.
+func publishStage(fd int, stage string, p pair, uid, gid uint32) (bool, error) {
+	err := unix.Renameat2(fd, stage, fd, p.identity, unix.RENAME_NOREPLACE)
+	if !errors.Is(err, os.ErrExist) {
+		return err == nil, err
+	}
+	return false, damage(verifyPair(fd, p.identity, p, uid, gid))
 }
 
 func writeMember(directory string, entry member) (err error) {
@@ -314,13 +348,20 @@ func writeMember(directory string, entry member) (err error) {
 
 func openSetDirectory(parent int, directory string, uid, gid uint32) (*os.File, error) {
 	fd, err := unix.Openat(parent, directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
+		return nil, observed{fmt.Errorf("installed program set %s is not a folder", directory)}
+	}
 	if err != nil {
 		return nil, err
 	}
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil || st.Uid != uid || st.Gid != gid || st.Mode&0o7777 != 0o555 {
+	if err := unix.Fstat(fd, &st); err != nil {
 		_ = unix.Close(fd)
-		return nil, errors.New("installed program set directory has unexpected ownership or mode")
+		return nil, err
+	}
+	if st.Uid != uid || st.Gid != gid || st.Mode&0o7777 != 0o555 {
+		_ = unix.Close(fd)
+		return nil, observed{errors.New("installed program set directory has unexpected ownership or mode")}
 	}
 	return os.NewFile(uintptr(fd), directory), nil
 }
@@ -338,7 +379,7 @@ func verifyPair(parent int, directory string, p pair, uid, gid uint32) error {
 	}
 	members := p.members()
 	if len(names) != len(members) {
-		return errors.New("installed program set directory has missing or unexpected members")
+		return observed{errors.New("installed program set directory has missing or unexpected members")}
 	}
 	for _, entry := range members {
 		if err := verifyMember(fd, entry, uid, gid); err != nil {
@@ -351,13 +392,22 @@ func verifyPair(parent int, directory string, p pair, uid, gid uint32) error {
 func openSetMember(parent int, name string, mode os.FileMode, uid, gid uint32) (*os.File, error) {
 	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("read installed program set member %s: %v", name, err)
+		// %v hides the system error: a missing member must never look like an
+		// absent set, which installPair would install over the folder.
+		cause := fmt.Errorf("read installed program set member %s: %v", name, err)
+		if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ELOOP) {
+			return nil, observed{cause}
+		}
+		return nil, cause
 	}
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil || st.Uid != uid || st.Gid != gid ||
-		st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0o7777 != uint32(mode) {
+	if err := unix.Fstat(fd, &st); err != nil {
 		_ = unix.Close(fd)
-		return nil, fmt.Errorf("installed program set member %s has unexpected ownership, type or mode", name)
+		return nil, fmt.Errorf("inspect installed program set member %s: %v", name, err)
+	}
+	if st.Uid != uid || st.Gid != gid || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0o7777 != uint32(mode) {
+		_ = unix.Close(fd)
+		return nil, observed{fmt.Errorf("installed program set member %s has unexpected ownership, type or mode", name)}
 	}
 	return os.NewFile(uintptr(fd), name), nil
 }
@@ -373,14 +423,14 @@ func verifyMember(parent int, entry member, uid, gid uint32) error {
 		return err
 	}
 	if info.Size() != int64(len(entry.data)) {
-		return fmt.Errorf("installed program set member %s has unexpected length", entry.name)
+		return observed{fmt.Errorf("installed program set member %s has unexpected length", entry.name)}
 	}
 	data := make([]byte, len(entry.data))
 	if _, err := file.ReadAt(data, 0); err != nil {
 		return err
 	}
 	if !bytes.Equal(data, entry.data) {
-		return fmt.Errorf("installed program set member %s differs from its build receipt", entry.name)
+		return observed{fmt.Errorf("installed program set member %s differs from its build receipt", entry.name)}
 	}
 	return nil
 }

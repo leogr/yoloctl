@@ -61,8 +61,10 @@ the user's task. It does not grant space, account, catalog, or host management.
   operator does not undo boxes or delegated operators it already created.
 
 If the controller reports a version mismatch or an unavailable space, report
-its suggested host action. Do not modify infrastructure, disk files, or
-account storage to work around it.
+its suggested host action. A refusal that names `yoloctl space recreate`, such
+as a damaged copy of the box programs, is a host action too: report it with the
+cost it states to the person, whose decision it is. Do not modify
+infrastructure, disk files, or account storage to work around it.
 
 ## Model and effort
 

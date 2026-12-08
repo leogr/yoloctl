@@ -184,10 +184,13 @@ func isDigest(value string) bool {
 	return err == nil && len(raw) == sha256.Size && strings.ToLower(value) == value
 }
 
-// DamagedCurrentSet is a failed check of the set this build binds now, whose
-// folder is there. A box recreate binds that same published set again, and a
-// published set is never replaced, because other containers may use it. A new
-// VM has no set; its next box start installs one.
+// DamagedCurrentSet is what the installer's checks observed wrong in this VM's
+// copy of the box programs: this build's set is there and its folder, a member
+// or its receipt is wrong, or a folder of the install path is not a folder or
+// has an untrusted owner or writer. A published set is never replaced, because
+// other containers may use it, so no box command puts it right. A new VM root
+// disk has neither; its next box start installs the set. An absent folder,
+// which the installer makes, and a read that failed are not damage.
 type DamagedCurrentSet struct{ Err error }
 
 func (e DamagedCurrentSet) Error() string { return e.Err.Error() }

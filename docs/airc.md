@@ -138,8 +138,8 @@ refuse with "To open chat, run yoloctl box recreate BOX --space SPACE.
 Recreation removes files stored only in that container." `space upgrade`
 offers that recreation, with confirmation. A chat room already moved to the
 VM's chat service does not need it. When the VM's own copy of the box programs
-is there but damaged, a box recreate would bind that copy again, so the refusal
-names `yoloctl space recreate SPACE` instead. That removes the files stored only
+is there but damaged, a box recreate would refuse too, so the refusal names
+`yoloctl space recreate SPACE` instead. That removes the files stored only
 in the space's containers, its images, ephemeral workdirs and sessions, and
 every box then needs a start.
 

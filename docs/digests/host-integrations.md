@@ -48,6 +48,20 @@ supply the compatible peers. A chat server box whose set predates
 view is refused, naming the recreation.
 [30](#source-30) [31](#source-31) [32](#source-32) [34](#source-34) [39](#source-39)
 
+[FACT] A damaged copy of the box programs in the VM refuses `box create` and
+`box recreate` with "This VM's copy of the box programs is damaged. Run yoloctl
+space recreate SPACE. It removes the files stored only in the space's
+containers, its images, ephemeral workdirs and sessions, and every box then
+needs a start. Cause: …". Damage is what the installer's check observed: this
+build's set is there with a wrong owner or mode, member count, member or
+receipt; a name of the set or of the install path is not a folder; or a folder
+of the install path has an untrusted owner or writer. A published set is never
+replaced, so no box command puts it right; a new VM root disk has neither. An
+absent folder is still installed, and a read that failed keeps its own error.
+`box recreate` refuses before it stops or removes an existing container; with
+no container, the session is ended before the create checks the set.
+[40](#source-40) [41](#source-41)
+
 [FACT] A page that asks for one reply on its own loopback port (sign-ins)
 follows the browser reply relay: the prompt always asks, and only Receive
 makes the holder check the program from the VM before the host listens.
@@ -160,7 +174,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L305) — withheld exec acknowledgement, expiry and detach.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
 29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L21) — verify and publish the companion programs; `readPair` in pair.go requires the reporter, and `TestBrowserBoundSetFromBeforeTheReporter` covers an older bound set.
-30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L42-L62) — shared mount selection and runtime verification.
+30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L65-L85) — shared mount selection and runtime verification.
 31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L118) — fixed socket and shim request.
@@ -170,3 +184,5 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
 38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.
 39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L166) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.
+40. <a id="source-40"></a> [Damage rule](../../internal/browserbridge/install_linux.go#L81-L102) — `observed` and `damage`, applied by `installPair` (also to a set published during its staging, `publishStage`), `openInstallPath` (`openInstallRoot`'s walk) and `currentSetError` (L81); `TestInstallerRefusesObservedDamageAsDamagedCurrentSet`, `TestInstallerChecksASetPublishedDuringStagingAsDamage`, `TestInstallerKeepsAFailedReadOfAPublishedSet` and `TestInstallPathDamage` in install_linux_test.go; verified at `ec491f18` and accompanying changes.
+41. <a id="source-41"></a> [Refusal](../../internal/agentbox/browser.go#L32-L63) — `prepareBrowserMount` and `programSetDamage`, reached by `PreflightRecreate` (openshell_creation.go L60) and `LiveApplier.Recreate` (live.go L415) before teardown, and by both creates through `addBrowserMount`; `TestDamagedProgramSetRefusalNamesTheSpaceRecreate` in browser_damage_test.go; with no container, `managedApplier.Recreate` (cmd/yoloctl/managed_applier.go L130-L138) ends the session before `Create`; verified at `ec491f18` and accompanying changes.
