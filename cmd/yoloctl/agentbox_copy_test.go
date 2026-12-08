@@ -449,9 +449,9 @@ func TestCopyOptionsFromSource_SymlinkRetargetKeepsCanonicalWorkdir(t *testing.T
 	if opts.Workdir != realA {
 		t.Errorf("inherited workdir = %q, want the source's canonical %q (not the retargeted link)", opts.Workdir, realA)
 	}
-	wd, err := buildWorkdir("dst", opts.Workdir, opts.WorkdirMode)
+	wd, err := resolveHostWorkdir(opts.Workdir, true)
 	if err != nil {
-		t.Fatalf("buildWorkdir: %v", err)
+		t.Fatalf("resolveHostWorkdir: %v", err)
 	}
 	if wd.Canonical != realA {
 		t.Errorf("resolved canonical = %q, want %q", wd.Canonical, realA)

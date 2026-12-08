@@ -69,7 +69,7 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L29).
 4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L145).
 5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L319).
-6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1993).
+6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1979).
 7. <a id="source-7"></a> [Default role mount and startup prompt](../../internal/agentbox/skills.go#L113).
 8. <a id="source-8"></a> [Role-aware profile prompt](../../cmd/yoloctl/agent_prompt.go#L9).
 9. <a id="source-9"></a> [Exact channel role assignment](../../cmd/yoloctl/box_role.go#L194).

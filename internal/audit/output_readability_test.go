@@ -72,3 +72,9 @@ func TestAuditReadableMessageKeepsStructuredMetadataAndNames(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+// RenderPrettyOutput hides unavailable assignments in human-readable output;
+// the stored/JSON message continues to include their explicit <NA> values.
+func RenderPrettyOutput(e Event) string {
+	return FormatPrettyOutput(e, nil)
+}

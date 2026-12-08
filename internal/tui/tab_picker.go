@@ -175,14 +175,6 @@ func (m *model) pickerOverlay() *overlay {
 	return &overlay{x: x, y: y, w: w, h: h, frame: frame, scroll: p.scroll}
 }
 
-// pickerLayout is where the tab rows go in the overlay, from the popup's
-// own layout: the wrap width, the row of the first tab, and how many tabs
-// fit beside the wrapped footer.
-func (m *model) pickerLayout() (inner, top, rows int) {
-	o := m.pickerOverlay()
-	return o.frame.layout(o.w, o.h)
-}
-
 // scrollPicker keeps the highlighted row in view (pickerOverlay does).
 func (m *model) scrollPicker() { m.pickerOverlay() }
 

@@ -212,3 +212,9 @@ func TestAuditLongPathsWrapWithIndentedContinuations(t *testing.T) {
 		}
 	}
 }
+
+func eventLine(e audit.Event, color bool) string {
+	return newEventRenderer(EventOptions{Color: color}).heading(e)
+}
+
+func EventText(e audit.Event, options EventOptions) string { return newEventRenderer(options).text(e) }

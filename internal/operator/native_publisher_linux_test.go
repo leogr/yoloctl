@@ -121,3 +121,11 @@ func TestRestoreNativeAfterRebootAndRestart(t *testing.T) {
 		t.Fatal("a legacy identity was restored natively")
 	}
 }
+
+// Check rechecks the retained directory, published identity and admission.
+func (r *NativeRegistration) Check(ctx context.Context) error {
+	if r == nil || r.custody == nil {
+		return errors.New("native operator registration is unavailable")
+	}
+	return r.custody.Check(ctx)
+}

@@ -24,35 +24,23 @@ var ErrBusy = errors.New("space lock is held by another operation")
 // TryAcquire takes the lock once without waiting. Only real contention
 // returns ErrBusy; any other failure is returned as it is.
 func TryAcquire(ctx context.Context, space string, exclusive bool) (func(), error) {
-	return lock(ctx, space, exclusive, nil, true, true)
+	return lock(ctx, space, exclusive, nil, true)
 }
 
 // AcquireWithWait reports prolonged contention once and remains cancellable.
 func AcquireWithWait(ctx context.Context, space string, exclusive bool, waiting func()) (func(), error) {
-	return lock(ctx, space, exclusive, waiting, true, false)
+	return lock(ctx, space, exclusive, waiting, false)
 }
 
-// AcquireExistingWithWait never creates storage: it uses the original stable
-// lock and fails when it is absent.
-func AcquireExistingWithWait(ctx context.Context, space string, exclusive bool, waiting func()) (func(), error) {
-	return lock(ctx, space, exclusive, waiting, false, false)
-}
-
-func lock(ctx context.Context, space string, exclusive bool, waiting func(), create, try bool) (func(), error) {
+func lock(ctx context.Context, space string, exclusive bool, waiting func(), try bool) (func(), error) {
 	path, err := layout.SpaceLockPath(space)
 	if err != nil {
 		return nil, err
 	}
-	if create {
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			return nil, err
-		}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
 	}
-	flags := syscall.O_RDWR | syscall.O_NOFOLLOW | syscall.O_CLOEXEC
-	if create {
-		flags |= syscall.O_CREAT
-	}
-	fd, err := syscall.Open(path, flags, 0600)
+	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_CREAT, 0600)
 	if err != nil {
 		return nil, err
 	}

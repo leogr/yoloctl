@@ -96,7 +96,7 @@ type ParseOptions struct {
 	// (the opener's Block). It must not block or do I/O: the caller answers
 	// from its cache, for DiagramWidth of the layout width it will use.
 	Diagrams func(source string) (Diagram, bool)
-	// Commands gives a ```yoloctl fence that CommandFences reads as one
+	// Commands gives a ```yoloctl fence that commandFences reads as one
 	// command its card: the command as it would be typed (shown under the
 	// card when it differs from the fence, and copied by its Copy button)
 	// and an optional chip. It must not block or do I/O. Source views

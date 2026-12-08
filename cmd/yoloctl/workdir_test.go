@@ -26,21 +26,17 @@ func TestIsContainerGone(t *testing.T) {
 	}
 }
 
-func TestBuildWorkdir_Validation(t *testing.T) {
+func TestResolveCreateWorkdir_Validation(t *testing.T) {
 	// --workdir and --workdir-mode ephemeral are mutually exclusive.
-	if _, err := buildWorkdir("box", "/tmp/x", agentbox.WorkdirModeEphemeral); err == nil {
+	if _, err := resolveCreateWorkdir("work", "box", "/tmp/x", agentbox.WorkdirModeEphemeral, true); err == nil {
 		t.Error("expected error for --workdir + --workdir-mode ephemeral")
-	}
-	// Host mode with no workdir → required-workdir error.
-	if _, err := buildWorkdir("box", "", agentbox.WorkdirModeHost); err == nil {
-		t.Error("expected error when neither --workdir nor --workdir-mode ephemeral is set")
 	}
 }
 
-func TestBuildWorkdir_Ephemeral(t *testing.T) {
-	wd, err := buildWorkdir("box", "", agentbox.WorkdirModeEphemeral)
+func TestResolveCreateWorkdir_Ephemeral(t *testing.T) {
+	wd, err := resolveCreateWorkdir("work", "box", "", agentbox.WorkdirModeEphemeral, true)
 	if err != nil {
-		t.Fatalf("buildWorkdir ephemeral: %v", err)
+		t.Fatalf("resolveCreateWorkdir ephemeral: %v", err)
 	}
 	if wd.Mode != agentbox.WorkdirModeEphemeral {
 		t.Errorf("mode = %q, want ephemeral", wd.Mode)
@@ -50,12 +46,12 @@ func TestBuildWorkdir_Ephemeral(t *testing.T) {
 	}
 }
 
-func TestBuildWorkdir_HostCreatesMissingDir(t *testing.T) {
+func TestResolveHostWorkdir_CreatesMissingDir(t *testing.T) {
 	parent := t.TempDir()
 	workdir := parent + "/newrepo" // does not exist yet
-	wd, err := buildWorkdir("box", workdir, agentbox.WorkdirModeHost)
+	wd, err := resolveHostWorkdir(workdir, true)
 	if err != nil {
-		t.Fatalf("buildWorkdir host: %v", err)
+		t.Fatalf("resolveHostWorkdir: %v", err)
 	}
 	if !wd.IsHost() {
 		t.Errorf("mode = %q, want host", wd.Mode)
@@ -63,10 +59,10 @@ func TestBuildWorkdir_HostCreatesMissingDir(t *testing.T) {
 	if wd.Canonical == "" {
 		t.Error("host workdir missing canonical path")
 	}
-	// buildWorkdir creates the host dir so Lima can mount it.
+	// resolveHostWorkdir creates the host dir so Lima can mount it.
 	if _, exists, err := agentbox.CanonicalizeWorkdir(workdir); err != nil {
 		t.Fatalf("canonicalize: %v", err)
 	} else if !exists {
-		t.Error("buildWorkdir did not create the host workdir")
+		t.Error("resolveHostWorkdir did not create the host workdir")
 	}
 }

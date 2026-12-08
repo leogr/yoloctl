@@ -222,12 +222,9 @@ type jsonMessage struct {
 	Attachments []jsonAttachment `json:"attachments,omitempty"`
 }
 
-// WriteJSONL writes one JSON object per message with every field of its
-// record, the time in RFC 3339 UTC, and the text exactly as sent.
-func WriteJSONL(w io.Writer, messages []chatstream.Message) error {
-	return writeJSONL(w, messages, nil)
-}
-
+// writeJSONL writes one JSON object per message with every field of its
+// record, the time in RFC 3339 UTC, and the text exactly as sent. With
+// files, a file appears with its saved path, and one not saved is left out.
 func writeJSONL(w io.Writer, messages []chatstream.Message, files map[chatstream.Artifact]string) error {
 	b := bufio.NewWriter(w)
 	enc := json.NewEncoder(b)

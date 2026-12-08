@@ -90,13 +90,13 @@ confinement or AIRC connection proof.
 8. <a id="source-8"></a> [Rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L171) — `runRebuild`.
 9. <a id="source-9"></a> [Installed guidance](../../assets/embed.go#L19) — `BoxOperatorSkill` embeds the managed chat workflow and independent peer-session rule.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L18) — allowlist, scope, first human identity and self-recreation preflight.
-11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L128) — `callChatControllerInto`.
+11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L122) — `callChatControllerInto`.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L103) — `execInAgentboxInteractive`.
 13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L315) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.
 15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L199) — `copyOptionsFromSource`.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay; `chat_participation_airc_test.go` runs that argv with the pinned client beside OpenCode's environment.
 17. <a id="source-17"></a> [Server guard tests](../../cmd/yoloctl/chat_operator_server_test.go#L19) — protected targets, attachment intent and selection ordering.
-18. <a id="source-18"></a> [Combined identity and target selection](../../cmd/yoloctl/chat_attach_test.go#L87) — `TestChatAttachGuardedSelectionPinsValidatedIdentity`.
+18. <a id="source-18"></a> [Combined identity and target selection](../../cmd/yoloctl/chat_attach_test.go#L88) — `TestChatAttachGuardedSelectionPinsValidatedIdentity`.
 19. <a id="source-19"></a> [Enrollment shortcut](../../cmd/yoloctl/chat_enroll_connect.go#L24) — `runChatEnrollCommand`, active acknowledgment, separate receipts and partial JSON.
 20. <a id="source-20"></a> [Shortcut CLI regressions](../../cmd/yoloctl/chat_enroll_connect_test.go#L49) — validation before mutation, sequencing, uncertain outcomes, partial success, operator routing and plain output.

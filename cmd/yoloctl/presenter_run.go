@@ -490,20 +490,6 @@ func presentArgv(root *cobra.Command, argv []string, sourceSpace string) (presen
 	return p, nil
 }
 
-// runArgv is the Run line a pinned argv is, with its box ("" for a
-// space-wide line), or why it is not one: a line that always asks first is
-// never one click.
-func runArgv(root *cobra.Command, argv []string, sourceSpace string) (box string, err error) {
-	p, err := presentArgv(root, argv, sourceSpace)
-	if err != nil {
-		return "", err
-	}
-	if p.line.confirm || p.other || flagClassed(p.method) && len(lineWarning(p, runTarget{})) > 0 {
-		return "", fmt.Errorf("%s always asks first", strings.ReplaceAll(p.method, ".", " "))
-	}
-	return p.box, nil
-}
-
 // classFits reports whether class (with its warning) is one a line of
 // method can have: box list is Run, box exec Run or a Confirm warning about
 // the chat server or a privileged box, the others Confirm. The exact

@@ -24,3 +24,7 @@ func TestCheckpointFailureRetainsKnownUncertaintyAcrossSourceLoss(t *testing.T) 
 		t.Fatal("sticky source failure erased known uncertainty", later)
 	}
 }
+
+func (w *WorkerHandoff) failCheckpoint(err error) error {
+	return w.finishCheckpoint(err, false)
+}

@@ -73,9 +73,6 @@ func (w *WorkerHandoff) boundOriginal() (c *workercheckpoint.Channel, expected w
 	}
 	return w.checkpointOwner, w.checkpoint, w.controller.identity.PID, nil
 }
-func (w *WorkerHandoff) failCheckpoint(err error) error {
-	return w.finishCheckpoint(err, false)
-}
 func (w *WorkerHandoff) finishCheckpoint(err error, localCancellation bool) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()

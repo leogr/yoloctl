@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
 
@@ -244,4 +245,10 @@ func TestChatAttachGuardsAreCompleteHiddenAndReadOnlyLookupIsStrict(t *testing.T
 			t.Fatal("target lookup accepted a mutation or display name", input, err)
 		}
 	}
+}
+
+func callChatAttachTarget(ctx context.Context, cmd *cobra.Command, memberID string) (managedchat.AttachTarget, error) {
+	var result managedchat.AttachTarget
+	err := callChatControllerInto(ctx, cmd, "chat.attach-target", chatRuntimeRequest{MemberID: memberID}, &result)
+	return result, err
 }

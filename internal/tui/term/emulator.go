@@ -317,8 +317,3 @@ func (e *emulator) Close() error {
 	}
 	return e.vt.Close()
 }
-func (e *emulator) scrollRegion() (int, int) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.vt.Get(12), e.vt.Get(13)
-}

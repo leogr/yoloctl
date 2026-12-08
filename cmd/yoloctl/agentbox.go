@@ -1466,20 +1466,6 @@ func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode stri
 	return resolveHostWorkdir(workdir, create)
 }
 
-func buildWorkdir(name, workdir, workdirMode string) (agentbox.Workdir, error) {
-	switch {
-	case workdirMode == agentbox.WorkdirModeEphemeral && workdir != "":
-		return agentbox.Workdir{}, asUserError(errors.New("--workdir is incompatible with --workdir-mode ephemeral"))
-	case workdirMode == agentbox.WorkdirModeEphemeral:
-		return agentbox.NewEphemeralWorkdir(name), nil
-	case workdir == "":
-		return agentbox.Workdir{}, asUserError(errors.New(
-			"a workdir is required: pass --workdir PATH (use --workdir . for the current directory) or --workdir-mode ephemeral for VM-local storage"))
-	default:
-		return resolveHostWorkdir(workdir, true)
-	}
-}
-
 func resolveHostWorkdir(workdir string, create bool) (agentbox.Workdir, error) {
 	expanded, err := expandUserPath(workdir)
 	if err != nil {

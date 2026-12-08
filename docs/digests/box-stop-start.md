@@ -105,7 +105,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L42-L248) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
-2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2449-L2473) — `box stop` RunE calls `runBoxStop`.
+2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2435-L2459) — `box stop` RunE calls `runBoxStop`.
 3. <a id="source-3"></a> [internal/agentbox/openshell_stop_linux.go](../../internal/agentbox/openshell_stop_linux.go#L24-L329) — `stopNativeRuntimeForResult`, `stopForResultWithStorageFallback`, `stopExactContainerWithoutStorage`, `stopNativeRuntimeMode`, `readNativeStopOwnership`. Endpoint removal is at L398–L472.
 4. <a id="source-4"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L814-L1008) — `startAgentboxCore` `resultPolicy`; `startExistingAgentboxContainerPrepared`; the recreate's `legacyRemedyFlag` branch (legacy_runtime.go L137).
 5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L87) — `Stop` (today's mode) and `StopRetiring`, `StopRuntimeForResult` and `ResultLeftover`.
@@ -113,7 +113,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 7. <a id="source-7"></a> [internal/agentbox/openshell_stop_endpoint_linux_test.go](../../internal/agentbox/openshell_stop_endpoint_linux_test.go#L52) — endpoint kept unless every check holds.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_start_test.go](../../cmd/yoloctl/agentbox_start_test.go#L28) — `TestBoxStartAndRestartPreserveExistingContainer`: start rollback, restart unchanged.
 9. <a id="source-9"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L79-L185) — `interrupt`, `terminal`.
-10. <a id="source-10"></a> [internal/controller/server.go](../../internal/controller/server.go#L1080-L1087) — finalization exit state; interruption text in observation.go; `explainOutcome` in holds.go.
+10. <a id="source-10"></a> [internal/controller/server.go](../../internal/controller/server.go#L1076-L1083) — finalization exit state; interruption text in observation.go; `explainOutcome` in holds.go.
 11. <a id="source-11"></a> [internal/controller/interrupted_test.go](../../internal/controller/interrupted_test.go#L13) — classification, holds and reservations.
 12. <a id="source-12"></a> [internal/agentbox/openshell_stop_result_test.go](../../internal/agentbox/openshell_stop_result_test.go#L65) — replacement never targeted; `openshell_stop_result_linux_test.go` storage failure and transaction accounting.
 13. <a id="source-13"></a> [internal/container/engine_calls.go](../../internal/container/engine_calls.go#L1-L87) — `EngineCalls`, marked in `Client.Start`, `createOrRun`, `Stop`, `StopContainerID`.

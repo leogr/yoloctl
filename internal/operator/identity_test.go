@@ -125,3 +125,15 @@ func TestRegistrationIdentityHistoricalQualificationRequiresExactOrigin(t *testi
 		t.Fatal("legacy identity became native through origin comparison")
 	}
 }
+
+// Legacy-private compatibility reader. Generic callers may not erase the tag.
+func decodeRegistrationIdentity(raw []byte) (Endpoint, error) {
+	i, err := DecodeRegistrationIdentity(raw)
+	if err != nil {
+		return Endpoint{}, err
+	}
+	if i.Mode != RegistrationLegacy {
+		return Endpoint{}, ErrNativeRegistration
+	}
+	return i.Endpoint, nil
+}

@@ -43,7 +43,7 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 ## Sources
 
 1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L181-L277) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
-2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L950-L2954) — create at L950, existing start at L993, recreate at L2954.
+2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L950-L2940) — create at L950, existing start at L993, recreate at L2940.
 3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L210-L220).
 4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L140-L177) — `applyChatParticipation`.
 5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L402-L430) — `chatClientUnacknowledged`, `chatClientStatus`.

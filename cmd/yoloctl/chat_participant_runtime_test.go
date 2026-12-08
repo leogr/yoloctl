@@ -371,3 +371,7 @@ func TestAgentsLoopReadsEveryIntervalAndStopsOnClose(t *testing.T) {
 		t.Fatal("the loop did not stop when the view closed")
 	}
 }
+
+func (s *chatSession) resolveAttachWith(account string, lookup func(context.Context, string) (managedchat.AttachTarget, error)) tea.Msg {
+	return s.resolveAttachFrom(s.ctx, account, lookup)
+}

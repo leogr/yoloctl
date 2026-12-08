@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -147,4 +148,9 @@ func TestBothFormatsHoldTheSameMessages(t *testing.T) {
 	if err := Write(&text, "csv", Meta{}, nil); err == nil {
 		t.Fatal("unknown format accepted")
 	}
+}
+
+// WriteJSONL is writeJSONL with every file listed and no paths.
+func WriteJSONL(w io.Writer, messages []chatstream.Message) error {
+	return writeJSONL(w, messages, nil)
 }

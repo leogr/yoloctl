@@ -119,12 +119,6 @@ func callChatController(ctx context.Context, cmd *cobra.Command, method string, 
 	return result, err
 }
 
-func callChatAttachTarget(ctx context.Context, cmd *cobra.Command, memberID string) (managedchat.AttachTarget, error) {
-	var result managedchat.AttachTarget
-	err := callChatControllerInto(ctx, cmd, "chat.attach-target", chatRuntimeRequest{MemberID: memberID}, &result)
-	return result, err
-}
-
 func callChatControllerInto(ctx context.Context, cmd *cobra.Command, method string, input any, result any) error {
 	target, err := selectControllerTarget(ctx, cmd)
 	if err != nil {

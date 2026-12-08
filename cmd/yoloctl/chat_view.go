@@ -1038,10 +1038,6 @@ func (s *chatSession) resolveAttachLookup(parent context.Context, cmd *cobra.Com
 	})
 }
 
-func (s *chatSession) resolveAttachWith(account string, lookup func(context.Context, string) (managedchat.AttachTarget, error)) tea.Msg {
-	return s.resolveAttachFrom(s.ctx, account, lookup)
-}
-
 func (s *chatSession) resolveAttachFrom(parent context.Context, account string, lookup func(context.Context, string) (managedchat.AttachTarget, error)) tea.Msg {
 	s.mu.Lock()
 	member, ok := s.members[account]

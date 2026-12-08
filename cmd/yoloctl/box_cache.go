@@ -113,12 +113,8 @@ func clearStoppedBoxCache(ctx context.Context, space, name string, observe func(
 	return clear(ctx, name)
 }
 
-func recreateCacheContext(cmd *cobra.Command, name string) context.Context {
-	return recreateCacheContextFrom(cmd.Context(), cmd, name)
-}
-
-// recreateCacheContextFrom is recreateCacheContext over ctx (for example one
-// that records the attempt's engine calls).
+// recreateCacheContextFrom adds to ctx (for example one that records the
+// attempt's engine calls) the cache clear that --clear-cache asks for.
 func recreateCacheContextFrom(ctx context.Context, cmd *cobra.Command, name string) context.Context {
 	clear, _ := cmd.Flags().GetBool("clear-cache")
 	if !clear {

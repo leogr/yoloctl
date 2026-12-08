@@ -91,12 +91,6 @@ func RenderOutput(e Event) string {
 	}))
 }
 
-// RenderPrettyOutput hides unavailable assignments in human-readable output;
-// the stored/JSON message continues to include their explicit <NA> values.
-func RenderPrettyOutput(e Event) string {
-	return FormatPrettyOutput(e, nil)
-}
-
 // FormatPrettyOutput optionally decorates the already sanitized key/value
 // assignments. Only pinned template keys reach format; raw output is never used.
 func FormatPrettyOutput(e Event, format func(string, string) string) string {

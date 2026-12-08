@@ -25,17 +25,6 @@ func TestContendedLockReportsWaitAndCancels(t *testing.T) {
 	}
 }
 
-func TestExistingLifecycleLockDoesNotCreateStorage(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "missing")
-	t.Setenv("YOLOCTL_HOME", root)
-	if _, err := AcquireExistingWithWait(t.Context(), "absent", true, nil); err == nil {
-		t.Fatal("missing stable lock accepted")
-	}
-	if _, err := os.Stat(root); !os.IsNotExist(err) {
-		t.Fatal("read-only lock initialized storage")
-	}
-}
-
 func TestTryAcquireTakesOnceAndReportsOnlyContentionAsBusy(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	release, err := TryAcquire(t.Context(), "work", true)

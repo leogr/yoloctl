@@ -23,7 +23,7 @@ type CommandFence struct {
 	Argv []string
 }
 
-// CommandFences returns the fences of raw text that a person can read as
+// commandFences returns the fences of raw text that a person can read as
 // exactly one palette command. Each fence is decided on its own original
 // bytes, before anything is cleaned for display: a fence that is nested in a
 // list item or a quote, unclosed, holds more or less than one nonblank line,
@@ -31,13 +31,9 @@ type CommandFence struct {
 // cannot see (a control character included) is not returned and stays an
 // ordinary code card. Invalid UTF-8 makes no fence a command. Parse attaches
 // a card only to the cleaned fence that starts at the same position and has
-// the same line.
-func CommandFences(raw string) []CommandFence { return commandFences(raw, nil) }
-
-// commandFences finds commands in raw text before cleaning. The display
-// transform maps each original prefix to its visible form, which may omit
-// a leading mention. At is where the original fence starts in the
-// cleaned display text.
+// the same line. The display transform maps each original prefix to its
+// visible form, which may omit a leading mention. At is where the original
+// fence starts in the cleaned display text.
 func commandFences(raw string, display func(string) string) []CommandFence {
 	if !strings.Contains(raw, CommandInfo) || !utf8.ValidString(raw) {
 		return nil

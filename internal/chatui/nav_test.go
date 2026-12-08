@@ -668,3 +668,13 @@ func TestForwardChipStaysWhenAnEarlierDiagramFinishes(t *testing.T) {
 		t.Fatalf("drawing ready; clicked link still on row %d; forward entries=%d chip present=%v at row %d", after[0][1], len(m.fwd), ok, chip.y)
 	}
 }
+
+// rowLinksTo reports whether the row draws a link to message id.
+func rowLinksTo(r transcriptRow, id string) bool {
+	for _, run := range r.runs {
+		if isLinkTo(run, id) {
+			return true
+		}
+	}
+	return false
+}

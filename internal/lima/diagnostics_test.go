@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/rotatelog"
 	"golang.org/x/sys/unix"
 )
 
@@ -524,3 +525,5 @@ func TestLifecycleProgressDoesNotWaitForDaemonFDs(t *testing.T) {
 		t.Fatal("waited for descendant or lost stdout")
 	}
 }
+
+const hostLogAttempts = rotatelog.Attempts

@@ -162,3 +162,7 @@ func TestBoxCacheClearUsesAffirmativeActualInventory(t *testing.T) {
 		})
 	}
 }
+
+func recreateCacheContext(cmd *cobra.Command, name string) context.Context {
+	return recreateCacheContextFrom(cmd.Context(), cmd, name)
+}

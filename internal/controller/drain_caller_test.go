@@ -308,3 +308,7 @@ func waitWaiters(t *testing.T, s *Server, n int) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+func (s *Server) admit(req Request, principal Principal, mutates bool) (func(), *Receipt, error) {
+	return s.admitOperation(req, principal, Operation{Mutates: mutates})
+}

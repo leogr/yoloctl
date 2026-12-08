@@ -757,3 +757,9 @@ func TestExitBannerEndHint(t *testing.T) {
 		t.Fatalf("banner without hint changed:\n%s", g)
 	}
 }
+
+func (e *emulator) scrollRegion() (int, int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.vt.Get(12), e.vt.Get(13)
+}

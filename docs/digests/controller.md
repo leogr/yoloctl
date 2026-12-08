@@ -224,6 +224,6 @@ this test seam does not change server authorization. [19](#source-19)
 42. <a id="source-42"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L402) — `callControllerTerminal`.
 43. <a id="source-43"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L119-L138) — `checkControllerSpace`.
 44. <a id="source-44"></a> [Worker drain](../../internal/controller/worker.go#L381-L458) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L196), `drainSource` (L493), `pollableDup` (L556).
-45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L339-L367) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L992–L936), the cancellation before exit in finalization (L1052–L1057), the exit frame write (L1102).
+45. <a id="source-45"></a> [Opening exchange](../../internal/controller/server.go#L335-L363) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L988–L994), the cancellation before exit in finalization (L1048–L1053), the exit frame write (L1098).
 46. <a id="source-46"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 47. <a id="source-47"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.

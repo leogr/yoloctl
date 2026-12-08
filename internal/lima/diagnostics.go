@@ -115,8 +115,6 @@ func appendHostLog(dir int, name, path, line string) error {
 	return hostLogAppender().Append(dir, name, path, []byte(line))
 }
 
-const hostLogAttempts = rotatelog.Attempts
-
 // openHostLog opens or creates host.log in the logs directory; tests replace it.
 var openHostLog = func(dir int, name string) (int, error) {
 	return unix.Openat(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_APPEND|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0600)

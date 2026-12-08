@@ -136,14 +136,6 @@ func restoreNativeAt(ctx context.Context, root string, identity RegistrationIden
 	return safepath.WriteFile(filepath.Join(root, identity.Incarnation), "client.json", client, 0o644)
 }
 
-// Check rechecks the retained directory, published identity and admission.
-func (r *NativeRegistration) Check(ctx context.Context) error {
-	if r == nil || r.custody == nil {
-		return errors.New("native operator registration is unavailable")
-	}
-	return r.custody.Check(ctx)
-}
-
 // Close releases the retained handles; the registration stays published.
 func (r *NativeRegistration) Close() error {
 	if r == nil || r.custody == nil {

@@ -471,15 +471,6 @@ func (m *model) consoleContentRows() int {
 	return m.consoleFrame().ContentRows
 }
 
-// consoleGridRows is the number of grid rows down to the last non-blank
-// one (GridText right-trims each row, so trailing blanks drop out). The
-// console grid is sized to the max, so short output leaves a blank tail
-// that this excludes — the overlay then displays only the used region.
-func (m *model) consoleGridRows() int {
-	f := m.consoleFrame()
-	return f.ContentRows - f.History
-}
-
 // overlayMaxContentRows is the console grid height: the overlay's max
 // content rows. The grid is sized to the max so the child PTY's winsize
 // stays stable across commands; overflow scrolls into scrollback and the

@@ -137,9 +137,3 @@ func (r *eventRenderer) text(e audit.Event) string {
 	}
 	return strings.Join(lines, "\n")
 }
-
-func EventText(e audit.Event, options EventOptions) string { return newEventRenderer(options).text(e) }
-
-func eventLine(e audit.Event, color bool) string {
-	return newEventRenderer(EventOptions{Color: color}).heading(e)
-}

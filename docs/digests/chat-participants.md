@@ -1,6 +1,6 @@
 # Native chat participants, settings and attachment
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reconnect re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; collapsible lists re-read at `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; reference clicks re-read at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes; re-read cited sources when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Panel on the left re-read at `47aa3f5b2f6dfd27f153cd79c1ce7a271824054f` and accompanying changes.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; reconnect re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; collapsible lists re-read at `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; reference clicks re-read at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes; re-read cited sources when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Panel on the left re-read at `47aa3f5b2f6dfd27f153cd79c1ce7a271824054f` and accompanying changes. Attach lookup chain re-read at `7b49e751b1c4b59b7c8daf4db1736881f0a4b7ce` and accompanying changes.
 
 [FACT] Participants sort operators, voiced, then others, case-folded; observed
 `@`/`+` modes, never inferred, precede names. The panel opens from 80 columns
@@ -88,7 +88,7 @@ spelling aside). A plain terminal runs the same guarded
 [7](#source-7) [11](#source-11) [12](#source-12)
 
 [FACT] Only the attach waits for the space lock. The lookup
-(`resolveAttach` → `resolveAttachWith`) takes no lock and uses the view
+(`resolveAttach` → `resolveAttachLookup` → `resolveAttachFrom`) takes no lock and uses the view
 context with a two-minute fail-safe; the chat-opened `box attach` then waits for the exclusive space lock
 like any attach: no deadline, polling every 25 ms, printing `Waiting for
 another operation in space …; Ctrl-C cancels.` after 1 s, and cancelling on
@@ -102,7 +102,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 2. <a id="source-2"></a> [Presence notices](../../internal/chatui/presence.go#L53) — `observeMembers`, `addPresence`, `presenceRows`; `TestConnectingWritesNoAwayLine` in restyle_fable_review_test.go.
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1374) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 4. <a id="source-4"></a> [Overlays](../../internal/chatui/overlay.go#L443) — `savedNick`, `saveNick`, cards, `requestAttach`, `attachDone`, `attachResolved`; help/settings in the same file.
-5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L575-L1159) — `reconnect`, `loadAgents`, `resolveAttachWith`, `chatAttacher`.
+5. <a id="source-5"></a> [Host chat view](../../cmd/yoloctl/chat_view.go#L575-L1155) — `reconnect`, `loadAgents`, `resolveAttachFrom`, `chatAttacher`.
 6. <a id="source-6"></a> [Tab requests](../../internal/termio/tabrequest.go#L40-L270) — chat guard fields, `ValidateChat`, `ChatAttachArgs`.
 7. <a id="source-7"></a> [TUI requests](../../internal/tui/tab_requests.go#L1) — `tabRequestHandler`, `handleTabRequest`; `tab_requests_test.go`.
 8. <a id="source-8"></a> [Interaction regressions](../../internal/chatui/polish_test.go#L1) — selection, attach, reconnect, presence, scroll.
@@ -110,7 +110,7 @@ lock. [5](#source-5) [13](#source-13) [14](#source-14)
 10. <a id="source-10"></a> [Host forwarding](../../internal/tui/microfix_ui_test.go#L135) — `TestChatCtrlPForwardsThroughHostInput`.
 11. <a id="source-11"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.
 12. <a id="source-12"></a> [Lookup regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — bound and recheck.
-13. <a id="source-13"></a> [Attach lock wait](../../internal/spacelock/lock.go#L30-L73) — `AcquireWithWait`; the notice in cmd/yoloctl/space_operation.go L25-L32; the lookup in `callChatAttachTarget` (chat.go L122) and `resolveAttach` and `resolveAttachWith` (chat_view.go L1004 and L1041).
+13. <a id="source-13"></a> [Attach lock wait](../../internal/spacelock/lock.go#L30-L61) — `AcquireWithWait`; the notice in cmd/yoloctl/space_operation.go L25-L32; the lookup in `resolveAttach`, `resolveAttachLookup` and `resolveAttachFrom` (chat_view.go L1004, L1033 and L1041), which calls the controller through `chatAttachTargetCall` (L1029).
 14. <a id="source-14"></a> [Opt-in live lookup](../../cmd/yoloctl/chat_attach_lock_live_test.go#L54) — `TestLiveChatAttachTargetAnswersWhileSpaceLockIsHeld`; run recipe in scripts/smoke/README.md.
 15. <a id="source-15"></a> [Nickname refresh](../../internal/chatui/overlay.go#L83-L90) — `refreshParticipantLabels` and suggest.go `refreshOpenSuggest` (L164–L192), called by `SessionMsg` (model.go L1151–L1192) and `catalog` (channels.go L482–L513); `TestNicknameSaveReconnectRefreshesOpenLabels` and `TestCatalogRenameRefreshesOpenCardAndSuggestions` in nickname_display_test.go; retained names in presence.go `observeMembers` and `addPresence`; the host reconnect in cmd/yoloctl/chat_view.go `reconnect` and chat_open.go `inspectOrEnsureChat`.
 16. <a id="source-16"></a> [Scrolling regressions](../../internal/chatui/participants_scroll_test.go#L1) — `TestParticipantsScrollInsteadOfShrinking`, `TestParticipantsFitWithoutScrolling`, `TestParticipantsTinyPanelWithChannelRail`, `TestParticipantsPageKeysNeverSkip`: many participants at small heights, side panel and overlay, rail-squeezed panels, gap-free paging.

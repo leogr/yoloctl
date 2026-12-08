@@ -88,13 +88,13 @@ break, a join and dock drags.
 
 1. <a id="source-1"></a> [Empty pane](../../internal/tui/placeholder.go#L1-L102) — `openPlaceholder`, `fillPlaceholder`, `inChooser`, `syncPlaceholder`, `placeholderRows`.
 2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L304-L480) — `Pane.Empty` at L65; `Layout.Empty`, `Replace`, `barButtons` at L761, `barSegs`, `Drop`, `DropAt`, `SetDrop`, `ShownDrop`, `Drop.rect`.
-3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L2077-L2174) — `View`, `hostCursor` (L2290); `handleKey` (L1620), `handleChromeClick` (L1500), paste in `Update` (L1379).
+3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L2068-L2165) — `View`, `hostCursor` (L2281); `handleKey` (L1611), `handleChromeClick` (L1491), paste in `Update` (L1370).
 4. <a id="source-4"></a> [Pane keys](../../internal/tui/pane_prefix.go#L406-L480) — `splitAct`, the `!` and `j` rows of `paneKeys`.
 5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L71-L110) — `handleTabRequest`; `dispatch` in tui.go.
 6. <a id="source-6"></a> [Session paths](../../internal/tui/frames.go#L20-L212) — `eachSession`, `tabFrame`, `scroller`, `syncFocus`; guards in selection, mouse and geometry files.
 7. <a id="source-7"></a> [Graft](../../internal/tui/panes/layout.go#L336-L403) — `CanGraft`, `Graft`, `graft`, `fits`.
 8. <a id="source-8"></a> [Tab moves](../../internal/tui/tabs/tabs.go#L32-L256) — `Join`, `CanJoin`, `Break`, `ClosePane`, `Tab.Title`; `tabExitMsg` in tui.go.
-9. <a id="source-9"></a> [Join picker](../../internal/tui/tab_picker.go#L47-L250) — `openJoinPicker`, `checkPicker`, `pickerOverlay`, `pickTab`; `joinTab`, `canJoin`, `breakPane` in placeholder.go (L105-L175); `popup.Dimmed`.
+9. <a id="source-9"></a> [Join picker](../../internal/tui/tab_picker.go#L47-L242) — `openJoinPicker`, `checkPicker`, `pickerOverlay`, `pickTab`; `joinTab`, `canJoin`, `breakPane` in placeholder.go (L105-L175); `popup.Dimmed`.
 10. <a id="source-10"></a> [Dock and swap gestures](../../internal/tui/chrome_gestures.go#L120-L327) — `chromeMotion`, `dockTarget`, `dockMotion`, `dockRelease`, `endDock`, `swapTarget`, `swapMotion`, `swapRelease`, `cancelChrome`; `endedButtonAt` in reattach.go (L218-L228); the reversed label in `tabStrip`.
 11. <a id="source-11"></a> [Drop drawing](../../internal/tui/panes/compose.go#L43-L158) — `drawDrop`, the orange target border in `Compose`.
 12. <a id="source-12"></a> [Layout tests](../../internal/tui/panes/move_test.go#L1-L220) — graft, replace, drop (whole drop in `TestComposeDrop`) and bar tests; goldens `drop-tint`, `drop-hatch`; `TestSwapAnyTwoPanes` in layout_test.go.

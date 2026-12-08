@@ -432,3 +432,6 @@ func TestCommandCardAfterATable(t *testing.T) {
 		}
 	}
 }
+
+// CommandFences is commandFences without a display transform.
+func CommandFences(raw string) []CommandFence { return commandFences(raw, nil) }

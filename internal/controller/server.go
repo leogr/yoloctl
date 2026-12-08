@@ -257,10 +257,6 @@ func (s *Server) reopenLocked() error {
 	return nil
 }
 
-func (s *Server) admit(req Request, principal Principal, mutates bool) (func(), *Receipt, error) {
-	return s.admitOperation(req, principal, Operation{Mutates: mutates})
-}
-
 func (s *Server) admitOperation(req Request, principal Principal, operation Operation) (func(), *Receipt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -80,5 +80,5 @@ narrow sizes, the idle legend and standalone. PTY tests skip without `fs.pty.all
 4. <a id="source-4"></a> [Key table](../../internal/tui/pane_prefix.go#L371) — `paneBinding`, `paneKeys`, `splitAct`; disarm calls in `Update` and `handleMouse`.
 5. <a id="source-5"></a> [Layout](../../internal/tui/panes/layout.go#L624-L720) — `FocusNext`, `SwapFocused` through `Swap`, `ResizeFocused`; `fits` at L962.
 6. <a id="source-6"></a> [Prefix tests](../../internal/tui/pane_prefix_test.go#L1-L971) — `TestConsumedKeysStayConsumedThroughRepeatAndRelease`, `TestResizeRepeatWindow`, `TestOverlaysFollowTheRenderedLayout`, `TestPaneKeyTableIsTheMapping` and others.
-7. <a id="source-7"></a> [Tab picker](../../internal/tui/tab_picker.go#L1-L273) — `tabPicker`, `checkPicker`, `pickerOverlay`, `pickerLayout`, `pickerKey`, `pickerClick`.
+7. <a id="source-7"></a> [Tab picker](../../internal/tui/tab_picker.go#L1-L265) — `tabPicker`, `checkPicker`, `pickerOverlay`, `pickerKey`, `pickerClick`.
 8. <a id="source-8"></a> [Layout and input tests](../../internal/tui/panes/layout_test.go#L129-L176) — `TestKeyboardResizeKeepsNestedMinimum`, `TestFocusNextAndSwap`; `TestPrefixPaneKeys` in pane_input_test.go.

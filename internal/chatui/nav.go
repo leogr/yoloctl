@@ -102,16 +102,6 @@ func (m *Model) chipsWidth(chips []navChip) int {
 	return n
 }
 
-// rowLinksTo reports whether the row draws a link to message id.
-func rowLinksTo(r transcriptRow, id string) bool {
-	for _, run := range r.runs {
-		if isLinkTo(run, id) {
-			return true
-		}
-	}
-	return false
-}
-
 func isLinkTo(r run, id string) bool {
 	return (r.Act.Kind == actRef || r.Act.Kind == actReply) && r.Act.Value == id
 }
