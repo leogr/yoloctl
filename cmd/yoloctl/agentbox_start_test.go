@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/browserbridge"
@@ -153,7 +156,7 @@ case "$*" in
   *'sudo cat'*) cat "$START_TEST_FIXTURE/policy.yaml" ;;
   *'binary=/opt/openshell/bin/openshell-sandbox'*'sha256sum --check --status'*) exit 0 ;;
   *'nerdctl start ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*) touch "$START_TEST_FIXTURE/started" ;;
-  *' test -w '*|*'sudo mkdir -p '*|*'sudo rm -rf '*|*'sudo python3 -c '*|*'systemctl list-units'*) exit 0 ;;
+  *' test -w '*|*'sudo mkdir -p '*|*'sudo rm -rf '*|*'systemctl list-units'*) exit 0 ;;
   *) exit 42 ;;
 esac
 `
@@ -174,7 +177,20 @@ esac
 	}
 	restoreFirst := legacyRuntimeFirst
 	legacyRuntimeFirst = func(context.Context, *container.Client, string, string) error { return nil }
-	t.Cleanup(func() { prepareNativeExistingStart, legacyRuntimeFirst = restore, restoreFirst })
+	// The readiness wait runs only in the space controller; it reports ready
+	// and records the wait.
+	restoreReady := agentbox.WaitForSandboxSocketFn
+	agentbox.WaitForSandboxSocketFn = func(ctx context.Context, _, name string, _ time.Duration) error {
+		calls, err := os.OpenFile(filepath.Join(bin, "calls"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(calls, "sandbox readiness %s\n", name)
+		return errors.Join(err, calls.Close(), ctx.Err())
+	}
+	t.Cleanup(func() {
+		prepareNativeExistingStart, legacyRuntimeFirst, agentbox.WaitForSandboxSocketFn = restore, restoreFirst, restoreReady
+	})
 	return filepath.Join(bin, "calls")
 }
 

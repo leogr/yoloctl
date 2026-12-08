@@ -402,7 +402,7 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := operator.RemoveBox(c.Name, endpoint.Incarnation); err != nil {
 		return fmt.Errorf("retire old operator endpoints: %w", err)
 	}
-	if err := WaitForSandboxSocket(ctx, c.Space, c.Name, SandboxReadyFailSafe); err != nil {
+	if err := WaitForSandboxSocketFn(ctx, c.Space, c.Name, SandboxReadyFailSafe); err != nil {
 		return err
 	}
 	return a.applyPortForwards(ctx, c, c.Ports)

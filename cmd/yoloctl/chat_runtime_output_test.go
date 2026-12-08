@@ -305,7 +305,7 @@ case "$*" in
   *'sudo tee '*) cat >/dev/null ;;
   *'tar -xf -'*) cat >/dev/null ;;
   *'sudo socat '*) exit 1 ;;
-  *' test -w '*|*'sudo mkdir -p '*|*' mkdir -p '*|*'sudo chmod '*|*'sudo chown '*|*'sudo rm -rf '*|*' rm -rf '*|*'sudo python3 -c '*|*'systemctl '*|*'buildctl debug workers'*) exit 0 ;;
+  *' test -w '*|*'sudo mkdir -p '*|*' mkdir -p '*|*'sudo chmod '*|*'sudo chown '*|*'sudo rm -rf '*|*' rm -rf '*|*'systemctl '*|*'buildctl debug workers'*) exit 0 ;;
   *) printf 'unexpected fixture command: %%s\n' "$*" >&2; exit 42 ;;
 esac
 `, strings.Repeat("a", 64), strings.Repeat("a", 64), budget.Max)

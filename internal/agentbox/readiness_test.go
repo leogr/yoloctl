@@ -12,46 +12,66 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-// Only the Lima transport and privileged path are substituted: the production
-// guest probe runs against real Unix sockets, including a stale socket inode.
+// nativeReadiness reports whether this process may drive the readiness wait.
+// The wait runs only in the space controller, whose context is installed once
+// per process, so the calling test re-runs itself in a child that has it and
+// keeps it out of the rest of the package's host tests.
+func nativeReadiness(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv("YOLOCTL_TEST_NATIVE_READINESS") != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), "YOLOCTL_TEST_NATIVE_READINESS=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("native readiness fixture: %v\n%s", err, out)
+		}
+		return false
+	}
+	disk := t.TempDir()
+	if err := spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "ready", DiskID: strings.Repeat("a", 32), DiskUUID: "fixture", DiskMount: disk, ConfigDir: filepath.Join(disk, "config"), CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(disk, "host"), UID: 1000, GID: 1000, Bundle: "fixture", Generation: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	return true
+}
+
+// Only the container inspection is substituted: the production probe runs
+// against real Unix sockets, including a stale socket inode.
 func readinessSocket(t *testing.T) string {
 	t.Helper()
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 required for guest readiness probe")
-	}
 	// Keep below sockaddr_un's path limit even with long test names on macOS.
 	dir, err := os.MkdirTemp("", "yolo-ready-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	socketPath := filepath.Join(dir, "ssh.sock")
 	script := `#!/bin/sh
 set -eu
-if [ "$5" = nerdctl ]; then
-    [ "$6" = inspect ] && [ "$7" = --format ] && [ "$8" = '{{json .State}}' ] && [ "$9" = coder ]
-    if [ "${YOLOCTL_TEST_INSPECT_HANG:-0}" = 1 ]; then exec sleep 30; fi
-    if [ -n "${YOLOCTL_TEST_EXIT_OBSERVED:-}" ]; then : > "$YOLOCTL_TEST_EXIT_OBSERVED"; fi
-    printf '%s\n' "${YOLOCTL_TEST_CONTAINER_STATE:-}"
-    exit 0
-fi
-[ "$#" = 8 ]
-[ "$1" = shell ] && [ "$2" = yolo-ready ] && [ "$3" = -- ]
-[ "$4" = sudo ] && [ "$5" = python3 ] && [ "$6" = -c ]
-[ "$8" = /run/yoloctl/coder/ssh.sock ]
-if [ "${YOLOCTL_TEST_HANG:-0}" = 1 ]; then exec sleep 30; fi
-if [ -n "${YOLOCTL_TEST_EXIT_OBSERVED:-}" ] && [ -f "$YOLOCTL_TEST_EXIT_OBSERVED" ]; then exit 0; fi
-exec python3 -c 'import os,sys,time; time.sleep(float(os.environ.get("YOLOCTL_TEST_TRANSPORT_DELAY", "0"))); code=sys.argv.pop(1); exec(code)' "$7" "$YOLOCTL_TEST_SOCKET"
+[ "$#" = 4 ]
+[ "$1" = inspect ] && [ "$2" = --format ] && [ "$3" = '{{json .State}}' ] && [ "$4" = coder ]
+if [ "${YOLOCTL_TEST_INSPECT_HANG:-0}" = 1 ]; then exec sleep 30; fi
+if [ -n "${YOLOCTL_TEST_EXIT_OBSERVED:-}" ]; then : > "$YOLOCTL_TEST_EXIT_OBSERVED"; fi
+printf '%s\n' "${YOLOCTL_TEST_CONTAINER_STATE:-}"
 `
-	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "nerdctl"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("YOLOCTL_TEST_SOCKET", socketPath)
-	t.Setenv("YOLOCTL_TEST_HANG", "0")
-	return socketPath
+	return filepath.Join(dir, "ssh.sock")
+}
+
+// waitReady is the wait as the controller runs it, on the fixture's socket.
+func waitReady(ctx context.Context, path string, timeout time.Duration) error {
+	return waitForSandboxSocket(ctx, "ready", "coder", path, timeout)
+}
+
+func TestSandboxReadinessRequiresSpaceController(t *testing.T) {
+	err := WaitForSandboxSocket(t.Context(), "ready", "coder", readinessWait)
+	if err == nil || !strings.Contains(err.Error(), "requires the native space controller") {
+		t.Fatalf("readiness ran outside the space controller: %v", err)
+	}
 }
 
 func readinessListener(t *testing.T, path string, handle func(net.Conn)) *net.UnixListener {
@@ -81,6 +101,9 @@ func readinessListener(t *testing.T, path string, handle func(net.Conn)) *net.Un
 }
 
 func TestSandboxReadinessRejectsStaleSocket(t *testing.T) {
+	if !nativeReadiness(t) {
+		return
+	}
 	path := readinessSocket(t)
 	ln := readinessListener(t, path, func(net.Conn) {})
 	ln.SetUnlinkOnClose(false)
@@ -89,7 +112,7 @@ func TestSandboxReadinessRejectsStaleSocket(t *testing.T) {
 	if err != nil || info.Mode()&os.ModeSocket == 0 {
 		t.Fatalf("expected a stale socket inode: %v", err)
 	}
-	err = WaitForSandboxSocket(context.Background(), "ready", "coder", 300*time.Millisecond)
+	err = waitReady(context.Background(), path, 300*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("stale socket treated as ready: %v", err)
 	}
@@ -103,12 +126,15 @@ func TestSandboxReadinessRejectsStaleSocket(t *testing.T) {
 		_, _ = io.WriteString(conn, "SSH-2.0-test-supervisor\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	if err := WaitForSandboxSocket(context.Background(), "ready", "coder", readinessWait); err != nil {
+	if err := waitReady(context.Background(), path, readinessWait); err != nil {
 		t.Fatalf("replacement listener never became ready: %v", err)
 	}
 }
 
 func TestSandboxReadinessRequiresSSHGreeting(t *testing.T) {
+	if !nativeReadiness(t) {
+		return
+	}
 	for _, mode := range []string{"missing", "silent", "wrong-protocol", "incomplete"} {
 		t.Run(mode, func(t *testing.T) {
 			path := readinessSocket(t)
@@ -123,7 +149,7 @@ func TestSandboxReadinessRequiresSSHGreeting(t *testing.T) {
 					_, _ = io.Copy(io.Discard, conn)
 				})
 			}
-			err := WaitForSandboxSocket(context.Background(), "ready", "coder", 300*time.Millisecond)
+			err := waitReady(context.Background(), path, 300*time.Millisecond)
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("%s endpoint treated as ready: %v", mode, err)
 			}
@@ -137,6 +163,9 @@ func TestSandboxReadinessRequiresSSHGreeting(t *testing.T) {
 const readinessWait = 2 * time.Minute
 
 func TestSandboxReadinessRetriesUntilSupervisorAnswers(t *testing.T) {
+	if !nativeReadiness(t) {
+		return
+	}
 	path := readinessSocket(t)
 	var attempts atomic.Int32
 	readinessListener(t, path, func(conn net.Conn) {
@@ -146,7 +175,7 @@ func TestSandboxReadinessRetriesUntilSupervisorAnswers(t *testing.T) {
 		_, _ = io.WriteString(conn, "SSH-2.0-test-supervisor\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	if err := WaitForSandboxSocket(context.Background(), "ready", "coder", readinessWait); err != nil {
+	if err := waitReady(context.Background(), path, readinessWait); err != nil {
 		t.Fatal(err)
 	}
 	if got := attempts.Load(); got < 2 {
@@ -154,11 +183,15 @@ func TestSandboxReadinessRetriesUntilSupervisorAnswers(t *testing.T) {
 	}
 }
 
-func TestSandboxReadinessBoundsHungTransport(t *testing.T) {
+func TestSandboxReadinessBoundsSilentSupervisor(t *testing.T) {
+	if !nativeReadiness(t) {
+		return
+	}
 	for _, mode := range []string{"timeout", "canceled"} {
 		t.Run(mode, func(t *testing.T) {
-			readinessSocket(t)
-			t.Setenv("YOLOCTL_TEST_HANG", "1")
+			path := readinessSocket(t)
+			// The supervisor accepts every connection and never answers.
+			readinessListener(t, path, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			want := context.DeadlineExceeded
@@ -168,38 +201,37 @@ func TestSandboxReadinessBoundsHungTransport(t *testing.T) {
 				want = context.Canceled
 			}
 			started := time.Now()
-			err := WaitForSandboxSocket(ctx, "ready", "coder", 300*time.Millisecond)
+			err := waitReady(ctx, path, 300*time.Millisecond)
 			if !errors.Is(err, want) {
 				t.Fatalf("got %v, want %v", err, want)
 			}
 			if elapsed := time.Since(started); elapsed > 3*time.Second {
-				t.Fatalf("hung transport escaped deadline: %s", elapsed)
+				t.Fatalf("silent supervisor escaped deadline: %s", elapsed)
 			}
 		})
 	}
 }
 
-func TestSandboxReadinessAllowsColdTransport(t *testing.T) {
+func TestSandboxReadinessReportsContainerExit(t *testing.T) {
+	if !nativeReadiness(t) {
+		return
+	}
 	path := readinessSocket(t)
-	t.Setenv("YOLOCTL_TEST_TRANSPORT_DELAY", "2.2")
+	observed := filepath.Join(t.TempDir(), "exit-observed")
+	t.Setenv("YOLOCTL_TEST_CONTAINER_STATE", `{"Status":"exited","Running":false,"ExitCode":3}`)
+	t.Setenv("YOLOCTL_TEST_EXIT_OBSERVED", observed)
+	// A probe after the first definite exit would now report readiness. The
+	// inspected exit must win before the poller can make that request.
 	readinessListener(t, path, func(conn net.Conn) {
+		if _, err := os.Stat(observed); err != nil {
+			return
+		}
 		_, _ = io.WriteString(conn, "SSH-2.0-test-supervisor\r\n")
 		_, _ = io.Copy(io.Discard, conn)
 	})
-	if err := WaitForSandboxSocket(t.Context(), "ready", "coder", readinessWait); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestSandboxReadinessReportsContainerExit(t *testing.T) {
-	readinessSocket(t)
-	t.Setenv("YOLOCTL_TEST_CONTAINER_STATE", `{"Status":"exited","Running":false,"ExitCode":3}`)
-	// A probe after the first definite exit would now report readiness. The
-	// inspected exit must win before the poller can make that request.
-	t.Setenv("YOLOCTL_TEST_EXIT_OBSERVED", filepath.Join(t.TempDir(), "exit-observed"))
 	ctx, cancel := context.WithTimeout(t.Context(), readinessWait)
 	defer cancel()
-	err := WaitForSandboxSocket(ctx, "ready", "coder", readinessWait)
+	err := waitReady(ctx, path, readinessWait)
 	if ctx.Err() != nil {
 		t.Fatalf("waited for socket timeout after container exit: %v", ctx.Err())
 	}
@@ -210,11 +242,14 @@ func TestSandboxReadinessReportsContainerExit(t *testing.T) {
 }
 
 func TestSandboxReadinessDoesNotInferExitFromUncertainState(t *testing.T) {
+	if !nativeReadiness(t) {
+		return
+	}
 	for _, state := range []string{"", "invalid", `{}`, `{"Status":"exited"}`, `{"Status":"created","ExitCode":0}`, `{"Status":"running","Running":true,"ExitCode":0}`} {
 		t.Run(state, func(t *testing.T) {
-			readinessSocket(t)
+			path := readinessSocket(t)
 			t.Setenv("YOLOCTL_TEST_CONTAINER_STATE", state)
-			err := WaitForSandboxSocket(t.Context(), "ready", "coder", 200*time.Millisecond)
+			err := waitReady(t.Context(), path, 200*time.Millisecond)
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("uncertain state reported as exit: %v", err)
 			}
@@ -223,10 +258,13 @@ func TestSandboxReadinessDoesNotInferExitFromUncertainState(t *testing.T) {
 }
 
 func TestSandboxReadinessBoundsHungInspect(t *testing.T) {
-	readinessSocket(t)
+	if !nativeReadiness(t) {
+		return
+	}
+	path := readinessSocket(t)
 	t.Setenv("YOLOCTL_TEST_INSPECT_HANG", "1")
 	start := time.Now()
-	err := WaitForSandboxSocket(t.Context(), "ready", "coder", 300*time.Millisecond)
+	err := waitReady(t.Context(), path, 300*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 3*time.Second {
 		t.Fatalf("inspect escaped readiness deadline: %v", err)
 	}

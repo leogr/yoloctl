@@ -111,7 +111,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L87) — `Stop` (today's mode) and `StopRetiring`, `StopRuntimeForResult` and `ResultLeftover`.
 6. <a id="source-6"></a> [cmd/yoloctl/box_stop_result_test.go](../../cmd/yoloctl/box_stop_result_test.go#L61) — stop step failures, lost replies, reads, absent/exited, start leftovers and rollback.
 7. <a id="source-7"></a> [internal/agentbox/openshell_stop_endpoint_linux_test.go](../../internal/agentbox/openshell_stop_endpoint_linux_test.go#L52) — endpoint kept unless every check holds.
-8. <a id="source-8"></a> [cmd/yoloctl/agentbox_start_test.go](../../cmd/yoloctl/agentbox_start_test.go#L25) — `TestBoxStartAndRestartPreserveExistingContainer`: start rollback, restart unchanged.
+8. <a id="source-8"></a> [cmd/yoloctl/agentbox_start_test.go](../../cmd/yoloctl/agentbox_start_test.go#L28) — `TestBoxStartAndRestartPreserveExistingContainer`: start rollback, restart unchanged.
 9. <a id="source-9"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L79-L185) — `interrupt`, `terminal`.
 10. <a id="source-10"></a> [internal/controller/server.go](../../internal/controller/server.go#L1080-L1087) — finalization exit state; interruption text in observation.go; `explainOutcome` in holds.go.
 11. <a id="source-11"></a> [internal/controller/interrupted_test.go](../../internal/controller/interrupted_test.go#L13) — classification, holds and reservations.
