@@ -64,12 +64,22 @@ func HostProgramsReady(details *container.Details) HostPrograms {
 // ChatRelayAvailable checks only the inspected chat server's mount. A box
 // from before program sets has no mount; a conflicting mount is an error.
 func ChatRelayAvailable(details *container.Details) (bool, error) {
+	return chatServerProgram(details, browserbridge.HasRelay)
+}
+
+// ChatClientLaunchAvailable is read like ChatRelayAvailable: a chat server
+// whose bound set predates the launcher keeps the Python launcher.
+func ChatClientLaunchAvailable(details *container.Details) (bool, error) {
+	return chatServerProgram(details, browserbridge.HasChatClientLaunch)
+}
+
+func chatServerProgram(details *container.Details, has func(string) (bool, error)) (bool, error) {
 	if details == nil {
 		return false, fmt.Errorf("chat server inspection unavailable")
 	}
 	source := browserMountSource(details)
 	if source != "" {
-		return browserbridge.HasRelay(source)
+		return has(source)
 	}
 	for _, mount := range details.Mounts {
 		if chatTargetsOverlap(path.Clean(mount.Destination), browserbridge.Mount) {

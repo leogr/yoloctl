@@ -68,6 +68,13 @@ func HasRelay(source string) (bool, error) {
 	return info.Relay != "", err
 }
 
+// HasChatClientLaunch distinguishes a verified older set, whose chat server
+// keeps the Python launcher, from an unreadable or damaged set.
+func HasChatClientLaunch(source string) (bool, error) {
+	info, err := readBoundPeers(source)
+	return info.ChatClientLaunch != "", err
+}
+
 func readBoundPeers(source string) (artifact, error) {
 	if !IsSource(source) || !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
 		return artifact{}, errors.New("browser peers require a managed bound set and the native root controller")
@@ -126,6 +133,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 	}
 	if info.AgyLaunch != "" {
 		if err := verifyPeerHash(fd, agyName, info.AgyLaunch, uid, gid); err != nil {
+			return artifact{}, err
+		}
+	}
+	if info.ChatClientLaunch != "" {
+		if err := verifyPeerHash(fd, chatLaunchName, info.ChatClientLaunch, uid, gid); err != nil {
 			return artifact{}, err
 		}
 	}
@@ -205,6 +217,9 @@ func (p pair) members() []member {
 	}
 	if len(p.agy) != 0 {
 		members = append(members, member{agyName, 0o555, p.agy})
+	}
+	if len(p.chatLaunch) != 0 {
+		members = append(members, member{chatLaunchName, 0o555, p.chatLaunch})
 	}
 	if len(p.relay) != 0 {
 		members = append(members, member{relayName, 0o555, p.relay})

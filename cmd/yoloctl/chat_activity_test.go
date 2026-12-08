@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/container"
@@ -131,7 +132,7 @@ func TestChatServiceStreamOptInFollowsTheGuest(t *testing.T) {
 				}
 				return nil
 			}
-			err := c.runChatServiceClient(t.Context(), chatstream.ClientArgv(managedChatPython, client, config, "person", false, test.system), nil, io.Discard, io.Discard)
+			err := c.runChatServiceClient(t.Context(), chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", false, test.system), nil, io.Discard, io.Discard)
 			if asked != test.asked || ran != test.ran || (err != nil) != (test.queryErr != nil) {
 				t.Fatalf("asked %v ran %v err %v", asked, ran, err)
 			}
@@ -148,7 +149,7 @@ func TestChatServiceTranslatesBothStreamForms(t *testing.T) {
 	const config = managedchat.HumanMount + "/client.toml"
 	for _, system := range []bool{false, true} {
 		want := vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", SystemMessages: system}
-		got, err := chatServiceClientOperation(chatstream.ClientArgv(managedChatPython, client, config, "person", false, system))
+		got, err := chatServiceClientOperation(chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", false, system))
 		if err != nil || got != want {
 			t.Fatalf("system=%v: %+v %v", system, got, err)
 		}
@@ -158,10 +159,10 @@ func TestChatServiceTranslatesBothStreamForms(t *testing.T) {
 			t.Fatalf("system=%v: %s %v", system, raw, err)
 		}
 	}
-	other := chatstream.ClientArgv(managedChatPython, client, config, "person", false, true)
-	other[8] = "--unconfined"
+	other := chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", false, true)
+	other[5] = "--unconfined"
 	if _, err := chatServiceClientOperation(other); err == nil {
-		t.Fatal("another ninth argument was translated")
+		t.Fatal("another sixth argument was translated")
 	}
 }
 

@@ -21,7 +21,9 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/"+NativeReleaseInstallName] = &fstest.MapFile{Data: installer}
 		relay := []byte("relay for " + arch)
 		files["embedded/"+arch+"/"+relayName] = &fstest.MapFile{Data: relay}
-		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), Relay: digest(relay), NativeReleaseInstall: digest(installer)}
+		chatLaunch := []byte("chat client launcher for " + arch)
+		files["embedded/"+arch+"/"+chatLaunchName] = &fstest.MapFile{Data: chatLaunch}
+		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), Relay: digest(relay), ChatClientLaunch: digest(chatLaunch), NativeReleaseInstall: digest(installer)}
 	}
 	image := []byte("image-paste for amd64")
 	info := artifacts["amd64"]
@@ -58,6 +60,15 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		t.Fatal("accepted an agy launcher from the other architecture")
 	}
 	files["embedded/arm64/"+agyName] = launcher
+	if string(first.chatLaunch) != "chat client launcher for amd64" || string(second.chatLaunch) != "chat client launcher for arm64" {
+		t.Fatalf("chat client launcher selection: %q, %q", first.chatLaunch, second.chatLaunch)
+	}
+	chatLaunch := files["embedded/arm64/"+chatLaunchName]
+	files["embedded/arm64/"+chatLaunchName] = files["embedded/amd64/"+chatLaunchName]
+	if _, err := readPair(files, "arm64"); err == nil {
+		t.Fatal("accepted a chat client launcher from the other architecture")
+	}
+	files["embedded/arm64/"+chatLaunchName] = chatLaunch
 	files["embedded/amd64/"+relayName], files["embedded/arm64/"+relayName] = files["embedded/arm64/"+relayName], files["embedded/amd64/"+relayName]
 	if _, err := readPair(files, "amd64"); err == nil {
 		t.Fatal("accepted relay from other architecture")

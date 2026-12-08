@@ -65,7 +65,7 @@ jobs:
       - run: go vet ./...
       - run: make test
       - if: runner.os == 'Linux'
-        run: make test-openshell-handoff test-browser-bridge test-agent-observe test-agy-launch
+        run: make test-openshell-handoff test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch
 
   lint:
     runs-on: ubuntu-latest

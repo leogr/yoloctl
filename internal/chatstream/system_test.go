@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -192,44 +191,39 @@ func TestSystemRecordsInTheChannelDriver(t *testing.T) {
 }
 
 // The launcher adds the client's opt-in only when asked, and refuses any
-// other fifth argument.
+// other opt-in argument.
 func TestClientLauncherAddsTheSystemOptInOnlyWhenAsked(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the launcher's inherited /proc/self/fd descriptor is Linux-only")
-	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is unavailable")
-	}
-	dir := t.TempDir()
-	published := filepath.Join(dir, "client.toml")
-	if err := os.WriteFile(published, []byte("account = \"mhuman\"\nnick = \"leogr\"\ntoken_file = \"token\"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	fake := filepath.Join(dir, "airc")
-	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	run := func(argv []string) ([]string, error) {
-		out, err := exec.Command(python, argv[1:]...).Output()
-		return strings.Fields(string(out)), err
-	}
-	plain := ClientArgv(python, fake, published, "leogr", false, false)
-	system := ClientArgv(python, fake, published, "leogr", false, true)
-	if len(plain) != 8 || len(system) != 9 || system[8] != SystemFeature || !slices.Equal(system[:8], plain) {
-		t.Fatalf("%q %q", plain, system)
-	}
-	got, err := run(plain)
-	if err != nil || slices.Contains(got, "--system-messages") || got[len(got)-1] != "2" {
-		t.Fatalf("%q %v", got, err)
-	}
-	got, err = run(system)
-	if err != nil || got[len(got)-1] != "--system-messages" || got[len(got)-3] != "--jsonl" {
-		t.Fatalf("%q %v", got, err)
-	}
-	other := slices.Clone(system)
-	other[8] = "--unconfined"
-	if got, err := run(other); err == nil {
-		t.Fatalf("another opt-in started the client: %q", got)
-	}
+	eachLauncher(t, func(t *testing.T, l testLauncher) {
+		dir := t.TempDir()
+		published := filepath.Join(dir, "client.toml")
+		if err := os.WriteFile(published, []byte("account = \"mhuman\"\nnick = \"leogr\"\ntoken_file = \"token\"\n"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+		fake := filepath.Join(dir, "airc")
+		if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		launch := func(argv []string) ([]string, error) {
+			out, err := exec.Command(argv[0], argv[1:]...).Output()
+			return strings.Fields(string(out)), err
+		}
+		plain := l.argv(fake, published, "leogr", false, false)
+		system := l.argv(fake, published, "leogr", false, true)
+		if len(system) != len(plain)+1 || system[len(plain)] != SystemFeature || !slices.Equal(system[:len(plain)], plain) {
+			t.Fatalf("%q %q", plain, system)
+		}
+		got, err := launch(plain)
+		if err != nil || slices.Contains(got, "--system-messages") || got[len(got)-1] != "2" {
+			t.Fatalf("%q %v", got, err)
+		}
+		got, err = launch(system)
+		if err != nil || got[len(got)-1] != "--system-messages" || got[len(got)-3] != "--jsonl" {
+			t.Fatalf("%q %v", got, err)
+		}
+		other := slices.Clone(system)
+		other[len(plain)] = "--unconfined"
+		if got, err := launch(other); err == nil {
+			t.Fatalf("another opt-in started the client: %q", got)
+		}
+	})
 }

@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -75,7 +76,13 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	if err := releaseSpaceOperation(ctx); err != nil {
 		return err
 	}
-	return relayManagedChatWithExec(ctx, connection.Config, in, out, notice, store, r, header.Nick, takeOver, header.Attachments, system,
+	// system opts the client in to typed SYSTEM records, only when its probe
+	// lists the feature: an older client refuses the flag.
+	argv, err := connection.clientArgv(header.Nick, takeOver, system)
+	if err != nil {
+		return err
+	}
+	return relayManagedChatWithExec(ctx, connection.Config, in, out, notice, store, r, argv, header.Attachments,
 		func(ctx context.Context, _ *agentbox.Config, argv []string, input *os.File, output, errors io.Writer) error {
 			return connection.Run(ctx, argv, input, output, errors)
 		})
@@ -112,10 +119,35 @@ func managedChatFeature(probe []byte, name string) bool {
 	return json.Unmarshal(probe, &features) == nil && features.Has(name)
 }
 
-// managedChatPython runs the stream's fixed client launcher in the server box.
+// managedChatPython runs the embedded Python launcher in a chat server box
+// whose bound program set predates chat-client-launch.
 const managedChatPython = "/usr/bin/python3"
 
-func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, nick string, takeOver, attachments, system bool, exec chatParticipantExec) error {
+const managedChatClient = "/usr/local/bin/airc"
+const managedChatClientConfig = managedchat.HumanMount + "/client.toml"
+
+// chatClientLaunchAvailableFn verifies the inspected chat server's bound set,
+// which only the native root controller can read. Tests replace it.
+var chatClientLaunchAvailableFn = agentbox.ChatClientLaunchAvailable
+
+// clientArgv is the one launch of a human stream's AIRC client, for the stream
+// and the migration probe alike. A service room's arguments are only
+// translated (chatServiceClientOperation). A box room runs the bound set's
+// chat-client-launch, or the embedded Python launcher when the set predates it.
+func (c *managedChatConnection) clientArgv(nick string, takeOver, system bool) ([]string, error) {
+	if c.service == nil {
+		available, err := chatClientLaunchAvailableFn(c.details)
+		if err != nil {
+			return nil, err
+		}
+		if !available {
+			return chatstream.PythonClientArgv(managedChatPython, managedChatClient, managedChatClientConfig, nick, takeOver, system), nil
+		}
+	}
+	return chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, managedChatClient, managedChatClientConfig, nick, takeOver, system), nil
+}
+
+func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, argv []string, attachments bool, exec chatParticipantExec) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	input, err := chatFilterInput(in)
@@ -143,13 +175,11 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 			cancel()
 		}
 	}()
-	// Fixed argv and private config only: no host tokens, process argv secrets,
-	// outer-container exec, shell-side file operations or TCP fallback. The
-	// launcher reads the published config in the confined box and passes AIRC
-	// an anonymous copy that differs only in this connection's nickname.
-	// system opts the client in to typed SYSTEM records, only when its probe
-	// lists the feature: an older client refuses the flag.
-	argv := chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nick, takeOver, system)
+	// Fixed argv (clientArgv) and private config only: no host tokens, process
+	// argv secrets, outer-container exec, shell-side file operations or TCP
+	// fallback. The launcher reads the published config in the confined box
+	// and passes AIRC an anonymous copy that differs only in this connection's
+	// nickname.
 	err = exec(ctx, cfg, argv, filtered, output, notice)
 	// Preserve a filter failure that already ended the client. Once the client
 	// has exited, closing its still-open input is cleanup; the resulting read

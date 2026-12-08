@@ -439,7 +439,10 @@ func verifyMigratedChat(ctx context.Context, space string, store managedchat.Sto
 	defer func() { _ = input.Close(); _ = keepInputOpen.Close() }()
 	read, write := io.Pipe()
 	defer func() { _ = read.Close() }()
-	argv := chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", header.Nick, false, false)
+	argv, err := connection.clientArgv(header.Nick, false, false)
+	if err != nil {
+		return err
+	}
 	done := make(chan error, 1)
 	go func() {
 		err := connection.Run(probe, argv, input, write, notice)

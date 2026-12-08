@@ -17,6 +17,7 @@ IMAGE_PASTE = ROOT / "helpers/image-paste"
 RELAY = ROOT / "helpers/chat-artifact-relay"
 OBSERVE = ROOT / "helpers/agent-observe"
 AGY = ROOT / "helpers/agy-launch"
+CHAT_LAUNCH = ROOT / "helpers/chat-client-launch"
 NATIVE_RELEASE = ROOT / "helpers/native-release-install"
 PACKAGED = ROOT / "internal/browserbridge/embedded"
 PINS = ROOT / "third_party/openshell/pins.json"
@@ -29,7 +30,7 @@ def digest(data):
 
 def source_inputs():
     paths = [CRATE / "build.py", PINS, REMAP]
-    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE, RELAY):
+    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE, RELAY, CHAT_LAUNCH):
         paths.extend([crate / "Cargo.toml", crate / "Cargo.lock", *crate.glob("src/**/*.rs")])
     return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in sorted(paths)}
 
@@ -42,7 +43,8 @@ def build(work, fixture_out=None):
     agy = work / "agy"
     installer = work / "native-release-install"
     for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe),
-                          (AGY, agy), (NATIVE_RELEASE, installer), (RELAY, work / "relay")):
+                          (AGY, agy), (NATIVE_RELEASE, installer), (RELAY, work / "relay"),
+                          (CHAT_LAUNCH, work / "chat-launch")):
         shutil.copytree(crate / "src", staged / "src")
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copyfile(crate / name, staged / name)
@@ -101,8 +103,10 @@ def build(work, fixture_out=None):
         subprocess.run([*build_cmd, "--bin", "agent-observe"],
                        cwd=observe, env=env, stdout=sys.stderr, check=True)
         subprocess.run(build_cmd, cwd=agy, env=env, stdout=sys.stderr, check=True)
+        subprocess.run(build_cmd, cwd=work / "chat-launch", env=env, stdout=sys.stderr, check=True)
         native = (stage / "native-release-install").read_bytes()
         launcher = (stage / "agy-launch").read_bytes()
+        chat_launch = (stage / "chat-client-launch").read_bytes()
         shim, bridge = (stage / "open-url").read_bytes(), (stage / "browser-bridge").read_bytes()
         image = (stage / "image-paste").read_bytes()
         reporter = (stage / "agent-observe").read_bytes()
@@ -114,12 +118,14 @@ def build(work, fixture_out=None):
                                       "chat_artifact_relay_sha256": digest(relay),
                                       "observe_sha256": digest(reporter),
                                       "agy_launch_sha256": digest(launcher),
+                                      "chat_client_launch_sha256": digest(chat_launch),
                                       "native_release_install_sha256": digest(native)}
         payloads[f"{arch}/browser-bridge"] = bridge
         payloads[f"{arch}/open-url"] = shim
         payloads[f"{arch}/image-paste"] = image
         payloads[f"{arch}/agent-observe"] = reporter
         payloads[f"{arch}/agy-launch"] = launcher
+        payloads[f"{arch}/chat-client-launch"] = chat_launch
         payloads[f"{arch}/native-release-install"] = native
     return receipt, payloads
 

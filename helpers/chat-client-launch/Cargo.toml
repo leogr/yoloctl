@@ -1,0 +1,17 @@
+[package]
+name = "chat-client-launch"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+libc = "0.2"
+# Parsing only, into a `toml::Table` (that type needs the `serde` feature); the
+# private copy is written by the launcher. MIT OR Apache-2.0.
+toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+strip = "debuginfo"

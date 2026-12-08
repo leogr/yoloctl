@@ -8,14 +8,18 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"golang.org/x/sys/unix"
 )
 
@@ -81,7 +85,7 @@ func TestChatRelayExitDoesNotWaitForStdin(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				done <- relayManagedChatWithExec(t.Context(), nil, input, io.Discard, io.Discard,
-					managedchat.Store{}, &managedchat.Room{}, "human", false, false, false,
+					managedchat.Store{}, &managedchat.Room{}, nil, false,
 					func(context.Context, *agentbox.Config, []string, *os.File, io.Writer, io.Writer) error {
 						// Let the filter enter its read before the launcher fails.
 						time.Sleep(30 * time.Millisecond)
@@ -114,7 +118,7 @@ func TestChatRelayPreservesFilterFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	err = relayManagedChatWithExec(ctx, nil, input, io.Discard, io.Discard,
-		managedchat.Store{}, &managedchat.Room{}, "human", false, false, false,
+		managedchat.Store{}, &managedchat.Room{}, nil, false,
 		func(ctx context.Context, _ *agentbox.Config, _ []string, _ *os.File, _, _ io.Writer) error {
 			<-ctx.Done()
 			return nil // a clean client exit must not hide the filter's refusal
@@ -136,7 +140,7 @@ func TestChatRelayReportsRefusalBeforeClientEOF(t *testing.T) {
 			t.Fatal(err)
 		}
 		err = relayManagedChatWithExec(t.Context(), nil, input, io.Discard, io.Discard,
-			managedchat.Store{}, &managedchat.Room{}, "human", false, false, false,
+			managedchat.Store{}, &managedchat.Room{}, nil, false,
 			func(_ context.Context, _ *agentbox.Config, _ []string, filtered *os.File, _, _ io.Writer) error {
 				_, err := io.Copy(io.Discard, filtered)
 				return err // nil at EOF: a clean exit caused by the refusal
@@ -165,7 +169,7 @@ func TestChatRelayRefusesOnlyRevokedPinPage(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		err := relayManagedChatWithExec(t.Context(), nil, input, output, io.Discard,
-			store, room, "human", false, false, false,
+			store, room, nil, false,
 			func(_ context.Context, _ *agentbox.Config, _ []string, in *os.File, out io.Writer, _ io.Writer) error {
 				scanner := bufio.NewScanner(in)
 				for scanner.Scan() {
@@ -240,7 +244,7 @@ func TestChatRelayPinReadIdentityChangeEndsStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, forwarded bytes.Buffer
-	err = relayManagedChatWithExec(t.Context(), nil, input, &out, io.Discard, store, &stale, "human", false, false, false,
+	err = relayManagedChatWithExec(t.Context(), nil, input, &out, io.Discard, store, &stale, nil, false,
 		func(_ context.Context, _ *agentbox.Config, _ []string, in *os.File, _, _ io.Writer) error {
 			_, err := io.Copy(&forwarded, in)
 			return err
@@ -278,6 +282,10 @@ func TestChatRelayKeepsPinRefusalAndClientFramesIntact(t *testing.T) {
 // explicit take-over flag launches the same nickname with AIRC's regain. The
 // SSH peer echoes the exec command.
 func TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects(t *testing.T) {
+	// This server's bound set has chat-client-launch.
+	restoreLaunch := chatClientLaunchAvailableFn
+	chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return true, nil }
+	t.Cleanup(func() { chatClientLaunchAvailableFn = restoreLaunch })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newChatConnectionFixture(t)
 	oldStore, oldOpen := nativeChatStoreFn, openManagedChatConnectionFn
@@ -323,7 +331,7 @@ func TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects(t *testing.T)
 			}
 		}
 		launched, _ := io.ReadAll(io.MultiReader(dec.Buffered(), rest))
-		want := remoteCommandString(chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", saved, takeOver, false))
+		want := remoteCommandString(chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", saved, takeOver, false))
 		if got := strings.TrimPrefix(string(launched), "\n"); got != want+"\n" {
 			t.Fatalf("the stream did not launch the fixed client launcher (take-over=%v):\n%s", takeOver, got)
 		}
@@ -411,9 +419,52 @@ func TestChatStreamOptsInToSystemRecordsByTheClientProbe(t *testing.T) {
 			t.Fatalf("%s: system_local %v", tc.name, header.SystemLocal)
 		}
 		launched := buf.String()[dec.InputOffset():]
-		want := remoteCommandString(chatstream.ClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nicks[f.room.Human.ID], false, tc.system))
+		// The fixture server's bound set predates chat-client-launch.
+		want := remoteCommandString(chatstream.PythonClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nicks[f.room.Human.ID], false, tc.system))
 		if got := strings.TrimSpace(launched); got != want {
 			t.Fatalf("%s: launched %q, want %q", tc.name, got, want)
 		}
+	}
+}
+
+// One choice serves the stream and the migration probe: a service room's
+// arguments (only translated) and a box room whose bound set has the program
+// use chat-client-launch; a box room with an older set keeps the Python
+// launcher; an uninspectable server is an error, not a fallback.
+func TestChatClientLaunchFollowsTheServerProgramSet(t *testing.T) {
+	const client, config = "/usr/local/bin/airc", managedchat.HumanMount + "/client.toml"
+	program := chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", true, true)
+	python := chatstream.PythonClientArgv(managedChatPython, client, config, "person", true, true)
+	inspection := errors.New("unreadable set")
+	restore := chatClientLaunchAvailableFn
+	t.Cleanup(func() { chatClientLaunchAvailableFn = restore })
+	for _, tc := range []struct {
+		name      string
+		conn      managedChatConnection
+		available func(*container.Details) (bool, error)
+		want      []string
+		err       error
+	}{
+		{name: "service", conn: managedChatConnection{service: &vmwire.UnitProcess{}}, want: program,
+			available: func(*container.Details) (bool, error) { t.Fatal("a service room inspected a box"); return false, nil }},
+		{name: "box with the program", available: func(*container.Details) (bool, error) { return true, nil }, want: program},
+		{name: "box with an older set", available: func(*container.Details) (bool, error) { return false, nil }, want: python},
+		{name: "unreadable set", available: func(*container.Details) (bool, error) { return false, inspection }, err: inspection},
+		{name: "server without a set", conn: managedChatConnection{details: &container.Details{}}, available: restore, want: python},
+		{name: "uninspected server", available: restore, err: errors.New("chat server inspection unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chatClientLaunchAvailableFn = tc.available
+			got, err := tc.conn.clientArgv("person", true, true)
+			if tc.err != nil {
+				if err == nil || err.Error() != tc.err.Error() || got != nil {
+					t.Fatalf("got %q, %v; want %v", got, err, tc.err)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("got %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }

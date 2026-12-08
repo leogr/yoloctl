@@ -72,10 +72,7 @@ func TestRealAIRCSystemRecordsLiveAndOnAColdPage(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is unavailable")
-	}
+	launcher := testLaunchers(t)[0]
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemFeature) {
 		t.Skip("this AIRC client or server has no " + SystemFeature)
@@ -86,7 +83,7 @@ func TestRealAIRCSystemRecordsLiveAndOnAColdPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := func() *channelStream {
-		argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
+		argv := launcher.argv(filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
 		return f.stream(f.header, exec.Command(argv[0], argv[1:]...))
 	}
 	system := func(e Event) bool {
@@ -121,10 +118,7 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is unavailable")
-	}
+	launcher := testLaunchers(t)[0]
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemLocalFeature) {
 		t.Skip("this AIRC client or server has no " + SystemLocalFeature)
@@ -135,7 +129,7 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	}
 	header := f.header
 	header.SystemLocal = true
-	argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
+	argv := launcher.argv(filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
 	h := f.stream(header, exec.Command(argv[0], argv[1:]...))
 	h.next(t, "initial #space history", func(e Event) bool { return e.Channel == "#space" && e.Kind == "history-latest" })
 	conn, err := net.Dial("unix", filepath.Join(f.dir, "control", "control.sock"))
@@ -167,10 +161,7 @@ func TestRealAIRCOptedInClientKeepsOrdinaryChat(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is unavailable")
-	}
+	launcher := testLaunchers(t)[0]
 	f := newRealChannelFixture(t)
 	if probe, err := exec.Command(filepath.Join(f.bin, "airc"), "features").Output(); err != nil || !strings.Contains(string(probe), `"`+SystemFeature+`"`) {
 		t.Skip("this AIRC client has no " + SystemFeature)
@@ -179,7 +170,7 @@ func TestRealAIRCOptedInClientKeepsOrdinaryChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
+	argv := launcher.argv(filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
 	h := f.stream(f.header, exec.Command(argv[0], argv[1:]...))
 	h.next(t, "connection", func(e Event) bool { return e.Kind == "connection" && e.Connected })
 	p := f.peer("#space")
@@ -202,10 +193,7 @@ func TestRealAIRCUnoptedStreamNeverReceivesSystemRecords(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is unavailable")
-	}
+	launcher := testLaunchers(t)[0]
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemFeature) {
 		t.Skip("this AIRC client or server has no " + SystemFeature)
@@ -218,7 +206,7 @@ func TestRealAIRCUnoptedStreamNeverReceivesSystemRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, false)
+	argv := launcher.argv(filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, false)
 	h := f.stream(f.header, exec.Command(argv[0], argv[1:]...))
 	until := func(what string, match func(Event) bool) Event {
 		return h.next(t, what, func(e Event) bool {

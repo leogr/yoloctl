@@ -89,7 +89,7 @@ AIRC needs a host check. [6](#source-6) [7](#source-7) [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Stream gate](../../cmd/yoloctl/chat_stream.go#L43-L102) — `header.Attachments`, `managedChatAttachments`, `relayManagedChatWithExec`.
+1. <a id="source-1"></a> [Stream gate](../../cmd/yoloctl/chat_stream.go#L44-L109) — `header.Attachments`, `managedChatAttachments`, `relayManagedChatWithExec`.
 2. <a id="source-2"></a> [Attachment grammar](../../internal/chatstream/attachments.go#L1-L122) — `ValidAttach`, `attachmentsFromTags`, `SameAttachments`, `ParseAttachmentRefusal`.
 3. <a id="source-3"></a> [Request allowlist](../../internal/chatstream/protocol.go#L113-L269) — `decodeChannelRequest` attach gate, `FilterChannels`.
 4. <a id="source-4"></a> [Staged composer](../../internal/chatui/staging.go#L1-L281) — `stagedDraft`, `sendStaged`, `imageStaged`, `expire`, `stagedOutcome`, `stagedRefusal`, `publishedAs`, `attachmentText`.

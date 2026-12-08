@@ -5,6 +5,8 @@ const (
 	Mount        = "/opt/yoloctl/box-programs"
 	Command      = Mount + "/browser-bridge"
 	RelayCommand = Mount + "/" + relayName
-	ImageCommand = Mount + "/" + imageName
-	InstallRoot  = "/opt/yoloctl/box-program-sets"
+	// ChatClientLaunchCommand starts a human stream's AIRC client.
+	ChatClientLaunchCommand = Mount + "/" + chatLaunchName
+	ImageCommand            = Mount + "/" + imageName
+	InstallRoot             = "/opt/yoloctl/box-program-sets"
 )

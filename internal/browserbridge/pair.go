@@ -20,6 +20,7 @@ const shimName = "open-url"
 const relayName = "chat-artifact-relay"
 const imageName = "image-paste"
 const agyName = "agy-launch"
+const chatLaunchName = "chat-client-launch"
 
 // NativeReleaseInstallName is the native updater in the mounted program set.
 const NativeReleaseInstallName = "native-release-install"
@@ -37,6 +38,7 @@ type artifact struct {
 	// Observe is absent from a set published before the reporter joined it.
 	Observe              string `json:"observe_sha256,omitempty"`
 	AgyLaunch            string `json:"agy_launch_sha256,omitempty"`
+	ChatClientLaunch     string `json:"chat_client_launch_sha256,omitempty"`
 	NativeReleaseInstall string `json:"native_release_install_sha256,omitempty"`
 }
 
@@ -48,6 +50,7 @@ type pair struct {
 	relay                []byte
 	observe              []byte
 	agy                  []byte
+	chatLaunch           []byte
 	nativeReleaseInstall []byte
 	record               []byte
 }
@@ -94,6 +97,13 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(agy) == 0 || info.AgyLaunch != digest(agy) {
 		return pair{}, errors.New("agy launcher differs from its build receipt")
 	}
+	chatLaunch, err := fs.ReadFile(files, "embedded/"+arch+"/"+chatLaunchName)
+	if err != nil {
+		return pair{}, err
+	}
+	if len(chatLaunch) == 0 || info.ChatClientLaunch != digest(chatLaunch) {
+		return pair{}, errors.New("chat client launcher differs from its build receipt")
+	}
 	installer, err := fs.ReadFile(files, "embedded/"+arch+"/"+NativeReleaseInstallName)
 	if err != nil {
 		return pair{}, err
@@ -108,7 +118,7 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(relay) == 0 || info.Relay != digest(relay) {
 		return pair{}, errors.New("chat artifact relay differs from its build receipt")
 	}
-	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, relay: relay, nativeReleaseInstall: installer, record: record}
+	result := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, chatLaunch: chatLaunch, relay: relay, nativeReleaseInstall: installer, record: record}
 	if info.ImagePaste != "" {
 		result.image, err = fs.ReadFile(files, "embedded/"+arch+"/"+imageName)
 		if err != nil {
@@ -143,6 +153,9 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 	}
 	if info.AgyLaunch != "" && !isDigest(info.AgyLaunch) {
 		return artifact{}, "", errors.New("box program receipt has an invalid agy launcher hash")
+	}
+	if info.ChatClientLaunch != "" && !isDigest(info.ChatClientLaunch) {
+		return artifact{}, "", errors.New("box program receipt has an invalid chat client launcher hash")
 	}
 	if info.Relay != "" && !isDigest(info.Relay) {
 		return artifact{}, "", errors.New("invalid chat artifact relay hash")

@@ -155,7 +155,7 @@ ends the remaining advice walk. [9](#source-9)
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
    [native preparation](../../Makefile#L52-L140), `native-embed` and `browser-embed`;
-   [box program build](../../helpers/browser-bridge/build.py#L37), two browser peers, image-paste and chat relay helpers, the agent reporter, the agy launcher and the native release installer per Linux architecture;
+   [box program build](../../helpers/browser-bridge/build.py#L38), two browser peers, image-paste and chat relay helpers, the agent reporter, the agy launcher and the native release installer per Linux architecture;
    [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
    [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);

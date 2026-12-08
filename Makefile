@@ -224,7 +224,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch
+check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -508,3 +508,18 @@ test-agy-launch:
 		cd helpers/agy-launch && \
 		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CURDIR)/bin/agy-launch-target" cargo test $(BOX_PROGRAM_TEST_BUILD); \
 	else echo "agy launcher tests require Linux"; fi
+
+# The chat client launcher starts a human stream's AIRC client in the chat
+# server box. Its Go tests run this release build, beside the Python launcher
+# while that fallback remains, and compare the two.
+CHAT_CLIENT_LAUNCH_TARGET = $(CURDIR)/bin/chat-client-launch-target
+CHAT_CLIENT_LAUNCH_CARGO = RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CHAT_CLIENT_LAUNCH_TARGET)" cargo
+.PHONY: test-chat-client-launch
+test-chat-client-launch:
+	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		cd helpers/chat-client-launch && \
+		$(CHAT_CLIENT_LAUNCH_CARGO) test $(BOX_PROGRAM_TEST_BUILD) && \
+		$(CHAT_CLIENT_LAUNCH_CARGO) build $(BOX_PROGRAM_TEST_BUILD) --release && \
+		cd ../.. && \
+		YOLOCTL_TEST_CHAT_CLIENT_LAUNCH="$(CHAT_CLIENT_LAUNCH_TARGET)/$(BOX_PROGRAM_MUSL)/release/chat-client-launch" go test $(GOFLAGS) -count=1 -run 'TestClientLauncher|TestRealAIRC' ./internal/chatstream; \
+	else echo "chat client launcher tests require Linux"; fi

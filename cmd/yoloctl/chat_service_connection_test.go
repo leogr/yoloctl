@@ -17,7 +17,7 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	const config = managedchat.HumanMount + "/client.toml"
 	const artifact = "11111111-1111-1111-1111-111111111111"
 	sha := strings.Repeat("a", 64)
-	stream := chatstream.ClientArgv(managedChatPython, client, config, "person", true, false)
+	stream := chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", true, false)
 	upload := []string{client, "artifact", "upload", "--config", config, "--channel", "#space", "--name", "paste-1.png", "--stdin", "--stage"}
 	download := []string{browserbridge.RelayCommand, config, artifact, "6", sha}
 	for _, tc := range []struct {
@@ -40,7 +40,9 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 		}
 	}
 	other := slices.Clone(stream)
-	other[3] = "print(1)"
+	other[0] = "/tmp/launcher"
+	// A service room is never launched through the Python fallback.
+	python := chatstream.PythonClientArgv(managedChatPython, client, config, "person", true, false)
 	upload[10] = "--other"
 	for _, count := range []string{"0", "+1", "01"} {
 		bad := slices.Clone(download)
@@ -53,7 +55,7 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 		t.Fatal("accepted unknown download mode")
 	}
 	download[1] = "/tmp/credentials"
-	for _, args := range [][]string{{client, "features", "--other"}, other, upload, download, {"sh", "-c", "echo"}} {
+	for _, args := range [][]string{{client, "features", "--other"}, other, python, upload, download, {"sh", "-c", "echo"}} {
 		if _, err := chatServiceClientOperation(args); err == nil {
 			t.Fatal("noncanonical argv gained a guest operation")
 		}

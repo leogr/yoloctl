@@ -84,19 +84,19 @@ func (c *managedChatConnection) verifyChatServiceConnection(ctx context.Context,
 	return nil
 }
 
-// The legacy box path already uses these fixed arguments. Translate its
-// operations at this boundary, without carrying argv into the guest.
+// The box path uses these fixed arguments. Translate its operations at this
+// boundary, without carrying argv into the guest.
 func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error) {
 	const client = "/usr/local/bin/airc"
 	const config = managedchat.HumanMount + "/client.toml"
 	if slices.Equal(argv, []string{client, "features"}) {
 		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}, nil
 	}
-	if len(argv) == 8 || len(argv) == 9 {
-		// The ninth argument is the SYSTEM opt-in; runChatServiceClient keeps
+	if (len(argv) == 5 || len(argv) == 6) && argv[0] == browserbridge.ChatClientLaunchCommand {
+		// The sixth argument is the SYSTEM opt-in; runChatServiceClient keeps
 		// it only for a guest that accepts it.
-		nick, takeOver, system := argv[6], argv[7] == "take-over", len(argv) == 9
-		if slices.Equal(argv, chatstream.ClientArgv(managedChatPython, client, config, nick, takeOver, system)) {
+		nick, takeOver, system := argv[3], argv[4] == "take-over", len(argv) == 6
+		if slices.Equal(argv, chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, nick, takeOver, system)) {
 			return vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: nick, TakeOver: takeOver, SystemMessages: system}, nil
 		}
 	}

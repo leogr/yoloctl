@@ -20,10 +20,7 @@ func TestRealAIRCHumanViewTakeOver(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
 	}
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is unavailable")
-	}
+	launcher := testLaunchers(t)[0]
 	f := newRealChannelFixture(t)
 	p := f.peer("#space")
 	human, err := headerHuman(f.header)
@@ -32,7 +29,7 @@ func TestRealAIRCHumanViewTakeOver(t *testing.T) {
 	}
 	view := func(takeOver bool, stderr *bytes.Buffer) *channelStream {
 		t.Helper()
-		argv := ClientArgv(python, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, takeOver, false)
+		argv := launcher.argv(filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, takeOver, false)
 		client := exec.Command(argv[0], argv[1:]...)
 		client.Stderr = stderr
 		return f.stream(f.header, client)

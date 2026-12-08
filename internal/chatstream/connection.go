@@ -35,19 +35,30 @@ const TakeOverFlag = "take-over"
 const RegainFeature = "nick-regain"
 
 // ClientArgv is the fixed confined launch of one human stream's AIRC JSONL v2
-// client: python runs the embedded launcher, which execs airc on a private
-// copy of config with the nickname replaced and, only for takeOver, the
-// same-account regain enabled (client_config.py). system adds the client's
-// typed SYSTEM opt-in (`--system-messages`); pass it only when the client's
-// feature probe lists SystemFeature, since an older client refuses the flag.
-func ClientArgv(python, airc, config, nick string, takeOver, system bool) []string {
+// client: launcher is the box program chat-client-launch, which execs airc on
+// a private copy of config with the nickname replaced and, only for takeOver,
+// the same-account regain enabled. system adds the client's typed SYSTEM
+// opt-in (`--system-messages`); pass it only when the client's feature probe
+// lists SystemFeature, since an older client refuses the flag.
+func ClientArgv(launcher, airc, config, nick string, takeOver, system bool) []string {
+	return append([]string{launcher}, clientArgs(airc, config, nick, takeOver, system)...)
+}
+
+// PythonClientArgv is the same launch through the embedded Python launcher
+// (client_config.py). It remains only for a chat server box whose bound
+// program set predates chat-client-launch.
+func PythonClientArgv(python, airc, config, nick string, takeOver, system bool) []string {
+	return append([]string{python, "-I", "-c", clientConfigScript}, clientArgs(airc, config, nick, takeOver, system)...)
+}
+
+func clientArgs(airc, config, nick string, takeOver, system bool) []string {
 	mode := "join"
 	if takeOver {
 		mode = "take-over"
 	}
-	argv := []string{python, "-I", "-c", clientConfigScript, airc, config, nick, mode}
+	args := []string{airc, config, nick, mode}
 	if system {
-		argv = append(argv, SystemFeature)
+		args = append(args, SystemFeature)
 	}
-	return argv
+	return args
 }
