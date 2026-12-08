@@ -1,7 +1,6 @@
 package openshell
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 
@@ -96,27 +95,4 @@ func loadActivationKey(generationRoot string, record RuntimeRecord) (activationK
 	}
 	copy(key[:], raw)
 	return key, nil
-}
-
-func loadActivationProof(generationRoot string, record RuntimeRecord, namespace namespaceIdentity) (activationProof, []byte, error) {
-	raw, info, err := safepath.ReadFileInfo(generationRoot, "status/activation.json", 1<<20)
-	if err != nil {
-		return activationProof{}, nil, err
-	}
-	if err := privateFileOwner(info, 0, 0); err != nil {
-		return activationProof{}, nil, err
-	}
-	if err := checkJSONKeys(raw); err != nil {
-		return activationProof{}, nil, err
-	}
-	var proof activationProof
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&proof); err != nil {
-		return activationProof{}, nil, err
-	}
-	if err := proof.validate(record, namespace); err != nil {
-		return activationProof{}, nil, err
-	}
-	return proof, raw, nil
 }

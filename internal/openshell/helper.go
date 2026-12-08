@@ -16,7 +16,6 @@ const (
 	HelperDirectory      = "/opt/yoloctl/openshell-helper"
 	HelperBinary         = HelperDirectory + "/" + HelperMember
 	NativeProjection     = "/.openshell/native"
-	CurrentRecordPath    = NativeProjection + "/current.json"
 	ArtifactProjection   = "/.openshell/runtime"
 	RuntimeRoot          = "/opt/openshell/runtime"
 	HelperRoot           = "/opt/yoloctl/openshell-helpers"

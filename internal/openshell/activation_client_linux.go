@@ -11,24 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// ActivateNative is one initial authorization inside the caller's existing
-// native mutation admission/receipt. inspect must validate the selected
-// container ID/incarnation, full helper argv, labels and exact live binds on
-// every call. This function adds independent peer/process/namespace binding.
-// It never reconnects or retries an activation after any successful connect.
-func ActivateNative(ctx context.Context, prepared PreparedRuntime, inspect func(context.Context) (ActivationTarget, error)) error {
-	activation, err := ActivateNativeOwned(ctx, prepared, inspect)
-	// Compatibility entry cannot give its caller the original partial handle.
-	// Never present a discarded reserved attempt as an ordinary cleanup/retry.
-	if err != nil && activation != nil && (activation.reservation != nil || activation.lock != nil) {
-		err = &NativeEffectsUncertain{Cause: err}
-	}
-	if closeErr := activation.Close(); closeErr != nil {
-		err = &NativeEffectsUncertain{Cause: errors.Join(err, closeErr)}
-	}
-	return err
-}
-
 // ActivateNativeOwned retains original namespace attempts for the enclosing
 // creation transaction. The caller must Close it after readiness/owned cleanup;
 // a typed unknown prohibits automatic cleanup and authorization replay.

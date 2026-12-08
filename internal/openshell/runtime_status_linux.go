@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"os"
 	"time"
-
-	"github.com/leogr/yoloctl/internal/safepath"
 )
 
 // RuntimeStatus is a current observation, never a receipt proving historical
@@ -97,20 +94,6 @@ func observeRuntimeStatus(record RuntimeRecord, phase, reason string, children [
 		}
 	}
 	return s
-}
-
-func writeRuntimeStatus(record RuntimeRecord, status RuntimeStatus) error {
-	if os.Getpid() != 1 || os.Geteuid() != 0 || os.Getegid() != 0 {
-		return errors.New("runtime observations require the root PID 1 writer")
-	}
-	if err := status.validate(record); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(status)
-	if err != nil {
-		return err
-	}
-	return safepath.WriteFileOwned(NativeProjection, "generations/"+record.Generation+"/status/runtime.json", raw, 0o600, 0, 0)
 }
 
 func decodeRuntimeStatus(raw []byte, record RuntimeRecord) (RuntimeStatus, error) {

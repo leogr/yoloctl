@@ -343,9 +343,6 @@ func (p ReleaseSourcePins) patchStack(r sourceRelease) bool {
 	return p.Patches[len(p.Patches)-1].Tree == p.ForkTree
 }
 
-// qualifiedPatchStack is the current source's patch rule.
-func qualifiedPatchStack(p ReleasePins) bool { return p.patchStack(currentRelease) }
-
 // Manifest returns the exact reviewed bytes for a read-only runtime projection.
 // Callers cannot mutate the retained qualification or reconstruct another JSON
 // encoding that merely describes the same pins.

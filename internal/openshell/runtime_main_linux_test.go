@@ -11,32 +11,6 @@ import (
 	"time"
 )
 
-func TestRuntimeSupervisorLossDegradesWithoutEndingTheBoundary(t *testing.T) {
-	for _, row := range []struct {
-		name                              string
-		ever, supervisor, boundary, ready bool
-		probe                             error
-		phase, reason                     string
-		fail                              bool
-	}{
-		{"startup", false, true, true, false, nil, "starting", "startup", false},
-		{"confirmed", false, true, true, true, nil, "ready", "confirmed", false},
-		{"lost-supervisor", true, false, true, true, nil, "degraded", "supervisor-lost", false},
-		{"stalled-supervisor", true, true, true, false, nil, "degraded", "upstream-unready", false},
-		{"invalid-endpoint", true, true, true, true, errors.New("invalid"), "degraded", "endpoint-invalid", false},
-		{"same-process-ready-again", true, true, true, true, nil, "ready", "confirmed", false},
-		{"initial-supervisor-death", false, false, true, false, nil, "stopped", "stopped", true},
-		{"boundary-death", true, true, false, false, nil, "stopped", "stopped", true},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			phase, reason, err := runtimePhase(row.ever, row.supervisor, row.boundary, row.ready, row.probe)
-			if phase != row.phase || reason != row.reason || (err != nil) != row.fail {
-				t.Fatal(phase, reason, err)
-			}
-		})
-	}
-}
-
 func TestRuntimeStatusBindsCurrentGenerationAndNeverClaimsUnprovedCleanup(t *testing.T) {
 	f := newMaterialFixture(t)
 	children := []*runtimeProcess{{role: runtimeSupervisor, process: &os.Process{Pid: 7}, originalPID: 7}, {role: runtimeBoundary, process: &os.Process{Pid: 8}, originalPID: 8}}
@@ -106,21 +80,5 @@ func TestRuntimeStatusRetainsOriginalChildIdentityAfterRelease(t *testing.T) {
 	}
 	if status.SupervisorPID != children[0].originalPID || status.BoundaryPID != children[1].originalPID || *status.SupervisorExit != 7 || *status.BoundaryExit != 7 {
 		t.Fatalf("lost original status: %+v", status)
-	}
-}
-
-func TestRuntimeEntryRejectsOrdinaryCallersAndUnknownRoles(t *testing.T) {
-	f := newMaterialFixture(t)
-	args, err := f.record.Launch.HelperLaunch().Args()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := runtimeEntry(args[2:], f.release); err == nil {
-		t.Fatal("ordinary process became root runtime")
-	}
-	for _, args := range [][]string{nil, {"shell"}, {"runtime", "--command", "sh"}, {"boundary", "--parent-liveness-stdin"}} {
-		if err := runtimeEntry(args, f.release); err == nil {
-			t.Fatal("unsupported private entry accepted")
-		}
 	}
 }

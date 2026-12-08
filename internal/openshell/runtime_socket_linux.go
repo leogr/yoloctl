@@ -12,8 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const publicRuntimeSSHDirectory = "/run/openshell"
-
 // runtimeSSH is a transparent Unix transport owned by PID 1. It has no SSH
 // authentication, command or arbitrary-target interface of its own. The exact
 // supervisor endpoint remains the only sandbox workload entry.

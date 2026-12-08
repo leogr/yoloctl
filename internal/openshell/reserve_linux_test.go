@@ -20,8 +20,8 @@ func reservationFixture(t *testing.T) (string, containerOrigin) {
 	return root, containerOrigin{"space", "disk", "uuid", "box", strings.Repeat("a", 32), strings.Repeat("b", 64), strings.Repeat("c", 64)}
 }
 
-func TestReserveNativeRefusesOrdinaryExecutorBeforeWriting(t *testing.T) {
-	if _, err := ReserveNativeContainer(context.Background(), bootstrapInput().Binding, QualifiedRelease{}, ""); err == nil {
+func TestReserveOwnedNativeRefusesOrdinaryExecutorBeforeWriting(t *testing.T) {
+	if _, err := ReserveOwnedNativeContainer(context.Background(), bootstrapInput().Binding, QualifiedRelease{}, ""); err == nil {
 		t.Fatal("ordinary executor reserved native state")
 	}
 }

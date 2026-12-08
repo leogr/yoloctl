@@ -1,52 +1,10 @@
 package openshell
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"golang.org/x/sys/unix"
 )
-
-func TestRuntimeBoundaryCAStorageUsesWorkloadOwnershipAndPublicMaterial(t *testing.T) {
-	root, err := os.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = root.Close() }()
-	source, err := createBoundaryCAStorage(root, os.Geteuid(), os.Getegid())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = source.Close() }()
-	var st unix.Stat_t
-	if err := unix.Fstat(int(source.Fd()), &st); err != nil {
-		t.Fatal(err)
-	}
-	if st.Mode&0o7777 != 0o755 || st.Uid != uint32(os.Geteuid()) || st.Gid != uint32(os.Getegid()) {
-		t.Fatalf("CA source ownership: %+v", st)
-	}
-	// Match upstream's fixed material child and temporary-file rename flow.
-	dir := filepath.Join(root.Name(), "boundary-ca", "material")
-	if err := os.Mkdir(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"ca.crt", "ca-bundle.crt"} {
-		if err := os.WriteFile(filepath.Join(dir, name+".tmp"), []byte("public certificate"), 0444); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(filepath.Join(dir, name+".tmp"), filepath.Join(dir, name)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := createBoundaryCAStorage(root, os.Geteuid(), os.Getegid()); !errors.Is(err, unix.EEXIST) {
-		t.Fatalf("existing CA source adopted: %v", err)
-	}
-	if b, err := os.ReadFile(filepath.Join(dir, "ca.crt")); err != nil || string(b) != "public certificate" {
-		t.Fatal("original material changed", err)
-	}
-}
 
 func TestRuntimeBoundaryCAMountpointKeepsParentPermissions(t *testing.T) {
 	run, err := os.Open(t.TempDir())

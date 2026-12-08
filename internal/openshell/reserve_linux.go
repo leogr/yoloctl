@@ -15,22 +15,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// ReserveNativeContainer creates only fresh, private native bookkeeping for a
-// new incarnation. The admitted lifecycle caller verifies storage and installs
-// the qualified pair/helper before any destructive cleanup. This reservation
-// must precede container create, so nerdctl never creates its control bind with
-// generic permissions. It is neither create-history proof nor launch authority.
-// Existing/stopped container generations use PrepareNative under their separate
-// proved-stop lifecycle; this entry never adopts any existing incarnation.
-func ReserveNativeContainer(ctx context.Context, binding Binding, release QualifiedRelease, helperSHA256 string) (string, error) {
-	reservation, err := ReserveOwnedNativeContainer(ctx, binding, release, helperSHA256)
-	if err != nil {
-		return "", err
-	}
-	directory := reservation.Directory()
-	return directory, reservation.Close()
-}
-
 // ReserveOwnedNativeContainer retains the actual exclusive directory inode for
 // same-call startup cleanup. Close releases descriptors only; successful runtime
 // state is never tied to this worker's lifetime. The caller still owns admission.
