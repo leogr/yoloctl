@@ -10,6 +10,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/accountstate"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 )
 
 // bootstrapDiskVM records the deployment VM calls the disk bootstrap makes.
@@ -106,6 +107,11 @@ func TestDiskBootstrapInstallsTheCompanionBeforeFirstUse(t *testing.T) {
 // A space that selects another controller build is refused before anything
 // is installed or run in its VM; the refusal names the update.
 func TestDiskBootstrapRefusesAnotherSelectedBuildFirst(t *testing.T) {
+	// The fixture selects Firecracker, and the start path checks the backend
+	// before the build, so the test needs a build that has Firecracker.
+	if vmhost.DefaultBackend() != "firecracker" {
+		t.Skip("the Firecracker backend is not in this build")
+	}
 	boot := imageUpdateFixture(t)
 	boot.DiskUUID, boot.Initializing = "", true
 	var events []string
