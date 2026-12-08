@@ -81,7 +81,7 @@ func TestPrivateViewSurvivesRPCWorkerAndPTY(t *testing.T) {
 			if !strings.Contains(out.String(), "stdout-only\x00tail") || strings.Contains(out.String(), "PRIVATE_READY") {
 				t.Fatalf("ordinary output=%q", out.String())
 			}
-			if !tty && stderr.String() != "stderr-only" {
+			if !tty && withoutCoverageWarning(stderr.String()) != "stderr-only" {
 				t.Fatalf("stderr=%q", stderr.String())
 			}
 			receipt, err := s.Receipts.Read(req.ID)

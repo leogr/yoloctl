@@ -470,7 +470,7 @@ func TestWorkerByteStreamsAndExitWithOpenStdin(t *testing.T) {
 	raw := bytes.Repeat([]byte("a\x00\r\n\xff"), 100000)
 	var out, stderr bytes.Buffer
 	code, err := RunWorker(ctx, Principal{}, Request{Method: "test.echo"}, Streams{In: bytes.NewReader(raw), Out: &out, Err: &stderr, Release: func() error { return nil }})
-	if err != nil || code != 17 || !bytes.Equal(out.Bytes(), raw) || stderr.String() != "stderr\x00tail" {
+	if err != nil || code != 17 || !bytes.Equal(out.Bytes(), raw) || withoutCoverageWarning(stderr.String()) != "stderr\x00tail" {
 		t.Fatalf("code=%d err=%v out=%d stderr=%q", code, err, out.Len(), stderr.String())
 	}
 	read, write := io.Pipe()
@@ -513,7 +513,7 @@ func TestWorkerPTYResizeAndFinalOutput(t *testing.T) {
 	if err != nil || code != 0 {
 		t.Fatalf("PTY worker: %d %v", code, err)
 	}
-	if !strings.Contains(out.String(), "80x24\r\n") || !strings.Contains(out.String(), "120x40\r\n") || !strings.HasSuffix(out.String(), strings.Repeat("tail", 16384)) {
+	if !strings.Contains(out.String(), "80x24\r\n") || !strings.Contains(out.String(), "120x40\r\n") || !strings.HasSuffix(withoutCoverageWarning(out.String()), strings.Repeat("tail", 16384)) {
 		t.Fatalf("lost PTY geometry or trailing output (%d bytes)", out.Len())
 	}
 }
