@@ -58,28 +58,6 @@ type nativeOriginAncestry struct {
 func (*nativeOriginAncestry) String() string     { return "native ancestry scope [not authority]" }
 func (p *nativeOriginAncestry) GoString() string { return p.String() }
 
-// Private callback-only fixture seam. No public caller/native admission is
-// installed. Actual production caller must obtain DiskMount only from its
-// trusted current layout/account-disk identity and verifyCurrent must perform
-// original admitted UUID/ownership-marker/live-bind verification. This reader
-// separately proves the fixed descendants have no symlink/mount shadow.
-// It never creates a path, reads issuer material, or grants mutation/recovery.
-// Every callback outcome expires the original handles and preserves Close errors.
-func withNativeOriginAncestryAt(ctx context.Context, diskPath string, uid, gid int, verifyCurrent func(context.Context) error, use func(*nativeOriginAncestry) error) (err error) {
-	if use == nil {
-		return errors.New("native ancestry lacks a callback")
-	}
-	p, err := captureNativeOriginAncestryAt(ctx, diskPath, uid, gid, verifyCurrent)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, p.Close()) }()
-	if err := use(p); err != nil {
-		return err
-	}
-	return p.Check(ctx)
-}
-
 // Constructor is private primary observation, used only by callback wrapper or
 // private fixtures. No storage verifier boolean is persisted as authority.
 func captureNativeOriginAncestryAt(ctx context.Context, diskPath string, uid, gid int, verifyCurrent func(context.Context) error) (_ *nativeOriginAncestry, err error) {

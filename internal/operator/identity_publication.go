@@ -27,18 +27,6 @@ func prepareLegacyIdentityWithPublisher(directory string, endpoint Endpoint, pub
 	return prepareRegistrationIdentityWithPublisher(directory, LegacyRegistrationIdentity(endpoint), true, publish)
 }
 
-// prepareNativeIdentityAt is a private filesystem primitive, not the native
-// publisher/receipt protocol. Its future original parent caller must reserve
-// scanner ownership BEFORE visibility and independently qualify origin/storage
-// and effect permission. Cold restoration has different authority and must not
-// call this to overwrite or adopt an existing registration.
-func prepareNativeIdentityAt(directory string, identity RegistrationIdentity) error {
-	if identity.Mode != RegistrationOpenShellNative {
-		return errors.New("native identity publication requires its explicit native variant")
-	}
-	return prepareRegistrationIdentityWithPublisher(directory, identity, false, renameLegacyIdentityNoReplace)
-}
-
 func prepareRegistrationIdentityWithPublisher(directory string, identity RegistrationIdentity, reuseExisting bool, publish func(int, string, string) error) (err error) {
 	if publish == nil {
 		return errors.New("identity publication lacks its original operation")

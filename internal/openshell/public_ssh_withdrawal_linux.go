@@ -6,8 +6,6 @@ import (
 	"os"
 	"sync"
 
-	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/spaceenv"
 	"golang.org/x/sys/unix"
 )
 
@@ -65,32 +63,6 @@ type PublicSSHWithdrawalResult struct {
 	ObservedAbsent     bool
 	UnlinkAcknowledged bool
 	DirectorySynced    bool
-}
-
-// PreparePublicSSHWithdrawal must precede Stop. Missing directories refuse;
-// only exact absence of ssh.sock in a retained unchanged directory is supported
-// here. A cold caller with no original directory needs separate complete proof.
-func PreparePublicSSHWithdrawal(ctx context.Context, box string, verifyOwned func(context.Context) error) (*PreparedPublicSSHWithdrawal, error) {
-	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 || os.Getpid() == 1 {
-		return nil, errors.New("public SSH withdrawal requires native VM-root infrastructure")
-	}
-	if err := layout.ValidateName("agentbox", box); err != nil {
-		return nil, err
-	}
-	return snapshotPublicSSHWithdrawal(ctx, func() (*os.File, error) {
-		// Same host directory as sandbox.SocketDirHost. The existing runtime
-		// walker checks every ancestor's owner/writers without following links.
-		anchor, err := openRuntimeInfrastructure("/run/yoloctl/" + box)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = anchor.Close() }()
-		fd, err := unix.Openat2(int(anchor.Fd()), ".", &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV})
-		if err != nil {
-			return nil, err
-		}
-		return os.NewFile(uintptr(fd), "public SSH directory"), nil
-	}, 0, 0, verifyOwned)
 }
 
 func snapshotPublicSSHWithdrawal(ctx context.Context, open func() (*os.File, error), uid, gid int, verifyOwned func(context.Context) error) (_ *PreparedPublicSSHWithdrawal, err error) {
@@ -174,17 +146,6 @@ func (p *PreparedPublicSSHWithdrawal) checkDirectory(ctx context.Context, curren
 		return errors.New("public SSH named directory mapping changed")
 	}
 	return ctx.Err()
-}
-
-// Withdraw is one-use, under independently held original transaction ACKs.
-// current must remain usable after rm and during intentional metadata deletion;
-// it proves actual storage/admission and complete remaining consumers, never
-// derives them from this socket snapshot or the removed container's metadata.
-func (p *PreparedPublicSSHWithdrawal) Withdraw(ctx context.Context, current func(context.Context) error) (PublicSSHWithdrawalResult, error) {
-	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 || os.Getpid() == 1 {
-		return PublicSSHWithdrawalResult{}, errors.New("public SSH withdrawal requires native VM-root infrastructure")
-	}
-	return p.withdraw(ctx, current)
 }
 
 func (p *PreparedPublicSSHWithdrawal) withdraw(ctx context.Context, current func(context.Context) error) (PublicSSHWithdrawalResult, error) {

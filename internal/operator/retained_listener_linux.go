@@ -41,24 +41,6 @@ func newRetainedOperatorListener(create func() (*net.UnixListener, error)) (*ret
 	return p, err // retain a partial owned handle; never hide/repair its error
 }
 
-func (p *retainedOperatorListener) accept() (net.Conn, error) {
-	if p == nil {
-		return nil, errors.New("original operator listener is unavailable")
-	}
-	p.mu.Lock()
-	if p.listener == nil || p.closeAttempted || p.creationError != nil {
-		err := errors.Join(p.creationError, errors.New("operator listener is unavailable for Accept"))
-		p.mu.Unlock()
-		return nil, err
-	}
-	l := p.listener
-	p.mu.Unlock()
-	// No publisher/controller lock is held across blocking I/O. A future
-	// publisher barrier must account for an Accept already crossing here;
-	// this primitive supplies no accept/enrollment/stream settlement ACK.
-	return l.Accept()
-}
-
 func (p *retainedOperatorListener) Close() error {
 	if p == nil {
 		return errors.New("original operator listener is unavailable")

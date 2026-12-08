@@ -99,9 +99,6 @@ func TestOperatorListenerServiceSeparatesTransportCloseFromHandlerReturn(t *test
 	if _, err := s.retire(ctx); err == nil {
 		t.Fatal("service replayed listener retirement")
 	}
-	if c, err := s.listener.accept(); c != nil || err == nil {
-		t.Fatal("closed retained listener returned a typed-nil connection")
-	}
 	s.mu.Lock()
 	handlerReturned := s.handlers[observed[0].connection].returnedNow
 	s.mu.Unlock()

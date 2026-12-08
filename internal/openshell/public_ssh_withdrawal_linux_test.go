@@ -261,38 +261,3 @@ func TestPublicSSHWithdrawalComposesOriginalRemovalACKAndHelperClose(t *testing.
 		})
 	}
 }
-
-func TestPublicSSHWithdrawalExecutorAndLifetimeBoundaries(t *testing.T) {
-	_, _, p := publicSSHWithdrawalFixture(t, false)
-	if got, err := PreparePublicSSHWithdrawal(t.Context(), "box", publicSSHCurrentOK); err == nil || got != nil {
-		t.Fatal("ordinary executor constructed native withdrawal")
-	}
-	if _, err := p.Withdraw(t.Context(), publicSSHCurrentOK); err == nil || p.attempted {
-		t.Fatal("ordinary executor reached native effect")
-	}
-	opened := 0
-	open := func() (*os.File, error) { opened++; return nil, errors.New("should not open") }
-	for _, verify := range []func(context.Context) error{nil, func(context.Context) error { return unix.EACCES }} {
-		if got, err := snapshotPublicSSHWithdrawal(t.Context(), open, os.Geteuid(), os.Getegid(), verify); err == nil || got != nil || opened != 0 {
-			t.Fatal("missing/failed actual owner check reached lookup")
-		}
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if got, err := snapshotPublicSSHWithdrawal(ctx, open, os.Geteuid(), os.Getegid(), publicSSHCurrentOK); !errors.Is(err, context.Canceled) || got != nil || opened != 0 {
-		t.Fatal("canceled observation reached lookup", err)
-	}
-	if fmt.Sprintf("%v %#v", p, p) != "<original public SSH withdrawal> <original public SSH withdrawal>" {
-		t.Fatal("formatter exposed retained observation")
-	}
-	if err := p.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.withdraw(t.Context(), publicSSHCurrentOK); err == nil {
-		t.Fatal("closed observation reused")
-	}
-	var empty *PreparedPublicSSHWithdrawal
-	if _, err := empty.withdraw(t.Context(), publicSSHCurrentOK); err == nil {
-		t.Fatal("nil observation accepted")
-	}
-}

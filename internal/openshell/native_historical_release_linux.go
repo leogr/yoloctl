@@ -7,10 +7,8 @@ import (
 	"io"
 	"os"
 	"runtime"
-	"strings"
 	"sync"
 
-	"github.com/leogr/yoloctl/internal/layout"
 	"golang.org/x/sys/unix"
 )
 
@@ -55,126 +53,6 @@ func (*nativeHistoricalRelease) String() string {
 }
 func (p *nativeHistoricalRelease) GoString() string { return p.String() }
 
-// Called only by an actual private original-origin validation closure. Its
-// boundary is the SAME original nativeOriginObservationBoundary, not a later
-// Current lookup or a caller-selected path/hash. No initializer/download/source
-// refresh is used. Actual original-entry binding/finalization remain the caller's
-// responsibility; possession of this primary object grants no native route.
-func captureNativeHistoricalRelease(ctx context.Context, boundary *nativeOriginObservationBoundary, origin containerOrigin) (*nativeHistoricalRelease, error) {
-	if ctx == nil || boundary == nil {
-		return nil, errors.New("historical qualification lacks original native boundary")
-	}
-	if err := boundary.check(); err != nil {
-		return nil, err
-	}
-	current := boundary.snapshot
-	if origin.Space != current.Space || origin.DiskID != current.DiskID || origin.DiskUUID != current.DiskUUID {
-		return nil, errors.New("historical origin differs from original selected native disk")
-	}
-	return captureNativeHistoricalReleaseWith(ctx, origin, 0, 0, boundary.verify, boundary.check, func() ([]nativeHistoricalReleaseNode, error) {
-		// RuntimeDirectory performs canonical recorded-qualification validation.
-		if _, err := RuntimeDirectory(origin.Qualification); err != nil {
-			return nil, err
-		}
-		return openNativeHistoricalReleaseChain("/", []string{"opt", "openshell", "runtime", origin.Qualification}, 0, 0)
-	})
-}
-
-// Private ordinary-filesystem seam ONLY. No public root/path/opener/arch/hash
-// parameter or native admission backdoor is introduced. The production wrapper
-// supplies the fixed chain above and actual native boundary callbacks.
-func captureNativeHistoricalReleaseWith(ctx context.Context, origin containerOrigin, uid, gid int, verifyCurrent func(context.Context) error, checkBoundary func() error, open func() ([]nativeHistoricalReleaseNode, error)) (_ *nativeHistoricalRelease, result error) {
-	if ctx == nil || uid < 0 || gid < 0 || verifyCurrent == nil || checkBoundary == nil || open == nil {
-		return nil, errors.New("historical qualification has incomplete original lifetime/readers")
-	}
-	if (nativeOriginCatalogSelection{origin.Space, origin.DiskID, origin.DiskUUID}).validate() != nil || layout.ValidateName("agentbox", origin.Box) != nil || !lowerHex(origin.Incarnation, 16) || !lowerHex(origin.Qualification, 32) || !lowerHex(origin.HelperSHA256, 32) {
-		return nil, errors.New("historical qualification has invalid exact origin fields")
-	}
-	lifetime := ctx
-	ctx, cancel := context.WithTimeout(ctx, nativeOriginReadBudget)
-	defer cancel()
-	p := &nativeHistoricalRelease{lifetime: lifetime, origin: origin, uid: uid, gid: gid, verifyCurrent: verifyCurrent, checkBoundary: checkBoundary}
-	defer func() {
-		if result != nil {
-			result = errors.Join(result, p.Close())
-		}
-	}()
-	if err := p.usable(ctx); err != nil {
-		return nil, err
-	}
-	if err := verifyCurrent(ctx); err != nil {
-		return nil, err
-	}
-	if err := p.usable(ctx); err != nil {
-		return nil, err
-	}
-	var err error
-	p.nodes, err = open() // returns EVERY partially owned handle even on failure
-	if err != nil {
-		return nil, err
-	}
-	if len(p.nodes) < 2 || p.nodes[len(p.nodes)-1].directory {
-		return nil, errors.New("historical qualification lacks retained original manifest")
-	}
-	file := p.nodes[len(p.nodes)-1].file
-	p.raw, err = readNativeHistoricalManifest(file)
-	if err != nil {
-		return nil, err
-	}
-	p.release, err = validateNativeHistoricalManifest(p.raw, origin)
-	if err != nil {
-		return nil, err
-	}
-	p.complete = true
-	if err := p.check(ctx); err != nil {
-		return nil, err
-	}
-	return p, nil
-}
-
-// Matches actual installer modes: protected root-owned ancestors, published
-// release dir0555, manifest0444/single-link. Mounts may cross at ANY ancestor:
-// retain and compare each original mount identity, never require one filesystem
-// for / and /opt or imply that a legitimate installed bind is forbidden.
-// The fixture-only root parameter is always "/" in the production wrapper.
-func openNativeHistoricalReleaseChain(root string, components []string, uid, gid int) (nodes []nativeHistoricalReleaseNode, result error) {
-	openStep := func(parent int, name string, directory bool, resolve uint64) error {
-		flags := uint64(unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NONBLOCK)
-		if directory {
-			flags |= unix.O_DIRECTORY
-		}
-		fd, err := unix.Openat2(parent, name, &unix.OpenHow{Flags: flags, Resolve: resolve})
-		if err != nil {
-			return err
-		}
-		node := nativeHistoricalReleaseNode{file: os.NewFile(uintptr(fd), "historical-release-original"), name: name, directory: directory}
-		nodes = append(nodes, node)
-		id, err := nativeHistoricalReleaseID(node.file, uid, gid, directory)
-		if err != nil {
-			return err
-		}
-		nodes[len(nodes)-1].identity = id
-		return nil
-	}
-	if err := openStep(unix.AT_FDCWD, root, true, unix.RESOLVE_NO_SYMLINKS); err != nil {
-		return nodes, err
-	}
-	for _, name := range components {
-		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
-			return nodes, errors.New("invalid fixed historical ancestor")
-		}
-		if err := openStep(int(nodes[len(nodes)-1].file.Fd()), name, true, unix.RESOLVE_BENEATH|unix.RESOLVE_NO_SYMLINKS); err != nil {
-			return nodes, err
-		}
-	}
-	if nodes[len(nodes)-1].identity.mode&07777 != 0555 {
-		return nodes, errors.New("historical released directory is not published0555")
-	}
-	if err := openStep(int(nodes[len(nodes)-1].file.Fd()), "qualification.json", false, unix.RESOLVE_BENEATH|unix.RESOLVE_NO_SYMLINKS); err != nil {
-		return nodes, err
-	}
-	return nodes, nil
-}
 func nativeHistoricalReleaseID(file *os.File, uid, gid int, directory bool) (nativeHistoricalReleaseIdentity, error) {
 	if file == nil {
 		return nativeHistoricalReleaseIdentity{}, errors.New("lost historical original descriptor")
@@ -360,27 +238,6 @@ func (p *nativeHistoricalRelease) CheckOriginal(ctx context.Context) error {
 	defer cancel()
 	p.failure = p.checkOriginal(ctx)
 	return p.failure
-}
-func (p *nativeHistoricalRelease) Release(ctx context.Context) (QualifiedRelease, error) {
-	if p == nil {
-		return QualifiedRelease{}, errors.New("nil historical document observation")
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.failure != nil {
-		return QualifiedRelease{}, p.failure
-	}
-	if ctx == nil {
-		p.failure = errors.New("historical read lacks context")
-		return QualifiedRelease{}, p.failure
-	}
-	ctx, cancel := context.WithTimeout(ctx, nativeOriginReadBudget)
-	defer cancel()
-	if err := p.check(ctx); err != nil {
-		p.failure = err
-		return QualifiedRelease{}, err
-	}
-	return p.release, nil
 }
 func (p *nativeHistoricalRelease) Close() error {
 	if p == nil {

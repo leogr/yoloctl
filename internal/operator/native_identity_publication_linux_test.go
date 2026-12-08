@@ -12,66 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestNativeIdentityPublicationIsExclusiveAndPreservesEveryExistingVariant(t *testing.T) {
-	identity := taggedNativeIdentity(Endpoint{Box: "box", Incarnation: strings.Repeat("a", 32)})
-	for _, existing := range []string{"absent", "matching", "other-qualification", "legacy", "malformed"} {
-		t.Run(existing, func(t *testing.T) {
-			directory := identityFixtureRoot(t)
-			path := filepath.Join(directory, "identity.json")
-			var old []byte
-			switch existing {
-			case "matching":
-				old, _ = json.Marshal(identity)
-			case "other-qualification":
-				other := identity
-				other.Qualification = strings.Repeat("c", 64)
-				old, _ = json.Marshal(other)
-			case "legacy":
-				old, _ = json.Marshal(identity.Endpoint)
-			case "malformed":
-				old = []byte(`{"box":"box"}`)
-			}
-			if old != nil {
-				if err := os.WriteFile(path, old, 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			err := prepareNativeIdentityAt(directory, identity)
-			if existing == "absent" {
-				if err != nil {
-					t.Fatal(err)
-				}
-				raw, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				want, _ := json.Marshal(identity)
-				if !bytes.Equal(raw, want) {
-					t.Fatal("native publication erased or changed explicit fields")
-				}
-				decoded, err := DecodeRegistrationIdentity(raw)
-				if err != nil || decoded != identity {
-					t.Fatal(decoded, err)
-				}
-				if err := prepareNativeIdentityAt(directory, identity); !errors.Is(err, os.ErrExist) {
-					t.Fatal("matching native bytes adopted as fresh creation", err)
-				}
-				if err := prepareLegacyIdentityAt(directory, identity.Endpoint); !errors.Is(err, ErrNativeRegistration) {
-					t.Fatal("legacy producer downgraded native identity", err)
-				}
-			} else {
-				if err == nil {
-					t.Fatal("existing identity adopted/replaced")
-				}
-				raw, readErr := os.ReadFile(path)
-				if readErr != nil || !bytes.Equal(raw, old) {
-					t.Fatal("failed publication changed existing bytes", readErr)
-				}
-			}
-		})
-	}
-}
-
 func TestNativeIdentityPublicationRaceNeverAdoptsConcurrentMatchingBytes(t *testing.T) {
 	directory := identityFixtureRoot(t)
 	identity := taggedNativeIdentity(Endpoint{Box: "box", Incarnation: strings.Repeat("b", 32)})
@@ -101,15 +41,9 @@ func TestNativeIdentityPublicationRaceNeverAdoptsConcurrentMatchingBytes(t *test
 
 func TestNativeIdentityPublicationRefusesLegacyInputAndLinksBeforeRename(t *testing.T) {
 	identity := taggedNativeIdentity(Endpoint{Box: "box", Incarnation: strings.Repeat("b", 32)})
-	for _, kind := range []string{"legacy", "symlink", "hardlink"} {
+	for _, kind := range []string{"symlink", "hardlink"} {
 		t.Run(kind, func(t *testing.T) {
 			directory := identityFixtureRoot(t)
-			if kind == "legacy" {
-				if err := prepareNativeIdentityAt(directory, LegacyRegistrationIdentity(identity.Endpoint)); err == nil {
-					t.Fatal("legacy variant accepted by native writer")
-				}
-				return
-			}
 			outside := filepath.Join(identityFixtureRoot(t), "original")
 			if err := os.WriteFile(outside, []byte("retained"), 0o644); err != nil {
 				t.Fatal(err)

@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/spaceenv"
 	"golang.org/x/sys/unix"
 )
 
@@ -64,38 +63,6 @@ func (*PreparedPublicSSHDirectoryAbsence) GoString() string {
 type PublicSSHDirectoryAbsenceResult struct {
 	ObservedDirectoryAbsent bool
 	ParentSynced            bool
-}
-
-// PreparePublicSSHDirectoryAbsence requires explicit initial actual inactivity
-// in addition to fixed-CID/runtime/storage admission, before any lifecycle
-// effects. The root/boot/PID1 namespace checks are the existing real reader.
-func PreparePublicSSHDirectoryAbsence(ctx context.Context, box string, verifyOwned, verifyInactive func(context.Context) error) (_ *PreparedPublicSSHDirectoryAbsence, err error) {
-	var p *PreparedPublicSSHDirectoryAbsence
-	err = withNativeKernelInfrastructure(ctx, func(k *kernelInfrastructure) error {
-		var captureErr error
-		p, captureErr = snapshotPublicSSHDirectoryAbsence(ctx, openPublicSSHParent, box, 0, 0, verifyOwned, verifyInactive, publicSSHKernelObserver(k))
-		return captureErr
-	})
-	if err != nil {
-		if p != nil {
-			err = errors.Join(err, p.Close())
-		}
-		return nil, err
-	}
-	return p, nil
-}
-
-func openPublicSSHParent() (*os.File, error) {
-	anchor, err := openRuntimeInfrastructure("/run/yoloctl")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = anchor.Close() }()
-	fd, err := unix.Openat2(int(anchor.Fd()), ".", &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV})
-	if err != nil {
-		return nil, err
-	}
-	return os.NewFile(uintptr(fd), "public SSH parent"), nil
 }
 
 func snapshotPublicSSHDirectoryAbsence(ctx context.Context, open func() (*os.File, error), box string, uid, gid int, verifyOwned, verifyInactive func(context.Context) error, observeKernel func(context.Context) (publicSSHKernelStamp, error)) (_ *PreparedPublicSSHDirectoryAbsence, err error) {
@@ -212,37 +179,6 @@ func (p *PreparedPublicSSHDirectoryAbsence) check(ctx context.Context, current f
 		return err
 	}
 	return ctx.Err()
-}
-
-// Withdraw belongs only to the original live Stop/inactive/full-CID rm and
-// namespace-completion suffix. current proves complete actual admission,
-// storage, remaining consumers/streams/projections; it must not derive this
-// proof from pathname absence or the removed CID. Historical boot relation, if
-// needed elsewhere, still requires independent bound immutable origin evidence.
-func (p *PreparedPublicSSHDirectoryAbsence) Withdraw(ctx context.Context, current func(context.Context) error) (PublicSSHDirectoryAbsenceResult, error) {
-	var result PublicSSHDirectoryAbsenceResult
-	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 || os.Getpid() == 1 {
-		return result, errors.New("cold SSH withdrawal requires admitted native VM-root infrastructure")
-	}
-	if p == nil {
-		return result, errors.New("cold SSH observation is unavailable")
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if err := p.begin(); err != nil {
-		return result, err
-	}
-	// Consume BEFORE the real kernel read too; failed kernel admission cannot
-	// leave a native attempt reusable. Ordinary executors are rejected above.
-	err := withNativeKernelInfrastructure(ctx, func(k *kernelInfrastructure) error {
-		var err error
-		result, err = p.withdrawOnce(ctx, current, publicSSHKernelObserver(k))
-		return err
-	})
-	if err != nil {
-		return PublicSSHDirectoryAbsenceResult{}, err
-	}
-	return result, nil
 }
 
 func (p *PreparedPublicSSHDirectoryAbsence) withdraw(ctx context.Context, current func(context.Context) error, observeKernel func(context.Context) (publicSSHKernelStamp, error)) (PublicSSHDirectoryAbsenceResult, error) {

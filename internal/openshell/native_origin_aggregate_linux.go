@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"sync"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -16,7 +15,6 @@ const (
 	nativeOriginAggregateDescriptors  = 32768
 	nativeOriginAggregateBytes        = 128 << 20 //retained raw bytes; NOT total RSS
 	nativeOriginAggregateHistoryBytes = 64 << 20
-	nativeOriginAggregateTime         = 30 * time.Second //never extends original deadline
 )
 
 type nativeOriginHistoryKey struct{ qualification, helper string }
@@ -105,28 +103,6 @@ func (c *nativeOriginHistoryCache) validate(origin containerOrigin) (result erro
 	c.bindings[origin.Incarnation] = nativeOriginHistoryBinding{origin, document}
 	return nil
 }
-func (c *nativeOriginHistoryCache) resolve(origin containerOrigin) (QualifiedRelease, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.usable(); err != nil {
-		return QualifiedRelease{}, err
-	}
-	binding, ok := c.bindings[origin.Incarnation]
-	if !c.sealed || !ok || binding.origin != origin {
-		c.failure = errors.New("resolver lacks SAME sealed original origin binding")
-		return QualifiedRelease{}, c.failure
-	}
-	release, err := binding.document.Release(c.lifetime)
-	if err != nil {
-		c.failure = err
-		return QualifiedRelease{}, err
-	}
-	if err := nativeOriginRecordRelease(origin, release); err != nil {
-		c.failure = err
-		return QualifiedRelease{}, err
-	}
-	return release, nil
-}
 func (c *nativeOriginHistoryCache) closeOwned() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -138,24 +114,6 @@ func (c *nativeOriginHistoryCache) closeOwned() error {
 		c.closeErr = errors.Join(c.closeErr, c.order[i].Close())
 	}
 	return c.closeErr
-}
-
-type nativeOriginAggregateRecord struct {
-	incarnation, currentGeneration string
-	generations                    []nativeOriginAggregateGeneration
-}
-type nativeOriginAggregateGeneration struct{ generation, controllerGeneration, recordSHA256 string }
-type nativeOriginAggregateView struct {
-	selection  nativeOriginCatalogSelection
-	prefix     nativeOriginAncestryView
-	origins    []containerOrigin //ALL Boxes/incarnations; no keep/target filter
-	records    []nativeOriginAggregateRecord
-	namespaces nativeNamespaceScaffoldView  //bare remains neutral, missing explicit
-	payloads   []nativeNamespacePayloadView //nonbare joined ORIGINAL origins+all records
-}
-
-func (nativeOriginAggregateView) String() string {
-	return "native primary metadata union [not mode/ACK/reference authority]"
 }
 
 type nativeOriginAggregate struct {
@@ -173,76 +131,7 @@ type nativeOriginAggregate struct {
 	attached, ready, finalizing, closed bool
 	failure, closeErr                   error
 }
-type nativeOriginAggregateRead struct{ owner *nativeOriginAggregate }
 
-func (*nativeOriginAggregateRead) String() string {
-	return "native aggregate read [borrowed metadata only]"
-}
-func (r *nativeOriginAggregateRead) Check(ctx context.Context) error {
-	if r == nil || r.owner == nil {
-		return errors.New("zero/expired aggregate read")
-	}
-	a := r.owner
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.closed || a.finalizing || !a.ready {
-		return errors.New("aggregate read outside original callback")
-	}
-	_, err := a.check(ctx)
-	if err != nil {
-		err = errors.Join(err, nativeHistoricalContextError(a.lifetime), nativeHistoricalContextError(ctx))
-		a.failure = err
-	}
-	return err
-}
-func (r *nativeOriginAggregateRead) Observation(ctx context.Context) (nativeOriginAggregateView, error) {
-	if r == nil || r.owner == nil {
-		return nativeOriginAggregateView{}, errors.New("zero/expired aggregate read")
-	}
-	a := r.owner
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.closed || a.finalizing || !a.ready {
-		return nativeOriginAggregateView{}, errors.New("aggregate read outside original callback")
-	}
-	view, err := a.check(ctx)
-	if err != nil {
-		err = errors.Join(err, nativeHistoricalContextError(a.lifetime), nativeHistoricalContextError(ctx))
-		a.failure = err
-		return nativeOriginAggregateView{}, err
-	}
-	return view, nil
-}
-
-// Private ordinary-FS seam. Fixed production wrapper supplies disk, selection,
-// original native boundary and installed-document capture; fixture roots do NOT
-// create native authority. Missing sources are explicit, never empty fallback.
-func withNativeOriginAggregateAt(ctx context.Context, disk string, selection nativeOriginCatalogSelection, uid, gid int, verifyCurrent func(context.Context) error, checkBoundary func() error, captureDocument func(containerOrigin) (*nativeHistoricalRelease, error), use func(*nativeOriginAggregateRead) error) (result error) {
-	if ctx == nil || verifyCurrent == nil || checkBoundary == nil || captureDocument == nil || use == nil || selection.validate() != nil {
-		return errors.New("aggregate lacks original scope/readers")
-	}
-	history := &nativeOriginHistoryCache{lifetime: ctx, selection: selection, capture: captureDocument, bindings: map[string]nativeOriginHistoryBinding{}, documents: map[nativeOriginHistoryKey]*nativeHistoricalRelease{}}
-	a := &nativeOriginAggregate{lifetime: ctx, checkBoundary: checkBoundary, history: history}
-	// Only pre-attach constructor failure uses this fallback. Attached child Close
-	// belongs to scope's INNER defer, before catalog/ancestry Close, not this defer.
-	defer func() {
-		a.mu.Lock()
-		unattached := !a.attached && !a.closed
-		a.mu.Unlock()
-		if unattached {
-			result = errors.Join(result, a.closeOwned())
-		}
-		if result != nil {
-			result = errors.Join(result, nativeHistoricalContextError(ctx))
-		}
-	}()
-	return withNativeOriginScopeRetainedAt(ctx, disk, selection, uid, gid, verifyCurrent, history.validate, a, func(source *nativeOriginScope) error {
-		if err := a.capture(source); err != nil {
-			return err
-		}
-		return use(&nativeOriginAggregateRead{owner: a})
-	})
-}
 func (a *nativeOriginAggregate) attachScope(source *nativeOriginScope) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -270,112 +159,6 @@ func (a *nativeOriginAggregate) usable(ctx context.Context, reading bool) error 
 		return err
 	}
 	return a.checkBoundary()
-}
-func (a *nativeOriginAggregate) capture(source *nativeOriginScope) (result error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	defer func() {
-		if result != nil {
-			a.failure = result
-		}
-	}()
-	if source != a.source || a.ready || a.finalizing {
-		return errors.New("aggregate original source already captured/replaced")
-	}
-	if err := a.usable(a.lifetime, false); err != nil {
-		return err
-	}
-	source.mu.Lock()
-	err := func() error {
-		if err := source.usable(); err != nil {
-			return err
-		}
-		a.catalog = source.catalog
-		if a.catalog != nil {
-			c := a.catalog
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			if c.closed || !c.complete || c.failure != nil {
-				return errors.Join(errors.New("aggregate original catalog unavailable"), c.failure)
-			}
-			for _, entry := range c.entries {
-				copy := entry
-				copy.raw = bytes.Clone(entry.raw)
-				a.entries = append(a.entries, copy)
-			}
-		}
-		return nil
-	}()
-	source.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	a.history.mu.Lock()
-	err = func() error {
-		if err := a.history.usable(); err != nil {
-			return err
-		}
-		if len(a.history.bindings) != len(a.entries) {
-			return errors.New("installed history does not cover exact original origin collection")
-		}
-		for _, entry := range a.entries {
-			binding, ok := a.history.bindings[entry.origin.Incarnation]
-			if !ok || binding.origin != entry.origin || binding.document == nil {
-				return errors.New("installed history lost exact original origin binding")
-			}
-		}
-		a.history.sealed = true
-		return nil
-	}()
-	a.history.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	a.scaffold, err = observeNativeNamespaceScaffolds(a.lifetime, source)
-	if err != nil {
-		return err
-	}
-	a.scaffold.mu.Lock()
-	a.namespaceView = a.scaffold.view
-	a.namespaceView.entries = slices.Clone(a.scaffold.view.entries)
-	a.scaffold.mu.Unlock()
-	if err := a.budget(); err != nil {
-		return err
-	}
-	byInc := map[string]*nativeOriginRecords{}
-	for _, entry := range a.entries {
-		records, e := captureNativeOriginRecords(a.lifetime, source, entry.origin.Incarnation, a.history.resolve)
-		if e != nil {
-			return e
-		}
-		a.records = append(a.records, records)
-		byInc[entry.origin.Incarnation] = records
-		if err := a.budget(); err != nil {
-			return err
-		}
-	}
-	for _, entry := range a.namespaceView.entries {
-		if entry.bareMetadata {
-			continue
-		} //neutral ONLY; origin/receipt sources still dominate
-		records := byInc[entry.incarnation]
-		if records == nil {
-			return errors.New("nonbare namespace payload lacks ORIGINAL native origin/records")
-		}
-		payload, e := observeNativeNamespacePayload(a.lifetime, source, a.scaffold, records)
-		if e != nil {
-			return e
-		}
-		a.payloads = append(a.payloads, payload)
-		if err := a.budget(); err != nil {
-			return err
-		}
-	}
-	a.ready = true
-	if err := a.external(a.lifetime); err != nil {
-		return err
-	}
-	return a.local(a.lifetime)
 }
 
 // Owned children are private and a.mu serializes creation/check/Close; these
@@ -420,25 +203,6 @@ func (a *nativeOriginAggregate) budget() error {
 		return errors.New("aggregate retained generation/descriptor/raw-byte budget exceeded")
 	}
 	return nil
-}
-func (a *nativeOriginAggregate) external(ctx context.Context) error {
-	if err := a.usable(ctx, false); err != nil {
-		return err
-	}
-	if err := a.source.Check(ctx); err != nil {
-		return err
-	}
-	if err := a.scaffold.Check(ctx); err != nil {
-		return err
-	}
-	for _, r := range a.records {
-		if err := r.Check(ctx); err != nil {
-			return err
-		}
-	}
-	// Last external verifier remains REQUIRED and cannot be replaced by a local
-	// success callback. It may revisit history/storage for earlier entries.
-	return a.source.Check(ctx)
 }
 
 // Caller a.mu; source local access takes ONLY source.mu->catalog OR ancestry.
@@ -638,43 +402,6 @@ func (a *nativeOriginAggregate) local(ctx context.Context) error {
 		}
 	}
 	return a.usable(ctx, false) //pure original context/layout; NO external verifier
-}
-func (a *nativeOriginAggregate) check(ctx context.Context) (nativeOriginAggregateView, error) {
-	if err := a.usable(ctx, true); err != nil {
-		return nativeOriginAggregateView{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, nativeOriginAggregateTime)
-	defer cancel()
-	if err := a.external(ctx); err != nil {
-		return nativeOriginAggregateView{}, err
-	}
-	if err := a.local(ctx); err != nil {
-		return nativeOriginAggregateView{}, err
-	}
-	// Cached copies only; original scope wrapper guarantees no Close while this
-	// owner mutex is held. No user function/storage/history callback in this phase.
-	view := nativeOriginAggregateView{selection: a.source.selection, prefix: cloneNativeOriginAncestryView(a.source.original), namespaces: a.namespaceView}
-	view.namespaces.entries = slices.Clone(a.namespaceView.entries)
-	for _, entry := range a.entries {
-		view.origins = append(view.origins, entry.origin)
-	}
-	for _, r := range a.records {
-		row := nativeOriginAggregateRecord{incarnation: r.entry.origin.Incarnation, currentGeneration: r.current.record.Generation}
-		for _, value := range r.values {
-			record := value.value.record
-			row.generations = append(row.generations, nativeOriginAggregateGeneration{record.Generation, record.Launch.Binding.ControllerGeneration, recordIdentity(record)})
-		}
-		view.records = append(view.records, row)
-	}
-	for _, p := range a.payloads {
-		copy := p.view
-		copy.generations = slices.Clone(p.view.generations)
-		view.payloads = append(view.payloads, copy)
-	}
-	if err := a.usable(ctx, true); err != nil {
-		return nativeOriginAggregateView{}, err
-	}
-	return view, nil
 }
 func (a *nativeOriginAggregate) beginFinalization() error {
 	a.mu.Lock()

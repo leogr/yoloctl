@@ -3,7 +3,6 @@ package openshell
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -224,43 +223,5 @@ func TestPublicSSHColdAbsenceComposesOriginalACKAndFailureWithholding(t *testing
 				t.Fatal("failed engine ACK reached cold suffix")
 			}
 		})
-	}
-}
-
-func TestPublicSSHColdAbsenceInitialInactivityAndLifetimeBoundaries(t *testing.T) {
-	root, p, observe := publicSSHColdFixture(t, publicSSHColdStamp())
-	openCalls := 0
-	open := func() (*os.File, error) { openCalls++; return nil, errors.New("unexpected lookup") }
-	if got, err := snapshotPublicSSHDirectoryAbsence(t.Context(), open, "box", os.Geteuid(), os.Getegid(), publicSSHCurrentOK, func(context.Context) error { return unix.EBUSY }, observe); err == nil || got != nil || openCalls != 0 {
-		t.Fatal("initial running/ambiguous task reached cold lookup")
-	}
-	if got, err := PreparePublicSSHDirectoryAbsence(t.Context(), "box", publicSSHCurrentOK, publicSSHCurrentOK); err == nil || got != nil {
-		t.Fatal("ordinary executor constructed cold native snapshot")
-	}
-	if _, err := p.Withdraw(t.Context(), publicSSHCurrentOK); err == nil || p.attempted {
-		t.Fatal("ordinary executor reached cold native effect")
-	}
-	for _, child := range []string{"box", "../box", "box/child"} {
-		if child == "box" {
-			if err := os.Mkdir(filepath.Join(root, child), 0o700); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if got, err := snapshotPublicSSHDirectoryAbsence(t.Context(), p.open, child, os.Geteuid(), os.Getegid(), publicSSHCurrentOK, publicSSHCurrentOK, observe); err == nil || got != nil {
-			t.Fatal("present child/invalid component selected cold branch")
-		}
-	}
-	if fmt.Sprintf("%v %#v", p, p) != "<original public SSH directory absence> <original public SSH directory absence>" {
-		t.Fatal("formatter exposed cold observation")
-	}
-	if err := p.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.withdraw(t.Context(), publicSSHCurrentOK, observe); err == nil {
-		t.Fatal("closed cold observation reused")
-	}
-	var empty *PreparedPublicSSHDirectoryAbsence
-	if _, err := empty.withdraw(t.Context(), publicSSHCurrentOK, observe); err == nil {
-		t.Fatal("nil cold observation reused")
 	}
 }

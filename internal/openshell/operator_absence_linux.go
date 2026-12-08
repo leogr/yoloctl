@@ -44,27 +44,6 @@ type OperatorEndpointAbsenceResult struct {
 	ParentSynced                       bool
 }
 
-// PrepareOperatorEndpointAbsence chooses exactly one initially absent branch:
-// fixed operators prefix, or selected incarnation beneath the original root.
-// A present selected registration, including a partial one, is not absence.
-// Actual full-CID/box/label/OCI/storage admission and explicit inactivity must
-// precede effects; root/boot/PID1 observations never provide that authority.
-func PrepareOperatorEndpointAbsence(ctx context.Context, endpoint operator.Endpoint, verifyOwned, verifyInactive func(context.Context) error) (_ *PreparedOperatorEndpointAbsence, err error) {
-	var p *PreparedOperatorEndpointAbsence
-	err = withNativeKernelInfrastructure(ctx, func(k *kernelInfrastructure) error {
-		var captureErr error
-		p, captureErr = snapshotOperatorEndpointAbsence(ctx, openPublicSSHParent, endpoint, 0, 0, verifyOwned, verifyInactive, publicSSHKernelObserver(k))
-		return captureErr
-	})
-	if err != nil {
-		if p != nil {
-			err = errors.Join(err, p.Close())
-		}
-		return nil, err
-	}
-	return p, nil
-}
-
 func snapshotOperatorEndpointAbsence(ctx context.Context, openBase func() (*os.File, error), endpoint operator.Endpoint, uid, gid int, verifyOwned, verifyInactive func(context.Context) error, observeKernel func(context.Context) (publicSSHKernelStamp, error)) (_ *PreparedOperatorEndpointAbsence, err error) {
 	if endpoint.Validate() != nil || openBase == nil || verifyOwned == nil || verifyInactive == nil || observeKernel == nil {
 		return nil, errors.New("cold operator observation lacks original selection/owner/inactivity/kernel checks")
