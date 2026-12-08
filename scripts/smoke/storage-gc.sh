@@ -32,26 +32,9 @@ PY_HOST_STORAGE
 fi
 
 smoke_info "storage GC: native BuildKit budget is installed"
-# The policy file is the controller's TOML rendering; awk reads its keys.
-vm bash -s <<'SH'
-set -euo pipefail
-{ stat -f -c '%b %S' /; cat /etc/buildkit/buildkitd.toml; } | awk '
-NR == 1 { size = $1 * $2; next }
-/^\[\[/ { section = $0; if (section == "[[worker.containerd.gcpolicy]]") policies++; next }
-/^\[/ { section = $0; next }
-/ = / { value = $3; gsub(/^["\047]|["\047]$/, "", value); v[section, $1] = value }
-END {
-    w = "[worker.containerd]"; p = "[[worker.containerd.gcpolicy]]"
-    max = int(size / 10); if (max > 4 * 1024 ^ 3) max = 4 * 1024 ^ 3
-    reserved = int(size / 10); if (reserved > 256 * 1024 ^ 2) reserved = 256 * 1024 ^ 2
-    if (policies != 1 || v[w, "gc"] != "true" || v[w, "enabled"] != "true" || v[w, "namespace"] != "default" ||
-        v[p, "all"] != "true" || v[p, "maxUsedSpace"] + 0 != max || v[p, "minFreeSpace"] + 0 != int(size / 5) ||
-        v[p, "reservedSpace"] + 0 != reserved) {
-        print "unexpected BuildKit policy for a " size "-byte root" > "/dev/stderr"
-        exit 1
-    }
-}'
-SH
+# The VM prints its root size and the policy file; the host parses the TOML.
+vm sh -c "stat -f -c '%b %S' / && cat /etc/buildkit/buildkitd.toml" > "${SMOKE_ROOT}/gc-buildkit-policy.txt"
+(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && go run scripts/smoke/buildkit-policy.go) < "${SMOKE_ROOT}/gc-buildkit-policy.txt"
 if [[ "$SMOKE_BACKEND" == firecracker ]]; then vm /sbin/yoloctl-init buildkit; fi
 vm buildctl debug workers -v > "${SMOKE_ROOT}/gc-workers.log"
 

@@ -559,6 +559,27 @@ if os.environ.get('FAIL_PHASE') == root.name:
             self.assertNotEqual(result.returncode, 0, args)
             self.assertFalse((root / "private").exists(), args)
 
+    def test_buildkit_policy_check_parses_the_toml(self):
+        # What storage-gc.sh reads from the VM: blocks and block size of a 10 GiB
+        # root, then the controller's rendering (storagegc.BuildkitConfig).
+        printed = ("2621440 4096\n[worker]\n[worker.containerd]\nenabled = true\ngc = true\n"
+                   "namespace = 'default'\n\n[[worker.containerd.gcpolicy]]\nall = true\n"
+                   "maxUsedSpace = 1073741824\nminFreeSpace = 2147483648\nreservedSpace = 268435456\n")
+        probe = self.root / "buildkit-policy"
+        source = (SCRIPTS / "buildkit-policy.go").resolve()
+        subprocess.run(["go", "build", "-trimpath", "-o", str(probe), str(source)],
+                       cwd=source.parents[2], env=dict(os.environ, CGO_ENABLED="0"), check=True, timeout=600)
+        for name, text, ok in [
+                ("rendered", printed, True),
+                ("without spaces", printed.replace(" = ", "="), True),
+                ("a size with a unit", printed.replace("= 1073741824", '= "1073741824MB"'), False),
+                ("a quoted boolean", printed.replace("gc = true", 'gc = "true"'), False),
+                ("another root size", printed.replace("2621440 4096", "5242880 4096"), False),
+                ("two policies", printed + "\n[[worker.containerd.gcpolicy]]\nall = true\n", False)]:
+            with self.subTest(name):
+                result = subprocess.run([str(probe)], input=text, capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+
     def test_lima_interruption_explicitly_selects_lima(self):
         for name in ["common.sh", "space-lifecycle.sh"]:
             shutil.copy(SCRIPTS / name, self.scripts)
