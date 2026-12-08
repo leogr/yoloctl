@@ -1,7 +1,10 @@
-"""Candidate provenance, confinement config and live-gate selection regressions."""
+"""Kernel provenance, confinement config and live-gate selection regressions."""
+import gzip
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -14,14 +17,16 @@ spec.loader.exec_module(linux7)
 
 class Linux7Tests(unittest.TestCase):
     def setUp(self):
-        self.inputs = linux7.load_builder().builder.inputs
+        self.inputs = linux7.load_inputs()
         self.config = '\n'.join(
             [f'CONFIG_{name}=y' for name in self.inputs.KERNEL_EXTRAS]
             + [f'# CONFIG_{name} is not set' for name in self.inputs.KERNEL_DISABLED]
             + ['CONFIG_LSM="landlock,lockdown,yama"']) + '\n'
 
     def fixture(self, root):
+        # A kernel build folder and, beside it, the bundled form of the same kernel.
         (root / 'kernel').write_bytes(b'candidate-kernel')
+        (root / 'kernel-linux-amd64.gz').write_bytes(gzip.compress(b'candidate-kernel', mtime=0))
         (root / 'kernel.config').write_text(self.config)
         manifest = {
             'inputs': {name: dict(self.inputs.PINS[name]) for name in sorted(self.inputs.KERNEL_INPUTS)},
@@ -30,8 +35,6 @@ class Linux7Tests(unittest.TestCase):
             'config_sha256': self.inputs.digest(root / 'kernel.config'),
         }
         (root / 'kernel.json').write_text(json.dumps(manifest))
-        (root / 'provenance.json').write_text(json.dumps({'kernel': manifest}))
-        (root / 'image.json').write_text(json.dumps({'kernel_sha256': manifest['kernel_sha256']}))
         return manifest
 
     def test_qualification_matches_bundled_production_recipe(self):
@@ -75,45 +78,45 @@ class Linux7Tests(unittest.TestCase):
                     linux7.validate_config(config, self.inputs)
 
     def test_artifact_and_recipe_mismatch_are_rejected(self):
-        for change in ['kernel', 'config', 'source', 'options', 'image']:
+        for change in ['kernel', 'config', 'source', 'options']:
             with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp).resolve()
                 manifest = self.fixture(root)
                 linux7.verify_kernel(root, self.inputs)
-                linux7.verify_image(root, self.inputs)
+                linux7.verify_bundled(self.inputs, root)
                 if change == 'kernel':
                     (root / 'kernel').write_bytes(b'other kernel')
+                    (root / 'kernel-linux-amd64.gz').write_bytes(gzip.compress(b'other kernel', mtime=0))
                 elif change == 'config':
                     (root / 'kernel.config').write_text(self.config + '# changed\n')
                 elif change == 'source':
                     manifest['inputs'][linux7.SOURCE]['sha256'] = '0' * 64
-                elif change == 'options':
-                    manifest['enabled'] = []
                 else:
-                    (root / 'image.json').write_text(json.dumps({'kernel_sha256': '0' * 64}))
+                    manifest['enabled'] = []
                 (root / 'kernel.json').write_text(json.dumps(manifest))
-                (root / 'provenance.json').write_text(json.dumps({'kernel': manifest}))
-                if change != 'image':
-                    with self.assertRaisesRegex(RuntimeError, 'pinned Linux 7'):
-                        linux7.verify_kernel(root, self.inputs)
                 with self.assertRaisesRegex(RuntimeError, 'pinned Linux 7'):
-                    linux7.verify_image(root, self.inputs)
+                    linux7.verify_kernel(root, self.inputs)
+                with self.assertRaisesRegex(RuntimeError, 'pinned Linux 7'):
+                    linux7.verify_bundled(self.inputs, root)
 
-    def test_live_gate_pins_initial_update_and_import_to_candidate(self):
+    def test_live_gate_selects_no_image_and_requires_the_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             self.fixture(root)
             cli = root / 'yoloctl'
             cli.write_bytes(b'fixture')
-            args = SimpleNamespace(image=str(root), output=str(root / 'trial'), yoloctl=str(cli))
+            args = SimpleNamespace(output=str(root / 'trial'), yoloctl=str(cli))
             with mock.patch.object(self.inputs, 'require_platform'), mock.patch.object(self.inputs, 'run') as run:
                 with mock.patch.dict('os.environ', {'SMOKE_VM_IMAGE': '/old', 'SMOKE_UPDATE_VM_IMAGE': '/old',
                                                    'SMOKE_IMPORT_BACKEND': 'lima', 'SMOKE_WORKDIR': '/other/project',
                                                    'SMOKE_CLEANUP_FAILED': '1', 'SMOKE_PRESERVE_SPACE': '1'}):
-                    linux7.smoke(args, self.inputs)
+                    linux7.smoke(args, self.inputs, root)
             env = run.call_args.kwargs['env']
-            self.assertEqual(env['SMOKE_VM_IMAGE'], str(root))
-            self.assertEqual(env['SMOKE_UPDATE_VM_IMAGE'], str(root))
+            # The CLI under test assembles every image with the kernel it embeds;
+            # linux7.sh compares that kernel with the one checked here.
+            self.assertNotIn('SMOKE_VM_IMAGE', env)
+            self.assertEqual(env['SMOKE_EXPECT_KERNEL_SHA256'], self.inputs.digest(root / 'kernel'))
+            self.assertNotIn('SMOKE_UPDATE_VM_IMAGE', env)
             self.assertEqual(env['SMOKE_IMPORT_BACKEND'], 'firecracker')
             self.assertEqual(env['SMOKE_EXPECT_KERNEL_RELEASE'], linux7.VERSION)
             self.assertEqual(env['SMOKE_WORKDIR'], str(root / 'trial/workdir'))
@@ -121,7 +124,47 @@ class Linux7Tests(unittest.TestCase):
             self.assertNotIn('SMOKE_PRESERVE_SPACE', env)
             # A retry cannot overwrite an existing fixture, including a running VM.
             with mock.patch.object(self.inputs, 'require_platform'), self.assertRaises(FileExistsError):
-                linux7.smoke(args, self.inputs)
+                linux7.smoke(args, self.inputs, root)
+            # A bundled kernel that does not match the recipe stops the gate before it starts.
+            (root / 'kernel-linux-amd64.gz').write_bytes(gzip.compress(b'other kernel', mtime=0))
+            args.output = str(root / 'second-trial')
+            with mock.patch.object(self.inputs, 'require_platform'), mock.patch.object(self.inputs, 'run') as run, \
+                    self.assertRaisesRegex(RuntimeError, 'pinned Linux 7'):
+                linux7.smoke(args, self.inputs, root)
+            run.assert_not_called()
+            self.assertFalse((root / 'second-trial').exists())
+
+    def test_live_gate_refuses_a_space_that_boots_another_kernel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            image = root / 'config/yoloctl/vm-images/firecracker/selected'
+            image.mkdir(parents=True)
+            bootstrap = root / 'home/spaces/smoke-linux7/space.yaml'
+            bootstrap.parent.mkdir(parents=True)
+            # The layout of the host bootstrap, as strictyaml writes it.
+            bootstrap.write_text(f'name: smoke-linux7\nvm:\n    backend: firecracker\n    image: {image}\n'
+                                 '    cpus: 4\n    memory: 4GiB\nimage_update:\n    previous: /elsewhere\n')
+            cli = root / 'yoloctl'
+            # The space reports the expected release, so only the digest differs.
+            cli.write_text('#!/bin/sh\ncase "$*" in\n  "space start smoke-linux7") exit 0 ;;\n'
+                           f'  "space ssh smoke-linux7 -- uname -r") echo {linux7.VERSION} ;;\n  *) exit 37 ;;\nesac\n')
+            cli.chmod(0o755)
+            env = dict(os.environ, YOLOCTL=str(cli), SMOKE_SPACE='smoke-linux7', SMOKE_CONFIG_ROOT=str(root / 'home'),
+                       SMOKE_EXPECT_KERNEL_RELEASE=linux7.VERSION, SMOKE_EXPECT_KERNEL_SHA256='a' * 64)
+            for kernel_sha256, ok in [('a' * 64, True), ('b' * 64, False)]:
+                with self.subTest(kernel_sha256=kernel_sha256):
+                    (image / 'image.json').write_text(json.dumps({'schema': 1, 'kernel_sha256': kernel_sha256}))
+                    result = subprocess.run(
+                        ['bash', '-euo', 'pipefail', '-c', 'source "$1"; smoke_ensure_space; smoke_expect_image_kernel',
+                         'test', str(linux7.REPO / 'scripts/smoke/common.sh')],
+                        env=env, capture_output=True, text=True, timeout=30)
+                    if ok:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout.splitlines()[-1], str(image))
+                    else:
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn(f'boots kernel {"b" * 64}, not the checked {"a" * 64}', result.stderr)
+                        self.assertIn('build the CLI from this tree and pass it with --yoloctl', result.stderr)
 
 
 if __name__ == '__main__':

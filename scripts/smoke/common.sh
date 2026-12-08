@@ -214,6 +214,18 @@ smoke_ensure_space() {
 	return 0
 }
 
+# The image a space boots is the one its bootstrap records (vm.image). Prints it
+# when its manifest names the kernel SMOKE_EXPECT_KERNEL_SHA256.
+smoke_expect_image_kernel() {
+	local manifest="${SMOKE_CONFIG_ROOT}/spaces/${SMOKE_SPACE}/space.yaml" image kernel
+	image="$(sed -n '/^vm:$/,/^[^ ]/s/^    image: //p' "$manifest")"
+	[[ -n "$image" && -f "${image}/image.json" ]] || smoke_fail "${manifest} records no prepared image"
+	kernel="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["kernel_sha256"])' "${image}/image.json")" || return
+	[[ "$kernel" == "$SMOKE_EXPECT_KERNEL_SHA256" ]] ||
+		smoke_fail "space ${SMOKE_SPACE} boots kernel ${kernel}, not the checked ${SMOKE_EXPECT_KERNEL_SHA256}; build the CLI from this tree and pass it with --yoloctl"
+	printf '%s\n' "$image"
+}
+
 # The Lima stack gate owns a pristine private home. Recheck before each boot,
 # including boots inside a reused smoke; other callers retain their behavior.
 smoke_assert_lima_globals_absent() {

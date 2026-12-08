@@ -107,10 +107,12 @@ compiler/linker/pahole identities accompany the recipe/output. These checks
 do not prove a live modern-eBPF load. It requires
 built-in `VIRTUALIZATION`, `KVM`, `KVM_INTEL` and `KVM_AMD`, so nested KVM needs
 no guest module tree; `KVM_INTEL` selects `X86_FRED`. Qualification
-retains the selected kernel across image replacement/import and probes Landlock,
-cgroups and pressure telemetry. The reported AMD nested boot used the previous
-7.2.11 kernel. Build and recipe checks alone do not establish runtime results
-on 7.3.6.
+checks the kernel bundled in the tree against the recipe and selects no image,
+so the CLI under test assembles every image of the gate with its embedded
+kernel. It fails unless the image the space records holds the checked kernel,
+and probes Landlock, cgroups and pressure telemetry. The reported AMD
+nested boot used the previous 7.2.11 kernel. Build and recipe checks alone do
+not establish runtime results on 7.3.6.
 [18](#source-18) [19](#source-19) [20](#source-20) [21](#source-21) [22](#source-22) [23](#source-23)
 
 [FACT] The Firecracker userspace selects the official amd64 nerdctl-full
@@ -126,8 +128,8 @@ adopt the new media through explicit image replacement.
 rewritten. Lima provisioning no longer downloads `/opt/openshell` or the old
 shared policy file. [26](#source-26)
 
-[FACT] Recipe 5 removes Python from newly assembled Firecracker images, in
-both builders, right after the pinned packages are unpacked: every path whose
+[FACT] Recipe 5 removes Python from newly assembled Firecracker images, right
+after the pinned packages are unpacked: every path whose
 name contains `python` or ends in `.py`, and ten other Python programs of the
 base with their four links. Nothing is added or changed, and yoloctl's own files
 come after the cut. Existing images are not rewritten; a space adopts the new
@@ -182,8 +184,8 @@ earlier. [32](#source-32)
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L140) — host, Linux companions, init hash linkage and cgo settings.
 16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L170-L179) — pending-image gate, drain/state proof and start.
 17. <a id="source-17"></a> [Recipe tests](../../internal/firecracker/recipe_linux_test.go#L16) — all inputs, default isolation and retained media.
-18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L57) — `kernel`, `verify_image`, `smoke`; two object-directory builds via `--reproduce`.
-19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L23) — Landlock, controllers and telemetry before the full gate.
+18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L50-L92) — `check_recipe`, `verify_bundled` at L65, `kernel`, `smoke` at L78 with no image selector and the checked digest; two object-directory builds via `--reproduce`; the guard in scripts/smoke/linux7.sh L6-L10 and its comparison at L26 through `smoke_expect_image_kernel` (common.sh L219, the image in the space's `vm.image`), with `test_live_gate_refuses_a_space_that_boots_another_kernel`; verified at `fec8b391` and accompanying changes.
+19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L28) — Landlock, controllers and telemetry before the full gate.
 20. <a id="source-20"></a> [Per-phase kernel check](../../scripts/smoke/common.sh#L196-L215) — `smoke_ensure_space`.
 21. <a id="source-21"></a> [Bundled recipe](../../assets/vm/firecracker/inputs.py#L24) — `REQUIRED`, `KERNEL_EXTRAS`, `kernel`, `publish_kernel`; exact qualified tool packages in kernel-tools.json.
 22. <a id="source-22"></a> [Bundled provenance](../../assets/vm/firecracker/kernel.json#L1) — source, configuration and compiler identities.
@@ -193,7 +195,7 @@ earlier. [32](#source-32)
 26. <a id="source-26"></a> [Retired inputs](../../internal/firecracker/recipe_linux.go#L21) — `imageRecipeVersion`, 4 from this change and 5 since the Python cut; retired paths in assemble_linux.go; `assets/vm/firecracker/pins.json` without `openshell.tgz`; Lima template without the download/Rego sections (retirement tree `3cc5e841`).
 27. <a id="source-27"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `checkSpaceOpenShellImage` in `space_openshell_image.go`, called from `controller_deploy.go` (sol2 space-old-image-refusal tree `f9260ea0`).
 28. <a id="source-28"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `space_vm_compatibility.go`, `internal/lima/openshell_compatibility.go`, Lima template marker (sol lima-vm-preflight tree `84a754b7`; nftables package and marker v2 from lima-nft-package tree `f018d8b8`).
-29. <a id="source-29"></a> [Init link](../../Makefile#L129-L134) — `build-vm-init` with `-buildid=`, the same flags in `scripts/vm/firecracker/build.py`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
+29. <a id="source-29"></a> [Init link](../../Makefile#L129-L134) — `build-vm-init` with `-buildid=`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
 30. <a id="source-30"></a> [Lima hostname provisioning](../../assets/lima/yoloctl.yaml.tmpl#L49-L74) — `add_local_hostname`.
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
@@ -202,4 +204,4 @@ earlier. [32](#source-32)
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.
 36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared `internal/aircrelease` pin and selected guest files.
 37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
-38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L709); `drop_python` in assets/vm/firecracker/build.py; `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `1ff9a95e` and accompanying changes.
+38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L709); `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `fec8b391` and accompanying changes.

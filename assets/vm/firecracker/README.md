@@ -41,6 +41,4 @@ distributing bundles, provide that source archive, configuration, recipe and
 license alongside the binary download. This file is not a substitute for
 providing corresponding source with a release.
 
-`build.py` remains a tool-based maintainer image builder for the experiment
-harness. It is not embedded or called by the installed CLI. The production
-assembly implementation is `internal/firecracker/assemble_linux.go`.
+`internal/firecracker/assemble_linux.go` is the only image builder.

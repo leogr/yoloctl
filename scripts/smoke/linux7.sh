@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Invoked by scripts/vm/firecracker/linux7.py after candidate verification.
+# Invoked by scripts/vm/firecracker/linux7.py after it checks the bundled kernel.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null && pwd)"
 source "${SCRIPT_DIR}/common.sh"
-[[ -n "${SMOKE_EXPECT_KERNEL_RELEASE:-}" && -n "${SMOKE_VM_IMAGE:-}" ]] ||
-    smoke_fail 'use scripts/vm/firecracker/linux7.py smoke to verify the candidate first'
-[[ "$SMOKE_VM_IMAGE" == "${SMOKE_UPDATE_VM_IMAGE:-}" ]] ||
-    smoke_fail 'the image-update phase must retain the candidate kernel'
+[[ -n "${SMOKE_EXPECT_KERNEL_RELEASE:-}" && -n "${SMOKE_EXPECT_KERNEL_SHA256:-}" ]] ||
+    smoke_fail 'use scripts/vm/firecracker/linux7.py smoke to check the bundled kernel first'
+# The CLI under test assembles every image of the gate with the kernel it embeds.
+[[ -z "${SMOKE_VM_IMAGE:-}" && -z "${SMOKE_UPDATE_VM_IMAGE:-}" ]] ||
+    smoke_fail 'the gate selects no image; run scripts/vm/firecracker/linux7.py smoke, which drops SMOKE_VM_IMAGE and SMOKE_UPDATE_VM_IMAGE'
 smoke_init
 
 cleanup() {
@@ -20,6 +21,10 @@ cleanup() {
 trap cleanup EXIT
 
 smoke_ensure_space
+# The private roots start empty, so every image of the run comes from the same
+# CLI: one comparison covers the gate.
+kernel_image="$(smoke_expect_image_kernel)"
+smoke_info "Linux 7: space boots the checked kernel, from image ${kernel_image}"
 smoke_info "Linux 7: checking guest kernel, confinement support and memory telemetry"
 "$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- bash -s "$SMOKE_EXPECT_KERNEL_RELEASE" <<'SH' >"${SMOKE_ROOT}/kernel-check.txt"
 set -euo pipefail

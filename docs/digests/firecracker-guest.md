@@ -22,7 +22,7 @@ remain authoritative for workloads. [1](#source-1) [5](#source-5)
 [FACT] yoloctl runs no Python in the VM itself, outside boxes: the image's
 runtime dependency check requires no interpreter, and Lima provisioning installs
 none. [18](#source-18) The Firecracker image has no Python interpreter and no
-file that needs one: after the pinned packages are unpacked, both builders remove
+file that needs one: after the pinned packages are unpacked, assembly removes
 every path whose name contains `python` or ends in `.py`, and ten other Python
 programs of the base with their four links. The software VM test checks that
 `python3` and every such name are absent. A
@@ -77,4 +77,4 @@ not Firecracker/KVM behavior. The adapter boots fresh; snapshots remain experime
 16. <a id="source-16"></a> [Port withdrawal](../../internal/agentbox/openshell_withdraw.go#L28) — `WithdrawNativeForwards`.
 17. <a id="source-17"></a> [Box filter](../../internal/port/inventory.go#L43) — `parseForwardInventory`.
 18. <a id="source-18"></a> [No Python in the VM](../../internal/firecracker/assemble_linux.go#L159-L224) — `verifyRuntime`, with `TestGuestRuntimeNeedsNoPython`; the package loop in `assets/lima/yoloctl.yaml.tmpl` L107 and `TestDefaultTemplateRenders` in internal/lima/lima_test.go; verified at `90bde993` and accompanying changes.
-19. <a id="source-19"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `pythonDependents` and `dropPython`, called after the package loop in `assembleLocalImage` (L709), with `TestAssemblyDropsPython`; `drop_python` in assets/vm/firecracker/build.py; the Python check in `TestSoftwareVM` (software_linux_test.go L342); Lima's Ubuntu images in assets/lima/yoloctl.yaml.tmpl L8-L14; verified at `1ff9a95e` and accompanying changes.
+19. <a id="source-19"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `pythonDependents` and `dropPython`, called after the package loop in `assembleLocalImage` (L709), with `TestAssemblyDropsPython`; the Python check in `TestSoftwareVM` (software_linux_test.go L342); Lima's Ubuntu images in assets/lima/yoloctl.yaml.tmpl L8-L14; verified at `fec8b391` and accompanying changes.

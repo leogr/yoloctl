@@ -62,13 +62,12 @@ automatic default. Automatic cache identity includes recipe version, init hash,
 kernel/package inputs and guest protocol. Images use guest protocol 4.
 Older trial images must be rebuilt; rebuilding only the CLI does not replace
 an existing VM's immutable media. Existing spaces never silently switch images.
-For maintainers, the older tool-based image builder and kernel compiler remain
-available for experiments. Their development prerequisites are not user runtime
+The CLI's Go assembler is the only image builder. For maintainers, the kernel
+compiler remains available; its development prerequisites are not user runtime
 requirements:
 
 ```sh
 python3 scripts/vm/firecracker/linux7.py kernel --output yfc-kernel-runtime
-python3 scripts/vm/firecracker/build.py --kernel-build yfc-kernel-runtime --output yfc-runtime-ready
 # Update the kernel asset after reviewing its source/configuration changes:
 python3 scripts/vm/firecracker/bundle-kernel.py --kernel-build yfc-kernel-runtime
 ```
@@ -100,28 +99,32 @@ does not include Linux 7.
 A successful build is not evidence of runtime compatibility.
 
 Maintainer compilation needs Linux amd64, Python 3.11+, GCC/build-essential,
-flex, bison, m4, bc, libelf-dev, libssl-dev and xz-utils. Image assembly additionally
-needs Go, squashfs-tools, e2fsprogs and dpkg. Use new output directories, preferably
-on a native filesystem with several GiB free; only the final image is needed for
-the host gate. These are experiment prerequisites, not installed-CLI requirements.
+flex, bison, m4, bc, libelf-dev, libssl-dev and xz-utils; building the CLI that
+carries the candidate needs Go. Use a new output directory, preferably on a
+native filesystem with several GiB free. These are maintainer prerequisites,
+not installed-CLI requirements.
+
+A candidate kernel is bundled into the working tree before it is qualified, and
+committed only after the gate passes:
 
 ```sh
 python3 scripts/vm/firecracker/linux7.py kernel --jobs 2 --reproduce --output yfc-linux7-kernel
-python3 scripts/vm/firecracker/linux7.py image \
-  --kernel-build yfc-linux7-kernel --output yfc-linux7-image
+python3 scripts/vm/firecracker/bundle-kernel.py --kernel-build yfc-linux7-kernel
 make BIN_DIR=bin/linux7 build
 # On the Linux amd64 host with /dev/kvm:
 python3 scripts/vm/firecracker/linux7.py smoke \
-  --image yfc-linux7-image --yoloctl bin/linux7/yoloctl \
-  --output /tmp/yolo-linux7-trial
+  --yoloctl bin/linux7/yoloctl --output /tmp/yolo-linux7-trial
 ```
 
-The gate uses private config/cache/workdir roots, verifies the candidate and
-requires its exact kernel release throughout the normal complete live gate.
-Both initial and update image selectors retain Linux 7, including archive import.
-The initial guest check covers cgroup controllers and memory pressure
-telemetry and reads the Landlock ABI from the VM's ready line, recording
-`kernel-check.json`. A failure retains the private
+The gate checks the bundled kernel against the recipe, uses private
+config/cache/workdir roots and requires its exact kernel release throughout the
+normal complete live gate. It selects no image: the CLI under test assembles
+every image of the gate, including the replacement and the archive import, with
+the kernel it embeds. The gate fails unless the image the space records holds
+the checked kernel, so build the CLI from the same tree. If the gate fails,
+`git restore` the three bundled kernel files. The initial guest check covers
+cgroup controllers and memory pressure telemetry and reads the Landlock ABI from
+the VM's ready line, recording `kernel-check.json`. A failure retains the private
 fixture for inspection; success destroys the test spaces and retains reports.
 Use a different new output path for another run. Never reuse the active coding
 space as a test fixture. `bundle-kernel.py` accepts only artifacts matching the
@@ -205,24 +208,27 @@ retain the limits described in the [smoke guide](../../smoke/README.md).
 Run the existing isolated live gate against this adapter:
 
 ```sh
-SMOKE_BACKEND=firecracker SMOKE_VM_IMAGE="$PWD/yfc-runtime-ready" \
-  SMOKE_KEEP_ON_FAILURE=1 bash scripts/smoke/live-vm.sh
+SMOKE_BACKEND=firecracker SMOKE_KEEP_ON_FAILURE=1 bash scripts/smoke/live-vm.sh
 ```
 
 Its Lima-specific first-boot wrapper injection runs only with Lima. All shared
 lifecycle, image, account, policy, attach and operator phases use the selected
 adapter. Provider login and native desktop tests retain their documented limits.
 
-Prepare an offline generic-shell fixture to measure startup without downloading
-or building a box image during a sample. This is a test image, not an agent image:
+Measure startup with a box image that has `python3`, which the readiness
+probe runs inside the box:
 
 ```sh
-python3 scripts/vm/firecracker/fixture.py \
-  --source yfc-runtime-ready/rootfs-tree --output yfc-box-fixture-ready
 python3 scripts/vm/firecracker/benchmark.py \
-  --image yfc-runtime-ready --fixture yfc-box-fixture-ready/fixture.oci.tar \
-  --output yfc-benchmark-ready --samples 5
+  --box-image IMAGE --output yfc-benchmark-ready --samples 5
 ```
+
+`--fixture ARCHIVE` loads an offline generic-shell OCI archive first, so that no
+box image is downloaded; the default `--box-image` names it. `fixture.py --source
+DIR --output DIR` makes one from the unpacked root filesystem of a prepared
+Ubuntu microVM, which must have `python3`. No tool in the repository makes that
+tree any more, and images of recipe 5 or later have no Python. It is a test
+image, not an agent image.
 
 The report separately records initial space creation and subsequent stopped-space
 restarts through a confined prompt observed on the normal managed terminal in a
@@ -234,7 +240,7 @@ Initial space and box creation durations are reported separately. It reports
 whether every measured usable-box sample is within two seconds. A passing
 controller-only PoC is not evidence that this full path meets that target.
 For a Lima baseline on the same Linux amd64 host, repeat with `--backend lima`,
-the same `--fixture`, and a different new output directory; omit `--image`.
+the same box image or `--fixture`, and a different new output directory; omit `--image`.
 Both runs use private configuration and the same stopped-space/box sequence.
 
 `internal/firecracker/TestSoftwareVM` is an opt-in QEMU TCG functional gate with
