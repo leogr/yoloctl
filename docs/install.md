@@ -85,6 +85,11 @@ the boxes you need afterwards. See the Upgrade notes section of the
 [v0.4.0 release](https://github.com/leogr/yoloctl/releases/tag/v0.4.0) for what
 to expect when coming from v0.3.0.
 
+Firecracker VM images from this build have no Python interpreter. After
+`yoloctl space recreate NAME --update-vm-image`, `python3` is no longer there in
+`space ssh`; boxes have their own images and keep theirs, and a Lima VM keeps
+what its Ubuntu image ships.
+
 For a controller-only update with a separate session restart decision, use
 `yoloctl space start NAME --update-controller`. The installer advises
 `yoloctl space recreate NAME` directly if a Lima VM lacks the required

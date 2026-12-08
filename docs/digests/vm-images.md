@@ -126,6 +126,13 @@ adopt the new media through explicit image replacement.
 rewritten. Lima provisioning no longer downloads `/opt/openshell` or the old
 shared policy file. [26](#source-26)
 
+[FACT] Recipe 5 removes Python from newly assembled Firecracker images, in
+both builders, right after the pinned packages are unpacked: every path whose
+name contains `python` or ends in `.py`, and ten other Python programs of the
+base with their four links. Nothing is added or changed, and yoloctl's own files
+come after the cut. Existing images are not rewritten; a space adopts the new
+one through `space recreate NAME --update-vm-image`. [38](#source-38)
+
 [FACT] Before draining or replacing a Firecracker controller, `space start`
 reads the running init's OpenShell capability (a stopped VM is booted to read
 it, without updating media or touching boxes); an old image is refused with
@@ -162,7 +169,7 @@ earlier. [32](#source-32)
 2. <a id="source-2"></a> [Recipe identity](../../internal/firecracker/recipe_linux.go#L24) — `defaultRecipe`, inputs/version.
 3. <a id="source-3"></a> [Init verification](../../internal/guestbinary/binary.go#L24) — `ResolveInit`.
 4. <a id="source-4"></a> [Preparation](../../internal/firecracker/prepare_linux.go#L23) — `imageLock`, `prepareLocalImage`.
-5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L633) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
+5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L655) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L31) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L20) — `recreateSpaceImage`, `replaceSpaceImage`.
@@ -170,7 +177,7 @@ earlier. [32](#source-32)
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
 12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L26) — publication/teardown/boot boundaries, recovery and admission.
-13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L101) — rejected image, replacement and retained native bytes.
+13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L112) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L140) — host, Linux companions, init hash linkage and cgo settings.
 16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L170-L179) — pending-image gate, drain/state proof and start.
@@ -183,7 +190,7 @@ earlier. [32](#source-32)
 23. <a id="source-23"></a> [Effective configuration](../../assets/vm/firecracker/kernel.config#L718-L725) — built-in KVM/Intel/AMD; `X86_FRED` at L371.
 24. <a id="source-24"></a> [CA trust stores](trust-stores.md) — package pin and store regeneration.
 25. <a id="source-25"></a> [Grow capability](../../internal/firecracker/config.go#L28-L43) — `Image.DataDiskGrow`, `DataDiskGrowVersion`; `verifyRuntime` in assemble_linux.go; `imageRecipeVersion` in recipe_linux.go.
-26. <a id="source-26"></a> [Retired inputs](../../internal/firecracker/recipe_linux.go#L21) — `imageRecipeVersion` 4; retired paths in assemble_linux.go; `assets/vm/firecracker/pins.json` without `openshell.tgz`; Lima template without the download/Rego sections (retirement tree `3cc5e841`).
+26. <a id="source-26"></a> [Retired inputs](../../internal/firecracker/recipe_linux.go#L21) — `imageRecipeVersion`, 4 from this change and 5 since the Python cut; retired paths in assemble_linux.go; `assets/vm/firecracker/pins.json` without `openshell.tgz`; Lima template without the download/Rego sections (retirement tree `3cc5e841`).
 27. <a id="source-27"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `checkSpaceOpenShellImage` in `space_openshell_image.go`, called from `controller_deploy.go` (sol2 space-old-image-refusal tree `f9260ea0`).
 28. <a id="source-28"></a> [cmd/yoloctl](../../cmd/yoloctl/controller_deploy.go#L1) — `space_vm_compatibility.go`, `internal/lima/openshell_compatibility.go`, Lima template marker (sol lima-vm-preflight tree `84a754b7`; nftables package and marker v2 from lima-nft-package tree `f018d8b8`).
 29. <a id="source-29"></a> [Init link](../../Makefile#L129-L134) — `build-vm-init` with `-buildid=`, the same flags in `scripts/vm/firecracker/build.py`; `TestBoxOnlyAssetEditKeepsVMImageIdentity` in `internal/firecracker/init_identity_linux_test.go`.
@@ -191,7 +198,8 @@ earlier. [32](#source-32)
 31. <a id="source-31"></a> [Retained Lima configuration](../../internal/lima/lima.go#L142-L173) — `SetInstanceMounts` preserves provisioning.
 32. <a id="source-32"></a> [OpenShell check context and diagnostics](../../cmd/yoloctl/space_openshell_image.go#L28-L130) — both guest invocations, context errors and bounded stderr.
 33. <a id="source-33"></a> [VM pins](../../assets/vm/firecracker/pins.json#L10-L13) — `nerdctl.tgz` URL and digest.
-34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L698) — remaps the archive without `bin/buildg`.
+34. <a id="source-34"></a> [Assembly](../../internal/firecracker/assemble_linux.go#L721) — remaps the archive without `bin/buildg`.
 35. <a id="source-35"></a> [Image downloads](../../internal/firecracker/download_linux.go#L1) — `imageDownloadClient` used by `fetchImageInput` (assemble_linux.go) and the VM image release download (images_linux.go); `internal/callerhttp` `Shared`, `Dial`; tests `download_linux_test.go`, `download_sites_linux_test.go`, and `callerhttp/transport_test.go` for the one-request and shared transports.
 36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared `internal/aircrelease` pin and selected guest files.
 37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
+38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L709); `drop_python` in assets/vm/firecracker/build.py; `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `1ff9a95e` and accompanying changes.

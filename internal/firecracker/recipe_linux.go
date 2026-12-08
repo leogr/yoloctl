@@ -19,7 +19,7 @@ import (
 
 // Bump when assembly logic changes the image without changing pinned inputs or
 // the init binary. This version is independent of the guest wire protocol.
-const imageRecipeVersion = 4
+const imageRecipeVersion = 5
 
 func defaultRecipe() (string, error) {
 	pin := aircImagePin()

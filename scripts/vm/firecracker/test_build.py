@@ -33,6 +33,24 @@ class BuilderTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 builder.builder.drop_legacy_openshell(root)
 
+    def test_python_is_not_provisioned(self):
+        # Mirrors TestAssemblyDropsPython: Python and the files that run only
+        # with it leave the tree, every other file stays.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            kept = {"usr/bin/fio", "usr/sbin/ip", "usr/share/doc/socat/notes.py.gz"}
+            for rel in sorted(kept) + builder.builder.PYTHON_DEPENDENTS + [
+                    "usr/bin/python3.12", "usr/lib/python3.12/os.py", "etc/python3.12/sitecustomize.py",
+                    "usr/share/apport/package-hooks/source_sudo.py", "usr/share/hooks.py/inner"]:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("x")
+            (root / "usr/bin/python3").symlink_to("python3.12")
+            (root / "usr/lib/python3.12/outside").symlink_to(tmp)
+            builder.builder.drop_python(root)
+            left = {str(p.relative_to(root)) for p in root.rglob("*") if not p.is_dir() or p.is_symlink()}
+            self.assertEqual(left, kept)
+            self.assertTrue(Path(tmp).is_dir())
+
     def test_absolute_guest_link_stays_inside_image(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

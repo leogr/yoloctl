@@ -121,5 +121,5 @@ Lima; workloads in Lima host workdirs can still meet it.
 24. <a id="source-24"></a> [Existing-grant regression](../../cmd/yoloctl/lima_existing_grant_test.go#L1) — `RecordedLimaHomes` in internal/spaceconfig/lima_home.go and `rejectExistingSpaceHostPath` in space_lifecycle.go; simulated macOS new home, new-grant and placement refusals, recorded-home control.
 25. <a id="source-25"></a> [Lima template](../../assets/lima/yoloctl.yaml.tmpl#L20) — mount type left to Lima; `MarshalMounts` in internal/lima/mounts.go.
 26. <a id="source-26"></a> [QEMU v8.2.2 9p setattr](https://github.com/qemu/qemu/blob/v8.2.2/hw/9pfs/9p.c#L1633-L1638) — path-based truncate.
-27. <a id="source-27"></a> [Share smoke](../../scripts/smoke/vm-shares.py#L33-L42) — backend-gated post-unlink truncation.
+27. <a id="source-27"></a> [Share smoke](../../scripts/smoke/vm-probe.go#L195-L207) — backend-gated post-unlink truncation.
 28. <a id="source-28"></a> [Firecracker host shares](vm-shares.md) — descriptor-based handle contract.

@@ -18,6 +18,15 @@ inputs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inputs)
 
 
+# Mirrors pythonDependents in internal/firecracker/assemble_linux.go.
+PYTHON_DEPENDENTS = [
+    "usr/bin/pdb3.12", "usr/bin/py3versions", "usr/bin/py3clean", "usr/bin/py3compile",
+    "usr/bin/pydoc3.12", "usr/bin/pygettext3.12", "usr/bin/routel", "usr/bin/fio2gnuplot",
+    "usr/bin/fio_jsonplus_clat2csv", "usr/bin/chardetect",
+    "usr/bin/pdb3", "usr/bin/pydoc3", "usr/bin/pygettext3", "usr/bin/chardet",
+]
+
+
 # Mirrors internal/firecracker/truststore_linux.go: the pinned ca-certificates
 # package replaces the base Mozilla set, and the store is regenerated as a fresh
 # installation would leave it, without running package scripts.
@@ -98,6 +107,7 @@ def build(args):
             shutil.copytree(path, target, symlinks=True, dirs_exist_ok=True)
             shutil.rmtree(path)
             path.symlink_to("usr/" + name)
+    drop_python(stage)
     rebuild_trust_store(stage)
     # dpkg extraction does not run update-alternatives. Select nft explicitly;
     # these are image-local links and never alter host alternatives.
@@ -193,6 +203,25 @@ def staged_directory(stage, rel):
     if path.is_symlink() or not path.is_dir() or guest_path(stage, "/" + rel) != path:
         raise RuntimeError(f"unexpected certificate directory {rel}")
     return path
+
+
+def drop_python(stage):
+    """Mirrors dropPython in internal/firecracker/assemble_linux.go."""
+    for root, dirs, files in os.walk(stage):
+        for name in [n for n in dirs + files if "python" in n or n.endswith(".py")]:
+            path = Path(root) / name
+            if name in dirs:
+                dirs.remove(name)
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+    for rel in PYTHON_DEPENDENTS:
+        path = stage / rel
+        if path.is_symlink() or path.exists():
+            if guest_path(stage, "/" + str(Path(rel).parent)) != path.parent:
+                raise RuntimeError(f"redirected Python dependent parent {rel}")
+            path.unlink()
 
 
 def drop_legacy_openshell(stage):

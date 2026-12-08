@@ -119,8 +119,9 @@ python3 scripts/vm/firecracker/linux7.py smoke \
 The gate uses private config/cache/workdir roots, verifies the candidate and
 requires its exact kernel release throughout the normal complete live gate.
 Both initial and update image selectors retain Linux 7, including archive import.
-The initial guest probe checks the Landlock ABI, cgroup controllers and memory
-pressure telemetry, recording `kernel-check.json`. A failure retains the private
+The initial guest check covers cgroup controllers and memory pressure
+telemetry and reads the Landlock ABI from the VM's ready line, recording
+`kernel-check.json`. A failure retains the private
 fixture for inspection; success destroys the test spaces and retains reports.
 Use a different new output path for another run. Never reuse the active coding
 space as a test fixture. `bundle-kernel.py` accepts only artifacts matching the

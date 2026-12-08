@@ -46,7 +46,7 @@ pending. [2](#source-2) [7](#source-7)
 authority (`Initializing` and no UUID) and also no grow, while a grow
 checkpoint validates only for an initialized disk with a UUID. Images record
 the init's grow (`data_disk_grow: 1` in `image.json`); assembly requires
-`e2fsck` and `resize2fs` in the guest root and the recipe version is 3.
+`e2fsck` and `resize2fs` in the guest root, since recipe 3.
 [1](#source-1) [6](#source-6) [8](#source-8)
 
 [FACT] On a probe disk formatted like these (go-diskfs, no `resize_inode`),

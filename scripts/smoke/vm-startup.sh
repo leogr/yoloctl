@@ -77,7 +77,7 @@ uname -r
 cat /proc/meminfo
 systemctl is-active containerd.service yoloctl-controller.service
 printf "%s\n" "OpenShell is installed per box from qualified controller artifacts (no VM-side release download)."
-dpkg-query -W ca-certificates curl socat python3
+dpkg-query -W ca-certificates curl socat
 systemctl list-units --type=service --state=running --no-pager
 systemd-analyze time || true
 ' > "$report/$phase-guest.txt"

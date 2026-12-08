@@ -32,19 +32,26 @@ PY_HOST_STORAGE
 fi
 
 smoke_info "storage GC: native BuildKit budget is installed"
-vm python3 - <<'PY'
-import os, tomllib
-with open('/etc/buildkit/buildkitd.toml', 'rb') as f:
-    cfg = tomllib.load(f)
-v = os.statvfs('/')
-size = v.f_blocks * v.f_frsize
-w = cfg['worker']['containerd']
-assert w['gc'] and w['enabled'] and w['namespace'] == 'default'
-p, = w['gcpolicy']
-assert p['all'] and p['maxUsedSpace'] == min(4*1024**3, size//10)
-assert p['minFreeSpace'] == size//5
-assert p['reservedSpace'] == min(256*1024**2, size//10)
-PY
+# The policy file is the controller's TOML rendering; awk reads its keys.
+vm bash -s <<'SH'
+set -euo pipefail
+{ stat -f -c '%b %S' /; cat /etc/buildkit/buildkitd.toml; } | awk '
+NR == 1 { size = $1 * $2; next }
+/^\[\[/ { section = $0; if (section == "[[worker.containerd.gcpolicy]]") policies++; next }
+/^\[/ { section = $0; next }
+/ = / { value = $3; gsub(/^["\047]|["\047]$/, "", value); v[section, $1] = value }
+END {
+    w = "[worker.containerd]"; p = "[[worker.containerd.gcpolicy]]"
+    max = int(size / 10); if (max > 4 * 1024 ^ 3) max = 4 * 1024 ^ 3
+    reserved = int(size / 10); if (reserved > 256 * 1024 ^ 2) reserved = 256 * 1024 ^ 2
+    if (policies != 1 || v[w, "gc"] != "true" || v[w, "enabled"] != "true" || v[w, "namespace"] != "default" ||
+        v[p, "all"] != "true" || v[p, "maxUsedSpace"] + 0 != max || v[p, "minFreeSpace"] + 0 != int(size / 5) ||
+        v[p, "reservedSpace"] + 0 != reserved) {
+        print "unexpected BuildKit policy for a " size "-byte root" > "/dev/stderr"
+        exit 1
+    }
+}'
+SH
 if [[ "$SMOKE_BACKEND" == firecracker ]]; then vm /sbin/yoloctl-init buildkit; fi
 vm buildctl debug workers -v > "${SMOKE_ROOT}/gc-workers.log"
 
@@ -86,48 +93,50 @@ if [[ "$SMOKE_BACKEND" == firecracker ]]; then
     gc_vm_log="$("$YOLOCTL" space show "$SMOKE_SPACE" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["host_agent_log_path"])')"
     gc_log_offset="$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$gc_vm_log")"
 fi
-vm python3 - <<'PY'
-import json, os, re, subprocess, time
-
-def inspect(ref):
-    p = subprocess.run(['nerdctl','image','inspect',ref],capture_output=True)
-    return json.loads(p.stdout)[0] if p.returncode == 0 else None
-
-def external_container():
-    # Use standard JSON output entirely inside the VM: no Go template or
-    # JSON argument round-trip through the host and SSH shell.
-    p = subprocess.check_output(['nerdctl','inspect','gc-external'])
-    c = json.loads(p)[0]
-    return {'Id': c['Id'], 'State': c['State']}
-
+vm bash -s <<'SH'
+set -euo pipefail
+present() { nerdctl image inspect "$1" >/dev/null 2>&1; }
+# The template runs inside the VM, so no JSON argument crosses the host and SSH shell.
+external_container() { nerdctl inspect -f '{{.Id}} {{json .State}}' gc-external; }
 # nerdctl 2.3.5 leaves State.Status empty when no task was ever started.
 # Require the same unstarted container/state, not Docker's "created" spelling.
-before = external_container()
-assert before['State']['Running'] is False and before['State']['Pid'] == 0, f"external fixture is running: {before['State']}"
-microvm = os.path.exists('/run/yoloctl-vm/control.sock')
-subprocess.run(['/sbin/yoloctl-init','controller','start'] if microvm else ['systemctl','start','yoloctl-controller.service'], check=True)
-if not microvm:
-    invocation = subprocess.check_output(['systemctl','show','-p','InvocationID','--value','yoloctl-controller.service'], text=True).strip()
-    assert re.fullmatch('[0-9a-f]{32}', invocation), 'missing controller journal invocation'
-end = time.monotonic() + 60
-while True:
-    journal = ''
-    if not microvm:
-        journal = subprocess.check_output(['journalctl','_SYSTEMD_INVOCATION_ID='+invocation,'--no-pager','-o','cat'], text=True)
+before="$(external_container)"
+[[ "$(nerdctl inspect -f '{{.State.Running}} {{.State.Pid}}' gc-external)" == "false 0" ]] || { echo "external fixture is running: $before" >&2; exit 1; }
+microvm=false
+if [[ -e /run/yoloctl-vm/control.sock ]]; then microvm=true; fi
+if "$microvm"; then
+    /sbin/yoloctl-init controller start
+else
+    systemctl start yoloctl-controller.service
+    invocation="$(systemctl show -p InvocationID --value yoloctl-controller.service)"
+    [[ "$invocation" =~ ^[0-9a-f]{32}$ ]] || { echo 'missing controller journal invocation' >&2; exit 1; }
+fi
+end=$((SECONDS + 60))
+while true; do
+    journal=''
+    if ! "$microvm"; then
+        journal="$(journalctl "_SYSTEMD_INVOCATION_ID=${invocation}" --no-pager -o cat)"
+    fi
     # Tag removal precedes cache pruning. This summary is written only after
     # buildctl succeeds and disk usage is remeasured; isolate this startup.
-    if inspect('yoloctl/agentbox-composed:gc-obsolete') is None and (microvm or re.search(r'storage cleanup: [1-9][0-9]* obsolete image\(s\) removed', journal)):
+    if ! present yoloctl/agentbox-composed:gc-obsolete &&
+        { "$microvm" || grep -Eq 'storage cleanup: [1-9][0-9]* obsolete image\(s\) removed' <<<"$journal"; }; then
         break
-    if time.monotonic() >= end:
-        print(journal[-16000:])
-        raise SystemExit('automatic image/cache cleanup did not complete')
-    time.sleep(1)
-for kind in ['desired','runtime','foreign']:
-    assert inspect('yoloctl/agentbox-composed:gc-'+kind), kind
-after = external_container()
-assert after['Id'] == before['Id'], 'GC replaced the external container'
-assert after['State'] == before['State'], f"GC changed container state: {before['State']} -> {after['State']}"
-PY
+    fi
+    if ((SECONDS >= end)); then
+        tail -c 16000 <<<"$journal"
+        echo 'automatic image/cache cleanup did not complete' >&2
+        exit 1
+    fi
+    sleep 1
+done
+for kind in desired runtime foreign; do
+    present "yoloctl/agentbox-composed:gc-${kind}" || { echo "$kind" >&2; exit 1; }
+done
+after="$(external_container)"
+[[ "${after%% *}" == "${before%% *}" ]] || { echo 'GC replaced the external container' >&2; exit 1; }
+[[ "$after" == "$before" ]] || { echo "GC changed container state: $before -> $after" >&2; exit 1; }
+SH
 if [[ "$SMOKE_BACKEND" == firecracker ]]; then
     # PID 1's controller output goes to the host VM serial log, not journald.
     # Use the pre-start byte offset so an earlier sweep cannot satisfy this check.
@@ -153,15 +162,16 @@ grep -q 'would prune 0 composed image(s)' "${SMOKE_ROOT}/gc-dry-run.log" || smok
 
 smoke_info "storage GC: last declaration removal schedules idle cleanup"
 "$YOLOCTL" box destroy gc-declared --space "$SMOKE_SPACE" --force
-vm python3 - <<'PY'
-import subprocess, time
-end=time.monotonic()+60
-while subprocess.run(['nerdctl','image','inspect','yoloctl/agentbox-composed:gc-desired'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode == 0:
-    if time.monotonic() >= end: raise SystemExit('post-mutation cleanup did not run')
-    time.sleep(1)
+vm bash -s <<'SH'
+set -euo pipefail
+end=$((SECONDS + 60))
+while nerdctl image inspect yoloctl/agentbox-composed:gc-desired >/dev/null 2>&1; do
+    if ((SECONDS >= end)); then echo 'post-mutation cleanup did not run' >&2; exit 1; fi
+    sleep 1
+done
 # Removing the disposable composed alias must preserve this user image name.
-subprocess.run(['nerdctl','image','inspect','local/gc-desired:latest'],stdout=subprocess.DEVNULL,check=True)
-PY
+nerdctl image inspect local/gc-desired:latest >/dev/null
+SH
 smoke_destroy_box gc-stopped
 vm nerdctl rm gc-external > /dev/null
 smoke_info "PASS: automatic image GC, BuildKit policy, immutable identities and retained data"

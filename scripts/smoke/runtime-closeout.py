@@ -10,39 +10,8 @@ import subprocess
 import tempfile
 import time
 
-SERVER = r'''
-import socket, threading, sys
-port=int(sys.argv[1]); state={'reverse':''}
-tcp=socket.socket();tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);tcp.bind(('127.0.0.1',port));tcp.listen()
-udp=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);udp.bind(('127.0.0.1',port))
-def client(c):
-    with c:
-        c.settimeout(20)
-        data=b''
-        while not data.endswith(b'\n'):
-            part=c.recv(4096)
-            if not part:break
-            data+=part
-        if data == b'reverse\n':
-            c.sendall(b'REVERSE');c.shutdown(socket.SHUT_WR)
-            data=b''
-            while True:
-                part=c.recv(4096)
-                if not part:break
-                data+=part
-            state['reverse']=data.decode()
-        else:
-            c.sendall(b'REPLY:'+data)
-def accept():
-    while True:
-        c,_=tcp.accept();threading.Thread(target=client,args=(c,),daemon=True).start()
-threading.Thread(target=accept,daemon=True).start()
-print('READY',flush=True)
-while True:
-    data,peer=udp.recvfrom(4096)
-    if data==b'STOP':break
-    udp.sendto(state['reverse'].encode() if data==b'STATUS' else b'UDP:'+data,peer)
-'''
+# The VM has no Python; its TCP and UDP echo server is this Go program.
+VM_PROBE = Path(__file__).with_name('vm-probe.go').resolve()
 
 
 def main():
@@ -69,6 +38,7 @@ def main():
     log = (root / 'commands.log').open('a')
     echo_log = (root / 'echo.log').open('a')
     server = None
+    probe = None
     created = False
 
     def run(*command, timeout=180, capture=False):
@@ -102,16 +72,26 @@ def main():
         release = run(*ssh('uname', '-r'), capture=True).strip()
         if release != '7.3.6':
             raise RuntimeError(f'unexpected kernel: {release}')
-        run(*ssh('python3', '-c',
-                 'from pathlib import Path; '
-                 'controllers=Path("/sys/fs/cgroup/cgroup.controllers").read_text().split(); '
-                 'assert {"memory","cpu","pids"} <= set(controllers), controllers; '
-                 'assert "some avg10=" in Path("/proc/pressure/memory").read_text()'))
+        run(*ssh('sh', '-c',
+                 'controllers=" $(cat /sys/fs/cgroup/cgroup.controllers) "; '
+                 'for c in memory cpu pids; do case "$controllers" in *" $c "*) ;; '
+                 '*) echo "missing cgroup controller $c:$controllers" >&2; exit 1;; esac; done; '
+                 'grep -q "some avg10=" /proc/pressure/memory'))
         print('PASS: bundled Linux 7.3.6, cgroup memory and pressure telemetry', flush=True)
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
-        server = subprocess.Popen([executable, *ssh('python3', '-u', '-c', SERVER, str(port))],
+        arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}[run(*ssh('uname', '-m'), capture=True).strip()]
+        binary = root / 'vm-probe'
+        subprocess.run(['go', 'build', '-trimpath', '-o', str(binary), str(VM_PROBE)], cwd=VM_PROBE.parents[2],
+                       env=dict(os.environ, GOOS='linux', GOARCH=arch, CGO_ENABLED='0'),
+                       check=True, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=600)
+        with binary.open('rb') as data:
+            probe = subprocess.run(
+                [executable, *ssh('sh', '-c', 'umask 077 && p="$(mktemp /tmp/vm-probe.XXXXXX)" && '
+                                  'cat >"$p" && chmod 700 "$p" && printf %s "$p"')],
+                env=env, check=True, stdin=data, stdout=subprocess.PIPE, stderr=log, text=True, timeout=180).stdout
+        server = subprocess.Popen([executable, *ssh(probe, 'echo', str(port))],
                                   env=env, stdin=subprocess.PIPE, stdout=echo_log, stderr=echo_log)
         deadline = time.monotonic() + 20
         while True:
@@ -152,6 +132,8 @@ def main():
                 time.sleep(.1)
             u.sendto(b'STOP', ('127.0.0.1', port))
         server.wait(timeout=5)
+        run(*ssh('rm', '--', probe))
+        probe = None
         print('PASS: TCP, both half-close directions and UDP', flush=True)
         feature = ('ghcr.io/devcontainers/features/github-cli@sha256:'
                    'bd7ab48a832228f633239277552c30b353867fef2e5b037e064b4e64f0b843f2')
@@ -196,6 +178,12 @@ def main():
                 server.wait()
         if server is not None:
             server.stdin.close()
+        if probe is not None:
+            try:
+                subprocess.run([executable, *ssh('rm', '-f', '--', probe)], env=env, stdin=subprocess.DEVNULL,
+                               stdout=log, stderr=log, timeout=180)
+            except subprocess.TimeoutExpired:
+                pass
         log.close()
         echo_log.close()
         if created:

@@ -89,6 +89,28 @@ func (t imageTree) dropLegacyOpenShell() {
 	}
 }
 
+// pythonDependents are the base's Python programs whose name neither contains
+// "python" nor ends in ".py", and their links: Python tools, iproute2's
+// routel, fio's plot helpers and chardet's command.
+var pythonDependents = []string{
+	"usr/bin/pdb3.12", "usr/bin/py3versions", "usr/bin/py3clean", "usr/bin/py3compile",
+	"usr/bin/pydoc3.12", "usr/bin/pygettext3.12", "usr/bin/routel", "usr/bin/fio2gnuplot",
+	"usr/bin/fio_jsonplus_clat2csv", "usr/bin/chardetect",
+	"usr/bin/pdb3", "usr/bin/pydoc3", "usr/bin/pygettext3", "usr/bin/chardet",
+}
+
+// dropPython removes Python from the base and the pinned packages: every path
+// with a name that contains "python" (the interpreter, its library, site
+// packages and their metadata) or ends in ".py" (apport hooks, gdb printers),
+// and pythonDependents. yoloctl runs none of them in the VM.
+func (t imageTree) dropPython() {
+	for name := range t {
+		if strings.Contains(name, "python") || strings.Contains(name+"/", ".py/") || slices.Contains(pythonDependents, name) {
+			delete(t, name)
+		}
+	}
+}
+
 func (t imageTree) resolve(name string) (imageEntry, error) {
 	parts := strings.Split(strings.TrimPrefix(name, "/"), "/")
 	current := ""
@@ -684,6 +706,7 @@ func assembleLocalImage(ctx context.Context, out, cache string, init guestbinary
 			}
 		}
 	}
+	tree.dropPython()
 	if err = tree.rebuildTrustStore(); err != nil {
 		return fmt.Errorf("rebuild CA store: %w", err)
 	}

@@ -72,7 +72,18 @@ smoke_info "mount add restarts the running space and returns with the mount live
 	smoke_fail "VM write through the added mount did not reach the host"
 
 smoke_info "host shares: creation modes, open handles, fsync and atomic replacement"
-"$YOLOCTL" space ssh "$SMOKE_SPACE" -- python3 - "$EXTRA_MOUNT" "$SMOKE_BACKEND" < "$(dirname "${BASH_SOURCE[0]}")/vm-shares.py"
+# The VM has no Python; the share operations are this Go program's, built for the VM.
+vm_arch="$("$YOLOCTL" space ssh "$SMOKE_SPACE" -- uname -m)"
+case "$vm_arch" in
+x86_64) vm_arch=amd64 ;;
+aarch64) vm_arch=arm64 ;;
+*) smoke_fail "unknown VM architecture: $vm_arch" ;;
+esac
+(cd "$(dirname "${BASH_SOURCE[0]}")/../.." &&
+	GOOS=linux GOARCH="$vm_arch" CGO_ENABLED=0 go build -trimpath -o "${SMOKE_ROOT}/vm-probe" scripts/smoke/vm-probe.go)
+vm_probe="$("$YOLOCTL" space ssh "$SMOKE_SPACE" -- sh -c 'umask 077 && p="$(mktemp /tmp/vm-probe.XXXXXX)" && cat >"$p" && chmod 700 "$p" && printf %s "$p"' <"${SMOKE_ROOT}/vm-probe")"
+"$YOLOCTL" space ssh "$SMOKE_SPACE" -- "$vm_probe" shares "$EXTRA_MOUNT" "$SMOKE_BACKEND"
+"$YOLOCTL" space ssh "$SMOKE_SPACE" -- rm -- "$vm_probe"
 python3 - "$EXTRA_MOUNT" <<'PY'
 import hashlib, pathlib, stat, sys
 root = pathlib.Path(sys.argv[1])

@@ -50,25 +50,30 @@ printf '%s\n' '{"synthetic":"archive native sentinel"}' >"${SMOKE_ROOT}/archive-
 native="/var/lib/yoloctl/account-state/${ACCOUNT}/codex/auth.json"
 native_leaf="${native%/auth.json}"
 smoke_info 'archive: native daemon links, sockets and helper scratch state'
-"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- python3 - "$native_leaf" <<'PY'
-import pathlib, socket, sys
-p = pathlib.Path(sys.argv[1])
-for name in ('packages/app-server-daemon/releases/fixture', 'app-server-control',
-             'app-server-daemon', 'tmp/arg0/codex-fixture', 'sessions'):
-    (p / name).mkdir(parents=True, exist_ok=True)
-(p / 'packages/app-server-daemon/releases/fixture/codex').write_text('fixture executable')
-(p / 'packages/app-server-daemon/current').symlink_to(
-    '/home/sandbox/.codex/packages/app-server-daemon/releases/fixture')
-(p / 'app-server-control/app-server-control.sock').symlink_to('/tmp/codex-daemon-fixture/control')
-(p / 'tmp/arg0/codex-fixture/apply_patch').symlink_to('/home/sandbox/.npm-global/bin/codex')
-(p / 'app-server-daemon/daemon.pid').write_text('12345')
-(p / 'app-server-daemon/settings.json').write_text('{"fixture":true}')
-(p / 'sessions/history.jsonl').write_text('saved history fixture\n')
-s = socket.socket(socket.AF_UNIX)
-s.bind(str(p / 'app-server-daemon/daemon-updater.sock'))
-s.close()  # Leave a stale socket, as stopping a container can do.
-(p / 'unsupported-external-link').symlink_to('/etc/../passwd')
-PY
+"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- bash -s "$native_leaf" <<'SH'
+set -euo pipefail
+p="$1"
+for name in packages/app-server-daemon/releases/fixture app-server-control app-server-daemon tmp/arg0/codex-fixture sessions; do
+    mkdir -p "$p/$name"
+done
+printf %s 'fixture executable' >"$p/packages/app-server-daemon/releases/fixture/codex"
+ln -s /home/sandbox/.codex/packages/app-server-daemon/releases/fixture "$p/packages/app-server-daemon/current"
+ln -s /tmp/codex-daemon-fixture/control "$p/app-server-control/app-server-control.sock"
+ln -s /home/sandbox/.npm-global/bin/codex "$p/tmp/arg0/codex-fixture/apply_patch"
+printf %s 12345 >"$p/app-server-daemon/daemon.pid"
+printf %s '{"fixture":true}' >"$p/app-server-daemon/settings.json"
+printf 'saved history fixture\n' >"$p/sessions/history.jsonl"
+# Leave a stale socket, as stopping a container can do: socat binds it and is
+# stopped without removing it.
+sock="$p/app-server-daemon/daemon-updater.sock"
+socat -u "UNIX-LISTEN:${sock},unlink-close=0" /dev/null &
+listener=$!
+while [[ ! -S "$sock" ]] && kill -0 "$listener" 2>/dev/null; do sleep 0.1; done
+kill "$listener" 2>/dev/null || true
+wait "$listener" 2>/dev/null || true
+[[ -S "$sock" ]] || { echo 'stale socket fixture was not created' >&2; exit 1; }
+ln -s /etc/../passwd "$p/unsupported-external-link"
+SH
 if "$YOLOCTL" space export "$SMOKE_SPACE" "${SMOKE_ROOT}/unsafe-backup.tar.gz" --stop >"${SMOKE_ROOT}/unsafe-export.log" 2>&1; then
     smoke_fail 'export accepted an unclean absolute link'
 fi
@@ -78,15 +83,15 @@ grep -F "accounts/${ACCOUNT}/codex/unsupported-external-link" "${SMOKE_ROOT}/uns
 before="$("$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- sha256sum "$native")"
 source_uuid="$("$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- findmnt -n -o UUID --mountpoint /var/lib/yoloctl/account-state)"
 "$YOLOCTL" space export "$SMOKE_SPACE" "$ARCHIVE" --stop
-"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- python3 - "$native_leaf" <<'PY'
-import os, pathlib, stat, sys
-p = pathlib.Path(sys.argv[1])
-assert os.readlink(p / 'packages/app-server-daemon/current') == '/home/sandbox/.codex/packages/app-server-daemon/releases/fixture'
-assert os.readlink(p / 'app-server-control/app-server-control.sock') == '/tmp/codex-daemon-fixture/control'
-assert (p / 'tmp/arg0/codex-fixture/apply_patch').is_symlink()
-assert (p / 'app-server-daemon/daemon.pid').read_text() == '12345'
-assert stat.S_ISSOCK((p / 'app-server-daemon/daemon-updater.sock').lstat().st_mode)
-PY
+"$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- bash -s "$native_leaf" <<'SH'
+set -euo pipefail
+p="$1"
+[[ "$(readlink "$p/packages/app-server-daemon/current")" == /home/sandbox/.codex/packages/app-server-daemon/releases/fixture ]]
+[[ "$(readlink "$p/app-server-control/app-server-control.sock")" == /tmp/codex-daemon-fixture/control ]]
+[[ -L "$p/tmp/arg0/codex-fixture/apply_patch" ]]
+cmp -s <(printf %s 12345) "$p/app-server-daemon/daemon.pid"
+[[ -S "$p/app-server-daemon/daemon-updater.sock" && ! -L "$p/app-server-daemon/daemon-updater.sock" ]]
+SH
 if "$YOLOCTL" space export "$SMOKE_SPACE" "$ARCHIVE" --stop >"${SMOKE_ROOT}/overwrite.log" 2>&1; then
     smoke_fail 'export overwrote an existing backup'
 fi
@@ -103,22 +108,22 @@ mkdir -p "${SMOKE_ROOT}/restored-project"
 "$YOLOCTL" box show "$BOX" --space "$RESTORED" >/dev/null
 after="$("$YOLOCTL" space ssh "$RESTORED" --root -- sha256sum "$native")"
 [[ "$before" == "$after" ]] || smoke_fail 'native account bytes changed during restore'
-"$YOLOCTL" space ssh "$RESTORED" --root -- python3 - "$native_leaf" <<'PY'
-import os, pathlib, sys
-p = pathlib.Path(sys.argv[1])
-assert os.readlink(p / 'packages/app-server-daemon/current') == 'releases/fixture'
-assert (p / 'packages/app-server-daemon/current/codex').read_text() == 'fixture executable'
-assert (p / 'app-server-daemon/settings.json').read_text() == '{"fixture":true}'
-assert (p / 'sessions/history.jsonl').read_text() == 'saved history fixture\n'
-for name in ('tmp/arg0', 'app-server-control/app-server-control.sock',
-             'app-server-daemon/daemon.pid', 'app-server-daemon/daemon-updater.sock'):
-    assert not os.path.lexists(p / name), f'runtime artifact restored: {name}'
-PY
+"$YOLOCTL" space ssh "$RESTORED" --root -- bash -s "$native_leaf" <<'SH'
+set -euo pipefail
+p="$1"
+[[ "$(readlink "$p/packages/app-server-daemon/current")" == releases/fixture ]]
+cmp -s <(printf %s 'fixture executable') "$p/packages/app-server-daemon/current/codex"
+cmp -s <(printf %s '{"fixture":true}') "$p/app-server-daemon/settings.json"
+cmp -s <(printf 'saved history fixture\n') "$p/sessions/history.jsonl"
+for name in tmp/arg0 app-server-control/app-server-control.sock app-server-daemon/daemon.pid app-server-daemon/daemon-updater.sock; do
+    if [[ -e "$p/$name" || -L "$p/$name" ]]; then echo "runtime artifact restored: $name" >&2; exit 1; fi
+done
+SH
 restored_uuid="$("$YOLOCTL" space ssh "$RESTORED" --root -- findmnt -n -o UUID --mountpoint /var/lib/yoloctl/account-state)"
 [[ -n "$restored_uuid" && "$source_uuid" != "$restored_uuid" ]] || smoke_fail 'restored space reused source disk identity'
 "$YOLOCTL" space recreate "$RESTORED" --force
 [[ "$before" == "$("$YOLOCTL" space ssh "$RESTORED" --root -- sha256sum "$native")" ]] || smoke_fail 'restored native state did not survive recreate'
-"$YOLOCTL" space ssh "$RESTORED" --root -- python3 -c 'import pathlib,sys; pathlib.Path(sys.argv[1]).write_text("independent destination")' "$native"
+"$YOLOCTL" space ssh "$RESTORED" --root -- sh -c 'printf %s "independent destination" >"$1"' write "$native"
 [[ "$before" == "$("$YOLOCTL" space ssh "$SMOKE_SPACE" --root -- sha256sum "$native")" ]] || smoke_fail 'duplicate changed source account state'
 "$YOLOCTL" space stop "$RESTORED"
 "$YOLOCTL" space export "$RESTORED" "${SMOKE_ROOT}/stopped-backup.tar.gz"

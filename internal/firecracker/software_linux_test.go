@@ -21,8 +21,10 @@ import (
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/storagegc"
 	"github.com/leogr/yoloctl/internal/vmshare"
 	"github.com/leogr/yoloctl/internal/vmwire"
+	"github.com/pelletier/go-toml/v2"
 	"golang.org/x/sys/unix"
 )
 
@@ -335,14 +337,17 @@ install:
 	}
 	// No builder daemon is needed for a ready controller. Verify its installed
 	// policy before the offline image builds below start it on demand.
-	if out, e := cli("space", "ssh", "software", "--root", "--", "python3", "-c", `import os,tomllib
-assert not os.path.exists('/run/buildkit/buildkitd.sock')
-with open('/etc/buildkit/buildkitd.toml','rb') as f: c=tomllib.load(f)
-w=c['worker']['containerd']; p,=w['gcpolicy']; s=os.statvfs('/'); size=s.f_blocks*s.f_frsize
-assert w['enabled'] and w['namespace']=='default' and w['gc']
-assert p['maxUsedSpace']==min(4*1024**3,size//10) and p['minFreeSpace']==size//5
-print('LAZY_BUILDER_GC_OK')`); e != nil || !strings.Contains(string(out), "LAZY_BUILDER_GC_OK") {
+	// The VM has no Python: read the policy and the root size there, check
+	// them here.
+	if out, e := cli("space", "ssh", "software", "--root", "--", "sh", "-c", `! command -v python3 && test -z "$(find / -xdev \( -name '*python*' -o -name '*.py' \) -print -quit)"`); e != nil {
+		t.Fatalf("the VM image still has Python: %v %s", e, out)
+	}
+	out, e := cli("space", "ssh", "software", "--root", "--", "sh", "-c", "test ! -e /run/buildkit/buildkitd.sock && stat -f -c '%b %S' / && cat /etc/buildkit/buildkitd.toml")
+	if e != nil {
 		t.Fatalf("lazy builder GC: %v %s", e, out)
+	}
+	if err := checkLazyBuilderGC(out); err != nil {
+		t.Fatalf("lazy builder GC: %v\n%s", err, out)
 	}
 	// This validates ext4 -> virtio discard -> host file reclamation through
 	// QEMU's equivalent block settings; it is not a Firecracker/KVM gate.
@@ -351,10 +356,9 @@ print('LAZY_BUILDER_GC_OK')`); e != nil || !strings.Contains(string(out), "LAZY_
 		{filepath.Join(dataDir, "data.ext4"), layout.AccountDiskMount(c.Spec.DiskID)},
 	} {
 		probe := disk.mount + "/.yoloctl-trim-probe"
-		if out, err := cli("space", "ssh", "software", "--root", "--", "python3", "-c", `import os,sys
-with open(sys.argv[1],'xb') as f:
-    for _ in range(64): f.write(b'x'*1024**2)
-    f.flush(); os.fsync(f.fileno())`, probe); err != nil {
+		// 64 MiB of non-zero bytes in a new file, synced before trim.
+		if out, err := cli("space", "ssh", "software", "--root", "--", "sh", "-c",
+			`head -c 67108864 /dev/zero | tr '\0' x | dd of="$1" bs=1M iflag=fullblock conv=excl,fsync status=none`, "trim", probe); err != nil {
 			t.Fatalf("write trim fixture: %v %s", err, out)
 		}
 		var before, after unix.Stat_t
@@ -525,4 +529,57 @@ print("CONFINED_BOX_OK",os.getuid(),os.getcwd())`
 	}
 	configRoot, _ := layout.ConfigRoot()
 	t.Logf("PASS controller and project transport under QEMU TCG; config=%s. Firecracker/KVM execution and timing remain separate gates.", configRoot)
+}
+
+// checkLazyBuilderGC checks the VM's BuildKit policy from its root filesystem
+// size (`stat -f` blocks and fragment size) and buildkitd.toml.
+func checkLazyBuilderGC(out []byte) error {
+	sizes, config, ok := strings.Cut(string(out), "\n")
+	blocks, frsize, ok2 := strings.Cut(sizes, " ")
+	b, err1 := strconv.ParseInt(blocks, 10, 64)
+	f, err2 := strconv.ParseInt(frsize, 10, 64)
+	if !ok || !ok2 || err1 != nil || err2 != nil {
+		return fmt.Errorf("unexpected root size %q", sizes)
+	}
+	size := b * f
+	var c struct {
+		Worker struct {
+			Containerd struct {
+				Enabled   bool
+				Namespace string
+				GC        bool `toml:"gc"`
+				GCPolicy  []struct {
+					MaxUsedSpace int64 `toml:"maxUsedSpace"`
+					MinFreeSpace int64 `toml:"minFreeSpace"`
+				} `toml:"gcpolicy"`
+			}
+		}
+	}
+	if err := toml.Unmarshal([]byte(config), &c); err != nil {
+		return err
+	}
+	w := c.Worker.Containerd
+	if !w.Enabled || w.Namespace != "default" || !w.GC || len(w.GCPolicy) != 1 {
+		return fmt.Errorf("unexpected containerd worker %+v", w)
+	}
+	if p := w.GCPolicy[0]; p.MaxUsedSpace != min(4<<30, size/10) || p.MinFreeSpace != size/5 {
+		return fmt.Errorf("unexpected GC policy %+v for a %d-byte root", p, size)
+	}
+	return nil
+}
+
+// The lazy builder check reads the policy the VM's storage cleanup writes.
+func TestLazyBuilderGCCheckReadsTheRenderedPolicy(t *testing.T) {
+	const blocks, frsize = 2621440, 4096 // a 10 GiB root
+	rendered, err := storagegc.BuildkitConfig([]byte("[worker.containerd]\nenabled = true\nnamespace = \"default\"\n"), "v0.17.0", storagegc.Disk{Total: blocks * frsize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []byte(fmt.Sprintf("%d %d\n%s", blocks, frsize, rendered))
+	if err := checkLazyBuilderGC(out); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := checkLazyBuilderGC([]byte(fmt.Sprintf("%d %d\n%s", blocks*2, frsize, rendered))); err == nil {
+		t.Fatal("a policy for another root size passed")
+	}
 }

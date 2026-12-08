@@ -133,25 +133,28 @@ def image_build():
         "--features", "pypi")
 
 image_build()
+# The VM has no Python: bash lists the processes, one "kind pid cgroup" line
+# each. A process that ends during the scan is skipped.
 probe = r'''
-import json
-from pathlib import Path
-rows=[]
-for p in Path('/proc').iterdir():
-    if not p.name.isdigit(): continue
-    try:
-        args=(p/'cmdline').read_bytes().split(b'\0')
-        kind=''
-        if (p/'comm').read_text().strip()=='buildkitd': kind='builder'
-        elif args[1:3]==[b'controller-internal',b'serve']: kind='controller'
-        elif args[0].rsplit(b'/',1)[-1]==b'sleep' and args[1:2]==[b'19.123']: kind='step'
-        if kind: rows.append([kind,int(p.name),(p/'cgroup').read_text().split('0::',1)[1].strip()])
-    except (FileNotFoundError,ProcessLookupError): pass
-print(json.dumps(rows))
+for d in /proc/[0-9]*; do
+    mapfile -d "" -t args 2>/dev/null <"$d/cmdline" || continue
+    read -r comm 2>/dev/null <"$d/comm" || continue
+    a0=${args[0]-}
+    kind=
+    if [[ $comm == buildkitd ]]; then kind=builder
+    elif [[ ${args[1]-} == controller-internal && ${args[2]-} == serve ]]; then kind=controller
+    elif [[ ${a0##*/} == sleep && ${args[1]-} == 19.123 ]]; then kind=step
+    fi
+    [[ -n $kind ]] || continue
+    cgroup=$(cat "$d/cgroup" 2>/dev/null) || continue
+    [[ $cgroup == *0::* ]] || { echo "no cgroup v2 entry in $d/cgroup" >&2; exit 1; }
+    cgroup=${cgroup#*0::}
+    printf '%s\t%s\t%s\n' "$kind" "${d#/proc/}" "$cgroup"
+done
 '''
 
 def processes():
-    return json.loads(guest("python3", "-c", probe))
+    return [[k, int(p), g] for k, p, g in (line.split("\t", 2) for line in guest("bash", "-c", probe).splitlines())]
 
 rows = processes()
 assert any(k == "controller" and not g.startswith(parent + "/") for k, _, g in rows), rows

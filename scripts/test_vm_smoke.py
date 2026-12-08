@@ -534,15 +534,19 @@ if os.environ.get('FAIL_PHASE') == root.name:
         self.assertIn("PASS: both cross-backend archive directions", result.stdout)
         self.assertNotIn("PASS: both complete live gates", result.stdout)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "the VM probe uses Linux futimens")
     def test_share_probe_backend_selection(self):
         # The guest probe runs locally here; Firecracker keeps the
         # post-unlink truncation assertion, Lima reports it unqualified, and
         # a missing or misspelled backend fails instead of skipping it.
-        probe = SCRIPTS / "vm-shares.py"
+        probe = self.root / "vm-probe"
+        source = (SCRIPTS / "vm-probe.go").resolve()
+        subprocess.run(["go", "build", "-trimpath", "-o", str(probe), str(source)],
+                       cwd=source.parents[2], env=dict(os.environ, CGO_ENABLED="0"), check=True, timeout=600)
         for backend, skipped in [("firecracker", False), ("lima", True)]:
             root = self.root / backend
             root.mkdir()
-            result = subprocess.run([sys.executable, str(probe), str(root), backend],
+            result = subprocess.run([str(probe), "shares", str(root), backend],
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual("skip: post-unlink truncation" in result.stdout, skipped, result.stdout)
@@ -550,7 +554,7 @@ if os.environ.get('FAIL_PHASE') == root.name:
         for args in [[], ["Firecracker"], ["qemu"]]:
             root = self.root / ("bad-" + "-".join(args))
             root.mkdir()
-            result = subprocess.run([sys.executable, str(probe), str(root), *args],
+            result = subprocess.run([str(probe), "shares", str(root), *args],
                                     capture_output=True, text=True, timeout=60)
             self.assertNotEqual(result.returncode, 0, args)
             self.assertFalse((root / "private").exists(), args)
