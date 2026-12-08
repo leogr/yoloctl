@@ -32,7 +32,7 @@ or non-terminal descriptors. They do not qualify every native terminal.
 
 ## Sources
 
-1. <a id="source-1"></a> [Host terminal adapter](../../internal/logging/logging.go#L237-L388) — `Init`, `NewFollowLogger`, `terminalWidth`, `IsTerminal`.
+1. <a id="source-1"></a> [Host terminal adapter](../../internal/logging/logging.go#L235-L386) — `Init`, `NewFollowLogger`, `terminalWidth`, `IsTerminal`.
 2. <a id="source-2"></a> [Pretty layout](../../pkg/prettylog/format.go#L267-L462) — `terminalWidth`, `prettyText`, `render`, `summary`.
 3. <a id="source-3"></a> [Width option](../../pkg/prettylog/logger.go#L148) — `Options.TerminalWidth`.
 4. <a id="source-4"></a> [Wire/filter boundary](../../pkg/prettylog/logger.go#L308) — `emitOwned`.

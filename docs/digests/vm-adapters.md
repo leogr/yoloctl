@@ -67,6 +67,6 @@ observations. [5](#source-5)
 9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`, `createControllerSpace`.
 10. <a id="source-10"></a> [Import](../../cmd/yoloctl/space_archive.go#L289) — `importSpace` preflight before staging/publication.
 11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L233) — `startControllerSpaceImpl` before compatibility/disk work.
-12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L87) — optional `ValidateInstancePaths`.
+12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L86) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.
 14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L73) — `Lookup` and the shared inventory reader.

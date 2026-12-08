@@ -58,6 +58,6 @@ status/list requests. [6](#source-6) [4](#source-4) [7](#source-7) [8](#source-8
 3. <a id="source-3"></a> [Wire](../../pkg/prettylog/wire.go#L19-L328) — `Opaque`, `MarshalRecord`, `UnmarshalRecord`, `atEOF`, `writeWire`, `WireReader.Next`.
 4. <a id="source-4"></a> [Host record routing](../../internal/controller/client.go#L70) — `clientLogStreams`, `HostLogSink`, `case "log"`; cmd/yoloctl stepview.go `installStepView`, controller_client.go `callControllerTerminal`.
 5. <a id="source-5"></a> [Steps block](../../pkg/prettylog/stepview/stepview.go#L1) — `Apply`, `Progress`, `updateLocked`, `indexSteps`, `blockRows`, `summaryLocked`, `Writer`, `Suspend`, `Close`; chronology_test.go and stepview_test.go screen checks.
-6. <a id="source-6"></a> [Process logger](../../internal/logging/logging.go#L237-L280) — `Init`, `InitWorker`, `InitFile`.
+6. <a id="source-6"></a> [Process logger](../../internal/logging/logging.go#L235-L278) — `Init`, `InitWorker`, `InitFile`.
 7. <a id="source-7"></a> [Line summaries](../../pkg/prettylog/step_lines.go#L1) — `groupStepLine`, `flushStepLines`; `step_lines_test.go`; stepview/failures.go `Failures.expand`; internal/logging `Init`; cmd/yoloctl logflags.go `executeRoot`.
 8. <a id="source-8"></a> [Stored logs](../../cmd/yoloctl/space_log_render.go#L44) — `newLogView`, `Write`, `emit`; host_log.go `tailHostLogWithSettings`; controller_lifecycle.go `newSpaceOperationCmd`.

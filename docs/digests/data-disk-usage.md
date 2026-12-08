@@ -80,8 +80,8 @@ No live VM measurement is established by them. [16](#source-16)
 3. <a id="source-3"></a> [Host-only entry](../../cmd/yoloctl/controller_internal.go#L140) — `space.storage` has no box scope.
 4. <a id="source-4"></a> [Non-Linux stub](../../cmd/yoloctl/space_storage_data_other.go#L12) — `runDataStorageView`.
 5. <a id="source-5"></a> [Source](../../cmd/yoloctl/space_storage_data_linux.go#L22-L72) — `accountStateDir`, `nativeDataStorageSource` from `spaceenv.Current`.
-6. <a id="source-6"></a> [Physical tree](../../internal/accountstate/guest_linux.go#L124-L176) — `account-state` on the disk and its bind (`openGuestAccountState`, `bindAccountState`); `AccountStateRoot` in `layout.go` at L428.
-7. <a id="source-7"></a> [Declaration paths](../../internal/layout/layout.go#L335-L402) — `SpaceConfigPath`, `BoxesDir`, `AccountsDir`; `ConfigDir` checked in `spaceenv/trusted.go` at L64–L65.
+6. <a id="source-6"></a> [Physical tree](../../internal/accountstate/guest_linux.go#L124-L176) — `account-state` on the disk and its bind (`openGuestAccountState`, `bindAccountState`); `AccountStateRoot` in `layout.go` at L417.
+7. <a id="source-7"></a> [Declaration paths](../../internal/layout/layout.go#L324-L391) — `SpaceConfigPath`, `BoxesDir`, `AccountsDir`; `ConfigDir` checked in `spaceenv/trusted.go` at L64–L65.
 8. <a id="source-8"></a> [Enumeration](../../cmd/yoloctl/space_storage_data_linux.go#L273-L400) — `subdirs`, `leaves`, `leaf`, `declarationTrees`.
 9. <a id="source-9"></a> [Walker](../../cmd/yoloctl/space_storage_data_linux.go#L82-L271) — `dataStatAt`, `dataOpenAt`, errors, the checked `stat`/`open`, `dirNames`, `entry`.
 10. <a id="source-10"></a> [Collector](../../cmd/yoloctl/space_storage_data_linux.go#L402-L554) — `sortDataLeaves`; `collectDataStorage` at L421: claims, budget, remainder.

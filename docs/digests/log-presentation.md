@@ -79,7 +79,7 @@ and the theme's `Warn` tone. [8](#source-8)
 4. <a id="source-4"></a> [Logger](../../pkg/prettylog/logger.go#L43-L475) — `Verbosity`, `allows`, `wireAllows`, `New`, `Route`, `Close`, `emit`, `arm`, `endRun`, `handler`.
 
 5. <a id="source-5"></a> [Colour](../../pkg/prettylog/color.go#L38-L140) — `ANSIPalette`, `sgr`, `DecideColor`, `BackgroundFrom`.
-6. <a id="source-6"></a> [Adapter](../../internal/logging/logging.go#L79-L270) — `LogLevels`, `ParseLogLevel`, `FromEnv`, `Init`, `InitWorker`, `InitFile`, `SetLogger`, `SetPalette`; logtheme/logtheme.go `Palette`, `SetBackground`; spaceview visual.go `Color.Spec`.
+6. <a id="source-6"></a> [Adapter](../../internal/logging/logging.go#L77-L268) — `LogLevels`, `ParseLogLevel`, `FromEnv`, `Init`, `InitWorker`, `InitFile`, `SetLogger`, `SetPalette`; logtheme/logtheme.go `Palette`, `SetBackground`; spaceview visual.go `Color.Spec`.
 7. <a id="source-7"></a> [Root flags](../../cmd/yoloctl/logflags.go#L15-L81) — `addLogFlags`, `logSettings`, `renderCLIError`, `executeRoot`; main.go calls `executeRoot`.
 8. <a id="source-8"></a> [Holder and chat](../../internal/session/holder.go#L307-L309) — `agentLaunchSummary` (L741); chatui view.go `noticeRuns`, transcript.go error and delivery labels.
 9. <a id="source-9"></a> [Rendering regressions](../../pkg/prettylog/render_test.go#L1-L160) — pretty/plain goldens, escaping, colour, quiet and error levels, `DecideColor` table; fold, blocking writer and interleaving in behavior_test.go.

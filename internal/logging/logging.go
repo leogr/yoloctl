@@ -48,11 +48,9 @@ const (
 
 // Field keys shared by yoloctl records.
 const (
-	KeySpace   = "space"
-	KeyBox     = "box"
-	KeyAccount = "account"
-	KeyImage   = "image"
-	KeyPath    = "path"
+	KeySpace = "space"
+	KeyBox   = "box"
+	KeyImage = "image"
 )
 
 // Places: where an actor runs, shown before it as place▸actor.

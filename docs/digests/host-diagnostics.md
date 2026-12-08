@@ -73,7 +73,7 @@ exact debug bytes. These are not native macOS/Lima/TUI qualification.
 
 ## Sources
 
-1. <a id="source-1"></a> [Layout](../../internal/layout/layout.go#L119-L221) — `HostDiagnosticsLogPath` and `ConfigRoot` selection.
+1. <a id="source-1"></a> [Layout](../../internal/layout/layout.go#L118-L210) — `HostDiagnosticsLogPath` and `ConfigRoot` selection.
 2. <a id="source-2"></a> [Capture and log](../../internal/lima/diagnostics.go#L24-L218) — `LogDiagnostics`, `openLogsDirectory`, `appendHostLog`, `openHostLog` (ENOENT retry), `recordDiagnostics`, `runWithDiagnostics`.
 3. <a id="source-3"></a> [Lima commands](../../internal/lima/lima.go#L32-L123) — `Create`, `runSpace`, `runDisk`.
 4. <a id="source-4"></a> [Inventory](../../internal/lima/list.go#L28-L158) — `Client.List`, `homeHasInstances`.

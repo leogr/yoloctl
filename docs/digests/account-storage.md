@@ -81,7 +81,7 @@ through the operator helper mount. [16](#source-16)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L428-L477) — `AccountStateRoot` through `AccountDiskDir`.
+1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L417-L466) — `AccountStateRoot` through `AccountDiskDir`.
 2. <a id="source-2"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1-L250) — `ServeGuest`, `runGuest`, `openGuestAccountState`, `bindAccountState`, `isMountpoint`, `removeTree`; `openRegular`, `guestWrite` and `storageErr` at L395–L460; `openDirectory`, `openAccountDisk` and `checkLiveBind` in native_linux.go; the action in cmd/yoloctl/controller_internal.go `runControllerInternal`.
 3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L122) — `ExecuteForDisk`, `accountStateCommand`, `nativeGuestCommand`; `vmbinary.Path`.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L389-L400) — pending identity publication before allocation.
