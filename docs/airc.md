@@ -137,7 +137,11 @@ A chat server box created by a build before the chat client launcher needs one
 refuse with "To open chat, run yoloctl box recreate BOX --space SPACE.
 Recreation removes files stored only in that container." `space upgrade`
 offers that recreation, with confirmation. A chat room already moved to the
-VM's chat service does not need it.
+VM's chat service does not need it. When the VM's own copy of the box programs
+is there but damaged, a box recreate would bind that copy again, so the refusal
+names `yoloctl space recreate SPACE` instead. That removes the files stored only
+in the space's containers, its images, ephemeral workdirs and sessions, and
+every box then needs a start.
 
 Enrolled agents discover their private config in `YOLOCTL_CHAT_CONFIG` and may
 explicitly connect a named AIRC client with it. In an enrolled box, `airc` keeps

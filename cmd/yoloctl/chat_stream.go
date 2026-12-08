@@ -132,7 +132,8 @@ var chatClientLaunchAvailableFn = agentbox.ChatClientLaunchAvailable
 // and the migration probe alike. A service room's arguments are only
 // translated (chatServiceClientOperation). A box room runs chat-client-launch
 // only when its checked bound set lists it; every other chat server is
-// refused with the recreation that binds the current set.
+// refused with the recreation that binds the current set, or, when the current
+// set itself fails its check, with the space recreation that installs it anew.
 func (c *managedChatConnection) clientArgv(space, nick string, takeOver, system bool) ([]string, error) {
 	if c.service == nil {
 		if available, err := chatClientLaunchAvailableFn(c.details); err != nil || !available {
@@ -144,13 +145,17 @@ func (c *managedChatConnection) clientArgv(space, nick string, takeOver, system 
 
 // missingChatClientLaunch refuses a chat server box created before
 // chat-client-launch: its program set predates the program, it has none, or
-// its set cannot be used (cause).
+// its set cannot be used (cause). A box recreate binds the current set again,
+// so a damaged current set names the space recreation instead.
 type missingChatClientLaunch struct {
 	box, space string
 	cause      error
 }
 
 func (e missingChatClientLaunch) Error() string {
+	if errors.As(e.cause, new(browserbridge.DamagedCurrentSet)) {
+		return fmt.Sprintf("This VM's copy of the box programs is damaged. To open chat, run yoloctl space recreate %s. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: %s", e.space, e.cause)
+	}
 	text := fmt.Sprintf("To open chat, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", e.box, e.space)
 	if e.cause != nil {
 		text += " Cause: " + e.cause.Error()

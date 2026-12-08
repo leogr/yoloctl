@@ -184,6 +184,15 @@ func isDigest(value string) bool {
 	return err == nil && len(raw) == sha256.Size && strings.ToLower(value) == value
 }
 
+// DamagedCurrentSet is a failed check of the set this build binds now, whose
+// folder is there. A box recreate binds that same published set again, and a
+// published set is never replaced, because other containers may use it. A new
+// VM has no set; its next box start installs one.
+type DamagedCurrentSet struct{ Err error }
+
+func (e DamagedCurrentSet) Error() string { return e.Err.Error() }
+func (e DamagedCurrentSet) Unwrap() error { return e.Err }
+
 // IsSource reports whether the path names a digest directory of the
 // controller's install root. It does not open or verify the set.
 func IsSource(source string) bool {

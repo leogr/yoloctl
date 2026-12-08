@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
 )
@@ -102,11 +103,25 @@ func TestStderrTailBoundsOneOversizedWrite(t *testing.T) {
 
 // An older chat server's refusal reaches the chat view as one line that names
 // the recreation: the worker reports the error as every failed worker does,
-// and the view shows the client's stream error.
+// and the view shows the client's stream error. A damaged current set's line
+// names the space recreation and arrives the same way.
 func TestChatClientLaunchRefusalReachesTheView(t *testing.T) {
+	damaged := browserbridge.DamagedCurrentSet{Err: errors.New("box program reporter differs from its receipt")}
+	for _, tc := range []struct {
+		name    string
+		refusal missingChatClientLaunch
+		line    string
+	}{
+		{"older set", missingChatClientLaunch{box: "chat", space: "work"}, "To open chat, run yoloctl box recreate chat --space work. Recreation removes files stored only in that container."},
+		{"damaged current set", missingChatClientLaunch{box: "chat", space: "work", cause: damaged}, "This VM's copy of the box programs is damaged. To open chat, run yoloctl space recreate work. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: box program reporter differs from its receipt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { chatClientLaunchRefusalReachesTheView(t, tc.refusal, tc.line) })
+	}
+}
+
+func chatClientLaunchRefusalReachesTheView(t *testing.T, refusal missingChatClientLaunch, line string) {
 	t.Setenv("YOLOCTL_HOME", t.TempDir())
 	ctx := t.Context()
-	refusal := missingChatClientLaunch{box: "chat", space: "work"}
 	var report strings.Builder
 	status := controllerInternalStatus(&report, refusal)
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "work", Generation: "generation"}
@@ -132,7 +147,7 @@ func TestChatClientLaunchRefusalReachesTheView(t *testing.T) {
 		_ = requestRead.CloseWithError(err)
 	}()
 	err := chatstream.RunChannels(ctx, responseRead, requestWrite, nil, nil, nil, nil, func(chatstream.Event) {})
-	const want = "managed chat stream failed: command exited with status 2: Error: To open chat, run yoloctl box recreate chat --space work. Recreation removes files stored only in that container."
+	want := "managed chat stream failed: command exited with status 2: Error: " + line
 	if err == nil || err.Error() != want {
 		t.Fatalf("the view shows %q, want %q", err, want)
 	}

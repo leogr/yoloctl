@@ -1,7 +1,7 @@
 # Managed chat human stream
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. SYSTEM opt-in re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
-Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. Rust launcher and its refusal verified at `4e694ee3` and accompanying changes.
+Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. Rust launcher and its refusal verified at `4e694ee3` and accompanying changes; the damaged current set's refusal at `071f99ed` and accompanying changes.
 
 [FACT] For box-backed rooms, `chat.stream` pins one confined SSH peer, verifies exact container,
 declaration (excluding its runtime chat projection), binds and applied
@@ -45,7 +45,15 @@ box room runs it only when its checked bound set lists it. Any other chat
 server box, created before the program, is refused before the nick-held check,
 the effect gate and the header: "To open chat, run yoloctl box recreate BOX
 --space SPACE. Recreation removes files stored only in that container.",
-followed by the cause when the set cannot be used. The view shows that line
+followed by the cause when the set cannot be used. When the bound set is the
+one this build binds now, its folder is there and it fails its check, the
+installer refuses to replace it and a box recreate would bind it again, so the
+line is instead: "This VM's copy of the box programs is damaged. To open chat,
+run yoloctl space recreate SPACE. It removes the files stored only in the
+space's containers, its images, ephemeral workdirs and sessions, and every box
+then needs a start. Cause: …". A new VM has no set, and its next box start
+installs one. An absent folder or install root keeps the box line, because the
+installer installs it. The view shows that line
 after the prefix of every failed stream. The program parses the published file
 with the pinned `toml` crate 1.2.3 (TOML 1.1; MIT OR Apache-2.0, as are its
 other dependencies, except `winnow`, MIT). [16](#source-16)
@@ -97,9 +105,9 @@ never every connection of the account. [14](#source-14)
 8. <a id="source-8"></a> [Host view](../../cmd/yoloctl/chat_view.go#L35) — `runChatView`.
 9. <a id="source-9"></a> [Stream diagnostics](../../cmd/yoloctl/chat_stream_stderr.go#L28) — `callChatStream`, bounded `stderrTail`; real controller transport regression in `chat_stream_stderr_test.go`.
 10. <a id="source-10"></a> [Frame failures](../../internal/chatstream/client.go#L332-L362) — `closeFor`, `frameError`; deadline and malformed-input regressions in `stream_diag_test.go`.
-11. <a id="source-11"></a> [Relay input cleanup](../../cmd/yoloctl/chat_stream.go#L163) — `relayManagedChatWithExec`, `chatFilterInput`; `TestChatRelayExitDoesNotWaitForStdin` in cmd/yoloctl/chat_stream_test.go keeps inherited blocking stdin open with empty or partial input while the client succeeds or fails; `TestChatRelayPreservesFilterFailure` retains a filter refusal; `TestChatRelayReportsRefusalBeforeClientEOF` covers a client that exits cleanly on the refusal's EOF.
+11. <a id="source-11"></a> [Relay input cleanup](../../cmd/yoloctl/chat_stream.go#L168) — `relayManagedChatWithExec`, `chatFilterInput`; `TestChatRelayExitDoesNotWaitForStdin` in cmd/yoloctl/chat_stream_test.go keeps inherited blocking stdin open with empty or partial input while the client succeeds or fails; `TestChatRelayPreservesFilterFailure` retains a filter refusal; `TestChatRelayReportsRefusalBeforeClientEOF` covers a client that exits cleanly on the refusal's EOF.
 12. <a id="source-12"></a> [Pre-write refusal](../../internal/chatstream/client.go#L365-L453) — `localRejection`, `exchange`, `driver.send`.
 13. <a id="source-13"></a> [Refusal regressions](../../internal/chatstream/local_rejection_test.go#L131-L295) — `TestChannelsPreWriteRejectionKeepsTheStream` runs `channelDriver.run` with a synthetic peer; `TestChannelsWrittenSendFailuresStayUncertain`.
 14. <a id="source-14"></a> [Availability controls](../../internal/chatstream/availability.go#L1) — `availabilityAction`, `availabilityNumeric`, `patchSelfMembers`; protocol.go `decodeChannelRequest`/`FilterChannels`; `TestRealAIRCHumanAvailability` in airc_availability_integration_test.go exercises the managed filter with pinned binaries.
 15. <a id="source-15"></a> [View reconnection](../../cmd/yoloctl/chat_open.go#L61) — `openChatHeader` and `inspectOrEnsureChat`; chat_view.go `reconnect` and `start`.
-16. <a id="source-16"></a> [Launch choice](../../cmd/yoloctl/chat_stream.go#L127-L161) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`, used by `runControllerChatStream` (called at L58) and `verifyMigratedChat` (chat_migration.go); `agentbox.ChatClientLaunchAvailable` and `browserbridge.HasChatClientLaunch`; the program set entry in helpers/browser-bridge/build.py and internal/browserbridge/pair.go; the crate in helpers/chat-client-launch/Cargo.toml (`toml` with features `std`, `parse`, `serde`) and Cargo.lock (`toml` 1.2.3+spec-1.1.0); `TestChatClientLaunchFollowsTheServerProgramSet`, the older-server case of `TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects` (chat_stream_test.go), `TestChatClientLaunchRefusalReachesTheView` (chat_stream_stderr_test.go), `TestClientLauncherParity` (connection_test.go, results fixed from both launchers before the Python one was removed) and the program's own tests in main.rs; make `test-chat-client-launch`. The licences are not in the repository: they are the `license` fields of the locked crates' own manifests, read on 2026-12-08 from the crates fetched for the build: MIT OR Apache-2.0 for every linked crate except `winnow` (MIT).
+16. <a id="source-16"></a> [Launch choice](../../cmd/yoloctl/chat_stream.go#L127-L166) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`, used by `runControllerChatStream` (called at L58) and `verifyMigratedChat` (chat_migration.go); `agentbox.ChatClientLaunchAvailable` and `browserbridge.HasChatClientLaunch`, whose `currentSetError` returns `DamagedCurrentSet` (pair.go) when the failed set is `Source()`, with `TestChatClientLaunchReportsADamagedCurrentSet` (bound_linux_test.go); the program set entry in helpers/browser-bridge/build.py and internal/browserbridge/pair.go; the crate in helpers/chat-client-launch/Cargo.toml (`toml` with features `std`, `parse`, `serde`) and Cargo.lock (`toml` 1.2.3+spec-1.1.0); `TestChatClientLaunchFollowsTheServerProgramSet`, the older-server case of `TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects` (chat_stream_test.go), `TestChatClientLaunchRefusalReachesTheView` (chat_stream_stderr_test.go), `TestClientLauncherParity` (connection_test.go, results fixed from both launchers before the Python one was removed) and the program's own tests in main.rs; make `test-chat-client-launch`. The licences are not in the repository: they are the `license` fields of the locked crates' own manifests, read on 2026-12-08 from the crates fetched for the build: MIT OR Apache-2.0 for every linked crate except `winnow` (MIT).

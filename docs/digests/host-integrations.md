@@ -169,4 +169,4 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L311-L318) — report the resolved policy, creation preview or error.
 37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
 38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.
-39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L161) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.
+39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L166) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.

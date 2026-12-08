@@ -200,6 +200,77 @@ func TestBrowserBoundSetChecksTheReporter(t *testing.T) {
 	}
 }
 
+// A set that fails its check is a damaged current set only when it is the set
+// this build binds now and its folder is there: a box recreate would bind that
+// one again. A damaged older set or an absent one keeps its error, so its chat
+// server is told to recreate the box.
+func TestChatClientLaunchReportsADamagedCurrentSet(t *testing.T) {
+	root, older, next := additiveBrowserSets(t, []byte("bridge"), []byte("shim"))
+	current := next()
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	currentSource := filepath.Join(InstallRoot, current.identity)
+	for _, set := range []pair{older, current} {
+		dir := filepath.Join(root.Name(), set.identity)
+		member := filepath.Join(dir, ObserveName)
+		for _, step := range []func() error{
+			func() error { return os.Chmod(dir, 0o700) },
+			func() error { return os.Chmod(member, 0o755) },
+			func() error { return os.WriteFile(member, []byte("damaged!"), 0o755) },
+			func() error { return os.Chmod(member, 0o555) },
+			func() error { return os.Chmod(dir, 0o555) },
+		} {
+			if err := step(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := verifyBoundPeers(root, set.identity, runtime.GOARCH, uid, gid)
+		if err == nil {
+			t.Fatal("accepted a set whose reporter differs from its receipt")
+		}
+		err = currentSetError(filepath.Join(InstallRoot, set.identity), currentSource, err)
+		if got, want := errors.As(err, new(DamagedCurrentSet)), set.identity == current.identity; got != want || err == nil {
+			t.Fatalf("set %s: damaged current set %v, want %v (%v)", set.identity, got, want, err)
+		}
+	}
+	if err := currentSetError(currentSource, currentSource, nil); err != nil {
+		t.Fatalf("an intact current set is not damaged: %v", err)
+	}
+	// An absent folder is what the installer installs (installPair), so a box
+	// recreate puts the set back: it keeps its plain error and the box line.
+	absent := browserPairFixture(t, []byte("other bridge"), []byte("shim"), []byte("image-paste program"))
+	_, err := verifyBoundPeers(root, absent.identity, runtime.GOARCH, uid, gid)
+	absentSource := filepath.Join(InstallRoot, absent.identity)
+	if err = currentSetError(absentSource, absentSource, err); !errors.Is(err, os.ErrNotExist) || errors.As(err, new(DamagedCurrentSet)) {
+		t.Fatalf("an absent current set must keep its not-exist error: %v", err)
+	}
+	// A file removed from a set that is there is refused by the installer, so
+	// only a new VM replaces the set: the space line.
+	root, _, next = additiveBrowserSets(t, []byte("bridge"), []byte("shim"))
+	current = next()
+	dir := filepath.Join(root.Name(), current.identity)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, ObserveName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	_, err = verifyBoundPeers(root, current.identity, runtime.GOARCH, uid, gid)
+	source := filepath.Join(InstallRoot, current.identity)
+	if err = currentSetError(source, source, err); !errors.As(err, new(DamagedCurrentSet)) {
+		t.Fatalf("a current set with a removed file must be damaged: %v", err)
+	}
+	if err := installPair(t.Context(), root, current, uid, gid); err == nil {
+		t.Fatal("the installer replaced a published set")
+	}
+	// A companion that selects no set has no current source to match.
+	if err := currentSetError("", "", errors.New("unreadable")); errors.As(err, new(DamagedCurrentSet)) {
+		t.Fatal("an empty source matched an empty current set")
+	}
+}
+
 func additiveBrowserSets(t *testing.T, bridge, shim []byte) (*os.File, pair, func() pair) {
 	t.Helper()
 	root, err := os.Open(t.TempDir())

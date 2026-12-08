@@ -69,10 +69,20 @@ func HasRelay(source string) (bool, error) {
 }
 
 // HasChatClientLaunch distinguishes a verified older set, whose chat server
-// must be recreated before chat opens, from an unreadable or damaged set.
+// must be recreated before chat opens, from an unreadable or damaged set. A
+// failed check of the set this build binds now is a DamagedCurrentSet, unless
+// the set or its root is absent: then a box recreate installs it, by the
+// installer's own condition (installPair).
 func HasChatClientLaunch(source string) (bool, error) {
 	info, err := readBoundPeers(source)
-	return info.ChatClientLaunch != "", err
+	return info.ChatClientLaunch != "", currentSetError(source, Source(), err)
+}
+
+func currentSetError(source, current string, err error) error {
+	if err != nil && !errors.Is(err, os.ErrNotExist) && source != "" && source == current {
+		return DamagedCurrentSet{Err: err}
+	}
+	return err
 }
 
 func readBoundPeers(source string) (artifact, error) {

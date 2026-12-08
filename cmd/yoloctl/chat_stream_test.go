@@ -367,19 +367,28 @@ func TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects(t *testing.T)
 
 	// A chat server whose set predates the launcher is refused before any
 	// effect and before the header, ahead of the held nickname, naming the
-	// recreation that binds the current set.
-	chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return false, nil }
-	commands = f.commands.Load()
-	for _, flags := range []map[string][]string{nil, {chatstream.TakeOverFlag: {"true"}}} {
-		out, effects, err = stream(flags)
-		var missing missingChatClientLaunch
-		want := "To open chat, run yoloctl box recreate " + f.room.Server.Name + " --space work. Recreation removes files stored only in that container."
-		if !errors.As(err, &missing) || err.Error() != want || effects != 0 || out != "" {
-			t.Fatalf("an older chat server must be refused before any effect: effects=%d out=%q %v", effects, out, err)
+	// recreation that binds the current set; a damaged current set names the
+	// space recreation, at the same point.
+	damaged := browserbridge.DamagedCurrentSet{Err: errors.New("box program reporter differs from its receipt")}
+	for _, tc := range []struct {
+		cause error
+		want  string
+	}{
+		{nil, "To open chat, run yoloctl box recreate " + f.room.Server.Name + " --space work. Recreation removes files stored only in that container."},
+		{damaged, "This VM's copy of the box programs is damaged. To open chat, run yoloctl space recreate work. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: " + damaged.Error()},
+	} {
+		chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return false, tc.cause }
+		commands = f.commands.Load()
+		for _, flags := range []map[string][]string{nil, {chatstream.TakeOverFlag: {"true"}}} {
+			out, effects, err = stream(flags)
+			var missing missingChatClientLaunch
+			if !errors.As(err, &missing) || err.Error() != tc.want || effects != 0 || out != "" {
+				t.Fatalf("the chat server must be refused before any effect: effects=%d out=%q %v", effects, out, err)
+			}
 		}
-	}
-	if ran := f.commands.Load() - commands; ran != 2 {
-		t.Fatalf("a refused stream may only probe features, not launch a client: %d commands", ran)
+		if ran := f.commands.Load() - commands; ran != 2 {
+			t.Fatalf("a refused stream may only probe features, not launch a client: %d commands", ran)
+		}
 	}
 }
 
@@ -451,7 +460,8 @@ func TestChatStreamOptsInToSystemRecordsByTheClientProbe(t *testing.T) {
 // arguments (only translated) and a box room whose checked bound set lists the
 // program use chat-client-launch. Every other chat server is refused with the
 // recreation that binds the current set, and the cause when the set cannot be
-// used.
+// used. When the current set itself fails its check, a box recreate would bind
+// it again, so the refusal names the space recreation instead.
 func TestChatClientLaunchFollowsTheServerProgramSet(t *testing.T) {
 	const client, config = "/usr/local/bin/airc", managedchat.HumanMount + "/client.toml"
 	const refusal = "To open chat, run yoloctl box recreate chat --space work. Recreation removes files stored only in that container."
@@ -476,6 +486,9 @@ func TestChatClientLaunchFollowsTheServerProgramSet(t *testing.T) {
 			refusal: refusal + " Cause: box program receipt is unavailable"},
 		{name: "conflicting mount", conn: managedChatConnection{details: conflict}, available: restore, refusal: refusal + " Cause: invalid chat server program mount"},
 		{name: "uninspected server", available: restore, refusal: refusal + " Cause: chat server inspection unavailable"},
+		{name: "damaged current set", available: func(*container.Details) (bool, error) {
+			return false, browserbridge.DamagedCurrentSet{Err: errors.New("box program reporter differs from its receipt")}
+		}, refusal: "This VM's copy of the box programs is damaged. To open chat, run yoloctl space recreate work. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: box program reporter differs from its receipt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chatClientLaunchAvailableFn = tc.available
