@@ -214,22 +214,6 @@ func (r *nativeOriginAggregateRead) Observation(ctx context.Context) (nativeOrig
 	return view, nil
 }
 
-// Actual private wrapper. No public CLI/RPC, authority factory or positive
-// Configure seam. The original receipt/box-effect/storage caller is still owed.
-func withNativeOriginAggregate(ctx context.Context, verifyCurrent func(context.Context) error, use func(*nativeOriginAggregateRead) error) error {
-	if ctx == nil || use == nil {
-		return errors.New("aggregate lacks original lifetime/read callback")
-	}
-	boundary, err := captureNativeOriginObservationBoundary(verifyCurrent)
-	if err != nil {
-		return err
-	}
-	selected := boundary.snapshot
-	return withNativeOriginAggregateAt(ctx, selected.DiskMount, nativeOriginCatalogSelection{selected.Space, selected.DiskID, selected.DiskUUID}, 0, 0, boundary.verify, boundary.check, func(origin containerOrigin) (*nativeHistoricalRelease, error) {
-		return captureNativeHistoricalRelease(ctx, boundary, origin)
-	}, use)
-}
-
 // Private ordinary-FS seam. Fixed production wrapper supplies disk, selection,
 // original native boundary and installed-document capture; fixture roots do NOT
 // create native authority. Missing sources are explicit, never empty fallback.

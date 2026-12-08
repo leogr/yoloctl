@@ -210,7 +210,7 @@ this test seam does not change server authorization. [19](#source-19)
 
 33. <a id="source-33"></a> [Original handoff checkpoint](../../internal/vmanchor/worker_checkpoint_binding_linux.go#L76) — local cancellation versus sticky original source/stream failure; physical channel classification is outermost-only.
 
-34. <a id="source-34"></a> [SDK original source borrow](../../internal/openshell/worker_process_source_linux.go#L1) — concrete original handoff, sticky context selection, phase-bound parent checks before final local process view and owned-only observer cleanup; no source installer.
+34. <a id="source-34"></a> [SDK original source borrow](../../helpers/openshell-go/_src/internal/openshell/worker_process_source_linux.go#L1) — concrete original handoff, sticky context selection, phase-bound parent checks before final local process view and owned-only observer cleanup; no source installer.
 
 35. <a id="source-35"></a> [Worker log pipe](../../internal/controller/worker.go#L76) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 36. <a id="source-36"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
