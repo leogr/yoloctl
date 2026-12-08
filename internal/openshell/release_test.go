@@ -144,6 +144,191 @@ func TestQualificationRejectsDuplicateJSONKeys(t *testing.T) {
 	}
 }
 
+// qualifiedPatchStack is ReleaseSourcePins.patchStack for the current source,
+// the rule validateQualification applies to every decoded release manifest.
+func qualifiedPatchStack(p ReleasePins) bool { return p.patchStack(currentRelease) }
+
+// The optional third patch (v0.0.72 syscall parity) is accepted only by name,
+// chained on the second patch's tree and ending at the fork tree; two-patch
+// releases stay valid for boxes recorded with them.
+func TestQualifiedPatchStackAcceptsOptionalThirdPatch(t *testing.T) {
+	d := releaseFixture(t)
+	if !qualifiedPatchStack(d.Pins) {
+		t.Fatal("two-patch release refused")
+	}
+	third := func() ReleasePins {
+		p := releaseFixture(t).Pins
+		p.Patches[1].Tree = strings.Repeat("d", 40)
+		p.Patches = append(p.Patches, SourcePatch{qualifiedPatch3Name, sha256Hex([]byte("patch3-fixture")), strings.Repeat("d", 40), p.ForkTree})
+		return p
+	}
+	if !qualifiedPatchStack(third()) {
+		t.Fatal("three-patch release refused")
+	}
+	for name, mutate := range map[string]func(*ReleasePins){
+		"wrong-name":    func(p *ReleasePins) { p.Patches[2].Name = "other.patch" },
+		"broken-chain":  func(p *ReleasePins) { p.Patches[2].ParentTree = strings.Repeat("e", 40) },
+		"not-fork-tree": func(p *ReleasePins) { p.Patches[2].Tree = strings.Repeat("e", 40) },
+		"bad-sha":       func(p *ReleasePins) { p.Patches[2].SHA256 = "x" },
+		"unnamed-fourth": func(p *ReleasePins) {
+			p.Patches = append(p.Patches, SourcePatch{"extra.patch", sha256Hex([]byte("4")), p.ForkTree, p.ForkTree})
+		},
+		"fifth": func(p *ReleasePins) {
+			p.Patches = append(p.Patches, SourcePatch{qualifiedPatch4Name, sha256Hex([]byte("4")), p.ForkTree, strings.Repeat("f", 40)},
+				SourcePatch{"extra.patch", sha256Hex([]byte("5")), strings.Repeat("f", 40), strings.Repeat("f", 40)})
+			p.ForkTree = strings.Repeat("f", 40)
+		},
+	} {
+		p := third()
+		mutate(&p)
+		if qualifiedPatchStack(p) {
+			t.Fatal("accepted", name)
+		}
+	}
+}
+
+// The optional fourth patch (process-group signals) chains on the third.
+func TestQualifiedPatchStackAcceptsOptionalFourthPatch(t *testing.T) {
+	p := releaseFixture(t).Pins
+	p.Patches[1].Tree = strings.Repeat("d", 40)
+	p.Patches = append(p.Patches,
+		SourcePatch{qualifiedPatch3Name, sha256Hex([]byte("patch3-fixture")), strings.Repeat("d", 40), strings.Repeat("e", 40)},
+		SourcePatch{qualifiedPatch4Name, sha256Hex([]byte("patch4-fixture")), strings.Repeat("e", 40), p.ForkTree})
+	if !qualifiedPatchStack(p) {
+		t.Fatal("four-patch release refused")
+	}
+	p.Patches[3].ParentTree = strings.Repeat("c", 40)
+	if qualifiedPatchStack(p) {
+		t.Fatal("fourth patch accepted off the chain")
+	}
+}
+
+// The optional fifth patch (raw main input) chains on the fourth; unknown
+// subsequent patches are refused.
+func TestQualifiedPatchStackAcceptsOptionalFifthPatch(t *testing.T) {
+	p := releaseFixture(t).Pins
+	p.Patches[1].Tree = strings.Repeat("d", 40)
+	p.Patches = append(p.Patches,
+		SourcePatch{qualifiedPatch3Name, sha256Hex([]byte("patch3-fixture")), strings.Repeat("d", 40), strings.Repeat("e", 40)},
+		SourcePatch{qualifiedPatch4Name, sha256Hex([]byte("patch4-fixture")), strings.Repeat("e", 40), strings.Repeat("a", 40)},
+		SourcePatch{qualifiedPatch5Name, sha256Hex([]byte("patch5-fixture")), strings.Repeat("a", 40), p.ForkTree})
+	if !qualifiedPatchStack(p) {
+		t.Fatal("five-patch release refused")
+	}
+	broken := p
+	broken.Patches = append([]SourcePatch(nil), p.Patches...)
+	broken.Patches[4].ParentTree = strings.Repeat("c", 40)
+	if qualifiedPatchStack(broken) {
+		t.Fatal("fifth patch accepted off the chain")
+	}
+	sixth := p
+	sixth.Patches = append(append([]SourcePatch(nil), p.Patches...), SourcePatch{"extra.patch", sha256Hex([]byte("6")), p.ForkTree, strings.Repeat("b", 40)})
+	sixth.ForkTree = strings.Repeat("b", 40)
+	if qualifiedPatchStack(sixth) {
+		t.Fatal("unknown sixth patch accepted")
+	}
+}
+
+func TestQualifiedPatchStackAcceptsOptionalSixthPatch(t *testing.T) {
+	p := releaseFixture(t).Pins
+	fork := p.ForkTree
+	p.Patches[1].Tree = strings.Repeat("d", 40)
+	p.Patches = append(p.Patches,
+		SourcePatch{qualifiedPatch3Name, sha256Hex([]byte("patch3-fixture")), strings.Repeat("d", 40), strings.Repeat("e", 40)},
+		SourcePatch{qualifiedPatch4Name, sha256Hex([]byte("patch4-fixture")), strings.Repeat("e", 40), strings.Repeat("a", 40)},
+		SourcePatch{qualifiedPatch5Name, sha256Hex([]byte("patch5-fixture")), strings.Repeat("a", 40), strings.Repeat("b", 40)},
+		SourcePatch{qualifiedPatch6Name, sha256Hex([]byte("patch6-fixture")), strings.Repeat("b", 40), fork})
+	if !qualifiedPatchStack(p) {
+		t.Fatal("six-patch release refused")
+	}
+	broken := p
+	broken.Patches = append([]SourcePatch(nil), p.Patches...)
+	broken.Patches[5].ParentTree = strings.Repeat("c", 40)
+	if qualifiedPatchStack(broken) {
+		t.Fatal("sixth patch accepted off the chain")
+	}
+	skipped := p
+	skipped.Patches = append(append([]SourcePatch(nil), p.Patches[:4]...), SourcePatch{qualifiedPatch6Name, sha256Hex([]byte("patch6-fixture")), strings.Repeat("a", 40), fork})
+	if qualifiedPatchStack(skipped) {
+		t.Fatal("sixth patch accepted in the fifth position")
+	}
+	seventh := p
+	seventh.Patches = append(append([]SourcePatch(nil), p.Patches...), SourcePatch{"extra.patch", sha256Hex([]byte("7")), fork, strings.Repeat("f", 40)})
+	seventh.ForkTree = strings.Repeat("f", 40)
+	if qualifiedPatchStack(seventh) {
+		t.Fatal("seventh patch accepted")
+	}
+}
+
+func TestQualifiedPatchStackAcceptsOptionalSeventhAndEighthPatches(t *testing.T) {
+	p := releaseFixture(t).Pins
+	fork := p.ForkTree
+	p.Patches[1].Tree = strings.Repeat("d", 40)
+	p.Patches = append(p.Patches,
+		SourcePatch{qualifiedPatch3Name, sha256Hex([]byte("patch3-fixture")), strings.Repeat("d", 40), strings.Repeat("e", 40)},
+		SourcePatch{qualifiedPatch4Name, sha256Hex([]byte("patch4-fixture")), strings.Repeat("e", 40), strings.Repeat("a", 40)},
+		SourcePatch{qualifiedPatch5Name, sha256Hex([]byte("patch5-fixture")), strings.Repeat("a", 40), strings.Repeat("b", 40)},
+		SourcePatch{qualifiedPatch6Name, sha256Hex([]byte("patch6-fixture")), strings.Repeat("b", 40), strings.Repeat("c", 40)},
+		SourcePatch{qualifiedPatch7Name, sha256Hex([]byte("patch7-fixture")), strings.Repeat("c", 40), fork})
+	if !qualifiedPatchStack(p) {
+		t.Fatal("seven-patch release refused")
+	}
+	broken := p
+	broken.Patches = append([]SourcePatch(nil), p.Patches...)
+	broken.Patches[6].ParentTree = strings.Repeat("f", 40)
+	if qualifiedPatchStack(broken) {
+		t.Fatal("seventh patch accepted off the chain")
+	}
+	skipped := p
+	skipped.Patches = append(append([]SourcePatch(nil), p.Patches[:5]...), p.Patches[6])
+	if qualifiedPatchStack(skipped) {
+		t.Fatal("seventh patch accepted without the sixth")
+	}
+	extra := p
+	extra.Patches = append(append([]SourcePatch(nil), p.Patches...), SourcePatch{"extra.patch", sha256Hex([]byte("8")), fork, strings.Repeat("f", 40)})
+	extra.ForkTree = strings.Repeat("f", 40)
+	if qualifiedPatchStack(extra) {
+		t.Fatal("unexpected eighth patch accepted")
+	}
+	extra.Patches[7].Name = qualifiedPatch8Name
+	if !qualifiedPatchStack(extra) {
+		t.Fatal("eight-patch release refused")
+	}
+	extra.Patches[7].ParentTree = strings.Repeat("c", 40)
+	if qualifiedPatchStack(extra) {
+		t.Fatal("eighth patch accepted off the chain")
+	}
+	extra.Patches[7].ParentTree = fork
+	nine := extra
+	nine.Patches = append(append([]SourcePatch(nil), extra.Patches...), SourcePatch{"other.patch", sha256Hex([]byte("9")), strings.Repeat("f", 40), strings.Repeat("9", 40)})
+	nine.ForkTree = strings.Repeat("9", 40)
+	if qualifiedPatchStack(nine) {
+		t.Fatal("unexpected ninth patch accepted")
+	}
+	// 0.1.6's ninth patch (#5650 backport) is part of v0.1.10: refused for new
+	// boxes; existing 0.1.6 boxes keep it under their recorded source.
+	nine.Patches[8].Name = qualifiedPatch9Name
+	if qualifiedPatchStack(nine) {
+		t.Fatal("0.1.6's ninth patch accepted for the current source")
+	}
+	nine.Patches[8].Name = readinessSSHLogsPatch
+	if !qualifiedPatchStack(nine) {
+		t.Fatal("readiness log patch refused")
+	}
+	ten := nine
+	ten.Patches = append(append([]SourcePatch(nil), nine.Patches...), SourcePatch{
+		missingSignalLogsPatch, sha256Hex([]byte("signal-log-fixture")), nine.ForkTree, strings.Repeat("a", 40),
+	})
+	ten.ForkTree = ten.Patches[9].Tree
+	if !qualifiedPatchStack(ten) {
+		t.Fatal("signal log patch refused")
+	}
+	ten.Patches[8].Name, ten.Patches[9].Name = ten.Patches[9].Name, ten.Patches[8].Name
+	if qualifiedPatchStack(ten) {
+		t.Fatal("reordered log patches accepted")
+	}
+}
+
 // An existing box's recorded manifest may name an earlier source: it loads
 // under that source's own complete rules for existing-box reads, and never
 // for a new box. Fields of two sources cannot be mixed.
