@@ -132,6 +132,13 @@ Create an unknown channel with `yoloctl chat channel create NAME` first.
 Authenticated humans and currently authorized space operators receive real
 channel operator mode when joining; `@` reflects server role evidence.
 
+A chat server box created by a build before the chat client launcher needs one
+`box recreate` before chat opens. Until then the chat view and `chat export`
+refuse with "To open chat, run yoloctl box recreate BOX --space SPACE.
+Recreation removes files stored only in that container." `space upgrade`
+offers that recreation, with confirmation. A chat room already moved to the
+VM's chat service does not need it.
+
 Enrolled agents discover their private config in `YOLOCTL_CHAT_CONFIG` and may
 explicitly connect a named AIRC client with it. In an enrolled box, `airc` keeps
 its client state in `/home/sandbox/.local/state/airc`, the same folder the

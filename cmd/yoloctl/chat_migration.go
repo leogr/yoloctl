@@ -439,7 +439,7 @@ func verifyMigratedChat(ctx context.Context, space string, store managedchat.Sto
 	defer func() { _ = input.Close(); _ = keepInputOpen.Close() }()
 	read, write := io.Pipe()
 	defer func() { _ = read.Close() }()
-	argv, err := connection.clientArgv(header.Nick, false, false)
+	argv, err := connection.clientArgv(space, header.Nick, false, false)
 	if err != nil {
 		return err
 	}

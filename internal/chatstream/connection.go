@@ -1,12 +1,6 @@
 package chatstream
 
-import (
-	_ "embed"
-	"errors"
-)
-
-//go:embed client_config.py
-var clientConfigScript string
+import "errors"
 
 // One human session holds the saved nickname at a time: AIRC refuses a
 // nickname another live connection holds. A stream registers the saved
@@ -41,24 +35,13 @@ const RegainFeature = "nick-regain"
 // opt-in (`--system-messages`); pass it only when the client's feature probe
 // lists SystemFeature, since an older client refuses the flag.
 func ClientArgv(launcher, airc, config, nick string, takeOver, system bool) []string {
-	return append([]string{launcher}, clientArgs(airc, config, nick, takeOver, system)...)
-}
-
-// PythonClientArgv is the same launch through the embedded Python launcher
-// (client_config.py). It remains only for a chat server box whose bound
-// program set predates chat-client-launch.
-func PythonClientArgv(python, airc, config, nick string, takeOver, system bool) []string {
-	return append([]string{python, "-I", "-c", clientConfigScript}, clientArgs(airc, config, nick, takeOver, system)...)
-}
-
-func clientArgs(airc, config, nick string, takeOver, system bool) []string {
 	mode := "join"
 	if takeOver {
 		mode = "take-over"
 	}
-	args := []string{airc, config, nick, mode}
+	argv := []string{launcher, airc, config, nick, mode}
 	if system {
-		args = append(args, SystemFeature)
+		argv = append(argv, SystemFeature)
 	}
-	return args
+	return argv
 }

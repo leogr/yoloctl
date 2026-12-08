@@ -41,8 +41,6 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	}
 	other := slices.Clone(stream)
 	other[0] = "/tmp/launcher"
-	// A service room is never launched through the Python fallback.
-	python := chatstream.PythonClientArgv(managedChatPython, client, config, "person", true, false)
 	upload[10] = "--other"
 	for _, count := range []string{"0", "+1", "01"} {
 		bad := slices.Clone(download)
@@ -55,7 +53,7 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 		t.Fatal("accepted unknown download mode")
 	}
 	download[1] = "/tmp/credentials"
-	for _, args := range [][]string{{client, "features", "--other"}, other, python, upload, download, {"sh", "-c", "echo"}} {
+	for _, args := range [][]string{{client, "features", "--other"}, other, upload, download, {"sh", "-c", "echo"}} {
 		if _, err := chatServiceClientOperation(args); err == nil {
 			t.Fatal("noncanonical argv gained a guest operation")
 		}

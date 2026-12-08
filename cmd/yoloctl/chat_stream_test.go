@@ -364,6 +364,23 @@ func TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects(t *testing.T)
 			t.Fatalf("flags %v must be refused before any effect: effects=%d %v", flags, effects, err)
 		}
 	}
+
+	// A chat server whose set predates the launcher is refused before any
+	// effect and before the header, ahead of the held nickname, naming the
+	// recreation that binds the current set.
+	chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return false, nil }
+	commands = f.commands.Load()
+	for _, flags := range []map[string][]string{nil, {chatstream.TakeOverFlag: {"true"}}} {
+		out, effects, err = stream(flags)
+		var missing missingChatClientLaunch
+		want := "To open chat, run yoloctl box recreate " + f.room.Server.Name + " --space work. Recreation removes files stored only in that container."
+		if !errors.As(err, &missing) || err.Error() != want || effects != 0 || out != "" {
+			t.Fatalf("an older chat server must be refused before any effect: effects=%d out=%q %v", effects, out, err)
+		}
+	}
+	if ran := f.commands.Load() - commands; ran != 2 {
+		t.Fatalf("a refused stream may only probe features, not launch a client: %d commands", ran)
+	}
 }
 
 // The stream opts its client in to typed SYSTEM records only when the
@@ -371,6 +388,10 @@ func TestChatStreamUsesTheSavedNickAndRefusesAHeldOneBeforeEffects(t *testing.T)
 // and tells the view the records carry their origin only when it also lists
 // system-local. The SSH peer echoes the exec command.
 func TestChatStreamOptsInToSystemRecordsByTheClientProbe(t *testing.T) {
+	// This server's bound set has chat-client-launch.
+	restoreLaunch := chatClientLaunchAvailableFn
+	chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return true, nil }
+	t.Cleanup(func() { chatClientLaunchAvailableFn = restoreLaunch })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newChatConnectionFixture(t)
 	oldStore, oldOpen := nativeChatStoreFn, openManagedChatConnectionFn
@@ -419,8 +440,7 @@ func TestChatStreamOptsInToSystemRecordsByTheClientProbe(t *testing.T) {
 			t.Fatalf("%s: system_local %v", tc.name, header.SystemLocal)
 		}
 		launched := buf.String()[dec.InputOffset():]
-		// The fixture server's bound set predates chat-client-launch.
-		want := remoteCommandString(chatstream.PythonClientArgv(managedChatPython, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nicks[f.room.Human.ID], false, tc.system))
+		want := remoteCommandString(chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, "/usr/local/bin/airc", managedchat.HumanMount+"/client.toml", nicks[f.room.Human.ID], false, tc.system))
 		if got := strings.TrimSpace(launched); got != want {
 			t.Fatalf("%s: launched %q, want %q", tc.name, got, want)
 		}
@@ -428,14 +448,16 @@ func TestChatStreamOptsInToSystemRecordsByTheClientProbe(t *testing.T) {
 }
 
 // One choice serves the stream and the migration probe: a service room's
-// arguments (only translated) and a box room whose bound set has the program
-// use chat-client-launch; a box room with an older set keeps the Python
-// launcher; an uninspectable server is an error, not a fallback.
+// arguments (only translated) and a box room whose checked bound set lists the
+// program use chat-client-launch. Every other chat server is refused with the
+// recreation that binds the current set, and the cause when the set cannot be
+// used.
 func TestChatClientLaunchFollowsTheServerProgramSet(t *testing.T) {
 	const client, config = "/usr/local/bin/airc", managedchat.HumanMount + "/client.toml"
+	const refusal = "To open chat, run yoloctl box recreate chat --space work. Recreation removes files stored only in that container."
 	program := chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", true, true)
-	python := chatstream.PythonClientArgv(managedChatPython, client, config, "person", true, true)
-	inspection := errors.New("unreadable set")
+	room := &managedchat.Room{Server: managedchat.Box{Name: "chat"}}
+	conflict := &container.Details{Mounts: []container.DetailMount{{Source: "/elsewhere", Destination: browserbridge.Mount + "/chat-client-launch", ReadOnly: true}}}
 	restore := chatClientLaunchAvailableFn
 	t.Cleanup(func() { chatClientLaunchAvailableFn = restore })
 	for _, tc := range []struct {
@@ -443,22 +465,26 @@ func TestChatClientLaunchFollowsTheServerProgramSet(t *testing.T) {
 		conn      managedChatConnection
 		available func(*container.Details) (bool, error)
 		want      []string
-		err       error
+		refusal   string
 	}{
 		{name: "service", conn: managedChatConnection{service: &vmwire.UnitProcess{}}, want: program,
 			available: func(*container.Details) (bool, error) { t.Fatal("a service room inspected a box"); return false, nil }},
 		{name: "box with the program", available: func(*container.Details) (bool, error) { return true, nil }, want: program},
-		{name: "box with an older set", available: func(*container.Details) (bool, error) { return false, nil }, want: python},
-		{name: "unreadable set", available: func(*container.Details) (bool, error) { return false, inspection }, err: inspection},
-		{name: "server without a set", conn: managedChatConnection{details: &container.Details{}}, available: restore, want: python},
-		{name: "uninspected server", available: restore, err: errors.New("chat server inspection unavailable")},
+		{name: "box with an older set", available: func(*container.Details) (bool, error) { return false, nil }, refusal: refusal},
+		{name: "server without a set", conn: managedChatConnection{details: &container.Details{}}, available: restore, refusal: refusal},
+		{name: "unreadable set", available: func(*container.Details) (bool, error) { return false, errors.New("box program receipt is unavailable") },
+			refusal: refusal + " Cause: box program receipt is unavailable"},
+		{name: "conflicting mount", conn: managedChatConnection{details: conflict}, available: restore, refusal: refusal + " Cause: invalid chat server program mount"},
+		{name: "uninspected server", available: restore, refusal: refusal + " Cause: chat server inspection unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chatClientLaunchAvailableFn = tc.available
-			got, err := tc.conn.clientArgv("person", true, true)
-			if tc.err != nil {
-				if err == nil || err.Error() != tc.err.Error() || got != nil {
-					t.Fatalf("got %q, %v; want %v", got, err, tc.err)
+			tc.conn.Room = room
+			got, err := tc.conn.clientArgv("work", "person", true, true)
+			if tc.refusal != "" {
+				var missing missingChatClientLaunch
+				if !errors.As(err, &missing) || err.Error() != tc.refusal || got != nil {
+					t.Fatalf("got %q, %v; want the refusal %q", got, err, tc.refusal)
 				}
 				return
 			}

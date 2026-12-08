@@ -43,8 +43,10 @@ checks the mount target and prepares the set before replacement. Move or
 remove a conflicting declaration mount with `box edit`. Applying that mount
 change retains the ordinary replacement behavior. A restart can keep the old
 container and its files. Browser setup is skipped if its bound set cannot
-supply the compatible peers.
-[30](#source-30) [31](#source-31) [32](#source-32) [34](#source-34)
+supply the compatible peers. A chat server box whose set predates
+`chat-client-launch` is the exception to an older container's use: every chat
+view is refused, naming the recreation.
+[30](#source-30) [31](#source-31) [32](#source-32) [34](#source-34) [39](#source-39)
 
 [FACT] A page that asks for one reply on its own loopback port (sign-ins)
 follows the browser reply relay: the prompt always asks, and only Receive
@@ -167,3 +169,4 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L311-L318) — report the resolved policy, creation preview or error.
 37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
 38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.
+39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L161) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.

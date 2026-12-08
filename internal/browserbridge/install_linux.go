@@ -69,7 +69,7 @@ func HasRelay(source string) (bool, error) {
 }
 
 // HasChatClientLaunch distinguishes a verified older set, whose chat server
-// keeps the Python launcher, from an unreadable or damaged set.
+// must be recreated before chat opens, from an unreadable or damaged set.
 func HasChatClientLaunch(source string) (bool, error) {
 	info, err := readBoundPeers(source)
 	return info.ChatClientLaunch != "", err

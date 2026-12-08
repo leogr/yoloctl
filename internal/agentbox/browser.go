@@ -68,7 +68,7 @@ func ChatRelayAvailable(details *container.Details) (bool, error) {
 }
 
 // ChatClientLaunchAvailable is read like ChatRelayAvailable: a chat server
-// whose bound set predates the launcher keeps the Python launcher.
+// whose bound set predates the launcher must be recreated before chat opens.
 func ChatClientLaunchAvailable(details *container.Details) (bool, error) {
 	return chatServerProgram(details, browserbridge.HasChatClientLaunch)
 }

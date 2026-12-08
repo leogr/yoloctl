@@ -485,6 +485,10 @@ func reportSpaceUpgradeRow(r spaceUpgradeRow) {
 	cliLogLines(prettylog.LevelNotice, logging.Host, fmt.Sprintf("Box %s (%s): %s. %s", r.box.Name, r.box.Runtime, action, r.reason), details)
 }
 
+// chatServerRecreateNotice tells the person that a chat server created before
+// chat-client-launch refuses every chat view until it is recreated.
+const chatServerRecreateNotice = "Until it is recreated, chat does not open if its program set predates the chat client launcher."
+
 const recreationEffects = "Recreation ends any current session and replaces the container. Container-only files are lost. Workdir, account state and separate cache are kept."
 
 func spaceUpgradeEffects(r spaceUpgradeRow) []string {
@@ -509,6 +513,9 @@ func spaceUpgradeEffects(r spaceUpgradeRow) []string {
 	}
 	if (r.action == upgradeRestart || r.action == upgradeRecreate) && r.kind == chatServerSession {
 		details = append(details, "This is the managed chat server. Connected clients must reconnect and re-arm their delivery consumers.")
+	}
+	if r.action == upgradeRecreate && r.kind == chatServerSession {
+		details = append(details, chatServerRecreateNotice)
 	}
 	return details
 }

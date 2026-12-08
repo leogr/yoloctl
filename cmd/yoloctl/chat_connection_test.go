@@ -213,6 +213,10 @@ func TestChatPinnedConnectionRejectsReplacementAndBoundsExec(t *testing.T) {
 }
 
 func TestHealthyChatStreamSetupBypassesExclusiveLock(t *testing.T) {
+	// This server's bound set has chat-client-launch.
+	restoreLaunch := chatClientLaunchAvailableFn
+	chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return true, nil }
+	t.Cleanup(func() { chatClientLaunchAvailableFn = restoreLaunch })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newChatConnectionFixture(t)
 	oldStore, oldOpen := nativeChatStoreFn, openManagedChatConnectionFn

@@ -140,7 +140,7 @@ Separate opt-in tests against real AIRC binaries are summarized in
 7. <a id="source-7"></a> [Archive regression](../../internal/spacearchive/chat_channels_test.go#L16) — independent credentials/ACLs and recovery.
 8. <a id="source-8"></a> [Reload proof](../../internal/managedchat/channel_control.go#L9) — partial acknowledgment and incarnation checks.
 9. <a id="source-9"></a> [Controller regressions](../../cmd/yoloctl/chat_channels_test.go#L22-L56) — requests, selectors (L145) and one-reload proof (L175).
-10. <a id="source-10"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L96) — feature probe and per-operation authorization.
+10. <a id="source-10"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L98) — feature probe and per-operation authorization.
 11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L112) — request decoding, `FilterChannels`.
 12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L63) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
 13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L31) — actions, membership and topic evidence.
@@ -154,7 +154,7 @@ Separate opt-in tests against real AIRC binaries are summarized in
 21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L952-L989) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
-24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L60-L69) — the confined-client feature probe sets attachment support independently of room metadata.
+24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L69-L77) — the confined-client feature probe sets attachment support independently of room metadata.
 25. <a id="source-25"></a> [Refresh send regression](../../internal/chatstream/catalog_attachment_send_test.go#L15) — image send, filter and echo through the real exchange after a newer catalog.
 
 26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L29-L148) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.

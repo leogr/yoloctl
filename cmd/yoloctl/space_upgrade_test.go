@@ -508,7 +508,7 @@ func TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt(t *testing.T) {
 		t.Fatalf("negative answer: %v, %v", consent, err)
 	}
 	out = screen.String()
-	if !strings.Contains(out, "Connected clients must reconnect and re-arm") || strings.Contains(out, "space-VM root") {
+	if !strings.Contains(out, "Connected clients must reconnect and re-arm") || !strings.Contains(out, chatServerRecreateNotice) || strings.Contains(out, "space-VM root") {
 		t.Fatalf("room prompt has the wrong warnings: %s", out)
 	}
 }

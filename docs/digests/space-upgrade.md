@@ -85,7 +85,9 @@ separate cache. Privileged
 launches retain host-only authority. A previously active managed workload runs
 again. The selected room's server is handled last and restored with one
 room-bound ensure that must report ready. Connected clients must reconnect and
-re-arm delivery. [2](#source-2) [4](#source-4) [5](#source-5) [7](#source-7) [8](#source-8)
+re-arm delivery. The chat server's recreate row also says that chat does not
+open until then if its program set predates the chat client launcher.
+[2](#source-2) [4](#source-4) [5](#source-5) [7](#source-7) [8](#source-8) [16](#source-16)
 
 [FACT] A submitted No or blank default-No answer leaves the action declined.
 Upgrade warns and lists its follow-up command, and succeeds if there are no
@@ -114,3 +116,4 @@ without a retry prompt. A later explicit invocation reads state again.
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L488-L490) — `chatServerRecreateNotice`, added by `spaceUpgradeEffects` (L518) to a chat server row whose action is recreate; `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt` in space_upgrade_test.go; verified at `4e694ee3` and accompanying changes.

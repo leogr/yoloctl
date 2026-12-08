@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -50,6 +51,14 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	if err != nil {
 		return err
 	}
+	// system opts the client in to typed SYSTEM records, only when its probe
+	// lists the feature: an older client refuses the flag. A chat server that
+	// cannot run the launcher is refused here, before any effect.
+	system := managedChatFeature(probe.Bytes(), chatstream.SystemFeature)
+	argv, err := connection.clientArgv(req.Space, header.Nick, takeOver, system)
+	if err != nil {
+		return err
+	}
 	// One human session holds the saved nickname. While another session of
 	// this account is connected, refuse before any effect: replacing it is the
 	// user's explicit choice, never this stream's. A different account holding
@@ -63,7 +72,6 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 		return chatstream.ErrNickHeld
 	}
 	header.Attachments = managedChatAttachments(probe.Bytes())
-	system := managedChatFeature(probe.Bytes(), chatstream.SystemFeature)
 	header.SystemLocal = system && managedChatFeature(probe.Bytes(), chatstream.SystemLocalFeature)
 	if err := controller.BeginScopedEffects(ctx, chatIntent("")); err != nil {
 		return err
@@ -74,12 +82,6 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	// The view owns only its transient confined client. Native mutations and
 	// lifecycle drain may proceed after this checkpoint, just as for attach.
 	if err := releaseSpaceOperation(ctx); err != nil {
-		return err
-	}
-	// system opts the client in to typed SYSTEM records, only when its probe
-	// lists the feature: an older client refuses the flag.
-	argv, err := connection.clientArgv(header.Nick, takeOver, system)
-	if err != nil {
 		return err
 	}
 	return relayManagedChatWithExec(ctx, connection.Config, in, out, notice, store, r, argv, header.Attachments,
@@ -119,10 +121,6 @@ func managedChatFeature(probe []byte, name string) bool {
 	return json.Unmarshal(probe, &features) == nil && features.Has(name)
 }
 
-// managedChatPython runs the embedded Python launcher in a chat server box
-// whose bound program set predates chat-client-launch.
-const managedChatPython = "/usr/bin/python3"
-
 const managedChatClient = "/usr/local/bin/airc"
 const managedChatClientConfig = managedchat.HumanMount + "/client.toml"
 
@@ -132,20 +130,35 @@ var chatClientLaunchAvailableFn = agentbox.ChatClientLaunchAvailable
 
 // clientArgv is the one launch of a human stream's AIRC client, for the stream
 // and the migration probe alike. A service room's arguments are only
-// translated (chatServiceClientOperation). A box room runs the bound set's
-// chat-client-launch, or the embedded Python launcher when the set predates it.
-func (c *managedChatConnection) clientArgv(nick string, takeOver, system bool) ([]string, error) {
+// translated (chatServiceClientOperation). A box room runs chat-client-launch
+// only when its checked bound set lists it; every other chat server is
+// refused with the recreation that binds the current set.
+func (c *managedChatConnection) clientArgv(space, nick string, takeOver, system bool) ([]string, error) {
 	if c.service == nil {
-		available, err := chatClientLaunchAvailableFn(c.details)
-		if err != nil {
-			return nil, err
-		}
-		if !available {
-			return chatstream.PythonClientArgv(managedChatPython, managedChatClient, managedChatClientConfig, nick, takeOver, system), nil
+		if available, err := chatClientLaunchAvailableFn(c.details); err != nil || !available {
+			return nil, missingChatClientLaunch{box: c.Room.Server.Name, space: space, cause: err}
 		}
 	}
 	return chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, managedChatClient, managedChatClientConfig, nick, takeOver, system), nil
 }
+
+// missingChatClientLaunch refuses a chat server box created before
+// chat-client-launch: its program set predates the program, it has none, or
+// its set cannot be used (cause).
+type missingChatClientLaunch struct {
+	box, space string
+	cause      error
+}
+
+func (e missingChatClientLaunch) Error() string {
+	text := fmt.Sprintf("To open chat, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", e.box, e.space)
+	if e.cause != nil {
+		text += " Cause: " + e.cause.Error()
+	}
+	return text
+}
+
+func (e missingChatClientLaunch) Unwrap() error { return e.cause }
 
 func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, argv []string, attachments bool, exec chatParticipantExec) error {
 	ctx, cancel := context.WithCancel(ctx)

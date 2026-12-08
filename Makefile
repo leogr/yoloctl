@@ -510,8 +510,7 @@ test-agy-launch:
 	else echo "agy launcher tests require Linux"; fi
 
 # The chat client launcher starts a human stream's AIRC client in the chat
-# server box. Its Go tests run this release build, beside the Python launcher
-# while that fallback remains, and compare the two.
+# server box. Its Go tests run this release build.
 CHAT_CLIENT_LAUNCH_TARGET = $(CURDIR)/bin/chat-client-launch-target
 CHAT_CLIENT_LAUNCH_CARGO = RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CHAT_CLIENT_LAUNCH_TARGET)" cargo
 .PHONY: test-chat-client-launch

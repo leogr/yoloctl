@@ -34,8 +34,10 @@ the current read-only program set. Space upgrade names the browser peers,
 agent reporter and image-paste helper in its advice. Explicit box recreation
 installs the current set. A conflicting
 declaration mount must be moved or removed. Saving a mount correction through
-`box edit` uses the ordinary reconcile and replacement path.
-[35](#source-35)
+`box edit` uses the ordinary reconcile and replacement path. A chat server box
+whose set predates the chat client launcher is the exception: chat does not
+open until that box is recreated, and the refusal names the command.
+[35](#source-35) [41](#source-41)
 
 [FACT] `box stop` and `box start` decide only from a read of the container after
 one attempt: stop runs each cleanup step once and reports leftovers without
@@ -349,3 +351,4 @@ features place their caches inside this bind by default. [25](#source-25)
 38. <a id="source-38"></a> [Removal of a box whose first start was cut](../digests/abandoned-first-start.md).
 39. <a id="source-39"></a> [Retirement of superseded generations and unreferenced box folders](../digests/generation-retirement.md).
 40. <a id="source-40"></a> [Chat connect at box start](../digests/chat-start-connect.md).
+41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
