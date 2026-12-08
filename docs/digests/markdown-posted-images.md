@@ -55,7 +55,7 @@ a late placement is released on arrival. [3](#source-3) [5](#source-5)
 ## Sources
 
 1. <a id="source-1"></a> [Locator](../../internal/markdownview/artifact.go#L22) — `ParseArtifactLocator`; picture classification in inline.go. artifact_test.go covers canonical round trip and inert malformed forms.
-2. <a id="source-2"></a> [Copy](../../internal/chatui/posted_pictures.go#L251) — `copyPostedMarkdown`, `postedMarkdown`; actions in model.go and provenance in the host's `chatViewMessage`.
+2. <a id="source-2"></a> [Copy](../../internal/chatui/posted_pictures.go#L251) — `copyPostedMarkdown`, `postedMarkdown`; actions in model.go and provenance in the host's cmd/yoloctl chat_view.go `chatViewMessage`.
 3. <a id="source-3"></a> [Source and lookup](../../internal/chatui/posted_pictures.go#L47) — `syncPostedPictures`, `showPostedPicture`, `postedPictureResult`; `requestArtifactPreview` in preview_image.go; posted_pictures_test.go covers the held and exact-lookup paths, scope and late replies.
 4. <a id="source-4"></a> [Follow caption](../../internal/followview/pictures.go#L161) — `imagePolicy`; posted_picture_test.go checks supported and unsupported hosts.
 5. <a id="source-5"></a> [Transport provenance](../../cmd/yoloctl/chat_view.go#L1183) — `viewEvent`, `chatViewEventFor`, `chatViewMessage`; exact correlation in chatstream/channel_history.go; `chatPreviewFrame` in chat_image_preview.go checks the publication against the current header.

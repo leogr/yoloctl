@@ -9,7 +9,6 @@ import (
 // Compatibility names keep chat interaction code on the single shared renderer.
 type piece = markdownview.Piece
 type displayLine = markdownview.DisplayLine
-type tableInfo = markdownview.TableInfo
 type bodyRow = markdownview.BodyRow
 type srcMap = markdownview.SourceMap
 type lineSrc = markdownview.LineSource
@@ -18,29 +17,16 @@ type action = markdownview.Action
 type actionKind = markdownview.ActionKind
 type quoteLine = markdownview.QuoteLine
 
-const copyLabel = markdownview.CopyLabel
-const fenceNone = markdownview.FenceNone
 const fenceOpen = markdownview.FenceOpen
-const maxBodyRows = markdownview.MaxBodyRows
-const strikeOn = markdownview.StrikeOn
-const maxTableRows = markdownview.MaxTableRows
-const maxTableColumns = markdownview.MaxTableColumns
-const tableFloor = markdownview.TableFloor
-const tableSlack = markdownview.TableSlack
 
 var actionAt = markdownview.ActionAt
-var cardPad = markdownview.CardPad
 var closesFence = markdownview.ClosesFence
-var codeCard = markdownview.CodeCard
-var codeCards = markdownview.CodeCards
 var deco = markdownview.Deco
 var displayWidth = markdownview.DisplayWidth
 var expandTabsMap = markdownview.ExpandTabsMap
 var fenceMarker = markdownview.FenceMarker
 var fit = markdownview.Fit
-var fitTable = markdownview.FitTable
 var hitRun = markdownview.HitRun
-var inlineMarkdown = markdownview.InlineMarkdown
 var linked = markdownview.Linked
 var overlay = markdownview.Overlay
 var paint = markdownview.Paint
@@ -49,13 +35,9 @@ var runsWidth = markdownview.RunsWidth
 var slicesCloneRuns = markdownview.CloneRuns
 var subAt = markdownview.ReplacementBounds
 var subMap = markdownview.ReplacementSourceMap
-var tableCells = markdownview.TableCells
-var tableRowRule = markdownview.TableRowRule
 var tableText = markdownview.TableText
 var truncate = markdownview.Truncate
 var truncateLeft = markdownview.TruncateLeft
-var waterFill = markdownview.WaterFill
-var widestGrapheme = markdownview.WidestGrapheme
 var wrapRanges = markdownview.WrapRanges
 
 func chatDecorator(me string) markdownview.Decorator {

@@ -34,8 +34,6 @@ const (
 	RootBytes = 2 << 20
 	// RootInodes bounds files and directories a sandbox process can create.
 	RootInodes = 32
-	// KeepGenerations is how many generation directories Prepare retains.
-	KeepGenerations = 2
 )
 
 // ErrUnavailable marks a box whose observation cannot work now: no bind, no

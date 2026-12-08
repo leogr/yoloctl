@@ -7,6 +7,3 @@ import _ "embed"
 //
 //go:embed wasm/mermaid.wasm
 var artifact []byte
-
-//go:embed wasm/manifest.json
-var artifactManifest []byte

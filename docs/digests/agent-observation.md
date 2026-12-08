@@ -124,7 +124,7 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 ## Sources
 
 1. <a id="source-1"></a> [Root path](../../internal/layout/observe.go#L1-L24) — `AgentObserveParent`, `AgentObserveDir`.
-2. <a id="source-2"></a> [Contract constants](../../internal/agentsession/observe/observe.go#L1-L61) — `ContainerDir`, `EnvGeneration`, byte/inode caps, `ErrUnavailable`.
+2. <a id="source-2"></a> [Contract constants](../../internal/agentsession/observe/observe.go#L1-L59) — `ContainerDir`, `EnvGeneration`, byte/inode caps, `ErrUnavailable`.
 3. <a id="source-3"></a> [Root mount](../../internal/agentsession/observe/root.go#L19-L137) — `rootOptions`, `EnsureRoot`, `RemoveRoot`, `openRoot`, `mounted`; the Linux mount and filesystem check in root_linux.go, host stubs in root_other.go.
 4. <a id="source-4"></a> [Box binding](../../internal/agentbox/observe.go#L1-L90) — `addObservationRunOptions`, `ObservationBound`, `PrepareObservationRuntime`, `RemoveObservationRuntime`.
 5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L134-L137) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.

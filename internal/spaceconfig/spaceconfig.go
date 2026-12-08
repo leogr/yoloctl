@@ -25,7 +25,6 @@ const (
 	// SchemaVersion is the only space-config schema this build accepts.
 	SchemaVersion = 2
 
-	ext      = ".yaml"
 	dirMode  = 0o755
 	fileMode = 0o600
 )

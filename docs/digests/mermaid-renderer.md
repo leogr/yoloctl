@@ -6,15 +6,17 @@ Strict-width fitting verified on `b44aebcad9b93b2efaee1db48e34cb2f5982d4df`
 and accompanying changes. Return corridors, ports and note order verified on
 `e269517af2d237f12ad66d7a7776e62a2834812c` and accompanying changes. Return
 ends and exit 6 verified on `0fdcaeaf9221baab0b7a372a07ef5fb9078d8190` and
-accompanying changes.
+accompanying changes. The manifest outside the embedding verified on
+`e4aeb91579f92e82e7f1b49fc133dbd6744def49` and accompanying changes.
 
-[FACT] `internal/mermaid` embeds a Mermaid text-rendering WASI command and its
-manifest. Ordinary Go builds use the committed bytes; regeneration is a
+[FACT] `internal/mermaid` embeds a Mermaid text-rendering WASI command. Its
+manifest stays beside it in `wasm/manifest.json`; only the artifact test reads
+it. Ordinary Go builds use the committed bytes; regeneration is a
 maintenance operation requiring Rust 1.95.0 and `wasm32-wasip1`. The pins name
 mermaid-text 0.58.0, its registry checksum and upstream revision, the ordered
 patch stack, locked dependencies, wrapper and builder hashes, and artifact hash.
 The manifest binds these inputs to the embedded bytes. [1](#source-1)
-[2](#source-2) [3](#source-3)
+[2](#source-2) [3](#source-3) [5](#source-5)
 
 [FACT] The patch stack contains:
 - sequence width fitting, keeping participant names and note words whole when
@@ -99,7 +101,7 @@ Its offline builder compares a fresh Cargo build with the checked-in bytes.
 ## Sources
 
 1. <a id="source-1"></a> [Embedding](../../internal/mermaid/artifact.go#L1).
-2. <a id="source-2"></a> [Pins](../../third_party/mermaid-text/pins.json#L1) — with the embedded internal/mermaid/wasm/manifest.json and adjacent patches/licenses.
+2. <a id="source-2"></a> [Pins](../../third_party/mermaid-text/pins.json#L1) — with internal/mermaid/wasm/manifest.json and adjacent patches/licenses.
 3. <a id="source-3"></a> [Builder](../../scripts/build-mermaid.py#L1) — `load_inputs`, `prepare`, `build_env`, `collect_licenses`, `main`.
 4. <a id="source-4"></a> [WASI command](../../third_party/mermaid-text/worker/src/main.rs#L1).
 5. <a id="source-5"></a> [Artifact tests](../../internal/mermaid/artifact_test.go#L1) — `TestArtifactManifestMatchesPinnedInputs`, `TestPinnedWASICommand`.

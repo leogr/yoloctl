@@ -96,7 +96,7 @@ Browser and image requests and real host rendering are not covered.
 5. <a id="source-5"></a> [Mark drawing](../../internal/tui/panes/compose.go#L261-L321) — `drawBar`; cleared by `Layout.SetFocus` and `tabs.Model.Select`.
 6. <a id="source-6"></a> [D1 test](../../internal/tui/pane_session_test.go#L17-L82) — `TestOneSessionInTwoPanesLatestResizeWins`; `TestPanePTYsHaveTheirPaneSize` follows.
 7. <a id="source-7"></a> [Request tests](../../internal/tui/pane_input_test.go#L317) — `TestEmptyPaneTransitions`.
-8. <a id="source-8"></a> [Mark tests](../../internal/tui/pane_input_test.go#L431) — `TestBellAndExitMarkAnUnfocusedPane`; composer `TestComposeAttentionMark`.
+8. <a id="source-8"></a> [Mark tests](../../internal/tui/pane_input_test.go#L431) — `TestBellAndExitMarkAnUnfocusedPane`; composer `TestComposeAttentionMarkAndState` in panes/compose_test.go.
 9. <a id="source-9"></a> [Holder fixture](../../internal/tui/holder_fixture_test.go#L1-L262) — fake sandbox, `startManagedHolder`, `TestManagedRelayChild`, `managedView`.
 10. <a id="source-10"></a> [Pixel conversion](../../internal/tui/mouse.go#L138-L179) — `deliverMouse`; `TestPixelChildInAnUnfocusedPaneGetsTheCellCentre` in pane_input_test.go.
 11. <a id="source-11"></a> [Acceptance driver](../../internal/tui/panes_acceptance_test.go#L1-L581) — `TestPanesAcceptanceDriver`, `fakeHost`, `driverScript`, `TestFakeSpaceViewChild`.

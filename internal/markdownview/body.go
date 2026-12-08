@@ -1362,17 +1362,8 @@ const (
 // n is the number of source lines the table spans, 0 when lines does not
 // start one. A table over its bounds returns no lines but still its span,
 // which the caller then shows as text without detecting a table inside it,
-// so every line is examined a bounded number of times.
-func TableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, policies ...LinkPolicy) (out []DisplayLine, n int) {
-	var links LinkPolicy
-	if len(policies) > 0 {
-		links = policies[0]
-	}
-	return tableLines(wm, lines, theme, decorate, links, nil, false)
-}
-
-// tableLines is TableLines whose cells show picture references as images
-// classifies them, caption only (cellPictures).
+// so every line is examined a bounded number of times. Its cells show
+// picture references as images classifies them, caption only (cellPictures).
 func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy, markFormat bool) (out []DisplayLine, n int) {
 	images = cellPictures(images)
 	if len(lines) < 2 {

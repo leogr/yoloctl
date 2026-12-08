@@ -93,19 +93,6 @@ func PrepareEndpointRemoval(ctx context.Context, endpoint Endpoint, verifyOwned 
 	return prepareEndpointRemovalAt(ctx, Root, endpoint, 0, 0, verifyOwned)
 }
 
-// PrepareIncompleteEndpointRemoval captures the separate initial profile left
-// when identity publication succeeded but routing metadata did not, or cleanup
-// removed routing metadata before completing. Missing client.json is required
-// at this original observation; losing it later cannot switch a complete
-// observation into this branch. Even an original socket still requires actual
-// publisher/Accept/stream settlement and the independent removal ACKs.
-func PrepareIncompleteEndpointRemoval(ctx context.Context, endpoint Endpoint, verifyOwned func(context.Context) error) (*PreparedEndpointRemoval, error) {
-	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
-		return nil, errors.New("prepared operator withdrawal requires native VM-root infrastructure")
-	}
-	return prepareIncompleteEndpointRemovalAt(ctx, Root, endpoint, 0, 0, verifyOwned)
-}
-
 func prepareEndpointRemovalAt(ctx context.Context, root string, endpoint Endpoint, uid, gid int, verifyOwned func(context.Context) error) (*PreparedEndpointRemoval, error) {
 	return prepareRegistrationProfileAt(ctx, root, LegacyRegistrationIdentity(endpoint), uid, gid, verifyOwned, endpointCompleteRegistration)
 }
@@ -129,13 +116,6 @@ func PrepareRegistrationRemoval(ctx context.Context, identity RegistrationIdenti
 		return nil, errors.New("prepared operator withdrawal requires native VM-root infrastructure")
 	}
 	return prepareRegistrationProfileAt(ctx, Root, identity, 0, 0, verifyOwned, endpointCompleteRegistration)
-}
-
-func PrepareIncompleteRegistrationRemoval(ctx context.Context, identity RegistrationIdentity, verifyOwned func(context.Context) error) (*PreparedEndpointRemoval, error) {
-	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
-		return nil, errors.New("prepared operator withdrawal requires native VM-root infrastructure")
-	}
-	return prepareRegistrationProfileAt(ctx, Root, identity, 0, 0, verifyOwned, endpointIncompleteRegistration)
 }
 
 func prepareEndpointProfileAt(ctx context.Context, root string, endpoint Endpoint, uid, gid int, verifyOwned func(context.Context) error, profile endpointRegistrationProfile) (*PreparedEndpointRemoval, error) {

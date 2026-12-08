@@ -37,6 +37,10 @@ func TestArtifactManifestMatchesPinnedInputs(t *testing.T) {
 		} `json:"patches"`
 		Source string `json:"source_sha256"`
 	}
+	artifactManifest, err := os.ReadFile(filepath.Join("wasm", "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(artifactManifest))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&manifest); err != nil {

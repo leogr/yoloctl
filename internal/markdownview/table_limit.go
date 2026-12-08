@@ -14,7 +14,7 @@ func tableLayoutBudget(tbl *TableInfo, width int) int {
 		natural += w
 	}
 	// Natural-fit output is the aligned layout. Never rebuild padding that
-	// TableLines rejected just because the viewport is now very wide.
+	// tableLines rejected just because the viewport is now very wide.
 	if width >= natural {
 		return sourceBudget
 	}

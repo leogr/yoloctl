@@ -15,7 +15,6 @@ import (
 
 const MaxBytes = 2 << 20
 const MaxRecords = 4096
-const MaxAge = 15 * time.Second
 
 type Record struct {
 	ID, Box, Space, Account, Agent, RuntimeMode string
