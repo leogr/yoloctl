@@ -89,7 +89,7 @@ p="$1"
 [[ "$(readlink "$p/packages/app-server-daemon/current")" == /home/sandbox/.codex/packages/app-server-daemon/releases/fixture ]]
 [[ "$(readlink "$p/app-server-control/app-server-control.sock")" == /tmp/codex-daemon-fixture/control ]]
 [[ -L "$p/tmp/arg0/codex-fixture/apply_patch" ]]
-cmp -s <(printf %s 12345) "$p/app-server-daemon/daemon.pid"
+printf %s 12345 | cmp -s - "$p/app-server-daemon/daemon.pid"
 [[ -S "$p/app-server-daemon/daemon-updater.sock" && ! -L "$p/app-server-daemon/daemon-updater.sock" ]]
 SH
 if "$YOLOCTL" space export "$SMOKE_SPACE" "$ARCHIVE" --stop >"${SMOKE_ROOT}/overwrite.log" 2>&1; then
@@ -112,9 +112,9 @@ after="$("$YOLOCTL" space ssh "$RESTORED" --root -- sha256sum "$native")"
 set -euo pipefail
 p="$1"
 [[ "$(readlink "$p/packages/app-server-daemon/current")" == releases/fixture ]]
-cmp -s <(printf %s 'fixture executable') "$p/packages/app-server-daemon/current/codex"
-cmp -s <(printf %s '{"fixture":true}') "$p/app-server-daemon/settings.json"
-cmp -s <(printf 'saved history fixture\n') "$p/sessions/history.jsonl"
+printf %s 'fixture executable' | cmp -s - "$p/packages/app-server-daemon/current/codex"
+printf %s '{"fixture":true}' | cmp -s - "$p/app-server-daemon/settings.json"
+printf 'saved history fixture\n' | cmp -s - "$p/sessions/history.jsonl"
 for name in tmp/arg0 app-server-control/app-server-control.sock app-server-daemon/daemon.pid app-server-daemon/daemon-updater.sock; do
     if [[ -e "$p/$name" || -L "$p/$name" ]]; then echo "runtime artifact restored: $name" >&2; exit 1; fi
 done
