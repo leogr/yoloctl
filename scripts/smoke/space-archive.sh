@@ -100,7 +100,7 @@ import os, stat, sys, tarfile
 p=sys.argv[1]
 assert stat.S_IMODE(os.stat(p).st_mode)==0o600
 with tarfile.open(p,'r:gz') as t:
-    assert t.getnames()==['manifest.json','state.tar']
+    assert t.getnames()==['manifest.json','state.tar','host-definitions.tar']
 PY
 mkdir -p "${SMOKE_ROOT}/restored-project"
 "$YOLOCTL" space import "$RESTORED" "$ARCHIVE" "${IMPORT_VM_ARGS[@]}" --workdir "${SMOKE_ROOT}/restored-project"
