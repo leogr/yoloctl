@@ -152,7 +152,7 @@ func readBoxSession(ctx context.Context, c *container.Client, space, name string
 	if resolved.Config == nil || !resolved.Config.HasAgent() {
 		return view, nil
 	}
-	profile, err := lookupAgentProfile(resolved.Config.Agent)
+	profile, err := lookupBoxAgentProfile(resolved.Config.Agent)
 	if err != nil {
 		return nil, err
 	}

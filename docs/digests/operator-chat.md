@@ -91,7 +91,7 @@ confinement or AIRC connection proof.
 9. <a id="source-9"></a> [Installed guidance](../../assets/embed.go#L19) — `BoxOperatorSkill` embeds the managed chat workflow and independent peer-session rule.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L18) — allowlist, scope, first human identity and self-recreation preflight.
 11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L122) — `callChatControllerInto`.
-12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L103) — `execInAgentboxInteractive`.
+12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L111) — `execInAgentboxInteractive`.
 13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L315) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.
 15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L199) — `copyOptionsFromSource`.

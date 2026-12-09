@@ -284,10 +284,10 @@ func BuiltinNames() []string {
 // Custom features may NOT shadow a built-in name (LoadUserFeatures errors on a
 // collision), so the two namespaces are disjoint.
 func Lookup(name string) (Feature, error) {
-	return lookup(name, LoadUserFeatures)
+	return lookup(name, LoadUserFeatures, false)
 }
 
-func lookup(name string, load func() (map[string]Feature, error)) (Feature, error) {
+func lookup(name string, load func() (map[string]Feature, error), box bool) (Feature, error) {
 	if ocifeature.IsReference(name) {
 		if _, err := ocifeature.Parse(name); err != nil {
 			return Feature{}, err
@@ -307,7 +307,7 @@ func lookup(name string, load func() (map[string]Feature, error)) (Feature, erro
 	if f, ok := registry[name]; ok {
 		return f, nil
 	}
-	if name == "gemini" {
+	if box && name == "gemini" {
 		return Feature{}, fmt.Errorf("Gemini CLI was removed, so use yoloctl box edit to remove the gemini feature and replace any gemini agent setting, or use yoloctl box destroy")
 	}
 	if removedFeatures[name] {
@@ -555,4 +555,10 @@ func npmPackageInstallDockerfile(pkg, version string) string {
     npm install -g %s@%s --prefix=%s --cache="/var/cache/yoloctl/npm/$(id -u)" --prefer-online \
     && if [ "$(id -u)" = 0 ] && id -u sandbox >/dev/null 2>&1 && getent group sandbox >/dev/null; then \
         find %s -xdev \( ! -user sandbox -o ! -group sandbox \) -exec chown -h sandbox:sandbox {} +; fi`, pkg, version, NPMGlobalPrefix, NPMGlobalPrefix)
+}
+
+// LookupForBox resolves a declared feature and gives a recovery action for
+// a removed built-in without exposing internal runtime features.
+func LookupForBox(name string) (Feature, error) {
+	return lookup(name, LoadUserFeatures, true)
 }

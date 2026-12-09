@@ -32,7 +32,15 @@ import (
 // listing the available profiles, so a typo gets a helpful message
 // rather than a raw filesystem error.
 func lookupAgentProfile(name string) (*agentprofile.Profile, error) {
-	p, err := agentprofile.Lookup(name)
+	return lookupAgentProfileWith(name, agentprofile.Lookup)
+}
+
+func lookupBoxAgentProfile(name string) (*agentprofile.Profile, error) {
+	return lookupAgentProfileWith(name, agentprofile.LookupForBox)
+}
+
+func lookupAgentProfileWith(name string, lookup func(string) (*agentprofile.Profile, error)) (*agentprofile.Profile, error) {
+	p, err := lookup(name)
 	if err == nil {
 		return p, nil
 	}

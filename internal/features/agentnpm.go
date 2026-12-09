@@ -36,7 +36,7 @@ func lookupRuntime(name string, load func() (map[string]Feature, error)) (Featur
 	if f, ok, err := agentStateParentsFeature(name); ok {
 		return f, err
 	}
-	return lookup(name, load)
+	return lookup(name, load, true)
 }
 
 func agentNpmRuntimeFeature(name string) (Feature, bool, error) {

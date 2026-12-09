@@ -56,7 +56,7 @@ func sessionTrackingFor(cfg *agentbox.Config) (*conversationTracking, agentsessi
 	if !cfg.HasAgent() {
 		return nil, agentsession.Effective{Policy: agentsession.PolicyUnsupported}, nil
 	}
-	profile, err := lookupAgentProfile(cfg.Agent)
+	profile, err := lookupBoxAgentProfile(cfg.Agent)
 	if err != nil {
 		return nil, agentsession.Effective{}, err
 	}

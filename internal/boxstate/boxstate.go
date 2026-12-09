@@ -228,7 +228,7 @@ func NewResolver() Resolver {
 			if !spaceenv.Native() || b.Config == nil || !b.Config.HasAgent() {
 				return nil
 			}
-			profile, err := agentprofile.Lookup(b.Config.Agent)
+			profile, err := agentprofile.LookupForBox(b.Config.Agent)
 			if err != nil {
 				return &agentsession.Status{Provider: b.Config.Agent, Policy: "unknown", Note: "agent profile unavailable: " + err.Error()}
 			}

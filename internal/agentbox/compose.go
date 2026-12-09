@@ -92,7 +92,7 @@ func EffectiveCapabilities(c *Config) (*capabilities.EffectiveSet, error) {
 	// Feature-required capabilities, over the effective feature set (the box's
 	// features ∪ the agent profile's required features, deduped).
 	for _, name := range effectiveFeatures(c) {
-		f, err := features.Lookup(name)
+		f, err := features.LookupForBox(name)
 		if err != nil {
 			return nil, err
 		}
@@ -122,7 +122,7 @@ func AgentNpmPackage(c *Config) (string, error) {
 	if !c.HasAgent() {
 		return "", nil
 	}
-	p, err := agentprofile.Lookup(c.Agent)
+	p, err := agentprofile.LookupForBox(c.Agent)
 	if err != nil {
 		return "", fmt.Errorf("resolve agent %q profile for its npm package: %w", c.Agent, err)
 	}
@@ -172,7 +172,7 @@ func effectiveFeaturesWithProfile(c *Config) ([]string, *agentprofile.Profile, e
 	// RequiresFeatures from — HasAgent() guards the lookup so "none" never
 	// triggers a (failing) agentprofile.Lookup("none").
 	if c.HasAgent() {
-		p, err := agentprofile.Lookup(c.Agent)
+		p, err := agentprofile.LookupForBox(c.Agent)
 		if err != nil {
 			return out, nil, fmt.Errorf("resolve agent %q profile for effective features: %w", c.Agent, err)
 		}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
 func TestRemovedGeminiBoxNamesRemedy(t *testing.T) {
@@ -36,5 +37,21 @@ func TestRemovedGeminiBoxNamesRemedy(t *testing.T) {
 				t.Fatalf("edited box did not resolve: %v", err)
 			}
 		})
+	}
+}
+
+func TestAgentCopyToFormerGeminiName(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	if _, _, err := execCmd(t, newAgentCmd(), "", "copy", "pi", "gemini"); err != nil {
+		t.Fatalf("copy pi to the vacant gemini name: %v", err)
+	}
+
+	profile, err := agentprofile.Lookup("gemini")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Name != "gemini" || profile.Command != "pi" || agentprofile.IsBuiltin("gemini") {
+		t.Fatalf("expected a custom copy of pi, got %+v", profile)
 	}
 }

@@ -117,7 +117,7 @@ func applyAgentStateMount(cfg *agentbox.Config) (agentStateMount, bool, error) {
 	if !cfg.HasAgent() {
 		return agentStateMount{}, false, nil
 	}
-	profile, err := lookupAgentProfile(cfg.Agent)
+	profile, err := lookupBoxAgentProfile(cfg.Agent)
 	if err != nil {
 		return agentStateMount{}, false, err
 	}

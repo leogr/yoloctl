@@ -448,7 +448,7 @@ func buildInspectProfile(cfg *agentbox.Config) (*inspectProfile, string) {
 	if !cfg.HasAgent() {
 		return nil, ""
 	}
-	p, err := agentprofile.Lookup(cfg.Agent)
+	p, err := agentprofile.LookupForBox(cfg.Agent)
 	if err != nil {
 		return nil, err.Error()
 	}

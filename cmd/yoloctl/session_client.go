@@ -797,7 +797,7 @@ func resolveSessionArgv(_ string, cfg *agentbox.Config) ([]string, error) {
 		}
 		return applyLaunchEnv(nil, genericShellArgv()), nil
 	}
-	profile, err := lookupAgentProfile(cfg.Agent)
+	profile, err := lookupBoxAgentProfile(cfg.Agent)
 	if err != nil {
 		return nil, err
 	}

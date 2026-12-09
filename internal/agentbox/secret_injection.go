@@ -27,7 +27,7 @@ func (c *Config) ValidateSecretInjection() error {
 	if !c.HasRealAccount() {
 		return errors.New("secret_injection requires a real agent and account")
 	}
-	profile, err := agentprofile.Lookup(c.Agent)
+	profile, err := agentprofile.LookupForBox(c.Agent)
 	if err != nil {
 		return fmt.Errorf("resolve agent %q profile for secret injection: %w", c.Agent, err)
 	}
@@ -155,7 +155,7 @@ func userEnvironmentJSON(c *Config) (string, error) {
 	if !c.HasRealAccount() {
 		return "", c.validateSecretInjection(nil)
 	}
-	profile, err := agentprofile.Lookup(c.Agent)
+	profile, err := agentprofile.LookupForBox(c.Agent)
 	if err != nil {
 		return "", fmt.Errorf("resolve agent %q profile for secret injection: %w", c.Agent, err)
 	}

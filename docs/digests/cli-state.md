@@ -143,7 +143,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 13. <a id="source-13"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L95-L138) — running/build checks.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_views.go](../../cmd/yoloctl/controller_views.go#L61) — aggregation and space metadata views.
 15. <a id="source-15"></a> [cmd/yoloctl/controller_completion.go](../../cmd/yoloctl/controller_completion.go#L34) — completion routing.
-16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L51) — `applyAgentProfileDefaults` preserves explicit image selection.
+16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L59) — `applyAgentProfileDefaults` preserves explicit image selection.
 17. <a id="source-17"></a> [cmd/yoloctl/box_run_removed_test.go](../../cmd/yoloctl/box_run_removed_test.go#L1) — actual CLI/help/completion and controller removal regressions; supported agentless session flags.
 18. <a id="source-18"></a> [Completion registration](../../cmd/yoloctl/completion.go#L224) — `registerFlagCompleters`, `completeVMBackends`, `completeHostDirs`; the `box create` `template` row, with `completeTemplates` in box_template_catalog.go and `TestBoxCreateTemplateCompletionAsksTheSpaceCatalog` in box_template_test.go (controller worker and host route), verified at `ca1e2bc9` and accompanying changes.
 19. <a id="source-19"></a> [Linked adapters](../../internal/vm/vm.go#L49) — `BackendNames`.

@@ -401,11 +401,7 @@ func Lookup(name string) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	profile, err := openFile(path, name)
-	if name == "gemini" && errors.Is(err, fs.ErrNotExist) {
-		return nil, errors.New("Gemini CLI was removed, so use yoloctl box edit to select another agent and remove its gemini feature, or use yoloctl box destroy")
-	}
-	return profile, err
+	return openFile(path, name)
 }
 
 // Names returns every known agent name (embedded built-ins plus custom
@@ -929,4 +925,14 @@ func parseProfile(raw []byte, source, expectedName string) (*Profile, error) {
 // removed session.daemons; the CLI sets it to its logger, tests replace it.
 var LegacyDaemonsNotice = func(name string) {
 	fmt.Fprintf(os.Stderr, "warning: agent-profile %q: session.daemons is no longer used (a box now stops with its session); the field is dropped at the next save\n", name)
+}
+
+// LookupForBox resolves the agent in a box declaration and gives a recovery
+// action when the declaration still names a removed built-in.
+func LookupForBox(name string) (*Profile, error) {
+	profile, err := Lookup(name)
+	if name == "gemini" && errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("Gemini CLI was removed, so use yoloctl box edit to select another agent and remove its gemini feature, or use yoloctl box destroy")
+	}
+	return profile, err
 }

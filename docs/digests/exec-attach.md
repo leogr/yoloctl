@@ -61,7 +61,7 @@ session re-attach action. [1](#source-1) [4](#source-4) [7](#source-7) [13](#sou
 7. <a id="source-7"></a> [Passive rendering](../../cmd/yoloctl/exec_view.go#L157) — `callExecAttachment`, `execDisplay.paint`.
 8. <a id="source-8"></a> [Session report](../../cmd/yoloctl/box_session.go#L111) — `readBoxSession`.
 9. <a id="source-9"></a> [Live registry](../../internal/controller/exec_view.go#L86) — `prepare`, `list`, `subscribe`.
-10. <a id="source-10"></a> [Worker payload](../../cmd/yoloctl/run.go#L103) — `execInAgentboxInteractive`.
+10. <a id="source-10"></a> [Worker payload](../../cmd/yoloctl/run.go#L111) — `execInAgentboxInteractive`.
 11. <a id="source-11"></a> [Secondary mirror](../../internal/controller/exec_mirror.go#L26) — `startExecMirror`, `capture`, `finish`.
 12. <a id="source-12"></a> [Regressions](../../internal/controller/exec_view_test.go#L90) — primary parity, ordered joining, partial tail and EOF.
 13. <a id="source-13"></a> [Managed re-attach action](../../internal/tui/reattach.go#L36) — `reattachArgs`.
