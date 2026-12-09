@@ -354,7 +354,7 @@ user-owned local inputs without a concrete reason: plans, reviews and findings
 must not require or invent such bounds, and "unbounded" is a finding only with
 a concrete harm shown.
 
-A check that refuses must also resolve what it found: recover or update to the correct state when it can, or name the one action that fixes it. A refusal that leaves the person or an agent stuck is a bug.
+A check that refuses must also resolve what it found: recover or update to the correct state when it can, or name the one action that fixes it. A refusal that leaves the person or an agent stuck is a bug. Advice follows the same rule: a view, plan, offer or prompt that suggests an action suggests one that can succeed. When a state needs a heavier remedy than the usual one (a damaged box program set needs `space recreate`, not `box recreate`), every place that would suggest the lighter one names the heavier one instead, with the same sentence as the refusal. Handle rare damage simply: one check and one sentence, with no repair machinery and no new guarantees.
 
 Never let a command fail because a short fixed timeout expired. A wait follows
 its caller's deadline and Ctrl+C. A short limit is allowed only for one try
