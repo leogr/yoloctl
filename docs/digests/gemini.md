@@ -1,10 +1,14 @@
 # Gemini CLI removal
 
-Verification: `6b6638c1dd2da0068ff90a9f34d3f19776829055` and accompanying changes.
+Verification: `a88eb0457ee82fc25a5e4f0745a4ef21ea412bac` (removal commit).
 
 [FACT] The built-in catalog no longer ships the Gemini CLI adapter or its
 install feature. Antigravity (`agy`) remains a built-in adapter.
 [1](#source-1) [2](#source-2)
+
+To resume work on the adapter, start with the parent of the removal commit.
+It contains the former profile, installer, policy fixtures, and auth and
+runtime notes.
 
 ## Sources
 
