@@ -109,7 +109,21 @@ func CheckStart(ctx context.Context, c *Config, inspector StateInspector) error 
 	if err != nil {
 		return err
 	}
+	if err := newContainerDamage(c, plan); err != nil {
+		return err
+	}
 	return checkStartPlan(c, plan)
+}
+
+// newContainerDamage asks, only when the plan needs a new container, whether
+// this VM's copy of the box programs is damaged. Every refusal and step that
+// follows it either advises a box recreate or creates a container, which
+// installs the set: neither can work on a damaged copy.
+func newContainerDamage(c *Config, plan DiffPlan) error {
+	if !plan.NeedsCreate && !plan.NeedsRecreate {
+		return nil
+	}
+	return DamagedProgramSet(c.Space)
 }
 
 func checkStartPlan(c *Config, plan DiffPlan) error {
@@ -151,6 +165,9 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 	var result ReconcileResult
 	plan, desiredPolicy, err := planReconcile(ctx, c, inspector, preserveContainer)
 	if err != nil {
+		return result, err
+	}
+	if err := newContainerDamage(c, plan); err != nil {
 		return result, err
 	}
 	if plan.SecretInjectionChanged {

@@ -76,6 +76,19 @@ warm. The later checks stay. Interactive `box start`/`restart`/`attach` and
 running box's start or attach, `--no-attach`, structured use and chat-guarded
 attaches are never offered. [11](#source-11)
 
+[FACT] On a damaged copy of the VM's box programs (the resolver's reason
+`program_set_damaged`), these places give its sentence, which names
+`yoloctl space recreate SPACE`, in place of a box recreate: the update offer's
+set-aside box, a stale session's recreate remedy, a new session with image
+drift and a start that needs a new container (no container, or a plan that
+blocks a start). That start is refused before image work by a session start of
+a box that is not running, a restart and a `box start` of a stopped box; a
+`box start` with no container prepares its image first, and reconcile then
+refuses it with the sentence. A start that keeps its container is not refused,
+also with changed secret mappings or an older program mount. The interactive
+offer warns once instead of prompting and goes on as after no. A restart remedy
+is unchanged, and a new session without image drift starts. [14](#source-14)
+
 [FACT] Regressions cover the classification through a fake holder and the
 relay, both attach paths end to end with an older protocol, every remedy and
 pass-through, the bounded host-only view, a real resolver batch whose
@@ -95,17 +108,18 @@ over after a two-minute fail-safe. [12](#source-12) [13](#source-13)
 ## Sources
 
 1. <a id="source-1"></a> [View refusals](../../internal/session/view.go#L105-L222) — `Relay` first-frame check, `protocolMismatch`, `foreignHello`, `viewRefusal`; `attachView` at L229 and L298; `buildMismatch` and `holderMismatchReason` in stats.go.
-2. <a id="source-2"></a> [Remedies](../../cmd/yoloctl/session_remedy.go#L1-L155) — `sessionRemedyOf`, `staleSessionInspectTimeout`, `resolveStaleSessionsFn`, `staleSessionError`, `staleSessionGuidance`, `conversationNote`, `staleSessionMessage`, `boxDriftMethod`, `collectBoxDrift`; callers in session_client.go `attachToSession` L137 and L229.
-3. <a id="source-3"></a> [Restart offer](../../cmd/yoloctl/controller_sessions.go#L398-L451) — `setAsideRecreations`; the `drift` closure L80, `restartConversationNote`.
+2. <a id="source-2"></a> [Remedies](../../cmd/yoloctl/session_remedy.go#L1-L161) — `sessionRemedyOf`, `staleSessionInspectTimeout`, `resolveStaleSessionsFn`, `staleSessionError`, `staleSessionGuidance`, `conversationNote`, `staleSessionMessage`, `boxDriftMethod`, `collectBoxDrift`; callers in session_client.go `attachToSession` L137 and L229.
+3. <a id="source-3"></a> [Restart offer](../../cmd/yoloctl/controller_sessions.go#L398-L456) — `setAsideRecreations`; the `drift` closure L80, `restartConversationNote`.
 4. <a id="source-4"></a> [Controller view](../../cmd/yoloctl/controller_views.go#L298-L310) — `box.drift` in `runControllerView`; its registry entry in controller_internal.go L111.
 5. <a id="source-5"></a> [Classification regressions](../../internal/session/view_mismatch_test.go#L18) — `TestViewRefusalsClassifyOnlyExplicitBuildAnswers`.
 6. <a id="source-6"></a> [Remedy regressions](../../cmd/yoloctl/session_remedy_test.go#L1) — attach paths, guidance cases, `box.drift`, `TestBoxDriftBatchHasOneInventoryAndOneBound`, the offer; caller, partial-minute and owned-setup fail-safe regressions in session_remedy_budget_test.go.
-7. <a id="source-7"></a> [Named resolution](../../internal/boxstate/boxstate.go#L260-L473) — `ResolveNamed` and `resolveSpace`; spy regression `TestResolveNamedLimitsPerBoxWorkToTheNamedBoxes` in boxstate_test.go L245; the partial read `incompleteAtDeadline`, `TestResolveNamedIsPartialWhenItsContextEnds` in partial_test.go.
+7. <a id="source-7"></a> [Named resolution](../../internal/boxstate/boxstate.go#L274-L493) — `ResolveNamed` and `resolveSpace`; spy regression `TestResolveNamedLimitsPerBoxWorkToTheNamedBoxes` in boxstate_test.go L245; the partial read `incompleteAtDeadline`, `TestResolveNamedIsPartialWhenItsContextEnds` in partial_test.go.
 
-8. <a id="source-8"></a> [Fresh-session guard](../../cmd/yoloctl/session_remedy.go#L271) — `guardFreshSessionImage`; caller in session_client.go before `beginTrackedSession`.
+8. <a id="source-8"></a> [Fresh-session guard](../../cmd/yoloctl/session_remedy.go#L284) — `guardFreshSessionImage`; caller in session_client.go before `beginTrackedSession`.
 9. <a id="source-9"></a> [Shared diff](../../internal/agentbox/diff.go#L207-L250) — `Diff`, `imageRecreateReason`, `ImageRecreateReason`.
 10. <a id="source-10"></a> [Guard regressions](../../cmd/yoloctl/session_image_test.go#L1) — isolated resolver, live-holder and preserved exit status.
-11. <a id="source-11"></a> [Early recreation](../../cmd/yoloctl/recreate_offer.go#L53-L134) — `offerRecreate`, `boxRecreateOffer`; `refuseRecreateBeforeImageWork` in session_remedy.go; callers in agentbox.go (start, restart), session_client.go (`ensureAgentSession`), chat_runtime.go (`warmChatServer`), controller_client.go (`callControllerTerminal`), chat_open.go and chat.go; regressions in recreate_offer_test.go (main `3736b1c` and accompanying changes).
+11. <a id="source-11"></a> [Early recreation](../../cmd/yoloctl/recreate_offer.go#L54-L145) — `offerRecreate`, `boxRecreateOffer`; `refuseRecreateBeforeImageWork` in session_remedy.go; callers in agentbox.go (start, restart), session_client.go (`ensureAgentSession`), chat_runtime.go (`warmChatServer`), controller_client.go (`callControllerTerminal`), chat_open.go and chat.go; regressions in recreate_offer_test.go (main `3736b1c` and accompanying changes).
 
 12. <a id="source-12"></a> [Managed frontend](../../internal/tui/term/managed.go#L110) — `startView` (base `d8e881d3` and accompanying changes).
 13. <a id="source-13"></a> [Private-socket regressions](../../internal/tui/term/managed_process_test.go#L273) — `TestManagedMismatchPreservesAttachRemedy` and `TestPrivateHandshakeFailureDoesNotLeaveCLIHanging` (base `d8e881d3` and accompanying changes).
+14. <a id="source-14"></a> [Damaged copy](../../cmd/yoloctl/session_remedy.go#L115-L134) — `staleSessionMessage`; the guards at L300-L302 and L328-L336, the early guard's callers (agentbox.go `startAgentbox` L884-L894 for a stopped box, `preflightAgentboxRestart` L2581, session_client.go `ensureAgentSession` L432), the update offer (controller_sessions.go L433-L436) and the offer (recreate_offer.go L94-L103); `TestProgramSetDamageReplacesTheBoxRecreateAdvice`, `TestRecreateOfferWarnsInsteadOfPromptingOnDamage`, `TestFreshSessionOnADamagedCopy` and `TestEarlyRefusalOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.

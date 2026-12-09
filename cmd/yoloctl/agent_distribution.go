@@ -134,6 +134,10 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 		return cause
 	}
 	if errors.Is(err, agentbox.ErrProgramMountConflict) {
+		// A box recreate binds the current set; on a damaged copy it cannot.
+		if damage := damagedProgramSetFn(c.Env()); damage != nil {
+			return fmt.Errorf("%w: %w. %w", errNativeInstallerAbsent, err, damage)
+		}
 		return fmt.Errorf("%w: %w. Run yoloctl box recreate %s --space %s to restore this box's program set. Recreation removes files stored only in the container",
 			errNativeInstallerAbsent, err, name, c.Env())
 	}
@@ -144,6 +148,9 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 			errNativeInstallerUnchecked, err, name, c.Env())
 	}
 	if !ready {
+		if damage := damagedProgramSetFn(c.Env()); damage != nil {
+			return fmt.Errorf("%w. %w", errNativeInstallerAbsent, damage)
+		}
 		return fmt.Errorf("%w. Run yoloctl box recreate %s --space %s to update this box's program set. Recreation removes files stored only in the container",
 			errNativeInstallerAbsent, name, c.Env())
 	}

@@ -11,6 +11,10 @@ func Install(context.Context) (string, error) {
 	return "", errors.New("browser peers can only be installed in a Linux guest")
 }
 
+// CurrentSetDamage finds no damage outside a Linux guest, where no set is
+// installed.
+func CurrentSetDamage() error { return nil }
+
 func VerifyBound(string) bool { return false }
 
 func HasRelay(string) (bool, error) {

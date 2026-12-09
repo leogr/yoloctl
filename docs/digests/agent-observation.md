@@ -137,6 +137,6 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1130) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L777) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
-15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L96) — optional enrichment after required box inventory.
+15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L97) — optional enrichment after required box inventory.
 16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L206-L249) — `sandboxImages.upload` and `reuse` run the mounted `ImageCommand`.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.

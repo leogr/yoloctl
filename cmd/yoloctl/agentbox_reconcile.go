@@ -238,10 +238,27 @@ func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualStat
 		desiredImage = actual.Image // forces "image unchanged" branch
 	}
 	plan := agentbox.Diff(cfg, actual, desiredImage, desired)
+	// A new container cannot be made on a damaged copy of the box programs:
+	// the plan names the space recreation instead of a box recreate.
+	var damage error
+	if plan.NeedsCreate || plan.NeedsRecreate || plan.HelperRecreateReason != "" {
+		damage = damagedProgramSetFn(cfg.Space)
+	}
+	sayDamage := func() {
+		if damage != nil {
+			_, _ = fmt.Fprintln(out, damage)
+			damage = nil
+		}
+	}
 
 	if plan.HelperRecreateReason != "" {
-		_, _ = fmt.Fprintf(out, "HELPER: %s. Apply with yoloctl box recreate %s --space %s.\n", strings.TrimSuffix(plan.HelperRecreateReason, "."), cfg.Name, cfg.Space)
+		if damage != nil {
+			_, _ = fmt.Fprintf(out, "HELPER: %s.\n", strings.TrimSuffix(plan.HelperRecreateReason, "."))
+		} else {
+			_, _ = fmt.Fprintf(out, "HELPER: %s. Apply with yoloctl box recreate %s --space %s.\n", strings.TrimSuffix(plan.HelperRecreateReason, "."), cfg.Name, cfg.Space)
+		}
 		if !plan.HasChanges() {
+			sayDamage()
 			return nil
 		}
 	}
@@ -263,6 +280,7 @@ func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualStat
 		}
 		_, _ = fmt.Fprintln(out, "PLAN: live port-forward updates only")
 	}
+	sayDamage()
 	if len(plan.PortForwardsToRemove) > 0 {
 		_, _ = fmt.Fprintln(out, "  Port forwards to remove:")
 		for _, pf := range plan.PortForwardsToRemove {

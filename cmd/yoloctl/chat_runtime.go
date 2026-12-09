@@ -667,6 +667,11 @@ func managedServerPlanError(plan agentbox.DiffPlan, name, space string) error {
 	if !plan.NeedsRecreate && !plan.NeedsRestart {
 		return nil
 	}
+	if plan.NeedsRecreate {
+		if err := damagedProgramSetFn(space); err != nil {
+			return err
+		}
+	}
 	reason := plan.RecreateReason
 	if reason == "" {
 		reason = plan.RestartReason

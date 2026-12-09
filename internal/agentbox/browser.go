@@ -35,10 +35,26 @@ func prepareBrowserMount(ctx context.Context, c *Config) (string, error) {
 	}
 	source, err := installBrowserPeersFn(ctx)
 	if damaged := (browserbridge.DamagedCurrentSet{}); errors.As(err, &damaged) {
-		return "", programSetDamage{space: c.Space, cause: damaged}
+		return "", ProgramSetDamage{Space: c.Space, Cause: damaged}
 	}
 	return source, err
 }
+
+// DamagedProgramSet runs the installer's own check of this VM's copy of the box
+// programs, installing nothing, and returns the refusal that names the space
+// recreation, or nil. It is nil also outside the native root controller, for
+// an absent copy, which a box create installs, and for a read that failed.
+// Ask it only where a box is about to need a new container or a box recreate
+// is about to be advised, and at most once per resolution.
+func DamagedProgramSet(space string) error {
+	if damaged := (browserbridge.DamagedCurrentSet{}); errors.As(currentSetDamageFn(), &damaged) {
+		return ProgramSetDamage{Space: space, Cause: damaged}
+	}
+	return nil
+}
+
+// currentSetDamageFn is the read-only check; tests replace it.
+var currentSetDamageFn = browserbridge.CurrentSetDamage
 
 // installBrowserPeersFn installs this build's program set in the VM; tests
 // replace it.
@@ -49,18 +65,24 @@ var installBrowserPeersFn = func(ctx context.Context) (string, error) {
 	return browserbridge.Install(ctx)
 }
 
-// programSetDamage refuses a box create or recreate on a damaged copy of the
-// box programs: no box command puts it right, and a new VM root disk has none.
-type programSetDamage struct {
-	space string
-	cause error
+// ProgramSetDamage is the one sentence for a damaged copy of the box programs:
+// no box command puts it right, and a new VM root disk has none. Action, when
+// set, names what the person asked for ("open chat").
+type ProgramSetDamage struct {
+	Space  string
+	Action string
+	Cause  error
 }
 
-func (e programSetDamage) Error() string {
-	return fmt.Sprintf("This VM's copy of the box programs is damaged. Run yoloctl space recreate %s. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: %s", e.space, e.cause)
+func (e ProgramSetDamage) Error() string {
+	run := "Run"
+	if e.Action != "" {
+		run = "To " + e.Action + ", run"
+	}
+	return fmt.Sprintf("This VM's copy of the box programs is damaged. %s yoloctl space recreate %s. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: %s", run, e.Space, e.Cause)
 }
 
-func (e programSetDamage) Unwrap() error { return e.cause }
+func (e ProgramSetDamage) Unwrap() error { return e.Cause }
 
 func addBrowserMount(ctx context.Context, c *Config, opts *container.RunOptions) error {
 	source, err := prepareBrowserMount(ctx, c)

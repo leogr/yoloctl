@@ -99,7 +99,7 @@ func staleSessionGuidance(ctx context.Context, space, name string, err error) er
 		b = boxes[0]
 		remedy, reason = sessionRemedyOf(b)
 	}
-	return &staleSessionError{msg: staleSessionMessage(space, name, remedy, reason, conversationNote(b)), cause: err}
+	return &staleSessionError{msg: staleSessionMessage(space, name, remedy, reason, boxstate.ProgramSetDamageMessage(b.Reasons), conversationNote(b)), cause: err}
 }
 
 // conversationNote says what an agent box's next session does with its
@@ -112,7 +112,10 @@ func conversationNote(b boxstate.Box) string {
 	return restartConversationNote(b.Conversation)
 }
 
-func staleSessionMessage(space, name string, remedy sessionRemedy, reason, conversation string) string {
+// staleSessionMessage gives the remedy for a session of another build. On a
+// damaged copy of the box programs (damage, the program_set_damaged sentence)
+// the recreate remedy names the space recreation; the restart remedy stays.
+func staleSessionMessage(space, name string, remedy sessionRemedy, reason, damage, conversation string) string {
 	const lead = "this session runs another yoloctl build, which this build cannot attach to"
 	note := ""
 	if conversation != "" {
@@ -122,6 +125,9 @@ func staleSessionMessage(space, name string, remedy sessionRemedy, reason, conve
 	case remedyRestart:
 		return fmt.Sprintf("%s: restart its box on this build with yoloctl box restart %s --space %s --no-attach, then attach again. The restart ends the agent's current process%s", lead, name, space, note)
 	case remedyRecreate:
+		if damage != "" {
+			return fmt.Sprintf("%s, and box %q also requires recreation (%s), which a restart refuses. %s%s", lead, name, reason, damage, note)
+		}
 		return fmt.Sprintf("%s, and box %q also requires recreation (%s), which a restart refuses: inspect with yoloctl box inspect %s --space %s, then explicitly use yoloctl box recreate %s --space %s --no-attach and attach again. Recreation ends the agent's current process and replaces its container: the workdir and the account's native state are kept, other files in the container are lost%s",
 			lead, name, reason, name, space, name, space, note)
 	}
@@ -214,6 +220,13 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 						view[i].Reasons = slices.Concat(view[i].Reasons, []boxstate.Reason{{
 							Code: boxstate.ReasonHelperRecreate, Message: helperReason,
 						}})
+						// The helper needs a new container: ask the resolution's
+						// one answer about this VM's copy of the box programs.
+						if boxstate.ProgramSetDamageMessage(view[i].Reasons) == "" {
+							if damage := boxes[i].ProgramSetDamage(); damage != nil {
+								view[i].Reasons = append(view[i].Reasons, boxstate.Reason{Code: boxstate.ReasonProgramSetDamaged, Message: damage.Error()})
+							}
+						}
 					}
 				}
 			}
@@ -284,26 +297,44 @@ func guardFreshSessionImage(ctx context.Context, space, name string) error {
 	switch {
 	case b.Runtime == boxstate.RuntimeUnavailable || b.Drift == boxstate.DriftUnknown || b.Drift == boxstate.DriftError:
 		return fmt.Errorf("cannot check whether box %s needs a new image (%s); inspect with yoloctl box inspect %s --space %s; no session was started", name, boxStateReasonField(b), name, space)
+	case b.DiffPlan != nil && b.DiffPlan.ImageRecreateReason != "" && boxstate.ProgramSetDamageMessage(b.Reasons) != "":
+		// The recreate cannot work on a damaged copy of the box programs.
+		return asUserError(errors.New(boxstate.ProgramSetDamageMessage(b.Reasons)))
 	case b.DiffPlan != nil && b.DiffPlan.ImageRecreateReason != "":
 		return asUserError(fmt.Errorf("box %q needs recreation before a new agent session (%s). Inspect with yoloctl box inspect %s --space %s, then explicitly use yoloctl box recreate %s --space %s --no-attach and attach again. Recreation ends its sessions and replaces its container: the workdir and the account's native state are kept, other files in the container are lost", name, b.DiffPlan.ImageRecreateReason, name, space, name, space))
 	}
 	return nil
 }
 
-// refuseRecreateBeforeImageWork refuses recreate-only drift of an existing
-// container before any image build, with the start/restart refusal text. It
-// reads through the shared box-state resolver (the same Diff as box diff and
-// agentbox.CheckStart). Evidence it cannot read decides nothing: the later
-// CheckStart after preparation stays the authoritative guard. It reads only
-// the DiffPlan, which drift computes before the launcher's display advice, so
-// its resolver reads no launcher.
+// refuseRecreateBeforeImageWork refuses, before any image build, a start that
+// the later checks would refuse. A start that needs a new container (no
+// container, a plan that needs a create, or recreate-only drift) on a damaged
+// copy of the box programs gets the space-recreation sentence; recreate-only
+// drift of an existing container otherwise gets the start/restart refusal
+// text. It reads through the shared box-state resolver (the same Diff as box
+// diff and agentbox.CheckStart). Evidence it cannot read decides nothing: the
+// later CheckStart after preparation stays the authoritative guard. It reads
+// the DiffPlan and the box reasons, which drift computes before the launcher's
+// display advice, so its resolver reads no launcher.
 func refuseRecreateBeforeImageWork(ctx context.Context, space string, cfg *agentbox.Config) error {
 	ctx, cancel := context.WithTimeout(ctx, staleSessionInspectTimeout)
 	defer cancel()
 	resolver := newBoxStateResolver()
 	resolver.Launcher = nil
 	b, err := resolver.ResolveOne(ctx, space, cfg.Name, boxstate.FullDiff)
-	if err != nil || b.DiffPlan == nil || !b.DiffPlan.BlocksStart() {
+	if err != nil {
+		return nil
+	}
+	// Only a start that needs a new container cannot work on a damaged copy of
+	// the box programs: refuse it before the image work, with the space
+	// recreation. A start that keeps its container installs nothing.
+	missing := b.Runtime == boxstate.RuntimeMissing && b.Drift == boxstate.DriftNeedsCreate
+	if missing || b.DiffPlan != nil && (b.DiffPlan.NeedsCreate || b.DiffPlan.BlocksStart()) {
+		if damage := boxstate.ProgramSetDamageMessage(b.Reasons); damage != "" {
+			return asUserError(errors.New(damage))
+		}
+	}
+	if b.DiffPlan == nil || !b.DiffPlan.BlocksStart() {
 		return nil
 	}
 	return asUserError(agentbox.StartRecreateError(cfg, b.DiffPlan.RecreateReason))

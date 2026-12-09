@@ -77,6 +77,13 @@ that vanishes after the last read. The pre-native restart still stops and
 refuses the old run, reporting the separate recreation remedy.
 [2](#source-2) [7](#source-7)
 
+[FACT] On a damaged copy of the VM's box programs (the drift reason
+`program_set_damaged`), a row that would show or run a box recreate shows the
+reason's sentence and `yoloctl space recreate SPACE` instead. It asks no
+consent and recreates nothing. A recreate that would restart its stale session
+when declined still restarts it, as after no, and lists the space recreation
+as outstanding. [17](#source-17)
+
 [FACT] Upgrade rechecks each approved target and uses the ordinary explicit
 recreate path with a worker-side declaration, container and mode binding.
 Editing the helper selector after consent changes the declaration hash.
@@ -102,11 +109,11 @@ without a retry prompt. A later explicit invocation reads state again.
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`.
-2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L153) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox`, `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`; space_upgrade_test.go `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
-3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L161) — `collectBoxDriftView`.
+2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L156) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox`, `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`; space_upgrade_test.go `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
+3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L167) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L98) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L102) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
-6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L99) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
+6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L102) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
 7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2594) — `newAgentboxRestartCmd` and `recreateAgentbox`.
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L79) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
@@ -116,4 +123,5 @@ without a retry prompt. A later explicit invocation reads state again.
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L488-L490) — `chatServerRecreateNotice`, added by `spaceUpgradeEffects` (L518) to a chat server row whose action is recreate; `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt` in space_upgrade_test.go; verified at `4e694ee3` and accompanying changes.
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L520-L522) — `chatServerRecreateNotice`, added by `spaceUpgradeEffects` (L550) to a chat server row whose action is recreate; `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt` in space_upgrade_test.go; verified at `4e694ee3` and accompanying changes.
+17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L221-L240) — `classifySpaceUpgradeBox`; the outstanding line at L381-L383 and L452, the row's sentence at L511-L513; `TestSpaceUpgradeRowOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.

@@ -137,4 +137,4 @@ rejected. This does not delete native state or change credential import.
 29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L143) — `Config.SecretInjection` and `Save`.
 30. <a id="source-30"></a> [Box create/show](../../cmd/yoloctl/agentbox.go#L1008) — create flags, Config construction and requested-name views.
 31. <a id="source-31"></a> [Copy declarations](../../cmd/yoloctl/agentbox_copy.go#L250) — inherit or replace reference pairs.
-32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L706) — append pairs with `applySetOptions`.
+32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L724) — append pairs with `applySetOptions`.

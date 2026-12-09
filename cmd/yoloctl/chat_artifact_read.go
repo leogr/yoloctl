@@ -158,20 +158,27 @@ func (c *managedChatConnection) checkArtifactRelay(ctx context.Context, space st
 		return err
 	}
 	if !available {
-		return missingChatRelay{box: c.Room.Server.Name, space: space, export: export}
+		return missingChatRelay{box: c.Room.Server.Name, space: space, export: export, damage: programSetDamageCause(space)}
 	}
 	return nil
 }
 
+// missingChatRelay refuses a legacy chat server whose program set has no
+// relay: a box recreate binds the current set, or, when this VM's copy of the
+// box programs is damaged (damage), the space recreation installs it anew.
 type missingChatRelay struct {
 	box, space string
 	export     bool
+	damage     error
 }
 
 func (e missingChatRelay) Error() string {
 	action := "read this image"
 	if e.export {
 		action = "export this attachment"
+	}
+	if e.damage != nil {
+		return agentbox.ProgramSetDamage{Space: e.space, Action: action, Cause: e.damage}.Error()
 	}
 	return fmt.Sprintf("To %s, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", action, e.box, e.space)
 }

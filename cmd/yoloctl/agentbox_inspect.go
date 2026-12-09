@@ -273,6 +273,9 @@ type inspectDrift struct {
 	Reason              string   `json:"reason,omitempty"`
 	Note                string   `json:"note,omitempty"`
 	Reasons             []string `json:"reasons,omitempty"`
+	// ProgramSetDamage is the program_set_damaged sentence: this VM's copy of
+	// the box programs is damaged, so a box recreate cannot work.
+	ProgramSetDamage string `json:"program_set_damage,omitempty"`
 }
 
 // ---- report construction ---------------------------------------------------
@@ -344,7 +347,7 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 }
 
 func buildInspectDrift(b boxstate.Box) inspectDrift {
-	d := inspectDrift{State: string(b.Drift)}
+	d := inspectDrift{State: string(b.Drift), ProgramSetDamage: boxstate.ProgramSetDamageMessage(b.Reasons)}
 	helperChanged := false
 	for _, reason := range b.Reasons {
 		if reason.Message != "" {
@@ -352,7 +355,9 @@ func buildInspectDrift(b boxstate.Box) inspectDrift {
 			if reason.Code == boxstate.ReasonHelperRecreate {
 				helperChanged = true
 				d.DefaultHelperChange = reason.Message == agentbox.DefaultHelperChange
-				text = strings.TrimSuffix(text, ".") + fmt.Sprintf(". Apply with yoloctl box recreate %s --space %s.", b.Name, b.Space)
+				if d.ProgramSetDamage == "" {
+					text = strings.TrimSuffix(text, ".") + fmt.Sprintf(". Apply with yoloctl box recreate %s --space %s.", b.Name, b.Space)
+				}
 			}
 			d.Reasons = append(d.Reasons, text)
 		} else {

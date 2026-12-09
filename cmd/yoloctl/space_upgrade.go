@@ -72,6 +72,9 @@ type spaceUpgradeRow struct {
 	kind              sessionKind
 	restore           bool
 	room              string
+	// damage is the program_set_damaged sentence when the row would show or
+	// run a box recreate: the row names the space recreation instead.
+	damage string
 }
 
 type spaceUpgradeDecision struct {
@@ -215,7 +218,28 @@ func readUpgradeDrift(ctx context.Context, read func(context.Context, []string) 
 	return result
 }
 
+// classifySpaceUpgradeBox plans one box. On a damaged copy of this VM's box
+// programs no box recreate works: a row that would show or run one shows the
+// sentence and the space recreation, asks no consent and recreates nothing.
+// A recreate that restarts its stale session when declined still restarts it,
+// as after "no".
 func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, status managedchat.Status, roomErr error) spaceUpgradeRow {
+	r := classifySpaceUpgradeDrift(space, b, d, status, roomErr)
+	damage := boxstate.ProgramSetDamageMessage(d.Reasons)
+	if damage == "" || r.command != upgradeRecreateCommand(space, b.Name) {
+		return r
+	}
+	r.damage, r.command = damage, "yoloctl space recreate "+space
+	if r.action == upgradeRecreate {
+		r.action, r.confirm = upgradeManual, false
+		if r.restartIfDeclined {
+			r.action, r.restartIfDeclined = upgradeRestart, false
+		}
+	}
+	return r
+}
+
+func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, status managedchat.Status, roomErr error) spaceUpgradeRow {
 	r := spaceUpgradeRow{box: b, drift: d}
 	inspect := "yoloctl box inspect " + b.Name + " --space " + space
 	unavailable := func(reason string) spaceUpgradeRow {
@@ -354,6 +378,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	input := bufio.NewReader(ops.in)
 	for _, r := range rows {
 		action := r.action
+		if r.damage != "" && action == upgradeRestart && !r.legacyStop {
+			outstanding = append(outstanding, r.outstanding(r.reason))
+		}
 		switch {
 		case action == upgradeKeep:
 			continue
@@ -420,7 +447,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			legacyRefused := action == upgradeRestart && errors.As(err, &exit) && exit.State == "" && exit.Remedy == remedyLegacyRecreate && ctx.Err() == nil
 			reportSpaceUpgradeRecovery(space, r, legacyRefused)
 			if legacyRefused {
-				outstanding = append(outstanding, fmt.Sprintf("%s (pre-native runtime stopped, separate recreation consent required): %s", r.box.Name, upgradeRecreateCommand(space, r.box.Name)))
+				// r.command is the box recreate, or the space recreation on a
+				// damaged copy of the box programs.
+				outstanding = append(outstanding, fmt.Sprintf("%s (pre-native runtime stopped, separate recreation consent required): %s", r.box.Name, r.command))
 				continue
 			}
 			return spaceUpgradeFailure(approved[i:], err, completed)
@@ -479,6 +508,9 @@ func reportSpaceUpgradeRow(r spaceUpgradeRow) {
 		action = "leave unchanged"
 	}
 	details := spaceUpgradeEffects(r)
+	if r.damage != "" {
+		details = append(details, r.damage)
+	}
 	if r.action == upgradeKeep && r.command != "" {
 		details = append(details, r.command)
 	}

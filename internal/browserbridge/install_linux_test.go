@@ -56,11 +56,12 @@ func TestInstallBrowserPairKeepsBothSelectionsAndReusesPublishedBytes(t *testing
 	})
 }
 
-// publishedSet installs one fixture set in a new root and returns its folder,
-// left writable by its owner until the change under test is made.
+// publishedSet installs one fixture set in the install path below a new base,
+// made as the test's own user, and returns that path's last folder and the
+// set's folder, left writable by its owner until the change under test is made.
 func publishedSet(t *testing.T) (*os.File, pair, string) {
 	t.Helper()
-	root, err := os.Open(t.TempDir())
+	root, err := openInstallPath(t.TempDir(), uint32(os.Geteuid()), uint32(os.Getegid()), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,15 +78,18 @@ func publishedSet(t *testing.T) (*os.File, pair, string) {
 	return root, p, dir
 }
 
-// What the installer's check observes wrong in this build's set is damage: the
-// installer refuses it as a DamagedCurrentSet and installs nothing over it.
-func TestInstallerRefusesObservedDamageAsDamagedCurrentSet(t *testing.T) {
-	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
-	member := func(dir string) string { return filepath.Join(dir, ObserveName) }
-	for _, tc := range []struct {
-		name, cause string
-		damage      func(dir string) error
-	}{
+func setMember(dir string) string { return filepath.Join(dir, ObserveName) }
+
+type observedDamage struct {
+	name, cause string
+	damage      func(dir string) error
+}
+
+// observedDamages are the kinds of damage the installer's check observes in
+// this build's set, each made in a published set's folder.
+func observedDamages() []observedDamage {
+	member := setMember
+	return []observedDamage{
 		{"folder mode", "directory has unexpected ownership or mode", func(dir string) error { return os.Chmod(dir, 0o755) }},
 		{"extra member", "missing or unexpected members", func(dir string) error {
 			return errors.Join(os.WriteFile(filepath.Join(dir, "extra"), []byte("extra"), 0o444), os.Chmod(dir, 0o555))
@@ -129,7 +133,15 @@ func TestInstallerRefusesObservedDamageAsDamagedCurrentSet(t *testing.T) {
 			other := dir + ".elsewhere"
 			return errors.Join(os.Rename(dir, other), os.Chmod(other, 0o555), os.Symlink(other, dir))
 		}},
-	} {
+	}
+}
+
+// What the installer's check observes wrong in this build's set is damage: the
+// installer refuses it as a DamagedCurrentSet and installs nothing over it.
+func TestInstallerRefusesObservedDamageAsDamagedCurrentSet(t *testing.T) {
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	member := setMember
+	for _, tc := range observedDamages() {
 		t.Run(tc.name, func(t *testing.T) {
 			root, p, dir := publishedSet(t)
 			if err := tc.damage(dir); err != nil {
@@ -292,5 +304,101 @@ func TestInstallPathDamage(t *testing.T) {
 				t.Fatalf("B for an older set = %v", err)
 			}
 		}
+	}
+}
+
+// The read-only check finds what the installer refuses, with the same cause,
+// and nothing else: an absent set or install path and a read that failed give
+// nil. It makes and writes nothing.
+func TestCurrentSetDamageIsTheInstallersDamage(t *testing.T) {
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	baseOf := func(root *os.File) string { return strings.TrimSuffix(root.Name(), InstallRoot) }
+	for _, tc := range observedDamages() {
+		t.Run(tc.name, func(t *testing.T) {
+			root, p, dir := publishedSet(t)
+			if err := tc.damage(dir); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.Lstat(dir)
+			got := setDamage(baseOf(root), p, uid, gid)
+			if after, _ := os.Lstat(dir); before == nil || after == nil || !os.SameFile(before, after) {
+				t.Fatal("the read-only check changed the set")
+			}
+			want := installPair(t.Context(), root, p, uid, gid)
+			if !errors.As(got, new(DamagedCurrentSet)) || want == nil || got.Error() != want.Error() {
+				t.Fatalf("read-only check = %v, installer = %v; want the same DamagedCurrentSet", got, want)
+			}
+		})
+	}
+	root, p, dir := publishedSet(t)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if err := setDamage(baseOf(root), p, uid, gid); err != nil {
+		t.Fatalf("an intact set = %v", err)
+	}
+	// An absent set: no damage, and the installer installs it.
+	root, p, dir = publishedSet(t)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := setDamage(baseOf(root), p, uid, gid); err != nil {
+		t.Fatalf("an absent set = %v", err)
+	}
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the read-only check made the set: %v", err)
+	}
+	if err := installPair(t.Context(), root, p, uid, gid); err != nil {
+		t.Fatalf("an absent set was not installed: %v", err)
+	}
+	// An absent install path: no damage, and nothing is made.
+	base := t.TempDir()
+	if err := setDamage(base, p, uid, gid); err != nil {
+		t.Fatalf("an absent install path = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(base, "opt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the read-only check made the install path: %v", err)
+	}
+	// A and B are the walk's own damage.
+	base = t.TempDir()
+	root, err := openInstallPath(base, uid, gid, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Close()
+	yoloctl := filepath.Join(base, "opt", "yoloctl")
+	if err := os.Chmod(yoloctl, 0o757); err != nil {
+		t.Fatal(err)
+	}
+	if err := setDamage(base, p, uid, gid); !errors.As(err, new(DamagedCurrentSet)) || err.Error() != "browser peer install path "+yoloctl+" has an untrusted owner or writer" {
+		t.Fatalf("A = %v", err)
+	}
+	base = t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, "opt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	yoloctl = filepath.Join(base, "opt", "yoloctl")
+	if err := os.WriteFile(yoloctl, []byte("not a folder"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := setDamage(base, p, uid, gid); !errors.As(err, new(DamagedCurrentSet)) || err.Error() != "browser peer install path "+yoloctl+" is not a folder" {
+		t.Fatalf("B = %v", err)
+	}
+	// A read that failed is no damage; the installer keeps its own error.
+	if os.Geteuid() != 0 {
+		root, p, dir := publishedSet(t)
+		if err := os.Chmod(dir, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		if err := setDamage(baseOf(root), p, uid, gid); err != nil {
+			t.Fatalf("a failed read = %v, want no damage", err)
+		}
+		if err := installPair(t.Context(), root, p, uid, gid); !errors.Is(err, os.ErrPermission) || errors.As(err, new(DamagedCurrentSet)) {
+			t.Fatalf("installer on a failed read = %v", err)
+		}
+	}
+	// Outside the native root controller the check finds nothing.
+	if err := CurrentSetDamage(); err != nil {
+		t.Fatalf("outside the native root controller = %v", err)
 	}
 }

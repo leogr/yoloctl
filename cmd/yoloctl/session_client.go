@@ -1094,7 +1094,7 @@ func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (
 	}
 	switch {
 	case support.NeedsRecreate:
-		warnStartModeOnce(ctx, agentbox.RecreateWarning(name))
+		warnStartModeOnce(ctx, agentbox.RecreateWarningFor(name, damagedProgramSetFn(c.Env())))
 		return startExec, run, programs, nil
 	case support.NeedsRestart:
 		warnStartModeOnce(ctx, agentbox.RestartWarning(name))

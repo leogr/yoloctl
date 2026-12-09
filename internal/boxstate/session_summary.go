@@ -66,6 +66,7 @@ func (b *Box) AddHelperChange(reason string) {
 		return
 	}
 	b.Reasons = append(b.Reasons, Reason{Code: ReasonHelperRecreate, Message: reason})
+	b.addProgramSetDamage()
 	if b.DiffPlan != nil {
 		b.Drift = DriftNeedsRecreate
 		b.State = deriveDisplay(*b)

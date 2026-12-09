@@ -343,11 +343,11 @@ operator-box case was not rerun separately. [26](#source-26)
 43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L227) — `printDryRun` reports helper-family changes beside the reconcile plan.
 44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1197) — `--manifest-only` saves the declaration for later materialization.
 45. <a id="source-45"></a> [Read-only box state](../../internal/boxstate/session_summary.go#L39) — `ResolveOneView` reports a helper change for the summary.
-46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L332-L343) — `buildInspectReport` uses the displayed runtime for its helper advice.
+46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L335-L346) — `buildInspectReport` uses the displayed runtime for its helper advice.
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.
     [Child check](../../helpers/openshell-rust/src/handoff.rs#L134-L150), `verify_artifacts`.
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
     [Linux gate](../../Makefile#L495-L502) and [peer selection](../../scripts/test-openshell-handoff.py#L12-L33).
-48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L86-L108) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
-    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L412-L415) and [session worker refusal](../../cmd/yoloctl/session_client.go#L417-L422).
+48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L87-L119) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
+    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L417-L420) and [session worker refusal](../../cmd/yoloctl/session_client.go#L417-L422).
     [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.

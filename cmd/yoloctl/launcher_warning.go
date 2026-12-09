@@ -84,7 +84,7 @@ func startModeWarningFor(cmd *cobra.Command, name string) string {
 	case err != nil:
 		return ""
 	case support.NeedsRecreate:
-		return agentbox.RecreateWarning(name)
+		return agentbox.RecreateWarningFor(name, damagedProgramSetFn(space))
 	case support.NeedsRestart:
 		return agentbox.RestartWarning(name)
 	}

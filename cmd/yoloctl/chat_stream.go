@@ -137,6 +137,13 @@ var chatClientLaunchAvailableFn = agentbox.ChatClientLaunchAvailable
 func (c *managedChatConnection) clientArgv(space, nick string, takeOver, system bool) ([]string, error) {
 	if c.service == nil {
 		if available, err := chatClientLaunchAvailableFn(c.details); err != nil || !available {
+			if !errors.As(err, new(browserbridge.DamagedCurrentSet)) {
+				// The recreate that binds the current set cannot work on a
+				// damaged copy: name the space recreation.
+				if damage := programSetDamageCause(space); damage != nil {
+					err = damage
+				}
+			}
 			return nil, missingChatClientLaunch{box: c.Room.Server.Name, space: space, cause: err}
 		}
 	}
@@ -154,7 +161,7 @@ type missingChatClientLaunch struct {
 
 func (e missingChatClientLaunch) Error() string {
 	if errors.As(e.cause, new(browserbridge.DamagedCurrentSet)) {
-		return fmt.Sprintf("This VM's copy of the box programs is damaged. To open chat, run yoloctl space recreate %s. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: %s", e.space, e.cause)
+		return agentbox.ProgramSetDamage{Space: e.space, Action: "open chat", Cause: e.cause}.Error()
 	}
 	text := fmt.Sprintf("To open chat, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", e.box, e.space)
 	if e.cause != nil {

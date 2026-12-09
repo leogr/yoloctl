@@ -62,6 +62,22 @@ absent folder is still installed, and a read that failed keeps its own error.
 no container, the session is ended before the create checks the set.
 [40](#source-40) [41](#source-41)
 
+[FACT] Before yoloctl creates or recreates a container, or advises a box
+recreate, the controller runs the installer's own check, which installs
+nothing, at most once per box resolution and only for a box that needs a new
+container. An absent copy and a read that failed are not damage. On a damaged
+copy, reconcile and the start checks refuse with the sentence before any other
+refusal and before image work. Every reader then gives the sentence or
+`yoloctl space recreate SPACE` in place of the box recreate: the reason
+`program_set_damaged`, `box inspect` (its helper reason loses "Apply with"),
+the dry-run plan, the interactive offer (one warning, no prompt, going on as
+after no) and a new session with image drift. So do the stale-session and
+update remedies, `space upgrade`, the chat launcher and relay lines (also for
+a server on an older set), a chat server recreate, the native installer lines
+and the launcher warning. A restart remedy and a box that needs no new
+container stay as they are.
+[42](#source-42) [43](#source-43) [44](#source-44) [45](#source-45)
+
 [FACT] A page that asks for one reply on its own loopback port (sign-ins)
 follows the browser reply relay: the prompt always asks, and only Receive
 makes the holder check the program from the VM before the host listens.
@@ -174,15 +190,19 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 27. <a id="source-27"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L305) — withheld exec acknowledgement, expiry and detach.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
 29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L21) — verify and publish the companion programs; `readPair` in pair.go requires the reporter, and `TestBrowserBoundSetFromBeforeTheReporter` covers an older bound set.
-30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L65-L85) — shared mount selection and runtime verification.
+30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L87-L107) — shared mount selection and runtime verification.
 31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L118) — fixed socket and shim request.
-34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L41) — bound-set verification and holder compatibility.
-35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L550) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L128, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L542.
-36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L311-L318) — report the resolved policy, creation preview or error.
+34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L71) — bound-set verification and holder compatibility.
+35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L550) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L142, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L562.
+36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L314-L321) — report the resolved policy, creation preview or error.
 37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
 38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.
-39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L166) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.
-40. <a id="source-40"></a> [Damage rule](../../internal/browserbridge/install_linux.go#L81-L102) — `observed` and `damage`, applied by `installPair` (also to a set published during its staging, `publishStage`), `openInstallPath` (`openInstallRoot`'s walk) and `currentSetError` (L81); `TestInstallerRefusesObservedDamageAsDamagedCurrentSet`, `TestInstallerChecksASetPublishedDuringStagingAsDamage`, `TestInstallerKeepsAFailedReadOfAPublishedSet` and `TestInstallPathDamage` in install_linux_test.go; verified at `ec491f18` and accompanying changes.
-41. <a id="source-41"></a> [Refusal](../../internal/agentbox/browser.go#L32-L63) — `prepareBrowserMount` and `programSetDamage`, reached by `PreflightRecreate` (openshell_creation.go L60) and `LiveApplier.Recreate` (live.go L415) before teardown, and by both creates through `addBrowserMount`; `TestDamagedProgramSetRefusalNamesTheSpaceRecreate` in browser_damage_test.go; with no container, `managedApplier.Recreate` (cmd/yoloctl/managed_applier.go L130-L138) ends the session before `Create`; verified at `ec491f18` and accompanying changes.
+39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L173) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.
+40. <a id="source-40"></a> [Damage rule](../../internal/browserbridge/install_linux.go#L111-L132) — `observed` and `damage`, applied by `installPair` (also to a set published during its staging, `publishStage`), `openInstallPath` (`openInstallRoot`'s walk) and `currentSetError` (L111); `TestInstallerRefusesObservedDamageAsDamagedCurrentSet`, `TestInstallerChecksASetPublishedDuringStagingAsDamage`, `TestInstallerKeepsAFailedReadOfAPublishedSet` and `TestInstallPathDamage` in install_linux_test.go; verified at `ec491f18` and accompanying changes.
+41. <a id="source-41"></a> [Refusal](../../internal/agentbox/browser.go#L32-L41) — `prepareBrowserMount` and its sentence `ProgramSetDamage` (L67-L85), reached by `PreflightRecreate` (openshell_creation.go L60) and `LiveApplier.Recreate` (live.go L415) before teardown, and by both creates through `addBrowserMount`; `TestDamagedProgramSetRefusalNamesTheSpaceRecreate` in browser_damage_test.go; with no container, `managedApplier.Recreate` (cmd/yoloctl/managed_applier.go L130-L138) ends the session before `Create`; verified at `ec491f18` and accompanying changes.
+42. <a id="source-42"></a> [Read-only check](../../internal/browserbridge/install_linux.go#L40-L71) — `CurrentSetDamage` and `setDamage`; `TestCurrentSetDamageIsTheInstallersDamage` in install_linux_test.go; verified at `5f61fa11` and accompanying changes.
+43. <a id="source-43"></a> [One sentence](../../internal/agentbox/browser.go#L43-L85) — `DamagedProgramSet` and `ProgramSetDamage`; `newContainerDamage` and its two calls (reconcile.go L104-L127, L170); `RecreateWarningFor` (launcher.go L30-L38); `TestDamagedProgramSetIsTheOneSentence` and `TestReconcileNamesTheSpaceRecreateBeforeANewContainer` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
+44. <a id="source-44"></a> [Reason](../../internal/boxstate/boxstate.go#L740-L781) — `ProgramSetDamage`, `needsNewContainer`, `addProgramSetDamage` and `ProgramSetDamageMessage`; `program_set_damaged` (L124-L127), asked once per resolution (L452-L459, L482) and after a helper change (session_summary.go L69); `TestProgramSetDamageIsOneMoreReason` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
+45. <a id="source-45"></a> [Readers](../../cmd/yoloctl/program_set_damage.go#L10-L23) — `damagedProgramSetFn`, used by the dry-run plan (agentbox_reconcile.go L240-L283), `managedServerPlanError` (chat_runtime.go L670-L674), the chat lines (chat_stream.go L141-L148, chat_artifact_read.go L161-L184), the installer lines (agent_distribution.go L136-L157) and the launcher warning (launcher_warning.go L87, session_client.go L1097); the reason's readers in agentbox_inspect.go L276-L278 and L350-L360, recreate_offer.go L94-L103, session_remedy.go L118-L132, L222-L231, L300-L302 and L328-L336, controller_sessions.go L433-L436 and space_upgrade.go L221-L240, L381-L383, L452 and L511-L513; the tests in cmd/yoloctl/program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.

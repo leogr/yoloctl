@@ -430,17 +430,22 @@ func setAsideRecreations(ctx context.Context, space string, o sessionRestartOffe
 			keep = append(keep, s)
 			continue
 		}
-		steps := []string{
-			fmt.Sprintf("yoloctl box inspect %s --space %s", s.name, space),
-			fmt.Sprintf("yoloctl box recreate %s --space %s --no-attach", s.name, space),
+		if damage := boxstate.ProgramSetDamageMessage(drift[s.name].Reasons); damage != "" {
+			// The recreate cannot work on a damaged copy of the box programs.
+			cliWarn(logging.Host, "Box %s runs an agent session of the previous build and also requires recreation (%s), which a restart refuses, so it is left running. %s", s.name, reason, damage)
+		} else {
+			steps := []string{
+				fmt.Sprintf("yoloctl box inspect %s --space %s", s.name, space),
+				fmt.Sprintf("yoloctl box recreate %s --space %s --no-attach", s.name, space),
+			}
+			switch s.kind {
+			case chatServerSession:
+				steps = append(steps, s.recovery(space)+"   # then start the chat room again on this build")
+			case workloadSession:
+				steps = append(steps, s.recovery(space)+"   # then start its managed workload again, and detach")
+			}
+			cliLogLines(slog.LevelWarn, logging.Host, fmt.Sprintf("Box %s runs an agent session of the previous build and also requires recreation (%s), which a restart refuses, so it is left running. Recreation ends its agent's current process and replaces its container: the workdir and the account's native state are kept, other files in the container are lost. Inspect it, then recreate it explicitly if replacement is intended:", s.name, reason), steps)
 		}
-		switch s.kind {
-		case chatServerSession:
-			steps = append(steps, s.recovery(space)+"   # then start the chat room again on this build")
-		case workloadSession:
-			steps = append(steps, s.recovery(space)+"   # then start its managed workload again, and detach")
-		}
-		cliLogLines(slog.LevelWarn, logging.Host, fmt.Sprintf("Box %s runs an agent session of the previous build and also requires recreation (%s), which a restart refuses, so it is left running. Recreation ends its agent's current process and replaces its container: the workdir and the account's native state are kept, other files in the container are lost. Inspect it, then recreate it explicitly if replacement is intended:", s.name, reason), steps)
 		if s.kind == agentSession {
 			cliNotice(logging.Host, "Box %s: %s", s.name, restartConversationNote(conversations[s.name]))
 		}

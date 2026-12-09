@@ -101,4 +101,4 @@ succeed, using the same hard-link or rename choices as plain exports.
 5. <a id="source-5"></a> [Legacy channel catalog](../../internal/managedchat/channels.go#L127-L141) and export planner regression in chat_export_test.go.
 6. <a id="source-6"></a> [ZIP command](../../cmd/yoloctl/chat_export_zip.go#L20-L88) — stream identity, typed download and per-channel report.
 7. <a id="source-7"></a> [ZIP writer](../../internal/chatexport/zip.go#L33-L149) — staged publication, transcript and verified attachment members.
-8. <a id="source-8"></a> [Artifact read](../../cmd/yoloctl/chat_artifact_read.go#L82-L268) — saved membership, host-only authorization, client feature probe and typed download frame.
+8. <a id="source-8"></a> [Artifact read](../../cmd/yoloctl/chat_artifact_read.go#L82-L275) — saved membership, host-only authorization, client feature probe and typed download frame.

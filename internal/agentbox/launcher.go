@@ -27,6 +27,16 @@ func RecreateWarning(name string) string {
 	return "box " + name + " was created before this version; recreate it (box recreate " + name + "): data stored only inside the container is lost"
 }
 
+// RecreateWarningFor is RecreateWarning, except that on a damaged copy of the
+// box programs (damage) the box recreate cannot work: the warning names the
+// space recreation instead.
+func RecreateWarningFor(name string, damage error) string {
+	if damage == nil {
+		return RecreateWarning(name)
+	}
+	return "box " + name + " was created before this version. " + damage.Error()
+}
+
 // RestartWarning is the warning for a privileged box that needs a restart but
 // runs something now.
 func RestartWarning(name string) string {

@@ -37,6 +37,36 @@ func Install(ctx context.Context) (string, error) {
 	return Source(), nil
 }
 
+// CurrentSetDamage runs the installer's own check of this build's set and
+// makes and writes nothing. It returns the DamagedCurrentSet the installer
+// would refuse with, or nil: also outside the native root controller, for an
+// absent set or folder of the install path, which the installer makes, and for
+// a read that failed.
+func CurrentSetDamage() error {
+	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
+		return nil
+	}
+	current := selected()
+	if current.err != nil {
+		return nil
+	}
+	return setDamage("/", current.pair, 0, 0)
+}
+
+// setDamage is CurrentSetDamage's check below base, for a set owned by uid and
+// gid. Tests walk from a temporary folder as themselves.
+func setDamage(base string, p pair, uid, gid uint32) error {
+	root, err := openInstallPath(base, uid, gid, false)
+	if err == nil {
+		err = verifyPair(int(root.Fd()), p.identity, p, uid, gid)
+		_ = root.Close()
+	}
+	if err = damage(err); errors.As(err, new(DamagedCurrentSet)) {
+		return err
+	}
+	return nil
+}
+
 // VerifyBound checks the inspected read-only set against its own receipt.
 func VerifyBound(source string) bool {
 	_, err := readBoundPeers(source)

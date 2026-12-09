@@ -124,7 +124,7 @@ the yoloctl skill paths. [20](#source-20)
 7. <a id="source-7"></a> [Advisory cache](../../internal/ocifeature/completion.go#L30) — `remember`, `MetadataForCompletion`, `CachedReferences`.
 8. <a id="source-8"></a> [Resolver tests](../../internal/ocifeature/oci_test.go#L66) — registry, archive, options and dependencies.
 9. <a id="source-9"></a> [Declaration tests](../../internal/agentbox/oci_features_test.go#L10) — persisted pins and option drift.
-10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L779-L788) — replacement and option updates.
+10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L797-L806) — replacement and option updates.
 11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L361-L418) — Feature-aware build context.
 12. <a id="source-12"></a> [Image composition](../../internal/agentboximage/composed.go#L45) — recipe identity and archive context.
 13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L296) — no implicit capability requirements.

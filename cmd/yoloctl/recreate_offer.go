@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
@@ -90,6 +91,16 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	recreate := func() error {
 		return sendRecreateWithContext(ctx, cmd, target, box, flagTrue(flags, "no-autoupdate"), false)
 	}
+	// No box recreate works on a damaged copy of this VM's box programs: in
+	// place of a prompt, one warning names the space recreation, and the
+	// command goes on as after "no".
+	offer := func(prompt string) (bool, error) {
+		if report.Drift.ProgramSetDamage != "" {
+			cliWarn(logging.Box, "%s", report.Drift.ProgramSetDamage)
+			return false, nil
+		}
+		return promptRecreate(ctx, cmd, kind, prompt)
+	}
 	running := report.Identity.RuntimeState == string(boxstate.RuntimeRunning)
 	strategy := report.Drift.Strategy
 	roomServer := report.Runtime != nil && report.Runtime.Labels[managedchat.RoleLabel] == "server"
@@ -101,7 +112,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if report.Drift.Reason != "" {
 			review += "\n" + report.Drift.Reason
 		}
-		ok, err := promptRecreate(ctx, cmd, kind, fmt.Sprintf("%s\nRecreate box %s now using its saved declaration? [y/N]: ", review, box))
+		ok, err := offer(fmt.Sprintf("%s\nRecreate box %s now using its saved declaration? [y/N]: ", review, box))
 		if err != nil || !ok {
 			return err
 		}
@@ -115,7 +126,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if !launcherRecreateOffered(report.Identity, report.Manifest, report.Drift, kind) {
 			return nil
 		}
-		ok, err := promptRecreate(ctx, cmd, kind, agentbox.RecreateWarning(box)+".\nRecreate now? [y/N]: ")
+		ok, err := offer(agentbox.RecreateWarning(box) + ".\nRecreate now? [y/N]: ")
 		if err != nil || !ok {
 			return err
 		}
@@ -128,7 +139,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	if kind == offerChatServer {
 		extra += "; recreating the chat server restarts the room for every connected chat client"
 	}
-	ok, err := promptRecreate(ctx, cmd, kind, fmt.Sprintf("box %s requires recreation (%s).\nRecreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ",
+	ok, err := offer(fmt.Sprintf("box %s requires recreation (%s).\nRecreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ",
 		box, report.Drift.Reason, extra))
 	if err != nil || !ok {
 		return err

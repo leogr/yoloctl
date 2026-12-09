@@ -86,4 +86,4 @@ launcher, and it makes no launcher read. [7](#source-7)
 4. <a id="source-4"></a> [Leaf creation](../../internal/accountstate/native_linux.go#L230-L288) — `nativeMkdir`, `nativeDirectory`, `openDirectory`.
 5. <a id="source-5"></a> [Controller check](../../internal/controller/runtime.go#L71-L99) — `runtimeStorageFailSafe`, `VerifyRuntimeStorage`.
 6. <a id="source-6"></a> [Tests](../../internal/accountstate/native_linux_test.go#L143-L594) — parity, release, routing, mount, cancellation and UUID checks; leaf requests in cmd/yoloctl/openshell_runtime_preparation_test.go.
-7. <a id="source-7"></a> [Pre-image refusal](../../cmd/yoloctl/session_remedy.go#L293-L309) — `refuseRecreateBeforeImageWork`; `TestEarlyRecreateRefusalReadsNoLauncher` in recreate_offer_test.go.
+7. <a id="source-7"></a> [Pre-image refusal](../../cmd/yoloctl/session_remedy.go#L309-L337) — `refuseRecreateBeforeImageWork`; `TestEarlyRecreateRefusalReadsNoLauncher` in recreate_offer_test.go.

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -119,6 +121,10 @@ const (
 	// A running privileged box whose endpoint predates the main-session
 	// request.
 	ReasonMainSessionRestart ReasonCode = "main_session_restart"
+	// This VM's copy of the box programs is damaged, and the box has a reason
+	// that only a new container resolves: its create or recreate cannot work.
+	// The message names the space recreation.
+	ReasonProgramSetDamaged ReasonCode = "program_set_damaged"
 )
 
 type Reason struct {
@@ -167,6 +173,9 @@ type Box struct {
 	// started or restarted again; recreation is its only route to a new run.
 	// Set from the launcher read, with its launcher_recreate reason.
 	LegacyRuntime bool `json:"-"`
+	// programSetDamage asks, once for every box of the resolution, whether
+	// this VM's copy of the box programs is damaged. Nil asks nothing.
+	programSetDamage func() error
 }
 
 type Resolver struct {
@@ -184,6 +193,10 @@ type Resolver struct {
 	// Launcher reads how a box's container takes a managed session. Nil
 	// skips it; a failed read adds nothing (it is a warning only).
 	Launcher func(ctx context.Context, space, name string) (agentbox.LauncherSupport, error)
+	// ProgramSetDamage returns the refusal for a damaged copy of this VM's box
+	// programs, or nil. A resolution asks it at most once, and only for a box
+	// that needs a new container. Nil skips it.
+	ProgramSetDamage func(space string) error
 	// Each, when set, receives every box of the per-box pass as soon as its
 	// own resolution ends, in resolution order and on the read's context, so
 	// a caller can add a per-box read before a later slow box uses that
@@ -236,7 +249,8 @@ func NewResolver() Resolver {
 		InspectActual: func(ctx context.Context, cfg *agentbox.Config) (agentbox.ActualState, error) {
 			return agentbox.LiveInspector{Client: container.New(cfg.Space)}.Inspect(ctx, cfg)
 		},
-		ResolvedImage: agentbox.ResolvedImage,
+		ResolvedImage:    agentbox.ResolvedImage,
+		ProgramSetDamage: agentbox.DamagedProgramSet,
 	}
 }
 
@@ -436,8 +450,13 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 		boxes = append(boxes, b)
 	}
 
+	var damage func() error
+	if r.ProgramSetDamage != nil {
+		damage = sync.OnceValue(func() error { return r.ProgramSetDamage(space) })
+	}
 	for i := range boxes {
 		b := &boxes[i]
+		b.programSetDamage = damage
 		if b.Declaration == DeclarationDeclared && b.Runtime == RuntimeUnknown {
 			b.Runtime = RuntimeMissing
 			b.Session.State = SessionNone
@@ -460,6 +479,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 				}
 			}
 		}
+		b.addProgramSetDamage()
 		if depth == FullDiff {
 			incompleteAtDeadline(ctx, b)
 		}
@@ -715,4 +735,47 @@ func ReasonSummary(reasons []Reason) string {
 		}
 	}
 	return fmt.Sprint(reasons[0].Code)
+}
+
+// ProgramSetDamage is the resolution's answer whether this VM's copy of the box
+// programs is damaged, asked at most once for all its boxes: the refusal that
+// names the space recreation, or nil, also when the resolution asks nothing.
+func (b Box) ProgramSetDamage() error {
+	if b.programSetDamage == nil {
+		return nil
+	}
+	return b.programSetDamage()
+}
+
+// needsNewContainer reports a reason that only a new container resolves.
+func (b Box) needsNewContainer() bool {
+	return slices.ContainsFunc(b.Reasons, func(r Reason) bool {
+		switch r.Code {
+		case ReasonDriftNeedsCreate, ReasonDriftNeedsRecreate, ReasonLauncherRecreate, ReasonHelperRecreate:
+			return true
+		}
+		return false
+	})
+}
+
+// addProgramSetDamage adds program_set_damaged to a box that needs a new
+// container when this VM's copy of the box programs is damaged. The drift
+// state, the plan and the other reasons stay.
+func (b *Box) addProgramSetDamage() {
+	if !b.needsNewContainer() || ProgramSetDamageMessage(b.Reasons) != "" {
+		return
+	}
+	if err := b.ProgramSetDamage(); err != nil {
+		b.Reasons = append(b.Reasons, Reason{Code: ReasonProgramSetDamaged, Message: err.Error()})
+	}
+}
+
+// ProgramSetDamageMessage is the program_set_damaged reason's sentence, or "".
+func ProgramSetDamageMessage(reasons []Reason) string {
+	for _, r := range reasons {
+		if r.Code == ReasonProgramSetDamaged {
+			return r.Message
+		}
+	}
+	return ""
 }
