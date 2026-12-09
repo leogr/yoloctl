@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -185,6 +188,75 @@ func TestTemplatePreviewDoesNotOfferVMRecreation(t *testing.T) {
 	}
 	if commandNeedsVMCompatibility(create) {
 		t.Fatal("a bound template request can offer VM replacement before validating its preview")
+	}
+}
+
+// box create resolves --template in the controller, from the space's catalog:
+// its completion asks the controller, which lists that catalog's references
+// for the prefix and offers no file names.
+func TestBoxCreateTemplateCompletionAsksTheSpaceCatalog(t *testing.T) {
+	stubOperatorClient(t, nil)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, boxtemplate.TemplateCatalog, "reviewer")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, boxtemplate.ManifestFile), []byte("agent: none\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][]string{
+		"builtin/chat-": {"builtin/chat-reviewer"},
+		"user/re":       {"user/reviewer"},
+		"user/x":        nil,
+	}
+	// The controller's side: its completion worker finds the flag's completer.
+	for prefix, want := range cases {
+		payload, err := json.Marshal(completionRequest{Command: "box create", Flag: "template", Prefix: prefix})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := runControllerCompletionInto(t.Context(), controller.Principal{}, controller.Request{Space: "work", Payload: payload}, &out); err != nil {
+			t.Fatalf("controller completion of --template %q: %v", prefix, err)
+		}
+		var result completionResult
+		if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(result.Values, want) || result.Directive != cobra.ShellCompDirectiveNoFileComp {
+			t.Fatalf("controller completion of --template %q = %v (%v), want %v", prefix, result.Values, result.Directive, want)
+		}
+	}
+	// The host's side: box create asks the space's controller.
+	savedTarget := selectCompletionTarget
+	t.Cleanup(func() { selectCompletionTarget = savedTarget })
+	calls := 0
+	selectCompletionTarget = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		return controllerTarget{Space: "work", Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+			calls++
+			return runControllerCompletionInto(ctx, controller.Principal{}, req, streams.Out)
+		}}, nil
+	}
+	for prefix, want := range cases {
+		cli := newClientRootCmd()
+		var out bytes.Buffer
+		cli.SetOut(&out)
+		cli.SetErr(io.Discard)
+		cli.SetArgs([]string{"__complete", "box", "create", "coder", "--space", "work", "--template", prefix})
+		if err := cli.ExecuteContext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		expect := strings.Join(append(slices.Clone(want), fmt.Sprintf(":%d", cobra.ShellCompDirectiveNoFileComp)), "\n") + "\n"
+		if out.String() != expect {
+			t.Fatalf("box create --template %q completion = %q, want %q", prefix, out.String(), expect)
+		}
+	}
+	if calls != len(cases) {
+		t.Fatalf("host completion asked the controller %d times, want %d", calls, len(cases))
 	}
 }
 

@@ -76,6 +76,6 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L195).
 11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L204).
 12. <a id="source-12"></a> [Guest chat service reads the room](../../internal/vmguest/chat_service_linux.go#L83).
-13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L23).
+13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L26).
 14. <a id="source-14"></a> [Channel role lifecycle test](../../internal/managedchat/channel_roles_test.go#L15).
 15. <a id="source-15"></a> [Operator preset](../../cmd/yoloctl/agentbox_operator.go#L16).

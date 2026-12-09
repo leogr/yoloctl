@@ -84,7 +84,7 @@ func TestEveryEntityFlagHasACompleter(t *testing.T) {
 	entity := map[string]bool{
 		"space": true, "from-space": true, "agent": true, "account": true, "agentbox": true,
 		"feature": true, "features": true, "feature-option": true, "capability": true, "drop-capability": true,
-		"box": true, "human": true, "client": true,
+		"box": true, "human": true, "client": true, "template": true,
 	}
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {

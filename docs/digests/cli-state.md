@@ -106,7 +106,9 @@ Shells and the TUI use the same Cobra completion endpoint.
 [18](#source-18) [19](#source-19) [20](#source-20) [21](#source-21)
 
 [FACT] Entity flags, including persistent `chat`/`account --space`, complete on
-every command; free-form chat `--box/--human/--client` suppress files. Export
+every command; free-form chat `--box/--human/--client` suppress files.
+`box create --template` completes the template references of the space's
+catalog through its controller, which resolves the template. Export
 and operation complete spaces; import an archive after its new name; `account
 observe` an account, then an agent. Tree-walking tests require a completer for
 every entity flag and leading positional. [18](#source-18) [29](#source-29)
@@ -143,7 +145,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 15. <a id="source-15"></a> [cmd/yoloctl/controller_completion.go](../../cmd/yoloctl/controller_completion.go#L34) — completion routing.
 16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L51) — `applyAgentProfileDefaults` preserves explicit image selection.
 17. <a id="source-17"></a> [cmd/yoloctl/box_run_removed_test.go](../../cmd/yoloctl/box_run_removed_test.go#L1) — actual CLI/help/completion and controller removal regressions; supported agentless session flags.
-18. <a id="source-18"></a> [Completion registration](../../cmd/yoloctl/completion.go#L224) — `registerFlagCompleters`, `completeVMBackends`, `completeHostDirs`.
+18. <a id="source-18"></a> [Completion registration](../../cmd/yoloctl/completion.go#L224) — `registerFlagCompleters`, `completeVMBackends`, `completeHostDirs`; the `box create` `template` row, with `completeTemplates` in box_template_catalog.go and `TestBoxCreateTemplateCompletionAsksTheSpaceCatalog` in box_template_test.go (controller worker and host route), verified at `ca1e2bc9` and accompanying changes.
 19. <a id="source-19"></a> [Linked adapters](../../internal/vm/vm.go#L49) — `BackendNames`.
 20. <a id="source-20"></a> [Completion regressions](../../cmd/yoloctl/completion_test.go#L24) — actual Cobra protocol for create/import, prefixes, aliases, unavailable host tools and image directories.
 21. <a id="source-21"></a> [Host command assembly](../../cmd/yoloctl/controller_lifecycle.go#L30) — `newClientRootCmd`.

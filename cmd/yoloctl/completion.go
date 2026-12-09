@@ -246,6 +246,9 @@ func registerFlagCompleters(root *cobra.Command) {
 		{[]string{"box", "create"}, "workdir", completeGrantedDirs},
 		{[]string{"box", "copy"}, "workdir", completeGrantedDirs},
 		{[]string{"box", "create"}, "mount", completeGrantedMountSources},
+		// The controller resolves --template from the space's catalog, so its
+		// completion asks the controller like the other box create flags.
+		{[]string{"box", "create"}, "template", completeTemplates},
 		{[]string{"box", "copy"}, "mount", completeGrantedMountSources},
 		{[]string{"box", "list"}, "workdir", completeDeclaredWorkdirs},
 		{[]string{"account", "auth", "import"}, "file", completeHostFiles},
