@@ -932,7 +932,7 @@ var LegacyDaemonsNotice = func(name string) {
 func LookupForBox(name string) (*Profile, error) {
 	profile, err := Lookup(name)
 	if name == "gemini" && errors.Is(err, fs.ErrNotExist) {
-		return nil, errors.New("Gemini CLI was removed, so use yoloctl box edit to select another agent and remove its gemini feature, or use yoloctl box destroy")
+		return nil, errors.New("the Gemini CLI was removed, so use yoloctl box edit to select another agent and remove its gemini feature, or use yoloctl box destroy")
 	}
 	return profile, err
 }

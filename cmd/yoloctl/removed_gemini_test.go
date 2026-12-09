@@ -26,7 +26,7 @@ func TestRemovedGeminiBoxNamesRemedy(t *testing.T) {
 			if err == nil {
 				t.Fatal("Gemini box resolved after removal")
 			}
-			for _, want := range []string{"Gemini CLI was removed", "yoloctl box edit", "yoloctl box destroy"} {
+			for _, want := range []string{"the Gemini CLI was removed", "yoloctl box edit", "yoloctl box destroy"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q lacks %q", err, want)
 				}
