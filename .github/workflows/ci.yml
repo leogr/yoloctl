@@ -63,6 +63,9 @@ jobs:
           go run -buildvcs=false ./scripts/native-artifacts.go reproduce-rust
           test ! -e "$work/shared-intermediates"
       - run: go vet ./...
+      - name: Vet Linux arm64
+        if: runner.os == 'Linux'
+        run: make vet-linux-arm64
       - run: make test
       - if: runner.os == 'Linux'
         run: make test-openshell-handoff test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch

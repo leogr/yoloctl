@@ -47,7 +47,7 @@ endef
 
 .DEFAULT_GOAL := build
 
-.PHONY: all build build-guests build-linux-arm64 build-linux-amd64 build-darwin-arm64 build-darwin-amd64 test test-scripts test-agent-observe test-rego vet vet-darwin lint docs-check check smoke-live-vm smoke-space-lifecycle smoke-features smoke-agent-state smoke-image-ensure smoke-box-attach smoke-account-auth smoke-agy smoke-pi smoke-opencode clean help
+.PHONY: all build build-guests build-linux-arm64 build-linux-amd64 build-darwin-arm64 build-darwin-amd64 test test-scripts test-agent-observe test-rego vet vet-darwin vet-linux-arm64 lint docs-check check smoke-live-vm smoke-space-lifecycle smoke-features smoke-agent-state smoke-image-ensure smoke-box-attach smoke-account-auth smoke-agy smoke-pi smoke-opencode clean help
 
 all: build
 
@@ -212,6 +212,10 @@ vet:
 vet-darwin:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go vet $(PKG)
 
+# Type-check Linux arm64 packages and tests on every build host.
+vet-linux-arm64:
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go vet $(PKG)
+
 # lint uses golangci-lint from PATH when there is one. Where nothing is
 # installed (a yoloctl box), it builds the version CI pins with `go run`, so
 # the pin stays in one place: the workflow. The first such run compiles the
@@ -234,7 +238,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch
+check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -453,9 +457,10 @@ help:
 	@echo "  smoke-agy               Isolated Antigravity native CLI and account smoke"
 	@echo "  vet                     Run go vet"
 	@echo "  vet-darwin              Cross-vet every package, tests included, for macOS"
+	@echo "  vet-linux-arm64         Cross-vet every package, tests included, for Linux arm64"
 	@echo "  lint                    Run golangci-lint"
 	@echo "  docs-check              Validate KB structure, citations and local links"
-	@echo "  check                   Run docs + vet + darwin cross-vet + test + lint (mirrors CI)"
+	@echo "  check                   Run docs + vet + darwin and Linux arm64 cross-vet + test + lint (mirrors CI)"
 	@echo "  clean                   Remove $(BIN_DIR)"
 
 # Release bundles share one make invocation and therefore one identity.
