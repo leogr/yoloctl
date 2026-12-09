@@ -76,7 +76,18 @@ func ensureBoxSkillDirectory(path string) error {
 	if err := os.Mkdir(path, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	return checkBoxSkillDirectory(path)
+	if err := checkBoxSkillDirectory(path); err != nil {
+		return err
+	}
+	// The controller's umask 077 would leave a new directory, or one an earlier
+	// build created, unreadable by the box user, and Claude exits when it cannot
+	// read its prompt file. Set the mode explicitly.
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return unix.Fchmod(fd, 0o755)
 }
 
 func checkBoxSkillDirectory(path string) error {

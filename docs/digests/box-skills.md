@@ -11,6 +11,11 @@ skill directories contain the empty, team, operator and combined sets. A
 refresh replaces individual files in those directories, so a box bound to a
 directory can read the updated text. [1](#source-1) [2](#source-2)
 
+[FACT] Each published folder is set to mode 0755 explicitly, also when it
+already exists, because the controller's umask 077 would otherwise leave it
+unreadable by the box user, and Claude exits when it cannot read its prompt
+file. [2](#source-2)
+
 [FACT] Real agent boxes default to `yolo.team.skill`. Use
 `--no-team-skill` on create, copy or set to omit it. Every agent box binds
 its selected set read-only at `/usr/local/share/yoloctl/skills`, including

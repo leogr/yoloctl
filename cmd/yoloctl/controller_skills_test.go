@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/leogr/yoloctl/assets"
@@ -84,5 +85,34 @@ func TestPublishBoxSkillsRefusesLinkedSet(t *testing.T) {
 	}
 	if files, err := os.ReadDir(outside); err != nil || len(files) != 0 {
 		t.Fatalf("outside directory changed: %v, %v", files, err)
+	}
+}
+
+// The controller runs with umask 077; the box user must still traverse every
+// published folder, including one an earlier build left at 0700.
+func TestPublishBoxSkillsLeavesFoldersReadableUnderControllerUmask(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "box-skills")
+	if err := os.MkdirAll(filepath.Join(root, "prompt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := syscall.Umask(0o077)
+	defer syscall.Umask(old)
+	if err := publishBoxSkills(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Errorf("%s has mode %v, want 0755", path, info.Mode().Perm())
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
