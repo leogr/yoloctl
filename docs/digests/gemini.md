@@ -13,4 +13,4 @@ runtime notes.
 ## Sources
 
 1. <a id="source-1"></a> [Built-in agent inventory](../../internal/agentprofile/builtin_test.go#L11-L19) — the exact embedded profile set.
-2. <a id="source-2"></a> [Feature registry](../../internal/features/features.go#L177-L212) — the shipped agent install features.
+2. <a id="source-2"></a> [Feature registry](../../internal/features/features.go#L171-L201) — the shipped agent install features.
