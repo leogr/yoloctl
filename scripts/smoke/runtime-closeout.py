@@ -12,6 +12,8 @@ import time
 
 # The VM has no Python; its TCP and UDP echo server is this Go program.
 VM_PROBE = Path(__file__).with_name('vm-probe.go').resolve()
+# A new space name has at most 16 characters.
+SPACE = 'smoke-closeout'
 
 
 def main():
@@ -23,7 +25,7 @@ def main():
     if args.fixture:
         root = Path(args.fixture).resolve(strict=True)
         if (not root.name.startswith('yoloctl-closeout.')
-                or not (root / 'home/spaces/smoke-runtime-closeout/space.yaml').is_file()
+                or not (root / 'home/spaces' / SPACE / 'space.yaml').is_file()
                 or not (root / 'workdir').is_dir()):
             parser.error('--fixture must identify this smoke script\'s retained space')
     else:
@@ -34,7 +36,7 @@ def main():
     roots = json.loads(subprocess.check_output([executable, 'version', '--json'], env=env))
     assert roots['config_root'] == env['YOLOCTL_HOME']
     # Both roots belong to this fixture, including all downloads.
-    space = 'smoke-runtime-closeout'
+    space = SPACE
     log = (root / 'commands.log').open('a')
     echo_log = (root / 'echo.log').open('a')
     server = None
