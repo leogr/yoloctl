@@ -334,7 +334,7 @@ func TestRowsFromRealControllerFrames(t *testing.T) {
 	}{
 		"failed-before-permission": {"✗ failed (exit 2)", "qa-1", []string{"the controller never allowed it to change anything", "ended: failed (exit 2)"}, []string{"image not found"}},
 		"complete-kill":            {"✗ failed (exit 3) · recovered", "account personal", []string{"recovered from its completion record"}, []string{"ended:"}},
-		"complete-uncertain":       {"! interrupted · outcome unknown", "account personal", []string{"no finish or exit is known"}, []string{"ended:", "exit 2"}},
+		"complete-uncertain":       {"! interrupted · outcome unknown", "account personal", []string{"no finish or exit is known"}, []string{"ended:", "exit 143"}},
 		"preflight":                {"preparing", "—", []string{"The controller has yet to grant permission for the first change."}, []string{"another operation"}},
 		"reused-id":                {"? not recorded", "—", []string{"its result is in the controller log", "an earlier, unrelated use of this ID:", "account import · asked by box earlier-operator"}, []string{"ended:"}},
 	} {

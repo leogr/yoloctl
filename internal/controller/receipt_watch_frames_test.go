@@ -61,13 +61,15 @@ func TestActivityFramesFromRealReceipts(t *testing.T) {
 	frames["failed-before-permission"] = hostFrame(t, s)
 
 	// archyAstra2 r2: a worker records exit 3 and dies before replying; and
-	// a worker whose outcome is lost.
-	for _, action := range []string{"complete-kill", "complete-uncertain"} {
+	// a worker whose outcome is lost. That worker waits for the controller's
+	// signal (complete-uncertain-hold), so its status is always the signal's:
+	// a worker that exits by itself races that signal for its status.
+	for frame, action := range map[string]string{"complete-kill": "complete-kill", "complete-uncertain": "complete-uncertain-hold"} {
 		s := evidenceServer(t, "test.evidence", true)
 		req := request("test.evidence")
 		req.Args = []string{action, "review-sample"}
 		_ = invoke(t, s, req, nil, io.Discard, io.Discard)
-		frames[action] = hostFrame(t, s)
+		frames[frame] = hostFrame(t, s)
 	}
 
 	// archyAstra2 r2: one start in preflight, before it asks for permission.

@@ -44,7 +44,7 @@
         "method": "test.evidence",
         "principal": {},
         "state": "interrupted",
-        "status": 2,
+        "status": 143,
         "started": "2026-12-01T14:11:40Z",
         "finished": "2026-12-01T14:11:41Z",
         "generation": "generation-1",
