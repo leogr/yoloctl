@@ -307,6 +307,9 @@ func lookup(name string, load func() (map[string]Feature, error)) (Feature, erro
 	if f, ok := registry[name]; ok {
 		return f, nil
 	}
+	if name == "gemini" {
+		return Feature{}, fmt.Errorf("Gemini CLI was removed, so use yoloctl box edit to remove the gemini feature and replace any gemini agent setting, or use yoloctl box destroy")
+	}
 	if removedFeatures[name] {
 		return Feature{}, fmt.Errorf("feature %q was removed with the Repartee client and its airc-box launcher: use the managed room (yoloctl chat) for chat, yolo.chat.skill for the AIRC tools, and edit this box's features and session_command", name)
 	}

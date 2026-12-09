@@ -401,7 +401,11 @@ func Lookup(name string) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return openFile(path, name)
+	profile, err := openFile(path, name)
+	if name == "gemini" && errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("Gemini CLI was removed, so use yoloctl box edit to select another agent and remove its gemini feature, or use yoloctl box destroy")
+	}
+	return profile, err
 }
 
 // Names returns every known agent name (embedded built-ins plus custom
