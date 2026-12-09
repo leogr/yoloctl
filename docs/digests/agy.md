@@ -27,8 +27,8 @@ sandbox-owned and reported the recorded 1.2.17 version. That download used
 explicit unconfined networking and does not validate the agent allow-list.
 [3](#source-3) [4](#source-4) [9](#source-9) [14](#source-14) [15](#source-15)
 
-[FACT] The account's `agy` leaf mounts at `/home/sandbox/.gemini`, separately
-from its Gemini leaf. It includes `antigravity-cli/` and shared `config/` state.
+[FACT] The account's `agy` leaf mounts at `/home/sandbox/.gemini` and includes
+`antigravity-cli/` and shared `config/` state.
 Native import copies `antigravity-cli/antigravity-oauth-token` once, refuses
 active consumers, and does not copy settings or export host keyrings. A
 confined 1.2.17 startup selected file storage without D-Bus; another process

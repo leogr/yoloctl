@@ -14,7 +14,7 @@ import (
 
 // agentCatalogCommands returns the catalog verbs (ls / show / copy / edit /
 // destroy) added to the existing `agent` command tree. The
-// Built-in agents (agy, claude, codex, gemini, opencode, pi) are embedded read-only; custom definitions
+// Built-in agents (agy, claude, codex, opencode, pi) are embedded read-only; custom definitions
 // live on disk. Copy/edit/destroy gate on agentprofile.IsBuiltin.
 func agentCatalogCommands() []*cobra.Command {
 	k := agentKind()

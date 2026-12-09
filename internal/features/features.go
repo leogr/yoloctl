@@ -186,12 +186,6 @@ var registry = map[string]Feature{
 		Install:              &Install{Kind: InstallDockerfile, Dockerfile: agyInstallDockerfile()},
 		RequiresCapabilities: []string{"network.agy"},
 	},
-	"gemini": {
-		Name:                 "gemini",
-		Description:          "Gemini CLI (Google), installed from npm with managed update and shell defaults",
-		Install:              recipe(geminiInstall),
-		RequiresCapabilities: []string{"network.gemini"},
-	},
 	"pi": {
 		Name:                 "pi",
 		Description:          "Pi coding agent, installed from npm with local search tools",

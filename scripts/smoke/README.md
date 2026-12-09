@@ -537,18 +537,9 @@ The phases are:
   operator revocation, graceful shutdown without fallback, offline rejection and
   persistence through VM recreation. Successful helper commands must not print
   internal transport errors.
-  Skill checks verify readable mounted guidance and writable Gemini user-skill
-  parents with read-only operator guidance, not actual agent discovery;
+  Skill checks verify readable mounted guidance and writable user-skill parents
+  under `~/.agents/skills` with read-only operator guidance, not actual agent discovery;
 - `smoke-space-archive`: the portable backup/restore checks described below;
-- `smoke-gemini`: latest Gemini installation and image settings, Node endpoint
-  access and attributed curl denial, create-time API-key replacement, active
-  native-import refusal, and synthetic Gemini state across box/VM replacement.
-  `SMOKE_GEMINI_API_KEY` additionally opts into a real headless API and shell-tool
-  request without the PTY grant. The default path needs no provider credentials.
-  Google URL/code login, token refresh and interactive UI behavior (resize,
-  cancellation, detach/reattach) still require manual validation in a disposable
-  Gemini box. Record the installed CLI and host terminal versions when doing so.
-
 - `smoke-agy`: latest native release installation, metadata-based status and
   update, launcher defaults before native execution, native executable egress
   with attributed curl denial, read-only operator guidance, active-import refusal
@@ -634,7 +625,7 @@ Like the managed room's server, its session runs `aircd` directly from a
 `yolo.chat.skill` box. The nested driver's PTY grant is unused by that session.
 `SMOKE_BACKEND=firecracker` selects the Firecracker fixture as usual.
 
-Gemini, Pi and OpenCode provider-root HTTPS probes print each host and its HTTP
+Pi and OpenCode provider-root HTTPS probes print each host and its HTTP
 status. They check reachability plus an attributed OpenShell allowance, not
 provider authentication or API health: unauthenticated roots can return 421,
 redirects, challenges or rate limits. HTTP 2xx–4xx is accepted except proxy
@@ -712,7 +703,7 @@ on both success and failure. The final phase stores raw captures and `audit.json
 under the printed smoke root's `attach-out/mixed/` directory. Its Python driver
 expects that disposable fixture; do not aim it at an existing working session.
 
-Claude, Codex, Gemini, OpenCode and Pi features install npm `latest`; agy installs the latest
+Claude, Codex, OpenCode and Pi features install npm `latest`; agy installs the latest
 official native release. The smoke harness does not pin agent versions;
 the npm and pip environment smokes pin their fixture dependencies only.
 The image-selection setup passes

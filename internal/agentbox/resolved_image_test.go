@@ -198,7 +198,7 @@ func TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures(t *testing.T)
 
 func TestResolvedImage_NestedStateParents(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, agent := range []string{"agy", "claude", "codex", "gemini", "opencode", "pi", "none"} {
+	for _, agent := range []string{"agy", "claude", "codex", "opencode", "pi", "none"} {
 		c := &Config{Agent: agent, Account: "account", Image: agentboximage.RefAgentbox}
 		if agent == "none" {
 			c.Account = "none"

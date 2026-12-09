@@ -34,7 +34,7 @@ func TestNativeInstallerDigestFollowsTheContextFileNotTheName(t *testing.T) {
 			t.Fatalf("%s: rendered recipe lacks one installer digest line:\n%s", name, dockerfile)
 		}
 	}
-	dockerfile, err := GenerateDockerfile("base", []string{"gemini"})
+	dockerfile, err := GenerateDockerfile("base", []string{"pi"})
 	if err != nil {
 		t.Fatal(err)
 	}

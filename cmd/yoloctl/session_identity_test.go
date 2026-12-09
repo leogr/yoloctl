@@ -522,7 +522,7 @@ func TestOnlyDeclaredSessionBoxesAreTracked(t *testing.T) {
 		"agentless": {Name: "chat", Space: "work", Agent: "none", Account: "none"},
 		"manual":    {Name: "m", Space: "work", Agent: "claude", Account: "main", AgentSession: &agentbox.AgentSession{Resume: "manual"}},
 		"legacy":    claudeBox("--continue"),
-		"gemini":    {Name: "gm", Space: "work", Agent: "gemini", Account: "main"},
+		"pi":        {Name: "pi", Space: "work", Agent: "pi", Account: "main"},
 		"pinned":    {Name: "astra", Space: "work", Agent: "codex", Account: "main", AgentExtraArgs: []string{"resume", "4f9a2c1e-8b3d-4e7a-9c5f-1d2e3f4a5b6c"}},
 	} {
 		if tr, _, err := sessionTrackingFor(cfg); err != nil || tr != nil {

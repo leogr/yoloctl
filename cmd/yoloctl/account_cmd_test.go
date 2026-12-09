@@ -246,7 +246,7 @@ func TestAccountShowStateLeaves(t *testing.T) {
 	_ = native
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	mustCreate(t, "personal")
-	for _, agent := range []string{"agy", "claude", "codex", "gemini", "opencode", "pi"} {
+	for _, agent := range []string{"agy", "claude", "codex", "opencode", "pi"} {
 		leaf, err := native("personal", agent), error(nil)
 		if err != nil {
 			t.Fatal(err)
@@ -259,7 +259,7 @@ func TestAccountShowStateLeaves(t *testing.T) {
 	if err != nil {
 		t.Fatalf("show: %v", err)
 	}
-	if !strings.Contains(out, "State leaves:") || !strings.Contains(out, "claude") || !strings.Contains(out, "codex") || !strings.Contains(out, "gemini") {
+	if !strings.Contains(out, "State leaves:") || !strings.Contains(out, "claude") || !strings.Contains(out, "codex") || !strings.Contains(out, "pi") {
 		t.Errorf("show output %q should list all per-agent state leaves", out)
 	}
 }

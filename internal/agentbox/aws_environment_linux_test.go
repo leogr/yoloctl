@@ -105,7 +105,7 @@ func TestAWSMaterialSurvivesNativeAndChatBootstrapWithoutPublicExposure(t *testi
 func TestAWSMaterialProjectionIsNarrowAndMissingKeysDoNotBlockLaunch(t *testing.T) {
 	// Account files go to a private config home, never the developer's.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, agent := range []string{"claude", "codex", "gemini"} {
+	for _, agent := range []string{"claude", "codex", "pi"} {
 		for _, partial := range []bool{false, true} {
 			t.Run(agent+map[bool]string{false: "/absent", true: "/partial"}[partial], func(t *testing.T) {
 				c, current, release := nativeContainerPlanFixture(t)
@@ -132,7 +132,7 @@ func TestAWSMaterialProjectionIsNarrowAndMissingKeysDoNotBlockLaunch(t *testing.
 					t.Fatal(err)
 				}
 				_, hasAccess := input.Environment["AWS_ACCESS_KEY_ID"]
-				if hasAccess != (partial && agent != "gemini") {
+				if hasAccess != (partial && agent != "pi") {
 					t.Fatal("undeclared/missing AWS key handling changed")
 				}
 				if _, ok := input.Environment["AWS_UNKNOWN"]; ok {

@@ -152,17 +152,17 @@ func TestSessionTextShowsOnlyReportedValues(t *testing.T) {
 	}
 }
 
-// An open card follows the declaration: restored from Gemini to Claude, the
+// An open card follows the declaration: restored from Pi to Claude, the
 // next read names Claude, and the Claude plan needs no owner label.
 func TestOpenCardFollowsTheDeclaration(t *testing.T) {
 	now := time.Now()
 	m := versionModel(now)
 	plan := &agentplan.Shared{Agent: "claude", Account: "first", ObservedBy: "astra", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 41}}, At: now}}
-	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "gemini"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Model: RuntimeValue{"gemini-3", SourceStatusLine}, Plan: plan, PlanOwner: "claude @first"}}})
+	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "pi"}, Runtime: map[string]AgentRuntime{
+		"mastra": {Model: RuntimeValue{"pi-model", SourceStatusLine}, Plan: plan, PlanOwner: "claude @first"}}})
 	m.openCard("astra", "mastra")
 	card := strings.Join(m.cardRows(100, nil), "\n")
-	if !strings.Contains(card, "gemini") || !strings.Contains(card, "claude @first: 5h 41%") {
+	if !strings.Contains(card, "pi") || !strings.Contains(card, "claude @first: 5h 41%") {
 		t.Fatalf("edited card:\n%s", card)
 	}
 	m.Update(AgentsMsg{At: now.Add(10 * time.Second), Agents: map[string]string{"mastra": "claude"}, Runtime: map[string]AgentRuntime{
@@ -171,7 +171,7 @@ func TestOpenCardFollowsTheDeclaration(t *testing.T) {
 		t.Fatal("the card closed")
 	}
 	card = ansi.Strip(strings.Join(m.cardRows(100, nil), "\n"))
-	if !strings.Contains(card, "Agent         claude") || strings.Contains(card, "gemini") || !strings.Contains(card, "Plan          5h 41%") {
+	if !strings.Contains(card, "Agent         claude") || strings.Contains(card, "pi") || !strings.Contains(card, "Plan          5h 41%") {
 		t.Fatalf("restored card:\n%s", card)
 	}
 }

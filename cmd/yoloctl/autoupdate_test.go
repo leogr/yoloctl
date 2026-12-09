@@ -23,7 +23,6 @@ func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
 	}{
 		{agent: "claude", pkg: "@anthropic-ai/claude-code"},
 		{agent: "codex", pkg: "@openai/codex"},
-		{agent: "gemini", pkg: "@google/gemini-cli"},
 		{agent: "opencode", pkg: "opencode-ai"},
 		{agent: "pi", pkg: "@earendil-works/pi-coding-agent"},
 	} {

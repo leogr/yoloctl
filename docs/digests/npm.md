@@ -26,7 +26,7 @@ npm commands use the npm feature's config as usual and list only the user's
 packages. [2](#source-2) [5](#source-5)
 
 [FACT] The focused maintenance test captures the full exec argv for Claude,
-Codex, Gemini, OpenCode and Pi through the shared distribution installer.
+Codex, OpenCode and Pi through the shared distribution installer.
 [11](#source-11)
 
 [FACT] The feature adds an install recipe to the composed-image hash. Enabling
@@ -56,15 +56,15 @@ the smoke. Its existence is not evidence of a successful live run.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L227-L232) — builtin `npm` install and required capability.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L221-L226) — builtin `npm` install and required capability.
 2. <a id="source-2"></a> [internal/features/npm.go](../../internal/features/npm.go#L11) — `npmInstallDockerfile` runtime verification and user config.
 3. <a id="source-3"></a> [assets/containers/agentbox/Dockerfile](../../assets/containers/agentbox/Dockerfile#L9) — Node version/install, sandbox identity and global-command PATH.
 4. <a id="source-4"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L28-L46) — identity alignment and home ownership.
 5. <a id="source-5"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L124-L178) — `npmInstallGlobalAtLatestArgs`, managed prefix and cache.
 6. <a id="source-6"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L41-L57) — `ComposedImageRef`, `composedImageRef`.
 7. <a id="source-7"></a> [internal/agentboximage/composed_test.go](../../internal/agentboximage/composed_test.go#L173-L188) — `TestComposedImageRef_NpmEnvironmentChangesImage`.
-8. <a id="source-8"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L303-L313) — `network.npm`.
+8. <a id="source-8"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L288-L298) — `network.npm`.
 9. <a id="source-9"></a> [npm policy golden](../../internal/agentbox/testdata/policy_golden/npm.yaml#L30-L42) — exact composed grant.
 10. <a id="source-10"></a> [scripts/smoke/npm.sh](../../scripts/smoke/npm.sh#L1) — complete isolated runtime gate.
-11. <a id="source-11"></a> [cmd/yoloctl/autoupdate_test.go](../../cmd/yoloctl/autoupdate_test.go#L18-L63) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`.
+11. <a id="source-11"></a> [cmd/yoloctl/autoupdate_test.go](../../cmd/yoloctl/autoupdate_test.go#L18-L62) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`.
 12. <a id="source-12"></a> [Policy DNS digest](policy-dns.md) — mapping TTL, npm's 5-minute cache and DNS refresh on connect.

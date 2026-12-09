@@ -62,7 +62,7 @@ declaration is an error; use box edit to change an existing declaration.
 Idempotent: re-reconciling against already-reconciled state is a no-op.
 
 --rebuild forces a fresh build of the box's feature-composed runtime image
-(cache-busted, so ` + "`latest`" + `-pinned features like go/agy/claude/codex/gemini/opencode/pi refetch) and
+(cache-busted, so ` + "`latest`" + `-pinned features like go/agy/claude/codex/opencode/pi refetch) and
 then recreates the container — even though the content-addressed image ref is
 unchanged. Use it to pull a newer ` + "`latest`" + ` into an existing box; an ordinary
 reconcile reuses the cached image.`,

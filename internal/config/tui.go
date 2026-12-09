@@ -203,7 +203,6 @@ var DefaultAgentIcons = map[string]AgentIcon{
 	"claude":    {Icon: "✳", Dark: "#D97757", Light: "#B9532F"},
 	"codex":     {Icon: ">_", Dark: "#7B83FF", Light: "#4450E0"},
 	"agy":       {Icon: "⋏", Dark: "#8AB4F8", Light: "#1967D2"},
-	"gemini":    {Icon: "✦", Dark: "#4FA8F5", Light: "#0F6FC9"},
 	"pi":        {Icon: "π", Dark: "#DCDCDC", Light: "#3C3C3C"},
 	"copilot":   {Icon: "⚇", Dark: "#C07CF0", Light: "#9236CC"},
 	"cursor":    {Icon: "⬢", Dark: "#FFFFFF", Light: "#111111"},
@@ -389,7 +388,6 @@ agent_icons:
   claude: {icon: "✳", dark: "#D97757", light: "#B9532F"}
   codex: {icon: ">_", dark: "#7B83FF", light: "#4450E0"}
   agy: {icon: "⋏", dark: "#8AB4F8", light: "#1967D2"}
-  gemini: {icon: "✦", dark: "#4FA8F5", light: "#0F6FC9"}
   pi: {icon: "π", dark: "#DCDCDC", light: "#3C3C3C"}
   copilot: {icon: "⚇", dark: "#C07CF0", light: "#9236CC"}
   cursor: {icon: "⬢", dark: "#FFFFFF", light: "#111111"}

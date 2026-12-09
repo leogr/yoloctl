@@ -13,7 +13,7 @@ func TestBuiltinNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuiltinNames: %v", err)
 	}
-	if want := []string{"agy", "claude", "codex", "gemini", "opencode", "pi"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"agy", "claude", "codex", "opencode", "pi"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("BuiltinNames = %v, want %v", names, want)
 	}
 }

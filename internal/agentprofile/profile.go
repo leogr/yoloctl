@@ -5,7 +5,7 @@
 //
 // # Storage model
 //
-// Built-in agents (agy, claude, codex, gemini, opencode, pi) are embedded read-only and are loaded
+// Built-in agents (agy, claude, codex, opencode, pi) are embedded read-only and are loaded
 // directly from the running yoloctl binary. Custom agents live as YAML files
 // under ~/.config/yoloctl/agents/. A legacy on-disk file whose name collides
 // with a built-in is ignored; older yoloctl versions installed built-ins there,

@@ -17,7 +17,7 @@ package agentboximage
 // yoloctl-managed image carries today. Bump in lockstep with the
 // FROM-base-image upgrade in assets/containers/agentbox/Dockerfile.
 //
-// Note: the embedded agent-profile YAMLs (agy.yaml, claude.yaml, codex.yaml, gemini.yaml, opencode.yaml, pi.yaml)
+// Note: the embedded agent-profile YAMLs (agy.yaml, claude.yaml, codex.yaml, opencode.yaml, pi.yaml)
 // carry the literal "yoloctl/agentbox:ubuntu-24.04" string (the agent
 // CLI is added during feature composition). Keep them in sync with this
 // constant when bumping; the embedded-context and round-trip integration

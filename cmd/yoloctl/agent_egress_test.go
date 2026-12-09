@@ -46,9 +46,6 @@ func TestAgentDefaultEgress_Fresh(t *testing.T) {
 	if got := composeAgentPolicy(t, "codex"); !strings.Contains(got, "api.openai.com") {
 		t.Errorf("fresh codex box is missing openai egress:\n%s", got)
 	}
-	if got := composeAgentPolicy(t, "gemini"); !strings.Contains(got, "generativelanguage.googleapis.com") {
-		t.Errorf("fresh gemini box is missing Gemini egress:\n%s", got)
-	}
 }
 
 // TestAgentEgress_FlowsOnlyThroughFeatures: egress is derived STRICTLY from the

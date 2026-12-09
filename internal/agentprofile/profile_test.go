@@ -23,8 +23,8 @@ func setupTestConfig(t *testing.T) string {
 
 // TestIsBuiltin: the shipped agents report true; a user name false.
 func TestIsBuiltin(t *testing.T) {
-	if !IsBuiltin("agy") || !IsBuiltin("claude") || !IsBuiltin("codex") || !IsBuiltin("gemini") || !IsBuiltin("opencode") || !IsBuiltin("pi") {
-		t.Error("agy/claude/codex/gemini/opencode/pi should be built-in agents")
+	if !IsBuiltin("agy") || !IsBuiltin("claude") || !IsBuiltin("codex") || !IsBuiltin("opencode") || !IsBuiltin("pi") {
+		t.Error("agy/claude/codex/opencode/pi should be built-in agents")
 	}
 	if IsBuiltin("my-claude") {
 		t.Error("my-claude should not be a built-in")
@@ -201,15 +201,12 @@ func TestBuiltinShape(t *testing.T) {
 		len(agy.Session.AssignArgs) != 0 || !slices.Contains(agy.RequiresFeatures, agy.PushFeature()) {
 		t.Errorf("agy built-in session = %+v (features %v), want %+v", agy.Session, agy.RequiresFeatures, wantAgy)
 	}
-	// Gemini and Pi still have no managed conversation identity.
-	for _, name := range []string{"gemini", "pi"} {
-		other, err := Lookup(name)
-		if err != nil {
-			t.Fatalf("lookup %s: %v", name, err)
-		}
-		if other.Session != nil {
-			t.Errorf("%s built-in declares a session block; it must stay unsupported", name)
-		}
+	pi, err := Lookup("pi")
+	if err != nil {
+		t.Fatalf("lookup pi: %v", err)
+	}
+	if pi.Session != nil {
+		t.Errorf("pi built-in declares an unexpected session block: %+v", pi.Session)
 	}
 }
 
@@ -359,7 +356,7 @@ func TestNames_SortedAndIncludesUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"aaa-first", "agy", "claude", "codex", "gemini", "opencode", "pi"}
+	want := []string{"aaa-first", "agy", "claude", "codex", "opencode", "pi"}
 	if len(got) != len(want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
 	}

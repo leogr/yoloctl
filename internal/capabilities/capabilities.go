@@ -214,21 +214,6 @@ var registry = map[string]Capability{
 			Binaries: []string{nativerelease.AgyBinary},
 		}},
 	},
-	"network.gemini": {
-		Name:        "network.gemini",
-		Description: "Gemini API and Google OAuth/Code Assist egress, restricted to node",
-		Network: []NetworkGrant{{
-			PolicyName: "gemini",
-			Endpoints: []Endpoint{
-				{Host: "generativelanguage.googleapis.com", Ports: []int{443}},
-				{Host: "cloudcode-pa.googleapis.com", Ports: []int{443}},
-				{Host: "oauth2.googleapis.com", Ports: []int{443}},
-				// Gemini's Google login fetches /oauth2/v2/userinfo here.
-				{Host: "www.googleapis.com", Ports: []int{443}},
-			},
-			Binaries: []string{"/usr/bin/node"},
-		}},
-	},
 	"network.opencode": {
 		Name:        "network.opencode",
 		Description: "OpenCode provider APIs, ChatGPT OAuth and npm plugins, restricted to the native executable",

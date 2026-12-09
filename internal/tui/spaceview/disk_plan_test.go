@@ -112,7 +112,7 @@ func TestDiskAccountComparisonWidths(t *testing.T) {
 
 func TestDiskAccountComparisonUpdatesAndScrolls(t *testing.T) {
 	inv := diskPlanInventory()
-	inv.Accounts[0].Agents = []string{"agy", "claude", "gemini"}
+	inv.Accounts[0].Agents = []string{"agy", "claude", "pi"}
 	inv.Accounts[1].Agents = nil // include the agent supported by the plan alone
 	m := diskPlanModel(t, 56, 15, inv)
 	m.openDisk()

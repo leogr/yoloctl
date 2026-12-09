@@ -70,7 +70,7 @@ func TestBedrockDocumentationUsesRealFlagsAndCompilesCustomEgress(t *testing.T) 
 }
 
 func TestAWSStatusReportsOnlyStoredPresenceAlongsideNativeStatus(t *testing.T) {
-	for _, agent := range []string{"claude", "codex", "gemini"} {
+	for _, agent := range []string{"claude", "codex", "pi"} {
 		for _, tc := range []struct {
 			name, native string
 			keys         []string
@@ -109,7 +109,7 @@ func TestAWSStatusReportsOnlyStoredPresenceAlongsideNativeStatus(t *testing.T) {
 				if (err != nil) != tc.unavailable {
 					t.Fatal("native availability was hidden", err)
 				}
-				wantAWS := len(tc.keys) != 0 && agent != "gemini"
+				wantAWS := len(tc.keys) != 0 && agent != "pi"
 				if strings.Contains(out, "AWS secrets present (not verified)") != wantAWS {
 					t.Fatal("stored AWS presence was misreported")
 				}

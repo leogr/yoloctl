@@ -28,7 +28,7 @@ import (
 func newAgentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "Manage agents (catalog) and agent CLI tooling (Antigravity, Claude Code, Codex, Gemini, OpenCode, Pi)",
+		Short: "Manage agents (catalog) and agent CLI tooling (Antigravity, Claude Code, Codex, OpenCode, Pi)",
 	}
 	// Catalog verbs (ls/show/copy/edit/destroy) over the
 	// built-in + custom agent registry, alongside the existing tooling verbs.
@@ -86,7 +86,7 @@ in system directories in custom base images.
   yoloctl agent update claude --agentbox tester
   yoloctl agent update codex --space prod-untrusted
 
-Use an agent name such as agy, claude, codex, gemini, opencode or pi for AGENT.
+Use an agent name such as agy, claude, codex, opencode or pi for AGENT.
 The box must carry the matching yoloctl.agent label.
 
 Pre-flight check: yoloctl verifies the agent process is actually

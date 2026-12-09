@@ -64,7 +64,6 @@ var policyGoldenCases = []struct {
 	{"opencode", &Config{Name: "coder", Space: "default", Features: []string{"opencode"}, Capabilities: rw}},
 	{"opencode_github", &Config{Name: "coder", Space: "default", Agent: "opencode", Capabilities: rw}},
 	{"opencode_read_only", &Config{Name: "coder", Space: "default", Features: []string{"opencode"}}},
-	{"gemini", &Config{Name: "coder", Space: "default", Features: []string{"gemini"}, Capabilities: rw}},
 	{"pi", &Config{Name: "coder", Space: "default", Features: []string{"pi"}, Capabilities: rw}},
 	{"pi_github", &Config{Name: "coder", Space: "default", Agent: "pi", Capabilities: rw}},
 	{"pi_read_only", &Config{Name: "coder", Space: "default", Features: []string{"pi"}}},
@@ -72,8 +71,6 @@ var policyGoldenCases = []struct {
 	// Agent + ecosystem stack (the common real composition).
 	{"claude_github", &Config{Name: "coder", Space: "default", Features: []string{"claude", "github"}, Capabilities: rw}},
 	{"codex_github", &Config{Name: "coder", Space: "default", Features: []string{"codex", "github"}, Capabilities: rw}},
-	// Also exercise implicit features from the shipped Gemini profile.
-	{"gemini_github", &Config{Name: "coder", Space: "default", Agent: "gemini", Capabilities: rw}},
 
 	// Ecosystem / language features, each isolated so its exact grant is frozen.
 	{"github", &Config{Name: "coder", Space: "default", Features: []string{"github"}, Capabilities: rw}},
@@ -95,7 +92,6 @@ var policyGoldenCases = []struct {
 	// read_only posture flag. include_workdir is false so the new boundary
 	// cannot add the cwd back as an implicit Landlock write grant.
 	{"claude_read_only", &Config{Name: "coder", Space: "default", Features: []string{"claude"}}},
-	{"gemini_github_read_only", &Config{Name: "coder", Space: "default", Agent: "gemini"}},
 
 	// Opt-in PTY allocation: fs.pty.allocate appends exactly /dev/pts and
 	// /dev/tty to read_write, after /workdir. Every other golden above proves
@@ -186,12 +182,6 @@ func TestPolicyBinaryAttribution(t *testing.T) {
 			feature: "agy", policyName: "agy",
 			wantBinaries: []string{"/home/sandbox/.local/share/yoloctl/agy/agy"},
 			wantHosts:    []string{"daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "generativelanguage.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"},
-		},
-		{
-			feature:      "gemini",
-			policyName:   "gemini",
-			wantBinaries: []string{"/usr/bin/node"},
-			wantHosts:    []string{"generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"},
 		},
 		{
 			feature: "opencode", policyName: "opencode",
@@ -384,7 +374,7 @@ func TestPolicyGoldenStableAcrossRuns(t *testing.T) {
 
 func TestOpenCodeRegistryURLParsing(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, features := range [][]string{{"opencode"}, {"npm"}, {"gemini"}, {"pi"}, {"opencode", "npm", "pi"}} {
+	for _, features := range [][]string{{"opencode"}, {"npm"}, {"pi"}, {"opencode", "npm", "pi"}} {
 		doc := roundTripCompose(t, &Config{Name: "coder", Space: "default", Features: features})
 		var registryFound bool
 		for name, policy := range doc.NetworkPolicies {

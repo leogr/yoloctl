@@ -217,7 +217,7 @@ When yoloctl shows a time from another day without a date, add the date beside i
 Evidence: [composition](docs/digests/image-composition.md) and
 [TUI](docs/specs/tui.md).
 
-Claude, Codex, Gemini, OpenCode and Pi feature installs must track `@latest`; do not pin their feature
+Claude, Codex, OpenCode and Pi feature installs must track `@latest`; do not pin their feature
 versions. Antigravity (`agy`) installs the latest verified native release.
 Infrastructure pins (OpenShell, terminal libraries, CI lint) are
 separate and deliberate. Separate npm by role: the package an agent profile

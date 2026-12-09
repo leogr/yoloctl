@@ -204,7 +204,7 @@ func TestSharedPlanFollowsTheExistingContainer(t *testing.T) {
 // what it observed.
 func TestSharedPlanSurvivesAnyDeclarationEdit(t *testing.T) {
 	for name, edit := range map[string]func(*agentbox.Config){
-		"gemini":    func(c *agentbox.Config) { c.Agent = "gemini" },
+		"pi":        func(c *agentbox.Config) { c.Agent = "pi" },
 		"agentless": func(c *agentbox.Config) { c.Agent, c.Account = account.None, account.None },
 		"manual":    func(c *agentbox.Config) { c.AgentExtraArgs = []string{"--continue"} },
 	} {
@@ -469,12 +469,12 @@ func TestParticipantRuntimeCarriesPlanAndSession(t *testing.T) {
 func TestParticipantRuntimeNamesTheContainersPlanOwner(t *testing.T) {
 	planTest(t)
 	source := planBox(t, "source", "claude", "first", 10, 29)
-	source.Config.Agent, source.Config.Account = "gemini", "second"
+	source.Config.Agent, source.Config.Account = "pi", "second"
 	describePlanBox(t, &source)
 	boxes := []boxstate.Box{source}
 	view := boxInventoryView(t.Context(), boxes)
 	if rt := participantRuntime(view[0]); rt.Plan == nil || rt.PlanOwner != "claude @first" || rt.Plan.Windows[0].Used != 29 {
-		t.Fatalf("edited to gemini: %+v owner %q", rt.Plan, rt.PlanOwner)
+		t.Fatalf("edited to pi: %+v owner %q", rt.Plan, rt.PlanOwner)
 	}
 	source.Config.Agent, source.Config.Account = account.None, account.None
 	describePlanBox(t, &source)
@@ -499,7 +499,7 @@ func TestAccountShowTextCarriesPlanUsage(t *testing.T) {
 	c := &account.Config{Space: "dev", Name: "leogr"}
 	plans := []agentplan.Shared{{Agent: "claude", ObservedBy: "archy", Reading: agentplan.Reading{
 		Windows: []agentplan.Window{{Name: "5h", Used: 35, ResetsAt: planHour(18)}, {Name: "week", Used: 16}}, At: planHour(14)}}}
-	leaves := []accountStateLeaf{{Agent: "claude", Path: "/s/claude"}, {Agent: "codex", Path: "/s/codex"}, {Agent: "gemini", Path: "/s/gemini"}}
+	leaves := []accountStateLeaf{{Agent: "claude", Path: "/s/claude"}, {Agent: "codex", Path: "/s/codex"}, {Agent: "pi", Path: "/s/pi"}}
 	var out bytes.Buffer
 	if err := writeAccountShow(&out, c, "/state", leaves, plans, nil, planHour(14).Add(30*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -507,7 +507,7 @@ func TestAccountShowTextCarriesPlanUsage(t *testing.T) {
 	want := "Plan usage (times UTC):\n" +
 		"  claude   5h 35% (resets 18:00) · week 16% · observed 14:00 by archy\n" +
 		"  codex    no plan report yet\n" +
-		"  gemini   not reported by this agent\n"
+		"  pi       not reported by this agent\n"
 	if !strings.HasSuffix(out.String(), want) {
 		t.Fatalf("account show:\n%s\nwant suffix:\n%s", out.String(), want)
 	}

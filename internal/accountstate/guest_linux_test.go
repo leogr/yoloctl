@@ -394,7 +394,7 @@ func TestGuestAuthMaterialIsClassifiedWithoutValues(t *testing.T) {
 	if got := f.auth("", ""); !slices.Equal(outcomes(got), []string{"file-present"}) || got[0].Source != ".credentials.json" {
 		t.Fatal(got)
 	}
-	if err := f.refuse("auth-status", withPath("auth.json"), withData([]byte(`{"format":"gemini"}`))); !strings.Contains(err.Error(), "unsupported native auth format") {
+	if err := f.refuse("auth-status", withPath("auth.json"), withData([]byte(`{"format":"unknown"}`))); !strings.Contains(err.Error(), "unsupported native auth format") {
 		t.Fatal(err)
 	}
 }

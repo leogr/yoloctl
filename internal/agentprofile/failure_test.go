@@ -28,7 +28,7 @@ func TestFailureMappingValidation(t *testing.T) {
 }
 
 func TestOtherStockProfilesHaveNoFailureMapping(t *testing.T) {
-	for _, agent := range []string{"agy", "gemini", "pi"} {
+	for _, agent := range []string{"agy", "pi"} {
 		p, err := Lookup(agent)
 		if err != nil {
 			t.Fatal(err)

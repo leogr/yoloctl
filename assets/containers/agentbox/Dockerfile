@@ -77,10 +77,9 @@ RUN userdel -r ubuntu 2>/dev/null || true \
 #
 # HOME is /home/sandbox (not /workdir) so:
 #   - openshell-sandbox SSH sessions land with HOME=/home/sandbox, so
-#     `~/.codex/auth.json`, `~/.claude/.credentials.json`, and Gemini's
-#     `~/.gemini/oauth_creds.json` resolve to /home/sandbox/.{codex,claude,gemini}
-#     — the paths the agent-state bind
-#     mount targets. With HOME=/workdir they'd land under /workdir
+#     `~/.codex/auth.json`, `~/.claude/.credentials.json`, and Antigravity's
+#     `~/.gemini/antigravity-cli/antigravity-oauth-token` resolve inside the
+#     mounted agent-state directories. With HOME=/workdir they'd land under /workdir
 #     and the agent-state mount would be invisible.
 #   - /workdir remains the WORKDIR (host-mounted code), separate from
 #     long-lived agent state. Mirrors how host-native installs separate

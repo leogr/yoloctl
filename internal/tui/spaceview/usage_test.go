@@ -207,7 +207,7 @@ func TestUsageWrapsAccountAndObserverNames(t *testing.T) {
 
 func TestUsageMissingReadingsAndInventoryErrors(t *testing.T) {
 	inv := usageFixture()
-	reporters := []string{"agy", "claude", "codex", "gemini"}
+	reporters := []string{"agy", "claude", "codex", "pi"}
 	inv.Accounts[0] = spacetelemetry.Account{Name: "first-report", Agents: reporters}
 	inv.Accounts = append(inv.Accounts, spacetelemetry.Account{Name: "api-key", Agents: reporters})
 	m := usageModel(t, 112, 42, inv)

@@ -141,7 +141,7 @@ func TestParticipantsRendersUnclassifiedFailure(t *testing.T) {
 		name, agent string
 		category    agentfailure.Category
 	}{
-		{"no code", "gemini", ""},
+		{"no code", "pi", ""},
 		{"unmapped category", "claude", "future_failure"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

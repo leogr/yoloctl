@@ -272,7 +272,7 @@ func TestGetAgentIcons(t *testing.T) {
 	if _, ok := got["codex"]; ok {
 		t.Error("codex with an empty icon should be disabled")
 	}
-	if got["my-agent"].Icon != "MA" || got["gemini"] != DefaultAgentIcons["gemini"] || got["agy"].Icon != "⋏" {
+	if got["my-agent"].Icon != "MA" || got["pi"] != DefaultAgentIcons["pi"] || got["agy"].Icon != "⋏" {
 		t.Errorf("icons = %v, want my-agent added and builtin icons kept", got)
 	}
 	if glyphs := cfg.AgentIconGlyphs(); glyphs["claude"] != "C" || glyphs["my-agent"] != "MA" || glyphs["codex"] != "" {

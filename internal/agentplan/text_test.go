@@ -53,12 +53,12 @@ func TestAgentLines(t *testing.T) {
 		{Agent: "codex", ObservedBy: "sol", Reading: Reading{Windows: []Window{{Name: "5h", Used: 41}}, At: time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC)}},
 		{Agent: "claude", ObservedBy: "archy", Reading: Reading{Windows: []Window{{Name: "5h", Used: 35}}, At: time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC)}},
 	}
-	got := AgentLines([]string{"gemini", "claude", "agy"}, plans, now)
+	got := AgentLines([]string{"pi", "claude", "agy"}, plans, now)
 	want := [][2]string{
 		{"agy", "no plan report yet"},
 		{"claude", "5h 35% · observed 14:00 by archy"},
 		{"codex", "5h 41% · observed 13:00 by sol"},
-		{"gemini", "not reported by this agent"},
+		{"pi", "not reported by this agent"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("AgentLines = %v", got)

@@ -16,14 +16,14 @@ features. Networking defaults to unconfined unless explicitly set, including
 agent/account validation paths remain. Manifests store expanded settings, so
 later preset additions do not change existing boxes. The preset neither
 starts/enrolls chat nor installs its server or human client. Cobra exposes the
-flag to shell and palette completion. [19](#source-19) [20](#source-20)
-[21](#source-21)
+flag to shell and palette completion. [18](#source-18) [19](#source-19)
+[20](#source-20)
 
 [FACT] This is broad authority over every box in one running space, including
 existing accounts and credentials, granted host projects, stronger capabilities,
 delegated operators, destructive/self-targeted operations and managed chat
 administration. The managed server's human identity and arbitrary execution/
-terminal access remain host-only. [22](#source-22) Create/edit/set
+terminal access remain host-only. [21](#source-21) Create/edit/set
 and inspect report that authority. It does not expose space/account/catalog
 administration or another space. Revocation does not undo previously created
 boxes. The server registry explicitly authorizes operations; future commands
@@ -31,23 +31,23 @@ are not granted by a prefix wildcard. [3](#source-3) [4](#source-4)
 [5](#source-5) Operators also manage privileged boxes (`privileged: true`) and
 use a running one, gaining its space-VM root, but never launch one: only the host
 creates or starts a privileged container, and an operator may only restart or
-recreate one the same request proved running. [23](#source-23)
+recreate one the same request proved running. [22](#source-22)
 
 [FACT] Operators can run recipes for running boxes in their current space.
 A run uses registered box inventory, exec and exact-session attach operations
 through the operator endpoint. The stream and commands get the usual request
 and pre-effect checks. `recipe ls`, `show` and `check` read the caller's local
-catalog and files. Catalog editing requires the host CLI. [29](#source-29)
-[30](#source-30) [4](#source-4) [5](#source-5)
+catalog and files. Catalog editing requires the host CLI. [28](#source-28)
+[29](#source-29) [4](#source-4) [5](#source-5)
 
 [FACT] The guard also admits `activity`: an operator box watches every
 operation record of its own space, notes and explanations included, and
-another space is refused ([activity view](activity-view.md)). [29](#source-29)
+another space is refused ([activity view](activity-view.md)). [28](#source-28)
 
 [FACT] The standard box commands let an authorized operator request a key
 from any existing account in its space. The value can reach a box it creates
 or recreates. Per-box selection controls ordinary recipients. Account secret
-administration remains host-only. [4](#source-4) [27](#source-27)
+administration remains host-only. [4](#source-4) [26](#source-26)
 
 [FACT] Provisioning creates a random container-incarnation directory beneath
 `/run/yoloctl/operators/`, mounted read-only at `/run/yoloctl/operator` in that
@@ -59,16 +59,16 @@ recheck the grant once the native mutation lock is held, before effects.
 In-flight commands are not periodically re-authorized; ordinary stream,
 controller and lifecycle cancellation still applies. A copied binary or
 same-account peer inherits no endpoint. [4](#source-4) [5](#source-5) [6](#source-6)
-[24](#source-24)
+[23](#source-23)
 
 [FACT] Host and operator mutations use the same running reservations and recheck
 them at the effect gate; ended interrupted outcomes hold nothing. Availability
 never grants authority. Operator refusals omit other receipts and principals.
-No option or method acknowledges an outcome. [25](#source-25) [5](#source-5)
+No option or method acknowledges an outcome. [24](#source-24) [5](#source-5)
 
 [FACT] Replacement/removal retires old registrations. Fixed root controller startup
 first restores the verified native account bind, including after a guest reboot;
-workers and recovery verification never mount it. [26](#source-26) It reconstructs volatile endpoints from container labels, native boxes from their
+workers and recovery verification never mount it. [25](#source-25) It reconstructs volatile endpoints from container labels, native boxes from their
 incarnation and qualification labels; a box it cannot restore gets a notice and
 never stops controller startup. Helpers are directory
 binds, allowing an atomic executable replacement to appear in an existing box;
@@ -91,12 +91,12 @@ administrator skill location, Claude Code's managed skill location and
 the live smoke checks directory writes and read-only guidance, not that
 every future agent release discovers or follows the skill. Guidance is advice;
 server authorization is independent of it. [6](#source-6) [9](#source-9)
-[10](#source-10) [11](#source-11) [14](#source-14) [28](#source-28)
+[10](#source-10) [11](#source-11) [27](#source-27)
 
 [FACT] The guidance includes structured `--box-use` interaction with shared
 agent sessions and the existing PTY/passthrough procedure. Peer activity is
 advisory; installed guidance itself grants no session authority.
-[9](#source-9) [18](#source-18)
+[9](#source-9) [17](#source-17)
 
 [FACT] Tests cover the shared command inventory, flag fidelity, caller-path
 mapping, stopped/replaced endpoint rejection, admitted-command survival after
@@ -111,21 +111,21 @@ After installing the renamed link, the launcher removes the old account
 symlink if it points to the same managed guidance. The launcher is part of
 every agy image recipe, so the change also affects agy boxes without the grant.
 An absent helper after revocation leaves an inert link; it never grants authority.
-[15](#source-15) [31](#source-31) [32](#source-32)
+[14](#source-14) [30](#source-30) [31](#source-31)
 
 [FACT] Pi discovers the existing user `.agents/skills` mount. No Pi-specific
 mount or account-directory mutation is needed. Its local-provider runtime
 fixture checks that the operator skill is advertised in the actual CLI model context.
-[16](#source-16)
+[15](#source-15)
 
 [FACT] OpenCode discovers the operator skill through the existing .agents/skills
 mount. Its local-provider smoke checks discovery by the real CLI; authorization
-continues to come from the controller grant. [17](#source-17)
+continues to come from the controller grant. [16](#source-16)
 
 [FACT] The same operator exec target checks apply to running exec discovery,
 completion and attachment. The protected managed chat server's exec inventory
 and viewers are unavailable to operators. Interactive input to a privileged
-box can act as VM root. [33](#source-33)
+box can act as VM root. [32](#source-32)
 
 ## Sources
 
@@ -143,28 +143,26 @@ box can act as VM root. [33](#source-33)
 12. <a id="source-12"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L325) — admitted-command survival, new-request refusal and explicit cancellation regressions.
 13. <a id="source-13"></a> [scripts/smoke/controller-operator.sh](../../scripts/smoke/controller-operator.sh#L3) — isolated runtime gate.
 
-14. <a id="source-14"></a> [Gemini v0.62.0 skill discovery](https://github.com/google-gemini/gemini-cli/blob/v0.62.0/packages/core/src/skills/skillManager.ts#L71) — user skills and `.agents/skills` alias.
+14. <a id="source-14"></a> [Antigravity adapter](agy.md) — native installation, auth and runtime contracts.
 
-15. <a id="source-15"></a> [Antigravity adapter](agy.md) — native installation, auth and runtime contracts.
+15. <a id="source-15"></a> [Pi adapter](pi.md) — install, state, provider and runtime contracts.
 
-16. <a id="source-16"></a> [Pi adapter](pi.md) — install, state, provider and runtime contracts.
+16. <a id="source-16"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
+17. <a id="source-17"></a> [Box-use](box-use.md) — shared-agent interaction contract.
+18. <a id="source-18"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
+19. <a id="source-19"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1008-L1161) — shared handler, validation, workdir and flag registration.
+20. <a id="source-20"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
+21. <a id="source-21"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
+22. <a id="source-22"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.
+23. <a id="source-23"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L411-L421) — `revalidateOperator`, called under the lock by `registerSpaceOperations` and box edit apply.
 
-17. <a id="source-17"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
-18. <a id="source-18"></a> [Box-use](box-use.md) — shared-agent interaction contract.
-19. <a id="source-19"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
-20. <a id="source-20"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1008-L1161) — shared handler, validation, workdir and flag registration.
-21. <a id="source-21"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
-22. <a id="source-22"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
-23. <a id="source-23"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.
-24. <a id="source-24"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L411-L421) — `revalidateOperator`, called under the lock by `registerSpaceOperations` and box edit apply.
+24. <a id="source-24"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
-25. <a id="source-25"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
-
-26. <a id="source-26"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L158) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
-27. <a id="source-27"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
-28. <a id="source-28"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
-29. <a id="source-29"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
-30. <a id="source-30"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L102-L110) — inventory, exec and attach.
-31. <a id="source-31"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
-32. <a id="source-32"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L12) — links the mounted launcher.
-33. <a id="source-33"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.
+25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L158) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
+26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
+27. <a id="source-27"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
+28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
+29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L102-L110) — inventory, exec and attach.
+30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
+31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L12) — links the mounted launcher.
+32. <a id="source-32"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.

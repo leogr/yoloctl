@@ -155,7 +155,7 @@ func TestAccountContextAndExplicitSpaceRemainIndependent(t *testing.T) {
 }
 
 func TestNativeImportRefusesRunningConsumersBeforeWriting(t *testing.T) {
-	for _, agent := range []string{"agy", "claude", "codex", "gemini", "opencode", "pi"} {
+	for _, agent := range []string{"agy", "claude", "codex", "opencode", "pi"} {
 		t.Run(agent, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			native := fakeNativeAccounts(t)

@@ -25,7 +25,6 @@ func TestUserEnvironmentJSON_AgentsProjectOnlyDeclaredAccountSecrets(t *testing.
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ agent, want string }{
-		{"gemini", `{"GEMINI_API_KEY":"synthetic-gemini"}`},
 		{"agy", `{"GEMINI_API_KEY":"synthetic-gemini"}`},
 		{"claude", `{"ANTHROPIC_API_KEY":"synthetic-anthropic"}`},
 		{"codex", ""},

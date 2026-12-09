@@ -675,7 +675,7 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 	}{
 		{name: "manual", agent: "codex", policy: "manual"},
 		{name: "implicit manual", agent: "codex", extra: []string{"resume", "existing"}},
-		{name: "unsupported profile", agent: "gemini"},
+		{name: "unsupported profile", agent: "pi"},
 		{name: "agentless workload", agent: "none", workload: []string{"worker"}},
 		{name: "tracked default", agent: "codex", tracked: true},
 		{name: "tracked last", agent: "claude", policy: "last", tracked: true},

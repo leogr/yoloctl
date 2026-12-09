@@ -24,7 +24,7 @@ func fixtureInventory() *spacetelemetry.Inventory {
 		Grants: []spacetelemetry.Grant{{Path: home + "/src", Writable: true}, {Path: home + "/data"}},
 		Accounts: []spacetelemetry.Account{
 			{Name: "ci", Agents: []string{}},
-			{Name: "personal", Agents: []string{"claude", "gemini"}},
+			{Name: "personal", Agents: []string{"claude", "pi"}},
 			{Name: "work", Agents: []string{"codex"}},
 		},
 		Boxes: []spacetelemetry.Box{
@@ -45,8 +45,8 @@ func fixtureInventory() *spacetelemetry.Inventory {
 			{Name: "scratch", State: "stopped", Runtime: "stopped", Session: "none", Agent: "none", Account: "none",
 				WorkdirMode: "ephemeral", Reasons: []string{"container is stopped"}},
 			{Name: "web-preview", State: "exited", Runtime: "running", Session: "exited", ExitCode: ptr(1), ExitedAt: ptr(fixtureStart.Add(-4 * time.Minute)),
-				Agent: "gemini", Account: "personal", WorkdirMode: "host", Workdir: home + "/src/yoloctl", Features: []string{"npm", "gemini"},
-				Capabilities: []string{"fs.workdir.write", "fs.pty.allocate", "network.gemini", "network.npm"},
+				Agent: "pi", Account: "personal", WorkdirMode: "host", Workdir: home + "/src/yoloctl", Features: []string{"npm", "pi"},
+				Capabilities: []string{"fs.workdir.write", "fs.pty.allocate", "network.pi", "network.npm"},
 				Ports:        []spacetelemetry.Port{{HostIP: "127.0.0.1", Published: 8080, Target: 8080, Protocol: "tcp"}}, CPUs: "2", StartedAt: &started},
 		},
 		Rooms: []spacetelemetry.Room{{Server: "room", Managed: true, Ports: []int{}, Members: []string{"api-refactor", "conductor", "docs-bot"}, Local: 1}},

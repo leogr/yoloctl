@@ -332,10 +332,10 @@ func TestBoxSessionViewStates(t *testing.T) {
 			t.Fatalf("manual view = %+v (%v)", view.Conversation, err)
 		}
 		unsupported := claudeBox()
-		unsupported.Agent = "gemini"
+		unsupported.Agent = "pi"
 		sessionViewFixture(t, unsupported)
 		if view, _, err := runBoxSession(t, "--json"); err != nil || view.Conversation.Policy != "unsupported" {
-			t.Fatalf("gemini view = %+v (%v)", view.Conversation, err)
+			t.Fatalf("pi view = %+v (%v)", view.Conversation, err)
 		}
 		shell := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none"}
 		sessionViewFixture(t, shell)

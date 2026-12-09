@@ -191,7 +191,6 @@ func TestGenerateDockerfile_AgentNpmFeaturesUseLatest(t *testing.T) {
 	}{
 		{feature: "claude", pkg: "@anthropic-ai/claude-code"},
 		{feature: "codex", pkg: "@openai/codex"},
-		{feature: "gemini", pkg: "@google/gemini-cli"},
 		{feature: "opencode", pkg: "opencode-ai"},
 		{feature: "pi", pkg: "@earendil-works/pi-coding-agent"},
 	} {

@@ -14,7 +14,7 @@ import (
 //	feature, capability, image, or non-auth lifecycle paths. Agent-name
 //	branching is allowed ONLY in isolated, named auth shims.
 //
-// It scans the source for `== "claude"` / `== "codex"` / `== "gemini"` control-flow branches
+// It scans the source for `== "claude"` / `== "codex"` control-flow branches
 // outside the permitted auth file. A new occurrence elsewhere is a
 // regression toward the old hardcoded-per-agent model and must instead be
 // expressed as profile/feature/capability data.
@@ -27,7 +27,7 @@ func TestNoAgentNameBranchesOutsideAuthShims(t *testing.T) {
 	// Equality-operator patterns only: catches `x == "claude"` style control
 	// branches while ignoring data tables (RequiredAgent: "claude"), map keys
 	// ("claude-default"), help text, and comments.
-	banned := []string{`== "claude"`, `== "codex"`, `!= "claude"`, `!= "codex"`, `== "gemini"`, `!= "gemini"`, `== "agy"`, `!= "agy"`, `== "opencode"`, `!= "opencode"`, `== "pi"`, `!= "pi"`}
+	banned := []string{`== "claude"`, `== "codex"`, `!= "claude"`, `!= "codex"`, `== "agy"`, `!= "agy"`, `== "opencode"`, `!= "opencode"`, `== "pi"`, `!= "pi"`}
 
 	for _, root := range []string{"../../cmd", "../../internal"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

@@ -47,7 +47,7 @@ endef
 
 .DEFAULT_GOAL := build
 
-.PHONY: all build build-guests build-linux-arm64 build-linux-amd64 build-darwin-arm64 build-darwin-amd64 test test-scripts test-agent-observe test-rego vet vet-darwin lint docs-check check smoke-live-vm smoke-space-lifecycle smoke-features smoke-agent-state smoke-image-ensure smoke-box-attach smoke-account-auth smoke-gemini smoke-agy smoke-pi smoke-opencode clean help
+.PHONY: all build build-guests build-linux-arm64 build-linux-amd64 build-darwin-arm64 build-darwin-amd64 test test-scripts test-agent-observe test-rego vet vet-darwin lint docs-check check smoke-live-vm smoke-space-lifecycle smoke-features smoke-agent-state smoke-image-ensure smoke-box-attach smoke-account-auth smoke-agy smoke-pi smoke-opencode clean help
 
 all: build
 
@@ -248,7 +248,7 @@ test-rego:
 # smoke-live-vm provisions an isolated temporary yoloctl config/cache + VM
 # space and runs these phases in order: space-lifecycle, image-ensure, box-stop, memory,
 # features, npm, pip, storage-gc, agent-state, box-attach, host-integration,
-# controller-operator, space-archive, gemini, agy, pi, and opencode. It never
+# controller-operator, space-archive, agy, pi, and opencode. It never
 # touches the caller's normal spaces/accounts/boxes and purges the VM on exit.
 # Not part of check because first-run image builds take several minutes and
 # require a working selected backend plus network access.
@@ -386,11 +386,6 @@ smoke-browser-reply-mac:
 smoke-account-auth: build
 	@scripts/smoke/account-auth-injection.sh
 
-# Gemini image/policy/native auth smoke; optional SMOKE_GEMINI_API_KEY enables
-# a real headless API + shell-tool request. Uses an isolated disposable VM.
-smoke-gemini: build
-	@scripts/smoke/gemini.sh
-
 # Native Antigravity image/policy/account smoke; optional personal OAuth file.
 smoke-agy: build
 	@scripts/smoke/agy.sh
@@ -453,7 +448,6 @@ help:
 	@echo "  smoke-opencode          Isolated OpenCode CLI, policy and account smoke"
 	@echo "  smoke-airc              Isolated AIRC images, server sessions and cross-box collaboration"
 	@echo "  smoke-agy               Isolated Antigravity native CLI and account smoke"
-	@echo "  smoke-gemini            Isolated Gemini image, policy and account smoke"
 	@echo "  vet                     Run go vet"
 	@echo "  vet-darwin              Cross-vet every package, tests included, for macOS"
 	@echo "  lint                    Run golangci-lint"

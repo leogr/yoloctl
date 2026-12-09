@@ -53,7 +53,7 @@ func TestBoxCardPlanRow(t *testing.T) {
 	// A declaration edited to another agent and account before a recreate:
 	// the running container's reading says whose it is, also for no agent.
 	edited, _ := m.box("api-refactor")
-	edited.Agent, edited.Account = "gemini", "second"
+	edited.Agent, edited.Account = "pi", "second"
 	if got := b.planRow(edited, 60).plain(); got != "plan claude @personal: 5h 35% · week 16% · 13:48" {
 		t.Errorf("edited declaration: %q", got)
 	}
@@ -63,7 +63,7 @@ func TestBoxCardPlanRow(t *testing.T) {
 	}
 	// A long owner is shortened before the numbers go; a reading with
 	// nothing to print has no separator.
-	edited.Agent, edited.Account = "gemini", "second"
+	edited.Agent, edited.Account = "pi", "second"
 	long := *edited.Plan
 	long.Account = strings.Repeat("a", 34)
 	edited.Plan = &long
@@ -93,7 +93,7 @@ func TestBoxCardPlanRow(t *testing.T) {
 // columns; unavailable readings are said, never shown as none.
 func TestAccountPopupPlanUsage(t *testing.T) {
 	t.Setenv("LC_ALL", "C")
-	raw := `{"space":"dev","state_available":true,"name":"personal","secrets":[],"state_leaves":[{"agent":"claude","state_path":"/s/claude"},{"agent":"gemini","state_path":"/s/gemini"}],
+	raw := `{"space":"dev","state_available":true,"name":"personal","secrets":[],"state_leaves":[{"agent":"claude","state_path":"/s/claude"},{"agent":"pi","state_path":"/s/pi"}],
 "plans":[{"agent":"claude","account":"personal","name":"max","windows":[{"name":"5h","used":35,"resets_at":"2026-10-16T18:00:00Z"},{"name":"week","used":16,"resets_at":"2026-10-20T09:00:00Z"}],"credits":{"unlimited":true},"at":"2026-10-16T13:48:00Z","read_at":"2026-10-16T13:49:00Z","observed_by":"conductor"}]}`
 	for _, width := range []int{80, 160} {
 		m := fixtureModelOf(t, width, 50, planFixture(), fixtureSample)
@@ -103,7 +103,7 @@ func TestAccountPopupPlanUsage(t *testing.T) {
 		m.View()
 		canvas := m.last.c.plain()
 		for _, want := range []string{"Plan usage    ✳  claude    max", "5h 35% (resets 18:00)", "week 16% (2026-10-20 09:00)", "credits unlimited",
-			"observed 13:48 by conductor", "✦  gemini    not reported by this agent"} {
+			"observed 13:48 by conductor", "π  pi        not reported by this agent"} {
 			if !strings.Contains(canvas, want) {
 				t.Errorf("%d columns: the drawn popup lacks %q:\n%s", width, want, canvas)
 			}

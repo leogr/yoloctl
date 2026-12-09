@@ -97,19 +97,7 @@ host keyring credentials are not exported. API-key mode needs GEMINI_API_KEY
 in the account AND modelProvider: "gemini" in
 ~/.gemini/antigravity-cli/settings.json inside the box.
 
-For Gemini API-key auth, store GEMINI_API_KEY with
-` + "`yoloctl account secret set NAME GEMINI_API_KEY`" + ` and select Gemini API
-Key on first interactive launch. Personal accounts directed to Antigravity
-should use agy. Eligible Google login uses Gemini's URL/code flow;
-import copies ~/.gemini/oauth_creds.json, not host settings or keychain state.
-Select Google login once after import, or launch headless OAuth with an explicit
-command prefix inside the sandbox (replace NAME with the imported account):
-
-  yoloctl box create gemini-oauth --agent gemini --account NAME --no-attach
-  yoloctl box exec gemini-oauth -- env GOOGLE_GENAI_USE_GCA=true GEMINI_SANDBOX=false NO_BROWSER=true gemini --approval-mode yolo --prompt 'Summarize this project'
-
-The box's --env flag alone does not survive OpenShell's SSH environment reset.
-A saved auth selection takes precedence. Status checks native file presence,
+Status checks native file presence,
 not API-key delivery or provider validity.`,
 	}
 	cmd.AddCommand(
@@ -212,7 +200,6 @@ Without it, yoloctl looks for the agent's conventional login files:
   agy       ~/.gemini/antigravity-cli/antigravity-oauth-token
   claude    ~/.claude/.credentials.json
   codex     ~/.codex/auth.json
-  gemini    ~/.gemini/oauth_creds.json
   opencode  ~/.local/share/opencode/auth.json
   pi        ~/.pi/agent/auth.json
 

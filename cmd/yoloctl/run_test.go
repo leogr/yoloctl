@@ -137,7 +137,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 func TestAgentProfileNamesStable(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
-	want := []string{"agy", "claude", "codex", "gemini", "opencode", "pi"}
+	want := []string{"agy", "claude", "codex", "opencode", "pi"}
 	got := agentProfileNames()
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("agentProfileNames() = %v, want %v", got, want)

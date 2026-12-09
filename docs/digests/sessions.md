@@ -135,7 +135,7 @@ echo-independent readiness and preserved shell state.
 16. <a id="source-16"></a> [scripts/test_pty_run.py](../../scripts/test_pty_run.py#L39) — shared smoke fixture, scheduled race, unmocked output/exit, control leakage and timeout regressions.
 17. <a id="source-17"></a> [Authoritative state and compatibility replay](session-replay.md) — canonical snapshots, compatibility limits, output queues and tests.
 18. <a id="source-18"></a> [tabicon.go](../../internal/tui/tabicon.go#L1-L98) — icon matching, padding, coloring and width-aware truncation.
-19. <a id="source-19"></a> [internal/config/tui.go](../../internal/config/tui.go#L176-L457) — defaults, `GetAgentIcons`, `AgentIconGlyphs`, `LoadTUI` preservation.
+19. <a id="source-19"></a> [internal/config/tui.go](../../internal/config/tui.go#L176-L455) — defaults, `GetAgentIcons`, `AgentIconGlyphs`, `LoadTUI` preservation.
 20. <a id="source-20"></a> [title_test.go](../../internal/session/title_test.go#L170) — literal expansion, generic-box and agentless conventional-label contracts.
 21. <a id="source-21"></a> [tabicon_test.go](../../internal/tui/tabicon_test.go#L1-L214) — inactive styles, icon spacing, negotiation, truncation and shared-glyph stability.
 22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L2704-L2902) — `tabSegments`, `tabStripLabels`, `tabStrip`, `tabAt`.

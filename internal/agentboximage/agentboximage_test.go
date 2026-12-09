@@ -161,7 +161,7 @@ func TestProfileNpmPackageMatchesFeature(t *testing.T) {
 			continue
 		}
 		// Inspect the actual recipe: a Dockerfile installer may pair npm with
-		// image-owned configuration (Gemini), just as an npm installer may
+		// image-owned configuration, just as an npm installer may
 		// supply only the package. Both must install the update package.
 		recipe, err := features.GenerateDockerfile(p.Image, p.RequiresFeatures)
 		if err != nil {
