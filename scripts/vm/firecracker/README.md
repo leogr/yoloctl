@@ -222,13 +222,6 @@ python3 scripts/vm/firecracker/benchmark.py \
   --box-image IMAGE --output yfc-benchmark-ready --samples 5
 ```
 
-`--fixture ARCHIVE` loads an offline generic-shell OCI archive first, so that no
-box image is downloaded; the default `--box-image` names it. `fixture.py --source
-DIR --output DIR` makes one from the unpacked root filesystem of a prepared
-Ubuntu microVM, which must have `python3`. No tool in the repository makes that
-tree any more, and images of recipe 5 or later have no Python. It is a test
-image, not an agent image.
-
 The report separately records initial space creation and subsequent stopped-space
 restarts through a confined prompt observed on the normal managed terminal in a
 private host PTY. It records controller-to-prompt, stop durations, guest memory,
@@ -239,7 +232,7 @@ Initial space and box creation durations are reported separately. It reports
 whether every measured usable-box sample is within two seconds. A passing
 controller-only PoC is not evidence that this full path meets that target.
 For a Lima baseline on the same Linux amd64 host, repeat with `--backend lima`,
-the same box image or `--fixture`, and a different new output directory; omit `--image`.
+the same box image, and a different new output directory. Omit `--image`.
 Both runs use private configuration and the same stopped-space/box sequence.
 
 `internal/firecracker/TestSoftwareVM` is an opt-in QEMU TCG functional gate with
@@ -249,10 +242,10 @@ hole punching: the gate checks host allocation after guest deletion and TRIM on
 both writable disks. It builds from `scratch`, then uses that local-only image
 as another build's base through the controller. With an offline box fixture,
 it also builds a feature-composed box and checks the feature's installed file
-through confined execution. Regenerate older fixtures with the current script:
-their OCI index must carry the canonical `docker.io/library/yfc-fixture:latest`
-reference for Dockerfile `FROM` resolution. It cannot validate Firecracker/KVM timings or the normal
-10-second holder deadline. Production builds exclude those test overrides.
+through confined execution. The fixture's OCI index must carry the canonical
+`docker.io/library/yfc-fixture:latest` reference for Dockerfile `FROM` resolution.
+The gate cannot validate Firecracker/KVM timings or the normal 10-second holder
+deadline. Production builds exclude those test overrides.
 
 Backup or move a space with `space export SPACE BACKUP.tar.gz --stop` and
 `space import NEW BACKUP.tar.gz --backend firecracker`. Import creates a fresh

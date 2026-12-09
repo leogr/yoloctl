@@ -16,7 +16,7 @@ from terminal_probe import measure
 def main(args):
     cli = Path(args.cli).resolve()
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
-        raise RuntimeError('this comparison and its offline fixture require Linux amd64')
+        raise RuntimeError('this comparison requires Linux amd64')
     if args.backend == 'firecracker' and not os.access('/dev/kvm', os.R_OK | os.W_OK):
         raise RuntimeError('requires accessible /dev/kvm; software emulation is not a timing result')
     vm_args = ['--backend', args.backend]
@@ -32,9 +32,9 @@ def main(args):
     roots = json.loads(subprocess.check_output([str(cli), 'version', '--json'], env=env))
     space = 'vm-' + uuid.uuid4().hex[:10]
     rows = []
-    def run(*words, stdin=None):
+    def run(*words):
         command_begin = time.perf_counter_ns()
-        result = subprocess.run([str(cli), *words], env=env, stdin=stdin or subprocess.DEVNULL,
+        result = subprocess.run([str(cli), *words], env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=args.timeout)
         command_timings.append({'command': list(words[:3]), 'elapsed_ms': (time.perf_counter_ns()-command_begin)/1e6})
         with (output / 'commands.log').open('ab') as log:
@@ -49,9 +49,6 @@ def main(args):
         run('space', 'create', space, *vm_args,
             '--workdir', str(project), '--account', 'trial')
         create_ms = (time.perf_counter_ns() - begin) / 1e6
-        if args.fixture:
-            with Path(args.fixture).resolve().open('rb') as source:
-                run('space', 'ssh', space, '--root', '--', 'nerdctl', 'load', stdin=source)
         initial_controller = time.perf_counter_ns()
         probe = ('import pathlib; assert pathlib.Path("expected.txt").read_text()=="host project\\n"; '
                  's=pathlib.Path("/proc/self/status").read_text(); '
@@ -119,8 +116,7 @@ if __name__ == '__main__':
     parser.add_argument('--image', help='prepared image directory to seed the isolated Firecracker image cache')
     parser.add_argument('--readiness', choices=['interactive', 'exec'], default='interactive')
     parser.add_argument('--output', required=True, help='new directory, never overwritten')
-    parser.add_argument('--fixture', help='optional offline OCI archive loaded outside the timed restart')
-    parser.add_argument('--box-image', default='yfc-fixture:latest')
+    parser.add_argument('--box-image', required=True, help='box image that includes python3')
     parser.add_argument('--samples', type=int, default=5)
     parser.add_argument('--timeout', type=float, default=300)
     args = parser.parse_args()

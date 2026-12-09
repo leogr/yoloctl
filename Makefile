@@ -198,6 +198,7 @@ test-scripts:
 	python3 -B -m unittest discover -s scripts -p test_host_integration.py
 	python3 -B -m unittest discover -s scripts -p test_vm_smoke.py
 	python3 -B -m unittest discover -s scripts -p test_lima_stack.py
+	python3 -B -m unittest discover -s scripts/smoke -p test_storage_contract.py
 	python3 -B -m unittest discover -s scripts/vm/firecracker -p 'test_*.py'
 
 vet:
