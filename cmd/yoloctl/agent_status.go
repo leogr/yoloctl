@@ -135,7 +135,8 @@ func buildAgentStatusRows(ctx context.Context, rows []agentboxRow, opts agentSta
 		}
 		labels := parseLabels(r.Container.Labels)
 		agentName := labels[agentbox.LabelAgent]
-		if agentName == "" {
+		// An agentless box (yoloctl.agent=none) has no agent profile to report.
+		if !hasRealAgent(agentName) {
 			continue
 		}
 		row := agentStatusRow{

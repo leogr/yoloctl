@@ -1,6 +1,6 @@
 # Agent maintenance and the managed npm prefix
 
-Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. npm release discovery re-read at `049aeb07` and accompanying changes.
+Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. npm release discovery re-read at `049aeb07` and accompanying changes. Agentless status rows re-read at `a7b08d73` and accompanying changes.
 
 [FACT] npm is split by role. The package a box's agent profile names
 (`npm_package`, built-in or custom) is installed in `/opt/yoloctl/npm`, owned by
@@ -88,7 +88,8 @@ the forced update and the maintenance cache owner. [17](#source-17)
 `agent versions` still read the package metadata with publish times.
 Autoupdate allows one minute for optional release discovery. An unanswered
 lookup produces the existing skip notice and the lifecycle operation
-continues. In `agent status`, installed rows are collected first.
+continues. In `agent status`, installed rows are collected first; running
+agentless boxes (`agent: none`) have no profile and are not listed [29](#source-29).
 Latest lookups start together and share a one-minute budget, with one lookup
 per distribution. The reply retains installed rows and completed latest
 values. `--no-check-latest` skips those lookups. The request context
@@ -126,3 +127,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
 28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L438-L474) — version-only lifecycle reply and metadata with publish times.
+29. <a id="source-29"></a> [Agentless rows skipped](../../cmd/yoloctl/agent_status.go#L137-L141) — covered by `TestAgentStatusSkipsAgentlessBoxes`.
