@@ -29,6 +29,13 @@ GUEST_GOFLAGS = $(filter-out -race -race=true -race=false,$(GOFLAGS))
 HOST_CGO = $(if $(filter -race -race=true,$(GOFLAGS)),CGO_ENABLED=1,CGO_ENABLED=0)
 BUILD_HOST_OS := $(shell go env GOHOSTOS)
 BUILD_HOST_ARCH := $(shell go env GOHOSTARCH)
+# An Intel Go on an Apple silicon Mac runs the build helpers under Rosetta, and
+# their C linker then needs an x86_64 xcrun that arm64 Command Line Tools lack.
+ifeq ($(BUILD_HOST_OS)/$(BUILD_HOST_ARCH),darwin/amd64)
+ifeq ($(shell sysctl -n hw.optional.arm64 2>/dev/null),1)
+$(error Go is the Intel (darwin/amd64) build on this Apple silicon Mac ($(shell command -v go)); install the darwin/arm64 Go, for example "brew install go" from /opt/homebrew, put it first in PATH and check "go env GOHOSTARCH" says arm64)
+endif
+endif
 
 # Hash the actual companions, then link those hashes into every host target.
 # Clear inherited GOFLAGS for the native helper and guest compiler; command-line
