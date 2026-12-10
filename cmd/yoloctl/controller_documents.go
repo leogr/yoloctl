@@ -257,18 +257,22 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	if err := controller.BeginScopedEffects(ctx, boxEditIntent(ctx, req.Space, cfg)); err != nil {
 		return true, err
 	}
+	capture, publishLifecycleFacts := bufferLifecycle(container.WithExpectedRuns(ctx))
 	// Entity/space locks remain held through role publication, including
 	// failures after a declaration save or partial lifecycle change. A failed
 	// publication withholds the completion checkpoint.
 	defer func() {
 		syncErr := syncNativeChatRolesFn(ctx, req.Space)
 		roleSyncFailed = syncErr != nil
+		if syncErr == nil {
+			publishLifecycleFacts()
+		}
 		result = errors.Join(result, syncErr)
 	}()
 	if err := saveRepointableBoxManifest(cfg); err != nil {
 		return true, err
 	}
-	return true, reconcileAndPrint(ctx, box, os.Stdout, container.New(req.Space), cfg, name)
+	return true, reconcileAndPrint(capture, box, os.Stdout, container.New(req.Space), cfg, name)
 }
 
 func validateControllerGrants(mounts []spaceconfig.Mount) error {

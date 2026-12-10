@@ -22,8 +22,9 @@ import (
 // WorkerInput is transported over a private inherited descriptor. Sensitive
 // values never become worker argv, environment variables or operation receipts.
 type WorkerInput struct {
-	Principal Principal `json:"principal"`
-	Request   Request   `json:"request"`
+	CaptureLifecycle bool      `json:"capture_lifecycle,omitempty"`
+	Principal        Principal `json:"principal"`
+	Request          Request   `json:"request"`
 	// Original private ExtraFiles index, never a public request/argv setting.
 	PIDNamespaceFD          int                `json:"pid_namespace_fd,omitempty"`
 	PIDNamespaceBootstrapFD int                `json:"pid_namespace_bootstrap_fd,omitempty"`
@@ -108,7 +109,7 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 	// Phase is appended FIRST; the optional namespace/bootstrap pair follows it.
 	phaseFD, phasePipe, closePhaseWrite := prepareNativePhaseTransport(cmd, observation)
 	defer closePhaseWrite()
-	work := WorkerInput{Principal: p, Request: req, NativePhaseFD: phaseFD, NativePhasePipe: phasePipe, LogPipe: logPipe}
+	work := WorkerInput{Principal: p, Request: req, CaptureLifecycle: streams.RecordLifecycle != nil, NativePhaseFD: phaseFD, NativePhasePipe: phasePipe, LogPipe: logPipe}
 	var execRead, execWrite *os.File
 	if streams.ExecPayload != nil {
 		execRead, execWrite, err = os.Pipe()

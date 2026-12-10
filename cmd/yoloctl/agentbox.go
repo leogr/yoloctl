@@ -26,6 +26,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/devcontainer"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -2371,7 +2372,16 @@ func ensureAgentboxAbsent(ctx context.Context, space, name string) error {
 func startExistingAgentboxContainer(ctx context.Context, c *container.Client, cfg *agentbox.Config) error {
 	return startExistingAgentboxContainerPrepared(ctx, c, cfg, nil)
 }
-func startExistingAgentboxContainerPrepared(ctx context.Context, c *container.Client, cfg *agentbox.Config, prepared nativePreparedStart) error {
+func startExistingAgentboxContainerPrepared(ctx context.Context, c *container.Client, cfg *agentbox.Config, prepared nativePreparedStart) (err error) {
+	if controller.LifecycleCaptureFrom(ctx).Record != nil {
+		before, _ := container.ExpectedRunsFrom(ctx).Started(cfg.Name)
+		defer func() {
+			after, ok := container.ExpectedRunsFrom(ctx).Started(cfg.Name)
+			if err == nil && ok && !container.SameRun(before, after) {
+				reportBoxStarted(ctx, cfg, c.Inspect)
+			}
+		}()
+	}
 	details, err := c.Inspect(ctx, cfg.Name)
 	if err != nil {
 		return err

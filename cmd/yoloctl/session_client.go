@@ -608,7 +608,9 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return "", err
 			}
 		}
-		connectStartedChatParticipantFn(ctx, cfg, errw)
+		if fresh {
+			connectStartedChatParticipantFn(ctx, cfg, errw)
+		}
 		if !noAutoupdate {
 			if err := autoupdateAgentboxIfNeeded(ctx, c, name, cfg.Agent, updated); err != nil {
 				return "", fmt.Errorf("autoupdate %s: %w", name, err)
@@ -689,7 +691,21 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	if err != nil {
 		return "", err
 	}
-	return cfg.Agent, startUntracked(argv, start)
+	return cfg.Agent, startUntracked(argv, func(argv []string, token string) error {
+		if err := start(argv, token); err != nil {
+			return err
+		}
+		if managed && controller.LifecycleCaptureFrom(ctx).Record != nil {
+			if marker, ok := readVMMarkerFn(ctx, c, name); ok && marker.LaunchToken == token {
+				mode := ""
+				if cfg.HasAgent() {
+					mode = "manual"
+				}
+				reportSessionStarted(ctx, c, cfg, token, marker.Identity(), 0, mode)
+			}
+		}
+		return nil
+	})
 }
 
 // startUntracked gives an untracked launch its own token too, so its

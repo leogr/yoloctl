@@ -30,12 +30,13 @@ func TestBoxAttachRegistrationOwnsAuthorizedSetup(t *testing.T) {
 // wrapper inside a controller worker context with the worker's gate and
 // acknowledged setup checkpoint.
 type attachWrapperFixture struct {
-	t        *testing.T
-	events   []string
-	gateErr  error
-	syncErr  error
-	ack      error
-	operator bool
+	t         *testing.T
+	events    []string
+	gateErr   error
+	syncErr   error
+	ack       error
+	operator  bool
+	lifecycle bool
 }
 
 func (f *attachWrapperFixture) run(args ...string) error {
@@ -69,6 +70,9 @@ func (f *attachWrapperFixture) run(args ...string) error {
 		// Stands for every attach write: live-launch binding, observation
 		// folding, tombstone removal, container start and holder start.
 		f.events = append(f.events, "write")
+		if f.lifecycle {
+			publishLifecycle(cmd.Context(), controller.LifecycleFact{Event: controller.SessionStarted})
+		}
 		return releaseSpaceOperation(cmd.Context())
 	}}
 	attach.Flags().String("space", "work", "")
@@ -87,6 +91,14 @@ func (f *attachWrapperFixture) run(args ...string) error {
 		f.events = append(f.events, "gate")
 		return f.gateErr
 	})
+	if f.lifecycle {
+		ctx = controller.WithLifecycleRecorder(ctx, controller.LifecycleCapture{
+			DiskID: "disk", Record: func(context.Context, controller.LifecycleFact) error {
+				f.events = append(f.events, "session-started")
+				return nil
+			},
+		})
+	}
 	ctx = context.WithValue(ctx, controllerReleaseKey{}, func() error {
 		f.events = append(f.events, "setup-checkpoint")
 		return f.ack
@@ -128,7 +140,7 @@ func TestDeniedAttachGateWritesNothing(t *testing.T) {
 
 func TestFailedRoleSyncNeverAnnouncesSetup(t *testing.T) {
 	sentinel := errors.New("role reload uncertain")
-	f := &attachWrapperFixture{t: t, syncErr: sentinel}
+	f := &attachWrapperFixture{t: t, syncErr: sentinel, lifecycle: true}
 	if err := f.run(); !errors.Is(err, sentinel) {
 		t.Fatal(err)
 	}
@@ -144,5 +156,15 @@ func TestDetachedAcknowledgmentEndsTheAttach(t *testing.T) {
 	}
 	if !slices.Equal(f.events, []string{"gate", "write", "role-sync", "setup-checkpoint"}) {
 		t.Fatal(f.events)
+	}
+}
+
+func TestAttachEventFollowsRoleSyncAndPrecedesSetupRelease(t *testing.T) {
+	f := &attachWrapperFixture{t: t, lifecycle: true}
+	if err := f.run(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"gate", "write", "role-sync", "session-started", "setup-checkpoint"}; !slices.Equal(f.events, want) {
+		t.Fatalf("order %v, want %v", f.events, want)
 	}
 }

@@ -28,6 +28,7 @@ import (
 // unit, its marker and its tombstone. Records live under a temporary config.
 type identityFixture struct {
 	t             *testing.T
+	launchCtx     context.Context
 	unit          map[string]bool
 	marker        map[string]session.Marker
 	tombstone     map[string]session.Tombstone
@@ -44,7 +45,7 @@ type identityFixture struct {
 func newIdentityFixture(t *testing.T) *identityFixture {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	f := &identityFixture{t: t, unit: map[string]bool{}, marker: map[string]session.Marker{}, tombstone: map[string]session.Tombstone{}, names: []string{"coder"}, unitErr: map[string]error{}, markerErr: map[string]error{}}
+	f := &identityFixture{t: t, launchCtx: t.Context(), unit: map[string]bool{}, marker: map[string]session.Marker{}, tombstone: map[string]session.Tombstone{}, names: []string{"coder"}, unitErr: map[string]error{}, markerErr: map[string]error{}}
 	t.Cleanup(bindCLITestLogger(t, &f.notices))
 	oldActive, oldMarker, oldTomb, oldNames, oldNow := holderUnitActiveFn, readVMMarkerFn, readVMTombstoneFn, listBoxNamesFn, sessionNow
 	oldState, oldProbe := holderUnitStateFn, probeVMMarkerFn
@@ -143,7 +144,7 @@ func (f *identityFixture) launchOnce(cfg *agentbox.Config, opts sessionStartOpti
 	if kind == "" {
 		f.t.Fatal("a tracked claude box planned an untracked launch")
 	}
-	if err := l.launch(f.t.Context(), container.New("work"), cfg, kind, f.start(cfg.Name)); err != nil {
+	if err := l.launch(f.launchCtx, container.New("work"), cfg, kind, f.start(cfg.Name)); err != nil {
 		return nil, err
 	}
 	rec, _, err := agentsession.Load("work", cfg.Name)

@@ -20,23 +20,25 @@ import (
 const MaxFrame = 4 << 20
 const NativeFrameLimit = 4096
 const (
-	setup     byte = 1
-	begin     byte = 2
-	permit    byte = 3
-	deny      byte = 4
-	finish    byte = 5
-	uncertain byte = 6
-	attached  byte = 7
-	detached  byte = 8
-	expand    byte = 9
-	proof     byte = 10
-	complete  byte = 11
-	recorded  byte = 12
-	image     byte = 13
-	advisory  byte = 14
-	nonce     byte = 15
-	pidAnchor byte = 16
-	retireOp  byte = 17
+	setup           byte = 1
+	begin           byte = 2
+	permit          byte = 3
+	deny            byte = 4
+	finish          byte = 5
+	uncertain       byte = 6
+	attached        byte = 7
+	detached        byte = 8
+	expand          byte = 9
+	proof           byte = 10
+	complete        byte = 11
+	recorded        byte = 12
+	image           byte = 13
+	advisory        byte = 14
+	nonce           byte = 15
+	pidAnchor       byte = 16
+	retireOp        byte = 17
+	setupLifecycle  byte = 18
+	finishLifecycle byte = 19
 )
 
 var ErrRefused = errors.New("controller refused the operation checkpoint")
@@ -99,6 +101,9 @@ type Channel struct {
 	// while beginInFlight prevents treating an unresolved Begin as no permission.
 	phaseMu                                sync.Mutex
 	gated, begun, completed, beginInFlight bool // phaseMu protected
+	lifecycle                              []json.RawMessage
+	lifecycleBytes                         int
+	lifecycleSealed                        bool
 	released, finished                     bool // gate protected
 	releaseOnce                            sync.Once
 	releaseErr                             error
@@ -418,6 +423,51 @@ func (c *Channel) Complete(ctx context.Context, status int) error {
 		return fatal, err
 	})
 }
+
+// StageLifecycle records optional data locally. It never acquires the
+// descriptor or installs a cancellation handler. The existing setup or
+// finish write carries the facts when that checkpoint is due.
+func (c *Channel) StageLifecycle(ctx context.Context, fact any) error {
+	if err := contextError(ctx); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(fact)
+	if err != nil {
+		return err
+	}
+	c.phaseMu.Lock()
+	defer c.phaseMu.Unlock()
+	if !c.begun || c.completed || c.lifecycleSealed {
+		return ErrRefused
+	}
+	if c.lifecycleBytes+len(raw)+3 > MaxFrame {
+		return errors.New("lifecycle observations exceed the checkpoint frame size")
+	}
+	c.lifecycle = append(c.lifecycle, raw)
+	c.lifecycleBytes += len(raw) + 1
+	return nil
+}
+
+// lifecycleMessage runs under the I/O gate immediately before its mandatory
+// checkpoint. No observation writer can hold the gate or poison its stream.
+func (c *Channel) lifecycleMessage(plain, withFacts byte) []byte {
+	c.phaseMu.Lock()
+	facts := c.lifecycle
+	c.lifecycle = nil
+	c.lifecycleSealed = true
+	c.phaseMu.Unlock()
+	if len(facts) == 0 || withFacts == 0 {
+		return []byte{plain}
+	}
+	body, err := json.Marshal(facts)
+	if err != nil || len(body) > MaxFrame {
+		return []byte{plain}
+	}
+	message := make([]byte, 5, 5+len(body))
+	message[0] = withFacts
+	binary.BigEndian.PutUint32(message[1:], uint32(len(body)))
+	return append(message, body...)
+}
 func (c *Channel) Release() error {
 	if c == nil {
 		return os.ErrClosed
@@ -425,7 +475,7 @@ func (c *Channel) Release() error {
 	c.releaseOnce.Do(func() {
 		c.releaseErr = c.exchange(context.Background(), func() (bool, error) {
 			c.released = true
-			if err := c.write(context.Background(), []byte{setup}); err != nil {
+			if err := c.write(context.Background(), c.lifecycleMessage(setup, setupLifecycle)); err != nil {
 				return true, err
 			}
 			var b [1]byte
@@ -446,11 +496,11 @@ func (c *Channel) Release() error {
 }
 func (c *Channel) Finish(isUncertain bool) error {
 	return c.exchange(context.Background(), func() (bool, error) {
-		kind := finish
+		kind, withFacts := finish, finishLifecycle
 		if isUncertain {
-			kind = uncertain
+			kind, withFacts = uncertain, 0
 		}
-		err := c.write(context.Background(), []byte{kind})
+		err := c.write(context.Background(), c.lifecycleMessage(kind, withFacts))
 		if err == nil {
 			c.finished = true
 		}

@@ -51,6 +51,8 @@ type Streams struct {
 	BeginEffects func(context.Context, EffectIntent) error
 	// RecordEvidence durably extends the receipt after permission.
 	RecordEvidence EffectRecorder
+	// RecordLifecycle is carried only by the original private worker stream.
+	RecordLifecycle LifecycleRecorder
 	// DrainDeadline bounds every client write from the given time on; the zero
 	// time clears it. A worker sets it when it exits, so a client that stopped
 	// reading cannot hold a finished command. Nil means no bound.
@@ -76,6 +78,7 @@ type Server struct {
 	PIDAnchor  WorkerPIDAnchor
 	lockHolder *lockAdvisory
 	Images     *ImageJobs
+	Lifecycle  *LifecycleScheduler
 	Hello      Hello
 	Operations map[string]Operation
 	Execute    Handler
@@ -513,7 +516,11 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		fail(err)
 		return
 	}
-	defer release()
+	lifecycle := s.lifecycleFacts(req.ID)
+	defer func() {
+		release()
+		lifecycle.release()
+	}()
 	switch req.Method {
 	case ExecAttachMethod, ExecListMethod, execMirrorMethod:
 		s.serveExecControl(connCtx, conn, wire, principal, req)
@@ -699,6 +706,10 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			}
 		}
 	}()
+	var recordLifecycle LifecycleRecorder
+	if s.Lifecycle != nil {
+		recordLifecycle = lifecycle.record
+	}
 	setupDone := func() error {
 		attached, err := owner.handoff(func() error {
 			if receipt == nil || !setupThenAttach(req.Method) {
@@ -725,8 +736,13 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			cancelExec()
 		}
 		release()
-		if err == nil && !attached {
-			err = ErrClientDetached
+		if err == nil {
+			lifecycle.release()
+			if !attached {
+				err = ErrClientDetached
+			}
+		} else {
+			lifecycle.facts = nil
 		}
 		return err
 	}
@@ -983,7 +999,7 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		In:          input, Out: clientSink{frameWriter{wire, "stdout"}, output}, Err: clientSink{frameWriter{wire, "stderr"}, output},
 		Log:    frameLog{clientSink{frameWriter{wire, "log"}, output}},
 		Resize: sizes, Signals: signals, Release: setupDone, View: viewWorker,
-		BeginEffects: beginEffects, RecordEvidence: evidence, Image: imageCall, Advisory: advisoryCall, NativeNonce: nativeNonceCall, OperatorRetire: operatorRetire,
+		BeginEffects: beginEffects, RecordEvidence: evidence, RecordLifecycle: recordLifecycle, Image: imageCall, Advisory: advisoryCall, NativeNonce: nativeNonceCall, OperatorRetire: operatorRetire,
 		PIDAnchor: pidAnchor, PIDAnchorCheck: pidAnchorCheck,
 		DrainDeadline: func(t time.Time) { _ = conn.SetWriteDeadline(t) },
 		Exited: func() {

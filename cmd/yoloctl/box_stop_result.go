@@ -21,6 +21,7 @@ import (
 type boxStopResult struct {
 	Running         bool
 	ContainerAbsent bool // both reads proved absence
+	EndingRun       container.Run
 	// Leftovers are things still there, with why; they never change the
 	// result. Notes explain a stop that did not take (shown only then).
 	Leftovers, Notes []string
@@ -34,7 +35,9 @@ type boxTarget struct {
 	Present, Running, Native bool
 	// Run is the read run's identity (ID, start time, PID) when the read
 	// knows it; used only to bind a cleanup to an exact run.
-	Run container.Run
+	Run          container.Run
+	RunUncertain bool
+	RunStopped   bool
 }
 
 // boxStopSteps are the operations of the result-mode stop, injectable for
@@ -69,6 +72,8 @@ func liveBoxStopSteps(c *container.Client, spaceName, name string, errw io.Write
 				return boxTarget{}, err
 			}
 			target := boxTarget{ID: details.ID, Present: true, Running: details.Running, Run: container.RunOf(details)}
+			target.RunUncertain = details.AmbiguousTaskStateObserved
+			target.RunStopped = details.InactiveTaskFieldsObserved
 			if spaceenv.Native() {
 				if target.Native, err = agentbox.NativeRuntimeRoute(details); err != nil {
 					return boxTarget{}, err
@@ -117,6 +122,7 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 	}
 	leftover("session holder", steps.holder(ctx, target.Native))
 	leftover("port forwards", steps.forwards(ctx, target.Native))
+	var requestedStop bool
 	switch {
 	case target.Present && target.Running && engineStopDone:
 		result.Notes = append(result.Notes, "container stop: already attempted by the start's own cleanup; not repeated")
@@ -126,9 +132,13 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 		// forwards: their check guards the endpoint removal below.
 		err := steps.stop(ctx, target)
 		var rest *agentbox.ResultLeftover
-		if errors.As(err, &rest) {
+		switch {
+		case err == nil:
+			requestedStop = true
+		case errors.As(err, &rest):
+			requestedStop = true
 			leftover(rest.What, rest.Cause)
-		} else if err != nil {
+		default:
 			result.Notes = append(result.Notes, fmt.Sprintf("container stop: %v", err))
 		}
 	}
@@ -147,12 +157,14 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 	}
 	result.Running = final.Present && final.Running
 	result.ContainerAbsent = target.Absent && final.Absent
+	result.EndingRun = stoppedRunEvidence(target, final, requestedStop)
 	return result, nil
 }
 
 // runBoxStop is the `box stop` command: stopped (exit 0) with its leftovers,
 // or a failure when the container still runs.
 func runBoxStop(ctx context.Context, name string, steps boxStopSteps) error {
+	fact, subscribed := explicitStopLifecycle(ctx, steps.space, name)
 	result, err := stopAgentboxForResult(ctx, steps, false)
 	if err != nil {
 		return err
@@ -164,6 +176,10 @@ func runBoxStop(ctx context.Context, name string, steps boxStopSteps) error {
 		cliNotice(logging.Box, "%v", &missingBoxError{space: steps.space, name: name})
 	} else {
 		cliNotice(logging.Box, "box %s stopped", name)
+	}
+	if subscribed && result.EndingRun.ID != "" {
+		fact.Run, fact.State = result.EndingRun, "stopped"
+		publishLifecycle(ctx, fact)
 	}
 	for _, line := range result.Leftovers {
 		cliWarn(logging.Box, "box %s: still there: %s", name, line)
@@ -213,8 +229,13 @@ func removeStartLeftovers(ctx context.Context, steps boxStopSteps) error {
 // recorded at the container client, and settleStartForResult decides.
 func runStartForResult(ctx context.Context, name string, steps boxStopSteps, attempt func(context.Context) error) error {
 	calls := &container.EngineCalls{}
-	err := attempt(container.WithEngineCalls(ctx, calls))
-	return settleStartForResult(ctx, name, err, calls, steps)
+	capture, publish := bufferLifecycle(ctx)
+	err := attempt(container.WithEngineCalls(capture, calls))
+	err = settleStartForResult(ctx, name, err, calls, steps)
+	if err == nil {
+		publish()
+	}
+	return err
 }
 
 // settleStartForResult decides box start from a read after its one attempt.

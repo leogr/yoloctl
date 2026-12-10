@@ -215,6 +215,7 @@ func registerSpaceOperations(root *cobra.Command) {
 		var outcome *error
 		recordsCompletion := claimWorkerCompletion(cmd.Context())
 		var releaseErr error
+		var publishLifecycleFacts func()
 		release := func() error {
 			if released {
 				return releaseErr
@@ -225,6 +226,9 @@ func registerSpaceOperations(root *cobra.Command) {
 			dryRun := cmd.Flag("dry-run") != nil && cmd.Flag("dry-run").Value.String() == "true"
 			if complete && started && syncRoles && !dryRun {
 				releaseErr = syncNativeChatRolesFn(cmd.Context(), space)
+			}
+			if releaseErr == nil && publishLifecycleFacts != nil {
+				publishLifecycleFacts()
 			}
 			// Completion follows a successful role publication and precedes
 			// the lock release. A failed publication is not a completed run.
@@ -284,7 +288,9 @@ func registerSpaceOperations(root *cobra.Command) {
 		held := func() bool { return !released }
 		// Each operation keeps, per box, the run it expects: what it read or
 		// started, none after its own stop (container.ExpectedRuns).
-		cmd.SetContext(container.WithExpectedRuns(context.WithValue(context.WithValue(previous, spaceReleaseKey{}, release), spaceHeldKey{}, held)))
+		capture, publish := bufferLifecycle(previous)
+		publishLifecycleFacts = publish
+		cmd.SetContext(container.WithExpectedRuns(context.WithValue(context.WithValue(capture, spaceReleaseKey{}, release), spaceHeldKey{}, held)))
 		defer cmd.SetContext(previous)
 		if (words[0] == "box" || words[0] == "attach") && !currentControllerPrincipal(cmd.Context()).Admin() {
 			if err := revalidateOperatorFn(cmd.Context()); err != nil {

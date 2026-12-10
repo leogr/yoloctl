@@ -122,7 +122,7 @@ func setupExistingStartFixture(t *testing.T, drift string) string {
 		for suffix, running := range map[string]bool{".json": false, "-running.json": true} {
 			state := map[string]any{"Status": "exited", "Running": false}
 			if running {
-				state = map[string]any{"Status": "running", "Running": true, "Pid": 4242}
+				state = map[string]any{"Status": "running", "Running": true, "Pid": 4242, "StartedAt": "2026-12-10T00:00:00Z"}
 			}
 			raw, err := json.Marshal([]any{map[string]any{
 				"Id": strings.Repeat("f", 64), "Name": cfg.Name, "Path": command[0], "Args": command[1:], "State": state,
@@ -154,6 +154,7 @@ case "$*" in
     else
       cat "$START_TEST_FIXTURE/same$state.json"
     fi ;;
+  *'sudo test -S '*) test -f "$START_TEST_FIXTURE/holder" ;;
   *'sudo cat'*) cat "$START_TEST_FIXTURE/policy.yaml" ;;
   *'binary=/opt/openshell/bin/openshell-sandbox'*'sha256sum --check --status'*) exit 0 ;;
   *'nerdctl start ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*) touch "$START_TEST_FIXTURE/started" ;;

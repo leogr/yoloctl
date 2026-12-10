@@ -73,7 +73,11 @@ func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy [
 	if err != nil {
 		return err
 	}
-	return inner.Create(ctx, c, policy)
+	if err := inner.Create(ctx, c, policy); err != nil {
+		return err
+	}
+	reportBoxStarted(ctx, c, a.inspector())
+	return nil
 }
 
 func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy []byte) error {
@@ -223,7 +227,11 @@ func (a managedApplier) Restart(ctx context.Context, c *agentbox.Config, policy 
 	if err := a.endSession(ctx, c, sessionEndedByRestart); err != nil {
 		return err
 	}
-	return a.inner.Restart(ctx, c, policy)
+	if err := a.inner.Restart(ctx, c, policy); err != nil {
+		return err
+	}
+	reportBoxStarted(ctx, c, a.inspector())
+	return nil
 }
 
 func (a managedApplier) AddPortForward(ctx context.Context, c *agentbox.Config, pf agentbox.Port) error {

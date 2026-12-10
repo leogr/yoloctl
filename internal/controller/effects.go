@@ -19,23 +19,25 @@ const (
 	EffectWaiting = "waiting"
 	EffectStarted = "started"
 
-	checkpointSetup       byte = 1
-	checkpointBegin       byte = 2
-	checkpointPermit      byte = 3
-	checkpointDeny        byte = 4
-	checkpointFinish      byte = 5
-	checkpointUncertain   byte = 6
-	checkpointAttached    byte = 7
-	checkpointDetached    byte = 8
-	checkpointExpand      byte = 9
-	checkpointProof       byte = 10
-	checkpointComplete    byte = 11
-	checkpointRecorded    byte = 12
-	checkpointImage       byte = 13
-	checkpointAdvisory    byte = 14
-	checkpointNativeNonce byte = 15
-	checkpointPIDAnchor   byte = 16
-	checkpointRetireOp    byte = 17
+	checkpointSetup           byte = 1
+	checkpointBegin           byte = 2
+	checkpointPermit          byte = 3
+	checkpointDeny            byte = 4
+	checkpointFinish          byte = 5
+	checkpointUncertain       byte = 6
+	checkpointAttached        byte = 7
+	checkpointDetached        byte = 8
+	checkpointExpand          byte = 9
+	checkpointProof           byte = 10
+	checkpointComplete        byte = 11
+	checkpointRecorded        byte = 12
+	checkpointImage           byte = 13
+	checkpointAdvisory        byte = 14
+	checkpointNativeNonce     byte = 15
+	checkpointPIDAnchor       byte = 16
+	checkpointRetireOp        byte = 17
+	checkpointSetupLifecycle  byte = 18
+	checkpointFinishLifecycle byte = 19
 )
 
 type effectGateKey struct{}
@@ -151,6 +153,9 @@ func (c *WorkerCheckpoints) RecordDocument(ctx context.Context, d DocumentIntent
 func (c *WorkerCheckpoints) CompleteEffects(ctx context.Context, status int) error {
 	return c.SharedChannel().Complete(ctx, status)
 }
+func (c *WorkerCheckpoints) RecordLifecycle(ctx context.Context, fact LifecycleFact) error {
+	return c.SharedChannel().StageLifecycle(ctx, fact)
+}
 func (c *WorkerCheckpoints) Release() error {
 	err := c.SharedChannel().Release()
 	if errors.Is(err, workercheckpoint.ErrDetached) {
@@ -183,22 +188,46 @@ func decodeStrict(raw []byte, dst any) error {
 	return nil
 }
 
-// readCheckpointBody reads one framed checkpoint payload strictly.
-func readCheckpointBody(file *os.File, dst any) error {
+func readCheckpointBytes(file *os.File) ([]byte, error) {
 	var header [4]byte
 	if _, err := io.ReadFull(file, header[:]); err != nil {
-		return err
+		return nil, err
 	}
 	n := binary.BigEndian.Uint32(header[:])
 	if n == 0 || n > MaxFrame {
-		return errors.New("invalid worker checkpoint size")
+		return nil, errors.New("invalid worker checkpoint size")
 	}
 	raw := make([]byte, n)
 	if _, err := io.ReadFull(file, raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// readCheckpointBody reads one framed checkpoint payload strictly.
+func readCheckpointBody(file *os.File, dst any) error {
+	raw, err := readCheckpointBytes(file)
+	if err != nil {
 		return err
 	}
 	if err := decodeStrict(raw, dst); err != nil {
 		return errors.New("invalid worker checkpoint")
+	}
+	return nil
+}
+
+// readLifecycleCheckpoint consumes the framed optional observations. A
+// refused or undecodable body has no effect on the setup/finish verdict.
+func readLifecycleCheckpoint(ctx context.Context, file *os.File, record LifecycleRecorder) error {
+	raw, err := readCheckpointBytes(file)
+	if err != nil {
+		return err
+	}
+	var facts []LifecycleFact
+	if record != nil && decodeStrict(raw, &facts) == nil {
+		for _, fact := range facts {
+			_ = record(ctx, fact)
+		}
 	}
 	return nil
 }
@@ -297,9 +326,14 @@ func serveWorkerCheckpoints(ctx context.Context, file *os.File, streams Streams)
 			if err != nil {
 				return err
 			}
-		case checkpointSetup:
+		case checkpointSetup, checkpointSetupLifecycle:
 			if released || (streams.BeginEffects != nil && !begun) {
 				return errors.New("invalid worker setup checkpoint")
+			}
+			if message[0] == checkpointSetupLifecycle {
+				if err := readLifecycleCheckpoint(ctx, file, streams.RecordLifecycle); err != nil {
+					return err
+				}
 			}
 			released = true
 			reply := checkpointAttached
@@ -355,7 +389,16 @@ func serveWorkerCheckpoints(ctx context.Context, file *os.File, streams Streams)
 			if _, writeErr := file.Write([]byte{reply}); writeErr != nil {
 				return writeErr
 			}
-		case checkpointFinish:
+		case checkpointFinish, checkpointFinishLifecycle:
+			if message[0] == checkpointFinishLifecycle {
+				var record LifecycleRecorder
+				if !released && (streams.BeginEffects == nil || begun) {
+					record = streams.RecordLifecycle
+				}
+				if err := readLifecycleCheckpoint(ctx, file, record); err != nil {
+					return err
+				}
+			}
 			finished = true
 		case checkpointUncertain:
 			if completed {

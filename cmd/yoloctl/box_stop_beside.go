@@ -50,7 +50,8 @@ func liveBesideSteps(c *container.Client, space, name string) besideSteps {
 			if d.Name != name || d.Labels[agentbox.LabelAgentbox] != name || d.Labels[agentbox.LabelSpace] != space {
 				return boxTarget{}, fmt.Errorf("container %s named %s is not box %s's container in space %s", shortID(d.ID), name, name, space)
 			}
-			return boxTarget{ID: d.ID, Running: d.Running}, nil
+			return boxTarget{ID: d.ID, Present: true, Running: d.Running, Run: container.RunOf(d),
+				RunUncertain: d.AmbiguousTaskStateObserved, RunStopped: d.InactiveTaskFieldsObserved}, nil
 		},
 		stop: func(ctx context.Context, id string) error { return c.StopContainerID(ctx, id, false) },
 	}
@@ -92,6 +93,7 @@ func stopBoxBeside(cmd *cobra.Command, name string, steps besideSteps) (gated bo
 // stopTargetBeside is the busy path's effect and its result: one target, at
 // most one engine stop of it, and a separate final observation.
 func stopTargetBeside(ctx context.Context, name string, steps besideSteps) error {
+	fact, subscribed := explicitStopLifecycle(ctx, steps.space, name)
 	first, err := steps.read(ctx)
 	if err != nil {
 		return err
@@ -139,6 +141,12 @@ func stopTargetBeside(ctx context.Context, name string, steps besideSteps) error
 		cliNotice(logging.Box, "box %s stopped: replacement container %s is not running", name, shortID(current))
 	default:
 		cliNotice(logging.Box, "box %s stopped: container %s was replaced by %s, which is not running", name, shortID(target), shortID(current))
+	}
+	if subscribed {
+		if ending := stoppedRunEvidence(first, final, stopped && engineErr == nil); ending.ID != "" {
+			fact.Run, fact.State = ending, "stopped"
+			publishLifecycle(ctx, fact)
+		}
 	}
 	if engineErr != nil {
 		cliWarn(logging.Box, "box %s: container stop of %s reported: %v", name, shortID(target), engineErr)

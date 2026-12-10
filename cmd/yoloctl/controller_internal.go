@@ -647,6 +647,11 @@ func runControllerWorker(ctx context.Context) error {
 	})
 	ctx = context.WithValue(ctx, controllerAdvisoryKey{}, checkpoints.Advisory)
 	ctx = context.WithValue(ctx, controllerReleaseKey{}, checkpoints.Release)
+	if work.CaptureLifecycle {
+		ctx = controller.WithLifecycleRecorder(ctx, controller.LifecycleCapture{
+			DiskID: spaceenv.Current().DiskID, Record: checkpoints.RecordLifecycle,
+		})
+	}
 	state := &imageWarmState{call: checkpoints.Image, entries: map[string]warmImage{}, enabled: warmingPath(strings.ReplaceAll(work.Request.Method, ".", " ")) || work.Request.Method == "box.edit.apply" || strings.HasPrefix(work.Request.Method, "chat.")}
 	state.imagesEnabled = work.Request.Method != "box.restart"
 	state.probeEnabled = npmProbeMethod(work.Request.Method) && (len(work.Request.Flags["no-autoupdate"]) == 0 || work.Request.Flags["no-autoupdate"][0] != "true")

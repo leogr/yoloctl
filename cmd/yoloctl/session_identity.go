@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -364,7 +365,15 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		cliInfo(logging.Session, "no saved conversation found for %s; starting a new conversation %s", missing, rec.Assigned.ID)
 	}
 	startErr := start(argv, token)
-	return errors.Join(startErr, l.settle(ctx, c, generation, token, startErr))
+	err = errors.Join(startErr, l.settle(ctx, c, generation, token, startErr))
+	if err == nil && rec.Launch.State == agentsession.StateLaunched && controller.LifecycleCaptureFrom(ctx).Record != nil {
+		mode := kind
+		if kind == agentsession.KindAssign {
+			mode = "new"
+		}
+		reportSessionStarted(ctx, c, cfg, token, rec.Launch.Holder, generation, mode)
+	}
+	return err
 }
 
 // settle binds or closes the dispatched launch from same-token evidence, and
