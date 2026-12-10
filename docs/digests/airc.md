@@ -58,18 +58,14 @@ without IRC registration/worker. Reserved UUID/name/size/digest metadata survive
 history/named reads. Neither metadata nor `.png` proves image type, clipboard
 behavior or native UI validation. [19](#source-19)
 
-[FACT] An enrolled box has one client store, `/home/sandbox/.local/state/airc`
-(`features.ManagedAIRCStateDir`, container layer). The recipe installs
-`/usr/local/lib/airc/bin/airc` after the revision guard and puts its folder
-before `/usr/local/bin` on PATH. With the member `YOLOCTL_CHAT_CONFIG` and no
-`--state-dir` before the first `--`, it adds `--state-dir` for that store;
-otherwise it runs the pinned client as called. Arguments and environment pass
-unchanged, so OpenCode (whose `XDG_STATE_HOME` is in its shared account folder)
-reaches the controller's worker and a receiver keeps `XDG_STATE_HOME`. Every
-chat box gets a new image name. A running session still attaches, but a new
-agent session on the old image is refused until the box is recreated, on
-Claude and Codex boxes too, whose store was already right; only OpenCode
-needs the new image for chat to work. [28](#source-28) [29](#source-29) [30](#source-30)
+[FACT] The chat feature declares a writable `/var/lib/yoloctl/box-data/airc`
+store and a read-only member bind. The AIRC launcher chooses the same store as
+the controller and OpenCode delivery from the projected `YOLOCTL_CHAT_CONFIG`.
+A legacy runtime still uses its original `/home/sandbox/.local/state/airc`
+directory. The launcher passes other arguments and the environment through,
+including an explicit `--state-dir` before the first `--` and the receiver's
+arguments after it. The selected store is independent of OpenCode's shared
+`XDG_STATE_HOME`. [28](#source-28) [29](#source-29) [30](#source-30)
 
 [FACT] Agentless `session_command` keeps ordered argv, no shell expansion;
 real agents, empty executables and NUL bytes are refused. Inspect/copy/set/reuse
@@ -105,14 +101,14 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L69) — `aircInstallDockerfile` and source download.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L91) — feature registry; `Lookup` and `removedFeatures` at L286–L321.
+1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L72) — `aircInstallDockerfile` and source download.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L95) — feature registry; `Lookup` and `removedFeatures` at L286–L321.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
-5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L111) — `SessionCommand`; `Config.Validate` at L570.
+5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L112) — `SessionCommand`; `Config.Validate` at L570.
 6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L342) — `ensureAgentSession`; `resolveSessionArgv` at L793.
 7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L793) — `resolveSessionArgv` for agentless commands and login-shell fallback.
-8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L669) — `runSet` command replacement.
+8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L672) — `runSet` command replacement.
 9. <a id="source-9"></a> [cmd/yoloctl/airc_test.go](../../cmd/yoloctl/airc_test.go#L13) — persistence, copy, set/clear and inspect regressions.
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
 11. <a id="source-11"></a> [scripts/smoke/airc.sh](../../scripts/smoke/airc.sh#L1) — isolated deployment.
@@ -137,6 +133,6 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
 27. <a id="source-27"></a> [AIRC v0.3.0 store](https://github.com/leogr/airc/blob/79e72428a691beb627c8d18c85f12d07dc8cb22f/src/store.rs#L91-L131) — transactional schema upgrades through 7 and newer-schema refusal.
-28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L48) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L104-L111.
+28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L51) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L104-L111.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L206-L292) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L284-L307) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.

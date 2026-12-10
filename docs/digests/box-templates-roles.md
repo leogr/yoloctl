@@ -50,7 +50,8 @@ IDs under the native space lock. The private room record stores the role apart
 from participant bootstrap and keeps the ACL generation unchanged. An absent
 container does not bar assignment after the server proves the ACL. Each member
 reads its own active roles in the read-only member bind at
-`/run/yoloctl/chat/member/channel-roles.json`. `box role show` distinguishes the
+`/var/lib/yoloctl/box-data/chat-member/channel-roles.json`, or the legacy
+member directory until migration. `box role show` distinguishes the
 channel assignment from the default role and reports delivery. A saved role
 with pending delivery can be repaired by `chat ensure`. Removing membership
 clears the affected role and leaves other channel assignments in place.
@@ -68,14 +69,14 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 2. <a id="source-2"></a> [Whole-item publication](../../internal/boxtemplate/publish.go#L19).
 3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L29).
 4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L145).
-5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L319).
-6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1979).
+5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L322).
+6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1985).
 7. <a id="source-7"></a> [Default role mount and startup prompt](../../internal/agentbox/skills.go#L113).
 8. <a id="source-8"></a> [Role-aware profile prompt](../../cmd/yoloctl/agent_prompt.go#L9).
 9. <a id="source-9"></a> [Exact channel role assignment](../../cmd/yoloctl/box_role.go#L194).
-10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L195).
+10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L202).
 11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L204).
 12. <a id="source-12"></a> [Guest chat service reads the room](../../internal/vmguest/chat_service_linux.go#L83).
 13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L26).
-14. <a id="source-14"></a> [Channel role lifecycle test](../../internal/managedchat/channel_roles_test.go#L15).
+14. <a id="source-14"></a> [Channel role lifecycle test](../../internal/managedchat/channel_roles_test.go#L14).
 15. <a id="source-15"></a> [Operator preset](../../cmd/yoloctl/agentbox_operator.go#L16).

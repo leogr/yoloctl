@@ -106,6 +106,17 @@ operation error. An interrupted replacement image build ends the upgrade
 without a retry prompt. A later explicit invocation reads state again.
 [2](#source-2)
 
+[FACT] The chat data migration has a separate consent batch. The host uses
+the selected controller to inspect the room, exact declarations and legacy
+runtime binds before approving a VM replacement. It lists existing containers
+and already-absent participants separately. A same-disk retry uses the
+approved identities. The native worker retires the exact old runtime or
+uses authoritative absence, moves the legacy member directory without
+replacing the destination, and creates a fresh AIRC store. Running boxes
+are restored and stopped or already-absent boxes remain stopped. Membership,
+credentials and server history are kept. [18](#source-18) [19](#source-19)
+[20](#source-20)
+
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`.
@@ -125,3 +136,6 @@ without a retry prompt. A later explicit invocation reads state again.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
 16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L520-L522) — `chatServerRecreateNotice`, added by `spaceUpgradeEffects` (L550) to a chat server row whose action is recreate; `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt` in space_upgrade_test.go; verified at `4e694ee3` and accompanying changes.
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L221-L240) — `classifySpaceUpgradeBox`; the outstanding line at L381-L383 and L452, the row's sentence at L511-L513; `TestSpaceUpgradeRowOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
+18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L24).
+19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).
+20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L19).

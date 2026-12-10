@@ -118,6 +118,13 @@ func offerSpaceUpgradeVMRecreate(cmd *cobra.Command, space string) (bool, spaceU
 	}
 	switch consent {
 	case upgradeAccepted:
+		if _, err := prepareChatDataUpgrade(cmd, boot); err != nil {
+			if errors.Is(err, errChatDataUpgradeDeclined) {
+				result.declined = append(result.declined, fmt.Sprintf(line, "chat data migration declined"))
+				return false, result, err
+			}
+			return false, result, err
+		}
 		return true, result, recreateCompatibleSpace(cmd, boot)
 	case upgradeDeclined:
 		result.declined = append(result.declined, fmt.Sprintf(line, "declined"))

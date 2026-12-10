@@ -53,7 +53,7 @@ versions are pinned. The smoke's existence does not establish a live pass.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L213-L245) — `pypi`, `pip` and `python-3.12` definitions.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L218-L250) — `pypi`, `pip` and `python-3.12` definitions.
 2. <a id="source-2"></a> [internal/features/pip.go](../../internal/features/pip.go#L12-L28) — `pipInstallDockerfile` validation, launchers and writable directories.
 3. <a id="source-3"></a> [assets/containers/agentbox/Dockerfile](../../assets/containers/agentbox/Dockerfile#L58-L67) — Python PPA, venv package, ensurepip and default aliases.
 4. <a id="source-4"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L28-L46) — UID/GID and home ownership alignment.
@@ -65,4 +65,4 @@ versions are pinned. The smoke's existence does not establish a live pass.
 10. <a id="source-10"></a> [internal/agentboximage/composed_test.go](../../internal/agentboximage/composed_test.go#L204) — `TestComposedImageRef_PipEnvironmentChangesImage`.
 11. <a id="source-11"></a> [internal/features/features_test.go](../../internal/features/features_test.go#L135) — `TestPipEnvironmentIncludesPyPIWithoutChangingPolicyOnlyFeature`.
 12. <a id="source-12"></a> [pip user installs](https://pip.pypa.io/en/stable/user_guide/#user-installs) — pip 26.2.1 user scheme and virtualenv restrictions.
-13. <a id="source-13"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L150) — `TestPolicyBinaryAttribution` independent pip binary assertions.
+13. <a id="source-13"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L152) — `TestPolicyBinaryAttribution` independent pip binary assertions.

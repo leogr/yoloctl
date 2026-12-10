@@ -45,7 +45,13 @@ Firecracker, whether it uses this build's default VM image; on Lima, whether
 its container stack and chat provisioning use this build's pins. Other Lima template changes are
 not detectable and are reported as such. When the VM does not match, upgrade
 shows why and asks before running space recreate (with --update-vm-image on
-Firecracker); the box review then continues on the new VM.`,
+Firecracker); the box review then continues on the new VM.
+
+An older chat participant's member identity and room history survive the
+one-time data mount upgrade. The command separately asks before retiring the
+listed containers or moving their native chat folders. The first replacement
+loses tools and files stored only in the container, including local AIRC joins,
+cursors and pending deliveries. Resolve pending deliveries before consenting.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: hostControllerLifecycle("upgrade"),
 	}
@@ -117,6 +123,13 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 	}
 	if migrated {
 		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
+	}
+	if err := applySpaceChatDataUpgrade(cmd, boot); err != nil {
+		if errors.Is(err, errChatDataUpgradeDeclined) {
+			cliNotice(logging.Host, "Chat data migration left as you chose; run space upgrade when ready.")
+			return nil
+		}
+		return err
 	}
 	cliNotice(logging.Host, "Checking which boxes in %s need action.", boot.Name)
 	cliLog(slog.LevelDebug, logging.Host, "Selected controller build %s for space %s", boot.Bundle, boot.Name)

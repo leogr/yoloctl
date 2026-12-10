@@ -9,7 +9,10 @@ An enrolled box discovers its config through `YOLOCTL_CHAT_CONFIG`.
 New participant boxes keep AIRC's named store under
 `/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store.
 Destroying the box with either manifest option removes the store and revokes
-membership. A kept manifest can be started and enrolled again.
+membership. A kept manifest can be started and enrolled again. A legacy box
+gets an empty local AIRC store on the first consented `space upgrade`.
+Finish pending deliveries before the upgrade, then reconnect, join the
+channels you need and arm a listener again.
 
 ## Are you in it?
 

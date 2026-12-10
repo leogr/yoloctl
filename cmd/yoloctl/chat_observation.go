@@ -144,5 +144,17 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 	if result.Members == nil && len(room.Members) != 0 {
 		result.Members = chatStatusFromRoom(room).Members
 	}
+	if room.Prepared && room.RuntimeEnabled {
+		for i, m := range room.Members {
+			if m.Revoked {
+				continue
+			}
+			mounted, err := store.UsesBoxData(room, m)
+			if err != nil {
+				return managedchat.Status{}, err
+			}
+			result.Members[i].BoxDataProjection = mounted
+		}
+	}
 	return finishChatRuntimeObservation(runtime, result), nil
 }

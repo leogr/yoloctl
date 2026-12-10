@@ -39,10 +39,10 @@ exercise archive delivery. The smoke also checks local refusal of a newer
 
 ## Sources
 
-1. <a id="source-1"></a> [Go feature](../../internal/features/features.go#L133) — install fragment, description and `GOTOOLCHAIN=local`.
+1. <a id="source-1"></a> [Go feature](../../internal/features/features.go#L138) — install fragment, description and `GOTOOLCHAIN=local`.
 2. <a id="source-2"></a> [Go modules capability](../../internal/capabilities/capabilities.go#L274) — `network.go-modules` endpoints and binary.
 3. <a id="source-3"></a> [Policy golden](../../internal/agentbox/testdata/policy_golden/go-modules.yaml#L30) — rendered `go-modules` grant.
 4. <a id="source-4"></a> [Symlink cross-check](../../internal/features/symlink_test.go#L1) — `TestNoCapabilityGrantsAFeatureSymlink`, `TestGoFeatureKeepsItsToolchainAndGrantsTheRealBinary`.
 5. <a id="source-5"></a> [Go smoke](../../scripts/smoke/go-modules.sh#L1) — module download, local toolchain and attributed denial.
-6. <a id="source-6"></a> [Policy drift](../../internal/agentbox/diff.go#L107) — byte-equal policy comparison restarts on change.
+6. <a id="source-6"></a> [Policy drift](../../internal/agentbox/diff.go#L108) — byte-equal policy comparison restarts on change.
 7. <a id="source-7"></a> [Pinned binary attribution](../../third_party/openshell/sandbox-policy-0.1.10.rego#L144-L172) — exact executable and ancestor matching.

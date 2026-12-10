@@ -57,4 +57,4 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
 13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L886-L895) — `settleManagedReconcile`.
-14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L330) — `ChatClientPaths`.
+14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L338) — `ChatClientPaths`.

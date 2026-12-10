@@ -34,11 +34,10 @@ sessions and agent settings therefore use the account mount. Temporary files
 under `/tmp/opencode` are disposable. Import copies only the entire credential
 file, including all stored providers; it does not copy host configuration.
 [1](#source-1) [11](#source-11) [12](#source-12) [13](#source-13) [23](#source-23)
-AIRC's default store would follow that `XDG_STATE_HOME` into the shared leaf.
-In an enrolled box the chat feature's `airc` launcher names the box-local
-`/home/sandbox/.local/state/airc` instead, the store the controller's connect
-uses. An OpenCode box created before the launcher needs a rebuild and
-recreation. [30](#source-30)
+The enrolled box's AIRC launcher and OpenCode delivery use the store selected
+by its managed chat projection. Migrated and new participant boxes use
+`/var/lib/yoloctl/box-data/airc`. Existing legacy participants use their original
+box-local store until the consented upgrade. [30](#source-30)
 
 [FACT] Image composition creates OpenCode's `.local` and `.local/share`
 parents with sandbox ownership. Bare exec can create `.local/state`. The smoke
@@ -118,8 +117,8 @@ categories to Chat Participants and Details.
 23. <a id="source-23"></a> [Upstream database path](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/database/database.ts#L53) — SQLite under data.
 24. <a id="source-24"></a> [Upstream dependency bootstrap](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/config/config.ts#L452) — background plugin-SDK installation.
 25. <a id="source-25"></a> [Upstream npm service](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm.ts#L80) — Arborist, script suppression, package resolution and dependency installation.
-26. <a id="source-26"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L474) — REST configuration and encoded slash permission.
+26. <a id="source-26"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — REST configuration and encoded slash permission.
 27. <a id="source-27"></a> [Upstream npm configuration](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm-config.ts#L13) — environment and npm settings.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
-30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L48) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
+30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L51) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.

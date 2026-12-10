@@ -99,11 +99,11 @@ governs registry dial, TLS and response reads. [21](#source-21)
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L37) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L76-L80) — `NPMGlobalPrefix`, the box user's prefix.
-3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L118-L137) — `AgentNpmPackage`.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L80-L84) — `NPMGlobalPrefix`, the box user's prefix.
+3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L128-L147) — `AgentNpmPackage`.
 4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L31-L62) — `RuntimeFeatures`.
 5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L134) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
-6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L397-L462) — `renderDockerfile`.
+6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L402-L467) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L150) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
 8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L112-L189) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
 9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L115-L170) — `nativeInstallArgs` uses the shared exec builder.

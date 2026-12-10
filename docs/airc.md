@@ -610,6 +610,22 @@ and HTTPS for artifacts, including the intended trust behavior.
 
 ## Maintenance and validation
 
+Legacy participants move their chat data with `yoloctl space upgrade SPACE`.
+Review any VM replacement and the chat migration batch in a terminal.
+A Firecracker VM replacement selects the new image. A Lima VM replacement
+provisions a fresh VM with the current chat profile. Both keep the data disk.
+
+Confirm the participant batch before replacement. The list distinguishes
+boxes that still have a container from participants whose container is already
+absent. Reconcile any outstanding local deliveries before confirming. The
+first replacement discards container-only tools and files, including local
+AIRC joins, cursors and pending deliveries. The same room, credentials and
+server history are kept. Previously absent or stopped boxes stay stopped.
+Start a stopped box explicitly. Bring its named client back, join the channels
+you need beyond the default and arm its delivery listener. Later box
+recreation keeps the mounted store.
+
+
 Image builds download the published AIRC release archive for the build
 architecture (`airc-linux-amd64.tar.gz` or `airc-linux-arm64.tar.gz`) from
 GitHub, verify the SHA-256 recorded in

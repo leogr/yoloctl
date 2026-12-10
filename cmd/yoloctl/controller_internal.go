@@ -67,6 +67,7 @@ var controllerOperations = map[string]controller.Operation{
 	"chat.stream":           {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.status":           {BoxAllowed: true},
 	chatMigrateMethod:       {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat | controller.FootprintBox | controller.FootprintPorts},
+	chatDataUpgradeMethod:   {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat | controller.FootprintBox | controller.FootprintPorts | controller.FootprintImages},
 	"chat.ensure":           {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat | controller.FootprintBox | controller.FootprintImages | controller.FootprintPorts},
 	"chat.enroll":           {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat | controller.FootprintBox | controller.FootprintImages | controller.FootprintPorts},
 	"chat.revoke":           {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat | controller.FootprintBox | controller.FootprintImages | controller.FootprintPorts},
@@ -856,6 +857,9 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 	}
 	if work.Request.Method == chatMigrateMethod {
 		return runControllerChatMigration(ctx, work.Request, os.Stdout, os.Stderr)
+	}
+	if work.Request.Method == chatDataUpgradeMethod {
+		return runControllerChatDataUpgrade(ctx, work.Request, os.Stderr)
 	}
 	if handled, err := runControllerChatRuntime(ctx, work.Request, os.Stdout, os.Stderr); handled {
 		return err

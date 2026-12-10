@@ -90,12 +90,12 @@ boxes change only through an explicit rebuild/recreate.
 20. <a id="source-20"></a> [Composed identity](../../internal/agentboximage/composed.go#L79) — hash inputs; an existing tag is reused at L118-L123.
 21. <a id="source-21"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L171) — `runRebuild`.
 22. <a id="source-22"></a> [Refresh notice](../../cmd/yoloctl/image.go#L126).
-23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L2773-L2793).
+23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L2785-L2805).
 24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
 25. <a id="source-25"></a> [Pinned AIRC verifier](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/Cargo.lock#L1403-L1412) — rustls-webpki version/checksum.
 26. <a id="source-26"></a> [Pinned AIRC roots](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/Cargo.lock#L2073-L2080) — webpki-roots version/checksum.
 27. <a id="source-27"></a> [Pinned distrust controls](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.
-28. <a id="source-28"></a> [AIRC installer](../../internal/features/airc.go#L69-L116) — selected manifest, verified archive and locked build.
+28. <a id="source-28"></a> [AIRC installer](../../internal/features/airc.go#L72-L119) — selected manifest, verified archive and locked build.
 29. <a id="source-29"></a> [Composed identity](../../internal/agentboximage/composed.go#L48-L86) — feature Dockerfile hashing and create/recreate selection.
 30. <a id="source-30"></a> [OpenShell CA environment patch](../../third_party/openshell/patches/0008-cargo-ca-bundle.patch#L5-L50) — `CARGO_HTTP_CAINFO` in `TLS_ENVIRONMENT_VARIABLES` and `tls_env_vars`, and the child environment regression.
 31. <a id="source-31"></a> [OpenShell process environment](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/process.rs#L289-L334) — `compose_canonical_process_environment`: `tls_env_vars_for_mode` at L320 (override or fill-missing).

@@ -191,12 +191,12 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 28. <a id="source-28"></a> [Browser reply relay](browser-reply.md) — the reply check and relay.
 29. <a id="source-29"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L21) — verify and publish the companion programs; `readPair` in pair.go requires the reporter, and `TestBrowserBoundSetFromBeforeTheReporter` covers an older bound set.
 30. <a id="source-30"></a> [browser.go](../../internal/agentbox/browser.go#L87-L107) — shared mount selection and runtime verification.
-31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L223) — browser mount recreation reason and ordinary diff.
+31. <a id="source-31"></a> [diff.go](../../internal/agentbox/diff.go#L224) — browser mount recreation reason and ordinary diff.
 32. <a id="source-32"></a> [openshell_creation.go](../../internal/agentbox/openshell_creation.go#L53) — replacement preflight.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L118) — fixed socket and shim request.
 34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L71) — bound-set verification and holder compatibility.
-35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L550) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L142, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L562.
-36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L314-L321) — report the resolved policy, creation preview or error.
+35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L570) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L142, `printDryRun` in agentbox_reconcile.go L219 and `resolveDrift` in boxstate.go L562.
+36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L316-L323) — report the resolved policy, creation preview or error.
 37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
 38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.
 39. <a id="source-39"></a> [Chat launch choice](../../cmd/yoloctl/chat_stream.go#L127-L173) — `managedChatConnection.clientArgv` and `missingChatClientLaunch`; verified at `4e694ee3` and accompanying changes.

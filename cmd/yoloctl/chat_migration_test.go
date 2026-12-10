@@ -174,6 +174,10 @@ func TestSpaceUpgradeReportsBoxReviewAndKeepsBuildInDebug(t *testing.T) {
 			_, err := io.WriteString(streams.Out, "false")
 			return err
 		}
+		if req.Method == "chat.status" {
+			_, err := io.WriteString(streams.Out, "{}")
+			return err
+		}
 		return stop
 	}
 	diskWarningCall = func(context.Context, *spaceconfig.Bootstrap, controller.Request, controller.ClientIO) error {
@@ -183,7 +187,7 @@ func TestSpaceUpgradeReportsBoxReviewAndKeepsBuildInDebug(t *testing.T) {
 	cmd.SetContext(t.Context())
 	const bundle = "0123456789abcdef0123456789abcdef"
 	err := finishSpaceUpgrade(cmd, &spaceconfig.Bootstrap{Name: "work", Bundle: bundle}, spaceUpgradeVMResult{})
-	if !errors.Is(err, stop) || !slices.Equal(calls, []string{chatMigrateMethod, "box.inventory"}) {
+	if !errors.Is(err, stop) || !slices.Equal(calls, []string{chatMigrateMethod, "chat.status", "box.inventory"}) {
 		t.Fatalf("box review call sequence = %v, error %v", calls, err)
 	}
 	records := readCLIRecords(t, wire)

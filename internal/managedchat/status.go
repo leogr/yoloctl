@@ -30,13 +30,14 @@ type ServerStatus struct {
 }
 
 type MemberStatus struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	BoxID           string `json:"box_id"`
-	Revoked         bool   `json:"revoked"`
-	Bound           bool   `json:"bound"`
-	RecreatePending bool   `json:"recreate_pending"`
-	Reason          string `json:"reason,omitempty"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	BoxID             string `json:"box_id"`
+	Revoked           bool   `json:"revoked"`
+	Bound             bool   `json:"bound"`
+	RecreatePending   bool   `json:"recreate_pending"`
+	BoxDataProjection bool   `json:"box_data_projection,omitempty"`
+	Reason            string `json:"reason,omitempty"`
 }
 
 // AttachTarget is observational. Its identities must be revalidated inside

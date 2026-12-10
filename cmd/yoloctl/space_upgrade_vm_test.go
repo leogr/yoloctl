@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/aircrelease"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
@@ -125,6 +126,16 @@ func TestSpaceUpgradeVMReplacementUsesTheExistingSelections(t *testing.T) {
 // Only an explicit yes runs the ordinary recreate; a no is a decline; no
 // terminal, EOF or another answer leave it outstanding.
 func TestSpaceUpgradeVMRecreateConsent(t *testing.T) {
+	previousControllerView := callControllerView
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		if req.Method != "chat.status" {
+			t.Fatalf("unexpected migration preflight: %s", req.Method)
+		}
+		_, err := io.WriteString(streams.Out, "{}")
+		return err
+	}
+	t.Cleanup(func() { callControllerView = previousControllerView })
+
 	for _, tc := range []struct {
 		name               string
 		interactive        bool
@@ -269,6 +280,16 @@ func TestSpaceUpgradeVMResultExitStatus(t *testing.T) {
 // yes runs the recreate and continues with the repaired-upgrade box review; a
 // no continues with the ordinary controller update.
 func TestSpaceUpgradeAsksAboutTheVMBeforeTheControllerUpdate(t *testing.T) {
+	previousControllerView := callControllerView
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		if req.Method != "chat.status" {
+			t.Fatalf("unexpected migration preflight: %s", req.Method)
+		}
+		_, err := io.WriteString(streams.Out, "{}")
+		return err
+	}
+	t.Cleanup(func() { callControllerView = previousControllerView })
+
 	for _, answer := range []string{"y\n", "n\n"} {
 		t.Run(strings.TrimSpace(answer), func(t *testing.T) {
 			shortYoloctlHome(t)

@@ -110,6 +110,11 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 	if !yes {
 		return cause
 	}
+	if cmd.Name() == "upgrade" {
+		if _, err := prepareChatDataUpgrade(cmd, boot); err != nil {
+			return err
+		}
+	}
 	return recreateCompatibleSpace(cmd, boot)
 }
 func commandNeedsVMCompatibility(cmd *cobra.Command) bool {

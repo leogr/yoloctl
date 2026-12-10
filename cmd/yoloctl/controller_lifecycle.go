@@ -110,6 +110,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					return asUserError(err)
 				}
 				repaired, err := prepareCommandVMCompatibility(cmd, space)
+				if errors.Is(err, errChatDataUpgradeDeclined) {
+					return nil
+				}
 				if err != nil {
 					return err
 				}
@@ -121,6 +124,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					// recreation before the controller update; the recreate deploys
 					// this build, so the box review continues on the new VM.
 					recreated, result, err := offerSpaceUpgradeVMRecreate(cmd, space)
+					if errors.Is(err, errChatDataUpgradeDeclined) {
+						return nil
+					}
 					if err != nil {
 						return err
 					}
@@ -169,6 +175,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					}
 					release() // approved recreation owns its own lifecycle lock
 					if err := offerSpaceVMRecreate(cmd, boot, err); err != nil || !upgrade {
+						if errors.Is(err, errChatDataUpgradeDeclined) {
+							return nil
+						}
 						return err
 					}
 					return finishRepairedSpaceUpgrade(cmd, space)

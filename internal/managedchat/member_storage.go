@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -29,6 +30,12 @@ func memberOwner(r *Room, m Member) []byte {
 
 func (s Store) boxData() boxdata.Storage {
 	return boxdata.Storage{Disk: s.Disk, UID: s.UID, GID: s.GID}
+}
+
+// UsesBoxData reports the active membership's verified storage selection.
+func (s Store) UsesBoxData(r *Room, m Member) (bool, error) {
+	rel, err := s.memberRelative(r, m)
+	return strings.HasPrefix(rel, layout.BoxDataRoot+"/"), err
 }
 
 func (s Store) memberRelative(r *Room, m Member) (string, error) {

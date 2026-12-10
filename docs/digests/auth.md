@@ -97,7 +97,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L129-L424) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L81) — authoritative consumer matching.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L222) — show, edit, deletion, secret commands.
-8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L216-L249) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
+8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L217-L250) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L236) — native import and profile digest validation.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L226) — caller secret capture and local editor.
 
@@ -111,5 +111,5 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L1) — same primary state path, native status format and explicit optional AWS injection.
 16. <a id="source-16"></a> [cmd/yoloctl/secret_prompt_unix.go](../../cmd/yoloctl/secret_prompt_unix.go#L22) — `readHiddenLine`: echo off before the prompt, a polled read with nothing left reading after cancellation, settings restored on every return.
 17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L147) — private bootstrap and literal precedence in `bootstrapForCreated`.
-18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L81) — private entry inheritance with only its key in argv.
+18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L82) — private entry inheritance with only its key in argv.
 19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — Feature defaults and account-map precedence.

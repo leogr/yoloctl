@@ -94,7 +94,7 @@ covered by them. [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Create](../../internal/agentbox/openshell_create_linux.go#L156-L374) — `reserve`, `create`, `prepare`, `start` and `cleanup`; `selectFreshGeneration` publishes `current.json` last (internal/openshell/generation_write_linux.go L137–L177).
+1. <a id="source-1"></a> [Create](../../internal/agentbox/openshell_create_linux.go#L159-L377) — `reserve`, `create`, `prepare`, `start` and `cleanup`; `selectFreshGeneration` publishes `current.json` last (internal/openshell/generation_write_linux.go L137–L177).
 2. <a id="source-2"></a> [Typed read](../../internal/agentbox/openshell_selection.go#L13-L33) — `NoRuntimeSelection`, `runtimeSelectionError`, used by `inspectOpenShellRuntime` (openshell_native_linux.go L106).
 3. <a id="source-3"></a> [Folder admission](../../internal/openshell/abandoned_first_start_linux.go#L28-L329) — `AdmitAbandonedFirstStart`, `verify`, `preparationOnly`, `Verify` and `unchanged` (L247–L293), `RemoveAfterContainerRemoval`.
 4. <a id="source-4"></a> [Agentbox route](../../internal/agentbox/openshell_abandoned_linux.go#L32-L542) — `abandonedFirstStartEnv`, `openAbandonedSocket`, `nativeSocketDirectory.Check`, `admitAbandonedFirstStart`, `nativeBoxContainer`, `abandonedFirstStartContainer`, `abandonedFirstStartRefusal`, `prepareAbandonedFirstStartRemoval`, `prepareSelectionPlainRemoval`, `abandonedPlainIdentity`, `prepareNativePlainRemoval`, `describeAbandonedRemovalFailure`; chosen in `prepareNativeContainerRemoval` (openshell_remove_linux.go L38, L46).

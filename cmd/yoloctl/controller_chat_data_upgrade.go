@@ -1,0 +1,196 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spacelock"
+)
+
+func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, notice io.Writer) (result error) {
+	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 0 || req.View || req.Terminal || req.Session != nil {
+		return errors.New("chat data migration requires the host space upgrade")
+	}
+	var plan chatDataUpgradePlan
+	if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &plan, managedchat.MaxDocument); err != nil {
+		return err
+	}
+	unlock, err := spacelock.Acquire(ctx, req.Space, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	defer completeBeforeUnlock(ctx, &result, nil)
+	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+		return err
+	}
+	store, err := controller.NativeChatStore()
+	if err != nil {
+		return err
+	}
+	room, err := store.Load()
+	if err != nil {
+		return err
+	}
+	if plan.Disk != store.DiskID || room.ID != plan.Room || !room.Prepared || !room.RuntimeEnabled {
+		return errors.New("chat room or disk changed since migration consent")
+	}
+	if err := store.Verify(room); err != nil {
+		return err
+	}
+	boxes, err := newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
+	if err != nil {
+		return err
+	}
+	inventory, err := chatInventory(boxes)
+	if err != nil {
+		return err
+	}
+	client := newChatRuntimeClient(req.Space, notice)
+	actual := make(map[string]*container.Details, len(plan.Targets))
+	members := make(map[string]managedchat.Member, len(plan.Targets))
+	cfgs := make(map[string]*agentbox.Config, len(plan.Targets))
+	var scope footprint
+	scope.write(chatDomain, boxResource(room.Server.Name))
+	for _, target := range plan.Targets {
+		if _, ok := members[target.Box]; ok || validateAgentboxName(target.Box) != nil ||
+			layout.ValidateIdentity(target.Member) != nil || inventory.Declarations[target.Box] != target.BoxID {
+			return errors.New("chat data upgrade targets differ from the current box declarations")
+		}
+		member, err := room.RevokeTarget(target.Member)
+		if err != nil || member.Revoked || member.Name != target.Box || member.BoxID != target.BoxID {
+			return errors.New("chat membership changed since migration consent; inspect the room before retrying")
+		}
+		cfg, err := agentbox.Load(req.Space, target.Box)
+		if err != nil {
+			return err
+		}
+		if cfg.ID != target.BoxID {
+			return errors.New("chat data upgrade found a replaced box declaration")
+		}
+		cfgs[target.Box], members[target.Box] = cfg, member
+		if inventory.Runtime[target.Box] {
+			details, err := client.Inspect(ctx, target.Box)
+			if err != nil {
+				return fmt.Errorf("inspect box %s before migration: %w", target.Box, err)
+			}
+			if details == nil {
+				return fmt.Errorf("box %s runtime inspection returned no evidence before migration", target.Box)
+			}
+			if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
+				return err
+			}
+			_, state := agentbox.ChatClientPaths(cfg)
+			if state != managedchat.ClientDataMount {
+				if details.ID != target.Container || details.Running != target.Running {
+					return fmt.Errorf("box %s runtime changed since migration consent; inspect it before resuming the upgrade", target.Box)
+				}
+				actual[target.Box] = details
+			}
+		}
+		boxLifecycleFootprint(ctx, req.Space, target.Box, boxRequest{}, &scope)
+	}
+	if ctx.Value(warmKey{}) != nil {
+		for _, target := range plan.Targets {
+			if target.Running && (actual[target.Box] != nil || !inventory.Runtime[target.Box]) {
+				cfg := cfgs[target.Box]
+				if err := warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
+					return fmt.Errorf("prepare replacement for %s: %w", target.Box, err)
+				}
+			}
+		}
+	}
+	if err := controller.BeginScopedEffects(ctx, scope.intent("")); err != nil {
+		return err
+	}
+	for _, target := range plan.Targets {
+		details, cfg := actual[target.Box], cfgs[target.Box]
+		if details == nil && inventory.Runtime[target.Box] {
+			continue // already replaced and verified
+		}
+		if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], target, cfg, details, notice); err != nil {
+			return fmt.Errorf("migrate chat data for box %s: %w", target.Box, err)
+		}
+	}
+	return nil
+}
+
+func migrateOneChatDataBox(ctx context.Context, client *container.Client, store managedchat.Store, room *managedchat.Room, member managedchat.Member, target chatDataUpgradeTarget, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {
+	lock, err := lockSessionBoxFn(cfg.Space, cfg.Name)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	if old != nil {
+		if err := retireChatDataRuntime(ctx, client, cfg, old, notice); err != nil {
+			return err
+		}
+	}
+	// The initial complete inventory proved absence or the exact old
+	// container has just been removed. Recheck before exposing new files.
+	if observed, err := client.Inspect(ctx, cfg.Name); !isContainerGone(err) || observed != nil {
+		if err != nil {
+			return fmt.Errorf("verify retirement before moving the legacy projection: %w", err)
+		}
+		return errors.New("a container still occupies the migrating box name")
+	}
+	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+		return err
+	}
+	if err := store.MoveLegacyProjection(room, member); err != nil {
+		return err
+	}
+	if target.Running {
+		_, err := reconcileManaged(agentbox.WithChatRecreate(ctx), lock, client, cfg, notice)
+		return err
+	}
+	return nil
+}
+
+func retireChatDataRuntime(ctx context.Context, client *container.Client, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {
+	ctx = container.WithExpectedRuns(ctx)
+	if old.Running {
+		container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(old))
+	}
+	applier := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+	removal, native, err := applier.PrepareNativeContainerRemoval(ctx, cfg.Name, false)
+	if err != nil {
+		return agentbox.DescribeBoxRemovalAdmission(err)
+	}
+	if native {
+		if removal == nil {
+			return errors.New("native migration lacks prepared container removal")
+		}
+		if removal.ContainerID() != old.ID {
+			return errors.Join(errors.New("legacy runtime changed before migration retirement"), removal.Close())
+		}
+		prefix := func(ctx context.Context) error {
+			m := managedApplier{client: client}
+			if err := m.endNativeReplacementSession(ctx, cfg); err != nil {
+				return err
+			}
+			return agentbox.WithdrawNativeForwards(ctx, client, cfg.Name)
+		}
+		return completeNativeReplacement(ctx, removal, prefix, func(context.Context) error { return nil })
+	}
+	if err := stopAgentboxRuntime(ctx, client, cfg.Space, cfg.Name, notice); err != nil {
+		return err
+	}
+	current, err := client.Inspect(ctx, cfg.Name)
+	if err != nil {
+		return err
+	}
+	if current == nil || current.ID != old.ID || current.Running {
+		return errors.New("legacy runtime changed before migration retirement")
+	}
+	return client.RemoveContainerID(ctx, old.ID)
+}

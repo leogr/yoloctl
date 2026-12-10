@@ -116,4 +116,4 @@ fixtures. No AWS account was available for live provider testing.
 9. <a id="source-9"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L1-L128) — four-key AWS declarations; OpenAI auth remains native.
 10. <a id="source-10"></a> [Claude Bedrock guidance](https://code.claude.com/docs/en/amazon-bedrock) — documented provider/region configuration, checked 2026-11-06.
 11. <a id="source-11"></a> [AWS installation reference](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) — official architectures, runtime requirements and signing key, checked 2026-11-06.
-12. <a id="source-12"></a> [Host wildcard rule](../../internal/agentbox/compose.go#L385-L405) — `lintHostPattern`.
+12. <a id="source-12"></a> [Host wildcard rule](../../internal/agentbox/compose.go#L405-L425) — `lintHostPattern`.
