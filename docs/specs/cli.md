@@ -152,7 +152,8 @@ the optional aws feature adds only the CLI. [22](#source-22) [23](#source-23)
 
 [FACT] Box/account/runtime commands require a running matching controller.
 Offline `space list/show` provide boot/VM metadata, with unavailable declarations
-identified explicitly. Aggregation reports unavailable spaces and returns a
+identified explicitly. `space list` shows the system disk and the saved data
+disk separately. [15](#source-15) Aggregation reports unavailable spaces and returns a
 nonzero partial-result status rather than presenting them as empty. Read views
 never boot the VM. [1](#source-1) When the selected adapter confirms a
 stopped space, native commands show `yoloctl space start SPACE` in the

@@ -1644,59 +1644,56 @@ func printResolvedContext(w io.Writer) error {
 }
 
 func newSpaceListCmd() *cobra.Command {
-	var asJSON bool
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List yoloctl spaces",
-		Long: `Lists every VM instance yoloctl knows about, with its status,
-CPU / memory / disk allocation, and on-disk path.
+		Long: `Lists yoloctl spaces with their status, CPU and memory allocation,
+system disk size, saved data disk size, and on-disk path.
 
   yoloctl space list
   yoloctl space list --json   # machine-readable output`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			instances, err := vmhost.New().List(cmd.Context())
-			if err != nil {
-				return err
-			}
-			if asJSON {
-				return writeInstancesJSON(cmd.OutOrStdout(), instances)
-			}
-			return printInstances(cmd.OutOrStdout(), instances, nil)
-		},
+		RunE: controllerSpaceList,
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit JSON instead of the table view")
+	cmd.Flags().Bool("json", false, "Emit JSON instead of the table view")
 	return cmd
+}
+
+type spaceListDisks struct {
+	savedSystem string
+	dataBytes   uint64
 }
 
 // writeInstancesJSON emits a top-level array of space objects. Memory
 // and disk are reported as raw bytes (suffix `_bytes`) for machine
 // consumers; the table view formats them with humanBytes.
-func writeInstancesJSON(w io.Writer, instances []vmhost.Instance) error {
+func writeInstancesJSON(w io.Writer, instances []vmhost.Instance, disks map[string]spaceListDisks) error {
 	type spaceJSON struct {
-		Name         string `json:"name"`
-		Status       string `json:"status"`
-		StatusDetail string `json:"status_detail,omitempty"`
-		VMType       string `json:"vm_type,omitempty"`
-		Arch         string `json:"arch,omitempty"`
-		CPUs         int    `json:"cpus"`
-		MemoryBytes  uint64 `json:"memory_bytes"`
-		DiskBytes    uint64 `json:"disk_bytes"`
-		Dir          string `json:"dir"`
+		Name          string `json:"name"`
+		Status        string `json:"status"`
+		StatusDetail  string `json:"status_detail,omitempty"`
+		VMType        string `json:"vm_type,omitempty"`
+		Arch          string `json:"arch,omitempty"`
+		CPUs          int    `json:"cpus"`
+		MemoryBytes   uint64 `json:"memory_bytes"`
+		DiskBytes     uint64 `json:"disk_bytes"`
+		DataDiskBytes uint64 `json:"data_disk_bytes,omitempty"`
+		Dir           string `json:"dir"`
 	}
 	out := make([]spaceJSON, 0, len(instances))
 	for _, inst := range instances {
 		out = append(out, spaceJSON{
-			Name:         inst.Name,
-			Status:       inst.Status,
-			StatusDetail: inst.StatusDetail,
-			VMType:       inst.VMType,
-			Arch:         inst.Arch,
-			CPUs:         inst.CPUs,
-			MemoryBytes:  inst.Memory,
-			DiskBytes:    inst.Disk,
-			Dir:          inst.Dir,
+			Name:          inst.Name,
+			Status:        inst.Status,
+			StatusDetail:  inst.StatusDetail,
+			VMType:        inst.VMType,
+			Arch:          inst.Arch,
+			CPUs:          inst.CPUs,
+			MemoryBytes:   inst.Memory,
+			DiskBytes:     inst.Disk,
+			DataDiskBytes: disks[inst.Name].dataBytes,
+			Dir:           inst.Dir,
 		})
 	}
 	enc := json.NewEncoder(w)
@@ -1704,19 +1701,23 @@ func writeInstancesJSON(w io.Writer, instances []vmhost.Instance) error {
 	return enc.Encode(out)
 }
 
-// printInstances lists spaces; saved maps a space to its saved system disk
-// setting, so a size not yet applied is named.
-func printInstances(w io.Writer, instances []vmhost.Instance, saved map[string]string) error {
+// printInstances shows the VM system disk and the saved data disk separately.
+func printInstances(w io.Writer, instances []vmhost.Instance, disks map[string]spaceListDisks) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "NAME\tSTATUS\tCPUS\tMEMORY\tDISK\tDIR")
+	_, _ = fmt.Fprintln(tw, "NAME\tSTATUS\tCPUS\tMEMORY\tSYSTEM DISK\tDATA DISK\tDIR")
 	for _, inst := range instances {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\n",
+		disk := disks[inst.Name]
+		data := "-"
+		if disk.dataBytes != 0 {
+			data = humanBytes(disk.dataBytes)
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
 			inst.Name, inst.Status, inst.CPUs,
-			humanBytes(inst.Memory), humanBytes(inst.Disk), inst.Dir)
+			humanBytes(inst.Memory), humanBytes(inst.Disk), data, inst.Dir)
 		if inst.StatusDetail != "" {
 			_, _ = fmt.Fprintf(tw, "  %s\n", inst.StatusDetail)
 		}
-		if note := pendingDiskNote(inst.Disk, saved[inst.Name]); note != "" {
+		if note := pendingDiskNote(inst.Disk, disk.savedSystem); note != "" {
 			_, _ = fmt.Fprintf(tw, "  %s\n", note)
 		}
 	}

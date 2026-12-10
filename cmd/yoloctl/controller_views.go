@@ -243,18 +243,19 @@ func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	saved := map[string]string{}
+	disks := map[string]spaceListDisks{}
 	for _, name := range names {
-		if present[name] {
-			if boot, err := spaceconfig.LoadBootstrap(name); err == nil {
-				saved[name] = boot.VM.Disk
+		boot, err := spaceconfig.LoadBootstrap(name)
+		if err != nil {
+			if !present[name] {
+				cliWarn(logging.Host, "space %s: %v", name, err)
+				instances = append(instances, vmhost.Instance{Name: name, Status: "Unconfigured"})
 			}
 			continue
 		}
-		boot, err := spaceconfig.LoadBootstrap(name)
-		if err != nil {
-			cliWarn(logging.Host, "space %s: %v", name, err)
-			instances = append(instances, vmhost.Instance{Name: name, Status: "Unconfigured"})
+		dataBytes, _ := spaceconfig.DataDiskBytes(boot.VM.DataDisk)
+		disks[name] = spaceListDisks{savedSystem: boot.VM.Disk, dataBytes: dataBytes}
+		if present[name] {
 			continue
 		}
 		dir, err := vmhost.InstanceDir(name)
@@ -265,9 +266,9 @@ func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 	}
 	sort.Slice(instances, func(i, j int) bool { return instances[i].Name < instances[j].Name })
 	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
-		return writeInstancesJSON(cmd.OutOrStdout(), instances)
+		return writeInstancesJSON(cmd.OutOrStdout(), instances, disks)
 	}
-	return printInstances(cmd.OutOrStdout(), instances, saved)
+	return printInstances(cmd.OutOrStdout(), instances, disks)
 }
 
 // Native output is serialized as a typed internal view, never a host pathname

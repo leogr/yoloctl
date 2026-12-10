@@ -2,12 +2,20 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; rotated-log search at `ad96d0605c1f5d3bac1b075af4c399021ee86ad9` and accompanying changes.
 Refusal wording verified at `f03e70a9` and accompanying changes.
+Space list verified at `8041c3aa` and accompanying changes.
 
 [FACT] `space create --data-disk SIZE` sets the data disk (accounts and
 declarations): whole GiB, at least 4 GiB, default 10 GiB; spaces saved before
 the setting are 10 GiB. It is never autosized. The adapter allocates it at the
 saved size (Firecracker a sparse `data.ext4`, Lima `limactl disk create
 --size`). [1](#source-1) [2](#source-2)
+
+[FACT] `space list` shows the VM system disk and the saved data disk in
+separate columns, using the host bootstrap for the data size even when a
+space is stopped. JSON retains `disk_bytes` for the system disk and adds
+`data_disk_bytes` when the saved size is available. The list prints a dash
+when the data size is unavailable. Neither format starts a VM.
+[11](#source-11) [12](#source-12)
 
 [FACT] `space set --data-disk SIZE` (or `space edit`'s `data_disk:`) on a
 verified stopped space only grows it. It refuses on Lima (Lima mounts the disk
@@ -67,5 +75,7 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 6. <a id="source-6"></a> [Boot record](../../internal/vmwire/boot.go#L18-L43) — `Boot.DataDiskGrow`, `GrownLine`; `bootImage` and the format guard in internal/firecracker/helper_linux.go.
 7. <a id="source-7"></a> [Views](../../cmd/yoloctl/controller_views.go#L169-L231) — `controllerSpaceShow` data disk fields; `writeSpaceShow`/`writeSpaceShowJSON` in space.go.
 8. <a id="source-8"></a> [Image](../../internal/firecracker/config.go#L28-L43) — `Image.DataDiskGrow`, `DataDiskGrowVersion`; `verifyRuntime` and the manifest in assemble_linux.go; `imageRecipeVersion` in recipe_linux.go.
-9. <a id="source-9"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L163-L329) — CLI grow, refusals, views and export; internal/vmguest/datadisk_linux_test.go, internal/firecracker/datadisk_linux_test.go and superblock_test.go, internal/spaceconfig/disk_test.go; scripts/smoke/disk.sh.
+9. <a id="source-9"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L176-L431) — CLI grow, refusals, views and export; internal/vmguest/datadisk_linux_test.go, internal/firecracker/datadisk_linux_test.go and superblock_test.go, internal/spaceconfig/disk_test.go; scripts/smoke/disk.sh.
 10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L147-L156) — `diskGrowBackupError`.
+11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L233-L273) — inventory and bootstrap metadata.
+12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1663-L1725) — text and JSON size fields.

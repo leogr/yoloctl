@@ -2,15 +2,18 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/ext4sb"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmapi"
 )
@@ -148,15 +151,114 @@ func TestSpaceShowAndListNameASavedDiskNotYetApplied(t *testing.T) {
 	var out bytes.Buffer
 	t.Cleanup(bindCLITestLogger(t, &out))
 	instances := []vmapi.Instance{{Name: "dev", Status: "Stopped", Disk: 30 * diskGiB}, {Name: "ok", Status: "Running", Disk: 40 * diskGiB}}
-	if err := printInstances(&out, instances, map[string]string{"dev": "50GiB", "ok": "40GiB"}); err != nil {
+	disks := map[string]spaceListDisks{
+		"dev": {savedSystem: "50GiB", dataBytes: 15 * diskGiB},
+		"ok":  {savedSystem: "40GiB", dataBytes: 20 * diskGiB},
+	}
+	if err := printInstances(&out, instances, disks); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "applies at the next space recreate") != 1 || !strings.Contains(out.String(), "disk 50GiB saved") {
 		t.Fatalf("list:\n%s", out.String())
 	}
 	var js bytes.Buffer
+	if err := writeInstancesJSON(&js, instances, disks); err != nil ||
+		!strings.Contains(js.String(), `"disk_bytes": 32212254720`) ||
+		!strings.Contains(js.String(), `"data_disk_bytes": 16106127360`) {
+		t.Fatalf("list JSON: %v %s", err, js.String())
+	}
+	js.Reset()
 	if err := writeSpaceShowJSON(&js, &spaceShowData{Instance: vmapi.Instance{Name: "dev", Disk: 30 * diskGiB}, SavedDisk: "50GiB"}); err != nil || !strings.Contains(js.String(), `"saved_disk_bytes": 53687091200`) {
 		t.Fatalf("show JSON: %v %s", err, js.String())
+	}
+}
+
+func TestSpaceListShowsSavedDataDisksWithoutStartingVMs(t *testing.T) {
+	home := fakeLima(t)
+	want := map[string]struct {
+		Status   string
+		DataDisk uint64
+	}{
+		"first":  {"Stopped", 12 * diskGiB},
+		"peer":   {"Running", 20 * diskGiB},
+		"orphan": {"Stopped", 0},
+	}
+	for name, row := range want {
+		if row.DataDisk != 0 {
+			cfg, err := spaceconfig.New(name, t.TempDir(), "personal")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.AccountDiskUUID = "fixture-" + name
+			boot, _, err := spaceconfig.Split(cfg, 1000, 1000, "list-fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			boot.Bundle = "list-fixture"
+			boot.VM.Backend, boot.VM.CPUs, boot.VM.Memory = "lima", 4, "4GiB"
+			boot.VM.DataDisk = fmt.Sprintf("%dGiB", row.DataDisk/diskGiB)
+			if err := boot.Save(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir, err := layout.LimaInstanceDir(home, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "status"), []byte(row.Status), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := newSpaceListCmd()
+		var out bytes.Buffer
+		cmd.SetArgs(args)
+		cmd.SetOut(&out)
+		if err := cmd.ExecuteContext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	table := run()
+	for _, needle := range []string{"SYSTEM DISK", "DATA DISK", "12.0GiB", "20.0GiB"} {
+		if !strings.Contains(table, needle) {
+			t.Fatalf("missing %q in list:\n%s", needle, table)
+		}
+	}
+	var rows []struct {
+		Name     string  `json:"name"`
+		Status   string  `json:"status"`
+		DataDisk *uint64 `json:"data_disk_bytes"`
+	}
+	if err := json.Unmarshal([]byte(run("--json")), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("expected all three spaces, got %+v", rows)
+	}
+	for _, row := range rows {
+		expected, ok := want[row.Name]
+		if !ok || row.Status != expected.Status {
+			t.Fatalf("unexpected space row: %+v", row)
+		}
+		if expected.DataDisk == 0 {
+			if row.DataDisk != nil {
+				t.Fatalf("unknown data capacity should be omitted: %+v", row)
+			}
+		} else if row.DataDisk == nil || *row.DataDisk != expected.DataDisk {
+			t.Fatalf("incorrect saved data size for %s: %v", row.Name, row.DataDisk)
+		}
+	}
+	calls, err := os.ReadFile(filepath.Join(home, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(strings.TrimSpace(string(calls)), "\n"); !reflect.DeepEqual(lines, []string{"list --format json", "list --format json"}) {
+		t.Fatalf("list reached beyond VM inventory: %q", calls)
 	}
 }
 

@@ -217,7 +217,7 @@ func TestSpaceAccountsPortListIgnoresSpaceLock(t *testing.T) {
 
 func TestSpaceAccountsSpaceListOmitsAccountFields(t *testing.T) {
 	var out bytes.Buffer
-	if err := writeInstancesJSON(&out, []vmhost.Instance{{Name: "work", Status: "Running"}}); err != nil {
+	if err := writeInstancesJSON(&out, []vmhost.Instance{{Name: "work", Status: "Running"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "default_account") || strings.Contains(out.String(), "account_disk") {

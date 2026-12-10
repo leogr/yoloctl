@@ -66,8 +66,8 @@ rather than presenting unavailable declarations as empty. [4](#source-4)
 Caller cancellation stops the walk. It emits available results plus diagnostics and a nonzero status
 when any space is unavailable. [14](#source-14)
 
-[FACT] `space list --json` lists VM runtime metadata, not that full
-bundle contract. Box state JSON includes dimensions and optional reasons.
+[FACT] `space list --json` lists VM runtime metadata and the saved data
+disk size when available. Box state JSON includes dimensions and optional reasons.
 Read each command's writer for keys, omission rules and units; JSON shape is
 not inferred from its human table. The cited list writers produce `[]` when
 empty. [4](#source-4) [5](#source-5) [6](#source-6)
@@ -132,7 +132,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L52) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L1002, Args/RunE validation at L1044–L1063.
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L23-L329) — `Depth` through `ResolveSpace`.
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
-5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1676) — runtime list JSON.
+5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1671) — runtime list JSON and saved data disk bytes.
 6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L336) — box state JSON.
 7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L180) — remote/user/runtime exit classification.
 8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L209) — shared root definitions and TUI.
