@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/trigger"
 )
 
 // Settings are authorable inputs to box create. Runtime IDs, resolved mounts
@@ -35,6 +36,7 @@ type Settings struct {
 	SecretInjection   []agentprofile.SecretInjection `yaml:"secret_injection"`
 	Mounts            []agentbox.Mount               `yaml:"mounts"`
 	DataMounts        boxdata.Declarations           `yaml:"data_mounts"`
+	Triggers          trigger.List                   `yaml:"triggers"`
 	ReadOnly          bool                           `yaml:"read_only"`
 	UnconfinedNetwork bool                           `yaml:"unconfined_network"`
 	OpenShellHelper   agentbox.HelperFamily          `yaml:"openshell_helper"`
@@ -75,6 +77,9 @@ func parseSettings(raw []byte) (Settings, error) {
 		return Settings{}, errors.New("an ephemeral template workdir cannot name a source path")
 	}
 	if err := validateSourcePath(settings.Workdir.Source); err != nil {
+		return Settings{}, err
+	}
+	if err := settings.Triggers.Validate(); err != nil {
 		return Settings{}, err
 	}
 	if err := settings.DataMounts.Validate(); err != nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/spf13/cobra"
 )
 
@@ -120,6 +121,12 @@ destination controller. Cross-space copying requires both spaces running.
 				return err
 			}
 			opts.Env = envMap
+			if cmd.Flags().Changed("triggers") {
+				opts.Triggers, err = trigger.Parse(specs.Triggers)
+				if err != nil {
+					return asUserError(err)
+				}
+			}
 			opts.SecretInjection, err = parseSecretFlags(dropEmptySpecs(specs.Secrets))
 			if err != nil {
 				return err
@@ -300,6 +307,15 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 	}
 	opts.FeatureOptions = src.FeatureOptions
 	opts.DataMounts = maps.Clone(src.DataMounts)
+	if changed("triggers") {
+		opts.Triggers = flags.Triggers
+	} else {
+		decl, err := rebindTriggers(src.Triggers, src.Space, destSpace, nil)
+		if err != nil {
+			return opts, notices, err
+		}
+		opts.Triggers = decl
+	}
 	opts.FeatureLocks = src.FeatureLocks
 	opts.FeatureOptionSpecs = flags.FeatureOptionSpecs
 	opts.Features = slices.Clone(src.Features)

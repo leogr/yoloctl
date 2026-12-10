@@ -25,6 +25,9 @@ var builtinFS embed.FS
 // ScreensPrefix names screen sets in the catalog: screens/claude.
 const ScreensPrefix = "screens/"
 
+// Catalog is the directory for named recipes and screen sets.
+const Catalog = "recipes"
+
 // Source says where an item came from.
 type Source string
 
@@ -50,7 +53,7 @@ func Dir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "recipes"), nil
+	return filepath.Join(root, Catalog), nil
 }
 
 // BuiltinNames lists built-in recipes and screen sets (screens/NAME).
@@ -129,21 +132,35 @@ func CustomNames() ([]string, error) {
 	return out, nil
 }
 
+// MissingItem identifies a requested recipe or screen set that is unavailable.
+type MissingItem struct{ Name string }
+
+func (e *MissingItem) Error() string {
+	return fmt.Sprintf("no recipe or screen set %q (see yoloctl recipe ls)", e.Name)
+}
+
 // Lookup finds a built-in or custom item by name.
 func Lookup(name string) (Item, error) {
+	return lookup(name, func(name string) (string, []byte, error) {
+		p, err := CustomPath(name)
+		if err != nil {
+			return "", nil, err
+		}
+		raw, err := os.ReadFile(p)
+		return p, raw, err
+	})
+}
+
+func lookup(name string, custom func(string) (string, []byte, error)) (Item, error) {
 	if err := ValidateName(name); err != nil {
 		return Item{}, err
 	}
 	if raw, err := builtinFS.ReadFile(path.Join("builtin", name+".yaml")); err == nil {
 		return Item{Name: name, Source: SourceBuiltin, Raw: raw}, nil
 	}
-	p, err := CustomPath(name)
-	if err != nil {
-		return Item{}, err
-	}
-	raw, err := os.ReadFile(p)
+	p, raw, err := custom(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Item{}, fmt.Errorf("no recipe or screen set %q (see yoloctl recipe ls)", name)
+		return Item{}, &MissingItem{Name: name}
 	}
 	if err != nil {
 		return Item{}, err
@@ -178,19 +195,19 @@ func Exists(name string) (bool, error) {
 }
 
 // screenSet loads a screen set by catalog name (without the prefix).
-func screenSet(name string) (*ScreenSet, Item, error) {
-	it, err := Lookup(ScreensPrefix + name)
+func screenSet(name string, lookup func(string) (Item, error)) (*ScreenSet, error) {
+	it, err := lookup(ScreensPrefix + name)
 	if err != nil {
-		return nil, Item{}, err
+		return nil, err
 	}
 	s, err := ParseScreenSet(it.Raw)
 	if err != nil {
-		return nil, it, fmt.Errorf("screen set %s: %w", name, err)
+		return nil, fmt.Errorf("screen set %s: %w", name, err)
 	}
 	if err := s.Validate(); err != nil {
-		return nil, it, fmt.Errorf("screen set %s: %w", name, err)
+		return nil, fmt.Errorf("screen set %s: %w", name, err)
 	}
-	return s, it, nil
+	return s, nil
 }
 
 // ScreensFor resolves the screens a recipe uses for agent: its extra screens
@@ -207,7 +224,11 @@ func (r *Recipe) ScreensFor(agent string) (*Screens, bool, error) {
 		out.add(name, extra[name])
 	}
 	if hasSet {
-		set, _, err := screenSet(setName)
+		find := r.lookupScreen
+		if find == nil {
+			find = Lookup
+		}
+		set, err := screenSet(setName, find)
 		if err != nil {
 			return nil, true, err
 		}

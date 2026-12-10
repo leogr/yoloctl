@@ -38,6 +38,9 @@ func (c *Config) preserveIdentity(path string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	if c.ID == "" && len(c.Triggers) > 0 {
+		c.ID = NewIdentity()
+	}
 	if c.ID == "" {
 		return nil // Ordinary legacy saves must not introduce a new manifest field.
 	}

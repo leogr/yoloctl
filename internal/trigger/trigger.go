@@ -1,0 +1,254 @@
+// Package trigger defines the saved lifecycle action shared by box manifests,
+// templates and the controller scheduler.
+package trigger
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/strictyaml"
+	"gopkg.in/yaml.v3"
+)
+
+type Event string
+
+const (
+	BoxStarted          Event = "box.started"
+	BoxStopped          Event = "box.stopped"
+	BoxRecreated        Event = "box.recreated"
+	SessionStarted      Event = "session.started"
+	AgentSessionStarted Event = "agent.session_started"
+)
+
+// Allows reports whether the event can provide field. Some fields are only
+// available for particular recorded launches or enrolled participants.
+func (e Event) Allows(field string) bool {
+	switch field {
+	case "event.name", "space.name", "box.name", "box.agent", "box.account", "box.workdir", "chat.enrolled", "chat.client":
+		return true
+	case "box.state":
+		return e == BoxStarted || e == BoxStopped || e == BoxRecreated
+	case "session.generation":
+		return e == SessionStarted || e == AgentSessionStarted
+	case "session.mode":
+		return e == SessionStarted
+	case "hook.source", "hook.session_id":
+		return e == AgentSessionStarted
+	default:
+		return false
+	}
+}
+
+type List []Entry
+
+type Entry struct {
+	Name string     `yaml:"name" json:"name"`
+	On   Event      `yaml:"on" json:"on"`
+	When Conditions `yaml:"when,omitempty" json:"when,omitempty"`
+	Run  Action     `yaml:"run" json:"run"`
+}
+
+type Action struct {
+	Recipe  string           `yaml:"recipe,omitempty" json:"recipe,omitempty"`
+	Inputs  map[string]Input `yaml:"inputs,omitempty" json:"inputs,omitempty"`
+	Command []string         `yaml:"command,omitempty" json:"command,omitempty"`
+}
+
+func (a *Action) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return errors.New("trigger run must be a mapping")
+	}
+	fields := map[string]bool{}
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if !stringNode(key) || fields[key.Value] {
+			return errors.New("trigger run requires unique named fields")
+		}
+		fields[key.Value] = true
+		switch key.Value {
+		case "recipe":
+			if !stringNode(value) || value.Value == "" {
+				return errors.New("run.recipe requires a recipe name")
+			}
+			a.Recipe = value.Value
+		case "command":
+			if value.Kind != yaml.SequenceNode {
+				return errors.New("run.command requires a list of literal argv strings")
+			}
+			a.Command = make([]string, len(value.Content))
+			for index, arg := range value.Content {
+				if !stringNode(arg) {
+					return errors.New("run.command requires a list of literal argv strings")
+				}
+				a.Command[index] = arg.Value
+			}
+		case "inputs":
+			if value.Kind != yaml.MappingNode {
+				return errors.New("run.inputs must be a mapping")
+			}
+			if err := value.Decode(&a.Inputs); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("unknown trigger run field %q", key.Value)
+		}
+	}
+	if fields["recipe"] == fields["command"] {
+		return errors.New("run must select one recipe or one command")
+	}
+	return nil
+}
+
+type Conditions map[string]string
+
+func (c *Conditions) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return errors.New("trigger when must map fields to literal strings")
+	}
+	values := make(Conditions, len(node.Content)/2)
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if !stringNode(key) || !stringNode(value) {
+			return errors.New("trigger when must map fields to literal strings")
+		}
+		if _, exists := values[key.Value]; exists {
+			return fmt.Errorf("duplicate trigger condition %q", key.Value)
+		}
+		values[key.Value] = value.Value
+	}
+	*c = values
+	return nil
+}
+
+// Input is either a literal string, including the empty string, or exactly
+// one event field reference.
+type Input struct {
+	Literal *string
+	From    string
+}
+
+func (i *Input) UnmarshalYAML(node *yaml.Node) error {
+	switch {
+	case stringNode(node):
+		value := node.Value
+		*i = Input{Literal: &value}
+	case node.Kind == yaml.MappingNode && len(node.Content) == 2 &&
+		stringNode(node.Content[0]) && node.Content[0].Value == "from" &&
+		stringNode(node.Content[1]) && node.Content[1].Value != "":
+		*i = Input{From: node.Content[1].Value}
+	default:
+		return errors.New("trigger input must be a literal string or a single from field")
+	}
+	return nil
+}
+
+func (i *Input) UnmarshalJSON(raw []byte) error {
+	var node yaml.Node
+	if err := yaml.Unmarshal(raw, &node); err != nil {
+		return err
+	}
+	if len(node.Content) != 1 {
+		return errors.New("invalid trigger input")
+	}
+	return i.UnmarshalYAML(node.Content[0])
+}
+
+func (i Input) MarshalYAML() (any, error) {
+	if i.Literal != nil && i.From == "" {
+		return *i.Literal, nil
+	}
+	if i.Literal == nil && i.From != "" {
+		return map[string]string{"from": i.From}, nil
+	}
+	return nil, errors.New("trigger input must have one literal or from field")
+}
+
+func (i Input) MarshalJSON() ([]byte, error) {
+	value, err := i.MarshalYAML()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(value)
+}
+
+func stringNode(node *yaml.Node) bool {
+	return node.Kind == yaml.ScalarNode && node.Tag == "!!str"
+}
+
+// Parse accepts the inline YAML or JSON list used by box create and box set.
+// Only an explicit empty sequence clears a previously selected list.
+func Parse(raw string) (List, error) {
+	var list List
+	if err := strictyaml.Decode([]byte(raw), &list); err != nil {
+		return nil, err
+	}
+	if list == nil {
+		return nil, errors.New("triggers must be a list; use [] to clear it")
+	}
+	return list, list.Validate()
+}
+
+func (l List) Validate() error {
+	seen := make(map[string]bool, len(l))
+	for _, e := range l {
+		if err := layout.ValidateName("trigger", e.Name); err != nil {
+			return err
+		}
+		if seen[e.Name] {
+			return fmt.Errorf("duplicate trigger name %q", e.Name)
+		}
+		seen[e.Name] = true
+		if err := e.validate(); err != nil {
+			return fmt.Errorf("trigger %q: %w", e.Name, err)
+		}
+	}
+	return nil
+}
+
+func (e Entry) validate() error {
+	switch e.On {
+	case BoxStarted, BoxStopped, BoxRecreated, SessionStarted, AgentSessionStarted:
+	default:
+		return fmt.Errorf("unknown event %q", e.On)
+	}
+	for field := range e.When {
+		if !e.On.Allows(field) {
+			return fmt.Errorf("when field %q is unavailable for %s", field, e.On)
+		}
+	}
+	if e.Run.Recipe != "" {
+		if e.Run.Command != nil {
+			return errors.New("run must select one recipe or one command")
+		}
+		if err := layout.ValidateName("recipe", e.Run.Recipe); err != nil {
+			return err
+		}
+		if e.On == BoxStopped {
+			return errors.New("choose an event with a running source or use run.command with recipe run NAME RUNNING_PEER")
+		}
+		for name, input := range e.Run.Inputs {
+			if _, err := input.MarshalYAML(); err != nil {
+				return fmt.Errorf("input %q: %w", name, err)
+			}
+			if input.From != "" && !e.On.Allows(input.From) {
+				return fmt.Errorf("input %q cannot bind %q for %s", name, input.From, e.On)
+			}
+		}
+		return nil
+	}
+	if len(e.Run.Command) == 0 || e.Run.Command[0] == "" {
+		return errors.New("run must select one recipe or one command")
+	}
+	if e.Run.Inputs != nil {
+		return errors.New("run.inputs belongs to run.recipe; put literal recipe inputs in the command argv")
+	}
+	for _, arg := range e.Run.Command {
+		if strings.ContainsRune(arg, 0) {
+			return errors.New("command argv cannot contain NUL")
+		}
+	}
+	return nil
+}

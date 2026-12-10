@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/spf13/cobra"
 )
@@ -48,8 +49,15 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(manifest, "agent: none\nopenshell_helper: rust\nworkdir: {mode: ephemeral}\nread_only: true\nports: [{published: 8080, target: 8080}]\n")
+	write(manifest, "agent: none\nopenshell_helper: rust\nworkdir: {mode: ephemeral}\nread_only: true\nports: [{published: 8080, target: 8080}]\ntriggers: [{name: check-peer, on: box.started, run: {command: [box, show, peer]}}]\n")
 	write(role, "Original role\n")
+	recipeDir := filepath.Join(root, recipe.Catalog)
+	if err := os.MkdirAll(recipeDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(recipeDir, "preview-fixture.yaml"),
+		"version: 1\ninputs: {target: {required: true}}\nsteps: [{stop: {outcome: ok}}]\n")
+
 	var method string
 	savedTarget := controllerTargetForCommand
 	t.Cleanup(func() { controllerTargetForCommand = savedTarget })
@@ -89,6 +97,53 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 		!preview.ManifestOnly || !preview.Workdir.Writable || preview.Role.Role == nil || preview.Role.Role.Text != "Original role\n" ||
 		preview.Origins["port"] != "override" {
 		t.Fatalf("incorrect preview route or overrides: %s %+v", method, preview)
+	}
+	cleared, err := run("--preview", "--json", "--triggers=[]")
+	if err != nil || len(preview.Triggers) != 1 || len(cleared.Triggers) != 0 ||
+		cleared.Origins["triggers"] != "override" || cleared.Digest == preview.Digest {
+		t.Fatalf("template trigger override: inherited=%+v cleared=%+v err=%v", preview.Triggers, cleared.Triggers, err)
+	}
+	rawPreview, err := json.Marshal(preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialog, err := templatePreviewLines(rawPreview)
+	if err != nil || preview.Operator || !slices.Contains(dialog.Lines, chatui.PreviewLine{Label: "Trigger authority", Value: standingTriggerGrant}) {
+		t.Fatalf("standing grant absent from ordinary preview: %+v, %v", dialog, err)
+	}
+	for _, pair := range [][2]string{
+		{`[{name: check, on: box.started, when: {box.name: "a"}, run: {command: [box, show, peer]}}]`,
+			`[{name: check, on: box.started, when: {box.name: "b"}, run: {command: [box, show, peer]}}]`},
+		{`[{name: check, on: box.started, run: {recipe: preview-fixture, inputs: {target: "literal"}}}]`,
+			`[{name: check, on: box.started, run: {recipe: preview-fixture, inputs: {target: {from: box.name}}}}]`},
+		{`[{name: check, on: box.started, run: {command: [box, exec, peer, --, echo, "two words", "tail"]}}]`,
+			`[{name: check, on: box.started, run: {command: [box, exec, peer, --, echo, "two", "words tail"]}}]`},
+	} {
+		var rendered [2]string
+		var digests [2]string
+		for i, list := range pair {
+			result, err := run("--preview", "--json", "--triggers="+list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			digests[i] = result.Digest
+			raw, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := templatePreviewLines(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range d.Lines {
+				if line.Label == "Trigger" {
+					rendered[i] = line.Value
+				}
+			}
+		}
+		if rendered[0] == rendered[1] || rendered[0] == "" || rendered[1] == "" || digests[0] == digests[1] {
+			t.Fatalf("changed trigger hidden from preview: values=%v digests=%v", rendered, digests)
+		}
 	}
 	if preview.OpenShellHelper == nil || *preview.OpenShellHelper != "rust" || preview.Origins["openshell-helper"] != "template" {
 		t.Fatal("template lost its helper selection")

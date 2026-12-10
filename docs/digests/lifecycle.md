@@ -133,7 +133,7 @@ physical power loss.
 7. <a id="source-7"></a> [Controller evidence](controller.md) — transport, editor revisions, receipt recovery and drain.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73-L301) — create/start/recreate/destroy orchestration.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L436-L467) — drain and bounded VM stop.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L437-L468) — drain and bounded VM stop.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L233) — verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L147) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
@@ -151,7 +151,7 @@ physical power loss.
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
-26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L817) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
+26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L818) — `startAgentbox`, `preflightAgentboxRestart`, `newAgentboxRestartCmd`.
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L29) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.
@@ -161,8 +161,8 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L845) — `reconcileAndPrint`.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L255) — saved declaration enters the shared reconcile tail.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L893) — `reconcileAndPrint`.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L271) — saved declaration enters the shared reconcile tail.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 

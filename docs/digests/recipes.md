@@ -83,6 +83,12 @@ step and no guard. On recorded frames the Claude empty prompt
 placeholder while working (`prompt_while_working`) versus a typed draft are
 recognised. [8](#source-8) [5](#source-5)
 
+[FACT] Lifecycle trigger validation resolves a built-in or named recipe and its
+declared screens together. The native controller reads custom files from
+the read-only `recipes/` share without following symbolic links and rechecks
+their bytes before accepting the snapshot. Host edits affect the next lookup.
+[9](#source-9)
+
 ## Sources
 
 1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Screen`.
@@ -91,5 +97,6 @@ recognised. [8](#source-8) [5](#source-5)
 4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L103) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
 5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — bounds, saved frames, new reply, wrapped and cut lines, Enter rules, catalog.
 6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
-7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L48) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
+7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L51) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
 8. <a id="source-8"></a> [Built-ins](../../internal/recipe/builtin/quota.yaml#L1) — `quota.yaml`, `prompt.yaml`, `workdir-changes.yaml`, `screens/claude.yaml`, `screens/codex.yaml`.
+9. <a id="source-9"></a> [Read and verify a recipe snapshot](../../internal/recipe/snapshot.go#L29).

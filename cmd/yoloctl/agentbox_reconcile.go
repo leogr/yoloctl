@@ -24,6 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/trigger"
 )
 
 // newAgentboxReconcileCmd wires `yoloctl box reconcile NAME`. It loads the box
@@ -437,6 +438,16 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	// at the canonical config path. Construct a fresh Config with
 	// the edited content but no path so Save resolves it.
 	edited = withCanonicalPath(edited)
+	previous, _ := agentbox.ParseManifest(pre)
+	if onlyTriggerChanges(previous, edited) {
+		if err := validateTriggerActions(edited, triggerRecipeCatalog, nil); err != nil {
+			return asUserError(err)
+		}
+		if err := saveRepointableBoxManifest(edited); err != nil {
+			return err
+		}
+		return nil
+	}
 	if err := requireResolvableManifest(ctx, edited); err != nil {
 		return err
 	}
@@ -516,6 +527,7 @@ func newAgentboxSetCmd() *cobra.Command {
 		unconfinedNetwork bool
 		privileged        bool
 		sessionCommand    []string
+		triggerList       string
 		agentExtraArgs    []string
 		noTeamSkill       bool
 		noDefaultPrompt   bool
@@ -571,7 +583,16 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 			if err != nil {
 				return err
 			}
+			var triggers *trigger.List
+			if cmd.Flags().Changed("triggers") {
+				list, err := trigger.Parse(triggerList)
+				if err != nil {
+					return asUserError(err)
+				}
+				triggers = &list
+			}
 			return runSet(cmd.Context(), cmd.OutOrStdout(), spaceName, args[0], setOptions{
+				Triggers:          triggers,
 				Image:             stringFlag(cmd, "image", image),
 				CPUs:              stringFlag(cmd, "cpus", cpus),
 				Memory:            stringFlag(cmd, "memory", memory),
@@ -597,6 +618,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Toggle the fs.workdir.write capability (true → /workdir read-only; triggers a recreate)")
 	cmd.Flags().BoolVar(&unconfinedNetwork, "unconfined-network", false, "Toggle the network confinement layer (true → open egress, no allow-list/L7 proxy via openshell --mode=process; false → re-confine). Other layers stay on. Triggers a recreate.")
 	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" Switching to privileged clears the saved OpenShell helper choice. Apply the saved mode with box recreate.")
+	cmd.Flags().StringVar(&triggerList, "triggers", "", "Replace the saved lifecycle trigger list as YAML or JSON; [] clears it")
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")
 	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
 	cmd.Flags().BoolVar(&noTeamSkill, "no-team-skill", false, "Toggle the team's skill for this box. A skill mount change requires a recreate.")
@@ -615,6 +637,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 // Capabilities is a slice (additive append) rather than a pointer —
 // empty slice = no append.
 type setOptions struct {
+	Triggers          *trigger.List
 	Image             *string
 	CPUs              *string
 	Memory            *string
@@ -634,7 +657,7 @@ type setOptions struct {
 
 // empty reports whether no field flag was passed at all.
 func (o setOptions) empty() bool {
-	return o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
+	return o.Triggers == nil && o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
 		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionResume == nil && o.SessionCommand == nil && o.Features == nil &&
 		o.NoTeamSkill == nil && o.NoDefaultPrompt == nil &&
 		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0
@@ -693,6 +716,27 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 		return err
 	}
 
+	withoutTriggers := opts
+	withoutTriggers.Triggers = nil
+	if opts.Triggers != nil && withoutTriggers.empty() {
+		if !mutated {
+			return nil
+		}
+		if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
+			return asUserError(err)
+		}
+		if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
+			if err := gate(); err != nil {
+				return err
+			}
+		}
+		if err := cfg.Save(); err != nil {
+			return fmt.Errorf("save config: %w", err)
+		}
+		warnBoxAuthority(cfg)
+		return nil
+	}
+
 	if !mutated {
 		// The manifest already holds what was asked, but it can be ahead of
 		// the runtime: a set that died between its save and its reconcile
@@ -728,6 +772,10 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 	// mutated tracks whether the manifest really changes: every field is
 	// compared, so a flag repeating the stored value is not a rewrite.
 	mutated := cfg.AddSecretInjection(opts.SecretInjection)
+	if opts.Triggers != nil && !equalTriggers(cfg.Triggers, *opts.Triggers) {
+		cfg.Triggers = *opts.Triggers
+		mutated = true
+	}
 	if opts.Image != nil && cfg.Image != *opts.Image {
 		cfg.Image = *opts.Image
 		mutated = true

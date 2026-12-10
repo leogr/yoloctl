@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/port"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/spf13/cobra"
 )
 
@@ -209,6 +210,7 @@ type inspectManifest struct {
 	ExtraMounts        []inspectMount       `json:"extra_mounts,omitempty"`
 	DataMounts         []agentbox.DataMount `json:"data_mounts,omitempty"`
 	DataMountsError    string               `json:"data_mounts_error,omitempty"`
+	Triggers           trigger.List         `json:"triggers,omitempty"`
 	CPUs               string               `json:"cpus,omitempty"`
 	Memory             string               `json:"memory,omitempty"`
 }
@@ -444,6 +446,7 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 	}
 	m.DeclaredFeatureEnv = featureEnvViews(cfg)
 	var err error
+	m.Triggers = cfg.Triggers
 	m.DataMounts, err = agentbox.ResolveDataMounts(cfg)
 	if err != nil {
 		m.DataMountsError = err.Error()
@@ -747,6 +750,7 @@ func writeInspectManifest(w io.Writer, m *inspectManifest) {
 		_, _ = fmt.Fprintf(w, "  Resources:    cpus=%s memory=%s\n", dash(m.CPUs), dash(m.Memory))
 	}
 	writeDataMountView(w, m.DataMounts)
+	writeTriggerView(w, m.Triggers)
 	if m.DataMountsError != "" {
 		_, _ = fmt.Fprintf(w, "  Data mounts unavailable: %s\n", m.DataMountsError)
 	}

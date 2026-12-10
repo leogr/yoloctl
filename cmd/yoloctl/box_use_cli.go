@@ -80,13 +80,21 @@ Use box attach --box-use for an ongoing response-driven interaction.`,
 	return cmd
 }
 
+func boxUseTimeout(cmd *cobra.Command) (time.Duration, error) {
+	timeout, _ := cmd.Flags().GetDuration("timeout")
+	if timeout < time.Second || timeout > 10*time.Minute {
+		return 0, errors.New("timeout must be 1s..10m")
+	}
+	return timeout, nil
+}
+
 func runAgentboxUse(cmd *cobra.Command, args []string) error {
 	if err := validateAgentboxName(args[0]); err != nil {
 		return err
 	}
-	timeout, _ := cmd.Flags().GetDuration("timeout")
-	if timeout < time.Second || timeout > 10*time.Minute {
-		return asUserError(errors.New("timeout must be 1s..10m"))
+	timeout, err := boxUseTimeout(cmd)
+	if err != nil {
+		return asUserError(err)
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 	defer cancel()

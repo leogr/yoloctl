@@ -19,6 +19,9 @@ without a host config bind. Template settings take precedence over ordinary
 defaults. Explicit flags win, including false and cleared collections.
 A lone `--session-command=` clears the template's startup argv. After an
 executable, the same flag supplies an empty argument.
+An explicit `--triggers` list replaces the template's entire trigger list,
+including `[]` to clear it. Preview and its digest include the effective list.
+[16](#source-16)
 Stored host paths are absolute; the existing grant rules still apply. The
 template role can be kept, replaced with `--role REF`, or cleared with
 `--no-role`. [3](#source-3) [4](#source-4) [5](#source-5)
@@ -67,16 +70,17 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 
 1. <a id="source-1"></a> [Qualified library selection](../../internal/boxtemplate/catalog.go#L132).
 2. <a id="source-2"></a> [Whole-item publication](../../internal/boxtemplate/publish.go#L19).
-3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L29).
-4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L145).
-5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L322).
-6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1985).
+3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).
+4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L146).
+5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L326).
+6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1996).
 7. <a id="source-7"></a> [Default role mount and startup prompt](../../internal/agentbox/skills.go#L113).
 8. <a id="source-8"></a> [Role-aware profile prompt](../../cmd/yoloctl/agent_prompt.go#L9).
 9. <a id="source-9"></a> [Exact channel role assignment](../../cmd/yoloctl/box_role.go#L194).
 10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L202).
 11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L204).
 12. <a id="source-12"></a> [Guest chat service reads the room](../../internal/vmguest/chat_service_linux.go#L83).
-13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L26).
+13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L27).
 14. <a id="source-14"></a> [Channel role lifecycle test](../../internal/managedchat/channel_roles_test.go#L14).
 15. <a id="source-15"></a> [Operator preset](../../cmd/yoloctl/agentbox_operator.go#L16).
+16. <a id="source-16"></a> [Lifecycle trigger overrides and preview](../../cmd/yoloctl/box_template.go#L146).

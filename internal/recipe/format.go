@@ -20,10 +20,11 @@ import (
 
 // Recipe is one recipe file.
 type Recipe struct {
-	Version     int              `yaml:"version"`
-	Description string           `yaml:"description,omitempty"`
-	Inputs      map[string]Input `yaml:"inputs,omitempty"`
-	Outputs     []string         `yaml:"outputs,omitempty"`
+	lookupScreen func(string) (Item, error)
+	Version      int              `yaml:"version"`
+	Description  string           `yaml:"description,omitempty"`
+	Inputs       map[string]Input `yaml:"inputs,omitempty"`
+	Outputs      []string         `yaml:"outputs,omitempty"`
 	// Screens names the screen set for each agent: {claude: claude}.
 	Screens map[string]string `yaml:"screens,omitempty"`
 	// ExtraScreens are this recipe's own screens per agent, tested before the

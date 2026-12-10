@@ -56,6 +56,10 @@ bytes from the host. Unit and local-filesystem passes are not SSHFS/KVM runtime
 validation or power-loss durability proof. [6](#source-6) [7](#source-7)
 [8](#source-8) [10](#source-10) [11](#source-11) [12](#source-12) [15](#source-15) [16](#source-16)
 
+[FACT] A stopped deployment can mount the host `recipes/` catalog read-only
+and uncached for the controller. Starting or changing a box does not widen
+its VM's grants or give the box a catalog bind. [19](#source-19)
+
 ## Sources
 
 1. <a id="source-1"></a> [Share adapter](../../internal/vmshare/share.go#L25) — `Share`, `Open`, `fileHandle.SetStat`, `SetStat`.
@@ -76,3 +80,4 @@ validation or power-loss durability proof. [6](#source-6) [7](#source-7)
 16. <a id="source-16"></a> [macOS unit/race verification](../../scripts/check-vmshare-macos.sh#L1) — umask matrix and recorded toolchain/architecture; no mounted-filesystem qualification.
 17. <a id="source-17"></a> [Share transport](../../internal/vmguest/share_linux.go#L1) — `startShareTransport`, `awaitShare`.
 18. <a id="source-18"></a> [Host inactivity watch](../../internal/firecracker/boot_activity_linux.go#L41) — `bootActivity.observe`.
+19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).

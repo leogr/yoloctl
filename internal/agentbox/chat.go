@@ -79,7 +79,7 @@ func ChatServerCommand() []string {
 // reserved declaration ID alone must never project human credentials/control
 // into a declaration edited into an agent, operator or different workload.
 func ValidateChatServer(c *Config, reserved managedchat.Box) error {
-	if c == nil || c.Name != reserved.Name || c.ID != reserved.ID || c.Agent != "none" || c.Account != "none" || normalizeImage(c.Image) != normalizeImage(agentboximage.RefAgentbox) || c.Workdir != NewEphemeralWorkdir(reserved.Name) || c.UnconfinedNetwork || c.Privileged || c.OpenShellHelper != nil || len(c.Ports) != 0 || len(c.Mounts) != 0 || len(c.DataMounts) != 0 || len(c.Env) != 0 || len(c.Capabilities) != 0 || len(c.AgentExtraArgs) != 0 || c.AgentSession != nil || len(c.FeatureOptions) != 0 || len(c.FeatureLocks) != 0 || !slices.Equal(c.Features, []string{"yolo.chat.skill"}) || !slices.Equal(c.SessionCommand, ChatServerCommand()) {
+	if c == nil || c.Name != reserved.Name || c.ID != reserved.ID || c.Agent != "none" || c.Account != "none" || normalizeImage(c.Image) != normalizeImage(agentboximage.RefAgentbox) || c.Workdir != NewEphemeralWorkdir(reserved.Name) || c.UnconfinedNetwork || c.Privileged || c.OpenShellHelper != nil || len(c.Ports) != 0 || len(c.Mounts) != 0 || len(c.DataMounts) != 0 || len(c.Triggers) != 0 || len(c.Env) != 0 || len(c.Capabilities) != 0 || len(c.AgentExtraArgs) != 0 || c.AgentSession != nil || len(c.FeatureOptions) != 0 || len(c.FeatureLocks) != 0 || !slices.Equal(c.Features, []string{"yolo.chat.skill"}) || !slices.Equal(c.SessionCommand, ChatServerCommand()) {
 		return errors.New("managed chat server declaration no longer matches its confined reserved workload; inspect it before recovery")
 	}
 	return c.Validate()

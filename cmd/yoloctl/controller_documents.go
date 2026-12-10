@@ -211,7 +211,8 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	// The old bytes are from the locked revision, not the edited payload.
 	// A malformed old declaration must remain repairable; this diagnostic
 	// comparison must not add a new save/apply admission check.
-	if previous, parseErr := agentbox.ParseManifest(doc.Data); parseErr == nil {
+	previous, parseErr := agentbox.ParseManifest(doc.Data)
+	if parseErr == nil {
 		ctx = withPreviousBoxPermissions(ctx, previous)
 	}
 	cfg, err := agentbox.ParseManifest(edited.Data)
@@ -220,6 +221,21 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	}
 	if cfg.Name != name || cfg.Space != req.Space {
 		return true, asUserError(errors.New("box edit cannot change the box name or space; use box copy"))
+	}
+	if onlyTriggerChanges(previous, cfg) {
+		if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
+			return true, asUserError(err)
+		}
+		var writes footprint
+		writes.write(boxResource(name))
+		writes.readAccount(cfg.Account)
+		if err := controller.BeginScopedEffects(ctx, writes.intent("")); err != nil {
+			return true, err
+		}
+		if err := saveRepointableBoxManifest(cfg); err != nil {
+			return true, err
+		}
+		return true, nil
 	}
 	if err := requireResolvableManifest(ctx, cfg); err != nil {
 		return true, err

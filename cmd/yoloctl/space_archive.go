@@ -594,6 +594,10 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 		if err != nil {
 			return nil, err
 		}
+		cfg.Triggers, err = rebindTriggers(cfg.Triggers, cfg.Space, name, remap)
+		if err != nil {
+			return nil, fmt.Errorf("box %s triggers: %w", key, err)
+		}
 		cfg.Space = name
 		if cfg.Workdir.Mode == agentbox.WorkdirModeHost {
 			cfg.Workdir.Source = remap(cfg.Workdir.Canonical)
@@ -606,7 +610,7 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 			if err := validateImportedGrants(cfg, imported); err != nil {
 				return nil, err
 			}
-			if err := requireResolvableManifest(cmd.Context(), cfg); err != nil {
+			if err := requireResolvableManifestWithGrants(cmd.Context(), cfg, imported); err != nil {
 				return nil, fmt.Errorf("box %s needs destination catalogs: %w", key, err)
 			}
 			if err := rejectAccountRootBinds(cfg); err != nil {

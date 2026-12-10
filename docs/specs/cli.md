@@ -89,6 +89,11 @@ checks the current resolution before saving. Template creation supports
 `--manifest-only`. `box role assign` freezes instructions for an exact applied
 channel membership, separately from changing that access. [47](#source-47)
 
+[FACT] Use `box create` or `box set` with `--triggers` to replace the saved
+list, or edit the list with `box edit`. Use `[]` to clear it. A trigger-only
+edit does not restart a box. Preview shows the effective list before creation
+and box inspect shows the saved list. [53](#source-53)
+
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These
 callbacks cover both space creation and import. [1](#source-1)
@@ -467,3 +472,4 @@ the displayed timezone. [49](#source-49)
 50. <a id="source-50"></a> [OpenShell compatibility](../digests/openshell-compatibility.md) — ordinary helper selection, copy and verified inspection.
 51. <a id="source-51"></a> [Running exec attachment](../digests/exec-attach.md).
 52. <a id="source-52"></a> [Native per-box data folders](../digests/box-data-mounts.md).
+53. <a id="source-53"></a> [Lifecycle trigger declarations](../digests/lifecycle-triggers.md).

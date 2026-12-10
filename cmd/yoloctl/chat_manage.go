@@ -301,6 +301,16 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 		}
 		lines = append(lines, chatui.PreviewLine{Label: "Egress", Value: value, Origin: e.Capability})
 	}
+	for _, entry := range p.Triggers {
+		action, err := json.Marshal(entry)
+		if err != nil {
+			return nil, fmt.Errorf("show trigger %q: %w", entry.Name, err)
+		}
+		add("Trigger", string(action), "triggers")
+	}
+	if len(p.Triggers) > 0 {
+		add("Trigger authority", standingTriggerGrant)
+	}
 	add("Space operator", yes(p.Operator), "operator")
 	add("Privileged", yes(p.Privileged), "privileged")
 	if p.OpenShellHelper != nil {

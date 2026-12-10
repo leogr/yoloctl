@@ -76,7 +76,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L147-L154) — `Profile.Session`, `SessionSpec`, `ObserveSpec`; `validateSession`.
 2. <a id="source-2"></a> [claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L58) — the Claude block.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L53) — `EffectivePolicy`, `ReservedArg`, `Argv`.
-4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L179-L199) — `AgentSession`, `ResumePolicy`; validation at L611-L620; cmd checks in `requireResolvableManifest`.
+4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L181-L201) — `AgentSession`, `ResumePolicy`; validation at L621–L629; cmd checks in `requireResolvableManifest`.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.

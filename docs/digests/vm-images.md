@@ -182,7 +182,7 @@ earlier. [32](#source-32)
 13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L112) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L140) — host, Linux companions, init hash linkage and cgo settings.
-16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L170-L179) — pending-image gate, drain/state proof and start.
+16. <a id="source-16"></a> [Deployment admission](../../cmd/yoloctl/controller_deploy.go#L171-L180) — pending-image gate, drain/state proof and start.
 17. <a id="source-17"></a> [Recipe tests](../../internal/firecracker/recipe_linux_test.go#L16) — all inputs, default isolation and retained media.
 18. <a id="source-18"></a> [Linux 7 recipe and gate](../../scripts/vm/firecracker/linux7.py#L50-L92) — `check_recipe`, `verify_bundled` at L65, `kernel`, `smoke` at L78 with no image selector and the checked digest; two object-directory builds via `--reproduce`; the guard in scripts/smoke/linux7.sh L6-L10 and its comparison at L26 through `smoke_expect_image_kernel` (common.sh L219, the image in the space's `vm.image`, decoded by scripts/smoke/space-image.go with yaml.v3), with `test_live_gate_refuses_a_space_that_boots_another_kernel` for a plain and a quoted path; verified at `fec8b391` and accompanying changes, the decoder at `76cd46c0` and accompanying changes.
 19. <a id="source-19"></a> [Runtime probe](../../scripts/smoke/linux7.sh#L28) — Landlock, controllers and telemetry before the full gate.

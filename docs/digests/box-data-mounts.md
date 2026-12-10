@@ -8,7 +8,7 @@ components. The resolver combines box settings with effective feature
 declarations, identifies both origins if a folder is declared twice, and
 asks for one entry to be removed or renamed. Show and inspect include
 the resolved target, mode and origin. [1](#source-1) [2](#source-2) [3](#source-3)
-[12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
+[12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15) [20](#source-20)
 
 [FACT] The controller uses `DISK/box-data/BOX/FOLDER` on its verified data
 disk. Controller-owned parents and UID/GID-owned leaves use mode 0700.
@@ -46,22 +46,23 @@ source ownership. [19](#source-19)
 
 ## Sources
 
-1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L140-L152).
+1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L141-L154).
 2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L28-L87).
-3. <a id="source-3"></a> [Show and inspect](../../cmd/yoloctl/agentbox.go#L451-L467).
+3. <a id="source-3"></a> [Show and inspect](../../cmd/yoloctl/agentbox.go#L452-L468).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
 5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L93-L285).
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L56-L73).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L369-L388).
-9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L289-L308).
+9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L296-L324).
 10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L133-L174).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
-12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L28-L42).
+12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L29-L44).
 13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L42-L60).
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
-15. <a id="source-15"></a> [Inspect JSON](../../cmd/yoloctl/agentbox.go#L648-L697).
+15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L649-L698).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L411).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2388-L2405).
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2406-L2423).
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L23).
+20. <a id="source-20"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L447-L453).

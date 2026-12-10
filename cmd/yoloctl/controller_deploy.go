@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -39,7 +40,7 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, boxtemplate.RoleCatalog} {
+	for _, kind := range []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, boxtemplate.RoleCatalog, recipe.Catalog} {
 		path := filepath.Join(root, kind)
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			return nil, err

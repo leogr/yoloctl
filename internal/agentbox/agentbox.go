@@ -29,6 +29,7 @@ import (
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/trigger"
 	"gopkg.in/yaml.v3"
 )
 
@@ -144,6 +145,7 @@ type Config struct {
 	SecretInjection []agentprofile.SecretInjection `yaml:"secret_injection,omitempty"`
 	Mounts          []Mount                        `yaml:"mounts,omitempty"`
 	DataMounts      boxdata.Declarations           `yaml:"data_mounts,omitempty"`
+	Triggers        trigger.List                   `yaml:"triggers,omitempty"`
 
 	// UnconfinedNetwork drops the openshell-sandbox network confinement layer
 	// for this box: the sandbox runs with --mode=process, so NO inner netns and
@@ -570,6 +572,9 @@ func (c *Config) validateAccount() error {
 //   - Mounts have absolute Source + Target
 //   - Env keys are non-empty (values are literal, non-secret by convention)
 func (c *Config) Validate() error {
+	if err := c.Triggers.Validate(); err != nil {
+		return err
+	}
 	if err := c.DataMounts.Validate(); err != nil {
 		return err
 	}

@@ -37,6 +37,7 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/trigger"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -1085,6 +1086,12 @@ space VM. Only the host starts it; space operators may declare it with
 			if err := resolveSpaceFlag(cmd, &opts.Space); err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("triggers") {
+				opts.Triggers, err = trigger.Parse(specs.Triggers)
+				if err != nil {
+					return asUserError(err)
+				}
+			}
 			if err := resolveCreateTemplate(cmd, &opts, template); err != nil {
 				return err
 			}
@@ -1162,10 +1169,11 @@ space VM. Only the host starts it; space operators may declare it with
 // create-shaped commands parse in their RunE (the parsed forms land in
 // agentboxCreateOptions).
 type agentboxCreateSpecs struct {
-	Ports   []string
-	Mounts  []string
-	Envs    []string
-	Secrets []string
+	Triggers string
+	Ports    []string
+	Mounts   []string
+	Envs     []string
+	Secrets  []string
 }
 
 // registerAgentboxCreateFlags registers the common creation options on cmd,
@@ -1194,6 +1202,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringSliceVar(&opts.Features, "features", nil, "Comma-separated feature names (yolo.space.operator, yolo.chat.skill, agy, claude, codex, opencode, pi, github, pypi, pip, npm, go, python-3.12, cargo, aws). Each feature grants its required capabilities AND installs its tool into the box's feature-composed runtime image (image = base + resolved features), built-or-selected on demand at create/reconcile and cached. The manual yoloctl image build --features FEATURE --tag REF path still exists for prebuilding.")
 	cmd.Flags().StringSliceVar(&opts.Capabilities, "capability", nil, "Explicit positive capability to grant (repeatable), e.g. network.github, or fs.pty.allocate to let the box allocate pseudo-terminals (tmux, script, PTY-backed tests). See yoloctl box inspect for the effective set.")
 	cmd.Flags().StringSliceVar(&opts.DropCapabilities, "drop-capability", nil, "Drop a capability from the box's default+explicit set (repeatable), e.g. fs.workdir.write. Cannot deny a capability a resolved feature requires (that fails with an explanation).")
+	cmd.Flags().StringVar(&specs.Triggers, "triggers", "", "Set the lifecycle trigger list as YAML or JSON; [] clears it")
 	cmd.Flags().StringArrayVar(&specs.Mounts, "mount", nil, "Extra bind mount source:target[:ro] (repeatable; host source accepts ~ or relative paths, target must be absolute). Advanced escape hatch beyond /workdir and the managed account-state mount.")
 	cmd.Flags().StringArrayVar(&specs.Secrets, "secret", nil, "Request an account secret by KEY or KEY:ENV (repeatable)")
 	cmd.Flags().StringArrayVar(&specs.Envs, "env", nil, "Set a literal environment variable KEY=VALUE in the box (repeatable). Non-secret by convention — put secrets in the box's account.")
@@ -1207,6 +1216,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 // agentboxCreateOptions is the input to the shared createAgentbox core.
 type agentboxCreateOptions struct {
 	DataMounts  boxdata.Declarations
+	Triggers    trigger.List
 	template    *resolvedCreateTemplate
 	defaultRole *boxrole.Snapshot
 	Space       string
@@ -1814,6 +1824,7 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		// these are the user's extra binds only.
 		Mounts:     append([]agentbox.Mount(nil), opts.Mounts...),
 		DataMounts: opts.DataMounts,
+		Triggers:   opts.Triggers,
 		// --unconfined-network: drop the openshell network layer (open egress).
 		// All other confinement layers stay on; surfaced loudly by box show /
 		// box inspect.
@@ -2253,6 +2264,13 @@ func rejectAccountRootBinds(cfg *agentbox.Config) error {
 // Reconcile. Installers still run only when an image is built. Invalid selections
 // are reported as user errors before any declaration is saved.
 func requireResolvableManifest(ctx context.Context, cfg *agentbox.Config) error {
+	return requireResolvableManifestWithGrants(ctx, cfg, nil)
+}
+
+func requireResolvableManifestWithGrants(ctx context.Context, cfg *agentbox.Config, grants *spaceconfig.Config) error {
+	if err := validateTriggerActions(cfg, triggerRecipeCatalog, grants); err != nil {
+		return asUserError(err)
+	}
 	if err := cfg.ValidateSecretInjection(); err != nil {
 		return asUserError(err)
 	}

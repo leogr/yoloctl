@@ -145,8 +145,12 @@ func inspectImportCatalog(ctx context.Context, probe catalogProbe) catalogReadin
 			}
 		}
 		if probe.Resolve && reading.Problem == "" {
-			if err := requireResolvableManifest(ctx, cfg); err != nil {
-				reading.Problem = "box cannot resolve its policy, image or session"
+			if err := requireResolvableManifestWithGrants(ctx, cfg, probe.Space); err != nil {
+				reading.Problem = "box cannot resolve its policy, image, session or triggers"
+				var missing *recipe.MissingItem
+				if errors.As(err, &missing) {
+					reading.Problem = fmt.Sprintf("install named recipe or screen set %q in the destination recipe catalog before retrying", missing.Name)
+				}
 			} else if err := rejectAccountRootBinds(cfg); err != nil {
 				reading.Problem = "box binds intersect managed storage"
 			} else if data, err := strictyaml.Marshal(cfg); err == nil {

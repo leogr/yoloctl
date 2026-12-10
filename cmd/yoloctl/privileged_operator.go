@@ -232,6 +232,7 @@ func savedDeclarationError(ctx context.Context, cfg *agentbox.Config, err error)
 // warnBoxAuthority states every space-wide authority a saved declaration
 // grants.
 func warnBoxAuthority(cfg *agentbox.Config) {
+	warnSavedTriggers(cfg)
 	warnBoxOperator(cfg)
 	if cfg.Privileged {
 		logging.L().LogAttrs(context.Background(), slog.LevelWarn, fmt.Sprintf("box %s is privileged", cfg.Name), prettylog.Actor(logging.Box), slog.String(prettylog.KeyErr, agentbox.PrivilegedAuthority))

@@ -113,6 +113,18 @@ func commandMethod(cmd *cobra.Command) string {
 	return strings.ReplaceAll(path, " ", ".")
 }
 
+func controllerCommandFlags(cmd *cobra.Command) map[string][]string {
+	flags := map[string][]string{}
+	cmd.Flags().Visit(func(flag *pflag.Flag) {
+		if slice, ok := flag.Value.(pflag.SliceValue); ok {
+			flags[flag.Name] = append([]string{}, slice.GetSlice()...)
+		} else {
+			flags[flag.Name] = []string{flag.Value.String()}
+		}
+	})
+	return flags
+}
+
 // routeControllerCommands replaces execution only; the same Cobra command
 // definitions provide flags, help, aliases, argument validation and completion.
 func routeControllerCommands(root *cobra.Command) {
@@ -184,13 +196,7 @@ func routeControllerCommands(root *cobra.Command) {
 		if err := presentRequest(&req, target); err != nil {
 			return err
 		}
-		cmd.Flags().Visit(func(flag *pflag.Flag) {
-			if slice, ok := flag.Value.(pflag.SliceValue); ok {
-				req.Flags[flag.Name] = append([]string{}, slice.GetSlice()...)
-			} else {
-				req.Flags[flag.Name] = []string{flag.Value.String()}
-			}
-		})
+		req.Flags = controllerCommandFlags(cmd)
 		if !target.Operator {
 			if err := expandControllerPaths(&req, target.DiskID); err != nil {
 				return err
