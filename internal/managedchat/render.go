@@ -206,6 +206,24 @@ func (s Store) VerifyPublished(r *Room) error {
 	return nil
 }
 
+// HumanStartsEmpty checks the published client leaf, independently of the
+// server configuration proof.
+func (s Store) HumanStartsEmpty(r *Room) (bool, error) {
+	leaf, err := layout.ChatMemberRelative(r.ID, r.Human.ID)
+	if err != nil {
+		return false, err
+	}
+	raw, err := privateFile(s.Disk, filepath.Join(leaf, ClientConfigFile), MaxDocument, s.UID, s.GID)
+	if err != nil {
+		return false, err
+	}
+	var client clientDocument
+	if err := toml.Unmarshal(raw, &client); err != nil {
+		return false, err
+	}
+	return len(client.Channels) == 0, nil
+}
+
 func (s Store) buildRender(r *Room) (renderPlan, error) {
 	var plan renderPlan
 	var result Rendered
@@ -276,6 +294,9 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 		doc.Accounts = append(doc.Accounts, serverAccount{Name: account, TokenSHA256: hex.EncodeToString(hash[:])})
 		result.Accounts = append(result.Accounts, account)
 		client := clientDocument{Unix: doc.ListenUnix, ArtifactUnix: doc.Artifacts.ListenUnix, Account: account, Nick: nicks[m.ID], TokenFile: "token", Channels: []string{r.Channel}}
+		if m.ID == r.Human.ID {
+			client.Channels = []string{}
+		}
 		raw, err := toml.Marshal(client)
 		if err != nil {
 			return plan, err

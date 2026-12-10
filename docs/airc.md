@@ -52,13 +52,22 @@ yoloctl chat revoke coder --space dev
 one file per channel in the current directory (`--channel`, `--since`,
 `--until`, `--format text|jsonl`, `-o`, `--force`). It reads as you, over its
 own connection: close your chat view first or pass `--take-over`. Channels you
-have not joined are joined for the export and left again, which participants
-see. Plain transcripts include file names and sizes. Add `--attachments` to
+select are joined for the export and left again, which participants see.
+Your personal view keeps its own saved channels. Plain transcripts include
+file names and sizes. Add `--attachments` to
 save the files alongside the transcript in one ZIP per channel. Repeat
 `--channel` to pick several channels, or omit it to export every channel.
 With ZIPs, `-o` takes a filename for a single channel or an existing directory
 for several. If a file has expired, the ZIP keeps the original message and omits the file.
 See [chat export](digests/chat-export.md).
+
+The personal view remembers channels you joined on this computer. Leaving a
+channel removes it from the saved list. On reopen, the view joins saved
+channels that are still available to you. First use joins the room default,
+and an empty saved list opens without joining a channel. Reconnecting in the
+same view keeps confirmed channel changes even while they are being saved.
+Each refused join shows a channel-specific reason while the view continues with the remaining
+choices. [Channel restore](digests/chat-channel-view.md)
 
 In the view, Enter sends and Shift+Enter, Alt+Enter or Ctrl+J adds a line; pasted text never
 sends. `/help` lists every key and what it acts on. Typing `@` suggests

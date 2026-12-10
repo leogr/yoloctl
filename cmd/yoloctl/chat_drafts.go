@@ -47,12 +47,13 @@ type chatDraftKey struct {
 	channelID string
 }
 
-// chatDraftWriter serializes draft persistence off the UI loop, coalescing
-// rapid keystrokes so the latest text per (room, account, channel) always wins.
+// chatDraftWriter saves drafts and ordered membership edits off the view and
+// stream loops. Rapid draft edits coalesce to the latest text for each channel.
 type chatDraftWriter struct {
 	mu          sync.Mutex
 	pending     map[chatDraftKey]chatui.Draft
 	uncommitted map[chatDraftKey]chatui.Draft // latest accepted edit or clear until saved
+	joined      []chatJoinedEdit              // FIFO, including the edit being saved
 	wake        chan struct{}
 	running     bool
 	closing     bool
@@ -62,22 +63,28 @@ type chatDraftWriter struct {
 
 func (w *chatDraftWriter) enqueue(room, account, channel string, draft chatui.Draft) {
 	w.mu.Lock()
-	if w.pending == nil {
-		w.pending = map[chatDraftKey]chatui.Draft{}
+	defer w.mu.Unlock()
+	if w.uncommitted == nil {
 		w.uncommitted = map[chatDraftKey]chatui.Draft{}
 	}
-	if w.wake == nil {
-		w.wake = make(chan struct{}, 1)
+	if w.pending == nil {
+		w.pending = map[chatDraftKey]chatui.Draft{}
 	}
 	key := chatDraftKey{room: room, account: account, channel: strings.ToLower(channel), channelID: draft.ChannelID}
 	w.pending[key] = draft
 	w.uncommitted[key] = draft
+	w.wakeLocked()
+}
+
+func (w *chatDraftWriter) wakeLocked() {
+	if w.wake == nil {
+		w.wake = make(chan struct{}, 1)
+	}
 	if !w.running {
 		w.running = true
 		w.done = make(chan struct{})
 		go w.loop()
 	}
-	w.mu.Unlock()
 	select {
 	case w.wake <- struct{}{}:
 	default:
@@ -89,7 +96,8 @@ func (w *chatDraftWriter) loop() {
 	for {
 		w.mu.Lock()
 		batch := w.pending
-		w.pending = map[chatDraftKey]chatui.Draft{}
+		w.pending = nil
+		joined := w.joined
 		closing := w.closing
 		w.mu.Unlock()
 
@@ -97,15 +105,26 @@ func (w *chatDraftWriter) loop() {
 			err := setChatDraft(k.room, k.account, k.channel, draft)
 			w.mu.Lock()
 			if err != nil {
-				w.failures = append(w.failures, err)
+				w.failures = append(w.failures, fmt.Errorf("an unsent chat draft was not saved: %w", err))
 			} else if _, newer := w.pending[k]; !newer {
 				delete(w.uncommitted, k)
 			}
 			w.mu.Unlock()
 		}
 
+		if len(joined) != 0 {
+			err := joined[0].save()
+			w.mu.Lock()
+			if err != nil {
+				w.failures = append(w.failures, fmt.Errorf("joined chat channels were not saved: %w", err))
+			}
+			w.joined[0] = chatJoinedEdit{}
+			w.joined = w.joined[1:]
+			w.mu.Unlock()
+		}
+
 		w.mu.Lock()
-		more := len(w.pending) > 0
+		more := len(w.pending) != 0 || len(w.joined) != 0
 		if !more && (closing || w.closing) {
 			w.running = false
 			w.mu.Unlock()
@@ -183,14 +202,14 @@ func (w *chatDraftWriter) finish(ctx context.Context, errw io.Writer) {
 		case <-ctx.Done():
 			return
 		case <-time.After(draftWriteFailSafe):
-			_, _ = fmt.Fprintln(errw, "yoloctl: an unsent chat draft was not saved: its file stayed locked by another window")
+			_, _ = fmt.Fprintln(errw, "yoloctl: chat changes were not saved: the draft file stayed locked by another window")
 			return
 		}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, err := range w.failures {
-		_, _ = fmt.Fprintln(errw, "yoloctl: an unsent chat draft was not saved: "+err.Error())
+		_, _ = fmt.Fprintln(errw, "yoloctl: "+err.Error())
 	}
 }
 
@@ -236,9 +255,10 @@ func (s *chatSession) finishDraftWrites(ctx context.Context, errw io.Writer) {
 }
 
 type chatDraftsFile struct {
-	Version int              `json:"version"`
-	Room    string           `json:"room"`
-	Entries []chatDraftEntry `json:"entries"`
+	Version int                  `json:"version"`
+	Room    string               `json:"room"`
+	Entries []chatDraftEntry     `json:"entries"`
+	Joined  []chatJoinedChannels `json:"joined,omitempty"`
 }
 
 type chatDraftEntry struct {
@@ -278,6 +298,23 @@ func setChatDraft(room, account, channel string, draft chatui.Draft) error {
 	if account == "" || channel == "" {
 		return errors.New("no account or channel for draft")
 	}
+	return updateChatDrafts(room, func(f *chatDraftsFile) bool {
+		kept := make([]chatDraftEntry, 0, len(f.Entries)+1)
+		for _, e := range f.Entries {
+			if e.Account == account && strings.EqualFold(e.Channel, channel) && (e.ChannelID == draft.ChannelID || e.ChannelID == "") {
+				continue
+			}
+			kept = append(kept, e)
+		}
+		if draft.Text != "" {
+			kept = append(kept, chatDraftEntry{Account: account, Channel: channel, Draft: draft})
+		}
+		f.Entries = kept
+		return true
+	})
+}
+
+func updateChatDrafts(room string, edit func(*chatDraftsFile) bool) error {
 	path, err := chatdrafts.Path(room)
 	if err != nil {
 		return err
@@ -294,18 +331,10 @@ func setChatDraft(room, account, channel string, draft chatui.Draft) error {
 	if err != nil {
 		return err
 	}
-	kept := make([]chatDraftEntry, 0, len(f.Entries)+1)
-	for _, e := range f.Entries {
-		if e.Account == account && strings.EqualFold(e.Channel, channel) && (e.ChannelID == draft.ChannelID || e.ChannelID == "") {
-			continue
-		}
-		kept = append(kept, e)
+	if !edit(&f) {
+		return nil
 	}
-	if draft.Text != "" {
-		kept = append(kept, chatDraftEntry{Account: account, Channel: channel, Draft: draft})
-	}
-	f.Entries = kept
-	if len(f.Entries) == 0 {
+	if len(f.Entries) == 0 && len(f.Joined) == 0 {
 		if err := os.Remove(path); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				return nil

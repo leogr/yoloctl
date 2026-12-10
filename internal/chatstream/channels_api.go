@@ -24,7 +24,14 @@ type Action struct {
 	// It is never supplied by the UI or forwarded to the IRC wire.
 	Catalog *Catalog
 	// Pins carries the operation-specific arguments of a typed pins action.
-	Pins *PinQuery
+	Pins          *PinQuery
+	startup, seed bool // driver-owned restore join and first-use seed
+}
+
+// MembershipChange is a confirmed membership outcome for the personal view.
+type MembershipChange struct {
+	ChannelID    string
+	Joined, Seed bool
 }
 
 // CatalogRead correlates one host refresh locally. It is never wire authority.

@@ -100,10 +100,15 @@ artifact_unix = "` + managedchat.EndpointMount + `/artifacts.sock"
 account = "human"
 nick = "person"
 token_file = "token"
-channels = ["#space"]
+channels = []
 `)
-	if c, err := parsePublishedChatConfig(raw, "human"); err != nil || c.Account != "human" || c.Regain {
+	c, err := parsePublishedChatConfig(raw, "human")
+	if err != nil || c.Account != "human" || c.Regain || len(c.Channels) != 0 {
 		t.Fatalf("published configuration: %+v %v", c, err)
+	}
+	private, err := privateChatStreamConfig(c, vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "different"})
+	if err != nil || !bytes.Contains(private, []byte("channels = []")) || !bytes.Contains(private, []byte("nick = 'different'")) {
+		t.Fatalf("service stream private config lost the empty selection: %s (%v)", private, err)
 	}
 	for _, bad := range []string{
 		strings.ReplaceAll(string(raw), "\"human\"", "\"other\""),

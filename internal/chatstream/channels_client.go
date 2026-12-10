@@ -17,6 +17,7 @@ const (
 
 type channelState struct {
 	adapter       *driver
+	id            string
 	membership    string
 	bootstrap     string // pending, ready, unknown
 	bootstrapAt   uint64
@@ -58,6 +59,10 @@ type channelDriver struct {
 	availabilityKnown bool
 	ownAway           bool
 	ownReason         string
+	joinedPreference  func(Header) ([]string, error)
+	restoreIDs        []string
+	restoreSeed       bool
+	restoreSerial     uint64
 }
 
 // RunChannels owns a single confined controller stream. Closed UI queues never
@@ -68,11 +73,12 @@ func RunChannels(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outg
 
 // RunViewChannels gives pending requests a fail-safe without limiting the
 // lifetime of an idle interactive view. Commands use RunChannels instead.
-func RunViewChannels(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-chan Send, older <-chan HistoryRequest, actions <-chan Action, catalogs <-chan Catalog, emit func(Event)) error {
+func RunViewChannels(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-chan Send, older <-chan HistoryRequest, actions <-chan Action, catalogs <-chan Catalog, joinedPreference func(Header) ([]string, error), emit func(Event)) error {
 	d := newChannelDriver(in, out, emit)
 	d.wire.replyTimeout = viewRequestTimeout
 	d.partialTimeout = viewPartialTimeout
 	d.wire.controlDeadline = d.controlDeadline
+	d.joinedPreference = joinedPreference
 	return d.run(ctx, outgoing, older, actions, catalogs)
 }
 
@@ -129,23 +135,33 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	for _, channel := range h.Channels {
 		d.addChannel(channel.Name, "left")
 	}
-	// Only #space is configured for startup; queued self JOIN/bootstrap must
-	// still be consumed before asserting membership or query readiness.
-	d.channels[h.Channel].membership = "unknown"
-	d.channels[h.Channel].until = deadlineAfter(d.wire.replyTimeout)
+	if !h.NoInitialJoin {
+		// An older controller still configures the startup default JOIN.
+		d.channels[h.Channel].membership = "unknown"
+		d.channels[h.Channel].until = deadlineAfter(d.wire.replyTimeout)
+	}
 	limits.MaxBytes = min(limits.MaxBytes, MaxMessageBytes)
-	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins, ChannelPinReads: d.wire.channelPinReads})
+	emit(Event{Kind: "connection", Connected: true, NoInitialJoin: h.NoInitialJoin, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins, ChannelPinReads: d.wire.channelPinReads})
 	d.availabilityKnown = true
 	d.emitAvailability()
 	// The header establishes identity, not whether the server applied the
 	// desired catalog. Keep it unobserved until a selected catalog read arrives.
 	emit(Event{Kind: "catalog", Catalog: &Catalog{Header: normalizedHeader(d.catalog), RuntimeUnobserved: true}})
 	d.markArchived(h)
+	if h.NoInitialJoin {
+		for _, channel := range h.Channels {
+			emit(Event{Kind: "membership", Channel: channel.Name, State: "left"})
+		}
+		d.selectRestore(h)
+	}
 	for {
 		if err := d.deadlines(); err != nil {
 			return err
 		}
 		if err := d.advance(); err != nil {
+			return err
+		}
+		if err := d.joinNext(); err != nil {
 			return err
 		}
 		select {
@@ -188,6 +204,12 @@ func (d *channelDriver) addChannel(name, membership string) {
 	h := d.wire.header
 	h.Channel = name
 	state := &channelState{membership: membership, bootstrap: "unknown"}
+	for _, entry := range h.Channels {
+		if entry.Name == name {
+			state.id = entry.ID
+			break
+		}
+	}
 	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange, channelPins: d.wire.channelPins, systemMessages: d.wire.systemMessages, listener: d.wire.listener}
 	state.adapter.emit = func(event Event) {
 		event.Channel = name
@@ -358,6 +380,7 @@ func (d *channelDriver) deadlines() error {
 }
 
 func (d *channelDriver) gap() {
+	d.restoreIDs = nil
 	d.cancelPins("", errors.New("pin reply lost in an AIRC event gap; inspect current pins before retrying"))
 	if d.wire.channelPins {
 		d.emit(Event{Kind: "pins", Pins: &PinEvent{Kind: "gap"}})

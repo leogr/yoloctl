@@ -32,6 +32,7 @@ func TestChatPassiveRestoreReadsStatusOnly(t *testing.T) {
 		{name: "stopped", status: managedchat.Status{Room: room, SetupRequired: true}},
 		{name: "unconfirmed", status: managedchat.Status{Room: room}},
 		{name: "ready", status: managedchat.Status{Room: room, ServerReady: true}},
+		{name: "old human leaf", status: managedchat.Status{Room: room, ServerReady: true, HumanBootstrapPending: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var methods []string
@@ -58,14 +59,18 @@ func TestChatPassiveRestoreReadsStatusOnly(t *testing.T) {
 			if !slices.Equal(methods, []string{"chat.status"}) {
 				t.Fatalf("passive restore requested %v", methods)
 			}
-			if tc.status.ServerReady {
+			if tc.status.HumanBootstrapPending {
+				if err == nil || !strings.Contains(err.Error(), "chat ensure") || h.RoomID != "" {
+					t.Fatalf("passive restore did not surface the republish remedy: %v, %v", h, err)
+				}
+			} else if tc.status.ServerReady {
 				if err != nil || h.RoomID != room.ID {
 					t.Fatalf("ready room refused: %v, %v", h, err)
 				}
 			} else if !errors.Is(err, errChatRestoreNotReady) || h.RoomID != "" {
 				t.Fatalf("non-ready room did not wait for Reopen chat: %v, %v", h, err)
 			}
-			if tc.name == "missing" || tc.name == "stopped" {
+			if tc.name == "missing" || tc.name == "stopped" || tc.status.HumanBootstrapPending {
 				h, err = openChatHeader(t.Context(), cmd, &target, false)
 				want := []string{"chat.status", "chat.status", "chat.ensure"}
 				if err != nil || h.RoomID != room.ID || !slices.Equal(methods, want) {

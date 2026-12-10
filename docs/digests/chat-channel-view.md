@@ -2,6 +2,18 @@
 
 Verification: `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes. Catalog read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Expired refresh reads re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes. Channel switch, catalog and limit notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Navigation and inventory hints re-read at `a986a244c797978a7029ea019dda11f184bf0b5d` and accompanying changes.
 Equal-generation coalescing checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
+Join restoration checked with the P2 change based on `8041c3aa`.
+
+[FACT] A current human client registers with an empty startup channel list.
+After JSONL v2 ready, the personal view reads its [saved choices](chat-drafts.md),
+resolves them against the trusted channel IDs and joins one at a time through
+the normal control slot. A correlated server or relay denial reports its
+reason and advances the same stream. Confirmed manual joins, parts and kicks
+queue preference edits on the host. A same-view reconnect applies those edits
+before restoring, including a pending part of the last channel. The first
+confirmed default JOIN seeds an absent preference. Export uses temporary
+joins on its own stream.
+[31](#source-31) [32](#source-32) [33](#source-33) [34](#source-34)
 
 [FACT] The chat view keeps one view per channel, embedded as the visible one:
 draft/reply, messages/caches, reading position, selection,
@@ -157,7 +169,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L334-L989) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L133-L196) — catalog identities/members and channel events.
 8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
-9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L31) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.
+9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L40) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.
 10. <a id="source-10"></a> [Join regressions](../../internal/chatui/checkpoint_ui_test.go#L330) — `TestJoinWaitsForTheServerAndRecoversFromRefusal`.
 
 11. <a id="source-11"></a> [Capture](../../cmd/yoloctl/chat_channels.go#L338) — `readChatChannelCatalogTarget`; `chat.go:106–138` keeps finite calls separate.
@@ -173,14 +185,18 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
 21. <a id="source-21"></a> [Driver regression](../../internal/chatstream/catalog_unobserved_test.go#L5) — removal of applied/pending claims while preserving local read identity.
 
-22. <a id="source-22"></a> [Startup header projection](../../internal/chatstream/channels_client.go#L132) — initial catalog is unobserved, with no applied/pending claim.
+22. <a id="source-22"></a> [Startup header projection](../../internal/chatstream/channels_client.go#L147) — initial catalog is unobserved, with no applied/pending claim.
 
 23. <a id="source-23"></a> [Human selection regressions](../../internal/chatui/channel_select_test.go#L1) — picker keyboard/mouse, rail, Alt navigation, propagated commands, current unjoined view, drafts, duplicate activation, refusal/uncertainty, explicit part and background exclusion. Agent AIRC paths are unchanged; these are fake-callback UI checks, not live server qualification.
 
 24. <a id="source-24"></a> [Inventory production](../../cmd/yoloctl/space_telemetry_chat.go#L229) — `chatPresence.room`.
 25. <a id="source-25"></a> [Model hint](../../internal/chatui/telemetry.go#L74) — `catalogHint`.
-26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L821) — `refreshCatalogRead`.
+26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L822) — `refreshCatalogRead`.
 27. <a id="source-27"></a> [Missing presence regression](../../cmd/yoloctl/space_telemetry_chat_test.go#L512) — desired generation even when presence is unavailable.
 28. <a id="source-28"></a> [Model hint regression](../../internal/chatui/catalog_hint_test.go#L10) — matching room, newer generation and live link.
 29. <a id="source-29"></a> [Admission regression](../../cmd/yoloctl/chat_refresh_order_test.go#L203) — busy read, failure, ordinary recovery and link replacement.
 30. <a id="source-30"></a> [Catalog modes regression](../../cmd/yoloctl/chat_catalog_test.go#L501) — desired and observed refresh for a Firecracker-service room.
+31. <a id="source-31"></a> [Published human config](../../internal/managedchat/render.go#L211-L301) — `HumanStartsEmpty` checks the leaf and `buildRender` writes an empty list for the human. The box launcher `derive` (main.rs L124–L158) and service launcher `privateChatStreamConfig` (chat_client_linux.go L134–L164) preserve the array.
+32. <a id="source-32"></a> [Restore scheduler](../../internal/chatstream/channel_restore.go#L10-L48) — reads one preference, selects the default for first use and launches typed joins. `membershipEvent` (channel_events.go L318–L342) and `finishControlCode` (L22–L38) report outcomes.
+33. <a id="source-33"></a> [Restore fixtures](../../internal/chatstream/airc_views_integration_test.go#L15) — private-channel link, known empty, first use and server refusal with the real launcher; `TestChatRelayRefusesOnlyRevokedJoin` (cmd/yoloctl/chat_stream_test.go L160) covers the controller denial.
+34. <a id="source-34"></a> [Host preference queue](../../cmd/yoloctl/chat_joined.go#L37-L74) — queues confirmed membership changes and overlays pending edits on reconnect.

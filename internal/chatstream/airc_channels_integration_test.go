@@ -185,6 +185,10 @@ func (f *realChannelFixture) human() *channelStream {
 
 // stream drives RunChannels over one client process with its trusted header.
 func (f *realChannelFixture) stream(header Header, client *exec.Cmd) *channelStream {
+	return f.streamWithPreference(header, client, nil)
+}
+
+func (f *realChannelFixture) streamWithPreference(header Header, client *exec.Cmd, preference func(Header) ([]string, error)) *channelStream {
 	stdin, err := client.StdinPipe()
 	if err != nil {
 		f.t.Fatal(err)
@@ -224,6 +228,10 @@ func (f *realChannelFixture) stream(header Header, client *exec.Cmd) *channelStr
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &channelStream{events: make(chan Event, 1024), outgoing: make(chan Send, 1), older: make(chan HistoryRequest, 1), actions: make(chan Action, 1), done: make(chan error, 1)}
 	go func() {
+		if preference != nil {
+			h.done <- RunViewChannels(ctx, responses, requestWriter, h.outgoing, h.older, h.actions, nil, preference, func(e Event) { h.events <- e })
+			return
+		}
 		h.done <- RunChannels(ctx, responses, requestWriter, h.outgoing, h.older, h.actions, nil, func(e Event) { h.events <- e })
 	}()
 	var once sync.Once

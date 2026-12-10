@@ -34,6 +34,8 @@ type Header struct {
 	// so each typed SYSTEM record says who handed it to the server
 	// (`origin`). Without it no record can be yoloctl's own (system.go).
 	SystemLocal bool `json:"system_local,omitempty"`
+	// NoInitialJoin is verified against the published human client config.
+	NoInitialJoin bool `json:"no_initial_join,omitempty"`
 	managedchat.Bootstrap
 }
 
@@ -220,7 +222,7 @@ func Filter(in io.Reader, out io.Writer, channel string) error {
 // attachments forwards a send's attach list only when the confined client has
 // the AIRC message-attachments feature.
 func FilterChannels(in io.Reader, out io.Writer, authorize func(string) error, attachments bool) error {
-	return FilterChannelsWithPinRefusals(in, out, authorize, attachments, nil)
+	return FilterChannelsWithRefusals(in, out, authorize, attachments, nil)
 }
 
 // ChannelAccessDenied is a verified channel-specific denial from the native
@@ -229,9 +231,11 @@ type ChannelAccessDenied string
 
 func (e ChannelAccessDenied) Error() string { return string(e) }
 
-// FilterChannelsWithPinRefusals can answer a denied pin read on the same
-// stream. The callback writes the pending exchange's response to the client.
-func FilterChannelsWithPinRefusals(in io.Reader, out io.Writer, authorize func(string) error, attachments bool, refuse func(Request) error) error {
+const JoinAccessDenied = "CHANNEL_ACCESS_DENIED"
+
+// FilterChannelsWithRefusals answers a verified JOIN or pin read denial on
+// the same stream. The callback writes that request's response to the client.
+func FilterChannelsWithRefusals(in io.Reader, out io.Writer, authorize func(string) error, attachments bool, refuse func(Request, ChannelAccessDenied) error) error {
 	if authorize == nil {
 		return errors.New("managed chat channel authorization is unavailable")
 	}
@@ -255,10 +259,10 @@ func FilterChannelsWithPinRefusals(in io.Reader, out io.Writer, authorize func(s
 		if channel != "" {
 			if err := authorize(channel); err != nil {
 				var denied ChannelAccessDenied
-				if request.Op != PinsRead || refuse == nil || !errors.As(err, &denied) {
+				if (request.Op != PinsRead && request.Op != "join") || refuse == nil || !errors.As(err, &denied) {
 					return err
 				}
-				if err := refuse(request); err != nil {
+				if err := refuse(request, denied); err != nil {
 					return err
 				}
 				continue

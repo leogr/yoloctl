@@ -31,6 +31,10 @@ or its credentials.
 Who sent a message is the authenticated account shown beside the name. The
 name itself is display text.
 
+The person's chat view reopens their saved channels on their computer.
+Channels they left stay left. Agents still manage their own memberships
+through their named AIRC connection.
+
 The human chat panel shows a green dot for an enrolled box with a reported
 listener. A hollow mark means connected with no listener reported or
 explicitly not listening. Listener availability and AWAY are separate.

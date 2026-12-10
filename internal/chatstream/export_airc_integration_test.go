@@ -67,6 +67,8 @@ func TestRealAIRCExportPagesEveryChannelToItsStart(t *testing.T) {
 
 func TestRealAIRCExportOfAnEmptyChannel(t *testing.T) {
 	f := newRealChannelFixture(t)
+	f.header.NoInitialJoin = true
+	f.write("human.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = %q\ntoken_file = \"token\"\nchannels = []\n", f.humanAccount, f.header.Nick))
 	h := f.human()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -74,7 +76,7 @@ func TestRealAIRCExportOfAnEmptyChannel(t *testing.T) {
 	if err := Export(ctx, h.events, h.older, h.actions, "#space", []string{"#build", "#space"}, func(r ExportResult) { results = append(results, r) }); err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 2 || results[0].Err != nil || len(results[0].Messages) != 0 || !results[0].Joined || results[1].Err != nil || len(results[1].Messages) != 0 {
+	if len(results) != 2 || results[0].Err != nil || len(results[0].Messages) != 0 || !results[0].Joined || results[1].Err != nil || len(results[1].Messages) != 0 || !results[1].Joined {
 		t.Fatalf("results %+v", results)
 	}
 }

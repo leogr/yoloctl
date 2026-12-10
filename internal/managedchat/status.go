@@ -3,9 +3,10 @@ package managedchat
 // Status is a bounded observation, never persisted as applied truth. A ready
 // server can coexist with participants waiting for an explicit box recreation.
 type Status struct {
-	Room           *Room `json:"room"`
-	RuntimeApplied bool  `json:"runtime_applied"`
-	ServerReady    bool  `json:"server_ready"`
+	Room                  *Room `json:"room"`
+	RuntimeApplied        bool  `json:"runtime_applied"`
+	ServerReady           bool  `json:"server_ready"`
+	HumanBootstrapPending bool  `json:"human_bootstrap_pending,omitempty"`
 	// SetupRequired is proven absent/stopped/unprepared runtime, not a failed
 	// observation. A host opener must not turn ambiguous reads into recovery.
 	SetupRequired   bool           `json:"setup_required,omitempty"`

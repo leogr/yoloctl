@@ -48,11 +48,19 @@ func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, passive 
 		if err != nil {
 			return chatstream.Header{}, err
 		}
+	} else if status.HumanBootstrapPending {
+		if passive {
+			return chatstream.Header{}, errors.New("managed human chat must be republished; run yoloctl chat ensure for this space")
+		}
+		status, err = call(ctx, "chat.ensure", input)
+		if err != nil {
+			return chatstream.Header{}, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return chatstream.Header{}, err
 	}
-	if status.Room == nil || !status.ServerReady {
+	if status.Room == nil || !status.ServerReady || status.HumanBootstrapPending {
 		return chatstream.Header{}, errors.New("managed chat server is not ready; inspect chat status")
 	}
 	return chatstream.RoomHeader(status.Room)

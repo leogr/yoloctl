@@ -46,7 +46,7 @@ func TestChatViewFailSafeForSilentHeader(t *testing.T) {
 		r, w := io.Pipe()
 		defer func() { _ = w.Close() }()
 		start := time.Now()
-		err := RunViewChannels(t.Context(), r, nopWriteCloser{io.Discard}, nil, nil, nil, nil, func(Event) {})
+		err := RunViewChannels(t.Context(), r, nopWriteCloser{io.Discard}, nil, nil, nil, nil, nil, func(Event) {})
 		if err == nil || !strings.Contains(err.Error(), "sent no room header") || time.Since(start) != 2*time.Minute {
 			t.Fatalf("silent view ended after %v: %v", time.Since(start), err)
 		}

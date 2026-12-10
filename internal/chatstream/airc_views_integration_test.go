@@ -3,6 +3,7 @@ package chatstream
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,91 @@ import (
 	"testing"
 	"time"
 )
+
+func TestRealAIRCHumanViewRestoresOnlyChosenChannels(t *testing.T) {
+	launcher := clientLauncher(t)
+	for _, selection := range []string{"private-only", "known-empty", "first-use", "server-refusal"} {
+		t.Run(selection, func(t *testing.T) {
+			f := newRealChannelFixture(t)
+			f.header.NoInitialJoin = true
+			f.write("human.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = %q\ntoken_file = \"token\"\nchannels = []\n", f.humanAccount, f.header.Nick))
+			var ids []string
+			want := "#space"
+			switch selection {
+			case "private-only":
+				ids, want = []string{f.header.Channels[1].ID}, "#build"
+				p := f.peer("#build")
+				p.send("PRIVMSG #build :retained in the private channel", "PING :retained")
+				p.until(t, " PONG ")
+			case "known-empty":
+				ids = []string{}
+			case "server-refusal":
+				ids = []string{f.header.Channels[1].ID, f.header.Channels[0].ID}
+				p := f.peer("#build")
+				p.send("MODE #build +b *!" + f.humanAccount + "@airc")
+				p.until(t, " MODE #build +b ")
+			}
+			argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), f.header.Nick, false, false)
+			var selected bool
+			h := f.streamWithPreference(f.header, exec.Command(argv[0], argv[1:]...), func(verified Header) ([]string, error) {
+				if selected || !verified.NoInitialJoin || verified.SelfAccount != f.humanAccount {
+					return nil, errors.New("unexpected or repeated startup preference read")
+				}
+				selected = true
+				return ids, nil
+			})
+			h.next(t, "empty registration", func(e Event) bool {
+				return e.Kind == "connection" && e.Connected && e.NoInitialJoin
+			})
+			if selection == "known-empty" {
+				h.next(t, "default remains left", func(e Event) bool {
+					return e.Kind == "membership" && e.Channel == "#space" && e.State == "left"
+				})
+				if e := h.act(t, "join", "#space", nil); e.State != "confirmed" {
+					t.Fatalf("explicit JOIN from the empty view: %+v", e)
+				}
+				return
+			}
+			if selection == "server-refusal" {
+				refused := h.next(t, "first saved JOIN refused", func(e Event) bool { return e.Kind == "restore-error" })
+				if refused.Channel != "#build" || !strings.Contains(refused.Err.Error(), "474") {
+					t.Fatalf("unexpected start refusal: %+v", refused)
+				}
+			}
+			seeded := false
+			h.next(t, "selected channel joined", func(e Event) bool {
+				if e.MembershipChange != nil && e.MembershipChange.Seed {
+					seeded = true
+				}
+				if e.Kind == "membership" && e.State == "joined" {
+					if e.Channel != want {
+						t.Fatalf("restored %s, want only %s", e.Channel, want)
+					}
+					return true
+				}
+				return false
+			})
+			if seeded != (selection == "first-use") {
+				t.Fatalf("preference seeded=%v for %s", seeded, selection)
+			}
+			if selection == "private-only" {
+				message := h.next(t, "private channel history", func(e Event) bool {
+					return e.Kind == "message" && e.Channel == want && e.Message.Text == "retained in the private channel"
+				})
+				h.older <- HistoryRequest{ID: "saved-link", Channel: want, Lookup: message.Message.ID}
+				found := h.next(t, "saved message link", func(e Event) bool {
+					return e.Kind == "history-lookup" && e.ID == "saved-link"
+				})
+				if found.Err != nil || found.Message.ID != message.Message.ID {
+					t.Fatalf("restored private channel link: %+v", found)
+				}
+			}
+			if e := h.deliver(t, want, "restored channel is usable"); e.State != "confirmed" {
+				t.Fatalf("restored stream did not send: %+v", e)
+			}
+		})
+	}
+}
 
 // One human session per saved nickname on the pinned AIRC, through the
 // production launcher. A second view is refused distinctly (NICK_HELD)

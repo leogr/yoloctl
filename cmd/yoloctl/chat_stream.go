@@ -51,6 +51,11 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	if err != nil {
 		return err
 	}
+	empty, err := store.HumanStartsEmpty(r)
+	if err != nil || !empty {
+		return fmt.Errorf("managed human chat must be republished; run yoloctl chat ensure --space %s", req.Space)
+	}
+	header.NoInitialJoin = true
 	// system opts the client in to typed SYSTEM records, only when its probe
 	// lists the feature: an older client refuses the flag. A chat server that
 	// cannot run the launcher is refused here, before any effect.
@@ -189,9 +194,9 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 	filteredDone := make(chan error, 1)
 	go func() {
 		origin := newChatStreamOrigin(room)
-		err := chatstream.FilterChannelsWithPinRefusals(input, writer, func(channel string) error {
+		err := chatstream.FilterChannelsWithRefusals(input, writer, func(channel string) error {
 			return authorizeChatStreamChannel(ctx, store, origin, channel)
-		}, attachments, output.refusePinRead)
+		}, attachments, output.refuseChannel)
 		// Publish before EOF: a client that exits successfully on EOF must
 		// not let cleanup discard the refusal that ended it.
 		filteredDone <- err
@@ -282,9 +287,13 @@ func writeChatStreamBytes(out io.Writer, data []byte) error {
 	return err
 }
 
-func (w *chatStreamOutput) refusePinRead(request chatstream.Request) error {
+func (w *chatStreamOutput) refuseChannel(request chatstream.Request, denial chatstream.ChannelAccessDenied) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	code := chatstream.PinAccessDenied
+	if request.Op == "join" {
+		code = chatstream.JoinAccessDenied
+	}
 	return json.NewEncoder(w.out).Encode(struct {
 		ID        string `json:"id"`
 		OK        bool   `json:"ok"`
@@ -294,7 +303,7 @@ func (w *chatStreamOutput) refusePinRead(request chatstream.Request) error {
 		Error     string `json:"error"`
 	}{
 		ID: request.ID, Operation: request.Op, Channel: request.Channel,
-		Code: chatstream.PinAccessDenied, Error: "channel is outside this human's current managed-room access",
+		Code: code, Error: denial.Error(),
 	})
 }
 

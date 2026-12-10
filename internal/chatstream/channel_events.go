@@ -25,6 +25,15 @@ func (d *channelDriver) finishControlCode(state, code string, err error) {
 	}
 	action := d.control.Action
 	d.control = nil
+	if action.startup {
+		switch state {
+		case "refused":
+			d.emit(Event{Kind: "restore-error", Channel: action.Channel, Err: err})
+		case "uncertain":
+			d.restoreIDs = nil
+		}
+		return
+	}
 	d.emit(Event{Kind: "control", Channel: action.Channel, ID: action.ID, Action: action.Kind, State: state, Code: code, Err: err})
 }
 
@@ -139,6 +148,10 @@ func (d *channelDriver) action(action Action) error {
 		return err
 	}
 	if !reply.OK {
+		if action.Kind == "join" && reply.Operation == "join" && reply.Channel == action.Channel && reply.Code == JoinAccessDenied {
+			d.finishControlCode("refused", reply.Code, errors.New(reply.Error))
+			return nil
+		}
 		// A queued operation is acknowledged separately from IRC outcome. An
 		// unexpected negative JSONL reply cannot prove no network side effect.
 		return errors.New("channel action queue outcome is uncertain; inspect before retrying")
@@ -318,6 +331,15 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 	if state == "" {
 		return nil
 	}
+	matching := d.control != nil && d.control.Channel == name && ((state == "joined" && d.control.Kind == "join") || (state == "left" && d.control.Kind == "part"))
+	if d.joinedPreference != nil && channel.id != "" {
+		switch {
+		case state == "kicked":
+			d.emit(Event{Kind: "membership-preference", MembershipChange: &MembershipChange{ChannelID: channel.id}})
+		case matching && (!d.control.startup || d.control.seed):
+			d.emit(Event{Kind: "membership-preference", MembershipChange: &MembershipChange{ChannelID: channel.id, Joined: state == "joined", Seed: d.control.seed}})
+		}
+	}
 	if channel.deleted {
 		// A deleted channel stays deleted: its server KICK only ends local
 		// state. Nothing rejoins, and a pending action on it has no
@@ -351,9 +373,10 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 		d.emit(Event{Kind: "topic", Channel: name, State: "unknown"})
 	}
 	id := ""
-	matching := d.control != nil && d.control.Channel == name && ((state == "joined" && d.control.Kind == "join") || (state == "left" && d.control.Kind == "part"))
 	if matching {
-		id = d.control.ID
+		if !d.control.startup {
+			id = d.control.ID
+		}
 	}
 	d.emit(Event{Kind: "membership", Channel: name, ID: id, State: state})
 	if state != "joined" && (state != "left" || d.pins != nil && d.pins.action.Kind != PinsRead) {

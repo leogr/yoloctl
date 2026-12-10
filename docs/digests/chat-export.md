@@ -28,9 +28,10 @@ fix every target. The catalog supplies #space for a schema-1 room:
 - an existing target is refused before reading unless `--force`. [1](#source-1)
 
 [FACT] `chatstream.Export` drives the stream as its only consumer:
-- It waits for the default channel's startup join and initial page. A channel
-  the session has not joined is joined for the read and parted afterwards; only
-  such joins are parted. A join or part refused only for pending setup
+- The current human stream registers with no channels, then joins each
+  selected channel for the read and parts it afterwards. On an older stream
+  that joins the default at registration, export waits for that channel's
+  initial page and parts only the channels it joined itself. A join or part refused only for pending setup
   (`setup-pending`) was not sent and is repeated after 100 ms. The command's
   context ends that wait, as it does for the stream's replies.
 - A channel's history is its LATEST page, which the driver now reports as

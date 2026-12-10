@@ -131,6 +131,12 @@ func parsePublishedChatConfig(raw []byte, account string) (serviceChatConfig, er
 	return c, nil
 }
 
+func privateChatStreamConfig(c serviceChatConfig, req vmwire.ChatClientRequest) ([]byte, error) {
+	c.Nick, c.Regain = req.Nick, req.TakeOver
+	c.TokenFile = managedchat.HumanMount + "/token"
+	return toml.Marshal(c)
+}
+
 func chatClientArgv(req vmwire.ChatClientRequest, account string) ([]string, error) {
 	if req.Operation == vmwire.ChatClientFeatures {
 		return []string{"features"}, nil
@@ -145,9 +151,7 @@ func chatClientArgv(req vmwire.ChatClientRequest, account string) ([]string, err
 	}
 	switch req.Operation {
 	case vmwire.ChatClientStream:
-		c.Nick, c.Regain = req.Nick, req.TakeOver
-		c.TokenFile = managedchat.HumanMount + "/token"
-		raw, err := toml.Marshal(c)
+		raw, err := privateChatStreamConfig(c, req)
 		if err != nil {
 			return nil, err
 		}

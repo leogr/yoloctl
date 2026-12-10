@@ -71,6 +71,13 @@ func TestRenderUnixOnlyPrivateSnapshotsAndTrustedIdentity(t *testing.T) {
 		if client.Account != account || client.Account == m.Name || client.TokenFile != "token" || client.Unix != server.ListenUnix {
 			t.Fatal("identity or transport not scoped", client)
 		}
+		if m.ID == r.Human.ID {
+			if len(client.Channels) != 0 || !bytes.Contains(clientRaw, []byte("channels = []")) {
+				t.Fatal("human stream must register without a startup channel", client)
+			}
+		} else if len(client.Channels) != 1 || client.Channels[0] != r.Channel {
+			t.Fatal("agent's default startup channel changed", client)
+		}
 		mappingRaw, err := os.ReadFile(filepath.Join(s.Disk, leaf, "identity.json"))
 		if err != nil {
 			t.Fatal(err)

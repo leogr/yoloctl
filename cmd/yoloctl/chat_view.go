@@ -296,7 +296,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		case <-programDone:
 		}
 	}()
-	err = s.run(callerCtx, cmd.ErrOrStderr())
+	_, err = s.program.Run()
 	if standalone != nil {
 		standalone.close(cmd.OutOrStdout()) // free this view's image on the host terminal
 	}
@@ -304,6 +304,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	closed := ctx.Err() != nil
 	cancel()
 	s.stop()
+	s.finishDraftWrites(callerCtx, cmd.ErrOrStderr())
 	if closed {
 		return nil
 	}
@@ -346,8 +347,8 @@ type chatSession struct {
 	refreshSequence uint64 // guarded by mu; spans all links of this view
 	// agentsWake asks agentsLoop for one more read; requests coalesce.
 	agentsWake chan struct{}
-	// draftWrites are unsent chat drafts still being written; serialized off
-	// the UI loop and flushed on close.
+	// draftWrites saves accepted drafts and membership changes off the view
+	// and stream loops, then drains them on close.
 	draftWrites chatDraftWriter
 }
 
@@ -457,7 +458,7 @@ func (s *chatSession) start(takeOver bool) {
 	go func() {
 		defer close(l.done)
 		s.program.Send(chatui.RefreshLinkMsg{Link: l.id})
-		_ = chatstream.RunViewChannels(ctx, responseRead, requestWrite, l.outgoing, l.older, l.actions, l.catalogs, func(e chatstream.Event) {
+		_ = chatstream.RunViewChannels(ctx, responseRead, requestWrite, l.outgoing, l.older, l.actions, l.catalogs, s.draftWrites.loadJoined, func(e chatstream.Event) {
 			if l.stopping.Load() && e.Kind == "connection" {
 				// A requested reconnect ends this stream; it is not a failure.
 				s.program.Send(chatui.ConnectionMsg{})
@@ -1180,7 +1181,13 @@ func (s *chatSession) viewEvent(link *chatLink, e chatstream.Event) tea.Msg {
 	s.mu.Lock()
 	current, header := s.link, s.header
 	s.mu.Unlock()
-	if (e.Kind == "availability" || e.Kind == "history-lookup" || e.Kind == "pins" || e.Kind == "connection") && current != link {
+	if (e.Kind == "availability" || e.Kind == "history-lookup" || e.Kind == "pins" || e.Kind == "connection" || e.Kind == "membership-preference" || e.Kind == "restore-error") && current != link {
+		return nil
+	}
+	if e.MembershipChange != nil {
+		if err := s.draftWrites.enqueueJoined(header, *e.MembershipChange); err != nil {
+			return chatui.ActionResultMsg{Err: fmt.Errorf("save joined chat channels: %w", err)}
+		}
 		return nil
 	}
 	if e.Kind == "pins" {
@@ -1238,6 +1245,11 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		return chatui.MembersMsg{Channel: e.Channel, Members: members, ListenerComplete: e.ListenerComplete}
 	case "membership":
 		return chatui.MembershipMsg{Channel: e.Channel, State: e.State, ID: e.ID}
+	case "restore-error":
+		if e.Channel != "" {
+			return chatui.ActionResultMsg{Err: fmt.Errorf("restore chat channel %s: %w", e.Channel, e.Err)}
+		}
+		return chatui.ActionResultMsg{Err: fmt.Errorf("read joined chat channels: %w", e.Err)}
 	case "control":
 		return chatui.ControlMsg{ID: e.ID, Channel: e.Channel, Kind: e.Action, State: e.State, Code: e.Code, Err: e.Err}
 	case "history-page":

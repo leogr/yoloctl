@@ -47,7 +47,7 @@ func newChatConnectionFixture(t *testing.T) *chatConnectionFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := store.Expected(room)
+	proof, err := store.Render(room)
 	if err != nil {
 		t.Fatal(err)
 	}

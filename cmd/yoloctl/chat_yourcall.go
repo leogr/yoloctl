@@ -1,9 +1,6 @@
 package main
 
 import (
-	"context"
-	"io"
-
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 )
@@ -15,12 +12,4 @@ import (
 func chatYourCall(header chatstream.Header) chatui.YourCallOptions {
 	room, account := header.RoomID, header.SelfAccount
 	return chatui.YourCallOptions{Scope: room + "\x00" + account, Room: room}
-}
-
-// run runs the view until it closes, then lets the drafts it accepted reach
-// their file.
-func (s *chatSession) run(ctx context.Context, errw io.Writer) error {
-	_, err := s.program.Run()
-	s.finishDraftWrites(ctx, errw)
-	return err
 }

@@ -146,8 +146,8 @@ styles and controls. [34](#source-34)
 9. <a id="source-9"></a> [Controller regressions](../../cmd/yoloctl/chat_channels_test.go#L22-L56) — requests, selectors (L145) and one-reload proof (L175).
 10. <a id="source-10"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L98) — feature probe and per-operation authorization.
 11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L112) — request decoding, `FilterChannels`.
-12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L63) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
-13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L31) — actions, membership and topic evidence.
+12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L70) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
+13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L40) — actions, membership and topic evidence.
 14. <a id="source-14"></a> [Refresh](../../internal/chatstream/channel_catalog.go#L115) — `receiveCatalog`, `refreshCatalog`.
 15. <a id="source-15"></a> [Stream regressions](../../internal/chatstream/channels_test.go#L46) — topic/control/history/ACL.
 16. <a id="source-16"></a> [History](../../internal/chatstream/channel_history.go#L30) — page and reference lookup queue/correlation.
@@ -155,10 +155,10 @@ styles and controls. [34](#source-34)
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L71) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering and fallback, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L952-L989) — `control` reads and queues JOIN on the captured link.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L953-L990) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
-24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L69-L77) — the confined-client feature probe sets attachment support independently of room metadata.
+24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L79-L80) — the confined-client feature probe sets attachment support independently of room metadata.
 25. <a id="source-25"></a> [Refresh send regression](../../internal/chatstream/catalog_attachment_send_test.go#L15) — image send, filter and echo through the real exchange after a newer catalog.
 
 26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L30-L165) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.
@@ -171,6 +171,6 @@ styles and controls. [34](#source-34)
 31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L130) — `refreshCatalog`, runtime-unobserved normalization.
 32. <a id="source-32"></a> [Operator authority](../../cmd/yoloctl/controller_operator.go#L31) — `operatorRuntime`, `checkOperatorPrincipal`.
 
-33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L139-L142) — header projection explicitly carries no runtime observation.
+33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L147-L149) — header projection explicitly carries no runtime observation.
 
 34. <a id="source-34"></a> [Channel navigation](../../internal/chatui/channel_strip.go#L123) — `channelNameStyle` and `channelNameColor` also serve the rail, compact list and header. Verified at `8041c3aa` and accompanying changes.

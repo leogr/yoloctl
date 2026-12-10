@@ -81,6 +81,8 @@ type Event struct {
 	ChannelPinReads  bool      // authorized pages also work without joined membership
 	Pins             *PinEvent // whole reply, live update or invalidation
 	Connected        bool
+	NoInitialJoin    bool
+	MembershipChange *MembershipChange
 	Limits           Limits
 	Members          []Member
 	ListenerComplete bool // negotiated listener capability and a complete roster

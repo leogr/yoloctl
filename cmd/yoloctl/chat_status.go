@@ -60,6 +60,9 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 	if err != nil {
 		return result, err
 	}
+	if empty, err := store.HumanStartsEmpty(r); err == nil {
+		result.HumanBootstrapPending = !empty
+	}
 	byName := map[string]boxstate.Box{}
 	for _, box := range boxes {
 		byName[box.Name] = box

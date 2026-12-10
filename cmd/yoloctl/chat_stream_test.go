@@ -154,6 +154,15 @@ func TestChatRelayReportsRefusalBeforeClientEOF(t *testing.T) {
 }
 
 func TestChatRelayRefusesOnlyRevokedPinPage(t *testing.T) {
+	testChatRelayRefusesOnlyRevokedChannel(t, chatstream.PinsRead, chatstream.PinAccessDenied)
+}
+
+func TestChatRelayRefusesOnlyRevokedJoin(t *testing.T) {
+	testChatRelayRefusesOnlyRevokedChannel(t, "join", chatstream.JoinAccessDenied)
+}
+
+func testChatRelayRefusesOnlyRevokedChannel(t *testing.T, operation, code string) {
+	t.Helper()
 	store, inventory, room, _ := attachObserveFixture(t)
 	room, err := store.CreateChannel(room.ID, "#design", room.Generation, inventory)
 	if err != nil {
@@ -194,9 +203,11 @@ func TestChatRelayRefusesOnlyRevokedPinPage(t *testing.T) {
 	decoder := json.NewDecoder(responses)
 	read := func(id, channel, cursor string) reply {
 		t.Helper()
-		if err := json.NewEncoder(requests).Encode(chatstream.Request{
-			ID: id, Op: chatstream.PinsRead, Channel: channel, Cursor: cursor, Limit: 20,
-		}); err != nil {
+		request := chatstream.Request{ID: id, Op: operation, Channel: channel}
+		if operation == chatstream.PinsRead {
+			request.Cursor, request.Limit = cursor, 20
+		}
+		if err := json.NewEncoder(requests).Encode(request); err != nil {
 			t.Fatal(err)
 		}
 		var response reply
@@ -212,7 +223,7 @@ func TestChatRelayRefusesOnlyRevokedPinPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if denied := read("q2", "#design", "continuation"); denied.OK ||
-		denied.Operation != chatstream.PinsRead || denied.Channel != "#design" || denied.Code != chatstream.PinAccessDenied {
+		denied.Operation != operation || denied.Channel != "#design" || denied.Code != code {
 		t.Fatalf("native refusal: %+v", denied)
 	}
 	if after := read("q3", "#space", "*"); !after.OK {
@@ -260,7 +271,7 @@ func TestChatRelayKeepsPinRefusalAndClientFramesIntact(t *testing.T) {
 	if _, err := io.WriteString(writer, `{"event":"clo`); err != nil {
 		t.Fatal(err)
 	}
-	if err := writer.refusePinRead(chatstream.Request{ID: "q1", Op: chatstream.PinsRead, Channel: "#space"}); err != nil {
+	if err := writer.refuseChannel(chatstream.Request{ID: "q1", Op: chatstream.PinsRead, Channel: "#space"}, chatstream.ChannelAccessDenied("channel is outside this human's current managed-room access")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := io.WriteString(writer, "sed\"}\n"); err != nil {

@@ -135,20 +135,21 @@ type latestPage struct {
 }
 
 type exporter struct {
-	ctx        context.Context
-	events     <-chan Event
-	older      chan<- HistoryRequest
-	actions    chan<- Action
-	membership map[string]string
-	latest     map[string]*latestPage
-	connErr    error
-	serial     int
-	active     string // the channel being read; its gaps end it
-	activeErr  error
-	page       []Message // the open older page of active
-	pageID     string
-	connected  bool
-	catalog    *Catalog
+	ctx           context.Context
+	events        <-chan Event
+	older         chan<- HistoryRequest
+	actions       chan<- Action
+	membership    map[string]string
+	latest        map[string]*latestPage
+	connErr       error
+	serial        int
+	active        string // the channel being read; its gaps end it
+	activeErr     error
+	page          []Message // the open older page of active
+	pageID        string
+	connected     bool
+	noInitialJoin bool
+	catalog       *Catalog
 }
 
 func (x *exporter) id(kind string) string {
@@ -164,6 +165,7 @@ func (x *exporter) observe(e Event) {
 	case "connection":
 		if e.Connected {
 			x.connected = true
+			x.noInitialJoin = e.NoInitialJoin
 			return
 		}
 		x.connErr = e.Err
@@ -248,6 +250,9 @@ func (x *exporter) waitUntil(cond func() bool) error {
 func (x *exporter) connect(defaultChannel string) error {
 	if err := x.waitUntil(func() bool { return x.connected }); err != nil {
 		return err
+	}
+	if x.noInitialJoin {
+		return nil
 	}
 	return x.waitUntil(func() bool {
 		state := x.membership[defaultChannel]
