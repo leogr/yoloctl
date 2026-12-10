@@ -119,35 +119,46 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		}
 		boxLifecycleFootprint(ctx, req.Space, target.Box, boxRequest{}, &scope)
 	}
-	if !request.RecordVMRetirement && ctx.Value(warmKey{}) != nil {
+	var replacements []*agentbox.Config
+	if !request.RecordVMRetirement {
 		for _, target := range plan.Targets {
 			if target.Running && (actual[target.Box] != nil || !inventory.Runtime[target.Box]) {
-				cfg := cfgs[target.Box]
-				if err := warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
-					return fmt.Errorf("prepare replacement for %s: %w", target.Box, err)
-				}
+				replacements = append(replacements, cfgs[target.Box])
 			}
 		}
 	}
-	if err := controller.BeginScopedEffects(ctx, scope.intent("")); err != nil {
+	return applyChatDataUpgrade(ctx, client, replacements, scope.intent(""), func() error {
+		for _, target := range plan.Targets {
+			if request.RecordVMRetirement {
+				if err := retirements.Record(plan.retirement(target)); err != nil {
+					return fmt.Errorf("record VM retirement for box %s: %w", target.Box, err)
+				}
+				continue
+			}
+			details, cfg := actual[target.Box], cfgs[target.Box]
+			if details == nil && inventory.Runtime[target.Box] {
+				continue // already replaced and verified
+			}
+			if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], plan, target, cfg, details, retirements, notice); err != nil {
+				return fmt.Errorf("migrate chat data for box %s: %w", target.Box, err)
+			}
+		}
+		return nil
+	})
+}
+
+func applyChatDataUpgrade(ctx context.Context, client *container.Client, replacements []*agentbox.Config, intent controller.EffectIntent, migrate func() error) error {
+	if state, _ := ctx.Value(warmKey{}).(*imageWarmState); state != nil && state.enabled {
+		for _, cfg := range replacements {
+			if err := state.checkBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
+				return fmt.Errorf("prepare replacement for %s: %w", cfg.Name, err)
+			}
+		}
+	}
+	if err := controller.BeginScopedEffects(ctx, intent); err != nil {
 		return err
 	}
-	for _, target := range plan.Targets {
-		if request.RecordVMRetirement {
-			if err := retirements.Record(plan.retirement(target)); err != nil {
-				return fmt.Errorf("record VM retirement for box %s: %w", target.Box, err)
-			}
-			continue
-		}
-		details, cfg := actual[target.Box], cfgs[target.Box]
-		if details == nil && inventory.Runtime[target.Box] {
-			continue // already replaced and verified
-		}
-		if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], plan, target, cfg, details, retirements, notice); err != nil {
-			return fmt.Errorf("migrate chat data for box %s: %w", target.Box, err)
-		}
-	}
-	return nil
+	return migrate()
 }
 
 func checkChatDataUpgradeRuntime(target chatDataUpgradeTarget, details *container.Details) error {

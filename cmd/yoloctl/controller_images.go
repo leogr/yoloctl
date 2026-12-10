@@ -75,6 +75,15 @@ func warmBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbo
 	if state == nil || !state.enabled {
 		return nil
 	}
+	if err := state.checkBoxBeforeEffects(ctx, c, cfg, persisted); err != nil {
+		return err
+	}
+	return state.beginBoxApply(ctx, cfg)
+}
+
+// A batch can prepare each box without marking the worker applied before
+// the batch's own effect gate has admitted all of its replacements.
+func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
 	state.box = cfg.Name
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -85,13 +94,20 @@ func warmBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbo
 	if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
 		return err
 	}
-	return state.warmBoxImageBeforeEffects(ctx, c, cfg, persisted)
+	return state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted)
 }
 
-// warmBoxImageBeforeEffects continues validation and prepares the image
-// independently of the chat projection. The caller must validate the
-// declaration and either verify its projection or defer it to locked apply.
+// warmBoxImageBeforeEffects prepares the image independently of the chat
+// projection. The caller validates the declaration and either verifies its
+// projection or defers it to locked apply.
 func (state *imageWarmState) warmBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
+	if err := state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted); err != nil {
+		return err
+	}
+	return state.beginBoxApply(ctx, cfg)
+}
+
+func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
 	if _, _, err := sessionTrackingFor(cfg); err != nil {
 		return err
 	}
@@ -132,14 +148,13 @@ func (state *imageWarmState) warmBoxImageBeforeEffects(ctx context.Context, c *c
 	if err := state.requireNpmProbe(cfg.Agent); err != nil {
 		return err
 	}
-	if err := func() error {
-		if !state.imagesEnabled && !nativeCreationImagePreparation(ctx) {
-			return nil
-		}
-		return requireWarmImage(ctx, c, prep)
-	}(); err != nil {
-		return err
+	if !state.imagesEnabled && !nativeCreationImagePreparation(ctx) {
+		return nil
 	}
+	return requireWarmImage(ctx, c, prep)
+}
+
+func (state *imageWarmState) beginBoxApply(ctx context.Context, cfg *agentbox.Config) error {
 	state.desired = cfg
 	if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
 		if err := gate(); err != nil {
@@ -340,16 +355,23 @@ func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInpu
 	}
 	ctx = context.WithValue(ctx, warmKey{}, state)
 	ctx = agentboximage.WithPreparedImage(ctx, state.consume)
-	imageLoops, probeLoops := 0, 0
+	imageLoops := make(map[string]int)
+	probeLoops := 0
 	for {
 		err := execute(ctx, work)
 		var image *imageWarmNeeded
 		var probe *npmProbeNeeded
 		if errors.As(err, &image) {
-			if imageLoops >= 2 {
+			retryKey := ""
+			if work.Request.Method == chatDataUpgradeMethod {
+				// The approved migration may prepare distinct images for
+				// several boxes. Bound repeated misses for each target.
+				retryKey = state.box
+			}
+			if imageLoops[retryKey] >= 2 {
 				return errors.New("image inputs changed repeatedly before apply; retry the command")
 			}
-			imageLoops++
+			imageLoops[retryKey]++
 			prepare := state.prepare
 			if image.retain {
 				prepare = state.prepareNativeCreationImage

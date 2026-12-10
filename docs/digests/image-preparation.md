@@ -24,6 +24,9 @@ documents and chat use this boundary; holder attachment does not build.
 Managed-base preparation precedes composed jobs without waiting for another slot.
 Unmanaged no-install runtime pulls stay locked. [3](#source-3)
 [4](#source-4) [5](#source-5) [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
+Chat data migration prepares all running replacements before admitting its
+first effect. In that batch the two re-preparation loops apply to each
+target. [3](#source-3) [40](#source-40)
 
 [FACT] On a native box, the pre-effect checks of `box edit`, `box set` and
 mutate-and-reconcile run in the native creation mode (`defaultCreationContext`),
@@ -163,3 +166,4 @@ not retry. Lost application replies retain the normal fence contract.
 37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L476) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
 38. <a id="source-38"></a> [BuildKit connection readiness](../../internal/controller/image_connection.go#L40) — `readyBuilder`, known not-started failure and caller cancellation.
 39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L746-L786) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
+40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L122-L162) — select replacement images and admit the migration batch.

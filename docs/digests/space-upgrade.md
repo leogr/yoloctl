@@ -126,8 +126,9 @@ readiness before applying chat data migration. A failure keeps its approval
 for an explicit retry. The legacy Lima room stays box-backed. Both creation
 paths consume the retirement record at dispatch, after preparing the replacement.
 [23](#source-23)
-The worker checks for destination conflicts before retiring any runtime. It
-then moves the legacy member directory without replacing the destination and
+The worker checks for destination conflicts and prepares every running
+replacement's image before retiring any runtime. It then moves the legacy
+member directory without replacing the destination and
 creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat
 connect. Stopped or already-absent boxes stay stopped. Membership,
 credentials and server history are kept. [18](#source-18) [19](#source-19)
