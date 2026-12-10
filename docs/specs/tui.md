@@ -267,7 +267,7 @@ replay; see [chat presence](../digests/chat-presence.md)),
 observed listener presence for enrolled boxes and independent IRC availability [21](#source-21),
 channel navigation with unjoined names dimmed, including a one-row strip at
 narrow widths when the side panel is hidden [17](#source-17),
-restoring the personal view's joined channels on reconnect, including pending confirmed edits [18](#source-18),
+restoring the personal view's joined channels on reconnect, including confirmed edits whose saves are pending or failed [18](#source-18),
 a composer status line that takes the byte counter’s place while a notice is shown [81](#source-81),
 a side panel at the left of the messages (channels with their counts, Your call
 and Pinned rows that open in the message area, Manage where available, then

@@ -282,6 +282,9 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	if standalone != nil {
 		standalone.send = s.program.Send
 	}
+	s.draftWrites.reportJoinedFailure = func(err error) {
+		s.program.Send(chatui.JoinedPreferenceSaveErrorMsg{Err: err})
+	}
 	previews.relay(s.program.Send)
 	s.start(false)
 	s.refreshAgents()

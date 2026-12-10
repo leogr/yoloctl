@@ -65,7 +65,8 @@ The personal view remembers channels you joined on this computer. Leaving a
 channel removes it from the saved list. On reopen, the view joins saved
 channels that are still available to you. First use joins the room default,
 and an empty saved list opens without joining a channel. Reconnecting in the
-same view keeps confirmed channel changes even while they are being saved.
+same view keeps confirmed channel changes while saving and after a save
+fails. The view reports the failure and keeps the change for its lifetime.
 Each refused join shows a channel-specific reason while the view continues with the remaining
 choices. [Channel restore](digests/chat-channel-view.md)
 

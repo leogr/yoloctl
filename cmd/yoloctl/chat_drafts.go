@@ -50,15 +50,17 @@ type chatDraftKey struct {
 // chatDraftWriter saves drafts and ordered membership edits off the view and
 // stream loops. Rapid draft edits coalesce to the latest text for each channel.
 type chatDraftWriter struct {
-	mu          sync.Mutex
-	pending     map[chatDraftKey]chatui.Draft
-	uncommitted map[chatDraftKey]chatui.Draft // latest accepted edit or clear until saved
-	joined      []chatJoinedEdit              // FIFO, including the edit being saved
-	wake        chan struct{}
-	running     bool
-	closing     bool
-	done        chan struct{}
-	failures    []error
+	mu                  sync.Mutex
+	pending             map[chatDraftKey]chatui.Draft
+	uncommitted         map[chatDraftKey]chatui.Draft // latest accepted edit or clear until saved
+	joined              []chatJoinedEdit              // FIFO, including the edit being saved
+	failedJoined        []chatJoinedFailure
+	reportJoinedFailure func(error)
+	wake                chan struct{}
+	running             bool
+	closing             bool
+	done                chan struct{}
+	failures            []error
 }
 
 func (w *chatDraftWriter) enqueue(room, account, channel string, draft chatui.Draft) {
@@ -113,14 +115,7 @@ func (w *chatDraftWriter) loop() {
 		}
 
 		if len(joined) != 0 {
-			err := joined[0].save()
-			w.mu.Lock()
-			if err != nil {
-				w.failures = append(w.failures, fmt.Errorf("joined chat channels were not saved: %w", err))
-			}
-			w.joined[0] = chatJoinedEdit{}
-			w.joined = w.joined[1:]
-			w.mu.Unlock()
+			w.finishJoinedWrite(joined[0], joined[0].save())
 		}
 
 		w.mu.Lock()
@@ -210,6 +205,9 @@ func (w *chatDraftWriter) finish(ctx context.Context, errw io.Writer) {
 	defer w.mu.Unlock()
 	for _, err := range w.failures {
 		_, _ = fmt.Fprintln(errw, "yoloctl: "+err.Error())
+	}
+	for _, failure := range w.failedJoined {
+		_, _ = fmt.Fprintln(errw, "yoloctl: "+failure.err.Error())
 	}
 }
 

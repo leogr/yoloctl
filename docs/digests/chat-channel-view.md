@@ -9,8 +9,8 @@ After JSONL v2 ready, the personal view reads its [saved choices](chat-drafts.md
 resolves them against the trusted channel IDs and joins one at a time through
 the normal control slot. A correlated server or relay denial reports its
 reason and advances the same stream. Confirmed manual joins, parts and kicks
-queue preference edits on the host. A same-view reconnect applies those edits
-before restoring, including a pending part of the last channel. The first
+queue preference edits on the host. A same-view reconnect applies pending and
+failed edits before restoring, including a part of the last channel. The first
 confirmed default JOIN seeds an absent preference. Export uses temporary
 joins on its own stream.
 [31](#source-31) [32](#source-32) [33](#source-33) [34](#source-34)
@@ -191,7 +191,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 24. <a id="source-24"></a> [Inventory production](../../cmd/yoloctl/space_telemetry_chat.go#L229) — `chatPresence.room`.
 25. <a id="source-25"></a> [Model hint](../../internal/chatui/telemetry.go#L74) — `catalogHint`.
-26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L822) — `refreshCatalogRead`.
+26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L825) — `refreshCatalogRead`.
 27. <a id="source-27"></a> [Missing presence regression](../../cmd/yoloctl/space_telemetry_chat_test.go#L512) — desired generation even when presence is unavailable.
 28. <a id="source-28"></a> [Model hint regression](../../internal/chatui/catalog_hint_test.go#L10) — matching room, newer generation and live link.
 29. <a id="source-29"></a> [Admission regression](../../cmd/yoloctl/chat_refresh_order_test.go#L203) — busy read, failure, ordinary recovery and link replacement.
@@ -199,4 +199,4 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 31. <a id="source-31"></a> [Published human config](../../internal/managedchat/render.go#L211-L301) — `HumanStartsEmpty` checks the leaf and `buildRender` writes an empty list for the human. The box launcher `derive` (main.rs L124–L158) and service launcher `privateChatStreamConfig` (chat_client_linux.go L134–L164) preserve the array.
 32. <a id="source-32"></a> [Restore scheduler](../../internal/chatstream/channel_restore.go#L10-L48) — reads one preference, selects the default for first use and launches typed joins. `membershipEvent` (channel_events.go L318–L342) and `finishControlCode` (L22–L38) report outcomes.
 33. <a id="source-33"></a> [Restore fixtures](../../internal/chatstream/airc_views_integration_test.go#L15) — private-channel link, known empty, first use and server refusal with the real launcher; `TestChatRelayRefusesOnlyRevokedJoin` (cmd/yoloctl/chat_stream_test.go L160) covers the controller denial.
-34. <a id="source-34"></a> [Host preference queue](../../cmd/yoloctl/chat_joined.go#L37-L74) — queues confirmed membership changes and overlays pending edits on reconnect.
+34. <a id="source-34"></a> [Host preference queue](../../cmd/yoloctl/chat_joined.go#L37-L107) — queues confirmed changes, retains failed writes and overlays the remaining edits on reconnect.

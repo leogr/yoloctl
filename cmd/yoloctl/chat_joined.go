@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/leogr/yoloctl/internal/chatdrafts"
@@ -34,6 +35,33 @@ type chatJoinedEdit struct {
 	change chatstream.MembershipChange
 }
 
+type chatJoinedFailure struct {
+	edit chatJoinedEdit
+	err  error
+}
+
+func (w *chatDraftWriter) finishJoinedWrite(edit chatJoinedEdit, err error) {
+	if err != nil {
+		err = fmt.Errorf("joined chat channels were not saved: %w", err)
+	}
+	w.mu.Lock()
+	w.failedJoined = slices.DeleteFunc(w.failedJoined, func(failure chatJoinedFailure) bool {
+		// A first-use seed cannot replace an explicit choice, even if
+		// another writer saved a preference before this seed ran.
+		return failure.edit.scope == edit.scope && failure.edit.change.ChannelID == edit.change.ChannelID &&
+			(!edit.change.Seed || failure.edit.change.Seed)
+	})
+	if err != nil {
+		w.failedJoined = append(w.failedJoined, chatJoinedFailure{edit: edit, err: err})
+	}
+	w.joined[0] = chatJoinedEdit{}
+	w.joined = w.joined[1:]
+	w.mu.Unlock()
+	if err != nil && w.reportJoinedFailure != nil {
+		w.reportJoinedFailure(err)
+	}
+}
+
 func (w *chatDraftWriter) enqueueJoined(header chatstream.Header, change chatstream.MembershipChange) error {
 	scope := joinedScope(header)
 	if scope.account == "" || layout.ValidateIdentity(scope.disk) != nil || layout.ValidateIdentity(change.ChannelID) != nil {
@@ -51,8 +79,13 @@ func (w *chatDraftWriter) loadJoined(header chatstream.Header) ([]string, error)
 	scope := joinedScope(header)
 	// Snapshot before the file read so an in-flight write cannot disappear
 	// from the queue while this reconnect is still reading the older choice.
+	// Completed failures precede the pending edits, which are always newer.
 	w.mu.Lock()
-	queued := slices.Clone(w.joined)
+	edits := make([]chatJoinedEdit, 0, len(w.failedJoined)+len(w.joined))
+	for _, failure := range w.failedJoined {
+		edits = append(edits, failure.edit)
+	}
+	edits = append(edits, w.joined...)
 	w.mu.Unlock()
 	path, err := chatdrafts.Path(scope.room)
 	if err != nil {
@@ -62,7 +95,7 @@ func (w *chatDraftWriter) loadJoined(header chatstream.Header) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	for _, edit := range queued {
+	for _, edit := range edits {
 		if edit.scope == scope {
 			edit.apply(&f)
 		}

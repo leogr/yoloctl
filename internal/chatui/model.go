@@ -144,6 +144,10 @@ type ActionResultMsg struct {
 	Err  error
 }
 
+// JoinedPreferenceSaveErrorMsg reports a local write failure after the room
+// confirmed a membership change.
+type JoinedPreferenceSaveErrorMsg struct{ Err error }
+
 // AttachTarget is the host's action-time resolution of a participant's box.
 // State is running, stopped, missing or revoked; Box is set only when the
 // current declaration matches the member's immutable identity. The IDs go
@@ -1122,6 +1126,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.say(levelError, msg.Err.Error())
 		} else if msg.Text != "" {
 			m.say(levelOK, msg.Text)
+		}
+	case JoinedPreferenceSaveErrorMsg:
+		if msg.Err != nil {
+			text := oneLine(msg.Err.Error())
+			m.addPresence(presenceGuide, text)
+			m.say(levelError, text)
 		}
 	case PeekFrameMsg:
 		m.peekFrame(msg)

@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -388,5 +389,17 @@ func TestOfferedChannelMembershipChangesBothLayouts(t *testing.T) {
 		if targets != 2 {
 			t.Fatalf("%s channel has %d navigation targets across both layouts, want 2", state.membership, targets)
 		}
+	}
+}
+
+func TestJoinedPreferenceSaveWarningSurvivesPartConfirmation(t *testing.T) {
+	m, _, _ := channelModel(t)
+	m.pending = &pendingAction{Action: Action{ID: "leave", Kind: "part", Channel: "#space"}}
+	const warning = "joined chat channels were not saved"
+	m.Update(JoinedPreferenceSaveErrorMsg{Err: errors.New(warning)})
+	m.Update(MembershipMsg{Channel: "#space", ID: "leave", State: "left"})
+	m.Update(ControlMsg{ID: "leave", State: "confirmed"})
+	if rendered := view(m); !strings.Contains(rendered, warning) {
+		t.Fatalf("confirmed PART hid the local save warning:\n%s", rendered)
 	}
 }

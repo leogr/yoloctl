@@ -49,20 +49,22 @@ out of logs.
 [FACT] The same file holds joined IDs scoped to the disk and account.
 Missing uses the room default. Known empty stays empty. The host writer queues
 confirmed edits in order, merges them under the sibling lock and drains after
-stream shutdown. Reconnect applies pending edits to the saved choice without
-waiting for that lock. First-use seeding preserves a choice another view saved.
+stream shutdown. Reconnect applies pending and failed edits without waiting
+for the lock. A save failure appears in the open view. A later confirmed
+change for the same channel supersedes it. First-use seeding preserves a
+choice another view saved.
 [1](#source-1) [7](#source-7) [17](#source-17) [18](#source-18)
 
 ## Sources
 
-1. <a id="source-1"></a> [Draft store and writer](../../cmd/yoloctl/chat_drafts.go#L37-L410) — `chatCloseRequests`, `chatDraftWriter`, `chatDrafts`, `loadChatDrafts`, `setChatDraft` and `readChatDrafts`.
+1. <a id="source-1"></a> [Draft store and writer](../../cmd/yoloctl/chat_drafts.go#L37-L408) — `chatCloseRequests`, `chatDraftWriter`, `chatDrafts`, `loadChatDrafts`, `setChatDraft` and `readChatDrafts`.
 2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L178) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
 3. <a id="source-3"></a> [Store and pane-close regressions](../../cmd/yoloctl/chat_drafts_test.go#L26-L385) — private permissions, metadata, scope, channel reuse, clearing, safe reads, writer, real tab close and reopen with the file locked, and `TestChatSubmittedQuitLeavesNoDraft` through the production writer.
 4. <a id="source-4"></a> [View regressions](../../internal/chatui/drafts_test.go#L76-L342) — rendered reopen, clearing, channel separation, image stripping, scope switch, literal reply and `TestChatDraftSubmittedQuitIsConsumed`.
 5. <a id="source-5"></a> [Draft path](../../internal/chatdrafts/path.go#L11-L20) — host-local config path, using `layout.ConfigRoot` and `layout.ValidateIdentity`.
 6. <a id="source-6"></a> [PTY close](../../internal/tui/term/session.go#L606-L627) — normal native chat signal and fail-safe, selected by `startPane` in `internal/tui/tui.go`.
-7. <a id="source-7"></a> [Chat view](../../cmd/yoloctl/chat_view.go#L35-L313) — `runChatView` waits for the host, observes the startup socket's EOF and stops the stream before draining edits with the caller's context.
-8. <a id="source-8"></a> [Session update](../../cmd/yoloctl/chat_view.go#L599-L603) — `sessionUpdate` switches scope and carries the remembered drafts.
+7. <a id="source-7"></a> [Chat view](../../cmd/yoloctl/chat_view.go#L35-L316) — `runChatView` waits for the host, observes the startup socket's EOF and stops the stream before draining edits with the caller's context.
+8. <a id="source-8"></a> [Session update](../../cmd/yoloctl/chat_view.go#L602-L606) — `sessionUpdate` switches scope and carries the remembered drafts.
 9. <a id="source-9"></a> [Return to a draft scope under lock](../../cmd/yoloctl/chat_draft_return_test.go#L15-L102) — `TestDraftReturnsBeforeItsWriteFinishes` covers a room or account switch while an edit or clear is pending.
 10. <a id="source-10"></a> [In-process chat pane tracking](../../internal/tui/chat_panes.go#L9-L37) — tracks closing children from the same space.
 11. <a id="source-11"></a> [Normal tab close and open regression](../../internal/tui/chat_panes_test.go#L19-L123) — the replacement uses the effective space; a different space and a still-open pane proceed independently; restored catalog chat starts.
@@ -71,5 +73,5 @@ waiting for that lock. First-use seeding preserves a choice another view saved.
 14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L25-L169) — PTY regressions cover close before command entry, during the status read and at an unanswered recreation prompt.
 15. <a id="source-15"></a> [Chat repair prompt](../../cmd/yoloctl/recreate_offer.go#L150-L180) — `promptRecreate` cancels a chat-server prompt's terminal read, and joins cancellation before releasing the reader.
 16. <a id="source-16"></a> [Submitted quit](../../internal/chatui/model.go#L2313-L2317) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
-17. <a id="source-17"></a> [Joined preferences](../../cmd/yoloctl/chat_joined.go#L12-L99) — scoped queue, pending replay, and per-channel merge.
-18. <a id="source-18"></a> [Joined preferences tests](../../cmd/yoloctl/chat_joined_test.go#L25) — scope, drafts, concurrent writes, and a live event and empty reconnect under a held lock.
+17. <a id="source-17"></a> [Joined preferences](../../cmd/yoloctl/chat_joined.go#L12-L132) — scoped queue, pending and failed edits, and per-channel merge.
+18. <a id="source-18"></a> [Joined preferences tests](../../cmd/yoloctl/chat_joined_test.go#L25) — scope, drafts, concurrent writes, held-lock and failed-write reconnects, and a later explicit JOIN.
