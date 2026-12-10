@@ -973,6 +973,10 @@ func (m *Model) cardRows(inner int, marked map[int]overlayFormatRow) []string {
 		presence = m.availabilityDetail()
 	}
 	rows = append(rows, field("Presence", presence, spaceview.Style{FG: t.Text}))
+	if w.trusted && w.box && !w.human {
+		mark, label, color := m.listenerPresence(w.account)
+		rows = append(rows, field("Listener", mark+" "+label, spaceview.Style{FG: color}))
+	}
 	if channel != "" {
 		rows = append(rows, field("Channel role", channel, spaceview.Style{FG: t.Text}))
 	}

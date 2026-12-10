@@ -264,8 +264,9 @@ older-history paging, per-channel views with typed join/part/topic actions,
 explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 (shown beside For me on the composer's top line; pending/unknown/offline remain distinct, with no typing auto-back or reconnect
 replay; see [chat presence](../digests/chat-presence.md)),
-channel navigation retained at narrow widths (a one-row strip when no side panel
-is shown, outside the participant overlay) [17](#source-17),
+observed listener presence for enrolled boxes and independent IRC availability [21](#source-21),
+channel navigation with unjoined names dimmed, including a one-row strip at
+narrow widths when the side panel is hidden [17](#source-17),
 a composer status line that takes the byte counter’s place while a notice is shown [81](#source-81),
 a side panel at the left of the messages (channels with their counts, Your call
 and Pinned rows that open in the message area, Manage where available, then

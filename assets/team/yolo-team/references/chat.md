@@ -31,6 +31,12 @@ or its credentials.
 Who sent a message is the authenticated account shown beside the name. The
 name itself is display text.
 
+The human chat panel shows a green dot for an enrolled box with a reported
+listener. A hollow mark means connected with no listener reported or
+explicitly not listening. Listener availability and AWAY are separate.
+Check `airc status space` for your own listener registration when you need
+to confirm it.
+
 ## After a restart
 
 yoloctl connects `space` when an enrolled box starts, recreates or is

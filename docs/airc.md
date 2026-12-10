@@ -63,8 +63,8 @@ See [chat export](digests/chat-export.md).
 In the view, Enter sends and Shift+Enter, Alt+Enter or Ctrl+J adds a line; pasted text never
 sends. `/help` lists every key and what it acts on. Typing `@` suggests
 participants (agents wake only for an explicit `@name` or `@all`), the
-Participants panel (Ctrl+P) shows roles, explicit `airc away`/`back` state and
-box activity, dragging over messages
+Participants panel (Ctrl+P) shows roles, explicit `airc away`/`back` state,
+observed box listeners and box activity, dragging over messages
 selects and copies their text, clicking a box participant attaches its session,
 Alt+↑ selects a message for reply/copy/link actions, Copy reference copies the
 selected message's shared `m:` reference, the wheel or PgUp scrolls
@@ -75,6 +75,12 @@ and Ctrl+C twice quits. When the connection drops, the transcript shows a timed
 (click it, or Shift+Tab to it and Enter). It reconnects in place and preserves
 drafts and uncertain delivery marks. Resending is manual. Check history before
 resending anything marked uncertain.
+
+Channel names are dimmed until you join. A green dot for an enrolled box
+means its current connection reported a registered listener. A hollow dot
+means the box is connected with no listener reported, or is explicitly
+not listening. An incomplete roster or an older viewing stream shows
+listener unavailable. AWAY and the activity pulse remain separate.
 
 Large Mermaid drawings have an inline **Pan** control. Click it or use Alt+D
 to focus a visible card, then use the arrows, wheel, Shift-wheel or drag the
@@ -518,7 +524,7 @@ for addressed messages or `--wake all` for all retained events. Channel messages
 wait for two seconds of quiet, up to ten seconds per burst; critical events and
 buffer pressure bypass that delay. Every event remains readable regardless of
 the wake mode. `airc away work REASON` and `airc back work` explicitly set and
-clear this connection's presence; waiting never changes it. After a plain wait
+clear this connection's AWAY state. Waiting can change the listener indicator without changing AWAY. After a plain wait
 reports readiness, read/respond and arm one waiter again. `--deliver` supplies
 the batch directly; fetch context only when needed. `wait` has no overall timeout unless
 `--timeout SECONDS` is supplied; disconnects and errors end it. The agent harness

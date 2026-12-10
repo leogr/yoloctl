@@ -64,11 +64,12 @@ type channelView struct {
 	members       []Member
 	// rosterSeen: a roster of this channel arrived on the current
 	// connection, so an absent member is known to be absent.
-	rosterSeen     bool
-	joinedAt       time.Time
-	presence       []presenceEvent
-	topic, topicBy string
-	topicKnown     bool
+	rosterSeen       bool
+	listenerComplete bool
+	joinedAt         time.Time
+	presence         []presenceEvent
+	topic, topicBy   string
+	topicKnown       bool
 	// membership is joining, joined, left, kicked, deleted or unknown as the
 	// stream reports it; "" means never reported (the legacy single channel).
 	membership string
@@ -612,6 +613,9 @@ func (m *Model) membershipChanged(msg MembershipMsg) {
 		}
 		before := m.membership
 		m.membership = msg.State
+		if before != msg.State {
+			m.listenerComplete = false
+		}
 		if msg.State != "joined" {
 			m.rosterSeen = false // known again only from the next roster
 		}

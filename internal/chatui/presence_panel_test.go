@@ -18,9 +18,9 @@ func presenceModel(t *testing.T) *Model {
 	}})
 	m.Update(ConnectionMsg{Connected: true})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m.Update(MembersMsg{Channel: "#space", Members: []Member{
-		{Nick: "leo", Account: "mleo"}, {Nick: "opus", Account: "mopus"}, {Nick: "sol", Account: "msol"},
-		{Nick: "fable", Account: "mfable", Away: true, AwayReason: "paused"}, {Nick: "qa", Account: "mqa"},
+	m.Update(MembersMsg{Channel: "#space", ListenerComplete: true, Members: []Member{
+		{Nick: "leo", Account: "mleo"}, {Nick: "opus", Account: "mopus", Listener: "on"}, {Nick: "sol", Account: "msol", Listener: "on"},
+		{Nick: "fable", Account: "mfable", Listener: "on", Away: true, AwayReason: "paused"}, {Nick: "qa", Account: "mqa", Listener: "on"},
 	}})
 	return m
 }
@@ -351,5 +351,104 @@ func TestDotIsSolidAndActivityIsIndependentOfState(t *testing.T) {
 	}
 	if m.theme.OK == m.theme.Warn || m.theme.Warn == m.theme.Dim || m.theme.OK == m.theme.Dim {
 		t.Fatal("availability colors are not distinct")
+	}
+}
+
+func TestListenerPanelUsesOnlyCurrentRosterEvidence(t *testing.T) {
+	m := presenceModel(t)
+	human := Member{Nick: "leo", Account: "mleo"}
+	old := Member{Nick: "opus", Account: "mopus"}
+	silent := Member{Nick: "sol", Account: "msol"}
+	peer := Member{Nick: "opus-2", Account: "mopus", Listener: "on"}
+	roster := func(complete bool, members ...Member) {
+		t.Helper()
+		m.Update(MembersMsg{Channel: "#space", Members: append([]Member{human}, members...), ListenerComplete: complete})
+	}
+	presence := func(account, wantMark, wantLabel string, wantColor spaceview.Color) {
+		t.Helper()
+		mark, label, color := m.listenerPresence(account)
+		if mark != wantMark || label != wantLabel || color != wantColor {
+			t.Fatalf("%s listener = %q %q %v, want %q %q %v", account, mark, label, color, wantMark, wantLabel, wantColor)
+		}
+	}
+	roster(false, old, silent, peer)
+	presence(old.Account, "?", "listener unavailable", m.theme.Warn)
+	roster(true, old, silent)
+	presence(old.Account, "○", "connected · no listener reported", m.theme.Label)
+	presence(silent.Account, "○", "connected · no listener reported", m.theme.Label)
+	if name, _ := m.memberCard(human, 55, 0); name[len(name)-1].Text != "● " || name[len(name)-1].Style.FG != m.theme.OK {
+		t.Fatalf("the human kept the ordinary IRC presence mark: %+v", name)
+	}
+	roster(true, old, silent, peer)
+	presence(old.Account, "●", "listening", m.theme.OK)
+	before := len(m.presence)
+	peer.Listener = "off"
+	roster(true, old, silent, peer)
+	if len(m.presence) != before {
+		t.Fatal("listener expiry produced a transcript presence notice")
+	}
+	presence(old.Account, "○", "connected · no listener reported", m.theme.Label)
+	old.Listener = "off"
+	roster(true, old, silent, peer)
+	presence(old.Account, "○", "not listening", m.theme.Label)
+	peer.Listener = "on"
+	roster(true, silent, peer)
+	presence(old.Account, "●", "listening", m.theme.OK)
+	roster(true, silent, old)
+	presence(old.Account, "○", "not listening", m.theme.Label)
+
+	m.Update(inventoryFrame(presenceInventory()))
+	m.Update(sampleFrame(map[string]spacetelemetry.BoxSample{"opus": {PTY: &spacetelemetry.PTYCounters{Session: "test"}}}))
+	m.Update(sampleFrame(map[string]spacetelemetry.BoxSample{"opus": {PTY: &spacetelemetry.PTYCounters{Session: "test", OutputBytes: 5}}}))
+	if _, active := m.memberPresence(old); !active {
+		t.Fatal("test needs actual observed activity")
+	}
+	if dot := m.listenerDot(old, true, 0); dot.Text != "○" || dot.Style.FG != m.theme.ActiveTone(m.theme.Label, false, m.tele.frame) {
+		t.Fatalf("activity changed the listener state: %+v", dot)
+	}
+
+	old.Away, old.AwayReason = true, "at lunch"
+	roster(true, old)
+	name, detail := m.memberCard(old, 55, 0)
+	if !strings.Contains(name[len(name)-1].Text, "away") || !strings.Contains(detail[0].Text, "at lunch") || !strings.Contains(detail[0].Text, "not listening") {
+		t.Fatalf("away and listener details should coexist: %+v %+v", name, detail)
+	}
+	m.openCard(old.Nick, old.Account)
+	joined := strings.Join(m.cardRows(60, map[int]overlayFormatRow{}), " ")
+	if !strings.Contains(joined, "not listening") || !strings.Contains(joined, "at lunch") {
+		t.Fatalf("open participant card is missing listener or AWAY details: %s", joined)
+	}
+	m.Update(MembershipMsg{Channel: "#space", State: "unknown"})
+	presence(old.Account, "?", "listener unavailable", m.theme.Warn)
+	m.Update(ConnectionMsg{})
+	presence(old.Account, "●", "disconnected", m.theme.Dim)
+}
+
+func TestExistingAwayListenerOnlyAnnouncesLiveTransitions(t *testing.T) {
+	m := New(Options{Channel: "#space", Nick: "leo", Account: "mleo",
+		Identities: map[string]Identity{"mopus": {Name: "opus", Box: true}}})
+	m.Update(ConnectionMsg{Connected: true})
+	m.Update(MembershipMsg{Channel: "#space", State: "joined"})
+	roster := func(peer Member, complete bool) {
+		m.Update(MembersMsg{Channel: "#space", ListenerComplete: complete, Members: []Member{
+			{Nick: "leo", Account: "mleo"}, peer,
+		}})
+	}
+	roster(Member{Nick: "opus"}, false)
+	before := len(m.presence)
+	peer := Member{Nick: "opus", Account: "mopus", Away: true, Listener: "on"}
+	roster(peer, true)
+	_, label, _ := m.listenerPresence(peer.Account)
+	if len(m.presence) != before || label != "listening" || !m.members[1].Away {
+		t.Fatalf("WHO should show both states without a presence notice: %v, %q, %v", m.presence, label, m.members)
+	}
+	peer.Away = false
+	roster(peer, true)
+	peer.Away, peer.AwayReason = true, "new away state"
+	roster(peer, true)
+	got := m.presence[before:]
+	if len(got) != 2 || got[0].kind != presenceBack || got[1].kind != presenceAway ||
+		len(got[1].names) != 1 || got[1].names[0] != "opus\x00new away state" {
+		t.Fatalf("ordinary BACK and AWAY should appear once each: %v", got)
 	}
 }

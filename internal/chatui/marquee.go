@@ -64,8 +64,18 @@ func marqueeTick(gen uint64, d time.Duration) tea.Cmd {
 // and effort, then the away reason, each left out when unknown. A trusted
 // human is the one exception and reads "human". Nothing uncertain stands in
 // for a missing value, so the row may be empty.
-func (m *Model) roleLine(w who, presence spacetelemetry.Presence) string {
+func (m *Model) roleLine(w who, mem Member, presence spacetelemetry.Presence) string {
 	var parts []string
+	var listener string
+	if w.trusted && w.box && !w.human {
+		_, listener, _ = m.listenerPresence(mem.Account)
+		if listener == "listening" {
+			listener = ""
+		}
+	}
+	if listener != "" && presence.Availability != spacetelemetry.AvailabilityAway {
+		parts = append(parts, listener)
+	}
 	if w.trusted && w.human {
 		parts = append(parts, "human")
 	} else if runtime := m.runtimeSummary(w, time.Now()); runtime != "" {
@@ -74,6 +84,9 @@ func (m *Model) roleLine(w who, presence spacetelemetry.Presence) string {
 	if label := presenceLabel(presence); label != "" {
 		// Keep the model visible before a long away reason is truncated.
 		parts = append(parts, label)
+	}
+	if listener != "" && presence.Availability == spacetelemetry.AvailabilityAway {
+		parts = append(parts, listener)
 	}
 	return strings.Join(parts, " · ")
 }
@@ -100,7 +113,7 @@ func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 	if m.rosterFailure(w, l.cardWidth, time.Now()) != "" {
 		return marqueeTarget{}, false
 	}
-	text := m.roleLine(w, presence)
+	text := m.roleLine(w, mem, presence)
 	cells := roleCells(l.cardWidth)
 	if m.widthMethod.StringWidth(text) <= cells {
 		return marqueeTarget{}, false

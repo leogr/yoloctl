@@ -532,12 +532,12 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	}})
 	m.Update(ConnectionMsg{Connected: true})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 60})
-	m.Update(MembersMsg{Channel: "#space", Members: []Member{
+	m.Update(MembersMsg{Channel: "#space", ListenerComplete: true, Members: []Member{
 		{Nick: "leo", Account: "mleo"}, {Nick: "lee", Account: "mlee", Away: true, AwayReason: "afk"}, {Nick: "kim", Account: "mkim"},
-		{Nick: "opus", Account: "mopus"}, {Nick: "rev", Account: "mrev", Away: true, AwayReason: "reviewing C"},
-		{Nick: "son", Account: "mson"}, {Nick: "sol", Account: "msol"}, {Nick: "qa", Account: "mqa"}, {Nick: "fable", Account: "mfable"},
-		{Nick: "new", Account: "mnew"}, {Nick: "cx", Account: "mcx", Away: true, AwayReason: "lunch"},
-		{Nick: "shell", Account: "mshell"}, {Nick: "ghost", Account: "mghost"},
+		{Nick: "opus", Account: "mopus", Listener: "on"}, {Nick: "rev", Account: "mrev", Listener: "on", Away: true, AwayReason: "reviewing C"},
+		{Nick: "son", Account: "mson", Listener: "on"}, {Nick: "sol", Account: "msol", Listener: "on"}, {Nick: "qa", Account: "mqa", Listener: "on"}, {Nick: "fable", Account: "mfable", Listener: "on"},
+		{Nick: "new", Account: "mnew", Listener: "on"}, {Nick: "cx", Account: "mcx", Listener: "on", Away: true, AwayReason: "lunch"},
+		{Nick: "shell", Account: "mshell", Listener: "on"}, {Nick: "ghost", Account: "mghost"},
 		{Nick: "spy", Account: "mspy", Away: true, AwayReason: "brb"},
 	}})
 	ctx := &RuntimeContext{Size: 200000, Used: 84000, Percent: 42}

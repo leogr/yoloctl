@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 func channelModel(t *testing.T) (*Model, *[]Outgoing, *[]Action) {
@@ -339,5 +340,53 @@ func TestChannelSwitchClearsPreviousMembershipNotice(t *testing.T) {
 	m.switchTo("#space")
 	if m.notice != "" || m.name != "#space" {
 		t.Fatalf("ordinary switch left a notice: %s %q", m.name, m.notice)
+	}
+}
+
+func TestChannelNamesDimUntilJoined(t *testing.T) {
+	m, _, _ := channelModel(t)
+	v := m.view("#build")
+	v.unread = 1
+	for _, state := range []string{"left", "joining", "unknown", "kicked"} {
+		v.membership = state
+		if got := m.channelNameStyle(v); got.FG != m.theme.Dim || !got.Bold {
+			t.Errorf("%s channel style = %+v, want dim with unread emphasis", state, got)
+		}
+	}
+	v.membership = "joined"
+	if got := m.channelNameStyle(v); got.FG != m.theme.Room || !got.Bold {
+		t.Errorf("joined channel style = %+v, want room color with unread emphasis", got)
+	}
+	v.deleted = true
+	if got := m.channelNameStyle(v); got.FG != m.theme.Dim {
+		t.Errorf("deleted channel style = %+v, want dim", got)
+	}
+}
+
+func TestOfferedChannelMembershipChangesBothLayouts(t *testing.T) {
+	m, _, _ := channelModel(t)
+	m.Update(CatalogMsg{Generation: 2, Default: "#space", Channels: []ChannelInfo{{Name: "#space"}, {Name: "#build"}, {Name: "#ops"}}, Applied: true})
+	m.switchTo("#ops")
+	for _, state := range []struct {
+		membership string
+		color      spaceview.Color
+	}{{"left", m.theme.Dim}, {"joined", m.theme.Room}, {"left", m.theme.Dim}} {
+		m.Update(MembershipMsg{Channel: "#ops", State: state.membership})
+		want, _ := strings.CutSuffix(spaceview.StyleText("#ops", spaceview.Style{FG: state.color, BG: m.theme.Raised, Bold: true}), "\x1b[0m")
+		m.hits = nil
+		strip := m.channelStrip(80, 1)
+		compact := strings.Join(m.compactChannels(18, 3, 2), "\n")
+		if !strings.Contains(strip, want) || !strings.Contains(compact, want) {
+			t.Fatalf("%s selected channel color differs from %q in strip %q or compact list %q", state.membership, want, strip, compact)
+		}
+		var targets int
+		for _, target := range m.hits {
+			if target.area == hitChannel && target.id == "#ops" {
+				targets++
+			}
+		}
+		if targets != 2 {
+			t.Fatalf("%s channel has %d navigation targets across both layouts, want 2", state.membership, targets)
+		}
 	}
 }

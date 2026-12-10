@@ -194,7 +194,7 @@ func (d *channelDriver) markArchived(next Header) {
 		ch.archived = true
 		ch.membership, ch.bootstrap = "left", "unknown"
 		ch.setup, ch.whoPending, ch.until = false, false, time.Time{}
-		ch.adapter.roster, ch.adapter.names = map[string]Member{}, nil
+		ch.adapter.resetRoster()
 		d.cancelChannelHistory(entry.Name)
 		d.cancelPins(entry.Name, errChannelArchived)
 		d.emit(Event{Kind: "membership", Channel: entry.Name, State: "archived"})
@@ -217,7 +217,7 @@ func (d *channelDriver) markDeleted(deleted []managedchat.DeletedChannel) {
 		}
 		channel.deleted = true
 		channel.setup, channel.whoPending, channel.until = false, false, time.Time{}
-		channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
+		channel.adapter.resetRoster()
 		d.cancelChannelHistory(record.Name)
 		d.emit(Event{Kind: "membership", Channel: record.Name, State: "deleted", Err: errChannelDeleted})
 		d.cancelPins(record.Name, errChannelDeleted)

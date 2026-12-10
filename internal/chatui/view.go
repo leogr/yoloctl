@@ -629,7 +629,7 @@ func (m *Model) topBar(w int) string {
 		x += m.widthMethod.StringWidth(space) + 1
 	}
 	channelText = truncate(m.widthMethod, channelText, max(budget-x, 0), "…")
-	channel := m.markLabels([]run{deco(channelText, st(t.Room, true))})
+	channel := m.markLabels([]run{deco(channelText, st(m.channelNameColor(m.channelView, t), true))})
 	if cw := runsWidth(m.widthMethod, channel); cw > 0 {
 		m.hits = append(m.hits, hit{x0: x, x1: x + cw, y: 0, area: hitTop, id: "channels"})
 		left = append(left, hoverRuns(channel, m.hovered(hitTop, 0, "channels"))...)
@@ -1221,7 +1221,7 @@ func (m *Model) compactChannels(width, height, top int) []string {
 		if len(lines) >= height {
 			break
 		}
-		style := spaceview.Style{FG: m.theme.Room, Bold: m.views[name].unread > 0}
+		style := m.channelNameStyle(m.views[name])
 		if m.views[name] == m.cur {
 			style.BG, style.Bold = m.theme.Raised, true
 		}

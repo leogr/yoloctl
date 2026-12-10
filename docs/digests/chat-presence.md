@@ -41,28 +41,36 @@ inventory's only room. The room's manifest identifies the VM service in
 inventory, including while its status is unavailable. The stream sends an
 early inventory after its first publication. [5](#source-5) [6](#source-6)
 
-[FACT] Availability is each participant's own IRC state. The chat stream
-marks a member away from a WHO `G` flag or an `AWAY` with a reason (bounded
-to 120 runes) and clears it on an `AWAY` without one. One rule classifies
-every chat participant: not connected; explicit away with its reason;
-otherwise connected. Waiter or listener settings, agent sessions, room
-errors, box activity, silence and telemetry freshness never change it.
-[7](#source-7) [8](#source-8)
+[FACT] The chat stream tracks AWAY separately from listener presence. WHO
+and AWAY supply the live nickname's explicit availability and reason. A
+listener-capable viewer reads the JSONL-v2 `ready.listener` flag and
+authenticated `LISTENER on|off` frames. Positive JOIN snapshots can arrive
+before NAMES. The driver holds unverified listener reports until WHO supplies
+the member's matching account and availability. An already-away listener
+appears with both states after bootstrap and produces no new AWAY notice.
+A newer report for a verified peer supersedes its buffered report. WHO completion establishes a complete view. PART, QUIT and KICK remove
+the affected membership. A replacement JOIN starts fresh evidence for that
+nickname. A gap or loss of the stream clears listener evidence. Reports
+update the roster without creating transcript notices or waking an agent.
+[7](#source-7) [8](#source-8) [21](#source-21) [22](#source-22)
+
+[FACT] The panel and card combine listener reports for the enrolled box's
+visible connections. A reported listener gives the box a green solid dot.
+A hollow dot means connected with no listener reported, or not listening
+when every visible connection explicitly reported off. Older silent peers
+and capable peers that have never armed a listener look the same. Incomplete
+or unsupported rosters show listener unavailable. Disconnected boxes use
+gray. AWAY remains separately visible with its reason, and human cards retain
+their ordinary IRC presence. [14](#source-14) [23](#source-23)
 
 [FACT] `chat` opens the same telemetry read at space view's 1 s
-`DefaultInterval` and reconnects with backoff. The panel uses the managed
-room only to map a trusted, non-human box participant's authenticated
-account to its box, while the stream is live, the inventory is under 15 s
-old and the room reports no error. Activity then comes from the shared
-`ActivityTracker` (terminal output or sustained CPU/disk load) and
-`ActivityCurrent` gate, as in space view (see
-[observed box activity](box-activity.md)). Every dot is a solid ●: green
-connected, yellow away and gray not connected. A card's detail line puts
-a box's observed model and effort (else nothing) or a human's `human`
-before an away reason, so
-truncation cuts the reason; every participant is such a card, also when the
-panel scrolls. It adds no `away` label; a reasonless AWAY adds no text and keeps its
-yellow dot. [9](#source-9) [10](#source-10) [11](#source-11) [14](#source-14)
+`DefaultInterval` and reconnects with backoff. The managed room maps a
+trusted, non-human account to its box while the stream is live, inventory
+is under 15 s old and the room reports no error. Activity comes from the
+shared `ActivityTracker` and `ActivityCurrent` gate (see
+[observed box activity](box-activity.md)). A holder, session or activity
+sample supplies no listener evidence. [9](#source-9) [10](#source-10)
+[11](#source-11) [14](#source-14)
 
 [FACT] Both views animate activity with one helper, `Theme.ActiveTone`. The
 dot keeps its hue and breathes from its own color to a 55% mix toward white
@@ -74,26 +82,12 @@ while a listed participant is active. Activity breathes whichever color is
 shown; it never changes the glyph, hue or state. [12](#source-12)
 [13](#source-13) [14](#source-14)
 
-[FACT] Tests cover:
-- service and box-backed refresh, Lima fallback, applied proof, connection
-  mapping, explicit server errors and refresher sharing;
-- takeover and kept leases;
-- stale, future, mismatched and corrupt snapshots;
-- stream and stalled-holder release;
-- availability unchanged by absent or lost sessions, room errors, and stale
-  or lost telemetry;
-- AWAY and back, with and without a reason;
-- card away details at widths 80 and 100, unscrolled and scrolled;
-- shared-tracker activity, including away, idle, input, network or brief
-  disk, stale and lost evidence;
-- per-frame equality of both views' dots with `ActiveTone`;
-- one solid glyph whose color only availability sets, active or not;
-- the waveform's period, start, peak, hue, range and smoothness in both
-  themes.
-
-Server status is stubbed. No live VM, AIRC binary or terminal rendering is
-exercised. [15](#source-15) [16](#source-16) [17](#source-17)
-[18](#source-18)
+[FACT] Tests cover room mapping and snapshot validation, explicit AWAY,
+listener support and roster ordering, concurrent and successive connections,
+and activity pulses. The optional AIRC loopback exercises positive JOIN
+snapshots and waiter expiry with a human, a legacy peer and a capable peer
+with no listener. [15](#source-15) [16](#source-16) [17](#source-17)
+[18](#source-18) [24](#source-24)
 
 ## Sources
 
@@ -103,14 +97,14 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L63-L149) — `managedRoomTelemetry`, `managedPresenceStatus`; `refresh` at L378-L413.
 5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L225-L271) — reader validation and backend evidence in `room`.
 6. <a id="source-6"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L211-L216) — inventory wiring of the managed room; stream lease lifetime and early inventory at L275-L307.
-7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L576-L624) — WHO flags and `AWAY` in the roster.
+7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L591-L715) — WHO flags and `AWAY` in the roster.
 8. <a id="source-8"></a> [presence.go](../../internal/spacetelemetry/presence.go#L1-L41) — `PresenceEvidence`, `ClassifyPresence`.
 9. <a id="source-9"></a> [chat_view_telemetry.go](../../cmd/yoloctl/chat_view_telemetry.go#L12-L38) — `streamChatTelemetry`.
 10. <a id="source-10"></a> [telemetry.go](../../internal/chatui/telemetry.go#L1-L155) — `participantBox`, `memberPresence`, pulse tick and frame time.
 11. <a id="source-11"></a> [activity.go](../../internal/spacetelemetry/activity.go#L1-L239) — `ActivityCurrent`, `ActivityTracker`; classification rules in the box-activity digest.
 12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L95-L156) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L101.
 13. <a id="source-13"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1159-L1195) — `statePill` active dot; LIVE mark in `titleBar` at L247-L261.
-14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L385-L461) — `memberCard` (its detail text from `roleLine` in marquee.go L67), `presenceDot`, `presenceLabel`.
+14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L385-L504) — `memberCard`, `listenerPresence`, `listenerDot` and human `presenceDot`. Detail text comes from `roleLine` in marquee.go L67.
 15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L57-L479) — backends, applied proof, mapping, sharing, validation, ownership and stream.
 16. <a id="source-16"></a> [presence_test.go](../../internal/spacetelemetry/presence_test.go#L1-L48) — rule and freshness gate.
 17. <a id="source-17"></a> [presence_panel_test.go](../../internal/chatui/presence_panel_test.go#L1-L355) — explicit availability, AWAY/back, participant details, activity and shared waveform.
@@ -118,3 +112,7 @@ exercised. [15](#source-15) [16](#source-16) [17](#source-17)
 
 19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display (the mark in view.go `composerDivider`); stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.
 20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L76-L107) — `chatServiceControl` binds the selected native scope and verifies the active unit's control peer.
+21. <a id="source-21"></a> [Listener frame handling](../../internal/chatstream/listener.go#L1-L58) — authenticated reports, bootstrap buffering and invalidation. The viewing capability comes from `ready.listener` in channels_client.go.
+22. <a id="source-22"></a> [Channel events](../../internal/chatstream/channel_events.go#L163-L279) — connection-wide routing to joined rosters. `membershipEvent` resets the applicable roster, and `gap` in channels_client.go clears the view.
+23. <a id="source-23"></a> [Participant card](../../internal/chatui/overlay.go#L911-L983) — `cardRows` uses current roster evidence for the box listener field.
+24. <a id="source-24"></a> [Listener loopback](../../internal/chatstream/airc_channels_integration_test.go#L297) — `TestRealAIRCListenerSnapshotAndWaiterExpiry`, with synthetic roster and UI controls in listener_test.go and presence_panel_test.go. Verified at `8041c3aa` and accompanying changes against AIRC `0363687`.

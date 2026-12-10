@@ -129,6 +129,10 @@ Separate opt-in tests against real AIRC binaries are summarized in
 [7](#source-7) [9](#source-9) [15](#source-15) [17](#source-17)
 [19](#source-19)
 
+[FACT] Channels the person has not joined use a dim name in the chat
+navigation. Selection, badges and channel actions still use their own
+styles and controls. [34](#source-34)
+
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60) — command construction, immutable resolution, catalog refresh.
@@ -167,4 +171,6 @@ Separate opt-in tests against real AIRC binaries are summarized in
 31. <a id="source-31"></a> [Driver catalog](../../internal/chatstream/channel_catalog.go#L130) — `refreshCatalog`, runtime-unobserved normalization.
 32. <a id="source-32"></a> [Operator authority](../../cmd/yoloctl/controller_operator.go#L31) — `operatorRuntime`, `checkOperatorPrincipal`.
 
-33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L139-L141) — header projection explicitly carries no runtime observation.
+33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L139-L142) — header projection explicitly carries no runtime observation.
+
+34. <a id="source-34"></a> [Channel navigation](../../internal/chatui/channel_strip.go#L123) — `channelNameStyle` and `channelNameColor` also serve the rail, compact list and header. Verified at `8041c3aa` and accompanying changes.

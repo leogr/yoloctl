@@ -190,7 +190,7 @@ func (m *Model) channelRail(width int) []panelRow {
 		v := m.views[name]
 		bg := spaceview.Color(0)
 		mark := deco("  ", spaceview.Style{})
-		nameStyle := spaceview.Style{FG: t.Room, Bold: v.unread > 0}
+		nameStyle := m.channelNameStyle(v)
 		if v == m.cur {
 			bg = t.Raised
 			mark = deco(" ▌", spaceview.Style{FG: t.Brand, BG: bg})
@@ -403,11 +403,15 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	if tag, ok := m.stateTag(w, now); ok {
 		name = append(name, deco(" "+tag, spaceview.Style{FG: t.Capability, BG: bg, Bold: true}))
 	}
+	box := w.trusted && w.box && !w.human
 	dot := m.presenceDot(presence, active, bg)
+	if box {
+		dot = m.listenerDot(mem, active, bg)
+	}
 	dot.Text += " "
 	presenceRuns := []run{dot}
 	failure := m.rosterFailure(w, width, now)
-	if failure != "" && presence.Availability == spacetelemetry.AvailabilityAway {
+	if (box || failure != "") && presence.Availability == spacetelemetry.AvailabilityAway {
 		presenceRuns = append(presenceRuns, deco("away ", spaceview.Style{FG: t.Warn, BG: bg}))
 	}
 	presenceWidth := runsWidth(m.widthMethod, presenceRuns)
@@ -420,9 +424,47 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 	if failure != "" {
 		return name, []run{deco(strings.Repeat(" ", memberIndent)+failure, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
 	}
-	text := m.roleLine(w, presence)
+	text := m.roleLine(w, mem, presence)
 	role := []run{deco(strings.Repeat(" ", memberIndent)+m.roleText(mem, text, roleCells(width)), spaceview.Style{FG: t.Dim, BG: bg})}
 	return name, role
+}
+
+// listenerPresence combines currently visible connections of one enrolled
+// account. Only a complete capable view can interpret the reports.
+func (m *Model) listenerPresence(account string) (string, string, spaceview.Color) {
+	t := m.theme
+	if !m.connected {
+		return "●", "disconnected", t.Dim
+	}
+	if !m.listenerComplete {
+		return "?", "listener unavailable", t.Warn
+	}
+	allOff, seen := true, false
+	for _, peer := range m.members {
+		if peer.Account != account {
+			continue
+		}
+		if peer.Listener == "on" {
+			return "●", "listening", t.OK
+		}
+		seen = true
+		allOff = allOff && peer.Listener == "off"
+	}
+	if !seen {
+		return "●", "disconnected", t.Dim
+	}
+	if allOff {
+		return "○", "not listening", t.Label
+	}
+	return "○", "connected · no listener reported", t.Label
+}
+
+func (m *Model) listenerDot(mem Member, active bool, bg spaceview.Color) run {
+	mark, _, color := m.listenerPresence(mem.Account)
+	if active {
+		color = m.theme.ActiveTone(color, !m.opts.NoMotion, m.tele.frame)
+	}
+	return deco(mark, spaceview.Style{FG: color, BG: bg})
 }
 
 // presenceDot is a participant's own IRC availability, always a solid ●:

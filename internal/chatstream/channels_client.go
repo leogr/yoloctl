@@ -121,6 +121,7 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 	d.wire.channelPins = ready.ChannelPins
 	d.wire.channelPinReads = ready.ChannelPins && ready.ChannelPinReads
 	d.wire.systemMessages = ready.SystemMessages
+	d.wire.listener = ready.Listener
 	d.origin = h.Generation
 	d.wire.allowedChannel = func(channel string) bool {
 		return d.channels[channel] != nil && !d.channels[channel].deleted && !d.channels[channel].archived
@@ -187,10 +188,12 @@ func (d *channelDriver) addChannel(name, membership string) {
 	h := d.wire.header
 	h.Channel = name
 	state := &channelState{membership: membership, bootstrap: "unknown"}
-	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange, channelPins: d.wire.channelPins, systemMessages: d.wire.systemMessages}
+	state.adapter = &driver{header: h, batches: map[string]*historyBatch{}, roster: map[string]Member{}, exchangeFn: d.wire.exchange, channelPins: d.wire.channelPins, systemMessages: d.wire.systemMessages, listener: d.wire.listener}
 	state.adapter.emit = func(event Event) {
 		event.Channel = name
 		if event.Kind == "members" {
+			event.ListenerComplete = event.ListenerComplete &&
+				state.membership == "joined" && state.bootstrap == "ready" && !state.rosterInvalid
 			d.patchSelfMembers(state, event.Members)
 		}
 		if event.Kind == "message" {
@@ -337,6 +340,10 @@ func (d *channelDriver) deadlines() error {
 		}
 		channel.until, channel.setup, channel.whoPending = time.Time{}, false, false
 		channel.bootstrap = "unknown"
+		channel.adapter.invalidateListeners()
+		if channel.adapter.listener {
+			channel.adapter.members()
+		}
 		d.emit(Event{Kind: "gap", Channel: name, Err: errors.New("channel bootstrap/roster timed out; reconnect before relying on its state")})
 		if channel.membership == "unknown" || channel.membership == "joining" {
 			return errors.New("startup channel membership was not confirmed")
@@ -361,7 +368,7 @@ func (d *channelDriver) gap() {
 	for name, channel := range d.channels {
 		channel.membership, channel.bootstrap = "unknown", "unknown"
 		channel.setup, channel.whoPending, channel.until = false, false, time.Time{}
-		channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
+		channel.adapter.resetRoster()
 		d.emit(Event{Kind: "membership", Channel: name, State: "unknown"})
 		d.emit(Event{Kind: "topic", Channel: name, State: "unknown"})
 	}

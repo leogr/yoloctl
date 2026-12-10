@@ -205,6 +205,19 @@ func (d *channelDriver) record(r record) error {
 		}
 		return errors.New("AIRC closed this membership; reconnect only after inspecting state")
 	}
+	if r.Command == "LISTENER" {
+		if d.wire.listener {
+			for name, channel := range d.channels {
+				if channel.membership == "joined" && !channel.rosterInvalid {
+					if err := channel.adapter.record(r); err != nil {
+						return err
+					}
+					d.boundRosters(name)
+				}
+			}
+		}
+		return nil
+	}
 	if r.Command == "QUIT" || r.Command == "NICK" || r.Command == "AWAY" {
 		if r.Command == "NICK" && d.selfPrefix(r.Prefix) {
 			return errors.New("human nickname changed in this epoch; reconnect explicitly")
@@ -311,7 +324,7 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 		// knowable outcome; other channels and the connection continue.
 		channel.membership, channel.bootstrap = "left", "unknown"
 		channel.until, channel.setup, channel.whoPending = time.Time{}, false, false
-		channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
+		channel.adapter.resetRoster()
 		d.cancelChannelHistory(name)
 		if d.control != nil && d.control.Channel == name {
 			d.finishControl("uncertain", errors.New("channel was deleted while this action was pending; inspect before acting again"))
@@ -333,7 +346,7 @@ func (d *channelDriver) membershipEvent(name string, channel *channelState, r re
 	if state != "joined" {
 		channel.membership, channel.bootstrap = state, "unknown"
 		channel.until, channel.setup, channel.whoPending = time.Time{}, false, false
-		channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
+		channel.adapter.resetRoster()
 		d.cancelChannelHistory(name)
 		d.emit(Event{Kind: "topic", Channel: name, State: "unknown"})
 	}
@@ -431,6 +444,10 @@ func (d *channelDriver) refusal(r record) error {
 	if len(r.Params) >= 2 {
 		if channel := d.channels[r.Params[1]]; channel != nil && channel.whoPending {
 			channel.whoPending, channel.until = false, time.Time{}
+			channel.adapter.invalidateListeners()
+			if channel.adapter.listener {
+				channel.adapter.members()
+			}
 			d.emit(Event{Kind: "gap", Channel: r.Params[1], Err: errors.New("channel identity query was refused; roster is unavailable")})
 			return nil
 		}
@@ -444,14 +461,20 @@ func (d *channelDriver) refusal(r record) error {
 func (d *channelDriver) boundRosters(changed string) {
 	count := 0
 	for _, channel := range d.channels {
-		count += len(channel.adapter.roster) + len(channel.adapter.names)
+		count += len(channel.adapter.roster) + len(channel.adapter.names) + len(channel.adapter.listenerBootstrap)
 	}
 	if count <= maxRoster {
 		return
 	}
 	channel := d.channels[changed]
 	channel.rosterInvalid = true
-	channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
+	if channel.adapter.listener {
+		// Expire the display's listener evidence without publishing a
+		// replacement roster whose missing peers would look like departures.
+		channel.adapter.invalidateListeners()
+		channel.adapter.members()
+	}
+	channel.adapter.resetRoster()
 	d.emit(Event{Kind: "gap", Channel: changed, Err: errors.New("aggregate roster bound reached; this roster is unavailable")})
 }
 
@@ -464,13 +487,19 @@ func (d *channelDriver) rejectIncompleteRoster(name string, channel *channelStat
 	}
 	count := len(strings.Fields(r.Params[3]))
 	for _, other := range d.channels {
-		count += len(other.adapter.roster) + len(other.adapter.names)
+		count += len(other.adapter.roster) + len(other.adapter.names) + len(other.adapter.listenerBootstrap)
 	}
 	if count <= maxRoster {
 		return false
 	}
 	channel.rosterInvalid = true
-	channel.adapter.roster, channel.adapter.names = map[string]Member{}, nil
+	if channel.adapter.listener {
+		// Expire the display's listener evidence without publishing a
+		// replacement roster whose missing peers would look like departures.
+		channel.adapter.invalidateListeners()
+		channel.adapter.members()
+	}
+	channel.adapter.resetRoster()
 	d.emit(Event{Kind: "gap", Channel: name, Err: errors.New("aggregate roster bound reached; partial NAMES is not a complete roster")})
 	return true
 }

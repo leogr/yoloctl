@@ -53,6 +53,9 @@ type Member struct {
 	// Away is explicit availability (AWAY), never inferred from silence.
 	Away       bool
 	AwayReason string
+	// Listener is the last authenticated on/off report for this connection.
+	// An empty value means this connection has not reported its listener.
+	Listener string
 }
 
 type Event struct {
@@ -73,13 +76,14 @@ type Event struct {
 	Refusal *AttachmentRefusal
 	// Attachments reports, on connection, that this stream may send staged
 	// attachments (the confined client has the AIRC feature).
-	Attachments     bool
-	ChannelPins     bool      // negotiated on this JSONL v2 connection
-	ChannelPinReads bool      // authorized pages also work without joined membership
-	Pins            *PinEvent // whole reply, live update or invalidation
-	Connected       bool
-	Limits          Limits
-	Members         []Member
+	Attachments      bool
+	ChannelPins      bool      // negotiated on this JSONL v2 connection
+	ChannelPinReads  bool      // authorized pages also work without joined membership
+	Pins             *PinEvent // whole reply, live update or invalidation
+	Connected        bool
+	Limits           Limits
+	Members          []Member
+	ListenerComplete bool // negotiated listener capability and a complete roster
 	// Messages is a history-window page, oldest first.
 	Messages []Message
 	// Count of messages in a finished older page; 0 = no older history,
@@ -107,6 +111,7 @@ type envelope struct {
 	Code                 string          `json:"code"`
 	// SystemMessages: this connection negotiated typed SYSTEM records.
 	SystemMessages bool `json:"system_messages"`
+	Listener       bool `json:"listener"`
 	// ServerError is a closed event's AIRC ERROR reason, if any.
 	ServerError string `json:"server_error"`
 }
@@ -161,14 +166,18 @@ type driver struct {
 	olderRequests  int
 	// After a read gap, later history cannot be matched to requests: paging
 	// stays off and late batches are discarded until an explicit reconnect.
-	historyLost bool
-	roster      map[string]Member
-	names       []Member
-	topic       string
-	emit        func(Event)
-	read        *bufio.Reader
-	in          io.ReadCloser
-	out         io.WriteCloser
+	historyLost       bool
+	roster            map[string]Member
+	names             []Member
+	listener          bool
+	listenerBootstrap map[string]Member // reports awaiting WHO identity
+	listenerNames     bool
+	listenerComplete  bool
+	topic             string
+	emit              func(Event)
+	read              *bufio.Reader
+	in                io.ReadCloser
+	out               io.WriteCloser
 	// A multi-channel owner retains one transport/cursor and delegates only
 	// channel-local message/roster parsing to this existing adapter.
 	exchangeFn      func(Request) (envelope, error)
@@ -215,6 +224,8 @@ func Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-c
 	}
 	d.epoch = ready.Epoch
 	d.systemMessages = ready.SystemMessages
+	d.listener = ready.Listener
+	d.beginListenerRoster()
 	// The stream allowlist bounds a request below the server's own limit.
 	limits.MaxBytes = min(limits.MaxBytes, MaxMessageBytes)
 	emit(Event{Kind: "connection", Connected: true, Limits: limits, Attachments: d.header.Attachments})
@@ -270,6 +281,8 @@ func Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-c
 			return errors.New("invalid AIRC read cursor or epoch")
 		}
 		if page.Gap {
+			d.invalidateListeners()
+			d.members()
 			d.historyGap()
 		}
 		if len(page.Events) == 0 && page.Next != d.cursor {
@@ -526,7 +539,7 @@ func (d *driver) members() {
 		list = append(list, m)
 	}
 	slices.SortFunc(list, func(a, b Member) int { return strings.Compare(strings.ToLower(a.Nick), strings.ToLower(b.Nick)) })
-	d.emit(Event{Kind: "members", Members: list})
+	d.emit(Event{Kind: "members", Members: list, ListenerComplete: d.listenerComplete})
 }
 
 // maxTopicBytes bounds a displayed topic; AIRC itself accepts at most 200.
@@ -579,6 +592,8 @@ func (d *driver) rosterEvent(r record) bool {
 	nick, account := prefixIdentity(r.Prefix)
 	key := strings.ToLower(nick)
 	switch r.Command {
+	case "LISTENER":
+		return d.listenerEvent(r, nick, account)
 	case "353":
 		// RPL_NAMREPLY: me, symbol, channel, space-separated [@+]nicks.
 		if len(r.Params) == 4 && r.Params[2] == d.header.Channel {
@@ -599,11 +614,13 @@ func (d *driver) rosterEvent(r record) bool {
 		previous := d.roster
 		d.roster = map[string]Member{}
 		for _, m := range d.names {
-			if old, ok := previous[strings.ToLower(m.Nick)]; ok {
-				m.Account, m.Away, m.AwayReason = old.Account, old.Away, old.AwayReason
+			key := strings.ToLower(m.Nick)
+			if old, ok := previous[key]; ok {
+				m.Account, m.Away, m.AwayReason, m.Listener = old.Account, old.Away, old.AwayReason, old.Listener
 			}
-			d.roster[strings.ToLower(m.Nick)] = m
+			d.roster[key] = m
 		}
+		d.listenerNames, d.listenerComplete = d.listener && len(d.names) > 0 && len(d.names) < maxRoster, false
 		d.names = nil
 		return true
 	case "352":
@@ -617,13 +634,33 @@ func (d *driver) rosterEvent(r record) bool {
 			return false
 		}
 		flags := r.Params[6]
+		if m.Account != r.Params[2] {
+			m.Listener = ""
+		}
 		m.Nick, m.Account = r.Params[5], r.Params[2]
 		m.Away = strings.HasPrefix(flags, "G")
 		m.Op, m.Voice = strings.Contains(flags, "@"), strings.Contains(flags, "+")
+		if report, ok := d.listenerBootstrap[key]; ok {
+			if report.Account == m.Account {
+				m.Listener = report.Listener
+			}
+			delete(d.listenerBootstrap, key)
+		}
 		d.roster[key] = m
 		return false // reported once at 315
 	case "315":
-		return len(r.Params) >= 2 && r.Params[1] == d.header.Channel
+		if len(r.Params) < 2 || r.Params[1] != d.header.Channel {
+			return false
+		}
+		d.listenerBootstrap = nil
+		d.listenerComplete = d.listenerNames
+		for _, member := range d.roster {
+			if member.Account == "" {
+				d.listenerComplete = false
+				break
+			}
+		}
+		return true
 	case "AWAY":
 		m, ok := d.roster[key]
 		if !ok {
@@ -643,32 +680,56 @@ func (d *driver) rosterEvent(r record) bool {
 		if len(r.Params) == 0 || r.Params[0] != d.header.Channel || nick == "" || len(d.roster) >= maxRoster {
 			return false
 		}
+		if d.listener && nick == d.header.Nick && account == d.header.SelfAccount {
+			d.beginListenerRoster()
+		}
+		// A JOIN proves this membership afresh. A continuing connection in
+		// another channel keeps the evidence held by that channel's adapter.
+		delete(d.listenerBootstrap, key)
 		d.roster[key] = Member{Nick: nick, Account: account}
 		return true
 	case "PART":
 		if len(r.Params) == 0 || r.Params[0] != d.header.Channel {
 			return false
 		}
+		d.removeListenerCandidate(key, account)
+		if m := d.roster[key]; m.Account != "" && account != m.Account {
+			return false
+		}
 		delete(d.roster, key)
 		return true
 	case "QUIT":
-		_, ok := d.roster[key]
+		d.removeListenerCandidate(key, account)
+		m, ok := d.roster[key]
+		if !ok || m.Account != "" && account != m.Account {
+			return false
+		}
 		delete(d.roster, key)
-		return ok
+		return true
 	case "KICK":
 		if len(r.Params) < 2 || r.Params[0] != d.header.Channel {
 			return false
 		}
-		delete(d.roster, strings.ToLower(r.Params[1]))
+		target := strings.ToLower(r.Params[1])
+		delete(d.listenerBootstrap, target)
+		delete(d.roster, target)
 		return true
 	case "NICK":
+		if len(r.Params) != 1 {
+			return false
+		}
+		next := strings.ToLower(r.Params[0])
+		if report, ok := d.listenerBootstrap[key]; ok && report.Account == account {
+			delete(d.listenerBootstrap, key)
+			d.listenerBootstrap[next] = report
+		}
 		m, ok := d.roster[key]
-		if !ok || len(r.Params) == 0 {
+		if !ok || m.Account != "" && account != m.Account {
 			return false
 		}
 		delete(d.roster, key)
 		m.Nick = r.Params[0]
-		d.roster[strings.ToLower(m.Nick)] = m
+		d.roster[next] = m
 		return true
 	case "MODE":
 		// Only channel role changes for one nickname: MODE #space +o nick.

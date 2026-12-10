@@ -1233,9 +1233,9 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 	case "members":
 		members := make([]chatui.Member, 0, len(e.Members))
 		for _, m := range e.Members {
-			members = append(members, chatui.Member{Nick: m.Nick, Account: m.Account, Op: m.Op, Voice: m.Voice, Away: m.Away, AwayReason: m.AwayReason})
+			members = append(members, chatui.Member{Nick: m.Nick, Account: m.Account, Op: m.Op, Voice: m.Voice, Away: m.Away, AwayReason: m.AwayReason, Listener: m.Listener})
 		}
-		return chatui.MembersMsg{Channel: e.Channel, Members: members}
+		return chatui.MembersMsg{Channel: e.Channel, Members: members, ListenerComplete: e.ListenerComplete}
 	case "membership":
 		return chatui.MembershipMsg{Channel: e.Channel, State: e.State, ID: e.ID}
 	case "control":

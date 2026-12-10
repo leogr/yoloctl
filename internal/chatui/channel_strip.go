@@ -43,7 +43,7 @@ func (m *Model) channelStrip(width, y int) string {
 		if i < len(order)-1 {
 			label += "  "
 		}
-		style := spaceview.Style{FG: m.theme.Room, Bold: v.unread > 0}
+		style := m.channelNameStyle(v)
 		if v == m.cur {
 			style.BG, style.Bold = m.theme.Raised, true
 		}
@@ -88,7 +88,7 @@ func (m *Model) channelStrip(width, y int) string {
 				badge = truncate(m.widthMethod, badge, budget-3, "…")
 			}
 			label := truncate(m.widthMethod, name, budget-m.widthMethod.StringWidth(badge)-2, "…") + badge + "  "
-			style := spaceview.Style{FG: m.theme.Room, Bold: v.unread > 0}
+			style := m.channelNameStyle(v)
 			if v == m.cur {
 				style.BG, style.Bold = m.theme.Raised, true
 			}
@@ -116,4 +116,17 @@ func (m *Model) channelStrip(width, y int) string {
 func appendChannelCount(label, prefix string, count int) string {
 	var digits [20]byte // signed 64-bit decimal fits in 20 bytes
 	return label + prefix + string(strconv.AppendInt(digits[:0], int64(count), 10))
+}
+
+// Keep the current channel's background and navigation affordances, with
+// a quieter foreground for channels whose membership is not joined.
+func (m *Model) channelNameStyle(v *channelView) spaceview.Style {
+	return spaceview.Style{FG: m.channelNameColor(v, m.theme), Bold: v.unread > 0}
+}
+
+func (m *Model) channelNameColor(v *channelView, theme spaceview.Theme) spaceview.Color {
+	if v.deleted || v.membership != "joined" {
+		return theme.Dim
+	}
+	return theme.Room
 }

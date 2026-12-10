@@ -84,7 +84,7 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L173-L205) — `StateView`, `StateText`; `ContextView.text` at L571, `Lines` at L532, `Line` at L584.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L196) — `statusFixture`, `checkConversationShape` with the state keys.
 8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L36-L94) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L350, `runtimeRows` at L369, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L446-L517.
-9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L472) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
+9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L514) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L229) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, `TestParticipantsRendersUnclassifiedFailure` and `TestParticipantsRendersClassifiedFailureAtSidebarWidths`; used-only text in ui_package_test.go `TestRuntimeContextText`.
 11. <a id="source-11"></a> [Activity gate](../../internal/chatui/telemetry.go#L137-L152) — `boxActivity`: `participantBox`, `spacetelemetry.ActivityCurrent` and the tracker's `State`.
 12. <a id="source-12"></a> [Claude main prompt evidence](../../helpers/agent-observe/src/claude.rs#L136-L248) — `add_prompt` and `hook`.

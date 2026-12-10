@@ -89,12 +89,14 @@ type Member struct {
 	// Away is explicit AWAY state with its reason; it is never inferred.
 	Away       bool
 	AwayReason string
+	Listener   string // authenticated on/off for this connection, or empty
 }
 
 // MembersMsg replaces a channel's roster snapshot.
 type MembersMsg struct {
-	Channel string
-	Members []Member
+	Channel          string
+	Members          []Member
+	ListenerComplete bool // the viewer negotiated listener support and saw a complete roster
 }
 
 // HistoryPageMsg finishes an older-history request: Count messages arrived;
@@ -1027,6 +1029,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.within(msg.Channel, func() {
 			m.observeMembers(slices.Clone(msg.Members))
 			m.rosterSeen = true
+			m.listenerComplete = msg.ListenerComplete
 			m.channelView.pins.roster = m.channelView.pins.joined
 			m.touch()
 		})
@@ -1261,6 +1264,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 		m.ownState, m.attachments = "back", msg.Attachments
 	}
 	m.eachView(func() {
+		m.listenerComplete = false
 		if msg.Connected && msg.MaxBytes > 0 {
 			m.editor.limit = min(msg.MaxBytes, m.opts.MaxMessageBytes)
 		}

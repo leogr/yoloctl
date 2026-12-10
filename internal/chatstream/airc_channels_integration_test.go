@@ -294,6 +294,91 @@ func (h *channelStream) deliver(t *testing.T, channel, text string) Event {
 	}
 }
 
+func TestRealAIRCListenerSnapshotAndWaiterExpiry(t *testing.T) {
+	f := newRealChannelFixture(t)
+	f.peer("#space") // An old peer with no negotiated listener capability.
+	raw, err := net.Dial("unix", filepath.Join(f.dir, "endpoint", "irc.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	silent := &peer{conn: raw, read: bufio.NewReader(raw)}
+	silent.send("CAP LS 302", "CAP REQ :airc.dev/listener")
+	silent.until(t, " ACK airc.dev/listener")
+	silent.send("PASS "+f.peerAccount+":"+aircTestToken, "NICK silent", "USER silent 0 * :peer", "CAP END", "JOIN #space")
+	silent.until(t, " 366 silent #space ")
+
+	f.write("listener.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = \"listener\"\ntoken_file = \"token\"\nchannels = [\"#space\"]\n", f.peerAccount))
+	state := filepath.Join(f.dir, "named")
+	named := func(args ...string) *exec.Cmd {
+		return exec.CommandContext(t.Context(), filepath.Join(f.bin, "airc"), append([]string{"--state-dir", state}, args...)...)
+	}
+	if out, err := named("connect", "listener", "--config", filepath.Join(f.dir, "listener.toml")).CombinedOutput(); err != nil {
+		t.Fatalf("connect named listener: %v: %s", err, out)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command(filepath.Join(f.bin, "airc"), "--state-dir", state, "disconnect", "listener").Run()
+	})
+	if out, err := named("away", "listener", "already away").CombinedOutput(); err != nil {
+		t.Fatalf("set availability before the viewer joins: %v: %s", err, out)
+	}
+	expiry := make(chan string, 1)
+	wait := named("wait", "listener", "--wake", "mentions", "--timeout", "8")
+	go func() {
+		out, _ := wait.CombinedOutput()
+		expiry <- string(out)
+	}()
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		out, err := named("status", "listener").CombinedOutput()
+		if err != nil {
+			t.Fatalf("inspect waiter: %v: %s", err, out)
+		}
+		if strings.Contains(string(out), "waiter: armed") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("waiter did not arm: %s", out)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	h := f.human()
+	roster := func(value string) Event {
+		return h.next(t, "complete roster with listener "+value, func(e Event) bool {
+			return e.Kind == "members" && e.Channel == "#space" && e.ListenerComplete &&
+				slices.ContainsFunc(e.Members, func(m Member) bool { return m.Nick == "listener" && m.Listener == value })
+		})
+	}
+	joined := roster("on")
+	if !slices.ContainsFunc(joined.Members, func(m Member) bool { return m.Nick == "listener" && m.Away && m.Listener == "on" }) {
+		t.Fatalf("listener's existing away state did not accompany its registration: %+v", joined)
+	}
+	for _, nick := range []string{"opus", "silent", f.header.Nick} {
+		i := slices.IndexFunc(joined.Members, func(m Member) bool { return m.Nick == nick })
+		if i < 0 || joined.Members[i].Listener != "" {
+			t.Fatalf("%s should have no listener report: %+v", nick, joined.Members)
+		}
+	}
+	roster("off")
+	if out := <-expiry; !strings.Contains(out, "wait timed out") {
+		t.Fatalf("wait ended without its expected expiry: %s", out)
+	}
+	for _, step := range []struct {
+		args   []string
+		away   bool
+		reason string
+	}{{[]string{"back", "listener"}, false, ""}, {[]string{"away", "listener", "new away"}, true, "new away"}} {
+		if out, err := named(step.args...).CombinedOutput(); err != nil {
+			t.Fatalf("change listener availability: %v: %s", err, out)
+		}
+		h.next(t, "real availability transition", func(e Event) bool {
+			return e.Kind == "members" && slices.ContainsFunc(e.Members, func(m Member) bool {
+				return m.Nick == "listener" && m.Away == step.away && m.AwayReason == step.reason
+			})
+		})
+	}
+}
+
 func TestRealAIRCReferenceHistoryLookup(t *testing.T) {
 	f := newRealChannelFixture(t)
 	h := f.human()
