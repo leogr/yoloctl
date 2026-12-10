@@ -383,6 +383,9 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := addBrowserMount(ctx, c, &runOpts); err != nil {
 		return err
 	}
+	if err := forgetChatRetirementBeforeCreation(c); err != nil {
+		return err
+	}
 	var endpoint operator.Endpoint
 	if enabled {
 		endpoint, err = operator.Provision(ctx, c.Name)
@@ -672,6 +675,19 @@ func stagePolicyOnVM(ctx context.Context, c *container.Client, ab *Config, conte
 	}
 	if err := c.WriteFile(ctx, sandbox.AgentboxPolicyHostPath(ab.Name), content, "0644"); err != nil {
 		return fmt.Errorf("write policy: %w", err)
+	}
+	return nil
+}
+
+// Once a create request is issued, an earlier retirement cannot authorize
+// another start if that request's outcome is uncertain.
+func forgetChatRetirementBeforeCreation(c *Config) error {
+	if !spaceenv.Native() || c.ID == "" {
+		return nil
+	}
+	retirements := managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}
+	if err := retirements.Forget(c.ID); err != nil {
+		return fmt.Errorf("clear earlier chat data retirement for %s: %w", c.Name, err)
 	}
 	return nil
 }

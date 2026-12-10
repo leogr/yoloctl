@@ -89,7 +89,7 @@ through its provisioned profile. See [VM chat service](chat-service.md).
 6. <a id="source-6"></a> [Actual ensure wiring](../../cmd/yoloctl/chat_runtime_output_test.go#L110) — absent/stopped server paths stop at the native-only feature probe after stubbed lifecycle work.
 
 7. <a id="source-7"></a> [Operator chat](operator-chat.md) — explicit authority, self-enrollment and transient participant connections.
-8. <a id="source-8"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L29-L160) — bounded snapshot reads.
+8. <a id="source-8"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L30-L165) — bounded snapshot reads.
 9. <a id="source-9"></a> [Open](../../cmd/yoloctl/chat_open.go#L17) — inspect-first decision.
 
 10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L165-L315) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L326; ensure's refusal `managedServerPlanError` in chat_runtime.go L666; `ServerStatus` in managedchat/status.go L19-L30, set in chat_status.go L103-L115 and printed by `writeChatStatus` in `cmd/yoloctl/chat.go` L179.

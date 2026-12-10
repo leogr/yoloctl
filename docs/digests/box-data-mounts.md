@@ -62,6 +62,6 @@ source ownership. [19](#source-19)
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
 15. <a id="source-15"></a> [Inspect JSON](../../cmd/yoloctl/agentbox.go#L648-L697).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
-17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L405).
+17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L408).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2388-L2405).
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L23).

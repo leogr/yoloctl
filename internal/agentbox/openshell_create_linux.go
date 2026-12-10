@@ -205,6 +205,9 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 			if err := a.VerifyStorage(create); err != nil {
 				return "", err
 			}
+			if err := forgetChatRetirementBeforeCreation(c); err != nil {
+				return "", err
+			}
 			var err error
 			id, err = a.Client.Create(create, options)
 			return id, err

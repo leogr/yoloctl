@@ -43,13 +43,14 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 	}}
 	var inspectErr error
 	var inspected bool
+	var members []managedchat.MemberStatus
 	previous := callControllerView
 	t.Cleanup(func() { callControllerView = previous })
 	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, request controller.Request, streams controller.ClientIO) error {
 		out := json.NewEncoder(streams.Out)
 		switch request.Method {
 		case "chat.status":
-			return out.Encode(managedchat.Status{Room: room})
+			return out.Encode(managedchat.Status{Room: room, Members: members})
 		case "box.inventory":
 			return out.Encode([]controllerBoxView{row})
 		case boxDriftMethod:
@@ -90,8 +91,21 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 		t.Fatalf("authoritatively absent member plan: %+v, %v", plan, err)
 	}
 	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
-	if err != nil || !approved.covers(plan) || len(plan.Targets) != 1 || !plan.Targets[0].Retired || !plan.Targets[0].Running || plan.Targets[0].Run.ID != containerID {
-		t.Fatalf("retry lost an already retired target's approved running intent: %+v, %v", plan, err)
+	if err != nil || approved.covers(plan) || len(plan.Targets) != 1 || plan.Targets[0].Retired || plan.Targets[0].Running || plan.Targets[0].Run.ID != "" {
+		t.Fatalf("unexplained disappearance reused running consent: %+v, %v", plan, err)
+	}
+	retired := approved.Targets[0]
+	proof := approved.retirement(retired)
+	members = []managedchat.MemberStatus{{ID: member.ID, UpgradeRetirement: &proof}}
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	retired.Retired = true
+	if err != nil || !approved.covers(plan) || len(plan.Targets) != 1 || plan.Targets[0] != retired {
+		t.Fatalf("verified retirement lost the approved running intent: %+v, %v", plan, err)
+	}
+	proof.Run.StartedAt = "another run"
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	if err != nil || approved.covers(plan) || len(plan.Targets) != 1 || plan.Targets[0].Running {
+		t.Fatalf("retry reused proof for another run: %+v, %v", plan, err)
 	}
 	room.Members[0].ID = managedchat.NewID()
 	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
@@ -201,5 +215,41 @@ func TestSpaceUpgradeChatDataRechecksAfterImagePreparation(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "changed") || boot.ImageUpdate != nil {
 		t.Fatalf("changed plan did not leave the old VM available: %v", err)
+	}
+}
+
+func TestChatDataUpgradeWorkerRequiresRetirementProofForMissingRuntime(t *testing.T) {
+	plan := chatDataUpgradePlan{Room: managedchat.NewID(), Disk: managedchat.NewID()}
+	target := chatDataUpgradeTarget{
+		Box: "worker", BoxID: managedchat.NewID(), Member: managedchat.NewID(), Running: true,
+		Run: container.Run{ID: strings.Repeat("a", 64), StartedAt: "original run", PID: 123},
+	}
+	retirements := managedchat.UpgradeRetirements{Dir: t.TempDir()}
+	if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err == nil {
+		t.Fatal("worker accepted a runtime that disappeared after planning")
+	}
+	target.Retired = true
+	if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err == nil {
+		t.Fatal("worker treated the host's retired bit as proof")
+	}
+	if err := retirements.Record(plan.retirement(target)); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err != nil {
+		t.Fatalf("worker rejected the verified retirement: %v", err)
+	}
+	unrelatedVM := managedchat.UpgradeRetirements{Dir: t.TempDir()}
+	if err := checkMissingChatDataUpgradeRuntime(plan, target, unrelatedVM); err == nil {
+		t.Fatal("worker reused the retirement on an independent same-disk VM")
+	}
+	if err := retirements.Forget(target.BoxID); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err == nil {
+		t.Fatal("worker reused a consumed retirement")
+	}
+	target.Run, target.Running, target.Retired = container.Run{}, false, false
+	if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err != nil {
+		t.Fatalf("worker refused a participant approved as already absent: %v", err)
 	}
 }

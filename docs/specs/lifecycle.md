@@ -172,7 +172,9 @@ Before box changes, named default-No
 questions cover each replacement and each running policy restart. A replacement
 drops container-only state, keeping the workdir, account state and separate
 cache. On a qualified Firecracker VM, an existing box-backed chat moves to the
-VM service before box planning and keeps its room and credentials. Other chat
+VM service before box planning and keeps its room and credentials. A retry of
+chat data migration keeps a participant's running intent only with proof that
+the upgrade retired the approved runtime. Other chat
 server boxes are handled last and the restored room must report ready. See
 [VM chat service](../digests/chat-service.md) for backup and recovery.
 Stopped boxes with known drift stay stopped and get a follow-up

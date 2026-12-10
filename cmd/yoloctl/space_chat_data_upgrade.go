@@ -39,7 +39,23 @@ type chatDataUpgradeTarget struct {
 	Retired            bool
 }
 
+type chatDataUpgradeRequest struct {
+	chatDataUpgradePlan
+	RecordVMRetirement bool `json:",omitempty"`
+}
+
 type chatDataUpgradeApproval struct{}
+
+func (p chatDataUpgradePlan) retirement(t chatDataUpgradeTarget) managedchat.UpgradeRetirement {
+	return managedchat.UpgradeRetirement{
+		DiskID: p.Disk, RoomID: p.Room, MemberID: t.Member, BoxID: t.BoxID,
+		Run: t.Run, Running: t.Running,
+	}
+}
+
+func (p chatDataUpgradePlan) verifiesRetirement(t chatDataUpgradeTarget, proof *managedchat.UpgradeRetirement) bool {
+	return proof != nil && t.Run.ID != "" && *proof == p.retirement(t)
+}
 
 var errChatDataUpgradeDeclined = errors.New("chat data migration was declined")
 
@@ -75,9 +91,9 @@ func prepareChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (*c
 	}
 	var replace, absent, resume []string
 	for _, target := range plan.Targets {
-		if target.Retired {
+		if target.Retired && target.Running {
 			resume = append(resume, target.Box)
-		} else if target.Run.ID == "" {
+		} else if target.Run.ID == "" || target.Retired {
 			absent = append(absent, target.Box)
 		} else {
 			replace = append(replace, target.Box)
@@ -191,9 +207,9 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 	if err := controllerJSON(ctx, boot, "box.inventory", nil, nil, &inventory, notice); err != nil {
 		return plan, err
 	}
-	mounted := make(map[string]bool)
+	observed := make(map[string]managedchat.MemberStatus)
 	for _, m := range status.Members {
-		mounted[m.ID] = m.BoxDataProjection
+		observed[m.ID] = m
 	}
 	boxes := make(map[string]controllerBoxView)
 	for _, entry := range inventory {
@@ -211,8 +227,12 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		}
 		box := boxes[m.Name]
 		prior := previous[m.ID]
-		resume := prior.Box == m.Name && prior.BoxID == m.BoxID && prior.Running && container.ValidateContainerID(prior.Run.ID) == nil
-		if mounted[m.ID] && (!resume || box.State.Runtime == boxstate.RuntimeRunning || box.State.Runtime == boxstate.RuntimeStopped) {
+		state := observed[m.ID]
+		resume := prior.Box == m.Name && prior.BoxID == m.BoxID && plan.verifiesRetirement(prior, state.UpgradeRetirement)
+		completed := state.BoxDataProjection && (box.State.Runtime == boxstate.RuntimeRunning || box.State.Runtime == boxstate.RuntimeStopped)
+		// If approval named a runtime and it disappeared without evidence,
+		// review it as already absent even if its projection had moved.
+		if completed || state.BoxDataProjection && prior.Run.ID == "" {
 			continue
 		}
 		if box.Config == nil || box.Config.ID != m.BoxID {
@@ -280,12 +300,7 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	if err != nil || len(plan.Targets) == 0 {
 		return err
 	}
-	raw, err := json.Marshal(plan)
-	if err != nil {
-		return err
-	}
-	req := controller.Request{ID: rand.Text(), Method: chatDataUpgradeMethod, Space: boot.Name, Dash: -1, Payload: raw}
-	if err := callHostController(cmd.Context(), boot, req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()}); err != nil {
+	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 		return err
 	}
 	dir, err := layout.SpaceBundleDir(boot.Name)
@@ -297,6 +312,33 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	}
 	cliNotice(logging.Host, "Chat data is on the native disk. Active membership and room history were kept.")
 	return nil
+}
+
+// This continuation runs under the host lifecycle lock, only after the
+// approved old VM was removed and the replacement controller is selected.
+func recordChatDataVMRetirement(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) error {
+	approved, ok := ctx.Value(chatDataUpgradeApproval{}).(chatDataUpgradePlan)
+	if !ok {
+		return nil
+	}
+	approved.Targets = slices.DeleteFunc(slices.Clone(approved.Targets), func(t chatDataUpgradeTarget) bool { return t.Run.ID == "" })
+	if len(approved.Targets) == 0 {
+		return nil
+	}
+	request := chatDataUpgradeRequest{chatDataUpgradePlan: approved, RecordVMRetirement: true}
+	if err := sendChatDataUpgrade(ctx, boot, request, io.Discard, notice); err != nil {
+		return fmt.Errorf("VM replaced, but chat retirement could not be recorded; run yoloctl space upgrade %s again: %w", boot.Name, err)
+	}
+	return nil
+}
+
+func sendChatDataUpgrade(ctx context.Context, boot *spaceconfig.Bootstrap, request chatDataUpgradeRequest, out, notice io.Writer) error {
+	raw, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	req := controller.Request{ID: rand.Text(), Method: chatDataUpgradeMethod, Space: boot.Name, Dash: -1, Payload: raw}
+	return callHostController(ctx, boot, req, controller.ClientIO{Out: out, Err: notice})
 }
 
 func removeChatDataUpgradeCheckpoint(dir string) error {

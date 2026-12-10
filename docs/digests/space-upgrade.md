@@ -3,6 +3,8 @@
 Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes. Box review and selected-build messages re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
 Helper family and source drift verified at `95999f36` and accompanying changes.
+Chat retirement proof checked on `ff9a68e0` and accompanying changes.
+
 Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes. A drain without its own bound verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
 [FACT] Host-only `space upgrade [SPACE]` resolves the space like `space start`.
@@ -112,14 +114,19 @@ runtime binds before approving a VM replacement. It lists existing containers
 and already-absent participants separately. The host rechecks the full
 container ID and run state after consent and before the old VM is removed.
 If the selected old deployment is stopped, start it with its selected yoloctl
-build before retrying the upgrade. A same-disk retry reviews changed targets
-and keeps the prior running intent of an already retired, unchanged member.
+build before retrying the upgrade. A retry keeps running intent only with a
+record of the exact approved run retired by the migration or consumed by its
+verified VM replacement. The record lives in the VM's private run directory.
+An independent VM replacement leaves no such record. The planner reviews a
+missing runtime without proof as already absent, and the worker requires the
+same proof before resuming an approved retirement. A new container creation
+consumes the record before dispatch.
 The worker checks for destination conflicts before retiring any runtime. It
 then moves the legacy member directory without replacing the destination and
 creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat
 connect. Stopped or already-absent boxes stay stopped. Membership,
 credentials and server history are kept. [18](#source-18) [19](#source-19)
-[20](#source-20)
+[20](#source-20) [21](#source-21) [22](#source-22)
 
 ## Sources
 
@@ -143,3 +150,5 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L26).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
+21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
+22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L106). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.

@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
 const chatOptionalObservationTimeout = time.Minute
@@ -154,6 +155,10 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 				return managedchat.Status{}, err
 			}
 			result.Members[i].BoxDataProjection = mounted
+			if currentControllerPrincipal(ctx).Admin() {
+				retirements := managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}
+				result.Members[i].UpgradeRetirement = retirements.Read(m.BoxID)
+			}
 		}
 	}
 	return finishChatRuntimeObservation(runtime, result), nil

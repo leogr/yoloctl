@@ -12,7 +12,9 @@ Destroying the box with either manifest option removes the store and revokes
 membership. A kept manifest can be started and enrolled again. A legacy box
 gets an empty local AIRC store on the first consented `space upgrade`.
 Finish pending deliveries before the upgrade, then reconnect, join the
-channels you need and arm a listener again.
+channels you need and arm a listener again. If upgrade asks again and lists
+your container as already absent, it will leave the box stopped. Start it
+explicitly after the upgrade when you want to resume.
 
 ## Are you in it?
 

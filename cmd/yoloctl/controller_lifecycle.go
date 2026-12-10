@@ -287,6 +287,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				if err := startControllerSpace(cmd.Context(), boot, boot.VM.Backend != "firecracker", nil, cmd.ErrOrStderr()); err != nil {
 					return fmt.Errorf("replacement failed; persistent data retained; retry space start %s: %w", space, err)
 				}
+				if err := recordChatDataVMRetirement(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
 				if saved, err := spaceconfig.VMDiskBytes(boot.VM.Disk); err == nil && replaced != 0 && replaced != saved {
 					cliInfo(logging.Host, "system disk %d → %d GiB (the saved setting)", replaced/spaceconfig.GiB, saved/spaceconfig.GiB)
 				}

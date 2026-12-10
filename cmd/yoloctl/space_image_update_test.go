@@ -33,7 +33,7 @@ func TestVMImageUpdateFailureRecovery(t *testing.T) {
 			if err := os.WriteFile(disk, []byte("accounts and declarations"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			removed, started := 0, 0
+			removed, started, recorded := 0, 0, 0
 			injected := errors.New("interrupted")
 			op := imageUpdateOps{
 				resolve: func(context.Context, string, string) (string, error) {
@@ -75,6 +75,14 @@ func TestVMImageUpdateFailureRecovery(t *testing.T) {
 					}
 					return b.Save()
 				},
+				recordChatRetirement: func(_ context.Context, b *spaceconfig.Bootstrap, _ io.Writer) error {
+					persisted, err := spaceconfig.LoadBootstrap(b.Name)
+					if err != nil || persisted.ImageUpdate != nil || persisted.Bundle != "new-controller" || started == 0 {
+						t.Fatalf("retirement recorded before replacement boot and publication: %+v %v", persisted, err)
+					}
+					recorded++
+					return nil
+				},
 			}
 			if err := replaceSpaceImage(t.Context(), boot, "", false, "new-controller", io.Discard, op); !errors.Is(err, injected) {
 				t.Fatalf("lost failure: %v", err)
@@ -89,6 +97,9 @@ func TestVMImageUpdateFailureRecovery(t *testing.T) {
 			if failure == "delete" && (started != 0 || persisted.VM.Image != old) {
 				t.Fatal("failed termination selected new image")
 			}
+			if recorded != 0 {
+				t.Fatal("an incomplete replacement recorded chat retirement")
+			}
 			deletionsBeforeRetry := removed
 			expectDeletion := persisted.ImageUpdate == nil || persisted.ImageUpdate.Phase == "prepared"
 			failure = "" // retry with a freshly loaded durable checkpoint
@@ -97,6 +108,9 @@ func TestVMImageUpdateFailureRecovery(t *testing.T) {
 			}
 			if (removed > deletionsBeforeRetry) != expectDeletion {
 				t.Fatal("selected recovery deleted its new VM")
+			}
+			if (recorded == 1) != expectDeletion {
+				t.Fatal("chat retirement did not match deletion by this invocation")
 			}
 			final, err := spaceconfig.LoadBootstrap(boot.Name)
 			if err != nil || final.VM.Image != target || final.ImageUpdate != nil || final.Bundle != "new-controller" || final.DiskID != boot.DiskID || final.DiskUUID != boot.DiskUUID {

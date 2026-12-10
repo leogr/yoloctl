@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
 )
 
@@ -20,10 +21,11 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 0 || req.View || req.Terminal || req.Session != nil {
 		return errors.New("chat data migration requires the host space upgrade")
 	}
-	var plan chatDataUpgradePlan
-	if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &plan, managedchat.MaxDocument); err != nil {
+	var request chatDataUpgradeRequest
+	if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &request, managedchat.MaxDocument); err != nil {
 		return err
 	}
+	plan := request.chatDataUpgradePlan
 	unlock, err := spacelock.Acquire(ctx, req.Space, true)
 	if err != nil {
 		return err
@@ -56,6 +58,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		return err
 	}
 	client := newChatRuntimeClient(req.Space, notice)
+	retirements := managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}
 	actual := make(map[string]*container.Details, len(plan.Targets))
 	members := make(map[string]managedchat.Member, len(plan.Targets))
 	cfgs := make(map[string]*agentbox.Config, len(plan.Targets))
@@ -67,8 +70,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 			return errors.New("chat data upgrade targets differ from the current box declarations")
 		}
 		if target.Run.ID == "" && (target.Running || target.Retired) ||
-			target.Run.ID != "" && container.ValidateContainerID(target.Run.ID) != nil ||
-			target.Retired && !target.Running {
+			target.Run.ID != "" && container.ValidateContainerID(target.Run.ID) != nil {
 			return errors.New("chat data upgrade target has no valid approved runtime")
 		}
 		member, err := room.RevokeTarget(target.Member)
@@ -86,7 +88,17 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 			return errors.New("chat data upgrade found a replaced box declaration")
 		}
 		cfgs[target.Box], members[target.Box] = cfg, member
-		if inventory.Runtime[target.Box] {
+		present := inventory.Runtime[target.Box]
+		switch {
+		case request.RecordVMRetirement:
+			if present || target.Run.ID == "" {
+				return fmt.Errorf("box %s did not retain the approved retirement after VM replacement; run yoloctl space upgrade %s again", target.Box, req.Space)
+			}
+		case !present:
+			if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err != nil {
+				return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, req.Space)
+			}
+		default:
 			details, err := client.Inspect(ctx, target.Box)
 			if err != nil {
 				return fmt.Errorf("inspect box %s before migration: %w", target.Box, err)
@@ -107,7 +119,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		}
 		boxLifecycleFootprint(ctx, req.Space, target.Box, boxRequest{}, &scope)
 	}
-	if ctx.Value(warmKey{}) != nil {
+	if !request.RecordVMRetirement && ctx.Value(warmKey{}) != nil {
 		for _, target := range plan.Targets {
 			if target.Running && (actual[target.Box] != nil || !inventory.Runtime[target.Box]) {
 				cfg := cfgs[target.Box]
@@ -121,11 +133,17 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		return err
 	}
 	for _, target := range plan.Targets {
+		if request.RecordVMRetirement {
+			if err := retirements.Record(plan.retirement(target)); err != nil {
+				return fmt.Errorf("record VM retirement for box %s: %w", target.Box, err)
+			}
+			continue
+		}
 		details, cfg := actual[target.Box], cfgs[target.Box]
 		if details == nil && inventory.Runtime[target.Box] {
 			continue // already replaced and verified
 		}
-		if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], target, cfg, details, notice); err != nil {
+		if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], plan, target, cfg, details, retirements, notice); err != nil {
 			return fmt.Errorf("migrate chat data for box %s: %w", target.Box, err)
 		}
 	}
@@ -140,7 +158,14 @@ func checkChatDataUpgradeRuntime(target chatDataUpgradeTarget, details *containe
 	return nil
 }
 
-func migrateOneChatDataBox(ctx context.Context, client *container.Client, store managedchat.Store, room *managedchat.Room, member managedchat.Member, target chatDataUpgradeTarget, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {
+func checkMissingChatDataUpgradeRuntime(plan chatDataUpgradePlan, target chatDataUpgradeTarget, retirements managedchat.UpgradeRetirements) error {
+	if target.Run.ID != "" && (!target.Retired || !plan.verifiesRetirement(target, retirements.Read(target.BoxID))) {
+		return fmt.Errorf("box %s disappeared without verified retirement by the chat data upgrade", target.Box)
+	}
+	return nil
+}
+
+func migrateOneChatDataBox(ctx context.Context, client *container.Client, store managedchat.Store, room *managedchat.Room, member managedchat.Member, plan chatDataUpgradePlan, target chatDataUpgradeTarget, cfg *agentbox.Config, old *container.Details, retirements managedchat.UpgradeRetirements, notice io.Writer) error {
 	lock, err := lockSessionBoxFn(cfg.Space, cfg.Name)
 	if err != nil {
 		return err
@@ -162,6 +187,11 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
 		return err
 	}
+	if old != nil {
+		if err := retirements.Record(plan.retirement(target)); err != nil {
+			return err
+		}
+	}
 	if err := store.MoveLegacyProjection(room, member); err != nil {
 		return err
 	}
@@ -171,7 +201,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		_, err := reconcileManaged(ctx, lock, client, cfg, notice)
 		return err
 	}
-	return nil
+	return retirements.Forget(target.BoxID)
 }
 
 func retireChatDataRuntime(ctx context.Context, client *container.Client, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {

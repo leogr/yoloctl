@@ -45,7 +45,8 @@ func recreateSpaceImage(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
 		start: func(ctx context.Context, b *spaceconfig.Bootstrap, errw io.Writer) error {
 			return startControllerSpaceImpl(ctx, b, true, nil, errw)
 		},
-		save: (*spaceconfig.Bootstrap).Save,
+		save:                 (*spaceconfig.Bootstrap).Save,
+		recordChatRetirement: recordChatDataVMRetirement,
 	})
 	if err != nil {
 		return err
@@ -58,10 +59,11 @@ func recreateSpaceImage(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
 // teardown, controller deployment and durable bootstrap publication. The host
 // lifecycle lock spans this whole transaction. Tests inject boundary failures.
 type imageUpdateOps struct {
-	resolve func(context.Context, string, string) (string, error)
-	remove  func(context.Context, string, io.Writer) error
-	start   func(context.Context, *spaceconfig.Bootstrap, io.Writer) error
-	save    func(*spaceconfig.Bootstrap) error
+	resolve              func(context.Context, string, string) (string, error)
+	remove               func(context.Context, string, io.Writer) error
+	start                func(context.Context, *spaceconfig.Bootstrap, io.Writer) error
+	save                 func(*spaceconfig.Bootstrap) error
+	recordChatRetirement func(context.Context, *spaceconfig.Bootstrap, io.Writer) error
 }
 
 func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source string, rollback bool, bundle string, errw io.Writer, op imageUpdateOps) error {
@@ -98,7 +100,8 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	} else if target != u.Target {
 		return errors.New("pending VM image identity changed; refusing replacement")
 	}
-	if u.Phase == "prepared" {
+	removed := u.Phase == "prepared"
+	if removed {
 		// Deletion proves the previous VM is gone before selection changes. If
 		// interrupted after deletion, repeating it is safe; data disk survives.
 		if err := op.remove(ctx, boot.Name, errw); err != nil {
@@ -118,6 +121,9 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	if err := op.save(boot); err != nil {
 		boot.ImageUpdate = u
 		return err
+	}
+	if removed && !rollback && op.recordChatRetirement != nil {
+		return op.recordChatRetirement(ctx, boot, errw)
 	}
 	return nil
 }
