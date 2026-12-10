@@ -17,8 +17,8 @@ import (
 // Store is used only below a disk already verified by the controller for UUID,
 // ownership marker and live mount. There is no host path fallback. Callers must
 // hold the native space mutation lock, except the narrowly read-only
-// ReadManifestSnapshot used by stream authorization. No operation deletes files
-// or workloads.
+// ReadManifestSnapshot used by stream authorization. Projection cleanup never
+// retires a workload.
 type Store struct {
 	Space  string
 	Disk   string
@@ -359,13 +359,13 @@ func (s Store) Enroll(box Box, generation uint64, inventory Inventory) (*Room, e
 	if err := r.Validate(); err != nil {
 		return nil, err
 	}
-	// Credentials precede the declaration commit. A failed commit leaves an
-	// unreferenced private leaf, never an authorized member. No cleanup guesses.
+	// Prepare before saving the member. On failure verify the current ledger
+	// before clearing any files that this attempt may have prepared.
 	if err := s.prepareNewMember(r, member); err != nil {
-		return nil, err
+		return nil, errors.Join(err, s.discardUnpublishedMember(r, member))
 	}
 	if err := s.save(r); err != nil {
-		return nil, err
+		return nil, errors.Join(err, s.discardUnpublishedMember(r, member))
 	}
 	return r, nil
 }

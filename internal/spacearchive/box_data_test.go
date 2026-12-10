@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"gopkg.in/yaml.v3"
 )
 
@@ -46,6 +47,12 @@ func TestBoxDataArchiveRetainsInactiveFoldersAndResetsOnlyManagedAIRC(t *testing
 		t.Fatal(err)
 	}
 	if err := os.Link(filepath.Join(src, "readme"), filepath.Join(src, "hard")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(src, "nested"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../readme", filepath.Join(src, "nested", "link")); err != nil {
 		t.Fatal(err)
 	}
 	escape := filepath.Join(src, "escape")
@@ -88,7 +95,8 @@ func TestBoxDataArchiveRetainsInactiveFoldersAndResetsOnlyManagedAIRC(t *testing
 	root := filepath.Join(restore, layout.BoxDataRoot)
 	for name, content := range map[string]string{
 		"plain/settings/readme": "read-only", "plain/settings/link": "read-only", "plain/settings/hard": "read-only",
-		"plain/airc/cache": "unmanaged", "plain/inactive/data": "inactive", "coder/chat-member/notes": "member notes",
+		"plain/settings/nested/link": "read-only",
+		"plain/airc/cache":           "unmanaged", "plain/inactive/data": "inactive", "coder/chat-member/notes": "member notes",
 	} {
 		raw, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil || string(raw) != content {
@@ -136,4 +144,100 @@ func TestArchiveV1WithoutBoxDataStillReads(t *testing.T) {
 	if err != nil || got.Version != 1 || bundle == nil || bundle.Settings.DefaultAccount != "trial" {
 		t.Fatalf("read v1 archive: %+v, %v", got, err)
 	}
+}
+
+func TestBoxDataArchiveKeepsUnclassifiedAIRCWithoutDestinationProfile(t *testing.T) {
+	disk, boot, _ := chatFixture(t)
+	box := agentbox.Config{SchemaVersion: 1, Name: "plain", Space: boot.Name, Agent: "missing-profile", Account: "trial", Image: "img:1"}
+	config, err := yaml.Marshal(box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safepath.WriteFile(disk, "config/boxes/plain.yaml", config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	data := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
+	if err := data.Ensure("plain", []string{"airc"}); err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.Join(layout.BoxDataRoot, "plain", "airc", "ordinary")
+	if err := os.WriteFile(filepath.Join(disk, rel), []byte("ordinary archive data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dst := restoreBoxDataFixture(t, disk, boot)
+	if got, err := os.ReadFile(filepath.Join(dst, rel)); err != nil || string(got) != "ordinary archive data" {
+		t.Fatalf("unclassified AIRC data was lost: %q, %v", got, err)
+	}
+}
+
+func TestBoxDataArchiveNormalizesChangedInactiveLeafMode(t *testing.T) {
+	disk, boot, _ := chatFixture(t)
+	data := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
+	if err := data.Ensure("coder", []string{"inactive"}); err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.Join(layout.BoxDataRoot, "coder", "inactive")
+	leaf := filepath.Join(disk, rel)
+	if err := os.WriteFile(filepath.Join(leaf, "saved"), []byte("retained bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(leaf, 0755); err != nil {
+		t.Fatal(err)
+	}
+	dst := restoreBoxDataFixture(t, disk, boot)
+	for dir, mode := range map[string]os.FileMode{leaf: 0755, filepath.Join(dst, rel): 0700} {
+		info, err := os.Stat(dir)
+		if err != nil || info.Mode().Perm() != mode {
+			t.Fatalf("expected mode %04o at %s: %v, %v", mode, dir, info, err)
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, "saved")); err != nil || string(got) != "retained bytes" {
+			t.Fatalf("retained data changed at %s: %q, %v", dir, got, err)
+		}
+	}
+}
+
+func TestBoxDataArchiveRefusesParentAfterIntermediateLink(t *testing.T) {
+	disk, boot, _ := chatFixture(t)
+	data := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
+	if err := data.Ensure("coder", []string{"settings", "inactive"}); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(disk, layout.BoxDataRoot, "coder")
+	for dest, target := range map[string]string{"hop": ".", "crossing": "hop/../inactive/saved"} {
+		if err := os.Symlink(target, filepath.Join(base, "settings", dest)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := WriteState(t.Context(), stateFile(t), disk, boot); err == nil {
+		t.Error("export accepted a symbolic link which crosses its leaf")
+	}
+	h := &tar.Header{Name: "box-data/coder/settings/crossing", Typeflag: tar.TypeSymlink, Linkname: "hop/../inactive/saved"}
+	if err := validateBoxDataEntry(h, map[string][]byte{"coder": nil}); err == nil {
+		t.Error("archive validation accepted a symbolic link with unproved containment")
+	}
+}
+
+func restoreBoxDataFixture(t *testing.T, disk string, boot *spaceconfig.Bootstrap) string {
+	t.Helper()
+	state := stateFile(t)
+	if err := WriteState(t.Context(), state, disk, boot); err != nil {
+		t.Fatal(err)
+	}
+	sum, size, err := StateDigest(t.Context(), state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := *boot
+	next.DiskID, next.DiskUUID = managedchat.NewID(), "new-box-data-disk"
+	dst := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dst, "account-state"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreState(t.Context(), state, dst, &next, sum, size); err != nil {
+		t.Fatal(err)
+	}
+	return dst
 }

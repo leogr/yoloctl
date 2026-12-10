@@ -66,9 +66,17 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 			layout.ValidateIdentity(target.Member) != nil || inventory.Declarations[target.Box] != target.BoxID {
 			return errors.New("chat data upgrade targets differ from the current box declarations")
 		}
+		if target.Run.ID == "" && (target.Running || target.Retired) ||
+			target.Run.ID != "" && container.ValidateContainerID(target.Run.ID) != nil ||
+			target.Retired && !target.Running {
+			return errors.New("chat data upgrade target has no valid approved runtime")
+		}
 		member, err := room.RevokeTarget(target.Member)
 		if err != nil || member.Revoked || member.Name != target.Box || member.BoxID != target.BoxID {
-			return errors.New("chat membership changed since migration consent; inspect the room before retrying")
+			return fmt.Errorf("chat membership changed since migration consent; run yoloctl space upgrade %s again to review the current targets", req.Space)
+		}
+		if err := store.VerifyLegacyProjectionMove(room, member); err != nil {
+			return err
 		}
 		cfg, err := agentbox.Load(req.Space, target.Box)
 		if err != nil {
@@ -91,8 +99,8 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 			}
 			_, state := agentbox.ChatClientPaths(cfg)
 			if state != managedchat.ClientDataMount {
-				if details.ID != target.Container || details.Running != target.Running {
-					return fmt.Errorf("box %s runtime changed since migration consent; inspect it before resuming the upgrade", target.Box)
+				if err := checkChatDataUpgradeRuntime(target, details); err != nil {
+					return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, req.Space)
 				}
 				actual[target.Box] = details
 			}
@@ -124,6 +132,14 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	return nil
 }
 
+func checkChatDataUpgradeRuntime(target chatDataUpgradeTarget, details *container.Details) error {
+	if target.Retired || details.ID != target.Run.ID || details.Running != target.Running ||
+		details.Running && container.RunOf(details) != target.Run {
+		return fmt.Errorf("box %s runtime changed since migration consent", target.Box)
+	}
+	return nil
+}
+
 func migrateOneChatDataBox(ctx context.Context, client *container.Client, store managedchat.Store, room *managedchat.Room, member managedchat.Member, target chatDataUpgradeTarget, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {
 	lock, err := lockSessionBoxFn(cfg.Space, cfg.Name)
 	if err != nil {
@@ -150,7 +166,9 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		return err
 	}
 	if target.Running {
-		_, err := reconcileManaged(agentbox.WithChatRecreate(ctx), lock, client, cfg, notice)
+		// The old runtime is gone. The normal reconcile gives the new run the
+		// shared one-shot chat connect before a later holder launch.
+		_, err := reconcileManaged(ctx, lock, client, cfg, notice)
 		return err
 	}
 	return nil

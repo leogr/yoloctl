@@ -103,17 +103,15 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 		return cause
 	}
 	prompt := fmt.Sprintf("This space's VM was made by an older yoloctl: its OpenShell setup cannot run this build's boxes. Recreate VM %s now? Accounts, box settings and host workdirs are kept; running boxes and sessions stop, and ephemeral workdirs are lost. The requested operation then continues. [y/N]: ", boot.Name)
-	yes, err := promptYesNo(prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
+	consent, err := readSpaceUpgradeConsent(cmd.InOrStdin(), cmd.ErrOrStderr(), prompt)
 	if err != nil {
 		return err
 	}
-	if !yes {
+	if consent != upgradeAccepted {
 		return cause
 	}
 	if cmd.Name() == "upgrade" {
-		if _, err := prepareChatDataUpgrade(cmd, boot); err != nil {
-			return err
-		}
+		return recreateWithChatDataUpgrade(cmd, boot)
 	}
 	return recreateCompatibleSpace(cmd, boot)
 }

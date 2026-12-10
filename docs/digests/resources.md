@@ -90,7 +90,7 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/space_memory.go](../../cmd/yoloctl/space_memory.go#L16-L54) — `selectSpaceMemory`, `resolveSpaceMemory`, caller-owned inventory and explicit override.
-2. <a id="source-2"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L347-L404) — `createControllerSpace` selection and persisted bootstrap.
+2. <a id="source-2"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L350-L407) — `createControllerSpace` selection and persisted bootstrap.
 3. <a id="source-3"></a> [cmd/yoloctl/space_archive.go](../../cmd/yoloctl/space_archive.go#L499) — `prepareImportedSpaceWith` retains VM settings; import `--no-start` stops after restore.
 4. <a id="source-4"></a> [internal/resources/memory.go](../../internal/resources/memory.go#L22-L37) — memory sizing policy.
 5. <a id="source-5"></a> [cmd/yoloctl/space_memory_test.go](../../cmd/yoloctl/space_memory_test.go#L11) — live-state accounting and override tests.

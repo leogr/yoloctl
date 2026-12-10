@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -34,8 +33,36 @@ func (s Store) boxData() boxdata.Storage {
 
 // UsesBoxData reports the active membership's verified storage selection.
 func (s Store) UsesBoxData(r *Room, m Member) (bool, error) {
-	rel, err := s.memberRelative(r, m)
-	return strings.HasPrefix(rel, layout.BoxDataRoot+"/"), err
+	source, dest, err := s.legacyProjectionMovePaths(r, m)
+	return source == dest && err == nil, err
+}
+
+// VerifyLegacyProjectionMove is the read-only destination check used before
+// retiring the old runtime. The move itself also checks and cannot replace a
+// destination.
+func (s Store) VerifyLegacyProjectionMove(r *Room, m Member) error {
+	_, _, err := s.legacyProjectionMovePaths(r, m)
+	return err
+}
+
+func (s Store) legacyProjectionMovePaths(r *Room, m Member) (string, string, error) {
+	source, err := s.memberRelative(r, m)
+	if err != nil {
+		return "", "", &MemberStorageError{Member: m, Space: s.Space, Err: err}
+	}
+	dest, err := layout.BoxDataLeafRelative(m.Name, MemberDataFolder)
+	if err != nil {
+		return "", "", err
+	}
+	if source != dest {
+		from, to := filepath.Join(s.Disk, source), filepath.Join(s.Disk, dest)
+		if _, err := os.Lstat(to); err == nil {
+			return "", "", &MemberStorageError{Member: m, Space: s.Space, Err: fmt.Errorf("chat projection exists at %s and %s", from, to)}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", "", err
+		}
+	}
+	return source, dest, nil
 }
 
 func (s Store) memberRelative(r *Room, m Member) (string, error) {
@@ -97,6 +124,28 @@ func (s Store) prepareNewMember(r *Room, m Member) error {
 	return s.put(filepath.Join(rel, ClientConfigFile), raw, s.UID, s.GID)
 }
 
+// Clear only this attempt's unpublished projection. Save can fail after
+// replacing the room manifest, so the current ledger decides whether the
+// exact member and its projection must be kept.
+func (s Store) discardUnpublishedMember(r *Room, m Member) error {
+	current, err := s.Load()
+	if err != nil {
+		return fmt.Errorf("verify the room before discarding an unpublished projection: %w", err)
+	}
+	if current.ID != r.ID {
+		return errors.New("managed chat room changed before unpublished projection cleanup")
+	}
+	for _, saved := range current.Members {
+		if saved.ID == m.ID {
+			return nil
+		}
+	}
+	if current.Generation != r.Generation-1 {
+		return errors.New("managed chat generation changed before unpublished projection cleanup")
+	}
+	return s.clearOwnedBoxProjection(r, m)
+}
+
 // ClearRevokedProjections runs after verified live publication. A stale
 // ledger row cannot clear a later member's files even if the box name matches.
 func (s Store) ClearRevokedProjections(r *Room) error {
@@ -126,18 +175,18 @@ func (s Store) clearRevokedProjection(r *Room, m Member) error {
 	if err := s.clearLegacyMember(legacy, false); err != nil {
 		return err
 	}
+	return s.clearOwnedBoxProjection(r, m)
+}
+
+func (s Store) clearOwnedBoxProjection(r *Room, m Member) error {
 	native, err := layout.BoxDataLeafRelative(m.Name, MemberDataFolder)
 	if err != nil {
 		return err
 	}
-	raw, err := s.memberOwnerFile(m.Name, native)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(raw, memberOwner(r, m)) {
+	// An ordinary folder may now occupy this path. Establish exact ownership
+	// through the no-follow marker read before requiring the chat leaf's mode.
+	raw, err := privateFile(s.Disk, filepath.Join(native, memberOwnerFile), 4096, os.Geteuid(), os.Getegid())
+	if err != nil || !bytes.Equal(raw, memberOwner(r, m)) {
 		return nil
 	}
 	return s.boxData().Clear(m.Name, MemberDataFolder, memberOwnerFile)

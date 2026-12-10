@@ -265,6 +265,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if err := prepareLimaChatMedia(cmd.Context()); err != nil {
 						return fmt.Errorf("could not prepare Lima chat media. Old VM retained: %w", err)
 					}
+					if err := verifyChatDataBeforeVMRemoval(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
+						return err
+					}
 					resume, err := quiesceLimaChatForReplacement(cmd.Context(), boot, cmd.ErrOrStderr())
 					if err != nil {
 						return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w. To replace it, %s", err, limaChatReplacementRemedy(space))

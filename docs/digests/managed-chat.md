@@ -49,7 +49,10 @@ of native disk ID and declaration ID, never the ID alone across spaces.
 Membership uses separate random member IDs/tokens, independent of shared
 account names. Desired mutations compare the current generation. Name reuse
 requires explicit revocation of the old membership before enrollment; a fresh
-member gets a fresh token. [1](#source-1) [3](#source-3) [6](#source-6) [13](#source-13)
+member gets a fresh token. If enrollment returns a preparation or save error,
+the controller reads the ledger before clearing the attempted projection. An
+exact member already saved to the ledger retains its files.
+[1](#source-1) [3](#source-3) [6](#source-6) [13](#source-13) [23](#source-23)
 
 [FACT] Revocation resolves its argument inside the mutation. A 32-lowercase-hex
 argument is always a member ID, revoked or not. Anything else names the one
@@ -69,7 +72,8 @@ An explicit public revoke by member ID can save the exact desired change even
 when several member credentials are missing. Full verification precedes
 publication and names the next exact revoke when another member blocks it.
 Once live application is confirmed, cleanup empties the old member leaf in
-place. The revoked ledger entry remains for history. [19](#source-19)
+place after matching its private marker to the exact member. A later box's
+ordinary folder is left alone. The revoked ledger entry remains for history. [19](#source-19)
 [20](#source-20) [23](#source-23) [24](#source-24)
 An active membership whose declaration is missing or whose name was reused is
 never revoked implicitly: its `chat status` line (in a readable, prepared room)
@@ -117,5 +121,5 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
 22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L175) — `EnsureBackend`. The backend decoder and import check are in model.go.
-23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L166).
+23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L204).
 24. <a id="source-24"></a> [Desired-only exact-ID repair](../../internal/managedchat/store.go#L416-L449).

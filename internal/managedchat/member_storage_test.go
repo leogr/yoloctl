@@ -88,6 +88,82 @@ func TestFreshEnrollmentReplacesBothLeavesAndConfirmedRevokeClearsInPlace(t *tes
 	}
 }
 
+func TestRevokedCleanupSkipsOrdinaryDataAfterNameReuse(t *testing.T) {
+	s, inventory := fixture(t)
+	room := ensure(t, s, inventory)
+	box := Box{Name: "coder", ID: inventory.Declarations["coder"]}
+	room, err := s.Enroll(box, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = s.Revoke(room.Members[0].ID, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boxData().Remove(box.Name); err != nil {
+		t.Fatal(err)
+	}
+	inventory.Declarations[box.Name] = NewID()
+	if err := s.boxData().Ensure(box.Name, []string{MemberDataFolder}); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(s.Disk, "box-data", box.Name, MemberDataFolder)
+	file := filepath.Join(leaf, "ordinary")
+	if err := os.WriteFile(file, []byte("new owner's data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(leaf, 0755); err != nil {
+		t.Fatal(err)
+	}
+	inventory.Declarations["reviewer"] = NewID()
+	room, err = s.Enroll(Box{Name: "reviewer", ID: inventory.Declarations["reviewer"]}, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClearRevokedProjections(room); err != nil {
+		t.Fatalf("historical revoke blocked an unrelated membership operation: %v", err)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != "new owner's data" {
+		t.Fatalf("cleanup touched ordinary data: %q, %v", raw, err)
+	}
+}
+
+func TestFailedEnrollmentClearsUnpublishedBindBeforeRetry(t *testing.T) {
+	s, inventory := fixture(t)
+	room := ensure(t, s, inventory)
+	room, err := s.EnableRuntime(room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := Box{Name: "coder", ID: inventory.Declarations["coder"]}
+	refused := errors.New("before room publication")
+	failing := s
+	failing.Record = func([]byte) error { return refused }
+	if _, err := failing.Enroll(box, room.Generation, inventory); !errors.Is(err, refused) {
+		t.Fatalf("enrollment did not return the publication failure: %v", err)
+	}
+	if projection, err := s.Projection(box); err != nil || projection != nil {
+		t.Fatalf("failed enrollment was selected for a start: %+v, %v", projection, err)
+	}
+	if err := s.boxData().Ensure(box.Name, []string{MemberDataFolder, ClientDataFolder}); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(s.Disk, "box-data", box.Name, MemberDataFolder)
+	if entries, err := os.ReadDir(leaf); err != nil || len(entries) != 0 {
+		t.Fatalf("ordinary bind would expose unpublished enrollment files: %v, %v", entries, err)
+	}
+	room, err = s.Enroll(box, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Verify(room); err != nil {
+		t.Fatal(err)
+	}
+	if projection, err := s.Projection(box); err != nil || projection == nil || projection.MemberMount != MemberDataMount {
+		t.Fatalf("retry did not publish the enrolled member: %+v, %v", projection, err)
+	}
+}
+
 func TestRevokeByIDSavesOneBeforeVerifyingOtherMissingMembers(t *testing.T) {
 	s, inventory := fixture(t)
 	s.Space = "demo"

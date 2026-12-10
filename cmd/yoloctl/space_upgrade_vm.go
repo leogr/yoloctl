@@ -118,14 +118,14 @@ func offerSpaceUpgradeVMRecreate(cmd *cobra.Command, space string) (bool, spaceU
 	}
 	switch consent {
 	case upgradeAccepted:
-		if _, err := prepareChatDataUpgrade(cmd, boot); err != nil {
+		if err := recreateWithChatDataUpgrade(cmd, boot); err != nil {
 			if errors.Is(err, errChatDataUpgradeDeclined) {
 				result.declined = append(result.declined, fmt.Sprintf(line, "chat data migration declined"))
 				return false, result, err
 			}
 			return false, result, err
 		}
-		return true, result, recreateCompatibleSpace(cmd, boot)
+		return true, result, nil
 	case upgradeDeclined:
 		result.declined = append(result.declined, fmt.Sprintf(line, "declined"))
 	default:
@@ -138,9 +138,13 @@ func offerSpaceUpgradeVMRecreate(cmd *cobra.Command, space string) (bool, spaceU
 // consumes input meant for the box questions that follow. Blank, n and no
 // decline; y and yes accept; EOF or anything else leaves it unanswered.
 func confirmSpaceUpgradeVM(in io.Reader, out io.Writer, space string) (spaceUpgradeConsent, error) {
+	return readSpaceUpgradeConsent(in, out, fmt.Sprintf("Recreate VM %s now to match this build? The box review continues afterwards. [y/N]: ", space))
+}
+
+func readSpaceUpgradeConsent(in io.Reader, out io.Writer, prompt string) (spaceUpgradeConsent, error) {
 	resume := suspendCLISteps()
 	defer resume()
-	if _, err := fmt.Fprintf(out, "Recreate VM %s now to match this build? The box review continues afterwards. [y/N]: ", space); err != nil {
+	if _, err := io.WriteString(out, prompt); err != nil {
 		return upgradeUnanswered, err
 	}
 	var answer strings.Builder

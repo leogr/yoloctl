@@ -86,6 +86,9 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	if err != nil {
 		return fmt.Errorf("verify replacement VM image (existing VM unchanged): %w", err)
 	}
+	if err := verifyChatDataBeforeVMRemoval(ctx, boot, errw); err != nil {
+		return err
+	}
 	if u == nil || rollback {
 		u = &spaceconfig.VMImageUpdate{Previous: boot.VM.Image, Target: target, Bundle: bundle, Phase: "prepared"}
 		boot.ImageUpdate = u

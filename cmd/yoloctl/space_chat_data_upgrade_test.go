@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +17,8 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/spf13/cobra"
 )
 
 func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *testing.T) {
@@ -30,7 +33,7 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 	cfg := &agentbox.Config{Name: member.Name, ID: member.BoxID}
 	row := controllerBoxView{
 		State:  boxstate.Box{Name: member.Name, Runtime: boxstate.RuntimeRunning},
-		Config: cfg, Container: &container.Container{ID: containerID, Name: member.Name},
+		Config: cfg, Container: &container.Container{ID: containerID[:12], Name: member.Name},
 	}
 	report := inspectReport{Runtime: &inspectRuntime{
 		Running: true, Labels: map[string]string{
@@ -49,6 +52,8 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 			return out.Encode(managedchat.Status{Room: room})
 		case "box.inventory":
 			return out.Encode([]controllerBoxView{row})
+		case boxDriftMethod:
+			return out.Encode([]boxDriftView{{Name: member.Name, Upgrade: &upgradeTarget{Run: container.Run{ID: containerID, StartedAt: "original run"}, Running: report.Runtime.Running}}})
 		case "box.inspect":
 			inspected = true
 			if inspectErr != nil {
@@ -60,19 +65,141 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 			return nil
 		}
 	}
-	plan, err := readChatDataUpgradePlan(t.Context(), boot, io.Discard)
-	if err != nil || len(plan.Targets) != 1 || plan.Targets[0].Container != containerID || !plan.Targets[0].Running || !inspected {
+	plan, err := readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
+	if err != nil || len(plan.Targets) != 1 || plan.Targets[0].Run.ID != containerID || !plan.Targets[0].Running || !inspected {
 		t.Fatalf("legacy runtime plan: %+v, %v", plan, err)
 	}
+	approved := plan
+	bound := &container.Details{ID: containerID, Running: true, StartedAt: "original run"}
+	if err := checkChatDataUpgradeRuntime(approved.Targets[0], bound); err != nil {
+		t.Fatalf("worker rejected the unchanged released runtime: %v", err)
+	}
+	bound.ID = strings.Repeat("b", 64)
+	if err := checkChatDataUpgradeRuntime(approved.Targets[0], bound); err == nil {
+		t.Fatal("worker accepted a replacement container")
+	}
 	inspectErr = errors.New("unavailable inspection")
-	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard)
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
 	if !errors.Is(err, inspectErr) || len(plan.Targets) != 0 {
 		t.Fatalf("failed inspection authorized a move: %+v, %v", plan, err)
 	}
 	inspectErr, inspected = nil, false
 	row.State.Runtime, row.Container = boxstate.RuntimeMissing, nil
-	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard)
-	if err != nil || len(plan.Targets) != 1 || plan.Targets[0].Container != "" || plan.Targets[0].Running || inspected {
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
+	if err != nil || len(plan.Targets) != 1 || plan.Targets[0].Run.ID != "" || plan.Targets[0].Running || inspected {
 		t.Fatalf("authoritatively absent member plan: %+v, %v", plan, err)
+	}
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	if err != nil || !approved.covers(plan) || len(plan.Targets) != 1 || !plan.Targets[0].Retired || !plan.Targets[0].Running || plan.Targets[0].Run.ID != containerID {
+		t.Fatalf("retry lost an already retired target's approved running intent: %+v, %v", plan, err)
+	}
+	room.Members[0].ID = managedchat.NewID()
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	if err != nil || approved.covers(plan) || len(plan.Targets) != 1 || plan.Targets[0].Member != room.Members[0].ID || plan.Targets[0].Running {
+		t.Fatalf("retry used the superseded member or its consent: %+v, %v", plan, err)
+	}
+}
+
+func TestSpaceUpgradeChatDataGivesSelectedBuildStartForStoppedSpace(t *testing.T) {
+	beforeView, beforeLookup := callControllerView, controllerSpaceLookup
+	t.Cleanup(func() { callControllerView, controllerSpaceLookup = beforeView, beforeLookup })
+	callControllerView = func(context.Context, *spaceconfig.Bootstrap, controller.Request, controller.ClientIO) error {
+		return errors.New("controller transport unavailable")
+	}
+	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Status: "Stopped"}, true, nil
+	}
+	boot := &spaceconfig.Bootstrap{Name: "work", Bundle: "selected-release", DiskID: managedchat.NewID()}
+	_, err := readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
+	if err == nil || !strings.Contains(err.Error(), "yoloctl space start work") || !strings.Contains(err.Error(), "selected-release") {
+		t.Fatalf("stopped VM did not get a working resume command: %v", err)
+	}
+}
+
+func TestSpaceUpgradeChatDataRejectsAStopDuringConsent(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID()}
+	dir, err := layout.SpaceBundleDir(boot.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
+	room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+	legacy, err := layout.ChatMemberRelative(room.ID, member.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousView, previousInteractive := callControllerView, spaceUpgradeVMInteractive
+	t.Cleanup(func() { callControllerView, spaceUpgradeVMInteractive = previousView, previousInteractive })
+	spaceUpgradeVMInteractive = func(*cobra.Command) bool { return true }
+	reads := 0
+	fullID := strings.Repeat("a", 64)
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, request controller.Request, streams controller.ClientIO) error {
+		out := json.NewEncoder(streams.Out)
+		status := boxstate.RuntimeRunning
+		if reads > 1 {
+			status = boxstate.RuntimeStopped
+		}
+		switch request.Method {
+		case "chat.status":
+			reads++
+			return out.Encode(managedchat.Status{Room: room})
+		case "box.inventory":
+			return out.Encode([]controllerBoxView{{State: boxstate.Box{Name: member.Name, Runtime: status}, Config: &agentbox.Config{ID: member.BoxID}, Container: &container.Container{ID: fullID}}})
+		case "box.inspect":
+			return out.Encode(inspectReport{Runtime: &inspectRuntime{Running: status == boxstate.RuntimeRunning,
+				Labels: map[string]string{managedchat.RoomLabel: room.ID, managedchat.BoxLabel: member.BoxID, managedchat.MemberLabel: member.ID},
+				Mounts: []inspectMount{{Source: filepath.Join(layout.AccountDiskMount(boot.DiskID), legacy), Destination: managedchat.IdentityMount, ReadOnly: true}}}})
+		case boxDriftMethod:
+			return out.Encode([]boxDriftView{{Name: member.Name, Upgrade: &upgradeTarget{Run: container.Run{ID: fullID, StartedAt: "original run"}, Running: status == boxstate.RuntimeRunning}}})
+		default:
+			t.Fatalf("unexpected planning request %s", request.Method)
+			return nil
+		}
+	}
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetIn(strings.NewReader("y\n"))
+	cmd.SetErr(io.Discard)
+	if _, err := prepareChatDataUpgrade(cmd, boot); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("approval ignored a participant stopped during consent: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, chatDataUpgradeCheckpoint)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a stale consent checkpoint was saved: %v", err)
+	}
+}
+
+func TestSpaceUpgradeChatDataRechecksAfterImagePreparation(t *testing.T) {
+	boot := imageUpdateFixture(t)
+	approved := chatDataUpgradePlan{Disk: boot.DiskID, Room: managedchat.NewID(), Targets: []chatDataUpgradeTarget{{Box: "worker", Running: true}}}
+	ctx := context.WithValue(t.Context(), chatDataUpgradeApproval{}, approved)
+	previousView := callControllerView
+	t.Cleanup(func() { callControllerView = previousView })
+	imageReady := false
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, request controller.Request, streams controller.ClientIO) error {
+		if !imageReady || request.Method != "chat.status" {
+			t.Fatalf("unexpected old deployment check: prepared=%v method=%s", imageReady, request.Method)
+		}
+		return json.NewEncoder(streams.Out).Encode(managedchat.Status{})
+	}
+	err := replaceSpaceImage(ctx, boot, "", false, "candidate", io.Discard, imageUpdateOps{
+		resolve: func(context.Context, string, string) (string, error) {
+			imageReady = true
+			return filepath.Join(t.TempDir(), "image"), nil
+		},
+		save: func(*spaceconfig.Bootstrap) error {
+			t.Fatal("replacement checkpoint was saved after the approved room changed")
+			return nil
+		},
+		remove: func(context.Context, string, io.Writer) error {
+			t.Fatal("VM was removed with stale participant consent")
+			return nil
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "changed") || boot.ImageUpdate != nil {
+		t.Fatalf("changed plan did not leave the old VM available: %v", err)
 	}
 }

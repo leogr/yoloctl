@@ -327,7 +327,7 @@ func VerifyChatRuntime(c *Config, details *container.Details) error {
 		return err
 	}
 	if c.chat != nil && c.chat.MemberMount == managedchat.MemberDataMount {
-		return VerifyDataMountRuntime(c, details)
+		return verifyChatDataMountRuntime(c, details)
 	}
 	return nil
 }

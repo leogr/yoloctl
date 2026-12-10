@@ -23,6 +23,8 @@ binds, and infrastructure mounts cannot overlap the data root.
 
 [FACT] Diff reports a change to an observed source, target or mode as
 recreation drift. Retained starts check the binds and the selected leaves.
+The chat preflight checks its own mounted member and client paths, so an
+ordinary edit can reconcile unrelated data binds on an enrolled box.
 File contents are outside that comparison. Disabling a mount leaves its
 folder on disk. A copy uses the destination box's own leaves. Storage
 damage reports restoration of verified backing storage before reuse. Recreate
@@ -37,9 +39,10 @@ remains for retry. Data allocations contribute to the data-disk remainder.
 [5](#source-5) [10](#source-10) [11](#source-11)
 
 [FACT] Space archives include the complete native box-data tree, including
-inactive folders. Restore gives each leaf the destination UID/GID. An
-independent import generates the destination chat projection and empties
-only the built-in chat feature's AIRC store. [19](#source-19)
+inactive folders. Restore gives each leaf private mode and the destination
+UID/GID. An independent import generates the destination chat projection and
+empties the mounted AIRC store when the archived projection proves its
+source ownership. [19](#source-19)
 
 ## Sources
 
@@ -47,7 +50,7 @@ only the built-in chat feature's AIRC store. [19](#source-19)
 2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L28-L87).
 3. <a id="source-3"></a> [Show and inspect](../../cmd/yoloctl/agentbox.go#L451-L467).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
-5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L93-L232).
+5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L93-L285).
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L56-L73).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L369-L388).
@@ -61,4 +64,4 @@ only the built-in chat feature's AIRC store. [19](#source-19)
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L405).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2388-L2405).
-19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L24).
+19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L23).

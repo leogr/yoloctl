@@ -2,6 +2,7 @@ package managedchat
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -42,6 +43,26 @@ func TestLegacyProjectionMovesOnceAndRetainsIdentity(t *testing.T) {
 	}
 	pending := filepath.Join(s.Disk, airc, "discard")
 	if err := os.WriteFile(pending, []byte("discarded cursor"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boxData().Ensure(member.Name, []string{MemberDataFolder}); err != nil {
+		t.Fatal(err)
+	}
+	dest, err := layout.BoxDataLeafRelative(member.Name, MemberDataFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conflict *MemberStorageError
+	if err := s.VerifyLegacyProjectionMove(room, member); !errors.As(err, &conflict) || conflict.Member.ID != member.ID {
+		t.Fatalf("preflight missed the two-present conflict: %v", err)
+	}
+	if _, err := s.UsesBoxData(room, member); !errors.As(err, &conflict) {
+		t.Fatalf("host status would not report the conflict: %v", err)
+	}
+	if raw, err := os.ReadFile(old); err != nil || !bytes.Equal(raw, token) {
+		t.Fatalf("preflight rewrote the old projection: %v", err)
+	}
+	if err := os.Remove(filepath.Join(s.Disk, dest)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.MoveLegacyProjection(room, member); err != nil {

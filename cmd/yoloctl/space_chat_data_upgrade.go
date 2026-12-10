@@ -10,9 +10,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -32,9 +34,12 @@ type chatDataUpgradePlan struct {
 
 type chatDataUpgradeTarget struct {
 	Box, BoxID, Member string
-	Container          string
+	Run                container.Run
 	Running            bool
+	Retired            bool
 }
+
+type chatDataUpgradeApproval struct{}
 
 var errChatDataUpgradeDeclined = errors.New("chat data migration was declined")
 
@@ -43,27 +48,36 @@ func prepareChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (*c
 	if err != nil {
 		return nil, err
 	}
+	var saved chatDataUpgradePlan
 	raw, err := safepath.ReadFile(dir, chatDataUpgradeCheckpoint, managedchat.MaxDocument)
 	if err == nil {
-		var saved chatDataUpgradePlan
 		if err := decodeBoundedJSON(bytes.NewReader(raw), &saved, managedchat.MaxDocument); err != nil {
 			return nil, err
 		}
 		if saved.Disk != boot.DiskID {
 			return nil, errors.New("chat data upgrade checkpoint belongs to a different space disk")
 		}
-		return &saved, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	plan, err := readChatDataUpgradePlan(cmd.Context(), boot, cmd.ErrOrStderr())
-	if err != nil || len(plan.Targets) == 0 {
+	plan, err := readChatDataUpgradePlan(cmd.Context(), boot, cmd.ErrOrStderr(), saved)
+	if err != nil {
 		return nil, err
 	}
-	var replace, absent []string
+	if len(plan.Targets) == 0 {
+		if saved.Disk != "" {
+			return &plan, removeChatDataUpgradeCheckpoint(dir)
+		}
+		return &plan, nil
+	}
+	if saved.covers(plan) {
+		return &plan, nil
+	}
+	var replace, absent, resume []string
 	for _, target := range plan.Targets {
-		if target.Container == "" {
+		if target.Retired {
+			resume = append(resume, target.Box)
+		} else if target.Run.ID == "" {
 			absent = append(absent, target.Box)
 		} else {
 			replace = append(replace, target.Box)
@@ -75,16 +89,22 @@ func prepareChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (*c
 	if len(absent) != 0 {
 		cliNotice(logging.Host, "Chat participants already without a container: %s. They stay stopped.", strings.Join(absent, ", "))
 	}
+	if len(resume) != 0 {
+		cliNotice(logging.Host, "Previously running participants already retired: %s. The upgrade will start their replacements.", strings.Join(resume, ", "))
+	}
 	cliNotice(logging.Host, "Replacement loses installed tools and files stored only in these containers, including local AIRC joins, cursors and pending deliveries. Reconcile outstanding deliveries before continuing. Membership, room history, host workdirs and account state stay.")
 	if !spaceUpgradeVMInteractive(cmd) {
 		return nil, fmt.Errorf("chat data migration needs terminal consent; run yoloctl space upgrade %s in a terminal", boot.Name)
 	}
-	yes, err := promptYesNo("Move the chat data and replace the listed containers once? [y/N]: ", cmd.InOrStdin(), cmd.ErrOrStderr())
+	consent, err := readSpaceUpgradeConsent(cmd.InOrStdin(), cmd.ErrOrStderr(), "Move the chat data and replace the listed containers once? [y/N]: ")
 	if err != nil {
 		return nil, err
 	}
-	if !yes {
+	if consent != upgradeAccepted {
 		return nil, errChatDataUpgradeDeclined
+	}
+	if err := recheckChatDataUpgrade(cmd.Context(), boot, cmd.ErrOrStderr(), plan, saved); err != nil {
+		return nil, err
 	}
 	raw, err = json.Marshal(plan)
 	if err != nil {
@@ -96,14 +116,63 @@ func prepareChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (*c
 	return &plan, nil
 }
 
+func (saved chatDataUpgradePlan) covers(current chatDataUpgradePlan) bool {
+	if saved.Disk != current.Disk || saved.Room != current.Room {
+		return false
+	}
+	for _, t := range current.Targets {
+		if !slices.ContainsFunc(saved.Targets, func(old chatDataUpgradeTarget) bool {
+			old.Retired = old.Retired || t.Retired
+			return old == t
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+func recheckChatDataUpgrade(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer, approved, previous chatDataUpgradePlan) error {
+	current, err := readChatDataUpgradePlan(ctx, boot, notice, previous)
+	if err != nil {
+		return err
+	}
+	if approved.Disk != current.Disk || approved.Room != current.Room || !slices.Equal(approved.Targets, current.Targets) {
+		return fmt.Errorf("chat participant state changed during upgrade review; run yoloctl space upgrade %s again to review the current targets", boot.Name)
+	}
+	return nil
+}
+
+func recreateWithChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
+	approved, err := prepareChatDataUpgrade(cmd, boot)
+	if err != nil {
+		return err
+	}
+	ctx := cmd.Context()
+	cmd.SetContext(context.WithValue(ctx, chatDataUpgradeApproval{}, *approved))
+	defer cmd.SetContext(ctx)
+	return recreateCompatibleSpace(cmd, boot)
+}
+
+func verifyChatDataBeforeVMRemoval(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) error {
+	approved, ok := ctx.Value(chatDataUpgradeApproval{}).(chatDataUpgradePlan)
+	if !ok {
+		return nil
+	}
+	return recheckChatDataUpgrade(ctx, boot, notice, approved, approved)
+}
+
 // These reads use the selected old controller. The last released bundle
-// already exposes chat.status, box.inventory and the JSON box inspect view.
-func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) (chatDataUpgradePlan, error) {
-	var plan chatDataUpgradePlan
+// already exposes chat.status, box.inventory, box inspect and the exact
+// container target in its upgrade drift view.
+func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer, approved chatDataUpgradePlan) (chatDataUpgradePlan, error) {
+	plan := chatDataUpgradePlan{Disk: boot.DiskID}
 	var status managedchat.Status
 	if err := controllerJSON(ctx, boot, "chat.status", nil, nil, &status, notice); err != nil {
 		if controller.RefusedAsOlder(err) {
 			return plan, fmt.Errorf("the selected controller cannot verify the chat data plan; upgrade %s with yoloctl v0.5.0 first", boot.Name)
+		}
+		if instance, found, lookupErr := controllerSpaceLookup(ctx, boot.Name); lookupErr == nil && found && instance.Status == "Stopped" {
+			return plan, fmt.Errorf("space %s is stopped; use the yoloctl build for selected controller %s to run yoloctl space start %s, then rerun the upgrade", boot.Name, boot.Bundle, boot.Name)
 		}
 		return plan, err
 	}
@@ -130,11 +199,22 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 	for _, entry := range inventory {
 		boxes[entry.State.Name] = entry
 	}
+	previous := map[string]chatDataUpgradeTarget{}
+	if approved.Disk == plan.Disk && approved.Room == plan.Room {
+		for _, target := range approved.Targets {
+			previous[target.Member] = target
+		}
+	}
 	for _, m := range room.Members {
-		if m.Revoked || mounted[m.ID] {
+		if m.Revoked {
 			continue
 		}
 		box := boxes[m.Name]
+		prior := previous[m.ID]
+		resume := prior.Box == m.Name && prior.BoxID == m.BoxID && prior.Running && container.ValidateContainerID(prior.Run.ID) == nil
+		if mounted[m.ID] && (!resume || box.State.Runtime == boxstate.RuntimeRunning || box.State.Runtime == boxstate.RuntimeStopped) {
+			continue
+		}
 		if box.Config == nil || box.Config.ID != m.BoxID {
 			return plan, fmt.Errorf("chat member %s has no matching box declaration; run yoloctl chat revoke %s --space %s before upgrading", m.Name, m.ID, boot.Name)
 		}
@@ -143,6 +223,10 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		case boxstate.RuntimeMissing:
 			if box.Container != nil {
 				return plan, fmt.Errorf("box %s has contradictory runtime inventory", m.Name)
+			}
+			if resume {
+				target = prior
+				target.Retired = true
 			}
 		case boxstate.RuntimeStopped, boxstate.RuntimeRunning:
 			var inspect inspectReport
@@ -173,7 +257,16 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 			if exact != 1 {
 				return plan, fmt.Errorf("box %s has unverified legacy chat binds; inspect it before upgrading", m.Name)
 			}
-			target.Container, target.Running = box.Container.ID, inspect.Runtime.Running
+			view := readUpgradeDrift(ctx, func(ctx context.Context, names []string) ([]boxDriftView, error) {
+				var view []boxDriftView
+				err := controllerJSON(ctx, boot, boxDriftMethod, names, map[string][]string{upgradeDriftFlag: {"true"}}, &view, notice)
+				return view, err
+			}, []string{m.Name})[0]
+			if view.Error != "" || view.Upgrade == nil || container.ValidateContainerID(view.Upgrade.Run.ID) != nil ||
+				!strings.HasPrefix(view.Upgrade.Run.ID, box.Container.ID) || view.Upgrade.Running != inspect.Runtime.Running {
+				return plan, fmt.Errorf("exact runtime of box %s could not be verified; inspect it and rerun yoloctl space upgrade %s", m.Name, boot.Name)
+			}
+			target.Run, target.Running = view.Upgrade.Run, view.Upgrade.Running
 		default:
 			return plan, fmt.Errorf("box %s runtime inventory is unavailable; rerun space upgrade after it can be inspected", m.Name)
 		}
@@ -184,7 +277,7 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 
 func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
 	plan, err := prepareChatDataUpgrade(cmd, boot)
-	if err != nil || plan == nil {
+	if err != nil || len(plan.Targets) == 0 {
 		return err
 	}
 	raw, err := json.Marshal(plan)
@@ -199,9 +292,17 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(dir, chatDataUpgradeCheckpoint)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := removeChatDataUpgradeCheckpoint(dir); err != nil {
 		return err
 	}
 	cliNotice(logging.Host, "Chat data is on the native disk. Active membership and room history were kept.")
 	return nil
+}
+
+func removeChatDataUpgradeCheckpoint(dir string) error {
+	err := os.Remove(filepath.Join(dir, chatDataUpgradeCheckpoint))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }

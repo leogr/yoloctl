@@ -266,6 +266,9 @@ func TestInterruptedPreparationRetainsReservationAndUncertainCommit(t *testing.T
 	if err != nil || len(after.Members) != 1 || after.Generation != 2 {
 		t.Fatal("uncertain outcome cannot be inspected", err)
 	}
+	if err := s.Verify(after); err != nil {
+		t.Fatal("uncertain but published enrollment lost its credential", err)
+	}
 }
 
 func TestNoFollowAndNoMissingStateReplacement(t *testing.T) {

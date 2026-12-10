@@ -109,11 +109,15 @@ without a retry prompt. A later explicit invocation reads state again.
 [FACT] The chat data migration has a separate consent batch. The host uses
 the selected controller to inspect the room, exact declarations and legacy
 runtime binds before approving a VM replacement. It lists existing containers
-and already-absent participants separately. A same-disk retry uses the
-approved identities. The native worker retires the exact old runtime or
-uses authoritative absence, moves the legacy member directory without
-replacing the destination, and creates a fresh AIRC store. Running boxes
-are restored and stopped or already-absent boxes remain stopped. Membership,
+and already-absent participants separately. The host rechecks the full
+container ID and run state after consent and before the old VM is removed.
+If the selected old deployment is stopped, start it with its selected yoloctl
+build before retrying the upgrade. A same-disk retry reviews changed targets
+and keeps the prior running intent of an already retired, unchanged member.
+The worker checks for destination conflicts before retiring any runtime. It
+then moves the legacy member directory without replacing the destination and
+creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat
+connect. Stopped or already-absent boxes stay stopped. Membership,
 credentials and server history are kept. [18](#source-18) [19](#source-19)
 [20](#source-20)
 
@@ -134,8 +138,8 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L520-L522) — `chatServerRecreateNotice`, added by `spaceUpgradeEffects` (L550) to a chat server row whose action is recreate; `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt` in space_upgrade_test.go; verified at `4e694ee3` and accompanying changes.
-17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L221-L240) — `classifySpaceUpgradeBox`; the outstanding line at L381-L383 and L452, the row's sentence at L511-L513; `TestSpaceUpgradeRowOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
-18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L24).
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L533-L535) — `chatServerRecreateNotice`, added by `spaceUpgradeEffects` (L563) to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
+17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L234-L253) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
+18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L26).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).
-20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L19).
+20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).

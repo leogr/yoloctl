@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 
 	"github.com/leogr/yoloctl/internal/atomicfile"
-	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"golang.org/x/sys/unix"
 )
@@ -28,11 +27,7 @@ func (s Store) MoveLegacyProjection(r *Room, m Member) error {
 	if err != nil || current.ID != r.ID || current.Generation != r.Generation || found != m || found.Revoked || m.BoxID == "" {
 		return errors.New("managed chat membership changed before moving its projection")
 	}
-	source, err := s.memberRelative(current, m)
-	if err != nil {
-		return err
-	}
-	dest, err := layout.BoxDataLeafRelative(m.Name, MemberDataFolder)
+	source, dest, err := s.legacyProjectionMovePaths(current, m)
 	if err != nil {
 		return err
 	}
@@ -44,12 +39,6 @@ func (s Store) MoveLegacyProjection(r *Room, m Member) error {
 	}
 	to := filepath.Join(s.Disk, dest)
 	from := filepath.Join(s.Disk, source)
-	if _, err := os.Lstat(to); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("chat projection exists at %s and %s; revoke member %s and enroll the box again", from, to, m.ID)
-	}
 	if err := s.boxData().Reset(m.Name, []string{ClientDataFolder}); err != nil {
 		return err
 	}

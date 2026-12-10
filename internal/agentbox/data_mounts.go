@@ -192,6 +192,39 @@ func dataMountRecreateReason(c *Config, actual []Mount) string {
 	return strings.Replace(extraMountsRecreateReason(want, actual), "extra mount", "box data mount", 1)
 }
 
+// Chat commands verify only their own mounted paths. The lifecycle may be
+// replacing a container precisely because its other data binds changed.
+func verifyChatDataMountRuntime(c *Config, details *container.Details) error {
+	storage, err := dataStorage(c)
+	if err != nil {
+		return err
+	}
+	selected := []DataMount{
+		{Folder: managedchat.MemberDataFolder, Target: managedchat.MemberDataMount, Mode: boxdata.ReadOnly},
+		{Folder: managedchat.ClientDataFolder, Target: managedchat.ClientDataMount, Mode: boxdata.ReadWrite},
+	}
+	want, err := dataMountsForDisk(c.Name, storage.Disk, selected)
+	if err != nil {
+		return err
+	}
+	var actual []Mount
+	for _, m := range details.Mounts {
+		target := path.Clean(m.Destination)
+		if target == managedchat.MemberDataMount || target == managedchat.ClientDataMount {
+			actual = append(actual, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
+		} else if chatTargetsOverlap(target, managedchat.MemberDataMount) || chatTargetsOverlap(target, managedchat.ClientDataMount) {
+			return errors.New("runtime mount overlaps managed chat data")
+		}
+	}
+	if reason := extraMountsRecreateReason(want, actual); reason != "" {
+		return errors.New("managed chat data bindings changed; explicit box recreate required")
+	}
+	if err := storage.Verify(c.Name, dataMountFolders(selected)); err != nil {
+		return dataStorageError(c, err)
+	}
+	return nil
+}
+
 // VerifyDataMountRuntime checks retained binds against the current declaration
 // and verifies the native leaves before a stopped container can reuse them.
 func VerifyDataMountRuntime(c *Config, details *container.Details) error {

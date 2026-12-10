@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -38,15 +37,23 @@ func writeBoxData(ctx context.Context, tw *tar.Writer, disk string, boot *spacec
 		},
 		rewriteLink: boxDataArchiveLink(disk),
 		check: func(h *tar.Header) error {
+			parts := strings.Split(h.Name, "/")
+			if len(parts) == 3 && h.Typeflag == tar.TypeDir {
+				// The archived leaf represents a private destination boundary.
+				// Ownership is still checked below against the actual source.
+				h.Mode = 0700
+			}
 			if err := validateBoxDataEntry(h, boxes); err != nil {
 				return err
 			}
-			parts := strings.Split(h.Name, "/")
 			switch len(parts) {
 			case 2:
 				return safepath.VerifyPrivateDirectory(disk, filepath.FromSlash(h.Name), os.Geteuid(), os.Getegid())
 			case 3:
-				return storage.Verify(parts[1], []string{parts[2]})
+				err := storage.Verify(parts[1], []string{parts[2]})
+				if !errors.Is(err, boxdata.ErrLeafMode) {
+					return err
+				}
 			}
 			return nil
 		},
@@ -110,6 +117,20 @@ func validateBoxDataEntry(h *tar.Header, boxes map[string][]byte) error {
 		}
 		target := h.Linkname
 		if h.Typeflag == tar.TypeSymlink {
+			// Leading parent steps are relative to the link's real parent.
+			// A later parent step could instead follow an intermediate link.
+			entered := false
+			for _, step := range strings.Split(target, "/") {
+				switch step {
+				case "", ".":
+				case "..":
+					if entered {
+						return fmt.Errorf("symbolic link %s has a parent step after a path component; rewrite it with leading parent steps that stay in its box data folder", h.Name)
+					}
+				default:
+					entered = true
+				}
+			}
 			target = path.Join(path.Dir(h.Name), target)
 		}
 		leaf := strings.Join(parts[:3], "/")
@@ -138,28 +159,14 @@ func restoreBoxData(ctx context.Context, stage, disk string, b *controller.Store
 	for _, entry := range entries {
 		box := entry.Name()
 		selected[box] = true
+		if original == nil {
+			continue
+		}
 		cfg, err := agentbox.ParseManifest(b.Boxes[box])
 		if err != nil {
 			return nil, err
 		}
 		root := filepath.Join(src, box)
-		client := filepath.Join(root, managedchat.ClientDataFolder)
-		if _, err := os.Lstat(client); err == nil {
-			features, err := agentbox.EffectiveFeaturesStrict(cfg)
-			if err != nil {
-				return nil, fmt.Errorf("resolve AIRC box data for archived box %s: %w", box, err)
-			}
-			if slices.Contains(features, "yolo.chat.skill") {
-				if err := clearBoxDataImportLeaf(client); err != nil {
-					return nil, err
-				}
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-		if original == nil {
-			continue
-		}
 		for _, member := range original.Members {
 			if member.Revoked || member.Name != box || member.BoxID != cfg.ID {
 				continue
@@ -169,6 +176,12 @@ func restoreBoxData(ctx context.Context, stage, disk string, b *controller.Store
 				return nil, err
 			}
 			if projection {
+				// The archived room and private projection prove source ownership.
+				// Destination catalogs do not decide whether archived data is reset.
+				client := filepath.Join(root, managedchat.ClientDataFolder)
+				if err := clearBoxDataImportLeaf(client); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return nil, err
+				}
 				migrated = append(migrated, member)
 			}
 		}
