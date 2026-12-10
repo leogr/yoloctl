@@ -25,12 +25,14 @@ binds, and infrastructure mounts cannot overlap the data root.
 recreation drift. Retained starts check the binds and the selected leaves.
 File contents are outside that comparison. Disabling a mount leaves its
 folder on disk. A copy uses the destination box's own leaves. Storage
-damage reports restoration of verified backing storage before reuse.
+damage reports restoration of verified backing storage before reuse. Recreate
+restores the private mode of an existing leaf after verifying its owner.
 [5](#source-5) [8](#source-8) [9](#source-9) [18](#source-18)
 
 [FACT] Stop/start, restart, ordinary and cache-clearing recreation, and VM
 replacement on the same disk keep the folders. Both destroy forms remove the
-box's data root after runtime removal. If data removal fails, the declaration
+box's data root after runtime removal, even when a leaf's permissions changed.
+If data removal fails, the declaration
 remains for retry. Data allocations contribute to the data-disk remainder.
 [5](#source-5) [10](#source-10) [11](#source-11)
 

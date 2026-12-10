@@ -247,8 +247,9 @@ drift. Automatic image/cache collection never removes box caches.
 
 [FACT] Native per-box data folders survive stop/start, restart, recreation,
 cache clearing and replacement of a VM that keeps its data disk. Mount
-changes require explicit recreation; disabling a folder keeps its files on
-the disk. Both box destroy forms remove the owned box data root. [42](#source-42)
+changes are applied by recreating the container. Disabling a folder keeps its
+files on the disk. Both box destroy forms remove the owned box data root,
+including inactive leaves whose permissions changed. [42](#source-42)
 
 [FACT] Build admission's free-space requirement is min(20% of disk, the native
 `storage.build_reserve_max` cap), default 10 GiB; `none` keeps 20%, `0GiB`

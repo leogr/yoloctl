@@ -16,6 +16,9 @@ type Storage struct {
 	UID, GID int
 }
 
+// ErrLeafMode marks a verified leaf whose owner changed its private mode.
+var ErrLeafMode = errors.New("box data directory mode differs from 0700")
+
 // Ensure creates the selected private leaves and verifies any retained leaves.
 // A folder that is not selected stays on disk until box destruction.
 func (s Storage) Ensure(box string, folders []string) error {
@@ -33,7 +36,7 @@ func (s Storage) Ensure(box string, folders []string) error {
 	}
 	defer func() { _ = root.Close() }()
 	for _, folder := range folders {
-		if err := ownedChild(root, folder, s.UID, s.GID, true); err != nil {
+		if err := ownedChild(root, folder, s.UID, s.GID, true, true); err != nil {
 			return fmt.Errorf("data folder %s: %w", folder, err)
 		}
 	}
@@ -57,7 +60,10 @@ func (s Storage) Verify(box string, folders []string) error {
 	}
 	defer func() { _ = root.Close() }()
 	for _, folder := range folders {
-		if err := ownedChild(root, folder, s.UID, s.GID, false); err != nil {
+		if err := ownedChild(root, folder, s.UID, s.GID, false, false); err != nil {
+			if errors.Is(err, errDirectoryMode) {
+				err = ErrLeafMode
+			}
 			return fmt.Errorf("data folder %s: %w", folder, err)
 		}
 	}
@@ -65,7 +71,8 @@ func (s Storage) Verify(box string, folders []string) error {
 }
 
 // Remove is for destruction after the exact container has been removed. The
-// root owns the folder entries, so verify all leaves before removing any.
+// controller owns the verified box root. The workload may change or replace
+// its leaf contents, and removal never follows their links.
 func (s Storage) Remove(box string) error {
 	if _, err := layout.BoxDataRelative(box); err != nil {
 		return err
@@ -86,20 +93,6 @@ func (s Storage) Remove(box string) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	f, err := root.Open(".")
-	if err != nil {
-		return err
-	}
-	entries, err := f.ReadDir(-1)
-	_ = f.Close()
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if err := ownedChild(root, entry.Name(), s.UID, s.GID, false); err != nil {
-			return fmt.Errorf("data folder %s: %w", entry.Name(), err)
-		}
-	}
 	if err := parent.RemoveAll(box); err != nil {
 		return err
 	}
@@ -144,7 +137,7 @@ func (s Storage) openDataRoot(create bool) (*os.Root, error) {
 }
 
 func openChildRoot(parent *os.Root, name string, create bool) (*os.Root, error) {
-	if err := ownedChild(parent, name, os.Geteuid(), os.Getegid(), create); err != nil {
+	if err := ownedChild(parent, name, os.Geteuid(), os.Getegid(), create, false); err != nil {
 		return nil, err
 	}
 	info, err := parent.Lstat(name)
@@ -163,7 +156,9 @@ func openChildRoot(parent *os.Root, name string, create bool) (*os.Root, error) 
 	return root, nil
 }
 
-func ownedChild(parent *os.Root, name string, uid, gid int, create bool) error {
+var errDirectoryMode = errors.New("expected a private directory with mode 0700")
+
+func ownedChild(parent *os.Root, name string, uid, gid int, create, repairMode bool) error {
 	created := false
 	if create {
 		if err := parent.Mkdir(name, 0o700); err == nil {
@@ -176,8 +171,8 @@ func ownedChild(parent *os.Root, name string, uid, gid int, create bool) error {
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() || info.Mode().Perm() != 0o700 {
-		return errors.New("expected a private directory with mode 0700")
+	if !info.IsDir() {
+		return errors.New("expected a private directory")
 	}
 	f, err := parent.Open(name)
 	if err != nil {
@@ -197,13 +192,24 @@ func ownedChild(parent *os.Root, name string, uid, gid int, create bool) error {
 	if err := unix.Fstat(int(f.Fd()), &st); err != nil {
 		return err
 	}
-	if st.Uid != uint32(uid) || st.Gid != uint32(gid) || st.Mode&0o7777 != 0o700 {
-		return errors.New("data mount directory ownership or mode differs from the expected owner")
+	if st.Uid != uint32(uid) || st.Gid != uint32(gid) {
+		return errors.New("data mount directory ownership differs from the expected owner")
 	}
-	if created {
+	repaired := st.Mode&0o7777 != 0o700
+	if repaired {
+		if !repairMode {
+			return errDirectoryMode
+		}
+		if err := f.Chmod(0o700); err != nil {
+			return err
+		}
+	}
+	if created || repaired {
 		if err := f.Sync(); err != nil {
 			return err
 		}
+	}
+	if created {
 		return syncRoot(parent)
 	}
 	return nil

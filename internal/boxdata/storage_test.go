@@ -87,19 +87,78 @@ func TestBoxDataRejectsLinkedRootsAndLeaves(t *testing.T) {
 	if err := s.Verify("first", []string{"linked"}); err == nil {
 		t.Fatal("accepted substituted leaf")
 	}
-	if err := s.Remove("first"); err == nil {
-		t.Fatal("removed a root with unverified leaf")
-	}
-	if err := os.Remove(filepath.Join(root, "linked")); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.Symlink(marker, filepath.Join(root, "files", "link")); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(path, "substitute")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove("substitute"); err == nil {
+		t.Fatal("removed through a substituted box root")
 	}
 	if err := s.Remove("first"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(marker); err != nil || string(got) != "outside" {
 		t.Fatalf("removal affected symlink target: %q %v", got, err)
+	}
+}
+
+func TestBoxDataDestroyAcceptsChangedModesInInactiveLeaves(t *testing.T) {
+	s := testStorage(t)
+	for _, box := range []string{"first", "second"} {
+		if err := s.Ensure(box, []string{"active", "inactive"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inactive := filepath.Join(s.Disk, "box-data", "first", "inactive")
+	if err := os.Chmod(inactive, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inactive, "data"), []byte("first"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	second := filepath.Join(s.Disk, "box-data", "second", "active", "retained")
+	if err := os.WriteFile(second, []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Ensure("first", []string{"active"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove("first"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(inactive); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("inactive directory remained after destroy: %v", err)
+	}
+	if got, err := os.ReadFile(second); err != nil || string(got) != "second" {
+		t.Fatalf("another box's data changed: %q, %v", got, err)
+	}
+}
+
+func TestBoxDataEnsureRepairsModeAfterVerifyingLeafOwner(t *testing.T) {
+	s := testStorage(t)
+	if err := s.Ensure("first", []string{"files"}); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(s.Disk, "box-data", "first", "files")
+	saved := filepath.Join(leaf, "data")
+	if err := os.WriteFile(saved, []byte("retained"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(leaf, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Verify("first", []string{"files"}); !errors.Is(err, ErrLeafMode) {
+		t.Fatalf("read-only verification did not report the changed mode: %v", err)
+	}
+	if err := s.Ensure("first", []string{"files"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Verify("first", []string{"files"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(saved); err != nil || string(got) != "retained" {
+		t.Fatalf("repair changed the data: %q, %v", got, err)
 	}
 }

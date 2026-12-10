@@ -128,6 +128,9 @@ func dataStorage(c *Config) (boxdata.Storage, error) {
 }
 
 func dataStorageError(c *Config, err error) error {
+	if errors.Is(err, boxdata.ErrLeafMode) {
+		return fmt.Errorf("box %s data storage: %w; run yoloctl box recreate %s --space %s to restore the private mode", c.Name, err, c.Name, c.Space)
+	}
 	return fmt.Errorf("box %s data storage: %w; restore the space's verified native data disk and its box data directories before retrying", c.Name, err)
 }
 

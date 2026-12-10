@@ -17,6 +17,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var destroyBoxData = agentbox.LiveApplier.RemoveBoxData
+
 func newAgentboxDestroyCmd() *cobra.Command {
 	var (
 		spaceName    string
@@ -152,7 +154,7 @@ are preserved.`,
 			if err := agentbox.RemoveCacheRuntime(name); err != nil {
 				return fmt.Errorf("remove box cache: %w", err)
 			}
-			if err := live.RemoveBoxData(cmd.Context(), spaceName, name); err != nil {
+			if err := destroyBoxData(live, cmd.Context(), spaceName, name); err != nil {
 				return err
 			}
 			// Delete the per-agentbox declaration unless asked to keep it.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/pkg/prettylog"
@@ -159,5 +160,59 @@ func TestDestroyManifestOnlyBoxDoesNotRemoveMissingContainer(t *testing.T) {
 		if strings.Contains(line, "nerdctl rm") || strings.Contains(line, "nerdctl stop") {
 			t.Fatalf("destroy called container teardown for a missing container: %s", line)
 		}
+	}
+}
+
+func TestDestroyErasesModeChangedDataWithEitherManifestOption(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("box destroy runs in the Linux controller")
+	}
+	for _, keep := range []bool{false, true} {
+		t.Run(fmt.Sprintf("keep-manifest=%v", keep), func(t *testing.T) {
+			fakeLima(t)
+			createTestSpace(t, "work")
+			cfg := &agentbox.Config{Name: "declared", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("declared")}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			store := boxdata.Storage{Disk: t.TempDir(), UID: os.Geteuid(), GID: os.Getegid()}
+			for _, name := range []string{"declared", "second"} {
+				if err := store.Ensure(name, []string{"inactive"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			first := filepath.Join(store.Disk, "box-data", "declared", "inactive")
+			if err := os.Chmod(first, 0755); err != nil {
+				t.Fatal(err)
+			}
+			second := filepath.Join(store.Disk, "box-data", "second", "inactive", "saved")
+			if err := os.WriteFile(second, []byte("second"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			old := destroyBoxData
+			t.Cleanup(func() { destroyBoxData = old })
+			destroyBoxData = func(_ agentbox.LiveApplier, _ context.Context, space, name string) error {
+				if space != cfg.Space || name != cfg.Name {
+					t.Fatalf("unexpected data removal: %s/%s", space, name)
+				}
+				return store.Remove(name)
+			}
+			args := []string{"declared", "--space", "work", "--force"}
+			if keep {
+				args = append(args, "--keep-manifest")
+			}
+			if err := runSpaceCommand(t, newAgentboxDestroyCmd(), args...); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(first); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("box data stayed after destroy: %v", err)
+			}
+			if _, err := agentbox.Load("work", "declared"); keep && err != nil || !keep && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("declaration after destroy: %v", err)
+			}
+			if got, err := os.ReadFile(second); err != nil || string(got) != "second" {
+				t.Fatalf("unrelated box data changed: %q, %v", got, err)
+			}
+		})
 	}
 }
