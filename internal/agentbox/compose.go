@@ -67,7 +67,7 @@ func composePolicy(c *Config, browserMount bool) ([]byte, error) {
 	}
 	// The skill and prompt mounts are read-only and already covered by the
 	// baseline /usr read grant.
-	return compilePolicy(eff, browserMount, mounts, grants...)
+	return compilePolicy(eff, browserMount, mounts, resolved, grants...)
 }
 
 // EffectiveCapabilities derives the positive capability set a schema-v1
@@ -215,7 +215,7 @@ func effectiveFeatures(c *Config) []string {
 // baseline paths is usable; a mount already covered by an equal or broader
 // entry (the account-state slot under /home/sandbox, for example) adds
 // nothing, which keeps those boxes' policy bytes unchanged.
-func compilePolicy(eff *capabilities.EffectiveSet, browserMount bool, mounts []Mount, features ...FeatureGrant) ([]byte, error) {
+func compilePolicy(eff *capabilities.EffectiveSet, browserMount bool, mounts []Mount, data []DataMount, features ...FeatureGrant) ([]byte, error) {
 	doc := policyDoc{
 		Version:          1,
 		FilesystemPolicy: baselineFilesystem(),
@@ -280,6 +280,16 @@ func compilePolicy(eff *capabilities.EffectiveSet, browserMount bool, mounts []M
 			doc.FilesystemPolicy.ReadWrite = append(doc.FilesystemPolicy.ReadWrite, g.Path)
 		} else {
 			doc.FilesystemPolicy.ReadOnly = append(doc.FilesystemPolicy.ReadOnly, g.Path)
+		}
+	}
+	for _, mount := range data {
+		if mount.Mode != boxdata.ReadOnly {
+			continue
+		}
+		for _, grant := range doc.FilesystemPolicy.ReadWrite {
+			if chatTargetsOverlap(mount.Target, grant) {
+				return nil, fmt.Errorf("writable filesystem grant %s overlaps read-only box data folder %s; remove or narrow the grant", grant, mount.Target)
+			}
 		}
 	}
 	for _, m := range mounts {

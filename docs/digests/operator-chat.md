@@ -40,9 +40,10 @@ confined SSH. Connect additionally requires exact current server proof and its
 live holder. Disconnect does not need a ready server and stops only the chosen
 named client. Requests accept a box and bounded client name, never config/state
 paths or credentials. `--` keeps a leading-hyphen client name positional. Both
-actions pass `--state-dir /home/sandbox/.local/state/airc`, the box-local store
-the image's `airc` launcher names for the box's own commands; no message, listener/wake harness, lifecycle
-start, automatic reconnect or ACL change is implied. Bounded diagnostics use
+actions use the store selected by the verified runtime. The mounted store is
+`/var/lib/yoloctl/box-data/airc`; an existing legacy participant uses
+`/home/sandbox/.local/state/airc` until migration. The image's AIRC launcher
+uses the same store. Listening remains a separate action. Bounded diagnostics use
 stderr and stdout contains one acknowledged action. [4](#source-4)
 
 [FACT] Arbitrary operator execution and terminal attachment cannot target the

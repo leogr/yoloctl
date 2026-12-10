@@ -8,8 +8,8 @@ the separate [runtime service](chat-runtime.md) implements public chat behavior.
 State API responses always include
 `runtime_applied: false` and the missing runtime dependencies. Mutations use
 ordinary controller admission/receipts and the native space lock; they require
-the authoritative runtime inventory. No operation restarts a box or deletes
-data. An interrupted RPC must be inspected, never automatically replayed.
+the authoritative runtime inventory. These operations do not restart a box. A fresh enrollment
+initializes clean chat folders before saving the member. An interrupted RPC must be inspected, never automatically replayed.
 [1](#source-1) [2](#source-2)
 
 [FACT] `config/chat.json` on the verified native disk reserves one room, default
@@ -29,7 +29,10 @@ server name stay bound across retries. Independent import refuses that
 backend. [22](#source-22)
 
 [FACT] Native paths are `chat-state/<room-id>/owner.json`,
-`server/config`, `server/data` and `members/<member-id>/token`. Controller parents
+`server/config` and `server/data`. Human and legacy participant credentials
+live under `members/<member-id>`. A new participant uses its verified
+`box-data/<box>/chat-member` leaf and a distinct writable `airc` leaf.
+Controller parents
 are private to root; projected leaves are private to the space UID/GID, with
 0600 credential files. Tokens never appear in declarations or state API replies.
 Writes set ownership before publication, fsync the file and parent, and walk
@@ -37,7 +40,7 @@ parents without following links. The helper for future volatile endpoints is
 `/run/yoloctl/controller/chat/<room-id>`; the reserved controller namespace avoids
 the default server box's teardown directory. The runtime service creates and
 projects narrow endpoint leaves. [3](#source-3) [4](#source-4)
-[5](#source-5) [11](#source-11) [12](#source-12)
+[5](#source-5) [11](#source-11) [12](#source-12) [23](#source-23)
 
 [FACT] Enrollment mints an optional box declaration `id` on demand. Ordinary
 legacy saves omit it; existing IDs cannot be replaced or removed by editing.
@@ -58,19 +61,16 @@ box's membership still resolves by name. Desired-only revocation retains recover
 does **not** invalidate loaded ACLs; public runtime revocation separately reloads
 and verifies the server. [3](#source-3) [9](#source-9) [10](#source-10)
 
-[FACT] `box destroy` without `--keep-manifest`, after removing the declaration,
-revokes the active membership with the destroyed box's name and immutable ID
-under the destroy's space lock: desired state, then server application, then
-role publication at release, with a notice that the name can be enrolled again.
-Its effect footprint adds the room and server. Without a room or a member of
-that name it prints nothing. A member of another or unknown identity is kept with a
-warning naming `chat revoke`; in an unprepared room, `chat ensure` then
-`chat revoke`.
-A revocation that is saved but not applied by the server warns and names
-`chat ensure`; the destroy succeeds, and role publication at release does not
-replay the reload. Release-time role publication is unchanged, so an unreadable
-chat store or inventory still fails the command there, as for every box
-lifecycle command. [19](#source-19) [20](#source-20)
+[FACT] Both destroy forms retire the exact runtime and attempt to revoke the
+box's own membership before removing its data and legacy projection. A revoke
+failure warns with an exact repair command, and a data-removal failure keeps
+the declaration for retry. The ordinary destroy removes the declaration last.
+An explicit public revoke by member ID can save the exact desired change even
+when several member credentials are missing. Full verification precedes
+publication and names the next exact revoke when another member blocks it.
+Once live application is confirmed, cleanup empties the old member leaf in
+place. The revoked ledger entry remains for history. [19](#source-19)
+[20](#source-20) [23](#source-23) [24](#source-24)
 An active membership whose declaration is missing or whose name was reused is
 never revoked implicitly: its `chat status` line (in a readable, prepared room)
 and the reused-name enroll refusal name `chat revoke <member-id> --space S`.
@@ -118,3 +118,5 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
 22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L175) — `EnsureBackend`. The backend decoder and import check are in model.go.
+23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L166).
+24. <a id="source-24"></a> [Desired-only exact-ID repair](../../internal/managedchat/store.go#L416-L449).

@@ -20,6 +20,7 @@ import (
 // ReadManifestSnapshot used by stream authorization. No operation deletes files
 // or workloads.
 type Store struct {
+	Space  string
 	Disk   string
 	DiskID string
 	UID    int
@@ -272,18 +273,18 @@ func (s Store) Prepare(r *Room) error {
 		if member.Revoked {
 			continue
 		}
-		if err := s.prepareMember(r.ID, member.ID); err != nil {
+		rel, err := s.memberRelative(r, member)
+		if err != nil {
+			return err
+		}
+		if err := s.prepareMemberToken(rel); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s Store) prepareMember(room, member string) error {
-	rel, err := layout.ChatMemberRelative(room, member)
-	if err != nil {
-		return err
-	}
+func (s Store) prepareMemberToken(rel string) error {
 	if err := safepath.PrivateDirectory(s.Disk, rel, s.UID, s.GID); err != nil {
 		return err
 	}
@@ -304,6 +305,17 @@ func (s Store) prepareMember(room, member string) error {
 }
 
 func (s Store) mutation(generation uint64, inventory Inventory) (*Room, error) {
+	r, err := s.mutationRoom(generation, inventory)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Verify(r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+func (s Store) mutationRoom(generation uint64, inventory Inventory) (*Room, error) {
 	if err := inventory.Validate(); err != nil {
 		return nil, err
 	}
@@ -314,7 +326,7 @@ func (s Store) mutation(generation uint64, inventory Inventory) (*Room, error) {
 	if !r.Prepared || r.Generation != generation {
 		return nil, errors.New("managed chat storage is incomplete or desired generation changed; inspect before retrying")
 	}
-	if err := s.Verify(r); err != nil {
+	if err := s.verifyRoom(r); err != nil {
 		return nil, err
 	}
 	return r, nil
@@ -349,7 +361,7 @@ func (s Store) Enroll(box Box, generation uint64, inventory Inventory) (*Room, e
 	}
 	// Credentials precede the declaration commit. A failed commit leaves an
 	// unreferenced private leaf, never an authorized member. No cleanup guesses.
-	if err := s.prepareMember(r.ID, member.ID); err != nil {
+	if err := s.prepareNewMember(r, member); err != nil {
 		return nil, err
 	}
 	if err := s.save(r); err != nil {
@@ -394,6 +406,27 @@ func (s Store) Revoke(target string, generation uint64, inventory Inventory) (*R
 	if err != nil {
 		return nil, err
 	}
+	return s.revoke(r, target)
+}
+
+// RevokeByID saves only the exact ledger entry even when one or more member
+// credentials are damaged. Call only for an explicitly supplied immutable ID.
+// It never renders configuration or reports live application.
+func (s Store) RevokeByID(memberID string, generation uint64, inventory Inventory) (*Room, error) {
+	if err := layout.ValidateIdentity(memberID); err != nil {
+		return nil, err
+	}
+	r, err := s.mutationRoom(generation, inventory)
+	if err != nil {
+		return nil, err
+	}
+	if !r.RuntimeEnabled {
+		return nil, errors.New("run chat ensure before changing applied membership")
+	}
+	return s.revoke(r, memberID)
+}
+
+func (s Store) revoke(r *Room, target string) (*Room, error) {
 	member, err := r.RevokeTarget(target)
 	if err != nil {
 		return nil, err

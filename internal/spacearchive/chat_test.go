@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -54,7 +55,23 @@ func chatFixture(t *testing.T) (string, *spaceconfig.Bootstrap, *managedchat.Roo
 
 func token(t *testing.T, disk string, r *managedchat.Room, member string) []byte {
 	t.Helper()
-	rel, _ := layout.ChatMemberRelative(r.ID, member)
+	rel, err := layout.ChatMemberRelative(r.ID, member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range r.Members {
+		if entry.ID == member {
+			native, err := layout.BoxDataLeafRelative(entry.Name, managedchat.MemberDataFolder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(filepath.Join(disk, native)); err == nil {
+				rel = native
+			} else if !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
+		}
+	}
 	raw, err := safepath.ReadFile(disk, filepath.Join(rel, "token"), 128)
 	if err != nil {
 		t.Fatal(err)

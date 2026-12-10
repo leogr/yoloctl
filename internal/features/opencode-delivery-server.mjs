@@ -8,7 +8,8 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
-const storeRoot = "@managed-airc-state-dir@";
+const storeRoot = process.env.YOLOCTL_CHAT_CONFIG === "@legacy-airc-member-config@" ?
+  "@legacy-airc-state-dir@" : "@managed-airc-state-dir@";
 const clientState = join(storeRoot, "space");
 const recipe = "/usr/local/share/yoloctl/opencode-chat-delivery/README.md";
 const sink = fileURLToPath(new URL("./sink.mjs", import.meta.url));

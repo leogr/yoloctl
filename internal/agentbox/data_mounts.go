@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
@@ -48,6 +49,11 @@ func ResolveDataMounts(c *Config) ([]DataMount, error) {
 		f, err := features.LookupForBox(name)
 		if err != nil {
 			return nil, err
+		}
+		if name == "yolo.chat.skill" && c.chat != nil && c.chat.MemberMount == managedchat.IdentityMount {
+			// A verified legacy projection keeps the old binds until upgrade
+			// moves it. The same declarations resolve normally after the move.
+			continue
 		}
 		if err := add(f.DataMounts, fmt.Sprintf("feature %q", name)); err != nil {
 			return nil, err
@@ -192,9 +198,13 @@ func VerifyDataMountRuntime(c *Config, details *container.Details) error {
 	if details == nil {
 		return errors.New("box data mounts require a verified container inspection")
 	}
+	selected, err := ResolveDataMounts(c)
+	if err != nil {
+		return err
+	}
 	var actual []Mount
 	for _, m := range details.Mounts {
-		if isBoxDataBind(m) {
+		if isBoxDataBind(m) || len(selected) != 0 && pathWithin(path.Clean(m.Destination), layout.BoxDataGuestRoot) {
 			actual = append(actual, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		}
 	}

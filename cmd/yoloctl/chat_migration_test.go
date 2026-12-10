@@ -344,11 +344,8 @@ func TestChatUpgradeProtectsEnrolledBoxBeforeDestroy(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := checkChatDestroyMigration("worker", id, false); !errors.Is(err, agentbox.ErrMigrationPending) {
+			if err := checkChatDestroyMigration("worker", id); !errors.Is(err, agentbox.ErrMigrationPending) {
 				t.Fatalf("enrolled box can be destroyed during migration: %v", err)
-			}
-			if err := checkChatDestroyMigration("worker", id, true); err != nil {
-				t.Fatalf("runtime-only removal would not revoke the member: %v", err)
 			}
 			revokeDestroyedChatMember(t.Context(), "work", "worker", id, io.Discard)
 			if got := loadRoom(t, store); got.Generation != room.Generation || len(*applied) != 0 {

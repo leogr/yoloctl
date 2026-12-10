@@ -76,7 +76,7 @@ func TestChannelDeleteRecordsOnlyIdentityAndRendersExplicitIntent(t *testing.T) 
 		t.Fatal("a room without deletions renders deletion intent")
 	}
 	// Participant bootstrap metadata never carries deletion records.
-	leaf, _ := layout.ChatMemberRelative(deleted.ID, deleted.Members[0].ID)
+	leaf, _ := s.memberRelative(deleted, deleted.Members[0])
 	identity, _ := os.ReadFile(filepath.Join(s.Disk, leaf, "identity.json"))
 	if bytes.Contains(identity, []byte("deleted")) {
 		t.Fatal("participant bootstrap carries deletion records")

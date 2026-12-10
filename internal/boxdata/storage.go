@@ -74,6 +74,13 @@ func (s Storage) Verify(box string, folders []string) error {
 // controller owns the verified box root. The workload may change or replace
 // its leaf contents, and removal never follows their links.
 func (s Storage) Remove(box string) error {
+	if err := s.removeBox(box); err != nil {
+		return err
+	}
+	return s.removeStagedReset(box)
+}
+
+func (s Storage) removeBox(box string) error {
 	if _, err := layout.BoxDataRelative(box); err != nil {
 		return err
 	}

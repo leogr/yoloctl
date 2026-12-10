@@ -116,8 +116,8 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 }
 
 // Reach the real ensure constructor, not only the lower lifecycle methods.
-// The feature probe then deliberately fails its unchanged native-controller
-// guard: this fixture never configures native context or touches live sockets.
+// The separate native data mounts require a verified disk before creation.
+// This host-only fixture checks that refusal without touching live sockets.
 func TestChatEnsureLifecycleKeepsStructuredOutput(t *testing.T) {
 	for _, stopped := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stopped=%v", stopped), func(t *testing.T) {
@@ -241,8 +241,8 @@ func runChatEnsureLifecycle(t *testing.T, stopped, expected bool) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), "managed server image lacks required AIRC interfaces: managed chat requires the native controller") {
-				t.Fatalf("did not reach the deliberate post-lifecycle probe failure: %v", err)
+			if err == nil || !strings.Contains(err.Error(), "box coder data storage: native runtime context is unavailable") {
+				t.Fatalf("did not reach the native data storage preflight: %v", err)
 			}
 			raw, err := os.ReadFile(response.Name())
 			if err != nil {
@@ -255,14 +255,14 @@ func runChatEnsureLifecycle(t *testing.T, stopped, expected bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(string(diagnostics), "fixture stderr") || strings.Contains(string(diagnostics), "fixture stdout") {
-				t.Errorf("ensure changed lifecycle diagnostics (stderr kept, ID echo hidden): %q", diagnostics)
+			if strings.Contains(string(diagnostics), "fixture stderr") || strings.Contains(string(diagnostics), "fixture stdout") {
+				t.Errorf("ensure ran a creation effect before proving native storage: %q", diagnostics)
 			}
 			calls, err := os.ReadFile(callsPath)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if runs, starts := strings.Count(string(calls), "nerdctl --cgroup-manager systemd run"), strings.Count(string(calls), "nerdctl start "); runs != 1 || starts != 0 {
+			if runs, starts := strings.Count(string(calls), "nerdctl --cgroup-manager systemd run"), strings.Count(string(calls), "nerdctl start "); runs != 0 || starts != 0 {
 				t.Errorf("unexpected ensure create/start/replay: runs=%d starts=%d", runs, starts)
 			}
 		}

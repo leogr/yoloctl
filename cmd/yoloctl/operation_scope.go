@@ -309,7 +309,7 @@ func spaceOperationIntent(cmd *cobra.Command, path, space string, args []string)
 			return globalIntent
 		}
 		boxLifecycleFootprint(ctx, space, arg(0), boxRequestFlags(cmd), &f)
-		if keep, _ := cmd.Flags().GetBool("keep-manifest"); path == "box destroy" && !keep {
+		if path == "box destroy" {
 			// Destroy revokes the box's own active membership, which changes
 			// the room and reloads its server, exactly as chat revoke does.
 			server, member, err := chatMemberServer(arg(0))

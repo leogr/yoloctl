@@ -14,6 +14,7 @@ const (
 	HumanMount        = "/run/yoloctl/chat-server/human"
 	EndpointMount     = "/run/yoloctl/chat/endpoint"
 	ControlMount      = "/run/yoloctl/chat-control"
+	LegacyClientState = "/home/sandbox/.local/state/airc"
 	IdentityMount     = "/run/yoloctl/chat/member"
 	ServerConfigMount = "/run/yoloctl/chat-server/config"
 	ServerDataMount   = "/run/yoloctl/chat-server/data"
@@ -33,12 +34,13 @@ type Bind struct {
 }
 
 type Projection struct {
-	RoomID   string
-	DiskID   string
-	BoxID    string
-	MemberID string
-	Server   bool
-	Binds    []Bind
+	RoomID      string
+	DiskID      string
+	BoxID       string
+	MemberID    string
+	MemberMount string
+	Server      bool
+	Binds       []Bind
 }
 
 // Projection selects only the exact declaration identity. Account names confer
@@ -57,15 +59,18 @@ func (s Store) Projection(box Box) (*Projection, error) {
 		return nil, nil
 	}
 	p := &Projection{RoomID: r.ID, DiskID: r.DiskID, BoxID: box.ID}
+	var selected Member
 	if box.Name == r.Server.Name {
 		if box.ID != r.Server.ID {
 			return nil, errors.New("managed chat server declaration differs from its reservation")
 		}
 		p.Server, p.MemberID = true, r.Human.ID
+		selected = r.Human
 	} else {
 		for _, m := range r.Members {
 			if !m.Revoked && m.Name == box.Name && m.BoxID == box.ID {
 				p.MemberID = m.ID
+				selected = m
 				break
 			}
 		}
@@ -80,15 +85,20 @@ func (s Store) Projection(box Box) (*Projection, error) {
 		return nil, err
 	}
 	base, _ := layout.ChatRoomRelative(r.ID)
-	member, _ := layout.ChatMemberRelative(r.ID, p.MemberID)
-	endpoint, _ := layout.ChatEndpointDir(r.ID)
-	identityTarget := IdentityMount
-	if p.Server {
-		identityTarget = HumanMount
+	member, err := s.memberRelative(r, selected)
+	if err != nil {
+		return nil, err
 	}
-	p.Binds = []Bind{
-		{Source: endpoint, Target: EndpointMount, ReadOnly: !p.Server},
-		{Source: filepath.Join(s.Disk, member), Target: identityTarget, ReadOnly: true},
+	endpoint, _ := layout.ChatEndpointDir(r.ID)
+	p.MemberMount = IdentityMount
+	if p.Server {
+		p.MemberMount = HumanMount
+	} else if strings.HasPrefix(member, layout.BoxDataRoot+"/") {
+		p.MemberMount = MemberDataMount
+	}
+	p.Binds = []Bind{{Source: endpoint, Target: EndpointMount, ReadOnly: !p.Server}}
+	if p.MemberMount != MemberDataMount {
+		p.Binds = append(p.Binds, Bind{Source: filepath.Join(s.Disk, member), Target: p.MemberMount, ReadOnly: true})
 	}
 	if p.Server {
 		control, _ := layout.ChatControlDir(r.ID)

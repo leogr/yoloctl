@@ -190,7 +190,8 @@ changes as separate requests.
 
 After role delivery is confirmed, address the member where they already
 receive wakes. Ask them to join the target channel if needed and read its
-entry in `/run/yoloctl/chat/member/channel-roles.json`. Share the role pointer,
+entry in `/var/lib/yoloctl/box-data/chat-member/channel-roles.json`.
+An existing legacy participant uses `/run/yoloctl/chat/member/channel-roles.json` until migration. Share the role pointer,
 source and digest. Record their acknowledgment and READY separately from the
 applied ACL and JOIN. Use the same named chat connection and listener across
 channels.

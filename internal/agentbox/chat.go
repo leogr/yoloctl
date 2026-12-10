@@ -26,7 +26,7 @@ func refreshChatProjection(c *Config) error {
 	if err := spaceenv.RequireSpace(c.Space); err != nil {
 		return err
 	}
-	s := managedchat.Store{Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
+	s := managedchat.Store{Space: c.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
 	p, err := s.Projection(managedchat.Box{Name: c.Name, ID: c.ID})
 	if err != nil {
 		return fmt.Errorf("managed chat projection: %w", err)
@@ -45,6 +45,9 @@ func refreshChatProjection(c *Config) error {
 		if err := ValidateChatServer(c, managedchat.Box{Name: c.Name, ID: p.BoxID}); err != nil {
 			return err
 		}
+	}
+	if p != nil && p.MemberMount == managedchat.MemberDataMount && !slices.Contains(effectiveFeatures(c), "yolo.chat.skill") {
+		return fmt.Errorf("enrolled chat member %s requires the yolo.chat.skill feature; restore it in box %s or run yoloctl chat revoke %s --space %s", p.MemberID, c.Name, p.MemberID, c.Space)
 	}
 	c.chat = p
 	return nil
@@ -76,7 +79,7 @@ func ChatServerCommand() []string {
 // reserved declaration ID alone must never project human credentials/control
 // into a declaration edited into an agent, operator or different workload.
 func ValidateChatServer(c *Config, reserved managedchat.Box) error {
-	if c == nil || c.Name != reserved.Name || c.ID != reserved.ID || c.Agent != "none" || c.Account != "none" || normalizeImage(c.Image) != normalizeImage(agentboximage.RefAgentbox) || c.Workdir != NewEphemeralWorkdir(reserved.Name) || c.UnconfinedNetwork || c.Privileged || c.OpenShellHelper != nil || len(c.Ports) != 0 || len(c.Mounts) != 0 || len(c.Env) != 0 || len(c.Capabilities) != 0 || len(c.AgentExtraArgs) != 0 || c.AgentSession != nil || len(c.FeatureOptions) != 0 || len(c.FeatureLocks) != 0 || !slices.Equal(c.Features, []string{"yolo.chat.skill"}) || !slices.Equal(c.SessionCommand, ChatServerCommand()) {
+	if c == nil || c.Name != reserved.Name || c.ID != reserved.ID || c.Agent != "none" || c.Account != "none" || normalizeImage(c.Image) != normalizeImage(agentboximage.RefAgentbox) || c.Workdir != NewEphemeralWorkdir(reserved.Name) || c.UnconfinedNetwork || c.Privileged || c.OpenShellHelper != nil || len(c.Ports) != 0 || len(c.Mounts) != 0 || len(c.DataMounts) != 0 || len(c.Env) != 0 || len(c.Capabilities) != 0 || len(c.AgentExtraArgs) != 0 || c.AgentSession != nil || len(c.FeatureOptions) != 0 || len(c.FeatureLocks) != 0 || !slices.Equal(c.Features, []string{"yolo.chat.skill"}) || !slices.Equal(c.SessionCommand, ChatServerCommand()) {
 		return errors.New("managed chat server declaration no longer matches its confined reserved workload; inspect it before recovery")
 	}
 	return c.Validate()
@@ -108,7 +111,7 @@ func VerifyChatServerPublication(c *Config) error {
 		return nil
 	}
 	native := spaceenv.Current()
-	store := managedchat.Store{Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
+	store := managedchat.Store{Space: c.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
 	r, err := store.Load()
 	if err != nil {
 		return err
@@ -173,7 +176,10 @@ var chatServerEnvironment = map[string]string{"TMPDIR": "/tmp", "SQLITE_TMPDIR":
 // exposing any value in diagnostics. The channel is read when the container
 // is created, so only a recreation applies a change.
 func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Projection) error {
-	identityPath := managedchat.IdentityMount
+	identityPath := p.MemberMount
+	if identityPath == "" {
+		identityPath = managedchat.IdentityMount
+	}
 	if p.Server {
 		identityPath = managedchat.HumanMount
 	}
@@ -317,7 +323,23 @@ func VerifyChatRuntime(c *Config, details *container.Details) error {
 	if err := refreshChatProjection(c); err != nil {
 		return err
 	}
-	return verifyChatRuntimeProjection(c, details)
+	if err := verifyChatRuntimeProjection(c, details); err != nil {
+		return err
+	}
+	if c.chat != nil && c.chat.MemberMount == managedchat.MemberDataMount {
+		return VerifyDataMountRuntime(c, details)
+	}
+	return nil
+}
+
+// ChatClientPaths uses the projection already proved against the retained
+// runtime by VerifyChatRuntime. New member mounts use the same path as the
+// image's airc launcher. The legacy box continues using its original store.
+func ChatClientPaths(c *Config) (config, state string) {
+	if c.chat != nil && c.chat.MemberMount == managedchat.MemberDataMount {
+		return managedchat.MemberDataMount + "/" + managedchat.ClientConfigFile, managedchat.ClientDataMount
+	}
+	return managedchat.IdentityMount + "/" + managedchat.ClientConfigFile, managedchat.LegacyClientState
 }
 
 func verifyChatRuntimeProjection(c *Config, details *container.Details) error {

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/boxrole"
-	"github.com/leogr/yoloctl/internal/layout"
 )
 
 func TestChannelRolesStayPrivateAndReidentify(t *testing.T) {
@@ -64,7 +63,7 @@ func TestChannelRolesStayPrivateAndReidentify(t *testing.T) {
 			t.Fatalf("role write changed ACL generation or refused valid pre-start membership: %v", err)
 		}
 	}
-	dir, _ := layout.ChatMemberRelative(room.ID, coder.ID)
+	dir, _ := store.memberRelative(room, coder)
 	file := filepath.Join(store.Disk, dir, ChannelRolesFile)
 	writeErr := errors.New("fixture delivery failure")
 	broken := store
@@ -98,7 +97,7 @@ func TestChannelRolesStayPrivateAndReidentify(t *testing.T) {
 		projection.Roles[0].Role != *roleA || projection.Roles[1].Role != *roleB {
 		t.Fatalf("bad member projection: %+v", projection)
 	}
-	peerDir, _ := layout.ChatMemberRelative(room.ID, peer.ID)
+	peerDir, _ := store.memberRelative(room, peer)
 	if _, err := os.Stat(filepath.Join(store.Disk, peerDir, ChannelRolesFile)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("peer received a role projection: %v", err)
 	}

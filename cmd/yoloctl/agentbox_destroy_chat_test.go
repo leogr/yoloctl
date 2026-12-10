@@ -97,9 +97,10 @@ func TestDestroyRevokesOwnChatMembershipSoTheNameCanBeReused(t *testing.T) {
 // alone, with a warning naming the explicit command where one is due.
 func TestDestroyLeavesOtherChatMembershipsAlone(t *testing.T) {
 	store, id, applied := destroyChatFixture(t)
+	member, _ := activeChatMember(loadRoom(t, store), "worker")
 	for _, tc := range []struct{ name, id, warn string }{
-		{"worker", agentbox.NewIdentity(), "belongs to another box identity and was kept; if it is stale, run yoloctl chat revoke worker --space work"},
-		{"worker", "", "was kept: the destroyed box's identity is unknown (its declaration was unreadable); if it is stale, run yoloctl chat revoke worker --space work"},
+		{"worker", agentbox.NewIdentity(), "belongs to another box identity and was kept; if it is stale, run yoloctl chat revoke " + member.ID + " --space work"},
+		{"worker", "", "was kept: the destroyed box's identity is unknown (its declaration was unreadable); if it is stale, run yoloctl chat revoke " + member.ID + " --space work"},
 		{"someone-else", id, ""},
 	} {
 		var notice bytes.Buffer
@@ -150,7 +151,7 @@ func TestDestroyChatRevocationFailuresOnlyWarn(t *testing.T) {
 }
 
 // A destroy that will revoke a membership records the room and its server
-// in its effect footprint, as chat revoke does; --keep-manifest does not.
+// in its effect footprint in both destroy modes.
 func TestDestroyFootprintCoversTheRevokedMembership(t *testing.T) {
 	runtimeAccountFixture(t) // a declared ephemeral box "dev" in space "work"
 	oldResolver, oldMember := newBoxStateResolver, chatMemberServer
@@ -172,8 +173,8 @@ func TestDestroyFootprintCoversTheRevokedMembership(t *testing.T) {
 	if s := intent(false, "dev"); !covers(s) {
 		t.Fatalf("destroy of a member lacks the chat footprint: %+v", s)
 	}
-	if s := intent(true, "dev"); s == nil || s.Global || slices.Contains(s.Writes, boxResource("chat")) {
-		t.Fatalf("--keep-manifest claims the chat server: %+v", s)
+	if s := intent(true, "dev"); !covers(s) {
+		t.Fatalf("--keep-manifest lacks the chat footprint: %+v", s)
 	}
 	if s := intent(false, "other"); s == nil || s.Global || slices.Contains(s.Writes, boxResource("chat")) {
 		t.Fatalf("a non-member destroy claims the chat server: %+v", s)

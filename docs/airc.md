@@ -143,19 +143,22 @@ is there but damaged, a box recreate would refuse too, so the refusal names
 in the space's containers, its images, ephemeral workdirs and sessions, and
 every box then needs a start.
 
-Enrolled agents discover their private config in `YOLOCTL_CHAT_CONFIG` and may
-explicitly connect a named AIRC client with it. In an enrolled box, `airc` keeps
-its client state in `/home/sandbox/.local/state/airc`, the same folder the
-controller's `chat connect` and `disconnect` use, also when the agent sets its
-own `XDG_STATE_HOME` (OpenCode does). A command that names its own
-`--state-dir` keeps it. This changes the image of every box with
-`yolo.chat.skill`: a running session still attaches, but a new agent session
-on the old image asks for `box recreate` first, also on Claude or Codex boxes,
-whose chat already worked. An OpenCode box needs the new image for chat:
-`box reconcile BOX --rebuild`. Before that, `airc --state-dir
-/home/sandbox/.local/state/airc status space` shows the client the controller
-connected. Recreation discards the box's local client store (receipts and
-cursors); server history and the account folder stay. The adjacent private `identity.json`
+Enrolled agents discover their private config in `YOLOCTL_CHAT_CONFIG`, at
+`/var/lib/yoloctl/box-data/chat-member/client.toml` in a newly enrolled and
+recreated box. The AIRC launcher, controller connect/disconnect and OpenCode
+delivery use the writable `/var/lib/yoloctl/box-data/airc` store. Explicit
+`--state-dir` still selects a separate store. Existing legacy participant
+containers use their verified `/run/yoloctl/chat/member` bind and their
+original `/home/sandbox/.local/state/airc` store until migration.
+
+Both folders are declared by `yolo.chat.skill`. An unenrolled box starts with
+empty folders. A fresh enrollment starts with clean folders and new credentials.
+Repeating an active enrollment preserves its credentials and local client state.
+A successful revoke empties the read-only member folder in place. Both
+`box destroy` forms revoke membership and delete all of the box's data folders.
+After `--keep-manifest`, start the box and enroll it again.
+
+The adjacent private `identity.json`
 maps authenticated accounts to the human/member identities; nicknames are display
 text. The human view uses a separate confined client and closing it leaves the
 server running. Its initial history is a bounded tail; PgUp or upward wheel

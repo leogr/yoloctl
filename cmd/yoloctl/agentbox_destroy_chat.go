@@ -30,7 +30,7 @@ func activeChatMember(r *managedchat.Room, name string) (managedchat.Member, boo
 	return managedchat.Member{}, false
 }
 
-// revokeDestroyedChatMember runs after `box destroy` removed the declaration,
+// revokeDestroyedChatMember runs after `box destroy` removed the container,
 // under the native space lock the destroy holds. It revokes the destroyed
 // box's own membership (same name AND immutable box ID) with the chat revoke
 // primitives in their order: durable desired state, then runtime application.
@@ -58,6 +58,9 @@ func revokeDestroyedChatMember(ctx context.Context, space, name, boxID string, n
 		return
 	}
 	member, ok := activeChatMember(r, name)
+	if ok {
+		retry = fmt.Sprintf("run yoloctl chat revoke %s --space %s", member.ID, space)
+	}
 	switch {
 	case !ok:
 		return
@@ -98,12 +101,16 @@ func revokeDestroyedChatMember(ctx context.Context, space, name, boxID string, n
 		warn("(member %s) is revoked, but the chat server has not applied it yet (%v); run yoloctl chat ensure --space %s", member.ID, err, space)
 		return
 	}
+	if err := store.ClearRevokedProjections(r); err != nil {
+		warn("(member %s) is revoked and applied, but projection cleanup is pending (%v); %s", member.ID, err, retry)
+		return
+	}
 	cliNotice(logging.Chat, "revoked box %s's chat membership (member %s); the name can be enrolled again", name, member.ID)
 }
 
 // Called under the native space lock before any stop, removal or declaration
 // change. A pending cutover owns the old server and any membership it pinned.
-func checkChatDestroyMigration(name, boxID string, keepManifest bool) error {
+func checkChatDestroyMigration(name, boxID string) error {
 	store, err := nativeChatStoreFn()
 	if err != nil {
 		return err
@@ -119,8 +126,32 @@ func checkChatDestroyMigration(name, boxID string, keepManifest bool) error {
 		return agentbox.CheckChatMigration(store, room)
 	}
 	member, active := activeChatMember(room, name)
-	if !keepManifest && active && member.BoxID == boxID {
+	if active && member.BoxID == boxID {
 		return agentbox.CheckChatMigration(store, room)
+	}
+	return nil
+}
+
+func removeDestroyedChatLegacy(name, boxID string) error {
+	if boxID == "" {
+		return nil
+	}
+	store, err := nativeChatStoreFn()
+	if err != nil {
+		return err
+	}
+	room, err := store.Load()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for i := len(room.Members) - 1; i >= 0; i-- {
+		member := room.Members[i]
+		if member.Name == name && member.BoxID == boxID {
+			return store.RemoveLegacyBoxMember(room, member)
+		}
 	}
 	return nil
 }

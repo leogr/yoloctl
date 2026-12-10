@@ -233,6 +233,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if err := ensureManagedServer(ctx, req.Space, store, r, boxes, notice); err != nil {
 			return true, err
 		}
+		if err := store.ClearRevokedProjections(r); err != nil {
+			return true, fmt.Errorf("chat applied; revoked projection cleanup pending: %w", err)
+		}
 	} else {
 		if input.ServerBox != "" || input.Human != "" || input.DefaultHuman != "" {
 			return true, errors.New("membership operation cannot replace room ownership")
@@ -264,6 +267,14 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 			inventory.Declarations[cfg.Name] = cfg.ID
+			if input.Recreate && !hasActiveEnrollment(r, cfg) {
+				if err := store.Verify(r); err != nil {
+					return true, err
+				}
+				if err := stopChatEnrollmentRun(ctx, req.Space, cfg, boxes, notice); err != nil {
+					return true, err
+				}
+			}
 			r, err = store.Enroll(managedchat.Box{Name: cfg.Name, ID: cfg.ID}, generation, inventory)
 			if err != nil {
 				return true, err
@@ -283,7 +294,11 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			if err != nil {
 				return true, err
 			}
-			r, err = store.Revoke(input.MemberID, generation, inventory)
+			if layout.ValidateIdentity(input.MemberID) == nil {
+				r, err = store.RevokeByID(input.MemberID, generation, inventory)
+			} else {
+				r, err = store.Revoke(input.MemberID, generation, inventory)
+			}
 			if err != nil {
 				return true, err
 			}
@@ -293,11 +308,18 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		proof, err := store.Render(r)
 		if err != nil {
 			publicationFailed = true
+			if req.Method == "chat.revoke" {
+				return true, fmt.Errorf("desired revoke for member %s saved; runtime application pending: %w", changed.ID, err)
+			}
 			return true, err
 		}
 		if err := applyManagedMembership(ctx, store, r, proof, boxes); err != nil {
 			publicationFailed = true
 			return true, fmt.Errorf("desired membership saved; runtime application pending: %w", err)
+		}
+		if err := store.ClearRevokedProjections(r); err != nil {
+			publicationFailed = true
+			return true, fmt.Errorf("chat applied; revoked projection cleanup pending: %w", err)
 		}
 		if input.Recreate {
 			if err := recreateChatMember(ctx, req.Space, changed, notice); err != nil {
@@ -362,6 +384,7 @@ func chatRuntimeIntent(ctx context.Context, space, method string, input chatRunt
 		if err != nil {
 			return controller.EffectIntent{}, err
 		}
+		f.write(boxResource(member.Name))
 		if input.Recreate {
 			boxLifecycleFootprint(ctx, space, member.Name, boxRequest{}, &f)
 		}
@@ -610,7 +633,43 @@ func resolveChatEnrollment(space, name string, r *managedchat.Room, generation u
 	if !slices.Contains(cfg.Features, "yolo.chat.skill") {
 		cfg.Features = append(cfg.Features, "yolo.chat.skill")
 	}
+	if err := agentbox.ValidateDataMountDeclaration(cfg); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+func hasActiveEnrollment(r *managedchat.Room, cfg *agentbox.Config) bool {
+	member, ok := activeChatMember(r, cfg.Name)
+	return ok && member.BoxID == cfg.ID
+}
+
+func stopChatEnrollmentRun(ctx context.Context, space string, cfg *agentbox.Config, boxes []boxstate.Box, notice io.Writer) error {
+	for _, box := range boxes {
+		if box.Name != cfg.Name || box.Runtime != boxstate.RuntimeRunning {
+			continue
+		}
+		client := newChatRuntimeClient(space, notice)
+		details, err := client.Inspect(ctx, cfg.Name)
+		if err != nil {
+			return err
+		}
+		if details == nil || !details.Running || box.Container == nil || details.ID != box.Container.ID {
+			return errors.New("box runtime changed before chat enrollment; check box status before retrying")
+		}
+		if err := guardPrivilegedLaunch(ctx, cfg, launchRecreate, details, nil); err != nil {
+			return err
+		}
+		ctx = container.WithExpectedRuns(ctx)
+		container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(details))
+		lock, err := lockSessionBoxFn(space, cfg.Name)
+		if err != nil {
+			return err
+		}
+		defer lock.Release()
+		return stopAgentboxRuntime(ctx, client, space, cfg.Name, notice)
+	}
+	return nil
 }
 
 // recreateChatMember runs under the caller's native space lock and takes the

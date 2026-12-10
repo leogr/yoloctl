@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/managedchat"
+
 	"github.com/leogr/yoloctl/internal/boxcache"
 )
 
@@ -35,6 +37,8 @@ func openCodeDeliveryInstallDockerfile() string {
 	}{
 		{"server.mjs", []byte(strings.NewReplacer(
 			`"@managed-airc-state-dir@"`, `"`+ManagedAIRCStateDir+`"`,
+			`"@legacy-airc-state-dir@"`, `"`+managedchat.LegacyClientState+`"`,
+			`"@legacy-airc-member-config@"`, `"`+managedchat.IdentityMount+"/"+managedchat.ClientConfigFile+`"`,
 			`"@box-cache-dir@"`, `"`+OpenCodeDeliveryChoiceDir+`"`,
 		).Replace(string(openCodeDeliveryServer)))},
 		{"sink.mjs", openCodeDeliverySink},

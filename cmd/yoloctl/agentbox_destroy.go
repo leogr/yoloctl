@@ -75,7 +75,7 @@ are preserved.`,
 				boxID = resolved.Config.ID
 			}
 			if spaceenv.Native() {
-				if err := checkChatDestroyMigration(name, boxID, keepManifest); err != nil {
+				if err := checkChatDestroyMigration(name, boxID); err != nil {
 					return err
 				}
 			}
@@ -154,8 +154,17 @@ are preserved.`,
 			if err := agentbox.RemoveCacheRuntime(name); err != nil {
 				return fmt.Errorf("remove box cache: %w", err)
 			}
+			// Membership verification still has the declaration and old data
+			// after runtime retirement. Revocation can warn and leave a repair
+			// command, while storage failures retain the declaration for retry.
+			revokeDestroyedChat(cmd.Context(), spaceName, name, boxID, cmd.ErrOrStderr())
 			if err := destroyBoxData(live, cmd.Context(), spaceName, name); err != nil {
 				return err
+			}
+			if spaceenv.Native() {
+				if err := removeDestroyedChatLegacy(name, boxID); err != nil {
+					return fmt.Errorf("remove legacy chat projection: %w", err)
+				}
 			}
 			// Delete the per-agentbox declaration unless asked to keep it.
 			// Host workdir + agent-state are never touched here.
@@ -163,9 +172,6 @@ are preserved.`,
 				if err := removeAgentboxConfig(spaceName, name); err != nil {
 					return err
 				}
-				// The name's chat membership would otherwise refuse a later
-				// box with the same name. It only warns: the box is gone.
-				revokeDestroyedChat(cmd.Context(), spaceName, name, boxID, cmd.ErrOrStderr())
 				// The controller schedules image GC after releasing this mutation.
 			}
 			// A destroy ends with the sweep, with the container present or

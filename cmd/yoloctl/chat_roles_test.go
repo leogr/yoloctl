@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -44,7 +45,7 @@ func TestChatOperatorRequiresCurrentNativeAndLiveAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{Name: "coder", ID: agentbox.NewIdentity(), Space: "work", Capabilities: []string{operator.Capability}}
+	cfg := &agentbox.Config{Name: "coder", ID: agentbox.NewIdentity(), Space: "work", Capabilities: []string{operator.Capability}, Features: []string{"yolo.chat.skill"}}
 	inv.Declarations[cfg.Name] = cfg.ID
 	r, err = s.Enroll(managedchat.Box{Name: cfg.Name, ID: cfg.ID}, r.Generation, inv)
 	if err != nil {
@@ -65,6 +66,16 @@ func TestChatOperatorRequiresCurrentNativeAndLiveAuthority(t *testing.T) {
 	}}
 	for _, bind := range p.Binds {
 		d.Mounts = append(d.Mounts, container.DetailMount{Source: bind.Source, Destination: bind.Target, ReadOnly: bind.ReadOnly})
+	}
+	for _, mount := range []struct {
+		folder, target string
+		readOnly       bool
+	}{{managedchat.MemberDataFolder, managedchat.MemberDataMount, true}, {managedchat.ClientDataFolder, managedchat.ClientDataMount, false}} {
+		source, err := layout.BoxDataLeafRelative(cfg.Name, mount.folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Mounts = append(d.Mounts, container.DetailMount{Source: filepath.Join(s.Disk, source), Destination: mount.target, ReadOnly: mount.readOnly})
 	}
 	d.Mounts = append(d.Mounts, container.DetailMount{Source: e.Directory(), Destination: operator.Mount, ReadOnly: true})
 	box := boxstate.Box{Name: cfg.Name, Config: cfg, Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeRunning, Container: &container.Container{Name: cfg.Name}}

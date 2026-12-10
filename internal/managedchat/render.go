@@ -264,7 +264,10 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 			continue
 		}
 		account, _ := AuthAccount(m.ID)
-		leaf, _ := layout.ChatMemberRelative(r.ID, m.ID)
+		leaf, err := s.memberRelative(r, m)
+		if err != nil {
+			return plan, err
+		}
 		token, err := privateFile(s.Disk, filepath.Join(leaf, "token"), 128, s.UID, s.GID)
 		if err != nil {
 			return plan, err

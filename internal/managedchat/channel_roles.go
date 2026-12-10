@@ -154,7 +154,14 @@ type memberRoleProjection struct {
 // ChannelRoleDelivery compares the saved assignment with the exact member
 // file. A missing file is pending only when this channel has a saved role.
 func (s Store) ChannelRoleDelivery(room *Room, channelID, memberID, boxID string, role *boxrole.Snapshot) (string, error) {
-	dir, err := layout.ChatMemberRelative(room.ID, memberID)
+	member, err := room.RevokeTarget(memberID)
+	if err != nil {
+		return "", err
+	}
+	if member.Revoked || member.BoxID != boxID {
+		return "", nil
+	}
+	dir, err := s.memberRelative(room, member)
 	if err != nil {
 		return "", err
 	}
@@ -212,7 +219,10 @@ func (s Store) PublishChannelRoles(roomID string, appliedGeneration uint64) erro
 		}
 	}
 	for _, m := range r.Members {
-		rel, err := layout.ChatMemberRelative(r.ID, m.ID)
+		if m.Revoked {
+			continue
+		}
+		rel, err := s.memberRelative(r, m)
 		if err != nil {
 			return err
 		}

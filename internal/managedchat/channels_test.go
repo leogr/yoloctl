@@ -331,7 +331,7 @@ func TestChannelInterruptedWritesRetainInspectableDesiredState(t *testing.T) {
 func TestChannelRenderPrivateACLIntersectionStableClientsAndPublication(t *testing.T) {
 	s, inventory, r, oldProof := renderedFixture(t)
 	m := r.Members[0]
-	leaf, _ := layout.ChatMemberRelative(r.ID, m.ID)
+	leaf, _ := s.memberRelative(r, m)
 	clientPath := filepath.Join(s.Disk, leaf, ClientConfigFile)
 	clientBefore, _ := os.ReadFile(clientPath)
 	_, tokenBefore := credential(t, s, r, m.ID)

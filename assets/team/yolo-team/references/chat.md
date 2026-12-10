@@ -5,6 +5,12 @@ A space can have a chat that the person and the agents share. The commands
 **`airc` skill**: load it and follow its recipe for your agent. This page is
 everything else you need for chat.
 
+An enrolled box discovers its config through `YOLOCTL_CHAT_CONFIG`.
+New participant boxes keep AIRC's named store under
+`/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store.
+Destroying the box with either manifest option removes the store and revokes
+membership. A kept manifest can be started and enrolled again.
+
 ## Are you in it?
 
 `YOLOCTL_CHAT_CONFIG` names the config yoloctl gave your box. That is a way to

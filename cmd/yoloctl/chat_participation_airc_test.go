@@ -19,6 +19,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 // aircBoxFixture stands for one enrolled box's filesystem with the pinned
@@ -56,10 +57,12 @@ func newAIRCBoxFixture(t *testing.T) *aircBoxFixture {
 	f := &aircBoxFixture{t: t, root: root, bin: bin}
 	f.paths = strings.NewReplacer(
 		"/usr/local/bin/airc", filepath.Join(bin, "airc"),
-		"/run/yoloctl/chat/member", filepath.Join(root, "m"),
+		managedchat.IdentityMount, filepath.Join(root, "m"),
+		managedchat.MemberDataMount, filepath.Join(root, "n"),
+		managedchat.ClientDataMount, filepath.Join(root, "data"),
 		"/home/sandbox", filepath.Join(root, "h"),
 	)
-	for _, dir := range []string{"m", "h", "l", "srv/endpoint", "peer"} {
+	for _, dir := range []string{"m", "n", "h", "l", "srv/endpoint", "peer"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +89,11 @@ members = ["box", "peer"]
 	socket := filepath.Join(root, "srv/endpoint/irc.sock")
 	token := filepath.Join(root, "srv/token")
 	f.write("m/client.toml", fmt.Sprintf("unix = %q\naccount = \"box\"\nnick = \"box\"\ntoken_file = %q\nchannels = [\"#space\"]\n", socket, token))
+	clientConfig, err := os.ReadFile(filepath.Join(root, "m/client.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write("n/client.toml", string(clientConfig))
 	f.write("peer/client.toml", fmt.Sprintf("unix = %q\naccount = \"peer\"\nnick = \"peer\"\ntoken_file = %q\nchannels = [\"#space\"]\n", socket, token))
 
 	f.server = exec.Command(filepath.Join(bin, "aircd"), "serve", "--config", filepath.Join(root, "srv/server.toml"))
@@ -273,7 +281,7 @@ func TestChatParticipationAndOpenCodeShareOneAIRCStore(t *testing.T) {
 	if err := executeChatParticipation(t.Context(), cfg, connect, f.exec, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	managed := f.paths.Replace(features.ManagedAIRCStateDir)
+	managed := f.paths.Replace(managedchat.LegacyClientState)
 	direct, err := f.run(f.stockEnv(), pinned, "--state-dir", managed, "status", "space")
 	if err != nil {
 		t.Fatalf("managed status: %v\n%s", err, direct)
@@ -395,6 +403,28 @@ func TestChatParticipationAndOpenCodeShareOneAIRCStore(t *testing.T) {
 // The store the launcher names applies to named commands only: the feature
 // probe, JSONL and artifact calls answer as the pinned client does, and none
 // of them creates a store.
+func TestAIRCLauncherUsesMountedClientStore(t *testing.T) {
+	f := newAIRCBoxFixture(t)
+	config := f.paths.Replace(managedchat.MemberDataMount + "/" + managedchat.ClientConfigFile)
+	env := append(f.openCodeEnv(), "YOLOCTL_CHAT_CONFIG="+config)
+	state := f.paths.Replace(features.ManagedAIRCStateDir)
+	pinned := filepath.Join(f.bin, "airc")
+	if out, err := f.run(f.stockEnv(), pinned, "connect", "--state-dir", state, "--config", config, "--", "space"); err != nil {
+		t.Fatalf("connect mounted client: %v\n%s", err, out)
+	}
+	want, err := f.run(f.stockEnv(), pinned, "status", "--state-dir", state, "--", "space")
+	if err != nil {
+		t.Fatalf("direct mounted status: %v\n%s", err, want)
+	}
+	got, err := f.run(env, "airc", "status", "space")
+	if err != nil || epochOf(t, got) != epochOf(t, want) {
+		t.Fatalf("image launcher did not use the mounted store: %v\n%s", err, got)
+	}
+	if out, err := f.run(env, "airc", "disconnect", "space"); err != nil {
+		t.Fatalf("disconnect mounted client: %v\n%s", err, out)
+	}
+}
+
 func TestAIRCLauncherLeavesUnnamedCallsUnchanged(t *testing.T) {
 	f := newAIRCBoxFixture(t)
 	pinned := filepath.Join(f.bin, "airc")

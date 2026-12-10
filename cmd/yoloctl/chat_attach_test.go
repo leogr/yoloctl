@@ -158,6 +158,16 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 	for _, bind := range projection.Binds {
 		mounts = append(mounts, map[string]any{"Source": bind.Source, "Destination": bind.Target, "RW": !bind.ReadOnly})
 	}
+	for _, folder := range []struct {
+		name, target string
+		writable     bool
+	}{{managedchat.MemberDataFolder, managedchat.MemberDataMount, false}, {managedchat.ClientDataFolder, managedchat.ClientDataMount, true}} {
+		source, err := layout.BoxDataLeafRelative(cfg.Name, folder.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mounts = append(mounts, map[string]any{"Source": filepath.Join(s.Disk, source), "Destination": folder.target, "RW": folder.writable})
+	}
 	labels := map[string]string{agentbox.LabelAgentbox: m.Name, agentbox.LabelSpace: cfg.Space,
 		managedchat.RoomLabel: r.ID, managedchat.BoxLabel: m.BoxID, managedchat.MemberLabel: m.ID,
 		managedchat.RoleLabel: "member", managedchat.IncarnationLabel: managedchat.NewID()}

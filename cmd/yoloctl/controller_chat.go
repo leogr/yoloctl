@@ -142,35 +142,19 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 			if input.ServerBox != "" || input.Human != "" || input.MemberID != "" || input.Generation == 0 {
 				return true, errors.New("invalid managed chat enroll fields")
 			}
-			id, exists := inventory.Declarations[input.Box]
-			if !exists {
-				return true, errors.New("enrollment requires an existing declared box")
-			}
 			current, loadErr := store.Load()
 			if loadErr != nil {
 				return true, loadErr
 			}
-			if !current.Prepared || current.Generation != input.Generation || input.Box == current.Server.Name || input.Box == current.Human.Name {
+			if !current.Prepared {
 				return true, errors.New("managed chat enrollment precondition changed; inspect current desired state")
 			}
-			if id == "" {
-				unlock, lockErr := agentbox.LockConfig(req.Space, input.Box)
-				if lockErr != nil {
-					return true, lockErr
-				}
-				defer unlock()
-				cfg, loadErr := agentbox.Load(req.Space, input.Box)
-				if loadErr != nil {
-					return true, loadErr
-				}
-				cfg.ID = agentbox.NewIdentity()
-				if err := cfg.Save(); err != nil {
-					return true, err
-				}
-				id = cfg.ID
-				inventory.Declarations[input.Box] = id
+			cfg, prepareErr := prepareChatEnrollment(req.Space, input.Box, current, input.Generation, inventory)
+			if prepareErr != nil {
+				return true, prepareErr
 			}
-			room, err = store.Enroll(managedchat.Box{Name: input.Box, ID: id}, input.Generation, inventory)
+			inventory.Declarations[input.Box] = cfg.ID
+			room, err = store.Enroll(managedchat.Box{Name: cfg.Name, ID: cfg.ID}, input.Generation, inventory)
 		case "chat.state.revoke":
 			if input.ServerBox != "" || input.Human != "" || input.Box != "" || input.Generation == 0 {
 				return true, errors.New("invalid managed chat revoke fields")

@@ -30,13 +30,8 @@ func TestProjectionIsExplicitAndIdentityBound(t *testing.T) {
 	if err != nil || p == nil || p.Server || p.BoxID != box.ID || p.MemberID != r.Members[0].ID {
 		t.Fatal(p, err)
 	}
-	if len(p.Binds) != 2 {
-		t.Fatal("participant got broad projection", p.Binds)
-	}
-	for _, b := range p.Binds {
-		if !b.ReadOnly || b.Target != EndpointMount && b.Target != IdentityMount {
-			t.Fatal("participant authority widened", b)
-		}
+	if len(p.Binds) != 1 || p.Binds[0].Target != EndpointMount || !p.Binds[0].ReadOnly || p.MemberMount != MemberDataMount {
+		t.Fatal("participant got unexpected chat projection", p)
 	}
 	if wrong, err := s.Projection(Box{Name: box.Name, ID: NewID()}); err != nil || wrong != nil {
 		t.Fatal("name reuse inherited membership", wrong, err)
@@ -54,7 +49,7 @@ func TestProjectionIsExplicitAndIdentityBound(t *testing.T) {
 	if revoked, err := s.Projection(box); err != nil || revoked != nil {
 		t.Fatal("revoked membership projected", revoked, err)
 	}
-	if _, err := os.Stat(p.Binds[1].Source); err != nil {
+	if _, err := os.Stat(filepath.Join(s.Disk, "box-data", box.Name, MemberDataFolder)); err != nil {
 		t.Fatal("desired revoke removed recovery leaf", err)
 	}
 }

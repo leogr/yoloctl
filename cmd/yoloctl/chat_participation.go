@@ -16,7 +16,6 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -256,6 +255,9 @@ func connectChatParticipantOnStart(ctx context.Context, cfg *agentbox.Config, no
 	_, err = applyChatParticipation(ctx, cfg.Space, store, r, input, "connect", &diagnostics, func(managedchat.Member) error { return nil })
 	var unacknowledged chatClientUnacknowledged
 	if errors.As(err, &unacknowledged) {
+		if projectionErr := agentbox.ValidateChatDeclaration(cfg); projectionErr != nil {
+			return chatConnectUncertain{errors.Join(err, projectionErr)}
+		}
 		state := chatClientStatus(ctx, cfg, defaultChatClient, runManagedChatExec)
 		if state == chatClientIsConnected {
 			return nil
@@ -382,9 +384,10 @@ func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result 
 	}
 	// The box-local store the image launcher also names, so the box's own
 	// airc commands reach this worker under any agent environment.
-	argv := []string{"/usr/local/bin/airc", result.Action, "--state-dir", features.ManagedAIRCStateDir}
+	config, state := agentbox.ChatClientPaths(cfg)
+	argv := []string{"/usr/local/bin/airc", result.Action, "--state-dir", state}
 	if result.Action == "connect" {
-		argv = append(argv, "--config", managedchat.IdentityMount+"/client.toml")
+		argv = append(argv, "--config", config)
 	}
 	// AIRC accepts leading hyphens in client names. The terminator makes the
 	// name data, never a flag or a path selected by the caller.
@@ -416,7 +419,8 @@ const (
 // AIRC's own answer counts: no answer leaves the state unknown.
 func chatClientStatus(ctx context.Context, cfg *agentbox.Config, client string, exec chatParticipantExec) chatClientState {
 	var out bytes.Buffer
-	argv := []string{"/usr/local/bin/airc", "status", "--state-dir", features.ManagedAIRCStateDir, "--", client}
+	_, state := agentbox.ChatClientPaths(cfg)
+	argv := []string{"/usr/local/bin/airc", "status", "--state-dir", state, "--", client}
 	err := exec(ctx, cfg, argv, nil, &boundedChatWriter{Out: &out, Remaining: managedchat.ControlLimit}, io.Discard)
 	switch {
 	case err == nil && strings.HasPrefix(out.String(), "connected;"):

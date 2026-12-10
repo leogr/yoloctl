@@ -30,6 +30,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/operator"
@@ -101,6 +102,7 @@ var registry = map[string]Feature{
 		Name:        "yolo.chat.skill",
 		Description: "AIRC agent JSONL client, server binary and collaboration skill; endpoint access requires explicit policy",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: aircInstallDockerfile()},
+		DataMounts:  boxdata.Declarations{managedchat.MemberDataFolder: boxdata.ReadOnly, managedchat.ClientDataFolder: boxdata.ReadWrite},
 	},
 	boxskills.TeamFeature: {
 		Name:        boxskills.TeamFeature,

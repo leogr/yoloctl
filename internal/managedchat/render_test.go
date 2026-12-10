@@ -58,7 +58,7 @@ func TestRenderUnixOnlyPrivateSnapshotsAndTrustedIdentity(t *testing.T) {
 		if bytes.Contains(raw, token) {
 			t.Fatal("plaintext token in server config")
 		}
-		leaf, _ := layout.ChatMemberRelative(r.ID, m.ID)
+		leaf, _ := s.memberRelative(r, m)
 		clientRaw, err := os.ReadFile(filepath.Join(s.Disk, leaf, ClientConfigFile))
 		if err != nil {
 			t.Fatal(err)
@@ -167,7 +167,16 @@ func TestImmutableAccountEncodingCollisionFailsClosed(t *testing.T) {
 	s, i, r, _ := renderedFixture(t)
 	r.Human.ID = strings.Repeat("0", 32)
 	r.Members[0].ID = strings.Repeat("0", 31) + "1"
-	// Prepare fresh leaves for this deliberately impossible random-ID outcome.
+	// Bind controller storage to the deliberately colliding fixture IDs so
+	// the renderer must reject the account collision, not a stale owner.
+	member := r.Members[0]
+	rel, err := layout.BoxDataLeafRelative(member.Name, MemberDataFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.put(filepath.Join(rel, memberOwnerFile), memberOwner(r, member), os.Geteuid(), os.Getegid()); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Prepare(r); err != nil {
 		t.Fatal(err)
 	}

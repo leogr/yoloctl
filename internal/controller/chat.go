@@ -20,7 +20,7 @@ func NativeChatStore() (managedchat.Store, error) {
 	if err := VerifyStoreDirectories(c.DiskMount); err != nil {
 		return managedchat.Store{}, err
 	}
-	return managedchat.Store{Disk: c.DiskMount, DiskID: c.DiskID, UID: c.UID, GID: c.GID}, nil
+	return managedchat.Store{Space: c.Space, Disk: c.DiskMount, DiskID: c.DiskID, UID: c.UID, GID: c.GID}, nil
 }
 
 // ReidentifyImportedChat changes public declaration identities before publishing

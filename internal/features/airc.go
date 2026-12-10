@@ -16,7 +16,7 @@ import (
 // launcher names it for every airc command the box runs, so both reach the
 // same worker whatever XDG_STATE_HOME an agent sets for itself. It is on the
 // container layer: no shipped account folder is at, above or below it.
-const ManagedAIRCStateDir = "/home/sandbox/.local/state/airc"
+const ManagedAIRCStateDir = managedchat.ClientDataMount
 
 // The launcher comes first on the image PATH; the pinned client stays at
 // aircBinary, where the controller calls it by its absolute path.
@@ -34,17 +34,20 @@ func aircLauncherScript(binary string) string {
 	return fmt.Sprintf(`#!/bin/sh
 # yoloctl: in a box enrolled in managed chat every airc command uses the
 # box-local client store, whatever XDG_STATE_HOME the agent sets.
-if [ "${YOLOCTL_CHAT_CONFIG-}" = '%[1]s' ]; then
+case "${YOLOCTL_CHAT_CONFIG-}" in
+    '%[1]s') state='%[3]s' ;;
+    '%[4]s') state='%[5]s' ;;
+    *) exec '%[2]s' "$@" ;;
+esac
+
     for arg do
         case $arg in
             --) break ;;
             --state-dir|--state-dir=*) exec '%[2]s' "$@" ;;
         esac
     done
-    exec '%[2]s' --state-dir '%[3]s' "$@"
-fi
-exec '%[2]s' "$@"
-`, managedchat.IdentityMount+"/client.toml", binary, ManagedAIRCStateDir)
+exec '%[2]s' --state-dir "$state" "$@"
+`, managedchat.MemberDataMount+"/client.toml", binary, ManagedAIRCStateDir, managedchat.IdentityMount+"/client.toml", managedchat.LegacyClientState)
 }
 
 // Claude Code loads the upstream delivery plugin through an image-level

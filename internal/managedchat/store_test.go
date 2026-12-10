@@ -34,7 +34,15 @@ func ensure(t *testing.T, s Store, inventory Inventory) *Room {
 
 func credential(t *testing.T, s Store, r *Room, id string) (string, []byte) {
 	t.Helper()
-	rel, err := layout.ChatMemberRelative(r.ID, id)
+	m := r.Human
+	if id != r.Human.ID {
+		var err error
+		m, err = r.RevokeTarget(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	rel, err := s.memberRelative(r, m)
 	if err != nil {
 		t.Fatal(err)
 	}
