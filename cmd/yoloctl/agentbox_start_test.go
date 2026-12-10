@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/sandbox"
+	"github.com/leogr/yoloctl/internal/session"
 )
 
 // Drive both Cobra commands through their real preflight, inspector and
@@ -156,7 +157,7 @@ case "$*" in
   *'sudo cat'*) cat "$START_TEST_FIXTURE/policy.yaml" ;;
   *'binary=/opt/openshell/bin/openshell-sandbox'*'sha256sum --check --status'*) exit 0 ;;
   *'nerdctl start ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*) touch "$START_TEST_FIXTURE/started" ;;
-  *' test -w '*|*'sudo mkdir -p '*|*'sudo rm -rf '*|*'systemctl list-units'*) exit 0 ;;
+  *' test -w '*|*'sudo mkdir -p '*|*'sudo rm -rf '*|*'sudo rm -f '*|*'systemctl list-units'*) exit 0 ;;
   *) exit 42 ;;
 esac
 `
@@ -192,6 +193,60 @@ esac
 		prepareNativeExistingStart, legacyRuntimeFirst, agentbox.WaitForSandboxSocketFn = restore, restoreFirst, restoreReady
 	})
 	return filepath.Join(bin, "calls")
+}
+
+func TestAttachConnectsChatBeforeFreshHolder(t *testing.T) {
+	for _, step := range []struct {
+		name   string
+		status string
+		active bool
+		want   []string
+	}{
+		{"stopped container", "Exited (0)", false, []string{"connect", "holder"}},
+		{"holder only", "Up", false, []string{"holder"}},
+		{"second attachment", "Up", true, nil},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			commands := setupExistingStartFixture(t, "none")
+			cfg, err := agentbox.Load("default", "coder")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if step.status == "Up" {
+				withCompletionResolver(t, []container.Container{{Name: cfg.Name, Image: cfg.Image, Status: step.status}})
+				if err := os.WriteFile(filepath.Join(filepath.Dir(commands), "started"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			swapBinarySeams(t, true, step.active, func(context.Context, *container.Client) error { return nil })
+			oldConnect, oldHolder := connectStartedChatParticipantFn, startHolderUnitFn
+			t.Cleanup(func() {
+				connectStartedChatParticipantFn, startHolderUnitFn = oldConnect, oldHolder
+			})
+			var events []string
+			connectStartedChatParticipantFn = func(_ context.Context, box *agentbox.Config, _ io.Writer) {
+				if box.Name != cfg.Name || box.Space != cfg.Space {
+					t.Fatalf("connect addressed %s/%s, want %s/%s", box.Space, box.Name, cfg.Space, cfg.Name)
+				}
+				if _, err := os.Stat(filepath.Join(filepath.Dir(commands), "started")); err != nil {
+					t.Fatalf("chat connected before container start: %v", err)
+				}
+				events = append(events, "connect")
+			}
+			reachedHolder := errors.New("holder reached")
+			startHolderUnitFn = func(context.Context, *container.Client, session.UnitSpec) error {
+				events = append(events, "holder")
+				return reachedHolder
+			}
+			_, err = ensureAgentSession(held(t.Context()), container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{})
+			if step.active && err != nil || !step.active && !errors.Is(err, reachedHolder) {
+				t.Fatalf("unexpected attach result: %v", err)
+			}
+			if !slices.Equal(events, step.want) {
+				t.Fatalf("attach order %v, want %v", events, step.want)
+			}
+		})
+	}
 }
 
 func recordStartFixtureStops(t *testing.T) *[]string {

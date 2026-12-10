@@ -608,6 +608,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return "", err
 			}
 		}
+		connectStartedChatParticipantFn(ctx, cfg, errw)
 		if !noAutoupdate {
 			if err := autoupdateAgentboxIfNeeded(ctx, c, name, cfg.Agent, updated); err != nil {
 				return "", fmt.Errorf("autoupdate %s: %w", name, err)

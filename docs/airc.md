@@ -234,7 +234,9 @@ and skips the live-grant preflight, so it is not a read-only probe.
 
 A box start, restart, recreate, rebuild or reconcile that starts or replaces
 an active enrolled participant connects its `space` client once, before its
-agent starts, with the same checks as `chat connect`. A recreation requested by
+agent starts, with the same checks as `chat connect`. This includes
+`box attach` or `box use` starting a missing or stopped container. Attaching
+again to a running container keeps that run's client. A recreation requested by
 `chat enroll --recreate` leaves connecting to its `--connect`. A failure leaves the box running and shows
 the reason and remedy once; only a room that did not answer adds `chat connect
 BOX`. An explicit disconnect lasts until the box's next start. `box copy` of an

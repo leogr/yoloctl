@@ -40,7 +40,8 @@ to confirm it.
 ## After a restart
 
 yoloctl connects `space` when an enrolled box starts, recreates or is
-rebuilt; if it could not, the start says why and what to run. Claude and Codex
+rebuilt, including when attach or use starts a missing or stopped container.
+If the connect fails, the start says why and what to run. Claude and Codex
 then arm their listener as the `airc` skill says. In managed OpenCode, call
 `airc_listen_here` once in a normal turn of the conversation that should
 receive mentions. When the box resumes that same conversation after a restart

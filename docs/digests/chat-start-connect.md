@@ -1,7 +1,8 @@
 # Chat connect at box start, and chat on box copy
 
-Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes. Unit tests only; no live
-run is recorded here.
+Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying
+changes. Attach startup ordering checked in the P2 change based on
+`8041c3aa` with CLI fixtures.
 
 [FACT] After `box start`, `box restart`, `box recreate` or `box reconcile
 --rebuild` starts a box, and before its autoupdate and agent session, the start
@@ -11,6 +12,11 @@ same; a no-op or forwards-only change does not, nor does a recreation a chat
 command requested, which connects only when asked. The already-running no-op returns before it. The room server, a revoked member and
 a box outside the room have nothing to connect. Outside the native controller
 it does nothing. [1](#source-1) [2](#source-2) [3](#source-3) [13](#source-13)
+
+[FACT] Attach and use share `ensureAgentSession`. When it starts a missing or
+stopped container, it calls the same connect before the first holder launch.
+A holder-only launch and a second attach keep the running container's client.
+[15](#source-15) [16](#source-16)
 
 [FACT] The connect shares the explicit `chat connect` path: migration check,
 declaration ID, running container, expected run, live binds, server status
@@ -58,3 +64,5 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
 13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L886-L895) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L338) — `ChatClientPaths`.
+15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L572-L624) — fresh container branches call connect before holder launch; the living holder returns at L352–L359.
+16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L198) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
