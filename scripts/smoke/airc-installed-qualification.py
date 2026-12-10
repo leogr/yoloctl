@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Exercise the v0.5.0 chat data migration in a fresh, disposable space."""
+
+import argparse
+import errno
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import pty
+import re
+import runpy
+import shlex
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+import uuid
+
+
+REPO = Path(__file__).resolve().parents[2]
+RELEASE = 'v0.5.0'
+ASSET = 'yoloctl-linux-amd64.tar.gz'
+RELEASE_URL = f'https://github.com/leogr/yoloctl/releases/download/{RELEASE}'
+RELEASE_SHA256 = '4b675f43a1ed4700e2e8bb96fe5fb2285e05d6f0caa86b06882a8ba48f42da41'
+OLD_AIRC = '9a7953bb5e417974ae3a9300bda3853666d341c8'
+LEGACY_MEMBER = '/run/yoloctl/chat/member'
+LEGACY_STORE = '/home/sandbox/.local/state/airc'
+MEMBER = '/var/lib/yoloctl/box-data/chat-member'
+STORE = '/var/lib/yoloctl/box-data/airc'
+BOXES = {'qual-claude': 'claude', 'qual-codex': 'codex'}
+VM_PROMPT = re.compile(rb'Recreate VM [a-z0-9-]+ now(?: to match this build)?\?')
+CHAT_PROMPT = b'Move the chat data and replace the listed containers once?'
+PROMPT_END = b'[y/N]:'
+ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]')
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def note(message):
+    print(message, flush=True)
+
+
+def output(argv, env=None):
+    result = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(f'{shlex.join(argv[:3])} exited {result.returncode}\n{result.stderr.strip()}')
+    return result.stdout.strip()
+
+
+def drive_upgrade(argv, env, accept):
+    """Answer only the two known prompts, after they actually appear on a PTY."""
+    master, slave = pty.openpty()
+    process = None
+    answered = set()
+    pending = b''
+    try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 36, 200, 0, 0))
+        process = subprocess.Popen(argv, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+    finally:
+        os.close(slave)
+        if process is None:
+            os.close(master)
+    try:
+        while True:
+            try:
+                chunk = os.read(master, 8192)
+            except OSError as err:
+                if err.errno != errno.EIO:  # Linux PTY EOF after the slave closes.
+                    raise
+                break
+            if not chunk:
+                break
+            print(chunk.decode('utf-8', 'replace'), end='', flush=True)
+            pending += chunk
+            while PROMPT_END in pending:
+                before, pending = pending.split(PROMPT_END, 1)
+                question = ANSI.sub(b'', before).split(b'\n')[-1]
+                if CHAT_PROMPT in question:
+                    kind, answer = 'chat', b'y\n' if accept else b'n\n'
+                elif VM_PROMPT.search(question):
+                    kind, answer = 'vm', b'y\n'
+                else:
+                    raise RuntimeError(f'unexpected upgrade prompt: {question.decode(errors="replace")}')
+                require(kind not in answered, f'repeated {kind} consent prompt')
+                answered.add(kind)
+                os.write(master, answer)
+            # Keep the unfinished line, including a prompt split across PTY reads.
+            pending = pending.rsplit(b'\n', 1)[-1]
+        require(process.wait() == 0, 'space upgrade failed; see its terminal transcript')
+        require('chat' in answered, 'upgrade never asked for chat data consent')
+        return answered
+    finally:
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        os.close(master)
+
+
+class Qualification:
+    def __init__(self, root, backend):
+        self.root = root
+        self.backend = backend
+        self.space = 'dmq-' + uuid.uuid4().hex[:8]
+        self.marker = 'installed-qualification-' + self.space
+        self.home = root / 'yoloctl'
+        self.bootstrap = self.home / 'spaces' / self.space / 'space.yaml'
+        self.env = {name: value for name, value in os.environ.items()
+                    if name in {'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
+                                'http_proxy', 'https_proxy', 'no_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR'}}
+        self.env.update(HOME=str(root / 'user'), SHELL='/bin/false', YOLOCTL_HOME=str(self.home),
+                        XDG_CONFIG_HOME=str(root / 'config'), XDG_CACHE_HOME=str(root / 'cache'),
+                        XDG_DATA_HOME=str(root / 'data'), XDG_STATE_HOME=str(root / 'state'),
+                        LIMA_HOME=str(self.home / 'lima'), NO_COLOR='1')
+        for key in ('HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME'):
+            Path(self.env[key]).mkdir()
+        self.workdir = root / 'project'
+        self.workdir.mkdir()
+        airc_fixture = runpy.run_path(str(Path(__file__).with_name('airc-runtime.py')))
+        self.confirmed = airc_fixture['confirmed']
+        self.shared_msgid = airc_fixture['shared_msgid']
+        self.baseline = root / 'release-bin' / 'yoloctl'
+        self.candidate = None
+        self.old_bundle = None
+        self.new_bundle = None
+
+    def run(self, binary, *args):
+        return output([str(binary), *args], self.env)
+
+    def version(self, binary):
+        result = json.loads(self.run(binary, 'version', '--json'))
+        require(Path(result['config_root']) == self.home and Path(result['cache_root']) == self.home / 'cache',
+                'CLI did not select the owned fixture home and cache')
+        require(result.get('bundle'), 'CLI lacks a controller bundle identity')
+        return result
+
+    def install_release(self):
+        note(f'Installing released yoloctl {RELEASE} into the fixture')
+        for filename in (ASSET, 'SHA256SUMS'):
+            output(['curl', '--fail', '--silent', '--show-error', '--location', '--output',
+                    str(self.root / filename), f'{RELEASE_URL}/{filename}'], self.env)
+        sums = (self.root / 'SHA256SUMS').read_text().splitlines()
+        expected = [line.split()[0] for line in sums if line.split()[-1:] == [ASSET]]
+        require(expected == [RELEASE_SHA256], 'v0.5.0 release checksum manifest differs from the pinned checksum')
+        with (self.root / ASSET).open('rb') as archive:
+            require(hashlib.file_digest(archive, 'sha256').hexdigest() == RELEASE_SHA256,
+                    'v0.5.0 release archive checksum mismatch')
+        output(['tar', '-xzf', str(self.root / ASSET), '-C', str(self.root)])
+        extracted = self.root / ASSET.removesuffix('.tar.gz') / 'yoloctl'
+        self.run(extracted, 'install', '--bin-dir', str(self.baseline.parent), '--yes')
+        old = self.version(self.baseline)
+        require(old['channel'] == 'release' and old['yoloctl'] == RELEASE, 'installed CLI is not released v0.5.0')
+        self.old_bundle = old['bundle']
+        note(f'Released controller bundle {self.old_bundle}, archive SHA-256 {RELEASE_SHA256}')
+
+    def build_candidate(self, binary):
+        revision = output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'])
+        require(not output(['git', '-C', str(REPO), 'status', '--porcelain', '--untracked-files=no']),
+                'commit candidate changes before running qualification')
+        pin = json.loads((REPO / 'internal/aircrelease/manifest.json').read_text())
+        note(f'Candidate checkout {revision}; AIRC {pin["release"]} {pin["revision"]}')
+        if binary:
+            self.candidate = binary.resolve(strict=True)
+        else:
+            source = self.root / 'candidate-src'
+            source.mkdir()
+            archive = self.root / 'candidate.tar'
+            output(['git', '-C', str(REPO), 'archive', '--output', str(archive), revision])
+            output(['tar', '-xf', str(archive), '-C', str(source)])
+            archive.unlink()
+            note('Building candidate and matching Linux companions in the fixture')
+            build_env = {name: value for name, value in os.environ.items() if not name.startswith('YOLOCTL_')}
+            for name in ('YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME'):
+                build_env[name] = self.env[name]
+            build_env['GOCACHE'] = str(self.root / 'go-cache')
+            subprocess.run(['make', 'build', f'VERSION=qualification-{revision[:12]}'], cwd=source,
+                           env=build_env, stdin=subprocess.DEVNULL, check=True)
+            self.candidate = source / 'bin/yoloctl'
+        self.new_bundle = self.version(self.candidate)['bundle']
+        note(f'Candidate controller bundle {self.new_bundle}')
+        return pin['revision']
+
+    def box(self, binary, action, box, *args):
+        return self.run(binary, 'box', action, box, '--space', self.space, *args)
+
+    def guest(self, binary, box, *args):
+        return self.box(binary, 'exec', box, '--', *args)
+
+    def vm(self, binary, *args):
+        return self.run(binary, 'space', 'ssh', self.space, '--root', '--', *args)
+
+    def chat(self, binary, *args):
+        return self.run(binary, 'chat', *args, '--space', self.space)
+
+    def room(self, binary):
+        observed = json.loads(self.chat(binary, 'status', '--json'))
+        require(observed['server_ready'], 'managed room is not ready')
+        return observed['room']
+
+    def members(self, room):
+        members = {m['name']: (m['id'], m['box_id']) for m in room['members'] if not m.get('revoked')}
+        require(set(members) == set(BOXES), 'unexpected active members in fixture room')
+        return members
+
+    def runtime(self, binary, box, agent):
+        info = json.loads(self.box(binary, 'inspect', box, '--json'))
+        require(info['identity']['agent'] == agent and info['runtime']['running'], f'{box} is not a running {agent} box')
+        identity = self.vm(binary, 'nerdctl', 'inspect', '--format', '{{.Id}}', box)
+        require(re.fullmatch(r'[0-9a-f]{64}', identity), f'{box} has no full container ID')
+        binds = info['runtime']['mounts']
+        mounts = {m['destination']: (PurePosixPath(m['source']), m['read_only']) for m in binds}
+        require(len(mounts) == len(binds), f'{box} has duplicate mount targets')
+        return identity, mounts
+
+    def history(self, binary, markers):
+        exported = self.chat(binary, 'export', '--channel', '#space', '--format', 'jsonl', '--output', '-')
+        records = [json.loads(line) for line in exported.splitlines()]
+        selected = {}
+        for text, reference in markers.items():
+            match = [row for row in records if row['text'] == text]
+            require(len(match) == 1 and match[0]['id'] in (reference, self.shared_msgid(reference)),
+                    f'history did not keep the exact reference for {text}')
+            selected[text] = match[0]
+        return selected
+
+    def upgrade(self, accept):
+        note('Accepting migration in the terminal fixture' if accept else 'Declining chat data consent first')
+        return drive_upgrade([str(self.candidate), 'space', 'upgrade', self.space], self.env, accept)
+
+    def selected_binary(self):
+        selected = re.search(r'^bundle:\s*[\"\']?([^\s\"\']+)', self.bootstrap.read_text(), re.MULTILINE)
+        require(selected and selected[1] in (self.old_bundle, self.new_bundle), 'unexpected controller in fixture bootstrap')
+        return self.baseline if selected[1] == self.old_bundle else self.candidate
+
+    def qualify(self, revision):
+        require(self.old_bundle != self.new_bundle, 'release and candidate selected the same controller build')
+        note('Creating the disposable release space and its managed room')
+        self.run(self.baseline, 'space', 'create', self.space, '--backend', self.backend, '--account', 'trial',
+                 '--workdir', str(self.workdir), '--memory', '4GiB', '--cpus', '4')
+        self.chat(self.baseline, 'ensure', '--human', 'qualification')
+        old_boot = self.vm(self.baseline, 'cat', '/proc/sys/kernel/random/boot_id')
+        prior = {}
+        markers = {}
+        receipts = {}
+        for box, agent in BOXES.items():
+            note(f'Creating and enrolling {box} with the release')
+            self.box(self.baseline, 'create', box, '--agent', agent, '--account', 'trial', '--features', 'yolo.chat.skill',
+                     '--manifest-only', '--no-attach', '--no-autoupdate')
+            self.chat(self.baseline, 'enroll', box, '--recreate', '--connect')
+            require(self.guest(self.baseline, box, 'cat', '/usr/local/share/airc/revision') == OLD_AIRC,
+                    f'{box} did not install the released AIRC pin')
+            identity, mounts = self.runtime(self.baseline, box, agent)
+            source, readonly = mounts[LEGACY_MEMBER]
+            require(readonly and MEMBER not in mounts and STORE not in mounts, f'{box} lacks its original legacy bind')
+            self.guest(self.baseline, box, 'sh', '-eu', '-c', 'test "$YOLOCTL_CHAT_CONFIG" = "$1/client.toml"; '
+                       'printf %s "$3" > "$2/qualification-marker"', 'probe', LEGACY_MEMBER, LEGACY_STORE, self.marker)
+            text = self.marker + ' ' + agent
+            markers[text], receipts[box] = self.confirmed(self.guest(self.baseline, box, 'airc', 'send', 'space', '#space', text), '#space')
+            require(f'send={receipts[box]} ' in self.guest(self.baseline, box, 'airc', 'status', 'space'),
+                    f'{box} did not record its baseline send in local state')
+            prior[box] = (identity, source)
+        old_room = self.room(self.baseline)
+        old_members = self.members(old_room)
+        before_history = self.history(self.baseline, markers)
+        note('PASS baseline: released boxes, legacy mounts and confirmed chat history')
+
+        prompts = self.upgrade(accept=False)
+        if self.backend == 'firecracker':
+            require('vm' in prompts, 'Firecracker upgrade never offered VM replacement')
+        # A controller-only upgrade can already have selected the candidate
+        # when the person declines the separate chat data consent.
+        declined = self.selected_binary()
+        require(self.vm(declined, 'cat', '/proc/sys/kernel/random/boot_id') == old_boot, 'decline replaced the VM')
+        for box, agent in BOXES.items():
+            identity, mounts = self.runtime(declined, box, agent)
+            require((identity, mounts[LEGACY_MEMBER][0]) == prior[box], f'decline replaced {box} or moved its old projection')
+            require(self.guest(declined, box, 'cat', LEGACY_STORE + '/qualification-marker') == self.marker,
+                    f'decline lost {box} container data')
+        require(self.members(self.room(declined)) == old_members, 'decline changed membership')
+        note('PASS decline: the VM, both containers, their member projections and local stores survived')
+
+        prompts = self.upgrade(accept=True)
+        require(self.selected_binary() == self.candidate, 'upgrade did not select the candidate controller')
+        if self.backend == 'firecracker':
+            require('vm' in prompts and self.vm(self.candidate, 'cat', '/proc/sys/kernel/random/boot_id') != old_boot,
+                    'Firecracker qualification did not replace the VM')
+        new_room = self.room(self.candidate)
+        require(new_room['id'] == old_room['id'] and new_room['disk_id'] == old_room['disk_id'] and
+                self.members(new_room) == old_members, 'room, disk or immutable membership changed')
+        if self.backend == 'firecracker':
+            require(new_room.get('backend') in ('firecracker-service', 'vm-service'),
+                    'upgraded Firecracker room did not switch to the VM chat service')
+        for box, agent in BOXES.items():
+            self.check_replacement(box, agent, prior[box], revision, receipts[box])
+        require(self.history(self.candidate, markers) == before_history, 'chat history changed across migration')
+        if new_room.get('backend'):
+            backup = next(iter(prior.values()))[1].parents[1] / 'pre-service-backup.tar'
+            self.vm(self.candidate, 'test', '-s', str(backup))
+            note('PASS service: pre-migration native backup exists')
+        note('PASS upgrade: both boxes were recreated, member IDs and message references survived')
+        note('PASS stores: fresh client state, exact RO/RW binds and automatic named connections')
+
+    def check_replacement(self, box, agent, before, revision, send_token):
+        identity, mounts = self.runtime(self.candidate, box, agent)
+        old_identity, old_source = before
+        require(identity != old_identity and LEGACY_MEMBER not in mounts, f'{box} did not replace its legacy runtime')
+        disk = old_source.parents[3]
+        require(mounts.get(MEMBER) == (disk / 'box-data' / box / 'chat-member', True) and
+                mounts.get(STORE) == (disk / 'box-data' / box / 'airc', False), f'{box} has incorrect native data binds')
+        self.vm(self.candidate, 'test', '!', '-e', str(old_source))
+        require(self.guest(self.candidate, box, 'cat', '/usr/local/share/airc/revision') == revision,
+                f'{box} did not install the candidate checkout AIRC pin')
+        # Probe before sending or connecting any named client on the candidate.
+        status = self.guest(self.candidate, box, 'airc', 'status', 'space')
+        mounted_status = self.guest(self.candidate, box, 'airc', '--state-dir', STORE, 'status', 'space')
+        require(status.startswith('connected;') and mounted_status.startswith('connected;') and
+                status.split('; unread=', 1)[0] == mounted_status.split('; unread=', 1)[0] and
+                f'send={send_token} ' not in status,
+                f'{box} is not automatically connected with fresh local state')
+        self.guest(self.candidate, box, 'sh', '-eu', '-c', '''
+test "$YOLOCTL_CHAT_CONFIG" = "$1/client.toml"
+test -r "$YOLOCTL_CHAT_CONFIG"
+test -r "$1/token"
+test ! -e "$2/qualification-marker"
+test ! -e "$3/qualification-marker"
+awk -v member="$1" -v store="$2" '
+$5 == member && $6 ~ /(^|,)ro(,|$)/ { ro++ }
+$5 == store && $6 ~ /(^|,)rw(,|$)/ { rw++ }
+END { exit !(ro == 1 && rw == 1) }
+' /proc/self/mountinfo
+printf '%s' probe > "$2/qualification-write"
+test "$(cat "$2/qualification-write")" = probe
+''', 'probe', MEMBER, STORE, LEGACY_STORE)
+
+    def cleanup(self):
+        # The released create publishes ownership before allocating a disk or
+        # booting a VM. A failure before that leaves only owned local files.
+        if self.bootstrap.exists():
+            # The installer and both companions are still in the owned root.
+            # Prefer the build actually selected after the last operation.
+            try:
+                binary = self.selected_binary()
+            except (OSError, RuntimeError):
+                binary = self.candidate
+            argv = [str(binary), 'space', 'destroy', self.space, '--force']
+            try:
+                output(argv, self.env)
+                require(not self.bootstrap.exists(), 'fixture bootstrap remains')
+            except (OSError, RuntimeError) as err:
+                overrides = [f'{key}={value}' for key, value in self.env.items()
+                             if key in {'HOME', 'YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
+                                        'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME', 'PATH'}]
+                raise RuntimeError(f'cleanup failed; retained fixture at {self.root}: {err}\n'
+                                   f'Retry: {shlex.join(["env", "-i", *overrides, *argv])}') from err
+        shutil.rmtree(self.root)
+        note('PASS cleanup: disposable fixture removed')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--backend', choices=['firecracker', 'lima'], default='firecracker')
+    parser.add_argument('--yoloctl', type=Path, help='candidate host binary built from this checkout, with its companions')
+    args = parser.parse_args()
+    require(platform.system() == 'Linux' and platform.machine() == 'x86_64', 'run on the Linux amd64 host')
+    require('OPENSHELL_SANDBOX' not in os.environ, 'run on the host outside an OpenShell box')
+    if args.backend == 'firecracker':
+        require(os.access('/dev/kvm', os.R_OK | os.W_OK), 'Firecracker needs readable and writable /dev/kvm on the host')
+    else:
+        require(shutil.which('limactl') and shutil.which('ssh'), 'Lima needs limactl and ssh on PATH')
+
+    def interrupted(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, interrupted)
+    started = time.monotonic()
+    root = Path(tempfile.mkdtemp(prefix='dmq.', dir='/tmp')).resolve()
+    fixture = None
+    try:
+        fixture = Qualification(root, args.backend)
+        note(f'Owned fixture: {root}, space {fixture.space}, backend {fixture.backend}')
+        fixture.install_release()
+        fixture.qualify(fixture.build_candidate(args.yoloctl))
+    finally:
+        if fixture is None:
+            shutil.rmtree(root)
+        else:
+            fixture.cleanup()
+    note(f'PASS installed chat data qualification ({time.monotonic() - started:.0f} seconds including cleanup)')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError) as err:
+        raise SystemExit(f'FAIL: {err}') from err

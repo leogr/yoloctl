@@ -4,6 +4,16 @@ the same home. Never reuse a real space's home as a smoke fixture.
 
 # Live-VM smoke tests
 
+## Installed chat data migration
+
+On a Linux amd64 host, run `python3 -B scripts/smoke/airc-installed-qualification.py`
+from a clean candidate checkout. It installs verified v0.5.0 in a private fixture,
+builds the candidate, and checks consent, recreation, history, member identity,
+data binds and automatic chat connection in a disposable space. It destroys
+the fixture automatically and prints a recovery command if cleanup fails.
+Firecracker is the default. Use `--backend lima` to exercise Lima, or supply
+`--yoloctl` with an already built candidate and its matching guest companions.
+
 ## macOS vmshare unit verification
 
 From a host-owned checkout/worktree of the candidate on macOS, run:
