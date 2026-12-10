@@ -6,13 +6,18 @@ the same home. Never reuse a real space's home as a smoke fixture.
 
 ## Installed chat data migration
 
-On a Linux amd64 host, run `python3 -B scripts/smoke/airc-installed-qualification.py`
-from a clean candidate checkout. It installs verified v0.5.0 in a private fixture,
-builds the candidate, and checks consent, recreation, history, member identity,
-data binds and automatic chat connection in a disposable space. It destroys
-the fixture automatically and prints a recovery command if cleanup fails.
-Firecracker is the default. Use `--backend lima` to exercise Lima, or supply
-`--yoloctl` with an already built candidate and its matching guest companions.
+On a Linux amd64 host with usable KVM, run
+`python3 -B scripts/smoke/airc-installed-qualification.py`
+from a clean candidate checkout. It installs verified v0.5.0 in a private
+Firecracker fixture and builds the candidate from that checkout's Git
+archive. It checks consent, recreation, history, member identity, data binds
+and automatic chat connection in the disposable space. It verifies both
+running server binaries against their pinned AIRC archives and reads the
+released, upgraded and backed-up room schemas. It destroys the fixture
+automatically and prints a recovery command if cleanup fails.
+
+Lima qualification is pending a fixture that proves the room is running
+before the migrated participants attempt their automatic connection.
 
 ## macOS vmshare unit verification
 

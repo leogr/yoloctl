@@ -15,8 +15,10 @@ import runpy
 import shlex
 import shutil
 import signal
+import sqlite3
 import struct
 import subprocess
+import tarfile
 import tempfile
 import termios
 import time
@@ -28,7 +30,17 @@ RELEASE = 'v0.5.0'
 ASSET = 'yoloctl-linux-amd64.tar.gz'
 RELEASE_URL = f'https://github.com/leogr/yoloctl/releases/download/{RELEASE}'
 RELEASE_SHA256 = '4b675f43a1ed4700e2e8bb96fe5fb2285e05d6f0caa86b06882a8ba48f42da41'
-OLD_AIRC = '9a7953bb5e417974ae3a9300bda3853666d341c8'
+RELEASED_AIRC = {
+    # Embedded in v0.5.0's internal/features/airc-source/manifest.json.
+    'release': 'v0.1.3',
+    'revision': '9a7953bb5e417974ae3a9300bda3853666d341c8',
+    'assets': {'amd64': {
+        'url': 'https://github.com/leogr/airc/releases/download/v0.1.3/airc-linux-amd64.tar.gz',
+        'sha256': '479930c013675092fc9f29d96b1a2ac9f0266b8747355b6165c9347188b494f1',
+    }},
+}
+AIRC_SCHEMAS = {'v0.1.3': 4, 'v0.4.0-rc.2': 7, 'v0.4.0-rc.3': 8}
+AIRC_DB = 'airc.sqlite3'
 LEGACY_MEMBER = '/run/yoloctl/chat/member'
 LEGACY_STORE = '/home/sandbox/.local/state/airc'
 MEMBER = '/var/lib/yoloctl/box-data/chat-member'
@@ -54,6 +66,33 @@ def output(argv, env=None):
     if result.returncode:
         raise RuntimeError(f'{shlex.join(argv[:3])} exited {result.returncode}\n{result.stderr.strip()}')
     return result.stdout.strip()
+
+
+def archive_file(archive, name, optional=False):
+    matching = [member for member in archive.getmembers() if PurePosixPath(member.name) == name]
+    if optional and not matching:
+        return None
+    require(len(matching) == 1 and matching[0].isfile(), f'archive lacks one regular {name}')
+    return archive.extractfile(matching[0])
+
+
+def room_schema(archive_path, base, scratch):
+    # Keep committed WAL pages that the daemon has not checkpointed yet.
+    # SQLite rebuilds the shared-memory index next to the private copy.
+    with tempfile.TemporaryDirectory(dir=scratch) as private:
+        directory = Path(private)
+        with tarfile.open(archive_path) as archive:
+            for name in (AIRC_DB, AIRC_DB + '-wal'):
+                body = archive_file(archive, base / name, optional=(name != AIRC_DB))
+                if body is not None:
+                    with body, (directory / name).open('wb') as copied:
+                        shutil.copyfileobj(body, copied)
+        uri = (directory / AIRC_DB).as_uri() + '?mode=ro'
+        connection = sqlite3.connect(uri, uri=True)
+        try:
+            return connection.execute('PRAGMA user_version').fetchone()[0]
+        finally:
+            connection.close()
 
 
 def drive_upgrade(argv, env, accept):
@@ -109,9 +148,8 @@ def drive_upgrade(argv, env, accept):
 
 
 class Qualification:
-    def __init__(self, root, backend):
+    def __init__(self, root):
         self.root = root
-        self.backend = backend
         self.space = 'dmq-' + uuid.uuid4().hex[:8]
         self.marker = 'installed-qualification-' + self.space
         self.home = root / 'yoloctl'
@@ -164,32 +202,81 @@ class Qualification:
         self.old_bundle = old['bundle']
         note(f'Released controller bundle {self.old_bundle}, archive SHA-256 {RELEASE_SHA256}')
 
-    def build_candidate(self, binary):
+    def build_candidate(self):
         revision = output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'])
         require(not output(['git', '-C', str(REPO), 'status', '--porcelain', '--untracked-files=no']),
                 'commit candidate changes before running qualification')
-        pin = json.loads((REPO / 'internal/aircrelease/manifest.json').read_text())
+        source = self.root / 'candidate-src'
+        source.mkdir()
+        archive = self.root / 'candidate.tar'
+        output(['git', '-C', str(REPO), 'archive', '--output', str(archive), revision])
+        output(['tar', '-xf', str(archive), '-C', str(source)])
+        archive.unlink()
+        pin = json.loads((source / 'internal/aircrelease/manifest.json').read_text())
         note(f'Candidate checkout {revision}; AIRC {pin["release"]} {pin["revision"]}')
-        if binary:
-            self.candidate = binary.resolve(strict=True)
-        else:
-            source = self.root / 'candidate-src'
-            source.mkdir()
-            archive = self.root / 'candidate.tar'
-            output(['git', '-C', str(REPO), 'archive', '--output', str(archive), revision])
-            output(['tar', '-xf', str(archive), '-C', str(source)])
-            archive.unlink()
-            note('Building candidate and matching Linux companions in the fixture')
-            build_env = {name: value for name, value in os.environ.items() if not name.startswith('YOLOCTL_')}
-            for name in ('YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME'):
-                build_env[name] = self.env[name]
-            build_env['GOCACHE'] = str(self.root / 'go-cache')
-            subprocess.run(['make', 'build', f'VERSION=qualification-{revision[:12]}'], cwd=source,
-                           env=build_env, stdin=subprocess.DEVNULL, check=True)
-            self.candidate = source / 'bin/yoloctl'
+        note('Building candidate and matching Linux companions in the fixture')
+        build_env = {name: value for name, value in os.environ.items() if not name.startswith('YOLOCTL_')}
+        for name in ('YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME'):
+            build_env[name] = self.env[name]
+        build_env['GOCACHE'] = str(self.root / 'go-cache')
+        subprocess.run(['make', 'build', f'VERSION=qualification-{revision[:12]}'], cwd=source,
+                       env=build_env, stdin=subprocess.DEVNULL, check=True)
+        self.candidate = source / 'bin/yoloctl'
         self.new_bundle = self.version(self.candidate)['bundle']
         note(f'Candidate controller bundle {self.new_bundle}')
-        return pin['revision']
+        return pin
+
+    def pinned_daemon(self, pin):
+        asset = pin['assets']['amd64']
+        path = self.root / f'airc-{pin["release"]}-amd64.tar.gz'
+        output(['curl', '--fail', '--silent', '--show-error', '--location', '--output',
+                str(path), asset['url']], self.env)
+        with path.open('rb') as raw:
+            require(hashlib.file_digest(raw, 'sha256').hexdigest() == asset['sha256'],
+                    f'{pin["release"]} AIRC archive checksum mismatch')
+        with tarfile.open(path) as archive, archive_file(archive, PurePosixPath('bin/aircd')) as executable:
+            return hashlib.file_digest(executable, 'sha256').hexdigest()
+
+    def vm_capture(self, binary, path, *args):
+        argv = [str(binary), 'space', 'ssh', self.space, '--root', '--', *args]
+        with path.open('wb') as captured:
+            result = subprocess.run(argv, env=self.env, stdin=subprocess.DEVNULL, stdout=captured, stderr=subprocess.PIPE)
+        if result.returncode:
+            message = result.stderr.decode(errors='replace').strip()
+            raise RuntimeError(f'VM capture of {path.name} exited {result.returncode}\n{message}')
+
+    def check_daemon(self, binary, pin, digest, data, stage):
+        # The disposable VM runs one room. Match the live executable,
+        # including the VM service's /airc-program bind, and its serve subcommand.
+        observed = self.vm(binary, 'sh', '-eu', '-c', r"""
+for proc in /proc/[0-9]*; do
+    exe=$(readlink "$proc/exe") || continue
+    case "$exe" in
+        */aircd|*/airc-program|*/aircd' (deleted)'|*/airc-program' (deleted)')
+            role=$(tr '\000' '\n' < "$proc/cmdline" | sed -n '2p')
+            if [ "$role" = serve ]; then
+                sha256sum "$proc/exe"
+            fi
+            ;;
+    esac
+done
+""")
+        require(len(observed.splitlines()) == 1 and observed.split()[0] == digest,
+                f'{stage} running daemon does not match the verified {pin["release"]} archive')
+        captured = self.root / f'room-{stage}.tar'
+        self.vm_capture(binary, captured, 'sh', '-eu', '-c', """
+cd "$1"
+set -- airc.sqlite3
+if [ -f airc.sqlite3-wal ]; then
+    set -- "$@" airc.sqlite3-wal
+fi
+exec tar -cf - "$@"
+""", 'database', str(data))
+        schema = room_schema(captured, PurePosixPath('.'), self.root)
+        require(schema == AIRC_SCHEMAS[pin['release']],
+                f'{stage} room schema {schema} does not match {pin["release"]}')
+        note(f'PASS service {stage}: {pin["release"]} {pin["revision"]}; aircd SHA-256 {digest}; schema {schema}')
+        return schema
 
     def box(self, binary, action, box, *args):
         return self.run(binary, 'box', action, box, '--space', self.space, *args)
@@ -243,10 +330,13 @@ class Qualification:
         require(selected and selected[1] in (self.old_bundle, self.new_bundle), 'unexpected controller in fixture bootstrap')
         return self.baseline if selected[1] == self.old_bundle else self.candidate
 
-    def qualify(self, revision):
+    def qualify(self, pin):
+        require(pin['release'] in AIRC_SCHEMAS, f'room schema for {pin["release"]} has no fixture expectation')
+        before_daemon = self.pinned_daemon(RELEASED_AIRC)
+        after_daemon = self.pinned_daemon(pin)
         require(self.old_bundle != self.new_bundle, 'release and candidate selected the same controller build')
         note('Creating the disposable release space and its managed room')
-        self.run(self.baseline, 'space', 'create', self.space, '--backend', self.backend, '--account', 'trial',
+        self.run(self.baseline, 'space', 'create', self.space, '--backend', 'firecracker', '--account', 'trial',
                  '--workdir', str(self.workdir), '--memory', '4GiB', '--cpus', '4')
         self.chat(self.baseline, 'ensure', '--human', 'qualification')
         old_boot = self.vm(self.baseline, 'cat', '/proc/sys/kernel/random/boot_id')
@@ -258,7 +348,7 @@ class Qualification:
             self.box(self.baseline, 'create', box, '--agent', agent, '--account', 'trial', '--features', 'yolo.chat.skill',
                      '--manifest-only', '--no-attach', '--no-autoupdate')
             self.chat(self.baseline, 'enroll', box, '--recreate', '--connect')
-            require(self.guest(self.baseline, box, 'cat', '/usr/local/share/airc/revision') == OLD_AIRC,
+            require(self.guest(self.baseline, box, 'cat', '/usr/local/share/airc/revision') == RELEASED_AIRC['revision'],
                     f'{box} did not install the released AIRC pin')
             identity, mounts = self.runtime(self.baseline, box, agent)
             source, readonly = mounts[LEGACY_MEMBER]
@@ -273,13 +363,13 @@ class Qualification:
         old_room = self.room(self.baseline)
         old_members = self.members(old_room)
         before_history = self.history(self.baseline, markers)
+        room_dir = next(iter(prior.values()))[1].parents[1]
+        data = room_dir / 'server' / 'data'
+        old_schema = self.check_daemon(self.baseline, RELEASED_AIRC, before_daemon, data, 'before')
         note('PASS baseline: released boxes, legacy mounts and confirmed chat history')
 
         prompts = self.upgrade(accept=False)
-        if self.backend == 'firecracker':
-            require('vm' in prompts, 'Firecracker upgrade never offered VM replacement')
-        # A controller-only upgrade can already have selected the candidate
-        # when the person declines the separate chat data consent.
+        require('vm' in prompts, 'Firecracker upgrade never offered VM replacement')
         declined = self.selected_binary()
         require(self.vm(declined, 'cat', '/proc/sys/kernel/random/boot_id') == old_boot, 'decline replaced the VM')
         for box, agent in BOXES.items():
@@ -292,22 +382,22 @@ class Qualification:
 
         prompts = self.upgrade(accept=True)
         require(self.selected_binary() == self.candidate, 'upgrade did not select the candidate controller')
-        if self.backend == 'firecracker':
-            require('vm' in prompts and self.vm(self.candidate, 'cat', '/proc/sys/kernel/random/boot_id') != old_boot,
-                    'Firecracker qualification did not replace the VM')
+        require('vm' in prompts and self.vm(self.candidate, 'cat', '/proc/sys/kernel/random/boot_id') != old_boot,
+                'Firecracker qualification did not replace the VM')
         new_room = self.room(self.candidate)
         require(new_room['id'] == old_room['id'] and new_room['disk_id'] == old_room['disk_id'] and
                 self.members(new_room) == old_members, 'room, disk or immutable membership changed')
-        if self.backend == 'firecracker':
-            require(new_room.get('backend') in ('firecracker-service', 'vm-service'),
-                    'upgraded Firecracker room did not switch to the VM chat service')
+        require(new_room.get('backend') in ('firecracker-service', 'vm-service'),
+                'upgraded Firecracker room did not switch to the VM chat service')
+        self.check_daemon(self.candidate, pin, after_daemon, data, 'after')
+        backup = self.root / 'pre-service-backup.tar'
+        self.vm_capture(self.candidate, backup, 'cat', str(room_dir / backup.name))
+        backup_schema = room_schema(backup, PurePosixPath('chat', old_room['id'], 'data'), self.root)
+        require(backup_schema == old_schema, f'native backup schema {backup_schema} differs from released schema {old_schema}')
+        note(f'PASS backup: native pre-service backup retains schema {backup_schema}')
         for box, agent in BOXES.items():
-            self.check_replacement(box, agent, prior[box], revision, receipts[box])
+            self.check_replacement(box, agent, prior[box], pin['revision'], receipts[box])
         require(self.history(self.candidate, markers) == before_history, 'chat history changed across migration')
-        if new_room.get('backend'):
-            backup = next(iter(prior.values()))[1].parents[1] / 'pre-service-backup.tar'
-            self.vm(self.candidate, 'test', '-s', str(backup))
-            note('PASS service: pre-migration native backup exists')
         note('PASS upgrade: both boxes were recreated, member IDs and message references survived')
         note('PASS stores: fresh client state, exact RO/RW binds and automatic named connections')
 
@@ -369,15 +459,10 @@ test "$(cat "$2/qualification-write")" = probe
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--backend', choices=['firecracker', 'lima'], default='firecracker')
-    parser.add_argument('--yoloctl', type=Path, help='candidate host binary built from this checkout, with its companions')
-    args = parser.parse_args()
+    parser.parse_args()
     require(platform.system() == 'Linux' and platform.machine() == 'x86_64', 'run on the Linux amd64 host')
     require('OPENSHELL_SANDBOX' not in os.environ, 'run on the host outside an OpenShell box')
-    if args.backend == 'firecracker':
-        require(os.access('/dev/kvm', os.R_OK | os.W_OK), 'Firecracker needs readable and writable /dev/kvm on the host')
-    else:
-        require(shutil.which('limactl') and shutil.which('ssh'), 'Lima needs limactl and ssh on PATH')
+    require(os.access('/dev/kvm', os.R_OK | os.W_OK), 'Firecracker needs readable and writable /dev/kvm on the host')
 
     def interrupted(signum, _frame):
         raise SystemExit(128 + signum)
@@ -388,10 +473,10 @@ def main():
     root = Path(tempfile.mkdtemp(prefix='dmq.', dir='/tmp')).resolve()
     fixture = None
     try:
-        fixture = Qualification(root, args.backend)
-        note(f'Owned fixture: {root}, space {fixture.space}, backend {fixture.backend}')
+        fixture = Qualification(root)
+        note(f'Owned fixture: {root}, space {fixture.space}, backend firecracker')
         fixture.install_release()
-        fixture.qualify(fixture.build_candidate(args.yoloctl))
+        fixture.qualify(fixture.build_candidate())
     finally:
         if fixture is None:
             shutil.rmtree(root)
@@ -403,5 +488,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError) as err:
+    except (OSError, RuntimeError, subprocess.SubprocessError, sqlite3.Error, tarfile.TarError, ValueError, KeyError) as err:
         raise SystemExit(f'FAIL: {err}') from err
