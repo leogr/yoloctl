@@ -59,7 +59,7 @@ its severity. [7](#source-7)
 records after paging, so a page that holds only records does not end the read
 early. [8](#source-8)
 
-[FACT] The pinned AIRC v0.4.0-rc.2 lists both `system-messages` and
+[FACT] The pinned AIRC v0.4.0-rc.3 lists both `system-messages` and
 `system-local`; v0.3.0 lists only the first, and v0.2.0 neither.
 [10](#source-10) Nothing in yoloctl posts SYSTEM records yet. Opt-in
 real-AIRC tests (`YOLOCTL_TEST_AIRC_BIN_DIR`) cover, with a client that lists
@@ -79,6 +79,6 @@ reaching the view with origin `local`. [9](#source-9)
 7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1316; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L35 and L76.
 8. <a id="source-8"></a> [Export filter](../../cmd/yoloctl/chat_export.go#L308-L311) — `chatExportMessages`, used by `writeChatExport` and `writeChatExportZIP` in chat_export_zip.go. `TestChatExportLeavesSystemRecordsOut` in chat_activity_test.go L171 and `TestChatExportZIPVerifiesChannelAndFetchesOnlySelectedFiles` in chat_export_zip_test.go.
 9. <a id="source-9"></a> [Real AIRC](../../internal/chatstream/airc_system_integration_test.go#L16-L65) — `pairLists` (a test of what the server sends needs both programs to list the feature), `grantSystemPublisher`, `systemPublisher`; `TestRealAIRCSystemRecordsLiveAndOnAColdPage` (L71), `TestRealAIRCLocalSystemRecordsCarryTheirOrigin` (L117), `TestRealAIRCOptedInClientKeepsOrdinaryChat` (L160), `TestRealAIRCUnoptedStreamNeverReceivesSystemRecords` (L192).
-10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/af49a9587eaef682df893c23c2bcd1a9e8500d3c/src/lib.rs#L16-L48) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
+10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/lib.rs#L16-L49) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
 11. <a id="source-11"></a> [Capability query](../../internal/vmservice/chat.go#L109-L151) — `ChatClientSystemMessages`; an older init's refusals in service.go `unitRequestError` L237–L243; the init's answer in vmguest/units_linux.go L489–L496; `TestChatClientSystemMessagesAsksOnlyTheImagesInit` in chat_client_capability_test.go; on Lima `RunChatClient` runs vmwire `GuestBinary` (chat.go L157), the file the controller service runs (internal/controller/service.go L12).
-12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L138) — restores live connection capabilities before replacing the catalog and wire header.
+12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L139) — restores live connection capabilities before replacing the catalog and wire header.

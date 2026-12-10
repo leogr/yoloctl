@@ -316,14 +316,13 @@ account identities. Unknown nicknames are omitted; channel operators are not
 reported as IRC server operators.
 
 AIRC is a standalone project; yoloctl supplies optional packaging and confinement.
-The v0.3.0 server upgrades its SQLite database to schema 7 when it opens
-the room. The migration adds channel lifecycle state and stored system messages.
-A v0.2.0 server refuses schema 7. To preserve rollback, take a consistent room
-backup before its first open with v0.3.0 or later. Restoring the backup returns the
-room to that point. The selected v0.4.0-rc.2 keeps schema 7. See the
-[schema migration](digests/airc.md#source-27),
-[AIRC v0.3.0 release notes](https://github.com/leogr/airc/releases/tag/v0.3.0)
-and the [v0.4.0-rc.1 changelog](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/CHANGELOG.md#L3-L10).
+The selected v0.4.0-rc.3 server upgrades the room database to schema 8 and
+records the account's departure boundary for catch-up. Back up the room
+database and configuration consistently before starting it on the room for
+the first time. To roll back to an older daemon, restore the corresponding
+pre-upgrade backup. A daemon with an older schema refuses schema 8.
+[Schema migration](digests/airc.md#source-27) ·
+[AIRC upgrade notes](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/docs/operations.md#L30-L48)
 
 ## Participating agents and remote transport
 
@@ -640,16 +639,25 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected release (v0.4.0-rc.2, a pre-release, source `af49a958`) uses rustls-webpki 0.103.16
+The selected prerelease, v0.4.0-rc.3 (source `b057af44`), uses rustls-webpki 0.103.16
 and webpki-roots 1.0.10. Its TLS verifier rejects compromised emSign
 intermediate keys even when a configured CA permits the chain. Unrelated
 private CAs remain supported. See [CA and verifier evidence](digests/trust-stores.md).
 
-The new pin applies to future box image builds. Use
-`box reconcile BOX --rebuild` to update an existing box's image and recreate its
-container. For an existing Firecracker space, use
-`space recreate --update-vm-image` to update the guest's managed AIRC service
-binaries. See [VM image replacement](digests/vm-images.md).
+The pin applies to future box image builds. Before the new daemon starts,
+take the consistent pre-schema-8 backup described above. Once the box data
+mounts are available, use the consented `yoloctl space upgrade SPACE` for
+legacy enrolled boxes, including the coordinator. Review the planned
+container replacements and the one-time move to a fresh client store before
+confirming. After migration, use `yoloctl box reconcile BOX --rebuild` for
+binary-only updates to boxes already on the data mounts.
+
+For Firecracker, explicitly select the new VM image in the upgrade when the
+room needs updated service binaries. For Lima, select VM replacement in the
+upgrade so the new VM provisions a fresh chat service profile from this pin.
+The controller-only command deploys the controller. VM replacement installs
+the room's service binaries. See [VM image replacement](digests/vm-images.md)
+and [Lima chat provisioning](digests/lima-chat-service.md).
 
 To update the pin, choose a published AIRC release, check both architecture
 archives against its `SHA256SUMS` asset, and record the release tag, its source

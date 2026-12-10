@@ -1,6 +1,6 @@
 # Reviewed AIRC client and server contracts
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up contract at AIRC `b057af44ce3083c384c6b51627e29a7da8d63e2e`.
 
 [FACT] The manifest selects the packaged revision/checksum. Reviewed
 contracts do not establish installed support; probe actual binaries.
@@ -31,6 +31,14 @@ precede one write. Controls share sends' pending slot. Unconfirmed controls
 expire after ten seconds, become uncertain and quarantine join/part targets.
 Startup 403/474 preserves other channels; KICK quarantines without automatic rejoin.
 [2](#source-2) [3](#source-3)
+
+[FACT] The named client negotiates `airc.dev/catch-up` with `batch`. The
+server's retained counts start after the account's saved departure sequence.
+History tags fetched rows at or before that boundary with
+`airc.dev/catch-up-before`. The notice excludes DMs and can report incomplete
+retention. Recovered messages remain available through named read and show.
+`airc catch-up SESSION REPORT-ID` selects that notice's saved report across
+another reconnect. [27](#source-27) [28](#source-28)
 
 [FACT] Named clients/JSONL v2 negotiate multiline and correlate complete echoes;
 v2 exposes pending/later receipts and topic controls. v1 retains queued
@@ -128,7 +136,7 @@ confinement, decoded images or native UI.
 4. <a id="source-4"></a> [AIRC server](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/server/core.rs#L130-L422) — reload/status; presence L1820–1946; `store.rs:37–98` schema/addition.
 5. <a id="source-5"></a> [AIRC features](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/src/lib.rs#L14-L41) — `FEATURES`.
 6. <a id="source-6"></a> [Real server fixture](../../internal/managedchat/airc_channel_integration_test.go#L109) — `TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation`.
-7. <a id="source-7"></a> [Real client fixture](../../internal/chatstream/airc_channels_integration_test.go#L372) — `TestRealAIRCRunChannelsTopicHistoryAndACLRemoval`.
+7. <a id="source-7"></a> [Real client fixture](../../internal/chatstream/airc_channels_integration_test.go#L457) — `TestRealAIRCRunChannelsTopicHistoryAndACLRemoval`.
 8. <a id="source-8"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — release source commit and per-architecture archive checksums.
 9. <a id="source-9"></a> [Finite CLI](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/bin/airc.rs#L101-L195) — dispatch; `client.rs:1157–1327` HTTP/bounds; `config.rs:108–125` defaults.
 10. <a id="source-10"></a> [Artifact commit](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/server/core.rs#L2116-L2187) — access/metadata; `store.rs:150–179` transaction.
@@ -150,3 +158,5 @@ confinement, decoded images or native UI.
 
 25. <a id="source-25"></a> [AIRC app-server adapter](https://github.com/leogr/airc/blob/84ea507836e82ea0581180e794d289523788c373/src/bin/airc-codex/app_server.rs#L1) — endpoint/peer binding, newest-active-ID pagination (`route`), typed receipts and bounded reclassification.
 26. <a id="source-26"></a> [AIRC submission journal](https://github.com/leogr/airc/blob/8a6cfa5aff1daa7b9d63ce786b32bce8af17db32/src/bin/airc-codex/app_server/journal.rs#L1) — strict version-1 records, stable owner lock, descriptor-relative no-follow I/O and durable acceptance/replay protection.
+27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/docs/protocol.md#L396-L435) — capabilities, counts, exact boundary and fetched-row tag.
+28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/skills/airc/SKILL.md#L273-L281) — quiet fetched history, report lookup and channel-scoped show.

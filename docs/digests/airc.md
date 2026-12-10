@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Pre-release v0.4.0-rc.2 (source `af49a9587eaef682df893c23c2bcd1a9e8500d3c`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `b52ff712a5766efd111a5df0ba6895fb58e2527b` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Prerelease v0.4.0-rc.3 (source `b057af44ce3083c384c6b51627e29a7da8d63e2e`) and both archive hashes verified against the published `SHA256SUMS` and build proofs at yoloctl `8041c3aa` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -15,7 +15,7 @@ removed. After custom-feature lookup, either feature name fails with managed-roo
 `yolo.chat.skill` guidance, not an alias; custom features may reuse those names.
 [2](#source-2) [13](#source-13)
 
-[FACT] AIRC remains standalone: recipes fetch the published v0.4.0-rc.2 pre-release
+[FACT] Recipes fetch the published AIRC v0.4.0-rc.3 prerelease
 archive for the build architecture (`uname -m`), verified by its pinned SHA-256
 before extraction, not embedded source. A shebang heredoc bounds installer
 Dockerfile lines and shell arguments.
@@ -81,7 +81,8 @@ expanded mask. [16](#source-16)
 
 [FACT] The server upgrades its database in a transaction. Schema 3 marks
 multiline text, schema 4 adds staged attachments, schema 5 adds shared
-pins, schema 6 adds channel lifecycle state and schema 7 adds system messages.
+pins, schema 6 adds channel lifecycle state, schema 7 adds system messages and
+schema 8 adds account departure boundaries for catch-up.
 Older servers refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
 
 [FACT] Tests cover declarations, pins, recipes and removed names. The in-box
@@ -132,7 +133,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
-27. <a id="source-27"></a> [AIRC v0.3.0 store](https://github.com/leogr/airc/blob/79e72428a691beb627c8d18c85f12d07dc8cb22f/src/store.rs#L91-L131) — transactional schema upgrades through 7 and newer-schema refusal.
-28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L51) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L104-L111.
+27. <a id="source-27"></a> [Pinned AIRC store](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/store.rs#L93-L136) — transactional schema upgrades through 8 and newer-schema refusal.
+28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L51) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L107-L114.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L206-L292) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L284-L307) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.

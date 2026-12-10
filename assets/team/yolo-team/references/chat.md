@@ -50,6 +50,15 @@ keeps it from coming back. After changing models in the picker, send one
 normal prompt in this conversation. The next chat delivery uses its saved
 model.
 
+After reconnect, listen for new messages as usual. On a supporting room,
+AIRC can deliver one catch-up notice for retained channel activity. It may
+report incomplete history and it excludes DMs. A quiet reconnect can have
+no notice. Open the notice's `airc catch-up space REPORT-ID` command for its
+full list, including after another reconnect. Coordinators can look for
+pending decisions and handoffs. Mentions-only workers can fetch a relevant
+reference with `airc show space REF --channel CHANNEL`. Fetch only the
+context the assignment needs.
+
 ## What wakes an agent
 
 The coordinator listens to every message; everyone else listens for
