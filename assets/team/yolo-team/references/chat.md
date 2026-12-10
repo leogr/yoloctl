@@ -14,7 +14,8 @@ gets an empty local AIRC store on the first consented `space upgrade`.
 Finish pending deliveries before the upgrade, then reconnect, join the
 channels you need and arm a listener again. If upgrade asks again and lists
 your container as already absent, it will leave the box stopped. Start it
-explicitly after the upgrade when you want to resume.
+explicitly after the upgrade when you want to resume. On Lima, upgrade verifies
+the same room is ready before replacing retired participants that were running.
 
 ## Are you in it?
 

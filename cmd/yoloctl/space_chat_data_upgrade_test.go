@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -307,5 +308,99 @@ func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
 	if err != nil || len(plan.Targets) != 2 || plan.Targets[0].Box != completed.Name ||
 		plan.Targets[0].Running || plan.Targets[0].Run.ID != "" || approved.covers(plan) {
 		t.Fatalf("missing running member did not get fresh review: %+v, %v", plan, err)
+	}
+}
+
+func TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant(t *testing.T) {
+	for _, tc := range []struct {
+		name, backend string
+		running       bool
+		ensureError   bool
+		want          []string
+	}{
+		{name: "Lima resumes running participant", backend: "lima", running: true, want: []string{"ensure", "migrate"}},
+		{name: "unready Lima room preserves approval", backend: "lima", running: true, ensureError: true, want: []string{"ensure"}},
+		{name: "Lima leaves stopped participant stopped", backend: "lima", want: []string{"migrate"}},
+		{name: "Firecracker room handled by service migration", backend: "firecracker", running: true, want: []string{"migrate"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID(), VM: spaceconfig.VMSettings{Backend: tc.backend}}
+			member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
+			room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+			approved := chatDataUpgradePlan{Room: room.ID, Disk: room.DiskID, Targets: []chatDataUpgradeTarget{{
+				Box: member.Name, BoxID: member.BoxID, Member: member.ID, Running: tc.running,
+				Run: container.Run{ID: strings.Repeat("a", 64)},
+			}}}
+			dir, err := layout.SpaceBundleDir(boot.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			checkpoint := filepath.Join(dir, chatDataUpgradeCheckpoint)
+			raw, err := json.Marshal(approved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(checkpoint, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			previousView, previousEnsure, previousSend := callControllerView, ensureChatDataUpgradeRoom, sendChatDataUpgrade
+			t.Cleanup(func() {
+				callControllerView, ensureChatDataUpgradeRoom, sendChatDataUpgrade = previousView, previousEnsure, previousSend
+			})
+			proof := approved.retirement(approved.Targets[0])
+			callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+				out := json.NewEncoder(streams.Out)
+				switch req.Method {
+				case "chat.status":
+					return out.Encode(managedchat.Status{Room: room, Members: []managedchat.MemberStatus{{ID: member.ID, UpgradeRetirement: &proof}}})
+				case "box.inventory":
+					return out.Encode([]controllerBoxView{{
+						State:  boxstate.Box{Name: member.Name, Runtime: boxstate.RuntimeMissing},
+						Config: &agentbox.Config{Name: member.Name, ID: member.BoxID},
+					}})
+				default:
+					t.Fatalf("unexpected view %s", req.Method)
+					return nil
+				}
+			}
+			var calls []string
+			unready := errors.New("room unavailable")
+			ensureChatDataUpgradeRoom = func(_ context.Context, selected *spaceconfig.Bootstrap, _ io.Writer, roomID string) error {
+				calls = append(calls, "ensure")
+				if selected != boot || roomID != room.ID {
+					t.Fatalf("ensure was not bound to the approved room: %q", roomID)
+				}
+				if tc.ensureError {
+					return unready
+				}
+				return nil
+			}
+			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, _, _ io.Writer) error {
+				calls = append(calls, "migrate")
+				if request.RecordVMRetirement || len(request.Targets) != 1 || !request.Targets[0].Retired || request.Targets[0].Running != tc.running {
+					t.Fatalf("unexpected migration request: %+v", request)
+				}
+				return nil
+			}
+			cmd := &cobra.Command{}
+			cmd.SetContext(t.Context())
+			err = applySpaceChatDataUpgrade(cmd, boot)
+			if !slices.Equal(calls, tc.want) {
+				t.Fatalf("got %v, want %v (upgrade error: %v)", calls, tc.want, err)
+			}
+			_, checkpointErr := os.Stat(checkpoint)
+			if tc.ensureError {
+				if !errors.Is(err, unready) || checkpointErr != nil {
+					t.Fatalf("room failure did not preserve the retry: %v, checkpoint %v", err, checkpointErr)
+				}
+			} else if err != nil || !errors.Is(checkpointErr, os.ErrNotExist) {
+				t.Fatalf("successful upgrade did not consume the checkpoint: %v, checkpoint %v", err, checkpointErr)
+			}
+		})
 	}
 }

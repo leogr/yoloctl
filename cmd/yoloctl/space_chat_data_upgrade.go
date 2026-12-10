@@ -300,6 +300,15 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	if err != nil || len(plan.Targets) == 0 {
 		return err
 	}
+	// Firecracker restores the writer during chat backend migration. Lima
+	// retains its box-backed room and must restore it before replacing any
+	// retired participant that was approved to run.
+	if (boot.VM.Backend == "" || boot.VM.Backend == "lima") &&
+		slices.ContainsFunc(plan.Targets, func(t chatDataUpgradeTarget) bool { return t.Retired && t.Running }) {
+		if err := ensureChatDataUpgradeRoom(cmd.Context(), boot, cmd.ErrOrStderr(), plan.Room); err != nil {
+			return fmt.Errorf("restore the Lima chat room before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
+		}
+	}
 	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 		return err
 	}
@@ -332,7 +341,9 @@ func recordChatDataVMRetirement(ctx context.Context, boot *spaceconfig.Bootstrap
 	return nil
 }
 
-func sendChatDataUpgrade(ctx context.Context, boot *spaceconfig.Bootstrap, request chatDataUpgradeRequest, out, notice io.Writer) error {
+var ensureChatDataUpgradeRoom = ensureControllerChat
+
+var sendChatDataUpgrade = func(ctx context.Context, boot *spaceconfig.Bootstrap, request chatDataUpgradeRequest, out, notice io.Writer) error {
 	raw, err := json.Marshal(request)
 	if err != nil {
 		return err

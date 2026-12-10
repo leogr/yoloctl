@@ -120,8 +120,12 @@ verified VM replacement. The record lives in the VM's private run directory.
 An independent VM replacement leaves no such record. The planner reviews a
 missing runtime without proof as already absent, and the worker requires the
 same proof before resuming an approved retirement. A completed stopped
-participant is omitted from a partial retry. Both creation paths consume
-the record at dispatch, after preparing the replacement.
+participant is omitted from a partial retry. When a Lima upgrade will
+resume a retired running participant, it ensures the same room and verifies
+readiness before applying chat data migration. A failure keeps its approval
+for an explicit retry. The legacy Lima room stays box-backed. Both creation
+paths consume the retirement record at dispatch, after preparing the replacement.
+[23](#source-23)
 The worker checks for destination conflicts before retiring any runtime. It
 then moves the legacy member directory without replacing the destination and
 creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat
@@ -153,3 +157,4 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
 22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L106). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
+23. <a id="source-23"></a> [Lima room readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L298) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant`.

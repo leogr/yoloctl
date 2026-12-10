@@ -16,8 +16,12 @@ running server binaries against their pinned AIRC archives and reads the
 released, upgraded and backed-up room schemas. It destroys the fixture
 automatically and prints a recovery command if cleanup fails.
 
-Lima qualification is pending a fixture that proves the room is running
-before the migrated participants attempt their automatic connection.
+On a Linux amd64 Lima/QEMU host, add `--backend lima`. After the same
+released baseline and decline checks, the fixture stops one participant and
+accepts VM replacement. It verifies the original box-backed room and the
+running participant's automatic connection before explicitly starting the
+stopped participant and checking its automatic connection. It logs the
+running daemon pin and room schema before and after the upgrade.
 
 ## macOS vmshare unit verification
 

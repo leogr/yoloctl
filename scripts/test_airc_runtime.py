@@ -99,5 +99,71 @@ class SharedReferenceTests(unittest.TestCase):
                 smoke.confirmed(output, "#work")
 
 
+class LimaQualificationTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "airc_installed_smoke", Path(__file__).parent / "smoke" / "airc-installed-qualification.py"
+        )
+        self.driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.driver)
+        self.old_room = {
+            "id": "room", "disk_id": "disk", "server": {"name": "chat-server"},
+            "members": [
+                {"id": f"member-{box}", "box_id": f"id-{box}", "name": box}
+                for box in self.driver.BOXES
+            ],
+        }
+        self.mapped = [{"id": member["id"], "box_data_projection": True} for member in self.old_room["members"]]
+        self.fixture = object.__new__(self.driver.Qualification)
+        self.fixture.candidate = "candidate"
+        self.calls = []
+        self.ready = True
+        self.fixture.chat_status = self.chat_status
+        self.fixture.vm = lambda *_: "chat-server"
+        self.fixture.check_daemon = self.check_daemon
+        self.fixture.check_replacement = self.check_replacement
+        self.fixture.box = self.box
+        self.stopped = self.driver.LIMA_STOPPED_BOX
+        self.running = next(box for box in self.driver.BOXES if box != self.stopped)
+
+    def chat_status(self, binary):
+        self.calls.append("room-observed")
+        return {"room": self.old_room, "members": self.mapped, "server_ready": self.ready}
+
+    def check_daemon(self, *args):
+        self.calls.append("verified-pin")
+
+    def check_replacement(self, box, *_):
+        self.calls.append(f"connected {box}")
+
+    def box(self, binary, action, box, *args):
+        self.assertEqual(action, "start")
+        self.assertEqual(args, ("--no-attach", "--no-autoupdate"))
+        self.calls.append(f"start {box}")
+
+    def check_upgrade(self):
+        captured = {box: object() for box in self.driver.BOXES}
+        self.fixture.check_lima_replacement(self.old_room, Path("/vm/room/data"), {"revision": "rc.3"},
+                                            "sha", captured, captured)
+
+    def test_running_participant_is_checked_before_explicit_stopped_start(self):
+        self.check_upgrade()
+        self.assertEqual(self.calls, [
+            "room-observed", "verified-pin", f"connected {self.running}",
+            f"start {self.stopped}", f"connected {self.stopped}",
+        ])
+
+    def test_unready_room_never_starts_stopped_participant(self):
+        self.ready = False
+        with self.assertRaisesRegex(RuntimeError, "managed room unready"):
+            self.check_upgrade()
+        self.assertEqual(self.calls, ["room-observed"])
+
+    def test_upgrade_must_leave_stopped_participant_absent(self):
+        self.fixture.vm = lambda *_: self.stopped
+        with self.assertRaisesRegex(RuntimeError, "upgrade created stopped participant"):
+            self.check_upgrade()
+        self.assertEqual(self.calls, ["room-observed"])
+
 if __name__ == "__main__":
     unittest.main()

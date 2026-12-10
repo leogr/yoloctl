@@ -46,6 +46,7 @@ LEGACY_STORE = '/home/sandbox/.local/state/airc'
 MEMBER = '/var/lib/yoloctl/box-data/chat-member'
 STORE = '/var/lib/yoloctl/box-data/airc'
 BOXES = {'qual-claude': 'claude', 'qual-codex': 'codex'}
+LIMA_STOPPED_BOX = 'qual-codex'
 VM_PROMPT = re.compile(rb'Recreate VM [a-z0-9-]+ now(?: to match this build)?\?')
 CHAT_PROMPT = b'Move the chat data and replace the listed containers once?'
 PROMPT_END = b'[y/N]:'
@@ -148,8 +149,9 @@ def drive_upgrade(argv, env, accept):
 
 
 class Qualification:
-    def __init__(self, root):
+    def __init__(self, root, backend='firecracker'):
         self.root = root
+        self.backend = backend
         self.space = 'dmq-' + uuid.uuid4().hex[:8]
         self.marker = 'installed-qualification-' + self.space
         self.home = root / 'yoloctl'
@@ -263,6 +265,14 @@ done
 """)
         require(len(observed.splitlines()) == 1 and observed.split()[0] == digest,
                 f'{stage} running daemon does not match the verified {pin["release"]} archive')
+        captured = self.capture_database(binary, data, stage)
+        schema = room_schema(captured, PurePosixPath('.'), self.root)
+        require(schema == AIRC_SCHEMAS[pin['release']],
+                f'{stage} room schema {schema} does not match {pin["release"]}')
+        note(f'PASS service {stage}: {pin["release"]} {pin["revision"]}; aircd SHA-256 {digest}; schema {schema}')
+        return schema
+
+    def capture_database(self, binary, data, stage):
         captured = self.root / f'room-{stage}.tar'
         self.vm_capture(binary, captured, 'sh', '-eu', '-c', """
 cd "$1"
@@ -272,11 +282,7 @@ if [ -f airc.sqlite3-wal ]; then
 fi
 exec tar -cf - "$@"
 """, 'database', str(data))
-        schema = room_schema(captured, PurePosixPath('.'), self.root)
-        require(schema == AIRC_SCHEMAS[pin['release']],
-                f'{stage} room schema {schema} does not match {pin["release"]}')
-        note(f'PASS service {stage}: {pin["release"]} {pin["revision"]}; aircd SHA-256 {digest}; schema {schema}')
-        return schema
+        return captured
 
     def box(self, binary, action, box, *args):
         return self.run(binary, 'box', action, box, '--space', self.space, *args)
@@ -290,8 +296,11 @@ exec tar -cf - "$@"
     def chat(self, binary, *args):
         return self.run(binary, 'chat', *args, '--space', self.space)
 
+    def chat_status(self, binary):
+        return json.loads(self.chat(binary, 'status', '--json'))
+
     def room(self, binary):
-        observed = json.loads(self.chat(binary, 'status', '--json'))
+        observed = self.chat_status(binary)
         require(observed['server_ready'], 'managed room is not ready')
         return observed['room']
 
@@ -300,9 +309,15 @@ exec tar -cf - "$@"
         require(set(members) == set(BOXES), 'unexpected active members in fixture room')
         return members
 
-    def runtime(self, binary, box, agent):
+    def verify_room_identity(self, old_room, new_room):
+        require(new_room['id'] == old_room['id'] and new_room['disk_id'] == old_room['disk_id'] and
+                self.members(new_room) == self.members(old_room), 'room, disk or immutable membership changed')
+
+    def runtime(self, binary, box, agent, running=True):
         info = json.loads(self.box(binary, 'inspect', box, '--json'))
-        require(info['identity']['agent'] == agent and info['runtime']['running'], f'{box} is not a running {agent} box')
+        state = 'running' if running else 'stopped'
+        require(info['identity']['agent'] == agent and info['runtime']['running'] is running,
+                f'{box} is not a {state} {agent} box')
         identity = self.vm(binary, 'nerdctl', 'inspect', '--format', '{{.Id}}', box)
         require(re.fullmatch(r'[0-9a-f]{64}', identity), f'{box} has no full container ID')
         binds = info['runtime']['mounts']
@@ -336,7 +351,7 @@ exec tar -cf - "$@"
         after_daemon = self.pinned_daemon(pin)
         require(self.old_bundle != self.new_bundle, 'release and candidate selected the same controller build')
         note('Creating the disposable release space and its managed room')
-        self.run(self.baseline, 'space', 'create', self.space, '--backend', 'firecracker', '--account', 'trial',
+        self.run(self.baseline, 'space', 'create', self.space, '--backend', self.backend, '--account', 'trial',
                  '--workdir', str(self.workdir), '--memory', '4GiB', '--cpus', '4')
         self.chat(self.baseline, 'ensure', '--human', 'qualification')
         old_boot = self.vm(self.baseline, 'cat', '/proc/sys/kernel/random/boot_id')
@@ -369,7 +384,7 @@ exec tar -cf - "$@"
         note('PASS baseline: released boxes, legacy mounts and confirmed chat history')
 
         prompts = self.upgrade(accept=False)
-        require('vm' in prompts, 'Firecracker upgrade never offered VM replacement')
+        require('vm' in prompts, f'{self.backend} upgrade never offered VM replacement')
         declined = self.selected_binary()
         require(self.vm(declined, 'cat', '/proc/sys/kernel/random/boot_id') == old_boot, 'decline replaced the VM')
         for box, agent in BOXES.items():
@@ -380,26 +395,59 @@ exec tar -cf - "$@"
         require(self.members(self.room(declined)) == old_members, 'decline changed membership')
         note('PASS decline: the VM, both containers, their member projections and local stores survived')
 
+        if self.backend == 'lima':
+            self.box(declined, 'stop', LIMA_STOPPED_BOX)
+            identity, _ = self.runtime(declined, LIMA_STOPPED_BOX, BOXES[LIMA_STOPPED_BOX], running=False)
+            require(identity == prior[LIMA_STOPPED_BOX][0], 'stop replaced the old Lima participant container')
+            note(f'PASS Lima pre-upgrade: {LIMA_STOPPED_BOX} is stopped and the other participant stays running')
+
         prompts = self.upgrade(accept=True)
         require(self.selected_binary() == self.candidate, 'upgrade did not select the candidate controller')
         require('vm' in prompts and self.vm(self.candidate, 'cat', '/proc/sys/kernel/random/boot_id') != old_boot,
-                'Firecracker qualification did not replace the VM')
-        new_room = self.room(self.candidate)
-        require(new_room['id'] == old_room['id'] and new_room['disk_id'] == old_room['disk_id'] and
-                self.members(new_room) == old_members, 'room, disk or immutable membership changed')
-        require(new_room.get('backend') in ('firecracker-service', 'vm-service'),
-                'upgraded Firecracker room did not switch to the VM chat service')
-        self.check_daemon(self.candidate, pin, after_daemon, data, 'after')
-        backup = self.root / 'pre-service-backup.tar'
-        self.vm_capture(self.candidate, backup, 'cat', str(room_dir / backup.name))
-        backup_schema = room_schema(backup, PurePosixPath('chat', old_room['id'], 'data'), self.root)
-        require(backup_schema == old_schema, f'native backup schema {backup_schema} differs from released schema {old_schema}')
-        note(f'PASS backup: native pre-service backup retains schema {backup_schema}')
-        for box, agent in BOXES.items():
-            self.check_replacement(box, agent, prior[box], pin['revision'], receipts[box])
+                f'{self.backend} qualification did not replace the VM')
+        if self.backend == 'lima':
+            self.check_lima_replacement(old_room, data, pin, after_daemon, prior, receipts)
+        else:
+            new_room = self.room(self.candidate)
+            self.verify_room_identity(old_room, new_room)
+            require(new_room.get('backend') in ('firecracker-service', 'vm-service'),
+                    'upgraded Firecracker room did not switch to the VM chat service')
+            self.check_daemon(self.candidate, pin, after_daemon, data, 'after')
+            backup = self.root / 'pre-service-backup.tar'
+            self.vm_capture(self.candidate, backup, 'cat', str(room_dir / backup.name))
+            backup_schema = room_schema(backup, PurePosixPath('chat', old_room['id'], 'data'), self.root)
+            require(backup_schema == old_schema, f'native backup schema {backup_schema} differs from released schema {old_schema}')
+            note(f'PASS backup: native pre-service backup retains schema {backup_schema}')
+            for box, agent in BOXES.items():
+                self.check_replacement(box, agent, prior[box], pin['revision'], receipts[box])
         require(self.history(self.candidate, markers) == before_history, 'chat history changed across migration')
         note('PASS upgrade: both boxes were recreated, member IDs and message references survived')
         note('PASS stores: fresh client state, exact RO/RW binds and automatic named connections')
+
+    def check_lima_replacement(self, old_room, data, pin, daemon, prior, receipts):
+        status = self.chat_status(self.candidate)
+        require(status['server_ready'], 'Lima upgrade left the managed room unready')
+        restored = status['room']
+        self.verify_room_identity(old_room, restored)
+        require(not restored.get('backend') and restored['server'] == old_room['server'],
+                'Lima upgrade changed the legacy room server')
+        mounted = {member['id'] for member in status['members'] if member.get('box_data_projection')}
+        require({member['id'] for member in old_room['members']} <= mounted,
+                'one or more Lima participant projections did not migrate')
+        names = set(self.vm(self.candidate, 'nerdctl', 'ps', '-a', '--format', '{{.Names}}').splitlines())
+        require(LIMA_STOPPED_BOX not in names, f'upgrade created stopped participant {LIMA_STOPPED_BOX}')
+        self.check_daemon(self.candidate, pin, daemon, data, 'after')
+
+        # Observe the upgrade's automatic connect before starting the stopped
+        # participant. No explicit server recovery or client connect runs here.
+        for box, agent in BOXES.items():
+            if box != LIMA_STOPPED_BOX:
+                self.check_replacement(box, agent, prior[box], pin['revision'], receipts[box])
+                note(f'PASS Lima running participant: {box} reconnected during upgrade')
+        self.box(self.candidate, 'start', LIMA_STOPPED_BOX, '--no-attach', '--no-autoupdate')
+        self.check_replacement(LIMA_STOPPED_BOX, BOXES[LIMA_STOPPED_BOX], prior[LIMA_STOPPED_BOX],
+                               pin['revision'], receipts[LIMA_STOPPED_BOX])
+        note(f'PASS Lima stopped participant: {LIMA_STOPPED_BOX} stayed stopped until explicit start and auto-connected')
 
     def check_replacement(self, box, agent, before, revision, send_token):
         identity, mounts = self.runtime(self.candidate, box, agent)
@@ -459,10 +507,16 @@ test "$(cat "$2/qualification-write")" = probe
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument('--backend', choices=('firecracker', 'lima'), default='firecracker',
+                        help='Lima exercises automatic room restoration with a running and a stopped participant')
+    args = parser.parse_args()
     require(platform.system() == 'Linux' and platform.machine() == 'x86_64', 'run on the Linux amd64 host')
     require('OPENSHELL_SANDBOX' not in os.environ, 'run on the host outside an OpenShell box')
-    require(os.access('/dev/kvm', os.R_OK | os.W_OK), 'Firecracker needs readable and writable /dev/kvm on the host')
+    if args.backend == 'lima':
+        missing = [tool for tool in ('limactl', 'qemu-system-x86_64', 'ssh') if not shutil.which(tool)]
+        require(not missing, 'Lima needs these host tools on PATH: ' + ', '.join(missing))
+    else:
+        require(os.access('/dev/kvm', os.R_OK | os.W_OK), 'Firecracker needs readable and writable /dev/kvm on the host')
 
     def interrupted(signum, _frame):
         raise SystemExit(128 + signum)
@@ -473,8 +527,8 @@ def main():
     root = Path(tempfile.mkdtemp(prefix='dmq.', dir='/tmp')).resolve()
     fixture = None
     try:
-        fixture = Qualification(root)
-        note(f'Owned fixture: {root}, space {fixture.space}, backend firecracker')
+        fixture = Qualification(root, args.backend)
+        note(f'Owned fixture: {root}, space {fixture.space}, backend {fixture.backend}')
         fixture.install_release()
         fixture.qualify(fixture.build_candidate())
     finally:
