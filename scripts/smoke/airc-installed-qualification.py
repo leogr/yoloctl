@@ -46,6 +46,7 @@ LEGACY_STORE = '/home/sandbox/.local/state/airc'
 MEMBER = '/var/lib/yoloctl/box-data/chat-member'
 STORE = '/var/lib/yoloctl/box-data/airc'
 BOXES = {'qual-claude': 'claude', 'qual-codex': 'codex'}
+HISTORY_CHANNEL = '#qualification'
 LIMA_STOPPED_BOX = 'qual-codex'
 VM_PROMPT = re.compile(rb'Recreate VM [a-z0-9-]+ now(?: to match this build)?\?')
 CHAT_PROMPT = b'Move the chat data and replace the listed containers once?'
@@ -152,14 +153,16 @@ class Qualification:
     def __init__(self, root, backend='firecracker'):
         self.root = root
         self.backend = backend
-        self.space = 'dmq-' + uuid.uuid4().hex[:8]
-        self.marker = 'installed-qualification-' + self.space
-        self.home = root / 'yoloctl'
+        fixture_id = uuid.uuid4().hex[:8]
+        # Lima's host Unix sockets include the config root and instance name.
+        self.space = 'dmq' if backend == 'lima' else 'dmq-' + fixture_id
+        self.marker = 'installed-qualification-' + fixture_id
+        self.home = root / 'y'
         self.bootstrap = self.home / 'spaces' / self.space / 'space.yaml'
         self.env = {name: value for name, value in os.environ.items()
                     if name in {'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
                                 'http_proxy', 'https_proxy', 'no_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR'}}
-        self.env.update(HOME=str(root / 'user'), SHELL='/bin/false', YOLOCTL_HOME=str(self.home),
+        self.env.update(HOME=str(root / 'user'), SHELL='/bin/false', YOLOCTL_HOME=str(self.home), TMPDIR=str(root),
                         XDG_CONFIG_HOME=str(root / 'config'), XDG_CACHE_HOME=str(root / 'cache'),
                         XDG_DATA_HOME=str(root / 'data'), XDG_STATE_HOME=str(root / 'state'),
                         LIMA_HOME=str(self.home / 'lima'), NO_COLOR='1')
@@ -218,7 +221,7 @@ class Qualification:
         note(f'Candidate checkout {revision}; AIRC {pin["release"]} {pin["revision"]}')
         note('Building candidate and matching Linux companions in the fixture')
         build_env = {name: value for name, value in os.environ.items() if not name.startswith('YOLOCTL_')}
-        for name in ('YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME'):
+        for name in ('YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME', 'TMPDIR'):
             build_env[name] = self.env[name]
         build_env['GOCACHE'] = str(self.root / 'go-cache')
         subprocess.run(['make', 'build', f'VERSION=qualification-{revision[:12]}'], cwd=source,
@@ -325,8 +328,26 @@ exec tar -cf - "$@"
         require(len(mounts) == len(binds), f'{box} has duplicate mount targets')
         return identity, mounts
 
+    def seed_history(self):
+        # The release's schema-1 header has a default channel but no catalog
+        # for chat export. Creating a managed channel writes a schema-2 room
+        # with both channels in its catalog. Both members must be enrolled
+        # first so the new channel's ACL includes them.
+        channel = json.loads(self.chat(self.baseline, 'channel', 'create', HISTORY_CHANNEL, '--json'))
+        require(channel['runtime_applied'] and any(c['name'] == HISTORY_CHANNEL for c in channel['channels']),
+                f'{HISTORY_CHANNEL} was not applied in the released room')
+        markers, receipts = {}, {}
+        for box, agent in BOXES.items():
+            self.guest(self.baseline, box, 'airc', 'join', 'space', HISTORY_CHANNEL)
+            text = self.marker + ' ' + agent
+            sent = self.guest(self.baseline, box, 'airc', 'send', 'space', HISTORY_CHANNEL, text)
+            markers[text], receipts[box] = self.confirmed(sent, HISTORY_CHANNEL)
+            require(f'send={receipts[box]} ' in self.guest(self.baseline, box, 'airc', 'status', 'space'),
+                    f'{box} did not record its baseline send in local state')
+        return markers, receipts
+
     def history(self, binary, markers):
-        exported = self.chat(binary, 'export', '--channel', '#space', '--format', 'jsonl', '--output', '-')
+        exported = self.chat(binary, 'export', '--channel', HISTORY_CHANNEL, '--format', 'jsonl', '--output', '-')
         records = [json.loads(line) for line in exported.splitlines()]
         selected = {}
         for text, reference in markers.items():
@@ -356,8 +377,6 @@ exec tar -cf - "$@"
         self.chat(self.baseline, 'ensure', '--human', 'qualification')
         old_boot = self.vm(self.baseline, 'cat', '/proc/sys/kernel/random/boot_id')
         prior = {}
-        markers = {}
-        receipts = {}
         for box, agent in BOXES.items():
             note(f'Creating and enrolling {box} with the release')
             self.box(self.baseline, 'create', box, '--agent', agent, '--account', 'trial', '--features', 'yolo.chat.skill',
@@ -370,11 +389,8 @@ exec tar -cf - "$@"
             require(readonly and MEMBER not in mounts and STORE not in mounts, f'{box} lacks its original legacy bind')
             self.guest(self.baseline, box, 'sh', '-eu', '-c', 'test "$YOLOCTL_CHAT_CONFIG" = "$1/client.toml"; '
                        'printf %s "$3" > "$2/qualification-marker"', 'probe', LEGACY_MEMBER, LEGACY_STORE, self.marker)
-            text = self.marker + ' ' + agent
-            markers[text], receipts[box] = self.confirmed(self.guest(self.baseline, box, 'airc', 'send', 'space', '#space', text), '#space')
-            require(f'send={receipts[box]} ' in self.guest(self.baseline, box, 'airc', 'status', 'space'),
-                    f'{box} did not record its baseline send in local state')
             prior[box] = (identity, source)
+        markers, receipts = self.seed_history()
         old_room = self.room(self.baseline)
         old_members = self.members(old_room)
         before_history = self.history(self.baseline, markers)
@@ -498,7 +514,7 @@ test "$(cat "$2/qualification-write")" = probe
             except (OSError, RuntimeError) as err:
                 overrides = [f'{key}={value}' for key, value in self.env.items()
                              if key in {'HOME', 'YOLOCTL_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
-                                        'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME', 'PATH'}]
+                                        'XDG_DATA_HOME', 'XDG_STATE_HOME', 'LIMA_HOME', 'TMPDIR', 'PATH'}]
                 raise RuntimeError(f'cleanup failed; retained fixture at {self.root}: {err}\n'
                                    f'Retry: {shlex.join(["env", "-i", *overrides, *argv])}') from err
         shutil.rmtree(self.root)
@@ -509,6 +525,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend', choices=('firecracker', 'lima'), default='firecracker',
                         help='Lima exercises automatic room restoration with a running and a stopped participant')
+    parser.add_argument('--scratch-parent', type=Path, default=Path(tempfile.gettempdir()),
+                        help='Existing directory for the disposable fixture (use a short path for VM sockets)')
     args = parser.parse_args()
     require(platform.system() == 'Linux' and platform.machine() == 'x86_64', 'run on the Linux amd64 host')
     require('OPENSHELL_SANDBOX' not in os.environ, 'run on the host outside an OpenShell box')
@@ -524,7 +542,7 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupted)
     started = time.monotonic()
-    root = Path(tempfile.mkdtemp(prefix='dmq.', dir='/tmp')).resolve()
+    root = Path(tempfile.mkdtemp(prefix='q', dir=args.scratch_parent.resolve(strict=True))).resolve()
     fixture = None
     try:
         fixture = Qualification(root, args.backend)

@@ -99,6 +99,60 @@ class SharedReferenceTests(unittest.TestCase):
                 smoke.confirmed(output, "#work")
 
 
+class QualificationHistoryTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "airc_installed_smoke", Path(__file__).parent / "smoke" / "airc-installed-qualification.py"
+        )
+        self.driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.driver)
+        self.fixture = object.__new__(self.driver.Qualification)
+        self.fixture.baseline = "release"
+        self.fixture.marker = "fixture"
+        self.fixture.confirmed = smoke.confirmed
+        self.fixture.shared_msgid = smoke.shared_msgid
+        self.fixture.chat = self.chat
+        self.fixture.guest = self.guest
+        self.calls = []
+        self.rows = []
+        self.applied = True
+
+    def chat(self, binary, *args):
+        self.calls.append(args)
+        channel = self.driver.HISTORY_CHANNEL
+        if args == ("channel", "create", channel, "--json"):
+            return json.dumps({"runtime_applied": self.applied, "channels": [{"name": channel}]})
+        self.assertEqual(args, ("export", "--channel", channel, "--format", "jsonl", "--output", "-"))
+        return "\n".join(json.dumps(row) for row in self.rows)
+
+    def guest(self, binary, box, command, action, session, *args):
+        self.assertEqual((binary, command, session), ("release", "airc", "space"))
+        self.calls.append((action, box, *args))
+        token = f"receipt-{box}"
+        reference = "m:Ej5FZ-ibQtOkVkJmFBdAAA"
+        if action == "send":
+            channel, message = args
+            self.assertEqual(self.calls[-2], ("join", box, channel))
+            self.rows.append({"id": reference, "text": message})
+            return f"confirmed {channel} {reference}; send={token}"
+        if action == "status":
+            return f"connected; send={token} state"
+        self.assertEqual(action, "join")
+
+    def test_seed_and_export_use_the_applied_channel(self):
+        markers, receipts = self.fixture.seed_history()
+        self.assertEqual(self.calls[0], ("channel", "create", self.driver.HISTORY_CHANNEL, "--json"))
+        self.assertEqual(set(receipts), set(self.driver.BOXES))
+        self.assertEqual(self.fixture.history("release", markers), {row["text"]: row for row in self.rows})
+        self.assertEqual(self.fixture.history("candidate", markers), {row["text"]: row for row in self.rows})
+
+    def test_pending_acl_prevents_joins_and_sends(self):
+        self.applied = False
+        with self.assertRaisesRegex(RuntimeError, "was not applied"):
+            self.fixture.seed_history()
+        self.assertEqual(len(self.calls), 1)
+
+
 class LimaQualificationTests(unittest.TestCase):
     def setUp(self):
         spec = importlib.util.spec_from_file_location(

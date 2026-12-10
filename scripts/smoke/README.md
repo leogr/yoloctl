@@ -6,11 +6,20 @@ the same home. Never reuse a real space's home as a smoke fixture.
 
 ## Installed chat data migration
 
-On a Linux amd64 host with usable KVM, run
-`python3 -B scripts/smoke/airc-installed-qualification.py`
-from a clean candidate checkout. It installs verified v0.5.0 in a private
+On a Linux amd64 host with usable KVM, run from a clean candidate checkout
+under `.yolo-team/worktrees/`.
+
+```bash
+python3 -B scripts/smoke/airc-installed-qualification.py --scratch-parent "$(realpath ../..)"
+```
+
+The driver installs verified v0.5.0 in a private
 Firecracker fixture and builds the candidate from that checkout's Git
-archive. It checks consent, recreation, history, member identity, data binds
+archive. Both enrolled boxes write history to a managed `#qualification`
+channel, which the released CLI can export from the room's channel catalog.
+Use `--scratch-parent DIR` to place the disposable fixture and its temporary
+files under an existing directory. Lima needs a short real path for host sockets.
+The fixture checks consent, recreation, history, member identity, data binds
 and automatic chat connection in the disposable space. It verifies both
 running server binaries against their pinned AIRC archives and reads the
 released, upgraded and backed-up room schemas. It destroys the fixture
