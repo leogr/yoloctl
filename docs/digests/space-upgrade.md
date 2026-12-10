@@ -119,8 +119,9 @@ record of the exact approved run retired by the migration or consumed by its
 verified VM replacement. The record lives in the VM's private run directory.
 An independent VM replacement leaves no such record. The planner reviews a
 missing runtime without proof as already absent, and the worker requires the
-same proof before resuming an approved retirement. A new container creation
-consumes the record before dispatch.
+same proof before resuming an approved retirement. A completed stopped
+participant is omitted from a partial retry. Both creation paths consume
+the record at dispatch, after preparing the replacement.
 The worker checks for destination conflicts before retiring any runtime. It
 then moves the legacy member directory without replacing the destination and
 creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat

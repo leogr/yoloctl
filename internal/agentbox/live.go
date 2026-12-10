@@ -383,9 +383,6 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := addBrowserMount(ctx, c, &runOpts); err != nil {
 		return err
 	}
-	if err := forgetChatRetirementBeforeCreation(c); err != nil {
-		return err
-	}
 	var endpoint operator.Endpoint
 	if enabled {
 		endpoint, err = operator.Provision(ctx, c.Name)
@@ -404,11 +401,17 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		}
 		return err
 	}
-	if err := a.Client.Run(ctx, runOpts); err != nil {
+	err = forgetChatRetirementBeforeCreation(c)
+	if err == nil {
+		if runErr := a.Client.Run(ctx, runOpts); runErr != nil {
+			err = fmt.Errorf("nerdctl run: %w", runErr)
+		}
+	}
+	if err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
 		}
-		return fmt.Errorf("nerdctl run: %w", err)
+		return err
 	}
 	if err := operator.RemoveBox(c.Name, endpoint.Incarnation); err != nil {
 		return fmt.Errorf("retire old operator endpoints: %w", err)

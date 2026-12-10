@@ -253,3 +253,59 @@ func TestChatDataUpgradeWorkerRequiresRetirementProofForMissingRuntime(t *testin
 		t.Fatalf("worker refused a participant approved as already absent: %v", err)
 	}
 }
+
+func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
+	boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID()}
+	completed := managedchat.Member{ID: managedchat.NewID(), Name: "completed", BoxID: managedchat.NewID()}
+	pending := managedchat.Member{ID: managedchat.NewID(), Name: "pending", BoxID: managedchat.NewID()}
+	room := &managedchat.Room{
+		ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true,
+		Members: []managedchat.Member{completed, pending},
+	}
+	completedTarget := chatDataUpgradeTarget{
+		Box: completed.Name, BoxID: completed.BoxID, Member: completed.ID,
+		Run: container.Run{ID: strings.Repeat("a", 64)},
+	}
+	pendingTarget := chatDataUpgradeTarget{Box: pending.Name, BoxID: pending.BoxID, Member: pending.ID}
+	approved := chatDataUpgradePlan{
+		Room: room.ID, Disk: room.DiskID, Targets: []chatDataUpgradeTarget{completedTarget, pendingTarget},
+	}
+	status := managedchat.Status{
+		Room: room, Members: []managedchat.MemberStatus{{ID: completed.ID, BoxDataProjection: true}},
+	}
+	var inventory []controllerBoxView
+	for _, member := range room.Members {
+		inventory = append(inventory, controllerBoxView{
+			State:  boxstate.Box{Name: member.Name, Runtime: boxstate.RuntimeMissing},
+			Config: &agentbox.Config{Name: member.Name, ID: member.BoxID},
+		})
+	}
+	previous := callControllerView
+	t.Cleanup(func() { callControllerView = previous })
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		out := json.NewEncoder(streams.Out)
+		switch req.Method {
+		case "chat.status":
+			return out.Encode(status)
+		case "box.inventory":
+			return out.Encode(inventory)
+		default:
+			t.Fatalf("unexpected migration planning request %s", req.Method)
+			return nil
+		}
+	}
+
+	plan, err := readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	if err != nil || len(plan.Targets) != 1 || plan.Targets[0] != pendingTarget || !approved.covers(plan) {
+		t.Fatalf("completed stopped member forced a new consent batch: %+v, %v", plan, err)
+	}
+
+	// A mounted projection cannot prove safe completion for a box that was
+	// approved to be running and then disappeared without retirement proof.
+	approved.Targets[0].Running = true
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	if err != nil || len(plan.Targets) != 2 || plan.Targets[0].Box != completed.Name ||
+		plan.Targets[0].Running || plan.Targets[0].Run.ID != "" || approved.covers(plan) {
+		t.Fatalf("missing running member did not get fresh review: %+v, %v", plan, err)
+	}
+}

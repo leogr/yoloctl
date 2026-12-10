@@ -229,10 +229,10 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		prior := previous[m.ID]
 		state := observed[m.ID]
 		resume := prior.Box == m.Name && prior.BoxID == m.BoxID && plan.verifiesRetirement(prior, state.UpgradeRetirement)
-		completed := state.BoxDataProjection && (box.State.Runtime == boxstate.RuntimeRunning || box.State.Runtime == boxstate.RuntimeStopped)
-		// If approval named a runtime and it disappeared without evidence,
-		// review it as already absent even if its projection had moved.
-		if completed || state.BoxDataProjection && prior.Run.ID == "" {
+		// A moved projection completes a stopped participant. A previously
+		// running participant may still be waiting for its replacement.
+		if state.BoxDataProjection && (!prior.Running || box.State.Runtime == boxstate.RuntimeRunning ||
+			box.State.Runtime == boxstate.RuntimeStopped) {
 			continue
 		}
 		if box.Config == nil || box.Config.ID != m.BoxID {
