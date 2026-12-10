@@ -20,6 +20,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -142,6 +143,7 @@ type Config struct {
 	// SecretInjection adds account-key references to the selected agent profile.
 	SecretInjection []agentprofile.SecretInjection `yaml:"secret_injection,omitempty"`
 	Mounts          []Mount                        `yaml:"mounts,omitempty"`
+	DataMounts      boxdata.Declarations           `yaml:"data_mounts,omitempty"`
 
 	// UnconfinedNetwork drops the openshell-sandbox network confinement layer
 	// for this box: the sandbox runs with --mode=process, so NO inner netns and
@@ -568,6 +570,9 @@ func (c *Config) validateAccount() error {
 //   - Mounts have absolute Source + Target
 //   - Env keys are non-empty (values are literal, non-secret by convention)
 func (c *Config) Validate() error {
+	if err := c.DataMounts.Validate(); err != nil {
+		return err
+	}
 	if _, err := c.DeclaredHelperFamily(); err != nil {
 		return err
 	}

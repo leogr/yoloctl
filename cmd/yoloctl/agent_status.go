@@ -402,6 +402,10 @@ func loadAgentboxShowMetadata(ctx context.Context, c *container.Client, d *conta
 		meta.UnconfinedNetwork = cfg.UnconfinedNetwork
 		meta.Privileged = cfg.Privileged
 		meta.FeatureEnv = featureEnvViews(cfg)
+		meta.DataMounts, err = agentbox.ResolveDataMounts(cfg)
+		if err != nil {
+			cliWarn(logging.Box, "box data mounts unavailable: %v", err)
+		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		cliWarn(logging.Box, "box manifest unavailable: %v", err)
 	}
@@ -453,6 +457,7 @@ type agentboxShowMetadata struct {
 	Runtime    agentbox.RuntimeEvidence
 	// FeatureEnv is the declared dev container Feature environment.
 	FeatureEnv []inspectFeatureEnv
+	DataMounts []agentbox.DataMount
 }
 
 func (m agentboxShowMetadata) privilegedView() bool {

@@ -245,6 +245,11 @@ and before creation. Explicit destroy removes only that box's verified leaf. Old
 drift. Automatic image/cache collection never removes box caches.
 [25](#source-25)
 
+[FACT] Native per-box data folders survive stop/start, restart, recreation,
+cache clearing and replacement of a VM that keeps its data disk. Mount
+changes require explicit recreation; disabling a folder keeps its files on
+the disk. Both box destroy forms remove the owned box data root. [42](#source-42)
+
 [FACT] Build admission's free-space requirement is min(20% of disk, the native
 `storage.build_reserve_max` cap), default 10 GiB; `none` keeps 20%, `0GiB`
 requires no reserve. Host `space storage set` changes it live. Cleanup targets,
@@ -352,3 +357,4 @@ features place their caches inside this bind by default. [25](#source-25)
 39. <a id="source-39"></a> [Retirement of superseded generations and unreferenced box folders](../digests/generation-retirement.md).
 40. <a id="source-40"></a> [Chat connect at box start](../digests/chat-start-connect.md).
 41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
+42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).

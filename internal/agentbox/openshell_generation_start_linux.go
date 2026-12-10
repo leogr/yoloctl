@@ -83,6 +83,9 @@ func (a LiveApplier) startNativeStoppedGenerationWithCheckpoint(ctx context.Cont
 			return OpenShellRuntime{}, nil, err
 		}
 		d, err := a.Client.Inspect(check, id)
+		if err == nil {
+			err = VerifyDataMountRuntime(c, d)
+		}
 		return current, d, err
 	}
 	verifyOldInactive := func(check context.Context) (openshell.GenerationTarget, error) {

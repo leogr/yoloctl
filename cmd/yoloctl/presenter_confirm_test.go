@@ -79,11 +79,11 @@ func TestPresentWarning(t *testing.T) {
 		t            runTarget
 		want         []string
 	}{
-		{"destroy", "box.destroy", flags(), host, []string{warnContainer, warnCache, warnDeclaration}},
-		{"destroy keeps the manifest, not the cache", "box.destroy", flags("keep-manifest", "true"), host, []string{warnContainer, warnCache}},
-		{"forced destroy of a host workdir", "box.destroy", flags("force", "true"), host, []string{warnContainer, warnCache, warnDeclaration}},
-		{"forced destroy of a VM-local workdir", "box.destroy", flags("force", "true"), local, []string{warnContainer, warnCache, warnDeclaration, warnEphemeral}},
-		{"unforced destroy of a VM-local workdir (destroy refuses)", "box.destroy", flags(), local, []string{warnContainer, warnCache, warnDeclaration}},
+		{"destroy", "box.destroy", flags(), host, []string{warnContainer, warnCache, warnBoxData, warnDeclaration}},
+		{"destroy keeps the manifest, not the cache", "box.destroy", flags("keep-manifest", "true"), host, []string{warnContainer, warnCache, warnBoxData}},
+		{"forced destroy of a host workdir", "box.destroy", flags("force", "true"), host, []string{warnContainer, warnCache, warnBoxData, warnDeclaration}},
+		{"forced destroy of a VM-local workdir", "box.destroy", flags("force", "true"), local, []string{warnContainer, warnCache, warnBoxData, warnDeclaration, warnEphemeral}},
+		{"unforced destroy of a VM-local workdir (destroy refuses)", "box.destroy", flags(), local, []string{warnContainer, warnCache, warnBoxData, warnDeclaration}},
 		{"recreate", "box.recreate", flags("force", "true", "no-attach", "true"), host, []string{warnContainerFiles}},
 		{"recreate clearing the cache", "box.recreate", flags("clear-cache", "true"), host, []string{warnContainerFiles, warnCache}},
 		{"cache clear", "box.cache.clear", flags(), host, []string{warnCache}},
@@ -142,7 +142,7 @@ func TestRunTargetFacts(t *testing.T) {
 // loses what the popup named.
 func TestPresentedConfirmRefusal(t *testing.T) {
 	confirmed := &controller.Present{Class: controller.PresentConfirm, DiskID: testDisk, BoxID: testBoxID,
-		Warning: []string{warnContainer, warnCache, warnDeclaration}}
+		Warning: []string{warnContainer, warnCache, warnBoxData, warnDeclaration}}
 	forced := map[string][]string{"space": {"dev"}, "force": {"true"}}
 	same := runTarget{Name: "review", ID: testBoxID, Running: true}
 	if err := presentedConfirmRefusal("dev", "box.destroy", forced, same, confirmed); err != nil {
@@ -183,7 +183,7 @@ func TestConfirmedDestroyIsCheckedUnderTheLock(t *testing.T) {
 	previous := observeRunTargetsFn
 	t.Cleanup(func() { observeRunTargetsFn = previous })
 	confirmed := &controller.Present{Class: controller.PresentConfirm, DiskID: testDisk, BoxID: testBoxID,
-		Warning: []string{warnContainer, warnCache, warnDeclaration}}
+		Warning: []string{warnContainer, warnCache, warnBoxData, warnDeclaration}}
 	for _, tc := range []struct {
 		name      string
 		ephemeral bool
@@ -230,7 +230,7 @@ func TestConfirmChips(t *testing.T) {
 	}
 	destroyed := runTargetReply{DiskID: testDisk, Boxes: []runTarget{{Name: "review", ID: testBoxID, Reason: runStopped}}}
 	d := runCard(t, answeredRun(destroyed, nil), "box destroy review --space dev", testDisk)
-	if warning, confirm := markdownview.RunConfirm(d.Chip.Extra); d.Label != "⚠ Confirm · dev/review · 4f2a91c0" || !confirm || warning != "container,cache,declaration" {
+	if warning, confirm := markdownview.RunConfirm(d.Chip.Extra); d.Label != "⚠ Confirm · dev/review · 4f2a91c0" || !confirm || warning != "container,cache,box-data,declaration" {
 		t.Fatalf("destroy of a stopped box: %+v", d)
 	}
 	dec, err := presentRunForTUI("box recreate review --space dev -f --no-attach", "dev", testDisk, testBoxID, "confirm", []string{warnContainerFiles})

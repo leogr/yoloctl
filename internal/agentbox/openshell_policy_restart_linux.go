@@ -130,12 +130,15 @@ func (a LiveApplier) qualifyNativePolicyRestart(check context.Context, c *Config
 	}
 	// Re-read actual fixed CID/current launch around artifact qualification.
 	// These are current ownership observations, never acknowledgements.
-	read := func(c context.Context) (OpenShellRuntime, *container.Details, error) {
-		current, err := inspectOpenShellRuntime(c, a.Client, selected.Record.Launch.Binding.Box, selected.ContainerID)
+	read := func(ctx context.Context) (OpenShellRuntime, *container.Details, error) {
+		current, err := inspectOpenShellRuntime(ctx, a.Client, selected.Record.Launch.Binding.Box, selected.ContainerID)
 		if err != nil {
 			return OpenShellRuntime{}, nil, err
 		}
-		d, err := a.Client.Inspect(c, selected.ContainerID)
+		d, err := a.Client.Inspect(ctx, selected.ContainerID)
+		if err == nil {
+			err = VerifyDataMountRuntime(c, d)
+		}
 		return current, d, err
 	}
 	checks := nativeRuntimeStopChecks{selected: selected, read: read, resources: a.VerifyStorage}

@@ -45,6 +45,11 @@ It does not change workdir ownership. [1](#source-1)
 [FACT] Every box may write `/tmp` and `/var/tmp` (SQLite's default temporary
 directory), its home, `/run`, `/dev/null` and `/dev/zero`. [1](#source-1)
 
+[FACT] A box data mount grants the named leaf under
+`/var/lib/yoloctl/box-data`. Its bind and Landlock grant both use the declared
+read-only or writable mode. When data folders are selected, the shared mount
+builder rejects a workdir or other bind that overlaps the box data root. [21](#source-21)
+
 [FACT] PTY access is opt-in through `/dev/pts` and `/dev/tty`; writable symlink
 paths such as `/dev/ptmx` are rejected by policy composition. Preserve policy
 goldens and the runtime feature smoke when changing grants. [1](#source-1)
@@ -220,3 +225,4 @@ includes the board format and archive rule, plus coordinator and chat guidance.
 18. <a id="source-18"></a> [Agent maintenance](../digests/agent-maintenance.md).
 19. <a id="source-19"></a> [Policy DNS](../digests/policy-dns.md) — synthetic mappings, expiry and DNS refresh on connect.
 20. <a id="source-20"></a> [Box skills and startup prompt](../digests/box-skills.md).
+21. <a id="source-21"></a> [Native per-box data folders](../digests/box-data-mounts.md).

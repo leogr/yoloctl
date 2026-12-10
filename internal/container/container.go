@@ -59,9 +59,10 @@ func (c *Client) Env() string {
 
 // Mount is a `-v` bind mount spec for Run.
 type Mount struct {
-	Source      string
-	Destination string
-	ReadOnly    bool
+	Source       string
+	Destination  string
+	ReadOnly     bool
+	NonRecursive bool // bind just the directory, excluding nested mounts
 }
 
 // RunOptions describes a container to launch with `nerdctl run`.
@@ -190,8 +191,15 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 	}
 	for _, m := range opts.Mounts {
 		spec := fmt.Sprintf("%s:%s", m.Source, m.Destination)
+		var modes []string
+		if m.NonRecursive {
+			modes = append(modes, "bind")
+		}
 		if m.ReadOnly {
-			spec += ":ro"
+			modes = append(modes, "ro")
+		}
+		if len(modes) > 0 {
+			spec += ":" + strings.Join(modes, ",")
 		}
 		args = append(args, "-v", spec)
 	}

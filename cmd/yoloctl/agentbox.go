@@ -21,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
@@ -459,6 +460,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", resolved.Conversation.Line())
 	}
 	writeAgentStateBlock(w, state)
+	writeDataMountView(w, meta.DataMounts)
 	if d.Created != "" {
 		_, _ = fmt.Fprintf(w, "Created:  %s\n", formatCreatedForDisplay(d.Created, time.Now()))
 	}
@@ -644,12 +646,13 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 		// Privileged is the declared privileged setting. RuntimeMode is
 		// the inspected launch mode: privileged, confined, or empty when the
 		// runtime evidence is incomplete or inconsistent.
-		Privileged  bool              `json:"privileged"`
-		RuntimeMode string            `json:"runtime_mode"`
-		Created     string            `json:"created,omitempty"`
-		Labels      map[string]string `json:"labels"`
-		Mounts      []mountJSON       `json:"mounts"`
-		Landlock    landlockJSON      `json:"landlock"`
+		Privileged  bool                 `json:"privileged"`
+		RuntimeMode string               `json:"runtime_mode"`
+		Created     string               `json:"created,omitempty"`
+		Labels      map[string]string    `json:"labels"`
+		Mounts      []mountJSON          `json:"mounts"`
+		DataMounts  []agentbox.DataMount `json:"data_mounts,omitempty"`
+		Landlock    landlockJSON         `json:"landlock"`
 		// AccountState is the account's per-agent state-leaf bind. The state
 		// IS account-owned; TestBoxShowJSONAccountShape pins the key.
 		AccountState agentStateJSON `json:"account_state"`
@@ -677,14 +680,15 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 		space = querySpace
 	}
 	out := showJSON{
-		Name:    d.Name,
-		Status:  d.Status,
-		Running: d.Running,
-		Image:   d.Image,
-		Space:   space,
-		Created: d.Created,
-		Labels:  labels,
-		Mounts:  mounts,
+		Name:       d.Name,
+		Status:     d.Status,
+		Running:    d.Running,
+		Image:      d.Image,
+		Space:      space,
+		Created:    d.Created,
+		Labels:     labels,
+		Mounts:     mounts,
+		DataMounts: meta.DataMounts,
 		Landlock: landlockJSON{
 			Summary:         ll.Summary,
 			KernelSupported: ll.KernelSupported,
@@ -1202,6 +1206,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 
 // agentboxCreateOptions is the input to the shared createAgentbox core.
 type agentboxCreateOptions struct {
+	DataMounts  boxdata.Declarations
 	template    *resolvedCreateTemplate
 	defaultRole *boxrole.Snapshot
 	Space       string
@@ -1807,7 +1812,8 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		// Explicit --mount binds (the advanced escape hatch). The managed
 		// agent-state slot is appended afterward by applyAgentStateMount, so
 		// these are the user's extra binds only.
-		Mounts: append([]agentbox.Mount(nil), opts.Mounts...),
+		Mounts:     append([]agentbox.Mount(nil), opts.Mounts...),
+		DataMounts: opts.DataMounts,
 		// --unconfined-network: drop the openshell network layer (open egress).
 		// All other confinement layers stay on; surfaced loudly by box show /
 		// box inspect.
@@ -2103,6 +2109,9 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	if err != nil {
 		return runtimePreparation{}, err
 	}
+	if err := agentbox.ValidateDataMountDeclaration(cfg); err != nil {
+		return runtimePreparation{}, asUserError(err)
+	}
 	userMountChanged, err := canonicalizeUserMountSources(cfg)
 	if err != nil {
 		return runtimePreparation{}, err
@@ -2386,6 +2395,9 @@ func startExistingAgentboxContainerPrepared(ctx context.Context, c *container.Cl
 	}
 	// A VM reboot empties /run: remount the capped root a bound container
 	// expects before it starts, never an uncapped directory in its place.
+	if err := agentbox.VerifyDataMountRuntime(cfg, details); err != nil {
+		return err
+	}
 	if err := agentbox.PrepareCacheRuntime(cfg, details); err != nil {
 		return err
 	}

@@ -299,6 +299,7 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 		opts.Image = flags.Image
 	}
 	opts.FeatureOptions = src.FeatureOptions
+	opts.DataMounts = maps.Clone(src.DataMounts)
 	opts.FeatureLocks = src.FeatureLocks
 	opts.FeatureOptionSpecs = flags.FeatureOptionSpecs
 	opts.Features = slices.Clone(src.Features)

@@ -92,6 +92,9 @@ var loadSnapshot = catalogsnapshot.Loader(func() (map[string]Feature, error) {
 // Network/filesystem access is no longer inline (it lives in
 // internal/capabilities); a feature references capabilities by name.
 func validateUserFeature(f Feature) error {
+	if err := f.DataMounts.Validate(); err != nil {
+		return err
+	}
 	if err := validateCacheDirectories(f.CacheDirectories); err != nil {
 		return err
 	}

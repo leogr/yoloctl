@@ -205,10 +205,12 @@ type inspectManifest struct {
 	Env            []inspectEnv                 `json:"env,omitempty"`
 	// DeclaredFeatureEnv is the dev container Feature environment the
 	// declaration delivers to new box processes (not observed values).
-	DeclaredFeatureEnv []inspectFeatureEnv `json:"declared_feature_env,omitempty"`
-	ExtraMounts        []inspectMount      `json:"extra_mounts,omitempty"`
-	CPUs               string              `json:"cpus,omitempty"`
-	Memory             string              `json:"memory,omitempty"`
+	DeclaredFeatureEnv []inspectFeatureEnv  `json:"declared_feature_env,omitempty"`
+	ExtraMounts        []inspectMount       `json:"extra_mounts,omitempty"`
+	DataMounts         []agentbox.DataMount `json:"data_mounts,omitempty"`
+	DataMountsError    string               `json:"data_mounts_error,omitempty"`
+	CPUs               string               `json:"cpus,omitempty"`
+	Memory             string               `json:"memory,omitempty"`
 }
 
 // inspectAgentState is the account-derived native-state bind shown by
@@ -441,6 +443,11 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 		m.Env = append(m.Env, inspectEnv{Key: k})
 	}
 	m.DeclaredFeatureEnv = featureEnvViews(cfg)
+	var err error
+	m.DataMounts, err = agentbox.ResolveDataMounts(cfg)
+	if err != nil {
+		m.DataMountsError = err.Error()
+	}
 	return m
 }
 
@@ -738,6 +745,10 @@ func writeInspectManifest(w io.Writer, m *inspectManifest) {
 	}
 	if m.CPUs != "" || m.Memory != "" {
 		_, _ = fmt.Fprintf(w, "  Resources:    cpus=%s memory=%s\n", dash(m.CPUs), dash(m.Memory))
+	}
+	writeDataMountView(w, m.DataMounts)
+	if m.DataMountsError != "" {
+		_, _ = fmt.Fprintf(w, "  Data mounts unavailable: %s\n", m.DataMountsError)
 	}
 	for _, em := range m.ExtraMounts {
 		mode := "rw"

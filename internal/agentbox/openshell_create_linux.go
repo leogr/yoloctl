@@ -65,6 +65,9 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if err := addObservationRunOptions(c, &options); err != nil {
 		return err
 	}
+	if err := a.addDataMountRunOptions(ctx, c, &options); err != nil {
+		return err
+	}
 	var reservation *openshell.NativeReservation
 	var activation *openshell.NativeActivation
 	var socketDirectory *os.File

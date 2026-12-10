@@ -49,6 +49,8 @@ cancellation ends the request. [10](#source-10) [11](#source-11)
 declarations. It is null with `other_reason` when the disk size, the account
 listing, any row or the declarations failed, or when the parts exceed used
 bytes. Unmeasured rows have null bytes and a reason; a measured zero is 0.
+The native `box-data` tree is outside the account and declaration rows, so
+its allocations contribute to Other when that total can be measured.
 JSON carries `measured_at`, `data`, `accounts` (account, agent, bytes,
 reason), `declarations`, `other`, `other_reason` and `errors`. Text and JSON
 give the same rows, ranked by size, unknown last, ties by displayed name.

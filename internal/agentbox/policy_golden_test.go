@@ -102,6 +102,8 @@ var policyGoldenCases = []struct {
 	// read_only and a writable one to read_write, after the capability grants;
 	// the account-state slot and any bind already under an equal or broader
 	// entry (/home/sandbox) add nothing.
+	{"data_mounts", &Config{Name: "coder", Space: "default", DataMounts: map[string]string{"reader": "ro", "writer": "rw"}}},
+
 	{"extra_mounts", &Config{Name: "coder", Space: "default", Features: []string{"claude"}, Capabilities: rw, Mounts: []Mount{
 		{Source: "/workdir/home/me/docs", Target: "/mnt/x", ReadOnly: true},
 		{Source: "/workdir/home/me/out", Target: "/data/out"},

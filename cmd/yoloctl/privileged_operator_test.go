@@ -52,7 +52,7 @@ func writeTestFeature(t *testing.T, name string, requires ...string) {
 func detailsFrom(opts container.RunOptions, privileged *bool) *container.Details {
 	d := &container.Details{Name: opts.Name, Labels: opts.Labels, Command: opts.Command, Privileged: privileged}
 	for _, m := range opts.Mounts {
-		d.Mounts = append(d.Mounts, container.DetailMount(m))
+		d.Mounts = append(d.Mounts, container.DetailMount{Source: m.Source, Destination: m.Destination, ReadOnly: m.ReadOnly})
 	}
 	return d
 }

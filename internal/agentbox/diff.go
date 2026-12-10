@@ -64,7 +64,8 @@ type ActualState struct {
 
 	// Mounts are the non-canonical bind mounts (everything past the
 	// fixed infra mounts + /workdir), including the agent-state mount.
-	Mounts []Mount
+	Mounts     []Mount
+	DataMounts []Mount // controller-derived data leaves observed in the runtime
 	// ChatMounts are controller-derived leaves, kept separate from manifest
 	// mounts so drift cannot silently turn into a host mount declaration.
 	ChatMounts []Mount
@@ -376,6 +377,9 @@ func recreateReason(c *Config, a ActualState, desiredImage string) string {
 	// independent recreate trigger. Same actual-populated guard.
 	if want := c.Workdir.ContainerPath(); want != "" && a.WorkdirDest != "" && want != a.WorkdirDest {
 		return fmt.Sprintf("workdir path: %s -> %s", a.WorkdirDest, want)
+	}
+	if reason := dataMountRecreateReason(c, a.DataMounts); reason != "" {
+		return reason
 	}
 	if reason := extraMountsRecreateReason(c.Mounts, a.Mounts); reason != "" {
 		return reason

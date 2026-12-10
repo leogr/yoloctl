@@ -3,9 +3,11 @@ package agentbox
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
@@ -51,13 +53,21 @@ func composePolicy(c *Config, browserMount bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	resolved, err := validatedDataMounts(c)
+	if err != nil {
+		return nil, err
+	}
+	mounts := slices.Clone(c.Mounts)
+	for _, mount := range resolved {
+		mounts = append(mounts, Mount{Target: mount.Target, ReadOnly: mount.Mode == boxdata.ReadOnly})
+	}
 	var grants []FeatureGrant
 	if plan, ok := featurePlanLenient(c); ok {
-		grants = featureGrants(plan, eff, c.Mounts)
+		grants = featureGrants(plan, eff, mounts)
 	}
 	// The skill and prompt mounts are read-only and already covered by the
 	// baseline /usr read grant.
-	return compilePolicy(eff, browserMount, c.Mounts, grants...)
+	return compilePolicy(eff, browserMount, mounts, grants...)
 }
 
 // EffectiveCapabilities derives the positive capability set a schema-v1

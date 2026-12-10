@@ -99,7 +99,11 @@ esac
 				client.stdout, client.stderr = &stdout, io.Discard
 				options := RunOptions{Name: "fixture", Image: "unit-image", WorkloadPool: true, Detach: true, User: "0", CPUs: "2", Memory: "2g",
 					AddCaps: []string{"SYS_ADMIN"}, SeccompProfile: "unconfined", AppArmorProfile: "unconfined", Labels: map[string]string{"owner": "fixture"},
-					Mounts: []Mount{{Source: "/unit/project", Destination: "/workdir", ReadOnly: true}}, Env: []string{"PUBLIC=visible"}, Command: []string{"/unit/helper", "fixed-role"}}
+					Mounts: []Mount{
+						{Source: "/unit/project", Destination: "/workdir", ReadOnly: true},
+						{Source: "/unit/data/ro", Destination: "/var/lib/yoloctl/box-data/ro", ReadOnly: true, NonRecursive: true},
+						{Source: "/unit/data/rw", Destination: "/var/lib/yoloctl/box-data/rw", NonRecursive: true},
+					}, Env: []string{"PUBLIC=visible"}, Command: []string{"/unit/helper", "fixed-role"}}
 				var err error
 				var id string
 				action := "run"
@@ -132,7 +136,7 @@ esac
 				if strings.Count(calls, "nerdctl ") != 1 || !strings.Contains(calls, "systemd "+action+" --cgroup-parent yoloctl-workloads.slice") || slices.Contains(strings.Fields(calls), "-d") == create || strings.Contains(calls, "nerdctl start") {
 					t.Fatal("unstarted create launched/retried or Run changed", calls)
 				}
-				for _, want := range []string{"--name fixture", "--label owner=fixture", "--cap-add SYS_ADMIN", "--security-opt seccomp=unconfined", "--security-opt apparmor=unconfined", "--user 0", "--cpus 2", "--memory 2147483648", "-v /unit/project:/workdir:ro", "-e PUBLIC=visible", "unit-image /unit/helper fixed-role"} {
+				for _, want := range []string{"--name fixture", "--label owner=fixture", "--cap-add SYS_ADMIN", "--security-opt seccomp=unconfined", "--security-opt apparmor=unconfined", "--user 0", "--cpus 2", "--memory 2147483648", "-v /unit/project:/workdir:ro", "-v /unit/data/ro:/var/lib/yoloctl/box-data/ro:bind,ro", "-v /unit/data/rw:/var/lib/yoloctl/box-data/rw:bind", "-e PUBLIC=visible", "unit-image /unit/helper fixed-role"} {
 					if !strings.Contains(calls, want) {
 						t.Fatal("shared create/run option lost", want, calls)
 					}

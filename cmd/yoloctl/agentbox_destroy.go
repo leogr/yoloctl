@@ -27,7 +27,8 @@ func newAgentboxDestroyCmd() *cobra.Command {
 		Use:   "destroy BOX",
 		Short: "Stop and remove a box (runtime + its declaration)",
 		Long: `Removes the box container, port forwards, VM-local runtime directories
-and YAML declaration. Use box stop to keep the declaration and container.
+and YAML declaration. Both forms erase the persistent box data folders.
+Use box stop to keep the declaration, container and persistent data.
 Use --keep-manifest to remove the runtime while keeping the declaration and
 chat membership. Otherwise the box's own chat membership is revoked too.
 
@@ -151,6 +152,9 @@ are preserved.`,
 			if err := agentbox.RemoveCacheRuntime(name); err != nil {
 				return fmt.Errorf("remove box cache: %w", err)
 			}
+			if err := live.RemoveBoxData(cmd.Context(), spaceName, name); err != nil {
+				return err
+			}
 			// Delete the per-agentbox declaration unless asked to keep it.
 			// Host workdir + agent-state are never touched here.
 			if !keepManifest {
@@ -174,6 +178,6 @@ are preserved.`,
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "Force-remove even if running (skips graceful stop) and wipe an ephemeral /workdir")
-	cmd.Flags().BoolVar(&keepManifest, "keep-manifest", false, "Keep the box YAML manifest (remove only runtime state)")
+	cmd.Flags().BoolVar(&keepManifest, "keep-manifest", false, "Keep the box YAML manifest while removing runtime and persistent box data")
 	return cmd
 }

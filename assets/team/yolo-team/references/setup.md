@@ -65,6 +65,7 @@ installed operator skill and the running build’s help.
 |---|---|---|
 | Inventory | Verify the CLI build/help and the requested role, model and effort. Inspect declarations, runtime and sessions with read-only JSON commands. | Existing identities and active work, not an inferred empty space. |
 | Host prerequisites | **Never replace the sole peer carrying a continuation.** Verify canonical host sources and grant/live-share evidence before starting consumers. | The host action actually needed, or UNKNOWN. |
+| Private persistent folders | If the box needs its own persistent data, add a `data_mounts` entry in its YAML or template, for example `data_mounts: {state: rw}`. A selected feature may declare folders too. | `/var/lib/yoloctl/box-data/state` survives recreation. Destroying the box deletes its box-data folders. |
 | Complete declaration | Choose the account/auth route and required tools; choose network and PTY grants required for the assigned work. Put mounts, features and args in the first declaration or one `box set`. | Desired settings saved; credential presence is not login success. |
 | Editor helper, if any | Verify the binary exists. `EDITOR` is one executable path and cannot carry arguments. | A concrete executable handoff; no regex YAML edits. |
 | Enroll and connect | Use the shortest state-appropriate command below. Inspect a partial or uncertain outcome before another effect. | Saved membership, applied binds and named connection, separately. |

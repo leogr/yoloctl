@@ -377,6 +377,11 @@ summaries appear initially and when loss/gap state changes; growth of an
 already nonzero metadata-gap counter is quiet. Terminal colour
 respects `NO_COLOR` and redirection. [29](#source-29)
 
+[FACT] Box, template and feature YAML may declare `data_mounts` as a map
+from folder names to `ro` or `rw`. Use `box show`, `box inspect` and
+`box diff` to see the resolved folders. Both forms of `box destroy` remove
+the box data root. [52](#source-52)
+
 [FACT] `box cache clear NAME` empties only the box's owned separate cache,
 refusing running or unknown runtime state. Older boxes with caches inside
 the writable layer require their tool's cache command or explicit recreation
@@ -460,3 +465,4 @@ the displayed timezone. [49](#source-49)
 49. <a id="source-49"></a> [Human display dates](../digests/human-display-dates.md).
 50. <a id="source-50"></a> [OpenShell compatibility](../digests/openshell-compatibility.md) — ordinary helper selection, copy and verified inspection.
 51. <a id="source-51"></a> [Running exec attachment](../digests/exec-attach.md).
+52. <a id="source-52"></a> [Native per-box data folders](../digests/box-data-mounts.md).

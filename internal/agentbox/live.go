@@ -169,6 +169,8 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case !c.Privileged && m.Destination == boxcache.Target:
 			state.CacheMounts = append(state.CacheMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
+		case isBoxDataBind(m):
+			state.DataMounts = append(state.DataMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case managedchat.IsProjectionTarget(m.Destination):
 			state.ChatMounts = append(state.ChatMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		default:
@@ -392,6 +394,12 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 			container.Mount{Source: endpoint.Directory(), Destination: operator.Mount, ReadOnly: true},
 			container.Mount{Source: operator.HelperMount, Destination: operator.HelperMount, ReadOnly: true},
 		)
+	}
+	if err := a.addDataMountRunOptions(ctx, c, &runOpts); err != nil {
+		if enabled {
+			_ = os.RemoveAll(endpoint.Directory())
+		}
+		return err
 	}
 	if err := a.Client.Run(ctx, runOpts); err != nil {
 		if enabled {

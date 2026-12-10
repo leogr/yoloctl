@@ -35,7 +35,7 @@ func createdNativePlanDetails(options container.RunOptions) *container.Details {
 	d := &container.Details{ID: strings.Repeat("a", 64), Name: options.Name, Status: "created", Privileged: &privileged, InactiveTaskFieldsObserved: true,
 		Labels: maps.Clone(options.Labels), Command: slices.Clone(options.Command), Env: append([]string{"PATH=/image/tools:/usr/bin", openshellUserEnvironment + `={"IMAGE_PRIVATE":"image-value"}`}, options.Env...)}
 	for _, mount := range options.Mounts {
-		d.Mounts = append(d.Mounts, container.DetailMount(mount))
+		d.Mounts = append(d.Mounts, container.DetailMount{Source: mount.Source, Destination: mount.Destination, ReadOnly: mount.ReadOnly})
 	}
 	return d
 }

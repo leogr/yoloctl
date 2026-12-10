@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/nativerelease"
@@ -48,6 +49,8 @@ type Feature struct {
 	RequiresCapabilities []string `yaml:"requires_capabilities,omitempty"`
 	// CacheDirectories are relative directories needed inside the generic .cache bind.
 	CacheDirectories []string `yaml:"cache_directories,omitempty"`
+	// DataMounts contribute native per-box data folders to the box declaration.
+	DataMounts boxdata.Declarations `yaml:"data_mounts,omitempty"`
 }
 
 // InstallKind enumerates how a feature is installed.

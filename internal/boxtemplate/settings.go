@@ -9,6 +9,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
@@ -33,6 +34,7 @@ type Settings struct {
 	Env               map[string]agentbox.EnvVar     `yaml:"env"`
 	SecretInjection   []agentprofile.SecretInjection `yaml:"secret_injection"`
 	Mounts            []agentbox.Mount               `yaml:"mounts"`
+	DataMounts        boxdata.Declarations           `yaml:"data_mounts"`
 	ReadOnly          bool                           `yaml:"read_only"`
 	UnconfinedNetwork bool                           `yaml:"unconfined_network"`
 	OpenShellHelper   agentbox.HelperFamily          `yaml:"openshell_helper"`
@@ -73,6 +75,9 @@ func parseSettings(raw []byte) (Settings, error) {
 		return Settings{}, errors.New("an ephemeral template workdir cannot name a source path")
 	}
 	if err := validateSourcePath(settings.Workdir.Source); err != nil {
+		return Settings{}, err
+	}
+	if err := settings.DataMounts.Validate(); err != nil {
 		return Settings{}, err
 	}
 	for _, mount := range settings.Mounts {

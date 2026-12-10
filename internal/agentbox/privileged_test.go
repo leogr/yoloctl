@@ -232,7 +232,7 @@ func privilegedDetails(c *Config) *container.Details {
 	yes := true
 	d := &container.Details{Name: c.Name, Labels: opts.Labels, Command: opts.Command, Privileged: &yes}
 	for _, m := range opts.Mounts {
-		d.Mounts = append(d.Mounts, container.DetailMount(m))
+		d.Mounts = append(d.Mounts, container.DetailMount{Source: m.Source, Destination: m.Destination, ReadOnly: m.ReadOnly})
 	}
 	return d
 }
@@ -242,7 +242,7 @@ func confinedDetails(c *Config) *container.Details {
 	no := false
 	d := &container.Details{Name: c.Name, Labels: opts.Labels, Command: opts.Command, Privileged: &no}
 	for _, m := range opts.Mounts {
-		d.Mounts = append(d.Mounts, container.DetailMount(m))
+		d.Mounts = append(d.Mounts, container.DetailMount{Source: m.Source, Destination: m.Destination, ReadOnly: m.ReadOnly})
 	}
 	return d
 }

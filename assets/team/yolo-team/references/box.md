@@ -7,6 +7,7 @@
 | `/workdir/<the same path as on the person's computer>` | the person's project, the very files they see. Writable unless the box was made read-only | kept |
 | bare `/workdir` | a private workdir: storage inside the virtual machine only | kept; **lost** when the box is destroyed or the space's machine is replaced |
 | other mounted folders | extra project folders the person declared, each read-only or writable as declared | kept |
+| `/var/lib/yoloctl/box-data/<folder>` | private data for this box, read-only or writable as declared | kept, including when the space keeps its data disk and replaces the VM; **lost** on either form of box destroy |
 | your agent's own folder (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.pi`, …) | your sign-in, settings and conversations. Shared by every box that uses the same account **with the same agent** in this space; another agent on that account has its own | kept |
 | `~/.cache` | download and build caches (npm, pip, Go, Cargo) | kept in an ordinary box; **lost** in a privileged box or one created before caches were kept apart, and when the space's machine is replaced |
 | the rest of `/home/sandbox`, `/tmp`, `/var/tmp`, `/run` | scratch space | **lost** |

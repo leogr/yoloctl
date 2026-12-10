@@ -263,6 +263,7 @@ var confirmTokens = map[string]map[string]bool{
 const (
 	warnContainer      = "container"         // destroy: the container and its VM-local runtime
 	warnDeclaration    = "declaration"       // destroy: the declaration and the box's chat membership
+	warnBoxData        = "box-data"          // destroy: persistent folders owned by the box
 	warnCache          = "cache"             // destroy, recreate --clear-cache, cache clear: the separate cache
 	warnEphemeral      = "ephemeral-workdir" // destroy --force: a VM-local /workdir
 	warnContainerFiles = "container-files"   // recreate: files outside the binds, and running sessions
@@ -285,7 +286,7 @@ const (
 	warnOtherSpace = "other-space"
 )
 
-var knownWarnings = map[string]bool{warnContainer: true, warnDeclaration: true, warnCache: true, warnEphemeral: true,
+var knownWarnings = map[string]bool{warnContainer: true, warnDeclaration: true, warnCache: true, warnBoxData: true, warnEphemeral: true,
 	warnContainerFiles: true, warnPrivileged: true, warnServer: true, warnPrivilegedStart: true, warnServerLifecycle: true,
 	warnHostWideRead: true, warnSpaceStop: true, warnHostFile: true, warnHostStdout: true, warnOtherSpace: true}
 
@@ -332,7 +333,7 @@ func presentWarning(method string, flags map[string][]string, t runTarget) []str
 			out = append(out, warnPrivileged)
 		}
 	case "box.destroy":
-		out = append(out, warnContainer, warnCache)
+		out = append(out, warnContainer, warnCache, warnBoxData)
 		if !flagOn(flags, "keep-manifest") {
 			out = append(out, warnDeclaration)
 		}
@@ -1031,6 +1032,7 @@ func presentedBoxIdentityRefusal(where, method string, t runTarget, shown string
 // warningWords names each loss token in a refusal.
 var warningWords = map[string]string{
 	warnContainer: "its container", warnDeclaration: "its declaration and chat membership", warnCache: "its separate cache",
+	warnBoxData:   "its persistent data folders",
 	warnEphemeral: "its VM-local /workdir (no host copy)", warnContainerFiles: "files inside the container and running sessions",
 	warnPrivileged: "a privileged box", warnServer: "the chat server",
 	warnPrivilegedStart: "starting a privileged box", warnServerLifecycle: "the chat server",

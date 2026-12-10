@@ -169,6 +169,7 @@ func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s bo
 	}
 	templateSetting(cmd, t, "capability", s.Has("capabilities"), &opts.Capabilities, s.Capabilities)
 	templateSetting(cmd, t, "mount", s.Has("mounts"), &opts.Mounts, s.Mounts)
+	opts.DataMounts = s.DataMounts
 	templateSetting(cmd, t, "port", s.Has("ports"), &opts.Ports, s.Ports)
 	templateSetting(cmd, t, "env", s.Has("env"), &opts.Env, s.Env)
 	templateSetting(cmd, t, "secret", s.Has("secret_injection"), &opts.SecretInjection, s.SecretInjection)
@@ -272,6 +273,7 @@ type templatePreview struct {
 	Features        []templatePreviewFeature `json:"features"`
 	Capabilities    []inspectEffectiveCap    `json:"capabilities"`
 	Mounts          []templatePreviewMount   `json:"mounts"`
+	DataMounts      []agentbox.DataMount     `json:"data_mounts,omitempty"`
 	Network         templatePreviewNetwork   `json:"network"`
 	Operator        bool                     `json:"operator"`
 	OpenShellHelper *agentbox.HelperFamily   `json:"openshell_helper,omitempty"`
@@ -313,6 +315,7 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
 		p.Template.Reference, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
 		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, helper, p.Digest)
+	writeDataMountView(out, p.DataMounts)
 	return err
 }
 
@@ -359,6 +362,10 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		Skill:           templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
 		Role:            templatePreviewRole{Mode: opts.template.roleMode, Role: cfg.DefaultRole},
 		Origins:         opts.template.origins,
+	}
+	p.DataMounts, err = agentbox.ResolveDataMounts(cfg)
+	if err != nil {
+		return templatePreview{}, err
 	}
 	// Bind the reviewed effective default in the preview digest. The saved
 	// declaration still omits the field.

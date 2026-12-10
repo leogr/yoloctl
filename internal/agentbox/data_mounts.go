@@ -1,0 +1,239 @@
+package agentbox
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/leogr/yoloctl/internal/boxdata"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+)
+
+// DataMount describes one selected folder and its declaration's origin.
+type DataMount struct {
+	Folder string `json:"folder"`
+	Mode   string `json:"mode"`
+	Origin string `json:"origin"`
+	Target string `json:"target"`
+}
+
+// ResolveDataMounts uses the same feature set as policy. Each folder has one
+// owner even when two declarations ask for the same bind mode.
+func ResolveDataMounts(c *Config) ([]DataMount, error) {
+	byName := map[string]DataMount{}
+	add := func(d boxdata.Declarations, origin string) error {
+		if err := d.Validate(); err != nil {
+			return fmt.Errorf("%s: %w", origin, err)
+		}
+		for _, folder := range slices.Sorted(maps.Keys(d)) {
+			if other, exists := byName[folder]; exists {
+				return fmt.Errorf("data_mounts.%s is declared by %s and %s; remove or rename that entry in one declaration", folder, other.Origin, origin)
+			}
+			byName[folder] = DataMount{Folder: folder, Mode: d[folder], Origin: origin, Target: path.Join(layout.BoxDataGuestRoot, folder)}
+		}
+		return nil
+	}
+	if err := add(c.DataMounts, fmt.Sprintf("box %q", c.Name)); err != nil {
+		return nil, err
+	}
+	for _, name := range effectiveFeatures(c) {
+		f, err := features.LookupForBox(name)
+		if err != nil {
+			return nil, err
+		}
+		if err := add(f.DataMounts, fmt.Sprintf("feature %q", name)); err != nil {
+			return nil, err
+		}
+	}
+	var result []DataMount
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		result = append(result, byName[name])
+	}
+	return result, nil
+}
+
+func checkDataMountTarget(target string) error {
+	if target != "" && chatTargetsOverlap(path.Clean(target), layout.BoxDataGuestRoot) {
+		return fmt.Errorf("mount target %s overlaps the box data root %s; move or remove the overlapping mount before creating or recreating the box", target, layout.BoxDataGuestRoot)
+	}
+	return nil
+}
+
+// ValidateDataMountDeclaration has no filesystem effects. Reading an older
+// declaration stays possible so its box can be stopped or destroyed.
+func ValidateDataMountDeclaration(c *Config) error {
+	_, err := validatedDataMounts(c)
+	return err
+}
+
+func validatedDataMounts(c *Config) ([]DataMount, error) {
+	resolved, err := ResolveDataMounts(c)
+	if err != nil || len(resolved) == 0 {
+		return resolved, err
+	}
+	if err := checkDataMountTarget(c.Workdir.ContainerPath()); err != nil {
+		return nil, err
+	}
+	for _, m := range c.Mounts {
+		if err := checkDataMountTarget(m.Target); err != nil {
+			return nil, err
+		}
+	}
+	return resolved, nil
+}
+
+func isBoxDataBind(m container.DetailMount) bool {
+	native := spaceenv.Current()
+	return native != nil && pathWithin(path.Clean(m.Destination), layout.BoxDataGuestRoot) &&
+		pathWithin(filepath.Clean(m.Source), filepath.Join(native.DiskMount, layout.BoxDataRoot))
+}
+
+func dataMountsForDisk(box, disk string, resolved []DataMount) ([]Mount, error) {
+	var mounts []Mount
+	for _, m := range resolved {
+		rel, err := layout.BoxDataLeafRelative(box, m.Folder)
+		if err != nil {
+			return nil, err
+		}
+		mounts = append(mounts, Mount{Source: filepath.Join(disk, rel), Target: m.Target, ReadOnly: m.Mode == boxdata.ReadOnly})
+	}
+	return mounts, nil
+}
+
+func dataMountFolders(resolved []DataMount) []string {
+	folders := make([]string, 0, len(resolved))
+	for _, mount := range resolved {
+		folders = append(folders, mount.Folder)
+	}
+	return folders
+}
+
+func dataStorage(c *Config) (boxdata.Storage, error) {
+	native := spaceenv.Current()
+	if native == nil {
+		return boxdata.Storage{}, errors.New("box data mounts require the native space controller")
+	}
+	if err := spaceenv.RequireSpace(c.Space); err != nil {
+		return boxdata.Storage{}, err
+	}
+	return boxdata.Storage{Disk: native.DiskMount, UID: native.UID, GID: native.GID}, nil
+}
+
+func dataStorageError(c *Config, err error) error {
+	return fmt.Errorf("box %s data storage: %w; restore the space's verified native data disk and its box data directories before retrying", c.Name, err)
+}
+
+func (a LiveApplier) addDataMountRunOptions(ctx context.Context, c *Config, opts *container.RunOptions) error {
+	resolved, err := ResolveDataMounts(c)
+	if err != nil || len(resolved) == 0 {
+		return err
+	}
+	for _, mount := range opts.Mounts {
+		if err := checkDataMountTarget(mount.Destination); err != nil {
+			return err
+		}
+	}
+	if a.VerifyStorage == nil {
+		return dataStorageError(c, errors.New("native data disk verification unavailable"))
+	}
+	if err := a.VerifyStorage(ctx); err != nil {
+		return dataStorageError(c, err)
+	}
+	storage, err := dataStorage(c)
+	if err != nil {
+		return err
+	}
+	mounts, err := dataMountsForDisk(c.Name, storage.Disk, resolved)
+	if err != nil {
+		return err
+	}
+	if err := storage.Ensure(c.Name, dataMountFolders(resolved)); err != nil {
+		return dataStorageError(c, err)
+	}
+	for _, m := range mounts {
+		opts.Mounts = append(opts.Mounts, container.Mount{Source: m.Source, Destination: m.Target, ReadOnly: m.ReadOnly, NonRecursive: true})
+	}
+	return nil
+}
+
+func dataMountRecreateReason(c *Config, actual []Mount) string {
+	resolved, err := ResolveDataMounts(c)
+	if err != nil {
+		return err.Error()
+	}
+	if len(actual) == 0 && len(resolved) == 0 {
+		return ""
+	}
+	storage, err := dataStorage(c)
+	if err != nil {
+		return err.Error()
+	}
+	want, err := dataMountsForDisk(c.Name, storage.Disk, resolved)
+	if err != nil {
+		return err.Error()
+	}
+	return strings.Replace(extraMountsRecreateReason(want, actual), "extra mount", "box data mount", 1)
+}
+
+// VerifyDataMountRuntime checks retained binds against the current declaration
+// and verifies the native leaves before a stopped container can reuse them.
+func VerifyDataMountRuntime(c *Config, details *container.Details) error {
+	if details == nil {
+		return errors.New("box data mounts require a verified container inspection")
+	}
+	var actual []Mount
+	for _, m := range details.Mounts {
+		if isBoxDataBind(m) {
+			actual = append(actual, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
+		}
+	}
+	if reason := dataMountRecreateReason(c, actual); reason != "" {
+		return fmt.Errorf("%s; run yoloctl box recreate %s --space %s", reason, c.Name, c.Space)
+	}
+	if len(actual) == 0 {
+		return nil
+	}
+	storage, err := dataStorage(c)
+	if err != nil {
+		return err
+	}
+	folders := make([]string, 0, len(actual))
+	for _, m := range actual {
+		folders = append(folders, path.Base(m.Target))
+	}
+	if err := storage.Verify(c.Name, folders); err != nil {
+		return dataStorageError(c, err)
+	}
+	return nil
+}
+
+// RemoveBoxData runs after authoritative container removal, including when
+// destroy retains the declaration. Recreate and cache clear never call it.
+func (a LiveApplier) RemoveBoxData(ctx context.Context, space, name string) error {
+	if !spaceenv.Native() {
+		return nil
+	}
+	c := &Config{Space: space, Name: name}
+	storage, err := dataStorage(c)
+	if err != nil {
+		return err
+	}
+	if a.VerifyStorage == nil {
+		return dataStorageError(c, errors.New("native data disk verification unavailable"))
+	}
+	if err := a.VerifyStorage(ctx); err != nil {
+		return dataStorageError(c, err)
+	}
+	if err := storage.Remove(name); err != nil {
+		return dataStorageError(c, err)
+	}
+	return nil
+}

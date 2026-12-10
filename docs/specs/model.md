@@ -112,6 +112,10 @@ clean `YOLOCTL_HOME` selects config and its `cache` child for either build.
 Native VM paths retain precedence. Aliases and explicit shared homes are not
 independent ownership boundaries. [16](#source-16)
 
+[FACT] A box or effective feature declares private native-disk folders as
+`data_mounts`. A copy carries the setting and uses the destination box’s own
+folders. [22](#source-22)
+
 ## Sources
 
 1. <a id="source-1"></a> [Declaration and workdir evidence](../digests/declarations.md).
@@ -137,3 +141,4 @@ independent ownership boundaries. [16](#source-16)
 19. <a id="source-19"></a> [Firecracker guest](../digests/firecracker-guest.md).
 20. <a id="source-20"></a> [Agent maintenance](../digests/agent-maintenance.md).
 21. <a id="source-21"></a> [Managed chat membership application](../digests/chat-application.md).
+22. <a id="source-22"></a> [Native per-box data folders](../digests/box-data-mounts.md).

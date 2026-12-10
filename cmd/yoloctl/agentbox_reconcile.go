@@ -225,6 +225,9 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 // summary. Calls the same policy composition and diff logic as Reconcile
 // uses, then stops before any Applier call.
 func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualState) error {
+	if mounts, err := agentbox.ResolveDataMounts(cfg); err == nil {
+		writeDataMountView(out, mounts)
+	}
 	desired, err := agentbox.ComposePolicyForContainer(cfg, actual)
 	if err != nil {
 		// Don't fail the dry-run on a missing policy — still useful
