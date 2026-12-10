@@ -638,10 +638,16 @@ absent. Reconcile any outstanding local deliveries before confirming. The
 first replacement discards container-only tools and files, including local
 AIRC joins, cursors and pending deliveries. The same room, credentials and
 server history are kept. Previously absent or stopped boxes stay stopped.
-Start a stopped box explicitly. Bring its named client back, join the channels
-you need beyond the default and arm its delivery listener. Later box
-recreation keeps the mounted store.
+Start a stopped box explicitly. The start reconnects its named client. After
+the one-time reset, join any channels you need beyond the default and arm its
+listener as usual.
 
+Later starts and recreates reopen the mounted store. The named client tries
+the channels it still follows, subject to current access. Leaving the last
+channel keeps the followed set empty. The rc.3 client remembers channel names.
+If a channel is deleted while the client is offline and a different channel
+gets that name, the client can join the replacement if access permits.
+[Named startup and catch-up](digests/airc-upstream.md)
 
 Image builds download the published AIRC release archive for the build
 architecture (`airc-linux-amd64.tar.gz` or `airc-linux-arm64.tar.gz`) from

@@ -65,7 +65,10 @@ A legacy runtime still uses its original `/home/sandbox/.local/state/airc`
 directory. The launcher passes other arguments and the environment through,
 including an explicit `--state-dir` before the first `--` and the receiver's
 arguments after it. The selected store is independent of OpenCode's shared
-`XDG_STATE_HOME`. [28](#source-28) [29](#source-29) [30](#source-30)
+`XDG_STATE_HOME`. Under the mounted projection, the same controller exec and
+image launcher reached one rc.3 worker after a reconnect with a new home and
+restarted server. Its saved PARTs, known empty set, catch-up report and live
+mention used the mounted store. [28](#source-28) [29](#source-29) [30](#source-30) [31](#source-31)
 
 [FACT] Agentless `session_command` keeps ordered argv, no shell expansion;
 real agents, empty executables and NUL bytes are refused. Inspect/copy/set/reuse
@@ -137,3 +140,5 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L51) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L107-L114.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L206-L292) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L284-L307) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
+
+31. <a id="source-31"></a> [Mounted rc.3 reconnect fixture](../../cmd/yoloctl/chat_participation_airc_test.go#L479) — real AIRC client, server and image wrapper with box paths mapped to temporary directories.

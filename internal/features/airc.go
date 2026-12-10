@@ -14,8 +14,8 @@ import (
 // its named worker, socket, local history and delivery state. The controller
 // names it when it connects or disconnects the box's client, and the image
 // launcher names it for every airc command the box runs, so both reach the
-// same worker whatever XDG_STATE_HOME an agent sets for itself. It is on the
-// container layer: no shipped account folder is at, above or below it.
+// same worker whatever XDG_STATE_HOME an agent sets for itself. It lives on
+// the box data mount and survives ordinary recreation.
 const ManagedAIRCStateDir = managedchat.ClientDataMount
 
 // The launcher comes first on the image PATH; the pinned client stays at

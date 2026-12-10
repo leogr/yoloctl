@@ -7,7 +7,10 @@ everything else you need for chat.
 
 An enrolled box discovers its config through `YOLOCTL_CHAT_CONFIG`.
 New participant boxes keep AIRC's named store under
-`/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store.
+`/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store. When
+`space` connects, it tries the channels you still follow. A channel you left
+stays out, including when you left all channels. The rc.3 client can join a
+permitted same-name replacement for a followed channel deleted while offline.
 Destroying the box with either manifest option removes the store and revokes
 membership. A kept manifest can be started and enrolled again. A legacy box
 gets an empty local AIRC store on the first consented `space upgrade`.

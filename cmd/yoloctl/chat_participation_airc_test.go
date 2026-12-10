@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
 // aircBoxFixture stands for one enrolled box's filesystem with the pinned
@@ -40,7 +41,7 @@ const aircWait = 2 * time.Minute
 
 const aircParityToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-func newAIRCBoxFixture(t *testing.T) *aircBoxFixture {
+func newAIRCBoxFixture(t *testing.T, otherChannels ...string) *aircBoxFixture {
 	t.Helper()
 	bin := os.Getenv("YOLOCTL_TEST_AIRC_BIN_DIR")
 	if bin == "" {
@@ -69,7 +70,7 @@ func newAIRCBoxFixture(t *testing.T) *aircBoxFixture {
 	}
 	sum := sha256.Sum256([]byte(aircParityToken))
 	hash := hex.EncodeToString(sum[:])
-	f.write("srv/server.toml", fmt.Sprintf(`server_name = "airc.local"
+	serverConfig := fmt.Sprintf(`server_name = "airc.local"
 listen_unix = "endpoint/irc.sock"
 database = "airc.sqlite3"
 
@@ -84,7 +85,11 @@ token_sha256 = %q
 [[channels]]
 name = "#space"
 members = ["box", "peer"]
-`, hash, hash))
+`, hash, hash)
+	for _, channel := range otherChannels {
+		serverConfig += fmt.Sprintf("\n[[channels]]\nname = %q\nmembers = [\"box\", \"peer\"]\n", channel)
+	}
+	f.write("srv/server.toml", serverConfig)
 	f.write("srv/token", aircParityToken)
 	socket := filepath.Join(root, "srv/endpoint/irc.sock")
 	token := filepath.Join(root, "srv/token")
@@ -96,33 +101,8 @@ members = ["box", "peer"]
 	f.write("n/client.toml", string(clientConfig))
 	f.write("peer/client.toml", fmt.Sprintf("unix = %q\naccount = \"peer\"\nnick = \"peer\"\ntoken_file = %q\nchannels = [\"#space\"]\n", socket, token))
 
-	f.server = exec.Command(filepath.Join(bin, "aircd"), "serve", "--config", filepath.Join(root, "srv/server.toml"))
-	stderr, err := f.server.StderrPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.server.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = f.server.Process.Kill(); _ = f.server.Wait() })
-	ready := make(chan bool, 1)
-	go func() {
-		scan := bufio.NewScanner(stderr)
-		for scan.Scan() {
-			if strings.HasPrefix(scan.Text(), "aircd listening on unix:") {
-				ready <- true
-			}
-		}
-		ready <- false
-	}()
-	select {
-	case ok := <-ready:
-		if !ok {
-			t.Fatal("aircd exited before listening")
-		}
-	case <-time.After(aircWait):
-		t.Fatal("aircd did not start")
-	}
+	t.Cleanup(f.stopServer)
+	f.startServer()
 
 	// The launcher is taken from the shipped recipe, byte for byte, with only
 	// the box paths mapped.
@@ -143,13 +123,58 @@ members = ["box", "peer"]
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		for _, dir := range []string{"h/.local/state/airc", "h/.local/share/opencode/state/airc", "peer/state"} {
+		for _, dir := range []string{"h/.local/state/airc", "h/.local/share/opencode/state/airc", "data", "peer/state"} {
 			for _, session := range []string{"space", "peer"} {
 				_ = exec.Command(filepath.Join(bin, "airc"), "disconnect", "--state-dir", filepath.Join(root, dir), session).Run()
 			}
 		}
 	})
 	return f
+}
+
+func (f *aircBoxFixture) startServer() {
+	t := f.t
+	t.Helper()
+	f.server = exec.Command(filepath.Join(f.bin, "aircd"), "serve", "--config", filepath.Join(f.root, "srv/server.toml"))
+	stderr, err := f.server.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ready := make(chan bool, 1)
+	go func() {
+		scan := bufio.NewScanner(stderr)
+		for scan.Scan() {
+			if strings.HasPrefix(scan.Text(), "aircd listening on unix:") {
+				ready <- true
+			}
+		}
+		ready <- false
+	}()
+	select {
+	case ok := <-ready:
+		if !ok {
+			t.Fatal("aircd exited before listening")
+		}
+	case <-time.After(aircWait):
+		t.Fatal("aircd did not start")
+	}
+
+}
+
+func (f *aircBoxFixture) stopServer() {
+	if f.server == nil || f.server.Process == nil {
+		return
+	}
+	_ = f.server.Process.Kill()
+	_ = f.server.Wait()
+	f.server = nil
+	// The fixture owns this pathname. A forced stop can leave the old socket.
+	if err := os.Remove(filepath.Join(f.root, "srv/endpoint/irc.sock")); err != nil && !os.IsNotExist(err) {
+		f.t.Error(err)
+	}
 }
 
 func (f *aircBoxFixture) write(name, text string) {
@@ -444,6 +469,148 @@ func TestAIRCLauncherLeavesUnnamedCallsUnchanged(t *testing.T) {
 	for _, store := range []string{"h/.local/state/airc", "h/.local/share/opencode/state/airc"} {
 		if _, err := os.Stat(filepath.Join(f.root, store)); !os.IsNotExist(err) {
 			t.Errorf("%s was created: %v", store, err)
+		}
+	}
+}
+
+// Run the actual controller argv and image wrapper against the selected store.
+// The fixture maps guest paths to private directories and substitutes confined
+// SSH; the server and named client are the released binaries.
+func TestChatParticipantReopensMountedAIRCFollowedChannels(t *testing.T) {
+	if os.Getenv("YOLOCTL_TEST_AIRC_BIN_DIR") == "" {
+		t.Skip("set YOLOCTL_TEST_AIRC_BIN_DIR to the directory holding the pinned aircd and airc")
+	}
+	const isolated = "YOLOCTL_TEST_MOUNTED_AIRC_NATIVE"
+	if os.Getenv(isolated) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestChatParticipantReopensMountedAIRCFollowedChannels$", "-test.v")
+		cmd.Env = append(os.Environ(), isolated+"=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("mounted participant fixture: %v\n%s", err, out)
+		}
+		t.Logf("%s", out)
+		return
+	}
+	f := newAIRCBoxFixture(t, "#build", "#ops", "#quiet")
+	store, inventory := roomRuntimeFixture(t)
+	if store.UID == 0 {
+		store.UID = 1000
+	}
+	if store.GID == 0 {
+		store.GID = 1000
+	}
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxID := agentbox.NewIdentity()
+	inventory.Declarations["box"] = boxID
+	room, err = store.Enroll(managedchat.Box{Name: "box", ID: boxID}, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "work", DiskID: store.DiskID, DiskUUID: "fixture", DiskMount: store.Disk,
+		ConfigDir: filepath.Join(store.Disk, "config"), CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(store.Disk, "host"),
+		UID: store.UID, GID: store.GID, Bundle: "fixture", Generation: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	spaceenv.UseCatalogSnapshot(filepath.Join(store.Disk, "catalogs"))
+	project := func() *agentbox.Config {
+		t.Helper()
+		cfg := &agentbox.Config{Name: "box", ID: boxID, Space: "work", Features: []string{"yolo.chat.skill"}}
+		if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
+			t.Fatal(err)
+		}
+		config, state := agentbox.ChatClientPaths(cfg)
+		if config != managedchat.MemberDataMount+"/"+managedchat.ClientConfigFile || state != managedchat.ClientDataMount {
+			t.Fatalf("controller selected %q and %q for the mounted member", config, state)
+		}
+		return cfg
+	}
+	current := project()
+	config, _ := agentbox.ChatClientPaths(current)
+	env := append(f.openCodeEnv(), "YOLOCTL_CHAT_CONFIG="+f.paths.Replace(config))
+	command := func(args ...string) string {
+		t.Helper()
+		out, err := f.run(env, append([]string{"airc"}, args...)...)
+		if err != nil {
+			t.Fatalf("airc %q: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	changeConnection := func(action string) {
+		t.Helper()
+		result := chatParticipationResult{Box: current.Name, MemberID: room.Members[0].ID, Client: "space", Action: action}
+		var diagnostics strings.Builder
+		if err := executeChatParticipation(t.Context(), current, result, f.exec, &diagnostics); err != nil {
+			t.Fatalf("%s named participant: %v\n%s", action, err, diagnostics.String())
+		}
+	}
+	verify := func(want ...string) string {
+		t.Helper()
+		if chatClientStatus(t.Context(), current, "space", f.exec) != chatClientIsConnected {
+			t.Fatal("controller cannot see the worker the wrapper uses")
+		}
+		status := command("status", "space")
+		for _, name := range []string{"#space", "#build", "#ops", "#quiet"} {
+			joined := strings.Contains(status, "channel "+name+": followed; joined")
+			if joined != slices.Contains(want, name) {
+				t.Fatalf("unexpected followed channel %s, want %v:\n%s", name, want, status)
+			}
+		}
+		return epochOf(t, status)
+	}
+
+	changeConnection("connect")
+	first := verify("#space")
+	command("join", "space", "#build")
+	command("join", "space", "#ops")
+	command("part", "space", "#ops")
+	verify("#space", "#build")
+	changeConnection("disconnect")
+	f.stopServer()
+	f.startServer()
+	peer := func(args ...string) {
+		t.Helper()
+		argv := []string{filepath.Join(f.bin, "airc"), "--state-dir", filepath.Join(f.root, "peer/state")}
+		out, err := f.run(f.stockEnv(), append(argv, args...)...)
+		if err != nil {
+			t.Fatalf("peer airc %q: %v\n%s", args, err, out)
+		}
+	}
+	peer("connect", "peer", "--config", filepath.Join(f.root, "peer/client.toml"))
+	peer("join", "peer", "#build")
+	peer("send", "peer", "#build", "@box retained while offline")
+	current = project()
+	// The replacement client gets a new home but the same two data leaves.
+	newHome := filepath.Join(f.root, "replacement-home")
+	if err := os.Mkdir(newHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	env = append(env, "HOME="+newHome, "XDG_STATE_HOME="+filepath.Join(newHome, "state"))
+	changeConnection("connect")
+	if replayed := verify("#space", "#build"); replayed == first {
+		t.Fatal("reconnect reused the old connection epoch")
+	}
+	wait := []string{"wait", "space", "--wake", "mentions", "--deliver", "--timeout", "5"}
+	catchup := command(wait...)
+	if strings.Count(catchup, "! CATCHUP") != 1 || !strings.Contains(catchup, "#build: messages 1, mentions 1") || strings.Contains(catchup, "retained while offline") {
+		t.Fatalf("expected one summary for the offline mention:\n%s", catchup)
+	}
+	peer("send", "peer", "#build", "@box new after reconnect")
+	live := command(wait...)
+	if strings.Count(live, "new after reconnect") != 1 || strings.Contains(live, "! CATCHUP") {
+		t.Fatalf("expected one live delivery after catch-up:\n%s", live)
+	}
+	command("part", "space", "#build")
+	command("part", "space", "#space")
+	changeConnection("disconnect")
+	changeConnection("connect")
+	verify()
+	changeConnection("disconnect")
+	for _, alternate := range []string{f.paths.Replace(managedchat.LegacyClientState), filepath.Join(newHome, "state/airc")} {
+		if _, err := os.Lstat(alternate); !os.IsNotExist(err) {
+			t.Fatalf("the named client touched an alternate store %q: %v", alternate, err)
 		}
 	}
 }

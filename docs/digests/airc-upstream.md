@@ -128,6 +128,14 @@ peer verification is stubbed. They do not validate images/deployments, VM
 confinement, decoded images or native UI.
 [5](#source-5) [6](#source-6) [7](#source-7) [13](#source-13)
 
+
+[FACT] On rc.3, the named worker loads its persisted state and checks the
+parsed config identity before starting the connection. It joins the saved
+followed names except quarantined targets, then recovers history and catch-up.
+A known empty followed set makes no startup JOINs. A permitted channel deleted
+and replaced with the same name while the worker is offline may be joined on
+return. The room still applies its current ACL. [29](#source-29) [30](#source-30)
+
 ## Sources
 
 1. <a id="source-1"></a> [AIRC b1e88a8 sessions](https://github.com/leogr/airc/blob/b1e88a82d83554b94ff53a04cb2fa8563bf6e37b/src/agent_session/mod.rs#L32) — IPC, wait/serve; state version/upgrade and storage publication.
@@ -160,3 +168,6 @@ confinement, decoded images or native UI.
 26. <a id="source-26"></a> [AIRC submission journal](https://github.com/leogr/airc/blob/8a6cfa5aff1daa7b9d63ce786b32bce8af17db32/src/bin/airc-codex/app_server/journal.rs#L1) — strict version-1 records, stable owner lock, descriptor-relative no-follow I/O and durable acceptance/replay protection.
 27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/docs/protocol.md#L396-L435) — capabilities, counts, exact boundary and fetched-row tag.
 28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/skills/airc/SKILL.md#L273-L281) — quiet fetched history, report lookup and channel-scoped show.
+
+29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/agent_session/mod.rs#L1237-L1259) — state load, config identity, startup JOINs and history recovery.
+30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/agent_session/channels.rs#L381-L389) — skips quarantined names.
