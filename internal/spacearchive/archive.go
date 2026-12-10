@@ -23,6 +23,7 @@ import (
 
 const MaxState = int64(16 << 30)
 const maxDeclarations = 64 << 20
+const boxDataArchiveVersion = 3
 
 type Manifest struct {
 	Version         int                   `json:"version"`
@@ -40,14 +41,17 @@ type Part struct {
 }
 
 func (m Manifest) Validate() error {
-	if m.Version != 1 && m.Version != 2 || m.StateSize <= 0 || m.StateSize > MaxState {
-		return errors.New("unsupported space archive version or size")
+	if m.Version < 1 || m.Version > boxDataArchiveVersion {
+		return fmt.Errorf("unsupported space archive version %d; use yoloctl with support for that archive version", m.Version)
+	}
+	if m.StateSize <= 0 || m.StateSize > MaxState {
+		return errors.New("unsupported space archive size")
 	}
 	sum, err := hex.DecodeString(m.StateSHA256)
 	if err != nil || len(sum) != sha256.Size {
 		return errors.New("invalid space archive checksum")
 	}
-	if (m.Version == 2) != (m.HostDefinitions != nil) {
+	if m.Version == 1 && m.HostDefinitions != nil || m.Version == 2 && m.HostDefinitions == nil {
 		return errors.New("invalid space archive host definitions part")
 	}
 	if p := m.HostDefinitions; p != nil {
@@ -91,7 +95,8 @@ func Write(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state
 }
 
 // WriteWithHost publishes the verified state and host definitions as separate
-// archive members. An absent host part keeps the version-1 envelope.
+// archive members. Version 3 supports the native box-data section and an
+// optional separate host part.
 func WriteWithHost(ctx context.Context, out io.Writer, boot spaceconfig.Bootstrap, state, host *os.File) error {
 	return WriteWithProgress(ctx, out, boot, state, host, nil)
 }
@@ -107,13 +112,12 @@ func WriteWithProgress(ctx context.Context, out io.Writer, boot spaceconfig.Boot
 	if err != nil {
 		return err
 	}
-	m := Manifest{Version: 1, Created: time.Now().UTC(), Bootstrap: boot, StateSize: size, StateSHA256: digest}
+	m := Manifest{Version: boxDataArchiveVersion, Created: time.Now().UTC(), Bootstrap: boot, StateSize: size, StateSHA256: digest}
 	if host != nil {
 		digest, size, err := stateDigest(ctx, host, checking)
 		if err != nil {
 			return fmt.Errorf("host definitions: %w", err)
 		}
-		m.Version = 2
 		m.HostDefinitions = &Part{Size: size, SHA256: digest}
 	}
 	if err := m.Validate(); err != nil {
@@ -161,7 +165,7 @@ func writePart(ctx context.Context, tw *tar.Writer, payload io.Writer, name stri
 	return err
 }
 
-// Read reads a version-1 archive. Use ReadWithHost to admit host definitions.
+// Read reads an archive without host definitions. Use ReadWithHost to admit them.
 func Read(ctx context.Context, in io.Reader, state *os.File) (Manifest, *controller.StoreBundle, error) {
 	return ReadWithHost(ctx, in, state, nil)
 }

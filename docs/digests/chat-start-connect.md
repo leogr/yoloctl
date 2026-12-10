@@ -14,9 +14,11 @@ it does nothing. [1](#source-1) [2](#source-2) [3](#source-3) [13](#source-13)
 
 [FACT] The connect shares the explicit `chat connect` path: migration check,
 declaration ID, running container, expected run, live binds, server status
-and the confined `airc connect` exec. It runs under the start's locks and
-effect checkpoint rather than calling the locking RPC. [4](#source-4)
-[10](#source-10)
+and the confined `airc connect` exec. The launcher and the controller use
+the same mounted client directory after cutover, and a verified legacy runtime
+uses its original store. The start calls this path within its existing locks
+and effect checkpoint. [4](#source-4)
+[10](#source-10) [14](#source-14)
 
 [FACT] A failure never fails the start. It prints one warning with the
 service's own reason. Only a server whose status request failed adds `yoloctl
@@ -42,16 +44,17 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L181-L277) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
+1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L198-L276) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
 2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L950-L2940) — create at L950, existing start at L993, recreate at L2940.
 3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L210-L220).
 4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L140-L177) — `applyChatParticipation`.
-5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L402-L430) — `chatClientUnacknowledged`, `chatClientStatus`.
+5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L405-L434) — `chatClientUnacknowledged`, `chatClientStatus`.
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L174) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
 9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L894-L903) — the destination decodes the document with `decodeCopySource`.
-10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L314-L360) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
+10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L316-L363) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
 13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L886-L895) — `settleManagedReconcile`.
+14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L330) — `ChatClientPaths`.

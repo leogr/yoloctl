@@ -98,6 +98,9 @@ func WriteState(ctx context.Context, w io.Writer, disk string, boot *spaceconfig
 	if err := writeTree(ctx, tw, filepath.Join(disk, "account-state"), "accounts", b.Accounts); err != nil {
 		return err
 	}
+	if err := writeBoxData(ctx, tw, disk, boot, b.Boxes); err != nil {
+		return err
+	}
 	if err := writeChatState(ctx, tw, disk, boot, b.Chat); err != nil {
 		return err
 	}
@@ -114,6 +117,21 @@ func writeTree(ctx context.Context, tw *tar.Writer, dir, prefix string, accounts
 }
 
 func writeTreeChecked(ctx context.Context, tw *tar.Writer, dir, prefix string, accounts map[string][]byte, check func(*tar.Header) error) error {
+	return writeTreeWithPolicy(ctx, tw, dir, prefix, treeWritePolicy{
+		accounts: accounts, preserveTimes: accounts != nil, allowHardlinks: check == nil, check: check,
+	})
+}
+
+type treeWritePolicy struct {
+	accounts       map[string][]byte
+	preserveTimes  bool
+	allowHardlinks bool
+	skip           func(string, os.FileInfo) bool
+	rewriteLink    func(string, string) (string, error)
+	check          func(*tar.Header) error
+}
+
+func writeTreeWithPolicy(ctx context.Context, tw *tar.Writer, dir, prefix string, options treeWritePolicy) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -140,7 +158,13 @@ func writeTreeChecked(ctx context.Context, tw *tar.Writer, dir, prefix string, a
 		if err != nil {
 			return err
 		}
-		if accounts != nil && policy.skip(rel, info) {
+		if options.skip != nil && options.skip(rel, info) {
+			if info.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if options.accounts != nil && policy.skip(rel, info) {
 			if info.IsDir() {
 				return fs.SkipDir
 			}
@@ -152,7 +176,13 @@ func writeTreeChecked(ctx context.Context, tw *tar.Writer, dir, prefix string, a
 			if err != nil {
 				return err
 			}
-			if accounts != nil && path.IsAbs(link) {
+			if options.rewriteLink != nil {
+				link, err = options.rewriteLink(rel, link)
+				if err != nil {
+					return err
+				}
+			}
+			if options.accounts != nil && path.IsAbs(link) {
 				link, err = policy.relativeLink(dir, rel, link)
 				if err != nil {
 					return err
@@ -168,13 +198,13 @@ func writeTreeChecked(ctx context.Context, tw *tar.Writer, dir, prefix string, a
 		h.Gid = 0
 		h.Uname = ""
 		h.Gname = ""
-		if accounts == nil {
+		if !options.preserveTimes {
 			h.ModTime = time.Unix(0, 0)
 		}
 		h.AccessTime = time.Time{}
 		h.ChangeTime = time.Time{}
 		if st, ok := info.Sys().(*syscall.Stat_t); ok && info.Mode().IsRegular() && st.Nlink > 1 {
-			if check != nil {
+			if !options.allowHardlinks {
 				return errors.New("managed chat data cannot contain hardlinks")
 			}
 			key := inode{uint64(st.Dev), st.Ino}
@@ -186,13 +216,13 @@ func writeTreeChecked(ctx context.Context, tw *tar.Writer, dir, prefix string, a
 				hardlinks[key] = h.Name
 			}
 		}
-		if accounts != nil {
-			if err := validateEntry(h, accounts); err != nil {
+		if options.accounts != nil {
+			if err := validateEntry(h, options.accounts); err != nil {
 				return err
 			}
 		}
-		if check != nil {
-			if err := check(h); err != nil {
+		if options.check != nil {
+			if err := options.check(h); err != nil {
 				return err
 			}
 		}
@@ -309,7 +339,7 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 			return nil, err
 		}
 	}
-	seen := map[string]byte{"accounts": tar.TypeDir, "chat": tar.TypeDir, "audit-rules": tar.TypeDir}
+	seen := map[string]byte{"accounts": tar.TypeDir, "chat": tar.TypeDir, "audit-rules": tar.TypeDir, layout.BoxDataRoot: tar.TypeDir}
 	auditRules := auditArchiveReader{selected: b.Settings.Audit}
 	var total int64
 	for {
@@ -332,6 +362,9 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 			}
 			if strings.HasPrefix(h.Name, "chat/") {
 				return validateChatEntry(h, room)
+			}
+			if strings.HasPrefix(h.Name, layout.BoxDataRoot+"/") {
+				return validateBoxDataEntry(h, b.Boxes)
 			}
 			return validateEntry(h, b.Accounts)
 		}
@@ -375,9 +408,13 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 }
 
 func treeDigest(ctx context.Context, dir string) (string, error) {
+	return dataDigest(ctx, dir, nil)
+}
+
+func dataDigest(ctx context.Context, dir string, skip func(string, os.FileInfo) bool) (string, error) {
 	h := sha256.New()
 	tw := tar.NewWriter(h)
-	if err := writeTree(ctx, tw, dir, "native", nil); err != nil {
+	if err := writeTreeWithPolicy(ctx, tw, dir, "native", treeWritePolicy{allowHardlinks: true, skip: skip}); err != nil {
 		return "", err
 	}
 	if err := tw.Close(); err != nil {
@@ -402,6 +439,9 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 		return err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
+	if err := os.Mkdir(filepath.Join(stage, layout.BoxDataRoot), 0700); err != nil {
+		return err
+	}
 	if err := os.Mkdir(filepath.Join(stage, "accounts"), 0700); err != nil {
 		return err
 	}
@@ -430,7 +470,13 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 			copy := *h
 			dirs = append(dirs, &copy)
 		case tar.TypeSymlink:
-			return root.Symlink(h.Linkname, h.Name)
+			if err := root.Symlink(h.Linkname, h.Name); err != nil {
+				return err
+			}
+			if strings.HasPrefix(h.Name, layout.BoxDataRoot+"/") {
+				return root.Lchown(h.Name, boot.UID, boot.GID)
+			}
+			return nil
 		case tar.TypeLink:
 			return root.Link(h.Linkname, h.Name)
 		case tar.TypeReg:
@@ -504,7 +550,11 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 	if err := restoreAuditRuleState(ctx, stage, disk, bundle.Settings.Audit); err != nil {
 		return err
 	}
-	if err := restoreChatState(ctx, stage, disk, boot, bundle.Chat); err != nil {
+	members, err := restoreBoxData(ctx, stage, disk, bundle)
+	if err != nil {
+		return err
+	}
+	if err := restoreChatState(ctx, stage, disk, boot, bundle.Chat, members); err != nil {
 		return err
 	}
 	src := filepath.Join(stage, "accounts")

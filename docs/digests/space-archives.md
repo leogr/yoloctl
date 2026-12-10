@@ -3,17 +3,16 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
 Export progress verified at `f03e70a9` and accompanying changes.
 
-[FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-2
+[FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-3
 manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
 in gzip. The manifest records source boot settings plus each part’s size and
-SHA-256. The importer continues to accept version 1. Native payloads contain declarations, account files,
+SHA-256. The importer accepts versions 1 and 2. Native payloads contain declarations, account files, all box data folders,
 declared managed chat server data and, when the space selects audit rules, that
 rule generation's manifest and source files under `audit-rules/` (checked
 against the native settings' fingerprint; tools, logs and generated
 configuration are not kept) [18](#source-18);
 VM disks, container/image caches, sessions, ephemeral workdirs, host projects
-and old controller receipts are excluded. Archives contain
-account secrets in plaintext. Output is private (0600), flushed and published
+and old controller receipts are excluded. Archives can contain account and box credential files in plaintext. Output is private (0600), flushed and published
 without replacing an existing path. Both export and import expand a leading
 literal `~/` in the archive path to the host user's home directory. [1](#source-1) [2](#source-2)
 
@@ -48,7 +47,7 @@ runtime is rebuilt on explicit start. [1](#source-1) [2](#source-2)
 or repeated `--mount-map OLD=NEW`. Destination directories must already exist;
 changed host aliases, managed-storage intersections and box binds exceeding
 grants are rejected. Destination catalogs must resolve imported boxes.
-Version-1 backups use the existing destination catalog. Version-2 imports
+Version-1 backups use the existing destination catalog. Archives with a host-definition part
 review proposed host writes separately before restoring native state. Arbitrary
 strings inside agent files, environment values and `session_command` argv are
 not rewritten. AIRC feature selections and literal agentless session arguments
@@ -77,14 +76,23 @@ Extraction stages beneath a verified native disk, validates all payload bytes,
 then publishes complete account directories. Extended attributes/ACLs are not
 stored. [5](#source-5)
 
-[FACT] Managed chat archives retain desired membership and server data, excluding
-generated config, credentials and endpoints. Import remaps room/member/box IDs
-within the fresh disk scope and generates new native credentials. Only private
-regular files/directories are accepted for chat data; links and missing roots
-fail. Differing partial data is retained for inspection. The state foundation
-does not apply live membership or start a server. A service room restores as
-a service on Firecracker or on freshly provisioned Lima. [15](#source-15) [16](#source-16)
-[19](#source-19)
+[FACT] The `box-data` section contains every declared box's native folders,
+including inactive leaves and ordinary file metadata. Export omits runtime
+sockets. Hardlinks and relative symlinks are confined to one folder. Clean
+absolute symlinks within the same native folder or guest bind translate to
+relative links. Restore stages complete roots, gives leaves and their files
+the destination UID/GID, and keeps controller parents private.
+[22](#source-22) [5](#source-5)
+
+[FACT] Chat retains desired membership and private server data. The separate
+server-data archive contains private directories and regular files. An
+independent import gives the room and members fresh identities and credentials.
+It clears the built-in chat feature's managed `airc` store and replaces
+generated `chat-member` files, while preserving other files under the box
+root. Other features' folders named `airc` retain their contents. An older
+archive with no box-data section still restores. A service room restores as a
+service on Firecracker or on freshly provisioned Lima.
+[15](#source-15) [16](#source-16) [19](#source-19) [22](#source-22) [23](#source-23)
 
 [FACT] A private host initialization seed and checked `import-state.tar` remain
 until native restore and controller activation complete. Import publishes the
@@ -133,3 +141,5 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom`.
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L194-L283) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
+22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L24) — writer, link validation and restore.
+23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L15) — generated credential files and ownership.

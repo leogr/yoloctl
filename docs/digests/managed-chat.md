@@ -77,8 +77,7 @@ and the reused-name enroll refusal name `chat revoke <member-id> --space S`.
 [21](#source-21)
 
 [FACT] Archives include the room declaration and server data, after the existing
-drain/stop/export gates. They exclude projected credentials, generated server
-configuration and volatile endpoints. Chat data accepts private directories
+drain/stop/export gates. The dedicated server-data section excludes generated server configuration and volatile endpoints. New participant credentials are part of the private box-data archive and are replaced during independent import. Chat data accepts private directories
 and regular files, rejecting links/special files, missing roots, duplicate
 members and undeclared room paths. Import into a fresh disk deterministically
 remaps room, server, member and enrolled box IDs, generates fresh credentials

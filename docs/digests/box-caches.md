@@ -81,6 +81,11 @@ They do not establish a live VM result or enforce tool cache locations:
 a process can still write outside `.cache`.
 [8](#source-8) [9](#source-9)
 
+[FACT] Per-box data mounts use the native data disk. Cache clearing only
+removes the box's system-disk cache, so it leaves native data folders intact.
+An approved same-disk VM replacement retains the data folders and discards
+the system-disk cache. [23](#source-23)
+
 ## Sources
 
 1. <a id="source-1"></a> [cache.go](../../internal/boxcache/cache.go#L1) — `Ensure`, `Remove`, descriptor-relative parent/leaf validation.
@@ -109,3 +114,4 @@ a process can still write outside `.cache`.
 20. <a id="source-20"></a> [cache_directories.go](../../internal/agentbox/cache_directories.go#L1) — effective feature selection and clear restoration.
 21. <a id="source-21"></a> [features.go](../../internal/features/features.go#L1) — Go installation defaults and Cargo image targets/symlinks/catalog paths.
 22. <a id="source-22"></a> [Cache walk](../../cmd/yoloctl/storage_usage_linux.go#L23-L89) — mount identity for traversal and device plus inode for deduplication.
+23. <a id="source-23"></a> [Native box data lifetime](box-data-mounts.md).

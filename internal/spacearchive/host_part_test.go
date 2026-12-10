@@ -55,7 +55,7 @@ func TestArchiveHostPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.Version != 2 || manifest.HostDefinitions == nil || bundle.Settings.DefaultAccount != "trial" {
+	if manifest.Version != boxDataArchiveVersion || manifest.HostDefinitions == nil || bundle.Settings.DefaultAccount != "trial" {
 		t.Fatalf("wrong archive parts: version %d, account %q", manifest.Version, bundle.Settings.DefaultAccount)
 	}
 	if raw, err := io.ReadAll(hostTarget); err != nil || string(raw) != definitions {

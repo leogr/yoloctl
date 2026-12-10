@@ -2,7 +2,7 @@
 
 Verification: `49b9a7e41361d356639c4e8951657144e41f8054` with the accompanying host-definition implementation.
 
-[FACT] The version-2 outer manifest separately verifies the native and host
+[FACT] The version-2 and version-3 outer manifests separately verify the native and host
 tar members by size and SHA-256. Export captures registered host files, including
 unused definitions. The inventory includes custom profiles, features, capabilities,
 recipes, screen sets, templates, roles and `tui.yaml`. The template manifest and its

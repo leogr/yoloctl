@@ -53,8 +53,8 @@ func TestChannelArchivePreservesAccessRelationshipsWithFreshAuthority(t *testing
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(state.Name())
-	if err != nil || bytes.Contains(raw, oldToken) {
-		t.Fatal("archive contains old credential or could not be inspected", err)
+	if err != nil || !bytes.Contains(raw, oldToken) {
+		t.Fatal("the private archive lacks the complete box-data tree", err)
 	}
 	sum, size, err := StateDigest(t.Context(), state)
 	if err != nil {

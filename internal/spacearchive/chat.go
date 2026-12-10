@@ -93,7 +93,7 @@ func validateChatEntry(h *tar.Header, room *managedchat.Room) error {
 	return nil
 }
 
-func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig.Bootstrap, raw []byte) error {
+func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig.Bootstrap, raw []byte, members []managedchat.Member) error {
 	if len(raw) == 0 {
 		if _, err := os.Lstat(filepath.Join(disk, layout.ChatState)); !errors.Is(err, os.ErrNotExist) {
 			return errors.New("destination contains unrelated native chat state")
@@ -151,6 +151,11 @@ func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig
 	// Generated secrets are created only in their final native leaves. Retrying
 	// an interrupted restore verifies/reuses them instead of rotating again.
 	store := managedchat.Store{Disk: disk, DiskID: boot.DiskID, UID: boot.UID, GID: boot.GID}
+	for _, source := range members {
+		if err := store.PrepareImportedProjection(room, source); err != nil {
+			return err
+		}
+	}
 	return store.Prepare(room)
 }
 

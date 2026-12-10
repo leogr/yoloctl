@@ -36,6 +36,11 @@ If data removal fails, the declaration
 remains for retry. Data allocations contribute to the data-disk remainder.
 [5](#source-5) [10](#source-10) [11](#source-11)
 
+[FACT] Space archives include the complete native box-data tree, including
+inactive folders. Restore gives each leaf the destination UID/GID. An
+independent import generates the destination chat projection and empties
+only the built-in chat feature's AIRC store. [19](#source-19)
+
 ## Sources
 
 1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L140-L152).
@@ -56,3 +61,4 @@ remains for retry. Data allocations contribute to the data-disk remainder.
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L405).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2388-L2405).
+19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L24).

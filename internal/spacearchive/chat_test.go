@@ -25,7 +25,7 @@ func chatFixture(t *testing.T) (string, *spaceconfig.Bootstrap, *managedchat.Roo
 	t.Helper()
 	disk, boot := fixture(t)
 	boot.UID, boot.GID = os.Geteuid(), os.Getegid()
-	box := &agentbox.Config{SchemaVersion: 1, Name: "coder", Space: boot.Name, ID: agentbox.NewIdentity(), Agent: "none", Account: "none", Image: "img:1"}
+	box := &agentbox.Config{SchemaVersion: 1, Name: "coder", Space: boot.Name, ID: agentbox.NewIdentity(), Agent: "none", Account: "none", Image: "img:1", Features: []string{"yolo.chat.skill"}}
 	raw, err := yaml.Marshal(box)
 	if err != nil {
 		t.Fatal(err)
@@ -96,8 +96,8 @@ func TestChatArchiveIndependentIdentityAndInterruptedRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(state.Name())
-	if bytes.Contains(raw, oldToken) {
-		t.Fatal("source room authentication copied into archive")
+	if !bytes.Contains(raw, oldToken) {
+		t.Fatal("the complete box-data tree did not reach the private archive")
 	}
 	sum, size, err := StateDigest(t.Context(), state)
 	if err != nil {
