@@ -54,6 +54,7 @@ var controllerOperations = map[string]controller.Operation{
 	"audit.enable":          {Mutates: true, EffectGated: true, Footprint: controller.FootprintAudit},
 	"audit.disable":         {Mutates: true, EffectGated: true, Footprint: controller.FootprintAudit},
 	"chat.artifact.upload":  {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
+	"chat.choice-operators": {}, // host-only, read-only: verified chat operator history
 	"chat.artifact.read":    {}, // host-only, read-only: one confined artifact download
 	"chat.channel.list":     {BoxAllowed: true},
 	"chat.channel.catalog":  {BoxAllowed: true},
@@ -883,6 +884,9 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 	}
 	if work.Request.Method == "box.files.export" {
 		return runControllerBoxFiles(ctx, work.Request, os.Stdout, os.Stderr)
+	}
+	if work.Request.Method == "chat.choice-operators" {
+		return runControllerChoiceOperators(ctx, work.Request, os.Stdout)
 	}
 	if work.Request.Method == "chat.artifact.read" {
 		return runControllerChatArtifactRead(ctx, work.Request, os.Stdout)

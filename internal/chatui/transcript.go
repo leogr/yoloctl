@@ -213,18 +213,18 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	if strings.Contains(text, markdownview.ArtifactPrefix) {
 		cacheRest += "\x00" + strconv.FormatUint(m.postedPictures.revision, 10)
 	}
-	var outcome outcomePresentation
-	if !sourceMode && questionContext == nil && strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
-		outcome = m.outcomePresentation(msg)
-		if outcome.prompt != "" {
+	var choiceOutcomes []outcomePresentation
+	if !sourceMode && strings.Contains(text, markdownview.ChoiceOutcomePrefix) {
+		choiceOutcomes = m.outcomePresentations(msg)
+		if len(choiceOutcomes) > 0 {
 			cacheRest += "\x00" + strconv.Itoa(width)
 		}
 	}
 	body, ok := m.bodyCache[key]
 	changed := false
-	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || body.outcome != outcome || len(body.fences) > 0 && (body.drawWidth != width || body.drawHeight != m.lastBodyHeight) {
+	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || !slices.Equal(body.choiceOutcomes, choiceOutcomes) || len(body.fences) > 0 && (body.drawWidth != width || body.drawHeight != m.lastBodyHeight) {
 		changed = true
-		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, outcome: outcome, width: -1, commandSource: commandSource}
+		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, choiceOutcomes: choiceOutcomes, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
 		// map for exactly the lines it returns) when chat draws diagrams.
 		// source is the text command fences are decided on for this parse:
@@ -263,7 +263,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 			}
 		}
 		if !sourceMode && strings.Contains(text, markdownview.ChoiceOutcomePrefix) {
-			m.outcomeLines(base, outcome, width)
+			m.outcomeLines(base, choiceOutcomes, width)
 		}
 		base = m.linkedPictureChips(base, msg, key)
 		lines, keys, proposed := base, body.keys, body.proposed

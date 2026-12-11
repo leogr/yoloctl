@@ -24,39 +24,28 @@ const (
 	stageUnknown
 )
 
-// statusResult is one message's parsed close mark, kept like choiceResult.
+// statusResult caches the ordered close marks for one message text.
 type statusResult struct {
-	text string
-	st   markdownview.ChoiceOutcome
-	ok   bool
+	text  string
+	marks []markdownview.ChoiceOutcome
 }
 
-// closeMarkOf is msg's close mark without a channel's cache: a message with
-// images or a file is never a mark, as messageStatus and the transcript
-// decide (every path that reads a mark uses one of the two).
-func closeMarkOf(msg *Message) (markdownview.ChoiceOutcome, bool) {
+func (v *channelView) messageOutcomes(msg *Message) []markdownview.ChoiceOutcome {
 	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
-		return markdownview.ChoiceOutcome{}, false
+		return nil
 	}
-	return markdownview.ParseChoiceOutcome(msg.Text)
-}
-
-// messageStatus is msg's close mark, parsed once per text and kept by
-// message like messageChoices (dropped with the messages the channel no
-// longer holds). A message with images or a file is never a mark.
-func (v *channelView) messageStatus(msg *Message) (markdownview.ChoiceOutcome, bool) {
-	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
-		return markdownview.ChoiceOutcome{}, false
+	if v == nil {
+		return markdownview.ParseChoiceOutcomes(msg.Text)
 	}
 	key := messageKey(*msg)
 	if r, ok := v.statuses[key]; ok && r.text == msg.Text {
-		return r.st, r.ok
+		return r.marks
 	}
-	st, ok := markdownview.ParseChoiceOutcome(msg.Text)
+	marks := markdownview.ParseChoiceOutcomes(msg.Text)
 	if v.statuses == nil {
 		v.statuses = map[string]statusResult{}
 	}
-	v.statuses[key] = statusResult{msg.Text, st, ok}
+	v.statuses[key] = statusResult{msg.Text, marks}
 	held := 0
 	for _, list := range v.lists() {
 		held += len(list)
@@ -68,7 +57,7 @@ func (v *channelView) messageStatus(msg *Message) (markdownview.ChoiceOutcome, b
 			}
 		}
 	}
-	return st, ok
+	return marks
 }
 
 // mayClose reports whether account may close the question q in channel:
@@ -82,27 +71,47 @@ func (m *Model) mayClose(channel string, q Message, account string) bool {
 	case account == q.Account, account == m.opts.Account, m.opts.Identities[account].Human:
 		return true
 	}
+	if v := m.views[channel]; v != nil && !v.deleted {
+		id := m.choiceChannelID(v)
+		if id == m.catalogInfo[channel].ID && m.choiceOperators.accounts[id][account] {
+			return true
+		}
+	}
 	return m.opts.YourCall.OperatorsEver[channel][account]
 }
 
-// closingMark is msg's close mark when it closes the question q in channel.
-// msg may be anywhere in q's channel (leogr): it closes q when its mark
-// names q by its reference, it is confirmed, and its author may close q.
-func (m *Model) closingMark(v *channelView, channel string, q Message, msg *Message) (markdownview.ChoiceOutcome, bool) {
-	if q.ID == "" || msg.ID == "" || !confirmedMessage(*msg) || q.Account == "" {
+// closingMark returns the first authorized outcome for q in this message.
+func (m *Model) closingMark(v *channelView, channel string, q Message, msg *Message, account string) (markdownview.ChoiceOutcome, bool) {
+	marks := v.messageOutcomes(msg)
+	if len(marks) == 0 {
 		return markdownview.ChoiceOutcome{}, false
 	}
-	st, ok := v.messageStatus(msg)
-	if !ok {
+	ref, named := shareRefOf(q.ID)
+	if !named {
 		return markdownview.ChoiceOutcome{}, false
 	}
-	if ref, named := shareRefOf(q.ID); !named || st.Ref != ref {
-		return markdownview.ChoiceOutcome{}, false
+	for _, mark := range marks {
+		if mark.Ref == ref && m.canCloseQuestion(v, channel, q, msg, account) {
+			return mark, true
+		}
 	}
-	if _, question := v.messageChoices(&q); !question || !m.mayClose(channel, q, msg.Account) {
-		return markdownview.ChoiceOutcome{}, false
+	return markdownview.ChoiceOutcome{}, false
+}
+
+func (m *Model) canCloseQuestion(v *channelView, channel string, q Message, msg *Message, account string) bool {
+	if v == nil || q.ID == "" || msg.ID == "" || !confirmedMessage(q) || !confirmedMessage(*msg) || q.Account == "" ||
+		!m.inQuestionChannel(v, channel, q) || !m.inQuestionChannel(v, channel, *msg) {
+		return false
 	}
-	return st, true
+	_, question := v.messageChoices(&q)
+	return question && m.mayClose(channel, q, account)
+}
+
+func (m *Model) inQuestionChannel(v *channelView, channel string, msg Message) bool {
+	id := m.choiceChannelID(v)
+	return (msg.Channel == "" || strings.EqualFold(msg.Channel, channel)) &&
+		(msg.RoomID == "" || m.opts.RoomID == "" || msg.RoomID == m.opts.RoomID) &&
+		(msg.ChannelID == "" || id == "" || msg.ChannelID == id)
 }
 
 // shareRefOf is a message's shared reference (compactRef); tests replace it,
@@ -124,105 +133,126 @@ func (v *channelView) namedMessage(ref string) (Message, bool) {
 	return Message{}, false
 }
 
-// questionClose is how the shown channel's question q was closed: its
-// first allowed close mark (by server time, then by place in the channel)
-// and that mark's message, or only that it closed (closer nil) when the
-// close was witnessed or found by a scan and its mark is not loaded.
-func (m *Model) questionClose(q *Message) (markdownview.ChoiceOutcome, *Message, bool) {
-	v := m.channelView
-	if v == nil || q.ID == "" {
-		return markdownview.ChoiceOutcome{}, nil, false
-	}
-	var best *Message
-	var bestSt markdownview.ChoiceOutcome
-	var bestAt time.Time
-	for _, list := range v.lists() {
-		for i := range list {
-			st, ok := m.closingMark(v, m.name, *q, &list[i])
-			if !ok {
-				continue
-			}
-			at := list[i].Time
-			if at.IsZero() {
-				at = time.Now() // no server time: as the receipt path does
-			}
-			if best == nil || at.Before(bestAt) {
-				best, bestSt, bestAt = &list[i], st, at
-			}
-		}
-	}
-	if best != nil {
-		return bestSt, best, true
-	}
-	k := questionKey{m.name, q.ID}
-	if _, ok := m.yourCallClosed[k]; ok {
-		return markdownview.ChoiceOutcome{}, nil, true
-	}
-	if sc := m.yourCallScans[k]; sc != nil && !sc.closeAt.IsZero() {
-		return markdownview.ChoiceOutcome{}, nil, true
-	}
-	return markdownview.ChoiceOutcome{}, nil, false
+// closeWitness holds the winning publication even after it leaves the view.
+// The account and nick are filled only by authenticated transport evidence.
+type closeWitness struct {
+	mark              markdownview.ChoiceOutcome
+	id, account, nick string
+	at                time.Time
 }
 
-// questionStage is q's stage from its loaded thread and the remembered
-// replies and closes: closed once an allowed close mark replies to it (a
-// close is final; later replies are discussion), in resolution when this
-// account replied, Status not known when its newer messages are not loaded,
-// otherwise open. closeAt is the close it found, remembered by the scan
-// while q stays loaded; answer is this account's latest loaded reply.
-func (m *Model) questionStage(v *channelView, channel string, q Message) (stage callStage, closed bool, closeAt time.Time, answer *Message) {
-	thread, hole := questionThread(v, q)
-	stamp := func(msg *Message) time.Time {
-		if msg.Time.IsZero() {
-			return time.Now() // no server time: as the receipt path does
-		}
-		return msg.Time
+func witnessedClose(msg *Message, mark markdownview.ChoiceOutcome) closeWitness {
+	witness := closeWitness{mark: mark, id: msg.ID, account: msg.Account, nick: msg.Nick}
+	if msg.Account != "" {
+		witness.at = msg.Time // the receipt's draft clock is not server order
 	}
-	// A close may be anywhere in the channel: it names its question. The
-	// first one closes it; a close is final.
+	return witness
+}
+
+// questionClose is shared by the transcript, outcome links and Your call.
+func (m *Model) questionClose(v *channelView, channel string, q Message) closeWitness {
+	k := questionKey{channel, q.ID}
+	if v == nil || q.ID == "" {
+		return closeWitness{}
+	}
 	for _, list := range v.lists() {
 		for i := range list {
-			if _, ok := m.closingMark(v, channel, q, &list[i]); ok {
-				if at := stamp(&list[i]); closeAt.IsZero() || at.Before(closeAt) {
-					closeAt = at
+			msg := &list[i]
+			if mark, ok := m.closingMark(v, channel, q, msg, msg.Account); ok {
+				m.noteClose(k, witnessedClose(msg, mark), list)
+			}
+		}
+	}
+	return m.yourCallClosed[k]
+}
+
+// noteClose merges a confirmed close. Tied timestamps use known channel
+// order, retaining the witnessed winner when neither order is established.
+func (m *Model) noteClose(k questionKey, w closeWitness, rows []Message) {
+	old := m.yourCallClosed[k]
+	if old.id != "" {
+		switch {
+		case w.id == old.id:
+			if w.mark.Occurrence > old.mark.Occurrence ||
+				w.mark.Occurrence == old.mark.Occurrence && (w.account == "" || old.account != "") {
+				return
+			}
+		case !old.at.IsZero() && (w.at.IsZero() || w.at.After(old.at)):
+			return
+		case w.at.Equal(old.at):
+			order := [][]Message{rows}
+			if v := m.views[k.channel]; v != nil {
+				order = append(order, v.lists()...)
+			}
+			if !publicationPrecedes(w.id, old.id, order) {
+				return
+			}
+		}
+	}
+	if m.yourCallClosed == nil {
+		m.yourCallClosed = map[questionKey]closeWitness{}
+	}
+	m.yourCallClosed[k] = w
+}
+
+// publicationPrecedes follows known order through shared messages in
+// overlapping pages and windows. Disjoint lists do not establish order.
+func publicationPrecedes(first, second string, lists [][]Message) bool {
+	after := map[string]bool{first: true}
+	for {
+		moved := false
+		for _, rows := range lists {
+			seen := false
+			for _, row := range rows {
+				if row.ID == "" {
+					continue
+				}
+				seen = seen || after[row.ID]
+				if !seen {
+					continue
+				}
+				if row.ID == second {
+					return true
+				}
+				if !after[row.ID] {
+					after[row.ID], moved = true, true
 				}
 			}
 		}
+		if !moved {
+			return false
+		}
 	}
-	// An answer is this account's reply in the question's thread (a mark,
-	// whatever it names, is no answer).
+}
+
+// questionStage uses the same winning close as the transcript. A close is
+// final. Otherwise the latest reply by this account puts q in resolution.
+func (m *Model) questionStage(v *channelView, channel string, q Message) (stage callStage, closed bool, answer *Message) {
+	if m.questionClose(v, channel, q).id != "" {
+		return stageOpen, true, nil
+	}
+	thread, hole := questionThread(v, q)
 	var answerAt time.Time
 	for i := range thread {
 		msg := &thread[i]
-		if msg.ReplyTo != q.ID || !confirmedMessage(*msg) || msg.Account != m.opts.Account {
+		if msg.ReplyTo != q.ID || !confirmedMessage(*msg) || msg.Account != m.opts.Account || len(v.messageOutcomes(msg)) != 0 {
 			continue
 		}
-		if _, mark := v.messageStatus(msg); mark {
-			continue
+		at := msg.Time
+		if at.IsZero() {
+			at = time.Now()
 		}
-		if at := stamp(msg); !at.Before(answerAt) {
+		if !at.Before(answerAt) {
 			answerAt, answer = at, msg
 		}
 	}
 	k := questionKey{channel, q.ID}
-	if at, ok := m.yourCallClosed[k]; ok && (closeAt.IsZero() || at.Before(closeAt)) {
-		closeAt = at
+	if sc := m.yourCallScans[k]; sc != nil && sc.answerAt.After(answerAt) {
+		answerAt = sc.answerAt
 	}
-	// What a completed evidence scan found stays with the scan, also once
-	// the question and its replies left both lists and were loaded again.
-	if sc := m.yourCallScans[k]; sc != nil {
-		if !sc.closeAt.IsZero() && (closeAt.IsZero() || sc.closeAt.Before(closeAt)) {
-			closeAt = sc.closeAt
-		}
-		if sc.answerAt.After(answerAt) {
-			answerAt = sc.answerAt
-		}
-	}
-	if at, ok := m.yourCallAnswered[k]; ok && at.After(answerAt) {
+	if at := m.yourCallAnswered[k]; at.After(answerAt) {
 		answerAt = at
 	}
-	// The kept first answer (choiceAnswer) outlives the rows: an answered
-	// question paged back in later is still answered.
 	if a, ok := m.choiceAnswer(k); ok && answerAt.IsZero() {
 		answerAt = a.at
 		if answerAt.IsZero() {
@@ -230,27 +260,12 @@ func (m *Model) questionStage(v *channelView, channel string, q Message) (stage 
 		}
 	}
 	switch {
-	case !closeAt.IsZero():
-		// A close is final: the thread can go on as a discussion
-		// (leogr, S2 skill review).
-		return stageOpen, true, closeAt, nil
 	case (hole || m.inReconnectGap(channel, q)) && !m.scanCovers(k):
-		// What is known so far does not close it; the rest is not loaded.
-		return stageUnknown, false, closeAt, answer
+		return stageUnknown, false, answer
 	case !answerAt.IsZero():
-		return stageResolving, false, closeAt, answer
+		return stageResolving, false, answer
 	}
-	return stageOpen, false, closeAt, nil
-}
-
-// noteClose remembers the latest allowed close of k found by the scan.
-func (m *Model) noteClose(k questionKey, at time.Time) {
-	if m.yourCallClosed == nil {
-		m.yourCallClosed = map[questionKey]time.Time{}
-	}
-	if old, ok := m.yourCallClosed[k]; !ok || at.Before(old) {
-		m.yourCallClosed[k] = at // the first close counts: a close is final
-	}
+	return stageOpen, false, nil
 }
 
 // The person's close actions in Your call.
@@ -280,9 +295,11 @@ type evidenceScan struct {
 	after   string // the last message read; the question itself at first
 	done    bool   // reached the live list or the newest history
 	failed  string // why the last page did not arrive
-	// What the pages held: the first allowed close and this account's
-	// latest reply, kept with the scan.
-	closeAt, answerAt time.Time
+	// This account's latest reply, kept with the scan.
+	answerAt time.Time
+	// Keep the first close by time and scan order until an overlap ties it
+	// to the winner already seen in the live or displayed list.
+	close closeWitness
 	// epoch is the disconnect count when the scan ended: after a later
 	// disconnect it no longer covers the channel.
 	epoch uint64
@@ -396,6 +413,7 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 				live[l.ID] = true
 			}
 		}
+		priorClose := s.close.id
 		for i := range msg.Messages {
 			r := &msg.Messages[i]
 			if live[r.ID] {
@@ -408,11 +426,12 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 			if at.IsZero() {
 				at = time.Now()
 			}
-			if _, mark := m.closingMark(v, k.channel, q, r); mark {
-				if s.closeAt.IsZero() || at.Before(s.closeAt) {
-					s.closeAt = at // anywhere in the channel
+			if mark, ok := m.closingMark(v, k.channel, q, r, r.Account); ok {
+				w := witnessedClose(r, mark)
+				if s.close.id == "" || !w.at.IsZero() && (s.close.at.IsZero() || w.at.Before(s.close.at)) {
+					s.close = w
 				}
-			} else if _, other := v.messageStatus(r); !other && r.ReplyTo == k.id && r.Account == m.opts.Account && confirmedMessage(*r) {
+			} else if len(v.messageOutcomes(r)) == 0 && r.ReplyTo == k.id && r.Account == m.opts.Account && confirmedMessage(*r) {
 				if at.After(s.answerAt) {
 					s.answerAt = at
 				}
@@ -421,6 +440,15 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 				reply := *r
 				m.within(k.channel, func() { m.recordAnswer(reply, m.opts.Account, m.opts.RoomID) })
 			}
+		}
+		if s.close.id != "" {
+			rows := msg.Messages
+			if s.close.id == priorClose && len(rows) > 0 {
+				// An AFTER reply omits its cursor. This close was read at
+				// or before that cursor, so it precedes the whole page.
+				rows = append([]Message{{ID: priorClose}}, rows...)
+			}
+			m.noteClose(k, s.close, rows)
 		}
 		if len(msg.Messages) == 0 {
 			s.done = true

@@ -56,16 +56,26 @@ func (m *Model) observeAnswer(msg Message) {
 // recordAnswer also accepts a confirmed receipt for this client's own send.
 // It retains a fingerprint of the answer after the display evicts its rows.
 func (m *Model) recordAnswer(msg Message, account, room string) {
-	if msg.ReplyTo == "" || msg.ID == "" {
+	if msg.ID == "" || !confirmedMessage(msg) {
 		return
 	}
-	if account == m.opts.Account && room == m.opts.RoomID {
-		// Your call's stages need the latest reply, and a close mark as a
-		// close (noteOwnReply); the answer kept here stays the first one.
-		m.noteOwnReply(questionKey{m.name, msg.ReplyTo}, msg)
-	}
-	if _, mark := closeMarkOf(&msg); mark {
+	sameScope := account != "" && account == m.opts.Account && room == m.opts.RoomID
+	v := m.channelView
+	if marks := v.messageOutcomes(&msg); len(marks) > 0 {
+		if sameScope && (msg.Account == "" || msg.Account == account) {
+			for _, mark := range marks {
+				if q, loaded := v.namedMessage(mark.Ref); loaded && m.canCloseQuestion(v, m.name, q, &msg, account) {
+					m.noteClose(questionKey{m.name, q.ID}, witnessedClose(&msg, mark), v.messages)
+				}
+			}
+		}
 		return // a close mark answers nothing, whatever it replies to
+	}
+	if msg.ReplyTo == "" {
+		return
+	}
+	if sameScope {
+		m.noteOwnReply(questionKey{m.name, msg.ReplyTo}, msg)
 	}
 	key := choiceAnswerKey{room, account, questionKey{m.name, msg.ReplyTo}}
 	if old, exists := m.choiceAnswers[key]; exists && !msg.Time.Before(old.at) {
@@ -134,11 +144,11 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 	confirmed := msg.ID != ""
 	// A closed question no longer offers its answers: it says how it was
 	// closed, where they were.
-	if st, closer, closed := m.questionClose(msg); closed && confirmed {
+	if close := m.questionClose(m.channelView, m.name, *msg); close.id != "" && confirmed {
 		runs := append(slicesCloneRuns(indent), deco("closed", spaceview.Style{FG: t.Dim}))
-		if closer != nil {
-			tail := m.markedRuns(deco(" · "+oneLine(m.identify(closer.Nick, closer.Account).name), spaceview.Style{FG: t.Dim}), true)
-			label := m.markedRuns(m.outcomeLabel(st), true)
+		if close.account != "" {
+			tail := m.markedRuns(deco(" · "+oneLine(m.identify(close.nick, close.account).name), spaceview.Style{FG: t.Dim}), true)
+			label := m.markedRuns(m.outcomeLabel(close.mark), true)
 			runs = append(runs, deco(" · ", spaceview.Style{FG: t.Dim}))
 			remaining := width - runsWidth(m.widthMethod, runs[len(indent):])
 			labelRoom := remaining - runsWidth(m.widthMethod, tail)

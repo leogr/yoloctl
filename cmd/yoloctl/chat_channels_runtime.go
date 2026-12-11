@@ -378,7 +378,7 @@ func mutateChatChannels(ctx context.Context, method string, input chatChannelReq
 			return true, &publicationPending{fmt.Errorf("desired channel lifecycle applied; durable verification pending: %w", err)}
 		}
 	}
-	return true, nil
+	return true, recordAppliedChoiceOperators(store, next, proof, nil)
 }
 
 func targetChannelLifecycle(r *managedchat.Room, method, id string) (name, aircID, state string, err error) {

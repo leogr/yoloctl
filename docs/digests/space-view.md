@@ -124,7 +124,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 1. <a id="source-1"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L31-L153) — `newSpaceViewCmd`, `runSpaceView`.
 2. <a id="source-2"></a> [space_view.go](../../cmd/yoloctl/space_view.go#L157-L258) — `streamSpaceView`, `runViewCommand`, `viewChildEnv`.
 3. <a id="source-3"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L30) — host-only registration.
-4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L139-L140) — `space.inventory` and `space.telemetry` registry entries.
+4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L140-L141) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L276) — typed internal views.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
 7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L128-L135) — reads are admitted without active-work accounting.

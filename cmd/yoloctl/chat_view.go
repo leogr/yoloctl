@@ -115,6 +115,9 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons(), PassiveRestore: passive}
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
 	opts.YourCall = chatYourCall(header)
+	if !target.Operator {
+		opts.LoadChoiceOperators = s.loadChoiceOperators
+	}
 	opts.Drafts = chatDrafts(s, header)
 	opts.Session = chatSessionKey(header)
 	configureChatImages(s, &opts, prefs.ClipboardEnabled(), hostintegration.ReadImage)
@@ -1295,7 +1298,7 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 func chatCatalog(c chatstream.Catalog) chatui.CatalogMsg {
 	h := c.Header
 	identities, _ := chatIdentities(h)
-	out := chatui.CatalogMsg{Read: uiCatalogRead(c.Read), Generation: h.Generation, RoomID: h.RoomID, Default: h.DefaultChannel, Applied: c.RuntimeApplied, RuntimeUnobserved: c.RuntimeUnobserved, Identities: identities, Session: chatSessionKey(h)}
+	out := chatui.CatalogMsg{Read: uiCatalogRead(c.Read), Generation: h.Generation, RoomID: h.RoomID, DiskID: h.DiskID, Default: h.DefaultChannel, Applied: c.RuntimeApplied, RuntimeUnobserved: c.RuntimeUnobserved, Identities: identities, Session: chatSessionKey(h)}
 	if out.Default == "" {
 		out.Default = h.Channel
 	}

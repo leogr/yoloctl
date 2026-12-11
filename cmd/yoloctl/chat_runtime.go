@@ -558,27 +558,37 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 		return err
 	}
 	updated := false
-	if _, err := ensureAgentSession(ctx, c, space, cfg.Name, notice, true, &updated, sessionStartOptions{}); err != nil {
+	if _, err := ensureAgentSession(ctx, c, space, cfg.Name, notice, true, &updated, sessionStartOptions{chatEnsureOwnsApply: true}); err != nil {
 		return err
 	}
 	control, _, err := managedServerControl(ctx, r, cfg)
 	if err != nil {
 		return err
 	}
+	return ensureBoxChatApplication(ctx, store, r, control, proof, func(operation string) error {
+		_, err := c.CheckExpectedRun(ctx, cfg.Name, operation)
+		return err
+	})
+}
+
+// ensureBoxChatApplication is the application tail of explicit ensure after
+// the workload starts or its holder is reused. Matching status seeds history
+// without asking for another reload.
+func ensureBoxChatApplication(ctx context.Context, store managedchat.Store, r *managedchat.Room, control managedchat.Control, proof managedchat.Rendered, checkRun func(string) error) error {
 	status, err := waitManagedServer(ctx, control)
 	if err != nil {
 		return err
 	}
 	if r.ChannelLifecyclePending {
-		if _, err := c.CheckExpectedRun(ctx, cfg.Name, "the chat lifecycle reconciliation"); err != nil {
+		if err := checkRun("the chat lifecycle reconciliation"); err != nil {
 			return err
 		}
 		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, true)
 	}
 	if err := status.Matches(proof); err == nil {
-		return nil
+		return recordAppliedChoiceOperators(store, r, proof, nil)
 	}
-	if _, err := c.CheckExpectedRun(ctx, cfg.Name, "the chat server reload"); err != nil {
+	if err := checkRun("the chat server reload"); err != nil {
 		return err
 	}
 	if _, err := control.Call(ctx, "reload"); err != nil {
@@ -588,7 +598,7 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 	if err != nil {
 		return err
 	}
-	return status.Matches(proof)
+	return recordAppliedChoiceOperators(store, r, proof, status.Matches(proof))
 }
 
 func prepareChatEnrollment(space, name string, r *managedchat.Room, generation uint64, inventory managedchat.Inventory) (*agentbox.Config, error) {
@@ -786,7 +796,7 @@ func applyManagedMembership(ctx context.Context, store managedchat.Store, r *man
 			if err != nil {
 				return err
 			}
-			return status.Matches(want)
+			return recordAppliedChoiceOperators(store, r, want, status.Matches(want))
 		}
 	}
 	return errors.New("managed server is absent; run chat ensure to apply the pending generation")

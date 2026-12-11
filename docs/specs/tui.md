@@ -287,7 +287,7 @@ account across joined channels' loaded history (with answers sent from the view,
 the question's context rendered like the transcript, Write a reply opening
 the question's composer, an answered question kept In resolution until a
 `choices:<type>` outcome closes it, and Status not known while newer messages are not
-loaded [63](#source-63) [69](#source-69)), and terminal
+loaded. A message can close several earlier questions independently and still end with a new question [63](#source-63) [69](#source-69)), and terminal
 waits (also of agent boxes outside the room [70](#source-70)) whose Attach joins only the observed running session, with a read-only
 screen and, by default, Act here for answering in place (`chat.terminal_peek`),
 with wheel panning over the screen frame in preview and during Act here

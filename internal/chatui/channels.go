@@ -96,7 +96,7 @@ type channelView struct {
 	evictedOldest bool
 	// choices caches quick-reply recognitions by message (choices.go).
 	choices map[string]choiceResult
-	// statuses is the same cache for close marks (messageStatus).
+	// statuses is the same cache for close marks (messageOutcomes).
 	statuses map[string]statusResult
 	// generation counts changes to transcript rows (see touch); scrolling
 	// reuses the rows built for the same generation and width.
@@ -393,6 +393,7 @@ type CatalogMsg struct {
 	Read       CatalogRead // local accepted-refresh correlation, never native authority
 	Generation uint64
 	RoomID     string
+	DiskID     string
 	Default    string
 	Channels   []ChannelInfo
 	Archived   []ChannelInfo
@@ -480,16 +481,17 @@ type HistoryRequest struct {
 	Preview       bool // background exact lookup; explicit history takes priority
 }
 
-func (m *Model) catalog(msg CatalogMsg) {
+func (m *Model) catalog(msg CatalogMsg) tea.Cmd {
 	if msg.Read.Link != 0 && !m.refreshLink(msg.Read.Link) {
-		return
+		return nil
 	}
 	if msg.Generation < m.catalogGeneration {
-		return
+		return nil
 	}
 	if msg.RoomID != "" {
 		if m.opts.RoomID != "" && m.opts.RoomID != msg.RoomID {
 			m.clearPins()
+			m.yourCallClosed = nil
 		}
 		m.opts.RoomID = msg.RoomID
 	}
@@ -549,6 +551,7 @@ func (m *Model) catalog(msg CatalogMsg) {
 		}
 	}
 	m.syncPinGroups()
+	return m.choiceOperatorCatalog(msg)
 }
 
 // openCatalogChannels fills available slots from the accepted catalog without

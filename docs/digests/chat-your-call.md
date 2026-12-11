@@ -1,6 +1,6 @@
 # Chat Your call view
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes; kept scan and the no-action footer re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60`; reply actions re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Detail Markdown was re-read at `0b134d673abc0919a49a371d2a293d261ec21198` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes. The thread detail on `160383aaa21a85011a6cfd65433659b1c24b4096` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the label on `8ac254f240477b9ef7d19428081bcd3b18e5ba18` and accompanying changes; the list and detail on `bace9ec6bf3d8a2031dd045ad6a77d239dc270f8` and accompanying changes; kept scan and the no-action footer re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60`; reply actions re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Detail Markdown was re-read at `0b134d673abc0919a49a371d2a293d261ec21198` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes. The thread detail on `160383aaa21a85011a6cfd65433659b1c24b4096` and accompanying changes. Independent outcomes and the final question were checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
 
 [FACT] The view lists the boxes (also [outside the room](chat-your-call-outside.md))
 and questions waiting on the local account
@@ -23,8 +23,9 @@ the collection reads.
 [1](#source-1) [7](#source-7)
 
 [FACT] A question stays listed after this account's confirmed reply, in
-resolution, and leaves the list when an allowed close mark names it,
-or with the channel. Its stages, Close, and Status not known are in
+resolution, and leaves the list when an allowed outcome names it or with
+the channel. One message can close earlier questions and add a final
+question independently. Its stages, Close, and Status not known are in
 [closing a question](chat-your-call-closing.md). [1](#source-1) [2](#source-2) [4](#source-4)
 
 [FACT] `/waiting` (as the whole draft) and the side panel's `⏳ Your call` row
@@ -91,13 +92,13 @@ Membership is checked again before acting. [1](#source-1) [4](#source-4) [8](#so
 
 ## Sources
 
-1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L175) — `yourCallRows`, `yourCallDisplayRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L128), `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `replyFromYourCall`, `OpenView`.
-2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L2342) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
+1. <a id="source-1"></a> [Your call](../../internal/chatui/yourcall.go#L165) — `yourCallRows`, `yourCallDisplayRows`, `yourCallQuestions` and `yourCallFrame` (shared within `View`, view.go; `yourCallKept`, `yourCallInert`), `mentionsMe` (L128), `yourCallSelected`, `openExistingDraft`, `yourCallPaste`, `yourCallPress`/`yourCallRelease`, `yourCallHints`, `openYourCall`, `yourCallKey` (Ctrl+P), `runYourCall`, `replyFromYourCall`, `OpenView`.
+2. <a id="source-2"></a> [Receipt close](../../internal/chatui/model.go#L2367) — `delivery`; `observeAnswer` hooks in `append`, `incoming`, `prependLive` and page merges; `PasteMsg`/`PasteStartMsg` routing; hidden-arrival unread.
 3. <a id="source-3"></a> [Entry points](../../internal/chatui/roster.go#L96) — `viewRows`; `openPanelItem` in panel_focus.go; `/waiting` in `slashCommand` and suggest.go; drawing beside the panel in `View` (view.go, `yourCallState.left`); clicks and wheel in mouse.go and yourcall_layout.go.
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/yourcall_test.go#L1) — channels and order, non-personal messages, alias conflict across lists, witnessed and receipt answers, Dismiss, prepared replies, existing drafts, Open message and picker, empty and narrow.
 5. <a id="source-5"></a> [List and detail](../../internal/chatui/yourcall_layout.go#L132) — `yourCallBody`, `yourCallSettle`, `yourCallList`, `yourCallDetail`, `appendYourCallMarkdown`, `flowParts`, `shownContext`, `requestAge`, `yourCallAt`, `yourCallWheel`. The shared `messageBody` in transcript.go.
 6. <a id="source-6"></a> [Layout regressions](../../internal/chatui/yourcall_layout_test.go#L1) — the split, a still list, the channel kept, no composer, the key and mouse tables, the wheel, a selected request leaving, narrowing while busy, the whole clean text, ages, long names, Ctrl+P and the size matrix.
 7. <a id="source-7"></a> [Frame regressions](../../internal/chatui/yourcall_frame_test.go#L1) — `TestYourCallSharedScanDrawsTheSame` (random events, with and without sharing), `TestYourCallSharedScanEndsWithItsView`; yourcall_click_test.go.
-8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2224) — `sendText`, `sendChoiceReply`, `onLive` in window.go; regressions in choice_review_test.go.
-9. <a id="source-9"></a> [Markdown frame parity](../../internal/chatui/yourcall_markdown_test.go#L14) — the transcript and the detail draw the same table, code, link, posted image chip and format marks at the same text width in both layouts. Tests also cover a shown image before the choices and placing a command card after a stripped mention.
+8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2249) — `sendText`, `sendChoiceReply`, `onLive` in window.go; regressions in choice_review_test.go.
+9. <a id="source-9"></a> [Markdown frame parity](../../internal/chatui/yourcall_markdown_test.go#L15) — the transcript and the detail draw the same table, code, link, posted image chip and format marks at the same text width in both layouts. Tests also cover a shown image before the choices and placing a command card after a stripped mention.
 10. <a id="source-10"></a> [Thread](../../internal/chatui/yourcall_thread.go#L20) — `questionThread` (members by server ID, hole), `appendYourCallThread`, `threadChoiceRows`, `inertRuns`; `replyLabel` and `messageErrorRuns` in transcript.go; the split at Write a reply in `yourCallDetail`; regressions in yourcall_thread_test.go.

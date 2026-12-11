@@ -110,7 +110,7 @@ func TestYourCallKeptScanOnlyAcrossInertEvents(t *testing.T) {
 		if !strings.Contains(view(m), "Build?") {
 			t.Fatalf("%s: the question is not listed", tc.name)
 		}
-		m.noteClose(questionKey{"#build", "b"}, time.Now())
+		m.noteClose(questionKey{"#build", "b"}, closeWitness{id: "close-b", at: time.Now()}, nil)
 		m.Update(tc.inert)
 		if !strings.Contains(view(m), "Build?") {
 			t.Fatalf("%s: an inert event scanned afresh", tc.name)

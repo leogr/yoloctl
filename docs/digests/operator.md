@@ -158,11 +158,11 @@ box can act as VM root. [32](#source-32)
 
 24. <a id="source-24"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
-25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L159) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
+25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L160) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
 27. <a id="source-27"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
-29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L103-L111) — inventory, exec and attach.
+29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L104-L112) — inventory, exec and attach.
 30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
 31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L12) — links the mounted launcher.
 32. <a id="source-32"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.

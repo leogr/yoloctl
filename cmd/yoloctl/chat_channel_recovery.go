@@ -43,7 +43,7 @@ func reconcileChatChannelLifecycle(ctx context.Context, store managedchat.Store,
 			return err
 		}
 	}
-	return store.SettleChannelLifecycle(r)
+	return recordAppliedChoiceOperators(store, r, proof, store.SettleChannelLifecycle(r))
 }
 
 func verifyChatChannelLifecycle(ctx context.Context, control managedchat.Control, applied managedchat.Applied, targets []channelLifecycleProof, committed bool) error {

@@ -16,26 +16,24 @@ type outcomePresentation struct {
 	repeat bool
 }
 
-func (m *Model) outcomePresentation(msg *Message) outcomePresentation {
-	v := m.channelView
-	if v == nil {
-		return outcomePresentation{}
+func (m *Model) outcomePresentations(msg *Message) []outcomePresentation {
+	channel := m.name
+	if msg.Channel != "" {
+		channel, _ = canonicalChannel(msg.Channel)
 	}
-	mark, ok := v.messageStatus(msg)
-	if !ok {
-		return outcomePresentation{}
+	v := m.views[channel]
+	if v == nil || !m.inQuestionChannel(v, channel, *msg) {
+		return nil
 	}
-	q, loaded := v.namedMessage(mark.Ref)
-	if !loaded {
-		target, _ := refID(mark.Ref)
-		return outcomePresentation{target: target, mark: mark}
+	marks := v.messageOutcomes(msg)
+	if len(marks) == 0 {
+		return nil
 	}
-	// The receipt can close the question before its authenticated echo. A
-	// paged copy of that same publication can already have the sender.
+	// History can already hold the authenticated copy of our receipt.
 	if msg.Account == "" && msg.ID != "" && confirmedMessage(*msg) {
-		for _, list := range v.lists() {
-			for i := range list {
-				other := &list[i]
+		for _, rows := range v.lists() {
+			for i := range rows {
+				other := &rows[i]
 				if other.ID == msg.ID && other.Account != "" && other.Text == msg.Text {
 					msg = other
 					break
@@ -46,20 +44,35 @@ func (m *Model) outcomePresentation(msg *Message) outcomePresentation {
 			}
 		}
 	}
-	if _, allowed := m.closingMark(v, m.name, q, msg); !allowed {
-		return outcomePresentation{}
+	var shown []outcomePresentation
+	for _, mark := range marks {
+		q, loaded := v.namedMessage(mark.Ref)
+		if !loaded {
+			target, _ := refID(mark.Ref)
+			shown = append(shown, outcomePresentation{target: target, mark: mark})
+			continue
+		}
+		if !m.canCloseQuestion(v, channel, q, msg, msg.Account) {
+			continue
+		}
+		choices, _ := v.messageChoices(&q)
+		winner := m.questionClose(v, channel, q)
+		if winner.id == "" {
+			continue
+		}
+		shown = append(shown, outcomePresentation{
+			mark: mark, target: q.ID, prompt: oneLine(choices.Prompt),
+			repeat: winner.id != msg.ID || winner.mark.Occurrence != mark.Occurrence,
+		})
 	}
-	choices, _ := v.messageChoices(&q)
-	first, winner, _ := m.questionClose(&q)
-	if winner == nil {
-		return outcomePresentation{}
-	}
-	return outcomePresentation{mark: first, target: q.ID, prompt: oneLine(choices.Prompt), repeat: winner.ID != msg.ID}
+	return shown
 }
 
 func (m *Model) outcomeLabel(mark markdownview.ChoiceOutcome) run {
 	symbol, label, color := "✓ ", "Ack", m.theme.OK
 	switch mark.Kind {
+	case markdownview.OutcomeRecorded:
+		label = "Recorded"
 	case markdownview.OutcomeDone:
 		label = "Done"
 	case markdownview.OutcomeDismissed:
@@ -99,10 +112,17 @@ func (m *Model) outcomeRuns(outcome outcomePresentation, width int) []run {
 // outcomeLines keeps the parser's line numbers for selection and Quote. A
 // verified mark becomes one decoration. Other outcome fences keep their body
 // as visible plain text, with an explicit reference jump for an unloaded target.
-func (m *Model) outcomeLines(lines []displayLine, outcome outcomePresentation, width int) {
+func (m *Model) outcomeLines(lines []displayLine, outcomes []outcomePresentation, width int) {
+	occurrence := -1
 	for n := 0; n < len(lines); n++ {
 		if lines[n].Fence != fenceOpen || !markdownview.IsChoiceOutcomeFence(lines[n].Text) {
 			continue
+		}
+		occurrence++
+		var outcome outcomePresentation
+		if len(outcomes) > 0 && outcomes[0].mark.Occurrence == occurrence {
+			outcome = outcomes[0]
+			outcomes = outcomes[1:]
 		}
 		end := n + 1
 		for end < len(lines) && lines[end].Fence == markdownview.FenceNone {

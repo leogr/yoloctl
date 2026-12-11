@@ -1,6 +1,6 @@
 # Managed channel lifecycle
 
-Verification: `49b9a7e41361d356639c4e8951657144e41f8054` and accompanying changes.
+Verification: `49b9a7e41361d356639c4e8951657144e41f8054` and accompanying changes. Retention of choice operator history was checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
 
 [FACT] `chat channel create NAME --member BOX` accepts a repeated member
 flag. It records exactly the selected current enrollment and declaration ID
@@ -59,6 +59,14 @@ blocking sends in other channels. A deleted ID continues to require a new
 connection before using a later incarnation. [9](#source-9) [10](#source-10)
 [13](#source-13)
 
+[FACT] Archiving a channel keeps its private choice operator history.
+Restore preserves the channel ID and records any new grants only after
+verified settlement. Delete and purge exclude that ID from active lookups.
+A new channel under the old name has independent history. An independent
+space import copies server data through the archive allowlist and starts
+with fresh room and channel identities. [5](#source-5)
+[6](#source-6) [8](#source-8) [15](#source-15)
+
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60-L234) — commands, exact selection, confirmation and identity checks.
@@ -75,3 +83,5 @@ connection before using a later incarnation. [9](#source-9) [10](#source-10)
 12. <a id="source-12"></a> [List JSON fields](../../cmd/yoloctl/chat_channels.go#L29-L50) — pending lifecycle action, channel name and native ID.
 13. <a id="source-13"></a> [Membership events](../../internal/chatstream/channel_events.go#L292-L360) — settle a delayed self-PART without reopening an archived channel.
 14. <a id="source-14"></a> [Channel completion](../../cmd/yoloctl/chat_channels.go#L273-L305) — suggestions scoped to the requested lifecycle action.
+
+15. <a id="source-15"></a> [Choice operator scope](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L121) — history writes require a settled scope and use immutable channel IDs.

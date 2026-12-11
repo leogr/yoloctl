@@ -144,27 +144,17 @@ func (m *Model) yourCallChannel(v *channelView) bool {
 	return v != nil && !v.deleted && (v.membership == "joined" || v.membership == "" && strings.EqualFold(v.name, m.opts.Channel))
 }
 
-// noteOwnReply remembers this account's confirmed reply to k: a close mark
-// as a close of the question it names in k's channel (the person may always
-// close), any other reply as an answer to k. The later of two wins.
+// noteOwnReply remembers this account's latest confirmed threaded answer.
 func (m *Model) noteOwnReply(k questionKey, msg Message) {
 	at := msg.Time
 	if at.IsZero() {
 		at = time.Now()
 	}
-	into := &m.yourCallAnswered
-	if st, mark := closeMarkOf(&msg); mark {
-		q, loaded := m.views[k.channel].namedMessage(st.Ref)
-		if !loaded {
-			return // the scan finds the mark itself while it is loaded
-		}
-		k, into = questionKey{k.channel, q.ID}, &m.yourCallClosed
+	if m.yourCallAnswered == nil {
+		m.yourCallAnswered = map[questionKey]time.Time{}
 	}
-	if *into == nil {
-		*into = map[questionKey]time.Time{}
-	}
-	if at.After((*into)[k]) {
-		(*into)[k] = at
+	if at.After(m.yourCallAnswered[k]) {
+		m.yourCallAnswered[k] = at
 	}
 }
 
@@ -263,7 +253,7 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 					continue
 				}
 				loaded[questionKey{name, msg.ID}] = true
-				if msg.ReplyTo != "" && msg.Account == m.opts.Account && confirmedMessage(msg) {
+				if msg.ReplyTo != "" && msg.Account == m.opts.Account && confirmedMessage(msg) && len(v.messageOutcomes(&msg)) == 0 {
 					m.noteOwnReply(questionKey{name, msg.ReplyTo}, msg)
 				}
 			}
@@ -302,12 +292,7 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 				if !m.mentionsMe(msg.Text, b) {
 					continue
 				}
-				stage, closed, closeAt, reply := m.questionStage(v, name, msg)
-				if !closeAt.IsZero() {
-					// Remembered while the question stays loaded, also once
-					// the mark leaves both lists.
-					m.noteClose(k, closeAt)
-				}
+				stage, closed, reply := m.questionStage(v, name, msg)
 				if closed {
 					continue
 				}

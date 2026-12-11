@@ -80,9 +80,9 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L171) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
-9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L410-L515) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
-10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L123-L162) — `noteExit`, `exitHint`, `noteHolderLost`.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L175) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
+9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L414-L519) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
+10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L127-L166) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
 12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L150-L222) — `Box.Conversation`, resolver hook; projected at L468–L470 after inventory.
 13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L458) — `restartConversationNote`, which names the last reported conversation after a switch.

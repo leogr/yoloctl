@@ -9,6 +9,7 @@ const ChoiceOutcomePrefix = ChoicesInfo + ":"
 
 const (
 	OutcomeAck       = "ack"
+	OutcomeRecorded  = "recorded"
 	OutcomeDone      = "done"
 	OutcomeDismissed = "dismissed"
 	OutcomeInvalid   = "invalid"
@@ -18,6 +19,8 @@ type ChoiceOutcome struct {
 	Kind  string
 	Ref   string
 	Label string
+	// Occurrence is the zero-based index among all choices: fence openers.
+	Occurrence int
 }
 
 // IsChoiceOutcomeFence also recognizes malformed outcome fence labels, so chat
@@ -26,44 +29,48 @@ func IsChoiceOutcomeFence(info string) bool {
 	return strings.HasPrefix(info, ChoiceOutcomePrefix)
 }
 
-// ParseChoiceOutcome recognizes one closed top-level outcome fence at the end
-// of a message. The reference occupies its own line, followed by at most one
-// nonblank label line. Authorization belongs to the chat view.
-func ParseChoiceOutcome(text string) (ChoiceOutcome, bool) {
+// ParseChoiceOutcomes recognizes closed top-level outcome fences in source
+// order. Each names its own reference and optional label. Invalid and nested
+// openers still occupy a position so rendering can match the valid fences.
+func ParseChoiceOutcomes(text string) []ChoiceOutcome {
 	if !strings.Contains(text, ChoiceOutcomePrefix) {
-		return ChoiceOutcome{}, false
+		return nil
 	}
 	lines := Parse(text, ParseOptions{}).Lines
-	last := len(lines) - 1
-	for last >= 0 && (lines[last].Hidden || !lines[last].Decor && lines[last].Fence == FenceNone && strings.TrimSpace(lines[last].Text) == "") {
-		last--
+	var outcomes []ChoiceOutcome
+	opener, occurrence := -1, -1
+	for i, line := range lines {
+		switch line.Fence {
+		case FenceOpen:
+			opener = -1
+			if IsChoiceOutcomeFence(line.Text) {
+				occurrence++
+				if !line.Nested {
+					opener = i
+				}
+			}
+		case FenceClose:
+			if opener >= 0 {
+				fence := lines[opener]
+				if outcome, ok := choiceOutcome(strings.TrimPrefix(fence.Text, ChoiceOutcomePrefix), fence.Block); ok {
+					outcome.Occurrence = occurrence
+					outcomes = append(outcomes, outcome)
+				}
+			}
+			opener = -1
+		}
 	}
-	if last < 0 || lines[last].Fence != FenceClose {
-		return ChoiceOutcome{}, false
-	}
-	opener := last - 1
-	for opener >= 0 && lines[opener].Fence != FenceOpen {
-		opener--
-	}
-	if opener < 0 || lines[opener].Nested {
-		return ChoiceOutcome{}, false
-	}
-	kind, ok := strings.CutPrefix(lines[opener].Text, ChoiceOutcomePrefix)
-	if !ok {
-		return ChoiceOutcome{}, false
-	}
+	return outcomes
+}
+
+func choiceOutcome(kind, block string) (ChoiceOutcome, bool) {
 	outcome := ChoiceOutcome{Kind: kind}
 	switch outcome.Kind {
-	case OutcomeAck, OutcomeDone, OutcomeDismissed, OutcomeInvalid:
+	case OutcomeAck, OutcomeRecorded, OutcomeDone, OutcomeDismissed, OutcomeInvalid:
 	default:
 		return ChoiceOutcome{}, false
 	}
-	for i, line := range lines {
-		if i != opener && line.Fence == FenceOpen && (line.Text == ChoicesInfo || IsChoiceOutcomeFence(line.Text)) {
-			return ChoiceOutcome{}, false
-		}
-	}
-	for _, line := range strings.Split(lines[opener].Block, "\n") {
+	for _, line := range strings.Split(block, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

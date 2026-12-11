@@ -302,6 +302,8 @@ type Options struct {
 	// management step (manage.go); a nil Read offers no Manage dialog.
 	Manage ManageOptions
 	Pins   func(PinRequest) tea.Cmd
+	// LoadChoiceOperators reads optional controller-confirmed channel history.
+	LoadChoiceOperators func(ChoiceOperatorsRequest) tea.Cmd
 	// RefreshChannels asks the host for its trusted catalog (CatalogMsg).
 	RefreshChannels func() tea.Cmd
 	// RefreshCatalogHint wakes the existing catalog read from inventory.
@@ -584,8 +586,9 @@ type Model struct {
 	choiceAnswers map[choiceAnswerKey]choiceAnswer
 	// yourCall is the open Your call view (yourcall.go), nil while a channel shows.
 	yourCall         *yourCallState
-	yourCallAnswered map[questionKey]time.Time     // this account's latest reply (not a close mark)
-	yourCallClosed   map[questionKey]time.Time     // the latest allowed close mark
+	yourCallAnswered map[questionKey]time.Time // this account's latest reply (not a close mark)
+	choiceOperators  choiceOperatorState
+	yourCallClosed   map[questionKey]closeWitness  // the first allowed close mark
 	yourCallScans    map[questionKey]*evidenceScan // Load newer messages, per question
 	// yourCallScanQueue holds the not-known questions one Load newer
 	// messages still has to read, one after another: the host keeps a
@@ -1111,13 +1114,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case GapMsg:
 		m.gap(msg)
 	case CatalogMsg:
-		m.catalog(msg)
+		return m, m.catalog(msg)
+	case ChoiceOperatorsMsg:
+		return m, m.choiceOperatorResult(msg)
 	case MembershipMsg:
 		m.membershipChanged(msg)
 	case ControlMsg:
 		m.controlDone(msg)
 	case RefreshLinkMsg:
-		m.refreshLink(msg.Link)
+		if m.refreshLink(msg.Link) && m.choiceOperators.latest.Read.Link != msg.Link {
+			m.choiceOperators.active = 0
+			m.choiceOperators.latest = ChoiceOperatorsRequest{}
+		}
 		m.pinNewLink(msg.Link)
 	case RefreshResultMsg:
 		m.refreshResult(msg)
@@ -1175,6 +1183,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Account != "" {
 			m.opts.Account = msg.Account
+		}
+		if oldRoom != m.opts.RoomID {
+			m.choiceOperators.accounts = nil
 		}
 		if msg.YourCall != nil {
 			m.setYourCall(*msg.YourCall)

@@ -1,6 +1,7 @@
 package chatui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -258,6 +259,196 @@ func TestChoiceOutcomeWaitsForUncertainImageInTargetChannel(t *testing.T) {
 			}
 			if len(h.uploads) != 1 {
 				t.Fatalf("choice retried the image operation: %+v", h.uploads)
+			}
+		})
+	}
+}
+
+func TestChoiceOutcomesShareMessageWithFinalQuestion(t *testing.T) {
+	m, _, opened := commandChatModel(t)
+	m.opts.Account = "mh"
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 45})
+	var copied []string
+	m.opts.Copy = func(text string) tea.Cmd { copied = append(copied, text); return nil }
+	arriveIn(m, "#space", "first", "sol", "sol", question("human", "Old build?"), t0)
+	arriveIn(m, "#space", "second", "sol", "sol", question("human", "Package check?"), t0.Add(time.Second))
+	text := strings.Join([]string{
+		"@human I recorded the Linux build choice.",
+		closeMarkText("recorded", refFor("first")),
+		chatSteps,
+		closeMarkText("done", refFor("second")),
+		closeMarkText("dismissed", refFor("first")),
+		"```go\n// retained code\n```",
+		"```choices\nWhich build should I test next?\n- Signed build\n- Nightly\n```",
+	}, "\n\n")
+	drain(m, func() tea.Cmd {
+		_, cmd := m.Update(IncomingMsg{Message: Message{
+			ID: "compound", Channel: "#space", Account: "sol", Nick: "sol", Text: text, Time: t0.Add(time.Minute),
+		}})
+		return cmd
+	}())
+	frame := view(m)
+	for _, want := range []string{"✓ Recorded · Old build?", "✓ Done · Package check?", "Question already closed · Old build?", "▤ Show notes.md", "Which build should I test next?", "Signed build", "Nightly"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("missing %q:\n%s", want, frame)
+		}
+	}
+	if got := rowIDs(m); !slices.Equal(got, []string{"#space/compound"}) {
+		t.Fatalf("Your call = %v", got)
+	}
+	for _, id := range []string{"first", "second"} {
+		if cells := targetCells(m, actReply, id); len(cells) == 0 {
+			t.Fatalf("missing link to %s", id)
+		}
+	}
+	if !m.selectHeld("compound") {
+		t.Fatal("mixed publication is missing")
+	}
+	runCmd(press(m, 'y', tea.ModAlt))
+	if !slices.Equal(copied, []string{text}) {
+		t.Fatalf("whole-message copy = %q", copied)
+	}
+	runCmd(press(m, 'c', tea.ModAlt))
+	if len(copied) != 2 || copied[1] != "follow --space trial -- /p/notes.md" {
+		t.Fatalf("Alt+C = %q", copied)
+	}
+	var copyButtons int
+	for _, row := range m.lastTranscript {
+		if row.key != "server:compound" {
+			continue
+		}
+		for _, r := range row.runs {
+			switch r.Act.Kind {
+			case actCopyCode:
+				copyButtons++
+			case markdownview.IntentLocalFile:
+				drain(m, m.openFileLink(r.Act))
+			}
+		}
+	}
+	if copyButtons != 2 || len(*opened) != 1 || (*opened)[0].Path != "/p/notes.md" {
+		t.Fatalf("copy buttons = %d, Show = %+v", copyButtons, *opened)
+	}
+	i := m.indexOf("server:compound")
+	lines := m.body(&m.messages[i], m.lastTextWidth).lines
+	for n, line := range lines {
+		if line.Text == "// retained code" {
+			highlight(m, "compound", n, 0, n, len(line.Text))
+			runCmd(m.quoteSelection())
+			if !strings.Contains(m.Draft(), "> // retained code") {
+				t.Fatalf("Quote after the outcome fences = %q", m.Draft())
+			}
+			return
+		}
+	}
+	t.Fatal("missing ordinary code body after outcomes")
+}
+
+func TestChoiceOutcomeReceiptsCloseEveryTargetWithoutThread(t *testing.T) {
+	m, sends := yourCallModel(t)
+	arriveIn(m, "#space", "first", "sol", "sol", question("human", "First?"), t0)
+	arriveIn(m, "#space", "second", "agy", "agy", question("human", "Second?"), t0.Add(time.Second))
+	text := closeMarkText("recorded", refFor("first")) + "\n\n" + doneFor("second")
+	paste(m, text)
+	runCmd(press(m, tea.KeyEnter, 0))
+	if len(*sends) != 1 || (*sends)[0].ReplyTo != "" {
+		t.Fatalf("send = %+v", *sends)
+	}
+	out := (*sends)[0]
+	if got := rowIDs(m); len(got) != 2 {
+		t.Fatalf("pending receipt changed open questions: %v", got)
+	}
+	m.Update(DeliveryMsg{ID: out.ID, Channel: out.Channel, State: Confirmed, MessageID: "confirmed"})
+	if got := rowIDs(m); len(got) != 0 {
+		t.Fatalf("confirmed receipt left questions open: %v", got)
+	}
+	for _, id := range []string{"first", "second"} {
+		if got := m.yourCallClosed[questionKey{"#space", id}]; got.id != "confirmed" || got.account != "" {
+			t.Fatalf("receipt for %s = %+v", id, got)
+		}
+	}
+	m.Update(IncomingMsg{Message: Message{ID: "confirmed", ClientID: out.ID, Channel: out.Channel, Account: "mh", Nick: "human", Text: text, Time: t0.Add(time.Minute)}})
+	frame := view(m)
+	for _, want := range []string{"closed · ✓ Recorded · human", "closed · ✓ Done · human"} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("authenticated echo missing %q:\n%s", want, frame)
+		}
+	}
+}
+
+func TestChoiceOutcomeEarlierWitnessSurvivesAWindowChange(t *testing.T) {
+	m, _ := yourCallModel(t)
+	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Ship it?"), t0)
+	stamp := t0.Add(time.Minute)
+	reply(m, "first", "sol", "sol", "", closeMarkText("recorded", refFor("q")), stamp)
+	reply(m, "second", "sol", "sol", "", closeMarkText("done", refFor("q")), stamp)
+	frame := view(m)
+	if !strings.Contains(frame, "closed · ✓ Recorded · sol") || !strings.Contains(frame, "Question already closed · Ship it?") {
+		t.Fatalf("same-time marks did not keep channel order:\n%s", frame)
+	}
+	// The first mark can leave the retained window while the question
+	// comes back through an exact lookup.
+	m.messages = []Message{m.messages[0], m.messages[2]}
+	m.touch()
+	frame = view(m)
+	if !strings.Contains(frame, "closed · ✓ Recorded · sol") || !strings.Contains(frame, "Question already closed · Ship it?") {
+		t.Fatalf("changed window replaced the remembered close:\n%s", frame)
+	}
+}
+
+func TestChoiceOutcomeScanOrdersTiedClosesThroughOverlap(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		split   bool
+		overlap bool
+	}{
+		{name: "shared row on the first page", overlap: true},
+		{name: "shared row after the close's page", split: true, overlap: true},
+		{name: "disjoint evidence", split: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, requests := holeModel(t)
+			key := questionKey{"#space", "q"}
+			v := m.views[key.channel]
+			q := v.messages[0]
+			bridge := v.liveMessages()[0]
+			m.loadNewer(key)
+			done := Message{ID: "done", Account: q.Account, Nick: q.Nick, Channel: key.channel, Time: bridge.Time,
+				Text: closeMarkText("done", refFor(q.ID))}
+			v.win.live.messages = append(v.win.live.messages, done)
+			m.touch()
+			if frame := view(m); !strings.Contains(frame, "closed · ✓ Done") {
+				t.Fatalf("the loaded close was not witnessed:\n%s", frame)
+			}
+			first := Message{ID: "first", Account: q.Account, Nick: q.Nick, Channel: key.channel, Time: bridge.Time,
+				Text: closeMarkText("recorded", refFor(q.ID))}
+			read := (*requests)[0]
+			rows := []Message{first, bridge, done}
+			if tc.split {
+				fullPage := make([]Message, 50)
+				for i := range fullPage[:49] {
+					fullPage[i] = Message{ID: fmt.Sprintf("filler-%d", i), Channel: key.channel, Text: "older message"}
+				}
+				fullPage[49] = first
+				page(m, read, fullPage...)
+				if len(*requests) != 2 || (*requests)[1].After != first.ID {
+					t.Fatalf("continuation must begin after the first close: %+v", *requests)
+				}
+				read = (*requests)[1]
+				rows = rows[1:]
+			}
+			if !tc.overlap {
+				rows = nil
+			}
+			page(m, read, rows...)
+			m.showWindow([]Message{q, bridge, done})
+			frame := view(m)
+			if tc.overlap {
+				if !strings.Contains(frame, "closed · ✓ Recorded") || !strings.Contains(frame, "Question already closed") {
+					t.Fatalf("overlap did not establish the earlier outcome:\n%s", frame)
+				}
+			} else if !strings.Contains(frame, "closed · ✓ Done") {
+				t.Fatalf("disjoint scans must retain the known winner:\n%s", frame)
 			}
 		})
 	}

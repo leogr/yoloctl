@@ -1019,12 +1019,12 @@ func TestYourCallCloseSendsTheMark(t *testing.T) {
 	m, _ := yourCallModel(t)
 	m.opts.YourCall = YourCallOptions{Scope: "r\x00mh", Room: "r"}
 	arriveIn(m, "#space", "k1", "sol", "sol", question("human", "Kept?"), t0)
-	m.noteOwnReply(questionKey{"#space", "k1"}, Message{Text: closeMarkText("done", refFor("k1")), Time: t0.Add(time.Minute)})
+	m.recordAnswer(Message{ID: "own", Text: closeMarkText("done", refFor("k1")), Time: t0.Add(time.Minute)}, m.opts.Account, m.opts.RoomID)
 	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "r\x00mh", Room: "r"}})
 	if got := rowIDs(m); len(got) != 0 {
 		t.Fatalf("the same scope after a reconnect: %v", got)
 	}
-	if !reflectHas(m.yourCallClosed, questionKey{"#space", "k1"}) {
+	if _, closed := m.yourCallClosed[questionKey{"#space", "k1"}]; !closed {
 		t.Fatal("the close was dropped on a reconnect to the same scope")
 	}
 	m.Update(SessionMsg{Nick: "human", YourCall: &YourCallOptions{Scope: "r2\x00mh", Room: "r2"}})
@@ -1032,8 +1032,6 @@ func TestYourCallCloseSendsTheMark(t *testing.T) {
 		t.Fatalf("another room keeps this room's closes: %v", m.yourCallClosed)
 	}
 }
-
-func reflectHas(m map[questionKey]time.Time, k questionKey) bool { _, ok := m[k]; return ok }
 
 // Rule 4.7: boxes first, then questions, each oldest first, under BOXES and
 // QUESTIONS headings shown only for a group that has rows. A heading cannot

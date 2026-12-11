@@ -74,7 +74,7 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 6. <a id="source-6"></a> [OpenCode prompt settings](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L614-L688) — user settings.
 7. <a id="source-7"></a> [AIRC delivery contract](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/src/agent_session/mod.rs#L881-L906) — sink and acceptance.
 8. <a id="source-8"></a> [Shared AIRC image recipe](../../internal/features/airc.go#L72-L118) — install entry point.
-9. <a id="source-9"></a> [Untracked agent launch](../../cmd/yoloctl/session_client.go#L813-L831).
+9. <a id="source-9"></a> [Untracked agent launch](../../cmd/yoloctl/session_client.go#L817-L835).
 10. <a id="source-10"></a> [Synchronous OpenCode prompt](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L1052-L1071) — save the user message before running the loop.
 11. <a id="source-11"></a> [OpenCode conversation loop](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L1343-L1346) — start or join the session run.
 12. <a id="source-12"></a> [OpenCode resume server hook](../../internal/features/opencode-resume-server.mjs#L6-L8) — records prompts with OpenCode-generated IDs.
@@ -83,5 +83,5 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 15. <a id="source-15"></a> [Resume root for the plugin](../../cmd/yoloctl/opencode_launch.go#L13-L18) — `openCodeResumeEnv`.
 16. <a id="source-16"></a> [Plugin fixture](../../internal/features/testdata/opencode-delivery.mjs#L1) — readable failures, Stop, disposal and the restore cases.
 17. <a id="source-17"></a> [Restore and tools](../../internal/features/opencode-delivery-server.mjs#L318-L415) — `restore`, `airc_listen_here`, `airc_stop_listening`.
-18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L358-L362) — the resumed root passed to the launch profile.
+18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L362-L366) — the resumed root passed to the launch profile.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L44) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.

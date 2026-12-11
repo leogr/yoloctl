@@ -99,7 +99,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 
 ## Sources
 
-1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L531) — publishes before serving.
+1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L532) — publishes before serving.
 2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
 3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L19) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.
@@ -107,8 +107,8 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — rule 8 in `SKILL.md` L53–L56. Under `assets/team/yolo-team/references/`: board, standing tasks, fingerprint and channel notes in `team.md` L93–L184. Startup and directives, migration, presence and delegation in `coordinator.md` L37–L56, L81–L95, L122–L131 and L153–L179. Quick start in `setup.md` L6–L40. Chat guidance in `chat.md` L8–L20 and L35–L63. Stage setup and reset in `stage.md` L1–L17.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
-9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L813) — wake, fallback and prompt composition.
-10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L347-L362) — managed starts and resumes.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L817) — wake, fallback and prompt composition.
+10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L351-L366) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L40-L63) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L55) — resolved mounts on the confined container.

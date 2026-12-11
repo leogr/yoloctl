@@ -1,6 +1,6 @@
 # Managed channel catalog and stream
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Pre-JOIN read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Pre-JOIN read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. The separate choice operator read was checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
 Same-generation refresh, JOIN fallback and connection capabilities checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
 
@@ -133,6 +133,16 @@ Separate opt-in tests against real AIRC binaries are summarized in
 navigation. Selection, badges and channel actions still use their own
 styles and controls. [34](#source-34)
 
+[FACT] The host view asks for verified choice operator history after a
+validated startup or accepted refresh catalog. This optional
+`chat.choice-operators` read follows the link with a one-minute limit.
+It reads private history for current disk, room and active channel IDs,
+without credentials or a runtime probe. The latest accepted refresh wins,
+including at equal generation, with one request in flight per link.
+A failed read keeps verified history for the same scope. The catalog
+operation itself still reads one manifest. [35](#source-35)
+[36](#source-36) [37](#source-37)
+
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60) — command construction, immutable resolution, catalog refresh.
@@ -155,7 +165,7 @@ styles and controls. [34](#source-34)
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L71) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering and fallback, create-first and real refusal correlation.
-21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L956-L993) — `control` reads and queues JOIN on the captured link.
+21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L959-L996) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
 23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
 24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L79-L80) — the confined-client feature probe sets attachment support independently of room metadata.
@@ -174,3 +184,7 @@ styles and controls. [34](#source-34)
 33. <a id="source-33"></a> [Startup catalog](../../internal/chatstream/channels_client.go#L147-L149) — header projection explicitly carries no runtime observation.
 
 34. <a id="source-34"></a> [Channel navigation](../../internal/chatui/channel_strip.go#L123) — `channelNameStyle` and `channelNameColor` also serve the rail, compact list and header. Verified at `8041c3aa` and accompanying changes.
+
+35. <a id="source-35"></a> [Private host read](../../cmd/yoloctl/chat_choice_operators.go#L83-L130) — registry dispatch and link-bound optional read.
+36. <a id="source-36"></a> [Native projection](../../cmd/yoloctl/chat_choice_operator_store.go#L181-L228) — verified manifest scope and authenticated accounts from the ledger.
+37. <a id="source-37"></a> [Catalog adoption](../../internal/chatui/choice_operators.go#L36-L117) — coalescing, latest scope, and retention.

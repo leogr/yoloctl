@@ -196,7 +196,7 @@ func applyChangedChatRoles(ctx context.Context, store managedchat.Store, r *mana
 	if r.ChannelLifecyclePending {
 		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, false)
 	}
-	return applyChatChannelProof(ctx, control, status, proof)
+	return recordAppliedChoiceOperators(store, r, proof, applyChatChannelProof(ctx, control, status, proof))
 }
 
 // syncNativeChatRoles runs inside the existing mutation guard, after entity

@@ -29,6 +29,10 @@ type sessionStartOptions struct {
 	// NewSession replaces the box's conversation before the launch. It is
 	// refused while a holder is live or its liveness is uncertain.
 	NewSession bool
+
+	// chatEnsureOwnsApply leaves exact server readiness and recording to
+	// the explicit chat ensure path that reconciles the desired ACL.
+	chatEnsureOwnsApply bool
 }
 
 // Seams for tests; production reads the VM and the native disk.

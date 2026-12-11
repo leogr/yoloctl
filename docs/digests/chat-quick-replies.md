@@ -1,6 +1,6 @@
 # Chat quick replies
 
-Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Direct replies and outcome fences were re-read at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes. Earlier reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes. The close mark was added on `e5e5f0bd5323fb846da35a1d492e2a5f0c7d91e8` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes.
+Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Direct replies and outcome fences were re-read at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes. Earlier reply actions were re-read at `cbd356bff3994348af6b36b96c160a856aefba16` and accompanying changes. Choice colors were checked at `d6ae1fc96b750a1a35fc8feb9612ac88b5190141` and accompanying changes. The close mark was added on `e5e5f0bd5323fb846da35a1d492e2a5f0c7d91e8` and accompanying changes. Answered choices were checked at `6261e476b92c80c7e0adcefc968cb58925750dd5` and accompanying changes. Compound outcomes and a final question were checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
 
 [FACT] A message whose last visible block is one closed top-level `choices`
 fence (at most three spaces of indentation, outside list items and quotes) is
@@ -14,8 +14,10 @@ message text (absence included, kept only for messages the channel still
 holds) and not at all for text without the word `choices`. Messages with images or a file are never questions. [1](#source-1)
 [2](#source-2) [5](#source-5)
 
-[FACT] A `choices:<type>` close mark has its own grammar and neither can share
-a message with the other. See [closing a question](chat-your-call-closing.md).
+[FACT] Each valid `choices:<type>` outcome can close its own earlier question.
+Outcomes may precede the final question. Only a second question opener defeats
+uniqueness. An outcome after the question leaves the question as ordinary
+Markdown. See [closing a question](chat-your-call-closing.md).
 [1](#source-1) [10](#source-10) [11](#source-11)
 
 [FACT] The transcript shows the context, then the prompt and one chip per
@@ -68,13 +70,13 @@ example in its chat reference. The chat feature installs AIRC's own skill.
 1. <a id="source-1"></a> [Recognition](../../internal/markdownview/choices.go#L26) — `ParseChoices`, `Choices`.
 2. <a id="source-2"></a> [Chat choices](../../internal/chatui/choices.go#L1) — `messageChoices` (cached), `literalDraft`, `choiceRows`, `wrapButtons`, `activateChoice`, `hasChoiceDraft`, `prepareReply`, `heldDraftKey`.
 3. <a id="source-3"></a> [Rendering](../../internal/chatui/transcript.go#L135) — `body` (context only), `transcript` (choice rows); `replyRow` and the cursor in view.go.
-4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L1374) — `key`, `escape`, `slashCommand`, `sendChoiceReply`, `draftSendBlock`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
+4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L1385) — `key`, `escape`, `slashCommand`, `sendChoiceReply`, `draftSendBlock`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
 5. <a id="source-5"></a> [Recognition regressions](../../internal/markdownview/choices_test.go#L9) — `TestParseChoicesRecognizesOnlyTheFinalTopLevelBlock`.
 6. <a id="source-6"></a> [Chat regressions](../../internal/chatui/choices_test.go#L1) — rendering and copy, immediate threaded sends, the message actions bar, typing and paste, literal `/part` through switches, a cancelled reply, conflicting and oversized choices, Quote in the context, the cache, pending then confirmed questions, narrow views.
 7. <a id="source-7"></a> [Skill packaging](box-skills.md) — team skill and AIRC delivery.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L15) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
-9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L362-L411) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
-10. <a id="source-10"></a> [Close mark](../../internal/markdownview/choice_outcome.go#L1) — `ParseChoiceOutcome`, `IsChoiceOutcomeFence`.
-11. <a id="source-11"></a> [Close mark tests](../../internal/markdownview/choice_outcome_test.go#L1) — the recognition table, never both a question and a mark, and the unchanged code-block rendering.
+9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L372-L421) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
+10. <a id="source-10"></a> [Close mark](../../internal/markdownview/choice_outcome.go#L1) — `ParseChoiceOutcomes`, `IsChoiceOutcomeFence`.
+11. <a id="source-11"></a> [Close mark tests](../../internal/markdownview/choice_outcome_test.go#L1) — the recognition table, independent fence occurrences, and ordinary code-block rendering.
 12. <a id="source-12"></a> [Answered choices](../../internal/chatui/choice_answered_test.go#L12) — rendered faces and cells, reply after an answer, live and replayed replies, leaving and returning to the sending account or room, jumps after eviction, both Your call layouts and exact reference previews.

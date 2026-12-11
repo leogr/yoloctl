@@ -228,4 +228,58 @@ exit 93`,
 	if err != nil || !bytes.Equal(launched, final) {
 		t.Fatal("invalid reservation reached another holder launch", err)
 	}
+
+	// The ordinary holder startup records a new role only once its own
+	// control peer proves the published ACL. Keep the accepted history
+	// after the member's current operator grant is removed.
+	cfg.ID = r.Server.ID
+	writeDeclaration()
+	member := r.Members[0]
+	r, err = s.SetOperators(map[string]bool{member.ID: true}, r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := s.Render(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := choiceOperatorScope{DiskID: r.DiskID, RoomID: r.ID, ChannelIDs: []string{r.ChannelCatalog()[0].ID}}
+	savedStore, savedControl := nativeChatStoreFn, chatRoleServerControl
+	nativeChatStoreFn = func() (managedchat.Store, error) { return s, nil }
+	t.Cleanup(func() { nativeChatStoreFn, chatRoleServerControl = savedStore, savedControl })
+
+	mismatch := proof
+	mismatch.ConfigSHA256 = strings.Repeat("a", 64)
+	unauthenticated, mismatchedReads := choiceOperatorStatusControl(t, mismatch)
+	chatRoleServerControl = func(context.Context, *managedchat.Room, *agentbox.Config) (managedchat.Control, *container.Details, error) {
+		return unauthenticated, nil, nil
+	}
+	ctx := held(t.Context())
+	if _, err := ensureAgentSession(ctx, c, cfg.Space, cfg.Name, &notice, true, nil, sessionStartOptions{}); err != nil {
+		t.Fatal("optional history proof replaced the successful holder start", err)
+	}
+	empty, err := readChoiceOperators(s, scope)
+	if err != nil || len(empty.Accounts[scope.ChannelIDs[0]]) > 0 || mismatchedReads.Load() != 1 {
+		t.Fatal("pre-launch publication or mismatched status seeded history", empty, mismatchedReads.Load(), err)
+	}
+
+	control, reads := choiceOperatorStatusControl(t, proof)
+	chatRoleServerControl = func(context.Context, *managedchat.Room, *agentbox.Config) (managedchat.Control, *container.Details, error) {
+		return control, nil, nil
+	}
+	if _, err := ensureAgentSession(ctx, c, cfg.Space, cfg.Name, &notice, true, nil, sessionStartOptions{}); err != nil || reads.Load() != 1 {
+		t.Fatal("ordinary start did not check actual applied status", reads.Load(), err)
+	}
+	r, err = s.SetOperators(nil, r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Render(r); err != nil {
+		t.Fatal(err)
+	}
+	account, _ := managedchat.AuthAccount(member.ID)
+	frame, _ := choiceOperatorHostFixture(t, s, r, account)
+	if rendered := frame(0); !strings.Contains(rendered, "closed · ✓ Recorded · coder") {
+		t.Fatal("a later host view lost the ordinary start's operator term:\n", rendered)
+	}
 }

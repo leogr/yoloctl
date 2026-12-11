@@ -1,6 +1,6 @@
 # Managed chat roles, nicknames and attachment
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; native nickname entry points verified at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; native nickname entry points verified at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Choice operator history was checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
 
 [FACT] An enrolled box receives configured IRC channel `+o` only when its
 current declaration ID matches membership, its effective capabilities include
@@ -38,6 +38,19 @@ renders before recovery.
 A desired snapshot is not proof of live MODE removal.
 [1](#source-1) [3](#source-3) [4](#source-4) [13](#source-13)
 [17](#source-17) [18](#source-18)
+
+[FACT] After verifying application, the controller reads the published ACL using
+the same configuration digest and unions its effective operator slots into a private
+`chat-state/<room-id>/operators-ever/<channel-id>.json` file per channel.
+The slots refer to the append-only enrollment ledger. The manifest,
+generation and operation receipt are untouched. A stopped or unconfirmed
+application adds no evidence. An ordinary box-backed server launch records
+its grants under the operation guard after the verified control peer reports
+matching applied status. A pre-launch publication check alone adds nothing.
+Explicit `chat ensure` can also seed or retry history from matching status
+without another reload. A history write failure is reported separately from
+the applied change.
+[29](#source-29) [30](#source-30) [31](#source-31) [32](#source-32)
 
 [FACT] Host-only `chat nickname NICK` uses admitted, receipted `chat.nickname`
 with `nickname` and optional `generation`. The host native view's `/nick NAME`
@@ -129,5 +142,10 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 24. <a id="source-24"></a> [Lock-free lookup](../../cmd/yoloctl/chat_attach_observe.go#L22-L71) — `observeChatAttachTarget`, dispatched before the lock in chat_runtime.go `runControllerChatRuntime`.
 25. <a id="source-25"></a> [Lookup regressions](../../cmd/yoloctl/chat_attach_observe_test.go#L82) — held lock, deadline, unavailable inventory, room change, name reuse, revocation.
 26. <a id="source-26"></a> [Stream nickname](../../cmd/yoloctl/chat_stream.go#L50-L74) — `runControllerChatStream` registers `RoomHeader`'s saved human nickname.
-27. <a id="source-27"></a> [Native nickname save](../../cmd/yoloctl/chat_view.go#L227-L240) — `runChatView` wires `SaveNick` to `chat.nickname` and returns `NickSavedMsg`; chatui/model.go `slashCommand`/`nickSaved` and overlay.go `saveNick`/`activateSetting`; nickname_display_test.go `TestNicknameSaveReconnectRefreshesOpenLabels` exercises the component with fake callbacks, not the host/controller stream.
-28. <a id="source-28"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L165-L186) — optional workdir and link-admission setup.
+27. <a id="source-27"></a> [Native nickname save](../../cmd/yoloctl/chat_view.go#L230-L243) — `runChatView` wires `SaveNick` to `chat.nickname` and returns `NickSavedMsg`; chatui/model.go `slashCommand`/`nickSaved` and overlay.go `saveNick`/`activateSetting`; nickname_display_test.go `TestNicknameSaveReconnectRefreshesOpenLabels` exercises the component with fake callbacks, not the host/controller stream.
+28. <a id="source-28"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L168-L189) — optional workdir and link-admission setup.
+
+29. <a id="source-29"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
+30. <a id="source-30"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L24-L80) — ordinary startup checks the applied digest; history failure is reported separately.
+31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L140-L172) — matching status and successful application paths record evidence.
+32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L577-L601) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.

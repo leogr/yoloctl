@@ -9,13 +9,14 @@ import (
 // exampleRef is a valid shared reference (16 bytes, base64url).
 const exampleRef = "m:PyqcHntNTg-aayyNHl96kA"
 
-func TestParseChoiceOutcome(t *testing.T) {
+func TestParseChoiceOutcomes(t *testing.T) {
 	fence := func(info, body string) string { return "```" + info + "\n" + body + "\n```" }
 	valid := fence("choices:ack", exampleRef)
 	for _, tc := range []struct {
 		name, text, kind, label string
 	}{
 		{name: "ack", text: valid, kind: OutcomeAck},
+		{name: "recorded", text: fence("choices:recorded", exampleRef), kind: OutcomeRecorded},
 		{name: "done", text: fence("choices:done", exampleRef), kind: OutcomeDone},
 		{name: "dismissed", text: fence("choices:dismissed", exampleRef), kind: OutcomeDismissed},
 		{name: "invalid", text: fence("choices:invalid", exampleRef), kind: OutcomeInvalid},
@@ -24,10 +25,9 @@ func TestParseChoiceOutcome(t *testing.T) {
 		{name: "CRLF", text: strings.ReplaceAll(valid, "\n", "\r\n"), kind: OutcomeAck},
 		{name: "tilde fence", text: "~~~choices:ack\n" + exampleRef + "\n~~~", kind: OutcomeAck},
 		{name: "trailing comment", text: valid + "\n<!-- note -->", kind: OutcomeAck},
-		{name: "not final", text: valid + "\n\nAnother paragraph"},
-		{name: "two outcomes", text: valid + "\n\n" + valid},
-		{name: "question before", text: fence("choices", "Pick one\n- A") + "\n\n" + valid},
-		{name: "question after", text: valid + "\n\n" + fence("choices", "Pick one\n- A")},
+		{name: "not final", text: valid + "\n\nAnother paragraph", kind: OutcomeAck},
+		{name: "question before", text: fence("choices", "Pick one\n- A") + "\n\n" + valid, kind: OutcomeAck},
+		{name: "question after", text: valid + "\n\n" + fence("choices", "Pick one\n- A"), kind: OutcomeAck},
 		{name: "list", text: "- item\n  ```choices:ack\n  " + exampleRef + "\n  ```"},
 		{name: "quote", text: "> ```choices:ack\n> " + exampleRef + "\n> ```"},
 		{name: "unclosed", text: "```choices:ack\n" + exampleRef},
@@ -41,11 +41,36 @@ func TestParseChoiceOutcome(t *testing.T) {
 		{name: "extra label line", text: fence("choices:ack", exampleRef+"\nOn it\nAgain")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			outcome, ok := ParseChoiceOutcome(tc.text)
-			if ok != (tc.kind != "") || ok && (outcome.Kind != tc.kind || outcome.Ref != exampleRef || outcome.Label != tc.label) {
-				t.Fatalf("outcome = %+v, recognized = %t", outcome, ok)
+			outcomes := ParseChoiceOutcomes(tc.text)
+			if tc.kind == "" {
+				if len(outcomes) != 0 {
+					t.Fatalf("outcomes = %+v, want none", outcomes)
+				}
+				return
+			}
+			want := ChoiceOutcome{Kind: tc.kind, Ref: exampleRef, Label: tc.label}
+			if len(outcomes) != 1 || outcomes[0] != want {
+				t.Fatalf("outcomes = %+v, want %+v", outcomes, want)
 			}
 		})
+	}
+}
+
+func TestChoiceOutcomeOccurrences(t *testing.T) {
+	second := "m:AAAAAAAAAAAAAAAAAAAAAA"
+	text := strings.Join([]string{
+		"- item\n  ```choices:done\n  " + exampleRef + "\n  ```",
+		"```choices:ack\nm:short\n```",
+		"```choices:recorded\n" + exampleRef + "\n```",
+		"```go\n// Ordinary code.\n```",
+		"```choices:done\n" + second + "\nFinished\n```",
+		"```choices:done\n" + exampleRef,
+	}, "\n\n")
+	marks := ParseChoiceOutcomes(text)
+	first := ChoiceOutcome{Kind: OutcomeRecorded, Ref: exampleRef, Occurrence: 2}
+	last := ChoiceOutcome{Kind: OutcomeDone, Ref: second, Label: "Finished", Occurrence: 3}
+	if len(marks) != 2 || marks[0] != first || marks[1] != last {
+		t.Fatalf("outcomes = %+v, want %+v and %+v", marks, first, last)
 	}
 }
 
@@ -74,7 +99,7 @@ func TestTeamSkillCloseExampleIsAnOutcome(t *testing.T) {
 	if !found || !closed {
 		t.Fatal("no example block in the section")
 	}
-	if st, ok := ParseChoiceOutcome(example); !ok || st.Kind != OutcomeAck || st.Label != "On it" || st.Ref == "" {
-		t.Fatalf("the skill's example is not a close mark with a reason: %+v %v\n%s", st, ok, example)
+	if marks := ParseChoiceOutcomes(example); len(marks) != 1 || marks[0].Kind != OutcomeAck || marks[0].Label != "On it" || marks[0].Ref == "" {
+		t.Fatalf("the skill's example is not a close mark with a reason: %+v\n%s", marks, example)
 	}
 }

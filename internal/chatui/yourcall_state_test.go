@@ -222,7 +222,7 @@ func TestYourCallOwnReceipts(t *testing.T) {
 	} {
 		m, _ := yourCallModel(t)
 		arriveIn(m, "#space", "q", "agy", "agy", question("human", "Ship it?"), t0)
-		m.noteOwnReply(questionKey{"#space", "q"}, Message{Text: tc.text})
+		m.recordAnswer(Message{ID: "own", Text: tc.text, ReplyTo: "q"}, m.opts.Account, m.opts.RoomID)
 		if got := stageOf(m); got != tc.want {
 			t.Fatalf("%q: stage %q, want %q", tc.text, got, tc.want)
 		}

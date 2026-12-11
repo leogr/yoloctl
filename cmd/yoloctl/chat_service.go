@@ -142,9 +142,9 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 			return reconcileChatChannelLifecycle(ctx, store, r, control, before, proof, true)
 		}
 		if before.Matches(proof) == nil {
-			return nil
+			return recordAppliedChoiceOperators(store, r, proof, nil)
 		}
-		return applyChatChannelProof(ctx, control, before, proof)
+		return recordAppliedChoiceOperators(store, r, proof, applyChatChannelProof(ctx, control, before, proof))
 	}
 	if err := managedchat.PrepareEndpoints(spaceenv.RunRoot, &managedchat.Projection{RoomID: r.ID}, store.UID, store.GID); err != nil {
 		return err
@@ -167,7 +167,7 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 	if r.ChannelLifecyclePending {
 		return reconcileChatChannelLifecycle(ctx, store, r, control, applied, proof, true)
 	}
-	return applied.Matches(proof)
+	return recordAppliedChoiceOperators(store, r, proof, applied.Matches(proof))
 }
 
 func reloadChatService(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered) error {
@@ -182,5 +182,5 @@ func reloadChatService(ctx context.Context, space string, store managedchat.Stor
 	if r.ChannelLifecyclePending {
 		return reconcileChatChannelLifecycle(ctx, store, r, control, before, want, false)
 	}
-	return applyChatChannelProof(ctx, control, before, want)
+	return recordAppliedChoiceOperators(store, r, want, applyChatChannelProof(ctx, control, before, want))
 }

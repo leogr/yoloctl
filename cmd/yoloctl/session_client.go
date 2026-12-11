@@ -694,7 +694,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	if err != nil {
 		return "", err
 	}
-	return cfg.Agent, startUntracked(argv, func(argv []string, token string) error {
+	err = startUntracked(argv, func(argv []string, token string) error {
 		if err := start(argv, token); err != nil {
 			return err
 		}
@@ -709,6 +709,10 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		}
 		return nil
 	})
+	if err == nil && !opts.chatEnsureOwnsApply {
+		recordStartedChatChoiceOperators(ctx, cfg)
+	}
+	return cfg.Agent, err
 }
 
 // startUntracked gives an untracked launch its own token too, so its

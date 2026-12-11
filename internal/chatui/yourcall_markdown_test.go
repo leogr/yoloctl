@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -146,5 +147,17 @@ func TestYourCallMapsCommandCardsAfterLeadingMention(t *testing.T) {
 			m.openYourCall()
 			assertCard("Your call")
 		})
+	}
+}
+
+func TestYourCallDetailResolvesOutcomeInItsChannel(t *testing.T) {
+	m, _ := yourCallModel(t)
+	arriveIn(m, "#build", "old", "sol", "sol", question("human", "Old build?"), t0)
+	arriveIn(m, "#build", "next", "sol", "sol",
+		closeMarkText("recorded", refFor("old"))+"\n\n"+question("human", "New build?"), t0.Add(time.Minute))
+	m.openYourCall()
+	frame := view(m)
+	if m.name != "#space" || !strings.Contains(frame, "✓ Recorded · Old build?") || !strings.Contains(frame, "New build?") {
+		t.Fatalf("outcome in hidden channel detail:\n%s", frame)
 	}
 }

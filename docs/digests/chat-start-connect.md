@@ -59,7 +59,7 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L181) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
-9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L902-L913) — the destination decodes the document with `decodeCopySource`.
+9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L906-L917) — the destination decodes the document with `decodeCopySource`.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L316-L363) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
